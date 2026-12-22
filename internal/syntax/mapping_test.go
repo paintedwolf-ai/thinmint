@@ -80,3 +80,77 @@ func TestMappingErrors(t *testing.T) {
 		t.Error("like: an inherited entry for a kind the grammar lacks is not dropped:", err)
 	}
 }
+
+// Each entry has a key that means nothing where it stands, or is empty where
+// something is needed. The control beside it loads.
+func TestKeysWithoutAMeaning(t *testing.T) {
+	load := func(entry string) error {
+		_, err := loadMapping("x.yaml", func(name string) (docload.Source, error) {
+			if name == "go.yaml" {
+				return readMapping(name)
+			}
+			return docload.Source{Name: name, Data: []byte("grammar: go\nlike: go\ngroups: {_few: [block]}\nkinds:\n" + entry + "\n")}, nil
+		})
+		return err
+	}
+	const (
+		when = "when: [{has: {child: [_expression]}}]"
+		rest = "is: defer, set: {until: function}, parts: {body: {child: [_expression]}}"
+		last = ", {" + rest + "}]}"
+	)
+	body := func(s string) string { return "{is: defer, set: {until: function}, parts: {body: " + s + "}}" }
+	file := func(c string) string { return "{cases: [{" + when + ", " + c + "}" + last }
+	for name, c := range map[string]struct{ bad, good string }{
+		"when on an entry":              {"{" + when + ", " + rest + "}", file(rest)},
+		"when on a selector":            {body("{child: [_expression], " + when + "}"), body("{child: [_expression], where: [{has: {child: [_expression]}}]}")},
+		"opaque on a selector":          {body("{child: [_expression], opaque: a}"), "{opaque: a}"},
+		"transparent on a selector":     {body("{child: [_expression], transparent: none}"), "{transparent: none}"},
+		"cases on a selector":           {body("{child: [_expression], cases: [{child: [_expression]}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
+		"escape on a selector":          {body("{child: [_expression], escape: no_such_escape, jumps: true}"), file("escape: go_build_line")},
+		"given that is not used":        {file("escape: precedence, given: {chains: [block]}"), file("escape: precedence, given: {chain: [block]}")},
+		"given to a simple escape":      {file("escape: go_build_line, given: {chain: [block]}"), file("escape: go_build_line")},
+		"given nothing":                 {file("escape: precedence, given: {chain: []}"), file("escape: precedence, given: {chain: [block]}")},
+		"where beside is":               {"{" + rest + ", where: [{has: {child: [_expression]}}]}", "{" + rest + "}"},
+		"at beside is":                  {"{" + rest + ", at: first}", "{" + rest + "}"},
+		"before beside is":              {"{" + rest + ", before: block}", "{" + rest + "}"},
+		"where beside all":              {body("{all: [{child: [_expression]}], where: [{kind: [block]}]}"), body("{all: [{child: [_expression], where: [{kind: [block]}]}]}")},
+		"at beside all":                 {body("{all: [{child: [_expression]}], at: first}"), body("{in: [{all: [{child: [_expression]}], at: first}]}")},
+		"after beside all":              {body("{all: [{child: [_expression]}], after: \"'defer'\"}"), body("{all: [{child: [_expression], after: \"'defer'\"}]}")},
+		"where beside any":              {body("{any: [{child: [_expression]}], where: [{kind: [block]}]}"), body("{any: [{child: [_expression], where: [{kind: [block]}]}]}")},
+		"at beside any":                 {body("{any: [{child: [_expression]}], at: first}"), body("{any: [{child: [_expression], at: first}]}")},
+		"after beside item":             {body("{every: {child: [_expression]}, cases: [{item: true, after: block}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
+		"at beside every":               {body("{every: {child: [_expression]}, at: first, cases: [{item: true}]}"), body("{every: {child: [_expression], at: first}, cases: [{item: true}]}")},
+		"set beside cases":              {"{set: {until: function}, cases: [{" + when + ", " + rest + "}" + last, file(rest)},
+		"parts beside cases":            {"{parts: {body: {child: [_expression]}}, cases: [{" + when + ", " + rest + "}" + last, file(rest)},
+		"ignores beside cases":          {"{ignores: {block: \"a reason\"}, cases: [{" + when + ", " + rest + "}" + last, file("ignores: {block: \"a reason\"}, " + rest)},
+		"ignores without effect":        {"{transparent: none, ignores: {block: \"a reason\"}}", "{transparent: true, ignores: {block: \"a reason\"}}"},
+		"ignores in a condition":        {"{cases: [{when: [{has: {child: [_expression], ignores: {block: \"a reason\"}}}], transparent: true}" + last, file("transparent: true")},
+		"set beside opaque":             {"{opaque: a, set: {until: function}}", "{opaque: a, jumps: true}"},
+		"parts beside opaque":           {"{opaque: a, parts: {body: {child: [_expression]}}}", "{opaque: a}"},
+		"as beside opaque":              {"{opaque: a, as: block}", "{opaque: a}"},
+		"is beside every with cases":    {body("{every: {child: [_expression]}, is: nonsense, cases: [{item: true}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
+		"parts beside every with cases": {body("{every: {child: [_expression]}, parts: {body: {item: true}}, cases: [{item: true}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
+		"unknown set beside every":      {body("{every: {child: [_expression]}, set: {nonsense: a}, cases: [{item: true}]}"), body("{every: {child: [_expression]}, set: {optional: true}, cases: [{item: true}]}")},
+		"set beside fold":               {body("{is: member, set: {optional: true}, fold: {child: [_expression]}}"), body("{is: member, fold: {child: [_expression]}}")},
+		"empty test":                    {"{cases: [{when: [{}], transparent: true}" + last, file("transparent: true")},
+		"empty when":                    {"{cases: [{when: [], transparent: true}" + last, file("transparent: true")},
+		"empty cases":                   {"{cases: []}", "{" + rest + "}"},
+		"empty in":                      {body("{in: []}"), body("{in: [{child: [_expression]}]}")},
+		"empty child":                   {body("{child: []}"), body("{child: [_expression]}")},
+		"empty values":                  {body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {}}}}"), body("{child: [_expression], set: {name: {from: {child: [identifier]}}}}")},
+		"false":                         {body("{child: [_expression], self: false}"), body("{child: [_expression]}")},
+		"in that stays at the node":     {body("{in: [{self: true}]}"), body("{in: [{self: true}, {child: [_expression]}]}")},
+		"any that stays at the node":    {body("{in: [{any: [{child: [block]}, {self: true}]}]}"), body("{in: [{any: [{child: [block]}, {child: [_expression]}]}]}")},
+		"every that stays at the node":  {body("{every: {self: true}, cases: [{item: true}]}"), body("{every: {self: true}, cases: [{in: [{item: true}, {child: [_expression]}]}]}")},
+		"count of the node itself":      {"{cases: [{when: [{count: 1}], transparent: true}" + last, "{cases: [{when: [{of: {child: [_expression]}, count: 1}], transparent: true}" + last},
+		"value that is never found": {"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function, dfeer: block}}}, parts: {body: {child: [_expression]}}}",
+			"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function}}}, parts: {body: {child: [_expression]}}}"},
+	} {
+		if err := load("  defer_statement: " + c.good); err != nil {
+			t.Errorf("%s: the control does not load: %v", name, err)
+		}
+		if err := load("  defer_statement: " + c.bad); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
