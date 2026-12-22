@@ -117,7 +117,9 @@ func (r *CheckRow) kindFaults() []fault {
 		{r.Kind != Type && r.Boxes, "boxes belongs to kind: type"},
 		{r.Kind != Contains && r.Negated != "", "negated belongs to kind: contains"},
 		{(r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || open, "within and outside take two bounds, each with included, and nothing else does"},
-		{r.has(AsCount, AsPosition) && r.Kind != Interaction, "count and position belong to kind: interaction"},
+		{r.has(AsPosition) && r.Kind != Interaction, "position belongs to kind: interaction"},
+		{r.has(AsCount) && r.Kind != Interaction && r.Constrains != "count", "count belongs to kind: interaction or constrains: count"},
+		{r.Constrains == "count" && !r.has(AsCount), "constrains: count needs a count"},
 	}
 }
 

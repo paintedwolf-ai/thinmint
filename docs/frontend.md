@@ -1141,6 +1141,7 @@ are:
   With `path: true` it is a text that names a key inside a key.
 - A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
+  With `constrains: count`, `count` is the number of checks.
 - `group` on a `matcher` names the group of matchers that it can be.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.

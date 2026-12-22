@@ -89,6 +89,9 @@ func TestLoad(t *testing.T) {
 		{"check that returns whether it held", head + "  eq: {effect: check, kind: equal, returns: passed}", "", ""},
 		{"check that returns a difference", head + "  eq: {effect: check, kind: equal, returns: difference}", "", "returns a difference"},
 		{"partial equality", head + "  eq: {effect: check, kind: equal, compares: [partial]}", "", "partial belongs to"},
+		{"number of checks", head + "  plan: {effect: check, constrains: count, operands: [{count: 0}]}", "", ""},
+		{"number of checks without one", head + "  plan: {effect: check, constrains: count}", "", "needs a count"},
+		{"count of an equality", head + "  eq: {effect: check, kind: equal, operands: [{count: 0}]}", "", "count belongs to"},
 		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no file before this one is "b"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -184,5 +187,18 @@ func TestHeaderSpeaksForTheRows(t *testing.T) {
 		if r := s.Tables()[c.table].Checks[c.name][0]; r.Failure != c.failure || r.Throws != c.throws {
 			t.Errorf("%+v: got %q and %q", c, r.Failure, r.Throws)
 		}
+	}
+}
+
+func TestEveryFileReportsItsError(t *testing.T) {
+	t.Parallel()
+	const head = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nnames:\n"
+	_, err := load(tables(map[string]string{
+		"checks/a.yaml":    head + "  eq: {effect: check}\n",
+		"checks/b.yaml":    head + "  eq: {effect: check, kind: equal}\n",
+		"lifecycle/c.yaml": head + "  T: {registers: rows, by: call}\n",
+	}), ".")
+	if err == nil || !strings.Contains(err.Error(), "checks/a.yaml") || !strings.Contains(err.Error(), "lifecycle/c.yaml") || strings.Contains(err.Error(), "checks/b.yaml") {
+		t.Errorf("got %v", err)
 	}
 }
