@@ -17,11 +17,13 @@ func isLiteralAmbientArg(v *Value) bool {
 }
 
 type ambientScope struct {
-	lang   string
-	params []string
-	vars   map[string]*Value
-	mod    module
-	hasMod bool
+	lang     string
+	path     string
+	unitName string
+	params   []string
+	vars     map[string]*Value
+	mod      module
+	hasMod   bool
 }
 
 func (as ambientScope) shadowed(name string) bool {
@@ -29,25 +31,57 @@ func (as ambientScope) shadowed(name string) bool {
 		return true
 	}
 	bound := as.vars[name]
-	return bound != nil && (bound.Kind != "id" || bound.Raw != name || bound.Unknown)
+	if bound != nil && (bound.Kind != "id" || bound.Raw != name || bound.Unknown) {
+		return true
+	}
+	if as.hasMod && (as.lang == "js" || as.lang == "ts" || as.lang == "tsx") {
+		if slices.Contains(as.mod.globals, as.path+"\x00"+name) {
+			return true
+		}
+	}
+	return false
 }
 
 func (as ambientScope) resolve(v *Value) (canonical string, ok bool) {
-	return ambientTarget(as.lang, v, as.shadowed, as.mod, as.hasMod)
+	return ambientTarget(as.lang, as.unitName, v, as.shadowed, as.mod, as.hasMod)
 }
 
-func makeAmbientScope(lang string, params []string, vars map[string]*Value, files map[string]module, path string) ambientScope {
+func (as ambientScope) evalNonCall(v *Value, writeState int) (op *Operation, impure bool) {
+	canonical, ok := as.resolve(v)
+	if !ok {
+		return nil, false
+	}
+	v.Ambient = true
+	pure, total := ambientSemantics(canonical, v)
+	if total {
+		return nil, false
+	}
+	o := &Operation{
+		Span:       v.Span,
+		Name:       canonical,
+		Arguments:  v.Args,
+		Results:    []*Value{v},
+		Target:     "ambient:" + canonical,
+		Pure:       pure,
+		Total:      false,
+		WriteState: writeState,
+	}
+	v.Origin = o
+	return o, !pure
+}
+
+func makeAmbientScope(lang, path, unitName string, params []string, vars map[string]*Value, files map[string]module) ambientScope {
 	var mod module
 	var hasMod bool
 	if files != nil {
 		mod, hasMod = files[path]
 	}
-	return ambientScope{lang: lang, params: params, vars: vars, mod: mod, hasMod: hasMod}
+	return ambientScope{lang: lang, path: path, unitName: unitName, params: params, vars: vars, mod: mod, hasMod: hasMod}
 }
 
 // ambientTarget resolves whether v names an ambient environment read based on
 // language identity, explicit module imports, and lexical shadowing.
-func ambientTarget(lang string, v *Value, shadowed func(string) bool, mod module, hasMod bool) (canonical string, ok bool) {
+func ambientTarget(lang, unitName string, v *Value, shadowed func(string) bool, mod module, hasMod bool) (canonical string, ok bool) {
 	if v == nil {
 		return "", false
 	}
@@ -154,9 +188,30 @@ func ambientTarget(lang string, v *Value, shadowed func(string) bool, mod module
 				}
 			}
 		}
-	case "cpp", "php":
-		if v.Kind == "call" && !shadowed("getenv") && len(v.Args) == 1 && (v.Name == "getenv" || v.Name == "std::getenv" || v.Name == "::getenv" || v.Name == `\getenv`) {
-			return "getenv", true
+	case "cpp":
+		if v.Kind == "call" && !shadowed("getenv") && len(v.Args) == 1 {
+			if v.Name == "std::getenv" || v.Name == "::getenv" {
+				return "getenv", true
+			}
+			if v.Name == "getenv" && !strings.Contains(unitName, "::") {
+				return "getenv", true
+			}
+		}
+	case "php":
+		if v.Kind == "call" && !shadowed("getenv") && len(v.Args) == 1 {
+			if v.Name == `\getenv` {
+				return "getenv", true
+			}
+			if v.Name == "getenv" {
+				if hasMod && mod.typeImports != nil {
+					if fn, imported := mod.typeImports["func:getenv"]; imported {
+						return "getenv", fn == "getenv"
+					}
+				}
+				if !hasMod || mod.pkg == "" {
+					return "getenv", true
+				}
+			}
 		}
 	}
 	return "", false
@@ -189,7 +244,10 @@ func ambientSemantics(canonical string, v *Value) (pure, total bool) {
 	case "System.Environment.GetEnvironmentVariable":
 		keyOK := len(v.Args) >= 1 && v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
 		return true, keyOK
-	case "process.env", "process.env.prop", "sys.platform", "os.environ", "os.Getenv", "os.LookupEnv", "std::env::var", "getenv":
+	case "getenv":
+		keyOK := len(v.Args) == 1 && v.Args[0] != nil && v.Args[0].Kind == "text" && !v.Args[0].Unknown
+		return true, keyOK
+	case "process.env", "process.env.prop", "sys.platform", "os.environ", "os.Getenv", "os.LookupEnv", "std::env::var":
 		return true, true
 	case "process.env[]":
 		if len(v.Args) >= 2 && isLiteralAmbientArg(v.Args[1]) {
@@ -203,18 +261,55 @@ func ambientSemantics(canonical string, v *Value) (pure, total bool) {
 	}
 }
 
-func pythonHasStrictTrue(s source, decExpr *node) bool {
+// pythonUnconditionalLenientMark reports whether a pytest xfail-style mark
+// establishes unconditional leniency (non-strict, unconditional, unrestricted
+// failure acceptance that still runs the test).
+func pythonUnconditionalLenientMark(s source, decExpr *node) bool {
 	if kind(decExpr) != "call" {
-		return false
+		return true
 	}
+	posIdx := 0
 	for _, arg := range children(field(decExpr, "arguments")) {
-		if kind(arg) == "keyword_argument" && s.text(field(arg, "name")) == "strict" {
-			if strings.TrimSpace(s.text(field(arg, "value"))) == "True" {
-				return true
+		switch kind(arg) {
+		case "list_splat", "dictionary_splat":
+			return false
+		case "keyword_argument":
+			name := s.text(field(arg, "name"))
+			val := strings.TrimSpace(s.text(field(arg, "value")))
+			switch name {
+			case "reason":
+				continue
+			case "condition":
+				if val != "True" {
+					return false
+				}
+			case "strict":
+				if val != "False" {
+					return false
+				}
+			case "raises":
+				if val != "None" {
+					return false
+				}
+			case "run":
+				if val != "True" {
+					return false
+				}
+			default:
+				return false
 			}
+		default:
+			if posIdx == 0 {
+				if strings.TrimSpace(s.text(arg)) != "True" {
+					return false
+				}
+			} else {
+				return false
+			}
+			posIdx++
 		}
 	}
-	return false
+	return true
 }
 
 func isTruncatingZip(guard *Value) (*Value, bool) {

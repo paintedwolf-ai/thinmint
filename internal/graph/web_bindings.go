@@ -1,6 +1,10 @@
 package graph
 
-import fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+import (
+	"slices"
+
+	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+)
 
 // Web bindings are scoped to one parse. An empty declaration blocks an outer
 // matcher, even if the local declaration appears after the use.
@@ -170,10 +174,18 @@ func (wb webBindingIndex) index(root *node) {
 					if local == nil {
 						local = name
 					}
-					declare(root, local, webBinding{role: s.fw.Export(s.lang, fw.Import, mod, s.text(name))})
+					orig := s.text(name)
+					role := s.fw.Export(s.lang, fw.Import, mod, orig)
+					if role == "" && s.fw.Label(s.lang, mod) != "" {
+						role = webSuiteExportRole(orig)
+					}
+					declare(root, local, webBinding{role: role})
 				case "identifier":
 					if kind(c.Parent()) == "import_clause" || kind(c.Parent()) == "namespace_import" {
 						role := s.fw.Export(s.lang, fw.Import, mod, "default")
+						if role == "" && kind(c.Parent()) == "import_clause" && (mod == "node:process" || mod == "process") {
+							role = "node-process"
+						}
 						if kind(c.Parent()) == "import_clause" {
 							w.tape = w.tape || role == "tape"
 						}
@@ -342,6 +354,125 @@ func (wb webBindingIndex) isBound(n *node, name string) bool {
 	}
 	return false
 }
+func (wb webBindingIndex) isShadowed(n *node, name, allowedRole string) bool {
+	s := wb.s
+	if s.bindings == nil || s.bindings.web == nil || n == nil || name == "" {
+		return false
+	}
+	for p, steps := webScope(n), 0; p != nil && steps < maxWebAncestorWalk; p, steps = wb.nextScope(p), steps+1 {
+		if b, ok := s.bindings.web.names[webKey{p.Id(), name}]; ok {
+			return allowedRole == "" || b.role != allowedRole
+		}
+	}
+	return false
+}
+
+func webSuiteExportRole(name string) string {
+	switch name {
+	case "describe", "suite", "context":
+		return "suite"
+	case "xdescribe", "xcontext":
+		return "suite_skip"
+	}
+	return ""
+}
+
+// webSuiteCallInfo describes a parsed JS/TS suite registration call.
+type webSuiteCallInfo struct {
+	Label   string
+	Skipped bool
+}
+
+func (wb webBindingIndex) suiteCallInfo(call *node) (webSuiteCallInfo, bool) {
+	s := wb.s
+	if kind(call) != "call_expression" {
+		return webSuiteCallInfo{}, false
+	}
+	callee := field(call, "function")
+	if kind(callee) == "call_expression" {
+		callee = field(callee, "function")
+	}
+	if callee == nil || callee.EndByte()-callee.StartByte() > 128 {
+		return webSuiteCallInfo{}, false
+	}
+	var role string
+	var mods []string
+	cur := callee
+	for depth := 0; cur != nil && depth < 8; depth++ {
+		if r := wb.role(cur, 0); r == "suite" || r == "suite_skip" {
+			role = r
+			break
+		}
+		if kind(cur) != "member_expression" {
+			break
+		}
+		prop := field(cur, "property")
+		if prop == nil {
+			break
+		}
+		mods = append(mods, s.text(prop))
+		cur = field(cur, "object")
+	}
+	if role == "" {
+		return webSuiteCallInfo{}, false
+	}
+	args := field(call, "arguments")
+	if args == nil || args.NamedChildCount() < 2 {
+		return webSuiteCallInfo{}, false
+	}
+	hasCallback := false
+	for i := uint(1); i < args.NamedChildCount(); i++ {
+		switch kind(args.NamedChild(i)) {
+		case "arrow_function", "function_expression":
+			hasCallback = true
+		}
+	}
+	if !hasCallback {
+		return webSuiteCallInfo{}, false
+	}
+	skipped := role == "suite_skip"
+	for _, mod := range mods {
+		if mod == "skip" || mod == "todo" || mod == "fixme" {
+			skipped = true
+			break
+		}
+	}
+	return webSuiteCallInfo{
+		Label:   trim(s.text(args.NamedChild(0))),
+		Skipped: skipped,
+	}, true
+}
+
+func (wb webBindingIndex) enclosingSuites(n *node) ([]webSuiteCallInfo, bool) {
+	s := wb.s
+	if n == nil || s.bindings == nil || s.bindings.web == nil {
+		return nil, false
+	}
+	if s.bindings.web.exhausted {
+		return nil, true
+	}
+	var suites []webSuiteCallInfo
+	exhausted := false
+	for p, steps := n.Parent(), 0; p != nil; p, steps = p.Parent(), steps+1 {
+		if steps >= maxWebAncestorWalk {
+			exhausted = true
+			break
+		}
+		if kind(p) != "call_expression" {
+			continue
+		}
+		if info, ok := wb.suiteCallInfo(p); ok {
+			suites = append(suites, info)
+		}
+	}
+	slices.Reverse(suites)
+	return suites, exhausted
+}
+
+func webEnclosingSuites(s source, n *node) ([]webSuiteCallInfo, bool) {
+	return (webBindingIndex{s}).enclosingSuites(n)
+}
+
 func (wb webBindingIndex) requireModule(n *node, depth int) (string, bool) {
 	s := wb.s
 	if kind(n) != "call_expression" || depth > 8 {
@@ -385,7 +516,13 @@ func (wb webBindingIndex) computeRole(n, startScope *node, depth int) string {
 	if kind(n) == "member_expression" {
 		obj, prop := field(n, "object"), s.text(field(n, "property"))
 		if mod, ok := wb.requireModule(obj, depth+1); ok {
-			return s.fw.Export(s.lang, fw.Import, mod, prop)
+			if role := s.fw.Export(s.lang, fw.Import, mod, prop); role != "" {
+				return role
+			}
+			if s.fw.Label(s.lang, mod) != "" {
+				return webSuiteExportRole(prop)
+			}
+			return ""
 		}
 		if wb.role(obj, depth+1) == "chai" {
 			return s.fw.Export(s.lang, fw.Import, "chai", prop)
@@ -409,7 +546,10 @@ func (wb webBindingIndex) computeRole(n, startScope *node, depth int) string {
 		if s.text(n) == "require" {
 			return "require"
 		}
-		return s.fw.Export(s.lang, fw.Global, s.text(n), s.text(n))
+		if role := s.fw.Export(s.lang, fw.Global, s.text(n), s.text(n)); role != "" {
+			return role
+		}
+		return webSuiteExportRole(s.text(n))
 	}
 	if b.value == nil {
 		return b.role
@@ -419,7 +559,13 @@ func (wb webBindingIndex) computeRole(n, startScope *node, depth int) string {
 	}
 	if b.prop != "" {
 		if mod, ok := wb.requireModule(b.value, depth+1); ok {
-			return s.fw.Export(s.lang, fw.Import, mod, b.prop)
+			if role := s.fw.Export(s.lang, fw.Import, mod, b.prop); role != "" {
+				return role
+			}
+			if s.fw.Label(s.lang, mod) != "" {
+				return webSuiteExportRole(b.prop)
+			}
+			return ""
 		}
 		if wb.role(b.value, depth+1) == "chai" {
 			return s.fw.Export(s.lang, fw.Import, "chai", b.prop)

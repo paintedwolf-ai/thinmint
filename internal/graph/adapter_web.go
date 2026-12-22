@@ -143,6 +143,15 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			indexModule: func(_ *Index, s source, root *node, m *module) {
 				m.exports = s.jsExports(root)
 				s.jsClasses(root, m)
+				if s.bindings != nil && s.bindings.web != nil {
+					rootID := root.Id()
+					for k, bind := range s.bindings.web.names {
+						if k.scope == rootID && k.name != "" && bind.role != "node-process" {
+							m.globals = append(m.globals, s.path+"\x00"+k.name)
+						}
+					}
+					slices.Sort(m.globals)
+				}
 			},
 			initBuilder: func(b *builder, root *node) {
 				if b.tests {
@@ -204,8 +213,13 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				if b.bindings != nil && b.bindings.web != nil && b.bindings.web.exhausted {
 					*setup = append(*setup, event{op: "unknown", name: "binding analysis budget exceeded", at: u.Span})
 				}
-				if webEnclosingSuiteSkipped(b.source, n) {
+				if skipped, exhausted := webEnclosingSuiteSkipped(b.source, n); skipped {
 					u.skipped = true
+				} else if exhausted {
+					*setup = append(*setup, event{op: "unknown", name: "suite walk budget exceeded", at: u.Span})
+				}
+				if (webBindingIndex{b.source}).isShadowed(n, "process", "node-process") {
+					*setup = append(*setup, event{op: "bind", declare: true, names: []string{"process"}, args: []term{{at: u.Span, kind: "unknown", raw: "process"}}})
 				}
 				if strings.HasSuffix(b.path, ".test-d.ts") || strings.HasSuffix(b.path, ".test-d.tsx") ||
 					strings.HasSuffix(b.path, ".spec-d.ts") || strings.HasSuffix(b.path, ".spec-d.tsx") ||
@@ -605,53 +619,14 @@ func webTestCallSkipped(fn string) bool {
 	return false
 }
 
-func webEnclosingSuiteSkipped(s source, n *node) bool {
-	if n == nil || s.bindings == nil || s.bindings.web == nil || s.bindings.web.exhausted {
-		return false
+func webEnclosingSuiteSkipped(s source, n *node) (bool, bool) {
+	suites, exhausted := webEnclosingSuites(s, n)
+	for _, suite := range suites {
+		if suite.Skipped {
+			return true, exhausted
+		}
 	}
-	wb := webBindingIndex{s}
-	for p, steps := n.Parent(), 0; p != nil && steps < maxWebAncestorWalk; p, steps = p.Parent(), steps+1 {
-		if kind(p) != "call_expression" {
-			continue
-		}
-		callee := field(p, "function")
-		if kind(callee) == "call_expression" {
-			callee = field(callee, "function")
-		}
-		if callee == nil || callee.EndByte()-callee.StartByte() > 128 {
-			continue
-		}
-		rootIdent := callee
-		for depth := 0; kind(rootIdent) == "member_expression" && depth < 8; depth++ {
-			rootIdent = field(rootIdent, "object")
-		}
-		if kind(rootIdent) != "identifier" {
-			continue
-		}
-		parts := strings.Split(s.text(callee), ".")
-		head := parts[0]
-		isSkip := false
-		switch head {
-		case "xdescribe", "xcontext":
-			isSkip = true
-		case "describe", "suite", "context":
-			for _, seg := range parts[1:] {
-				if seg == "skip" || seg == "todo" || seg == "fixme" {
-					isSkip = true
-					break
-				}
-			}
-		}
-		if !isSkip {
-			continue
-		}
-		// Shadowed local declaration blocks implicit global suite-skip semantics.
-		if _, bind, ok := wb.lookup(rootIdent); ok && bind.role == "" {
-			continue
-		}
-		return true
-	}
-	return false
+	return false, exhausted
 }
 
 func webTypeShadowed(s source, n *node, name string) bool {

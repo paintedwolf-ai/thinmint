@@ -794,4 +794,248 @@ test("effectful_index", () => {
 			}
 		}
 	})
+
+	t.Run("handler_sensitive_ambient_member_and_index", func(t *testing.T) {
+		jsSrc := `test("direct_prop_not_competing", () => {
+  expect(() => {
+    const k = process.env.KEY;
+    work(k);
+  }).toThrow();
+});
+test("deep_prop_competing", () => {
+  expect(() => {
+    const k = process.env.KEY.deep;
+    work(k);
+  }).toThrow();
+});
+`
+		jsFindings := scanSnippet(t, "handler_env.test.js", jsSrc)
+		if hasRule(jsFindings, "direct_prop_not_competing", "T626") {
+			t.Errorf("direct process.env.KEY must not create a competing fallible op: %+v", jsFindings)
+		}
+		if !hasRule(jsFindings, "deep_prop_competing", "T626") {
+			t.Errorf("process.env.KEY.deep must create a competing fallible op (T626): %+v", jsFindings)
+		}
+
+		pySrc := `import os
+import pytest
+
+def test_environ_get_not_competing():
+    with pytest.raises(Exception):
+        val = os.environ.get("KEY")
+        work(val)
+
+def test_environ_index_competing():
+    with pytest.raises(Exception):
+        val = os.environ["KEY"]
+        work(val)
+`
+		pyFindings := scanSnippet(t, "test_handler_env.py", pySrc)
+		if hasRule(pyFindings, "test_environ_get_not_competing", "T626") {
+			t.Errorf("os.environ.get with literal key must not create a competing fallible op: %+v", pyFindings)
+		}
+		if !hasRule(pyFindings, "test_environ_index_competing", "T626") {
+			t.Errorf("os.environ[\"KEY\"] must create a competing fallible op (T626): %+v", pyFindings)
+		}
+	})
+
+	t.Run("cpp_php_getenv_and_js_module_process_shadowing", func(t *testing.T) {
+		// C++ local getenv function must NOT be hijacked as stdlib ambient.
+		cppLocal := `#include <gtest/gtest.h>
+const char* getenv(const char* k) { return k; }
+TEST(EnvSuite, LocalGetenv) {
+  if (!getenv("CI")) { return; }
+  EXPECT_EQ(work(1), 2);
+}
+`
+		if f := scanSnippet(t, "local_env_test.cc", cppLocal); hasRule(f, "EnvSuite.LocalGetenv", "T636") {
+			t.Errorf("C++ local getenv def must not fire T636: %+v", f)
+		}
+
+		// C++ namespaced bare getenv must NOT guess stdlib, while std::getenv resolves.
+		cppNs := `#include <gtest/gtest.h>
+namespace Demo {
+void helper_ns() {
+  if (!getenv("CI")) { return; }
+  EXPECT_EQ(work(1), 2);
+}
+}
+TEST(EnvSuite, StdGetenv) {
+  if (!std::getenv("CI")) { return; }
+  EXPECT_EQ(work(1), 2);
+}
+`
+		if f := scanSnippet(t, "ns_env_test.cc", cppNs); !hasRule(f, "EnvSuite.StdGetenv", "T636") {
+			t.Errorf("C++ std::getenv must fire T636: %+v", f)
+		}
+
+		// PHP local getenv def, namespaced bare getenv vs \getenv, and array argument non-totality.
+		phpLocal := `<?php
+use PHPUnit\Framework\TestCase;
+function getenv($k) { return $k; }
+class LocalEnvTest extends TestCase {
+  public function testLocal(): void {
+    if (!getenv('CI')) { return; }
+    $this->assertEquals(2, work(1));
+  }
+}
+`
+		if f := scanSnippet(t, "LocalEnvTest.php", phpLocal); hasRule(f, "LocalEnvTest::testLocal", "T636") {
+			t.Errorf("PHP local getenv def must not fire T636: %+v", f)
+		}
+
+		phpNs := `<?php
+namespace Demo;
+use PHPUnit\Framework\TestCase;
+class NsEnvTest extends TestCase {
+  public function testBareInNamespace(): void {
+    if (!getenv('CI')) { return; }
+    $this->assertEquals(2, work(1));
+  }
+  public function testRootQualifiedInNamespace(): void {
+    if (!\getenv('CI')) { return; }
+    $this->assertEquals(2, work(1));
+  }
+  public function testArrayArgNotTotal(): void {
+    $v = \getenv(['CI']);
+    $this->assertEquals('1', $v);
+  }
+}
+`
+		phpNsFindings := scanSnippet(t, "NsEnvTest.php", phpNs)
+		if hasRule(phpNsFindings, "NsEnvTest::testBareInNamespace", "T636") {
+			t.Errorf("PHP bare getenv inside namespace must not fire T636: %+v", phpNsFindings)
+		}
+		if !hasRule(phpNsFindings, "NsEnvTest::testRootQualifiedInNamespace", "T636") {
+			t.Errorf("PHP \\getenv inside namespace must fire T636: %+v", phpNsFindings)
+		}
+		phpTests := lowerGraphTests(t, "NsEnvTest.php", phpNs)
+		for _, gt := range phpTests {
+			if gt.Name == "NsEnvTest::testArrayArgNotTotal" {
+				for _, op := range gt.Operations {
+					if strings.HasPrefix(op.Target, "ambient:") && op.Total {
+						t.Errorf("PHP \\getenv(['CI']) with array arg must NOT be total: %+v", op)
+					}
+				}
+			}
+		}
+
+		// JS module-level and enclosing-suite process shadowing vs unshadowed and node:process.
+		jsModShadow := `const process = { env: { CI: "1" } };
+test("module_shadowed_process", () => {
+  if (!process.env.CI) { return; }
+  expect(work(1)).toBe(2);
+});
+`
+		if f := scanSnippet(t, "mod_shadow.test.js", jsModShadow); hasRule(f, "module_shadowed_process", "T636") {
+			t.Errorf("module-level shadowed process must not fire T636: %+v", f)
+		}
+
+		jsSuiteShadow := `describe("s", () => {
+  const process = { env: { CI: "1" } };
+  test("suite_shadowed_process", () => {
+    if (!process.env.CI) { return; }
+    expect(work(1)).toBe(2);
+  });
+});
+`
+		if f := scanSnippet(t, "suite_shadow.test.js", jsSuiteShadow); hasRule(f, "suite_shadowed_process", "T636") {
+			t.Errorf("enclosing-suite shadowed process must not fire T636: %+v", f)
+		}
+
+		jsNodeImport := `import process from "node:process";
+test("node_process_import", () => {
+  if (!process.env.CI) { return; }
+  expect(work(1)).toBe(2);
+});
+`
+		if f := scanSnippet(t, "node_import.test.js", jsNodeImport); !hasRule(f, "node_process_import", "T636") {
+			t.Errorf("import process from node:process must fire T636: %+v", f)
+		}
+	})
+
+	t.Run("js_parsed_suite_resolution_and_modifiers", func(t *testing.T) {
+		aliased := `import { describe as group, it, expect } from "vitest";
+group.skip("aliased", () => {
+  it("skipped_via_alias", () => {
+    expect(1).toBe(1);
+  });
+});
+`
+		if f := scanSnippet(t, "alias_suite.test.js", aliased); hasRule(f, "skipped_via_alias", "T405") {
+			t.Errorf("aliased describe as group with group.skip must inherit skip: %+v", f)
+		}
+
+		commented := `describe /* comment */ . skip("commented", () => {
+  it("skipped_with_comment", () => {
+    expect(1).toBe(1);
+  });
+});
+`
+		if f := scanSnippet(t, "comment_suite.test.js", commented); hasRule(f, "skipped_with_comment", "T405") {
+			t.Errorf("describe /* comment */ . skip must inherit skip: %+v", f)
+		}
+
+		wrongRole := `import { expect as describe } from "vitest";
+describe.skip("not_a_suite", () => {
+  it("active_under_non_suite_role", () => {
+    expect(1).toBe(1);
+  });
+});
+`
+		if f := scanSnippet(t, "wrong_role.test.js", wrongRole); !hasRule(f, "active_under_non_suite_role", "T405") {
+			t.Errorf("non-suite binding (expect as describe) must NOT inherit suite skip: %+v", f)
+		}
+	})
+
+	t.Run("python_unconditional_lenient_mark_controls", func(t *testing.T) {
+		src := `import sys
+import sysconfig
+import pytest
+
+@pytest.mark.xfail
+def test_unconditional_xfail():
+    assert work(1) == 2
+
+@pytest.mark.xfail(condition=sysconfig.get_config_var("Py_DEBUG") not in (None, 0, "0"), reason="debug")
+def test_conditional_kw_xfail():
+    assert work(1) == 2
+
+@pytest.mark.xfail(sys.platform == "win32", reason="win")
+def test_conditional_pos_xfail():
+    assert work(1) == 2
+
+@pytest.mark.xfail(False, reason="off")
+def test_explicit_false_xfail():
+    assert work(1) == 2
+
+@pytest.mark.xfail(strict=flag)
+def test_dynamic_strict_xfail():
+    assert work(1) == 2
+
+@pytest.mark.xfail(raises=ValueError)
+def test_raises_restricted_xfail():
+    assert work(1) == 2
+
+@pytest.mark.xfail(run=False, reason="no run")
+def test_run_false_xfail():
+    assert work(1) == 2
+`
+		findings := scanSnippet(t, "test_lenient_controls.py", src)
+		if !hasRule(findings, "test_unconditional_xfail", "T637") {
+			t.Errorf("plain @pytest.mark.xfail must fire T637: %+v", findings)
+		}
+		for _, control := range []string{
+			"test_conditional_kw_xfail",
+			"test_conditional_pos_xfail",
+			"test_explicit_false_xfail",
+			"test_dynamic_strict_xfail",
+			"test_raises_restricted_xfail",
+			"test_run_false_xfail",
+		} {
+			if hasRule(findings, control, "T637") {
+				t.Errorf("%s must NOT fire unconditional T637: %+v", control, findings)
+			}
+		}
+	})
 }
