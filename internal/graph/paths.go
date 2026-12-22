@@ -102,8 +102,11 @@ func loopRepeatability(v *Value) loopRepeat {
 	if v == nil || v.Unknown {
 		return repeatUncertain
 	}
-	if v.IterKind != IteratorNone {
+	switch v.IterKind {
+	case IteratorPreserving, IteratorShortest, IteratorStrictZip:
 		return repeatSinglePass
+	case IteratorUnknown:
+		return repeatUncertain
 	}
 	switch v.Kind {
 	case "collection", "text", "interval", "number":
@@ -280,7 +283,20 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 						next = append(next, empty)
 					}
 				}
-				if bound != empty && (!hasKnown || knownNonempty) {
+				canEnterNonempty := bound != empty
+				nonemptyUncertain := false
+				if hasKnown && !knownNonempty {
+					switch rep {
+					case repeatProven, repeatSinglePass:
+						canEnterNonempty = false
+					case repeatUncertain:
+						nonemptyUncertain = true
+					}
+				}
+				if canEnterNonempty {
+					if nonemptyUncertain {
+						r.Unknown = true
+					}
 					if i.guard != nil {
 						if r.loopNonempty == nil {
 							r.loopNonempty = map[*Value]bool{}
