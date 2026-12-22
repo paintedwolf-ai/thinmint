@@ -1,0 +1,24 @@
+# numpy 2.5, numpy/testing/_private/utils.py. The value under test stands first. `strict` has no
+# meaning here, so a check that asks for it is unknown.
+framework: numpy-testing
+surfaces: [py]
+bind: [{import: numpy.testing}]
+failure: throw
+throws: builtins.AssertionError
+names:
+  assert_: {effect: check, kind: truthy, subject: [{argument: 0}, {argument: val}], operands: [{message: [1, msg]}]}
+  # Every element, and a scalar equals each of them. NaN equals NaN.
+  assert_equal: {effect: check, kind: equal, compares: [loose], subject: [{argument: 0}, {argument: actual}], operands: [{expected: [1, desired]}, {message: [2, err_msg]}, {message: [3, verbose]}]}
+  assert_array_equal: assert_equal
+  assert_string_equal: {effect: check, kind: equal, subject: [{argument: 0}, {argument: actual}], operands: [{expected: [1, desired]}]}
+  # rtol * |desired| + atol.
+  assert_allclose: {effect: check, kind: equal, compares: [close], combines: sum, subject: [{argument: 0}, {argument: actual}], operands: [{expected: [1, desired]}, {tolerance: [2, rtol], unit: relative, default: "0.0000001"}, {tolerance: [3, atol], unit: absolute, default: 0}, {message: [5, err_msg]}, {message: [6, verbose]}]}
+  # 1.5 * 10 ** -decimal, for which there is no unit. assert_approx_equal counts significant digits.
+  assert_almost_equal: {effect: check, kind: equal, compares: [close], subject: [{argument: 0}, {argument: actual}], operands: [{expected: [1, desired]}, {tolerance: [2, decimal], default: 7}, {message: [3, err_msg]}, {message: [4, verbose]}]}
+  assert_array_almost_equal: {effect: check, kind: equal, compares: [close], subject: [{argument: 0}, {argument: actual}], operands: [{expected: [1, desired]}, {tolerance: [2, decimal], default: 6}, {message: [3, err_msg]}, {message: [4, verbose]}]}
+  assert_approx_equal: {effect: check, kind: equal, compares: [close], subject: [{argument: 0}, {argument: actual}], operands: [{expected: [1, desired]}, {tolerance: [2, significant], default: 7}, {message: [3, err_msg]}, {message: [4, verbose]}]}
+  assert_array_less: {effect: check, kind: lt, subject: [{argument: 0}, {argument: x}], operands: [{bound: [1, "y"]}, {message: [2, err_msg]}, {message: [3, verbose]}]}
+  assert_array_almost_equal_nulp: {effect: check, kind: equal, compares: [close], subject: [{argument: 0}, {argument: x}], operands: [{expected: [1, "y"]}, {tolerance: [2, nulp], unit: ulps, default: 1}]}
+  assert_array_max_ulp: {effect: check, kind: equal, compares: [close], subject: [{argument: 0}, {argument: a}], operands: [{expected: [1, b]}, {tolerance: [2, maxulp], unit: ulps, default: 1}]}
+  assert_warns: {effect: check, use: must_have, has: warning, subject: [block, {argument: 1, applied: true}], operands: [{expected: [0, warning_class]}]}
+  suppress_warnings: {effect: scoped_state, operands: [{arguments: [0, forwarding_rule]}]}

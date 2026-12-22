@@ -1,0 +1,81 @@
+# The constraints that assertThat asks: the functions at the end of PHPUnit's
+# src/Framework/Assert.php, 9.6 to 13.5.
+framework: phpunit
+surfaces: [php]
+bind:
+- {matcher: phpunit}
+- base: \PHPUnit\Framework\TestCase
+- base: \PHPUnit\Framework\Assert
+- import: \PHPUnit\Framework\Assert
+- import: \PHPUnit\Framework
+names:
+  equalTo: {effect: check, kind: equal, operands: [{expected: 0}], compares: [own]}
+  equalToCanonicalizing: {effect: check, kind: equal, operands: [{expected: 0}], compares: [own, ignores_order]}
+  equalToIgnoringCase: {effect: check, kind: equal, operands: [{expected: 0}], compares: [own, ignores_case]}
+  equalToWithDelta: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: 1, unit: absolute}], compares: [own, close]}
+  identicalTo: {effect: check, kind: identity, operands: [{expected: 0}]}
+  isTrue: {effect: check, kind: identity, operands: [{expected: {value: true}}]}
+  isFalse: {effect: check, kind: identity, operands: [{expected: {value: false}}]}
+  isNull: {effect: check, kind: absent}
+  isEmpty: {effect: check, kind: empty, zero: true}
+  greaterThan: {effect: check, kind: gt, operands: [{bound: 0}]}
+  greaterThanOrEqual: {effect: check, kind: ge, operands: [{bound: 0}]}
+  lessThan: {effect: check, kind: lt, operands: [{bound: 0}]}
+  lessThanOrEqual: {effect: check, kind: le, operands: [{bound: 0}]}
+  containsIdentical: {effect: check, kind: contains, operands: [{expected: 0}], compares: [identical]}
+  containsEqual: {effect: check, kind: predicate, operands: [{arguments: 0}]}
+  arrayHasKey: {effect: check, kind: has_key, operands: [{key: 0}]}
+  objectHasAttribute: arrayHasKey
+  countOf: {effect: check, kind: equal, operands: [{expected: 0}], view: size}
+  # With more arguments it can ignore case or line endings.
+  stringContains: {takes: {count: [1]}, effect: check, kind: contains, operands: [{expected: 0}]}
+  stringStartsWith: {effect: check, kind: prefix, operands: [{expected: 0}]}
+  stringEndsWith: {effect: check, kind: suffix, operands: [{expected: 0}]}
+  stringEqualsStringIgnoringLineEndings: {effect: check, kind: equal, operands: [{expected: 0}], compares: [normalized]}
+  stringEqualsStringIgnoringWhitespace: {effect: check, kind: equal, operands: [{expected: 0}], compares: [ignores_space]}
+  matchesRegularExpression: {effect: check, kind: pattern, operands: [{expected: 0}], syntax: regex}
+  matches: containsEqual
+  isType: containsEqual
+  isInstanceOf: {effect: check, kind: type, operands: [{expected: 0}], accepts_type: subtype}
+  containsOnlyInstancesOf: {effect: check, kind: type, operands: [{expected: 0}], accepts_type: subtype, each: true}
+  isArray: {effect: check, kind: equal, operands: [{expected: {value: array}}], view: type}
+  containsOnlyArray: {effect: check, kind: equal, operands: [{expected: {value: array}}], view: type, each: true}
+  isBool: {effect: check, kind: equal, operands: [{expected: {value: bool}}], view: type}
+  containsOnlyBool: {effect: check, kind: equal, operands: [{expected: {value: bool}}], view: type, each: true}
+  isFloat: {effect: check, kind: equal, operands: [{expected: {value: float}}], view: type}
+  containsOnlyFloat: {effect: check, kind: equal, operands: [{expected: {value: float}}], view: type, each: true}
+  isInt: {effect: check, kind: equal, operands: [{expected: {value: int}}], view: type}
+  containsOnlyInt: {effect: check, kind: equal, operands: [{expected: {value: int}}], view: type, each: true}
+  isObject: {effect: check, kind: equal, operands: [{expected: {value: object}}], view: type}
+  containsOnlyObject: {effect: check, kind: equal, operands: [{expected: {value: object}}], view: type, each: true}
+  isString: {effect: check, kind: equal, operands: [{expected: {value: string}}], view: type}
+  containsOnlyString: {effect: check, kind: equal, operands: [{expected: {value: string}}], view: type, each: true}
+  isNumeric: {effect: check, kind: predicate}
+  isCallable: isNumeric
+  isClosedResource: isNumeric
+  isIterable: isNumeric
+  isResource: isNumeric
+  isScalar: isNumeric
+  isFinite: isNumeric
+  isInfinite: isNumeric
+  isJson: isNumeric
+  isList: isNumeric
+  isNan: isNumeric
+  isReadable: isNumeric
+  isWritable: isNumeric
+  directoryExists: isNumeric
+  fileExists: {effect: check, kind: present, view: file}
+  containsOnlyNull: {effect: check, kind: absent, each: true}
+  containsOnlyNumeric: {effect: check, kind: predicate, each: true}
+  containsOnlyCallable: containsOnlyNumeric
+  containsOnlyClosedResource: containsOnlyNumeric
+  containsOnlyIterable: containsOnlyNumeric
+  containsOnlyResource: containsOnlyNumeric
+  containsOnlyScalar: containsOnlyNumeric
+  objectEquals: {effect: check, kind: predicate, operands: [{predicate: 1, default: equals}, {arguments: 0}]}
+  callback: {effect: check, kind: predicate, operands: [{predicate: 0}]}
+  anything: {effect: wildcard}
+  logicalNot: {effect: check, negates: next, operands: [{matcher: 0, group: phpunit}]}
+  # What is no constraint is compared as by equalTo.
+  logicalAnd: {effect: check, kind: equal, compares: [own], joins: and, operands: [{matcher: {rest: 0}, group: phpunit}, {expected: {rest: 0}}]}
+  logicalOr: {effect: check, kind: equal, compares: [own], joins: or, operands: [{matcher: {rest: 0}, group: phpunit}, {expected: {rest: 0}}]}
