@@ -15,8 +15,8 @@ func Load(path string) (*Set, error) { return load(os.DirFS(path), ".") }
 // Match is what the tables say of one name. More than one table can.
 type Match struct {
 	From      []Origin
-	checks    []*CheckRow
-	lifecycle []*LifecycleRow
+	checks    [][]*CheckRow // the alternatives of each origin
+	lifecycle [][]*LifecycleRow
 }
 
 // Origin is the table and the name that a row stands under.
@@ -118,7 +118,7 @@ func (s *Set) Registrations(surface string) []Match {
 		for _, name := range sortedNames(t.Lifecycle) {
 			for _, r := range t.Lifecycle[name] {
 				if slices.Contains([]string{"annotation", "base", "convention"}, r.By) || r.Registers == "provider" && r.By == "" {
-					out = append(out, Match{From: []Origin{t.origin(name)}, lifecycle: []*LifecycleRow{r}})
+					out = append(out, Match{From: []Origin{t.origin(name)}, lifecycle: [][]*LifecycleRow{{r}}})
 				}
 			}
 		}
@@ -185,8 +185,8 @@ func (s *Set) match(surface, last string, found func(t *Table, name string) bool
 			continue
 		}
 		m.From = append(m.From, t.origin(name))
-		m.checks = append(m.checks, t.Checks[name]...)
-		m.lifecycle = append(m.lifecycle, called...)
+		m.checks = append(m.checks, t.Checks[name])
+		m.lifecycle = append(m.lifecycle, called)
 	}
 	return m, m.From != nil
 }
