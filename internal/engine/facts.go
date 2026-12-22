@@ -15,6 +15,8 @@ func truth(v bool) query.Truth {
 	return query.False
 }
 
+// closure holds the backward slice of one value. An entry is true when every
+// step to it is certain and false when some step crosses an unresolved call.
 type closure struct {
 	seen      map[*graph.Value]bool
 	otherwise query.Truth
@@ -50,42 +52,95 @@ func (fc *flowClosure) indexFlows(t *graph.Test) {
 	}
 }
 
+// An unresolved call receives its inputs, but its result need not depend on
+// them. A summarized return that names an input is a separate, certain step.
+func certainFlow(from, to *graph.Value) bool {
+	if to.Origin == nil || !to.Origin.Unknown || to.Kind != "call" {
+		return true
+	}
+	if to.Name == "await" && len(to.Args) == 1 && to.Args[0].Awaited {
+		return true
+	}
+	uses := func(vs []*graph.Value) (n int) {
+		for _, v := range vs {
+			if v == from {
+				n++
+			}
+		}
+		return n
+	}
+	inputs := uses(to.Args)
+	if to.Receiver == from {
+		inputs++
+	}
+	return to.Origin.Summary != nil && uses(to.Deps) > inputs
+}
+
 // Many rules ask about the same operand. Traverse each backward slice once.
 func (fc *flowClosure) depends(from, on *graph.Value) query.Truth {
 	if from == on {
 		return query.True
 	}
+	c := fc.backward(from)
+	if certain, reached := c.seen[on]; reached {
+		if certain {
+			return query.True
+		}
+		return query.Unknown
+	}
+	return c.otherwise
+}
+
+// mayUse reports that on was an input somewhere before from, even when an
+// unresolved call leaves the dependence itself unproved.
+func (fc *flowClosure) mayUse(from, on *graph.Value) bool {
+	_, reached := fc.backward(from).seen[on]
+	return reached
+}
+
+func (fc *flowClosure) backward(from *graph.Value) closure {
 	if fc.reach == nil {
 		fc.reach = make(map[*graph.Value]closure)
 	}
 	c, ok := fc.reach[from]
 	if !ok {
-		c = closure{map[*graph.Value]bool{}, query.False}
-		todo := []*graph.Value{from}
-		for len(todo) > 0 {
-			if len(c.seen) >= 4096 {
-				c.otherwise = query.Unknown
-				break
-			}
-			v := todo[len(todo)-1]
-			todo = todo[:len(todo)-1]
-			if v == nil || c.seen[v] {
-				continue
-			}
-			c.seen[v] = true
-			if v.Unknown {
-				c.otherwise = query.Unknown
-			}
-			todo = append(todo, fc.incoming[v]...)
-		}
+		c = fc.slice(from)
 		if len(fc.reach) < 256 {
 			fc.reach[from] = c
 		}
 	}
-	if c.seen[on] {
-		return query.True
+	return c
+}
+
+func (fc *flowClosure) slice(from *graph.Value) closure {
+	c := closure{map[*graph.Value]bool{}, query.False}
+	todo, uncertain := []*graph.Value{from}, []*graph.Value(nil)
+	for certain := true; len(todo) > 0; {
+		if len(c.seen) >= 4096 {
+			c.otherwise = query.Unknown
+			break
+		}
+		v := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if _, seen := c.seen[v]; v != nil && !seen {
+			c.seen[v] = certain
+			if v.Unknown {
+				c.otherwise = query.Unknown
+			}
+			for _, source := range fc.incoming[v] {
+				if certainFlow(source, v) {
+					todo = append(todo, source)
+				} else {
+					uncertain = append(uncertain, source)
+				}
+			}
+		}
+		if len(todo) == 0 {
+			// Certain steps come first, so a value both reach stays certain.
+			todo, uncertain, certain = uncertain, nil, false
+		}
 	}
-	return c.otherwise
+	return c
 }
 
 // unknownReaches is the single source of truth shared by unknown_reaches,
@@ -519,6 +574,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "flows_to" {
 		return a.depends(other.(*graph.Value), v)
+	}
+	if name == "input_to" {
+		if from := other.(*graph.Value); !a.mayUse(from, v) {
+			return a.depends(from, v)
+		}
+		return query.True
 	}
 	if name == "ambient" {
 		return truth(v.Ambient)

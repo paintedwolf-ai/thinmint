@@ -45,7 +45,11 @@ predicates:
         as: check
         where:
           all:
-            - call: [value.observes, check, loop.element]
+            - exists:
+                from: check.operands
+                as: operand
+                where:
+                  fact: [input_to, loop.element, operand]
             - call: [check.positive_element, check]
 
   - name: path.checked_alternative
