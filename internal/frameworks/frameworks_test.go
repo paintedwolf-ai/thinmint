@@ -118,6 +118,7 @@ func TestLoad(t *testing.T) {
 		{"option by type", head + "  m: {effect: double, options: [{at: {argument: x}, type: failure, then: {sets: failure, operands: [{result: x}]}}]}", "", ""},
 		{"option by type and value", head + "  m: {effect: double, options: [{at: {argument: x}, type: list, is: [a], then: {sets: value}}]}", "", "for values or for one type"},
 		{"alternative for a failure", head + "  m: {takes: {types: [failure]}, effect: double}", "", "only an option asks"},
+		{"operand for a failure", head + "  m: {effect: check, kind: equal, operands: [{expected: 0, type: failure}]}", "", "only an option asks"},
 		{"one call", head + "  m: {effect: double, sets: failure, once: true}", "", ""},
 		{"one call of several results", head + "  m: {effect: double, sets: results, once: true}", "", "once belongs to"},
 		{"raised value", head + "  m: {effect: double, sets: value, raises: true}", "", "raises belongs to"},

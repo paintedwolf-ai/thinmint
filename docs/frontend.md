@@ -1033,9 +1033,9 @@ differ is unknown.
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
 Each has `takes`: a `count` of arguments, `types` by position, or both. The types are
 `text`, `integer`, `real`, `callable`, `pattern`, `class`, `object` for a value with
-members, and `any`. An object or a map that is
+members, `list` for a list or a tuple, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
-may be one, and a list is none of these. If only one alternative is left and it only may fit,
+may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
 several may fit, the fields on which they agree hold, so the alternatives of a name
 must cover every type that its arguments can have.
@@ -1384,7 +1384,7 @@ change. Every call records the binding its callee was read from.
 | `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: one for each call, in order, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. What a call after the last of the `results` does is unknown. |
 | `once` | beside `sets`: it holds for one call. Several in a row are used in order. |
 | `raises` | beside `sets: results`: a failure among them is raised. Without it, it is a value like the others. |
-| `clears` | the calls made before it no longer count |
+| `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. If the reset may not run, the count is unknown |
 | `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from

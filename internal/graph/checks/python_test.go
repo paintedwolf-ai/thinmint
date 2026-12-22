@@ -161,7 +161,10 @@ func TestPythonDoubles(t *testing.T) {
 		"call count":                 {`Mock().call_count`, "double; step; record"},
 		"part of the record":         {`Mock().call_args.args`, "nothing"},
 		"reset":                      {`Mock().reset_mock()`, "double; step clears; a mock"},
-		"reset with its value":       {`Mock().reset_mock(return_value=True)`, "double; step clears ?; a mock"},
+		"reset with its value":       {`Mock().reset_mock(return_value=True)`, "double; step sets value ? clears; a mock"},
+		"reset with everything":      {`Mock().reset_mock(return_value=True, side_effect=True)`, "double; step sets value ? clears; a mock"},
+		"reset without its value":    {`Mock().reset_mock(return_value=False)`, "double; step clears; a mock"},
+		"reset not known":            {`Mock().reset_mock(side_effect=x)`, "double; step clears ?; a mock"},
 		"patch":                      {`mock.patch("shop.price")`, "double for shop.price gives unittest-mock with members"},
 		"patch with a value":         {`mock.patch("shop.price", return_value=3)`, "double for shop.price sets value 3 gives unittest-mock with members"},
 		"patch with another":         {`mock.patch("shop.price", f)`, "double for shop.price sets binding f"},
@@ -173,6 +176,37 @@ func TestPythonDoubles(t *testing.T) {
 		"patch stopped":              {`mock.patch("shop.price").stop()`, "double for shop.price gives unittest-mock with members; double ends this"},
 		"several patches":            {`mock.patch.multiple("shop", price=f)`, "double gives unittest-mock with members ?; ?"},
 	})
+}
+
+// TestNamedFailure gives a double a failure that a name holds.
+func TestNamedFailure(t *testing.T) {
+	t.Parallel()
+	const source = "Mock(side_effect=err)"
+	set, s := frameworks.Builtin(), st.Surface(t, "py")
+	for value, want := range map[string]string{
+		"ValueError()": "double sets failure err; a mock",
+		"3":            "double ?; a mock",
+		"":             "double ?; a mock", // assigned twice, so the caller knows no value
+	} {
+		tree, err := syntax.Parse("x.py", s, []byte(strings.Replace(pythonCall, "HERE", source+"; f("+value+")", 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := strings.Index(pythonCall, "HERE")
+		known := func(n syntax.Node) (Held, bool) {
+			if value == "" || n.Kind() != syntax.Name || n.Name() != "err" {
+				return Held{}, false
+			}
+			held := expressionAt(tree.Root(), at+len(source)+2).One(syntax.PartArguments)
+			if held.Kind() == syntax.Argument {
+				held = held.One(syntax.PartValue)
+			}
+			return Held{From: held}, true
+		}
+		if got := doubled(Read(Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set, nil), Set: set, Known: known}, expressionAt(tree.Root(), at))); got != want {
+			t.Errorf("err is %q\ngot  %s\nwant %s", value, got, want)
+		}
+	}
 }
 
 func TestMonkeypatch(t *testing.T) {
