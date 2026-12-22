@@ -587,55 +587,62 @@ rules:
 rules:
   - id: LOCAL_UNKNOWN_SURF
     title: Unknown-only surface control
-    severity: medium
-    claim: cannot_fail
+    severity: low
+    claim: admits
     scope: test
     select:
-      from: test.operations
-      as: op
+      from: test.constraints
+      as: link
       where:
         all:
-          - fact: [production, op]
-          - call: [observation.execution_only, test]
-    witness: source_span
-    risk: Execution only.
-    advice: Check the result.
+          - fact: [production, link.operation]
+          - not:
+              fact: [error_result, link.result]
+          - call: [observation.strongest_weak, link.operation]
+    witness: observation_trace
+    risk: Shape only.
+    advice: Check the content.
     examples:
       - name: py_match
         surface: py
         expect: match
         files:
           prod.py: |
-            def work():
-                return 1
-          test_a.py: |
-            from prod import work
-            def test_a():
-                work()
+            def compute(x):
+                return "ok"
+          test_shape.py: |
+            from prod import compute
+            def test_only_presence():
+                val = compute(1)
+                assert val is not None
       - name: py_clear
         surface: py
         expect: clear
         files:
           prod.py: |
-            def work():
-                return 1
-          test_a.py: |
-            from prod import work
-            def test_a():
-                assert work() == 1
+            def compute(x):
+                return "ok"
+          test_shape.py: |
+            from prod import compute
+            def test_checks_exact():
+                val = compute(1)
+                assert val == "ok"
       - name: go_unknown_only
         surface: go
         expect: unknown
         files:
           prod.go: |
-            package a
-            func work() int { return 1 }
-          a_test.go: |
-            package a
+            package p
+            func compute(x int) string { return "ok" }
+          shape_test.go: |
+            package p
             import "testing"
-            func TestA(t *testing.T) {
-                work()
-                unknownHelper(t)
+            func TestUnresolvedHelper(t *testing.T) {
+                got := compute(1)
+                if len(got) != 2 {
+                    t.Fatal("bad len")
+                }
+                verifyHelper(t, got)
             }
 `
 	if err := os.WriteFile(unknownOnlyPack, []byte(unknownOnlyYAML), 0o600); err != nil {
