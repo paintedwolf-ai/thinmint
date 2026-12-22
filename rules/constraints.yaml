@@ -53,6 +53,21 @@ rules:
         from prod import tag
         def test_transformed():
             assert "ed!" in tag("red")
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_t307.py: |
+        from prod import tag
+        def test_exact_value_read_through_a_function():
+            def read_result():
+                return result
+            result = tag("red")
+            assert "red" in result
+            assert read_result() == "red!"
   - name: go_match
     surface: go
     expect: match
