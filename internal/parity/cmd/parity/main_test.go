@@ -63,6 +63,8 @@ func validReport(version string, ids ...string) *engine.Report {
 			Languages:       map[string]int{"go": 1},
 			Before:          map[string]int{},
 			After:           after,
+			Request:         &engine.Request{Paths: []string{}, Severity: "low", Rules: []string{}},
+			UnanalyzedPaths: []engine.Unanalyzed{},
 		},
 		Groups: groups,
 		DiagnosticsSummary: &engine.Breakdown{

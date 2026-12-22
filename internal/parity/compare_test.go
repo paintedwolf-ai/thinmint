@@ -50,6 +50,8 @@ func makeReport(line int, ids ...string) *engine.Report {
 			Languages:       map[string]int{"go": 1},
 			Before:          map[string]int{},
 			After:           after,
+			Request:         &engine.Request{Paths: []string{}, Severity: "low", Rules: []string{}},
+			UnanalyzedPaths: []engine.Unanalyzed{},
 		},
 		Groups: groups,
 		DiagnosticsSummary: &engine.Breakdown{
@@ -995,8 +997,11 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 			},
 		},
 		{
-			name:   "acknowledged_delta",
-			mutate: func(r *engine.Report) { r.Run.Acknowledged = 1 },
+			name: "acknowledged_delta",
+			mutate: func(r *engine.Report) {
+				r.Run.Acknowledged = 1
+				r.Acknowledged = []engine.AcknowledgedFinding{{ID: "id-9"}}
+			},
 			check: func(t *testing.T, d Diff) {
 				if d.AcknowledgedDelta != 1 {
 					t.Fatalf("AcknowledgedDelta=%d", d.AcknowledgedDelta)
@@ -1013,8 +1018,11 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 			},
 		},
 		{
-			name:   "stale_acknowledgements_delta",
-			mutate: func(r *engine.Report) { r.Run.StaleAcknowledgements = 2 },
+			name: "stale_acknowledgements_delta",
+			mutate: func(r *engine.Report) {
+				r.Run.StaleAcknowledgements = 2
+				r.StaleAcknowledgements = []engine.Acknowledgement{{ID: "id-8"}, {ID: "id-9"}}
+			},
 			check: func(t *testing.T, d Diff) {
 				if d.StaleAcknowledgementsDelta != 2 {
 					t.Fatalf("StaleAcknowledgementsDelta=%d", d.StaleAcknowledgementsDelta)
@@ -1056,6 +1064,18 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		}
 		if diff.CompleteParity() || diff.Empty() || diff.Status() != "diff" {
 			t.Fatalf("gate swap must not report parity: %+v", diff)
+		}
+	})
+
+	t.Run("base_unknown_is_compared", func(t *testing.T) {
+		before, after := makeReport(10, "id-1"), makeReport(10, "id-1")
+		after.Groups[0].Findings[0].BaseUnknown = true
+		diff, err := Compare(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(diff.Changed) != 1 || diff.Changed[0].Before.BaseUnknown || !diff.Changed[0].After.BaseUnknown || diff.Status() != "diff" {
+			t.Fatalf("a finding whose base state became unknown must be reported: %+v", diff)
 		}
 	})
 
