@@ -44,7 +44,7 @@ rules:
         def test_content():
             x = parse("a")
             assert x is not None
-            assert x.id == "a"
+            assert x == "a"
             assert parse("b") is not None
   - name: js_match
     surface: js

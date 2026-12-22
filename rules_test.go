@@ -40,12 +40,10 @@ func rulePairs() []rulePair {
 		return c
 	}
 	pairs := []rulePair{
-		// T647 retired; family replay covered independently in substitutions_test.go.
 		family("T648", "assert bump(2)>0", "assert bump(3)>0", "assert bump(3)==4"),
 		{"T649", "test_ignored.py", "", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(1,a)==1\n", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(a,1)==a\n"},
 		{"T650", "lookup.test.ts", "", `test('same',()=>{const a=document.querySelector("a");expect(document.querySelector("a")).toBe(a)})`, `test('same',()=>{const a=document.querySelector("a");expect(a).not.toBeNull();expect(document.querySelector("a")).toBe(a)})`},
 		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
-		// T103 retired; presence/alternatives replay covered independently in facts_test.go and rust_presence_probes_test.go.
 		example("T203", "assert 'a' in tag('a')", "assert tag('a') == 'a!'"),
 		example("T607", "xs=[1,2]\nassert 1 in xs", "xs=[1,2]\nassert bump(1) in xs"),
 		example("T614", "a=1\nx=bump(a)\nassert a==1", "a=1\nx=bump(a)\nassert x==2"),

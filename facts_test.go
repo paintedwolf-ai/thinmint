@@ -859,14 +859,15 @@ def test_t625_ctrl():
     rows = fetch()
     assert rows == [1, 2]
 
-# Pair 3 (present_check): presence on literal input vs equality
-def test_t103_pos():
-    x = parse_text("ok")
-    assert x is not None
+# Pair 3 (T700): distinct inputs checked only for presence vs value equality
+def test_t700_pos():
+    assert parse_text("a") is not None
+    assert parse_text("b") is not None
 
-def test_t103_ctrl():
-    x = parse_text("ok")
-    assert x == "ok"
+def test_t700_ctrl():
+    x = parse_text("a")
+    assert x == "a"
+    assert parse_text("b") is not None
 
 # Pair 4 (T203): text membership vs exact equality
 def test_t203_pos():
@@ -976,7 +977,7 @@ def test_t637_ctrl():
 	}{
 		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
 		{"T625", "test_t625_pos", "test_t625_ctrl", "Check", "check_operator", "truthy", [2]query.Truth{query.True, query.False}},
-		{"T703", "test_t103_pos", "test_t103_ctrl", "Check", "check_operator", "present", [2]query.Truth{query.True, query.False}},
+		{"T700", "test_t700_pos", "test_t700_ctrl", "Check", "check_operator", "equal", [2]query.Truth{query.False, query.True}},
 		{"T203", "test_t203_pos", "test_t203_ctrl", "Check", "check_operator", "contains", [2]query.Truth{query.True, query.False}},
 		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
 		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "check_operator", "constant", [2]query.Truth{query.True, query.False}},
@@ -984,6 +985,17 @@ def test_t637_ctrl():
 		{"T407", "test_t407_pos", "test_t407_ctrl", "Value", "empty_value", "", [2]query.Truth{query.True, query.False}},
 		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "check_operator", "inert", [2]query.Truth{query.True, query.False}},
 		{"T637", "test_t637_pos", "test_t637_ctrl", "Test", "lenient_mark", "", [2]query.Truth{query.True, query.False}},
+	}
+
+	seenRules := map[string]bool{}
+	for _, tc := range pairs {
+		if seenRules[tc.rule] {
+			t.Fatalf("duplicate rule %s in TestFactsTenMarkedPairs; must cover 10 distinct bundled rules", tc.rule)
+		}
+		seenRules[tc.rule] = true
+	}
+	if len(seenRules) != 10 {
+		t.Fatalf("TestFactsTenMarkedPairs covers %d distinct rules, want 10", len(seenRules))
 	}
 
 	for _, tc := range pairs {
