@@ -111,6 +111,13 @@ func (il inertLowerer) inertStatementEvents(u *unit, n *node, depth int) ([]even
 	return nil, false
 }
 
+func (il inertLowerer) inertBlockChild(u *unit, parent, child *node, depth int) ([]event, bool) {
+	if kind(parent) != "statements" && kind(parent) != "function_body" {
+		return nil, false
+	}
+	return il.inertStatementEvents(u, child, depth)
+}
+
 func hasActiveCheck(evs []event) bool {
 	for _, ev := range evs {
 		if ev.op == "check" && ev.name != "inert" {
