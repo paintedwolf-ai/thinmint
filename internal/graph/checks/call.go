@@ -228,6 +228,7 @@ func (c *call) facts() frameworks.Call {
 	}
 	return frameworks.Call{
 		Count: count,
+		Block: c.node.Kind() == syntax.Call && c.node.One(syntax.PartBlock).Valid(),
 		Type: func(position int) frameworks.ArgumentType {
 			if position >= len(positional) {
 				return ""
