@@ -36,6 +36,7 @@ type adapterFlags struct {
 	subtestInBlock      bool // subtest call_expressions inside statement blocks inherit setup
 	numberCardinality   bool // integer literal is a valid loop iteration bound
 	bareZeroArgCalls    bool // bare identifier or member access invokes zero-arg methods rather than returning callable references
+	ownsContainer       bool // adapter populates u.container via its own bounded traversal (e.g. prepareTest)
 }
 
 // moduleHooks groups optional module indexing, discovery, and test-scoping hooks.
@@ -55,6 +56,7 @@ type moduleHooks struct {
 	postLowerTest   func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event
 	implicitReturn  func(b *builder, n, body *node) *node
 	collectionDecl  func(s source, stmt *node, add func(id, value *node, ok bool))
+	suiteLabel      func(s source, p *node) string
 }
 
 // loweringHooks groups optional statement and expression lowering hooks.
@@ -94,6 +96,7 @@ type loweringHooks struct {
 
 // valueSemanticsHooks groups optional frame and value-resolution hooks.
 type valueSemanticsHooks struct {
+	typeSyntax            *typeSyntax
 	callTarget            func(f *frame, v *Value) *unit
 	globalKey             func(p *program, u *unit, name string) string
 	isReversible          func(v *Value) bool

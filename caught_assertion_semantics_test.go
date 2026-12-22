@@ -187,11 +187,40 @@ final class SwiftThrowTests: XCTestCase {
 		})
 	}
 
-	// Grounded throwing assertions on Swift (XCTUnwrap and Swift Testing #require) trigger T624.
-	positives := []struct {
+	// Assertions that record the failure and then throw stay failed when caught.
+	// The same handler around an assertion that only throws rescues the test.
+	cases := []struct {
 		name  string
+		want  bool
 		files map[string]string
 	}{
+		{
+			name: "nunit_assert_caught",
+			files: map[string]string{
+				"NUnitCaughtTests.cs": `using System;
+using NUnit.Framework;
+public class CaughtTests {
+    [Test] public void Swallowed() {
+        try { Assert.That(Compute(), Is.EqualTo(1)); } catch (Exception) { }
+    }
+}
+`,
+			},
+		},
+		{
+			name: "xunit_assert_caught",
+			want: true,
+			files: map[string]string{
+				"XunitCaughtTests.cs": `using System;
+using Xunit;
+public class CaughtTests {
+    [Fact] public void Swallowed() {
+        try { Assert.Equal(1, Compute()); } catch (Exception) { }
+    }
+}
+`,
+			},
+		},
 		{
 			name: "swift_testing_require_caught",
 			files: map[string]string{
@@ -222,12 +251,12 @@ final class XCTUnwrapCaughtTests: XCTestCase {
 		},
 	}
 
-	for _, tc := range positives {
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := scanBundledForCaught(t, tc.files)
 			requireSingleTest(t, tc.name, rep, false)
-			if !hasRule(rep, "T624") {
-				t.Errorf("%s: grounded throwing failure caught by broad handler must trigger T624, groups=%+v", tc.name, rep.Groups)
+			if got := hasRule(rep, "T624"); got != tc.want {
+				t.Errorf("%s: T624=%v, want %v, groups=%+v", tc.name, got, tc.want, rep.Groups)
 			}
 		})
 	}
@@ -1195,13 +1224,15 @@ public class SetupTests {
 }
 
 func TestT624EligibilityDerivedFromFrameworkContract(t *testing.T) {
-	// Built-in conventions: exit_check excludes cpp (no failure_mode: throw check
-	// in C++ tables) while including all 10 throwing surfaces.
+	// Built-in conventions: exit_check excludes cpp and swift, whose assertions
+	// record the failure even when they throw.
 	exitSurfs := engine.Registry().FactDocs["exit_check"].Surfaces
-	if slices.Contains(exitSurfs, "cpp") {
-		t.Fatalf("expected built-in exit_check to exclude cpp, got %v", exitSurfs)
+	for _, s := range []string{"cpp", "swift"} {
+		if slices.Contains(exitSurfs, s) {
+			t.Fatalf("expected built-in exit_check to exclude %s, got %v", s, exitSurfs)
+		}
 	}
-	for _, want := range []string{"py", "js", "ts", "tsx", "java", "kt", "cs", "rb", "php", "swift"} {
+	for _, want := range []string{"py", "js", "ts", "tsx", "java", "kt", "cs", "rb", "php"} {
 		if !slices.Contains(exitSurfs, want) {
 			t.Errorf("expected exit_check to include throwing surface %q, got %v", want, exitSurfs)
 		}

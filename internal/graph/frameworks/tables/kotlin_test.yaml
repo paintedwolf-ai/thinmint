@@ -3,6 +3,7 @@
 framework: kotlin-test
 failure_mode: throw
 surfaces: [kt]
+labels: {absoluteTolerance: absolute, message: message, lazyMessage: message}
 bind:
   - import: kotlin.test
     label: kotlin-test
@@ -11,8 +12,8 @@ names:
   BeforeTest: {effect: setup}
   AfterTest: {effect: teardown}
   Ignore: {effect: registration, registration: skip}
-  assertEquals: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
-  assertNotEquals: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertEquals: {effect: check, kind: equal, operands: {expected: 0, actual: 1}, trailing: {text: message, callable: message, real: absolute}, fatal: true}
+  assertNotEquals: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1}, trailing: {text: message, callable: message, real: absolute}, fatal: true}
   assertSame: {effect: check, kind: identity, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertNotSame: {effect: check, kind: nonidentity, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertContentEquals: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
@@ -22,7 +23,7 @@ names:
   assertNotNull: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
   assertIs: {effect: check, kind: type, operands: {actual: 0, expected: 1}, short: condition, fatal: true}
   assertIsNot: {effect: check, kind: type, operands: {actual: 0, expected: 1}, negate: true, short: condition, fatal: true}
-  assertContains: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  assertContains: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, trailing: {text: message, callable: message}, fatal: true}
   assertFails: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable, RuntimeException]}
   assertFailsWith: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, Throwable, RuntimeException]}
   expect: {effect: check, kind: condition, rest: true, fatal: true}

@@ -154,6 +154,16 @@ func (idx *cppImportIndex) resolveMatcher(name string) (*fw.Table, fw.Entry, boo
 	return nil, fw.Entry{}, false
 }
 
+// approximate reports whether a call builds or refines a comparison target
+// that accepts a range of values, such as Approx(x).margin(m).
+func (idx *cppImportIndex) approximate(s source, fn *node) bool {
+	for kind(fn) == "field_expression" && kind(field(fn, "argument")) == "call_expression" {
+		fn = field(field(fn, "argument"), "function")
+	}
+	_, e, ok := idx.resolveName(strings.TrimPrefix(s.text(fn), "::"))
+	return ok && e.Variant == "approximate"
+}
+
 func cppFrameworkLabels(s source, root *node, add func(string)) {
 	idx := s.buildCppImports(root)
 	for _, inc := range idx.includes {
