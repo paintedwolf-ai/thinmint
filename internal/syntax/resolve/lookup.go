@@ -18,6 +18,7 @@ type asking struct {
 
 // climb is a lookup on its way from the place outwards.
 type climb struct {
+	*query
 	asking
 	ran    bool // out of a function, whose body runs later
 	inner  bool // out of a comprehension, which does not see the names of a class
@@ -31,19 +32,19 @@ const undeclared = "nothing declares or supplies this name"
 
 // lookup finds the first meaning of a name, from the inside out.
 func (q *query) lookup(a asking) (Identity, bool) {
-	c := &climb{asking: a}
-	id, ok := q.meaning(c, a.at)
+	c := &climb{query: q, asking: a}
+	id, ok := c.meaning(a.at)
 	return id.assuming(c.doubt), ok
 }
 
 // meaning looks for a name from a node outwards.
-func (q *query) meaning(c *climb, from syntax.Node) (Identity, bool) {
-	id, ok := q.around(c, from)
+func (c *climb) meaning(from syntax.Node) (Identity, bool) {
+	id, ok := c.around(from)
 	if !ok {
-		id, ok = q.shared(c)
+		id, ok = c.shared()
 	}
 	if !ok {
-		id, ok = q.wildcards(c)
+		id, ok = c.wildcards()
 	}
 	return id, ok
 }
@@ -56,7 +57,7 @@ func (id Identity) assuming(more []Assumption) Identity {
 }
 
 // around looks in the blocks, functions and classes around the name, and in its file.
-func (q *query) around(c *climb, from syntax.Node) (Identity, bool) {
+func (c *climb) around(from syntax.Node) (Identity, bool) {
 	f := c.file
 	for s := from.Parent(); s.Valid(); from, s = s, s.Parent() {
 		part := partOf(s, from)
@@ -68,13 +69,13 @@ func (q *query) around(c *climb, from syntax.Node) (Identity, bool) {
 			continue
 		}
 		if s.Kind() == syntax.Class {
-			if id, ok := q.inClass(c, s, part); ok {
+			if id, ok := c.inClass(s, part); ok {
 				return id, true
 			}
 			if s.Attr(syntax.AttrForm) == "namespace" && f.rules.ImportPath.By == language.Module {
 				return Identity{}, false // a module sees nothing of the module around it
 			}
-		} else if id, ok := q.seen(c, s, c.visible(s, part)); ok {
+		} else if id, ok := c.seen(s, c.visible(s, part)); ok {
 			return id, true
 		}
 		switch s.Kind() {
@@ -105,7 +106,7 @@ func (c *climb) outside(s, from syntax.Node) bool {
 
 // seen turns what a scope shows into a meaning. If it may show nothing, the
 // meaning outside has to be the same.
-func (q *query) seen(c *climb, s syntax.Node, got sight) (Identity, bool) {
+func (c *climb) seen(s syntax.Node, got sight) (Identity, bool) {
 	owns := s.Kind() == syntax.Function || s.Kind() == syntax.Lambda
 	if got.spent && owns {
 		return unknown(unset), true
@@ -113,42 +114,42 @@ func (q *query) seen(c *climb, s syntax.Node, got sight) (Identity, bool) {
 	if got.spent || len(got.ds) == 0 {
 		return Identity{}, false
 	}
-	id := q.pick(got.ds, c.asking)
+	id := c.pick(got.ds, c.asking)
 	if s.Kind() == syntax.Module {
-		id = q.overtaken(c.file, id, c.file.lastWilds(c.wilds, got.ds), c.name, c.role)
+		id = c.overtaken(c.file, id, c.file.lastWilds(c.wilds, got.ds), c.name, c.role)
 	}
 	if !got.maybe {
 		return id, true
 	}
 	if owns {
-		return q.ran(id, got.ds), true
+		return c.provided(id, got.ds), true
 	}
 	rest := *c
-	other, ok := q.meaning(&rest, s)
+	other, ok := rest.meaning(s)
 	if ok || other.Reason != undeclared {
 		other.Binding = id.Binding
 		return agree([]Identity{id, other}, several), true
 	}
-	return q.ran(id, got.ds), true
+	return c.provided(id, got.ds), true
 }
 
-// ran records that a name has a meaning only if the code that gives it one ran.
+// provided records that a name has a meaning only if the code that gives it one ran.
 // Nothing else can be meant, since the name has no value otherwise.
-func (q *query) ran(id Identity, ds []*decl) Identity {
+func (c *climb) provided(id Identity, ds []*decl) Identity {
 	if !id.names() {
 		return id
 	}
 	return id.assuming([]Assumption{{Reason: notRun, Name: ds[0].name, At: ds[0].from}})
 }
 
-func (q *query) inClass(c *climb, s syntax.Node, part syntax.Part) (Identity, bool) {
+func (c *climb) inClass(s syntax.Node, part syntax.Part) (Identity, bool) {
 	rules := c.file.rules
 	got := c.visible(s, part)
 	header := part == syntax.PartBases || part == syntax.PartTypeParameters || part == syntax.PartExtends
 	switch {
 	case s.Attr(syntax.AttrForm) == "namespace":
 		if len(got.ds) == 0 {
-			got.ds = q.sharedIn(c, q.top.find(c.file.fullOf(s)))
+			got.ds = c.sharedIn(c.top.find(c.file.fullOf(s)))
 		}
 	case header:
 	case len(got.ds) > 0 && got.ds[0].header:
@@ -158,19 +159,19 @@ func (q *query) inClass(c *climb, s syntax.Node, part syntax.Part) (Identity, bo
 			return Identity{}, false
 		}
 	case c.ran || len(got.ds) == 0:
-		return q.inherits(c, s)
+		return c.inherits(s)
 	}
-	return q.seen(c, s, got)
+	return c.seen(s, got)
 }
 
 // inherits looks among the members of a class that its body can name.
-func (q *query) inherits(c *climb, s syntax.Node) (Identity, bool) {
-	ds, open := q.search(q.lineage(s), c.name, c.role, c.file)
+func (c *climb) inherits(s syntax.Node) (Identity, bool) {
+	ds, open := c.search(c.lineage(s), c.name, c.role, c.file)
 	if len(ds) > 0 {
-		return q.among(q.lineage(s), c.name, c.role, c.at, false), true
+		return c.among(c.lineage(s), c.name, c.role, c.at, false), true
 	}
 	for i, b := range open {
-		if id, ok := q.listed(c.file, b.Identity, c.name); ok && i == 0 {
+		if id, ok := c.listed(c.file, b.Identity, c.name); ok && i == 0 {
 			return id, true
 		}
 		c.doubt = append(c.doubt, Assumption{Reason: "a base that is not known in full does not declare it", Name: c.name, At: b.At})
@@ -302,26 +303,26 @@ func (f *file) hoists(s syntax.Node) []language.Choice {
 }
 
 // shared looks among the names that other files give to the same package.
-func (q *query) shared(c *climb) (Identity, bool) {
-	for _, s := range q.spaces(c.file) {
-		if ds := q.sharedIn(c, s); len(ds) > 0 {
-			return q.pick(ds, c.asking), true
+func (c *climb) shared() (Identity, bool) {
+	for _, s := range c.spaces(c.file) {
+		if ds := c.sharedIn(s); len(ds) > 0 {
+			return c.pick(ds, c.asking), true
 		}
 	}
 	return Identity{}, false
 }
 
 // spaces lists the spaces that a file belongs to, from the inside out.
-func (q *query) spaces(f *file) []*space {
+func (p *Program) spaces(f *file) []*space {
 	switch {
 	case f.rules.ScopeFiles == language.File:
 		return nil
 	case f.rules.ImportPath.By == language.Directory:
-		return []*space{q.folder(f)}
+		return []*space{p.folder(f)}
 	case !f.shares():
 		return nil
 	}
-	s := q.top.find(f.packageName())
+	s := p.top.find(f.packageName())
 	out := []*space{s}
 	for s != nil && s.outer != nil && f.rules.ScopeFiles != language.Package {
 		s = s.outer
@@ -331,7 +332,7 @@ func (q *query) spaces(f *file) []*space {
 }
 
 // sharedIn lists what other files declare for a name in a space.
-func (q *query) sharedIn(c *climb, s *space) []*decl {
+func (c *climb) sharedIn(s *space) []*decl {
 	if s == nil {
 		return nil
 	}

@@ -162,16 +162,16 @@ func (q *query) inSpace(s *space, a asking) Identity {
 }
 
 // lacks reports whether a file of the directory of f was not read.
-func (q *query) lacks(f *file) bool {
-	return f.rules.ImportPath.By == language.Directory && slices.ContainsFunc(q.unread, func(name string) bool {
+func (p *Program) lacks(f *file) bool {
+	return f.rules.ImportPath.By == language.Directory && slices.ContainsFunc(p.unread, func(name string) bool {
 		return path.Dir(name) == path.Dir(f.path) && slices.Contains(f.tree.Surface().Extensions, path.Ext(name))
 	})
 }
 
 // unreadFor reports whether a file that was not read lies where the names of
 // a path would lead, or has one of them as its own name.
-func (q *query) unreadFor(f *file, parts []string) bool {
-	return len(parts) > 0 && slices.ContainsFunc(q.unread, func(name string) bool {
+func (p *Program) unreadFor(f *file, parts []string) bool {
+	return len(parts) > 0 && slices.ContainsFunc(p.unread, func(name string) bool {
 		if !slices.Contains(f.tree.Surface().Extensions, path.Ext(name)) && !suffixed(f.rules.ImportPath, name) {
 			return false
 		}
@@ -225,11 +225,11 @@ func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity 
 
 // submodule is a file or directory inside a package, if f is the file that
 // stands for the package.
-func (q *query) submodule(f *file, name string) Identity {
+func (p *Program) submodule(f *file, name string) Identity {
 	rule := f.rules.ImportPath
 	if rule.By == language.Package && slices.Contains(rule.Suffixes, "/"+path.Base(f.path)) {
-		if got := q.paths.under(rule, path.Dir(f.path), name); !got.none() {
-			return q.found(f, name, got)
+		if got := p.paths.under(rule, path.Dir(f.path), name); !got.none() {
+			return p.found(f, name, got)
 		}
 	}
 	return unknown(absent)

@@ -22,7 +22,7 @@ func (id Identity) as(from origin) Identity {
 }
 
 // instance is the type of the object that calling a class gives.
-func (q *query) instance(f *file, class Identity) Identity {
+func (q typing) instance(f *file, class Identity) Identity {
 	if class.Outcome != Definite || class.Decl.Kind() != syntax.Class {
 		return class.as(made)
 	}
@@ -77,7 +77,7 @@ func (q *query) method(class syntax.Node, name string) (syntax.Node, bool) {
 
 // gives is the type of what a method returns for an object: what it states, or
 // what all of its returns give.
-func (q *query) gives(fn syntax.Node, object Identity) Identity {
+func (q typing) gives(fn syntax.Node, object Identity) Identity {
 	if t := q.result(fn, 0); t.Outcome == Definite && t.Decl.Kind() == syntax.Class {
 		return t.as(stated)
 	}
@@ -162,16 +162,16 @@ func (q *query) marked(f *file, d *decl, own Identity) Identity {
 
 // known reports whether the language or a table describes something outside
 // the tree.
-func (q *query) known(f *file, id Identity) bool {
+func (p *Program) known(f *file, id Identity) bool {
 	if slices.Contains(f.rules.ImportImplicit.Modules, id.Module) {
 		return true
 	}
-	if q.names == nil || len(id.Members) == 0 {
+	if p.names == nil || len(id.Members) == 0 {
 		return false
 	}
 	of := id
 	of.Members = id.Members[:len(id.Members)-1]
-	found, _ := q.names.Supplies(f.tree.Surface().Name, of.FullName(), id.Members[len(id.Members)-1])
+	found, _ := p.names.Supplies(f.tree.Surface().Name, of.FullName(), id.Members[len(id.Members)-1])
 	return found
 }
 
