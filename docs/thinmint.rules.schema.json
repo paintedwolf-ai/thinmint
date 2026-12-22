@@ -1038,6 +1038,22 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "input_to"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "inspects_caught"
                 },
                 {
@@ -2044,6 +2060,19 @@
               "prefixItems": [
                 {
                   "const": "wildcard"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "within_production"
                 },
                 {
                   "$ref": "#/$defs/path"

@@ -645,11 +645,8 @@ func (f *frame) run(events []event) {
 		case "write", "invalidate":
 			f.write(e)
 			continue
-		case "mock":
+		case "mock", "double":
 			f.setupMock(e)
-			continue
-		case "double":
-			(doubleTracker{f}).scopeDouble(e)
 			continue
 		case "output":
 			for _, arg := range e.args {

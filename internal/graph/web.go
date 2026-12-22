@@ -396,3 +396,91 @@ func lowerWebUnsettledThen(b *builder, u *unit, n *node, sub func(*node) []event
 	}
 	return out, len(out) > 0
 }
+
+func isWebFunction(n *node) bool {
+	return kind(n) == "arrow_function" || kind(n) == "function_expression"
+}
+
+// webDoubleStep classifies one method of the shared Jest and Vitest mock API.
+func webDoubleStep(method string, args []*node, runner string) string {
+	closed := len(args) == 1 && isWebFunction(args[0]) && callFree(args[0])
+	switch method {
+	case "mockReturnValue", "mockResolvedValue", "mockRejectedValue", "mockReturnThis":
+		return doubleSet
+	case "mockReturnValueOnce", "mockResolvedValueOnce", "mockRejectedValueOnce":
+		return doubleOnce
+	case "mockImplementation":
+		// Jest substitutes undefined. Some Vitest versions call through.
+		if closed || len(args) == 0 && runner == "jest" {
+			return doubleSet
+		}
+		return doubleSetAny
+	case "mockImplementationOnce":
+		if closed {
+			return doubleOnce
+		}
+		return doubleOnceAny
+	case "mockRestore":
+		return doubleStop
+	case "mockClear", "mockName":
+		return doubleKeep
+	case "mockReset", "withImplementation":
+		return doubleReset
+	}
+	return ""
+}
+
+func webSpyRunner(s source, call *node) string {
+	switch s.text(field(call, "function")) {
+	case "jest.spyOn":
+		return "jest"
+	case "vi.spyOn":
+		return "vi"
+	}
+	return ""
+}
+
+// webDoubleCall gives a configuration chain on spyOn the identity of the spy
+// it returns, and marks later configuration calls on a named spy.
+func webDoubleCall(s source, n, fn *node, t *term, d int) {
+	if webSpyRunner(s, n) != "" {
+		t.double = doubleSpy
+		return
+	}
+	if kind(fn) != "member_expression" {
+		return
+	}
+	var links []*node
+	root := n
+	for kind(root) == "call_expression" && webSpyRunner(s, root) == "" {
+		member := field(root, "function")
+		if kind(member) != "member_expression" || len(links) >= 16 {
+			return
+		}
+		links = append([]*node{root}, links...)
+		root = field(member, "object")
+	}
+	runner := webSpyRunner(s, root)
+	steps := []string{doubleSpy}
+	var config []*node
+	for _, link := range links {
+		args := children(field(link, "arguments"))
+		step := webDoubleStep(s.text(field(field(link, "function"), "property")), args, runner)
+		if step == "" {
+			return
+		}
+		steps = append(steps, step)
+		config = append(config, args...)
+	}
+	if runner == "" {
+		if len(links) == 1 {
+			t.double = steps[1]
+		}
+		return
+	}
+	spy := s.term(root, d+1)
+	spy.at, spy.raw = t.at, t.raw
+	spy.args = append(spy.args, s.terms(config, d+1)...)
+	spy.double = joinSteps(steps...)
+	*t = spy
+}

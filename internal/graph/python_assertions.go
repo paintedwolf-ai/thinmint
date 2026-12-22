@@ -404,7 +404,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		default:
 			unknownCount++
 		}
-		patches := b.pythonPatchManager(mgr)
+		patches := pythonPatchManager(b, mgr)
 		if alias != nil {
 			lhsNodes := unpack(alias)
 			allID := len(lhsNodes) > 0
@@ -424,7 +424,7 @@ func (b *builder) lowerWith(u *unit, n *node, at Span, sub func(*node) []event) 
 		} else if patches {
 			asBindings = append(asBindings, event{op: "eval", at: b.span(mgr), args: []term{b.term(mgr, 0)}})
 		}
-		if patches || alias != nil && b.monkeypatchContext(mgr) {
+		if patches || alias != nil && monkeypatchContext(b, mgr) {
 			asBindings = append(asBindings, doubleScope(b.span(mgr), "enter"))
 			exits = append([]event{doubleScope(b.span(mgr), "exit")}, exits...)
 		}

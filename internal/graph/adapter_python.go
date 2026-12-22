@@ -209,7 +209,7 @@ func pythonAdapter() *adapter {
 				b.pythonLocals(body)
 			},
 			postLowerTest: func(b *builder, u *unit, n *node, _ *[]event, body []event) []event {
-				return b.pythonPatchDecorators(u, n, body)
+				return pythonPatchDecorators(b, u, n, body)
 			},
 			leaveScope: func(b *builder, prev map[string]bool) {
 				b.pyShadow = prev

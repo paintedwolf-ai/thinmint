@@ -81,7 +81,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, negated, pattern_message, snapshot). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, cs, rb, php, swift, cpp]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [surfaces: py, js, ts, tsx, rs]
-- `complementary(Check, Value)` — Check asserts the logical complement of a branch guard expression on the same value. (unknown when: check is unmodeled or guard/operand is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `complementary(Check, Value)` — Check asserts the logical complement of a branch guard expression on the same value. (unknown when: check is unmodeled, or the guard is an unresolved call or may read the checked value another way) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `configured_value(Operation, Value)` — Value is the return value configured on a test double setup call. (unknown when: operation or configuration is unknown, arity is not 1, or either operand is non-literal) [surfaces: py, js, ts, tsx]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -102,7 +102,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `flow_kind(FlowEdge, FlowKind)` — Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: target backward slice hits an unknown value or the 4096-node bound) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `has_subtests(Test)` — Test declaration registers nested subtests. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -111,6 +111,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `implies(Check, Check)` — First check logically implies the second check over all modeled values. (unknown when: either check cannot be lowered to a comparable constraint domain) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `independent_expectation(ConstraintObservation)` — Constraint observation compares against an expectation independent of the operation's own result. (unknown when: expectation provenance is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `independently_constrains(Check, Operation)` — Check constrains an operation's result independently of the compared expression. (unknown when: check or operation dataflow is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `input_to(Value, Value)` — First value is read while computing the second, including as an argument of an unresolved call. (unknown when: backward slice hits an unknown value or the 4096-node bound) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `inspects_caught(Check, Check)` — First check depends on the caught failure value bound by the second expected-failure check. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `isolated_result(Observation)` — Observed result does not escape to any other operation or unknown call. (unknown when: test has unresolved calls reaching the result) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `item_iteration(Loop)` — Loop iterates over elements of a collection or iterable. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -142,7 +143,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `region_encloses(Region, Check)` — Region directly contains or encloses the check without crossing a handler or cleanup boundary. (unknown when: check owner is missing) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `rejecting_kind(Observation, ObservationKind)` — An additional check of the named observation kind would reject the replayed counterexample. (unknown when: counterexample cannot be replayed or no modeled check kind rejects it) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `replaces(Operation, Operation)` — First operation patches or replaces the target of the second operation. (unknown when: target resolution is incomplete) [surfaces: py, js, ts, tsx]
+- `replaces(Operation, Operation)` — First operation has replaced the binding the second operation calls with a double that never reaches the original. (unknown when: patched binding, active interval or delegation is unproven, or the first operation is an unresolved call) [surfaces: py, js, ts, tsx]
 - `resolved_output(Output)` — Summary output resolves cleanly to a modeled return expression. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `returned_expression(Operation, Value)` — Value matches the expression returned by the operation's summarized body. (unknown when: operation summary is unavailable) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [surfaces: py, js, ts, tsx, rs]
@@ -180,6 +181,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `varying_input(Case, Case)` — Two cases supply different inputs to the same production operation. (unknown when: inputs cannot be compared) [surfaces: go, py, js, ts, tsx]
 - `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [surfaces: go, py, js, ts, tsx, rb, php, cpp]
 - `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, rb, php]
+- `within_production(Operation)` — Operation runs inside a resolved production call rather than in test code. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 
 ## Witnesses and allowed subjects
 

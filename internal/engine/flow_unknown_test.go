@@ -117,6 +117,13 @@ def test_flow_endpoints():
 	if got := a.fact("flows_to", []any{a.wrap(arg), a.wrap(out)}); got != query.Unknown {
 		t.Fatalf("flows_to(arg, out) = %s, want Unknown", got)
 	}
+	// Being read by the unresolved call is certain even when influence is not.
+	if got := a.fact("input_to", []any{a.wrap(arg), a.wrap(out)}); got != query.True {
+		t.Fatalf("input_to(arg, out) = %s, want True", got)
+	}
+	if got := a.fact("input_to", []any{a.wrap(unrelated), a.wrap(out)}); got != query.False {
+		t.Fatalf("input_to(unrelated, out) = %s, want False", got)
+	}
 	if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(out)}); got != query.False {
 		t.Fatalf("flows_to(unrelated, out) = %s, want False", got)
 	}
@@ -206,6 +213,9 @@ func TestFlowEdgesAndUnknownEntities(t *testing.T) {
 	}
 	if got := a.fact("flows_to", []any{a.wrap(v1), a.wrap(unrelated)}); got != query.False {
 		t.Fatalf("expected flows_to(v1, unrelated) == False, got %s", got)
+	}
+	if got := a.fact("input_to", []any{a.wrap(v1), a.wrap(afterUnknown)}); got != query.Unknown {
+		t.Fatalf("input_to(v1, afterUnknown) = %s, want Unknown", got)
 	}
 	if got := a.fact("flows_to", []any{a.wrap(v1), a.wrap(afterUnknown)}); got != query.Unknown {
 		t.Fatalf("expected flows_to(v1, afterUnknown) == Unknown, got %s", got)
