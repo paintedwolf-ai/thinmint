@@ -89,7 +89,7 @@ type Comparison string
 
 // Values lists every comparison.
 func (Comparison) Values() []string {
-	return []string{"loose", "close", "ignores_case", "ignores_space", "ignores_order", "in_order", "parsed", "normalized", "deep", "partial", "ignores_absent", "same_type", "same_size", "identical", "own", "method"}
+	return []string{"loose", "close", "ignores_case", "ignores_space", "ignores_order", "in_order", "parsed", "normalized", "deep", "partial", "ignores_absent", "same_type", "same_size", "identical", "own", "method", "elements", "culture"}
 }
 
 // ArgumentType limits an operand to arguments of one established type.
