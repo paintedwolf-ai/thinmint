@@ -195,11 +195,35 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		}
 		return strings.Compare(a.Test, b.Test)
 	})
-	// Compute acknowledgements and gate verdict over the full selection BEFORE
-	// applying --limit presentation truncation.
-	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements)
+	// Compute acknowledgements and gate verdict over the full unfiltered
+	// selection BEFORE applying presentation filters (--severity, --rule,
+	// --explain, --limit) so display filters never suppress gating or fabricate
+	// stale acknowledgements.
+	completeCoverage := o.Base == "" && o.Explain == "" && current.allTestsSelected() &&
+		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0
+	r.ApplyAcknowledgementsWithScope(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true
+	r.applyPresentationFilters(o)
+	slices.SortStableFunc(r.Groups, func(a, b *Group) int {
+		if o.OrderByClaim {
+			if o.Base != "" {
+				if ta, tb := r.groupChangeTier(a), r.groupChangeTier(b); ta != tb {
+					return ta - tb
+				}
+			}
+			if ra, rb := GroupClaimRank(a), GroupClaimRank(b); ra != rb {
+				return ra - rb
+			}
+		}
+		if a.Severity != b.Severity {
+			return levels[b.Severity] - levels[a.Severity]
+		}
+		if a.Declaration.Path != b.Declaration.Path {
+			return strings.Compare(a.Declaration.Path, b.Declaration.Path)
+		}
+		return a.Declaration.Start - b.Declaration.Start
+	})
 	if o.Limit > 0 && len(r.Groups) > o.Limit {
 		r.Run.OmittedGroups = len(r.Groups) - o.Limit
 		r.Groups = r.Groups[:o.Limit]
@@ -655,38 +679,30 @@ func assignFindingOrdinals(findings []Finding) {
 	}
 }
 
-func (r *Report) include(g *Group, o Options) {
+func (r *Report) include(g *Group, _ Options) {
 	// Assign deterministic source-order ordinals when a declaration has multiple
 	// findings of the same rule with identical binding keys.
 	assignFindingOrdinals(g.Findings)
 
 	var before string
-	keep := g.Findings[:0]
-	for _, f := range g.Findings {
-		before = higher(before, f.Rule.Severity)
-		if o.Explain != "" {
-			if f.ID != o.Explain {
-				continue
-			}
-		} else if len(o.Rules) != 0 {
-			if !slices.Contains(o.Rules, f.Rule.ID) {
-				continue
-			}
-		}
-		g.Severity = higher(g.Severity, f.Rule.Severity)
-		keep = append(keep, f)
+	for i := range g.Findings {
+		before = higher(before, g.Findings[i].Rule.Severity)
+		g.Severity = higher(g.Severity, g.Findings[i].Rule.Severity)
 	}
 	if before != "" {
 		r.Run.Before[before]++
 	}
-	for i := range keep {
-		populateRecommendation(&keep[i])
-	}
-	g.Findings = keep
-	if g.Severity == "" || levels[g.Severity] < levels[o.Severity] {
+	if len(g.Findings) == 0 {
 		return
 	}
-	slices.SortStableFunc(keep, func(a, b Finding) int {
+	// Withhold generated recommendations for incomplete declarations while
+	// keeping independent local findings visible.
+	if !g.Incomplete {
+		for i := range g.Findings {
+			populateRecommendation(&g.Findings[i])
+		}
+	}
+	slices.SortStableFunc(g.Findings, func(a, b Finding) int {
 		if a.Rule.Severity != b.Rule.Severity {
 			return levels[b.Rule.Severity] - levels[a.Rule.Severity]
 		}
@@ -696,6 +712,37 @@ func (r *Report) include(g *Group, o Options) {
 		return strings.Compare(a.Rule.ID, b.Rule.ID)
 	})
 	r.Groups = append(r.Groups, g)
+}
+
+func (r *Report) applyPresentationFilters(o Options) {
+	if o.Explain == "" && len(o.Rules) == 0 && o.Severity == "low" {
+		return
+	}
+	kept := make([]*Group, 0, len(r.Groups))
+	for _, g := range r.Groups {
+		var sev string
+		var filtered []Finding
+		for _, f := range g.Findings {
+			if o.Explain != "" {
+				if f.ID != o.Explain {
+					continue
+				}
+			} else if len(o.Rules) != 0 {
+				if !slices.Contains(o.Rules, f.Rule.ID) {
+					continue
+				}
+			}
+			sev = higher(sev, f.Rule.Severity)
+			filtered = append(filtered, f)
+		}
+		g.Findings = filtered
+		g.Severity = sev
+		if g.Severity == "" || levels[g.Severity] < levels[o.Severity] {
+			continue
+		}
+		kept = append(kept, g)
+	}
+	r.Groups = kept
 }
 func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	fileChanged := a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path]

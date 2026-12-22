@@ -190,6 +190,7 @@ func run(args []string) error {
 		sub := flag.NewFlagSet("rules test", flag.ContinueOnError)
 		subFormat := sub.String("format", *format, "text or json")
 		subRulesFile := sub.String("rules-file", *path, "YAML/JSON bundle path")
+		sub.Func("rule", cli.FlagUsage("rule"), func(id string) error { o.Rules = append(o.Rules, id); return nil })
 		if err := sub.Parse(rest[1:]); err != nil {
 			return err
 		}
@@ -288,11 +289,13 @@ func run(args []string) error {
 			return err
 		}
 		if o.Base != "" {
-			if rawBase, ok := engine.ReadRevisionFile(o.Base, *ackPath); ok {
+			rawBase, status := engine.ReadBaseRevisionFile(o.Base, *ackPath)
+			switch status {
+			case engine.BaseFilePresent:
 				if parsed, err := engine.DecodeAcknowledgements([]query.Source{{Name: *ackPath, Data: rawBase}}); err == nil {
 					baseAcks = parsed
 				}
-			} else {
+			case engine.BaseFileAbsent:
 				baseAcks = map[string]string{}
 			}
 		}
@@ -343,6 +346,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 	slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 		return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
 	})
+	shown := map[string]bool{}
 	for _, g := range ordered {
 		label := g.Severity
 		if g.Change != "" {
@@ -350,6 +354,10 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		}
 		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 		for _, f := range g.Reviews() {
+			shown[f.ID] = true
+			for _, extra := range f.Additional {
+				shown[extra.ID] = true
+			}
 			claimLabel := f.Rule.Claim
 			if gated[f.ID] {
 				claimLabel += ", gate"
@@ -375,11 +383,15 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 					fmt.Fprintln(w, "   ", terminal(f.Witness.Assumptions))
 				}
 			}
-			if f.Recommendation != "" {
+			if !g.Incomplete && f.Recommendation != "" {
 				fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
 			}
 			if explain {
-				fmt.Fprintln(w, "   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
+				if g.Incomplete {
+					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk))
+				} else {
+					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
+				}
 				for _, s := range f.Proof {
 					fmt.Fprintf(w, "    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
 				}
@@ -390,6 +402,23 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		}
 		for _, reason := range g.Reasons {
 			fmt.Fprintln(w, "   ", terminal(reason))
+		}
+	}
+	if len(gated) > 0 {
+		var hiddenBlockers []engine.Finding
+		for _, f := range r.GateFindings(r.Run.Base != "") {
+			if gated[f.ID] && !shown[f.ID] {
+				hiddenBlockers = append(hiddenBlockers, f)
+			}
+		}
+		if len(hiddenBlockers) > 0 {
+			fmt.Fprintf(w, "Gate blockers hidden by display filters (%d):\n", len(hiddenBlockers))
+			for _, f := range hiddenBlockers {
+				fmt.Fprintf(w, "  %s %s:%d (%s, gate) · %s\n", terminal(f.Rule.ID), terminal(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
+				if f.Recommendation != "" {
+					fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
+				}
+			}
 		}
 	}
 	if r.Run.Acknowledged > 0 {
@@ -575,6 +604,13 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 	fmt.Fprintln(w)
 	for _, b := range rep.Bindings {
 		fmt.Fprintf(w, "  %s (%s:%d) = %s", b.SubjectID, terminal(b.Span.Path), b.Span.Line, b.Truth)
+		if b.Truth == query.True {
+			if b.Emitted && b.FindingID != "" {
+				fmt.Fprintf(w, " [finding %s]", b.FindingID)
+			} else if !b.Emitted && b.WithheldReason != "" {
+				fmt.Fprintf(w, " [no finding emitted: %s]", terminal(b.WithheldReason))
+			}
+		}
 		if b.ProofTruncated {
 			fmt.Fprint(w, " [proof display truncated]")
 		}

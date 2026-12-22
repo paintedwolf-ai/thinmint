@@ -17,6 +17,9 @@ type WhyNotBinding struct {
 	Label           string         `json:"label"`
 	Span            graph.Span     `json:"span"`
 	Truth           query.Truth    `json:"truth"`
+	Emitted         bool           `json:"emitted,omitempty"`
+	FindingID       string         `json:"finding_id,omitempty"`
+	WithheldReason  string         `json:"withheld_reason,omitempty"`
 	Decisive        *query.Step    `json:"decisive,omitempty"`
 	Blocking        []UnknownEntry `json:"blocking,omitempty"`
 	Steps           []query.Step   `json:"steps,omitempty"`
@@ -132,9 +135,11 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	}
 	filePath = filepath.ToSlash(filepath.Clean(filePath))
 
+	var matchedRule query.Rule
 	var ruleScope string
 	for _, r := range p.Rules {
 		if r.ID == ruleID {
+			matchedRule = r
 			ruleScope = r.Scope
 			break
 		}
@@ -181,8 +186,33 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 
 	a := newArena()
 	a.domains = fileDomains(tests)
+	a.fileTests = tests
 	a.tracked = snap.tracked
 	root := a.wrap(match)
+
+	groupKey := digest(match.Path, match.Name)
+	groupOrd := 0
+	for _, t := range tests {
+		if digest(t.Path, t.Name) == groupKey {
+			groupOrd++
+		}
+		if t == match {
+			break
+		}
+	}
+	finalGroup := &Group{
+		ID:          digest(groupKey, fmt.Sprint(groupOrd)),
+		Test:        match.Name,
+		Language:    match.Lang,
+		Declaration: match.Span,
+		Incomplete:  match.Incomplete(),
+	}
+	finalRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+	type emittedLink struct {
+		bindingIdx int
+		dedupKey   string
+	}
+	var links []emittedLink
 
 	appendTrace := func(tr query.TraceResult) {
 		rep.Incomplete = rep.Incomplete || tr.Incomplete
@@ -193,7 +223,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 				rep.BindingsTruncated = true
 				continue
 			}
-			rep.Bindings = append(rep.Bindings, WhyNotBinding{
+			b := WhyNotBinding{
 				SubjectID:       tb.Subject.ID,
 				Label:           clip(evidence(tb.Subject.Data)),
 				Span:            location(tb.Subject.Data),
@@ -203,7 +233,26 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 				Steps:           tb.Steps,
 				ProofTruncated:  tb.ProofTruncated,
 				BudgetExhausted: tb.BudgetExhausted,
-			})
+			}
+			if tb.Truth == query.True {
+				prevFindings := len(finalGroup.Findings)
+				prevUnknown := finalRep.Run.Unknown
+				finalRep.collect(finalGroup, a, query.Result{
+					Matches: []query.Match{{Rule: matchedRule, Subject: tb.Subject, Proof: tb.Steps}},
+				})
+				if len(finalGroup.Findings) > prevFindings {
+					b.Emitted = true
+					links = append(links, emittedLink{
+						bindingIdx: len(rep.Bindings),
+						dedupKey:   finalGroup.Findings[len(finalGroup.Findings)-1].dedupKey,
+					})
+				} else if finalRep.Run.Unknown > prevUnknown {
+					b.WithheldReason = "witness replay unsupported or unproved for admits claim"
+				} else {
+					b.WithheldReason = "deduplicated into an earlier matching finding on the same declaration"
+				}
+			}
+			rep.Bindings = append(rep.Bindings, b)
 		}
 	}
 
@@ -223,6 +272,16 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 				return nil, err
 			}
 			appendTrace(tr)
+		}
+	}
+	if len(finalGroup.Findings) > 0 {
+		assignFindingOrdinals(finalGroup.Findings)
+		idByDedup := make(map[string]string, len(finalGroup.Findings))
+		for _, f := range finalGroup.Findings {
+			idByDedup[f.dedupKey] = f.ID
+		}
+		for _, link := range links {
+			rep.Bindings[link.bindingIdx].FindingID = idByDedup[link.dedupKey]
 		}
 	}
 	return rep, nil
