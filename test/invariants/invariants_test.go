@@ -86,6 +86,7 @@ func TestFailingPartFailsOnlyConsumers(t *testing.T) {
 
 	consumer := invariants.Invariant{
 		Name:    "uses-broken",
+		Claim:   "A rule must load every input it consumes so invalid data cannot make it pass.",
 		Anchors: []invariants.Anchor{invariants.Package("internal/a")},
 		Check: func(r *invariants.Run) {
 			_ = loadBroken(r.Corpus)
@@ -93,6 +94,7 @@ func TestFailingPartFailsOnlyConsumers(t *testing.T) {
 	}
 	unrelated := invariants.Invariant{
 		Name:    "ignores-broken",
+		Claim:   "Independent rules must run even when an unrelated input fails so failures stay local.",
 		Anchors: []invariants.Anchor{invariants.Package("internal/a")},
 		Check: func(r *invariants.Run) {
 			r.Expect(len(r.GoFiles(invariants.Production, "internal/a")), "a files")

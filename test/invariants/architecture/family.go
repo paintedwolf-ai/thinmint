@@ -134,7 +134,8 @@ var Family = invariants.Family{
 	Name: "architecture",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "package-boundaries",
+			Name:  "package-boundaries",
+			Claim: "Graph and query packages cannot import each other or the engine, so adapters stay independent of analysis.",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
@@ -159,7 +160,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "no-detector-ids-in-go",
+			Name:  "no-detector-ids-in-go",
+			Claim: "Go code cannot dispatch on bundled rule IDs, so detectors remain in the catalog.",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/engine"),
 				invariants.Package("internal/graph"),
@@ -206,7 +208,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "adapters-emit-no-findings-or-severity",
+			Name:  "adapters-emit-no-findings-or-severity",
+			Claim: "Adapters cannot define findings or severity, so only rules assign outcomes.",
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 			},
@@ -231,7 +234,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "adapter-fields-are-model-fields",
+			Name:  "adapter-fields-are-model-fields",
+			Claim: "Adapter structures expose only model fields, so language adapters cannot encode detectors.",
 			Anchors: []invariants.Anchor{
 				invariants.Decl("internal/graph", "Check"),
 			},
@@ -333,7 +337,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "reports-do-not-branch-on-rule-id",
+			Name:  "reports-do-not-branch-on-rule-id",
+			Claim: "Report formatting cannot branch on rule IDs, so new detectors use the same renderer.",
 			Anchors: []invariants.Anchor{
 				invariants.GoPath("main.go"),
 				invariants.GoPath("output_views.go"),
@@ -364,7 +369,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "single-owner-parser-and-yaml-imports",
+			Name:  "single-owner-parser-and-yaml-imports",
+			Claim: "Only the shared document loader decodes YAML and the graph adapters and parser helpers import Tree-sitter, so decoding stays with its owner.",
 			Exempt: []invariants.Exemption{
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: The shared document loader decodes YAML."},
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
@@ -411,7 +417,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "single-owner-registry-construction",
+			Name:  "single-owner-registry-construction",
+			Claim: "Only the engine registry constructor builds the query registry, so every adapter shares one definition of facts.",
 			Exempt: []invariants.Exemption{
 				{Key: "internal/engine/registry.go:Registry:query.Registry", Reason: "permanent: Registry assembles the engine's shared definitions and facts."},
 			},

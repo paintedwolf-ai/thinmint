@@ -31,7 +31,8 @@ var Family = invariants.Family{
 	Name: "catalog",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "unique-ids-and-resolved-references",
+			Name:  "unique-ids-and-resolved-references",
+			Claim: "Bundled rules and predicates have unique identities and resolved references, so each catalog entry has one meaning.",
 			Anchors: []invariants.Anchor{
 				invariants.Dir("rules"),
 				invariants.Dir("predicates"),
@@ -67,7 +68,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "yaml-and-json-normalize-identically",
+			Name:  "yaml-and-json-normalize-identically",
+			Claim: "YAML and JSON catalogs compile to identical plans, so syntax cannot change rule meaning.",
 			Anchors: []invariants.Anchor{
 				invariants.Dir("rules"),
 				invariants.Dir("predicates"),
@@ -109,7 +111,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "rules-carry-required-metadata",
+			Name:  "rules-carry-required-metadata",
+			Claim: "Every bundled rule declares its scope, severity, title, risk and advice, so reports carry complete guidance.",
 			Anchors: []invariants.Anchor{
 				invariants.Dir("rules"),
 			},
@@ -136,7 +139,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "no-heuristic-fact-names",
+			Name:  "no-heuristic-fact-names",
+			Claim: "Registered facts exclude heuristic signals, so predicates depend on semantic evidence.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "Registry"),
 			},
@@ -154,7 +158,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "every-fact-explicitly-classified",
+			Name:  "every-fact-explicitly-classified",
+			Claim: "Every registered fact has an explicit classification, so unsupported inference cannot enter by default.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/engine", "Registry"),
 			},

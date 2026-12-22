@@ -145,7 +145,8 @@ var Family = invariants.Family{
 	Name: "read-only",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "processes-go-through-the-git-door",
+			Name:  "processes-go-through-the-git-door",
+			Claim: "Only the Git entry point starts processes and callers use read-only commands, so analysis cannot run arbitrary programs.",
 			// Keep these keys distinct from the bare site used to report
 			// function values and nonconstant arguments inside the helpers.
 			Exempt: []invariants.Exemption{
@@ -237,6 +238,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:    "no-network-imports",
+			Claim:   "Production files cannot import network clients, so analysis stays local.",
 			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
 			Check: func(r *invariants.Run) {
 				for _, f := range r.GoFiles(invariants.Production, ".") {
@@ -254,6 +256,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:    "no-filesystem-writes",
+			Claim:   "Production code cannot call filesystem mutation APIs, so analysis leaves the scanned tree intact.",
 			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
 			Check: func(r *invariants.Run) {
 				pkgs := r.TypedPackages(".")
@@ -271,7 +274,8 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name: "no-policy-from-scanned-tree",
+			Name:  "no-policy-from-scanned-tree",
+			Claim: "Only explicit policy entry points load external rules, so scanned files cannot select policy.",
 			Exempt: []invariants.Exemption{
 				{Key: "internal/query/load.go:Load", Reason: "permanent: The explicit rules file loader delegates document decoding to docload."},
 				{Key: "internal/graph/frameworks/frameworks.go:Load", Reason: "permanent: The explicit framework file loader delegates document decoding to docload."},
@@ -305,6 +309,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:    "no-model-clients",
+			Claim:   "Production packages cannot import model clients, so analysis remains local and deterministic.",
 			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
 			Check: func(r *invariants.Run) {
 				for _, f := range r.GoFiles(invariants.Production, ".") {

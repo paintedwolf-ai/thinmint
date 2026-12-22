@@ -388,7 +388,8 @@ var Family = invariants.Family{
 	Name: "interface",
 	Invariants: []invariants.Invariant{
 		{
-			Name: "cli-is-closed-set",
+			Name:  "cli-is-closed-set",
+			Claim: "CLI registrations and documentation agree with the command table, so undocumented flags cannot ship.",
 			Anchors: []invariants.Anchor{
 				invariants.Decl("internal/cli", "Commands"),
 				invariants.GoPath("main.go"),
