@@ -124,6 +124,7 @@ func TestLoad(t *testing.T) {
 		{"alternative for a failure", head + "  m: {takes: {types: [failure]}, effect: double}", "", "only an option asks"},
 		{"operand for a failure", head + "  m: {effect: check, kind: equal, operands: [{expected: 0, type: failure}]}", "", "only an option asks"},
 		{"other arguments", head + "  m: {effect: step, operands: [{arguments: {rest: 0}, others: fail}]}", "", ""},
+		{"other arguments than in a call", head + "  m: {effect: check, kind: interaction, operands: [{call: 1, others: expected}]}", "", ""},
 		{"other values", head + "  m: {effect: check, kind: equal, operands: [{expected: 0, others: fail}]}", "", "others belongs to"},
 		{"others in some way", head + "  m: {effect: step, operands: [{arguments: 0, others: sometimes}]}", "", "others is fail or expected"},
 		{"one call", head + "  m: {effect: double, sets: failure, once: true}", "", ""},

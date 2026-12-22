@@ -35,6 +35,7 @@ names:
   expects: {effect: check, evaluated: end, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
   forbids: {effect: check, evaluated: end, negates: next, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
   verify: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {link: "*"}}, {count: {value: 1}}], yields: expected}
+  awaits: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, others: expected}]}
   told: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, group: m}]}
   waits: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {limit: 2}]}
   differs: {effect: comparison, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], returns: difference}
@@ -594,6 +595,17 @@ func TestOtherArguments(t *testing.T) {
 		}
 		if got := e.Steps[0].Others(); got != c.want {
 			t.Errorf("%+v: got %q", c, got)
+		}
+	}
+}
+
+func TestOtherArgumentsThanInACall(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{"awaits": "expected", "told": ""} {
+		source := on("call."+name, st.Name("d"), then(st.Name("d"), "save", num("3")))
+		e, ok := Read(Context{Program: fake{}, Set: load(t)}, st.File(t, st.Surface(t, "js"), "x", source).Root().One(syntax.PartItems))
+		if !ok || len(e.Steps) != 1 || e.Steps[0].Others() != want {
+			t.Errorf("%s: got %+v", name, e)
 		}
 	}
 }
