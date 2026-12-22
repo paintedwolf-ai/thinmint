@@ -81,6 +81,13 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	exReport, err := engine.TestRuleExamples(p, engine.Options{Workers: 1})
+	if err != nil {
+		t.Fatalf("TestRuleExamples(%s): %v", dir, err)
+	}
+	if exReport.Total != 2 || exReport.Passed != 2 || len(exReport.Failures) != 0 {
+		t.Fatalf("external rule examples failed: %+v", exReport)
+	}
 	code := "def test_items():\n    rows = search()\n    if len(rows) == 0:\n        return\n    for item in rows:\n        assert item == 'wolf'\n"
 	files := map[string]string{"test_a.py": code, "test_b.py": code}
 	scanRevisions(t, files, files)

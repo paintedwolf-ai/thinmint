@@ -16,3 +16,27 @@ rules:
     witness: feasible_path
     risk: The test returns without checking any item.
     advice: Decide whether empty results should fail this test.
+    examples:
+      - name: py_match
+        surface: py
+        expect: match
+        span: test_items.py:4
+        witness_type: "feasible_path"
+        files:
+          test_items.py: |
+            def test_items():
+                rows = search()
+                if len(rows) == 0:
+                    return
+                for item in rows:
+                    assert item == "wolf"
+      - name: py_control
+        surface: py
+        expect: clear
+        files:
+          test_items.py: |
+            def test_items():
+                rows = search()
+                assert len(rows) > 0
+                for item in rows:
+                    assert item == "wolf"
