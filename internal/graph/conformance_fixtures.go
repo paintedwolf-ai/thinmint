@@ -700,7 +700,7 @@ TEST(RowTest, Single) {
 	cells[ConformanceKey{"snapshots", "php"}] = ConformanceCell{
 		Path:     "SnapTest.php",
 		Positive: "<?php\ntest('snap', function () {\n  expect(f(1))->toMatchSnapshot();\n});\n",
-		Control:  "<?php\ntest('value', function () {\n  expect(f(1))->toBe(3);\n});\n",
+		Control:  "<?php\ntest('value', function () {\n  expect(f(1))->toEqual(3);\n});\n",
 		VerifyControl: func(tests []*Test) bool {
 			return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
 		},

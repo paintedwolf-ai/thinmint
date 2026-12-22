@@ -509,11 +509,14 @@ end
 		}
 	})
 
-	t.Run("minitest delta tolerance emits allclose with 3 operands and epsilon stays condition", func(t *testing.T) {
+	t.Run("minitest delta tolerance emits allclose with explicit or omitted delta and epsilon stays condition", func(t *testing.T) {
 		deltaSrc := `require 'minitest/autorun'
 class DeltaTest < Minitest::Test
   def test_delta
     assert_in_delta 3.0, f(1), 0.1
+  end
+  def test_default_delta
+    assert_in_delta 3.0, f(1)
   end
   def test_epsilon
     assert_in_epsilon 3.0, f(1), 0.1
@@ -524,8 +527,8 @@ class DeltaTest < Minitest::Test
 end
 `
 		tests := withTables(t, fw.Builtin(), map[string]string{"delta_test.rb": deltaSrc})
-		if len(tests) != 3 {
-			t.Fatalf("got %d tests, want 3", len(tests))
+		if len(tests) != 4 {
+			t.Fatalf("got %d tests, want 4", len(tests))
 		}
 		if len(tests[0].Checks) != 1 || tests[0].Checks[0].Kind != "allclose" || len(tests[0].Checks[0].Operands) != 3 {
 			t.Fatalf("assert_in_delta checks = %+v, want allclose with 3 operands", tests[0].Checks)
@@ -534,11 +537,18 @@ end
 		if ops[0].Name != "f" || ops[1].Raw != "3.0" || ops[2].Raw != "0.1" {
 			t.Errorf("assert_in_delta operands = [%s, %s, %s], want [f, 3.0, 0.1]", ops[0].Name, ops[1].Raw, ops[2].Raw)
 		}
-		if len(tests[1].Checks) != 1 || tests[1].Checks[0].Kind != "condition" {
-			t.Errorf("assert_in_epsilon checks = %+v, want condition (not equal or abs allclose)", tests[1].Checks)
+		if len(tests[1].Checks) != 1 || tests[1].Checks[0].Kind != "allclose" || len(tests[1].Checks[0].Operands) != 2 {
+			t.Fatalf("omitted-delta assert_in_delta checks = %+v, want allclose with 2 operands (not equal or fabricated tolerance)", tests[1].Checks)
 		}
-		if len(tests[2].Checks) != 1 || tests[2].Checks[0].Kind != "equal" || len(tests[2].Checks[0].Operands) != 2 {
-			t.Errorf("assert_equal checks = %+v, want equal with 2 operands", tests[2].Checks)
+		dops := tests[1].Checks[0].Operands
+		if dops[0].Name != "f" || dops[1].Raw != "3.0" {
+			t.Errorf("omitted-delta assert_in_delta operands = [%s, %s], want [f, 3.0]", dops[0].Name, dops[1].Raw)
+		}
+		if len(tests[2].Checks) != 1 || tests[2].Checks[0].Kind != "condition" {
+			t.Errorf("assert_in_epsilon checks = %+v, want condition (not equal or abs allclose)", tests[2].Checks)
+		}
+		if len(tests[3].Checks) != 1 || tests[3].Checks[0].Kind != "equal" || len(tests[3].Checks[0].Operands) != 2 {
+			t.Errorf("assert_equal checks = %+v, want equal with 2 operands", tests[3].Checks)
 		}
 
 		specSrc := `require 'minitest/spec'
@@ -546,15 +556,30 @@ describe 'delta' do
   it 'uses must_be_within_delta' do
     _(f(1)).must_be_within_delta 3.0, 0.1
   end
+  it 'uses omitted must_be_within_delta' do
+    _(f(1)).must_be_within_delta 3.0
+  end
+  it 'keeps must_be_within_epsilon separate' do
+    _(f(1)).must_be_within_epsilon 3.0, 0.1
+  end
 end
 `
 		specTests := withTables(t, fw.Builtin(), map[string]string{"delta_spec.rb": specSrc})
-		if len(specTests) != 1 || len(specTests[0].Checks) != 1 || specTests[0].Checks[0].Kind != "allclose" || len(specTests[0].Checks[0].Operands) != 3 {
-			t.Fatalf("must_be_within_delta checks = %+v, want allclose with 3 operands", specTests)
+		if len(specTests) != 3 {
+			t.Fatalf("got %d minitest/spec tests, want 3", len(specTests))
+		}
+		if len(specTests[0].Checks) != 1 || specTests[0].Checks[0].Kind != "allclose" || len(specTests[0].Checks[0].Operands) != 3 {
+			t.Fatalf("must_be_within_delta checks = %+v, want allclose with 3 operands", specTests[0].Checks)
 		}
 		sops := specTests[0].Checks[0].Operands
 		if sops[0].Name != "f" || sops[1].Raw != "3.0" || sops[2].Raw != "0.1" {
 			t.Errorf("must_be_within_delta operands = [%s, %s, %s], want [f, 3.0, 0.1]", sops[0].Name, sops[1].Raw, sops[2].Raw)
+		}
+		if len(specTests[1].Checks) != 1 || specTests[1].Checks[0].Kind != "allclose" || len(specTests[1].Checks[0].Operands) != 2 {
+			t.Fatalf("omitted must_be_within_delta checks = %+v, want allclose with 2 operands", specTests[1].Checks)
+		}
+		if len(specTests[2].Checks) != 1 || specTests[2].Checks[0].Kind != "condition" {
+			t.Errorf("must_be_within_epsilon checks = %+v, want condition", specTests[2].Checks)
 		}
 	})
 }
