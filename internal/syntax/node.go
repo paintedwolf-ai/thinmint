@@ -24,6 +24,7 @@ type node struct {
 	bodies               map[*node]*node // of a root: see heredocBody
 	operand              *node           // see ranks.skip
 	operandRank          int8
+	chained              bool // see converter.chain
 }
 
 // kid is a child with the name of its field.
