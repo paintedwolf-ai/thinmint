@@ -19,7 +19,7 @@ type Source struct {
 	Applied  bool     // the arguments after this one are passed to it
 }
 
-var sourceWords = []string{"receiver", "block", "rest", "none", "stream"}
+var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled"}
 
 // DecodeDoc reads a source from a table.
 func (s *Source) DecodeDoc(n *docload.Node) error {
@@ -93,6 +93,7 @@ type Operand struct {
 	Unit     string   // of a tolerance: absolute, relative, places or ulps
 	Default  Constant // the documented value when the argument is left out
 	Format   string   // the codec that reads the names inside a format text
+	Counts   string   // of a count: least or most, or exactly if empty
 	Path     bool     // of a key: a text that names a key inside a key, with dots
 }
 
@@ -117,11 +118,12 @@ const (
 	AsCount     Role = "count"
 	AsPosition  Role = "position"
 	AsLimit     Role = "limit"
+	AsResult    Role = "result" // what a double is set to give
 )
 
 // Values lists every role.
 func (Role) Values() []string {
-	return []string{string(AsExpected), string(AsTolerance), string(AsMessage), string(AsFailure), string(AsBound), string(AsCondition), string(AsHandler), string(AsMatcher), string(AsOperator), string(AsPredicate), string(AsArguments), string(AsCall), string(AsHandle), string(AsKey), string(AsCount), string(AsPosition), string(AsLimit)}
+	return []string{string(AsExpected), string(AsTolerance), string(AsMessage), string(AsFailure), string(AsBound), string(AsCondition), string(AsHandler), string(AsMatcher), string(AsOperator), string(AsPredicate), string(AsArguments), string(AsCall), string(AsHandle), string(AsKey), string(AsCount), string(AsPosition), string(AsLimit), string(AsResult)}
 }
 
 // DecodeDoc reads an operand from a table.
@@ -137,6 +139,10 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			err = docload.Into(v, &o.Type)
 		case key == "pattern":
 			err = docload.Into(v, &o.Pattern)
+		case key == "counts":
+			if o.Counts, _ = v.Text(); !slices.Contains([]string{"exactly", "least", "most"}, o.Counts) {
+				err = v.Errorf("a count is exactly, least or most")
+			}
 		case key == "path":
 			err = docload.Into(v, &o.Path)
 		case key == "group":
@@ -178,6 +184,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("an operand without a type takes any")
 	case o.Role == AsTolerance && o.Default.Form != "" && !o.Default.number():
 		return n.Errorf("the default of a tolerance is a number")
+	case o.Role != AsCount && o.Counts != "":
+		return n.Errorf("counts belongs to a count")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
 	case o.Role != AsMatcher && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
@@ -204,6 +212,38 @@ func (o *Operand) source(v *docload.Node) error {
 			return err
 		}
 		o.At = append(o.At, at)
+	}
+	return nil
+}
+
+// Target is the binding that a double replaces: what a dotted path names, or a
+// member of an object.
+type Target struct {
+	Path           Source
+	Object, Member Source
+}
+
+// DecodeDoc reads a source, or an object and a member.
+func (t *Target) DecodeDoc(n *docload.Node) error {
+	if n.Object["object"] == nil {
+		return t.Path.DecodeDoc(n)
+	}
+	for key, at := range map[string]*Source{"object": &t.Object, "member": &t.Member} {
+		v := n.Object[key]
+		if v == nil {
+			return n.Errorf("an object and a member are replaced together")
+		}
+		var o Operand
+		if err := o.source(v); err != nil {
+			return err
+		}
+		if len(o.At) != 1 {
+			return v.Errorf("expected one source")
+		}
+		*at = o.At[0]
+	}
+	if len(n.Object) != 2 {
+		return n.Errorf("only an object and a member say what is replaced")
 	}
 	return nil
 }

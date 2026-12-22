@@ -48,6 +48,15 @@ func TestCart(t *testing.T) {
 	limit := limit //12
 	_ = limit //13
 	helper() //14
+	var any interface{}
+	switch v := any.(type) {
+	case *Cart:
+		v.Total() //15
+	case Item:
+		v.Total() //16
+	case Item, *Cart:
+		v.Total() //17
+	}
 }
 `,
 	})
@@ -66,6 +75,9 @@ func TestCart(t *testing.T) {
 		{"//11", "len", "external builtin.len"},
 		{"//13", "limit", "cart_test.go:33 name"},
 		{"//14", "helper", "unknown"},
+		{"//15", "v.Total", "cart.go:7 function"},
+		{"//16", "v.Total", "unknown"},
+		{"//17", "v.Total", "unknown"},
 	})
 	if id := p.Identity(at(t, p, "cart_test.go", "//13", "limit")); id.Binding.Scope.Kind() == syntax.Module {
 		t.Errorf("the local is taken for the variable of the package")
