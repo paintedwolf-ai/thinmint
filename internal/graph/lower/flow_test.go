@@ -154,6 +154,23 @@ func TestClosures(t *testing.T) {
 	}
 }
 
+// A function in a member of an object may run where the object goes.
+func TestFunctionInMember(t *testing.T) {
+	member := func(object string) draft {
+		return st.N(syntax.Binding, st.P(syntax.PartTargets, st.N(syntax.Member, st.P(syntax.PartObject, st.Name(object)), st.P(syntax.PartName, st.Name("f")))), st.P(syntax.PartValues, lambda(on("check", "a"))))
+	}
+	for _, surface := range []string{"py", "js"} {
+		for given, want := range map[string]int{"c": 0, "d": 1} {
+			w := lowered(t, surface, test(func() drafts {
+				return drafts{st.Let("c", on("size", "x")), st.Let("d", on("size", "y")), member("c"), on("other", given)}
+			})()...)
+			if len(w.test.Checks) != want {
+				t.Errorf("%s: with %s given, the test has %d checks, want %d", surface, given, len(w.test.Checks), want)
+			}
+		}
+	}
+}
+
 func TestHelperGetsTestValues(t *testing.T) {
 	expect(t, func() []draft {
 		return drafts{
