@@ -50,16 +50,6 @@ func (fc *flowClosure) indexFlows(t *graph.Test) {
 	}
 }
 
-func isNonThrowingAmbient(op *graph.Operation) bool {
-	if op == nil || !op.Pure || !strings.HasPrefix(op.Target, "ambient:") {
-		return false
-	}
-	// ENV.fetch raises KeyError when no default is given; other recognized
-	// ambient reads (e.g. os.environ.get, os.getenv, os.Getenv) return a
-	// fallback value without throwing.
-	return !strings.HasPrefix(op.Name, "ENV.fetch")
-}
-
 // Many rules ask about the same operand. Traverse each backward slice once.
 func (fc *flowClosure) depends(from, on *graph.Value) query.Truth {
 	if from == on {
@@ -387,7 +377,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "mock_setup":
 			return truth(v.MockSetup)
 		case "fallible":
-			return truth(!v.Total && !v.MockSetup && !isNonThrowingAmbient(v))
+			return truth(!v.Total && !v.MockSetup)
 		case "multi_failure_exit":
 			return truth(len(v.FailureExits) >= 2)
 		case "configured_value":

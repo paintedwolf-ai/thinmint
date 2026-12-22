@@ -524,23 +524,37 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 		}
 	})
 
-	t.Run("fstring_assertion_withholds_invalid_empty_witness", func(t *testing.T) {
+	t.Run("plain_literal_marker_text_does_not_falsely_withhold", func(t *testing.T) {
 		ans, ok := replayCase(t, map[string]string{
 			"prod.py":      "def compute():\n    return 'n1'\n",
-			"test_case.py": "from prod import compute\ndef test_t():\n    r = compute()\n    assert isinstance(r, str)\n    assert f'{r}!' == 'n1!'\n",
+			"test_case.py": "from prod import compute\ndef test_t():\n    r = compute()\n    assert isinstance(r, str)\n    assert '{r}' == '{r}'\n    assert '${r}' == '${r}'\n",
 		}, "test_case.py", "compute")
-		if ok {
-			t.Fatalf("f-string check must withhold replay witness, got %+v", ans)
+		if !ok || ans.Kind != "text" {
+			t.Fatalf("plain literal marker text must not trigger false abstention, got ok=%v ans=%+v", ok, ans)
 		}
 	})
 
-	t.Run("template_literal_assertion_withholds_witness", func(t *testing.T) {
-		ans, ok := replayCase(t, map[string]string{
-			"prod.js":      "export function compute() { return 'n1'; }\n",
-			"case.test.js": "import { compute } from './prod';\ntest('t', () => {\n  const r = compute();\n  expect(typeof r).toBe('string');\n  expect(`${r}!`).toBe('n1!');\n});\n",
-		}, "case.test.js", "compute")
-		if ok {
-			t.Fatalf("template literal check must withhold replay witness, got %+v", ans)
+	t.Run("explicit_unknown_operand_withholds_witness", func(t *testing.T) {
+		subj := &graph.Value{Kind: "call", Name: "compute", Type: "text"}
+		unk := &graph.Value{Kind: "", Raw: "opaque", Unknown: true}
+		gt := &graph.Test{
+			Name: "test_opaque",
+			Values: []*graph.Value{
+				subj,
+				unk,
+				{Kind: "text", Raw: `"str"`},
+				{Kind: "text", Raw: `"n1!"`},
+			},
+			Checks: []*graph.Check{
+				{Kind: "type", Operands: []*graph.Value{subj, {Kind: "text", Raw: `"str"`}}},
+				{Kind: "equal", Operands: []*graph.Value{unk, {Kind: "text", Raw: `"n1!"`}}},
+			},
+			Paths: []*graph.Path{{}},
+		}
+		a := newArena()
+		a.wrap(gt)
+		if ans, ok := replayAlternativeForSubject(a, gt, subj); ok {
+			t.Fatalf("explicit unknown operand must withhold replay witness, got %+v", ans)
 		}
 	})
 
@@ -583,26 +597,39 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 			t.Fatalf("negated type check alone must withhold rather than replay as positive, got %+v", ans)
 		}
 	})
+
+	t.Run("not_field_type_three_valued_outcomes", func(t *testing.T) {
+		p := constraint{op: "not_field_type", field: "age", want: answer{Kind: "number"}}
+		if got := p.eval(answer{Kind: "object", Raw: `{"other":1}`}); got != query.Unknown {
+			t.Fatalf("not_field_type on missing field = %s, want Unknown", got)
+		}
+		if got := p.eval(answer{Kind: "object", Raw: `{"age":"x"}`}); got != query.True {
+			t.Fatalf("not_field_type on present wrong-type field = %s, want True", got)
+		}
+		if got := p.eval(answer{Kind: "object", Raw: `{"age":0}`}); got != query.False {
+			t.Fatalf("not_field_type on present matching-type field = %s, want False", got)
+		}
+	})
 }
 
-func TestFallibleAmbientAndFM05TruthAndFamilyFlows(t *testing.T) {
-	t.Run("fallible_distinguishes_nonthrowing_ambient_from_throwing_and_unknown", func(t *testing.T) {
+func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
+	t.Run("fallible_uses_graph_totality_not_purity_alone", func(t *testing.T) {
 		a := newArena()
-		ambientGet := &graph.Operation{Name: "os.environ.get", Pure: true, Target: "ambient:os.environ.get"}
-		envFetch := &graph.Operation{Name: "ENV.fetch", Pure: true, Target: "ambient:ENV.fetch"}
+		pureNonTotal := &graph.Operation{Name: "ENV.fetch", Pure: true, Total: false}
 		unknownOp := &graph.Operation{Name: "load_config", Unknown: true}
 		totalOp := &graph.Operation{Name: "pure_fn", Pure: true, Total: true, Target: "lib.py::pure_fn"}
-		if got := a.fact("fallible", []any{a.wrap(ambientGet)}); got != query.False {
-			t.Fatalf("fallible(os.environ.get) = %s, want False", got)
-		}
-		if got := a.fact("fallible", []any{a.wrap(envFetch)}); got != query.True {
-			t.Fatalf("fallible(ENV.fetch) = %s, want True", got)
+		mockOp := &graph.Operation{Name: "mock.setup", MockSetup: true}
+		if got := a.fact("fallible", []any{a.wrap(pureNonTotal)}); got != query.True {
+			t.Fatalf("fallible(pureNonTotal) = %s, want True (purity alone does not establish totality)", got)
 		}
 		if got := a.fact("fallible", []any{a.wrap(unknownOp)}); got != query.True {
-			t.Fatalf("fallible(load_config) = %s, want True", got)
+			t.Fatalf("fallible(unknownOp) = %s, want True", got)
 		}
 		if got := a.fact("fallible", []any{a.wrap(totalOp)}); got != query.False {
 			t.Fatalf("fallible(totalOp) = %s, want False", got)
+		}
+		if got := a.fact("fallible", []any{a.wrap(mockOp)}); got != query.False {
+			t.Fatalf("fallible(mockOp) = %s, want False", got)
 		}
 	})
 

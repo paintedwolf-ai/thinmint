@@ -98,7 +98,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, swift]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `fallible(Operation)` — Operation is not known total, non-throwing ambient read, or mock setup, so it may raise or panic. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
+- `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `flow_kind(FlowEdge, FlowKind)` — Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: target backward slice hits an unknown value or the 4096-node bound) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

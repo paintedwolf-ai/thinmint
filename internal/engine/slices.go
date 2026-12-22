@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Each projection retains the graph's original object identities. A known

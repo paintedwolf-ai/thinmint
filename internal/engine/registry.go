@@ -308,7 +308,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("total", qEffect, "value_flow", "Operation is summarized as returning normally without throwing.", "callee body or summary is unresolved")
 	doc("transforms", qEffect, "value_flow", "Operation transforms its inputs rather than returning a constant or identity.", "callee summary is unresolved")
 	doc("mock_setup", qEffect, "interactions", "Operation configures a test double, stub, or mock.", "never")
-	doc("fallible", qEffect, "expected_failures", "Operation is not known total, non-throwing ambient read, or mock setup, so it may raise or panic.", "never")
+	doc("fallible", qEffect, "expected_failures", "Operation is not known total or mock setup, so it may raise or panic.", "never")
 	doc("multi_failure_exit", qEffect, "expected_failures", "Resolved callee of the operation contains at least two distinct failure exit sites.", "never")
 	doc("same_target", qEffect, "value_flow", "Two operations resolve to the same callee symbol.", "either callee is unresolved")
 	doc("same_inputs", qEffect, "value_flow", "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")

@@ -98,7 +98,10 @@ func (p constraint) eval(x answer) query.Truth {
 		}
 		val, exists := obj[p.field]
 		if !exists {
-			return truth(p.op == "not_field_type")
+			if p.op == "not_field_type" {
+				return query.Unknown
+			}
+			return query.False
 		}
 		var matched bool
 		switch p.want.Kind {
@@ -758,34 +761,9 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, bo
 	return replayAlternativeForSubject(a, owner, v.result)
 }
 
-// hasUnmodeledInterpolation reports whether a text value may interpolate
-// runtime expressions (e.g. Python f-strings, JS/TS template literals, Ruby
-// #{} or Swift \()) whose dependencies are not represented in graph edges.
-func hasUnmodeledInterpolation(v *graph.Value) bool {
-	if v == nil || v.Kind != "text" || len(v.Raw) < 2 {
-		return false
-	}
-	if _, ok := v.StringValue(); ok {
-		return false
-	}
-	raw := v.Raw
-	if raw[0] == '`' && strings.Contains(raw, "${") {
-		return true
-	}
-	if strings.Contains(raw, "${") || strings.Contains(raw, "#{") || strings.Contains(raw, `\(`) {
-		return true
-	}
-	for _, prefix := range []string{"f\"", "f'", "F\"", "F'", "rf\"", "rf'", "fr\"", "fr'", "RF\"", "RF'", "FR\"", "FR'", "rF\"", "rF'", "Rf\"", "Rf'", "fR\"", "fR'", "Fr\"", "Fr'", `$"`, `@$"`, `$@"`} {
-		if strings.HasPrefix(raw, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 // valueHasOpaqueReach reports whether v or any value in its bounded backward
-// slice may hide an unmodeled dependency on an arbitrary binding (interpolated
-// strings, closures, unknown values, or unresolved calls).
+// slice carries explicit graph uncertainty (unknown value, closure, or
+// unresolved call) that could hide a dependency on an arbitrary binding.
 func valueHasOpaqueReach(v *graph.Value) bool {
 	if v == nil {
 		return false
@@ -802,7 +780,7 @@ func valueHasOpaqueReach(v *graph.Value) bool {
 			continue
 		}
 		seen[cur] = true
-		if cur.Unknown || cur.Kind == "function" || hasUnmodeledInterpolation(cur) || (cur.Origin != nil && cur.Origin.Unknown) {
+		if cur.Unknown || cur.Kind == "function" || (cur.Origin != nil && cur.Origin.Unknown) {
 			return true
 		}
 		todo = append(todo, cur.Deps...)
@@ -833,19 +811,12 @@ func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
 }
 
 func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Value) (answer, bool) {
-	if owner == nil || subject == nil || subject.Unknown || subject.Killed || !owner.ChecksClosed() || owner.HasWrites {
+	if owner == nil || subject == nil || subject.Unknown || subject.Killed || !owner.ChecksClosed() {
 		return answer{}, false
 	}
-	// Withhold if any branch guard in the test depends on subject or any path
-	// is unknown (e.g. unmodeled match or branch hiding a constraint on subject).
+	// Withhold if any branch guard in the test depends on subject (e.g. if x: fail()).
 	for _, route := range owner.Paths {
-		if route == nil {
-			continue
-		}
-		if route.Unknown {
-			return answer{}, false
-		}
-		if route.Guard != nil && valueTouchesSubject(a, route.Guard, subject) != query.False {
+		if route != nil && route.Guard != nil && valueTouchesSubject(a, route.Guard, subject) != query.False {
 			return answer{}, false
 		}
 	}
@@ -853,9 +824,6 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 	for _, c := range owner.Checks {
 		if c == nil || c.Kind == "inert" || owner.IsIdle(c) {
 			continue
-		}
-		if c.Kind == "condition" {
-			return answer{}, false
 		}
 		// Any control-dependent check whose control depends on subject cannot be
 		// safely ignored by value-only replay (e.g. if x: fail()).
