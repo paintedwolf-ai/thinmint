@@ -71,7 +71,7 @@ type builder struct {
 	wrappers             map[string]rustForward
 	source
 	tests             bool
-	declarations      map[Span][2]*node // test and body nodes
+	declarations      declarations
 	scope             string
 	result            []unit
 	shadow            map[string]bool
@@ -84,7 +84,7 @@ type builder struct {
 }
 
 func (s source) discover(root *node) []unit {
-	b := builder{source: s, tests: TestFile(s.path), scope: s.path}
+	b := builder{source: s, tests: TestFile(s.path), scope: s.path, declarations: declarations{}}
 	if s.adapter.initBuilder != nil {
 		s.adapter.initBuilder(&b, root)
 	}
@@ -138,8 +138,7 @@ func (s source) discover(root *node) []unit {
 		}
 		return true
 	})
-	describeDuplicates(b)
-	return b.result
+	return describeDuplicates(b.source, b.declarations, b.result)
 }
 
 func (b *builder) collect(n, body *node, name string, test bool, setup []event) {
@@ -158,18 +157,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		u.head = b.adapter.declHead(b.source, n)
 	}
 	if test {
-		u.fingerprint = sha256.Sum256(b.data[u.head:u.End])
-		if !b.adapter.ownsContainer {
-			var exhausted bool
-			if u.container, exhausted = enclosingContainer(b.source, n); exhausted {
-				u.unknown = true
-				setup = append(setup, event{op: "unknown", name: "container walk budget exceeded", at: u.Span})
-			}
-		}
-		if b.declarations == nil {
-			b.declarations = map[Span][2]*node{}
-		}
-		b.declarations[u.Span] = [2]*node{n, body}
+		setup = append(setup, u.locate(b.source, b.declarations, n, body)...)
 	}
 	u.probe = b.membershipProbe(&u, body)
 	u.testingParamIndex = -1
@@ -370,6 +358,24 @@ const (
 	exhaustedContainer  = "\x00exhausted"
 )
 
+// declarations keeps the test and body nodes of each test in a file.
+type declarations map[Span][2]*node
+
+// locate records what tells the test u apart and reports an exhausted walk.
+func (u *unit) locate(s source, seen declarations, n, body *node) []event {
+	u.fingerprint = sha256.Sum256(s.data[u.head:u.End])
+	seen[u.Span] = [2]*node{n, body}
+	if s.adapter.ownsContainer {
+		return nil
+	}
+	var exhausted bool
+	if u.container, exhausted = enclosingContainer(s, n); !exhausted {
+		return nil
+	}
+	u.unknown = true
+	return []event{{op: "unknown", name: "container walk budget exceeded", at: u.Span}}
+}
+
 // enclosingContainer lists the named scopes around a test from outermost to
 // innermost. A scope whose label cannot be resolved stays in the list so it
 // is never mistaken for the file's top level.
@@ -447,9 +453,9 @@ func suiteLabel(s source, args []*node) string {
 
 // describeDuplicates digests the syntax of tests sharing a name and container.
 // Comments and formatting are left out. Unique tests do not need the digest.
-func describeDuplicates(b *builder) {
+func describeDuplicates(s source, seen declarations, units []unit) []unit {
 	groups := map[string][]int{}
-	for i, u := range b.result {
+	for i, u := range units {
 		if u.test {
 			key := fmt.Sprintf("%q", append(slices.Clone(u.container), u.name))
 			groups[key] = append(groups[key], i)
@@ -460,22 +466,23 @@ func describeDuplicates(b *builder) {
 			continue
 		}
 		for _, i := range group {
-			u := &b.result[i]
+			u := &units[i]
 			h := sha256.New()
-			n, body := b.declarations[u.Span][0], b.declarations[u.Span][1]
+			n, body := seen[u.Span][0], seen[u.Span][1]
 			if p := n.Parent(); p != nil && int(p.StartByte()) == u.head && p.EndByte() == n.EndByte() {
 				n = p
 			} else if u.head < int(n.StartByte()) {
-				fmt.Fprintf(h, "%q", strings.Fields(string(b.data[u.head:n.StartByte()])))
+				fmt.Fprintf(h, "%q", strings.Fields(string(s.data[u.head:n.StartByte()])))
 			}
-			digestSyntax(h, b.source, n)
+			digestSyntax(h, s, n)
 			// A C++ registration macro leaves its body as a later sibling.
 			if body.StartByte() >= n.EndByte() {
-				digestSyntax(h, b.source, body)
+				digestSyntax(h, s, body)
 			}
 			u.syntax = fmt.Sprintf("%x", h.Sum(nil)[:12])
 		}
 	}
+	return units
 }
 
 // digestSyntax writes node kinds, nesting and leaf text. Text a grammar leaves
