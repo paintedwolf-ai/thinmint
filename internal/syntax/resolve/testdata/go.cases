@@ -1,0 +1,1862 @@
+=== closure before a local of the same name
+is: a.go:3 function
+today: wrong (11 closures before a declaration)
+--- a.go
+package m
+
+func limit() {}
+
+func F() {
+	g := func() {
+		limit() //? limit
+	}
+	limit := 3
+	_ = limit
+	g()
+}
+--- go.mod
+module ex.com/m
+
+=== parameter given a new value by :=
+is: a.go:7 parameter
+today: wrong (12 parameters and :=)
+--- a.go
+package m
+
+func h() {}
+
+func pick() (func(), error) { return nil, nil }
+
+func F(f func()) {
+	g := func() {
+		f() //? f
+	}
+	f, err := pick()
+	_ = err
+	g()
+	f()
+}
+--- go.mod
+module ex.com/m
+
+=== inner block hides
+is: a.go:3 function
+--- a.go
+package m
+
+func h() {}
+func k() {}
+
+func F() {
+	f := h
+	if true {
+		f := k
+		_ = f
+	}
+	f() //? f
+}
+--- go.mod
+module ex.com/m
+
+=== assignment in an inner block
+is: a.go:4 function
+today: unknown
+--- a.go
+package m
+
+func h() {}
+func k() {}
+
+func F() {
+	f := h
+	if true {
+		f = k
+	}
+	f() //? f
+}
+--- go.mod
+module ex.com/m
+
+=== name of an if
+is: a.go:3 function
+--- a.go
+package m
+
+func f() bool { return true }
+
+func F() {
+	if f := f(); f {
+	}
+	f() //? f
+}
+--- go.mod
+module ex.com/m
+
+=== value of an if
+is: a.go:3 function
+--- a.go
+package m
+
+func f() bool { return true }
+
+func F() {
+	if f := f(); f { //? f()
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== variable of another package replaced
+is: p/a.go:3 function
+written: p/a_test.go:6
+today: wrong (15 writes and interfaces)
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+func real() {}
+
+var Now = real
+--- p/a_test.go
+package p_test
+
+import "ex.com/m/p"
+
+func F() {
+	p.Now = func() {}
+	p.Now() //? p.Now
+}
+
+=== variable of the package replaced in a test
+none: the lambda in a_test.go:4
+--- a.go
+package m
+
+func real() {}
+
+var now = real
+--- a_test.go
+package m
+
+func F() {
+	now = func() {}
+	now() //? now
+}
+--- go.mod
+module ex.com/m
+
+=== key of a struct literal
+is: a.go:5 field
+today: wrong (13 struct keys)
+--- a.go
+package m
+
+var limit = 3
+
+type C struct{ limit int }
+
+var c = C{limit: 1} //? limit
+--- go.mod
+module ex.com/m
+
+=== key of a map literal
+is: a.go:3 name
+--- a.go
+package m
+
+var limit = 3
+
+type C map[int]int
+
+var c = C{limit: 1} //? limit
+--- go.mod
+module ex.com/m
+
+=== dot import of the tree
+is: p/a.go:3 function
+--- a.go
+package m
+
+import . "ex.com/m/p"
+
+func F() {
+	H() //? H
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+func H() {}
+
+=== dot import of a package outside
+is: external ex.com/x/p.Len
+today: unknown
+--- a.go
+package m
+
+import . "ex.com/x/p"
+
+func F() {
+	Len() //? Len
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+func Len() {}
+
+=== package named unlike its directory
+is: go-tax/a.go:3 function
+--- a.go
+package m
+
+import "ex.com/m/go-tax"
+
+func F() {
+	tax.Add() //? tax.Add
+}
+--- go-tax/a.go
+package tax
+
+func Add() {}
+--- go.mod
+module ex.com/m
+
+=== directory name is another import
+is: levy/a.go:4 function
+--- a.go
+package m
+
+import (
+	"ex.com/m/levy"
+	"ex.com/m/tax"
+)
+
+func F() {
+	levy.Add()
+	tax.More() //? tax.More
+}
+--- go.mod
+module ex.com/m
+--- levy/a.go
+package tax
+
+func Add() {}
+func More() {}
+--- tax/a.go
+package levy
+
+func Add() {}
+
+=== package outside with a version
+is: external github.com/x/yaml/v3.Do
+today: unknown
+--- a.go
+package m
+
+import "github.com/x/yaml/v3"
+
+func F() {
+	yaml.Do() //? yaml.Do
+}
+--- go.mod
+module ex.com/m
+
+=== build variants
+none: o_linux.go:3 or o_windows.go:3
+--- a.go
+package m
+
+func F() {
+	open() //? open
+}
+--- go.mod
+module ex.com/m
+--- o_linux.go
+package m
+
+func open() {}
+--- o_windows.go
+package m
+
+func open() {}
+
+=== build variants, called beside one
+is: o_linux.go:7 function
+--- go.mod
+module ex.com/m
+--- o_linux.go
+package m
+
+func F() {
+	open() //? open
+}
+
+func open() {}
+--- o_windows.go
+package m
+
+func open() {}
+
+=== build variant of one method
+none: o_linux.go:3 or o_windows.go:3
+--- a.go
+package m
+
+type C struct{}
+
+func F() {
+	var c C
+	c.Go() //? c.Go
+}
+--- go.mod
+module ex.com/m
+--- o_linux.go
+package m
+
+func (C) Go() {}
+--- o_windows.go
+package m
+
+func (C) Go() {}
+
+=== build variants of a type
+none: o_linux.go:5 or o_windows.go:5
+--- a.go
+package m
+
+func F() {
+	var c C
+	c.Go() //? c.Go
+}
+--- go.mod
+module ex.com/m
+--- o_linux.go
+package m
+
+type C struct{}
+
+func (C) Go() {}
+--- o_windows.go
+package m
+
+type C struct{}
+
+func (C) Go() {}
+
+=== embedded, shallowest wins
+is: a.go:9 function
+--- a.go
+package m
+
+type A struct{}
+
+func (A) Go() {}
+
+type B struct{ A }
+
+func (B) Go() {}
+
+type C struct{ B }
+
+func F() {
+	var c C
+	c.Go() //? c.Go
+}
+--- go.mod
+module ex.com/m
+
+=== embedded, two at one depth
+is: a.go:5 function
+--- a.go
+package m
+
+type A struct{}
+
+func (A) Go() {}
+
+type B struct{}
+
+func (B) Go() {}
+
+type D struct{ B }
+
+type C struct {
+	A
+	D
+}
+
+func F() {
+	var c C
+	c.Go() //? c.Go
+}
+--- go.mod
+module ex.com/m
+
+=== embedded, a field hides a method
+is: a.go:9 field
+--- a.go
+package m
+
+type A struct{}
+
+func (A) Go() {}
+
+type C struct {
+	A
+	Go func()
+}
+
+func F() {
+	var c C
+	c.Go() //? c.Go
+}
+--- go.mod
+module ex.com/m
+
+=== embedded field by its name
+is: a.go:5 function
+--- a.go
+package m
+
+type A struct{}
+
+func (A) Go() {}
+
+type C struct{ A }
+
+func (C) Go() {}
+
+func F() {
+	var c C
+	c.A.Go() //? c.A.Go
+}
+--- go.mod
+module ex.com/m
+
+=== embedded, outside and deeper inside
+is: external sync.Mutex.Lock
+today: unknown
+--- a.go
+package m
+
+import "sync"
+
+type A struct{}
+
+func (A) Lock() {}
+
+type B struct{ A }
+
+type C struct {
+	B
+	sync.Mutex
+}
+
+func F() {
+	var c C
+	c.Lock() //? c.Lock
+}
+--- go.mod
+module ex.com/m
+
+=== embedded pointer
+is: a.go:5 function
+--- a.go
+package m
+
+type A struct{}
+
+func (*A) Go() {}
+
+type C struct{ *A }
+
+func F() {
+	c := &C{}
+	c.Go() //? c.Go
+}
+--- go.mod
+module ex.com/m
+
+=== method of an interface in the tree
+is: a.go:3 function
+runs: a.go:7 function
+today: wrong (15 writes and interfaces)
+--- a.go
+package m
+
+type S interface{ Get() }
+
+type M struct{}
+
+func (M) Get() {}
+
+func F() {
+	var s S = M{}
+	s.Get() //? s.Get
+}
+--- go.mod
+module ex.com/m
+
+=== interface embedded in a struct
+is: a.go:3 function
+runs: a.go:7 function
+today: wrong (15 writes and interfaces)
+--- a.go
+package m
+
+type S interface{ Get() }
+
+type M struct{}
+
+func (M) Get() {}
+
+type W struct{ S }
+
+func F() {
+	w := W{M{}}
+	w.Get() //? w.Get
+}
+--- go.mod
+module ex.com/m
+
+=== field function replaced
+is: a.go:3 field
+--- a.go
+package m
+
+type C struct{ go_ func() }
+
+func h() {}
+
+func F() {
+	c := C{go_: h}
+	c.go_ = func() {}
+	c.go_() //? c.go_
+}
+--- go.mod
+module ex.com/m
+
+=== external test package beside the package
+is: a_test.go:3 function
+--- a.go
+package m
+
+func h() {}
+--- a_test.go
+package m_test
+
+func h() {}
+
+func F() {
+	h() //? h
+}
+--- go.mod
+module ex.com/m
+
+=== external test package does not see the package
+none: it does not compile
+--- a.go
+package m
+
+func h() {}
+--- a_test.go
+package m_test
+
+func F() {
+	h() //? h
+}
+--- go.mod
+module ex.com/m
+
+=== package variable hides a builtin
+is: b.go:3 function
+--- a.go
+package m
+
+func F() {
+	len() //? len
+}
+--- b.go
+package m
+
+func len() {}
+--- go.mod
+module ex.com/m
+
+=== import hides a name of another file
+is: tax/a.go:3 function
+--- a.go
+package m
+
+import "ex.com/m/tax"
+
+func F() {
+	tax.Add() //? tax.Add
+}
+--- go.mod
+module ex.com/m
+--- tax/a.go
+package tax
+
+func Add() {}
+
+=== nested module
+is: sub/tax/a.go:3 function
+--- go.mod
+module ex.com/m
+--- sub/a.go
+package sub
+
+import "ex.com/m/other/tax"
+
+func F() {
+	tax.Add() //? tax.Add
+}
+--- sub/go.mod
+module ex.com/m/other
+--- sub/tax/a.go
+package tax
+
+func Add() {}
+
+=== replace in go.mod
+is: dep/a.go:3 function
+today: wrong (8 import paths)
+--- a.go
+package m
+
+import "ex.com/dep"
+
+func F() {
+	dep.H() //? dep.H
+}
+--- dep/a.go
+package dep
+
+func H() {}
+--- go.mod
+module ex.com/m
+
+replace ex.com/dep => ./dep
+
+=== type of a parameter with the name of a type
+is: a.go:9 function
+--- a.go
+package m
+
+type C struct{}
+
+func (C) Go() {}
+
+type D struct{}
+
+func (D) Go() {}
+
+func F() {
+	type C struct{ D }
+	var c C
+	c.Go() //? c.Go
+}
+--- go.mod
+module ex.com/m
+
+=== type parameter
+none: the method of whatever type the caller gives
+--- a.go
+package m
+
+type T struct{}
+
+func (T) Go() {}
+
+func F[T interface{ Go() }](x T) {
+	x.Go() //? x.Go
+}
+--- go.mod
+module ex.com/m
+
+=== label and package name
+is: a.go:5 parameter
+--- a.go
+package m
+
+func h() {}
+
+func F(h int) {
+	_ = h //? h
+}
+--- go.mod
+module ex.com/m
+
+=== result name given by :=
+is: a.go:3 function
+--- a.go
+package m
+
+func h() {}
+
+func F() (f func()) {
+	f, x := h, 1
+	_ = x
+	f() //? f
+	return
+}
+--- go.mod
+module ex.com/m
+
+=== later local in a closure, function
+is: b.go:3 function
+today: wrong (11 closures before a declaration)
+--- a.go
+package m
+
+func F(run func(func())) {
+	run(func() {
+		help() //? help
+	})
+	help := 1
+	_ = help
+}
+--- b.go
+package m
+
+func help() {}
+--- go.mod
+module ex.com/m
+
+=== later local in a closure, builtin
+is: external builtin.len
+today: wrong (11 closures before a declaration)
+--- a.go
+package m
+
+func F(run func(func())) {
+	run(func() {
+		_ = len("") //? len
+	})
+	len := 1
+	_ = len
+}
+--- go.mod
+module ex.com/m
+
+=== later local in a closure, package
+is: tax/a.go:3 function
+today: unknown
+--- a.go
+package m
+
+import "ex.com/m/tax"
+
+func F(run func(func())) {
+	run(func() {
+		tax.Add() //? tax.Add
+	})
+	tax := 1
+	_ = tax
+}
+--- go.mod
+module ex.com/m
+--- tax/a.go
+package tax
+
+func Add() {}
+
+=== build variants of a variable
+none: o_linux.go:3 or o_windows.go:3
+--- a.go
+package m
+
+func F() {
+	open() //? open
+}
+--- go.mod
+module ex.com/m
+--- o_linux.go
+package m
+
+func x() {}
+
+var open = x
+--- o_windows.go
+package m
+
+func y() {}
+
+var open = y
+
+=== build variant hidden by one beside the caller
+none: o.go:5 or o_linux.go:3
+--- a_test.go
+package m
+
+func F() {
+	open() //? open
+}
+--- go.mod
+module ex.com/m
+--- o.go
+//go:build !linux
+
+package m
+
+func open() {}
+--- o_linux.go
+package m
+
+func open() {}
+
+=== variant of a method on a pointer
+none: o_linux.go:3 or o_windows.go:3
+--- a.go
+package m
+
+type C struct{}
+
+func F(c *C) {
+	c.Go() //? c.Go
+}
+--- go.mod
+module ex.com/m
+--- o_linux.go
+package m
+
+func (c *C) Go() {}
+--- o_windows.go
+package m
+
+func (c *C) Go() {}
+
+=== key of a literal, a function of the package
+is: a.go:5 field
+today: wrong (13 struct keys)
+--- a.go
+package m
+
+func name() {}
+
+type C struct{ name string }
+
+var c = []C{{name: "x"}} //? name
+--- go.mod
+module ex.com/m
+
+=== key of a literal, a local
+is: a.go:3 field
+today: wrong (13 struct keys)
+--- a.go
+package m
+
+type C struct{ name string }
+
+func F(name string) C {
+	return C{name: name + "x"}
+}
+
+func G(name string) C {
+	return C{name: "x"} //? name
+}
+--- go.mod
+module ex.com/m
+
+=== method expression
+is: a.go:5 function
+--- a.go
+package m
+
+type C struct{}
+
+func (C) Go() {}
+
+var g = C.Go //? C.Go
+--- go.mod
+module ex.com/m
+
+=== defined type does not take methods
+none: it does not compile
+--- a.go
+package m
+
+type A struct{}
+
+func (A) Go() {}
+
+type B A
+
+func F(b B) {
+	b.Go() //? b.Go
+}
+--- go.mod
+module ex.com/m
+
+=== embedded type of another package
+is: p/a.go:5 function
+--- a.go
+package m
+
+import "ex.com/m/p"
+
+type A struct{ p.A }
+
+func F(a A) {
+	a.Go() //? a.Go
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+type A struct{}
+
+func (A) Go() {}
+
+=== interface parameter
+is: a.go:3 function
+runs: unknown
+today: wrong (15 writes and interfaces)
+--- a.go
+package m
+
+type S interface{ Get() }
+
+func F(s S) {
+	s.Get() //? s.Get
+}
+--- go.mod
+module ex.com/m
+
+=== variable replaced through a pointer
+is: a.go:4 function
+today: wrong (15 writes and interfaces)
+--- a.go
+package m
+
+func h() {}
+func k() {}
+
+var run = h
+
+func swap(p *func()) { *p = k }
+
+func F() {
+	swap(&run)
+	run() //? run
+}
+--- go.mod
+module ex.com/m
+
+=== unexported member of another package
+none: it does not compile
+today: wrong (14 visibility)
+--- a.go
+package m
+
+import "ex.com/m/p"
+
+func F() {
+	p.low() //? p.low
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+func low() {}
+
+=== dot import of an unexported name over a builtin
+is: external builtin.len
+today: wrong (14 visibility)
+--- a.go
+package m
+
+import . "ex.com/m/p"
+
+func F() {
+	_ = len("") //? len
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+func len() {}
+
+=== declaration in a test file seen from outside
+none: it does not compile
+today: wrong (14 visibility)
+--- a.go
+package m
+
+import "ex.com/m/p"
+
+func F() {
+	p.H() //? p.H
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+func A() {}
+--- p/a_test.go
+package p
+
+func H() {}
+
+=== two packages in one directory
+is: p/a.go:3 function
+today: unknown
+--- a.go
+package m
+
+import "ex.com/m/p"
+
+func F() {
+	foobar.H() //? foobar.H
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package foobar
+
+func H() {}
+--- p/gen.go
+//go:build ignore
+
+package main
+
+func H() {}
+
+=== ignored file of a package with a short name
+is: p/a.go:3 function
+today: unknown
+--- a.go
+package m
+
+import "ex.com/m/p"
+
+func F() {
+	foobar.H() //? foobar.H
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package foobar
+
+func H() {}
+--- p/gen.go
+//go:build ignore
+
+package foo
+
+func H() {}
+
+=== ignored file, short name used
+none: it does not compile
+today: wrong (14 visibility)
+--- a.go
+package m
+
+import "ex.com/m/p"
+
+func F() {
+	foo.H() //? foo.H
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package foobar
+
+func H() {}
+--- p/gen.go
+//go:build ignore
+
+package foo
+
+func H() {}
+
+=== control: variable of a package not replaced
+is: p/a.go:3 function
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+func real() {}
+
+var Now = real
+--- p/a_test.go
+package p_test
+
+import "ex.com/m/p"
+
+func F() {
+	p.Now() //? p.Now
+}
+
+=== control: one method, no variant
+is: o_linux.go:3 function
+--- a.go
+package m
+
+type C struct{}
+
+func F() {
+	var c C
+	c.Go() //? c.Go
+}
+--- go.mod
+module ex.com/m
+--- o_linux.go
+package m
+
+func (C) Go() {}
+
+=== control: closure after the local
+is: a.go:6 name
+--- a.go
+package m
+
+func limit() {}
+
+func F() {
+	limit := func() {}
+	g := func() {
+		limit() //? limit
+	}
+	g()
+}
+--- go.mod
+module ex.com/m
+
+=== control: key without an outer name
+is: a.go:3 field
+today: unknown
+--- a.go
+package m
+
+type C struct{ limit int }
+
+var c = C{limit: 1} //? limit
+--- go.mod
+module ex.com/m
+
+=== key of an array literal
+is: a.go:3 name
+--- a.go
+package m
+
+const one = 1
+
+var c = [3]int{one: 1} //? one
+--- go.mod
+module ex.com/m
+
+=== replace in a block with a version
+is: dep/a.go:3 function
+--- a.go
+package m
+
+import "ex.com/dep/sub"
+
+func F() {
+	sub.H() //? sub.H
+}
+--- dep/a.go
+package sub
+
+func H() {}
+--- go.mod
+module ex.com/m
+
+require ex.com/dep/sub v1.2.0
+
+replace (
+	ex.com/dep/sub v1.2.0 => ./dep // local
+)
+
+=== replace of another version
+is: external ex.com/dep.H
+--- a.go
+package m
+
+import "ex.com/dep"
+
+func F() {
+	dep.H() //? dep.H
+}
+--- dep/a.go
+package dep
+
+func H() {}
+--- go.mod
+module ex.com/m
+
+require ex.com/dep v1.2.0
+
+replace ex.com/dep v1.1.0 => ./dep
+
+=== replace by a module outside
+is: external ex.com/dep.H
+--- a.go
+package m
+
+import "ex.com/dep"
+
+func F() {
+	dep.H() //? dep.H
+}
+--- dep/a.go
+package dep
+
+func H() {}
+--- go.mod
+module ex.com/m
+
+replace ex.com/dep => ex.com/fork v1.0.0
+
+=== replace by a directory outside the tree
+is: external ex.com/dep.H
+--- a.go
+package m
+
+import "ex.com/dep"
+
+func F() {
+	dep.H() //? dep.H
+}
+--- dep/a.go
+package dep
+
+func H() {}
+--- go.mod
+module ex.com/m
+
+replace ex.com/dep => ../dep
+
+=== replace by another copy in the tree
+is: fork/a.go:3 function
+--- a.go
+package m
+
+import "ex.com/dep"
+
+func F() {
+	dep.H() //? dep.H
+}
+--- dep/a.go
+package dep
+
+func H() {}
+--- dep/go.mod
+module ex.com/dep
+--- fork/a.go
+package dep
+
+func H() {}
+--- fork/go.mod
+module ex.com/dep
+--- go.mod
+module ex.com/m
+
+replace ex.com/dep => ./fork
+
+=== replace in the manifest of another module
+is: external ex.com/dep.H
+--- a.go
+package m
+
+import "ex.com/dep"
+
+func F() {
+	dep.H() //? dep.H
+}
+--- dep/a.go
+package dep
+
+func H() {}
+--- go.mod
+module ex.com/m
+--- other/go.mod
+module ex.com/other
+
+replace ex.com/dep => ../dep
+
+=== name that a test file exports to the external tests
+is: p/a.go:3 function
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+func low() {}
+--- p/a_test.go
+package p_test
+
+import "ex.com/m/p"
+
+func F() {
+	p.Low() //? p.Low
+}
+--- p/export_test.go
+package p
+
+var Low = low
+
+=== ignored file beside its package
+is: b.go:3 function
+--- a.go
+package main
+
+func F() {
+	help() //? help
+}
+--- b.go
+package main
+
+func help() {}
+--- gen.go
+//go:build ignore
+
+package main
+
+func help() {}
+--- go.mod
+module ex.com/m
+
+=== name in an ignored file
+is: gen.go:9 function
+--- a.go
+package main
+
+func help() {}
+--- gen.go
+//go:build ignore
+
+package main
+
+func main() {
+	help() //? help
+}
+
+func help() {}
+--- go.mod
+module ex.com/m
+
+=== ignored file does not see its directory
+none: it does not compile
+--- a.go
+package main
+
+func help() {}
+--- gen.go
+//go:build ignore
+
+package main
+
+func main() {
+	help() //? help
+}
+--- go.mod
+module ex.com/m
+
+=== package of nothing but tests
+none: it does not compile
+--- a.go
+package m
+
+import "ex.com/m/p"
+
+func F() {
+	p.H() //? p.H
+}
+--- go.mod
+module ex.com/m
+--- p/a_test.go
+package p
+
+func H() {}
+
+=== unexported method of another package
+none: it does not compile
+--- a.go
+package m
+
+import "ex.com/m/p"
+
+func F() {
+	var c p.C
+	c.low() //? c.low
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+type C struct{}
+
+func (C) low() {}
+
+=== unexported method of another package hides nothing
+is: a.go:7 function
+--- a.go
+package m
+
+import "ex.com/m/p"
+
+type B struct{}
+
+func (B) low() {}
+
+type D struct{ B }
+
+type E struct {
+	p.C
+	D
+}
+
+func F() {
+	var e E
+	e.low() //? e.low
+}
+--- go.mod
+module ex.com/m
+--- p/a.go
+package p
+
+type C struct{}
+
+func (C) low() {}
+
+=== name of a switch
+is: a.go:4 function
+--- a.go
+package m
+
+func h() {}
+func k() {}
+
+func F() {
+	f := h
+	switch f := k; {
+	default:
+		f() //? f
+	}
+	f()
+}
+--- go.mod
+module ex.com/m
+
+=== name of a switch after it
+is: a.go:3 function
+--- a.go
+package m
+
+func h() {}
+func k() {}
+
+func F() {
+	f := h
+	switch f := k; {
+	default:
+		f()
+	}
+	f() //? f
+}
+--- go.mod
+module ex.com/m
+
+=== name of another case
+is: a.go:3 function
+--- a.go
+package m
+
+func f() {}
+func k() {}
+
+func F(n int) {
+	switch n {
+	case 1:
+		f := k
+		f()
+	case 2:
+		f() //? f
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== name of a type switch after it
+is: a.go:3 function
+--- a.go
+package m
+
+func f() {}
+
+type C struct{}
+
+func F(x any) {
+	switch f := x.(type) {
+	case C:
+		_ = f
+	}
+	f() //? f
+}
+--- go.mod
+module ex.com/m
+
+=== type switch that takes the name of its value
+is: a.go:5 function
+--- a.go
+package m
+
+type C struct{}
+
+func (C) Go() {}
+
+func F(x any) {
+	switch x := x.(type) {
+	case C:
+		x.Go() //? x.Go
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== default of a type switch
+is: a.go:3 function
+runs: unknown
+--- a.go
+package m
+
+type S interface{ Go() }
+
+type C struct{}
+
+func (C) Go() {}
+
+func F(x S) {
+	switch v := x.(type) {
+	case C:
+	default:
+		v.Go() //? v.Go
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== name given again in a type switch
+is: a.go:9 function
+--- a.go
+package m
+
+type C struct{}
+
+func (C) Go() {}
+
+type D struct{}
+
+func (D) Go() {}
+
+func F(x any) {
+	switch v := x.(type) {
+	case C:
+		v2 := v
+		_ = v2
+		v := D{}
+		v.Go() //? v.Go
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== name of a select case
+is: a.go:7 name
+--- a.go
+package m
+
+func f() {}
+
+func F(ch chan func()) {
+	select {
+	case f := <-ch:
+		f() //? f
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== name of a select case after it
+is: a.go:3 function
+--- a.go
+package m
+
+func f() {}
+
+func F(ch chan func()) {
+	select {
+	case f := <-ch:
+		f()
+	}
+	f() //? f
+}
+--- go.mod
+module ex.com/m
+
+=== name of a select case in another case
+is: a.go:3 function
+--- a.go
+package m
+
+func f() {}
+
+func F(ch chan func()) {
+	select {
+	case f, ok := <-ch:
+		_, _ = f, ok
+	default:
+		f() //? f
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== variable that a select case assigns
+none: what the channel sends
+--- a.go
+package m
+
+func h() {}
+
+func F(ch chan func()) {
+	f := h
+	select {
+	case f = <-ch:
+		f() //? f
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== label with the name of a function
+is: a.go:3 function
+--- a.go
+package m
+
+func limit() {}
+
+func F() {
+limit:
+	for {
+		limit() //? limit
+		break limit
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== name of an if in its else
+is: a.go:4 function
+--- a.go
+package m
+
+func f() {}
+func k() {}
+
+func F(b bool) {
+	if f := k; b {
+	} else if g := f; b {
+		_ = g
+	} else {
+		f() //? f
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== range over the name it declares
+is: a.go:3 function
+--- a.go
+package m
+
+func f() []int { return nil }
+
+func F() {
+	for _, f := range f() { //? f()
+		_ = f
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== name of a loop in its body
+is: a.go:4 function
+--- a.go
+package m
+
+func h() {}
+func k() {}
+
+func F() {
+	for f := h; ; {
+		f := k
+		f() //? f
+		break
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== method of a generic type
+is: a.go:5 function
+--- a.go
+package m
+
+type L[T any] struct{ v T }
+
+func (l *L[T]) Go() {}
+
+func F() {
+	var x L[int]
+	x.Go() //? x.Go
+}
+--- go.mod
+module ex.com/m
+
+=== method called through a generic receiver
+is: a.go:5 function
+--- a.go
+package m
+
+type L[T any] struct{ v T }
+
+func (l *L[T]) Go() {}
+
+func (l *L[K]) F() {
+	l.Go() //? l.Go
+}
+--- go.mod
+module ex.com/m
+
+=== type parameter of a receiver with the name of a type
+none: it does not compile
+--- a.go
+package m
+
+type C struct{}
+
+func (C) Go() {}
+
+type L[T any] struct{ v T }
+
+func (l L[C]) F(x C) {
+	x.Go() //? x.Go
+}
+--- go.mod
+module ex.com/m
+
+=== type parameter of a receiver with the name of a type, by its name
+none: it is the type parameter
+--- a.go
+package m
+
+type C struct{}
+
+type L[T any] struct{ v T }
+
+func (l L[C]) F() {
+	var x C //? C
+	_ = x
+}
+--- go.mod
+module ex.com/m
+
+=== field of a type parameter
+none: it does not compile
+--- a.go
+package m
+
+type T struct{}
+
+func (T) Go() {}
+
+type L[T any] struct{ v T }
+
+func (l L[K]) F() {
+	l.v.Go() //? l.v.Go
+}
+--- go.mod
+module ex.com/m
+
+=== embedded generic type
+is: a.go:5 function
+--- a.go
+package m
+
+type L[T any] struct{ v T }
+
+func (l L[T]) Go() {}
+
+type W struct{ L[int] }
+
+func F() {
+	var w W
+	w.Go() //? w.Go
+}
+--- go.mod
+module ex.com/m
+
+=== result of a generic function
+is: a.go:5 function
+--- a.go
+package m
+
+type C struct{}
+
+func (C) Go() {}
+
+func Id[T any](x T) T { return x }
+
+func F() {
+	Id(C{}).Go() //? Id(C{}).Go
+}
+--- go.mod
+module ex.com/m
+
+=== result of a generic function whose parameter has the name of a type
+is: a.go:9 function
+--- a.go
+package m
+
+type T struct{}
+
+func (T) Go() {}
+
+type C struct{}
+
+func (C) Go() {}
+
+func Id[T any](x T) T { return x }
+
+func F() {
+	Id(C{}).Go() //? Id(C{}).Go
+}
+--- go.mod
+module ex.com/m
+
+=== generic function with its arguments
+is: a.go:3 function
+--- a.go
+package m
+
+func Id[T any](x T) T { return x }
+
+func F() {
+	Id[int](1) //? Id
+}
+--- go.mod
+module ex.com/m
