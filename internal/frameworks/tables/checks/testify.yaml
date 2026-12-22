@@ -136,3 +136,14 @@ names:
   Failf: Fail
   FailNowf: FailNow
   New: {effect: step, operands: [{handle: 0}], yields: testify}
+  # What these accept depends on Go's types and on which fields are exported.
+  EqualExportedValues: {effect: check, kind: unknown, subject: {argument: 2}, operands: [{handle: 0}, {arguments: 1}, {message: {rest: 3}}], returns: passed}
+  EqualExportedValuesf: EqualExportedValues
+  IsType: {effect: check, kind: unknown, subject: {argument: 2}, operands: [{handle: 0}, {arguments: 1}, {message: {rest: 3}}], returns: passed}
+  IsTypef: IsType
+  IsNotType: {effect: check, kind: unknown, subject: {argument: 2}, operands: [{handle: 0}, {arguments: 1}, {message: {rest: 3}}], returns: passed}
+  IsNotTypef: IsNotType
+  Implements: {effect: check, kind: unknown, subject: {argument: 2}, operands: [{handle: 0}, {arguments: 1}, {message: {rest: 3}}], returns: passed}
+  Implementsf: Implements
+  NotImplements: {effect: check, kind: unknown, subject: {argument: 2}, operands: [{handle: 0}, {arguments: 1}, {message: {rest: 3}}], returns: passed}
+  NotImplementsf: NotImplements

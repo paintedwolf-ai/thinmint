@@ -6,4 +6,6 @@ like: vitest
 bind:
 - {ambient: true, from: [vitest]}
 names:
-  expect: {yields: web-expect}
+  expect:
+  - {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: web-expect}
+  - {takes: {count: [2]}, effect: step, subject: {argument: 0}, operands: [{message: 1}], yields: web-expect}
