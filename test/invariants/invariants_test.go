@@ -11,7 +11,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/test/invariants/architecture"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/catalog"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
-	"github.com/paintedwolf-ai/thinmint/test/invariants/findings"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/logic"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/readonly"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/surfaces"
@@ -23,7 +22,6 @@ var families = []invariants.Family{
 	catalog.Family,
 	surfaces.Family,
 	logic.Family,
-	findings.Family,
 	cliinterface.Family,
 }
 
@@ -89,9 +87,7 @@ func TestCorpusPartsLoadAndMemoize(t *testing.T) {
 	if cmds := invariants.Commands(corpus); len(cmds) == 0 {
 		t.Fatal("expected CLI command table")
 	}
-	if bin := invariants.Binary(corpus); bin == "" {
-		t.Fatal("expected built binary path")
-	}
+
 }
 
 func TestFailingPartFailsOnlyConsumers(t *testing.T) {

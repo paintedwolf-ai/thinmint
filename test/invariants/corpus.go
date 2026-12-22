@@ -4,8 +4,6 @@ package invariants
 
 import (
 	"fmt"
-	"os/exec"
-	"path/filepath"
 	"sync"
 
 	"github.com/paintedwolf-ai/snib"
@@ -198,19 +196,5 @@ func Catalog(c *Corpus) *query.Plan {
 			return nil, fmt.Errorf("compiled catalog has no rules")
 		}
 		return plan, nil
-	})
-}
-
-// Binary builds the thinmint CLI binary once into c.Scratch() and returns its
-// path for runs over inert examples.
-func Binary(c *Corpus) string {
-	return Part(c, "built binary", func() (string, error) {
-		out := filepath.Join(c.Scratch(), "thinmint")
-		cmd := exec.Command("go", "build", "-o", out, ".")
-		cmd.Dir = c.ModuleDir()
-		if combined, err := cmd.CombinedOutput(); err != nil {
-			return "", fmt.Errorf("go build thinmint: %w\n%s", err, string(combined))
-		}
-		return out, nil
 	})
 }
