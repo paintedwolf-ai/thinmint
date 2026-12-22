@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 	"go.yaml.in/yaml/v4"
@@ -19,6 +20,10 @@ var forbiddenHeuristicSubstrings = []string{
 	"coverage",
 	"author",
 	"keyword",
+}
+
+func catalogSite(span query.Span, key string) snib.InputSite {
+	return snib.InputSite{File: span.File, Line: span.Line, Key: key}
 }
 
 // Family is the catalog invariant table.
@@ -114,20 +119,20 @@ var Family = invariants.Family{
 				plan := invariants.Catalog(r.Corpus)
 				r.Expect(len(plan.Rules), "bundled rules")
 				for _, rule := range plan.Rules {
-					if strings.TrimSpace(rule.Title) == "" && !r.Exempt(rule.ID+":title") {
-						r.Report("%s: missing title", rule.ID)
+					if strings.TrimSpace(rule.Title) == "" {
+						r.ReportInput(catalogSite(rule.Span, rule.ID+":title"), "%s: missing title", rule.ID)
 					}
-					if strings.TrimSpace(rule.Risk) == "" && !r.Exempt(rule.ID+":risk") {
-						r.Report("%s: missing risk", rule.ID)
+					if strings.TrimSpace(rule.Risk) == "" {
+						r.ReportInput(catalogSite(rule.Span, rule.ID+":risk"), "%s: missing risk", rule.ID)
 					}
-					if strings.TrimSpace(rule.Advice) == "" && !r.Exempt(rule.ID+":advice") {
-						r.Report("%s: missing advice", rule.ID)
+					if strings.TrimSpace(rule.Advice) == "" {
+						r.ReportInput(catalogSite(rule.Span, rule.ID+":advice"), "%s: missing advice", rule.ID)
 					}
-					if strings.TrimSpace(rule.Scope) == "" && !r.Exempt(rule.ID+":scope") {
-						r.Report("%s: missing scope", rule.ID)
+					if strings.TrimSpace(rule.Scope) == "" {
+						r.ReportInput(catalogSite(rule.Span, rule.ID+":scope"), "%s: missing scope", rule.ID)
 					}
-					if strings.TrimSpace(rule.Severity) == "" && !r.Exempt(rule.ID+":severity") {
-						r.Report("%s: missing severity", rule.ID)
+					if strings.TrimSpace(rule.Severity) == "" {
+						r.ReportInput(catalogSite(rule.Span, rule.ID+":severity"), "%s: missing severity", rule.ID)
 					}
 				}
 			},
@@ -144,8 +149,8 @@ var Family = invariants.Family{
 				for name := range reg.Facts {
 					lower := strings.ToLower(name)
 					for _, sub := range forbiddenHeuristicSubstrings {
-						if strings.Contains(lower, sub) && !r.Exempt("fact:"+name) {
-							r.Report("fact %q contains forbidden heuristic term %q", name, sub)
+						if strings.Contains(lower, sub) {
+							r.ReportAt(r.FuncDecl("internal/engine", "Registry").Pos(), "fact:"+name, "fact %q contains forbidden heuristic term %q", name, sub)
 						}
 					}
 				}
