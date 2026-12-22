@@ -1,7 +1,6 @@
 package lower
 
 import (
-
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -69,6 +68,9 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 	outer := w.place
 	w.place = place{frame: f}
 	f.target = &target{node: f.function, frame: f}
+	if w.ends == nil {
+		w.ends = f.target
+	}
 	run := func() {
 		if v := body(); v != nil {
 			w.set(result, v)

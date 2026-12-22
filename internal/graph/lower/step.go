@@ -161,12 +161,7 @@ func (w *walker) fail(at syntax.Node, how string, f failure, check *graph.Check)
 	l := leaving{by: byFailure, failure: f}
 	switch how {
 	case "record":
-		w.now.paths = slices.Clone(w.now.paths)
-		exit := &graph.Exit{Kind: byFailure, Region: w.region, Span: w.span(at), Check: check, Order: w.nextOrder(), Unconditional: !w.conditional}
-		w.record(exit)
-		for i := range w.now.paths {
-			w.now.paths[i].failed = true
-		}
+		w.recordFailure(at, check)
 		return
 	case "end_function":
 		l.by, l.to, l.settled = byFailure, w.frame.target, true

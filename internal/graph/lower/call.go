@@ -111,7 +111,21 @@ func (w *walker) perform(c call) *graph.Value {
 	case known.class.Valid():
 		return w.construct(c, known.class)
 	}
+	if id := w.Identity(c.at.One(syntax.PartCallee)); w.isFailureType(id) {
+		v := w.operation(c)
+		v.Origin.Total = true
+		w.about[v] = about{failure: &failure{types: []resolve.Identity{id}}}
+		return v
+	}
 	return w.unresolved(c, "unresolved call")
+}
+
+// isFailureType says that an identity is a type that the language declares for
+// failures. Making one does nothing else.
+func (w *walker) isFailureType(id resolve.Identity) bool {
+	name := id.FullName()
+	_, ok := w.rules.FailureTypes.Parents[name]
+	return name != "" && (ok || name == w.rules.FailureTypes.Root)
 }
 
 // apply uses the summary of a function where it says all that the test can

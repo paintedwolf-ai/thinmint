@@ -56,8 +56,23 @@ func (w *walker) leave(l leaving, at syntax.Node) {
 	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Order: w.nextOrder(), Unconditional: !w.conditional, Certain: true}
 	w.region.Exits = append(w.region.Exits, l.exit)
 	w.test.Exits = append(w.test.Exits, l.exit)
-	w.record(l.exit)
+	switch {
+	case l.to == nil || l.to == w.ends:
+		w.record(l.exit)
+	case l.by == byFailure:
+		w.recordFailure(at, nil) // the caller goes on
+	}
 	w.depart(l)
+}
+
+// recordFailure notes a failure after which the test goes on. It has no order,
+// because it ends nothing.
+func (w *walker) recordFailure(at syntax.Node, check *graph.Check) {
+	w.now.paths = slices.Clone(w.now.paths)
+	w.record(&graph.Exit{Kind: byFailure, Region: w.region, Span: w.span(at), Check: check, Unconditional: !w.conditional})
+	for i := range w.now.paths {
+		w.now.paths[i].failed = true
+	}
 }
 
 func (w *walker) depart(l leaving) {
@@ -150,7 +165,6 @@ func (w *walker) cleanup(base *env, out []leaving, run func()) {
 		}
 		flows = append(flows, f)
 	}
-	outer := w.now.live()
 	w.now = w.join(base, flows...)
 	inner := w.exits(run)
 	for _, l := range inner {
@@ -164,11 +178,11 @@ func (w *walker) cleanup(base *env, out []leaving, run func()) {
 		w.out = append(w.out, l)
 	}
 	w.out = append(w.out, ended...)
-	w.resume(out, outer)
+	w.resume(out)
 }
 
 // resume lets the exits that waited go on.
-func (w *walker) resume(out []leaving, _ bool) {
+func (w *walker) resume(out []leaving) {
 	after := w.now
 	w.now = flow{env: after.env.push()}
 	byExit := map[*leaving][]path{}

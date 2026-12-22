@@ -76,6 +76,7 @@ type walker struct {
 	now    flow
 	out    []leaving
 	region *graph.Region
+	ends   *target // the function that is the test
 	place
 
 	controls    []*graph.Value
