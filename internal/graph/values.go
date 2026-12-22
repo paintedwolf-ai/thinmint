@@ -280,7 +280,7 @@ func (f *frame) call(v *Value) {
 			return
 		}
 	}
-	if target == nil && slices.Contains([]string{"string", "String", "str", "len", "bytes", "[]byte", "await"}, v.Name) && len(v.Args) == 1 {
+	if slices.Contains([]string{"string", "String", "str", "len", "bytes", "[]byte", "await"}, v.Name) && len(v.Args) == 1 {
 		if ad.isTextView != nil && ad.isTextView(f, v) {
 			v.textView = true
 			v.epoch = f.state

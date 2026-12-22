@@ -541,7 +541,7 @@ func pythonAdapter() *adapter {
 					if last, ok := integer(arg); ok {
 						return sizeClass(last), true
 					}
-					if valueHasCallDep(arg, 0) {
+					if arg != nil && (arg.Kind == "call" || (arg.Kind == "id" && arg.Name != "captured")) {
 						return dynamic, true
 					}
 					return opaque, true

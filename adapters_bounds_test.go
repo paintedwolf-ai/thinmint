@@ -1175,6 +1175,11 @@ def test_prod_range_len_still_vacuous():
     xs = get_items()
     for i in range(len(xs)):
         assert xs[i] == 1
+
+def test_range_len_plus_one_not_vacuous():
+    xs = get_items()
+    for i in range(len(xs) + 1):
+        assert i >= 0
 `
 		shadowLenProd := `def len(xs):
     return 0
@@ -1200,6 +1205,9 @@ def test_shadowed_len_not_proven_nonempty():
 		}
 		if !hasAdapterRule(findings, "test_prod_range_len_still_vacuous", "T621") {
 			t.Errorf("production range(len(get_items())) must still fire T621: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_range_len_plus_one_not_vacuous", "T621") {
+			t.Errorf("range(len(get_items()) + 1) must NOT fire T621: %+v", findings)
 		}
 		if !hasAdapterRule(findings, "test_shadowed_len_not_proven_nonempty", "T621") {
 			t.Errorf("shadowed len returning 0 must NOT prove range(len([1]*4)) nonempty: %+v", findings)
