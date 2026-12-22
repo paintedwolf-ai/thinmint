@@ -1324,6 +1324,22 @@ def test_unresolved():
 		if hasRule(rep, "T609") {
 			t.Fatalf("unexpected T609 without patch on many-op test")
 		}
+	})
+
+	t.Run("T611 fires on disconnected pure total production call when checks are closed", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"shop.py": shop,
+			"test_disc.py": `import shop
+
+def test_unused():
+    unused = shop.tax(1)
+    got = shop.price(2)
+    assert got == 4
+`,
+		})
+		if rep.Run.Truncated != 0 {
+			t.Fatalf("unexpected truncation: %d (%v)", rep.Run.Truncated, rep.Run.Warnings)
+		}
 		if !hasRule(rep, "T611") {
 			t.Fatalf("expected T611 on disconnected shop.tax(1), got groups=%+v", rep.Groups)
 		}
