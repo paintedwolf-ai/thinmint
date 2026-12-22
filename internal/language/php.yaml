@@ -11,6 +11,7 @@ rules:
   scope.files: loaded
   scope.spaces: [function, type]
   scope.implicit: []
+  scope.defaults: inside
   scope.redeclares: reuses
   import.path: {by: declared}
   import.binds: last
@@ -23,11 +24,14 @@ rules:
   member.self: {names: [$this], base: [parent], type: [self, static]}
   member.open: "no"
   member.dynamic: [__call, __callStatic, __get]
+  member.enter: ""
+  member.private: ""
   member.accessor: declared
   member.promotes: none
   name.path: {separator: '\', root: '\'}
   name.calls: "no"
   name.case: [function, class, method]
+  name.replaces: "no"
   name.suffix: ""
   element.host: none
   pattern.name: constant

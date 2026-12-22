@@ -1,0 +1,201 @@
+package resolve
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+const (
+	unset   = "it has no value here"
+	removed = "it may have been removed"
+)
+
+// sight is what a place can see of the declarations of a name in one scope.
+type sight struct {
+	ds    []*decl
+	maybe bool // it is possible that none of them ran
+	spent bool // the scope owns the name, and it has no value at the place
+}
+
+// ordered reports whether a declaration takes effect when it runs, so that a
+// name can mean one thing after another in the same scope.
+func (f *file) ordered() bool {
+	return f.rules.ScopeLocals == language.Function && f.rules.ScopeRedeclares == language.Reuses
+}
+
+// reaching lists the declarations that may have given a name its meaning at a
+// place. In straight code that is the last one. Code that runs later sees what
+// is left in the end. A place that is not valid means the end of the scope.
+func reaching(ds []*decl, use, home syntax.Node, later bool) sight {
+	var straight, other []*decl
+	sure := false
+	for _, d := range ds {
+		switch {
+		case d.header:
+			straight, sure = append(straight, d), true
+			continue
+		case d.elsewhere():
+			other = append(other, d)
+			continue
+		case !later && use.Valid() && !d.ranBefore(use, home):
+			if shareLoop(d.from, use, home) && !inside(use, d.from) {
+				other = append(other, d)
+			}
+			continue
+		case d.conditional(use):
+			straight = append(straight, d)
+			continue
+		}
+		straight, sure = []*decl{d}, true
+	}
+	out := sight{ds: append(straight, other...), maybe: !sure}
+	if all(out.ds, func(d *decl) bool { return d.kind == removal }) {
+		return sight{spent: true}
+	}
+	return out
+}
+
+// ranBefore reports whether a declaration stands before a place, and not in an
+// arm that excludes it.
+func (d *decl) ranBefore(use, home syntax.Node) bool {
+	if d.from.Kind() == syntax.Loop {
+		if inside(use, d.from.One(syntax.PartOver)) {
+			return false
+		}
+		if home.Kind() == syntax.Comprehension {
+			return true
+		}
+	}
+	return d.ends() <= use.Span().Start && !apart(d.from, use, home)
+}
+
+// ends is where a declaration has taken effect.
+func (d *decl) ends() int {
+	switch d.from.Kind() {
+	case syntax.Loop, syntax.Handler, syntax.Arm, syntax.Conversion:
+		return d.said.Span().End
+	}
+	return d.from.Span().End
+}
+
+// elsewhere reports whether a function that is not the owner of the name gives
+// it a meaning, as global x does.
+func (d *decl) elsewhere() bool {
+	for n := d.from.Parent(); n.Valid() && n != d.home; n = n.Parent() {
+		if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+			return true
+		}
+	}
+	return false
+}
+
+func inside(n, around syntax.Node) bool {
+	if !n.Valid() || !around.Valid() || n.Tree() != around.Tree() {
+		return false
+	}
+	a, b := n.Span(), around.Span()
+	return b.Start <= a.Start && a.End <= b.End
+}
+
+// shareLoop reports whether a loop around both can run the use after the
+// declaration, wherever they stand.
+func shareLoop(from, use, home syntax.Node) bool {
+	for n := use.Parent(); n.Valid() && n != home; n = n.Parent() {
+		if n.Kind() == syntax.Loop && from != n && inside(from, n) && !inside(use, n.One(syntax.PartOver)) {
+			return true
+		}
+	}
+	return false
+}
+
+// apart reports whether two places are in arms of which only one runs.
+func apart(from, use, home syntax.Node) bool {
+	if shareLoop(from, use, home) {
+		return false
+	}
+	for n := use; n.Valid() && n != home; n = n.Parent() {
+		if branch := n.Parent(); n.Kind() == syntax.Arm && !inside(from, n) && inside(from, branch) {
+			return !branch.Has(syntax.IsFalls) && slices.ContainsFunc(branch.All(syntax.PartArms), func(a syntax.Node) bool {
+				return inside(from, a.One(syntax.PartBody))
+			})
+		}
+	}
+	return false
+}
+
+// conditional reports whether a declaration may not have taken effect where its
+// name is used, or in the end if the place is not valid.
+func (d *decl) conditional(use syntax.Node) bool {
+	for n := d.from; n.Valid() && n != d.home; n = n.Parent() {
+		switch n.Kind() {
+		case syntax.Try:
+			if !together(d.from, use, n) {
+				return true
+			}
+		case syntax.Arm, syntax.Branch, syntax.Loop, syntax.Handler, syntax.Resource, syntax.Comprehension:
+			if !inside(use, n) {
+				return true
+			}
+		case syntax.OperatorNode:
+			short := []syntax.Operator{syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce}
+			if ops := n.Ops(); len(ops) > 0 && slices.Contains(short, ops[0]) && !inside(use, n) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// together reports whether two places are in the same part of a try.
+func together(a, b, try syntax.Node) bool {
+	return slices.ContainsFunc(try.Children(), func(part syntax.Node) bool { return inside(a, part) && inside(b, part) })
+}
+
+// lastWilds lists the wildcard imports that ran after the declarations that a
+// place sees, where the later one wins.
+func (f *file) lastWilds(wilds, seen []*decl) []*decl {
+	if f.rules.ImportConflict.Value != language.Last || len(seen) == 0 {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(wilds), func(w *decl) bool {
+		return slices.ContainsFunc(seen, func(d *decl) bool { return !d.elsewhere() && d.ends() > w.from.Span().Start })
+	})
+}
+
+// final is what a scope holds for a name once all of it has run.
+func (f *file) final(n syntax.Node, name string, r role) sight {
+	own := f.scopes[n]
+	if own == nil {
+		return sight{}
+	}
+	var ds []*decl
+	for _, d := range own.of(f, name) {
+		if f.holds(d, r) {
+			ds = append(ds, d)
+		}
+	}
+	if len(ds) == 0 || !f.ordered() {
+		return sight{ds: ds}
+	}
+	return reaching(ds, syntax.Node{}, n, true)
+}
+
+// overtaken settles a name that a scope declares and a later wildcard import
+// may supply as well.
+func (q *query) overtaken(f *file, id Identity, wilds []*decl, name string, r role) Identity {
+	if len(wilds) == 0 {
+		return id
+	}
+	other, open, ok := q.supplied(f, wilds, name, r)
+	switch {
+	case ok && !all(wilds, func(w *decl) bool { return w.conditional(syntax.Node{}) }):
+		return other
+	case ok:
+		return agree([]Identity{id, other}, several)
+	case len(open) > 0:
+		return unknown(mayComeLater, id.Decl)
+	}
+	return id
+}

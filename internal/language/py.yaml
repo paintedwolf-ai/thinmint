@@ -11,6 +11,7 @@ rules:
   scope.files: file
   scope.spaces: []
   scope.implicit: []
+  scope.defaults: around
   scope.redeclares: reuses
   import.path: {by: package, suffixes: [.py, /__init__.py]}
   import.binds: first
@@ -25,15 +26,18 @@ rules:
   member.self: {first_parameter: true, base: [super], static: [builtins.staticmethod]}
   member.open: "yes"
   member.dynamic: [__getattr__, __getattribute__]
+  member.enter: "__enter__"
+  member.private: "__"
   member.accessor: declared
   member.promotes: none
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
+  name.replaces: "yes"
   name.suffix: ""
   element.host: none
   pattern.name: binds
-  construct.by: {by: call, constructor: __init__}
+  construct.by: {by: call, constructor: __init__, allocator: __new__}
   value.falsy: ["null", zero, empty_text, empty_collection]
   value.eq: value
   value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: [float, integer, bool], builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}

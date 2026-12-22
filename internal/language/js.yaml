@@ -11,6 +11,7 @@ rules:
   scope.files: file
   scope.spaces: []
   scope.implicit: []
+  scope.defaults: inside
   scope.redeclares: reuses
   import.path:
     by: relative
@@ -29,11 +30,14 @@ rules:
   member.self: {names: [this], base: [super]}
   member.open: "yes"
   member.dynamic: []
+  member.enter: ""
+  member.private: "#"
   member.accessor: declared
   member.promotes: none
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
+  name.replaces: "yes"
   name.suffix: ""
   element.host: lower
   pattern.name: binds
