@@ -45,7 +45,7 @@ names:
   ASSERT_PRED4: ASSERT_PRED1
   ASSERT_PRED5: ASSERT_PRED1
   # The function also gets the text of each argument.
-  ASSERT_PRED_FORMAT1: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: {rest: 0}}, {message: stream}]}
+  ASSERT_PRED_FORMAT1: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{predicate: 0}, {arguments: {rest: 1}}, {message: stream}]}
   ASSERT_PRED_FORMAT2: ASSERT_PRED_FORMAT1
   ASSERT_PRED_FORMAT3: ASSERT_PRED_FORMAT1
   ASSERT_PRED_FORMAT4: ASSERT_PRED_FORMAT1
