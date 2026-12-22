@@ -19,12 +19,12 @@ const mayComeLater = "a later wildcard import may supply it too"
 
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
-func (q *query) wildcards(c *climb) (Identity, bool) {
-	id, open, ok := q.supplied(c.file, c.wilds, c.name, c.role, c.at)
+func (c *climb) wildcards() (Identity, bool) {
+	id, open, ok := c.supplied(c.file, c.wilds, c.name, c.role, c.at)
 	if ok {
 		return id, true
 	}
-	id, ok = q.implicit(c.file, c.name)
+	id, ok = c.implicit(c.file, c.name)
 	switch {
 	case ok:
 		for _, s := range open {
@@ -163,7 +163,7 @@ func changed(n, said syntax.Node, list string) bool {
 }
 
 // implicit looks among the names that a file sees without an import.
-func (q *query) implicit(f *file, name string) (Identity, bool) {
+func (p *Program) implicit(f *file, name string) (Identity, bool) {
 	rule := f.rules.ImportImplicit
 	for _, full := range rule.Ambient {
 		parts := f.splitName(full)
@@ -177,18 +177,18 @@ func (q *query) implicit(f *file, name string) (Identity, bool) {
 		id.Binding = Binding{Module: id.Module, Name: name}
 		return id, true
 	}
-	if q.names != nil && q.names.Ambient(f.tree.Surface().Name, name) {
+	if p.names != nil && p.names.Ambient(f.tree.Surface().Name, name) {
 		return Identity{Outcome: External, Members: []string{name}, style: f.style(), Binding: Binding{Name: name}}, true
 	}
 	return Identity{}, false
 }
 
 // listed is a name that a table gives to a module or type outside the tree.
-func (q *query) listed(f *file, of Identity, name string) (Identity, bool) {
-	if of.Outcome != External || q.names == nil {
+func (p *Program) listed(f *file, of Identity, name string) (Identity, bool) {
+	if of.Outcome != External || p.names == nil {
 		return Identity{}, false
 	}
-	if found, _ := q.names.Supplies(f.tree.Surface().Name, of.FullName(), name); !found {
+	if found, _ := p.names.Supplies(f.tree.Surface().Name, of.FullName(), name); !found {
 		return Identity{}, false
 	}
 	return of.member(name), true

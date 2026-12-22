@@ -73,13 +73,13 @@ func (f *file) open(n syntax.Node) bool {
 }
 
 // partsOf lists every declaration of a class. Only an open class has several.
-func (q *query) partsOf(class syntax.Node) []part {
-	f := q.fileOf(class)
+func (p *Program) partsOf(class syntax.Node) []part {
+	f := p.fileOf(class)
 	if f == nil {
 		return nil
 	}
 	if f.shares() && f.open(class) {
-		if s := q.top.find(f.fullOf(class)); s != nil {
+		if s := p.top.find(f.fullOf(class)); s != nil {
 			var out []part
 			for _, p := range s.parts {
 				if p.node.Kind() == syntax.Class {

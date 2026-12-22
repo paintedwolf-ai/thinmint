@@ -55,8 +55,8 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 }
 
 // written is the value that an assignment gives to a member.
-func (q *query) written(member syntax.Node) syntax.Node {
-	for _, w := range q.members[member.One(syntax.PartName).Name()] {
+func (p *Program) written(member syntax.Node) syntax.Node {
+	for _, w := range p.members[member.One(syntax.PartName).Name()] {
 		if w.said == member {
 			return w.value
 		}
