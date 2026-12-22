@@ -12,7 +12,7 @@ rules:
   scope.files: package
   scope.spaces: []
   scope.implicit: []
-  import.path: {by: directory, suffixes: [.go]}
+  import.path: {by: directory, suffixes: [.go], bundled: [vendor]}
   import.binds: last
   import.conflict: {value: error, function: error, type: error, macro: error}
   import.calls: {}
