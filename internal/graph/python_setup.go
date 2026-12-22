@@ -141,7 +141,7 @@ func (b *builder) pythonEnclosingClassInfo(start, end int) *pyClassInfo {
 			continue
 		}
 		cs, ce := int(info.node.StartByte()), int(info.node.EndByte())
-		if cs <= start && end <= ce {
+		if cs <= start && start < ce {
 			if best == nil || (ce-cs) < int(best.node.EndByte()-best.node.StartByte()) {
 				best = info
 			}

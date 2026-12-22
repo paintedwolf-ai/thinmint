@@ -30,6 +30,7 @@ type webFile struct {
 	names     map[webKey]webBinding
 	hooks     map[uintptr][]webHook
 	scopes    map[uintptr]*node
+	nodeScope map[uintptr]*node
 	roles     map[uintptr]string
 	tape      bool
 	exhausted bool
@@ -82,10 +83,11 @@ type webBindingIndex struct {
 func (wb webBindingIndex) index(root *node) {
 	s := wb.s
 	w := &webFile{
-		names:  map[webKey]webBinding{},
-		hooks:  map[uintptr][]webHook{},
-		scopes: map[uintptr]*node{},
-		roles:  map[uintptr]string{},
+		names:     map[webKey]webBinding{},
+		hooks:     map[uintptr][]webHook{},
+		scopes:    map[uintptr]*node{},
+		nodeScope: map[uintptr]*node{},
+		roles:     map[uintptr]string{},
 	}
 	s.bindings.web = w
 	var declare func(*node, *node, webBinding)
@@ -224,7 +226,8 @@ func (wb webBindingIndex) index(root *node) {
 		case "for_in_statement":
 			declare(n, field(n, "left"), webBinding{})
 		case "call_expression":
-			if kind(field(n, "function")) == "identifier" {
+			if fn := field(n, "function"); kind(fn) == "identifier" {
+				w.nodeScope[fn.Id()] = curScope
 				calls = append(calls, scopedNode{n: n, scope: curScope})
 			}
 		}
@@ -319,6 +322,11 @@ func (wb webBindingIndex) lookupAt(n, startScope *node) (webKey, webBinding, boo
 }
 
 func (wb webBindingIndex) lookup(n *node) (webKey, webBinding, bool) {
+	if n != nil && wb.s.bindings != nil && wb.s.bindings.web != nil {
+		if sc, ok := wb.s.bindings.web.nodeScope[n.Id()]; ok {
+			return wb.lookupAt(n, sc)
+		}
+	}
 	return wb.lookupAt(n, webScope(n))
 }
 

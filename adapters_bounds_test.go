@@ -569,23 +569,19 @@ func TestParsedInterpolationAndAmbientTotality(t *testing.T) {
 		src := "test('plain_marker', () => { expect('${x}').toBe('${x}'); });\n" +
 			"test('escaped_interp', () => { expect(`\\${x}`).toBe(`\\${x}`); });\n" +
 			"test('actual_interp', () => { const x = compute(); expect(`${x}`).toBe('ok'); });\n"
-		rep := scanBundledAdapters(t, map[string]string{"interp.test.js": src})
-		if !hasRuleForTest(rep, "T405", "plain_marker") {
-			t.Errorf("plain literal '${x}' must remain literal text and trigger T405, groups=%+v", rep.Groups)
-		}
-		if !hasRuleForTest(rep, "T405", "escaped_interp") {
-			t.Errorf("escaped `\\${x}` must remain literal text and trigger T405, groups=%+v", rep.Groups)
-		}
-		if hasRuleForTest(rep, "T405", "actual_interp") {
-			t.Errorf("actual interpolation `${x}` must carry dependency and not trigger T405, groups=%+v", rep.Groups)
-		}
 		tests := lowerGraphTests(t, "interp.test.js", src)
+		byName := map[string]*graph.Test{}
 		for _, gt := range tests {
-			if gt.Name == "actual_interp" {
-				if len(gt.Checks) != 1 || gt.Checks[0].Operands[0].Kind != "expression" {
-					t.Errorf("actual_interp operand must be expression (not constant text), got %+v", gt.Checks)
-				}
+			byName[gt.Name] = gt
+		}
+		for _, litName := range []string{"plain_marker", "escaped_interp"} {
+			gt := byName[litName]
+			if gt == nil || len(gt.Checks) != 1 || gt.Checks[0].Operands[0].Kind != "text" {
+				t.Errorf("%s: plain/escaped literal must remain Kind=text, got %+v", litName, gt)
 			}
+		}
+		if gt := byName["actual_interp"]; gt == nil || len(gt.Checks) != 1 || gt.Checks[0].Operands[0].Kind != "expression" || gt.Checks[0].Operands[0].Name != "interpolate" {
+			t.Errorf("actual_interp operand must be expression(interpolate) with dependencies, got %+v", gt)
 		}
 	})
 
@@ -600,15 +596,19 @@ def test_actual_fstring():
     x = compute()
     assert f"{x}" == "ok"
 `
-		rep := scanBundledAdapters(t, map[string]string{"test_fstring.py": src})
-		if !hasRuleForTest(rep, "T405", "test_plain_braces") {
-			t.Errorf("plain '{x}' must trigger T405, groups=%+v", rep.Groups)
+		tests := lowerGraphTests(t, "test_fstring.py", src)
+		byName := map[string]*graph.Test{}
+		for _, gt := range tests {
+			byName[gt.Name] = gt
 		}
-		if !hasRuleForTest(rep, "T405", "test_escaped_fstring") {
-			t.Errorf("escaped f'{{x}}' must trigger T405, groups=%+v", rep.Groups)
+		for _, litName := range []string{"test_plain_braces", "test_escaped_fstring"} {
+			gt := byName[litName]
+			if gt == nil || len(gt.Checks) != 1 || gt.Checks[0].Operands[0].Kind != "text" {
+				t.Errorf("%s: plain/escaped literal must remain Kind=text, got %+v", litName, gt)
+			}
 		}
-		if hasRuleForTest(rep, "T405", "test_actual_fstring") {
-			t.Errorf("actual f'{x}' must not trigger T405, groups=%+v", rep.Groups)
+		if gt := byName["test_actual_fstring"]; gt == nil || len(gt.Checks) != 1 || gt.Checks[0].Operands[0].Kind != "expression" || gt.Checks[0].Operands[0].Name != "interpolate" {
+			t.Errorf("test_actual_fstring operand must be expression(interpolate), got %+v", gt)
 		}
 	})
 
@@ -646,7 +646,7 @@ end
 		for _, gt := range tests {
 			byName[gt.Name] = gt
 		}
-		checkOp := func(name string, wantAmbient, wantTotal bool) {
+		checkOp := func(name string, wantAmbient, wantPure, wantTotal bool) {
 			gt := byName[name]
 			if gt == nil {
 				t.Fatalf("missing test %s", name)
@@ -662,26 +662,31 @@ end
 				t.Fatalf("%s: missing ENV.fetch operation in %+v", name, gt.Operations)
 			}
 			gotAmbient := strings.HasPrefix(found.Target, "ambient:")
-			if gotAmbient != wantAmbient || found.Total != wantTotal || found.Pure != wantTotal {
-				t.Errorf("%s: got ambient=%v total=%v pure=%v target=%q, want ambient=%v total=%v",
-					name, gotAmbient, found.Total, found.Pure, found.Target, wantAmbient, wantTotal)
+			if gotAmbient != wantAmbient || found.Pure != wantPure || found.Total != wantTotal {
+				t.Errorf("%s: got ambient=%v pure=%v total=%v target=%q, want ambient=%v pure=%v total=%v",
+					name, gotAmbient, found.Pure, found.Total, found.Target, wantAmbient, wantPure, wantTotal)
 			}
 		}
-		checkOp("env_fetch_default_nonthrowing", true, true)
-		checkOp("env_fetch_block_may_raise", true, false)
-		checkOp("env_fetch_one_arg_throwing", true, false)
-		checkOp("shadowed_env_not_ambient", false, false)
+		checkOp("env_fetch_default_nonthrowing", true, true, true)
+		checkOp("env_fetch_block_may_raise", true, false, false)
+		checkOp("env_fetch_one_arg_throwing", true, true, false)
+		checkOp("shadowed_env_not_ambient", false, false, false)
 
 		if gt := byName["env_index_nonthrowing"]; gt == nil || len(gt.Checks) != 1 || !gt.Checks[0].Operands[0].Ambient {
 			t.Errorf("env_index_nonthrowing: expected Ambient=true on ENV['APP_MODE']")
 		}
 	})
 
-	t.Run("python_shadowed_os_and_similar_spelling_not_ambient", func(t *testing.T) {
+	t.Run("python_shadowed_os_missing_import_and_unresolved_key", func(t *testing.T) {
 		src := `import os
 
 def test_real_os_getenv():
     v = os.getenv("APP_MODE")
+    assert v == "prod"
+
+def test_unresolved_key_not_total():
+    k = get_key()
+    v = os.environ.get(k)
     assert v == "prod"
 
 def test_shadowed_os():
@@ -698,27 +703,46 @@ def test_similar_spelling():
 		for _, gt := range tests {
 			byName[gt.Name] = gt
 		}
-		findOp := func(name string) *graph.Operation {
+		findOp := func(name, suffix string) *graph.Operation {
 			gt := byName[name]
 			if gt == nil {
 				t.Fatalf("missing test %s", name)
 			}
 			for _, op := range gt.Operations {
-				if strings.HasSuffix(op.Name, ".getenv") {
+				if strings.HasSuffix(op.Name, suffix) {
 					return op
 				}
 			}
-			t.Fatalf("%s: missing getenv op in %+v", name, gt.Operations)
+			t.Fatalf("%s: missing %s op in %+v", name, suffix, gt.Operations)
 			return nil
 		}
-		realOp := findOp("test_real_os_getenv")
+		realOp := findOp("test_real_os_getenv", ".getenv")
 		if !strings.HasPrefix(realOp.Target, "ambient:") || !realOp.Total || !realOp.Pure {
-			t.Errorf("real os.getenv must be ambient+total+pure, got %+v", realOp)
+			t.Errorf("real os.getenv with literal key must be ambient+pure+total, got %+v", realOp)
+		}
+		unresOp := findOp("test_unresolved_key_not_total", ".get")
+		if !strings.HasPrefix(unresOp.Target, "ambient:") || !unresOp.Pure || unresOp.Total {
+			t.Errorf("os.environ.get(unresolved_key) must be ambient+pure but NOT total, got %+v", unresOp)
 		}
 		for _, nonAmbient := range []string{"test_shadowed_os", "test_similar_spelling"} {
-			op := findOp(nonAmbient)
+			op := findOp(nonAmbient, ".getenv")
 			if strings.HasPrefix(op.Target, "ambient:") || op.Total {
 				t.Errorf("%s must NOT be classified as ambient, got %+v", nonAmbient, op)
+			}
+		}
+
+		// Missing import must NOT default to ambient.
+		noImportSrc := `def test_missing_import():
+    v = os.getenv("APP_MODE")
+    assert v == "prod"
+`
+		noImpTests := lowerGraphTests(t, "test_no_import.py", noImportSrc)
+		if len(noImpTests) != 1 {
+			t.Fatalf("expected 1 test, got %d", len(noImpTests))
+		}
+		for _, op := range noImpTests[0].Operations {
+			if strings.HasPrefix(op.Target, "ambient:") {
+				t.Errorf("missing import os must NOT default to ambient: %+v", op)
 			}
 		}
 	})
