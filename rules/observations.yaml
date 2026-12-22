@@ -55,8 +55,17 @@ rules:
         def test_case():
             assert parse(2) == 4
             out = emit(2)
-            assert "alpha" not in out
+            verify(out)
             assert "alpha" in out
+  - name: py_dynamic_needle_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_mixed.py: |
+        def test_case(needle):
+            assert parse(2) == 4
+            out = emit(2)
+            assert needle in out
   - name: go_match
     surface: go
     expect: match
@@ -98,7 +107,7 @@ rules:
         func TestMixed(t *testing.T) {
             if parse(2) != 4 { t.Fatal() }
             out := emit(2)
-            if strings.Contains(out, "alpha") { t.Fatal() }
+            verify(out)
             if !strings.Contains(out, "alpha") { t.Fatal() }
         }
   - name: js_match
@@ -130,7 +139,7 @@ rules:
         test("mixed", () => {
           expect(parse(2)).toBe(4);
           const out = emit(2);
-          expect(out).not.toContain("alpha");
+          verify(out);
           expect(out).toContain("alpha");
         });
   - name: ts_match
@@ -162,7 +171,7 @@ rules:
         test("mixed", () => {
           expect(parse(2)).toBe(4);
           const out = emit(2);
-          expect(out).not.toContain("alpha");
+          verify(out);
           expect(out).toContain("alpha");
         });
   - name: tsx_match
@@ -194,7 +203,7 @@ rules:
         test("mixed", () => {
           expect(parse(2)).toBe(4);
           const out = emit(2);
-          expect(out).not.toContain("alpha");
+          verify(out);
           expect(out).toContain("alpha");
         });
   - name: rs_match
@@ -229,7 +238,7 @@ rules:
         fn mixed() {
             assert_eq!(parse(2), 4);
             let out = emit(2);
-            assert!(!out.contains("alpha"));
+            verify(&out);
             assert!(out.contains("alpha"));
         }
   - name: java_match
@@ -272,7 +281,7 @@ rules:
           @Test void mixed() {
             assertThat(parse(2)).isEqualTo(4);
             String out = emit(2);
-            assertThat(out).doesNotContain("alpha");
+            verify(out);
             assertThat(out).contains("alpha");
           }
         }
@@ -314,12 +323,11 @@ rules:
         import kotlin.test.Test
         import kotlin.test.assertContains
         import kotlin.test.assertEquals
-        import kotlin.test.assertFalse
         class MixedTest {
           @Test fun mixed() {
             assertEquals(4, parse(2))
             val out = emit(2)
-            assertFalse(out.contains("alpha"))
+            verify(out)
             assertContains(out, "alpha")
           }
         }
@@ -360,7 +368,7 @@ rules:
           [Fact] public void Mixed() {
             Assert.Equal(4, parse(2));
             string text = emit(2);
-            Assert.DoesNotContain("alpha", text);
+            verify(text);
             Assert.Contains("alpha", text);
           }
         }
@@ -398,7 +406,7 @@ rules:
           it 'checks' do
             expect(parse(2)).to eq(4)
             out = emit(2)
-            expect(out).not_to include('alpha')
+            verify(out)
             expect(out).to include('alpha')
           end
         end
@@ -442,7 +450,7 @@ rules:
           public function testMixed(): void {
             $this->assertEquals(4, parse(2));
             $out = emit(2);
-            $this->assertStringNotContainsString('alpha', $out);
+            verify($out);
             $this->assertStringContainsString('alpha', $out);
           }
         }
@@ -483,7 +491,7 @@ rules:
           func testMixed() {
             XCTAssertEqual(parse(2), 4)
             let out = emit(2)
-            XCTAssertFalse(out.contains("alpha"))
+            verify(out)
             XCTAssertTrue(out.contains("alpha"))
           }
         }
@@ -523,7 +531,7 @@ rules:
         TEST(MixedSuite, Mixed) {
           EXPECT_EQ(parse(2), 4);
           auto out = emit(2);
-          EXPECT_THAT(out, ::testing::Not(HasSubstr("alpha")));
+          verify(out);
           EXPECT_THAT(out, HasSubstr("alpha"));
         }
 - id: T671
