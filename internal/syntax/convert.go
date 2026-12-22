@@ -150,8 +150,15 @@ func (c *converter) convert(it item) []*Draft {
 	if r == nil {
 		return []*Draft{c.opaque(it, "no entry for "+kindName(n), nil)}
 	}
+	cases := r.Cases
 	r = c.resolve(it, r)
 	ignored := c.ignored(r)
+	var rest *rule // how the node reads without the escape
+	if r.Escape != "" {
+		i := slices.IndexFunc(cases, func(x *rule) bool { return x.Escape == "" && c.holds(it, x.When) })
+		rest = cases[i] // the last has no condition and no escape
+		maps.Copy(ignored, c.ignored(rest))
+	}
 	for _, k := range it.kids {
 		if (ignored[k.field] || ignored[kindName(k.node)]) && !broken(k.node) {
 			c.read[k.node.Id()] = true
@@ -170,8 +177,7 @@ func (c *converter) convert(it item) []*Draft {
 		}
 		out = []*Draft{d}
 	case r.Escape != "":
-		rest := c.kinds[kindName(n)].Cases
-		out = escapeNamed(r.Escape)(c, it, r.Given, rest[len(rest)-1])
+		out = escapeNamed(r.Escape)(c, it, r.Given, rest)
 	default:
 		out = c.make(it, r)
 	}
