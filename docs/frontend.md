@@ -161,7 +161,8 @@ type Match struct {
 }
 ```
 
-`Row` has one typed field for each key in
+`Kind` and `Comparison` are the closed sets in [Kind](#kind). `Row` has one
+typed field for each key in
 [Library and framework rows](#library-and-framework-rows),
 [Check shapes](#check-shapes) and [Lifecycle](#lifecycle). A row is a check row,
 in `tables/checks/`, or a lifecycle row, in `tables/lifecycle/`. Both kinds use
@@ -183,7 +184,8 @@ type Expression struct {
 type Step struct {
 	At       syntax.Node
 	Row      *frameworks.Row
-	Kind     string // for a check, after negation
+	Kind     frameworks.Kind // for a check, after negation
+	Compares []frameworks.Comparison
 	Negated  bool
 	Subject  Subject   // source, node, applied arguments, view, use
 	Operands []Operand // role, node, label, nested matcher
@@ -627,8 +629,7 @@ such as a counterexample `3` for `result == 4`, needs none of them.
 
 ## Resolver
 
-`resolve.Name` and `resolve.Member` answer one question: which declaration does
-this refer to?
+`Program.Identity` answers one question: which declaration does this refer to?
 
 | Outcome | Carries |
 |---|---|
@@ -780,6 +781,35 @@ fields of the row, and they are independent of each other.
 | chain | `chain`, `extension` | `expect(x).toBe(3)`, `x.ShouldBe(3)`, `x shouldBe 3` |
 | matcher | `matcher` | `assertThat(x, is(3))`, `expect(x).to eq(3)` |
 
+### Kind
+
+The kinds are closed. A check rejects every value its kind does not accept.
+
+| Kind | Opposite | Accepts a subject that |
+|---|---|---|
+| `equal` | `not_equal` | equals the expected value |
+| `identity` | `nonidentity` | is the same object |
+| `truthy` | `falsy` | is true in a condition, by `value.falsy` |
+| `absent` | `present` | is null. Where a language has several null values, `nulls` lists the ones meant. |
+| `empty` | `nonempty` | has no elements or text |
+| `lt`, `le` | `ge`, `gt` | is on that side of the bound |
+| `contains` | `excludes` | has the operand as an element or part |
+| `has_key` | `lacks_key` | has the operand as a key |
+| `subset`, `superset` | none | has only, or at least, the operand's elements or entries. `proper` excludes equality. |
+| `prefix`, `suffix`, `pattern` | none | starts with, ends with or matches the text |
+| `type`, `variant` | none | has that type, or is that case of a union |
+| `predicate` | none | makes the predicate true |
+| `throws`, `ends_process` | none | fails, or ends the process, when run |
+| `interaction` | none | received the described call |
+| `snapshot` | none | equals a value stored outside the test |
+
+`compares` says how elements or values are matched. It is a set of `loose`,
+`close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`
+and `normalized`. Without it the match is exact, by `value.eq`. Two checks accept
+the same values only if their kind, `compares`, `view` and operands agree, or if
+the model proves that one implies the other. A length check is `equal` with
+`view: size`.
+
 ### Subject
 
 | Source | The subject is |
@@ -834,6 +864,7 @@ and `call`. The sources are:
 | `type_argument: n` | `Assert.Throws<E>(...)` |
 | `link: name` | the 10 in `be_within(1).of(10)` |
 | `stream` | what follows `<<` after a C++ assertion |
+| `value: v` | a constant that the name itself states: the `true` in `toBeTrue()`, the null in `assertNull(x)` |
 
 - `type` limits an operand to arguments whose established type is `text`,
   `integer`, `real` or `callable`. Two operands may share a position if their
@@ -891,9 +922,9 @@ A row on a chain can be a check, a step, or both.
 is the same value, known to be present. `assertThrows` has `returns: failure`.
 FluentAssertions' `Which` is a step with `returns: matched`.
 
-Negation changes the kind through one table in the model. A kind without an
-opposite, and a kind whose negation accepts most values, stays that kind with
-`negated` set.
+Negation changes a kind to its [opposite](#kind). A kind without one stays that
+kind with `negated` set, and so does a check with a `close` comparison or a
+tolerance.
 
 **A link without a row makes the check unknown from that link on.** Checks
 before it hold. If nothing before it was a check, the whole expression is one
@@ -1206,8 +1237,7 @@ Each line shows a construct and the tree or row that expresses it.
   makes the resolver try `TestCaseAttribute` too.
 - `Is.Not.EqualTo(3).Within(1)` is a matcher read as a chain: `Not` negates, and
   `Within` is a `link` operand with the role `tolerance`.
-- Negating a check with a tolerance has no opposite kind, so it stays the same
-  kind with `negated` set.
+- Negating a check with a tolerance keeps the kind `equal` with `negated` set.
 
 **Ruby**
 
