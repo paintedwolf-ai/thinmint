@@ -131,7 +131,7 @@ func (s webAssertionLowerer) webExpect(n *node) (event, bool) {
 			status = wef.webRootFailureArg(entry, matcherArgs[0])
 			if status == rootFailureFalse && check.variant == "" {
 				if types := wef.webExpectedFailureTypes(matcherArgs[0]); len(types) > 0 {
-					check.variant = "typed:" + strings.Join(types, ",")
+					check.variant = "typed:" + types[0]
 				}
 			}
 		}
