@@ -16,3 +16,5 @@ names:
   afterAll: {registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
   aroundEach: {registers: hook, by: call, when: around, each: test, order: written, body: {argument: 0}}
   aroundAll: {registers: hook, by: call, when: around, each: scope, order: written, body: {argument: 0}}
+  test.extend: {modifies: [tag], yields: bun-test}
+  it.extend: test.extend
