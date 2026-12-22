@@ -178,7 +178,7 @@ Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
 - `used(Value)` — Value is referenced by at least one downstream operation or check. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `varying_input(Case, Case)` — Two cases supply different inputs to the same production operation. (unknown when: inputs cannot be compared) [surfaces: go, py, js, ts, tsx]
 - `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [surfaces: go, py, js, ts, tsx, php, cpp]
-- `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt]
+- `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, rb, php]
 
 ## Witnesses and allowed subjects
 
