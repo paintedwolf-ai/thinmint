@@ -1,0 +1,245 @@
+package resolve
+
+import (
+	"math"
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// query answers one question and those it leads to. It stops where a question
+// leads back to itself.
+type query struct {
+	*Program
+	active map[ask]int
+	visits map[visit]int
+	cycle  int // the outermost question that an answer had to leave open
+}
+
+type ask struct {
+	node syntax.Node
+	typ  bool
+}
+
+const deepest = 400
+
+func (p *Program) query() *query {
+	return &query{Program: p, active: map[ask]int{}, visits: map[visit]int{}, cycle: math.MaxInt}
+}
+
+func unknown(reason string, candidates ...syntax.Node) Identity {
+	return Identity{Reason: reason, Candidates: candidates}
+}
+
+// Identity resolves a name, a member, a type, a call by its callee, or an
+// annotation by its value. A name that a declaration, pattern or import gives
+// resolves too.
+func (p *Program) Identity(n syntax.Node) Identity { return p.query().identity(n) }
+
+func (q *query) identity(n syntax.Node) Identity { return q.once(ask{n, false}, q.resolve) }
+
+// once remembers an answer, unless it depends on a question that is still open.
+func (q *query) once(a ask, answer func(syntax.Node) Identity) Identity {
+	if !a.node.Valid() {
+		return unknown("nothing is written here")
+	}
+	if got, ok := q.answers.Load(a); ok {
+		return got.(Identity)
+	}
+	if at, ok := q.active[a]; ok {
+		q.cycle = min(q.cycle, at)
+		return unknown("it refers to itself")
+	}
+	at := len(q.active)
+	if at > deepest {
+		q.cycle = -1
+		return unknown("it depends on too many other names")
+	}
+	q.active[a] = at
+	id := answer(a.node)
+	delete(q.active, a)
+	if q.cycle >= at {
+		q.cycle = math.MaxInt
+		q.answers.Store(a, id)
+	}
+	return id
+}
+
+func (q *query) resolve(n syntax.Node) Identity {
+	f := q.fileOf(n)
+	if f == nil {
+		return unknown("the file is not part of the scan")
+	}
+	if by := f.rules.ImportPath.By; by != language.Package && by != language.Directory {
+		return unknown("names are not resolved yet where import paths work this way")
+	}
+	switch n.Kind() {
+	case syntax.Name:
+		return q.name(f, n)
+	case syntax.Pattern:
+		if d := f.said[n]; d != nil {
+			return q.declared(f, d)
+		}
+	case syntax.Member:
+		return q.memberNode(f, n)
+	case syntax.Type:
+		if name := n.One(syntax.PartName); name.Valid() {
+			return q.identity(name)
+		}
+		if n.Attr(syntax.AttrForm) == "pointer" {
+			return q.identity(first(n.All(syntax.PartArguments)))
+		}
+		return unknown("a type without a name")
+	case syntax.Call:
+		return q.identity(n.One(syntax.PartCallee))
+	case syntax.Annotation, syntax.Argument, syntax.Entry:
+		return q.identity(n.One(syntax.PartValue))
+	case syntax.Function, syntax.Class, syntax.Field:
+		return Identity{Outcome: Definite, Decl: n, Binding: Binding{Scope: f.homeOf(n), Name: n.Name()}}
+	case syntax.Parameter:
+		return q.identity(n.One(syntax.PartTarget))
+	case syntax.Module:
+		return Identity{Outcome: Definite, Decl: n}
+	case syntax.Import:
+		return q.imports(f, n)
+	}
+	return unknown("an expression that names no declaration")
+}
+
+// homeOf is the node that owns the name of a function, class or field.
+func (f *file) homeOf(n syntax.Node) syntax.Node {
+	for s := n.Parent(); s.Valid(); s = s.Parent() {
+		if own := f.scopes[s]; own != nil && slices.ContainsFunc(own.names[n.Name()], func(d *decl) bool { return d.node == n }) {
+			return s
+		}
+	}
+	return f.root
+}
+
+// name resolves a name node by the place where it stands.
+func (q *query) name(f *file, n syntax.Node) Identity {
+	parent := n.Parent()
+	if parent.Valid() && parent.Kind() == syntax.Member && parent.One(syntax.PartName) == n {
+		return q.identity(parent)
+	}
+	if f.isSelf(n) {
+		return Identity{Reason: "the current object", Binding: Binding{Scope: f.enclosingClass(n), Name: n.Name()}}
+	}
+	if n.Attr(syntax.AttrSpace) == "keyword" {
+		if q.names != nil && q.names.Ambient(f.tree.Surface().Name, n.Name()) {
+			return Identity{Outcome: External, Members: []string{n.Name()}, style: f.style(), Binding: Binding{Name: n.Name()}}
+		}
+		return unknown("a word of the language")
+	}
+	if d := f.said[n]; d != nil {
+		return q.declared(f, d)
+	}
+	if n.Attr(syntax.AttrSpace) == "global" {
+		return q.global(n.Name())
+	}
+	if imp, key := f.importAround(n); imp.Valid() {
+		return q.inImport(f, imp, key, n)
+	}
+	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
+	id, ok := q.lookup(a)
+	if !ok && a.role != anySpace {
+		a.role = anySpace
+		if other, found := q.lookup(a); found {
+			return other
+		}
+	}
+	return id
+}
+
+func (q *query) global(name string) Identity {
+	ds := q.globals[name]
+	if len(ds) == 0 {
+		return unknown("nothing in the tree sets this global variable")
+	}
+	return Identity{Outcome: Definite, Decl: ds[0].node, Binding: Binding{Scope: q.order[0].root, Name: name}}
+}
+
+// enclosingClass is the class whose members the code around a node belongs to.
+func (f *file) enclosingClass(n syntax.Node) syntax.Node {
+	for n = n.Parent(); n.Valid(); n = n.Parent() {
+		if n.Kind() == syntax.Class && n.Attr(syntax.AttrForm) != "namespace" {
+			return n
+		}
+	}
+	return syntax.Node{}
+}
+
+// importAround is the import whose path or names hold a node, and the entry if
+// it is in the names.
+func (f *file) importAround(n syntax.Node) (imp, entry syntax.Node) {
+	for ; n.Valid(); n = n.Parent() {
+		switch n.Kind() {
+		case syntax.Import:
+			return n, entry
+		case syntax.Entry:
+			entry = n
+		case syntax.Name, syntax.Member:
+		default:
+			return syntax.Node{}, entry
+		}
+	}
+	return syntax.Node{}, entry
+}
+
+// role is the space of names in which a node is looked up.
+type role uint8
+
+const (
+	anySpace role = iota
+	valueSpace
+	functionSpace
+	typeSpace
+	macroSpace
+)
+
+func (f *file) role(n syntax.Node) role {
+	switch n.Attr(syntax.AttrSpace) {
+	case "type":
+		return typeSpace
+	case "macro":
+		return macroSpace
+	}
+	parent := n.Parent()
+	switch parent.Kind() {
+	case syntax.Type, syntax.Class:
+		return typeSpace
+	case syntax.Call:
+		if parent.One(syntax.PartCallee) != n {
+			break
+		}
+		if parent.Attr(syntax.AttrForm) == "construct" {
+			return typeSpace
+		}
+		return functionSpace
+	}
+	return valueSpace
+}
+
+// holds reports whether a declaration has a meaning in a space. Where a
+// language keeps no spaces apart, every declaration does.
+func (f *file) holds(d *decl, r role) bool {
+	apart := func(c language.Choice) bool { return slices.Contains(f.rules.ScopeSpaces, c) }
+	if r == anySpace || d.kind == imported {
+		return true
+	}
+	if apart(language.Macro) && d.macro != (r == macroSpace) {
+		return false
+	}
+	isType := d.kind == class || d.kind == typeParameter
+	switch {
+	case r == typeSpace:
+		return isType || !apart(language.Type)
+	case isType && apart(language.Type):
+		// A call of a type can make an instance.
+		return r == functionSpace && slices.Contains(f.rules.Construct.By, language.Call)
+	case apart(language.Function):
+		return (d.kind == function) == (r == functionSpace)
+	}
+	return true
+}
