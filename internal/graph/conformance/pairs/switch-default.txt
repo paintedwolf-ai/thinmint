@@ -17,11 +17,14 @@ import (
 )
 
 func TestA(t *testing.T) {
+	n := 0
 	switch compute(1) {
 	case 2:
+		n = 1
 	default:
 		panic("x")
 	}
+	_ = n
 }
 -- go/positive/prod.go --
 package p
@@ -35,11 +38,14 @@ import (
 )
 
 func TestA(t *testing.T) {
+	n := 0
 	switch compute(1) {
 	case 2:
+		n = 1
 	default:
-		println("x")
+		n = 2
 	}
+	_ = n
 }
 -- go/control/prod.go --
 package p
@@ -54,11 +60,14 @@ import (
 )
 
 func TestA(t *testing.T) {
+	n := 0
 	switch compute(1) {
 	case 2:
+		n = 1
 	default:
 		vendorlib.Bail(t)
 	}
+	_ = n
 }
 -- go/unknown/prod.go --
 package p

@@ -39,7 +39,7 @@ def compute(x):
 -- py/control/test_a.py --
 from prod import compute
 import pytest
-slow = pytest.mark.usefixtures('tmp_path')
+slow = pytest.mark.skipif(False, reason='x')
 @slow
 def test_a():
     assert compute(1) == 2

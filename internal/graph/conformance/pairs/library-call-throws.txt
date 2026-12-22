@@ -1,4 +1,4 @@
-obligation: "A library call that always panics can fail the test. The call beside it that only prints cannot."
+obligation: "A library call that always panics can fail the test. A local function with the same name does not."
 pairs:
 - surface: go
   rule: cannot_fail
@@ -32,12 +32,17 @@ package p
 
 import (
 	"testing"
-	"log"
 )
+
+type quiet struct{}
+
+func (quiet) Panicf(format string, args ...any) {}
+
+var log quiet
 
 func TestA(t *testing.T) {
 	if compute(1) != 2 {
-		log.Printf("x %d", 1)
+		log.Panicf("x %d", 1)
 	}
 }
 -- go/control/prod.go --

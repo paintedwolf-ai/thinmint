@@ -25,9 +25,10 @@ export function compute(x) {
 -- js/control/a.test.js --
 import { expect, test } from 'vitest';
 import { compute } from './prod';
+const check = { fail(m) { return m; } };
 test('a', () => {
   if (compute(1) !== 2) {
-    expect.getState();
+    check.fail('x');
   }
 });
 -- js/control/prod.js --

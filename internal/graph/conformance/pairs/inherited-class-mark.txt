@@ -30,7 +30,7 @@ def compute(x):
 from prod import compute
 import pytest
 class Base:
-    pytestmark = pytest.mark.usefixtures('tmp_path')
+    pytestmark = pytest.mark.skipif(False, reason='x')
 class TestA(Base):
     def test_a(self):
         assert compute(1) == 2

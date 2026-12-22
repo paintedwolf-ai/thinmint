@@ -291,7 +291,7 @@ describe('compute', function () {
     it('a', function () {
         expect(Prod::compute(1))->toBe(2);
     });
-})->group('fast');
+})->skip(false);
 -- php/control/tests/OtherTest.php --
 <?php
 it('other', function () {

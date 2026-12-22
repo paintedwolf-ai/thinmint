@@ -98,7 +98,7 @@ import { expect } from 'chai';
 import { compute } from './prod';
 describe('compute', function () {
   before(function () {
-    this.timeout(10);
+    const x = 1;
   });
   it('a', function () {
     expect(compute(1)).to.equal(2);
