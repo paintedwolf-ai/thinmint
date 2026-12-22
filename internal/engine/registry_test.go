@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -150,9 +152,24 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 	if len(surfaces) == 0 {
 		t.Fatal("expected non-empty surfaces")
 	}
-	plan, err := compile("", false)
+	predEntries, err := os.ReadDir(filepath.Join("..", "..", "predicates"))
 	if err != nil {
-		t.Fatalf("compile bundled catalog: %v", err)
+		t.Fatalf("read bundled predicates: %v", err)
+	}
+	var predSources []query.Source
+	for _, entry := range predEntries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join("..", "..", "predicates", entry.Name()))
+		if err != nil {
+			t.Fatalf("read predicate %s: %v", entry.Name(), err)
+		}
+		predSources = append(predSources, query.Source{Name: entry.Name(), Data: data})
+	}
+	plan, err := query.Compile(predSources, reg)
+	if err != nil {
+		t.Fatalf("compile bundled predicates: %v", err)
 	}
 	seenKeys := map[string]bool{}
 	for _, b := range narrowConstructBindings {
