@@ -24,11 +24,11 @@ names:
   Throws:
   - {takes: {types: [callable]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {message: {rest: 1}}], returns: failure}
   - {takes: {types: [class]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: 0}, {message: {rest: 2}}], returns: failure}
-  - {takes: {types: [matcher]}, effect: check, kind: unknown, use: must_fail, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: failure}
+  - {takes: {types: [matcher]}, effect: check, kind: unknown, use: must_fail, subject: {argument: 1}, operands: [{arguments: 0, group: nunit}, {message: {rest: 2}}], returns: failure}
   ThrowsAsync:
   - {takes: {types: [callable]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {message: {rest: 1}}], returns: failure}
   - {takes: {types: [class]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: 0}, {message: {rest: 2}}], returns: failure}
-  - {takes: {types: [matcher]}, effect: check, kind: unknown, use: must_fail, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: failure}
+  - {takes: {types: [matcher]}, effect: check, kind: unknown, use: must_fail, subject: {argument: 1}, operands: [{arguments: 0, group: nunit}, {message: {rest: 2}}], returns: failure}
   # A subtype too, and anything if no type is written.
   Catch:
   - {takes: {types: [callable]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}, default: System.Exception}, {message: {rest: 1}}], returns: failure}
