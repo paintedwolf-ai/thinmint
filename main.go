@@ -336,6 +336,26 @@ func run(args []string) error {
 		return err
 	}
 	if *gate && len(gated) > 0 {
+		if *format == "json" || *format == "sarif" {
+			shown := map[string]bool{}
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					shown[f.ID] = true
+				}
+			}
+			var hidden []engine.Finding
+			for _, f := range gatedList {
+				if !shown[f.ID] {
+					hidden = append(hidden, f)
+				}
+			}
+			if len(hidden) > 0 {
+				fmt.Fprintf(os.Stderr, "thinmint: %d gate blocker(s) hidden by display filters:\n", len(hidden))
+				for _, f := range hidden {
+					fmt.Fprintf(os.Stderr, "  %s %s:%d (%s) · %s\n", terminal(f.Rule.ID), terminal(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
+				}
+			}
+		}
 		return gateError{count: len(gated)}
 	}
 	return nil

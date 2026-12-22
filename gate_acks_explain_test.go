@@ -171,6 +171,29 @@ rules:
 		t.Fatalf("--limit 1 must NOT suppress gate blocker, got exit %d", code)
 	}
 
+	// Machine formats (json and sarif) keep stdout valid and filtered while surfacing
+	// hidden blocker IDs and locations on stderr.
+	for _, fmtName := range []string{"json", "sarif"} {
+		code, stdout, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--gate", "--severity", "high", "--format", fmtName)
+		if code != 1 {
+			t.Fatalf("format=%s --severity high expected exit 1, got %d stderr=%s", fmtName, code, stderr)
+		}
+		var parsed any
+		if err := json.Unmarshal([]byte(stdout), &parsed); err != nil {
+			t.Fatalf("format=%s stdout must remain valid JSON, got err=%v stdout=%s", fmtName, err, stdout)
+		}
+		if !strings.Contains(stderr, "gate blocker(s) hidden by display filters") ||
+			!strings.Contains(stderr, "test_gate.py:") ||
+			!strings.Contains(stderr, medIDs[0]) || !strings.Contains(stderr, medIDs[1]) {
+			t.Fatalf("format=%s stderr must list hidden blocker IDs (%v) and locations, got:\n%s", fmtName, medIDs, stderr)
+		}
+	}
+
+	// Mixed valid + invalid --rule selection must fail with exit 2.
+	if code, _, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--rule", "G_MED", "--rule", "NO_SUCH_RULE"); code != 2 || !strings.Contains(stderr, "unknown rule") {
+		t.Fatalf("mixed valid+invalid --rule should exit 2 with unknown rule, got code=%d stderr=%s", code, stderr)
+	}
+
 	// --changed baseSHA sees new gated findings -> exit 1; --changed HEAD (no changes) -> exit 0.
 	if code, _, _ := runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--gate", "--changed", baseSHA); code != 1 {
 		t.Fatalf("--changed baseSHA expected exit 1, got %d", code)
@@ -475,10 +498,12 @@ func TestRulesTestWB05CLIValidationAndPerSurfacePairs(t *testing.T) {
 	bin := buildThinmintBinary(t)
 	dir := t.TempDir()
 
-	// 1. Unmatched --rule ID must fail (exit 2), NEVER silently pass 0/0.
+	// 1. Unmatched --rule ID (including mixed valid + invalid selections) must fail (exit 2), NEVER silently pass 0/0.
 	for _, args := range [][]string{
 		{"rules", "--rule", "T999", "test"},
 		{"rules", "test", "--rule", "T999"},
+		{"rules", "--rule", "T405", "--rule", "T999", "test"},
+		{"rules", "test", "--rule", "T405", "--rule", "T999"},
 	} {
 		code, stdout, stderr := runBinary(t, bin, dir, args...)
 		if code != 2 {
@@ -752,5 +777,100 @@ def test_withheld():
 				t.Fatalf("writeWhyNot must render withheld reason, got:\n%s", textBuf.String())
 			}
 		}
+	}
+}
+
+func TestExplainRuleWB04MatchLimitBoundAgreesWithScan(t *testing.T) {
+	rulesYAML := `schema: thinmint.rules/v1
+rules:
+  - id: BOUND_CONST
+    title: Constant assertion bound test
+    severity: medium
+    claim: cannot_fail
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
+    risk: Constant assertion.
+    advice: Replace with a real check.
+`
+	rulesPath := filepath.Join(t.TempDir(), "bound_rules.yaml")
+	if err := os.WriteFile(rulesPath, []byte(rulesYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := compile(rulesPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	repo := t.TempDir()
+	var sb strings.Builder
+	sb.WriteString("def test_many_constants():\n")
+	for range 35 {
+		sb.WriteString("    assert True\n")
+	}
+	if err := os.WriteFile(filepath.Join(repo, "test_bound.py"), []byte(sb.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-q")
+	runGit(t, repo, "add", "test_bound.py")
+	runGit(t, repo, "commit", "-q", "-m", "init")
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	scanRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanIDs := map[string]bool{}
+	for _, g := range scanRep.Groups {
+		for _, f := range g.Findings {
+			scanIDs[f.ID] = true
+		}
+	}
+	if len(scanIDs) != 32 {
+		t.Fatalf("expected scan to emit 32 bounded findings for 35 checks, got %d", len(scanIDs))
+	}
+
+	exp, err := engine.ExplainRule(plan, engine.Options{}, "BOUND_CONST", "test_bound.py::test_many_constants")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exp.Bindings) != 35 {
+		t.Fatalf("expected ExplainRule to preserve all 35 trace bindings, got %d", len(exp.Bindings))
+	}
+	emittedIDs := map[string]bool{}
+	omittedByLimit := 0
+	for _, b := range exp.Bindings {
+		if b.Truth != query.True {
+			t.Fatalf("expected all 35 bindings to evaluate True, got %+v", b)
+		}
+		if b.Emitted {
+			if !scanIDs[b.FindingID] {
+				t.Fatalf("ExplainRule emitted FindingID %q not present in scan output", b.FindingID)
+			}
+			emittedIDs[b.FindingID] = true
+		} else {
+			if b.FindingID != "" {
+				t.Fatalf("non-emitted binding must have empty FindingID, got %+v", b)
+			}
+			if !strings.Contains(b.WithheldReason, "match limit") {
+				t.Fatalf("expected match limit withheld reason on binding beyond 32, got %+v", b)
+			}
+			omittedByLimit++
+		}
+	}
+	if len(emittedIDs) != 32 || omittedByLimit != 3 {
+		t.Fatalf("expected 32 emitted IDs matching scan and 3 match-limit withheld bindings, got emitted=%d omitted=%d", len(emittedIDs), omittedByLimit)
 	}
 }

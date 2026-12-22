@@ -98,19 +98,12 @@ func DecodeAcknowledgements(sources []query.Source) (map[string]string, error) {
 	return acks, nil
 }
 
-// ApplyAcknowledgements suppresses findings whose stable ID appears in acks,
-// recording matched entries, stale entries, and (when baseAcks is non-nil)
-// entries newly added relative to the base revision.
-func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[string]string) {
-	r.ApplyAcknowledgementsWithScope(acks, baseAcks, true)
-}
-
-// ApplyAcknowledgementsWithScope suppresses findings whose stable ID appears
-// in acks. Stale acknowledgements are reported only when completeCoverage is
-// true (full relevant scan without partial scope or unresolved coverage);
-// added acknowledgements are reported only when baseAcks is non-nil (valid
-// base comparison).
-func (r *Report) ApplyAcknowledgementsWithScope(acks map[string]string, baseAcks map[string]string, completeCoverage bool) {
+// ApplyAcknowledgements suppresses findings whose stable ID appears in acks.
+// Stale acknowledgements are reported only when completeCoverage is true (full
+// relevant scan without partial scope or unresolved coverage); added
+// acknowledgements are reported only when baseAcks is non-nil (valid base
+// comparison).
+func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[string]string, completeCoverage bool) {
 	if r == nil || len(acks) == 0 {
 		return
 	}

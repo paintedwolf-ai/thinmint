@@ -183,7 +183,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	// stale acknowledgements.
 	completeCoverage := o.Base == "" && o.Explain == "" && current.allTestsSelected() &&
 		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0
-	r.ApplyAcknowledgementsWithScope(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
+	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true
 	r.applyPresentationFilters(o)
@@ -442,7 +442,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		if prev != nil {
 			identity = prev.Path
 		}
-		key := digest(identity, t.Name)
+		key := declarationKey(identity, t.Name)
 		counts[key]++
 		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
 			continue
@@ -470,7 +470,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: digest(key, fmt.Sprint(counts[key])), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: declarationGroupID(identity, t.Name, counts[key]), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}
@@ -761,6 +761,28 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 		return "file-only"
 	}
 	return ""
+}
+
+func declarationKey(identityPath, name string) string {
+	return digest(identityPath, name)
+}
+
+func declarationGroupID(identityPath, name string, ord int) string {
+	return digest(declarationKey(identityPath, name), fmt.Sprint(ord))
+}
+
+func groupIDForTest(tests []*graph.Test, target *graph.Test) string {
+	key := declarationKey(target.Path, target.Name)
+	ord := 0
+	for _, t := range tests {
+		if declarationKey(t.Path, t.Name) == key {
+			ord++
+		}
+		if t == target {
+			break
+		}
+	}
+	return declarationGroupID(target.Path, target.Name, ord)
 }
 
 func pairTests(a, b []*graph.Test) map[*graph.Test]*graph.Test {

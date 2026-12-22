@@ -190,31 +190,53 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	a.tracked = snap.tracked
 	root := a.wrap(match)
 
-	groupKey := digest(match.Path, match.Name)
-	groupOrd := 0
-	for _, t := range tests {
-		if digest(t.Path, t.Name) == groupKey {
-			groupOrd++
-		}
-		if t == match {
-			break
-		}
-	}
 	finalGroup := &Group{
-		ID:          digest(groupKey, fmt.Sprint(groupOrd)),
+		ID:          groupIDForTest(tests, match),
 		Test:        match.Name,
 		Language:    match.Lang,
 		Declaration: match.Span,
 		Incomplete:  match.Incomplete(),
 	}
 	finalRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-	type emittedLink struct {
-		bindingIdx int
-		dedupKey   string
-	}
-	var links []emittedLink
 
-	appendTrace := func(tr query.TraceResult) {
+	var traces []query.TraceResult
+	switch ruleScope {
+	case "test":
+		evalRes, err := p.EvalRule(ruleID, "test", fields{"test": root}, a.fact)
+		if err != nil {
+			return nil, err
+		}
+		finalRep.collect(finalGroup, a, evalRes)
+		tr, err := p.TraceRule(ruleID, "test", fields{"test": root}, a.fact)
+		if err != nil {
+			return nil, err
+		}
+		traces = append(traces, tr)
+	case "assertion":
+		for _, c := range match.Checks {
+			check := a.wrap(c)
+			roots := fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
+			evalRes, err := p.EvalRule(ruleID, "assertion", roots, a.fact)
+			if err != nil {
+				return nil, err
+			}
+			finalRep.collect(finalGroup, a, evalRes)
+			tr, err := p.TraceRule(ruleID, "assertion", roots, a.fact)
+			if err != nil {
+				return nil, err
+			}
+			traces = append(traces, tr)
+		}
+	}
+
+	assignFindingOrdinals(finalGroup.Findings)
+	emittedByDedup := make(map[string]string, len(finalGroup.Findings))
+	for _, f := range finalGroup.Findings {
+		emittedByDedup[f.dedupKey] = f.ID
+	}
+	claimed := map[string]bool{}
+
+	for _, tr := range traces {
 		rep.Incomplete = rep.Incomplete || tr.Incomplete
 		rep.BindingsTruncated = rep.BindingsTruncated || tr.BindingsTruncated
 		rep.BudgetExhausted = rep.BudgetExhausted || tr.BudgetExhausted
@@ -235,53 +257,39 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 				BudgetExhausted: tb.BudgetExhausted,
 			}
 			if tb.Truth == query.True {
-				prevFindings := len(finalGroup.Findings)
-				prevUnknown := finalRep.Run.Unknown
-				finalRep.collect(finalGroup, a, query.Result{
+				probeGroup := &Group{
+					ID:          finalGroup.ID,
+					Test:        finalGroup.Test,
+					Language:    finalGroup.Language,
+					Declaration: finalGroup.Declaration,
+					Incomplete:  finalGroup.Incomplete,
+				}
+				probeRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+				probeRep.collect(probeGroup, a, query.Result{
 					Matches: []query.Match{{Rule: matchedRule, Subject: tb.Subject, Proof: tb.Steps}},
 				})
-				if len(finalGroup.Findings) > prevFindings {
-					b.Emitted = true
-					links = append(links, emittedLink{
-						bindingIdx: len(rep.Bindings),
-						dedupKey:   finalGroup.Findings[len(finalGroup.Findings)-1].dedupKey,
-					})
-				} else if finalRep.Run.Unknown > prevUnknown {
-					b.WithheldReason = "witness replay unsupported or unproved for admits claim"
+				if len(probeGroup.Findings) == 0 {
+					if probeRep.Run.Unknown > 0 {
+						b.WithheldReason = "witness replay unsupported or unproved for admits claim"
+					} else {
+						b.WithheldReason = "withheld during finding finalization"
+					}
 				} else {
-					b.WithheldReason = "deduplicated into an earlier matching finding on the same declaration"
+					dk := probeGroup.Findings[0].dedupKey
+					if id, ok := emittedByDedup[dk]; ok {
+						if !claimed[dk] {
+							claimed[dk] = true
+							b.Emitted = true
+							b.FindingID = id
+						} else {
+							b.WithheldReason = "deduplicated into an earlier matching finding on the same declaration"
+						}
+					} else {
+						b.WithheldReason = "omitted by rule evaluation match limit"
+					}
 				}
 			}
 			rep.Bindings = append(rep.Bindings, b)
-		}
-	}
-
-	switch ruleScope {
-	case "test":
-		tr, err := p.TraceRule(ruleID, "test", fields{"test": root}, a.fact)
-		if err != nil {
-			return nil, err
-		}
-		appendTrace(tr)
-	case "assertion":
-		for _, c := range match.Checks {
-			check := a.wrap(c)
-			roots := fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
-			tr, err := p.TraceRule(ruleID, "assertion", roots, a.fact)
-			if err != nil {
-				return nil, err
-			}
-			appendTrace(tr)
-		}
-	}
-	if len(finalGroup.Findings) > 0 {
-		assignFindingOrdinals(finalGroup.Findings)
-		idByDedup := make(map[string]string, len(finalGroup.Findings))
-		for _, f := range finalGroup.Findings {
-			idByDedup[f.dedupKey] = f.ID
-		}
-		for _, link := range links {
-			rep.Bindings[link.bindingIdx].FindingID = idByDedup[link.dedupKey]
 		}
 	}
 	return rep, nil

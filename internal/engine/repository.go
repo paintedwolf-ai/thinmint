@@ -158,13 +158,6 @@ func ReadBaseRevisionFile(rev, path string) ([]byte, BaseFileStatus) {
 	}
 	return []byte(out), BaseFilePresent
 }
-
-// ReadRevisionFile reads a tracked file at rev using read-only git cat-file.
-// Returns (nil, false) when the path does not exist at rev or rev is invalid.
-func ReadRevisionFile(rev, relPath string) ([]byte, bool) {
-	data, status := ReadBaseRevisionFile(rev, relPath)
-	return data, status == BaseFilePresent
-}
 func excluded(path string) bool {
 	for _, part := range strings.Split(path, "/") {
 		switch part {
