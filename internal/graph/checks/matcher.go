@@ -11,9 +11,7 @@ import (
 // matcher reads operands that can be matchers. One that is no matcher is left
 // for a later operand of the row, if its type shows that it is a value.
 func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
-	start := func(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool) {
-		return c.set.Matcher(surface, o.Group, id, runners...)
-	}
+	start := c.group(o.Group)
 	for i, n := range f.nodes {
 		var own found
 		if i < len(f.from) {
@@ -34,13 +32,28 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 			c.matchers[n] = true
 			s.gap(n, "this can be a matcher")
 		default:
-			name := ""
-			if n.Kind() == syntax.Name {
-				name = n.Name()
-			}
-			s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: NoMatcher, Name: name, At: n})
+			s.assume(n, NoMatcher)
 		}
 	}
+}
+
+// group finds the rows of a group of matchers.
+func (r *reader) group(name string) find {
+	return func(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool) {
+		return r.set.Matcher(surface, name, id, runners...)
+	}
+}
+
+// matches reports whether a value is a matcher of a group, or holds one.
+func (c *call) matches(n syntax.Node, group string) frameworks.Settled {
+	from := c.origin(n)
+	switch {
+	case c.mentions(n, c.group(group), map[syntax.Node]bool{}):
+		return frameworks.Is
+	case c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0:
+		return frameworks.Not
+	}
+	return frameworks.Open
 }
 
 // mentions reports whether a part of a value is a matcher: an entry of a
@@ -118,7 +131,17 @@ func (s *Step) fold() {
 	s.Unknown = append(s.Unknown, in.Unknown...)
 	s.Gaps = append(s.Gaps, in.Gaps...)
 	s.Assumed = append(s.Assumed, in.Assumed...)
-	s.Subject.View, s.Subject.Use = in.Subject.View, in.Subject.Use
+	s.Subject.Use = in.Subject.Use
+	switch {
+	case s.Subject.View == "":
+		s.Subject.View = in.Subject.View
+	case in.Subject.View != "":
+		s.gap(s.Operands[at].Node, "this looks at a part of what the check looks at")
+	}
+	if s.Each && (in.Each || in.Negated) {
+		s.gap(s.Operands[at].Node, "what every element must pass has no meaning here")
+	}
+	s.Each = s.Each || in.Each
 	s.Sets = in.Sets
 	s.Operands = slices.Concat(s.Operands[:at], in.Operands, s.Operands[at+1:])
 }
@@ -152,18 +175,51 @@ var tests = []syntax.Operator{
 // called reports whether the check calls a subject that can be a function or a
 // value.
 func (c *call) called(s *Step, n syntax.Node) bool {
+	is, assumed := c.function(n)
+	if assumed {
+		s.assume(n, NoFunction)
+	}
+	return is
+}
+
+// function reports whether a value is a function. One of no known type is assumed
+// to be none.
+func (c *call) function(n syntax.Node) (is, assumed bool) {
 	from := c.origin(n)
 	switch t := c.typeOf(from); {
 	case t == "callable":
-		return true
+		return true, false
 	case t != "" || len(c.names.Kinds(from)) > 0, from.Kind() == syntax.Conversion && from.Attr(syntax.AttrForm) == "test",
 		from.Kind() == syntax.OperatorNode && slices.Contains(tests, from.Ops()[0]):
-		return false
+		return false, false
 	}
+	return false, true
+}
+
+// eitherSide reads a subject that the equality of the language asks, as in
+// assertEqual(approx(3), x). What is checked is then the other side.
+func (c *call) eitherSide(s *Step) {
+	n := s.Subject.Node
+	if !slices.Contains(byEquality, s.Row.Kind) || !n.Valid() || s.Subject.Use != "" && s.Subject.Use != "value" {
+		return
+	}
+	m, whole := c.read(c.origin(n), c.equal)
+	if !whole && !c.mentions(n, c.equal, map[syntax.Node]bool{}) {
+		return
+	}
+	at := slices.IndexFunc(s.Operands, func(o Operand) bool { return o.Role == frameworks.AsExpected && !o.Item })
+	if !whole || at < 0 || s.Operands[at].Matcher != nil || !s.Operands[at].Node.Valid() || s.Row.Kind != frameworks.Equal && s.Row.Kind != frameworks.NotEqual {
+		s.gap(n, "a part of the subject accepts more than itself")
+		return
+	}
+	s.Subject.Node, s.Operands[at].Node, s.Operands[at].Matcher = s.Operands[at].Node, n, &m
+}
+
+// assume records what the reading of a value stands on.
+func (s *Step) assume(n syntax.Node, reason string) {
 	name := ""
 	if n.Kind() == syntax.Name {
 		name = n.Name()
 	}
-	s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: NoFunction, Name: name, At: n})
-	return false
+	s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: reason, Name: name, At: n})
 }

@@ -5,13 +5,14 @@ surfaces: [py]
 bind: [{import: pytest}, {matcher: pytest, equality: true}]
 names:
   approx:
+    takes: {names: [expected, rel, abs, nan_ok]}
     effect: check
     kind: equal
     compares: [close]
     combines: max
     operands:
-    - {expected: [0, expected]}
-    - {tolerance: [1, rel], unit: relative, default: "0.000001"}
-    - {tolerance: [2, abs], unit: absolute, default: "0.000000000001"}
+    - {expected: 0}
+    - {tolerance: 1, unit: relative, default: "0.000001"}
+    - {tolerance: 2, unit: absolute, default: "0.000000000001"}
     options:
-    - {at: [{argument: 2}, {argument: abs}], then: {operands: [{expected: [0, expected]}, {tolerance: {value: 0}, unit: relative}, {tolerance: [2, abs], unit: absolute}]}}
+    - {at: {argument: 2}, then: {operands: [{expected: 0}, {tolerance: {value: 0}, unit: relative}, {tolerance: 2, unit: absolute}]}}

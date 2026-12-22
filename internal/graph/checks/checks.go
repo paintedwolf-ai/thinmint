@@ -28,6 +28,8 @@ type Step struct {
 	Subject  Subject
 	Operands []Operand
 	Replaces Replaced // for a double
+	Each     bool     // every element of the subject must pass
+	Gives    Chain    // of what a resource binds or a decorator passes on
 	Sets     []Step   // for an expected call: the links that say what it gives, in order
 	Joined   Join
 	Assumed  []resolve.Assumption
@@ -50,13 +52,14 @@ type Replaced struct{ Path, Object, Member syntax.Node }
 
 // Operand is a value that a check compares with or is limited by.
 type Operand struct {
-	Role    frameworks.Role
-	Row     frameworks.Operand
-	Node    syntax.Node         // not Valid when Value states it
-	Label   string              // of the argument, for one that the row does not name
-	Value   frameworks.Constant // what the name itself states, as the true in toBeTrue
-	Matcher *Expression         // when the operand is a matcher
-	Item    bool                // it is one item of a list that the arguments make up
+	Role      frameworks.Role
+	Row       frameworks.Operand
+	Node      syntax.Node         // not Valid when Value states it
+	Label     string              // of the argument, for one that the row does not name
+	Value     frameworks.Constant // what the name itself states, as the true in toBeTrue
+	Matcher   *Expression         // when the operand is a matcher
+	Arguments []Operand           // of a call that is described and not made
+	Item      bool                // it is one item of a list that the arguments make up
 }
 
 // Join says how a step combines with the check before it.
@@ -83,7 +86,13 @@ type Chain struct {
 	name, words string // the words are apart by spaces
 	members     bool   // a member without a row is another value of the chain
 	next, rest  bool   // the next check is negated, or every later check is
+	view        string // what the checks look at of the subject, until a link joins another
+	each        bool   // the checks look at every element of the subject
+	notEach     bool   // and one element must fail
 	joined      Join
+	given       *Chain   // what the value gives, if that is another chain
+	doubts      []string // fields that an earlier link left open and that change every later check
+	gaps        []Gap    // what an earlier link holds and has no meaning
 }
 
 // Held is what a caller knows of a value.
@@ -129,10 +138,14 @@ func Matcher(in Context, value syntax.Node) (Expression, bool) {
 // Facts is what a table needs to know of one call to choose its row.
 func Facts(in Context, one syntax.Node) frameworks.Call { return in.call(one).facts() }
 
-// At finds what a source names in one call. If open is set, something there
-// cannot be placed.
-func At(in Context, one syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
-	f := in.call(one).at(s)
+// At finds what a source names in one call, by the names that the row gives its
+// parameters. If open is set, something there cannot be placed.
+func At(in Context, one syntax.Node, takes *frameworks.Takes, s frameworks.Source) (nodes []syntax.Node, open bool) {
+	c := in.call(one)
+	if takes != nil {
+		c.parameters = takes.Names
+	}
+	f := c.at(s)
 	return f.nodes, f.open
 }
 

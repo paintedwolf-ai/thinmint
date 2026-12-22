@@ -57,6 +57,13 @@ func (c codec) decode(l literal) ([]piece, bool) {
 }
 
 var codecs = map[string]codec{
+	"cpp_char":         {"number", cppChar},
+	"cpp_name":         {"text", cppName},
+	"cpp_number":       {"number", cppNumber},
+	"cpp_path":         {"symbol", cppPath},
+	"cpp_string":       {"text", cppString},
+	"cpp_suffix":       {"text", cppSuffix},
+	"cpp_type":         {"text", cppType},
 	"go_string":        {"text", goText},
 	"go_raw":           {"text", goText},
 	"go_rune":          {"number", goNumber},

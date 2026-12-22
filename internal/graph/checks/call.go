@@ -12,16 +12,18 @@ import (
 type call struct {
 	*reader
 	link
-	receiver syntax.Node
-	later    []link // the links after it that can belong to it
-	claimed  map[syntax.Node]bool
-	matchers map[syntax.Node]bool // the operands that are matchers, or can be
-	asked    []string             // the later links that the row asks for
-	opened   map[syntax.Node]bool // the arguments of which the row asks for a member
+	receiver   syntax.Node
+	later      []link // the links after it that can belong to it
+	claimed    map[syntax.Node]bool
+	matchers   map[syntax.Node]bool // the operands that are matchers, or can be
+	asked      []string             // the later links that the row asks for
+	opened     map[syntax.Node]bool // the arguments of which the row asks for a member
+	assumed    *[]syntax.Node       // that an argument is no function
+	parameters []string             // their names, if the row lists them
 }
 
 func newCall(r *reader, l link) *call {
-	return &call{reader: r, link: l, receiver: l.object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}}
+	return &call{reader: r, link: l, receiver: l.object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}, assumed: new([]syntax.Node)}
 }
 
 // found is what a source holds. If open is set, something there cannot be
@@ -50,9 +52,11 @@ func (c *call) at(s frameworks.Source) found {
 		if s.Position >= len(positional) {
 			return found{}
 		}
-		out := found{present: true, from: positional[s.Position:]}
+		var out found
 		for _, a := range positional[s.Position:] {
-			out.nodes = append(out.nodes, value(a))
+			if a.Valid() {
+				out.present, out.from, out.nodes = true, append(out.from, a), append(out.nodes, value(a))
+			}
 		}
 		return out
 	case "labeled":
@@ -76,12 +80,31 @@ func (c *call) at(s frameworks.Source) found {
 		return holds(block(c.node), c.node.One(syntax.PartBlock))
 	case "link":
 		return c.linked(s.Label)
+	case "assigned":
+		return assigned(c.node)
 	case "stream":
 		return c.linked(string(syntax.OpShl))
 	case "value":
 		return found{present: true}
 	}
 	return found{}
+}
+
+// assigned finds the value that is assigned to a name. An assignment to several
+// names, or with an operator, leaves it open.
+func assigned(n syntax.Node) found {
+	p, parted := n.Parent(), false
+	for p.Valid() && slices.Contains([]syntax.Kind{syntax.Pattern, syntax.Collection, syntax.Entry}, p.Kind()) {
+		n, p, parted = p, p.Parent(), true
+	}
+	if !p.Valid() || p.Kind() != syntax.Binding || !slices.Contains(p.All(syntax.PartTargets), n) {
+		return found{}
+	}
+	values := p.All(syntax.PartValues)
+	if len(p.All(syntax.PartTargets)) != 1 || len(values) != 1 || len(p.Ops()) > 0 || parted {
+		return found{open: true}
+	}
+	return holds(values[0])
 }
 
 func holds(n syntax.Node, from ...syntax.Node) found {
@@ -104,6 +127,9 @@ func (c *call) argument(s frameworks.Source) found {
 		return found{open: !whole}
 	default:
 		a = positional[s.Position]
+	}
+	if !a.Valid() {
+		return found{open: !whole}
 	}
 	if spread(a) {
 		return found{open: true}
@@ -144,19 +170,32 @@ func (c *call) member(a syntax.Node, name string) found {
 	return out
 }
 
-// positional gives the arguments that have a position: those without a label,
-// up to the first that stands for several. whole is false if there is one.
+// positional gives the arguments that have a position: those without a label up
+// to the first that stands for several, and those with the name of a parameter.
+// One that is left out is not valid. whole is false if one stands for several.
 func (c *call) positional() (out []syntax.Node, whole bool) {
-	for _, a := range c.arguments {
-		if label(a) != "" {
+	whole = true
+	for i, a := range c.arguments {
+		at := len(out)
+		switch l := label(a); {
+		case spread(a):
+			whole = false
 			continue
+		case l != "":
+			if at = slices.Index(c.parameters, l); at < 0 {
+				continue
+			}
+		case !whole:
+			continue
+		case c.parameters != nil: // a labelled one before it stands in its own place
+			at = i
 		}
-		if spread(a) {
-			return out, false
+		for len(out) <= at {
+			out = append(out, syntax.Node{})
 		}
-		out = append(out, a)
+		out[at] = a
 	}
-	return out, true
+	return out, whole
 }
 
 // linked finds the argument of a later link, or the link itself if it has none
@@ -223,24 +262,64 @@ func block(n syntax.Node) syntax.Node {
 func (c *call) facts() frameworks.Call {
 	count := len(c.arguments)
 	positional, whole := c.positional()
+	var labels []string
+	for _, a := range c.arguments {
+		if l := label(a); l != "" {
+			labels = append(labels, l)
+		}
+	}
 	if slices.ContainsFunc(c.arguments, spread) {
 		count = -1
 	}
 	return frameworks.Call{
-		Count: count,
+		Count:  count,
+		Labels: labels,
+		Matcher: func(position int, group string) frameworks.Settled {
+			if position >= len(positional) || !positional[position].Valid() {
+				return frameworks.Open
+			}
+			return c.matches(value(positional[position]), group)
+		},
+		Assume: func(at frameworks.Source) {
+			for _, n := range c.at(at).nodes {
+				if _, assumed := c.function(n); assumed && !slices.Contains(*c.assumed, n) {
+					*c.assumed = append(*c.assumed, n)
+				}
+			}
+		},
+		Named: func(names []string) frameworks.Call {
+			in := *c
+			in.parameters = names
+			return in.facts()
+		},
+		Block: c.node.Kind() == syntax.Call && c.node.One(syntax.PartBlock).Valid(),
 		Type: func(position int) frameworks.ArgumentType {
-			if position >= len(positional) {
+			if position >= len(positional) || !positional[position].Valid() {
+				if whole && c.parameters != nil {
+					return frameworks.NoArgument
+				}
 				return ""
 			}
-			return c.typeOf(value(positional[position]))
+			n := value(positional[position])
+			t := c.typeOf(n)
+			if t == "" {
+				if _, ok := c.read(c.origin(n), c.set.AnyMatcher); ok {
+					return frameworks.MatcherType
+				}
+			}
+			return t
 		},
 		Value: func(at frameworks.Source) frameworks.Value {
 			f := c.at(at)
 			c.claim(f) // the row says what it means here, if anything
 			v := frameworks.Value{Present: f.present, Known: !f.present && !f.open && whole}
 			if len(f.nodes) == 1 {
+				v.Type, v.Failure = c.typeOf(f.nodes[0]), c.failure(f.nodes[0])
 				if k, ok := c.names.Constant(f.nodes[0]); ok && k.Literal.Complete {
 					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
+				}
+				if id := c.names.Identity(c.origin(f.nodes[0])); id.Outcome == resolve.External {
+					v.Name = id.FullName()
 				}
 			}
 			return v
@@ -248,7 +327,7 @@ func (c *call) facts() frameworks.Call {
 	}
 }
 
-var argumentTypes = map[string]frameworks.ArgumentType{"float": "real", "number": "real"}
+var argumentTypes = map[string]frameworks.ArgumentType{"float": "real", "number": "real", "tuple": "list"}
 
 // typeOf is empty if the type is not established, or can be several. A type that
 // no table can name is still known to be none of those.
@@ -301,9 +380,5 @@ func (r *reader) class(n syntax.Node) bool {
 	if id.Outcome == resolve.Definite {
 		return id.Decl.Kind() == syntax.Class
 	}
-	types, name := n.Tree().Surface().Rules.FailureTypes, id.FullName()
-	if _, ok := r.set.Bases(r.surface, name); ok {
-		return true
-	}
-	return name != "" && (name == types.Root || len(types.Parents[name]) > 0)
+	return r.listed(id.FullName(), n)
 }

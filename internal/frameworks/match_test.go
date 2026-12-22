@@ -163,6 +163,38 @@ names:
 	}
 }
 
+func TestOptionsByType(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [py]
+bind: [{import: m}]
+names:
+  Mock:
+    effect: double
+    options:
+    - {at: {argument: x}, type: failure, then: {sets: failure}}
+    - {at: {argument: x}, type: callable, then: {sets: implementation}}
+`, "")
+	m, _ := s.Row("py", external("m", "Mock"))
+	for name, c := range map[string]struct {
+		x             Value
+		sets, unknown string
+	}{
+		"absent":                  {Value{Known: true}, "", ""},
+		"failure":                 {Value{Present: true, Type: "class", Failure: Is}, "failure", ""},
+		"failure of its own type": {Value{Present: true, Failure: Is}, "failure", ""},
+		"function":                {Value{Present: true, Type: "callable", Failure: Not}, "implementation", ""},
+		"type not known":          {Value{Present: true}, "", "sets"},
+		"no failure, not known":   {Value{Present: true, Failure: Not}, "", "sets"},
+		"type of no option":       {Value{Present: true, Type: "integer", Failure: Not}, "", "options"},
+	} {
+		r, unknown := m.Check(Call{Value: func(Source) Value { return c.x }})
+		if r.Sets != c.sets || strings.Join(unknown, " ") != c.unknown {
+			t.Errorf("%s: got sets=%q unknown %v", name, r.Sets, unknown)
+		}
+	}
+}
+
 func TestAlternatives(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a
@@ -205,6 +237,121 @@ names:
 		}
 		if r.Kind != c.kind || !slices.Equal(unknown, c.unknown) {
 			t.Errorf("%s: got %q, unknown %v", name, r.Kind, unknown)
+		}
+	}
+}
+
+// Two alternatives that put a label in different places leave the operands open.
+func TestNamesOfAlternatives(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [kt]
+bind: [{import: m}]
+names:
+  eq:
+  - {takes: {types: [text], names: [want, got]}, effect: check, kind: equal, operands: [{expected: 0}]}
+  - {takes: {types: [any, integer], names: [got, want]}, effect: check, kind: equal, operands: [{expected: 0}]}
+  - {takes: {count: [1], names: [other]}, effect: check, kind: truthy}
+`, "")
+	m, _ := s.Row("kt", external("m", "eq"))
+	for name, c := range map[string]struct {
+		label   string
+		kind    ArgumentType
+		names   []string
+		unknown []string
+	}{
+		"text":          {"want", "text", []string{"want", "got"}, nil},
+		"no known type": {"want", "", []string{"want", "got"}, []string{"subject", "operands"}},
+		"another label": {"other", "", []string{"other"}, nil},
+	} {
+		call := Call{Count: 1, Labels: []string{c.label}}
+		call.Named = func(names []string) Call {
+			at := slices.Index(names, c.label)
+			return Call{Count: 1, Labels: call.Labels, Type: func(i int) ArgumentType {
+				if i != at {
+					return NoArgument
+				}
+				return c.kind
+			}}
+		}
+		r, unknown := m.Check(call)
+		if r == nil || !slices.Equal(r.Takes.Names, c.names) || !slices.Equal(unknown, c.unknown) {
+			t.Errorf("%s: got %+v, unknown %v", name, r, unknown)
+		}
+	}
+}
+
+// The arguments decide between overloads as in the language: the more exact one
+// is meant if it fits for certain.
+func TestMoreExactAlternative(t *testing.T) {
+	t.Parallel()
+	const head = "framework: a\nsurfaces: [kt, java]\nbind: [{import: m}]\nnames:\n"
+	const loose = "{takes: {count: [2]}, effect: check, kind: contains}"
+	const exact = "{takes: {count: [2], types: [text]}, effect: check, kind: pattern}"
+	const other = "{takes: {count: [2], types: [any, text]}, effect: check, kind: prefix}"
+	given := func(list ...ArgumentType) Call {
+		return Call{Count: 2, Type: func(i int) ArgumentType { return list[i] }}
+	}
+	for name, c := range map[string]struct {
+		tables []string
+		call   Call
+		kind   Kind
+		open   bool
+	}{
+		"both fit":               {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("text", "real"), Pattern, false},
+		"in the other order":     {[]string{"  has: [" + exact + ", " + loose + "]\n"}, given("text", "real"), Pattern, false},
+		"the exact one may fit":  {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("", "real"), "", true},
+		"the exact one does not": {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("list", "real"), Contains, false},
+		"neither is more exact":  {[]string{"  has: [" + exact + ", " + other + "]\n"}, given("text", "text"), "", true},
+		"one beats two":          {[]string{"  has: [" + loose + ", " + exact + ", " + other + ", {takes: {count: [2], types: [text, text]}, effect: check, kind: suffix}]\n"}, given("text", "text"), Suffix, false},
+		"in two tables":          {[]string{"  has: [" + loose + "]\n", "  has: [" + exact + "]\n"}, given("text", "real"), "", true},
+	} {
+		files := map[string]string{}
+		for i, rows := range c.tables {
+			files["checks/"+string(rune('a'+i))+".yaml"] = head + rows
+		}
+		s, err := load(tables(files), ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, surface := range []string{"kt", "java"} {
+			m, _ := s.Row(surface, external("m", "has"))
+			if r, unknown := m.Check(c.call); r.Kind != c.kind || slices.Contains(unknown, "kind") != c.open {
+				t.Errorf("%s: got %q, unknown %v", name, r.Kind, unknown)
+			}
+		}
+	}
+}
+
+func TestAlternativeByBlock(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [kt, java]
+bind: [{import: m}]
+names:
+  holds:
+  - {takes: {count: [1], block: false}, effect: check, kind: truthy}
+  - {takes: {count: [0, 1], block: true}, effect: check, use: must_fail}
+  either: {takes: {count: [1]}, effect: check, kind: truthy}
+`, "")
+	for name, c := range map[string]struct {
+		row  string
+		call Call
+		want string
+	}{
+		"without a block":      {"holds", Call{Count: 1}, "truthy"},
+		"with a block":         {"holds", Call{Count: 1, Block: true}, "must_fail"},
+		"count not known":      {"holds", Call{Count: -1}, ""},
+		"no such form":         {"holds", Call{Count: 0}, "none"},
+		"the row does not say": {"either", Call{Count: 1, Block: true}, "truthy"},
+	} {
+		m, _ := s.Row("kt", external("m", c.row))
+		got := "none"
+		if r, _ := m.Check(c.call); r != nil {
+			got = string(r.Kind) + r.Use
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q", name, got)
 		}
 	}
 }

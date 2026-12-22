@@ -89,16 +89,26 @@ type Comparison string
 
 // Values lists every comparison.
 func (Comparison) Values() []string {
-	return []string{"loose", "close", "ignores_case", "ignores_space", "ignores_order", "in_order", "parsed", "normalized", "deep", "partial", "ignores_absent", "same_type", "same_size", "identical", "own", "method"}
+	return []string{"loose", "close", "ignores_case", "ignores_space", "ignores_order", "in_order", "parsed", "normalized", "deep", "partial", "ignores_absent", "same_type", "same_size", "identical", "own", "method", "elements", "culture"}
 }
 
 // ArgumentType limits an operand to arguments of one established type.
 type ArgumentType string
 
-// AnyType accepts every argument.
-const AnyType ArgumentType = "any"
+const (
+	// AnyType accepts every argument.
+	AnyType ArgumentType = "any"
+	// CallableType is a function.
+	CallableType ArgumentType = "callable"
+	// FailureType is a class of the failure types, or an instance of one. Only an
+	// option asks for it.
+	FailureType ArgumentType = "failure"
+	// MatcherType is a value with a row in the group that the operand at its place
+	// names, or one that holds such a value.
+	MatcherType ArgumentType = "matcher"
+)
 
 // Values lists every argument type.
 func (ArgumentType) Values() []string {
-	return []string{"text", "integer", "real", "callable", "pattern", "class", "object", "any"}
+	return []string{"text", "integer", "real", "callable", "pattern", "class", "object", "list", "bool", "matcher", "failure", "any"}
 }
