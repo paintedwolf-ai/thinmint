@@ -70,35 +70,89 @@ func (r *CheckRow) raises(name string) {
 func (r *CheckRow) takes() *Takes               { return r.Takes }
 func (r *CheckRow) options() []Option[CheckRow] { return r.Options }
 
+// compared lists the kinds that match elements or values.
+var compared = []Kind{Equal, NotEqual, Lt, Le, Gt, Ge, Within, Outside, Contains, Excludes, HasKey, LacksKey, Subset, Superset, Prefix, Suffix, Pattern, Interaction, Snapshot}
+
+// fault is something that no row may state, with what to say of it.
+type fault struct {
+	found bool
+	says  string
+}
+
 func (r *CheckRow) validate(n *docload.Node) error {
-	matches := slices.ContainsFunc(r.Operands, func(o Operand) bool { return o.Role == AsMatcher })
+	for _, faults := range [][]fault{r.kindFaults(), r.subjectFaults(), r.chainFaults(), r.effectFaults()} {
+		for _, f := range faults {
+			if f.found {
+				return n.Errorf("%s", f.says)
+			}
+		}
+	}
+	return nil
+}
+
+func (r *CheckRow) has(roles ...Role) bool {
+	return slices.ContainsFunc(r.Operands, func(o Operand) bool { return slices.Contains(roles, o.Role) })
+}
+
+func (r *CheckRow) isNot(effects ...string) bool { return !slices.Contains(effects, r.Effect) }
+
+func (r *CheckRow) kindFaults() []fault {
 	var bounds []Operand
 	for _, o := range r.Operands {
 		if o.Role == AsBound && (r.Kind == Within || r.Kind == Outside || o.Included != nil) {
 			bounds = append(bounds, o)
 		}
 	}
-	switch {
-	case r.Effect == "check" && r.Kind == "" && r.Use == "" && r.Constrains == "" && !matches:
-		return n.Errorf("a check needs a kind, a use, a matcher or what it constrains")
-	case r.Effect != "check" && r.Kind != "":
-		return n.Errorf("only a check has a kind")
-	case r.Kind != Pattern && (r.Whole || r.Syntax != ""):
-		return n.Errorf("whole and syntax belong to kind: pattern")
-	case r.Kind != Type && r.TypeMatch != "":
-		return n.Errorf("accepts_type belongs to kind: type")
-	case r.Kind != Type && r.Boxes:
-		return n.Errorf("boxes belongs to kind: type")
-	case r.Kind != Contains && r.Negated != "":
-		return n.Errorf("negated belongs to kind: contains")
-	case (r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || slices.ContainsFunc(bounds, func(o Operand) bool { return o.Included == nil }):
-		return n.Errorf("within and outside take two bounds, each with included, and nothing else does")
-	case r.Throws != "" && r.Failure != "throw":
-		return n.Errorf("throws belongs to failure: throw")
-	case r.Returns == "holder" && r.Yields == "":
-		return n.Errorf("returns: holder needs yields")
-	case (r.Has != "") != (r.Use == "must_have"):
-		return n.Errorf("use: must_have needs has, and nothing else takes it")
+	open := slices.ContainsFunc(bounds, func(o Operand) bool { return o.Included == nil })
+	return []fault{
+		{r.Effect == "check" && r.Kind == "" && r.Use == "" && r.Constrains == "" && !r.has(AsMatcher), "a check needs a kind, a use, a matcher or what it constrains"},
+		{r.isNot("check") && r.Kind != "", "only a check has a kind"},
+		{r.Compares != nil && !slices.Contains(compared, r.Kind), "compares belongs to a kind that matches values"},
+		{r.Proper && r.Kind != Subset && r.Kind != Superset, "proper belongs to kind: subset or superset"},
+		{r.Nulls != nil && r.Kind != Absent && r.Kind != Present, "nulls belongs to kind: absent or present"},
+		{r.Kind != Pattern && (r.Whole || r.Syntax != ""), "whole and syntax belong to kind: pattern"},
+		{r.Kind != Type && r.TypeMatch != "", "accepts_type belongs to kind: type"},
+		{r.Kind != Type && r.Boxes, "boxes belongs to kind: type"},
+		{r.Kind != Contains && r.Negated != "", "negated belongs to kind: contains"},
+		{(r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || open, "within and outside take two bounds, each with included, and nothing else does"},
+		{r.has(AsCount, AsPosition) && r.Kind != Interaction, "count and position belong to kind: interaction"},
 	}
-	return nil
+}
+
+func (r *CheckRow) subjectFaults() []fault {
+	block := slices.ContainsFunc(r.Subject, func(s Source) bool { return s.From == "block" })
+	return []fault{
+		{r.View != "" && r.isNot("check"), "only a check has a view"},
+		{r.Use != "" && r.isNot("check", "step", "protects"), "only a check, a step and what protects have a use"},
+		{(r.Has != "") != (r.Use == "must_have"), "use: must_have needs has, and nothing else takes it"},
+		{r.Block != "" && !block, "block belongs to a row whose subject can be a block"},
+		{r.has(AsMatcher) && r.isNot("check", "step", "double", "wildcard"), "nothing asks a matcher here"},
+		{r.has(AsKey) && r.isNot("check"), "only a check compares a key"},
+		{r.has(AsHandler) && r.isNot("protects"), "a handler belongs to effect: protects"},
+		{r.has(AsCondition) && r.SkipWhen == "" && r.CallsBack != "when", "nothing asks the condition"},
+	}
+}
+
+func (r *CheckRow) chainFaults() []fault {
+	return []fault{
+		{(r.Negates != "" || r.Settles != "" || r.Evaluated != "") && r.isNot("check", "step"), "negates, settles and evaluated belong to a check or a step"},
+		{r.Joins != "" && r.isNot("step") && !r.has(AsMatcher), "joins belongs to a step, or to a check of several matchers"},
+		{(r.Returns != "" || r.Yields != "") && !r.isNot("skip", "failure"), "nothing uses what a skip or a failure returns"},
+		{r.Returns == "holder" && r.Yields == "", "returns: holder needs yields"},
+		{r.Words != nil && r.Yields == "" && r.isNot("step"), "words belong to a step or beside yields"},
+	}
+}
+
+func (r *CheckRow) effectFaults() []fault {
+	double := r.Replaces != nil || r.During != "" || r.Ends != "" || r.Original != "" || r.Sets != ""
+	return []fault{
+		{r.Failure != "" && r.isNot("check", "failure"), "only a check or a failure fails"},
+		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
+		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
+		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},
+		{r.SkipWhen != "" && r.isNot("skip"), "skip_when belongs to effect: skip"},
+		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},
+		{r.CallsBack == "when" && !r.has(AsCondition), "calls_back: when needs a condition"},
+		{double && r.isNot("double", "step", "scoped_state", "ambient"), "only what replaces a value says what it replaces, and for how long"},
+	}
 }

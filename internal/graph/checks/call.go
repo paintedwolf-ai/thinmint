@@ -225,7 +225,7 @@ func (c *call) facts() frameworks.Call {
 			v := frameworks.Value{Present: f.present, Known: !f.present && !f.open && whole}
 			if len(f.nodes) == 1 {
 				if k, ok := c.names.Constant(f.nodes[0]); ok && k.Literal.Complete {
-					v.Known, v.Text = true, k.Literal.Value
+					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
 				}
 			}
 			return v

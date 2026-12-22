@@ -968,8 +968,8 @@ A binding of macros has `space: macro` beside it. A macro needs no assumption th
 nothing else declares the name.
 
 A row belongs to one identity. The same method name on `Assert` and on
-`StringAssert` has two rows. A table may take the rows of another with `like`
-and restate the ones that differ, which is how the snapshot rows of Jest and
+`StringAssert` has two rows. A table may take the rows of another with `like`,
+which names the file of an earlier table without its ending, and restate the ones that differ, which is how the snapshot rows of Jest and
 Vitest differ only in `failure`. `failure` and `throws` in the header hold for the
 rows of checks that do not say, so a table can be `like` another with nothing but its
 header changed. A row that is only a text, as in `Equalf: Equal`, is another name of
@@ -996,6 +996,12 @@ fixture:
 The fields in `then` replace those of the row if the place in `at` holds one of the
 values in `is`, or holds anything if there is no `is`. They are unknown if that
 cannot be decided, or if two options that apply disagree.
+
+A key, a list or a text that says nothing where it stands does not load.
+
+A constant in a table keeps its kind, so `true` is not the text `"true"`. A symbol in
+the source is written as text. The default of a tolerance is a number, written as text
+if it has a fraction.
 
 An argument that no operand, option or subject claims makes a check unknown. A
 flag such as `ignoreCase` is never overlooked.
@@ -1192,7 +1198,8 @@ value holds what the check caught, and `yields` names the chain that reads it, a
 
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
 kind with `negated` set, and so does a check with a `close` comparison or a
-tolerance. `negated: each` on a `contains` row says that its negation finds none of
+tolerance. An order (`lt`, `le`, `gt`, `ge`, `within`, `outside`) also stays, unless
+the subject is known to be an integer or text, since NaN is on neither side. `negated: each` on a `contains` row says that its negation finds none of
 several values, and not only that one is missing.
 
 **A link without a row makes the check unknown from that link on.** Checks

@@ -50,6 +50,8 @@ names:
   never: {effect: step, negates: rest}
   and: {effect: step, subject: {argument: 0}}
   holds: {effect: check, kind: contains, negated: each, operands: [{expected: {rest: 0}}]}
+  below: {effect: check, kind: lt, operands: [{bound: 0}]}
+  size: {effect: check, kind: lt, view: size, operands: [{bound: 0}]}
   prefix: {effect: check, kind: prefix, operands: [{expected: 0}]}
   matches: {effect: check, operands: [{matcher: 0, group: m}]}
   mismatches: {effect: check, negates: next, operands: [{matcher: 0, group: m}]}
@@ -203,7 +205,7 @@ func check(s Step) string {
 		b.WriteString(" applied:" + shown(a))
 	}
 	for _, o := range s.Operands {
-		v := o.Value
+		v := o.Value.Text
 		if o.Matcher != nil {
 			v = "{" + said(*o.Matcher, true) + "}"
 		} else if o.Node.Valid() {
@@ -306,6 +308,9 @@ func TestRead(t *testing.T) {
 		"pattern":                         {on("call.which", st.Lit("pattern", "a+")), "pattern(- expected:a+)"},
 		"a type that no row takes":        {on("call.which", text("s")), "?"},
 		"neither is known":                {on("call.which", x()), "(- expected:x)?"},
+		"not below may be NaN":            {then(st.Dot(expect(), "not"), "below", num("3")), "not lt(x bound:3)"},
+		"text not below":                  {then(st.Dot(on("chain.expect", text("a")), "not"), "below", num("3")), "ge(a bound:3)"},
+		"size not below":                  {then(st.Dot(expect(), "not"), "size", num("3")), "ge(x bound:3)"},
 		"none of several":                 {then(st.Dot(expect(), "not"), "holds", num("3"), num("4")), "excludes(x item:3 item:4)"},
 		"all of several":                  {then(expect(), "holds", num("3"), num("4")), "contains(x item:3 item:4)"},
 		"member":                          {options(entry(text("fold"), yes())), "equal ignores_case(x expected:3)"},

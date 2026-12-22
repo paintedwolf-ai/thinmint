@@ -44,10 +44,10 @@ type Subject struct {
 type Operand struct {
 	Role    frameworks.Role
 	Row     frameworks.Operand
-	Node    syntax.Node // not Valid when Value states it
-	Value   string      // what the name itself states, as the true in toBeTrue
-	Matcher *Expression // when the operand is a matcher
-	Item    bool        // it is one item of a list that the arguments make up
+	Node    syntax.Node         // not Valid when Value states it
+	Value   frameworks.Constant // what the name itself states, as the true in toBeTrue
+	Matcher *Expression         // when the operand is a matcher
+	Item    bool                // it is one item of a list that the arguments make up
 }
 
 // Join says how a step combines with the check before it.

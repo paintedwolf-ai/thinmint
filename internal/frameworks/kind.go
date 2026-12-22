@@ -1,5 +1,7 @@
 package frameworks
 
+import "slices"
+
 // Kind is what a check requires of its subject. The set is closed.
 type Kind string
 
@@ -70,6 +72,12 @@ func (k Kind) Negate() (Kind, bool) {
 		}
 	}
 	return k, false
+}
+
+// Ordered reports whether NaN is on neither side of the kind, so that what k
+// rejects is more than its opposite accepts.
+func (k Kind) Ordered() bool {
+	return slices.Contains([]Kind{Lt, Le, Gt, Ge, Within, Outside}, k)
 }
 
 // Comparison says how a check matches elements or values, where that is not by

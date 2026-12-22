@@ -11,12 +11,12 @@ import (
 // Source says where a call holds something. In a table it is a word, such as
 // block, or a place with its value, such as {argument: 1}.
 type Source struct {
-	From     string // argument, rest, type_argument, link, value or one of sourceWords
-	Position int    // for argument, rest and type_argument
-	Label    string // for argument and link, instead of a position
-	Value    string // for value
-	Member   string // for argument: this member of an object that is written there
-	Applied  bool   // the arguments after this one are passed to it
+	From     string   // argument, rest, type_argument, link, value or one of sourceWords
+	Position int      // for argument, rest and type_argument
+	Label    string   // for argument and link, instead of a position
+	Value    Constant // for value
+	Member   string   // for argument: this member of an object that is written there
+	Applied  bool     // the arguments after this one are passed to it
 }
 
 var sourceWords = []string{"receiver", "block", "rest", "none", "stream"}
@@ -57,6 +57,9 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 	if s.From == "" || (s.Applied || s.Member != "") && s.From != "argument" {
 		return n.Errorf("only an argument can be applied or have a member")
 	}
+	if s.Applied && s.Member != "" {
+		return n.Errorf("a member is not applied to the arguments after it")
+	}
 	return nil
 }
 
@@ -69,8 +72,8 @@ func (s *Source) place(key string, v *docload.Node) error {
 		s.Label = label
 	case counted && (key == "argument" || key == "rest" || key == "type_argument"):
 		s.Position = position
-	case labeled && key == "value":
-		s.Value = label
+	case key == "value":
+		return s.Value.DecodeDoc(v)
 	default:
 		return v.Errorf("%q does not name a place in a call this way", key)
 	}
@@ -83,14 +86,14 @@ type Operand struct {
 	Role     Role
 	At       []Source // the first one present is used
 	Type     ArgumentType
-	Pattern  bool   // the same source read as a pattern
-	Refers   bool   // a text that names a declaration
-	Group    string // of a matcher: the group of matchers it can be
-	Included *bool  // of a bound: whether the bound itself is inside
-	Unit     string // of a tolerance: absolute, relative, places or ulps
-	Default  string // the documented value when the argument is left out
-	Format   string // the codec that reads the names inside a format text
-	Path     bool   // of a key: a text that names a key inside a key, with dots
+	Pattern  bool     // the same source read as a pattern
+	Refers   bool     // a text that names a declaration
+	Group    string   // of a matcher: the group of matchers it can be
+	Included *bool    // of a bound: whether the bound itself is inside
+	Unit     string   // of a tolerance: absolute, relative, places or ulps
+	Default  Constant // the documented value when the argument is left out
+	Format   string   // the codec that reads the names inside a format text
+	Path     bool     // of a key: a text that names a key inside a key, with dots
 }
 
 // Role says what a check does with an operand. The set is closed.
@@ -145,7 +148,7 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 				err = v.Errorf("a unit is absolute, relative, places or ulps")
 			}
 		case key == "default":
-			err = docload.Into(v, (*Constant)(&o.Default))
+			err = docload.Into(v, &o.Default)
 		case key == "refers":
 			word, _ := v.Text()
 			if o.Refers = word == "declaration"; !o.Refers {
@@ -170,6 +173,10 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 	switch {
 	case o.Role == "":
 		return n.Errorf("an operand needs a role")
+	case o.Type == AnyType:
+		return n.Errorf("an operand without a type takes any")
+	case o.Role == AsTolerance && o.Default.Form != "" && !o.Default.number():
+		return n.Errorf("the default of a tolerance is a number")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
 	case o.Role != AsMatcher && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
