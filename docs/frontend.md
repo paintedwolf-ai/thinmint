@@ -219,7 +219,7 @@ package lifecycle
 
 // Discover also returns the declarations that may be tests. With an error the
 // file was not read, and a report has to name it.
-func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclassified, error)
+func Discover(p *resolve.Program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) ([]*Test, []Unclassified, error)
 
 type Test struct {
 	Name, Framework string
@@ -1483,6 +1483,15 @@ other key that takes places uses the first one present, since one argument can
 be passed by position or by label. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
 
+`marks` on an annotation row says that a member of its name without a row is a mark
+that only the project gives a meaning, as with pytest's `mark` or RSpec's metadata. By
+itself it changes nothing, and the test runs on the assumption that no installed
+plugin acts on it. `read_by` lists the members that read marks, and `files` where the
+project uses them. `option` and `configured` name the option that selects by marks and
+the configuration files that can hold it, which are read as data. A mark that one of
+them reads leaves unknown whether the test runs. So does any mark if a name there is
+not constant.
+
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
 test that `may_check`.
@@ -1521,7 +1530,9 @@ The value is what a provider returns or yields, what the hook assigns, or a
 same way. A row's `searched` lists where providers are looked for: the class, the
 file, or files of a given name in each directory outward. A cycle or two equal
 providers is unknown. A provider with `when: before` also runs for tests that do not
-ask for it.
+ask for it. `asks` on an annotation holds the names of providers that the test needs
+without a parameter for them, as pytest's `usefixtures` does. They are looked for in the
+same way. If a name is not constant, the setup is unknown.
 
 State that outlives one test is marked `shared`. This covers scope-level hooks,
 static fields, module variables that are written, and providers with a wider

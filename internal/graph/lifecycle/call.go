@@ -144,8 +144,8 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	}
 	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)
 	switch {
-	case p.inBody && (r.registers("hook") || r.registers("provider")):
-		return false // a hook inside a test is part of its body
+	case (p.inBody || ofInstance(r.origin.Bind)) && (r.registers("hook") || r.registers("provider")):
+		return false // a hook that a test or another hook registers is part of its body
 	case r.registers("test") || r.registers("factory"):
 		if _, stated, known := e.bodyOf(r); p.parent != nil && known && !stated {
 			return false // a statement of the test around it, such as RSpec's skip

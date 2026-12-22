@@ -138,6 +138,9 @@ func (e *engine) annotation(value syntax.Node, depth int) []role {
 	if m, ok := e.Row(surface(value), id); ok {
 		return []role{e.roleOf(m, value, id)}
 	}
+	if r, ok := e.ownMark(value, id); ok {
+		return []role{r}
+	}
 	if id.Outcome != resolve.Definite {
 		return []role{{at: name, id: id}}
 	}

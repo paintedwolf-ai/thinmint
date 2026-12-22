@@ -33,10 +33,12 @@ type LifecycleRow struct {
 
 	Through  string   `doc:"through" oneof:"field parameter lazy context"`
 	Matched  string   `doc:"matched" oneof:"name type position"`
+	Asks     []Source `doc:"asks"`     // the names of providers that the test needs without a parameter
 	Searched []string `doc:"searched"` // class, file, or a file name to look for in each directory outward
 	Shared   bool     `doc:"shared"`
 	Provides string   `doc:"provides"` // the provided value, whose members have rows
 
+	Marks   *Marks                 `doc:"marks"`
 	Rows    *Rows                  `doc:"rows"`
 	Takes   *Takes                 `doc:"takes"`   // for one of several alternatives
 	Options []Option[LifecycleRow] `doc:"options"` // what other arguments change
@@ -56,6 +58,16 @@ type Convention struct {
 	Without   []string `doc:"without"` // members that rule the declaration out
 }
 
+// Marks says that a member without a row of its own is a mark that only the
+// project gives a meaning, and what in the project can read one. A member name
+// is enough for that, since a mark that is read is only unknown.
+type Marks struct {
+	ReadBy     []string `doc:"read_by,required"` // members, with the name of the mark as the first argument
+	Files      []string `doc:"files,required"`   // file names to look for in each directory outward
+	Option     string   `doc:"option"`           // the command line option that selects tests by their marks
+	Configured []string `doc:"configured"`       // the configuration files that can hold it, looked for in the same way
+}
+
 // Rows says where the rows of a test come from and how they reach it.
 type Rows struct {
 	Source    string   `doc:"source,required" oneof:"values product text member loop attached generated"`
@@ -71,7 +83,7 @@ func (r *LifecycleRow) options() []Option[LifecycleRow] { return r.Options }
 func (r *LifecycleRow) validate(n *docload.Node) error {
 	unasked := r.Registers == "provider" && r.When == "before"
 	for _, f := range []fault{
-		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "", "a lifecycle row registers, modifies or provides something"},
+		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "" && r.Asks == nil && r.Marks == nil, "a lifecycle row registers, modifies, provides or asks for something"},
 		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
 		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
 		{(r.Order != "" || r.First) && r.Registers != "hook", "only a hook has an order"},
@@ -82,7 +94,9 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && r.Condition == nil, "skip_when: true and false need a condition"},
 		{(r.SkipWhen != "" || r.Condition != nil) && r.Registers != "skip" && r.Modifies == nil, "skip_when and condition belong to a skip, or to what a row modifies"},
 		{(r.Matched != "" || r.Provides != "") && r.Through == "", "matched and provides need through"},
-		{r.Searched != nil && r.Matched != "name", "searched needs matched: name"},
+		{r.Searched != nil && r.Matched != "name" && r.Asks == nil, "searched needs matched: name, or asks"},
+		{(r.Asks != nil || r.Marks != nil) && r.By != "annotation", "asks and marks belong to an annotation"},
+		{r.Marks != nil && (r.Marks.Option == "") != (r.Marks.Configured == nil), "option and configured belong together"},
 		{r.Shared && r.Registers != "provider", "only a provider is shared"},
 	} {
 		if f.found {

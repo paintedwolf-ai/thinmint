@@ -33,7 +33,7 @@ func read(t *testing.T, files map[string]string) []*Test {
 	p := resolve.New(trees, support, set, nil)
 	var out []*Test
 	for _, tree := range trees {
-		tests, _, err := Discover(p, set, tree)
+		tests, _, err := Discover(p, set, support, tree)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestAFileThatCannotBeRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tests, _, err := Discover(nil, frameworks.Builtin(), tree); err == nil || !strings.Contains(err.Error(), "test_a.py") || tests != nil {
+	if tests, _, err := Discover(nil, frameworks.Builtin(), nil, tree); err == nil || !strings.Contains(err.Error(), "test_a.py") || tests != nil {
 		t.Errorf("got %v, %v", tests, err)
 	}
 }
@@ -151,6 +151,86 @@ func TestEscapesOfTheTables(t *testing.T) {
 					t.Errorf("%s: %s names an escape that does not exist", table.Framework, name)
 				}
 			}
+		}
+	}
+}
+
+func TestPytestMarks(t *testing.T) {
+	t.Parallel()
+	const marked = "import pytest\n\n@pytest.mark.slow\ndef test_a():\n    pass\n"
+	const assumed = "no installed plugin acts on this mark"
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"nothing reads it":            {nil, "test_a runs"},
+		"conftest declares it only":   {map[string]string{"conftest.py": "def pytest_configure(config):\n    config.addinivalue_line('markers', 'slow: x')\n"}, "test_a runs"},
+		"conftest reads it":           {map[string]string{"conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"}, "test_a unknown"},
+		"conftest looks it up":        {map[string]string{"conftest.py": "def f(item):\n    return 'slow' in item.keywords\n"}, "test_a unknown"},
+		"conftest reads another":      {map[string]string{"conftest.py": "def f(item):\n    return item.get_closest_marker('net')\n"}, "test_a runs"},
+		"conftest reads any":          {map[string]string{"conftest.py": "def f(item, name):\n    return item.get_closest_marker(name)\n"}, "test_a unknown"},
+		"another directory reads it":  {map[string]string{"other/conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"}, "test_a runs"},
+		"the options select it":       {map[string]string{"pytest.ini": "[pytest]\naddopts = -q -m \"not slow\"\n"}, "test_a unknown"},
+		"options as a list":           {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\"-m\", \"not slow\"]\n"}, "test_a unknown"},
+		"the options select another":  {map[string]string{"pytest.ini": "[pytest]\naddopts = -m 'not net'\n"}, "test_a runs"},
+		"options that cannot be read": {map[string]string{"tox.ini": "[testenv]\ncommands = pytest -m {env:MARKS}\n"}, "test_a unknown"},
+		"a module that python runs":   {map[string]string{"tox.ini": "[testenv]\ncommands = python -m pytest {posargs}\n"}, "test_a runs"},
+	} {
+		files := map[string]string{"tests/test_a.py": marked}
+		maps.Copy(files, c.files)
+		tests := read(t, files)
+		if got := under(tests); got != c.want {
+			t.Errorf("%s: got %q, gaps %q", name, got, gaps(tests[0]))
+		}
+		if a := tests[0].Assumed; len(a) != 1 || a[0].Reason != assumed || a[0].Name != "slow" {
+			t.Errorf("%s: got %+v", name, a)
+		}
+	}
+}
+
+func TestUsefixtures(t *testing.T) {
+	t.Parallel()
+	const db = "import pytest\n\n@pytest.fixture\ndef db():\n    connect()\n    yield\n    close()\n\n"
+	const reason = "which providers the test asks for is not known"
+	for name, c := range map[string]struct {
+		source, gaps  string
+		before, after int
+	}{
+		"on the test":            {"@pytest.mark.usefixtures('db')\ndef test_a():\n    pass\n", "", 1, 1},
+		"on the class":           {"@pytest.mark.usefixtures('db')\nclass TestA:\n    def test_a(self):\n        pass\n", "", 1, 1},
+		"on the file":            {"pytestmark = pytest.mark.usefixtures('db')\n\ndef test_a():\n    pass\n", "", 1, 1},
+		"not asked for":          {"def test_a():\n    pass\n", "", 0, 0},
+		"also as a parameter":    {"@pytest.mark.usefixtures('db')\ndef test_a(db):\n    pass\n", "", 0, 0},
+		"twice":                  {"@pytest.mark.usefixtures('db', 'db')\ndef test_a():\n    pass\n", "", 1, 1},
+		"one of pytest's own":    {"@pytest.mark.usefixtures('tmp_path')\ndef test_a():\n    pass\n", "", 0, 0},
+		"a name that is unknown": {"@pytest.mark.usefixtures(pick())\ndef test_a():\n    pass\n", reason, 0, 0},
+		"a name that is missing": {"@pytest.mark.usefixtures('net')\ndef test_a():\n    pass\n", unsupplied, 0, 0},
+	} {
+		tests := read(t, map[string]string{"test_a.py": db + c.source})
+		if len(tests) != 1 {
+			t.Errorf("%s: got %q", name, under(tests))
+			continue
+		}
+		if got := tests[0]; !got.Runs.Runs || gaps(got) != c.gaps || len(got.Before) != c.before || len(got.After) != c.after {
+			t.Errorf("%s: got %d before and %d after, gaps %q, %+v", name, len(got.Before), len(got.After), gaps(got), got.Runs)
+		}
+	}
+}
+
+// What a hook registers through the object of the test is part of that hook, and
+// says nothing by itself about the other tests of the class.
+func TestACleanupInAHook(t *testing.T) {
+	t.Parallel()
+	const head = "import unittest\n\nclass TestA(unittest.TestCase):\n"
+	const test = "    def test_a(self):\n        pass\n"
+	for name, source := range map[string]string{
+		"in setUp":     "    def setUp(self):\n        self.addCleanup(close)\n\n" + test,
+		"in a helper":  "    def setUp(self):\n        pass\n\n    def help(self):\n        self.addCleanup(close)\n\n" + test,
+		"in no method": "    def setUp(self):\n        pass\n\n" + test,
+	} {
+		tests := read(t, map[string]string{"test_a.py": head + source})
+		if len(tests) != 1 || len(tests[0].Gaps) > 0 || len(tests[0].Before) != 1 || len(tests[0].After) != 0 {
+			t.Errorf("%s: got %q, gaps %q", name, under(tests), gaps(tests[0]))
 		}
 	}
 }

@@ -25,6 +25,7 @@ type scope struct {
 	suite     role     // what makes a class or call a suite, if anything
 	mark      mark
 	rows      []role // annotations that supply rows to each test
+	asks      []role // annotations that name providers
 	gives     []role // annotations that fill a parameter of each test
 	hooks     []declared
 	providers []declared
@@ -211,6 +212,9 @@ func (s *scope) annotate(e *engine, r role) {
 	s.gaps, s.mark = append(s.gaps, unsureGap(m, r)...), s.mark.and(m)
 	if r.row.Rows != nil || r.unknownField("rows") {
 		s.rows = append(s.rows, r)
+	}
+	if r.row.Asks != nil {
+		s.asks = append(s.asks, r)
 	}
 	if gives(r) {
 		s.gives = append(s.gives, r)
