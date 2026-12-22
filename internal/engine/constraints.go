@@ -761,27 +761,12 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, bo
 	return replayAlternativeForSubject(a, owner, v.result)
 }
 
-// opaqueNodeCanObserve reports whether an opaque node cur (unknown value,
-// closure, or unresolved call) could causally observe subject. When the test
-// has no loops and cur completes strictly before subject begins in the same
-// file, cur cannot consume or observe subject's future value.
-func opaqueNodeCanObserve(owner *graph.Test, cur, subject *graph.Value) bool {
-	if cur == nil || subject == nil {
-		return true
-	}
-	if owner != nil && len(owner.Loops) == 0 &&
-		cur.Span.Path != "" && cur.Span.Path == subject.Span.Path &&
-		cur.Span.End > 0 && subject.Span.Start > 0 &&
-		cur.Span.End <= subject.Span.Start {
-		return false
-	}
-	return true
-}
-
 // valueHasOpaqueReach reports whether v or any value in its bounded backward
 // slice carries explicit graph uncertainty (unknown value, closure, or
-// unresolved call) that could causally observe subject.
-func valueHasOpaqueReach(owner *graph.Test, v, subject *graph.Value) bool {
+// unresolved call) that could causally observe subject. An unresolved call
+// result that is a proven dataflow ancestor of subject (subject depends on it)
+// had to complete before subject was computed and cannot observe subject.
+func valueHasOpaqueReach(a *arena, v, subject *graph.Value) bool {
 	if v == nil {
 		return false
 	}
@@ -797,8 +782,11 @@ func valueHasOpaqueReach(owner *graph.Test, v, subject *graph.Value) bool {
 			continue
 		}
 		seen[cur] = true
-		if cur.Unknown || cur.Kind == "function" || (cur.Origin != nil && cur.Origin.Unknown) {
-			if opaqueNodeCanObserve(owner, cur, subject) {
+		if cur.Unknown || cur.Kind == "function" {
+			return true
+		}
+		if cur.Origin != nil && cur.Origin.Unknown {
+			if cur == subject || a == nil || a.depends(subject, cur) != query.True {
 				return true
 			}
 		}
@@ -808,7 +796,7 @@ func valueHasOpaqueReach(owner *graph.Test, v, subject *graph.Value) bool {
 	return false
 }
 
-func valueTouchesSubject(a *arena, owner *graph.Test, v, subject *graph.Value) query.Truth {
+func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
 	if v == nil || subject == nil {
 		return query.False
 	}
@@ -823,7 +811,7 @@ func valueTouchesSubject(a *arena, owner *graph.Test, v, subject *graph.Value) q
 			return dep
 		}
 	}
-	if valueHasOpaqueReach(owner, v, subject) {
+	if valueHasOpaqueReach(a, v, subject) {
 		return query.Unknown
 	}
 	return query.False
@@ -835,7 +823,7 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 	}
 	// Withhold if any branch guard in the test depends on subject (e.g. if x: fail()).
 	for _, route := range owner.Paths {
-		if route != nil && route.Guard != nil && valueTouchesSubject(a, owner, route.Guard, subject) != query.False {
+		if route != nil && route.Guard != nil && valueTouchesSubject(a, route.Guard, subject) != query.False {
 			return answer{}, false
 		}
 	}
@@ -847,13 +835,13 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 		// Any control-dependent check whose control depends on subject cannot be
 		// safely ignored by value-only replay (e.g. if x: fail()).
 		for _, ctrl := range c.Controls {
-			if valueTouchesSubject(a, owner, ctrl, subject) != query.False {
+			if valueTouchesSubject(a, ctrl, subject) != query.False {
 				return answer{}, false
 			}
 		}
 		touches := false
 		for _, arg := range c.Operands {
-			switch valueTouchesSubject(a, owner, arg, subject) {
+			switch valueTouchesSubject(a, arg, subject) {
 			case query.Unknown:
 				return answer{}, false
 			case query.True:

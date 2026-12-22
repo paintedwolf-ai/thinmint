@@ -577,6 +577,26 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 		}
 	})
 
+	t.Run("closure_defined_before_subject_invoked_later_withholds_witness", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.py":      "def compute():\n    return 'n1'\n",
+			"test_case.py": "from prod import compute\ndef test_t():\n    fn = lambda: r\n    r = compute()\n    assert isinstance(r, str)\n    assert fn() == 'n1'\n",
+		}, "test_case.py", "compute")
+		if ok {
+			t.Fatalf("closure defined before subject and invoked later must withhold replay witness, got %+v", ans)
+		}
+	})
+
+	t.Run("helper_defined_before_subject_called_later_withholds_witness", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.py":      "def compute():\n    return 'n1'\n",
+			"test_case.py": "from prod import compute\ndef test_t():\n    def read_r():\n        return r\n    r = compute()\n    assert isinstance(r, str)\n    assert read_r() == 'n1'\n",
+		}, "test_case.py", "compute")
+		if ok {
+			t.Fatalf("helper defined before subject and called later must withhold replay witness, got %+v", ans)
+		}
+	})
+
 	t.Run("closure_reading_subject_withholds_witness", func(t *testing.T) {
 		ans, ok := replayCase(t, map[string]string{
 			"prod.py":      "def compute():\n    return 'n1'\n",
