@@ -45,6 +45,7 @@ type Run struct {
 	Request                *Request       `json:"request"`
 	UnanalyzedPaths        []Unanalyzed   `json:"unanalyzed_paths"`
 	Catalog                string         `json:"catalog_digest"`
+	Pack                   *query.Pack    `json:"pack,omitempty"`
 	Frameworks             string         `json:"frameworks_digest"`
 	Files                  int            `json:"files"`
 	Support                int            `json:"support_files"`

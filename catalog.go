@@ -16,12 +16,14 @@ var library embed.FS
 
 func compile(path string, validate bool) (*query.Plan, error) {
 	var sources []query.Source
+	var pack *query.Pack
 	for _, dir := range []string{"predicates", "rules"} {
 		if dir == "rules" && path != "" {
-			external, err := query.Load(path)
+			external, selected, err := query.Load(path)
 			if err != nil {
 				return nil, err
 			}
+			pack = selected
 			sources = append(sources, external...)
 			break
 		}
@@ -40,12 +42,16 @@ func compile(path string, validate bool) (*query.Plan, error) {
 			if err != nil {
 				return nil, err
 			}
-			sources = append(sources, query.Source{Name: name, Data: data})
+			sources = append(sources, query.Source{Name: name, Data: data, Bundled: true})
 		}
 	}
 	plan, err := query.Compile(sources, engine.Registry())
-	if err == nil && !validate && len(plan.Rules) == 0 {
+	if err != nil {
+		return nil, err
+	}
+	if !validate && len(plan.Rules) == 0 {
 		return nil, fmt.Errorf("bundle contains no rules")
 	}
-	return plan, err
+	plan.Pack = pack
+	return plan, nil
 }

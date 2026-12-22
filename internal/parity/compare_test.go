@@ -95,7 +95,7 @@ func scanRealFixture(t *testing.T, files map[string]string, ruleSources []query.
 
 	if len(ruleSources) == 0 {
 		for _, sub := range []string{"predicates", "rules"} {
-			loaded, err := query.Load(filepath.Join(root, sub))
+			loaded, err := query.LoadModules(filepath.Join(root, sub))
 			if err != nil {
 				t.Fatalf("load %s: %v", sub, err)
 			}
