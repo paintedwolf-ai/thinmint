@@ -1,7 +1,6 @@
 package syntax
 
 import (
-	"math/big"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -12,16 +11,18 @@ func rustName(l literal) ([]piece, bool) {
 	return []piece{{text: strings.TrimPrefix(l.text, "r#")}}, true
 }
 
-// rustChar reads a character. b'a' is a number, since its type is u8.
+// rustChar reads 'a' as the number of its character. The type of b'a' is u8.
 func rustChar(l literal) ([]piece, bool) {
 	out, ok := rustText(l)
-	if !ok || l.text[0] != 'b' {
-		return out, ok
-	}
-	if len(out[0].text) != 1 {
+	if !ok {
 		return nil, false
 	}
-	return []piece{{text: strconv.Itoa(int(out[0].text[0])), form: "number"}}, true
+	text := out[0].text
+	if l.text[0] == 'b' && len(text) == 1 {
+		return []piece{{text: strconv.Itoa(int(text[0])), number: "integer", typ: rustPrimitives + "u8"}}, true
+	}
+	r, size := utf8.DecodeRuneInString(text)
+	return []piece{{text: strconv.Itoa(int(r)), number: "character"}}, l.text[0] == '\'' && size > 0 && size == len(text)
 }
 
 // rustText reads a string. Byte strings and C strings are bytes.
@@ -84,31 +85,35 @@ func rustText(l literal) ([]piece, bool) {
 
 var rustSuffixes = []string{"u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "u128", "i128", "usize", "isize", "f32", "f64"}
 
-// rustNumber gives the exact value, so 0x10, 1_6 and 16u8 are equal.
+// The full names of the built-in types start with this.
+const rustPrimitives = "std::primitive::"
+
+// rustNumber gives the exact value of an integer, so 0x10, 1_6 and 16 are equal.
 func rustNumber(l literal) ([]piece, bool) {
-	t := strings.ReplaceAll(l.text, "_", "")
+	t, typ := strings.ReplaceAll(l.text, "_", ""), ""
 	for _, x := range rustSuffixes {
 		if r, ok := strings.CutSuffix(t, x); ok && !(x[0] == 'f' && strings.HasPrefix(t, "0x")) {
-			t = r
+			t, typ = r, x
 			break
 		}
 	}
-	if len(t) > 1 && t[0] == '0' && strings.IndexByte("xob", t[1]) >= 0 {
-		v, ok := new(big.Int).SetString(t, 0)
-		if !ok {
-			return nil, false
-		}
-		return []piece{{text: v.String()}}, true
+	p := piece{number: "integer"}
+	if typ != "" {
+		p.typ = rustPrimitives + typ
 	}
-	// Rat writes any exponent out, so a source must not ask for a huge one.
-	if i := strings.IndexAny(t, "eE"); i >= 0 {
-		if e, err := strconv.Atoi(t[i+1:]); err != nil || e > 400 || e < -400 {
-			return nil, false
-		}
+	if v, ok := integer(t, false); ok && !strings.HasPrefix(typ, "f") {
+		p.text = v
+		return []piece{p}, true
 	}
-	v, ok := new(big.Rat).SetString(t)
-	if !ok {
-		return nil, false
+	p.number = "real"
+	size := 64
+	if typ == "f32" {
+		size = 32
 	}
-	return []piece{{text: v.RatString()}}, true
+	f, err := strconv.ParseFloat(t, size)
+	if err != nil {
+		return []piece{p}, false
+	}
+	p.text = written(f)
+	return []piece{p}, true
 }
