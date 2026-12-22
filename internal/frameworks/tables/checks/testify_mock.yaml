@@ -9,3 +9,4 @@ names:
   AssertNumberOfCalls: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {count: 2}], returns: passed}
   AssertCalled: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {matcher: {rest: 2}, group: testify-mock}, {arguments: {rest: 2}}], compares: [deep, same_type], returns: passed}
   AssertNotCalled: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {matcher: {rest: 2}, group: testify-mock}, {arguments: {rest: 2}}], compares: [deep, same_type], negates: next, returns: passed}
+  IsMethodCallable: {effect: comparison, kind: unknown, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {arguments: {rest: 2}}], returns: passed}
