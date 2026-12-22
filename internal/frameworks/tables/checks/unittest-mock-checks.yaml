@@ -1,0 +1,17 @@
+# CPython 3.15, Lib/unittest/mock.py: the checks of a mock. Each member of a mock has them too.
+framework: unittest-mock
+surfaces: [py]
+bind:
+- {chain: unittest-mock}
+- {provided: unittest.mock.MagicMock}
+- {provided: unittest.mock.AsyncMock}
+failure: throw
+throws: builtins.AssertionError
+names:
+  assert_called: {effect: check, kind: interaction}
+  assert_not_called: {effect: check, kind: interaction, negates: next}
+  assert_called_once: {effect: check, kind: interaction, operands: [{count: {value: 1}}]}
+  assert_any_call: {effect: check, kind: interaction, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  assert_called_with: {effect: check, kind: interaction, operands: [{position: {value: last}}, {arguments: {rest: 0}}, {arguments: labeled}]}
+  # There was no other call.
+  assert_called_once_with: {effect: check, kind: interaction, operands: [{count: {value: 1}}, {arguments: {rest: 0}}, {arguments: labeled}]}
