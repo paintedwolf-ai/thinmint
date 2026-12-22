@@ -1,0 +1,25 @@
+# Rust's own macros. debug_assert also runs, since a test is built with it unless told
+# otherwise.
+framework: rust
+surfaces: [rs]
+bind:
+- {import: std, space: macro}
+- {import: core, space: macro}
+failure: throw
+throws: std::any::Any
+names:
+  assert: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  debug_assert: assert
+  assert_eq: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  debug_assert_eq: assert_eq
+  assert_ne: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  debug_assert_ne: assert_ne
+  matches: {effect: comparison, kind: variant, subject: {argument: 0}, operands: [{expected: 1, pattern: true}], returns: passed}
+  panic: {effect: failure, operands: [{message: {rest: 0}}]}
+  unreachable: panic
+  todo: panic
+  unimplemented: panic
+  print: {effect: output, operands: [{message: {rest: 0}}]}
+  println: print
+  eprint: print
+  eprintln: print
