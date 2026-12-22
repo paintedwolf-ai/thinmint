@@ -40,6 +40,11 @@ func (d *double) Identity(n syntax.Node) resolve.Identity {
 		if decl := declaredIn(n.Tree().Root(), n.Name()); decl.Valid() {
 			return resolve.Identity{Outcome: resolve.Definite, Decl: decl}
 		}
+		for _, other := range d.trees {
+			if decl := declaredIn(other.Root(), n.Name()); decl.Valid() {
+				return resolve.Identity{Outcome: resolve.Definite, Decl: decl}
+			}
+		}
 		if module, ok := d.imports[n.Name()]; ok {
 			return resolve.Identity{Outcome: resolve.External, Module: module, Assumed: d.assumed}
 		}
@@ -245,4 +250,17 @@ func (d *double) Kinds(n syntax.Node) []string {
 		return []string{n.Attr(syntax.AttrForm)}
 	}
 	return nil
+}
+
+// Type knows a value that is made where it is asked for.
+func (d *double) Type(n syntax.Node) resolve.Identity { return d.Identity(n) }
+
+func (d *double) Dependencies(name string) []string {
+	var out []string
+	for other := range d.trees {
+		if other != name {
+			out = append(out, other)
+		}
+	}
+	return out
 }
