@@ -15,7 +15,10 @@ type supply struct {
 	has  bool
 }
 
-const mayComeLater = "a later wildcard import may supply it too"
+const (
+	mayComeLater = "a later wildcard import may supply it too"
+	maySupply    = "a wildcard import whose names are not known may supply it"
+)
 
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
@@ -26,13 +29,15 @@ func (q *query) wildcards(c *climb) (Identity, bool) {
 	}
 	id, ok = q.implicit(c.file, c.name)
 	switch {
+	case ok && c.file.rules.ImportImplicit.Conflicts:
+		return id, true
 	case ok:
 		for _, s := range open {
 			id.Assumed = append(id.Assumed, s.assumption(c.name))
 		}
 		return id, true
 	case len(open) > 0:
-		return unknown("a wildcard import whose names are not known may supply it"), false
+		return unknown(maySupply), false
 	}
 	return unknown(undeclared), false
 }
@@ -116,9 +121,9 @@ func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bo
 	return s, s.id.Reason != unsure
 }
 
-// exportList reads the list of names that a file exports. names is nil if the
+// readExports reads the list of names that a file exports. names is nil if the
 // file has none.
-func (f *file) exportList() (names []string, constant bool) {
+func (f *file) readExports() (names []string, constant bool) {
 	list := f.rules.ImportExports.List
 	own := f.scopes[f.root]
 	if list == "" || own == nil || len(own.names[list]) == 0 {

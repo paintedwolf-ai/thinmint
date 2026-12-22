@@ -218,20 +218,28 @@ func (q *query) typeOfCall(f *file, call syntax.Node, nth int) Identity {
 
 // result is the type that a function states for one of its results.
 func (q *query) result(fn syntax.Node, nth int) Identity {
-	t := fn.One(syntax.PartResult)
-	switch {
-	case !t.Valid():
+	if !fn.One(syntax.PartResult).Valid() {
 		return unknown("the function states no result")
-	case t.Kind() == syntax.Type && t.Attr(syntax.AttrForm) == "tuple":
-		parts := t.All(syntax.PartArguments)
-		if nth < 1 || nth > len(parts) {
-			return unknown(untyped)
-		}
-		if t = parts[nth-1]; t.Kind() == syntax.Parameter {
-			t = t.One(syntax.PartType)
-		}
-	case nth > 1:
-		return unknown(untyped)
 	}
-	return q.identity(t)
+	return q.identity(resultOf(fn, nth))
+}
+
+// resultOf is the node of a type that a function states. nth picks one of
+// several, from 1, and 0 means the only one.
+func resultOf(fn syntax.Node, nth int) syntax.Node {
+	t := fn.One(syntax.PartResult)
+	if !t.Valid() || t.Kind() != syntax.Type || t.Attr(syntax.AttrForm) != "tuple" {
+		if nth > 1 {
+			return syntax.Node{}
+		}
+		return t
+	}
+	parts := t.All(syntax.PartArguments)
+	if nth < 1 || nth > len(parts) {
+		return syntax.Node{}
+	}
+	if t = parts[nth-1]; t.Kind() == syntax.Parameter {
+		t = t.One(syntax.PartType)
+	}
+	return t
 }

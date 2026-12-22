@@ -121,6 +121,7 @@ type Hoists struct {
 	Class    []Choice `doc:"class" oneof:"functions types bindings constants imports"`
 	Function []Choice `doc:"function" oneof:"functions types bindings constants imports"` // what a function owns apart from its blocks
 	Block    []Choice `doc:"block" oneof:"functions types bindings constants imports"`
+	Later    []Choice `doc:"later" oneof:"functions types bindings constants imports"` // visible only to a function inside, which runs later
 }
 
 // ImportRules say what an import finds and binds.
@@ -181,6 +182,7 @@ type ImportPath struct {
 	By         Choice              `doc:"by,required" oneof:"relative package declared directory root include module"`
 	Suffixes   []string            `doc:"suffixes"`   // tried in order after the path
 	Replaces   map[string][]string `doc:"replaces"`   // what a written suffix may stand for, tried in order
+	Bundled    []string            `doc:"bundled"`    // directories that hold copies of other packages by their paths
 	Configured []string            `doc:"configured"` // starts of a path that the project's configuration gives a meaning
 }
 
@@ -196,8 +198,9 @@ type ImportConflict struct {
 // written in full, and its last part is what the file sees. One without a path
 // belongs to the only module, if there is one.
 type Implicit struct {
-	Modules []string `doc:"modules"`
-	Ambient []string `doc:"ambient"`
+	Conflicts bool     `doc:"conflicts"` // a wildcard import that supplies the same name is an error, and does not win
+	Modules   []string `doc:"modules"`
+	Ambient   []string `doc:"ambient"`
 }
 
 // Anchors are the words that start a path at a fixed place.
