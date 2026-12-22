@@ -21,17 +21,6 @@ func phpAdapter() *adapter {
 		},
 		grammar:          php.LanguagePHP,
 		defaultFramework: "phpunit",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
-
 		params: func(s source, n *node) []string {
 			target := n
 			if kind(n) == "function_call_expression" || kind(n) == "member_call_expression" {
@@ -55,7 +44,6 @@ func phpAdapter() *adapter {
 			}
 			return args
 		},
-
 		function: func(s source, n *node) (string, *node, bool) {
 			switch kind(n) {
 			case "method_declaration":
@@ -77,7 +65,6 @@ func phpAdapter() *adapter {
 			}
 			return "", nil, false
 		},
-
 		imports: func(s source, root *node) map[string]string {
 			out := map[string]string{}
 			idx := s.buildPHPImports(root)
@@ -88,7 +75,6 @@ func phpAdapter() *adapter {
 			}
 			return out
 		},
-
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			if u := p.defs[caller.scope+"\x00"+name]; u != nil {
 				return u
@@ -109,14 +95,12 @@ func phpAdapter() *adapter {
 			}
 			return nil
 		},
-
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "call" && (v.Name == "count" || v.Name == "sizeof" || v.Name == "strlen") && len(v.Args) == 1 {
 				return v.Args[0]
 			}
 			return nil
 		},
-
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && (strings.HasSuffix(v.Name, "->getMessage") || strings.HasSuffix(v.Name, "->__toString")) && len(v.Deps) == 1 && v.Deps[0] == source
 		},
@@ -124,43 +108,35 @@ func phpAdapter() *adapter {
 			unwrapCast:         true,
 			skipDirectCall:     true,
 			functionScopedBind: true,
-			receiverMethods:    true,
 		},
 		moduleHooks: moduleHooks{
-
 			indexModule: func(_ *Index, s source, root *node, m *module) {
 				imp := s.buildPHPImports(root)
 				m.pkg = imp.ns
 				m.typeImports = imp.types
 			},
-
 			frameworkLabels: phpFrameworkLabels,
-
 			initBuilder: func(b *builder, root *node) {
 				b.phpImports = b.buildPHPImports(root)
 				if b.tests {
 					b.phpClasses = b.phpClassSetupIndex(root)
 				}
 			},
-
 			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
 				b.phpPrepareTest(u, n)
 			},
-
 			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
 				return b.phpDeclaredRows(u, n)
 			},
-
 			setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
 				return b.phpSetupScope(u, n)
 			},
-
 			postLowerTest: func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event {
 				return (phpAssertionLowerer{b}).phpPostLowerTest(u, n, setup, bodyEvents)
 			},
 		},
 		loweringHooks: loweringHooks{
-
+			closureCapture: phpClosureCapture,
 			loopParts: func(_ *builder, n *node) (*node, *node) {
 				if kind(n) != "foreach_statement" {
 					return nil, nil
@@ -182,15 +158,75 @@ func phpAdapter() *adapter {
 				}
 				return target, iterable
 			},
-
 			loopIteratesItems: func(_ source, n *node) bool {
 				return kind(n) == "foreach_statement"
 			},
-
 			catchClause: phpCatchClause,
 			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 				return (phpAssertionLowerer{b}).phpLowerCall(u, n, add)
 			},
 		},
 	}
+}
+
+// phpClosureCapture restricts outer variable captures according to PHP closure
+// semantics: anonymous_function captures only bindings listed in its use clause
+// (by-reference for &$var, by-value for $var where object-handle property
+// writes still mutate the outer object), while arrow_function captures outer
+// bindings by value only.
+func phpClosureCapture(b *builder, fn *node, outer captureScope) captureScope {
+	switch kind(fn) {
+	case "anonymous_function":
+		byRef := map[string]bool{}
+		byVal := map[string]bool{}
+		for _, ch := range children(fn) {
+			if kind(ch) != "anonymous_function_use_clause" {
+				continue
+			}
+			for _, uc := range children(ch) {
+				switch kind(uc) {
+				case "by_ref":
+					for _, vc := range children(uc) {
+						if kind(vc) == "variable_name" {
+							if name := b.text(vc); name != "" {
+								if outer.allowsDirect(name) {
+									byRef[name] = true
+								} else if outer.allowsMember(name) {
+									byVal[name] = true
+								}
+							}
+						}
+					}
+				case "variable_name":
+					if name := b.text(uc); name != "" && outer.allowsMember(name) {
+						byVal[name] = true
+					}
+				}
+			}
+		}
+		return captureScope{
+			restrictByRef: true,
+			byRef:         byRef,
+			restrictByVal: true,
+			byVal:         byVal,
+		}
+	case "arrow_function":
+		if !outer.restrictByRef || !outer.restrictByVal {
+			return captureScope{restrictByRef: true, byRef: map[string]bool{}}
+		}
+		merged := map[string]bool{}
+		for k := range outer.byRef {
+			merged[k] = true
+		}
+		for k := range outer.byVal {
+			merged[k] = true
+		}
+		return captureScope{
+			restrictByRef: true,
+			byRef:         map[string]bool{},
+			restrictByVal: true,
+			byVal:         merged,
+		}
+	}
+	return outer
 }

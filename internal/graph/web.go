@@ -14,7 +14,12 @@ func chaiChainWord(prop string) bool {
 	return false
 }
 
-func (s source) webExpect(n *node) (event, bool) {
+// webAssertionLowerer lowers JS/TS/TSX framework assertion calls (expect, assert, tape).
+type webAssertionLowerer struct {
+	source
+}
+
+func (s webAssertionLowerer) webExpect(n *node) (event, bool) {
 	fn := field(n, "function")
 	if kind(fn) != "member_expression" {
 		return event{}, false
@@ -30,7 +35,7 @@ func (s source) webExpect(n *node) (event, bool) {
 		return event{}, false
 	}
 	target := field(obj, "function")
-	role := (webBindingIndex{s}).role(target, 0)
+	role := (webBindingIndex{s.source}).role(target, 0)
 	if role != "expect" && role != "chai-expect" {
 		if len(chain) <= 2 && s.text(target) == "expect" {
 			return event{op: "unknown", name: "shadowed matcher"}, true
@@ -79,6 +84,7 @@ func (s source) webExpect(n *node) (event, bool) {
 		entry.Variant = ""
 	}
 	check := s.apply(entry, append([]*node{actual}, args...))
+	detachedPromise := false
 	if outcome != "" {
 		if check.name == "type" && entry.Kind != "type" {
 			return event{op: "unknown", name: "unresolved type projection on promise"}, true
@@ -88,7 +94,7 @@ func (s source) webExpect(n *node) (event, bool) {
 			p = p.Parent()
 		}
 		if kind(p) == "expression_statement" {
-			check.unsettled = true
+			detachedPromise = true
 		} else if kind(p) != "return_statement" && kind(p) != "await_expression" && kind(p) != "arrow_function" {
 			return event{op: "unknown", name: "unobserved promise assertion"}, true
 		}
@@ -114,39 +120,68 @@ func (s source) webExpect(n *node) (event, bool) {
 			check.args = nil
 		}
 	}
+	var expectedFailureCalls []event
 	if !negative && entry.Kind == "throws" && len(entry.RootTypes) > 0 {
 		matcherArgs := children(field(n, "arguments"))
-		if len(matcherArgs) == 0 || (len(matcherArgs) == 1 && isRootFailureType(entry, s.text(matcherArgs[0]))) {
-			check.broadFailure = true
+		status := rootFailureFalse
+		if len(matcherArgs) == 0 {
+			status = rootFailureTrue
+		} else if len(matcherArgs) == 1 {
+			status = (webExpectedFailure{s.source}).webRootFailureArg(entry, matcherArgs[0])
+		}
+		if status == rootFailureUnknown && check.variant == "" {
+			check.variant = "unknown_failure"
+		}
+		if status == rootFailureTrue {
+			if check.variant == "" {
+				check.variant = "root_failure"
+			}
 			if kind(actual) == "arrow_function" || kind(actual) == "function_expression" {
-				var calls []*node
 				body := field(actual, "body")
 				if body != nil {
-					traverse(body, func(c *node) bool {
+					var walkCalls func(*node)
+					walkCalls = func(c *node) {
+						if c == nil {
+							return
+						}
 						if c != body && (kind(c) == "arrow_function" || kind(c) == "function_expression") {
-							return false
+							return
 						}
 						if kind(c) == "call_expression" {
-							calls = append(calls, c)
+							// Descend into chained receiver calls (s.term does not walk
+							// the function object), but not arguments (s.term walks them).
+							walkCalls(field(c, "function"))
+							expectedFailureCalls = append(expectedFailureCalls, event{op: "eval", variant: "expected_failure", at: s.span(c), args: []term{s.term(c, 0)}})
+							return
 						}
-						return true
-					})
-				}
-				if len(calls) >= 2 {
-					check.competingFailure = s.span(calls[1])
-					check.competingFailureLabel = s.text(calls[1])
+						for i := uint(0); i < c.NamedChildCount(); i++ {
+							walkCalls(c.NamedChild(i))
+						}
+					}
+					walkCalls(body)
 				}
 			}
 		}
 	}
 	check.at = s.span(n)
 	check.expr = s.text(n)
+	if len(expectedFailureCalls) > 0 {
+		regionBody := append([]event{check}, expectedFailureCalls...)
+		regionEv := event{op: "region", expr: "expected_failure", variant: "closure", at: check.at, body: regionBody}
+		if detachedPromise {
+			return event{op: "region", expr: "detached", variant: "promise", at: check.at, body: []event{regionEv}}, true
+		}
+		return regionEv, true
+	}
+	if detachedPromise {
+		return event{op: "region", expr: "detached", variant: "promise", at: check.at, body: []event{check}}, true
+	}
 	return check, true
 }
 
-func (s source) webExpectAssertions(n *node) (event, bool) {
+func (s webAssertionLowerer) webExpectAssertions(n *node) (event, bool) {
 	fn := field(n, "function")
-	if kind(fn) != "member_expression" || (webBindingIndex{s}).role(field(fn, "object"), 0) != "expect" {
+	if kind(fn) != "member_expression" || (webBindingIndex{s.source}).role(field(fn, "object"), 0) != "expect" {
 		return event{}, false
 	}
 	prop := s.text(field(fn, "property"))
@@ -156,16 +191,16 @@ func (s source) webExpectAssertions(n *node) (event, bool) {
 	return event{op: "check", name: "predicate", variant: "assertion_count", at: s.span(n), expr: s.text(n)}, true
 }
 
-func (s source) webAssert(n *node) (event, bool) {
+func (s webAssertionLowerer) webAssert(n *node) (event, bool) {
 	fn := field(n, "function")
 	args := children(field(n, "arguments"))
 	var role, method string
 	switch {
 	case kind(fn) == "member_expression":
-		role = (webBindingIndex{s}).role(field(fn, "object"), 0)
+		role = (webBindingIndex{s.source}).role(field(fn, "object"), 0)
 		method = s.text(field(fn, "property"))
 	default:
-		role = (webBindingIndex{s}).role(fn, 0)
+		role = (webBindingIndex{s.source}).role(fn, 0)
 		method = "assert"
 	}
 	if role != "chai-assert" && role != "node-assert" {
@@ -184,13 +219,13 @@ func (s source) webAssert(n *node) (event, bool) {
 	return check, true
 }
 
-func (s source) webExpectTypeOf(n *node) bool {
+func (s webAssertionLowerer) webExpectTypeOf(n *node) bool {
 	cur := n
 	for depth := 0; cur != nil && depth < 16; depth++ {
 		switch kind(cur) {
 		case "call_expression":
 			fn := field(cur, "function")
-			if (webBindingIndex{s}).role(fn, 0) == "expect-type" {
+			if (webBindingIndex{s.source}).role(fn, 0) == "expect-type" {
 				return true
 			}
 			cur = fn
@@ -203,9 +238,9 @@ func (s source) webExpectTypeOf(n *node) bool {
 	return false
 }
 
-func (s source) tapeCall(n *node) (event, bool) {
+func (s webAssertionLowerer) tapeCall(n *node) (event, bool) {
 	fn := field(n, "function")
-	if kind(fn) != "member_expression" || (webBindingIndex{s}).role(field(fn, "object"), 0) != "tape-handle" {
+	if kind(fn) != "member_expression" || (webBindingIndex{s.source}).role(field(fn, "object"), 0) != "tape-handle" {
 		return event{}, false
 	}
 	method := s.text(field(fn, "property"))
@@ -320,4 +355,27 @@ func (b *builder) webObjectPattern(pattern, init *node, add func(event)) {
 		}
 		add(e)
 	}
+}
+
+func lowerWebUnsettledThen(b *builder, u *unit, n *node, sub func(*node) []event) ([]event, bool) {
+	if b.webPromises == nil {
+		return nil, false
+	}
+	cbs := b.webPromises.UnsettledThenCallbacks(u.test, u.params, b.shadow, n)
+	if len(cbs) == 0 {
+		return nil, false
+	}
+	var out []event
+	for _, cb := range cbs {
+		if lowered := sub(cb.Body); len(lowered) > 0 {
+			out = append(out, event{
+				op:      "region",
+				expr:    "detached",
+				variant: "promise_callback",
+				at:      b.span(cb.Arg),
+				body:    lowered,
+			})
+		}
+	}
+	return out, len(out) > 0
 }

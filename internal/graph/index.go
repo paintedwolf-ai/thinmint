@@ -98,6 +98,13 @@ func (idx *Index) store(path string, m module) {
 	idx.files[path] = m
 }
 
+// HasParseError reports whether the indexed file at path had syntax errors.
+func (idx *Index) HasParseError(path string) bool {
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	return idx.files[path].lossy
+}
+
 // Reuse shares a parsed module from another index for a path with identical
 // content. Call before Lowerer runs on either index.
 func (idx *Index) Reuse(from *Index, path string) bool {

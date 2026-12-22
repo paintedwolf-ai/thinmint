@@ -1,6 +1,7 @@
 # XCTest assertions and lifecycle hooks (import XCTest).
 # Assertions take actual before expected, with an optional trailing message.
 framework: xctest
+failure_mode: record
 surfaces: [swift]
 bind:
   - import: XCTest
@@ -26,7 +27,7 @@ names:
   XCTAssertGreaterThanOrEqual: {effect: check, kind: ge, operands: {actual: 0, expected: 1, message: 2}}
   XCTAssertThrowsError: {effect: check, kind: throws, rest: true, root_types: [Error]}
   XCTAssertNoThrow: {effect: check, kind: condition, rest: true}
-  XCTUnwrap: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  XCTUnwrap: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true, failure_mode: throw}
   XCTFail: {effect: failure}
   XCTSkip: {effect: skip}
   XCTSkipIf: {effect: skip}

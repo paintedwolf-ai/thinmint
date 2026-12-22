@@ -259,7 +259,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [positive_constant, item]
+      call: [check.positive_constant, item]
   witness: source_span
   risk: The check succeeds on literals alone.
   advice: Replace the constant condition with a check on the computed result.
@@ -338,7 +338,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [positive_constant, item]
+      call: [check.positive_constant, item]
   witness: source_span
   risk: Constant check never fails.
   advice: Replace the constant check.
@@ -352,7 +352,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [inert, item]
+      fact: [check_operator, item, inert]
   witness: source_span
   risk: Inert comparison.
   advice: Assert the comparison.
@@ -545,7 +545,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [positive_constant, item]
+      call: [check.positive_constant, item]
   witness: source_span
   risk: The check succeeds on literals alone.
   advice: Replace the constant condition.
@@ -720,7 +720,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [positive_constant, item]
+      call: [check.positive_constant, item]
   witness: source_span
   risk: Constant check.
   advice: Replace constant check.
@@ -1469,7 +1469,7 @@ rules:
     from: test.checks
     as: c
     where:
-      fact: [positive_constant, c]
+      call: [check.positive_constant, c]
   risk: Constant check cannot fail.
   advice: Replace with a real assertion.
   witness: source_span
@@ -1655,7 +1655,7 @@ rules:
     from: test.checks
     as: c
     where:
-      fact: [positive_constant, c]
+      call: [check.positive_constant, c]
   risk: Constant check cannot fail.
   advice: Replace with a real assertion.
   witness: source_span

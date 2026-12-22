@@ -168,12 +168,7 @@ func (cr checkRecorder) recordCheck(e event, ops []*Value) {
 			return
 		}
 	}
-	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Bare: e.bare, Variant: e.variant, Inert: e.name == "inert", Idle: e.idle, BroadFailure: e.broadFailure, AmbiguousFailure: e.ambiguousFailure, Unsettled: e.unsettled, Operands: ops}
-	if e.competingFailure.Path != "" {
-		sp := e.competingFailure
-		c.CompetingFailure = &sp
-		c.CompetingFailureLabel = e.competingFailureLabel
-	}
+	c := &Check{Span: e.at, Controls: slices.Clone(f.controls), Kind: e.name, Expr: e.expr, Variant: e.variant, Operands: ops}
 	if len(e.names) == 1 && e.names[0] != "" {
 		c.Caught = f.vars[e.names[0]]
 	}
@@ -207,15 +202,12 @@ func (cr checkRecorder) recordCheck(e event, ops []*Value) {
 	}
 	c.State = f.state
 	f.test.Checks = append(f.test.Checks, c)
-	if !e.idle {
-		f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c})
-	}
+	f.steps = append(f.steps, instruction{at: e.at, op: "check", check: c, throws: e.throws})
 }
 
 func (cr checkRecorder) recordIdleChecks(events []event) {
 	for _, e := range events {
 		if e.op == "check" && e.name != "inert" {
-			e.idle = true
 			cr.check(e)
 		}
 		if len(e.body) > 0 {

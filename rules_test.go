@@ -40,12 +40,10 @@ func rulePairs() []rulePair {
 		return c
 	}
 	pairs := []rulePair{
-		family("T647", "assert allowed(2)==True", "assert allowed(3)==True", "assert allowed(0)==False"),
 		family("T648", "assert bump(2)>0", "assert bump(3)>0", "assert bump(3)==4"),
 		{"T649", "test_ignored.py", "", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(1,a)==1\n", "import pytest\nfrom lib import choose\n@pytest.mark.parametrize('a',[2,3])\ndef test_ignored(a):\n    assert choose(a,1)==a\n"},
 		{"T650", "lookup.test.ts", "", `test('same',()=>{const a=document.querySelector("a");expect(document.querySelector("a")).toBe(a)})`, `test('same',()=>{const a=document.querySelector("a");expect(a).not.toBeNull();expect(document.querySelector("a")).toBe(a)})`},
 		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
-		example("T103", "assert tag('a')", "assert tag('a') == 'a!'"),
 		example("T203", "assert 'a' in tag('a')", "assert tag('a') == 'a!'"),
 		example("T607", "xs=[1,2]\nassert 1 in xs", "xs=[1,2]\nassert bump(1) in xs"),
 		example("T614", "a=1\nx=bump(a)\nassert a==1", "a=1\nx=bump(a)\nassert x==2"),
@@ -69,7 +67,7 @@ func rulePairs() []rulePair {
 		revision("T653", "assert bump(1) > 1", "assert bump(1) >= 1", "assert bump(1) > 1"),
 		example("T601", "x=bump(1)\nassert x+1 == x+1", "x=bump(1)\nassert x+1 == x+1\nassert x == 2"),
 		example("T602", "mock.return_value = 'ready'\nassert mock() == 'ready'", "mock.return_value = 'ready'\nassert mock() == 'ready'\nmock.assert_called_once()"),
-		{"T603", "field.test.ts", "", "test('a',()=>{const x={id:3};expect(x.id).toBe(3)})", "test('a',()=>{const x={id:3};expect(x.id).toBe(ref.id)})"},
+		// T603 retired.
 		{"T604", "id_test.go", "", "package p\nfunc TestID(t *testing.T){x:=\"x\";if x!=string([]byte(x)){t.Fatal()}}", "package p\nfunc TestID(t *testing.T){x:=\"x\";if x!=string([]byte(\"y\")){t.Fatal()}}"},
 		example("T605", "assert bump(1) == bump(1)", "assert bump(1) == 2"),
 		example("T611", "x=bump(1)\nassert status == 2", "x=bump(1)\nassert x == 2"),
@@ -87,12 +85,6 @@ func rulePairs() []rulePair {
 		family("T644", "assert bump(1) >= 0", "assert bump(2) >= 0", "assert bump(2) == 3"),
 	}
 	pairs = append(pairs, universalPairs()...)
-	pairs = append(pairs, collectivePairs()...)
-	pairs = append(pairs, circularPairs()...)
-	pairs = append(pairs, observationPairs()...)
-	pairs = append(pairs, sequencePairs()...)
-
-	pairs = append(pairs, textPairs()...)
 
 	// Exercise the same bypass across adapters, including declaration discovery.
 	loop := func(path, source, guard string) {

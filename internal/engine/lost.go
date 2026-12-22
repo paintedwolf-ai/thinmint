@@ -149,7 +149,7 @@ func replacementPair(t *graph.Test, v, want *graph.Value, variant string) (strin
 		}
 	}
 	ref, valid := sequenceWitness(items)
-	if !valid || !sequencePasses(checks, v, items) {
+	if !valid || sequencePasses(checks, v, items) != query.True {
 		return "", "", false
 	}
 	reversed := slices.Clone(items)
@@ -174,7 +174,7 @@ func replacementPair(t *graph.Test, v, want *graph.Value, variant string) (strin
 		candidates = append(candidates, modified)
 	}
 	for _, candidate := range candidates {
-		if !slices.Equal(items, candidate) && sequencePasses(checks, v, candidate) {
+		if !slices.Equal(items, candidate) && sequencePasses(checks, v, candidate) == query.True {
 			alt, valid := sequenceWitness(candidate)
 			return ref.Raw, alt.Raw, valid
 		}

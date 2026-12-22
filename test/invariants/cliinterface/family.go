@@ -616,7 +616,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [inert, item]
+        fact: [check_operator, item, inert]
     witness: source_span
     risk: Bare comparison cannot fail the test.
     advice: Wrap the comparison in assert.
@@ -632,7 +632,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [inert, item]
+        fact: [check_operator, item, inert]
     witness: source_span
     risk: Missing claim must fail schema validation.
     advice: Add a claim class.

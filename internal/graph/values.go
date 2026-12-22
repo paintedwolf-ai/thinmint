@@ -44,6 +44,9 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	if u.unknown {
 		t.declarationUnknown("unsupported declaration", t.Span)
 	}
+	if u.dynamicRows {
+		t.declarationUnknown("dynamic rows", t.Span)
+	}
 	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
 	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, configuredMockOps: map[string]*Operation{}}
 	for i, arg := range row {
@@ -65,17 +68,17 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	}
 	f.run(u.instructions())
 	t.markTruncatingLoops()
-	t.resolveCompetingFailures(p, u)
+	t.routes(f.steps)
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
-			for _, other := range t.Checks {
-				other.Unsettled = false
+			for _, r := range t.Regions {
+				if r.Kind == "detached" {
+					r.Settled = true
+				}
 			}
 			break
 		}
 	}
-	t.clearCheckedCaughtFailures()
-	t.routes(f.steps)
 	slices.Sort(t.Dependencies)
 	return t
 }
@@ -102,7 +105,7 @@ func (f *frame) resolve(x term) *Value {
 	if x.kind == "map-read" {
 		return f.mapRead(x)
 	}
-	v := &Value{ValueSemantics: ValueSemantics{ShapeKind: x.shape, ApproxKind: x.approxKind, StdKind: x.stdKind, LookupKind: x.lookupKind}, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
+	v := &Value{ValueSemantics: ValueSemantics{ShapeKind: x.shape, StdKind: x.stdKind, LookupKind: x.lookupKind, ApproxKind: x.approxKind}, MemberCall: x.memberCall, Span: x.at, Kind: x.kind, Raw: x.raw, Name: x.name, Type: x.typ, Constructed: x.ctorType, Awaited: x.awaited, Unknown: x.kind == ""}
 	assignLiteralType(v, x.kind)
 	for _, arg := range x.args {
 		if f.budget < 0 {
@@ -127,6 +130,7 @@ func (f *frame) resolve(x term) *Value {
 	}
 	if x.receiver != "" && x.kind == "call" {
 		if receiver := f.vars[x.receiver]; receiver != nil {
+			v.Receiver = receiver
 			v.Deps = append(v.Deps, receiver)
 		}
 	}
@@ -342,6 +346,7 @@ func (f *frame) call(v *Value) {
 	}
 	o.Membership = f.lookup(target, o)
 	o.goResults = target.goResults
+	o.FailureExits = target.failureExits
 	arityBad := len(target.params) != len(v.Args)
 	if target.trailingMessages {
 		arityBad = len(v.Args) < len(target.params)
@@ -379,6 +384,11 @@ func (f *frame) call(v *Value) {
 	var plan *transfer
 	if !target.variadic && target.transfer != nil {
 		plan = target.transfer()
+	}
+	if plan != nil && plan.write != nil && plan.write.args[0].kind == "expression" {
+		if recv := writeTargetReceiver(plan.write.args[0]); recv == "" || !isPlainContainer(child.vars[recv]) {
+			plan = nil
+		}
 	}
 	if plan != nil && f.budget <= len(plan.values)+len(plan.checks) {
 		o.Unknown = true
@@ -566,6 +576,10 @@ func (f *frame) write(e event) {
 		target := v
 		if x.receiver != "" && f.vars[x.receiver] != nil {
 			target = f.vars[x.receiver]
+		} else if x.kind == "expression" {
+			if recv := writeTargetReceiver(x); recv != "" && isPlainContainer(f.vars[recv]) {
+				target = f.vars[recv]
+			}
 		}
 		local := slices.Contains(f.caller.Arguments, target)
 		f.caller.Effects = append(f.caller.Effects, &Effect{Span: e.at, Kind: "write", Subject: target, Escapes: !local})
@@ -599,12 +613,8 @@ func (f *frame) run(events []event) {
 			f.test.declarationUnknown("instruction budget", f.test.Span)
 			return
 		}
-		if isGoSettleEvent(e) {
-			for _, c := range f.test.Checks {
-				if c.Unsettled && c.Variant == "goroutine" {
-					c.Unsettled = false
-				}
-			}
+		if e.op != "region" && len(e.settleKeys) > 0 {
+			settleDetachedSteps(f.steps, "goroutine", e.settleKeys)
 		}
 		inst := instruction{op: e.op, at: e.at}
 		switch e.op {
@@ -699,6 +709,9 @@ func (f *frame) run(events []event) {
 				}
 			}
 			v := f.resolve(e.args[0])
+			if e.variant == "expected_failure" {
+				continue
+			}
 			if v.Origin != nil && v.Span == e.args[0].at {
 				v.Origin.Discarded = true
 				if !v.Origin.Pure {
@@ -748,6 +761,12 @@ func (f *frame) run(events []event) {
 				f.ret = append(f.ret, f.resolve(x))
 			}
 		case "throw":
+			switch e.variant {
+			case "exception":
+				inst.throwKind = throwException
+			case "rethrow":
+				inst.throwKind = throwRethrow
+			}
 			if len(e.args) > 0 {
 				inst.guard = f.resolve(e.args[0])
 			}
@@ -770,7 +789,11 @@ func (f *frame) run(events []event) {
 				f.test.callUnknown("unverified forEach receiver", e.at, o, []*Value{inst.guard})
 				continue
 			}
-			l := &Loop{Items: (e.expr == "items" || e.expr == "foreach") && !adapterFor(f.u.lang).rangeSingleVarIsKey, Collection: f.iteration(e, inst.guard), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{inst.guard}})}
+			iterSource := inst.guard
+			if e.expr == "items" {
+				iterSource = SharedReferenceTarget(inst.guard)
+			}
+			l := &Loop{Items: e.expr == "items" || e.expr == "foreach", Collection: f.iteration(e, iterSource), Span: e.at, Guard: inst.guard, Element: f.add(&Value{Span: e.at, Kind: "element", Raw: e.name, Deps: []*Value{iterSource}})}
 			l.Items = l.Items || l.Collection != nil
 			inst.loop = l
 			f.test.Loops = append(f.test.Loops, l)
@@ -791,34 +814,30 @@ func (f *frame) run(events []event) {
 			}
 			inst.other = cf.branch(e.other, nil, e.expr, caught).steps
 			inst.cleanup = cf.branch(e.cleanup, nil, "", nil).steps
-			inst.catches = e.name == "catch"
-			inst.unknown = e.variant != ""
+			if e.name == "catch" {
+				switch e.variant {
+				case "all":
+					inst.catchScope = catchAll
+				case "exception":
+					inst.catchScope = catchException
+				case "assertion":
+					inst.catchScope = catchAssertion
+				default:
+					inst.catchScope = catchNarrow
+					inst.unknown = true
+					f.test.constructUnknown("narrow exception handler", e.at)
+				}
+			}
+		case "region":
+			child := (frameControlFlow{f}).branch(e.body, nil, "", nil)
+			f.steps = append(f.steps, instruction{op: e.expr, expr: e.variant, at: e.at, body: child.steps, settleKeys: e.settleKeys, settledUnknown: e.settledUnknown})
+			continue
 		case "with_expected":
-			checkIdx := len(f.test.Checks)
-			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr, broadFailure: e.broadFailure, names: e.names})
-			opStart := len(f.test.Operations)
+			stepStart := len(f.steps)
+			(checkRecorder{f}).check(event{op: "check", at: e.at, name: "throws", expr: e.expr, variant: e.variant, names: e.names})
 			f.run(e.body)
-			var mayFail []*Operation
-			for _, op := range f.test.Operations[opStart:] {
-				if !op.Total && !op.Pure && !op.MockSetup {
-					mayFail = append(mayFail, op)
-				}
-			}
-			if len(mayFail) >= 2 && checkIdx < len(f.test.Checks) {
-				c := f.test.Checks[checkIdx]
-				c.AmbiguousFailure = true
-				sp := mayFail[1].Span
-				c.CompetingFailure = &sp
-				c.CompetingFailureLabel = mayFail[1].Name
-			} else if len(mayFail) == 1 && checkIdx < len(f.test.Checks) {
-				c := f.test.Checks[checkIdx]
-				if c.BroadFailure && c.CompetingFailure == nil {
-					if sp, label, ok := findCompetingInOperation(f.p, f.u, mayFail[0]); ok {
-						c.CompetingFailure = &sp
-						c.CompetingFailureLabel = label
-					}
-				}
-			}
+			bodySteps := slices.Clone(f.steps[stepStart:])
+			f.steps = append(f.steps[:stepStart], instruction{op: "expected_failure", expr: "block", at: e.at, body: bodySteps})
 			continue
 		case "with":
 			expectedCount, unknownCount := 0, 0

@@ -54,6 +54,14 @@ type evaluation struct {
 	scratch   *frame
 }
 
+func (e *evaluation) release() {
+	if e.cache != nil {
+		clear(e.cache) // drop all references to this graph before returning storage
+		memoPool.Put(e.cache)
+		e.cache = nil
+	}
+}
+
 type traceNode struct {
 	op       string
 	span     Span
@@ -71,76 +79,109 @@ const maxSteps = 256
 // Graph IDs must be unique per type and each identity has one canonical pointer.
 func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any) Truth) Result {
 	e := evaluation{plan: p, roots: roots, fact: fact}
+	defer e.release()
 	var res Result
 	for i := range p.Rules {
 		r := &p.Rules[i]
 		if r.Scope != scope {
 			continue
 		}
-		sel := p.rules[r.ID]
-		e.budget = maxVisits
-		var f frame
-		values, missing := e.ref(sel.args[0], &f)
-		set, ok := values.([]*Node)
-		if missing || !ok {
-			res.Unknown++
-		}
-		hits := 0
-		var seen map[*Node]bool
-		for _, v := range set {
-			if !e.visit() {
-				break
-			}
-			if v == nil {
-				res.Unknown++
-				continue
-			}
-			e.proof = e.proof[:0]
-			f[sel.slot] = v
-			t := e.test(sel.args[1], &f)
-			if e.budget < 0 {
-				break
-			}
-			if t == Unknown {
-				res.Unknown++
-				continue
-			}
-			if t != True || seen[v] {
-				continue
-			}
-			if seen == nil {
-				seen = map[*Node]bool{}
-			}
-			seen[v] = true
-			hits++
-			if hits <= 32 {
-				// Only replay reportable matches to materialize evidence. Keep the
-				// original tuple budget independent of proof construction.
-				trace := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true, scratch: e.scratch}
-				if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
-					res.Unknown++
-					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
-					continue
-				}
-				if trace.truncated {
-					res.Diagnostics = append(res.Diagnostics, r.ID+": proof display limit reached")
-				}
-				res.Matches = append(res.Matches, Match{*r, v, trace.proof})
-			}
-		}
-		if hits > 32 {
-			res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("%s: %d additional witnesses omitted", r.ID, hits-32))
-		}
-		if e.budget < 0 {
-			res.Unknown++
-			res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
-		}
-	}
-	if e.cache != nil {
-		clear(e.cache) // drop all references to this graph before returning storage
-		memoPool.Put(e.cache)
+		p.evalRule(&e, r, &res)
 	}
 	return res
+}
+
+// EvalRule runs a single rule from an immutable plan on a single root using
+// the exact production evaluation path, 32-match cap, visit budget, and bounded
+// diagnostics shared with Eval.
+func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string, []any) Truth) (Result, error) {
+	var target *Rule
+	for i := range p.Rules {
+		if p.Rules[i].ID == id {
+			target = &p.Rules[i]
+			break
+		}
+	}
+	if target == nil {
+		return Result{}, fmt.Errorf("unknown rule %q", id)
+	}
+	if target.Scope != scope {
+		return Result{}, fmt.Errorf("rule %q has scope %q, not %q", id, target.Scope, scope)
+	}
+	e := evaluation{plan: p, roots: roots, fact: fact}
+	defer e.release()
+	var res Result
+	p.evalRule(&e, target, &res)
+	return res, nil
+}
+
+func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
+	sel := p.rules[r.ID]
+	e.budget = maxVisits
+	var f frame
+	values, missing := e.ref(sel.args[0], &f)
+	set, ok := values.([]*Node)
+	if missing || !ok {
+		res.Unknown++
+	}
+	hits := 0
+	var seen map[*Node]bool
+	for _, v := range set {
+		if !e.visit() {
+			break
+		}
+		if v == nil {
+			res.Unknown++
+			continue
+		}
+		e.proof = e.proof[:0]
+		f[sel.slot] = v
+		t := e.test(sel.args[1], &f)
+		if e.budget < 0 {
+			break
+		}
+		if t == Unknown {
+			res.Unknown++
+			continue
+		}
+		if t != True || seen[v] {
+			continue
+		}
+		if seen == nil {
+			seen = map[*Node]bool{}
+		}
+		seen[v] = true
+		hits++
+		if hits <= 32 {
+			// Only replay reportable matches to materialize evidence. Keep the
+			// original tuple budget independent of proof construction.
+			trace := evaluation{plan: p, roots: e.roots, fact: e.fact, budget: maxVisits, tracing: true, scratch: e.scratch}
+			if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
+				res.Unknown++
+				res.Bounded = true
+				if trace.budget < 0 {
+					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay budget exhausted")
+				} else {
+					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
+				}
+				continue
+			}
+			if trace.truncated {
+				res.Bounded = true
+				res.Diagnostics = append(res.Diagnostics, r.ID+": proof display limit reached")
+			}
+			res.Matches = append(res.Matches, Match{*r, v, trace.proof})
+		}
+	}
+	if hits > 32 {
+		res.Bounded = true
+		res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("%s: %d additional witnesses omitted", r.ID, hits-32))
+	}
+	if e.budget < 0 {
+		res.Unknown++
+		res.Bounded = true
+		res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
+	}
 }
 
 // TraceBinding records the bounded evaluation trace for one candidate subject
@@ -183,12 +224,7 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 		return TraceResult{}, fmt.Errorf("rule %s has scope %s, expected %s", ruleID, ruleScope, scope)
 	}
 	e := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits}
-	defer func() {
-		if e.cache != nil {
-			clear(e.cache)
-			memoPool.Put(e.cache)
-		}
-	}()
+	defer e.release()
 	var res TraceResult
 	var f frame
 	values, missing := e.ref(sel.args[0], &f)
@@ -230,7 +266,7 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 		}
 		root := &traceNode{}
 		tr := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true, trace: root, scratch: e.scratch}
-		tr.test(sel.args[1], &f)
+		trTruth := tr.test(sel.args[1], &f)
 		b := TraceBinding{
 			Subject:         v,
 			Truth:           truth,
@@ -239,7 +275,14 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 			BudgetExhausted: tr.budget < 0,
 		}
 		if tr.budget < 0 {
+			b.Truth = Unknown
+			res.BudgetExhausted = true
 			b.Decisive = &Step{Op: "budget", Span: sel.span, Truth: Unknown}
+		} else if truth == True && trTruth != True {
+			b.Truth = Unknown
+			if len(root.children) > 0 {
+				b.Decisive = decisiveCause(root.children[0])
+			}
 		} else if truth != True && len(root.children) > 0 {
 			b.Decisive = decisiveCause(root.children[0])
 		}
@@ -519,7 +562,7 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			}
 			b := e.budget
 			t := e.test(body, &child)
-			if t != Unknown && e.budget >= 0 && len(e.cache) < 512 {
+			if e.budget >= 0 && len(e.cache) < 512 {
 				if e.cache == nil {
 					e.cache = memoPool.Get().(map[key]memo)
 				}
@@ -536,7 +579,10 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 		}
 		copy(e.scratch[:], args)
 		t := e.fact(x.name, e.scratch[:len(args):len(args)])
-		if t != True && t != False || incomplete && (x.name != "contains" || t != True) {
+		if t != True && t != False {
+			t = Unknown
+		}
+		if incomplete && (x.name != "contains" || t != True) {
 			t = Unknown
 		}
 		if cur != nil {

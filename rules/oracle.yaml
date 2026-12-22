@@ -10,7 +10,7 @@ rules:
     as: producer
     where:
       all:
-      - fact: [equality, assertion]
+      - fact: [check_operator, assertion, equal]
       - any:
         - all:
           - call: [oracle.shared_transform, producer, actual, expected]
@@ -29,3 +29,458 @@ rules:
   witness: paired_slice
   risk: A defect in the common computation can affect both answers.
   advice: Derive an independent expected value or state a separate invariant.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_oracle.py:3
+    witness_type: "paired_slice"
+    witness_value: "bump(1)"
+    files:
+      prod.py: |
+        def bump(x):
+            return x + 1
+      test_oracle.py: |
+        from prod import bump
+        def test_shared_transform():
+            x = bump(1)
+            assert x + 1 == x + 1
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(x):
+            return x + 1
+      test_oracle.py: |
+        from prod import bump
+        def test_independent():
+            x = bump(1)
+            assert x + 1 == x + 1
+            assert x > 0
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def bump(x):
+            return x + 1
+      test_oracle.py: |
+        from prod import bump
+        def test_unknown_helper():
+            x = bump(1)
+            assert x + 1 == x + 1
+            verify(x)
+  - name: go_match
+    surface: go
+    expect: match
+    span: oracle_test.go:4
+    witness_type: "paired_slice"
+    witness_value: "bump(1)"
+    files:
+      prod.go: |
+        package demo
+        func bump(x int) int { return x + 1 }
+      oracle_test.go: |
+        package demo
+        import "testing"
+        func TestSharedTransform(t *testing.T) {
+            x := bump(1)
+            if x+1 != x+1 {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func bump(x int) int { return x + 1 }
+      oracle_test.go: |
+        package demo
+        import "testing"
+        func TestIndependent(t *testing.T) {
+            x := bump(1)
+            if x+1 != x+1 {
+                t.Fatal()
+            }
+            if x <= 0 {
+                t.Fatal()
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: oracle.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "bump(1)"
+    files:
+      prod.js: |
+        export function bump(x) { return x + 1; }
+      oracle.test.js: |
+        import { bump } from "./prod.js";
+        test("shared", () => {
+          const x = bump(1);
+          expect(x + 1).toBe(x + 1);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function bump(x) { return x + 1; }
+      oracle.test.js: |
+        import { bump } from "./prod.js";
+        test("independent", () => {
+          const x = bump(1);
+          expect(x + 1).toBe(x + 1);
+          expect(x).toBeGreaterThan(0);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: oracle.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "bump(1)"
+    files:
+      prod.ts: |
+        export function bump(x: number): number { return x + 1; }
+      oracle.test.ts: |
+        import { bump } from "./prod";
+        test("shared", () => {
+          const x = bump(1);
+          expect(x + 1).toBe(x + 1);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(x: number): number { return x + 1; }
+      oracle.test.ts: |
+        import { bump } from "./prod";
+        test("independent", () => {
+          const x = bump(1);
+          expect(x + 1).toBe(x + 1);
+          expect(x).toBeGreaterThan(0);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: oracle.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "bump(1)"
+    files:
+      prod.ts: |
+        export function bump(x: number): number { return x + 1; }
+      oracle.test.tsx: |
+        import { bump } from "./prod";
+        test("shared", () => {
+          const x = bump(1);
+          expect(x + 1).toBe(x + 1);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(x: number): number { return x + 1; }
+      oracle.test.tsx: |
+        import { bump } from "./prod";
+        test("independent", () => {
+          const x = bump(1);
+          expect(x + 1).toBe(x + 1);
+          expect(x).toBeGreaterThan(0);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: oracle.rs:4
+    witness_type: "paired_slice"
+    witness_value: "bump(1)"
+    files:
+      oracle.rs: |
+        fn bump(x: i32) -> i32 { x + 1 }
+        #[test]
+        fn shared() {
+            let x = bump(1);
+            assert_eq!(x + 1, x + 1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      oracle.rs: |
+        fn bump(x: i32) -> i32 { x + 1 }
+        #[test]
+        fn independent() {
+            let x = bump(1);
+            assert_eq!(x + 1, x + 1);
+            assert!(x > 0);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: OracleTest.java:5
+    witness_type: "paired_slice"
+    witness_value: "Prod.bump(1)"
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int x) { return x + 1; }
+        }
+      OracleTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class OracleTest {
+          @Test void shared() {
+            int x = Prod.bump(1);
+            assertEquals(x + 1, x + 1);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int x) { return x + 1; }
+        }
+      OracleTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class OracleTest {
+          @Test void independent() {
+            int x = Prod.bump(1);
+            assertEquals(x + 1, x + 1);
+            assertTrue(x > 0);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/OracleTest.kt:6
+    witness_type: "paired_slice"
+    witness_value: "Calc.bump(1)"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(x: Int): Int { return x + 1 }
+        }
+      src/test/kotlin/OracleTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class OracleTest {
+          @Test fun shared() {
+            val x = Calc.bump(1)
+            assertEquals(x + 1, x + 1)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(x: Int): Int { return x + 1 }
+        }
+      src/test/kotlin/OracleTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class OracleTest {
+          @Test fun independent() {
+            val x = Calc.bump(1)
+            assertEquals(x + 1, x + 1)
+            assertTrue(x > 0)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: OracleTests.cs:4
+    witness_type: "paired_slice"
+    witness_value: "Prod.Bump(1)"
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int x) { return x + 1; }
+        }
+      OracleTests.cs: |
+        using Xunit;
+        public class OracleTests {
+          [Fact] public void Shared() {
+            int x = Prod.Bump(1);
+            Assert.Equal(x + 1, x + 1);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int x) { return x + 1; }
+        }
+      OracleTests.cs: |
+        using Xunit;
+        public class OracleTests {
+          [Fact] public void Independent() {
+            int x = Prod.Bump(1);
+            Assert.Equal(x + 1, x + 1);
+            Assert.True(x > 0);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: oracle_spec.rb:4
+    witness_type: "paired_slice"
+    witness_value: "bump(1)"
+    files:
+      prod.rb: |
+        def bump(x)
+          x + 1
+        end
+      oracle_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'oracle' do
+          it 'shared' do
+            x = bump(1)
+            expect(x + 1).to eq(x + 1)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def bump(x)
+          x + 1
+        end
+      oracle_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'oracle' do
+          it 'independent' do
+            x = bump(1)
+            expect(x + 1).to eq(x + 1)
+            expect(x).to be > 0
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/OracleTest.php:6
+    witness_type: "paired_slice"
+    witness_value: "Calc::bump(1)"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $x): int { return $x + 1; }
+        }
+      tests/OracleTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class OracleTest extends TestCase {
+          public function testShared(): void {
+            $x = Calc::bump(1);
+            $this->assertEquals($x + 1, $x + 1);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $x): int { return $x + 1; }
+        }
+      tests/OracleTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class OracleTest extends TestCase {
+          public function testIndependent(): void {
+            $x = Calc::bump(1);
+            $this->assertEquals($x + 1, $x + 1);
+            $this->assertGreaterThan(0, $x);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/OracleTests.swift:5
+    witness_type: "paired_slice"
+    witness_value: "Calc.bump(1)"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func bump(_ x: Int) -> Int { return x + 1 }
+        }
+      Tests/ShopTests/OracleTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class OracleTests: XCTestCase {
+          func testShared() {
+            let x = Calc.bump(1)
+            XCTAssertEqual(x + 1, x + 1)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func bump(_ x: Int) -> Int { return x + 1 }
+        }
+      Tests/ShopTests/OracleTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class OracleTests: XCTestCase {
+          func testIndependent() {
+            let x = Calc.bump(1)
+            XCTAssertEqual(x + 1, x + 1)
+            XCTAssertGreaterThan(x, 0)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: oracle_test.cc:4
+    witness_type: "paired_slice"
+    witness_value: "bump(1)"
+    files:
+      prod.h: |
+        inline int bump(int x) { return x + 1; }
+      oracle_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(OracleSuite, Shared) {
+          int x = bump(1);
+          EXPECT_EQ(x + 1, x + 1);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        inline int bump(int x) { return x + 1; }
+      oracle_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(OracleSuite, Independent) {
+          int x = bump(1);
+          EXPECT_EQ(x + 1, x + 1);
+          EXPECT_GT(x, 0);
+        }

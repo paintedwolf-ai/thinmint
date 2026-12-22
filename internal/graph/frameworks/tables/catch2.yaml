@@ -58,15 +58,15 @@ names:
   STATIC_REQUIRE: {effect: check, kind: predicate, operands: {actual: 0}, fatal: true}
   STATIC_REQUIRE_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, fatal: true}
 
-  CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
-  CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
-  CHECK_THROWS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
-  CHECK_THROWS_AS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
-  CHECK_THROWS_WITH: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
-  CHECK_THROWS_MATCHES: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
-  CHECK_NOTHROW: {effect: check, kind: condition, rest: true}
-  CHECK_THAT: {effect: check, kind: condition, rest: true, variant: matcher}
-  CHECK_NOFAIL: {effect: check, kind: predicate, operands: {actual: 0}}
+  CHECK: {effect: check, kind: predicate, operands: {actual: 0}, failure_mode: record}
+  CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, failure_mode: record}
+  CHECK_THROWS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
+  CHECK_THROWS_AS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
+  CHECK_THROWS_WITH: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
+  CHECK_THROWS_MATCHES: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
+  CHECK_NOTHROW: {effect: check, kind: condition, rest: true, failure_mode: record}
+  CHECK_THAT: {effect: check, kind: condition, rest: true, variant: matcher, failure_mode: record}
+  CHECK_NOFAIL: {effect: check, kind: predicate, operands: {actual: 0}, failure_mode: record}
   STATIC_CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
   STATIC_CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
 

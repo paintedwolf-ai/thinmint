@@ -1,6 +1,7 @@
 # MSTest attributes and assertions (Microsoft.VisualStudio.TestTools.UnitTesting).
 # Assert.AreEqual takes expected before actual; StringAssert/CollectionAssert.Contains takes actual before expected.
 framework: mstest
+failure_mode: throw
 surfaces: [cs]
 bind:
   - import: Microsoft.VisualStudio.TestTools.UnitTesting

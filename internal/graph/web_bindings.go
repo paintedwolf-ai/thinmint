@@ -9,9 +9,10 @@ type webKey struct {
 	name  string
 }
 type webBinding struct {
-	role  string
-	value *node
-	prop  string
+	role    string
+	value   *node
+	prop    string
+	isClass bool
 }
 type webHook struct {
 	kind        string
@@ -150,6 +151,8 @@ func (wb webBindingIndex) index(root *node) {
 				}
 			}
 			declare(scope, field(n, "name"), b)
+		case "class_declaration":
+			declare(webScope(n.Parent()), field(n, "name"), webBinding{isClass: true})
 		case "function_declaration", "function_expression", "arrow_function", "catch_clause":
 			if name := field(n, "name"); name != nil {
 				scope := n
@@ -164,6 +167,10 @@ func (wb webBindingIndex) index(root *node) {
 					p = x
 				}
 				declare(n, p, webBinding{})
+			}
+		case "interface_declaration", "type_alias_declaration":
+			if name := field(n, "name"); name != nil {
+				declare(webScope(n.Parent()), name, webBinding{})
 			}
 		case "assignment_expression", "augmented_assignment_expression", "update_expression":
 			if lhs := n.NamedChild(0); kind(lhs) == "identifier" {
@@ -253,7 +260,6 @@ func (wb webBindingIndex) isBound(n *node, name string) bool {
 	}
 	return false
 }
-
 func (wb webBindingIndex) requireModule(n *node, depth int) (string, bool) {
 	s := wb.s
 	if kind(n) != "call_expression" || depth > 8 {

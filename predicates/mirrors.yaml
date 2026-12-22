@@ -10,4 +10,4 @@ predicates:
         from: result.origin.arguments
         as: input
         where:
-          fact: [depends_on, result.origin.returned, input]
+          call: [value.depends_on, result.origin.returned, input]

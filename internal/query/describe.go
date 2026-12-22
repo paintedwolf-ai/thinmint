@@ -122,6 +122,168 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 	return buf.String(), nil
 }
 
+// RuleSurfaceSupport computes both the sorted supported surfaces and the exact
+// prerequisite-path exclusion reasons for every unsupported surface of rule id.
+// Negations and universal quantifiers impose no restriction and never supply
+// exclusion reasons; disjunctions exclude a surface only when every branch
+// excludes it.
+func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces map[string][]string, factReasons map[string]map[string]string) ([]string, map[string]string) {
+	root := p.rules[id]
+	if root == nil {
+		return nil, nil
+	}
+	exclFor := func(key string) map[string]string {
+		surfs, ok := factSurfaces[key]
+		if !ok {
+			return nil
+		}
+		allowed := make(map[string]bool, len(surfs))
+		for _, s := range surfs {
+			allowed[s] = true
+		}
+		out := map[string]string{}
+		for _, s := range allSurfaces {
+			if allowed[s] {
+				continue
+			}
+			r := factReasons[key][s]
+			if r == "" {
+				r = "unsupported " + key + " on " + s
+			}
+			out[s] = r
+		}
+		return out
+	}
+	mergeExcl := func(dst, src map[string]string) {
+		for s, r := range src {
+			if _, exists := dst[s]; !exists {
+				dst[s] = r
+			}
+		}
+	}
+	visiting := map[string]bool{}
+	var eval func(*expression) map[string]string
+	eval = func(e *expression) map[string]string {
+		if e == nil {
+			return nil
+		}
+		switch e.op {
+		case "not", "none", "every":
+			return nil
+		case "fact":
+			if len(e.args) >= 2 && e.args[1] != nil && e.args[1].op == "substitute" {
+				if excl := exclFor(e.name + ":" + e.args[1].name); excl != nil {
+					return excl
+				}
+			}
+			return exclFor(e.name)
+		case "call":
+			if visiting[e.name] {
+				return nil
+			}
+			visiting[e.name] = true
+			out := eval(p.predicates[e.name])
+			delete(visiting, e.name)
+			return out
+		case "select", "exists":
+			out := map[string]string{}
+			if len(e.args) > 0 && e.args[0] != nil {
+				for _, field := range e.args[0].fields {
+					mergeExcl(out, exclFor("field:"+field))
+				}
+			}
+			if len(e.args) > 1 {
+				mergeExcl(out, eval(e.args[1]))
+			}
+			return out
+		case "any":
+			if len(e.args) == 0 {
+				return nil
+			}
+			branches := make([]map[string]string, len(e.args))
+			for i, a := range e.args {
+				branches[i] = eval(a)
+			}
+			out := map[string]string{}
+			for _, s := range allSurfaces {
+				var reasons []string
+				allExcluded := true
+				for _, b := range branches {
+					r, ok := b[s]
+					if !ok {
+						allExcluded = false
+						break
+					}
+					if !slices.Contains(reasons, r) {
+						reasons = append(reasons, r)
+					}
+				}
+				if allExcluded {
+					out[s] = strings.Join(reasons, "; ")
+				}
+			}
+			return out
+		default:
+			out := map[string]string{}
+			for _, a := range e.args {
+				mergeExcl(out, eval(a))
+			}
+			return out
+		}
+	}
+	excluded := eval(root)
+	var supported []string
+	for _, s := range allSurfaces {
+		if _, isExcl := excluded[s]; !isExcl {
+			supported = append(supported, s)
+		}
+	}
+	slices.Sort(supported)
+	if len(excluded) == 0 {
+		return supported, nil
+	}
+	return supported, excluded
+}
+
+// RuleFacts returns the sorted native facts transitively required by rule id.
+func (p *Plan) RuleFacts(id string) []string {
+	root := p.rules[id]
+	if root == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	required := map[string]bool{}
+	var collect func(*expression)
+	collect = func(e *expression) {
+		calls, facts := dependencies(e)
+		for _, f := range facts {
+			required[f] = true
+		}
+		for _, dep := range calls {
+			if !seen[dep] {
+				seen[dep] = true
+				collect(p.predicates[dep])
+			}
+		}
+	}
+	collect(root)
+	return slices.Sorted(maps.Keys(required))
+}
+
+func formatFactLine(name string, sig []string, meta FactMeta) string {
+	line := fmt.Sprintf("- `%s(%s)`", name, strings.Join(sig, ", "))
+	if meta.Description != "" {
+		line += " — " + meta.Description
+	}
+	if meta.UnknownWhen != "" {
+		line += " (unknown when: " + meta.UnknownWhen + ")"
+	}
+	if len(meta.Surfaces) > 0 {
+		line += " [surfaces: " + strings.Join(meta.Surfaces, ", ") + "]"
+	}
+	return line + "\n"
+}
+
 func (r Registry) Reference() string {
 	var b bytes.Buffer
 	b.WriteString("# Query vocabulary\n\nSchema `" + SchemaVersion + "` using `" + OperatorVersion + "`.\n")
@@ -149,7 +311,35 @@ func (r Registry) Reference() string {
 	} {
 		fmt.Fprintf(&b, "\n## %s\n\n", group.title)
 		for _, name := range slices.Sorted(maps.Keys(group.sets)) {
+			if group.title == "Native facts" {
+				if meta, ok := r.FactDocs[name]; ok && meta.Description != "" {
+					b.WriteString(formatFactLine(name, group.sets[name], meta))
+					continue
+				}
+			}
 			fmt.Fprintf(&b, "- `%s(%s)`\n", name, strings.Join(group.sets[name], ", "))
+		}
+	}
+	return b.String()
+}
+
+// ReferenceByQuestion groups registered facts by the authoring question they answer.
+func (r Registry) ReferenceByQuestion() string {
+	var b bytes.Buffer
+	b.WriteString("# Query vocabulary by question\n\nSchema `" + SchemaVersion + "` using `" + OperatorVersion + "`.\n")
+	byQ := map[string][]string{}
+	for name := range r.Facts {
+		q := "Other facts"
+		if meta, ok := r.FactDocs[name]; ok && meta.Question != "" {
+			q = meta.Question
+		}
+		byQ[q] = append(byQ[q], name)
+	}
+	for _, q := range slices.Sorted(maps.Keys(byQ)) {
+		fmt.Fprintf(&b, "\n## %s\n\n", q)
+		slices.Sort(byQ[q])
+		for _, name := range byQ[q] {
+			b.WriteString(formatFactLine(name, r.Facts[name], r.FactDocs[name]))
 		}
 	}
 	return b.String()
@@ -170,6 +360,17 @@ func (r Registry) Schema() []byte {
 	}
 	enum := func(items ...string) obj { return obj{"enum": items} }
 	selector := mapping(obj{"from": ref("path"), "as": ref("variable"), "where": ref("expression")}, "from", "as", "where")
+	example := mapping(obj{
+		"name":          ref("text"),
+		"surface":       ref("text"),
+		"expect":        enum("match", "clear", "unknown"),
+		"before":        obj{"type": "object", "minProperties": 1, "additionalProperties": obj{"type": "string"}},
+		"files":         obj{"type": "object", "minProperties": 1, "additionalProperties": obj{"type": "string"}},
+		"target":        ref("text"),
+		"span":          ref("text"),
+		"witness_type":  ref("text"),
+		"witness_value": obj{"type": "string"},
+	}, "name", "surface", "expect", "files")
 	rule := mapping(obj{
 		"id": pattern(ruleID.String()), "title": ref("text"), "scope": enum(slices.Sorted(maps.Keys(r.Scopes))...),
 		"severity": enum("low", "medium", "high"), "claim": enum("cannot_fail", "admits"), "gate": obj{"type": "boolean"},
@@ -177,6 +378,7 @@ func (r Registry) Schema() []byte {
 		"advice_variants": obj{"type": "object", "minProperties": 1, "additionalProperties": ref("text")},
 		"select":          ref("selector"),
 		"witness":         enum(slices.Sorted(maps.Keys(r.Witnesses))...),
+		"examples":        seq(example),
 	}, "id", "title", "scope", "severity", "claim", "risk", "advice", "select", "witness")
 	types := append(slices.Sorted(maps.Keys(r.Fields)), "Count")
 	param := obj{"type": "object", "propertyNames": ref("variable"), "minProperties": 1, "maxProperties": 1, "additionalProperties": enum(types...)}

@@ -28,8 +28,8 @@ rules:
     where:
       all:
       - any:
-        - fact: [membership, item]
-        - fact: [pattern, item]
+        - fact: [check_operator, item, contains]
+        - fact: [check_operator, item, pattern]
       - fact: [tracked_read, item.subject]
   witness: source_span
   risk: Tracked read probe
@@ -81,13 +81,82 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code := "def test_items():\n    rows = search()\n    if len(rows) == 0:\n        return\n    for item in rows:\n        assert item == 'wolf'\n"
-	files := map[string]string{"test_a.py": code, "test_b.py": code}
+	exReport, err := engine.TestRuleExamples(p, engine.Options{Workers: 1})
+	if err != nil {
+		t.Fatalf("TestRuleExamples(%s): %v", dir, err)
+	}
+	if exReport.Total != 3 || exReport.Passed != 3 || len(exReport.Failures) != 0 {
+		t.Fatalf("external rule examples failed: %+v", exReport)
+	}
+	examplesByName := map[string]string{}
+	for _, r := range p.Rules {
+		if r.ID != "Study01" {
+			continue
+		}
+		for _, ex := range r.Examples {
+			if body, ok := ex.Files["test_items.py"]; ok {
+				examplesByName[ex.Name] = body
+			}
+		}
+	}
+	for _, name := range []string{"py_match", "py_control", "py_unknown"} {
+		if examplesByName[name] == "" {
+			t.Fatalf("Study01 missing example %q", name)
+		}
+	}
+	code := examplesByName["py_match"]
+	files := map[string]string{
+		"test_a.py":    code,
+		"test_b.py":    code,
+		"test_ctrl.py": examplesByName["py_control"],
+		"test_unk.py":  examplesByName["py_unknown"],
+	}
 	scanRevisions(t, files, files)
 	opts := engine.Options{Severity: "low", Workers: 1}
 	shown, err := engine.Scan(p, opts)
 	if err != nil || len(shown.Groups) != 2 || shown.Groups[0].Findings[0].Rule.Claim != "admits" {
 		t.Fatalf("claim policy: %v %+v", err, shown)
+	}
+	if shown.Groups[0].Findings[0].Span.Line != 3 {
+		t.Fatalf("expected finding at line 3, got %+v", shown.Groups[0].Findings[0].Span)
+	}
+	ctrlExplain, err := engine.ExplainRule(p, opts, "Study01", "test_ctrl.py::test_items")
+	if err != nil {
+		t.Fatalf("ExplainRule(Study01, test_ctrl.py::test_items): %v", err)
+	}
+	if len(ctrlExplain.Bindings) == 0 {
+		t.Fatal("expected modeled path bindings on control")
+	}
+	for _, b := range ctrlExplain.Bindings {
+		if b.Truth != query.False {
+			t.Fatalf("control path should clear with False binding (no early return), got %+v", b)
+		}
+		sawNoEarlyReturn := false
+		for _, st := range b.Steps {
+			if st.Op == "path.early_return" && st.Truth == query.False {
+				sawNoEarlyReturn = true
+				break
+			}
+		}
+		if !sawNoEarlyReturn {
+			t.Fatalf("control path did not clear via path.early_return=false: %+v", b.Steps)
+		}
+	}
+	unkExplain, err := engine.ExplainRule(p, opts, "Study01", "test_unk.py::test_items")
+	if err != nil {
+		t.Fatalf("ExplainRule(Study01, test_unk.py::test_items): %v", err)
+	}
+	sawUnknown := false
+	for _, b := range unkExplain.Bindings {
+		if b.Truth == query.True {
+			t.Fatalf("unresolved helper variant must not match: %+v", b)
+		}
+		if b.Truth == query.Unknown {
+			sawUnknown = true
+		}
+	}
+	if !sawUnknown {
+		t.Fatalf("unresolved helper variant should retain an Unknown path binding, got %+v", unkExplain.Bindings)
 	}
 	opts.Rules = []string{"Study01"}
 	a, err := engine.Scan(p, opts)
@@ -101,7 +170,7 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	}
 	opts.Limit = 1
 	limited, err := engine.Scan(p, opts)
-	if err != nil || !reflect.DeepEqual(limited.Groups, a.Groups[:1]) || limited.Run.Tests != 2 {
+	if err != nil || !reflect.DeepEqual(limited.Groups, a.Groups[:1]) || limited.Run.Tests != 4 {
 		t.Fatalf("partial group or incorrect declaration count: %v %+v", err, limited)
 	}
 	opts.Explain = a.Groups[1].Findings[0].ID

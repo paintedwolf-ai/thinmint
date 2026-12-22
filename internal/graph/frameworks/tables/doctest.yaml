@@ -41,25 +41,25 @@ names:
   REQUIRE_NOTHROW: {effect: check, kind: condition, rest: true, fatal: true}
   REQUIRE_NOTHROW_MESSAGE: {effect: check, kind: condition, rest: true, fatal: true}
 
-  CHECK: {effect: check, kind: predicate, operands: {actual: 0}}
-  CHECK_MESSAGE: {effect: check, kind: predicate, operands: {actual: 0}}
-  CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
-  CHECK_FALSE_MESSAGE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
-  CHECK_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
-  CHECK_NE: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}}
-  CHECK_LT: {effect: check, kind: lt, operands: {actual: 0, expected: 1}}
-  CHECK_LE: {effect: check, kind: le, operands: {actual: 0, expected: 1}}
-  CHECK_GT: {effect: check, kind: gt, operands: {actual: 0, expected: 1}}
-  CHECK_GE: {effect: check, kind: ge, operands: {actual: 0, expected: 1}}
-  CHECK_UNARY: {effect: check, kind: predicate, operands: {actual: 0}}
-  CHECK_UNARY_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true}
-  CHECK_THROWS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
-  CHECK_THROWS_AS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
-  CHECK_THROWS_WITH: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
-  CHECK_THROWS_WITH_AS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
-  CHECK_THROWS_MESSAGE: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception]}
-  CHECK_NOTHROW: {effect: check, kind: condition, rest: true}
-  CHECK_NOTHROW_MESSAGE: {effect: check, kind: condition, rest: true}
+  CHECK: {effect: check, kind: predicate, operands: {actual: 0}, failure_mode: record}
+  CHECK_MESSAGE: {effect: check, kind: predicate, operands: {actual: 0}, failure_mode: record}
+  CHECK_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, failure_mode: record}
+  CHECK_FALSE_MESSAGE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, failure_mode: record}
+  CHECK_EQ: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, failure_mode: record}
+  CHECK_NE: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1}, failure_mode: record}
+  CHECK_LT: {effect: check, kind: lt, operands: {actual: 0, expected: 1}, failure_mode: record}
+  CHECK_LE: {effect: check, kind: le, operands: {actual: 0, expected: 1}, failure_mode: record}
+  CHECK_GT: {effect: check, kind: gt, operands: {actual: 0, expected: 1}, failure_mode: record}
+  CHECK_GE: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, failure_mode: record}
+  CHECK_UNARY: {effect: check, kind: predicate, operands: {actual: 0}, failure_mode: record}
+  CHECK_UNARY_FALSE: {effect: check, kind: predicate, operands: {actual: 0}, negate: true, failure_mode: record}
+  CHECK_THROWS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
+  CHECK_THROWS_AS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
+  CHECK_THROWS_WITH: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
+  CHECK_THROWS_WITH_AS: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
+  CHECK_THROWS_MESSAGE: {effect: check, kind: throws, rest: true, root_types: [std::exception, exception], failure_mode: record}
+  CHECK_NOTHROW: {effect: check, kind: condition, rest: true, failure_mode: record}
+  CHECK_NOTHROW_MESSAGE: {effect: check, kind: condition, rest: true, failure_mode: record}
 
   FAIL: {effect: failure, fatal: true}
   FAIL_CHECK: {effect: failure}

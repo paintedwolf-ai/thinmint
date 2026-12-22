@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"slices"
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
@@ -8,7 +9,12 @@ import (
 
 // apply lowers a bound check over call arguments. Operands are ordered
 // actual, then expected, whatever positions the framework uses.
-func (s source) apply(e fw.Entry, args []*node) event {
+func (s source) apply(e fw.Entry, args []*node) (out event) {
+	defer func() {
+		if out.op == "check" && e.FailureMode == fw.FailureThrow {
+			out.throws = true
+		}
+	}()
 	x := event{op: "check", name: "condition"}
 	if len(args) == 0 || e.Kind == "" || e.Kind == "condition" {
 		return x
@@ -37,8 +43,10 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		}
 		return c
 	case "throws":
-		if e.Callable && !e.Negate && len(args) == 1 {
-			return s.failureExit(args[0])
+		if e.Callable && !e.Negate {
+			if len(args) == 1 || (len(e.Roles) >= 2 && e.Roles[0] == fw.Actual && e.Roles[1] == fw.Message) {
+				return s.failureExit(args[0])
+			}
 		}
 	}
 	actual, expected, tolerance, msg, need := selectApplyRoles(e, args)
@@ -63,7 +71,6 @@ func (s source) apply(e fw.Entry, args []*node) event {
 		return x
 	}
 	x.name = e.Kind
-	x.bare = e.Bare
 	x.fatal = e.Fatal
 	switch {
 	case e.Rest:
@@ -235,6 +242,25 @@ func (s source) role(role, method string) (fw.Entry, bool) {
 func (b *builder) registersTest(u *unit, name string) bool {
 	e, ok := b.named(u, name)
 	return ok && e.Registration == "test"
+}
+
+// Framework is a module-level grouping label. Multiple imported frameworks
+// are retained together, never used to infer the behavior of a call.
+func (s source) framework(root *node) string {
+	var labels []string
+	add := func(name string) {
+		if name != "" && !slices.Contains(labels, name) {
+			labels = append(labels, name)
+		}
+	}
+	if s.adapter.frameworkLabels != nil {
+		s.adapter.frameworkLabels(s, root, add)
+	}
+	if len(labels) > 0 {
+		slices.Sort(labels)
+		return strings.Join(labels, "+")
+	}
+	return s.adapter.defaultFramework
 }
 
 func selectApplyRoles(e fw.Entry, args []*node) (actual, expected, tolerance, msg *node, need int) {

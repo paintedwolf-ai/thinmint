@@ -1,14 +1,31 @@
 package graph
 
-func (s source) itemIteration(n, left *node) bool {
-	names := unpack(left)
-	if len(names) != 1 || kind(names[0]) != "identifier" {
-		return false
-	}
-	if s.adapter.loopIteratesItems != nil {
-		return s.adapter.loopIteratesItems(s, n)
+func isLoopVarIdent(n *node) bool {
+	switch kind(n) {
+	case "identifier", "simple_identifier", "variable_name":
+		return true
 	}
 	return false
+}
+
+func (s source) itemIterationKind(n, left *node) string {
+	if s.adapter.loopIteratesItems == nil || !s.adapter.loopIteratesItems(s, n) {
+		return ""
+	}
+	names := unpack(left)
+	if s.adapter.rangeSingleVarIsKey {
+		if len(names) == 1 && isLoopVarIdent(names[0]) {
+			return "keys"
+		}
+		if len(names) == 2 && isLoopVarIdent(names[1]) {
+			return "items"
+		}
+		return ""
+	}
+	if len(names) == 1 && isLoopVarIdent(names[0]) {
+		return "items"
+	}
+	return ""
 }
 
 func statements(block *node) []*node {

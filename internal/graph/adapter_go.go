@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 	golang "github.com/tree-sitter/tree-sitter-go/bindings/go"
 )
 
@@ -18,17 +19,6 @@ func goAdapter() *adapter {
 		testFile:         func(_, stem string) bool { return strings.HasSuffix(stem, "_test") },
 		grammar:          golang.Language,
 		defaultFramework: "testing",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       unsupportedCapability("no built-in Go mock framework table"),
-		},
-
 		params: func(s source, n *node) []string {
 			p := field(n, "parameters")
 			if p == nil {
@@ -43,7 +33,6 @@ func goAdapter() *adapter {
 			}
 			return args
 		},
-
 		function: func(s source, n *node) (string, *node, bool) {
 			name := s.text(field(n, "name"))
 			body := field(n, "body")
@@ -79,15 +68,12 @@ func goAdapter() *adapter {
 			}
 			return "", nil, false
 		},
-
 		imports: func(s source, root *node) map[string]string {
 			return s.goImports(root)
 		},
-
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			return p.defs[caller.scope+"\x00"+name]
 		},
-
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "call" && v.Name == "len" && len(v.Args) == 1 {
 				input := v.Args[0]
@@ -98,7 +84,6 @@ func goAdapter() *adapter {
 			}
 			return nil
 		},
-
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && strings.HasSuffix(v.Name, ".Error") && len(v.Args) == 0 && len(v.Deps) == 1 && v.Deps[0] == source
 		},
@@ -111,11 +96,8 @@ func goAdapter() *adapter {
 			skipDirectCall:      true,
 			subtestInBlock:      true,
 			numberCardinality:   true,
-			receiverMethods:     true,
-			settlement:          true,
 		},
 		moduleHooks: moduleHooks{
-
 			frameworkLabels: func(s source, root *node, add func(string)) {
 				for _, stmt := range children(root) {
 					if kind(stmt) != "import_declaration" {
@@ -129,15 +111,14 @@ func goAdapter() *adapter {
 					})
 				}
 			},
-
 			indexModule: func(_ *Index, s source, root *node, m *module) {
 				m.globals = s.goGlobals(root)
 				m.pkg = s.goPackage(root)
 				s.goMethods(root, m)
 			},
-
 			initBuilder: func(b *builder, root *node) {
 				b.goPackages = b.goImports(root)
+				b.goSync = settlement.NewGoSyncTracker(b.data, b.goPackages, b.params)
 				for _, c := range children(root) {
 					if kind(c) == "package_clause" {
 						b.scope = filepath.Dir(b.path) + ":" + b.text(c)
@@ -145,7 +126,6 @@ func goAdapter() *adapter {
 					}
 				}
 			},
-
 			enrichUnit: func(b *builder, u *unit, n, body *node) {
 				if u.loss == nil {
 					u.goResults = b.goResults(n)
@@ -156,7 +136,6 @@ func goAdapter() *adapter {
 					u.variadic = true
 				}
 			},
-
 			prepareTest: func(b *builder, u *unit, _, body *node, setup *[]event) {
 				if goExample.MatchString(u.name) && body != nil && goExampleOutput.MatchString(b.text(body)) {
 					*setup = append(*setup, event{op: "check", name: "equal", variant: "example_output", at: u.Span, expr: "Output:"})
@@ -164,11 +143,9 @@ func goAdapter() *adapter {
 			},
 		},
 		loweringHooks: loweringHooks{
-
 			tableLoop: func(b *builder, n *node, u *unit, setup []event) bool {
 				return b.goTable(n, u, setup)
 			},
-
 			lowerIfGuard: func(b *builder, u *unit, init, cond, cons, alt *node, sub func(*node) []event, add func(event)) bool {
 				if alt != nil {
 					return false
@@ -201,7 +178,6 @@ func goAdapter() *adapter {
 				}
 				return true
 			},
-
 			lowerIfCond: func(b *builder, u *unit, cond *node, add func(event), other *[]event) {
 				if kind(cond) != "call_expression" {
 					return
@@ -217,7 +193,6 @@ func goAdapter() *adapter {
 					*other = append([]event{failure}, *other...)
 				}
 			},
-
 			loopParts: func(b *builder, n *node) (*node, *node) {
 				if n.NamedChildCount() > 0 && kind(n.NamedChild(0)) == "range_clause" {
 					r := n.NamedChild(0)
@@ -225,16 +200,13 @@ func goAdapter() *adapter {
 				}
 				return field(n, "left"), field(n, "right")
 			},
-
 			loopIteratesItems: func(source, *node) bool { return true },
-
 			importedCall: func(b *builder, u *unit, n *node, name string, _ Span) ([]event, bool) {
 				if check, ok := b.goImported(u, n, name); ok {
 					return []event{check}, true
 				}
 				return nil, false
 			},
-
 			sliceExpr: func(s source, n *node, d int) (term, bool) {
 				return term{
 					raw:   s.text(n),
@@ -245,7 +217,6 @@ func goAdapter() *adapter {
 					args:  []term{s.term(field(n, "operand"), d+1)},
 				}, true
 			},
-
 			textBoundary: func(v term, neg bool) (event, bool) {
 				if len(v.args) != 2 {
 					return event{}, false
@@ -264,7 +235,6 @@ func goAdapter() *adapter {
 				}
 				return event{op: "check", name: k, args: v.args, expr: v.raw}, true
 			},
-
 			quantifier: func(s source, n, fn *node) (string, *node, *node) {
 				if s.text(fn) != "slices.ContainsFunc" {
 					return "", nil, nil
@@ -275,17 +245,14 @@ func goAdapter() *adapter {
 				}
 				return "any", args[0], args[1]
 			},
-
 			shadowedQuantifier: func(f *frame, _ string) bool {
 				return f.vars["slices"] != nil
 			},
-
 			membershipProbe: func(s source, body *node, arg string) *probe {
 				return s.goProbe(body, arg)
 			},
 		},
 		valueSemanticsHooks: valueSemanticsHooks{
-
 			callTarget: func(f *frame, v *Value) *unit {
 				alias, symbol, qualified := strings.Cut(v.Name, ".")
 				if !qualified {
@@ -296,28 +263,23 @@ func goAdapter() *adapter {
 				}
 				return f.importedTarget(alias, symbol, false)
 			},
-
 			isReversible: func(v *Value) bool {
 				return v.Name == "string" && v.Args[0].Name == "[]byte"
 			},
-
 			onCallOp: func(f *frame, v *Value, o *Operation) {
 				if alias, method, ok := strings.Cut(v.Name, "."); ok && method == "Contains" && f.p.files[f.u.Path].imports[alias] == "slices" && f.vars[alias] == nil && !slices.Contains(f.u.params, alias) {
 					o.standardContains = true
 				}
 			},
-
 			isTextView: func(f *frame, v *Value) bool {
 				return v.Name == "string" && f.vars[v.Name] == nil && !slices.Contains(f.u.params, v.Name) && f.p.resolve(f.u, v.Name) == nil
 			},
-
 			validateCheck: func(f *frame, e event) (string, bool) {
 				if len(e.names) == 1 && e.names[0] == "panic" && (f.p.resolve(f.u, "panic") != nil || f.p.globals[f.u.scope+"\x00panic"]) {
 					return "shadowed panic", true
 				}
 				return "", false
 			},
-
 			collectionCardinality: func(v *Value) (cardinality, bool) {
 				// A Go array can be nonempty without any initializer elements.
 				if v.Name == "" {
@@ -328,7 +290,6 @@ func goAdapter() *adapter {
 				}
 				return opaque, true
 			},
-
 			callCardinality: func(v *Value) (cardinality, bool) {
 				// A variadic expansion might supply no elements. Explicit append
 				// arguments contribute one element each, even to an empty slice.

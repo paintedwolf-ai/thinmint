@@ -21,17 +21,6 @@ func javaAdapter() *adapter {
 		},
 		grammar:          java.Language,
 		defaultFramework: "junit",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
-
 		params: func(s source, n *node) []string {
 			p := field(n, "parameters")
 			if p == nil {
@@ -55,7 +44,6 @@ func javaAdapter() *adapter {
 			}
 			return args
 		},
-
 		function: func(s source, n *node) (string, *node, bool) {
 			if kind(n) != "method_declaration" {
 				return "", nil, false
@@ -67,7 +55,6 @@ func javaAdapter() *adapter {
 			name := javaQualifiedMethodName(s, n)
 			return name, body, s.javaIsTestMethod(n)
 		},
-
 		imports: func(s source, root *node) map[string]string {
 			out := map[string]string{}
 			idx := s.buildJavaImports(root)
@@ -78,7 +65,6 @@ func javaAdapter() *adapter {
 			}
 			return out
 		},
-
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			if u := p.defs[caller.scope+"\x00"+name]; u != nil {
 				return u
@@ -97,7 +83,6 @@ func javaAdapter() *adapter {
 			}
 			return nil
 		},
-
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "member" && v.Name == "length" && len(v.Args) == 1 {
 				return v.Args[0]
@@ -107,74 +92,59 @@ func javaAdapter() *adapter {
 			}
 			return nil
 		},
-
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && (strings.HasSuffix(v.Name, ".getMessage") || strings.HasSuffix(v.Name, ".toString")) && len(v.Deps) == 1 && v.Deps[0] == source
 		},
 		adapterFlags: adapterFlags{
-			unwrapCast:      true,
-			skipDirectCall:  true,
-			receiverMethods: true,
+			unwrapCast:     true,
+			skipDirectCall: true,
 		},
 		moduleHooks: moduleHooks{
-
 			indexModule: func(_ *Index, s source, root *node, m *module) {
 				imp := s.buildJavaImports(root)
 				m.pkg = imp.pkg
 				m.typeImports = imp.types
 			},
-
 			frameworkLabels: javaFrameworkLabels,
-
 			initBuilder: func(b *builder, root *node) {
 				b.javaImports = b.buildJavaImports(root)
 				if b.tests {
 					b.javaClasses = b.javaClassSetupIndex(root)
 				}
 			},
-
 			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
 				b.javaPrepareTest(u, n)
 			},
-
 			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
 				return b.javaDeclaredRows(u, n)
 			},
-
 			setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
 				return b.javaSetupScope(u, n)
 			},
-
 			enterScope: func(b *builder, _ *node) {
 				b.localShadow = b.shadow
 			},
-
 			leaveScope: func(b *builder, prev map[string]bool) {
 				b.localShadow = prev
 			},
 		},
 		loweringHooks: loweringHooks{
-
 			loopParts: func(_ *builder, n *node) (*node, *node) {
 				if kind(n) == "enhanced_for_statement" {
 					return field(n, "name"), field(n, "value")
 				}
 				return nil, nil
 			},
-
 			loopIteratesItems: func(_ source, n *node) bool {
 				return kind(n) == "enhanced_for_statement"
 			},
-
 			catchClause: javaCatchClause,
 			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 				return b.javaLowerCall(u, n, add)
 			},
-
 			stdType: func(s source, _ *node, raw string) StdKind {
 				return javaStandardType(s, raw)
 			},
-
 			normalizeCall: func(s source, n, _ *node, t *term, _ int) {
 				obj := field(n, "object")
 				if obj == nil {

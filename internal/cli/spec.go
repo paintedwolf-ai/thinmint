@@ -34,6 +34,7 @@ var CommonFlags = []FlagSpec{
 	{Name: "entity", Kind: "string", Usage: "filter facts by entity kind"},
 	{Name: "fact", Kind: "string", Usage: "filter facts by fact name"},
 	{Name: "diff", Kind: "bool", Default: "false", Usage: "diff facts between two PATH::TEST declarations"},
+	{Name: "by", Kind: "string", Default: "entity", Usage: "reference ordering (entity or question)"},
 	{Name: "workers", Kind: "int", Default: "0", Usage: "parser workers (1–6, zero for automatic)"},
 	{Name: "limit", Kind: "int", Default: "0", Usage: "maximum groups (zero for unlimited)"},
 	{Name: "direct", Kind: "bool", Default: "false", Usage: "only added or edited declarations with --changed"},
@@ -70,8 +71,9 @@ var Commands = []CommandSpec{
 	},
 	{
 		Name:        "rules",
-		Synopsis:    "thinmint rules [show ID | validate PATH | schema | reference]",
-		Subcommands: []string{"show", "validate", "schema", "reference"},
+		Synopsis:    "thinmint rules [show ID | validate PATH | test [PATH] | schema | reference [--by question]]",
+		Subcommands: []string{"show", "validate", "test", "schema", "reference"},
+		Formats:     []string{"text", "json"},
 		Flags:       CommonFlags,
 	},
 	{

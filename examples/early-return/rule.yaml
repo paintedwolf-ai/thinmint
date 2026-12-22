@@ -10,9 +10,46 @@ rules:
       as: route
       where:
         all:
-          - fact: [early_return, route]
+          - call: [path.early_return, route]
           - call: [path.unchecked_success, test, route]
           - call: [trial.checks_items, test]
     witness: feasible_path
     risk: The test returns without checking any item.
     advice: Decide whether empty results should fail this test.
+    examples:
+      - name: py_match
+        surface: py
+        expect: match
+        span: test_items.py:3
+        witness_type: "feasible_path"
+        witness_value: "branch len(rows) == 0 = true, early return, 0 checks executed"
+        files:
+          test_items.py: |
+            def test_items():
+                rows = search()
+                if len(rows) == 0:
+                    return
+                for item in rows:
+                    assert item == "wolf"
+      - name: py_control
+        surface: py
+        expect: clear
+        files:
+          test_items.py: |
+            def test_items():
+                rows = search()
+                assert len(rows) > 0
+                for item in rows:
+                    assert item == "wolf"
+      - name: py_unknown
+        surface: py
+        expect: unknown
+        files:
+          test_items.py: |
+            def test_items():
+                rows = search()
+                if len(rows) == 0:
+                    helper(rows)
+                    return
+                for item in rows:
+                    assert item == "wolf"

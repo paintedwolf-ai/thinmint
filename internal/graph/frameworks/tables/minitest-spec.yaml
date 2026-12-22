@@ -1,6 +1,7 @@
 # Minitest::Spec expectations: _(actual).must_* and actual.must_* / wont_*.
 # Receiver is actual at position 0, followed by expected and optional message.
 framework: minitest-spec
+failure_mode: throw
 surfaces: [rb]
 bind:
   - import: minitest/spec
