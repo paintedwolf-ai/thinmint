@@ -57,7 +57,8 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `all_paths_exit_before` | `(Test, Check)` | `true` if every modeled path terminates via `return`/`fail`/`skip`/uncaught `throw` before `Check`; `unknown` if body control flow is incomplete, no paths are modeled, or any path is unknown |
 | `modeled_check` | `(Check)` | `unknown` if `Check.Kind == "condition"` or `Check.Inert`; `true` otherwise |
 | `flow_kind` | `(FlowEdge, FlowKind)` | Never `unknown` (`def_use`, `arg_param`, `receiver_member`, `result_consumer`) |
-| `flows_to` | `(Value, Value)` | `true` if `Test.Flows` backward slice reaches source; `unknown` if slice hits an unknown value or the 4096-node bound; `false` otherwise |
+| `flows_to` | `(Value, Value)` | `true` if the `Test.Flows` backward slice reaches the source by resolved steps; `unknown` if every route crosses the inputs of an unresolved call, or the slice hits an unknown value or the 4096-node bound; `false` otherwise |
+| `input_to` | `(Value, Value)` | `true` if the backward slice reaches the source by any step, including the inputs of an unresolved call; `unknown` if the slice hits an unknown value or the 4096-node bound; `false` otherwise |
 | `unknown_extent` | `(Unknown, UnknownExtent)` | Never `unknown` (`call`, `variable`, `construct`, `declaration`) |
 | `unknown_reaches` | `(Unknown, Value)` | `true` if `Unknown.Reaches(value)` holds; `unknown` if `Unknown.Extent > VariableExtent` or reach traversal hits an unknown value or the 4096-node bound; `false` otherwise |
 | `skipped` | `(Test)` | Never `unknown` (static skip role on declaration) |
@@ -139,7 +140,7 @@ These 10 facts remain in Go because they implement case comparisons, dependency 
 
 | Fact | Signature | Semantics | Unknown Semantics |
 | --- | --- | --- | --- |
-| `complementary` | `(Check, Value)` | Check paired with an opposing/complementary branch value on a feasible path | `unknown` if guard or path is `Unknown` |
+| `complementary` | `(Check, Value)` | The guard is written as the direct negation of the check's equality, on the same operands in the same order | `unknown` if the check is a `condition`, or the guard or a compared operand is `Unknown`; `false` means only that the guard is not written that way, not that the branch leaves the check open |
 | `lost_oracle` | `(Check, Check)` | Both checks are `equal` with no controls on `sameSubject`, and `after`'s second operand became the same binding or a pure, total, production call with identical literal arguments | `unknown` if checks are not `equal`, controls present, subject differs, or callee purity/totality/arguments unprovable |
 | `independently_constrains` | `(Check, Operation)` | Non-condition check with at least one operand depending on `op.Results` and either single operand or another operand independent of `op.Results` | `unknown` if `c.Kind == "condition"`, `op.Results` empty, or dependency is `unknown` |
 | `observes_effect` | `(Check, Operation)` | Non-condition check observing an effect subject of `op.Effects` (non-empty, non-escaping, with subject) via an operand outside `op.Results` | `unknown` if `c.Kind == "condition"`, any effect escapes/lacks subject, `op.Effects` empty, or dependency is `unknown` |

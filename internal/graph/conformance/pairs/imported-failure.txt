@@ -1,0 +1,212 @@
+obligation: "A failure function reached through an import is that function under any name."
+pairs:
+- surface: py
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: js
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: java
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: php
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+from pytest import fail as stop
+
+
+def test_a():
+    if compute(1) != 2:
+        stop('x')
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/quiet.py --
+def stop(reason):
+    return reason
+-- py/control/test_a.py --
+from prod import compute
+from quiet import stop
+
+
+def test_a():
+    if compute(1) != 2:
+        stop('x')
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import stop
+
+
+def test_a():
+    if compute(1) != 2:
+        stop('x')
+-- js/positive/a.test.js --
+import { compute } from './prod';
+import check from 'node:assert';
+test('a', async () => {
+  if (compute(1) !== 2) {
+    check.fail('x');
+  }
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+import check from './quiet';
+test('a', async () => {
+  if (compute(1) !== 2) {
+    check.fail('x');
+  }
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/quiet.js --
+export default { fail(m) { return m; } };
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import check from 'vendorlib';
+test('a', async () => {
+  if (compute(1) !== 2) {
+    check.fail('x');
+  }
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.fail;
+class ATest {
+  @Test void a() throws Exception {
+    if (Prod.compute(1) != 2) {
+      fail("x");
+    }
+  }
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/control/src/main/java/p/Quiet.java --
+package p;
+public class Quiet { public static void fail(String m) { return; } }
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static p.Quiet.fail;
+class ATest {
+  @Test void a() throws Exception {
+    if (Prod.compute(1) != 2) {
+      fail("x");
+    }
+  }
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static vendorlib.Vendor.fail;
+class ATest {
+  @Test void a() throws Exception {
+    if (Prod.compute(1) != 2) {
+      fail("x");
+    }
+  }
+}
+-- php/positive/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/positive/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+use PHPUnit\Framework\Assert as Check;
+class ATest extends TestCase {
+  public function testA(): void {
+    if (Prod::compute(1) !== 2) {
+      Check::fail('x');
+    }
+  }
+}
+-- php/control/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/control/src/Quiet.php --
+<?php
+namespace Shop;
+class Quiet { public static function fail(string $m): void { return; } }
+-- php/control/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+use Shop\Quiet as Check;
+class ATest extends TestCase {
+  public function testA(): void {
+    if (Prod::compute(1) !== 2) {
+      Check::fail('x');
+    }
+  }
+}
+-- php/unknown/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/unknown/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+use Vendorlib\Check;
+class ATest extends TestCase {
+  public function testA(): void {
+    if (Prod::compute(1) !== 2) {
+      Check::fail('x');
+    }
+  }
+}

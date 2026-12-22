@@ -1,0 +1,78 @@
+obligation: "A file whose build condition cannot hold has no tests that run."
+pairs:
+- surface: go
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- go/positive/a_test.go --
+//go:build linux && !linux
+
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		t.Fatal("x")
+	}
+}
+-- go/positive/other_test.go --
+package p
+
+import "testing"
+
+func TestOther(t *testing.T) {}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+// go:build linux && !linux
+
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		t.Fatal("x")
+	}
+}
+-- go/control/other_test.go --
+package p
+
+import "testing"
+
+func TestOther(t *testing.T) {}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+//go:build integration
+
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		t.Fatal("x")
+	}
+}
+-- go/unknown/other_test.go --
+package p
+
+import "testing"
+
+func TestOther(t *testing.T) {}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
