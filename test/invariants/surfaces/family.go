@@ -20,7 +20,7 @@ const (
 // default framework, every (surface, capability) cell is either supported or
 // explicitly reasoned, and neither any registered surface nor any shared
 // capability collapses to all-unsupported.
-func CheckCapabilityMatrix(mat graph.CapabilityMatrix) []string {
+func CheckCapabilityMatrix(mat invariants.Matrix) []string {
 	var errs []string
 	capSupported := make(map[string]int, len(mat.Capabilities))
 	for _, s := range mat.Surfaces {

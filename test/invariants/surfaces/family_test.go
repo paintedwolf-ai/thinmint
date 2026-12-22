@@ -31,7 +31,7 @@ func TestEveryCellIsSupportedOrReasoned(t *testing.T) {
 
 	t.Run("all-unsupported matrix fails even when every cell has a reason", func(t *testing.T) {
 		t.Parallel()
-		mat := graph.CapabilityMatrix{
+		mat := invariants.Matrix{
 			Capabilities: []graph.CapabilityInfo{{ID: "checks", Description: "Checks"}},
 			Surfaces: []graph.SurfaceInfo{{
 				Name:             "py",

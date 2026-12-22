@@ -445,7 +445,11 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 				if c.Kind == "allclose" && len(c.Operands) >= 2 &&
 					c.Operands[0] != nil && c.Operands[1] != nil &&
 					c.Operands[0].Name == "f" && c.Operands[1].Raw == "3.0" {
-					return true
+					// allclose carries an implicit default rtol/atol when 2 operands are passed;
+					// if an explicit 3rd tolerance operand is present, it must be bound and non-empty.
+					if len(c.Operands) == 2 || (c.Operands[2] != nil && strings.TrimSpace(c.Operands[2].Raw) != "") {
+						return true
+					}
 				}
 				if c.Kind == "equal" && len(c.Operands) >= 3 &&
 					c.Operands[0] != nil && c.Operands[1] != nil && c.Operands[2] != nil &&
