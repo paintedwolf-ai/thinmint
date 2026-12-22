@@ -69,6 +69,7 @@ type builder struct {
 	wrappers             map[string]rustForward
 	source
 	tests             bool
+	declarations      map[Span][2]*node // test and body nodes
 	scope             string
 	result            []unit
 	shadow            map[string]bool
@@ -135,125 +136,8 @@ func (s source) discover(root *node) []unit {
 		}
 		return true
 	})
+	b.describeDuplicates()
 	return b.result
-}
-
-const maxContainerDepth = maxWebAncestorWalk
-
-func initTestIdentity(s source, u *unit, n *node) {
-	u.fingerprint = sha256.Sum256(s.data[u.head:u.End])
-	if s.adapter != nil && s.adapter.ownsContainer {
-		return
-	}
-	labels, exhausted := enclosingContainer(s, n)
-	if exhausted {
-		u.container = []string{"\x00exhausted"}
-		u.unknown = true
-		return
-	}
-	u.container = labels
-}
-
-// enclosingContainer walks bounded lexical ancestors of a test declaration to
-// collect structured enclosing class, module, namespace, or adapter-resolved
-// suite names (outermost to innermost) without flattening delimiters.
-// When the ancestor bound is reached, it returns (nil, true) so callers never
-// assign a confident identity from a partial container path.
-func enclosingContainer(s source, n *node) ([]string, bool) {
-	var parts []string
-	for p, depth := n.Parent(), 0; p != nil; p, depth = p.Parent(), depth+1 {
-		if depth >= maxContainerDepth {
-			return nil, true
-		}
-		if label := containerLabel(s, p); label != "" {
-			parts = append(parts, label)
-		}
-	}
-	if len(parts) == 0 {
-		return nil, false
-	}
-	slices.Reverse(parts)
-	return parts, false
-}
-
-func containerLabel(s source, p *node) string {
-	switch kind(p) {
-	case "class_definition", "class_declaration", "struct_declaration",
-		"record_declaration", "interface_declaration", "enum_declaration",
-		"object_declaration", "namespace_declaration", "protocol_declaration",
-		"class_specifier", "struct_specifier", "namespace_definition",
-		"class", "module", "mod_item":
-		if nameNode := field(p, "name"); nameNode != nil {
-			return strings.TrimSpace(s.text(nameNode))
-		}
-		for _, c := range children(p) {
-			switch kind(c) {
-			case "identifier", "simple_identifier", "type_identifier", "constant", "namespace_identifier":
-				return strings.TrimSpace(s.text(c))
-			}
-		}
-	case "impl_item":
-		if typ := field(p, "type"); typ != nil {
-			return strings.TrimSpace(s.text(typ))
-		}
-	case "companion_object":
-		return "companion"
-	}
-	if s.adapter != nil && s.adapter.suiteLabel != nil {
-		return s.adapter.suiteLabel(s, p)
-	}
-	return ""
-}
-
-// firstSuiteStringArg extracts the first literal string or constant label
-// argument from a resolved suite call, returning "" for dynamic/unresolved labels.
-func firstSuiteStringArg(s source, p *node) string {
-	args := field(p, "arguments")
-	if args == nil {
-		for _, c := range children(p) {
-			if strings.Contains(kind(c), "argument") {
-				args = c
-				break
-			}
-		}
-	}
-	if args == nil {
-		return ""
-	}
-	for _, arg := range children(args) {
-		if arg == nil {
-			continue
-		}
-		if kind(arg) == "argument" && arg.NamedChildCount() > 0 {
-			arg = arg.NamedChild(0)
-		}
-		switch kind(arg) {
-		case "string", "string_literal", "interpreted_string_literal", "line_string_literal":
-			if label := strings.TrimSpace(trim(s.text(arg))); label != "" {
-				return label
-			}
-		case "template_string":
-			// Only static template literals without parsed template substitutions are resolved labels.
-			hasSub := false
-			for _, c := range children(arg) {
-				if kind(c) == "template_substitution" || kind(c) == "interpolation" {
-					hasSub = true
-					break
-				}
-			}
-			if !hasSub {
-				if label := strings.TrimSpace(trim(s.text(arg))); label != "" {
-					return label
-				}
-			}
-		case "constant", "scope_resolution":
-			if label := strings.TrimSpace(s.text(arg)); label != "" {
-				return label
-			}
-		}
-		break
-	}
-	return ""
 }
 
 func (b *builder) collect(n, body *node, name string, test bool, setup []event) {
@@ -272,7 +156,18 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		u.head = b.adapter.declHead(b.source, n)
 	}
 	if test {
-		initTestIdentity(b.source, &u, n)
+		u.fingerprint = sha256.Sum256(b.data[u.head:u.End])
+		if !b.adapter.ownsContainer {
+			var exhausted bool
+			if u.container, exhausted = enclosingContainer(b.source, n); exhausted {
+				u.unknown = true
+				setup = append(setup, event{op: "unknown", name: "container walk budget exceeded", at: u.Span})
+			}
+		}
+		if b.declarations == nil {
+			b.declarations = map[Span][2]*node{}
+		}
+		b.declarations[u.Span] = [2]*node{n, body}
 	}
 	u.probe = b.membershipProbe(&u, body)
 	u.testingParamIndex = -1

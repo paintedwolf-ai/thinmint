@@ -33,18 +33,29 @@ Generated from registered adapters and framework tables with `thinmint languages
 
 Use `thinmint scan --changed HEAD` for a working-tree review. Paths select literal files and directories in the working tree.
 
-[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations.
+[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations and warns about ambiguous ones it leaves out.
 
 | Reason | Selection |
 | --- | --- |
-| moved | A unique, byte-identical whole file moved and its original path disappeared. |
+| moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
 | modified | A paired declaration changed bytes or skip state. Python decorators and Rust test attributes participate. Formatting edits inside a declaration count. |
-| ambiguous | Duplicate names, ambiguous file moves or parse loss prevent reliable pairing of an unmatched declaration. |
+| ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file or parse loss prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed on either side. Resolution is file-level, so this is a review lead. |
 | file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
 
 [Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
+
+### Finding identity
+
+A finding ID combines the rule, the owning declaration and the claim's subject. It contains no line numbers.
+
+- A declaration is its path, enclosing classes, namespaces and suites, name and row values. Editing the body of a unique declaration keeps its ID. Renaming its file or moving it to another container changes the ID in full and changed scans alike.
+- Declarations that share all of these are told apart by their syntax without comments and formatting. Editing one leaves the others in place. Identical copies are numbered in source order. Adding a second declaration changes the ID of the first, so its acknowledgement goes stale instead of covering the newcomer.
+- A pair claim belongs to both cases. A claim about a whole family belongs to the shared producer, and a table claim to its declaration, whichever cases were selected.
+- A suite with a computed label, an unmodeled wrapper and an unnamed namespace are recorded as such and never as the top level.
+
+With `--changed`, a finding absent from the base is new only when the base comparison is complete. A bounded evaluation, an unknown base answer for the same claim or an ambiguous family member leaves it undecided. The finding stays in the report, marked `base_unknown` in JSON and listed as ambiguous in Markdown, and does not fail `--gate`. For a rule that opts into gating the run also warns. The same limits withhold a claim that a finding was resolved.
 
 ## Interpreting evidence
 

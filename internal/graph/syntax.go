@@ -62,6 +62,7 @@ type unit struct {
 	Span
 	name, lang, scope, owner                                             string
 	container                                                            []string
+	syntax                                                               string // digest separating same-named tests, empty when unique
 	params                                                               []string
 	events                                                               []event
 	test, skipped, unknown, dynamicRows, async, lenientMark, hasSubtests bool

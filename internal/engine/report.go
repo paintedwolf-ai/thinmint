@@ -8,6 +8,7 @@ import (
 type Report struct {
 	Diagnostics           []Diagnostic `json:"-"`
 	baseFindingIDs        map[string]bool
+	unprovenNew           map[string]bool
 	fullGated             []Finding
 	fullGatedSet          bool
 	Run                   Run                   `json:"run"`
@@ -83,18 +84,22 @@ type Finding struct {
 	iterationTarget  string
 	loopKeys         []string
 	dedupKey         string
-	Binding          string       `json:"binding,omitempty"`
-	ID               string       `json:"id"`
-	Rule             query.Rule   `json:"rule"`
-	Evidence         string       `json:"evidence"`
-	Recommendation   string       `json:"recommendation,omitempty"`
-	RecommendedCheck string       `json:"recommended_check,omitempty"`
-	AdviceVariant    string       `json:"advice_variant,omitempty"`
-	Span             graph.Span   `json:"span"`
-	Related          []graph.Span `json:"related,omitempty"`
-	Omitted          int          `json:"omitted,omitempty"`
-	Witness          *Witness     `json:"witness,omitempty"`
-	Proof            []query.Step `json:"proof,omitempty"`
+	key              string        // ID before duplicate findings are numbered
+	cases            []*graph.Test // declarations covered by a family or table claim
+	whole            bool          // the claim covers the cases together
+	Binding          string        `json:"binding,omitempty"`
+	ID               string        `json:"id"`
+	Rule             query.Rule    `json:"rule"`
+	Evidence         string        `json:"evidence"`
+	Recommendation   string        `json:"recommendation,omitempty"`
+	RecommendedCheck string        `json:"recommended_check,omitempty"`
+	AdviceVariant    string        `json:"advice_variant,omitempty"`
+	Span             graph.Span    `json:"span"`
+	Related          []graph.Span  `json:"related,omitempty"`
+	Omitted          int           `json:"omitted,omitempty"`
+	BaseUnknown      bool          `json:"base_unknown,omitempty"` // the comparison cannot tell whether this is new
+	Witness          *Witness      `json:"witness,omitempty"`
+	Proof            []query.Step  `json:"proof,omitempty"`
 }
 type AssumedCall struct {
 	Name string     `json:"name"`

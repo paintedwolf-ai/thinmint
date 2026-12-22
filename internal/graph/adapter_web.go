@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"cmp"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -220,14 +221,10 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					if suite.Skipped {
 						u.skipped = true
 					}
-					if suite.Label != "" {
-						labels = append(labels, suite.Label)
-					} else {
-						labels = append(labels, "\x00unresolved")
-					}
+					labels = append(labels, cmp.Or(suite.Label, unresolvedContainer))
 				}
 				if exhausted {
-					u.container = []string{"\x00exhausted"}
+					u.container = []string{exhaustedContainer}
 					u.unknown = true
 					if !u.skipped {
 						*setup = append(*setup, event{op: "unknown", name: "suite walk budget exceeded", at: u.Span})

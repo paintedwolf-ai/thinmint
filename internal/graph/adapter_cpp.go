@@ -104,6 +104,7 @@ func cppAdapter() *adapter {
 			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
 				b.cppPrepareTest(u, n)
 			},
+			suiteLabel: cppSuiteLabel,
 			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
 				return b.cppDeclaredRows(u, n)
 			},

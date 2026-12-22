@@ -100,10 +100,13 @@ func rubyAdapter() *adapter {
 				b.rubyPrepareTest(u, n, body, setup)
 			},
 			suiteLabel: func(s source, p *node) string {
-				if _, ok := rubyIsSuiteCall(s, p); !ok {
+				if kind(p) != "call" || field(p, "block") == nil {
 					return ""
 				}
-				return firstSuiteStringArg(s, p)
+				if _, ok := rubyIsSuiteCall(s, p); !ok {
+					return unresolvedContainer
+				}
+				return suiteLabel(s, children(field(p, "arguments")))
 			},
 			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
 				return b.rubyDeclaredRows(u, n)

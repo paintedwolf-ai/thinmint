@@ -26,6 +26,7 @@ type Test struct {
 	Span
 	Name, Lang                        string
 	Container                         []string
+	Syntax                            string
 	Skipped, LenientMark, HasSubtests bool
 	Unknowns                          []*Unknown
 	Reasons, Dependencies             []string
