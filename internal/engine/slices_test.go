@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestSliceIdentityAndUncertainty(t *testing.T) {
@@ -59,5 +61,130 @@ func TestSliceBoundsAndCycles(t *testing.T) {
 	s = a.project(&graph.Check{}, "all", roots)
 	if !a.sliceLimit || !s.Incomplete["leaves"] || !s.Incomplete["operations"] {
 		t.Fatal("truncated graph treated as complete")
+	}
+}
+
+func TestRustSharedReferenceProjectionAndUncertainty(t *testing.T) {
+	lower := func(t *testing.T, src string) *graph.Test {
+		t.Helper()
+		idx := &graph.Index{}
+		if err := idx.Add("mem_test.rs", []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		tests := idx.Lowerer(nil)("mem_test.rs")
+		if len(tests) != 1 {
+			t.Fatalf("expected 1 test, got %d", len(tests))
+		}
+		return tests[0]
+	}
+
+	t.Run("membership single shared borrow projects expected while preserving raw operand", func(t *testing.T) {
+		gt := lower(t, "#[test] fn f() { let xs = [1, 2]; assert!(xs.contains(&1)); }")
+		if len(gt.Checks) != 1 {
+			t.Fatalf("expected 1 check, got %d", len(gt.Checks))
+		}
+		c := gt.Checks[0]
+		if c.Operands[1].Raw != "&1" {
+			t.Fatalf("raw operand changed: got %q, want %q", c.Operands[1].Raw, "&1")
+		}
+		a := newArena()
+		cn := a.wrap(c)
+		rawOps := cn.Fields["operands"].([]*node)
+		if rawOps[1].Data.(*graph.Value).Raw != "&1" {
+			t.Fatalf("wrapped operands[1] lost raw borrow: %q", rawOps[1].Data.(*graph.Value).Raw)
+		}
+		exp := cn.Fields["expected"].(*node).Data.(*graph.Value)
+		subj := cn.Fields["subject"].(*node).Data.(*graph.Value)
+		if exp.Kind != "number" || exp.Raw != "1" {
+			t.Fatalf("expected projected literal 1, got %s %q", exp.Kind, exp.Raw)
+		}
+		if got := a.fact("same_value", []any{a.wrap(subj.Args[0]), a.wrap(exp)}); got != query.True {
+			t.Fatalf("same_value(element, projected expected) = %v, want True", got)
+		}
+	})
+
+	t.Run("non-membership equality does not unwrap shared borrow", func(t *testing.T) {
+		gt := lower(t, "#[test] fn f() { let x = 1; assert_eq!(x, &1); }")
+		if len(gt.Checks) != 1 {
+			t.Fatalf("expected 1 check, got %d", len(gt.Checks))
+		}
+		a := newArena()
+		cn := a.wrap(gt.Checks[0])
+		subj := cn.Fields["subject"].(*node).Data.(*graph.Value)
+		exp := cn.Fields["expected"].(*node).Data.(*graph.Value)
+		if exp.Raw != "&1" {
+			t.Fatalf("non-membership check unwrapped borrow: got %q", exp.Raw)
+		}
+		if got := a.fact("same_value", []any{a.wrap(subj), a.wrap(exp)}); got != query.Unknown {
+			t.Fatalf("same_value(1, &1) on assert_eq = %v, want Unknown", got)
+		}
+	})
+
+	for name, src := range map[string]string{
+		"mutable borrow": "#[test] fn f() { let xs = [1, 2]; assert!(xs.contains(&mut 1)); }",
+		"double borrow":  "#[test] fn f() { let xs = [1, 2]; assert!(xs.contains(&&1)); }",
+		"deref borrow":   "#[test] fn f() { let xs = [1, 2]; let p = &1; assert!(xs.contains(&*p)); }",
+		"call borrow":    "#[test] fn f() { let xs = [1, 2]; assert!(xs.contains(&pick())); }",
+	} {
+		t.Run("unsupported membership shape "+name+" stays unknown", func(t *testing.T) {
+			gt := lower(t, src)
+			if len(gt.Checks) != 1 {
+				t.Fatalf("expected 1 check, got %d", len(gt.Checks))
+			}
+			a := newArena()
+			cn := a.wrap(gt.Checks[0])
+			subj := cn.Fields["subject"].(*node).Data.(*graph.Value)
+			exp := cn.Fields["expected"].(*node).Data.(*graph.Value)
+			if got := a.fact("same_value", []any{a.wrap(subj.Args[0]), a.wrap(exp)}); got != query.Unknown {
+				t.Fatalf("same_value for %s = %v, want Unknown", name, got)
+			}
+		})
+	}
+
+	t.Run("borrowed loop source projects element dependency while preserving raw guard", func(t *testing.T) {
+		gt := lower(t, "#[test] fn f() { let source = [2, 3]; for key in &source { assert!(source.contains(key)); } }")
+		if len(gt.Loops) != 1 || len(gt.Checks) != 1 {
+			t.Fatalf("loops=%d checks=%d", len(gt.Loops), len(gt.Checks))
+		}
+		l, c := gt.Loops[0], gt.Checks[0]
+		if l.Guard.Raw != "&source" {
+			t.Fatalf("loop guard lost raw borrow: got %q", l.Guard.Raw)
+		}
+		if !slices.Contains(l.Element.Deps, c.Operands[0]) {
+			t.Fatalf("loop element deps %+v do not reference borrowed source %+v", l.Element.Deps, c.Operands[0])
+		}
+	})
+
+	t.Run("by-value loop with borrowed membership item projects expected to loop element", func(t *testing.T) {
+		gt := lower(t, "#[test] fn f() { let source = [2, 3]; for key in source { assert!(source.contains(&key)); } }")
+		if len(gt.Loops) != 1 || len(gt.Checks) != 1 {
+			t.Fatalf("loops=%d checks=%d", len(gt.Loops), len(gt.Checks))
+		}
+		l, c := gt.Loops[0], gt.Checks[0]
+		if c.Operands[1].Raw != "&key" {
+			t.Fatalf("raw operand changed: got %q", c.Operands[1].Raw)
+		}
+		a := newArena()
+		exp := a.wrap(c).Fields["expected"].(*node).Data.(*graph.Value)
+		if exp != l.Element {
+			t.Fatalf("expected did not project to loop element: got %+v, want %+v", exp, l.Element)
+		}
+	})
+
+	for name, src := range map[string]string{
+		"mutable borrow": "#[test] fn f() { let mut source = [2, 3]; for key in &mut source { assert!(source.contains(key)); } }",
+		"double borrow":  "#[test] fn f() { let source = [2, 3]; for key in &&source { assert!(source.contains(key)); } }",
+		"iter method":    "#[test] fn f() { let source = [2, 3]; for key in source.iter() { assert!(source.contains(key)); } }",
+	} {
+		t.Run("unsupported loop shape "+name+" does not bind source", func(t *testing.T) {
+			gt := lower(t, src)
+			if len(gt.Loops) != 1 || len(gt.Checks) != 1 {
+				t.Fatalf("loops=%d checks=%d", len(gt.Loops), len(gt.Checks))
+			}
+			l, c := gt.Loops[0], gt.Checks[0]
+			if slices.Contains(l.Element.Deps, c.Operands[0]) {
+				t.Fatalf("unsupported loop shape %s unexpectedly bound element dep to source", name)
+			}
+		})
 	}
 }
