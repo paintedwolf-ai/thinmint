@@ -121,9 +121,9 @@ func ExtractMainFlags(file *ast.File) []string {
 		}
 		var nameIdx int
 		switch sel.Sel.Name {
-		case "String", "Bool", "Int", "Func":
+		case "String", "Bool", "Int", "Int64", "Uint", "Uint64", "Float64", "Duration", "Func", "BoolFunc":
 			nameIdx = 0
-		case "StringVar", "BoolVar", "IntVar":
+		case "StringVar", "BoolVar", "IntVar", "Int64Var", "UintVar", "Uint64Var", "Float64Var", "DurationVar", "TextVar", "Var":
 			nameIdx = 1
 		default:
 			return true
@@ -676,6 +676,27 @@ var Family = invariants.Family{
 				if mainFile == nil {
 					return
 				}
+				var specCmds []string
+				for _, cmd := range cmds {
+					specCmds = append(specCmds, cmd.Name)
+				}
+				topHelpOut, err := exec.Command(bin, "--help").CombinedOutput()
+				if err != nil {
+					r.Report("thinmint --help failed: %v\n%s", err, string(topHelpOut))
+				}
+				topHelpCmds := ParseTopLevelHelpCommands(string(topHelpOut))
+				mainCmds := ExtractMainCommands(mainFile.Syntax())
+				r.Expect(len(mainCmds), "CLI commands dispatched in main.go")
+				for _, msg := range CheckCommandSurfaceParity(ExpectedCommands, specCmds, mainCmds, topHelpCmds) {
+					r.Report("%s", msg)
+				}
+
+				// Unknown top-level command must be rejected with exit code 2.
+				unknownErr := exec.Command(bin, "nonexistent-subcommand").Run()
+				if exitErr, ok := unknownErr.(*exec.ExitError); !ok || exitErr.ExitCode() != 2 {
+					r.Report("unknown command exit code = %v, want exit 2", unknownErr)
+				}
+
 				implFlags := ExtractMainFlags(mainFile.Syntax())
 				r.Expect(len(implFlags), "CLI flags registered in main.go")
 				for _, msg := range CheckCommandFlagParity(specByCmd, helpByCmd, implFlags) {

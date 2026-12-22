@@ -1,8 +1,11 @@
 package cliinterface_test
 
 import (
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
@@ -64,6 +67,102 @@ func TestSeededUndocumentedFlagsBothDirections(t *testing.T) {
 	// Removed flag reappearing fails.
 	if errs := cliinterface.CheckFlagBidirectionalParity([]string{"at"}, []string{"at"}); len(errs) == 0 {
 		t.Fatal("expected removed flag --at to fail CheckFlagBidirectionalParity")
+	}
+}
+
+func TestSeededIndependentCommandSurfaceInventory(t *testing.T) {
+	t.Parallel()
+
+	// 1. Clean matching surface passes.
+	expected := []string{"explain", "facts", "frameworks", "languages", "predicates", "rules", "scan", "version"}
+	helpText := "thinmint · No relation to the cookie\n\n" +
+		"thinmint scan [options]\n" +
+		"thinmint explain [options]\n" +
+		"thinmint facts [options]\n" +
+		"thinmint rules\n" +
+		"thinmint predicates\n" +
+		"thinmint frameworks\n" +
+		"thinmint languages\n" +
+		"thinmint version\n"
+	helpCmds := cliinterface.ParseTopLevelHelpCommands(helpText)
+	mainSrc := `package main
+func run(args []string) error {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" { return nil }
+	cmd := args[0]
+	if cmd == "version" { return nil }
+	if cmd == "frameworks" { return nil }
+	if cmd == "facts" { return nil }
+	if cmd == "languages" { return nil }
+	if cmd == "rules" || cmd == "predicates" { return nil }
+	if cmd == "explain" { return nil }
+	return nil
+}
+`
+	fset := token.NewFileSet()
+	astFile, err := parser.ParseFile(fset, "main.go", mainSrc, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainCmds := cliinterface.ExtractMainCommands(astFile)
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, expected, mainCmds, helpCmds); len(errs) != 0 {
+		t.Fatalf("expected clean surface to pass, got %v", errs)
+	}
+
+	// 2. Hidden command dispatched in main.go before cli.Lookup fails even when cli.Commands and --help are untouched.
+	hiddenSrc := `package main
+func run(args []string) error {
+	if args[0] == "secret" { return nil }
+	cmd := args[0]
+	switch cmd {
+	case "debug":
+		return nil
+	}
+	return nil
+}
+`
+	hiddenAST, err := parser.ParseFile(fset, "main.go", hiddenSrc, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hiddenMain := cliinterface.ExtractMainCommands(hiddenAST)
+	if !slices.Contains(hiddenMain, "secret") || !slices.Contains(hiddenMain, "debug") {
+		t.Fatalf("ExtractMainCommands missed hidden commands: %v", hiddenMain)
+	}
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, expected, hiddenMain, helpCmds); len(errs) < 2 {
+		t.Fatalf("expected >= 2 errors for hidden main.go commands, got %v", errs)
+	}
+
+	// 3. Uncontracted command added simultaneously to cli.Commands, main.go, and --help fails against ExpectedCommands.
+	extraSpec := append(append([]string{}, expected...), "bench")
+	extraHelp := cliinterface.ParseTopLevelHelpCommands(helpText + "thinmint bench\n")
+	extraMain := append(append([]string{}, mainCmds...), "bench")
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, extraSpec, extraMain, extraHelp); len(errs) < 3 {
+		t.Fatalf("expected uncontracted command across spec/main/help to fail, got %v", errs)
+	}
+
+	// 4. Contracted command missing from cli.Commands or --help fails.
+	missingSpec := expected[:len(expected)-1]
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, missingSpec, mainCmds, helpCmds); len(errs) == 0 {
+		t.Fatal("expected missing contracted command in cli.Commands to fail")
+	}
+
+	// 5. ExtractMainFlags catches non-String/Bool/Int FlagSet methods (Duration, Float64Var, Var).
+	flagSrc := `package main
+import "flag"
+func run() {
+	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
+	_ = fs.Duration("timeout", 0, "timeout")
+	var ratio float64
+	fs.Float64Var(&ratio, "ratio", 0, "ratio")
+}
+`
+	flagAST, err := parser.ParseFile(fset, "main.go", flagSrc, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotFlags := cliinterface.ExtractMainFlags(flagAST)
+	if !slices.Equal(gotFlags, []string{"ratio", "timeout"}) {
+		t.Fatalf("ExtractMainFlags = %v, want [ratio timeout]", gotFlags)
 	}
 }
 
