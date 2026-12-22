@@ -2,7 +2,7 @@
 grammar: ruby
 reserved: [_, __ENCODING__, __FILE__, __LINE__]
 # Words that only introduce a construct whose entry says what it is.
-keywords: [begin, BEGIN, break, case, class, def, do, else, elsif, end, END, ensure, for, if, in, module, next, redo, rescue, retry, return, then, undef, unless, until, when, while, yield, alias, nil, i, r, ri]
+separators: [",", ";"]
 groups:
   _simple_numeric: [complex, float, integer, rational]
   _nonlocal: [class_variable, global_variable, instance_variable]
@@ -80,8 +80,8 @@ kinds:
     cases:
     - {when: [{has: {child: [rescue, else, ensure]}}], is: block, parts: {items: {use: attempt}}}
     - {is: block, parts: {items: {child: [_statement]}}}
-  then: {is: block, parts: {items: {child: [_statement]}}}
-  do: {is: block, parts: {items: {child: [_statement]}}}
+  then: {is: block, parts: {items: {child: [_statement]}}, ignores: {"'then'": the kind says it}}
+  do: {is: block, parts: {items: {child: [_statement]}}, ignores: {"'do'": the kind says it}}
   begin:
     cases:
     - {when: [{has: {child: [rescue, else, ensure]}}], use: attempt}
@@ -402,6 +402,7 @@ kinds:
   string_content: {transparent: none}
   escape_sequence: {transparent: none}
   interpolation:
+    ignores: {"'#{'": brackets change nothing here, "'}'": brackets change nothing here}
     cases:
     - {when: [{of: {child: [_statement]}, count: 1}], child: [_statement]}
     - {when: [{has: {child: [_statement]}}], is: block, parts: {items: {child: [_statement]}}}

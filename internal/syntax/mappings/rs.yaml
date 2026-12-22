@@ -2,7 +2,7 @@
 grammar: rust
 # cfg decides what the build contains. "_" is an identifier that binds nothing.
 reserved: [cfg, cfg_attr, "_"]
-keywords: [as, async, await, block, break, const, continue, default, dyn, else, enum, expr, expr_2021, extern, "false", fn, for, gen, ident, if, impl, in, item, let, lifetime, literal, loop, "macro_rules!", match, meta, mod, move, pat, pat_param, path, pub, raw, ref, return, static, stmt, struct, trait, "true", try, tt, ty, type, union, unsafe, use, vis, where, while, yield]
+separators: [",", ";"]
 groups:
   literal: [boolean_literal, char_literal, float_literal, integer_literal, raw_string_literal, string_literal]
   expression: [literal, array_expression, assignment_expression, async_block, await_expression, binary_expression, block, break_expression, call_expression, closure_expression, compound_assignment_expr, const_block, continue_expression, field_expression, for_expression, gen_block, generic_function, identifier, if_expression, index_expression, loop_expression, macro_invocation, match_expression, metavariable, parenthesized_expression, range_expression, reference_expression, return_expression, scoped_identifier, self, struct_expression, try_block, try_expression, tuple_expression, type_cast_expression, unary_expression, unit_expression, unsafe_block, while_expression, yield_expression]
@@ -104,6 +104,7 @@ kinds:
       - {when: [{parent: [attribute, macro_invocation]}], escape: rust_token_tree}
       - {opaque: tokens inside other tokens}
   macro_definition:
+    ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here, "'['": brackets change nothing here, "']'": brackets change nothing here, "'{'": brackets change nothing here, "'}'": brackets change nothing here}
     cases:
       - when: [{has: {child: [macro_rule]}}]
         escape: rust_token_tree
@@ -115,7 +116,7 @@ kinds:
   token_binding_pattern: {opaque: a rule that no escape read}
   token_repetition_pattern: {opaque: a rule that no escape read}
   token_repetition: {opaque: a rule that no escape read}
-  fragment_specifier: {transparent: none}
+  fragment_specifier: {transparent: none, ignores: {any: what the macro accepts}}
   metavariable: {is: name, set: {text: {from: {self: true}}}}
 
   # Declarations
@@ -124,7 +125,7 @@ kinds:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: mod}}}}}}}
       - {use: mod}
   declaration_list: {transparent: true, ignores: {attribute_item: a lint mark on the next item}}
-  foreign_mod_item: {field: body, ignores: {extern_modifier: the calling convention changes no value, visibility_modifier: valid source uses only what it may see}}
+  foreign_mod_item: {field: body, ignores: {"'unsafe'": the compiler alone checks it, extern_modifier: the calling convention changes no value, visibility_modifier: valid source uses only what it may see}}
   extern_modifier: {transparent: none}
   extern_crate_declaration:
     cases:
@@ -139,6 +140,7 @@ kinds:
       - {when: [{nearest: {of: [scoped_use_list, use_declaration], is: [scoped_use_list]}}], is: entry, parts: {key: {field: path}, value: {field: alias}}}
       - {is: import, set: {form: whole}, parts: {path: {field: path}, names: {is: entry, parts: {value: {field: alias}}}}}
   use_wildcard:
+    ignores: {"'::'": the path shows it}
     cases:
       - {when: [{has: {child: [path]}}], is: import, set: {form: wildcard}, parts: {path: {child: [path]}}}
       - {is: import, set: {form: wildcard}, parts: {path: {is: name, set: {text: self}}}}
@@ -184,6 +186,7 @@ kinds:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: const}}}}}}}
       - {use: const}
   static_item:
+    ignores: {"'ref'": whether the name borrows the value}
     cases:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: static}}}}}}}
       - {use: static}
@@ -196,10 +199,12 @@ kinds:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: associated}}}}}}}
       - {use: associated}
   trait_item:
+    ignores: {"'unsafe'": the compiler alone checks it}
     cases:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: trait}}}}}}}
       - {use: trait}
   impl_item:
+    ignores: {"'!'": it has no members, "'unsafe'": the compiler alone checks it}
     cases:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: impl}}}}}}}
       - {use: impl}
@@ -312,7 +317,7 @@ kinds:
       - {is: operator, set: {ops: propagate}, parts: {operands: {child: [expression]}}}
   parenthesized_expression: {transparent: true}
   unary_expression: {is: operator, set: {ops: {from: {child: ["'-'", "'*'", "'!'"]}, values: {"-": neg, "*": dereference, "!": not}}}, parts: {operands: {child: [expression]}}}
-  reference_expression: {is: operator, set: {ops: address}, parts: {operands: {field: value}}, ignores: {mutable_specifier: a write shows it}}
+  reference_expression: {is: operator, set: {ops: address}, parts: {operands: {field: value}}, ignores: {"'const'": a pointer to the same place, "'raw'": a pointer to the same place, mutable_specifier: a write shows it}}
   binary_expression:
     cases:
       - {when: [{of: {field: left}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
@@ -368,7 +373,7 @@ kinds:
   tuple_pattern: {is: pattern, set: {form: list}, parts: {parts: {child: [identifier, pattern, closure_expression], as: pattern}}}
   tuple_struct_pattern: {is: pattern, set: {form: type}, parts: {type: {is: type, set: {form: named}, parts: {name: {field: type}}}, parts: {every: {child: [identifier, pattern]}, cases: [{when: [{of: {item: true}, kind: [identifier]}], is: pattern, set: {form: bind, name: {from: {item: true}, decode: rust_name}}}, {item: true, as: pattern}]}}}
   struct_pattern: {is: pattern, set: {form: record}, parts: {type: {field: type}, parts: {child: [field_pattern, remaining_field_pattern]}}}
-  field_pattern: {is: entry, parts: {key: {every: {field: name}, is: name, set: {text: {from: {item: true}, decode: rust_name}}}, value: {any: [{every: {field: pattern, where: [{kind: [identifier]}]}, is: pattern, set: {form: bind, name: {from: {item: true}, decode: rust_name}}}, {field: pattern, as: pattern}, {is: pattern, set: {form: bind, name: {from: {field: name}, decode: rust_name}}}]}}, ignores: {mutable_specifier: a write shows it}}
+  field_pattern: {is: entry, parts: {key: {every: {field: name}, is: name, set: {text: {from: {item: true}, decode: rust_name}}}, value: {any: [{every: {field: pattern, where: [{kind: [identifier]}]}, is: pattern, set: {form: bind, name: {from: {item: true}, decode: rust_name}}}, {field: pattern, as: pattern}, {is: pattern, set: {form: bind, name: {from: {field: name}, decode: rust_name}}}]}}, ignores: {"'ref'": whether the name borrows the value, mutable_specifier: a write shows it}}
   remaining_field_pattern: {is: entry, set: {spread: list}, parts: {value: {is: pattern, set: {form: any}}}}
   captured_pattern: {is: pattern, set: {form: bind, name: {from: {child: [identifier], at: first}, decode: rust_name}}, parts: {parts: {any: [{every: {child: [identifier], after: "'@'"}, is: pattern, set: {form: bind, name: {from: {item: true}, decode: rust_name}}}, {child: [pattern], as: pattern}]}}}
   mut_pattern: {child: [identifier, pattern], ignores: {mutable_specifier: a write shows it}}
