@@ -255,7 +255,7 @@ func TestDoubleRows(t *testing.T) {
 		`jest.fn()`:                                    "double original:not_called",
 		`jest.fn(f)`:                                   "double original:not_called sets:implementation=f",
 		`jest.fn().mockReturnValue(3)`:                 "double original:not_called, double sets:value=3",
-		`jest.fn().mockResolvedValue(3)`:               "double original:not_called, ?",
+		`jest.fn().mockResolvedValue(3)`:               "double original:not_called, double settles:value sets:value=3",
 		`jest.spyOn(shop, "price")`:                    "double shop.price during:open original:called",
 		`jest.spyOn(shop, "price", "get")`:             "?",
 		`jest.spyOn(shop, "price").mockReturnValue(3)`: "double shop.price during:open original:called, double sets:value=3",
@@ -267,6 +267,8 @@ func TestDoubleRows(t *testing.T) {
 		`sinon.stub(shop, "price")`:                    "double shop.price during:open original:not_called",
 		`sinon.stub(shop, "price").callThrough()`:      "double shop.price during:open original:not_called, double original:called",
 		`sinon.spy(shop, "price")`:                     "double shop.price during:open original:called",
+		`jest.fn().mockReset()`:                        "double original:not_called, ?",
+		`sinon.stub().rejects(e)`:                      "double original:not_called, double settles:failure sets:value=e",
 		`sinon.stub(shop)`:                             "?",
 		`sandbox.fake.returns(3)`:                      "double original:not_called sets:value=3",
 		`sandbox.stub().onFirstCall().returns(3)`:      "double original:not_called, ?",
@@ -295,7 +297,7 @@ func told(in Context, n syntax.Node) string {
 		} else if r.Object.Valid() {
 			part += " " + shown(r.Object) + "." + shown(r.Member)
 		}
-		for _, field := range [][2]string{{"during", s.Row.During}, {"original", s.Row.Original}, {"ends", s.Row.Ends}, {"sets", s.Row.Sets}} {
+		for _, field := range [][2]string{{"during", s.Row.During}, {"original", s.Row.Original}, {"ends", s.Row.Ends}, {"settles", s.Row.Settles}, {"sets", s.Row.Sets}} {
 			if field[1] != "" {
 				part += " " + field[0] + ":" + field[1]
 			}

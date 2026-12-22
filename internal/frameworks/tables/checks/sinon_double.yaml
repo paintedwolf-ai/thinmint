@@ -5,11 +5,15 @@ surfaces: [js, ts, tsx]
 bind:
 - chain: sinon-double
 names:
-  returns: {effect: double, sets: value, operands: [{arguments: 0}]}
+  returns: {effect: double, sets: value, operands: [{result: 0}]}
   throws:
   - {takes: {count: [0]}, effect: double, sets: failure}
-  - {takes: {count: [1]}, effect: double, sets: failure, operands: [{arguments: 0}]}
-  callsFake: {effect: double, sets: implementation, operands: [{arguments: 0}]}
+  - {takes: {count: [1]}, effect: double, sets: failure, operands: [{result: 0}]}
+  resolves:
+  - {takes: {count: [1]}, effect: double, sets: value, operands: [{result: 0}], settles: value}
+  rejects:
+  - {takes: {count: [1]}, effect: double, sets: value, operands: [{result: 0}], settles: failure}
+  callsFake: {effect: double, sets: implementation, operands: [{result: 0}]}
   callThrough: {effect: double, original: called}
   resetHistory: {effect: step}
   restore: {effect: double, ends: this, returns: nothing}

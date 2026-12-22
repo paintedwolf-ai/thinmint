@@ -9,16 +9,18 @@ bind:
 names:
   spy:
   - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-double}
-  - {takes: {count: [1], types: [callable]}, effect: double, original: not_called, sets: implementation, operands: [{arguments: 0}], yields: sinon-double}
+  - {takes: {count: [1], types: [callable]}, effect: double, original: not_called, sets: implementation, operands: [{result: 0}], yields: sinon-double}
   - {takes: {count: [2]}, effect: double, replaces: {object: 0, member: 1}, during: open, original: called, yields: sinon-double}
   stub:
   - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-double}
   - {takes: {count: [2]}, effect: double, replaces: {object: 0, member: 1}, during: open, original: not_called, yields: sinon-double}
   fake:
   - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-double}
-  - {takes: {count: [1], types: [callable]}, effect: double, original: not_called, sets: implementation, operands: [{arguments: 0}], yields: sinon-double}
-  fake.returns: {effect: double, original: not_called, sets: value, operands: [{arguments: 0}], yields: sinon-double}
-  fake.throws: {effect: double, original: not_called, sets: failure, operands: [{arguments: 0}], yields: sinon-double}
+  - {takes: {count: [1], types: [callable]}, effect: double, original: not_called, sets: implementation, operands: [{result: 0}], yields: sinon-double}
+  fake.returns: {effect: double, original: not_called, sets: value, operands: [{result: 0}], yields: sinon-double}
+  fake.throws: {effect: double, original: not_called, sets: failure, operands: [{result: 0}], yields: sinon-double}
+  fake.resolves: {effect: double, original: not_called, sets: value, operands: [{result: 0}], settles: value, yields: sinon-double}
+  fake.rejects: {effect: double, original: not_called, sets: value, operands: [{result: 0}], settles: failure, yields: sinon-double}
   restore: {effect: double, ends: all}
   resetHistory: {effect: none}
   createSandbox:
