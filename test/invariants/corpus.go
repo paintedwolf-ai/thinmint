@@ -8,10 +8,8 @@ import (
 
 	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
-	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Layout describes thinmint's repository layout (module at repository root).
@@ -35,16 +33,12 @@ type (
 
 // Core helpers re-exported from github.com/paintedwolf-ai/snib.
 var (
-	Evaluate      = snib.Evaluate
-	File          = snib.File
-	Dir           = snib.Dir
-	GoPath        = snib.GoPath
-	Package       = snib.Package
-	Decl          = snib.Decl
-	Func          = snib.Func
-	Production    = snib.Production
-	LiteralString = snib.LiteralString
-	TypeName      = snib.TypeName
+	Evaluate   = snib.Evaluate
+	GoPath     = snib.GoPath
+	Package    = snib.Package
+	Decl       = snib.Decl
+	Func       = snib.Func
+	Production = snib.Production
 )
 
 // Part memoizes a derived input on c under name.
@@ -81,17 +75,6 @@ type Matrix struct {
 	Capabilities []graph.CapabilityInfo
 }
 
-// Registry returns thinmint's fact registry, memoized on c.
-func Registry(c *Corpus) query.Registry {
-	return Part(c, "fact registry", func() (query.Registry, error) {
-		reg := engine.Registry()
-		if len(reg.Facts) == 0 {
-			return reg, fmt.Errorf("fact registry has no facts")
-		}
-		return reg, nil
-	})
-}
-
 // Frameworks returns the built-in framework convention set, memoized on c.
 func Frameworks(c *Corpus) *frameworks.Set {
 	return Part(c, "framework tables", func() (*frameworks.Set, error) {
@@ -123,30 +106,5 @@ func Commands(c *Corpus) []cli.CommandSpec {
 			return nil, fmt.Errorf("CLI command table is empty")
 		}
 		return cli.Commands, nil
-	})
-}
-
-// Catalog loads and compiles the bundled predicates and rules from c.Root(),
-// preserving source locations. Memoized on c.
-func Catalog(c *Corpus) *query.Plan {
-	return Part(c, "bundled catalog", func() (*query.Plan, error) {
-		var sources []query.Source
-		for _, dir := range []string{"predicates", "rules"} {
-			files := c.Tree(dir, ".yaml", ".yml", ".json")
-			for _, f := range files {
-				sources = append(sources, query.Source{
-					Name: dir + "/" + f.Rel,
-					Data: f.Bytes(),
-				})
-			}
-		}
-		plan, err := query.Compile(sources, Registry(c))
-		if err != nil {
-			return nil, err
-		}
-		if len(plan.Rules) == 0 {
-			return nil, fmt.Errorf("compiled catalog has no rules")
-		}
-		return plan, nil
 	})
 }

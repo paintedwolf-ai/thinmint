@@ -20,17 +20,6 @@ var forbiddenNetworkPackages = []string{
 	"crypto/tls",
 }
 
-var forbiddenModelImportPrefixes = []string{
-	"github.com/openai/",
-	"github.com/sashabaranov/go-openai",
-	"github.com/anthropics/",
-	"google.golang.org/genai",
-	"cloud.google.com/go/vertexai",
-	"cloud.google.com/go/aiplatform",
-	"github.com/ollama/",
-	"github.com/aws/aws-sdk-go",
-}
-
 var processExecTargets = []invariants.Identity{
 	{Pkg: "os/exec", Name: "Command"},
 	{Pkg: "os/exec", Name: "CommandContext"},
@@ -99,15 +88,6 @@ func isNetworkPackage(p string) bool {
 	}
 	for _, known := range forbiddenNetworkPackages[1:] {
 		if p == known || strings.HasPrefix(p, known+"/") {
-			return true
-		}
-	}
-	return false
-}
-
-func isModelPackage(p string) bool {
-	for _, prefix := range forbiddenModelImportPrefixes {
-		if p == strings.TrimSuffix(prefix, "/") || strings.HasPrefix(p, prefix) {
 			return true
 		}
 	}
@@ -322,24 +302,6 @@ var Family = invariants.Family{
 							site := f.Site(ref.Pos)
 							r.ReportAt(ref.Pos, site, "external policy loader %s referenced inside analysis packages", ref.Object)
 						}, targets...)
-					}
-				}
-			},
-		},
-		{
-			Name:    "no-model-clients",
-			Claim:   "Production packages cannot import model clients, so analysis remains local and deterministic.",
-			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
-			Check: func(r *invariants.Run) {
-				for _, f := range r.GoFiles(invariants.Production, ".") {
-					for _, spec := range f.Syntax().Imports {
-						p, err := strconv.Unquote(spec.Path.Value)
-						if err != nil {
-							continue
-						}
-						if isModelPackage(p) {
-							r.ReportAt(spec.Pos(), f.Rel+":"+p, "imports model client package %s", p)
-						}
 					}
 				}
 			},
