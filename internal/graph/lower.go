@@ -414,8 +414,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		} else {
 			left, right = field(n, "left"), field(n, "right")
 		}
-		if b.itemIteration(n, left) {
-			e.expr = "items"
+		if kind := b.itemIterationKind(n, left); kind != "" {
+			e.expr = kind
 		}
 		names := unpack(left)
 		if len(names) > 0 {

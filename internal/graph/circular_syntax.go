@@ -8,19 +8,24 @@ func isLoopVarIdent(n *node) bool {
 	return false
 }
 
-func (s source) itemIteration(n, left *node) bool {
+func (s source) itemIterationKind(n, left *node) string {
+	if s.adapter.loopIteratesItems == nil || !s.adapter.loopIteratesItems(s, n) {
+		return ""
+	}
 	names := unpack(left)
 	if s.adapter.rangeSingleVarIsKey {
-		if len(names) != 2 || !isLoopVarIdent(names[1]) {
-			return false
+		if len(names) == 1 && isLoopVarIdent(names[0]) {
+			return "keys"
 		}
-	} else if len(names) != 1 || !isLoopVarIdent(names[0]) {
-		return false
+		if len(names) == 2 && isLoopVarIdent(names[1]) {
+			return "items"
+		}
+		return ""
 	}
-	if s.adapter.loopIteratesItems != nil {
-		return s.adapter.loopIteratesItems(s, n)
+	if len(names) == 1 && isLoopVarIdent(names[0]) {
+		return "items"
 	}
-	return false
+	return ""
 }
 
 func statements(block *node) []*node {

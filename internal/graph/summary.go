@@ -97,10 +97,14 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 		if e.op == "write" {
 			// Only an unconditional store through a formal receiver. No reads of
 			// mutable fields are permitted in a transfer.
-			if index != 0 || len(e.args) != 2 || e.args[0].kind != "member" || e.args[0].receiver == "" {
+			recv := writeTargetReceiver(e.args[0])
+			if index != 0 || len(e.args) != 2 || recv == "" {
 				return nil
 			}
-			if _, ok := names[e.args[0].receiver]; !ok || bind(e.args[1]) < 0 {
+			if e.args[0].kind == "expression" && (len(e.args[0].args) != 2 || !isPureIndexKey(e.args[0].args[1])) {
+				return nil
+			}
+			if _, ok := names[recv]; !ok || bind(e.args[1]) < 0 {
 				return nil
 			}
 			t.write = &e
@@ -194,7 +198,7 @@ func (t *transfer) apply(f *frame, o *Operation) {
 	s := o.Summary
 	s.Complete = true
 	if t.write != nil {
-		target := f.vars[t.write.args[0].receiver]
+		target := f.vars[writeTargetReceiver(t.write.args[0])]
 		target.Used = true
 		o.Effects = append(o.Effects, &Effect{Span: t.write.at, Kind: "write", Subject: target})
 		f.state++
@@ -260,4 +264,22 @@ func guardedReturns(body *node) bool {
 	}
 	no := list(alt)
 	return len(no) == 1 && kind(no[0]) == "return_statement"
+}
+
+func writeTargetReceiver(x term) string {
+	if x.kind == "member" && x.receiver != "" {
+		return x.receiver
+	}
+	if x.kind == "expression" && x.name == "index" && len(x.args) == 2 && x.args[0].kind == "id" && x.args[0].raw != "" {
+		return x.args[0].raw
+	}
+	return ""
+}
+
+func isPureIndexKey(x term) bool {
+	switch x.kind {
+	case "text", "number", "bool":
+		return true
+	}
+	return false
 }

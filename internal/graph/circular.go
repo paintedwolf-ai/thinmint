@@ -112,7 +112,7 @@ func (p *program) collection(u *unit, name string) Span {
 }
 
 func (f *frame) iteration(e event, input *Value) *Span {
-	if e.expr != "items" || input.Unknown || input.Kind != "id" || input.Span != e.args[0].at || slices.Contains(f.u.params, input.Raw) {
+	if (e.expr != "items" && e.expr != "keys") || input.Unknown || input.Kind != "id" || input.Span != e.args[0].at || slices.Contains(f.u.params, input.Raw) {
 		return nil
 	}
 	decl := f.p.collection(f.u, input.Raw)

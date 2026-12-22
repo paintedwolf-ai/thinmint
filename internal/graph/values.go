@@ -569,10 +569,8 @@ func (f *frame) write(e event) {
 	v := f.resolve(x)
 	if f.caller != nil {
 		target := v
-		if x.receiver != "" && f.vars[x.receiver] != nil {
-			target = f.vars[x.receiver]
-		} else if x.kind == "expression" && x.name == "index" && len(x.args) > 0 && x.args[0].kind == "id" && f.vars[x.args[0].raw] != nil {
-			target = f.vars[x.args[0].raw]
+		if recv := writeTargetReceiver(x); recv != "" && f.vars[recv] != nil {
+			target = f.vars[recv]
 		}
 		local := slices.Contains(f.caller.Arguments, target)
 		f.caller.Effects = append(f.caller.Effects, &Effect{Span: e.at, Kind: "write", Subject: target, Escapes: !local})
