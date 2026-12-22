@@ -4,7 +4,7 @@ Checking that a search returns two hits fixes the count but leaves their identit
 
 ## Compose a query
 
-A test selector can iterate `test.constraints`. The same links are available on each `operation.observations`. A `ConstraintObservation` has an operation, an optional result binding, an optional check and an optional comparison operand named `expected`. These fields refer to existing graph nodes. Use [test.observations](observations.md) for replay grouped by the exact checked value, including expressions without a producing call.
+A test selector can iterate `test.constraints`. The same links are available on each `operation.observations`. A `ConstraintObservation` has an operation, an optional result binding, an optional check and an optional comparison operand named `expected`. These fields refer to existing graph nodes.
 
 To ask whether size is the only constraint, first establish that all uses of the operation are known. Then require every observation to check cardinality directly. The [shared predicates](../predicates/constraints.yaml) and [shape rules](../rules/shape.yaml) illustrate this distinction.
 
@@ -18,7 +18,7 @@ See [adapter boundaries](observation-adapters.md) for type, presence and project
 
 ## Review rules
 
-[T700 and T701](../rules/shape.yaml) look for distinct inputs to one production definition checked only for type or presence, and for a result and its fields checked only by type. Both are low-priority leads. Positive and negative cases can legitimately verify availability. T700 excludes declared error results and requires a known input difference. A value check on the same output defeats the type-only claim.
+[T701](../rules/shape.yaml) looks for a result and its fields checked only by type. It is a low-priority lead. Positive and negative cases can legitimately verify availability. A value check on the same output defeats the type-only claim.
 
 The same rules distinguish a test that checks only execution (T702) from a result checked only for presence, type or size (T703). Either can be deliberate when the contract is limited to availability or shape.
 

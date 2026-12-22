@@ -92,9 +92,6 @@ func javaAdapter() *adapter {
 			}
 			return nil
 		},
-		messageOf: func(v, source *Value) bool {
-			return v.Kind == "call" && (strings.HasSuffix(v.Name, ".getMessage") || strings.HasSuffix(v.Name, ".toString")) && len(v.Deps) == 1 && v.Deps[0] == source
-		},
 		adapterFlags: adapterFlags{
 			unwrapCast:     true,
 			skipDirectCall: true,

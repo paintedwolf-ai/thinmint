@@ -6,20 +6,9 @@ Consider a function that returns its first argument unchanged and increments the
 
 ## Query vocabulary
 
-| Expression | Meaning |
-| --- | --- |
-| `op.summary` | Summary of a resolved invocation, when available |
-| `summarized(op.summary)` | A complete transfer exists for this definition in the supported model |
-| `op.summary.outputs` | One output per explicit modeled return slot |
-| `out.result` | The caller's binding for this output |
-| `out.inputs` | Contributing argument values in parameter order, deduplicated by identity |
-| `out.identity` | An argument returned unchanged on every modeled alternative, when established |
-| `resolved_output(out)` | The modeled inputs of this result are known |
-| `op.summary.guards` | Branch values controlling alternatives |
-| `op.summary.checks` | Bound assertions inside the call |
-| `op.summary.effects` | Writes with the source site and affected binding |
+Rules read a summary through the operation. `op.returned` is the returned expression of a complete summary. `returned_expression(op, value)` compares it with a value. `op.effects` lists writes with the source site and affected binding. Checks inside a helper appear in `test.checks`. A write recorded by a complete summary supports `accepts_effect(test, op, omit_write)`.
 
-These are graph relationships. Use the [operator reference](operators.md) for the typed YAML and JSON syntax. Check completeness before interpreting an empty set. A complete structural summary can still receive an unknown argument. It does not establish the runtime value of that argument or imply that an operation is pure.
+Use the [operator reference](operators.md) for the typed YAML and JSON syntax. Check completeness before interpreting an empty set. A complete structural summary can still receive an unknown argument. It does not establish the runtime value of that argument or imply that an operation is pure.
 
 ## How it works
 

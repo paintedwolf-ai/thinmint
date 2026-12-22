@@ -307,22 +307,6 @@ func TestMovedDeclarationsAreNotNew(t *testing.T) {
 	}
 }
 
-func TestCrossFilePairKeepsItsOwnFiles(t *testing.T) {
-	one := func(name string, n int) string {
-		return fmt.Sprintf("from lib import bump\n\ndef test_%s():\n    assert bump(%d) > 0\n", name, n)
-	}
-	lib := "def bump(n):\n    return n + 1\n"
-	repo := newIdentityRepo(t, map[string]string{"lib.py": lib, "test_a.py": one("x", 1), "test_c.py": one("y", 1)})
-	ids := findingIDs(repo.scan(engine.Options{}), "GPAIR")
-	if len(ids) != 1 {
-		t.Fatalf("expected one cross-file pair, got %v", ids)
-	}
-	repo.replace(map[string]string{"lib.py": lib, "test_a.py": one("x", 1), "test_b.py": one("y", 1)})
-	if got := findingIDs(repo.scan(engine.Options{}), "GPAIR"); len(got) != 1 || got[0] == ids[0] {
-		t.Fatalf("a same-named case in another file must not inherit %v, got %v", ids, got)
-	}
-}
-
 func TestSuiteLabelsStayDistinctAcrossAdapters(t *testing.T) {
 	ruby := func(label string) string {
 		return "require 'rspec'\nRSpec.describe " + label + " do\n  it 'w' do\n    expect(true).to eq(true)\n  end\nend\n"

@@ -42,7 +42,6 @@ var allowedTestFields = map[string]bool{
 	"Container":       true,
 	"Syntax":          true,
 	"Skipped":         true,
-	"LenientMark":     true,
 	"HasSubtests":     true,
 	"Unknowns":        true,
 	"Reasons":         true,

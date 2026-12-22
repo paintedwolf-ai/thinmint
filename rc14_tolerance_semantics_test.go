@@ -312,7 +312,7 @@ end
 			}
 			for _, g := range rep.Groups {
 				for _, f := range g.Findings {
-					got[g.Test] = got[g.Test] || f.Rule.ID == "T310"
+					got[g.Test] = got[g.Test] || f.Rule.ID == "T307"
 				}
 			}
 			for name, want := range tc.want {
@@ -321,7 +321,7 @@ end
 					if strings.Contains(test, name) {
 						found = true
 						if fired != want {
-							t.Errorf("%s: T310=%v, want %v", test, fired, want)
+							t.Errorf("%s: T307=%v, want %v", test, fired, want)
 						}
 					}
 				}

@@ -14,17 +14,19 @@ rules:
           from: test.checks
           as: c
           where:
-            call: [check.positive, c]
-      - not:
-          every:
-            from: test.checks
-            as: c
-            where:
-              call: [check.echo, c]
-      - call: [value.input, test, item]
+            all:
+            - fact: [same, c.subject, item]
+            - any:
+              - call: [check.positive, c]
+              - call: [check.boundary, c]
+      - exists:
+          from: item.arguments
+          as: input
+          where:
+            fact: [consistent, test, item, input]
   witness: typed_value
-  risk: Returning a supplied argument passes.
-  advice: Check selection or transformation.
+  risk: Returning a supplied argument passes every check on this result.
+  advice: Use an input that the operation must change, or check the part that it changes.
   examples:
   - name: py_match
     surface: py
@@ -51,6 +53,21 @@ rules:
         from prod import tag
         def test_transformed():
             assert "ed!" in tag("red")
+  - name: py_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_t307.py: |
+        from prod import tag
+        def test_exact_value_read_through_a_function():
+            def read_result():
+                return result
+            result = tag("red")
+            assert "red" in result
+            assert read_result() == "red!"
   - name: go_match
     surface: go
     expect: match
@@ -140,6 +157,28 @@ rules:
         test("transformed", () => {
           expect(tag("red")).toContain("ed!");
         });
+  - name: ts_membership_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function tag(x: string): string[] { return ["re", x]; }
+      text.test.ts: |
+        import { tag } from "./prod";
+        test("unchanged", () => {
+          expect(tag("red")).toContain("re");
+        });
+  - name: ts_unknown
+    surface: ts
+    expect: unknown
+    files:
+      prod.ts: |
+        export function tag(x: string) { return load(x); }
+      text.test.ts: |
+        import { tag } from "./prod";
+        test("unchanged", () => {
+          expect(tag("red")).toContain("re");
+        });
   - name: tsx_match
     surface: tsx
     expect: match
@@ -221,6 +260,22 @@ rules:
         class TextTest {
           @Test void transformed() {
             assertTrue(Prod.tag("red").contains("ed!"));
+          }
+        }
+  - name: java_unknown
+    surface: java
+    expect: unknown
+    files:
+      Prod.java: |
+        public class Prod {
+          public static java.util.Set<String> tag(String x) { return java.util.Set.of("re", x); }
+        }
+      TextTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class TextTest {
+          @Test void unchanged() {
+            assertTrue(Prod.tag("red").contains("re"));
           }
         }
   - name: kt_match
@@ -435,971 +490,161 @@ rules:
         TEST(TextSuite, Transformed) {
           EXPECT_THAT(Prod::tag("red"), testing::HasSubstr("ed!"));
         }
-- id: T631
-  title: Equivalent checks
-  scope: test
-  severity: low
-  claim: admits
-  select:
-    from: test.pairs
-    as: item
-    where:
-      all:
-      - not:
-          call: [test.reached, test, item.left.subject]
-      - call: [constraint.equivalent, item.left, item.right]
-  witness: implication
-  risk: These checks accept the same values.
-  advice: Check for a missing independent property.
-  examples:
-  - name: py_match
+  - name: py_boundary_match
     surface: py
     expect: match
-    span: test_t631.py:5
-    witness_type: "implication"
-    witness_value: "x > 1 \u2192 x >= 2"
+    span: test_edge.py:2
+    witness_type: "text"
+    witness_value: "old a"
     files:
-      prod.py: |
-        def bump(n):
-            return n + 1
-      test_t631.py: |
-        from prod import bump
-        def test_equiv():
-            x = bump(1)
-            assert x > 1
-            assert x >= 2
-  - name: py_control
+      test_edge.py: |
+        def test_x():
+            assert normalize("old a").startswith("old")
+  - name: py_boundary_control
     surface: py
     expect: clear
     files:
-      prod.py: |
-        def bump(n):
-            return n + 1
-      test_t631.py: |
-        from prod import bump
-        def test_distinct():
-            x = bump(1)
-            assert x > 1
-            assert x >= 1
-  - name: go_match
+      test_edge.py: |
+        def test_x():
+            assert normalize("old a").startswith("new")
+  - name: go_boundary_match
     surface: go
     expect: match
-    span: num_test.go:8
-    witness_type: "implication"
-    witness_value: "x <= 1 \u2192 x < 2"
+    span: edge_test.go:7
+    witness_type: "text"
+    witness_value: "old a"
     files:
-      prod.go: |
-        package p
-        func bump(n int) int { return n + 1 }
-      num_test.go: |
-        package p
-        import "testing"
-        func TestEquiv(t *testing.T) {
-            x := bump(1)
-            if x <= 1 {
-                t.Fatal()
-            }
-            if x < 2 {
-                t.Fatal()
-            }
+      edge_test.go: |
+        package demo
+        import (
+            "strings"
+            "testing"
+        )
+        func TestEdge(t *testing.T) {
+            if !strings.HasPrefix(normalize("old a"), "old") { t.Fatal() }
         }
-  - name: go_control
+  - name: go_boundary_control
     surface: go
     expect: clear
     files:
-      prod.go: |
-        package p
-        func bump(n int) int { return n + 1 }
-      num_test.go: |
-        package p
-        import "testing"
-        func TestDistinct(t *testing.T) {
-            x := bump(1)
-            if x <= 1 {
-                t.Fatal()
-            }
-            if x < 1 {
-                t.Fatal()
-            }
+      edge_test.go: |
+        package demo
+        import (
+            "strings"
+            "testing"
+        )
+        func TestEdge(t *testing.T) {
+            if !strings.HasPrefix(normalize("old a"), "new") { t.Fatal() }
         }
-  - name: js_match
-    surface: js
-    expect: match
-    span: num.test.js:5
-    witness_type: "implication"
-    witness_value: "expect(x).toBeGreaterThan(1) \u2192 expect(x).toBeGreaterThanOrEqual(2)"
-    files:
-      prod.js: |
-        export function bump(n) { return n + 1; }
-      num.test.js: |
-        import { bump } from "./prod.js";
-        test("equiv", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeGreaterThanOrEqual(2);
-        });
-  - name: js_control
-    surface: js
-    expect: clear
-    files:
-      prod.js: |
-        export function bump(n) { return n + 1; }
-      num.test.js: |
-        import { bump } from "./prod.js";
-        test("distinct", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeGreaterThanOrEqual(1);
-        });
-  - name: ts_match
-    surface: ts
-    expect: match
-    span: num.test.ts:5
-    witness_type: "implication"
-    witness_value: "expect(x).toBeGreaterThan(1) \u2192 expect(x).toBeGreaterThanOrEqual(2)"
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      num.test.ts: |
-        import { bump } from "./prod";
-        test("equiv", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeGreaterThanOrEqual(2);
-        });
-  - name: ts_control
-    surface: ts
-    expect: clear
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      num.test.ts: |
-        import { bump } from "./prod";
-        test("distinct", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeGreaterThanOrEqual(1);
-        });
-  - name: tsx_match
-    surface: tsx
-    expect: match
-    span: num.test.tsx:5
-    witness_type: "implication"
-    witness_value: "expect(x).toBeGreaterThan(1) \u2192 expect(x).toBeGreaterThanOrEqual(2)"
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      num.test.tsx: |
-        import { bump } from "./prod";
-        test("equiv", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeGreaterThanOrEqual(2);
-        });
-  - name: tsx_control
-    surface: tsx
-    expect: clear
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      num.test.tsx: |
-        import { bump } from "./prod";
-        test("distinct", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeGreaterThanOrEqual(1);
-        });
-  - name: rs_match
+  - name: rs_boundary_match
     surface: rs
     expect: match
-    span: num.rs:6
-    witness_type: "implication"
-    witness_value: "x > 1 \u2192 x >= 2"
+    span: edge.rs:3
+    witness_type: "text"
+    witness_value: "old a"
     files:
-      num.rs: |
-        fn bump(n: i32) -> i32 { n + 1 }
+      edge.rs: |
         #[test]
-        fn equiv() {
-            let x = bump(1);
-            assert!(x > 1);
-            assert!(x >= 2);
+        fn edge() {
+            assert!(normalize("old a").starts_with("old"));
         }
-  - name: rs_control
+  - name: rs_boundary_control
     surface: rs
     expect: clear
     files:
-      num.rs: |
-        fn bump(n: i32) -> i32 { n + 1 }
+      edge.rs: |
         #[test]
-        fn distinct() {
-            let x = bump(1);
-            assert!(x > 1);
-            assert!(x >= 1);
+        fn edge() {
+            assert!(normalize("old a").starts_with("new"));
         }
-  - name: java_match
-    surface: java
+  - name: js_boundary_match
+    surface: js
     expect: match
-    span: NumTest.java:7
-    witness_type: "implication"
-    witness_value: "assertTrue(x > 1) \u2192 assertTrue(x >= 2)"
+    span: edge.test.js:2
+    witness_type: "text"
+    witness_value: "old a"
     files:
-      Prod.java: |
-        public class Prod {
-          public static int bump(int n) { return n + 1; }
-        }
-      NumTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class NumTest {
-          @Test void equiv() {
-            int x = Prod.bump(1);
-            assertTrue(x > 1);
-            assertTrue(x >= 2);
-          }
-        }
-  - name: java_control
-    surface: java
+      edge.test.js: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("old"));
+        });
+  - name: js_boundary_control
+    surface: js
     expect: clear
     files:
-      Prod.java: |
-        public class Prod {
-          public static int bump(int n) { return n + 1; }
-        }
-      NumTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class NumTest {
-          @Test void distinct() {
-            int x = Prod.bump(1);
-            assertTrue(x > 1);
-            assertTrue(x >= 1);
-          }
-        }
-  - name: kt_match
-    surface: kt
+      edge.test.js: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("new"));
+        });
+  - name: ts_boundary_match
+    surface: ts
     expect: match
-    span: src/test/kotlin/NumTest.kt:9
-    witness_type: "implication"
-    witness_value: "assertTrue(x > 1) \u2192 assertTrue(x >= 2)"
+    span: edge.test.ts:2
+    witness_type: "text"
+    witness_value: "old a"
     files:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun bump(n: Int): Int { return n + 1 }
-        }
-      src/test/kotlin/NumTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        import kotlin.test.assertTrue
-        class NumTest {
-          @Test fun equiv() {
-            val x = Prod.bump(1)
-            assertTrue(x > 1)
-            assertTrue(x >= 2)
-          }
-        }
-  - name: kt_control
-    surface: kt
+      edge.test.ts: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("old"));
+        });
+  - name: ts_boundary_control
+    surface: ts
     expect: clear
     files:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun bump(n: Int): Int { return n + 1 }
-        }
-      src/test/kotlin/NumTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        import kotlin.test.assertTrue
-        class NumTest {
-          @Test fun distinct() {
-            val x = Prod.bump(1)
-            assertTrue(x > 1)
-            assertTrue(x >= 1)
-          }
-        }
-  - name: cs_match
-    surface: cs
+      edge.test.ts: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("new"));
+        });
+  - name: tsx_boundary_match
+    surface: tsx
     expect: match
-    span: NumTests.cs:6
-    witness_type: "implication"
-    witness_value: "Assert.True(x > 1) \u2192 Assert.True(x >= 2)"
+    span: edge.test.tsx:2
+    witness_type: "text"
+    witness_value: "old a"
     files:
-      Prod.cs: |
-        public class Prod {
-          public static int Bump(int n) { return n + 1; }
-        }
-      NumTests.cs: |
-        using Xunit;
-        public class NumTests {
-          [Fact] public void Equiv() {
-            int x = Prod.Bump(1);
-            Assert.True(x > 1);
-            Assert.True(x >= 2);
-          }
-        }
-  - name: cs_control
-    surface: cs
+      edge.test.tsx: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("old"));
+        });
+  - name: tsx_boundary_control
+    surface: tsx
     expect: clear
     files:
-      Prod.cs: |
-        public class Prod {
-          public static int Bump(int n) { return n + 1; }
-        }
-      NumTests.cs: |
-        using Xunit;
-        public class NumTests {
-          [Fact] public void Distinct() {
-            int x = Prod.Bump(1);
-            Assert.True(x > 1);
-            Assert.True(x >= 1);
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: num_spec.rb:6
-    witness_type: "implication"
-    witness_value: "expect(x).to be > 1 \u2192 expect(x).to be >= 2"
-    files:
-      prod.rb: |
-        def bump(n)
-          n + 1
-        end
-      num_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'num' do
-          it 'equiv' do
-            x = bump(1)
-            expect(x).to be > 1
-            expect(x).to be >= 2
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      prod.rb: |
-        def bump(n)
-          n + 1
-        end
-      num_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'num' do
-          it 'distinct' do
-            x = bump(1)
-            expect(x).to be > 1
-            expect(x).to be >= 1
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: tests/NumTest.php:8
-    witness_type: "implication"
-    witness_value: "$this->assertGreaterThan(1, $x) \u2192 $this->assertGreaterThanOrEqual(2, $x)"
-    files:
-      src/Prod.php: |
-        <?php
-        namespace Shop;
-        class Prod {
-          public static function bump(int $n): int { return $n + 1; }
-        }
-      tests/NumTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Prod;
-        class NumTest extends TestCase {
-          public function testEquiv(): void {
-            $x = Prod::bump(1);
-            $this->assertGreaterThan(1, $x);
-            $this->assertGreaterThanOrEqual(2, $x);
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      src/Prod.php: |
-        <?php
-        namespace Shop;
-        class Prod {
-          public static function bump(int $n): int { return $n + 1; }
-        }
-      tests/NumTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Prod;
-        class NumTest extends TestCase {
-          public function testDistinct(): void {
-            $x = Prod::bump(1);
-            $this->assertGreaterThan(1, $x);
-            $this->assertGreaterThanOrEqual(1, $x);
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/NumTests.swift:7
-    witness_type: "implication"
-    witness_value: "XCTAssertGreaterThan(x, 1) \u2192 XCTAssertGreaterThanOrEqual(x, 2)"
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/NumTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class NumTests: XCTestCase {
-          func testEquiv() {
-            let x = Prod.bump(1)
-            XCTAssertGreaterThan(x, 1)
-            XCTAssertGreaterThanOrEqual(x, 2)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/NumTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class NumTests: XCTestCase {
-          func testDistinct() {
-            let x = Prod.bump(1)
-            XCTAssertGreaterThan(x, 1)
-            XCTAssertGreaterThanOrEqual(x, 1)
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: num_test.cc:6
-    witness_type: "implication"
-    witness_value: "EXPECT_GT(x, 1) \u2192 EXPECT_GE(x, 2)"
-    files:
-      prod.h: |
-        struct Prod { static int bump(int n) { return n + 1; } };
-      num_test.cc: |
-        #include <gtest/gtest.h>
-        #include "prod.h"
-        TEST(NumSuite, Equiv) {
-          int x = Prod::bump(1);
-          EXPECT_GT(x, 1);
-          EXPECT_GE(x, 2);
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      prod.h: |
-        struct Prod { static int bump(int n) { return n + 1; } };
-      num_test.cc: |
-        #include <gtest/gtest.h>
-        #include "prod.h"
-        TEST(NumSuite, Distinct) {
-          int x = Prod::bump(1);
-          EXPECT_GT(x, 1);
-          EXPECT_GE(x, 1);
-        }
-- id: T632
-  title: Implied check
-  scope: test
-  severity: low
-  claim: admits
-  select:
-    from: test.pairs
-    as: item
-    where:
-      all:
-      - not:
-          call: [test.reached, test, item.left.subject]
-      - any:
-        - fact: [implies, item.left, item.right]
-        - fact: [implies, item.right, item.left]
-      - not:
-          call: [constraint.equivalent, item.left, item.right]
-  witness: implication
-  risk: One check adds no restriction.
-  advice: Consider a distinct boundary or property.
-  examples:
-  - name: py_match
+      edge.test.tsx: |
+        test("edge", () => {
+          assert(normalize("old a").startsWith("new"));
+        });
+  - name: py_other_checks_match
     surface: py
     expect: match
-    span: test_t632.py:5
-    witness_type: "implication"
-    witness_value: "x > 1 \u2192 x >= 1"
+    span: test_t310.py:4
+    witness_type: "text"
+    witness_value: "red"
     files:
       prod.py: |
         def bump(n):
             return n + 1
-      test_t632.py: |
-        from prod import bump
-        def test_implied():
-            x = bump(1)
-            assert x > 1
-            assert x >= 1
-  - name: py_equivalent_control
+        def tag(x):
+            return str(x + "!")
+      test_t310.py: |
+        from prod import bump, tag
+        def test_echo_alongside_independent():
+            assert bump(1) == 2
+            assert "red" in tag("red")
+  - name: py_other_checks_control
     surface: py
     expect: clear
     files:
       prod.py: |
         def bump(n):
             return n + 1
-      test_t632.py: |
-        from prod import bump
-        def test_equivalent_pair():
-            x = bump(1)
-            assert x > 1
-            assert x > 1
-  - name: py_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def bump(n):
-            return n + 1
-      test_t632.py: |
-        from prod import bump
-        def test_both_bounds():
-            x = bump(1)
-            assert x > 1
-            assert x < 3
-  - name: go_match
-    surface: go
-    expect: match
-    span: num_test.go:8
-    witness_type: "implication"
-    witness_value: "x <= 1 \u2192 x < 1"
-    files:
-      prod.go: |
-        package p
-        func bump(n int) int { return n + 1 }
-      num_test.go: |
-        package p
-        import "testing"
-        func TestImplied(t *testing.T) {
-            x := bump(1)
-            if x <= 1 {
-                t.Fatal()
-            }
-            if x < 1 {
-                t.Fatal()
-            }
-        }
-  - name: go_control
-    surface: go
-    expect: clear
-    files:
-      prod.go: |
-        package p
-        func bump(n int) int { return n + 1 }
-      num_test.go: |
-        package p
-        import "testing"
-        func TestBounds(t *testing.T) {
-            x := bump(1)
-            if x <= 1 {
-                t.Fatal()
-            }
-            if x >= 3 {
-                t.Fatal()
-            }
-        }
-  - name: js_match
-    surface: js
-    expect: match
-    span: num.test.js:5
-    witness_type: "implication"
-    witness_value: "expect(x).toBeGreaterThan(1) \u2192 expect(x).toBeGreaterThanOrEqual(1)"
-    files:
-      prod.js: |
-        export function bump(n) { return n + 1; }
-      num.test.js: |
-        import { bump } from "./prod.js";
-        test("implied", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeGreaterThanOrEqual(1);
-        });
-  - name: js_control
-    surface: js
-    expect: clear
-    files:
-      prod.js: |
-        export function bump(n) { return n + 1; }
-      num.test.js: |
-        import { bump } from "./prod.js";
-        test("bounds", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeLessThan(3);
-        });
-  - name: ts_match
-    surface: ts
-    expect: match
-    span: num.test.ts:5
-    witness_type: "implication"
-    witness_value: "expect(x).toBeGreaterThan(1) \u2192 expect(x).toBeGreaterThanOrEqual(1)"
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      num.test.ts: |
-        import { bump } from "./prod";
-        test("implied", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeGreaterThanOrEqual(1);
-        });
-  - name: ts_control
-    surface: ts
-    expect: clear
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      num.test.ts: |
-        import { bump } from "./prod";
-        test("bounds", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeLessThan(3);
-        });
-  - name: tsx_match
-    surface: tsx
-    expect: match
-    span: num.test.tsx:5
-    witness_type: "implication"
-    witness_value: "expect(x).toBeGreaterThan(1) \u2192 expect(x).toBeGreaterThanOrEqual(1)"
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      num.test.tsx: |
-        import { bump } from "./prod";
-        test("implied", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeGreaterThanOrEqual(1);
-        });
-  - name: tsx_control
-    surface: tsx
-    expect: clear
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      num.test.tsx: |
-        import { bump } from "./prod";
-        test("bounds", () => {
-          const x = bump(1);
-          expect(x).toBeGreaterThan(1);
-          expect(x).toBeLessThan(3);
-        });
-  - name: rs_match
-    surface: rs
-    expect: match
-    span: num.rs:6
-    witness_type: "implication"
-    witness_value: "x > 1 \u2192 x >= 1"
-    files:
-      num.rs: |
-        fn bump(n: i32) -> i32 { n + 1 }
-        #[test]
-        fn implied() {
-            let x = bump(1);
-            assert!(x > 1);
-            assert!(x >= 1);
-        }
-  - name: rs_control
-    surface: rs
-    expect: clear
-    files:
-      num.rs: |
-        fn bump(n: i32) -> i32 { n + 1 }
-        #[test]
-        fn bounds() {
-            let x = bump(1);
-            assert!(x > 1);
-            assert!(x < 3);
-        }
-  - name: java_match
-    surface: java
-    expect: match
-    span: NumTest.java:7
-    witness_type: "implication"
-    witness_value: "assertTrue(x > 1) \u2192 assertTrue(x >= 1)"
-    files:
-      Prod.java: |
-        public class Prod {
-          public static int bump(int n) { return n + 1; }
-        }
-      NumTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class NumTest {
-          @Test void implied() {
-            int x = Prod.bump(1);
-            assertTrue(x > 1);
-            assertTrue(x >= 1);
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      Prod.java: |
-        public class Prod {
-          public static int bump(int n) { return n + 1; }
-        }
-      NumTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class NumTest {
-          @Test void bounds() {
-            int x = Prod.bump(1);
-            assertTrue(x > 1);
-            assertTrue(x < 3);
-          }
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: src/test/kotlin/NumTest.kt:9
-    witness_type: "implication"
-    witness_value: "assertTrue(x > 1) \u2192 assertTrue(x >= 1)"
-    files:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun bump(n: Int): Int { return n + 1 }
-        }
-      src/test/kotlin/NumTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        import kotlin.test.assertTrue
-        class NumTest {
-          @Test fun implied() {
-            val x = Prod.bump(1)
-            assertTrue(x > 1)
-            assertTrue(x >= 1)
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    files:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun bump(n: Int): Int { return n + 1 }
-        }
-      src/test/kotlin/NumTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        import kotlin.test.assertTrue
-        class NumTest {
-          @Test fun bounds() {
-            val x = Prod.bump(1)
-            assertTrue(x > 1)
-            assertTrue(x < 3)
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: NumTests.cs:6
-    witness_type: "implication"
-    witness_value: "Assert.True(x > 1) \u2192 Assert.True(x >= 1)"
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static int Bump(int n) { return n + 1; }
-        }
-      NumTests.cs: |
-        using Xunit;
-        public class NumTests {
-          [Fact] public void Implied() {
-            int x = Prod.Bump(1);
-            Assert.True(x > 1);
-            Assert.True(x >= 1);
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static int Bump(int n) { return n + 1; }
-        }
-      NumTests.cs: |
-        using Xunit;
-        public class NumTests {
-          [Fact] public void Bounds() {
-            int x = Prod.Bump(1);
-            Assert.True(x > 1);
-            Assert.True(x < 3);
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: num_spec.rb:6
-    witness_type: "implication"
-    witness_value: "expect(x).to be > 1 \u2192 expect(x).to be >= 1"
-    files:
-      prod.rb: |
-        def bump(n)
-          n + 1
-        end
-      num_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'num' do
-          it 'implied' do
-            x = bump(1)
-            expect(x).to be > 1
-            expect(x).to be >= 1
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      prod.rb: |
-        def bump(n)
-          n + 1
-        end
-      num_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'num' do
-          it 'bounds' do
-            x = bump(1)
-            expect(x).to be > 1
-            expect(x).to be < 3
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: tests/NumTest.php:8
-    witness_type: "implication"
-    witness_value: "$this->assertGreaterThan(1, $x) \u2192 $this->assertGreaterThanOrEqual(1, $x)"
-    files:
-      src/Prod.php: |
-        <?php
-        namespace Shop;
-        class Prod {
-          public static function bump(int $n): int { return $n + 1; }
-        }
-      tests/NumTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Prod;
-        class NumTest extends TestCase {
-          public function testImplied(): void {
-            $x = Prod::bump(1);
-            $this->assertGreaterThan(1, $x);
-            $this->assertGreaterThanOrEqual(1, $x);
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      src/Prod.php: |
-        <?php
-        namespace Shop;
-        class Prod {
-          public static function bump(int $n): int { return $n + 1; }
-        }
-      tests/NumTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Prod;
-        class NumTest extends TestCase {
-          public function testBounds(): void {
-            $x = Prod::bump(1);
-            $this->assertGreaterThan(1, $x);
-            $this->assertLessThan(3, $x);
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/NumTests.swift:7
-    witness_type: "implication"
-    witness_value: "XCTAssertGreaterThan(x, 1) \u2192 XCTAssertGreaterThanOrEqual(x, 1)"
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/NumTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class NumTests: XCTestCase {
-          func testImplied() {
-            let x = Prod.bump(1)
-            XCTAssertGreaterThan(x, 1)
-            XCTAssertGreaterThanOrEqual(x, 1)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/NumTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class NumTests: XCTestCase {
-          func testBounds() {
-            let x = Prod.bump(1)
-            XCTAssertGreaterThan(x, 1)
-            XCTAssertLessThan(x, 3)
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: num_test.cc:6
-    witness_type: "implication"
-    witness_value: "EXPECT_GT(x, 1) \u2192 EXPECT_GE(x, 1)"
-    files:
-      prod.h: |
-        struct Prod { static int bump(int n) { return n + 1; } };
-      num_test.cc: |
-        #include <gtest/gtest.h>
-        #include "prod.h"
-        TEST(NumSuite, Implied) {
-          int x = Prod::bump(1);
-          EXPECT_GT(x, 1);
-          EXPECT_GE(x, 1);
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      prod.h: |
-        struct Prod { static int bump(int n) { return n + 1; } };
-      num_test.cc: |
-        #include <gtest/gtest.h>
-        #include "prod.h"
-        TEST(NumSuite, Bounds) {
-          int x = Prod::bump(1);
-          EXPECT_GT(x, 1);
-          EXPECT_LT(x, 3);
-        }
+        def tag(x):
+            return str(x + "!")
+      test_t310.py: |
+        from prod import bump, tag
+        def test_transformed_alongside_independent():
+            assert bump(1) == 2
+            assert "red!" in tag("red")
 - id: T633
   title: Degenerate result
   scope: test

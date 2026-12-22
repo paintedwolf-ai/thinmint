@@ -19,7 +19,7 @@ import "example.test/demo/guard"
 func TestFragments(t *testing.T) {
  text,err:=format("red")
  guard.OK(t,err)
- if !strings.Contains(text,"red")||!strings.Contains(text,"green"){t.Fatal()}
+ if !strings.Contains(text,"red")||!strings.Contains(text,"re"){t.Fatal()}
 }
 func TestExact(t *testing.T) {
  text,err:=format("red")
@@ -62,13 +62,6 @@ def test_discard():
 def test_opaque():
     result=twice(1)
     assert unknown()==2
-def test_fixture():
-    items=["green","red"]
-    assert "red" in items
-def test_mutation():
-    items=["green","red"]
-    mutate(items)
-    assert "red" in items
 `,
 	}
 	scanRevisions(t, files, files)
@@ -85,8 +78,8 @@ def test_mutation():
 		units[d.Test] = rulesFor(r, d.Test)
 	}
 	for name, expect := range map[string]string{
-		"TestFragments": "T203", "TestExact": "!T203 !T310", "TestSeparate": "T310 T203", "TestComplement": "!T622", "TestUnrelated": "T622", "TestAppend": "!T621",
-		"test_guard": "!T611", "test_expected": "!T611", "test_alias": "!T611", "test_discard": "T614 T611", "test_opaque": "!T611", "test_fixture": "T607", "test_mutation": "!T607",
+		"TestFragments": "T307", "TestExact": "!T307", "TestSeparate": "T307", "TestComplement": "!T622", "TestUnrelated": "T622", "TestAppend": "!T621",
+		"test_guard": "!T614", "test_expected": "!T614", "test_alias": "!T614", "test_discard": "T614", "test_opaque": "!T614",
 	} {
 		hits, ok := units[name]
 		if !ok {
@@ -102,8 +95,8 @@ def test_mutation():
 	}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
-			if g.Test == "TestFragments" && f.Rule.ID == "T203" {
-				if f.Witness == nil || !strings.Contains(f.Witness.Value, "red") || !strings.Contains(f.Witness.Value, "green") {
+			if g.Test == "TestFragments" && f.Rule.ID == "T307" {
+				if f.Witness == nil || f.Witness.Value != "red" {
 					t.Fatalf("invalid replay: %+v", f.Witness)
 				}
 			}

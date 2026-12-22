@@ -1,44 +1,5 @@
 schema: thinmint.rules/v1
 predicates:
-- name: observation.direct
-  params: [{link: ConstraintObservation}]
-  where:
-    all:
-    - fact: [direct_observation, link]
-    - fact: [independent_expectation, link]
-- name: observation.shape_only
-  params: [{op: Operation}]
-  where:
-    all:
-    - fact: [observations_complete, op]
-    - exists:
-        from: op.observations
-        as: link
-        where:
-          call: [observation.direct, link]
-    - every:
-        from: op.observations
-        as: link
-        where:
-          all:
-          - call: [observation.direct, link]
-          - any:
-            - fact: [establishes, link, type]
-            - fact: [establishes, link, presence]
-- name: observation.repeated_shape
-  params: [{owner: Test}, {op: Operation}]
-  where:
-    all:
-    - call: [observation.shape_only, op]
-    - exists:
-        from: owner.operations
-        as: other
-        where:
-          all:
-          - call: [observation.shape_only, other]
-          - fact: [same_target, op, other]
-          - not:
-              fact: [same_inputs, op, other]
 - name: observation.type_only
   params: [{op: Operation}]
   where:

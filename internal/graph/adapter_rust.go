@@ -49,9 +49,6 @@ func rustAdapter() *adapter {
 			}
 			return nil
 		},
-		messageOf: func(v, source *Value) bool {
-			return v.Kind == "call" && strings.HasSuffix(v.Name, ".to_string") && len(v.Args) == 0 && len(v.Deps) == 1 && v.Deps[0] == source
-		},
 		adapterFlags: adapterFlags{
 			inlineTests:  true,
 			hasSharedRef: true,
