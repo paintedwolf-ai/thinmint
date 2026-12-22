@@ -26,29 +26,6 @@ func producer(t *graph.Test) *graph.Value {
 	return t.Checks[0].Operands[0]
 }
 
-// Compare the actual result contract, including all expected literals.
-// Input shape alone says nothing about the distinction a test protects.
-func sameContract(a, b *graph.Test) query.Truth {
-	left, ok := requirements(a)
-	right, valid := requirements(b)
-	if !ok || !valid || left.subject != producer(a) || right.subject != producer(b) {
-		return query.Unknown
-	}
-	if left.kind != right.kind || len(left.checks) != len(right.checks) {
-		return query.False
-	}
-	counts := map[constraint]int{}
-	for _, c := range left.checks {
-		counts[c]++
-	}
-	for _, c := range right.checks {
-		counts[c]--
-		if counts[c] < 0 {
-			return query.False
-		}
-	}
-	return query.True
-}
 func isolated(t *graph.Test) bool {
 	v := producer(t)
 	if v == nil || len(t.Operations) != 1 || t.Operations[0] != v.Origin || !closedCall(v.Origin) {
@@ -63,35 +40,11 @@ func compareCases(a, b *graph.Test, op string) query.Truth {
 	}
 	x, y := producer(a), producer(b)
 	switch op {
-	case "varying_input":
-		return varyingInput(a, b)
-	case "equivalent_domain":
-		left, ok := requirements(a)
-		right, valid := requirements(b)
-		if !ok || !valid || left.kind != right.kind {
-			return query.Unknown
-		}
-		values := candidates(left, right)
-		// Bidirectional inclusion, not just a shared witness. An empty
-		// candidate set or unsupported operation proves nothing.
-		if preserves(left, right, values) && preserves(right, left, values) {
-			return query.True
-		}
-		return query.Unknown
-	case "same_expression":
-		return truth(checksKey(a, false) == checksKey(b, false))
-	case "same_shape":
-		return truth(checksKey(a, true) == checksKey(b, true))
 	case "same_setup":
 		if isolated(a) && isolated(b) {
 			return query.True
 		}
 		return query.Unknown
-	case "same_slice":
-		if !isolated(a) || !isolated(b) || x.Origin.Target != y.Origin.Target {
-			return query.Unknown
-		}
-		return sameContract(a, b)
 	}
 	if x == nil || y == nil || x.Origin == nil || y.Origin == nil {
 		return query.Unknown
@@ -123,25 +76,6 @@ func bucket(t *graph.Test) string {
 		return t.Path + "\x00target\x00" + v.Origin.Target
 	}
 	return t.Path + "\x00" + v.Shape()
-}
-func swapped(p *casePair) (answer, bool) {
-	x, ok := requirements(p.a)
-	y, ok2 := requirements(p.b)
-	if !ok || !ok2 || x.kind != y.kind || !p.a.Supports(producer(p.a)) || !p.b.Supports(producer(p.b)) {
-		return answer{}, false
-	}
-	var first answer
-	for _, v := range candidates(x, y) {
-		if len(v.Raw) > 1900 || x.replay(v) != query.True || y.replay(v) != query.True {
-			continue
-		}
-		if first.Kind == "" {
-			first = v
-		} else if first != v {
-			return answer{"interchangeable " + first.Kind, first.Raw + " ↔ " + v.Raw}, true
-		}
-	}
-	return answer{}, false
 }
 func residual(left, right []*graph.Check) []*graph.Check {
 	counts := map[string]int{}
@@ -299,34 +233,4 @@ func delta(before, after *graph.Test) *change {
 		}
 	}
 	return c
-}
-
-// Collapse only pairs with identical inputs, checks and resolved producer.
-// A pairwise compatibility witness alone is not transitive. Fold after query
-// evaluation so all budgets and truncation diagnostics still apply.
-func foldDuplicates(m query.Match, p *casePair, rest []query.Match, groups map[*graph.Test]*Group) []graph.Span {
-	if !isolated(p.a) {
-		return nil
-	}
-	same := func(t *graph.Test) bool {
-		return compareCases(p.a, t, "same_slice") == query.True &&
-			compareCases(p.a, t, "same_expression") == query.True &&
-			equalInputs(producer(p.a).Origin, producer(t).Origin) == query.True
-	}
-	if !same(p.b) {
-		return nil
-	}
-	var out []graph.Span
-	for i, next := range rest {
-		if next.Subject == nil || next.Rule.ID != m.Rule.ID {
-			continue
-		}
-		q, ok := next.Subject.Data.(*casePair)
-		if !ok || (groups[q.a] == nil && groups[q.b] == nil) || !same(q.a) || !same(q.b) {
-			continue
-		}
-		out = append(out, q.a.Span, q.b.Span)
-		rest[i].Subject = nil
-	}
-	return out
 }

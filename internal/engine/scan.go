@@ -215,13 +215,11 @@ func uniquePaths(s *snapshot) map[string]string {
 	return m
 }
 
-// Retain only isolated scalar cases for cross-file comparison on full scans.
 // Combine reports in path order so scheduling never affects output.
 func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) {
 	paths := slices.Sorted(maps.Keys(current.selected))
 	reports := make([]*Report, len(paths))
 	companions := make([][]companion, len(paths))
-	pending := make([][]pendingCase, len(paths))
 	workers := o.Workers
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
@@ -290,7 +288,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					}
 				}
 				part := &Report{baseFindingIDs: map[string]bool{}, Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-				pending[i] = part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove)
+				part.analyze(p, o, current, old, tests, previous, paired, ambiguousMove)
 				reports[i] = part
 			}
 		}()
@@ -300,7 +298,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	}
 	close(jobs)
 	wg.Wait()
-	r.finishFamilies(p, o, pending)
 	for _, part := range reports {
 		if part == nil {
 			continue
@@ -404,10 +401,10 @@ type selectedTest struct {
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) {
 	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, ambiguousMove)
 	r.evaluateTests(p, o, current, old, tests, previous, selected, groups, families)
-	return r.collectGroups(o, old, selected)
+	r.collectGroups(o, selected)
 }
 
 func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
@@ -498,11 +495,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			a.tracked = current.tracked
 			root := a.wrap(t)
 			r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
-			for _, c := range t.Checks {
-				check := a.wrap(c)
-				roots := fields{"test": root, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
-				r.collect(g, a, p.Eval("assertion", roots, a.fact))
-			}
 			if o.Diagnostics {
 				g.trace = a.operationTrace(t, g)
 			}
@@ -533,11 +525,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				pa.tracked = old.tracked
 				proot := pa.wrap(prev)
 				prevRep.collect(prevGroup, pa, p.Eval("test", fields{"test": proot}, pa.fact))
-				for _, c := range prev.Checks {
-					check := pa.wrap(c)
-					roots := fields{"test": proot, "assertion": check, "actual": check.Fields["subject"], "expected": check.Fields["expected"]}
-					prevRep.collect(prevGroup, pa, p.Eval("assertion", roots, pa.fact))
-				}
 				baseEvals = append(baseEvals, baseEval{test: t, group: g, prevGroup: prevGroup})
 			}
 			if snapshotExpectationRewritten(old, current, t) {
@@ -558,7 +545,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 		}
 	}
-	r.compareFamilies(p, families, groups, false)
+	r.compareFamilies(p, families, groups)
 	r.compareRows(p, tests, groups)
 
 	// Reconcile base findings and resolved findings AFTER family/row evaluation.
@@ -596,20 +583,13 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 	}
 }
 
-func (r *Report) collectGroups(o Options, old *snapshot, selected []selectedTest) []pendingCase {
-	var pending []pendingCase
+func (r *Report) collectGroups(o Options, selected []selectedTest) {
 	for _, item := range selected {
-		t, g := item.test, item.group
-		if old == nil && len(o.Paths) == 0 && isolated(t) && producer(t).Origin.Production {
-			pending = append(pending, r.deferCase(t, g, o))
-			continue
-		}
-		r.include(g, o)
+		r.include(item.group, o)
 		if o.Diagnostics {
-			r.Diagnostics = append(r.Diagnostics, diagnostic(g, t))
+			r.Diagnostics = append(r.Diagnostics, diagnostic(item.group, item.test))
 		}
 	}
-	return pending
 }
 func (r *Report) cut(g *Group, reason string) {
 	r.Run.Truncated++

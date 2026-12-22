@@ -1,93 +1,12 @@
 package engine
 
 import (
-	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
-
-// Inclusion requires a proof over the modeled domain and a distinguishing
-// result. A single accepted example cannot establish implication.
-func (a *arena) strictSubset(strong, weak *node) query.Truth {
-	left, ok := requirements(strong.Data.(*graph.Test))
-	right, valid := requirements(weak.Data.(*graph.Test))
-	if !ok || !valid || left.kind != right.kind {
-		return query.Unknown
-	}
-	values := candidates(left, right)
-	if !preserves(left, right, values) {
-		return query.Unknown
-	}
-	for _, x := range values {
-		if len(x.Raw) <= 4096 && left.replay(x) == query.False && right.replay(x) == query.True {
-			a.answers[strong.ID+":"+weak.ID+"strict_subset"] = x
-			return query.True
-		}
-	}
-	if preserves(right, left, values) {
-		return query.False
-	}
-	return query.Unknown
-}
-func (a *arena) relationEvidence(step query.Step) *Witness {
-	if step.Op != "strict_subset" || len(step.Args) != 2 {
-		return nil
-	}
-	key := step.Args[0] + ":" + step.Args[1] + step.Op
-	x, ok := a.answers[key]
-	if !ok {
-		return nil
-	}
-	strong := a.byID[step.Args[0]].Data.(*graph.Test)
-	weak := a.byID[step.Args[1]].Data.(*graph.Test)
-	return &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: clip(fmt.Sprintf("Accepted by %s at %s:%d and rejected by %s at %s:%d. Every modeled answer admitted by the latter passes the former.", weak.Name, weak.Path, weak.Line, strong.Name, strong.Path, strong.Line))}
-}
-
-// Match row values by binding identity and argument position. Different
-// labels, unused columns and similar-looking literals are insufficient.
-func varyingInput(a, b *graph.Test) query.Truth {
-	if a.Span != b.Span || len(a.Parameters) == 0 || len(a.Parameters) != len(b.Parameters) {
-		return query.False
-	}
-	x, y := producer(a), producer(b)
-	if x == nil || y == nil || x.Origin == nil || y.Origin == nil || len(x.Origin.Arguments) != len(y.Origin.Arguments) {
-		return query.Unknown
-	}
-	varied := false
-	for i, arg := range x.Origin.Arguments {
-		other := y.Origin.Arguments[i]
-		l, ok := literal(arg)
-		r, valid := literal(other)
-		if !ok || !valid {
-			return query.Unknown
-		}
-		if l == r {
-			continue
-		}
-		bound := false
-		for j, param := range a.Parameters {
-			if param == arg && b.Parameters[j] == other {
-				bound = true
-				break
-			}
-		}
-		if !bound {
-			return query.False
-		}
-		varied = true
-	}
-	return truth(varied)
-}
-
-func (a *arena) weakerCase(m query.Match) *graph.Test {
-	for _, step := range m.Proof {
-		if step.Op == "strict_subset" && step.Truth == query.True && len(step.Args) == 2 {
-			return a.byID[step.Args[1]].Data.(*graph.Test)
-		}
-	}
-	return nil
-}
 
 // Include every static row before applying path or revision selection.
 func (r *Report) compareRows(p *query.Plan, tests []*graph.Test, groups map[*graph.Test]*Group) {
@@ -116,6 +35,53 @@ func (r *Report) compareRows(p *query.Plan, tests []*graph.Test, groups map[*gra
 		r.collect(group, a, p.Eval("table", fields{"tables": []*node{family}}, a.fact))
 		if a.observationLimit {
 			r.cut(group, "observation limit")
+		}
+	}
+}
+
+// compareFamilies evaluates family rules over cases of one operation in one
+// file.
+func (r *Report) compareFamilies(p *query.Plan, families map[string][]*graph.Test, groups map[*graph.Test]*Group) {
+	for _, key := range slices.Sorted(maps.Keys(families)) {
+		tests := families[key]
+		if len(tests) < 2 {
+			continue
+		}
+		i := slices.IndexFunc(tests, func(t *graph.Test) bool { return groups[t] != nil })
+		if i < 0 {
+			continue
+		}
+		g := groups[tests[i]]
+		if len(tests) > 91 {
+			r.cut(g, "family exceeds pair limit")
+			continue
+		}
+		a := newArena()
+		family := a.family(tests)
+		if a.sliceLimit {
+			r.cut(g, "family slice limit")
+		}
+		result := p.Eval("family", fields{"family": family, "families": []*node{family}}, a.fact)
+		if a.observationLimit {
+			r.cut(g, "observation limit")
+		}
+		// Never attach evidence to an unrelated first member of the bucket.
+		matches := result.Matches
+		result.Matches = nil
+		r.collect(g, a, result)
+		for _, m := range matches {
+			anchor := g
+			switch v := m.Subject.Data.(type) {
+			case *casePair:
+				if anchor = groups[v.a]; anchor == nil {
+					anchor = groups[v.b]
+				}
+			case *graph.Test:
+				anchor = groups[v]
+			}
+			if anchor != nil {
+				r.collect(anchor, a, query.Result{Matches: []query.Match{m}})
+			}
 		}
 	}
 }

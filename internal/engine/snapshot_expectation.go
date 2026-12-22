@@ -24,23 +24,6 @@ func expectedSnapshotPath(testPath string) string {
 	return path.Join(dir, "__snapshots__", base+".snap")
 }
 
-func trackedSnapshotExpectation(tracked map[string]bool, c *graph.Check) query.Truth {
-	if c == nil || c.Variant != "snapshot" {
-		return query.False
-	}
-	if tracked == nil {
-		return query.Unknown
-	}
-	snapPath := expectedSnapshotPath(c.Path)
-	if snapPath == "" {
-		return query.Unknown
-	}
-	if tracked[snapPath] {
-		return query.True
-	}
-	return query.False
-}
-
 func snapshotFileChanged(old, current *snapshot, testPath string) bool {
 	if old == nil || current == nil {
 		return false

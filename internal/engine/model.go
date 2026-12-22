@@ -26,7 +26,6 @@ type arena struct {
 	n          int
 	limited    bool
 }
-type checkPair struct{ a, b *graph.Check }
 type casePair struct{ a, b *graph.Test }
 type change struct {
 	before, after  *graph.Test
@@ -116,29 +115,6 @@ func (a *arena) wrap(x any) *node {
 		if v.Kind == "condition" {
 			incomplete(n, "operands")
 		}
-	case *graph.Summary:
-		if v == nil {
-			return nil
-		}
-		n = a.make("Summary", v)
-		n.Fields["outputs"] = many(a, v.Outputs)
-		n.Fields["guards"] = many(a, v.Guards)
-		n.Fields["checks"] = many(a, v.Checks)
-		n.Fields["effects"] = many(a, v.Effects)
-		if !v.Complete {
-			incomplete(n, "outputs", "guards", "checks", "effects")
-		}
-	case *graph.Output:
-		if v == nil {
-			return nil
-		}
-		n = a.make("Output", v)
-		n.Fields["inputs"] = many(a, v.Inputs)
-		a.field(n, "identity", v.Identity)
-		a.field(n, "result", v.Result)
-		if !v.Complete {
-			incomplete(n, "inputs")
-		}
 	case *constraintObservation:
 		n = a.make("ConstraintObservation", v)
 		a.field(n, "operation", v.operation)
@@ -151,7 +127,6 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Operation", v)
 		incomplete(n, "observations")
-		a.field(n, "summary", v.Summary)
 		a.field(n, "returned", v.Returned)
 		a.field(n, "configuration", v.Configuration)
 		n.Fields["arguments"] = many(a, v.Arguments)
@@ -250,7 +225,6 @@ func (a *arena) wrap(x any) *node {
 			}
 		}
 		n.Fields["subjects"] = subjects
-		a.observations(n, v)
 		n.Fields["values"] = many(a, v.Values)
 		n.Fields["operations"] = many(a, v.Operations)
 		index := a.insights(v)
@@ -276,9 +250,9 @@ func (a *arena) wrap(x any) *node {
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "pairs", "flows", "regions", "exits")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "flows", "regions", "exits")
 		case !v.ChecksClosed():
-			incomplete(n, "subjects", "checks", "pairs")
+			incomplete(n, "subjects", "checks")
 		}
 		if v.Widest() == graph.DeclarationExtent {
 			incomplete(n, "paths")
@@ -292,26 +266,6 @@ func (a *arena) wrap(x any) *node {
 				incomplete(inner, "checks")
 			}
 		}
-		var pairs []*node
-		visited := 0
-	outer:
-		for i, left := range v.Checks {
-			for _, right := range v.Checks[i+1:] {
-				visited++
-				if visited > 4096 {
-					incomplete(n, "pairs")
-					a.limited = true
-					break outer
-				}
-				if len(left.Operands) == 0 || len(right.Operands) == 0 || left.Operands[0] != right.Operands[0] {
-					continue
-				}
-				p := a.make("CheckPair", &checkPair{left, right})
-				p.Fields["left"], p.Fields["right"] = a.wrap(left), a.wrap(right)
-				pairs = append(pairs, p)
-			}
-		}
-		n.Fields["pairs"] = pairs
 		populateTestOperationSets(a, n, v)
 	}
 	return n
