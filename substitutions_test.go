@@ -192,7 +192,8 @@ func TestT613AdmitsEffectPolarityAndControls(t *testing.T) {
 		"test_t613.py": `from prod import enable
 
 def test_unchecked_write_pos(obj):
-    assert enable(obj) == True
+    res = enable(obj)
+    assert res == True
 
 def test_checked_write_control(obj):
     assert enable(obj) == True
@@ -227,11 +228,24 @@ def test_unresolved_helper_unknown(obj):
 			if g.Test != "test_unchecked_write_pos" {
 				t.Fatalf("unexpected T613 on %s: %+v", g.Test, f)
 			}
-			if f.Witness == nil || f.Witness.Type != "omitted write" || f.Witness.Value == "" {
-				t.Fatalf("expected omitted write witness on T613, got %+v", f.Witness)
+			wantWitness := `omit write at line 2 and return bool "true"`
+			if f.Witness == nil || f.Witness.Type != "omitted write" || f.Witness.Value != wantWitness {
+				t.Fatalf("expected witness {omitted write %q} on T613, got %+v", wantWitness, f.Witness)
 			}
 			if f.Span.Path != "test_t613.py" || f.Span.Line != 4 {
-				t.Fatalf("expected decisive span test_t613.py:4, got %s:%d", f.Span.Path, f.Span.Line)
+				t.Fatalf("expected operation span test_t613.py:4, got %s:%d", f.Span.Path, f.Span.Line)
+			}
+			var hasWriteSpan, hasAssertSpan bool
+			for _, rel := range f.Related {
+				if rel.Path == "prod.py" && rel.Line == 2 {
+					hasWriteSpan = true
+				}
+				if rel.Path == "test_t613.py" && rel.Line == 5 {
+					hasAssertSpan = true
+				}
+			}
+			if !hasWriteSpan || !hasAssertSpan {
+				t.Fatalf("expected omitted write span prod.py:2 and assertion span test_t613.py:5 in Related, got %+v", f.Related)
 			}
 			hits++
 		}
