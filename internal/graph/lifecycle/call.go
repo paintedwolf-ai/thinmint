@@ -25,7 +25,7 @@ func steps(n syntax.Node) []step {
 		if n.Kind() == syntax.Call {
 			on = n.One(syntax.PartCallee)
 		}
-		if on.Kind() == syntax.Template {
+		if on.Valid() && on.Kind() == syntax.Template {
 			if n.Kind() == syntax.Call {
 				out = append(out, step{called, n, n})
 			}

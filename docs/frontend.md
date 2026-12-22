@@ -217,7 +217,9 @@ type Step struct {
 ```go
 package lifecycle
 
-func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) []*Test
+// Discover also returns the declarations that may be tests. With an error the
+// file was not read, and a report has to name it.
+func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclassified, error)
 
 type Test struct {
 	Name, Framework string
@@ -229,6 +231,7 @@ type Test struct {
 	Inputs          []Input     // target, through, provider, shared
 	Rows            []Row       // values for each input; one frame each
 	Expects         []checks.Step // a failure expected of the whole body
+	Prints          *Printed      // the output that the test must have
 	Result          Result
 	Gaps            []Gap // what is outside the tree: node, missing identity
 }
