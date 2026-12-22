@@ -52,16 +52,16 @@ func (w *state) leave(l leaving, at syntax.Node) {
 	case l.to == nil || l.to == w.ends:
 		w.record(l.exit)
 	case l.by == byFailure:
-		w.recordFailure(at, nil) // the caller goes on
+		w.recordFailure(w.span(at), nil) // the caller goes on
 	}
 	w.depart(l)
 }
 
 // recordFailure notes a failure after which the test goes on. It has no order,
 // because it ends nothing.
-func (w *state) recordFailure(at syntax.Node, check *graph.Check) {
+func (w *state) recordFailure(at graph.Span, check *graph.Check) {
 	w.now.paths = slices.Clone(w.now.paths)
-	w.record(&graph.Exit{Kind: byFailure, Region: w.region, Span: w.span(at), Check: check, Unconditional: !w.conditional})
+	w.record(&graph.Exit{Kind: byFailure, Region: w.region, Span: at, Check: check, Unconditional: !w.conditional})
 	for i := range w.now.paths {
 		w.now.paths[i].failed = true
 	}

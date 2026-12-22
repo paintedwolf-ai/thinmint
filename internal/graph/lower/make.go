@@ -9,10 +9,10 @@ import (
 
 // made is a value of the source without inputs.
 func (w *state) made(n syntax.Node, kind string) *graph.Value {
-	return w.keep(&graph.Value{Span: w.span(n), Kind: kind, Raw: w.text(n)})
+	return w.keep(&graph.Value{Span: w.span(n), Kind: kind, Raw: textOf(n)})
 }
 
-func (w *state) text(n syntax.Node) string { return n.Tree().Source(n.Span()) }
+func textOf(n syntax.Node) string { return n.Tree().Source(n.Span()) }
 
 // derived is a value that depends on others. A part without a value is left out.
 func (w *state) derived(n syntax.Node, kind string, from ...*graph.Value) *graph.Value {

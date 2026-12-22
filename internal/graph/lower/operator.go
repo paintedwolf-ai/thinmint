@@ -150,6 +150,10 @@ func links(n syntax.Node) syntax.Node {
 		return n.One(syntax.PartObject)
 	case syntax.Call:
 		return n.One(syntax.PartCallee)
+	case syntax.Conversion:
+		if n.Attr(syntax.AttrForm) == "present" {
+			return n.One(syntax.PartValue)
+		}
 	}
 	return syntax.Node{}
 }
@@ -157,10 +161,10 @@ func links(n syntax.Node) syntax.Node {
 // skipsSome says that a node is a whole access chain with an optional part.
 func skipsSome(n syntax.Node) bool {
 	next := links(n)
-	if !next.Valid() || links(n.Parent()) == n {
+	if !next.Valid() || links(n.Parent()) == n && !n.Has(syntax.IsClosed) {
 		return false
 	}
-	for ; n.Valid(); n = links(n) {
+	for top := n; n.Valid() && (n == top || !n.Has(syntax.IsClosed)); n = links(n) {
 		if n.Has(syntax.IsOptional) {
 			return true
 		}

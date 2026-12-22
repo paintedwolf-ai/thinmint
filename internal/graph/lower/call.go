@@ -58,7 +58,8 @@ func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 	if known.instance != nil {
 		held.Identity = *known.instance
 	}
-	return held, known.instance != nil || known.chain != checks.Chain{}
+	held.From = known.from
+	return held, known.instance != nil || known.chain != checks.Chain{} || known.from.Valid()
 }
 
 // memberIdentity resolves a member through what the object holds here.

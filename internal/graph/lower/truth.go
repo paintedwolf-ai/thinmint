@@ -2,6 +2,7 @@ package lower
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
 
@@ -94,7 +95,9 @@ func compare(op string, x, y syntax.LiteralValue) (is, known bool) {
 		if err != nil || err2 != nil {
 			return false, false
 		}
-		order = cmp.Compare(a, b)
+		if order = cmp.Compare(a, b); order == 0 && x.Value != y.Value && math.Abs(a) >= 1<<53 {
+			return false, false // more digits than the comparison sees
+		}
 	case x.Form == "text" || x.Form == "bool" || x.Form == "null":
 		order = cmp.Compare(x.Value, y.Value)
 	default:

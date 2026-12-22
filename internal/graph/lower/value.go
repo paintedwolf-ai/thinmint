@@ -48,6 +48,11 @@ func (w *walker) eval(n syntax.Node) *graph.Value {
 	} else {
 		v = w.node(n)
 	}
+	if k := n.Kind(); v != nil && (k == syntax.Call || k == syntax.Member) && !w.about[v].from.Valid() {
+		known := w.about[v]
+		known.from = n
+		w.about[v] = known
+	}
 	for _, u := range n.All(syntax.PartUnread) {
 		w.opaque(u)
 	}

@@ -56,8 +56,7 @@ func (p program) Matcher(runners []string, known checks.Known, value syntax.Node
 	return checks.Matcher(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, value)
 }
 
-// Handle is false until the tables can say it.
-func (p program) Handle(surface, provided string) bool { return false }
+func (p program) Handle(surface, provided string) bool { return p.set.Handle(surface, provided) }
 
 func (p program) Row(n syntax.Node) *frameworks.CheckRow {
 	m, _ := p.set.Row(n.Tree().Surface().Name, p.Identity(n))

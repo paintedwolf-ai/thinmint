@@ -10,7 +10,7 @@ import (
 
 // extent runs the subject of a check, and judges how it ends.
 func (r *reading) extent(s checks.Step, run func()) *graph.Value {
-	operands := r.operands(s.Operands)
+	operands := r.operands(s.At, s.Operands)
 	base := r.fork()
 	if s.Row.Effect == "protects" {
 		out := r.watch(s.At, func() { r.in("body", s.At, false, run) })
@@ -120,7 +120,7 @@ func (r *reading) typeName(t syntax.Node) string {
 	if name := id.FullName(); name != "" {
 		return name
 	}
-	return r.text(t)
+	return textOf(t)
 }
 
 // protected runs what a row says is like a try: suppress, runCatching or the

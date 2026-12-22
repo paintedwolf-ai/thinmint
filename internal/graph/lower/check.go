@@ -11,28 +11,51 @@ import (
 
 // check records a check, and the way the code goes on when it fails.
 func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
-	c := r.newCheck(s.At, string(s.Kind), append([]*graph.Value{subject}, operands...)...)
+	c := r.newCheck(s.At, string(s.Kind))
 	c.Fatal = failing(s.Row)
-	if s.Negated {
-		c.Variant = "negated"
-	}
-	for _, o := range s.Operands {
-		c.Original = append(c.Original, r.text(o.Node))
-	}
-	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
-		c.Kind = "condition"
-	}
+	states(c, s, subject, operands, false)
+	known := c.Kind != "condition"
 	condition := subject
 	if s.Kind == frameworks.Falsy && subject != nil {
 		condition = r.expression(s.At, "!", subject)
 	}
-	if s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy {
+	is, fixed := r.isTruth(s, operands)
+	switch {
+	case !known:
+		condition = nil
+	case fixed && decides(subject):
+		if condition = subject; !is {
+			condition = r.expression(s.At, "!", subject)
+		}
+		compared(c, condition)
+	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
 		condition = r.asExpression(s, subject, operands)
-	} else {
-		r.compared(c, condition)
+	default:
+		compared(c, condition)
 	}
 	r.decide(s, c, condition)
 	return c.Caught
+}
+
+// isTruth says that a check asks for exactly true or exactly false.
+func (r *reading) isTruth(s checks.Step, operands []*graph.Value) (is, ok bool) {
+	if s.Kind != frameworks.Identity && s.Kind != frameworks.Equal || s.Negated || s.Subject.View != "" || len(operands) != 1 {
+		return false, false
+	}
+	l := r.about[operands[0]].literal
+	if l == nil || !l.Complete || l.Form != "bool" {
+		return false, false
+	}
+	return l.Value == "true", true
+}
+
+// decides says that a value is always true or false, as a comparison is.
+func decides(v *graph.Value) bool {
+	if v == nil || v.Kind != expressionKind {
+		return false
+	}
+	_, ok := comparisons[v.Name]
+	return ok || v.Name == "!" || v.Name == symbol(syntax.OpIn) || v.Name == symbol(syntax.OpNotIn)
 }
 
 // asExpression is the condition under which a check with two operands holds.
@@ -99,10 +122,23 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 			return nil
 		}
 	}
+	of, held := w.verdict(guard)
+	if of != nil && of.check != nil && !held {
+		// The check has failed on every path that comes here.
+		of.check.Fatal = of.check.Fatal || fatal
+		if w.watched == 0 {
+			w.out, w.now = w.out[:from], flow{env: w.now.env.push()}
+		}
+		return nil
+	}
 	c := w.newCheck(arm, string(frameworks.Falsy), guard)
 	c.Controls = slices.DeleteFunc(c.Controls, func(v *graph.Value) bool { return v == guard })
 	c.Fatal = fatal
-	w.compared(c, w.expression(arm, "!", guard))
+	if of != nil && of.check == nil {
+		states(c, of.step, of.subject, of.operands, held)
+	} else {
+		compared(c, w.expression(arm, "!", guard))
+	}
 	if w.watched == 0 {
 		// The failure of a check is not a path of its own, unless something
 		// looks at it.

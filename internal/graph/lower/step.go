@@ -41,6 +41,9 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 	if e.Value.Is == "subject" || e.Value.Is == "matched" {
 		return r.values[s.Subject.Node]
 	}
+	if e.Value.Is == "passed" && s.Row.Effect == "check" {
+		return r.passed(n, s)
+	}
 	return made[e.Value.Step]
 }
 
@@ -82,11 +85,22 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		return r.extent(s, func() { r.subject(s.Subject) })
 	}
 	subject := r.valueOf(s.Subject.Node)
-	operands := r.operands(s.Operands)
+	operands := r.operands(s.At, s.Operands)
 	for _, g := range s.Gaps {
 		r.valueOf(g.At)
 	}
+	switch h := r.handled(s); {
+	case h == no:
+		return r.effect(s, subject, operands)
+	case h == perhaps:
+		v := r.effect(s, subject, operands)
+		v.Origin.Unknown = true
+		r.unknown(unknown{reason: "a check through a value that may be another test", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: append(operands, subject), mayCheck: true, mayExit: true})
+		return v
+	}
 	switch s.Row.Effect {
+	case "comparison":
+		return r.compares(s, subject, operands)
 	case "check":
 		return r.check(s, subject, operands)
 	case "step":
@@ -101,19 +115,25 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	return r.effect(s, subject, operands)
 }
 
-func (r *reading) operands(from []checks.Operand) []*graph.Value {
+// operands gives the values that a step compares with. A value that the row
+// states is placed at the call.
+func (r *reading) operands(at syntax.Node, from []checks.Operand) []*graph.Value {
 	var out []*graph.Value
 	for _, o := range from {
 		if o.Matcher != nil {
 			for _, s := range o.Matcher.Steps {
-				out = append(out, r.operands(s.Operands)...)
+				out = append(out, r.operands(at, s.Operands)...)
 			}
 			continue
 		}
 		if o.Role == frameworks.AsCall || o.Role == frameworks.AsHandler {
 			continue // it describes a call that is not made, or runs later
 		}
-		if v := r.valueOf(o.Node); v != nil && o.Role != frameworks.AsMessage {
+		if !o.Node.Valid() && o.Value.Form != "" {
+			out = append(out, r.literal(at, syntax.LiteralValue{Form: o.Value.Form, Value: o.Value.Text, Complete: true}))
+			continue
+		}
+		if v := r.valueOf(o.Node); v != nil && o.Role != frameworks.AsMessage && o.Role != frameworks.AsHandle {
 			out = append(out, v)
 		}
 	}
@@ -131,7 +151,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	v := c.operation()
 	op := v.Origin
 	op.Total = harmless(s.Row)
-	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "none", "nullable"}, s.Row.Effect)
+	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "none", "nullable", "comparison"}, s.Row.Effect)
 	switch s.Row.Effect {
 	case "double", "scoped_state":
 		op.MockSetup = true
@@ -179,7 +199,7 @@ func (r *reading) fail(at syntax.Node, row *frameworks.CheckRow, check *graph.Ch
 	l := leaving{by: byFailure, failure: raised(row.Throws)}
 	switch row.Failure {
 	case "record":
-		r.recordFailure(at, check)
+		r.recordFailure(r.span(at), check)
 		return
 	case "end_function":
 		l.by, l.to, l.settled = byFailure, r.frame.target, true

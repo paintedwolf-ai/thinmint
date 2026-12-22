@@ -191,6 +191,8 @@ type about struct {
 	later    func() *graph.Value // the call that runs when it is awaited
 	chain    checks.Chain        // what a check on it continues
 	subject  *graph.Value        // what that chain is about
+	verdict  *verdictOf          // how a comparison ended
+	from     syntax.Node         // the call or member that gave it
 }
 
 func newMemory() memory {

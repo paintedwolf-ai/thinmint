@@ -390,7 +390,26 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 			no.paths = append(no.paths, p)
 		}
 	}
+	if of, held := w.verdict(guard); of != nil && of.check != nil {
+		failed := &no
+		if !held {
+			failed = &yes
+		}
+		w.failedOn(failed, of.check)
+	}
 	return yes, no
+}
+
+// failedOn notes on every path of a flow that a check failed and the test went
+// on.
+func (w *state) failedOn(f *flow, c *graph.Check) {
+	if !f.live() || c.Fatal {
+		return
+	}
+	outer := w.now
+	w.now = *f
+	w.recordFailure(c.Span, c)
+	*f, w.now = w.now, outer
 }
 
 // fork starts a region whose end joins several flows, and returns the values

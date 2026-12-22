@@ -9,7 +9,7 @@ import (
 )
 
 func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) *graph.Check {
-	c := &graph.Check{Span: w.span(at), Kind: kind, Expr: w.text(at), Controls: slices.Clone(w.controls)}
+	c := &graph.Check{Span: w.span(at), Kind: kind, Expr: textOf(at), Controls: slices.Clone(w.controls)}
 	c.Operands = slices.DeleteFunc(operands, func(v *graph.Value) bool { return v == nil })
 	c.CallSite = c.Span
 	if w.frame.site != nil {
@@ -22,7 +22,7 @@ func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) 
 }
 
 // compared reads a truth check of a comparison as the check it states.
-func (w *state) compared(c *graph.Check, condition *graph.Value) {
+func compared(c *graph.Check, condition *graph.Value) {
 	positive := true
 	for condition != nil && condition.Kind == expressionKind && condition.Name == "!" && len(condition.Args) == 1 {
 		condition, positive = condition.Args[0], !positive
@@ -41,7 +41,7 @@ func (w *state) compared(c *graph.Check, condition *graph.Value) {
 	left, right := condition.Args[0], condition.Args[1]
 	if kinds, ok := comparisons[condition.Name]; ok {
 		c.Operands = []*graph.Value{left, right}
-		if !positive && kinds[0].Ordered() && left.Type != "integer" && left.Type != "text" {
+		if !positive && kinds[0].Ordered() && !total(left) {
 			c.Kind, c.Variant = string(kinds[0]), "negated" // NaN is on neither side
 			return
 		}

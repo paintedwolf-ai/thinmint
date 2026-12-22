@@ -153,6 +153,11 @@ var rows = map[string]frameworks.CheckRow{
 	"raises": {Effect: "check", Use: "must_fail", Failure: "throw"},
 	"absorb": {Effect: "protects"},
 	"size":   {Effect: "size"},
+	"same":   {Effect: "comparison", Kind: frameworks.Equal, Returns: "passed"},
+	"less":   {Effect: "comparison", Kind: frameworks.Lt, Returns: "passed"},
+	"diff":   {Effect: "comparison", Kind: frameworks.Equal, Returns: "difference"},
+	"holds":  {Effect: "check", Kind: frameworks.Truthy, Failure: "record", Returns: "passed"},
+	"on":     {Effect: "check", Kind: frameworks.Truthy, Failure: "throw"}, // on(handle, value)
 }
 
 func (written) Matcher([]string, checks.Known, syntax.Node) (checks.Expression, bool) {
@@ -174,6 +179,10 @@ func (w written) Read(_ []string, _ checks.Known, call syntax.Node) (checks.Expr
 		values = append(values, a.One(syntax.PartValue))
 	}
 	operand := map[string]frameworks.Role{"skip": frameworks.AsCondition, "check": frameworks.AsExpected}[row.Effect]
+	if callee.Name() == "on" {
+		s.Operands = []checks.Operand{{Role: frameworks.AsHandle, Node: values[0]}}
+		values = values[1:]
+	}
 	switch {
 	case row.Use == "must_fail" || row.Effect == "protects":
 		if len(values) > 0 {
@@ -191,7 +200,7 @@ func (w written) Read(_ []string, _ checks.Known, call syntax.Node) (checks.Expr
 			s.Operands = append(s.Operands, checks.Operand{Role: operand, Node: v})
 		}
 	}
-	return checks.Expression{Steps: []checks.Step{s}}, true
+	return checks.Expression{Steps: []checks.Step{s}, Value: checks.Returned{Is: row.Returns}}, true
 }
 
 // lowered lowers the first function of a file as a test.
@@ -200,7 +209,11 @@ func lowered(t *testing.T, surface string, items ...draft) *walker {
 	tree := st.File(t, st.Surface(t, surface), "test", items...)
 	fn := tree.Root().All(syntax.PartItems)[0]
 	l := &Lowerer{meanings: written{tree.Root()}}
-	return l.walk(&lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}}, nil, 0)
+	test := &lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}}
+	for _, p := range fn.All(syntax.PartParameters) {
+		test.Inputs = append(test.Inputs, lifecycle.Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: "test"})
+	}
+	return l.walk(test, nil, 0)
 }
 
 // on makes a call of a name with names as arguments.
@@ -244,7 +257,7 @@ func shownPath(t *graph.Test, p *graph.Path, names map[int]string) string {
 		for _, o := range c.Operands {
 			on = append(on, names[o.Span.Start])
 		}
-		entries = append(entries, entry{t.CheckOrder(c), c.Kind + " " + strings.Join(on, ",")})
+		entries = append(entries, entry{t.CheckOrder(c), strings.TrimSpace(c.Kind + " " + strings.Join(on, ",") + " " + c.Variant)})
 	}
 	for _, e := range p.Exits {
 		text := string(e.Kind)

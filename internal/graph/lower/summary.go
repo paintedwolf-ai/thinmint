@@ -188,7 +188,7 @@ func (b *summarizer) row(e checks.Expression) {
 // harmless says that a row describes an effect that no test fails or ends by.
 func harmless(r *frameworks.CheckRow) bool {
 	switch r.Effect {
-	case "none", "size", "text", "message", "quantifier", "reversible", "nullable", "pure", "output", "ambient", "wildcard":
+	case "none", "size", "text", "message", "quantifier", "reversible", "nullable", "pure", "output", "ambient", "wildcard", "comparison":
 		return true
 	}
 	return false

@@ -102,7 +102,7 @@ func TestExpectedFailure(t *testing.T) {
 			return drafts{st.Call(st.Name("raises"), st.Name(kind), lambda(body())), on("check", "b")}
 		})
 	}
-	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "caught throw;  TypeError; truthy b")
+	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "caught throw; TypeError; truthy b")
 	expect(t, raising("TypeError", func() draft { return throws("SyntaxError") }), "throw")
 	expect(t, raising("TypeError", func() draft { return on("size", "x") }), "fail")
 }
