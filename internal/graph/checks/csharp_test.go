@@ -1,6 +1,37 @@
 package checks
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// csharpNames stands for the resolver. A name is a type of the namespaces that the
+// file uses, and a member is never in scope by itself.
+type csharpNames struct {
+	fake
+	types []string
+}
+
+func (c csharpNames) Identity(n syntax.Node) resolve.Identity {
+	switch n.Kind() {
+	case syntax.Call:
+		return c.Identity(n.One(syntax.PartCallee))
+	case syntax.Member:
+		return c.Member(c.Identity(n.One(syntax.PartObject)), n)
+	case syntax.Type:
+		return c.Identity(n.One(syntax.PartName))
+	case syntax.Name:
+		for _, t := range c.types {
+			if namespace, ok := strings.CutSuffix(t, "."+n.Name()); ok {
+				return resolve.Identity{Outcome: resolve.External, Module: namespace, Members: []string{n.Name()}}
+			}
+		}
+	}
+	return resolve.Identity{}
+}
 
 const csharpFile = `using System;
 using Xunit;
@@ -14,7 +45,7 @@ class CartTest {
 
 func TestXunitRows(t *testing.T) {
 	t.Parallel()
-	readsAll(t, "cs", csharpFile, "", through("cs", "", "Xunit.Assert", "Xunit.Record", "System.StringComparison"), []reading{
+	readsAll(t, "cs", csharpFile, "", csharpNames{types: []string{"Xunit.Assert", "Xunit.Record", "System.StringComparison"}}, []reading{
 		{`Assert.True(x)`, "truthy(x)"},
 		{`Assert.False(x, "why")`, "falsy(x message:why)"},
 		{`Assert.Equal(3, x)`, "equal deep method(x expected:3)"},
@@ -52,7 +83,7 @@ func TestXunitRows(t *testing.T) {
 		{`Assert.IsType<string>(x, exactMatch: false)`, "type(x expected:string)"},
 		{`Assert.IsNotType<string>(x)`, "not type(x expected:string)"},
 		{`Assert.IsAssignableFrom<string>(x)`, "type(x expected:string)"},
-		{`Assert.Throws<ArgumentException>(() => f())`, "must_fail(lambda failure:ArgumentException)"},
+		{`Assert.Throws<ArgumentException>(() => f())`, "must_fail exact(lambda failure:ArgumentException)"},
 		{`Assert.ThrowsAny<ArgumentException>(() => f())`, "must_fail(lambda failure:ArgumentException)"},
 		{`Assert.Throws(typeof(ArgumentException), () => f())`, "must_fail(lambda failure:ArgumentException)"},
 		{`Assert.Throws<ArgumentException>("name", () => f())`, "must_fail(lambda failure:ArgumentException)?"},
@@ -62,50 +93,55 @@ func TestXunitRows(t *testing.T) {
 	})
 }
 
+var nunitTypes = []string{
+	"NUnit.Framework.Assert", "NUnit.Framework.Is", "NUnit.Framework.Has", "NUnit.Framework.Does", "NUnit.Framework.Throws", "NUnit.Framework.Contains",
+	"NUnit.Framework.Legacy.ClassicAssert", "NUnit.Framework.StringAssert", "NUnit.Framework.CollectionAssert",
+}
+
 func TestNUnitRows(t *testing.T) {
 	t.Parallel()
-	readsAll(t, "cs", csharpFile, "", through("cs", "", "NUnit.Framework.Assert", "NUnit.Framework", "NUnit.Framework.Throws", "NUnit.Framework.Contains", "NUnit.Framework.Legacy.ClassicAssert", "NUnit.Framework.StringAssert", "NUnit.Framework.CollectionAssert"), []reading{
+	readsAll(t, "cs", csharpFile, "", csharpNames{types: nunitTypes}, []reading{
 		{`Assert.That(x)`, "truthy(x)"},
-		{`Assert.That(x, "why")`, "truthy(x message:why)"},
-		{`Assert.That(x, Is.EqualTo(3))`, "equal deep method(x expected:3)"},
-		{`Assert.That(x, Is.EqualTo(3), "why")`, "equal deep method(x expected:3 message:why)"},
+		{`Assert.That(x, "why")`, "truthy(x message:why) assumed"},
+		{`Assert.That(x, Is.EqualTo(3))`, "equal deep method(x expected:3) assumed"},
+		{`Assert.That(x, Is.EqualTo(3), "why")`, "equal deep method(x expected:3 item:why) assumed"},
 		{`Assert.That(x, Is.Not.EqualTo(3))`, "not equal deep method(x expected:3)"},
-		{`Assert.That(x, Is.EqualTo(3).Within(0.1))`, "equal close(x expected:3 tolerance:0.1)"},
-		{`Assert.That(x, Is.EqualTo(3).Within(1).Percent)`, "(x)?"},
-		{`Assert.That(x, Is.EqualTo("a").IgnoreCase)`, "equal deep culture ignores_case(x expected:a)"},
-		{`Assert.That(x, Is.Null)`, "absent(x)"},
-		{`Assert.That(x, Is.Not.Null)`, "not absent(x)"},
-		{`Assert.That(x, Is.True)`, "truthy(x)"},
-		{`Assert.That(x, Is.Empty)`, "empty(x)"},
+		{`Assert.That(x, Is.EqualTo(3).Within(0.1))`, "equal close(x expected:3 tolerance:0.1) assumed"},
+		{`Assert.That(x, Is.EqualTo(3).Within(1).Percent)`, "(x matcher:{equal close(- expected:3 tolerance:1); ?}) assumed"},
+		{`Assert.That(x, Is.EqualTo("a").IgnoreCase)`, "equal deep culture ignores_case(x expected:a) assumed"},
+		{`Assert.That(x, Is.Null)`, "absent(x) assumed"},
+		{`Assert.That(x, Is.Not.Null)`, "present(x) assumed"},
+		{`Assert.That(x, Is.True)`, "truthy(x) assumed"},
+		{`Assert.That(x, Is.Empty)`, "empty(x) assumed"},
 		{`Assert.That(x, Is.GreaterThan(3))`, "gt(x bound:3)"},
-		{`Assert.That(x, Is.AtLeast(3))`, "ge(x bound:3)"},
-		{`Assert.That(x, Is.InRange(1, 3))`, "within(x bound:1 bound:3)"},
-		{`Assert.That(x, Is.GreaterThan(1).And.LessThan(3))`, "(x)"},
-		{`Assert.That(x, Is.SameAs(y))`, "identity(x expected:y)"},
-		{`Assert.That(x, Is.TypeOf<string>())`, "type(x expected:string)"},
-		{`Assert.That(x, Is.InstanceOf(typeof(string)))`, "type(x expected:string)"},
-		{`Assert.That(x, Is.All.GreaterThan(3))`, "gt each(x bound:3)"},
-		{`Assert.That(x, Has.Count.EqualTo(3))`, "equal size(x expected:3)"},
-		{`Assert.That(x, Has.Exactly(3).Items)`, "equal(x expected:3)"},
-		{`Assert.That(x, Has.Exactly(2).GreaterThan(3))`, "(x)?"},
-		{`Assert.That(x, Has.Some.EqualTo(3))`, "contains(x expected:3)"},
-		{`Assert.That(x, Has.None.EqualTo(3))`, "excludes(x expected:3)"},
-		{`Assert.That(x, Has.Some.GreaterThan(3))`, "(x)?"},
-		{`Assert.That(x, Has.Member(3))`, "contains deep method(x expected:3)"},
-		{`Assert.That(x, Has.Property("Name").EqualTo(3))`, "(x)?"},
-		{`Assert.That(x, Does.Contain("a"))`, "contains culture(x expected:a)"},
-		{`Assert.That(x, Does.Not.Contain("a"))`, "not contains culture(x expected:a)"},
-		{`Assert.That(x, Does.StartWith("a").IgnoreCase)`, "prefix culture ignores_case(x expected:a)"},
-		{`Assert.That(x, Does.Match("a+"))`, "pattern(x expected:a+)"},
+		{`Assert.That(x, Is.AtLeast(3))`, "ge(x bound:3) assumed"},
+		{`Assert.That(x, Is.InRange(1, 3))`, "within(x bound:1 bound:3) assumed"},
+		{`Assert.That(x, Is.GreaterThan(1).And.LessThan(3))`, "(x matcher:{gt(- bound:1); lt(- bound:3)}) assumed"},
+		{`Assert.That(x, Is.SameAs(y))`, "identity(x expected:y) assumed"},
+		{`Assert.That(x, Is.TypeOf<string>())`, "type(x expected:string) assumed"},
+		{`Assert.That(x, Is.InstanceOf(typeof(string)))`, "type(x expected:string) assumed"},
+		{`Assert.That(x, Is.All.GreaterThan(3))`, "gt each(x bound:3) assumed"},
+		{`Assert.That(x, Has.Count.EqualTo(3))`, "equal deep method size(x expected:3) assumed"},
+		{`Assert.That(x, Has.Exactly(3).Items)`, "equal(x expected:3) assumed"},
+		{`Assert.That(x, Has.Exactly(2).GreaterThan(3))`, "(x)? assumed"},
+		{`Assert.That(x, Has.Some.EqualTo(3))`, "contains deep method(x expected:3) assumed"},
+		{`Assert.That(x, Has.None.EqualTo(3))`, "excludes deep method(x expected:3) assumed"},
+		{`Assert.That(x, Has.Some.GreaterThan(3))`, "(x)? assumed"},
+		{`Assert.That(x, Has.Member(3))`, "contains deep method(x expected:3) assumed"},
+		{`Assert.That(x, Has.Property("Name").EqualTo(3))`, "(x matcher:{?}) assumed"},
+		{`Assert.That(x, Does.Contain("a"))`, "contains culture(x expected:a) assumed"},
+		{`Assert.That(x, Does.Not.Contain("a"))`, "excludes culture(x expected:a) assumed"},
+		{`Assert.That(x, Does.StartWith("a").IgnoreCase)`, "prefix culture ignores_case(x expected:a) assumed"},
+		{`Assert.That(x, Does.Match("a+"))`, "pattern(x expected:a+) assumed"},
 		{`Assert.That(x, Contains.Substring("a"))`, "contains culture(x expected:a)"},
-		{`Assert.That(() => f(), Is.EqualTo(3))`, "called equal deep method(lambda expected:3)"},
+		{`Assert.That(() => f(), Is.EqualTo(3))`, "equal deep method(lambda called expected:3)"},
 		{`Assert.That(() => f(), Throws.TypeOf<ArgumentException>())`, "must_fail(lambda failure:ArgumentException)"},
 		{`Assert.That(() => f(), Throws.ArgumentNullException)`, "must_fail(lambda failure:System.ArgumentNullException)"},
 		{`Assert.That(() => f(), Throws.Exception.With.Message.EqualTo("no"))`, "(lambda)"},
 		{`Assert.That(() => f(), Throws.Nothing)`, "must_not_fail(lambda)"},
-		{`Assert.That(x, y)`, "(x)?"},
-		{`Assert.Throws<ArgumentException>(() => f())`, "must_fail(lambda failure:ArgumentException)"},
-		{`Assert.Catch(() => f())`, "must_fail(lambda failure:System.Exception)"},
+		{`Assert.That(x, y)`, "(x)? assumed"},
+		{`Assert.Throws<ArgumentException>(() => f())`, "must_fail exact(lambda failure:ArgumentException)"},
+		{`Assert.Catch(() => f())`, "must_fail subtype(lambda failure:System.Exception)"},
 		{`Assert.DoesNotThrow(() => f())`, "must_not_fail(lambda)"},
 		{`Assert.Pass()`, "(-)?"},
 		{`Assert.AreEqual(3, x)`, "equal deep method(x expected:3)"},

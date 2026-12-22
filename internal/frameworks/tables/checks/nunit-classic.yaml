@@ -47,18 +47,18 @@ names:
   LessOrEqual: {effect: check, kind: le, subject: {argument: 0}, operands: [{bound: 1}, {message: {rest: 2}}]}
   Contains: {effect: check, kind: contains, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
   IsInstanceOf:
-  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {count: [2, 3, 4, 5, 6], types: [class]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
   - {takes: {count: [1]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}]}
   - {takes: {types: [any, text]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}]}
   IsNotInstanceOf:
-  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  - {takes: {count: [2, 3, 4, 5, 6], types: [class]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
   - {takes: {count: [1]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], negates: next}
   - {takes: {types: [any, text]}, effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}], negates: next}
   IsAssignableFrom:
-  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: supertype, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
+  - {takes: {count: [2, 3, 4, 5, 6], types: [class]}, effect: check, kind: type, accepts_type: supertype, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
   - {takes: {count: [1]}, effect: check, kind: type, accepts_type: supertype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}]}
   - {takes: {types: [any, text]}, effect: check, kind: type, accepts_type: supertype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}]}
   IsNotAssignableFrom:
-  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: supertype, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
+  - {takes: {count: [2, 3, 4, 5, 6], types: [class]}, effect: check, kind: type, accepts_type: supertype, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
   - {takes: {count: [1]}, effect: check, kind: type, accepts_type: supertype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], negates: next}
   - {takes: {types: [any, text]}, effect: check, kind: type, accepts_type: supertype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: {rest: 1}}], negates: next}
