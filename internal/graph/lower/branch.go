@@ -169,7 +169,10 @@ func (b *branching) arm(arm syntax.Node, guard *graph.Value, certain bool) *grap
 	if !reached && guard != nil {
 		// What a check states does not depend on a path that leads to it.
 		b.now.paths = []path{{}}
-		defer func() { b.out, b.now = b.out[:from], flow{env: b.now.env.push()} }()
+		unknowns := len(b.test.Unknowns)
+		defer func() {
+			b.out, b.now, b.test.Unknowns = b.out[:from], flow{env: b.now.env.push()}, b.test.Unknowns[:unknowns]
+		}()
 	}
 	b.in("branch", arm, true, func() {
 		for _, p := range arm.All(syntax.PartPatterns) {
