@@ -1,0 +1,476 @@
+grammar: java
+reserved: [var]
+# The names of the primitive types are read as the text of their node.
+keywords: [assert, break, byte, case, catch, char, class, continue, default, do, double, else, enum, exports, extends, final, finally, float, for, if, implements, import, instanceof, int,
+  interface, long, module, native, new, open, opens, package, permits, protected, provides, public, record, requires, return, sealed, short, strictfp, switch, synchronized,
+  throw, throws, to, transient, transitive, try, uses, volatile, when, while, with, yield]
+groups:
+  _literal: [binary_integer_literal, character_literal, decimal_floating_point_literal, decimal_integer_literal, "false", hex_floating_point_literal, hex_integer_literal, null_literal, octal_integer_literal, string_literal, "true"]
+  _expression: [_literal, array_access, array_creation_expression, assignment_expression, binary_expression, cast_expression, class_literal, field_access, identifier, instanceof_expression, lambda_expression, method_invocation, method_reference, object_creation_expression, parenthesized_expression, switch_expression, template_expression, ternary_expression, this, unary_expression, update_expression]
+  _type: [annotated_type, array_type, boolean_type, floating_point_type, generic_type, integral_type, scoped_type_identifier, type_identifier, void_type]
+  _primitive: [boolean_type, floating_point_type, integral_type]
+  _annotation: [annotation, marker_annotation]
+  _element_value: [_expression, element_value_array_initializer, _annotation]
+  _exit: [break_statement, continue_statement, return_statement, throw_statement, yield_statement]
+  _loop: [do_statement, enhanced_for_statement, for_statement, while_statement]
+  _declaration: [annotation_type_declaration, class_declaration, enum_declaration, import_declaration, interface_declaration, module_declaration, package_declaration, record_declaration]
+  _statement: [_declaration, _exit, _loop, assert_statement, block, expression_statement, if_statement, labeled_statement, local_variable_declaration, switch_expression, synchronized_statement, try_statement, try_with_resources_statement]
+  _member: [annotation_type_declaration, annotation_type_element_declaration, block, class_declaration, compact_constructor_declaration, constant_declaration, constructor_declaration, enum_constant, enum_declaration, field_declaration, interface_declaration, method_declaration, record_declaration, static_initializer]
+shared:
+  abstract: {in: [{child: [modifiers]}, {child: ["'abstract'"]}]}
+  private: {in: [{child: [modifiers]}, {child: ["'private'"]}]}
+  static: {in: [{child: [modifiers]}, {child: ["'static'"]}]}
+  final: {in: [{child: [modifiers]}, {child: ["'final'"]}]}
+  annotations: {in: [{child: [modifiers]}, {child: [_annotation]}]}
+  type_parameters: {in: [{field: type_parameters}, {child: [type_parameter]}]}
+  type_arguments: {in: [{field: type_arguments}, {child: [_type, wildcard]}]}
+  parameters: {in: [{field: parameters}, {child: [formal_parameter, spread_parameter]}]}
+  arguments: {in: [{field: arguments}, {child: [_expression]}], as: argument}
+  interfaces: {in: [{field: interfaces}, {child: [type_list]}, {child: [_type]}]}
+  import_path: {is: literal, set: {form: text, value: {from: {child: [identifier, scoped_identifier]}}}}
+  # The brackets of `int f()[]` and `int x[]` belong to the type.
+  type:
+    any:
+    - {every: {self: true, where: [{has: {field: dimensions}}]}, is: type, set: {form: list}, parts: {arguments: {field: type}}}
+    - {field: type}
+  declared_type:
+    any:
+    - {every: {item: true, where: [{has: {field: dimensions}}]}, is: type, set: {form: list}, parts: {arguments: {field: type}}}
+    - {field: type}
+  # A body without braces is a block of one statement, and `;` is an empty one.
+  body: {any: [{field: body, where: [{kind: [_statement]}], as: block}, {is: block}]}
+  label_patterns:
+    all:
+    - {in: [{child: [switch_label]}, {child: [_expression, pattern]}], as: pattern}
+    # default beside other labels, as in `case null, default`
+    - {every: {self: true, where: [{has: {in: [{child: [switch_label]}, {child: [_expression, pattern]}]}}, {has: {in: [{child: [switch_label]}, {child: ["'default'"]}]}}]}, is: pattern, set: {form: any}}
+  label_guard: {in: [{child: [switch_label]}, {child: [guard]}]}
+  scoped_object: {any: [{child: [scoped_type_identifier, generic_type]}, {is: name, set: {text: {from: {child: [type_identifier], at: first}}}}]}
+  scoped_name: {is: name, set: {text: {from: {child: [type_identifier], at: last}}}}
+  dimension: {in: [{field: dimensions}, {child: ["'['"]}]}
+kinds:
+  # ---- file
+  program:
+    is: module
+    set: {name: {from: {in: [{child: [package_declaration]}, {child: [identifier, scoped_identifier]}]}}}
+    parts: {items: {child: [_statement, method_declaration]}}
+  package_declaration: {child: [_annotation], set: {target: enclosing}, ignores: {identifier: the module has the name, scoped_identifier: the module has the name}}
+  import_declaration:
+    cases:
+    - {when: [{has: {child: [asterisk]}}, {has: {child: ["'static'"]}}], is: import, set: {form: static}, parts: {path: {use: import_path}}}
+    - {when: [{has: {child: [asterisk]}}], is: import, set: {form: wildcard}, parts: {path: {use: import_path}}}
+    - when: [{has: {child: ["'static'"]}}]
+      is: import
+      set: {form: static}
+      parts:
+        path: {is: literal, set: {form: text, value: {from: {in: [{child: [scoped_identifier]}, {field: scope}]}}}}
+        names: {every: {in: [{child: [scoped_identifier]}, {field: name}]}, is: entry, parts: {value: {item: true}}}
+    - {is: import, set: {form: whole}, parts: {path: {use: import_path}}}
+  asterisk: {transparent: none}
+  module_declaration: {opaque: it changes which packages can be seen and no value}
+  module_body: {transparent: true}
+  requires_module_directive: {opaque: part of a module declaration}
+  requires_modifier: {transparent: none}
+  exports_module_directive: {opaque: part of a module declaration}
+  opens_module_directive: {opaque: part of a module declaration}
+  uses_module_directive: {opaque: part of a module declaration}
+  provides_module_directive: {opaque: part of a module declaration}
+
+  # ---- types
+  class_declaration:
+    is: class
+    set: {name: {from: {field: name}}, form: class, abstract: {has: {use: abstract}}, private: {has: {use: private}}, static: {has: {use: static}}}
+    parts:
+      annotations: {use: annotations}
+      type_parameters: {use: type_parameters}
+      bases: {all: [{in: [{field: superclass}, {child: [_type]}]}, {in: [{field: interfaces}, {child: [type_list]}, {child: [_type]}]}]}
+      members: {in: [{field: body}, {child: [_member]}]}
+    ignores: {permits: it limits who may extend the class}
+  interface_declaration:
+    is: class
+    set: {name: {from: {field: name}}, form: interface, private: {has: {use: private}}, static: {has: {use: static}}}
+    parts:
+      annotations: {use: annotations}
+      type_parameters: {use: type_parameters}
+      bases: {in: [{child: [extends_interfaces]}, {child: [type_list]}, {child: [_type]}]}
+      members: {in: [{field: body}, {child: [_member]}]}
+    ignores: {permits: it limits who may extend the interface}
+  record_declaration:
+    is: class
+    set: {name: {from: {field: name}}, form: class, private: {has: {use: private}}, static: {has: {use: static}}}
+    parts:
+      annotations: {use: annotations}
+      type_parameters: {use: type_parameters}
+      bases: {use: interfaces}
+      parameters: {in: [{field: parameters}, {child: [formal_parameter, spread_parameter]}], set: {member: true}}
+      members: {in: [{field: body}, {child: [_member]}]}
+  enum_declaration:
+    is: class
+    set: {name: {from: {field: name}}, form: enum, private: {has: {use: private}}, static: {has: {use: static}}}
+    parts:
+      annotations: {use: annotations}
+      bases: {use: interfaces}
+      members: {all: [{in: [{field: body}, {child: [enum_constant]}]}, {in: [{field: body}, {child: [enum_body_declarations]}, {child: [_member]}]}]}
+  annotation_type_declaration:
+    is: class
+    set: {name: {from: {field: name}}, form: interface, private: {has: {use: private}}, static: {has: {use: static}}}
+    parts: {annotations: {use: annotations}, members: {in: [{field: body}, {child: [_member]}]}}
+  # The declarations above look inside these.
+  modifiers: {transparent: true}
+  superclass: {transparent: true}
+  super_interfaces: {transparent: true}
+  extends_interfaces: {transparent: true}
+  type_list: {transparent: true}
+  permits: {transparent: true}
+  class_body: {transparent: true}
+  interface_body: {transparent: true}
+  enum_body: {transparent: true}
+  enum_body_declarations: {transparent: true}
+  annotation_type_body: {transparent: true}
+  # A constant is an instance that the class builds.
+  enum_constant:
+    cases:
+    - when: [{has: {field: body}}]
+      is: field
+      set: {name: {from: {field: name}}, static: true, const: true}
+      parts:
+        annotations: {use: annotations}
+        value: {is: class, set: {form: object}, parts: {bases: {is: call, set: {form: construct}, parts: {arguments: {use: arguments}}}, members: {in: [{field: body}, {child: [_member]}]}}}
+    - is: field
+      set: {name: {from: {field: name}}, static: true, const: true}
+      parts:
+        annotations: {use: annotations}
+        value: {is: call, set: {form: construct}, parts: {arguments: {use: arguments}}}
+
+  # ---- members
+  field_declaration:
+    every: {field: declarator}
+    is: field
+    set: {name: {from: {in: [{item: true}, {field: name}]}}, const: {has: {use: final}}, private: {has: {use: private}}, static: {has: {use: static}}}
+    parts: {annotations: {use: annotations}, type: {use: declared_type}, value: {in: [{item: true}, {field: value}]}}
+  # A field of an interface is always static and final.
+  constant_declaration:
+    every: {field: declarator}
+    is: field
+    set: {name: {from: {in: [{item: true}, {field: name}]}}, const: true, static: true}
+    parts: {annotations: {use: annotations}, type: {use: declared_type}, value: {in: [{item: true}, {field: value}]}}
+  annotation_type_element_declaration:
+    is: field
+    set: {name: {from: {field: name}}}
+    parts: {annotations: {use: annotations}, type: {use: type}, value: {field: value}}
+  method_declaration:
+    is: function
+    set: {name: {from: {field: name}}, abstract: {has: {use: abstract}}, private: {has: {use: private}}, static: {has: {use: static}}}
+    parts:
+      annotations: {all: [{in: [{child: [modifiers]}, {child: [_annotation]}]}, {child: [_annotation]}]}
+      type_parameters: {use: type_parameters}
+      parameters: {use: parameters}
+      result: {use: type}
+      body: {field: body}
+    ignores: {throws: it changes no value}
+  constructor_declaration:
+    is: function
+    set: {name: <init>, private: {has: {use: private}}}
+    parts:
+      annotations: {use: annotations}
+      type_parameters: {use: type_parameters}
+      parameters: {use: parameters}
+      body: {field: body}
+    ignores: {throws: it changes no value, name: the class has it}
+  compact_constructor_declaration: {opaque: its parameters are those of the record and it sets the fields when it ends}
+  constructor_body: {is: block, parts: {items: {child: [explicit_constructor_invocation, _statement]}}}
+  explicit_constructor_invocation:
+    cases:
+    - when: [{has: {field: object}}]
+      is: call
+      set: {form: construct}
+      parts: {callee: {is: member, parts: {object: {field: object}, name: {field: constructor}}}, type_arguments: {use: type_arguments}, arguments: {use: arguments}}
+    - {is: call, set: {form: construct}, parts: {callee: {field: constructor}, type_arguments: {use: type_arguments}, arguments: {use: arguments}}}
+  static_initializer: {is: function, set: {static: true}, parts: {body: {child: [block]}}}
+  throws: {transparent: true}
+  type_parameters: {transparent: true}
+  type_parameter: {is: parameter, parts: {target: {is: name, set: {text: {from: {child: [type_identifier]}}}}, type: {child: [type_bound]}}, ignores: {_annotation: about the type and no value}}
+  type_bound:
+    cases:
+    - {when: [{of: {child: [_type]}, count: 1}], child: [_type]}
+    - {is: type, set: {form: intersection}, parts: {arguments: {child: [_type]}}}
+  formal_parameters: {transparent: true}
+  formal_parameter: {is: parameter, parts: {annotations: {use: annotations}, target: {field: name}, type: {use: type}}}
+  spread_parameter: {is: parameter, set: {variadic: list}, parts: {annotations: {use: annotations}, target: {in: [{child: [variable_declarator]}, {field: name}]}, type: {child: [_type]}}, ignores: {_annotation: about the type and no value}}
+  receiver_parameter: {transparent: none}
+  inferred_parameters: {transparent: true}
+  variable_declarator: {transparent: true}
+
+  # ---- annotations
+  marker_annotation: {is: annotation, parts: {value: {field: name}}}
+  annotation:
+    is: annotation
+    parts:
+      value: {is: call, set: {form: construct}, parts: {callee: {field: name}, arguments: {in: [{field: arguments}, {child: [_element_value, element_value_pair]}], as: argument}}}
+  annotation_argument_list: {transparent: true}
+  element_value_pair: {is: argument, set: {label: {from: {field: key}}}, parts: {value: {field: value}}}
+  element_value_array_initializer: {is: collection, set: {form: list}, parts: {entries: {child: [_element_value], as: entry}}}
+
+  # ---- statements
+  block:
+    cases:
+    # an initializer, which runs with each constructor
+    - {when: [{parent: [class_body, enum_body_declarations]}], is: function, parts: {body: {is: block, parts: {items: {child: [_statement]}}}}}
+    - {is: block, parts: {items: {child: [_statement]}}}
+  expression_statement: {transparent: true}
+  local_variable_declaration:
+    every: {field: declarator}
+    is: binding
+    set: {declares: true, scope: block, constant: {has: {use: final}}}
+    parts: {type: {use: declared_type}, values: {in: [{item: true}, {field: value}]}, targets: {in: [{item: true}, {field: name}]}}
+    ignores: {modifiers: an annotation on a local changes no value}
+  labeled_statement: {is: block, set: {label: {from: {child: [identifier], before: "':'"}}}, parts: {items: {child: [_statement], after: "':'"}}}
+  assert_statement: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: assert, space: keyword}}, arguments: {child: [_expression], as: argument}}}
+  # `if (!(o instanceof Foo f)) return;` leaves f bound for the rest of the block.
+  if_statement:
+    is: branch
+    set:
+      binds_after:
+        has:
+          self: true
+          where:
+          - {has: {in: [{field: condition}, {child: [unary_expression]}, {field: operand}, {child: [instanceof_expression]}]}}
+          - {lacks: {field: alternative}}
+          - {has: {any: [{field: consequence, where: [{kind: [_exit]}]}, {in: [{field: consequence, where: [{kind: [block]}]}, {child: [_statement], at: last, where: [{kind: [_exit]}]}]}]}}
+    parts:
+      arms:
+        all:
+        - {is: arm, parts: {test: {field: condition}, body: {any: [{field: consequence, where: [{kind: [_statement]}], as: block}, {is: block}]}}}
+        - {every: {field: alternative}, is: arm, parts: {body: {any: [{item: true, where: [{kind: [_statement]}], as: block}, {is: block}]}}}
+  while_statement: {is: loop, set: {form: while, tests: before}, parts: {test: {field: condition}, body: {use: body}}}
+  do_statement: {is: loop, set: {form: while, tests: after}, parts: {test: {field: condition}, body: {use: body}}}
+  for_statement:
+    cases:
+    - {when: [{has: {field: condition}}], is: loop, set: {form: while, tests: before}, parts: {init: {field: init}, test: {field: condition}, step: {field: update}, body: {use: body}}}
+    - {is: loop, set: {form: forever}, parts: {init: {field: init}, step: {field: update}, body: {use: body}}}
+  enhanced_for_statement:
+    cases:
+    - when: [{of: {field: name}, kind: [underscore_pattern]}]
+      is: loop
+      set: {form: each}
+      parts: {over: {field: value}, target: {field: name}, body: {use: body}}
+      ignores: {type: nothing is bound, modifiers: nothing is bound}
+    - when: [{of: {field: type}, word: [var]}]
+      is: loop
+      set: {form: each}
+      parts: {over: {field: value}, target: {field: name}, body: {use: body}}
+      ignores: {type: var has no type, modifiers: the variable is new in each turn}
+    - is: loop
+      set: {form: each}
+      parts: {over: {field: value}, target: {is: pattern, set: {form: bind, name: {from: {field: name}}}, parts: {type: {use: type}}}, body: {use: body}}
+      ignores: {modifiers: the variable is new in each turn}
+  break_statement: {is: exit, set: {form: break, label: {from: {child: [identifier]}}}}
+  continue_statement: {is: exit, set: {form: continue, label: {from: {child: [identifier]}}}}
+  return_statement: {is: exit, set: {form: return}, parts: {value: {child: [_expression]}}}
+  throw_statement: {is: exit, set: {form: throw}, parts: {value: {child: [_expression]}}}
+  yield_statement:
+    cases:
+    - {when: [{nearest: {of: [_loop, switch_expression], is: [_loop]}}], opaque: it leaves a switch from inside a loop, jumps: true}
+    - {is: exit, set: {form: break}, parts: {value: {child: [_expression]}}}
+  synchronized_statement: {opaque: a lock can order other threads}
+  try_statement: {is: try, parts: {body: {field: body}, handlers: {child: [catch_clause]}, finally: {in: [{child: [finally_clause]}, {child: [block]}]}}}
+  try_with_resources_statement:
+    cases:
+    - {when: [{lacks: {child: [catch_clause, finally_clause]}}], is: resource, parts: {items: {in: [{field: resources}, {child: [resource]}]}, body: {field: body}}}
+    - is: try
+      parts:
+        body: {is: block, parts: {items: {is: resource, parts: {items: {in: [{field: resources}, {child: [resource]}]}, body: {field: body}}}}}
+        handlers: {child: [catch_clause]}
+        finally: {in: [{child: [finally_clause]}, {child: [block]}]}
+  resource_specification: {transparent: true}
+  resource:
+    cases:
+    - {when: [{has: {field: value}}], is: binding, set: {declares: true, scope: block, constant: true}, parts: {type: {use: type}, values: {field: value}, targets: {field: name}}, ignores: {modifiers: a resource is always final}}
+    - {child: [identifier, field_access]}
+  catch_clause:
+    is: handler
+    parts:
+      types: {in: [{child: [catch_formal_parameter]}, {child: [catch_type]}, {child: [_type]}]}
+      target: {in: [{child: [catch_formal_parameter]}, {field: name}]}
+      body: {field: body}
+    ignores: {modifiers: final and annotations change no value here}
+  catch_formal_parameter: {transparent: true}
+  catch_type: {transparent: true}
+  finally_clause: {transparent: true}
+
+  # ---- switch
+  switch_expression: {is: branch, set: {breakable: true}, parts: {subject: {field: condition}, arms: {in: [{field: body}, {child: [switch_block_statement_group, switch_rule]}]}}}
+  switch_block: {transparent: true}
+  switch_block_statement_group: {is: arm, set: {falls: true}, parts: {patterns: {use: label_patterns}, test: {use: label_guard}, body: {is: block, parts: {items: {child: [_statement]}}}}}
+  switch_rule: {is: arm, parts: {patterns: {use: label_patterns}, test: {use: label_guard}, body: {child: [block, expression_statement, throw_statement]}}}
+  switch_label: {transparent: true}
+  guard: {transparent: true}
+  pattern: {transparent: true}
+  type_pattern:
+    cases:
+    - {when: [{of: {child: [_type]}, word: [var]}], is: pattern, set: {form: bind, name: {from: {child: [identifier]}}}, ignores: {type_identifier: var has no type}}
+    - {is: pattern, set: {form: type, name: {from: {child: [identifier]}}}, parts: {type: {child: [_type]}}}
+  record_pattern:
+    is: pattern
+    set: {form: list}
+    parts:
+      type: {any: [{every: {child: [identifier]}, is: type, set: {form: named}, parts: {name: {item: true}}}, {child: [generic_type]}]}
+      parts: {in: [{child: [record_pattern_body]}, {child: [record_pattern, record_pattern_component]}]}
+  record_pattern_body: {transparent: true}
+  record_pattern_component:
+    cases:
+    - {when: [{has: {child: [underscore_pattern]}}], child: [underscore_pattern], ignores: {_type: nothing is bound}}
+    - {when: [{of: {child: [_type]}, word: [var]}], is: pattern, set: {form: bind, name: {from: {child: [identifier]}}}, ignores: {type_identifier: var has no type}}
+    - {is: pattern, set: {form: type, name: {from: {child: [identifier]}}}, parts: {type: {child: [_type]}}}
+  underscore_pattern: {is: pattern, set: {form: any}}
+
+  # ---- expressions
+  method_invocation:
+    cases:
+    - when: [{has: {field: object}}, {has: {child: [super]}}]
+      is: call
+      set: {form: plain}
+      parts: {callee: {is: member, parts: {object: {is: member, parts: {object: {field: object}, name: {child: [super]}}}, name: {field: name}}}, type_arguments: {use: type_arguments}, arguments: {use: arguments}}
+    - when: [{has: {field: object}}]
+      is: call
+      set: {form: plain}
+      parts: {callee: {is: member, parts: {object: {field: object}, name: {field: name}}}, type_arguments: {use: type_arguments}, arguments: {use: arguments}}
+    - {is: call, set: {form: plain}, parts: {callee: {field: name}, type_arguments: {use: type_arguments}, arguments: {use: arguments}}}
+  argument_list: {transparent: true}
+  object_creation_expression:
+    cases:
+    - when: [{has: {child: [class_body]}}]
+      is: class
+      set: {form: object}
+      parts:
+        bases: {is: call, set: {form: construct}, parts: {callee: {field: type}, type_arguments: {use: type_arguments}, arguments: {use: arguments}}}
+        members: {in: [{child: [class_body]}, {child: [_member]}]}
+      ignores: {_annotation: about the type and no value, _expression: the outer object of an inner class}
+    - when: [{has: {child: [_expression]}}]
+      is: call
+      set: {form: construct}
+      parts: {callee: {is: member, parts: {object: {child: [_expression]}, name: {field: type}}}, type_arguments: {use: type_arguments}, arguments: {use: arguments}}
+      ignores: {_annotation: about the type and no value}
+    - {is: call, set: {form: construct}, parts: {callee: {field: type}, type_arguments: {use: type_arguments}, arguments: {use: arguments}}, ignores: {_annotation: about the type and no value}}
+  array_creation_expression:
+    cases:
+    - when: [{has: {field: value}}, {of: {use: dimension}, count: 1}]
+      is: collection
+      set: {form: list}
+      parts: {type: {is: type, set: {form: list}, parts: {arguments: {field: type}}}, entries: {in: [{field: value}, {child: [_expression, array_initializer]}], as: entry}}
+      ignores: {_annotation: about the type and no value}
+    - when: [{has: {field: value}}, {of: {use: dimension}, count: 2}]
+      is: collection
+      set: {form: list}
+      parts: {type: {is: type, set: {form: list}, parts: {arguments: {is: type, set: {form: list}, parts: {arguments: {field: type}}}}}, entries: {in: [{field: value}, {child: [_expression, array_initializer]}], as: entry}}
+      ignores: {_annotation: about the type and no value}
+    - {when: [{has: {field: value}}], opaque: an array literal with three or more dimensions}
+    # new int[n][m] is built from its sizes
+    - {is: call, set: {form: construct}, parts: {callee: {is: type, set: {form: list}, parts: {arguments: {field: type}}}, arguments: {in: [{field: dimensions, where: [{kind: [dimensions_expr]}]}, {child: [_expression]}], as: argument}}, ignores: {_annotation: about the type and no value}}
+  dimensions_expr: {transparent: true}
+  dimensions: {transparent: none}
+  array_initializer: {is: collection, set: {form: list}, parts: {entries: {child: [_expression, array_initializer], as: entry}}}
+  field_access:
+    cases:
+    - {when: [{has: {child: [super]}}], is: member, parts: {object: {is: member, parts: {object: {field: object}, name: {child: [super]}}}, name: {field: field}}}
+    - {is: member, parts: {object: {field: object}, name: {field: field}}}
+  array_access: {is: index, parts: {object: {field: array}, keys: {field: index}}}
+  method_reference:
+    cases:
+    - {when: [{has: {child: ["'new'"]}}], is: member, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {is: name, set: {text: <init>}}}, ignores: {type_arguments: the compiler infers the same method}}
+    - {is: member, parts: {object: {child: [_type, _expression, super], before: "'::'"}, name: {child: [identifier], after: "'::'"}}, ignores: {type_arguments: the compiler infers the same method}}
+  class_literal: {child: [_type]}
+  lambda_expression:
+    cases:
+    - when: [{of: {field: body}, kind: [block]}]
+      is: lambda
+      set: {returns: self, value: explicit}
+      parts:
+        parameters:
+          any:
+          - {every: {any: [{field: parameters, where: [{kind: [identifier]}]}, {in: [{field: parameters, where: [{kind: [inferred_parameters]}]}, {child: [identifier]}]}]}, is: parameter, parts: {target: {item: true}}}
+          - {use: parameters}
+        body: {field: body}
+    - is: lambda
+      set: {returns: self, value: last}
+      parts:
+        parameters:
+          any:
+          - {every: {any: [{field: parameters, where: [{kind: [identifier]}]}, {in: [{field: parameters, where: [{kind: [inferred_parameters]}]}, {child: [identifier]}]}]}, is: parameter, parts: {target: {item: true}}}
+          - {use: parameters}
+        body: {field: body}
+  parenthesized_expression: {transparent: true}
+  assignment_expression:
+    cases:
+    - {when: [{of: {field: operator}, kind: ["'='"]}], is: binding, parts: {values: {field: right}, targets: {field: left}}}
+    - {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "%=": mod, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "<<=": shl, ">>=": shr, ">>>=": ushr}}}, parts: {values: {field: right}, targets: {field: left}}}
+  update_expression:
+    cases:
+    - {when: [{has: {child: ["'++'", "'--'"], after: _expression}}], is: binding, set: {gives: before, op: {from: {child: ["'++'", "'--'"]}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
+    - {is: binding, set: {gives: after, op: {from: {child: ["'++'", "'--'"]}, values: {"++": add, "--": sub}}}, parts: {values: {is: literal, set: {form: number, value: "1"}}, targets: {child: [_expression]}}}
+  binary_expression: {is: operator, set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, "<": lt, "<=": le, ">": gt, ">=": ge, "&&": and, "||": or, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, "|": bit_or, "^": bit_xor, "<<": shl, ">>": shr, ">>>": ushr}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+  unary_expression: {is: operator, set: {ops: {from: {field: operator}, values: {"!": not, "-": neg, "+": pos, "~": bit_not}}}, parts: {operands: {field: operand}}}
+  ternary_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: consequence}}}, {is: arm, parts: {body: {field: alternative}}}]}}}
+  instanceof_expression:
+    cases:
+    - {when: [{has: {field: pattern}}], is: conversion, set: {form: test}, parts: {value: {field: left}, pattern: {field: pattern}}}
+    - {when: [{has: {field: name}}], is: conversion, set: {form: test}, parts: {value: {field: left}, pattern: {is: pattern, set: {form: type, name: {from: {field: name}}}, parts: {type: {field: right}}}}}
+    - {is: conversion, set: {form: test}, parts: {value: {field: left}, type: {field: right}}}
+  # A cast to a primitive changes the value. Any other cast checks the class.
+  cast_expression:
+    cases:
+    - {when: [{of: {field: type}, count: 1}, {of: {field: type}, kind: [_primitive]}], is: conversion, set: {form: cast}, parts: {value: {field: value}, type: {field: type}}}
+    - {when: [{of: {field: type}, count: 1}], is: conversion, set: {form: checked}, parts: {value: {field: value}, type: {field: type}}}
+    - {is: conversion, set: {form: checked}, parts: {value: {field: value}, type: {is: type, set: {form: intersection}, parts: {arguments: {field: type}}}}}
+  template_expression: {opaque: a template processor decides the value}
+  string_interpolation: {transparent: true}
+
+  # ---- names and literals
+  identifier: {is: name, set: {text: {from: {self: true}}}}
+  scoped_identifier: {is: member, parts: {object: {field: scope}, name: {field: name}}}
+  this: {is: name, set: {text: this}}
+  super: {is: name, set: {text: super}}
+  string_literal: {decode: java_text}
+  string_fragment: {transparent: none}
+  multiline_string_fragment: {transparent: none}
+  escape_sequence: {transparent: none}
+  character_literal: {decode: java_text}
+  decimal_integer_literal: {decode: java_number}
+  hex_integer_literal: {decode: java_number}
+  octal_integer_literal: {decode: java_number}
+  binary_integer_literal: {decode: java_number}
+  decimal_floating_point_literal: {decode: java_number}
+  hex_floating_point_literal: {decode: java_number}
+  "true": {is: literal, set: {form: bool, value: "true"}}
+  "false": {is: literal, set: {form: bool, value: "false"}}
+  null_literal: {is: literal, set: {form: "null"}}
+
+  # ---- type expressions
+  type_identifier:
+    cases:
+    - {when: [{word: [var]}], transparent: none}
+    - {is: type, set: {form: named}, parts: {name: {is: name, set: {text: {from: {self: true}}}}}}
+  scoped_type_identifier:
+    cases:
+    - {when: [{parent: [generic_type, scoped_type_identifier]}], is: member, parts: {object: {use: scoped_object}, name: {use: scoped_name}}, ignores: {_annotation: about the type and no value}}
+    - {is: type, set: {form: named}, parts: {name: {is: member, parts: {object: {use: scoped_object}, name: {use: scoped_name}}}}, ignores: {_annotation: about the type and no value}}
+  generic_type:
+    is: type
+    set: {form: named}
+    parts:
+      name: {any: [{child: [scoped_type_identifier]}, {is: name, set: {text: {from: {child: [type_identifier]}}}}]}
+      arguments: {in: [{child: [type_arguments]}, {child: [_type, wildcard]}]}
+  type_arguments: {transparent: true}
+  wildcard: {child: [_type], ignores: {super: a bound says what may be stored, _annotation: about the type and no value}}
+  annotated_type: {child: [_type], ignores: {_annotation: about the type and no value}}
+  array_type:
+    cases:
+    - {when: [{of: {use: dimension}, count: 1}], is: type, set: {form: list}, parts: {arguments: {field: element}}}
+    - {when: [{of: {use: dimension}, count: 2}], is: type, set: {form: list}, parts: {arguments: {is: type, set: {form: list}, parts: {arguments: {field: element}}}}}
+    - {opaque: an array type with three or more dimensions}
+  integral_type: {is: type, set: {form: named}, parts: {name: {is: name, set: {text: {from: {self: true}}}}}}
+  floating_point_type: {is: type, set: {form: named}, parts: {name: {is: name, set: {text: {from: {self: true}}}}}}
+  boolean_type: {is: type, set: {form: named}, parts: {name: {is: name, set: {text: {from: {self: true}}}}}}
+  void_type: {is: type, set: {form: named}, parts: {name: {is: name, set: {text: {from: {self: true}}}}}}
+  line_comment: {transparent: none}
+  block_comment: {transparent: none}

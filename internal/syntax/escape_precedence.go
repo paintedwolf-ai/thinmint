@@ -14,11 +14,10 @@ import (
 // where the language has it. The kinds given are chain, the nodes that bind like
 // a member, prefix, infix, cast for an infix operator that ends in a type, and
 // the tokens of the infix operators, one group for each rank, from rank_1 up.
-// Without infix operators, chain and prefix are enough.
-func precedence(c *converter, it item, given groups, _ *rule) []*Draft {
-	cases := c.kinds[kindName(it.node)].Cases
-	ordinary := slices.IndexFunc(cases, func(r *rule) bool { return r.Escape == "" && c.holds(it, r.When) })
-	out := c.make(it, cases[ordinary])
+// Without infix operators, chain and prefix are enough. A kind can be both, as
+// Kotlin's a!! and !a are, and then its first child decides.
+func precedence(c *converter, it item, given groups, rest *rule) []*Draft {
+	out := c.make(it, rest)
 	r := ranks{c, given}
 	first := it.node.NamedChild(0)
 	start, ok := r.operand(first, r.of(it.node))
@@ -62,7 +61,7 @@ func (r ranks) of(n *ts.Node) int {
 	switch {
 	case n == nil:
 		return noRank
-	case r.is(n, r.given["chain"]):
+	case r.is(n, r.given["chain"]) && (n.Child(0).IsNamed() || !r.is(n, r.given["prefix"])):
 		return chainRank
 	case r.is(n, r.given["prefix"]):
 		return prefixRank
@@ -98,13 +97,23 @@ func (r ranks) operand(n *ts.Node, rank int) (start int, found bool) {
 	return start, found
 }
 
-// within finds the outermost child inside a span, and says where it is kept.
+// within finds the outermost child that starts a span, and says where it is
+// kept. A node that takes over the parts of its operand, as Kotlin's f(a) { }
+// does, has other children inside the span too.
 func (d *Draft) within(at Span) **Draft {
-	p := d.path(at)
-	if len(p) == 0 {
-		return nil
+	for _, part := range slices.Sorted(maps.Keys(d.Parts)) {
+		for i, x := range d.Parts[part] {
+			if x.Span.Start == at.Start && x.Span.End <= at.End && x.Kind != Argument {
+				return &d.Parts[part][i]
+			}
+			if x.Span.Start <= at.Start && at.Start < x.Span.End {
+				if p := x.within(at); p != nil {
+					return p
+				}
+			}
+		}
 	}
-	return p[len(p)-1]
+	return nil
 }
 
 // path leads to the outermost child inside a span. An argument is only the place
