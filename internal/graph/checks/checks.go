@@ -28,6 +28,7 @@ type Step struct {
 	Subject  Subject
 	Operands []Operand
 	Replaces Replaced // for a double
+	Each     bool     // every element of the subject must pass
 	Sets     []Step   // for an expected call: the links that say what it gives, in order
 	Joined   Join
 	Assumed  []resolve.Assumption
@@ -83,6 +84,9 @@ type Chain struct {
 	name, words string // the words are apart by spaces
 	members     bool   // a member without a row is another value of the chain
 	next, rest  bool   // the next check is negated, or every later check is
+	view        string // what the checks look at of the subject, until a link joins another
+	each        bool   // the checks look at every element of the subject
+	notEach     bool   // and one element must fail
 	joined      Join
 }
 

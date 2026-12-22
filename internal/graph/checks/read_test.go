@@ -90,6 +90,11 @@ names:
   all: {effect: check, kind: equal, each: true, operands: [{expected: 0}]}
   below: {effect: check, kind: lt, operands: [{bound: 0}]}
   size: {effect: check, kind: lt, view: size, operands: [{bound: 0}]}
+  count: {effect: step, view: size}
+  every: {effect: step, each: true}
+  also: {effect: step, joins: and}
+  close: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}]}
+  throws: {effect: check, use: must_fail, settles: failure, operands: [{failure: 0}]}
   prefix: {effect: check, kind: prefix, operands: [{expected: 0}]}
   matches: {effect: check, operands: [{matcher: 0, group: m}]}
   mismatches: {effect: check, negates: next, operands: [{matcher: 0, group: m}]}
@@ -112,6 +117,8 @@ names:
   not: {effect: check, negates: next, operands: [{matcher: 0, group: m}]}
   any: {effect: check, joins: or, operands: [{matcher: {rest: 0}, group: m}]}
   Not: {effect: step, negates: next, yields: more}
+  Count: {effect: step, view: size, yields: more}
+  Every: {effect: step, each: true, yields: more}
 `,
 	"more": `
 framework: more
@@ -258,6 +265,16 @@ func check(s Step) string {
 	for _, c := range s.Compares {
 		fmt.Fprintf(&b, " %s", c)
 	}
+	states := s.Row
+	if s.States != nil {
+		states = s.States
+	}
+	if s.Subject.View != states.View { // a link before the check chose it
+		b.WriteString(" " + s.Subject.View)
+	}
+	if s.Each != states.Each {
+		b.WriteString(" each")
+	}
 	b.WriteString("(" + shown(s.Subject.Node))
 	for _, o := range s.Subject.Others {
 		b.WriteString(" other:" + shown(o))
@@ -382,6 +399,21 @@ func TestRead(t *testing.T) {
 		"not below may be NaN":            {then(st.Dot(expect(), "not"), "below", num("3")), "not lt(x bound:3)"},
 		"text not below":                  {then(st.Dot(on("chain.expect", text("a")), "not"), "below", num("3")), "ge(a bound:3)"},
 		"size not below":                  {then(st.Dot(expect(), "not"), "size", num("3")), "ge(x bound:3)"},
+		"view by a link":                  {then(st.Dot(expect(), "count"), "equal", num("3")), "equal size(x expected:3)"},
+		"view up to a join":               {then(st.Dot(then(st.Dot(expect(), "count"), "equal", num("3")), "also"), "equal", num("4")), "equal size(x expected:3); equal(x expected:4)"},
+		"view without a join":             {then(then(st.Dot(expect(), "count"), "equal", num("3")), "equal", num("4")), "equal size(x expected:3); equal size(x expected:4)"},
+		"view of a view":                  {then(st.Dot(expect(), "count"), "size", num("3")), "lt(x bound:3)?"},
+		"view of another subject":         {then(then(st.Dot(expect(), "count"), "and", st.Name("y")), "equal", num("4")), "equal(y expected:4)"},
+		"view by a matcher":               {then(expect(), "matches", then(st.Dot(st.Name("m"), "Count"), "Eq", num("3"))), "equal size(x expected:3)"},
+		"each by a link":                  {then(st.Dot(expect(), "every"), "equal", num("3")), "equal each(x expected:3)"},
+		"each goes on after a join":       {then(st.Dot(then(st.Dot(expect(), "every"), "equal", num("3")), "also"), "equal", num("4")), "equal each(x expected:3); equal each(x expected:4)"},
+		"each up to another subject":      {then(then(st.Dot(expect(), "every"), "and", st.Name("y")), "equal", num("4")), "equal(y expected:4)"},
+		"each by a matcher":               {then(expect(), "matches", then(st.Dot(st.Name("m"), "Every"), "Eq", num("3"))), "equal each(x expected:3)"},
+		"each is not":                     {then(st.Dot(st.Dot(expect(), "every"), "not"), "equal", num("3")), "not_equal each(x expected:3)"},
+		"one is not":                      {then(st.Dot(st.Dot(expect(), "not"), "every"), "equal", num("3")), "not equal each(x expected:3)"},
+		"one is":                          {then(st.Dot(st.Dot(st.Dot(expect(), "not"), "every"), "not"), "equal", num("3")), "not not_equal each(x expected:3)"},
+		"one is close":                    {then(st.Dot(st.Dot(st.Dot(expect(), "not"), "every"), "not"), "close", num("3")), "not equal close each(x expected:3)?"},
+		"one fails two checks":            {then(st.Dot(then(st.Dot(st.Dot(expect(), "not"), "every"), "equal", num("3")), "also"), "equal", num("4")), "not equal each(x expected:3)?; ?"},
 		"none of several":                 {then(st.Dot(expect(), "not"), "holds", num("3"), num("4")), "excludes(x item:3 item:4)"},
 		"all of several":                  {then(expect(), "holds", num("3"), num("4")), "contains(x item:3 item:4)"},
 		"member":                          {options(entry(text("fold"), yes())), "equal ignores_case(x expected:3)"},

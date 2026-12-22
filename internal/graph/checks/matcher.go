@@ -118,7 +118,7 @@ func (s *Step) fold() {
 	s.Unknown = append(s.Unknown, in.Unknown...)
 	s.Gaps = append(s.Gaps, in.Gaps...)
 	s.Assumed = append(s.Assumed, in.Assumed...)
-	s.Subject.View, s.Subject.Use = in.Subject.View, in.Subject.Use
+	s.Subject.View, s.Subject.Use, s.Each = in.Subject.View, in.Subject.Use, in.Each
 	s.Sets = in.Sets
 	s.Operands = slices.Concat(s.Operands[:at], in.Operands, s.Operands[at+1:])
 }

@@ -19,6 +19,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares, Assumed: assumed}
 	s.Subject = in.subject(&s, c)
+	s.Each = row.Each
 	in.replaces(&s)
 	for _, last := range []bool{false, true} {
 		for _, o := range row.Operands { // the labels that are left come last
@@ -36,7 +37,13 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	s.combined()
 	if row.Effect == "check" || row.Effect == "comparison" {
 		s.Joined, c.joined = c.joined, ""
-		r.settle(&s, c.negated(row))
+		negated := c.negated(row)
+		c.look(&s)
+		r.settle(&s, negated)
+		c.fails(&s)
+	}
+	if row.Effect == "step" && row.Joins != "" && c.notEach {
+		c.together(s.At)
 	}
 	c.follow(row, s.Subject)
 	switch {
@@ -250,6 +257,44 @@ func (c *chain) negated(row *frameworks.CheckRow) bool {
 	return out != (row.Negates != "")
 }
 
+// look gives a check what the links before it chose of the subject.
+func (c *chain) look(s *Step) {
+	if c.view != "" {
+		if s.Subject.View != "" {
+			s.gap(s.At, "this looks at a part of what an earlier link chose")
+		}
+		s.Subject.View = c.view
+	}
+	if c.each {
+		if s.Each {
+			s.gap(s.At, "this looks at the elements of every element")
+		}
+		s.Each = true
+	}
+}
+
+// fails negates a check that one element must fail.
+func (c *chain) fails(s *Step) {
+	if !c.notEach {
+		return
+	}
+	if s.Negated {
+		s.gap(s.At, "one element must fail a check that is negated itself")
+	}
+	s.Negated = true
+}
+
+// together leaves the checks open that one element must fail as a whole.
+func (c *chain) together(at syntax.Node) {
+	const reason = "one element must fail these checks together"
+	for i := range c.Steps {
+		if s := &c.Steps[i]; s.Each && s.Row.Effect == "check" {
+			s.gap(at, reason)
+		}
+	}
+	c.stop(at, reason)
+}
+
 // follow moves the chain on from a row.
 func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	settles := row.Settles
@@ -260,6 +305,15 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		if settles != "" {
 			c.Settles = settles
 		}
+		if row.Joins != "" {
+			c.view = ""
+		}
+		if row.View != "" {
+			c.view = row.View
+		}
+		if row.Each {
+			c.each, c.notEach, c.next, c.rest = true, c.next != c.rest, false, false
+		}
 		c.next = c.next != (row.Negates == "next")
 		c.rest = c.rest != (row.Negates == "rest")
 		if row.Joins != "" {
@@ -267,8 +321,11 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		}
 	}
 	if row.Effect == "step" && len(row.Subject) > 0 || c.name == "" {
-		c.Settles = settles
+		c.Settles, c.view, c.each, c.notEach = settles, row.View, row.Each, false
 		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied, Called: subject.Called}
+	}
+	if row.Use == "must_fail" && settles != "" {
+		c.Settles = settles
 	}
 	switch {
 	case row.Returns == "nothing":
@@ -303,7 +360,7 @@ func (r *reader) settle(s *Step, negated bool) {
 	if s.States != nil {
 		states = s.States
 	}
-	if states.Each {
+	if states.Each { // of the row itself, and not of a link before it
 		return // that one element fails is not that every one does
 	}
 	if states.Negated == "each" {
