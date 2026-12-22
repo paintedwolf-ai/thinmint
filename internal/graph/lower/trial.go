@@ -33,7 +33,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	surface := t.Declaration.Tree().Surface()
 	w := &walker{state{
 		Lowerer: l,
-		test:    &graph.Test{Name: t.Name, Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never},
+		maker:   maker{&graph.Test{Name: t.Name, Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}},
 		kinds:   kinds{l.meanings, &surface.Rules, surface.Name},
 		now:     flow{paths: []path{{}}, env: &env{}},
 		memory:  newMemory(),

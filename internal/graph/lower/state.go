@@ -10,7 +10,7 @@ import (
 // source.
 type state struct {
 	*Lowerer
-	test *graph.Test
+	maker
 
 	now     flow
 	out     []leaving
@@ -50,11 +50,6 @@ type bounds struct {
 // walker reads the source of one test.
 type walker struct{ state }
 
-func (w *state) span(n syntax.Node) graph.Span {
-	s := n.Span()
-	return graph.Span{Path: n.Tree().Path(), Line: s.Line, Column: s.Column, Start: s.Start, End: s.End}
-}
-
 func (w *state) nextOrder() int {
 	w.order++
 	return w.order
@@ -76,11 +71,6 @@ func (w *state) in(kind string, at syntax.Node, sometimes bool, run func()) *gra
 	run()
 	w.region, w.conditional = outer, conditional
 	return r
-}
-
-func (w *state) keep(v *graph.Value) *graph.Value {
-	w.test.Values = append(w.test.Values, v)
-	return v
 }
 
 func (w *state) owner(b resolve.Binding) *frame { return w.activation(functionAround(b.Scope)) }

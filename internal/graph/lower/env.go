@@ -174,7 +174,6 @@ type memory struct {
 	used             int     // the number of slots made
 	temps            []*slot // the temporary ones of the current statement
 	holders          map[*graph.Value][]holder
-	about            map[*graph.Value]about
 	globals          *frame
 	closures         []*closure
 	lazy             map[string]*lifecycle.Input // values that are made when they are first read
@@ -198,7 +197,7 @@ type about struct {
 func newMemory() memory {
 	return memory{
 		history: newHistory(), choices: newHistory(),
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, holders: map[*graph.Value][]holder{}, about: map[*graph.Value]about{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, holders: map[*graph.Value][]holder{},
 		lazy:    map[string]*lifecycle.Input{},
 		globals: &frame{},
 	}
