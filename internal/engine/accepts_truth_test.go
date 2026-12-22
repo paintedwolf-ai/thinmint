@@ -1011,7 +1011,7 @@ rules:
   title: Operation in checked_operations
   scope: test
   severity: low
-  claim: admits
+  claim: cannot_fail
   select:
     from: test.operations
     as: op
@@ -1024,7 +1024,7 @@ rules:
   title: Operation absent from checked_operations
   scope: test
   severity: low
-  claim: admits
+  claim: cannot_fail
   select:
     from: test.operations
     as: op
