@@ -21,3 +21,4 @@ names:
   assert_array_almost_equal_nulp: {effect: check, kind: equal, compares: [close], subject: [{argument: 0}, {argument: x}], operands: [{expected: [1, "y"]}, {tolerance: [2, nulp], unit: ulps, default: 1}]}
   assert_array_max_ulp: {effect: check, kind: equal, compares: [close], subject: [{argument: 0}, {argument: a}], operands: [{expected: [1, b]}, {tolerance: [2, maxulp], unit: ulps, default: 1}]}
   assert_warns: {effect: check, use: must_have, has: warning, subject: [block, {argument: 1, applied: true}], operands: [{expected: [0, warning_class]}]}
+  suppress_warnings: {effect: scoped_state, operands: [{arguments: [0, forwarding_rule]}]}

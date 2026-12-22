@@ -1,0 +1,6 @@
+# https://docs.python.org/3/library/warnings.html
+framework: python
+surfaces: [py]
+bind: [{import: warnings}]
+names:
+  catch_warnings: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}

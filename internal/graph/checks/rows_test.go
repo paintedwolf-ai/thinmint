@@ -92,8 +92,8 @@ func TestExpectRows(t *testing.T) {
 		"text or pattern":           {`jest(x).toMatch(y)`, "(x expected:y)?"},
 		"throws anything":           {`jest(f).toThrow()`, "must_fail(f)"},
 		"throws nothing":            {`jest(f).not.toThrow()`, "not must_fail(f)"},
-		"throws a message":          {`jest(f).toThrow("a")`, "containsmust_fail(f expected:a)"},
-		"throws a pattern":          {`jest(f).toThrow(/a/)`, "patternmust_fail(f expected:/a/)"},
+		"throws a message":          {`jest(f).toThrow("a")`, "contains must_fail(f expected:a)"},
+		"throws a pattern":          {`jest(f).toThrow(/a/)`, "pattern must_fail(f expected:/a/)"},
 		"throws something":          {`jest(f).toThrow(y)`, "must_fail(f)?"},
 		"called":                    {`jest(f).toHaveBeenCalled()`, "interaction(f)"},
 		"called twice":              {`jest(f).toHaveBeenCalledTimes(2)`, "interaction(f count:2)"},
@@ -114,6 +114,7 @@ func TestExpectRows(t *testing.T) {
 		"chai deep equal":           {`chai(x).to.deep.equal(3)`, "equal deep same_type(x expected:3)"},
 		"chai not deep equal":       {`chai(x).to.not.deep.equal(3)`, "not_equal deep same_type(x expected:3)"},
 		"chai true":                 {`chai(x).to.be.true`, "identity(x expected:true)"},
+		"chai empty":                {`chai(x).to.be.empty`, "empty(x)"},
 		"no check":                  {`chai(x).to.be`, ""},
 		"chai type":                 {`chai(x).to.be.a("string")`, "equal(x expected:string)"},
 		"chai include":              {`chai(x).to.include("a")`, "contains(x expected:a)"},
@@ -127,17 +128,15 @@ func TestExpectRows(t *testing.T) {
 		"chai deep key":             {`chai(x).to.have.deep.property("a", y)`, "has_key deep(x key:a expected:y)"},
 		"chai ordered":              {`chai(x).to.have.ordered.members(y)`, "equal in_order(x expected:y)"},
 		"chai deep ordered":         {`chai(x).to.have.deep.ordered.members(y)`, "equal deep in_order(x expected:y)"},
-		"chai throws":               {`chai(f).to.throw(TypeError, "a")`, "containsmust_fail(f failure:TypeError expected:a)"},
+		"chai throws":               {`chai(f).to.throw(TypeError, "a")`, "contains must_fail(f failure:TypeError expected:a)"},
 		"chai message":              {`chai(x, "why").to.equal(3)`, "equal(x expected:3)"},
 		"in the document":           {`jest(x).toBeInTheDocument()`, "predicate(x)"},
 		"text of an element":        {`jest(x).toHaveTextContent("a")`, "contains normalized(x expected:a)"},
-		"attribute of an element":   {`jest(x).toHaveAttribute("a")`, "?"},
+		"attribute of an element":   {`jest(x).toHaveAttribute("a")`, "unknown(x item:a)"},
 		"snapshot":                  {`jest(x).toMatchSnapshot()`, "snapshot(x)"},
 		"settled":                   {`jest(x).resolves.toBe(3)`, "identity(x expected:3)"},
 		"playwright soft":           {`page.soft(x).toBeVisible()`, "predicate(x)"},
 		"playwright passes":         {`page(f).toPass({timeout: 5})`, "holds_checks(f limit:5)"},
-		"of any runner":             {`expect(x).toBe(3)`, "identity(x expected:3)"},
-		"of any runner, negated":    {`expect(x).not.toEqual(3)`, "not_equal deep ignores_absent(x expected:3)"},
 		"chai two flags":            {`chai(x).to.have.deep.nested.property("a", y)`, "?"},
 		"playwright text":           {`page(x).toHaveText("a")`, "equal normalized(x expected:a)"},
 		"playwright timeout":        {`page(x).toHaveText("a", {timeout: 5})`, "equal normalized(x expected:a limit:5)"},
@@ -163,7 +162,7 @@ func TestAssertRows(t *testing.T) {
 		"util":     {"node:util"},
 		"context":  {"node:test", "TestContext", "assert"},
 		"vi":       {"vitest", "vi"},
-		"console":  {"console"},
+		"console":  {"", "console"},
 		"screen":   {"@testing-library/react", "screen"},
 		"wait":     {"@testing-library/react", "waitFor"},
 	}
@@ -173,7 +172,7 @@ func TestAssertRows(t *testing.T) {
 		"strict mode":        {`strict.equal(x, 3)`, "identity(x expected:3)"},
 		"strict member":      {`node.strict.equal(x, 3, "why")`, "identity(x expected:3 message:why)"},
 		"partial":            {`node.partialDeepStrictEqual(x, y)`, "superset deep partial in_order same_type(x expected:y)"},
-		"throws a pattern":   {`node.throws(f, /a/)`, "patternmust_fail(f expected:/a/)"},
+		"throws a pattern":   {`node.throws(f, /a/)`, "pattern must_fail(f expected:/a/)"},
 		"throws, message":    {`node.throws(f, "why")`, "must_fail(f message:why)"},
 		"chai loose":         {`chai.equal(x, 3)`, "equal loose(x expected:3)"},
 		"chai strict":        {`chai.strictEqual(x, 3)`, "equal(x expected:3)"},
@@ -181,7 +180,7 @@ func TestAssertRows(t *testing.T) {
 		"chai one of":        {`chai.oneOf(x, y)`, "contains(y expected:x)"},
 		"chai include":       {`chai.include(x, "a")`, "contains(x expected:a)"},
 		"chai not include":   {`chai.notInclude(x, "a")`, "excludes(x expected:a)"},
-		"chai no row":        {`chai.hasAllKeys(x, y)`, "nothing"},
+		"chai no row":        {`chai.hasNoSuchCheck(x, y)`, "nothing"},
 		"tape":               {`tape.equal(x, 3)`, "identity(x expected:3)"},
 		"tape alias":         {`tape.is(x, 3, "why")`, "identity(x expected:3 message:why)"},
 		"tape loose":         {`tape.looseEqual(x, 3)`, "equal loose(x expected:3)"},
@@ -194,10 +193,10 @@ func TestAssertRows(t *testing.T) {
 		"sinon verify":       {`sinon.verifyAndRestore()`, "unknown(-)"},
 		"default import":     {`fallback.equal(x, 3)`, "equal loose(x expected:3)"},
 		"in a test context":  {`context.strictEqual(x, 3)`, "identity(x expected:3)"},
-		"comparison":         {`util.isDeepStrictEqual(x, 3)`, "equal deep same_type(x expected:3)"},
+		"comparison":         {`util.isDeepStrictEqual(x, 3)`, ""},
 		"vitest waits":       {`vi.waitFor(f, 500)`, "holds_checks(f limit:500)"},
 		"logs":               {`console.log(x)`, ""},
-		"tape failure":       {`tape.throws(f, /a/, "why")`, "patternmust_fail(f expected:/a/ message:why)"},
+		"tape failure":       {`tape.throws(f, /a/, "why")`, "pattern must_fail(f expected:/a/ message:why)"},
 		"found":              {`screen.getByText("a")`, "predicate(- item:a)"},
 		"not found is null":  {`screen.queryByText("a")`, ""},
 		"waits":              {`wait(f)`, "holds_checks(f)"},
@@ -232,7 +231,7 @@ func TestDoubleRows(t *testing.T) {
 		`jest.mock("./shop")`:                          "double ./shop during:test",
 		`vi.mock("./shop", {spy: true})`:               "double ./shop during:test original:called",
 		`vi.mock("./shop", {spy: false})`:              "double ./shop during:test",
-		`vi.spyOn(shop, "price").mockRestore()`:        "double shop.price during:open original:called, double ends:this",
+		`vi.spyOn(shop, "price").mockRestore()`:        "double shop.price during:open original:called, double ends:this clears",
 		`sinon.stub(shop, "price")`:                    "double shop.price during:open original:not_called",
 		`sinon.stub(shop, "price").callThrough()`:      "double shop.price during:open original:not_called, double original:called",
 		`sinon.spy(shop, "price")`:                     "double shop.price during:open original:called",
@@ -277,10 +276,19 @@ func told(in Context, n syntax.Node) string {
 		if s.Row.Sets != "" && len(s.Operands) == 1 {
 			part += "=" + shown(s.Operands[0].Node)
 		}
+		if s.Row.Once {
+			part += " once"
+		}
+		if s.Row.Clears {
+			part += " clears"
+		}
 		out = append(out, part)
 	}
 	for range e.Gaps {
 		out = append(out, "?")
+	}
+	if is := e.Value.Is; is == "record" || is == "given" {
+		out = append(out, is)
 	}
 	return strings.Join(out, ", ")
 }

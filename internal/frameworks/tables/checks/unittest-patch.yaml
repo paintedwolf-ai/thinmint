@@ -1,0 +1,7 @@
+# What patch returns when it is called: a patcher.
+framework: unittest-mock
+surfaces: [py]
+bind: [{chain: unittest-patch}]
+names:
+  start: {effect: double, during: open, returns: given}
+  stop: {effect: double, ends: this}

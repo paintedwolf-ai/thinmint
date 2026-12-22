@@ -21,7 +21,7 @@ type Source struct {
 	Called   bool     // it is called if it is a function, and is a value if not
 }
 
-var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled"}
+var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled", "assigned"}
 
 // DecodeDoc reads a source from a table.
 func (s *Source) DecodeDoc(n *docload.Node) error {
@@ -140,7 +140,9 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		var err error
 		switch {
 		case key == "type":
-			err = docload.Into(v, &o.Type)
+			if err = docload.Into(v, &o.Type); err == nil && o.Type == FailureType {
+				err = v.Errorf("only an option asks whether an argument is a failure")
+			}
 		case key == "pattern":
 			err = docload.Into(v, &o.Pattern)
 		case key == "counts":
