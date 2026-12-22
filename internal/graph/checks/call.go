@@ -305,5 +305,5 @@ func (r *reader) class(n syntax.Node) bool {
 	if _, ok := r.set.Bases(r.surface, name); ok {
 		return true
 	}
-	return name != "" && (name == types.Root || types.Parents[name] != "")
+	return name != "" && (name == types.Root || len(types.Parents[name]) > 0)
 }
