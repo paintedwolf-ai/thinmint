@@ -1,5 +1,7 @@
 package syntax
 
+import "regexp"
+
 // escape is code for a construct of one language that no other shares. It gets
 // the entry's last case, which reads the node as if the construct were absent.
 // It reads a child by converting it or by marking it read, as a rule does. An
@@ -15,4 +17,9 @@ func escapeNamed(name string) escape {
 		"php_doc_tag":   phpDocTag,
 		"precedence":    precedence,
 	}[name]
+}
+
+// escapeGiven has the names of the kinds that an escape can be given.
+var escapeGiven = map[string]*regexp.Regexp{
+	"precedence": regexp.MustCompile(`^(chain|prefix|infix|cast|rank_[1-9][0-9]*)$`),
 }

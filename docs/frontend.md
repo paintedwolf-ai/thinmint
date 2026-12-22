@@ -601,6 +601,11 @@ The loader compares each file with the node kinds, fields and tokens compiled
 into the grammar. It fails for a kind without an entry, an entry, field or token
 the grammar lacks, a part the common kind does not have, a required part with no
 selector, a shared selector that nothing uses, and `cases` without a last default.
+It also fails for a key that has no meaning where it stands, such as `where` beside
+`is` or `set` beside `opaque`, for a list that is empty where it needs something, for
+a selector that would convert the node inside itself, and for a value table with a
+token that its selector does not find. A list that is only empty because an inherited
+rule names what this grammar lacks finds nothing.
 A test compares it with the list of fields and children that the grammar
 publishes, and fails for one that no rule reads. A grammar upgrade that adds a kind
 fails and names it.
