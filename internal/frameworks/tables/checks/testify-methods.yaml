@@ -1,0 +1,136 @@
+# The same checks as methods, on the value of New and on a suite.
+framework: testify-methods
+surfaces: [go]
+bind:
+- chain: testify
+- import: github.com/stretchr/testify/assert.Assertions
+- base: github.com/stretchr/testify/suite.Suite
+failure: record
+names:
+  Equal: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], compares: [deep, same_type], returns: passed}
+  NotEqual: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], compares: [deep, same_type], returns: passed}
+  Exactly: Equal
+  # Values that convert to the larger of the two types are compared after that.
+  EqualValues: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], compares: [deep, loose], returns: passed}
+  NotEqualValues: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], compares: [deep, loose], returns: passed}
+  Same: {effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], returns: passed}
+  NotSame: {effect: check, kind: nonidentity, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], returns: passed}
+  Nil: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  NotNil: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  NoError: Nil
+  Error: NotNil
+  # Every zero value is empty as well, so false and 0 are.
+  Empty: {effect: check, kind: empty, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  NotEmpty: {effect: check, kind: nonempty, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  Zero: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  NotZero: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], negates: next, returns: passed}
+  Len: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], view: size, returns: passed}
+  "True": {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  "False": {effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  Contains: {effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], compares: [deep], returns: passed}
+  NotContains: {effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], compares: [deep], returns: passed}
+  Subset: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], compares: [deep], returns: passed}
+  NotSubset: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], compares: [deep], negates: next, returns: passed}
+  ElementsMatch: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], compares: [deep, ignores_order], returns: passed}
+  NotElementsMatch: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], compares: [deep, ignores_order], returns: passed}
+  Greater: {effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: 1}, {message: {rest: 2}}], returns: passed}
+  GreaterOrEqual: {effect: check, kind: ge, subject: {argument: 0}, operands: [{bound: 1}, {message: {rest: 2}}], returns: passed}
+  Less: {effect: check, kind: lt, subject: {argument: 0}, operands: [{bound: 1}, {message: {rest: 2}}], returns: passed}
+  LessOrEqual: {effect: check, kind: le, subject: {argument: 0}, operands: [{bound: 1}, {message: {rest: 2}}], returns: passed}
+  Positive: {effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: {value: 0}}, {message: {rest: 1}}], returns: passed}
+  Negative: {effect: check, kind: lt, subject: {argument: 0}, operands: [{bound: {value: 0}}, {message: {rest: 1}}], returns: passed}
+  IsIncreasing: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  IsNonIncreasing: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  IsDecreasing: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  IsNonDecreasing: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  InDelta: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: {rest: 3}}], compares: [close], returns: passed}
+  WithinDuration: InDelta
+  InDeltaSlice: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: {rest: 3}}], compares: [close, deep], returns: passed}
+  InDeltaMapValues: InDeltaSlice
+  InEpsilon: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: relative}, {message: {rest: 3}}], compares: [close], returns: passed}
+  InEpsilonSlice: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: relative}, {message: {rest: 3}}], compares: [close, deep], returns: passed}
+  WithinRange: {effect: check, kind: within, subject: {argument: 0}, operands: [{bound: 1, included: true}, {bound: 2, included: true}, {message: {rest: 3}}], returns: passed}
+  EqualError: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], view: message, returns: passed}
+  ErrorContains: {effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], view: message, returns: passed}
+  # The errors that err wraps are its parts.
+  ErrorIs: {effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], returns: passed}
+  NotErrorIs: {effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}], returns: passed}
+  Regexp: {effect: check, kind: pattern, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], syntax: regex, returns: passed}
+  NotRegexp: {effect: check, kind: pattern, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], syntax: regex, negates: next, returns: passed}
+  JSONEq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], compares: [deep, parsed], returns: passed}
+  YAMLEq: JSONEq
+  FileExists: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: {rest: 1}}], view: file, returns: passed}
+  NoFileExists: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: {rest: 1}}], view: file, returns: passed}
+  DirExists: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  NoDirExists: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], negates: next, returns: passed}
+  Condition: {effect: check, kind: predicate, subject: none, operands: [{predicate: 0}, {message: {rest: 1}}], returns: passed}
+  Eventually: {effect: check, kind: predicate, subject: none, operands: [{predicate: 0}, {limit: 1}, {limit: 2}, {message: {rest: 3}}], returns: passed}
+  Never: {effect: check, kind: predicate, subject: none, operands: [{predicate: 0}, {limit: 1}, {limit: 2}, {message: {rest: 3}}], negates: next, returns: passed}
+  Panics: {effect: check, subject: {argument: 0}, operands: [{message: {rest: 1}}], use: must_fail, returns: passed}
+  NotPanics: {effect: check, subject: {argument: 0}, operands: [{message: {rest: 1}}], use: must_not_fail, returns: passed}
+  PanicsWithValue: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], use: must_fail, returns: passed}
+  PanicsWithError: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], use: must_fail, view: message, returns: passed}
+  Fail: {effect: failure, operands: [{message: {rest: 0}}]}
+  FailNow: {effect: failure, operands: [{message: {rest: 0}}], failure: end_test}
+  Equalf: Equal
+  NotEqualf: NotEqual
+  Exactlyf: Equal
+  EqualValuesf: EqualValues
+  NotEqualValuesf: NotEqualValues
+  Samef: Same
+  NotSamef: NotSame
+  Nilf: Nil
+  NotNilf: NotNil
+  NoErrorf: Nil
+  Errorf: NotNil
+  Emptyf: Empty
+  NotEmptyf: NotEmpty
+  Zerof: Zero
+  NotZerof: NotZero
+  Lenf: Len
+  Truef: "True"
+  Falsef: "False"
+  Containsf: Contains
+  NotContainsf: NotContains
+  Subsetf: Subset
+  NotSubsetf: NotSubset
+  ElementsMatchf: ElementsMatch
+  NotElementsMatchf: NotElementsMatch
+  Greaterf: Greater
+  GreaterOrEqualf: GreaterOrEqual
+  Lessf: Less
+  LessOrEqualf: LessOrEqual
+  Positivef: Positive
+  Negativef: Negative
+  IsIncreasingf: IsIncreasing
+  IsNonIncreasingf: IsNonIncreasing
+  IsDecreasingf: IsDecreasing
+  IsNonDecreasingf: IsNonDecreasing
+  InDeltaf: InDelta
+  WithinDurationf: InDelta
+  InDeltaSlicef: InDeltaSlice
+  InDeltaMapValuesf: InDeltaSlice
+  InEpsilonf: InEpsilon
+  InEpsilonSlicef: InEpsilonSlice
+  WithinRangef: WithinRange
+  EqualErrorf: EqualError
+  ErrorContainsf: ErrorContains
+  ErrorIsf: ErrorIs
+  NotErrorIsf: NotErrorIs
+  Regexpf: Regexp
+  NotRegexpf: NotRegexp
+  JSONEqf: JSONEq
+  YAMLEqf: JSONEq
+  FileExistsf: FileExists
+  NoFileExistsf: NoFileExists
+  DirExistsf: DirExists
+  NoDirExistsf: NoDirExists
+  Conditionf: Condition
+  Eventuallyf: Eventually
+  Neverf: Never
+  Panicsf: Panics
+  NotPanicsf: NotPanics
+  PanicsWithValuef: PanicsWithValue
+  PanicsWithErrorf: PanicsWithError
+  Failf: Fail
+  FailNowf: FailNow

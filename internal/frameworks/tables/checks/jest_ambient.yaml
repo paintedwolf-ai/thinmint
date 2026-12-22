@@ -1,0 +1,9 @@
+# expect without an import. More than one runner supplies it, so its matchers are read
+# from every table that continues web-expect.
+framework: jest
+surfaces: [js, ts, tsx]
+like: jest
+bind:
+- {ambient: true, from: [jest, bun]}
+names:
+  expect: {yields: web-expect}

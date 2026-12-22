@@ -1,0 +1,44 @@
+framework: chai-expect-deep
+surfaces: [js, ts, tsx]
+bind:
+- chain: chai-deep
+throws: chai.AssertionError
+failure: throw
+names:
+  to: {effect: step}
+  be: {effect: step}
+  been: {effect: step}
+  is: {effect: step}
+  and: {effect: step}
+  has: {effect: step}
+  have: {effect: step}
+  with: {effect: step}
+  that: {effect: step}
+  which: {effect: step}
+  at: {effect: step}
+  of: {effect: step}
+  same: {effect: step}
+  but: {effect: step}
+  does: {effect: step}
+  still: {effect: step}
+  also: {effect: step}
+  not: {effect: step, negates: rest}
+  equal: eql
+  equals: eql
+  eq: eql
+  eql: {effect: check, kind: equal, operands: [{expected: 0}, {message: 1}], compares: [deep, same_type]}
+  include:
+  - {takes: {count: [0]}, effect: step, yields: chai-deep-include}
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
+  - {takes: {types: [integer]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
+  - {takes: {types: [real]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
+  - {takes: {types: [object]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
+  - {takes: {types: [object]}, effect: check, kind: superset, operands: [{expected: 0}, {message: 1}], compares: [deep]}
+  includes: include
+  contain: include
+  contains: include
+  members: {effect: check, kind: equal, operands: [{expected: 0}, {message: 1}], compares: [deep, ignores_order]}
+  ordered: {effect: step, yields: chai-deep-ordered}
+  property:
+  - {takes: {count: [1]}, effect: check, kind: has_key, operands: [{key: 0}], compares: [deep], returns: matched, yields: chai}
+  - {takes: {count: [2, 3]}, effect: check, kind: has_key, operands: [{key: 0}, {expected: 1}, {message: 2}], compares: [deep], returns: matched, yields: chai}

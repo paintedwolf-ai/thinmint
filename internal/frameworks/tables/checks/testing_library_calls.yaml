@@ -1,0 +1,16 @@
+# https://testing-library.com/docs/dom-testing-library/api-async
+framework: testing-library-calls
+surfaces: [js, ts, tsx]
+bind:
+- import: "@testing-library/dom"
+- import: "@testing-library/react"
+- import: "@testing-library/preact"
+- import: "@testing-library/vue"
+- import: "@testing-library/svelte"
+failure: throw
+names:
+  render: {effect: none, operands: [{arguments: {rest: 0}}], yields: testing-library}
+  within: {effect: none, operands: [{arguments: 0}], yields: testing-library}
+  waitFor:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: holds_checks, returns: matched}
+  - {takes: {types: [any, object]}, effect: check, subject: {argument: 0}, operands: [{limit: {argument: 1, member: timeout}}, {limit: {argument: 1, member: interval}}], use: holds_checks, returns: matched}

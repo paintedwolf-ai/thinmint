@@ -1,0 +1,7 @@
+# A nil slice of bytes equals an empty one.
+framework: go-bytes
+surfaces: [go]
+bind:
+- import: bytes
+names:
+  Equal: {effect: comparison, kind: equal, subject: {argument: 0}, operands: [{expected: 1}], compares: [deep], returns: passed}

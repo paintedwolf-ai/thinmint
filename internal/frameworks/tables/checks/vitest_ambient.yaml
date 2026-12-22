@@ -1,0 +1,9 @@
+# expect without an import. More than one runner supplies it, so its matchers are read
+# from every table that continues web-expect.
+framework: vitest
+surfaces: [js, ts, tsx]
+like: vitest
+bind:
+- {ambient: true, from: [vitest]}
+names:
+  expect: {yields: web-expect}
