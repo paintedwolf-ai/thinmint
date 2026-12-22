@@ -1,0 +1,15 @@
+# CPython 3.15, Lib/unittest/mock.py. Any member of a mock is another mock, unless it has a spec.
+framework: unittest-mock
+surfaces: [py]
+bind: [{import: unittest.mock}, {import: mock}]
+names:
+  Mock:
+    effect: double
+    original: not_called
+    yields: unittest-mock
+    members: same
+    operands: [{message: name}]
+    options:
+    - {at: {argument: return_value}, then: {sets: value, operands: [{message: name}, {result: return_value}]}}
+    - {at: [{argument: 0}, {argument: spec}, {argument: spec_set}], then: {members: fixed}}
+  MagicMock: Mock

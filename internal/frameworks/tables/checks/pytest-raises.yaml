@@ -1,0 +1,9 @@
+# What pytest.raises holds when its block has ended: src/_pytest/_code/code.py, ExceptionInfo.
+framework: pytest
+surfaces: [py]
+bind: [{chain: pytest-raises}]
+failure: throw
+throws: builtins.AssertionError
+names:
+  value: {effect: step, returns: failure}
+  match: {effect: check, kind: pattern, syntax: regex, view: message, operands: [{expected: [0, regexp]}]}
