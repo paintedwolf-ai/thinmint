@@ -1,0 +1,17 @@
+# What Jest and Vitest let a double be told.
+framework: jest-doubles
+surfaces: [js, ts, tsx]
+bind:
+- chain: jest-double
+names:
+  mockImplementation: {effect: double, sets: implementation, operands: [{result: 0}]}
+  mockReturnValue: {effect: double, sets: value, operands: [{result: 0}]}
+  mockReturnValueOnce: {effect: double, sets: once, operands: [{result: 0}]}
+  mockThrow: {effect: double, sets: failure, operands: [{result: 0}]}
+  mockResolvedValue: {effect: double, sets: value, operands: [{result: 0}], settles: value}
+  mockResolvedValueOnce: {effect: double, sets: once, operands: [{result: 0}], settles: value}
+  mockRejectedValue: {effect: double, sets: value, operands: [{result: 0}], settles: failure}
+  mockRejectedValueOnce: {effect: double, sets: once, operands: [{result: 0}], settles: failure}
+  mockName: {effect: step, operands: [{arguments: 0}]}
+  mockClear: {effect: step}
+  mockRestore: {effect: double, ends: this, returns: nothing}

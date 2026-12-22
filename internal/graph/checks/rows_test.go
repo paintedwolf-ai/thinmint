@@ -2,6 +2,7 @@ package checks
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -13,7 +14,7 @@ import (
 // given resolves each name that a test lists to the import, or to the instance
 // of a type, with that full name.
 type given struct {
-	written
+	fake
 	names map[string][]string
 }
 
@@ -29,13 +30,6 @@ func (g given) Identity(n syntax.Node) resolve.Identity {
 		}
 	}
 	return resolve.Identity{}
-}
-
-func (g given) Kinds(n syntax.Node) []string {
-	if n.Kind() == syntax.Collection && n.Attr(syntax.AttrForm) == "record" {
-		return []string{"object"}
-	}
-	return g.written.Kinds(n)
 }
 
 type rowCase struct{ source, want string }
@@ -87,10 +81,11 @@ func TestExpectRows(t *testing.T) {
 		"anything":                  {`jest(x).toEqual(jest.anything())`, "present(x)"},
 		"not containing":            {`jest(x).toEqual(jest.not.stringContaining("a"))`, "excludes(x expected:a)"},
 		"containing":                {`jest(x).toEqual(jest.stringContaining("a"))`, "contains(x expected:a)"},
-		"instance inside":           {`jest(x).toEqual({a: jest.any(String)})`, "equal deep ignores_absent(x expected:collection)?"},
+		"instance inside":           {`jest(x).toEqual({a: jest.any(String)})`, "equal deep ignores_absent(x)?"},
 		"two places":                {`jest(x).toBeCloseTo(3)`, "equal close(x expected:3 tolerance:2)"},
 		"five places":               {`jest(x).toBeCloseTo(3, 5)`, "equal close(x expected:3 tolerance:5)"},
 		"text inside":               {`jest(x).toMatch("a")`, "contains(x expected:a)"},
+		"members":                   {`jest(x).toMatchObject(y)`, "superset deep partial same_size ignores_absent(x expected:y) assumed"},
 		"pattern":                   {`jest(x).toMatch(/a/)`, "pattern(x expected:/a/)"},
 		"text or pattern":           {`jest(x).toMatch(y)`, "(x expected:y)?"},
 		"throws anything":           {`jest(f).toThrow()`, "must_fail(f)"},
@@ -100,8 +95,8 @@ func TestExpectRows(t *testing.T) {
 		"throws something":          {`jest(f).toThrow(y)`, "must_fail(f)?"},
 		"called":                    {`jest(f).toHaveBeenCalled()`, "interaction(f)"},
 		"called twice":              {`jest(f).toHaveBeenCalledTimes(2)`, "interaction(f count:2)"},
-		"called last with":          {`jest(f).toHaveBeenLastCalledWith(3)`, "interaction(f position:last item:3)"},
-		"second call":               {`jest(f).toHaveBeenNthCalledWith(2, 3)`, "interaction(f position:2 item:3)"},
+		"called last with":          {`jest(f).toHaveBeenLastCalledWith(3)`, "interaction deep ignores_absent(f position:last item:3)"},
+		"second call":               {`jest(f).toHaveBeenNthCalledWith(2, 3)`, "interaction deep ignores_absent(f position:2 item:3)"},
 		"size":                      {`jest(x).toHaveLength(3)`, "equal(x expected:3)"},
 		"key":                       {`jest(x).toHaveProperty("a.b")`, "has_key(x key:a.b)"},
 		"key and value":             {`jest(x).toHaveProperty("a.b", 3)`, "has_key deep ignores_absent(x key:a.b expected:3)"},
@@ -142,12 +137,14 @@ func TestExpectRows(t *testing.T) {
 func TestAssertRows(t *testing.T) {
 	t.Parallel()
 	names := map[string][]string{
-		"node":   {"node:assert"},
-		"strict": {"node:assert/strict"},
-		"chai":   {"chai", "assert"},
-		"tape":   {"tape", "Test"},
-		"screen": {"@testing-library/react", "screen"},
-		"wait":   {"@testing-library/react", "waitFor"},
+		"node":     {"node:assert"},
+		"strict":   {"node:assert/strict"},
+		"chai":     {"chai", "assert"},
+		"tape":     {"tape", "Test"},
+		"sinon":    {"sinon"},
+		"fallback": {"node:assert", "default"},
+		"screen":   {"@testing-library/react", "screen"},
+		"wait":     {"@testing-library/react", "waitFor"},
 	}
 	cases := map[string]rowCase{
 		"loose":              {`node.equal(x, 3)`, "equal loose(x expected:3)"},
@@ -169,6 +166,10 @@ func TestAssertRows(t *testing.T) {
 		"tape loose":         {`tape.looseEqual(x, 3)`, "equal loose(x expected:3)"},
 		"tape plan":          {`tape.plan(2)`, "(- count:2)"},
 		"tape end":           {`tape.end()`, "(-)"},
+		"sinon exactly":      {`sinon.assert.calledWithExactly(f, 3)`, "interaction deep(f item:3)"},
+		"sinon any":          {`sinon.assert.calledWithExactly(f, sinon.match.any)`, "interaction deep(f item:{})"},
+		"sinon prefix":       {`sinon.assert.calledWith(f, 3)`, "nothing"},
+		"default import":     {`fallback.equal(x, 3)`, "equal loose(x expected:3)"},
 		"found":              {`screen.getByText("a")`, "predicate(- item:a)"},
 		"not found is null":  {`screen.queryByText("a")`, ""},
 		"waits":              {`wait(f)`, "holds_checks(f)"},
@@ -200,6 +201,7 @@ func TestGoRows(t *testing.T) {
 		"with a format":   {`assert.Equalf(t, 3, x, "why") }`, "equal deep same_type(x handle:t expected:3 item:why)"},
 		"required":        {`require.Equal(t, 3, x) }`, "equal deep same_type(x handle:t expected:3)"},
 		"as a method":     {`a.Equal(3, x) }`, "equal deep same_type(x expected:3)"},
+		"empty":           {`assert.Empty(t, "0") }`, "empty(0 handle:t)"},
 		"size":            {`assert.Len(t, x, 3) }`, "equal(x handle:t expected:3)"},
 		"positive":        {`assert.Positive(t, x) }`, "gt(x handle:t bound:0)"},
 		"error":           {`assert.Error(t, err) }`, "present(err handle:t)"},
@@ -212,6 +214,12 @@ func TestGoRows(t *testing.T) {
 		"a failure":       {`t.Errorf("a") }`, ""},
 	}
 	readRows(t, "go", around, names, cases)
+	for _, name := range []string{"Empty", "NotEmpty"} {
+		m, ok := frameworks.Builtin().Row("go", resolve.Identity{Outcome: resolve.External, Module: names["assert"][0], Members: []string{name}})
+		if row, _ := m.Check(frameworks.Call{Count: 2}); !ok || !row.Zero {
+			t.Errorf("%s does not accept false and 0 as empty", name)
+		}
+	}
 
 	for source, want := range map[string]string{
 		`cmp.Equal(want, got) }`:         "equal deep same_type(got expected:want) passed",
@@ -232,4 +240,75 @@ func TestGoRows(t *testing.T) {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}
 	}
+}
+
+// TestDoubleRows checks what the rows say of a double, link by link.
+func TestDoubleRows(t *testing.T) {
+	t.Parallel()
+	names := map[string][]string{
+		"jest":    {"@jest/globals", "jest"},
+		"vi":      {"vitest", "vi"},
+		"sinon":   {"sinon"},
+		"sandbox": {"sinon", "default"},
+	}
+	for source, want := range map[string]string{
+		`jest.fn()`:                                    "double original:not_called",
+		`jest.fn(f)`:                                   "double original:not_called sets:implementation=f",
+		`jest.fn().mockReturnValue(3)`:                 "double original:not_called, double sets:value=3",
+		`jest.fn().mockResolvedValue(3)`:               "double original:not_called, double settles:value sets:value=3",
+		`jest.spyOn(shop, "price")`:                    "double shop.price during:open original:called",
+		`jest.spyOn(shop, "price", "get")`:             "?",
+		`jest.spyOn(shop, "price").mockReturnValue(3)`: "double shop.price during:open original:called, double sets:value=3",
+		`jest.restoreAllMocks()`:                       "double ends:all",
+		`jest.mock("./shop")`:                          "double ./shop during:test",
+		`vi.mock("./shop", {spy: true})`:               "double ./shop during:test original:called",
+		`vi.mock("./shop", {spy: false})`:              "double ./shop during:test",
+		`vi.spyOn(shop, "price").mockRestore()`:        "double shop.price during:open original:called, double ends:this",
+		`sinon.stub(shop, "price")`:                    "double shop.price during:open original:not_called",
+		`sinon.stub(shop, "price").callThrough()`:      "double shop.price during:open original:not_called, double original:called",
+		`sinon.spy(shop, "price")`:                     "double shop.price during:open original:called",
+		`jest.fn().mockReset()`:                        "double original:not_called, ?",
+		`sinon.stub().rejects(e)`:                      "double original:not_called, double settles:failure sets:value=e",
+		`sinon.stub(shop)`:                             "?",
+		`sandbox.fake.returns(3)`:                      "double original:not_called sets:value=3",
+		`sandbox.stub().onFirstCall().returns(3)`:      "double original:not_called, ?",
+	} {
+		tree, err := syntax.Parse("x.ts", st.Surface(t, "ts"), []byte(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := Context{Program: given{names: names}, Set: frameworks.Builtin()}
+		if got := told(in, firstCall(tree.Root())); got != want {
+			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
+		}
+	}
+}
+
+func told(in Context, n syntax.Node) string {
+	e, ok := Read(in, n)
+	if !ok {
+		return "nothing"
+	}
+	var out []string
+	for _, s := range e.Steps {
+		part := s.Row.Effect
+		if r := s.Replaces; r.Path.Valid() {
+			part += " " + shown(r.Path)
+		} else if r.Object.Valid() {
+			part += " " + shown(r.Object) + "." + shown(r.Member)
+		}
+		for _, field := range [][2]string{{"during", s.Row.During}, {"original", s.Row.Original}, {"ends", s.Row.Ends}, {"settles", s.Row.Settles}, {"sets", s.Row.Sets}} {
+			if field[1] != "" {
+				part += " " + field[0] + ":" + field[1]
+			}
+		}
+		if s.Row.Sets != "" && len(s.Operands) == 1 {
+			part += "=" + shown(s.Operands[0].Node)
+		}
+		out = append(out, part)
+	}
+	for range e.Gaps {
+		out = append(out, "?")
+	}
+	return strings.Join(out, ", ")
 }
