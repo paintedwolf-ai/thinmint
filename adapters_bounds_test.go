@@ -13,13 +13,19 @@ import (
 
 func scanBundledAdapters(t *testing.T, files map[string]string) engine.Report {
 	t.Helper()
-	dir := t.TempDir()
-	writeFiles(t, dir, files)
-	rep, err := engine.Scan(dir, engine.Options{Diagnostics: true})
+	scanRevisions(t, map[string]string{"README": "fixture\n"}, files)
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatalf("compile failed: %v", err)
+	}
+	rep, err := engine.Scan(plan, engine.Options{
+		Severity:    "low",
+		Diagnostics: true,
+	})
 	if err != nil {
 		t.Fatalf("engine.Scan failed: %v", err)
 	}
-	return rep
+	return *rep
 }
 
 func hasRuleForTest(rep engine.Report, ruleID, testSubstr string) bool {
