@@ -1,5 +1,7 @@
 # PHPUnit test case, attributes, and assertions (PHPUnit\Framework).
 # Assertions take expected before actual, with an optional trailing message.
+# Checks of the file system, of a property, and comparisons that ignore case or
+# order are conditions.
 framework: phpunit
 failure_mode: throw
 surfaces: [php]
@@ -23,12 +25,12 @@ names:
   After: {effect: teardown}
   AfterClass: {effect: teardown}
   assertEquals: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
-  assertEqualsCanonicalizing: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
-  assertEqualsIgnoringCase: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertEqualsCanonicalizing: {effect: check, kind: condition, rest: true, fatal: true}
+  assertEqualsIgnoringCase: {effect: check, kind: condition, rest: true, fatal: true}
   assertEqualsWithDelta: {effect: check, kind: allclose, operands: {expected: 0, actual: 1, tolerance: 2, message: 3}, fatal: true}
   assertNotEquals: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
-  assertNotEqualsCanonicalizing: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
-  assertNotEqualsIgnoringCase: {effect: check, kind: not_equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertNotEqualsCanonicalizing: {effect: check, kind: condition, rest: true, fatal: true}
+  assertNotEqualsIgnoringCase: {effect: check, kind: condition, rest: true, fatal: true}
   assertSame: {effect: check, kind: identity, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertNotSame: {effect: check, kind: nonidentity, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertTrue: {effect: check, kind: predicate, operands: {actual: 0, message: 1}, fatal: true}
@@ -45,9 +47,9 @@ names:
   assertNotContains: {effect: check, kind: excludes, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertNotContainsEquals: {effect: check, kind: excludes, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertStringContainsString: {effect: check, kind: contains, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
-  assertStringContainsStringIgnoringCase: {effect: check, kind: contains, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertStringContainsStringIgnoringCase: {effect: check, kind: condition, rest: true, fatal: true}
   assertStringNotContainsString: {effect: check, kind: excludes, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
-  assertStringNotContainsStringIgnoringCase: {effect: check, kind: excludes, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertStringNotContainsStringIgnoringCase: {effect: check, kind: condition, rest: true, fatal: true}
   assertStringStartsWith: {effect: check, kind: contains, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertStringStartsNotWith: {effect: check, kind: excludes, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertStringEndsWith: {effect: check, kind: contains, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
@@ -71,10 +73,10 @@ names:
   assertIsCallable: {effect: check, kind: type, variant: callable, operands: {actual: 0, message: 1}, fatal: true}
   assertIsIterable: {effect: check, kind: type, variant: iterable, operands: {actual: 0, message: 1}, fatal: true}
   assertJsonStringEqualsJsonString: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
-  assertFileExists: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
+  assertFileExists: {effect: check, kind: condition, rest: true, fatal: true}
   assertFileDoesNotExist: {effect: check, kind: condition, operands: {actual: 0, message: 1}, fatal: true}
-  assertDirectoryExists: {effect: check, kind: present, operands: {actual: 0, message: 1}, fatal: true}
-  assertObjectHasProperty: {effect: check, kind: present, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
+  assertDirectoryExists: {effect: check, kind: condition, rest: true, fatal: true}
+  assertObjectHasProperty: {effect: check, kind: condition, rest: true, fatal: true}
   assertObjectNotHasProperty: {effect: check, kind: condition, operands: {expected: 0, actual: 1, message: 2}, fatal: true}
   assertThat: {effect: check, kind: condition, rest: true, fatal: true}
   assertNan: {effect: check, kind: condition, operands: {actual: 0, message: 1}, fatal: true}

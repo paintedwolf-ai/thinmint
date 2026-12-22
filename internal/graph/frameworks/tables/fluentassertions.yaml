@@ -1,5 +1,6 @@
 # FluentAssertions chains (FluentAssertions).
 # actual.Should() binds actual at position 0; chained matcher arguments follow.
+# Match and WithMessage take a wildcard for the whole text, so they are conditions.
 framework: fluentassertions
 failure_mode: throw
 surfaces: [cs]
@@ -33,7 +34,7 @@ names:
   ContainSingle: {effect: check, kind: condition, operands: {actual: 0, message: 1}, fatal: true}
   StartWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, trailing: {text: message}, fatal: true}
   EndWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, trailing: {text: message}, fatal: true}
-  Match: {effect: check, kind: pattern, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  Match: {effect: check, kind: condition, rest: true, fatal: true}
   MatchRegex: {effect: check, kind: pattern, operands: {actual: 0, expected: 1}, trailing: {text: message}, fatal: true}
   HaveCount: {effect: check, kind: length, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   HaveLength: {effect: check, kind: length, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
@@ -50,4 +51,4 @@ names:
   ThrowAsync: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}
   NotThrow: {effect: check, kind: condition, rest: true, fatal: true}
   NotThrowAsync: {effect: check, kind: condition, rest: true, fatal: true}
-  WithMessage: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
+  WithMessage: {effect: check, kind: condition, rest: true, fatal: true}
