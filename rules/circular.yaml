@@ -43,6 +43,20 @@ rules:
                 assert!(selected(key));
             }
         }
+  - name: rs_extra_check_control
+    surface: rs
+    expect: clear
+    files:
+      items.rs: |
+        const IDS: [i32; 2] = [2, 3];
+        fn selected(n: i32) -> bool { IDS.contains(&n) }
+        #[test]
+        fn marks_with_rejection() {
+            for key in IDS {
+                assert!(selected(key));
+            }
+            assert!(!selected(99));
+        }
   - name: rs_control
     surface: rs
     expect: clear

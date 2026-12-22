@@ -12,6 +12,7 @@ type event struct {
 	op, name, expr, variant                        string
 	args                                           []term
 	names                                          []string
+	expectedFailures                               []string
 	settleKeys                                     []string
 	body, other, cleanup                           []event
 	declare, fatal, hasMsg, throws, settledUnknown bool
@@ -35,6 +36,12 @@ type unitTestingHandle struct {
 	testingParam      string
 	testingParamIndex int
 	variadic          bool
+}
+
+type unitFailureInfo struct {
+	failureExits []Span
+	failureTypes []string
+	alwaysThrows bool
 }
 
 type unit struct {
@@ -61,11 +68,20 @@ type unit struct {
 	// loss locates parse loss that this declaration contains or reads.
 	loss *Span
 	// head starts the declaration with its decorators or attributes.
-	head         int
-	reads        []string
-	rows         [][]term
-	failureExits []Span
-	paramUses    []paramUse
+	head  int
+	reads []string
+	rows  [][]term
+	unitFailureInfo
+	paramUses []paramUse
+}
+
+func firstNode(nodes ...*node) *node {
+	for _, n := range nodes {
+		if n != nil {
+			return n
+		}
+	}
+	return nil
 }
 
 func isNonZeroNumber(raw string) bool {

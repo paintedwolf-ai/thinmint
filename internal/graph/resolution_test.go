@@ -41,7 +41,7 @@ func TestModuleResolution(t *testing.T) {
 	}
 	resolutionTest(t, &Index{}, map[string]string{"test_a.py": "import calc as ref\ndef test_math():\n    assert ref.add(2)==3", "calc.py": "def add(n):\n    return n+1"}, "test_a.py", true)
 	for _, base := range []string{"Base", "Missing", "Base,Other"} {
-		resolutionTest(t, &Index{}, map[string]string{"test_a.py": "class Base:\n    def add(obj,n):\n        return n+1\nclass Child(" + base + "):\n    def test_math(case):\n        assert case.add(2)==3"}, "test_a.py", base == "Base")
+		resolutionTest(t, &Index{}, map[string]string{"test_a.py": "class Base:\n    def add(obj,n):\n        return n+1\nclass TestChild(" + base + "):\n    def test_math(case):\n        assert case.add(2)==3"}, "test_a.py", base == "Base")
 	}
 	for _, name := range []string{"super::add", "local", "add"} {
 		resolutionTest(t, &Index{}, map[string]string{"lib.rs": "fn add(n:i32)->i32{n+1} mod test {use super::add as local; #[test] fn math(){assert_eq!(" + name + "(2),3);}}"}, "lib.rs", name != "add")

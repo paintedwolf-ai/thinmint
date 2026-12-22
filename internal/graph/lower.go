@@ -261,7 +261,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			e.args = []term{b.term(lhs, 0), b.term(r, 0)}
 			return []event{e}
 		}
-		e.args = b.terms(unpack(r), 0)
+		e.args = rhsTerms(b.source, l, r)
 		if u.test && b.bindings != nil && b.bindings.web != nil && kind(r) == "call_expression" {
 			if (webBindingIndex{b.source}).role(field(r, "function"), 0) == "render" && len(e.names) == 1 {
 				add(e)
@@ -316,7 +316,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.body = sub(cons)
 		var alts []*node
 		for _, c := range children(n) {
-			if kind(c) == "else_if_clause" || kind(c) == "else_clause" {
+			if kind(c) == "else_if_clause" || kind(c) == "elif_clause" || kind(c) == "else_clause" {
 				alts = append(alts, c)
 			}
 		}
@@ -331,7 +331,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 						op:    "if",
 						at:    b.span(a),
 						args:  []term{b.term(field(a, "condition"), 0)},
-						body:  sub(field(a, "body")),
+						body:  sub(firstNode(field(a, "consequence"), field(a, "body"))),
 						other: chained,
 					}}
 				}

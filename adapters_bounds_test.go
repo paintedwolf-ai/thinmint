@@ -1096,4 +1096,404 @@ def test_run_false_xfail():
 			}
 		}
 	})
+
+	t.Run("transitive_local_uses_and_unused_controls", func(t *testing.T) {
+		src := `def test_unused_sibling():
+    def dead():
+        assert work(1) == 2
+    def live():
+        assert work(2) == 3
+    live()
+
+def test_self_recursive_unused():
+    def self_rec(n):
+        if n > 0:
+            self_rec(n - 1)
+        assert work(n) == 2
+
+def test_indirect_use_through_runner():
+    def inner():
+        assert work(1) == 2
+    def runner():
+        inner()
+    runner()
+
+def test_eager_default_param_calls_local():
+    def verify():
+        assert work(1) == 2
+    def wrapper(x=verify()):
+        return x
+
+def test_blank_discard_call_vs_bare_ref():
+    def called():
+        assert work(1) == 2
+    _ = called()
+
+def test_blank_discard_bare_ref_still_unused():
+    def uncalled():
+        assert work(1) == 2
+    _ = uncalled
+`
+		findings := scanSnippet(t, "test_local_uses.py", src)
+		if !hasAdapterRule(findings, "test_unused_sibling", "T409") {
+			t.Errorf("true unused sibling must still fire T409: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_self_recursive_unused", "T409") {
+			t.Errorf("self-recursive unused local function must still fire T409: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_indirect_use_through_runner", "T409") {
+			t.Errorf("indirectly invoked local function must NOT fire T409: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_eager_default_param_calls_local", "T409") {
+			t.Errorf("eager Python default param calling local verify() must NOT fire T409: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_blank_discard_call_vs_bare_ref", "T409") {
+			t.Errorf("Python _ = called() actually invokes called() and must NOT fire T409: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_blank_discard_bare_ref_still_unused", "T409") {
+			t.Errorf("bare _ = uncalled does not invoke uncalled and must still fire T409: %+v", findings)
+		}
+	})
+
+	t.Run("python_nonempty_repeat_and_opaque_range_controls", func(t *testing.T) {
+		prod := `def get_items():
+    return []
+`
+		testSrc := `from prod import get_items
+
+def test_repeat_nonempty_range_len():
+    chunk = 1
+    tgt = [chunk] * 4
+    for i in range(len(tgt)):
+        assert tgt[i] == 1
+
+def test_opaque_range_bound_withheld():
+    for proto in range(cfg.HIGHEST + 1):
+        assert proto >= 0
+
+def test_prod_range_len_still_vacuous():
+    xs = get_items()
+    for i in range(len(xs)):
+        assert xs[i] == 1
+
+def test_range_len_plus_one_not_vacuous():
+    xs = get_items()
+    for i in range(len(xs) + 1):
+        assert i >= 0
+`
+		shadowLenProd := `def len(xs):
+    return 0
+`
+		shadowLenTest := `from shadow_len import len
+
+def test_shadowed_len_not_proven_nonempty():
+    tgt = [1] * 4
+    for i in range(len(tgt)):
+        assert tgt[i] == 1
+`
+		findings := scanBundledAdapters(t, map[string]string{
+			"prod.py":              prod,
+			"test_range_bounds.py": testSrc,
+			"shadow_len.py":        shadowLenProd,
+			"test_shadow_len.py":   shadowLenTest,
+		})
+		if hasAdapterRule(findings, "test_repeat_nonempty_range_len", "T621") {
+			t.Errorf("[chunk] * 4 through range(len(...)) must NOT fire T621: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_opaque_range_bound_withheld", "T621") {
+			t.Errorf("opaque range(cfg.HIGHEST + 1) must withhold instead of firing T621: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_prod_range_len_still_vacuous", "T621") {
+			t.Errorf("production range(len(get_items())) must still fire T621: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_range_len_plus_one_not_vacuous", "T621") {
+			t.Errorf("range(len(get_items()) + 1) must NOT fire T621: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_shadowed_len_not_proven_nonempty", "T621") {
+			t.Errorf("shadowed len returning 0 must NOT prove range(len([1]*4)) nonempty: %+v", findings)
+		}
+	})
+
+	t.Run("python_elif_exhaustive_branch_controls", func(t *testing.T) {
+		src := `def test_one_elif_exhaustive(x):
+    y = work(x)
+    if x == 0:
+        assert y == 0
+    elif x < 0:
+        assert y <= 0
+    else:
+        assert y >= 0
+
+def test_multi_elif_exhaustive(x):
+    y = work(x)
+    if x == 0:
+        assert y == 0
+    elif x == 1:
+        assert y == 1
+    elif x == 2:
+        assert y == 2
+    else:
+        assert y > 2
+
+def test_missing_final_else_fires(x):
+    y = work(x)
+    if x == 0:
+        assert y == 0
+    elif x == 1:
+        assert y == 1
+
+def test_unchecked_middle_elif_with_else_fires(x):
+    y = work(x)
+    if x == 0:
+        assert y == 0
+    elif x == 1:
+        pass
+    else:
+        assert y > 1
+`
+		findings := scanSnippet(t, "test_elif_branches.py", src)
+		if hasAdapterRule(findings, "test_one_elif_exhaustive", "T622") {
+			t.Errorf("exhaustive if/elif/else must NOT fire T622: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_multi_elif_exhaustive", "T622") {
+			t.Errorf("exhaustive multi-elif/else must NOT fire T622: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_missing_final_else_fires", "T622") {
+			t.Errorf("if/elif without final else must fire T622: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_unchecked_middle_elif_with_else_fires", "T622") {
+			t.Errorf("unchecked middle elif branch with else check must fire T622: %+v", findings)
+		}
+	})
+
+	t.Run("loop_repeatability_and_dynamic_controls", func(t *testing.T) {
+		src := `def test_repeatable_sequence_nested():
+    items = [1, 2, 3]
+    for i in items:
+        for j in items:
+            assert i + j >= 0
+
+def test_single_pass_iterator_nested():
+    items = iter(fetch())
+    for i in items:
+        for j in items:
+            assert i + j >= 0
+
+def test_shadowed_iter_withholds_inner_exhaustion():
+    def iter(x):
+        return x
+    items = iter(fetch())
+    for i in items:
+        for j in items:
+            assert i + j >= 0
+
+def test_uncertain_dynamic_nested_withholds_contradiction():
+    items = fetch()
+    for i in items:
+        for j in items:
+            assert i + j >= 0
+
+def test_dynamic_single_loop_still_fires():
+    items = fetch()
+    for i in items:
+        assert i >= 0
+`
+		report := scanSnippet(t, "test_loop_repeatability.py", src)
+		if hasAdapterRule(report, "test_repeatable_sequence_nested", "T621") {
+			t.Errorf("repeatable sequence literal must NOT fire T621: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "test_single_pass_iterator_nested", "T621") {
+			t.Errorf("single-pass iterator iter(fetch()) must fire T621: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "test_uncertain_dynamic_nested_withholds_contradiction", "T621") {
+			t.Errorf("uncertain dynamic nested loop must still retain outer 0-iteration T621: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "test_dynamic_single_loop_still_fires", "T621") {
+			t.Errorf("genuine dynamic input must still fire T621: %+v", report.Groups)
+		}
+	})
+
+	t.Run("python_class_collection_controls", func(t *testing.T) {
+		src := `import unittest
+
+class OrdinaryBase:
+    pass
+
+class UnrelatedHelper(OrdinaryBase):
+    def test_helper_method(self):
+        assert 1 == 1
+
+class MixinChecks:
+    def test_from_mixin(self):
+        assert 1 == 1
+
+class TestConcrete(MixinChecks):
+    def test_own_method(self):
+        assert 1 == 1
+
+class RealUnitSuite(unittest.TestCase):
+    def test_real_case(self):
+        self.assertEqual(1, 1)
+
+class TransitiveChild(RealUnitSuite):
+    def test_transitive_case(self):
+        self.assertEqual(1, 1)
+
+class CycleA(CycleB):
+    def test_cycle_a(self):
+        assert 1 == 1
+
+class CycleB(CycleA):
+    pass
+
+class DupBase(unittest.TestCase):
+    pass
+
+class DupBase:
+    pass
+
+class AmbiguousChild(DupBase):
+    def test_ambiguous_case(self):
+        assert 1 == 1
+`
+		report := scanSnippet(t, "test_classes.py", src)
+		if report.Run.Tests != 3 {
+			t.Errorf("expected exactly 3 collected Python tests (test_own_method, test_real_case, test_transitive_case), got %d", report.Run.Tests)
+		}
+		if hasAdapterRule(report, "test_helper_method", "T405") {
+			t.Errorf("unrelated class deriving from ordinary base must NOT be collected as a test class: %+v", report.Groups)
+		}
+		if hasAdapterRule(report, "test_from_mixin", "T405") {
+			t.Errorf("non-Test* mixin must NOT be collected directly without inheritance expansion: %+v", report.Groups)
+		}
+		if hasAdapterRule(report, "test_cycle_a", "T405") {
+			t.Errorf("cyclic non-TestCase class must NOT be collected: %+v", report.Groups)
+		}
+		if hasAdapterRule(report, "test_ambiguous_case", "T405") {
+			t.Errorf("ambiguous duplicate base class must NOT be collected: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "test_own_method", "T405") {
+			t.Errorf("Test* class own test method must be collected: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "test_real_case", "T405") {
+			t.Errorf("resolved unittest.TestCase subclass must be collected: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "test_transitive_case", "T405") {
+			t.Errorf("transitive unittest.TestCase subclass must be collected: %+v", report.Groups)
+		}
+
+		reboundSrc := `import unittest as ut
+
+class OrdinaryBase:
+    pass
+
+TestCase = OrdinaryBase
+unittest = OrdinaryBase
+
+class ReboundTCChild(TestCase):
+    def test_rebound_tc(self):
+        assert 1 == 1
+
+class ReboundModChild(unittest.TestCase):
+    def test_rebound_mod(self):
+        assert 1 == 1
+
+class AliasedUnitSuite(ut.TestCase):
+    def test_aliased_case(self):
+        self.assertEqual(1, 1)
+`
+		reboundRep := scanSnippet(t, "test_rebound_classes.py", reboundSrc)
+		if reboundRep.Run.Tests != 1 {
+			t.Errorf("expected only AliasedUnitSuite.test_aliased_case (1 test), got %d", reboundRep.Run.Tests)
+		}
+		if hasAdapterRule(reboundRep, "test_rebound_tc", "T405") {
+			t.Errorf("rebound TestCase = OrdinaryBase must NOT be collected: %+v", reboundRep.Groups)
+		}
+		if hasAdapterRule(reboundRep, "test_rebound_mod", "T405") {
+			t.Errorf("rebound unittest = OrdinaryBase must NOT be collected: %+v", reboundRep.Groups)
+		}
+		if !hasAdapterRule(reboundRep, "test_aliased_case", "T405") {
+			t.Errorf("aliased ut.TestCase subclass must be collected: %+v", reboundRep.Groups)
+		}
+	})
+
+	t.Run("web_direct_test_skip_alias_and_formatting", func(t *testing.T) {
+		src := `import { test as myTest, expect } from 'vitest';
+
+myTest.skip('aliased skip', () => {
+  expect(1).toBe(1);
+});
+
+myTest
+  .skip('aliased multiline skip', () => {
+    expect(1).toBe(1);
+  });
+
+myTest('active aliased test', () => {
+  expect(1).toBe(1);
+});
+`
+		report := scanSnippet(t, "alias_skip.test.ts", src)
+		if report.Run.Tests != 3 || report.Run.Skipped != 2 {
+			t.Errorf("expected 3 discovered tests with 2 skipped, got tests=%d skipped=%d", report.Run.Tests, report.Run.Skipped)
+		}
+		if hasAdapterRule(report, "aliased skip", "T405") {
+			t.Errorf("imported alias myTest.skip must be marked skipped: %+v", report.Groups)
+		}
+		if hasAdapterRule(report, "aliased multiline skip", "T405") {
+			t.Errorf("imported alias with newline before .skip must be marked skipped: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "active aliased test", "T405") {
+			t.Errorf("active imported alias myTest must still be analyzed: %+v", report.Groups)
+		}
+	})
+
+	t.Run("web_shadowed_and_unrelated_test_not_collected", func(t *testing.T) {
+		src := `const test = (name: string, fn: () => void) => fn();
+const obj = { test: (name: string, fn: () => void) => fn() };
+
+test('shadowed local test', () => {
+  expect(1).toBe(1);
+});
+
+obj.test('unrelated object test', () => {
+  expect(1).toBe(1);
+});
+`
+		report := scanSnippet(t, "shadow_unrelated.test.ts", src)
+		if report.Run.Tests != 0 {
+			t.Errorf("shadowed local test and unrelated obj.test must NOT be collected, got tests=%d", report.Run.Tests)
+		}
+	})
+
+	t.Run("web_long_comment_formatting_invariance", func(t *testing.T) {
+		longComment := "/* " + strings.Repeat("formatting comment padding ", 8) + "*/"
+		makeSrc := func(pad string) string {
+			return `import { test as myTest, expect } from 'vitest';
+
+myTest` + pad + `.skip('skipped with comment', () => {
+  expect(1).toBe(1);
+});
+
+myTest` + pad + `.only('active with comment', () => {
+  expect(1).toBe(1);
+});
+`
+		}
+		shortRep := scanSnippet(t, "short_comment.test.ts", makeSrc(""))
+		longRep := scanSnippet(t, "long_comment.test.ts", makeSrc(longComment))
+		if shortRep.Run.Tests != 2 || shortRep.Run.Skipped != 1 {
+			t.Fatalf("short comment version: want tests=2 skipped=1, got tests=%d skipped=%d", shortRep.Run.Tests, shortRep.Run.Skipped)
+		}
+		if longRep.Run.Tests != shortRep.Run.Tests || longRep.Run.Skipped != shortRep.Run.Skipped {
+			t.Errorf("long comment (>128B) changed discovery/skip: short=(tests=%d,skipped=%d) long=(tests=%d,skipped=%d)",
+				shortRep.Run.Tests, shortRep.Run.Skipped, longRep.Run.Tests, longRep.Run.Skipped)
+		}
+		if !hasAdapterRule(longRep, "active with comment", "T405") {
+			t.Errorf("long-comment active test must still fire T405: %+v", longRep.Groups)
+		}
+		if hasAdapterRule(longRep, "skipped with comment", "T405") {
+			t.Errorf("long-comment skipped test must stay skipped: %+v", longRep.Groups)
+		}
+	})
 }

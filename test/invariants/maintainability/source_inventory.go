@@ -23,7 +23,7 @@ type source struct {
 // helpers using explicit repository structure.
 var (
 	testDirectories = []string{"test", "tests", "testutil", "testsupport", "testfixture"}
-	testNameGlobs   = []string{"*_test.go", "*_testutil.go", "*_testsupport.go"}
+	testNameGlobs   = []string{"*_test.go"}
 )
 
 // generatedGoOutputs lists explicitly declared generated Go outputs.

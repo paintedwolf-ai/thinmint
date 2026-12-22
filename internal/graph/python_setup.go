@@ -163,26 +163,70 @@ func (info *pyClassInfo) mayInheritTestCase(textOf func(*node) string) bool {
 	return false
 }
 
-func (b *builder) isPythonStdlibTestCase(base *node) bool {
-	raw := b.text(base)
-	switch raw {
-	case "unittest.TestCase", "unittest.case.TestCase", "unittest.IsolatedAsyncioTestCase", "unittest.async_case.IsolatedAsyncioTestCase":
-		target, imported := b.pyImports["unittest"]
-		return !imported || target == "unittest"
-	case "TestCase", "IsolatedAsyncioTestCase":
-		target, imported := b.pyImports[raw]
-		if !imported {
-			_, local := b.pyClasses.byName[raw]
-			return !local
-		}
-		return strings.HasPrefix(target, "unittest.")
+func pythonIsStdlibTestCaseBase(s source, base *node) bool {
+	if base == nil || s.pyImports == nil {
+		return false
 	}
-	if kind(base) == "identifier" {
-		if target := b.pyImports[raw]; target == "unittest.TestCase" || target == "unittest.case.TestCase" || target == "unittest.IsolatedAsyncioTestCase" || target == "unittest.async_case.IsolatedAsyncioTestCase" {
-			return true
+	isStdlibTarget := func(target string) bool {
+		return target == "unittest.TestCase" ||
+			target == "unittest.case.TestCase" ||
+			target == "unittest.IsolatedAsyncioTestCase" ||
+			target == "unittest.async_case.IsolatedAsyncioTestCase"
+	}
+	switch kind(base) {
+	case "identifier":
+		return isStdlibTarget(s.pyImports[s.text(base)])
+	case "attribute":
+		attr := s.text(field(base, "attribute"))
+		obj := field(base, "object")
+		if kind(obj) == "identifier" {
+			if mod := s.pyImports[s.text(obj)]; mod != "" && isStdlibTarget(mod+"."+attr) {
+				return true
+			}
+		}
+		if kind(obj) == "attribute" {
+			innerAttr := s.text(field(obj, "attribute"))
+			root := field(obj, "object")
+			if kind(root) == "identifier" {
+				if mod := s.pyImports[s.text(root)]; mod != "" && isStdlibTarget(mod+"."+innerAttr+"."+attr) {
+					return true
+				}
+			}
 		}
 	}
 	return false
+}
+
+func pythonInheritsStdlibTestCase(s source, cls *node) bool {
+	if cls == nil {
+		return false
+	}
+	visited := map[uintptr]bool{}
+	var walk func(cur *node, depth int) bool
+	walk = func(cur *node, depth int) bool {
+		if cur == nil || depth > 16 || visited[cur.Id()] {
+			return false
+		}
+		visited[cur.Id()] = true
+		for _, base := range children(field(cur, "superclasses")) {
+			if pythonIsStdlibTestCaseBase(s, base) {
+				return true
+			}
+			if kind(base) == "identifier" && s.pyClasses != nil {
+				if local := s.pyClasses.byName[s.text(base)]; local != nil && local.node != nil {
+					if walk(local.node, depth+1) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	return walk(cls, 0)
+}
+
+func (b *builder) isPythonStdlibTestCase(base *node) bool {
+	return pythonIsStdlibTestCaseBase(b.source, base)
 }
 
 func (b *builder) isPythonPlainRoot(base *node) bool {

@@ -324,8 +324,8 @@ func (r *Report) collectRelatedWithGroupID(g *Group, idGroup string, a *arena, r
 						}
 					}
 				}
-			case "fallible":
-				if len(step.Args) == 1 {
+			case "fallible", "compatible_failure":
+				if len(step.Args) >= 1 {
 					if n := a.byID[step.Args[0]]; n != nil {
 						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(fallibleOps, op) {
 							fallibleOps = append(fallibleOps, op)
@@ -434,7 +434,7 @@ func (r *Report) collectRelatedWithGroupID(g *Group, idGroup string, a *arena, r
 				}
 			}
 		}
-		if hasRootFailure && len(matchedRegions) > 0 {
+		if len(matchedRegions) > 0 && (hasRootFailure || len(fallibleOps) >= 2) {
 			inMatchedRegion := func(op *graph.Operation) bool {
 				for _, r := range matchedRegions {
 					if slices.Contains(r.Operations, op) {
@@ -466,16 +466,29 @@ func (r *Report) collectRelatedWithGroupID(g *Group, idGroup string, a *arena, r
 				}
 				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
 			case len(scopedFallible) >= 2:
-				// Select the earlier fallible operation inside the matched check's
-				// own expected-failure region so unrelated proof ops cannot leak in.
-				comp := scopedFallible[0]
-				related(comp.Span)
-				related(scopedFallible[1].Span)
-				label := comp.Name
-				if label == "" {
-					label = fmt.Sprintf("line %d", comp.Span.Line)
+				// Report both distinct fallible operations inside the matched check's
+				// own expected-failure region without guessing which call was intended.
+				first, second := scopedFallible[0], scopedFallible[1]
+				related(first.Span)
+				related(second.Span)
+				labelFirst := first.Name
+				if labelFirst == "" {
+					labelFirst = fmt.Sprintf("line %d", first.Span.Line)
 				}
-				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+				labelSecond := second.Name
+				if labelSecond == "" {
+					labelSecond = fmt.Sprintf("line %d", second.Span.Line)
+				}
+				label := labelFirst + "; " + labelSecond
+				assumption := "At least two distinct operations with compatible modeled failure exits share this expected-failure scope."
+				if hasRootFailure {
+					if len(first.FailureExits) > 0 && len(second.FailureExits) > 0 {
+						assumption = "At least two distinct operations with modeled failure exits share this expected-failure scope."
+					} else {
+						assumption = "Totality is unproved for at least one competing operation in this broad expected-failure scope."
+					}
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: assumption}
 			}
 		}
 		if len(substitutions) > 1 {

@@ -10,7 +10,6 @@ import (
 )
 
 var (
-	jsTest          = regexp.MustCompile(`^(?:(?:xit|xtest|it|test)(?:\.(?:skip|only|concurrent|each|todo|serial|fixme))*(?:\(.*\))?|\w+\.test)$`)
 	subtest         = regexp.MustCompile(`^\w+\.Run$`)
 	goTest          = regexp.MustCompile(`^Test(?:[^a-z]|$)`)
 	goExample       = regexp.MustCompile(`^Example(?:[^a-z]|$)`)
@@ -57,7 +56,6 @@ func (s source) function(n *node) (string, *node, bool) {
 }
 
 type builder struct {
-	pyClasses            *pyClassIndex
 	pyAssigned           map[string]bool
 	javaClasses          *javaClassIndex
 	kotlinClasses        *kotlinClassIndex
@@ -128,8 +126,7 @@ func (s source) discover(root *node) []unit {
 				return false
 			}
 			if b.bindings != nil && b.bindings.web != nil {
-				fn := field(n, "function")
-				if fn != nil && fn.EndByte()-fn.StartByte() <= 128 {
+				if fn := field(n, "function"); fn != nil {
 					if role := (webBindingIndex{s}).role(fn, 0); role == "setup" || role == "teardown" {
 						return false
 					}
@@ -283,7 +280,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 		b.adapter.enrichUnit(b, &u, n, body)
 	}
 	if !test && u.loss == nil {
-		u.failureExits = collectFailureExits(b.source, body)
+		u.failureExits, u.failureTypes, u.alwaysThrows = collectFailureExitInfo(b, n, u.params, body)
 	}
 	// Complex production control remains opaque until its full effects can
 	// be summarized. Never inline an arbitrary application into a test.
@@ -324,7 +321,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				fn = field(fn, "function")
 			}
 		}
-		if webTestCallSkipped(b.text(fn)) {
+		if webTestCallSkipped(b.source, n) {
 			u.skipped = true
 		}
 		if b.adapter.prepareTest != nil {

@@ -440,4 +440,54 @@ exceptions: {}
 		t.Fatalf("expected checkout-fallback and explicit note, got source=%q notes=%v",
 			histPrePort.Report.PolicySource, histPrePort.Report.Notes)
 	}
+
+	// 8. Production files named *_testsupport.go or *_testutil.go are compiled into
+	// production binaries and must be measured under source_files, not test_files.
+	writeFixture(t, dir, map[string]string{
+		policyPath:               smallPolicy,
+		"pkg/legacy.go":          generateGoFile("pkg", "Legacy", 18),
+		"pkg/capped.go":          generateGoFile("pkg", "Capped", 15),
+		"pkg/big_testsupport.go": generateGoFile("pkg", "BigSupport", 20), // 24 lines > limit 15
+	})
+	tsOut, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Enforce: true})
+	if err != nil {
+		t.Fatalf("testsupport check error: %v", err)
+	}
+	foundSupportFail := false
+	for _, f := range tsOut.Failures {
+		if f.Category == "source_files" && f.ID == "pkg/big_testsupport.go" && f.Kind == sizebudget.OverLimit {
+			foundSupportFail = true
+		}
+	}
+	if !foundSupportFail {
+		t.Fatalf("expected over_limit on source_files[pkg/big_testsupport.go], got failures=%+v", tsOut.Failures)
+	}
+	if err := os.Remove(filepath.Join(dir, "pkg", "big_testsupport.go")); err != nil {
+		t.Fatal(err)
+	}
+
+	// 9. Self-granting a new exception or raising an existing cap fails the budget check.
+	selfGrantedPolicy := smallPolicy + `    pkg/ok.go:
+      cap: 50
+      owner: self
+      reason: self-granted
+`
+	writeFixture(t, dir, map[string]string{
+		policyPath:      selfGrantedPolicy,
+		"pkg/legacy.go": generateGoFile("pkg", "Legacy", 18),
+		"pkg/capped.go": generateGoFile("pkg", "Capped", 15),
+	})
+	excOut, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Enforce: true})
+	if err != nil {
+		t.Fatalf("self-granted exception check error: %v", err)
+	}
+	foundExcFail := false
+	for _, f := range excOut.Failures {
+		if f.Kind == sizebudget.ExceptionChanged && f.ID == "pkg/ok.go" {
+			foundExcFail = true
+		}
+	}
+	if !foundExcFail {
+		t.Fatalf("expected ExceptionChanged failure for self-granted pkg/ok.go exception, got failures=%+v", excOut.Failures)
+	}
 }

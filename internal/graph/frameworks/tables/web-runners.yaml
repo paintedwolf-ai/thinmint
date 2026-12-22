@@ -144,6 +144,75 @@ bind:
   - global: suite
     export: suite
     role: suite
+  - import: "node:test"
+    export: default
+    role: test
+  - import: "node:test"
+    export: test
+    role: test
+  - import: "node:test"
+    export: it
+    role: test
+  - import: mocha
+    export: it
+    role: test
+  - import: mocha
+    export: specify
+    role: test
+  - import: mocha
+    export: xit
+    role: test_skip
+  - import: mocha
+    export: xspecify
+    role: test_skip
+  - import: "@jest/globals"
+    export: test
+    role: test
+  - import: "@jest/globals"
+    export: it
+    role: test
+  - import: "@jest/globals"
+    export: fit
+    role: test
+  - import: "@jest/globals"
+    export: xtest
+    role: test_skip
+  - import: "@jest/globals"
+    export: xit
+    role: test_skip
+  - import: vitest
+    export: test
+    role: test
+  - import: vitest
+    export: it
+    role: test
+  - import: "@playwright/test"
+    export: test
+    role: test
+  - import: "bun:test"
+    export: test
+    role: test
+  - import: "bun:test"
+    export: it
+    role: test
+  - global: it
+    export: it
+    role: test
+  - global: test
+    export: test
+    role: test
+  - global: fit
+    export: fit
+    role: test
+  - global: ftest
+    export: ftest
+    role: test
+  - global: xit
+    export: xit
+    role: test_skip
+  - global: xtest
+    export: xtest
+    role: test_skip
   - global: jest
   - global: vi
 names:

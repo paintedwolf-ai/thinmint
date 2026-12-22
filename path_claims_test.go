@@ -72,7 +72,8 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 }
 
 // A constant arithmetic range such as range(2 ** power) with power bound to a
-// literal is nonempty, whereas a dynamic power still reports T621.
+// literal is nonempty, opaque arithmetic (2 ** get_power()) withholds instead
+// of inventing a zero-iteration path, and a direct dynamic count reports T621.
 func TestT621ConstantRangeBound(t *testing.T) {
 	const tmpl = `def test_range():
     power = %s
@@ -80,12 +81,20 @@ func TestT621ConstantRangeBound(t *testing.T) {
         assert count(i) >= 0
 `
 	fixed := lossScan(t, nil, map[string]string{"test_range.py": fmt.Sprintf(tmpl, "4")})
-	dynamic := lossScan(t, nil, map[string]string{"test_range.py": fmt.Sprintf(tmpl, "get_power()")})
+	opaqueArith := lossScan(t, nil, map[string]string{"test_range.py": fmt.Sprintf(tmpl, "get_power()")})
+	directDynamic := lossScan(t, nil, map[string]string{"test_range.py": `def test_range():
+    n = get_count()
+    for i in range(n):
+        assert count(i) >= 0
+`})
 	if hasRule(fixed, "T621") {
 		t.Fatal("constant range(2 ** 4) should not report T621")
 	}
-	if !hasRule(dynamic, "T621") {
-		t.Fatal("dynamic range(2 ** get_power()) should still report T621")
+	if hasRule(opaqueArith, "T621") {
+		t.Fatal("opaque arithmetic range(2 ** get_power()) should withhold T621")
+	}
+	if !hasRule(directDynamic, "T621") {
+		t.Fatal("direct dynamic range(get_count()) should still report T621")
 	}
 }
 

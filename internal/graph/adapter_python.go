@@ -447,12 +447,30 @@ func pythonAdapter() *adapter {
 				return false
 			},
 			classifyValue: func(f *frame, v *Value, x term) {
+				if v.Kind == "expression" && v.Name == "*" && len(v.Args) == 2 {
+					if c, ok := pythonRepeatCardinality(v.Args[0], v.Args[1]); ok {
+						v.iterationBound = c
+					}
+					return
+				}
 				if v.Kind != "call" {
 					return
 				}
 				if !v.MemberCall && (v.Origin == nil || v.Origin.Target == "") {
 					vc := valueClassifier{f}
 					switch v.Name {
+					case "range":
+						if vc.isShadowedIdent("range") {
+							v.iterationBound = opaque
+							return
+						}
+						if len(v.Args) == 1 {
+							arg := v.Args[0]
+							if sized := SizeOf(arg); sized != nil && (arg.Origin == nil || arg.Origin.Target == "") && !vc.isShadowedIdent("len") {
+								v.iterationBound = iterations(sized)
+							}
+						}
+						return
 					case "dict":
 						if !vc.isShadowedIdent("dict") {
 							v.StdKind = StdMapping
@@ -518,16 +536,20 @@ func pythonAdapter() *adapter {
 				if len(v.Args) < 1 || len(v.Args) > 2 {
 					return opaque, true
 				}
-				last, ok := integer(v.Args[len(v.Args)-1])
-				if !ok {
-					return dynamic, true
-				}
 				if len(v.Args) == 1 {
-					return sizeClass(last), true
+					arg := v.Args[0]
+					if last, ok := integer(arg); ok {
+						return sizeClass(last), true
+					}
+					if arg != nil && (arg.Kind == "call" || (arg.Kind == "id" && arg.Name != "captured")) {
+						return dynamic, true
+					}
+					return opaque, true
 				}
-				first, ok := integer(v.Args[0])
-				if !ok {
-					return dynamic, true
+				first, okFirst := integer(v.Args[0])
+				last, okLast := integer(v.Args[1])
+				if !okFirst || !okLast {
+					return opaque, true
 				}
 				return interval(first, last, false), true
 			},
@@ -633,14 +655,7 @@ func pythonIsCollectableTestClass(s source, cls *node) bool {
 	if strings.HasPrefix(s.text(field(cls, "name")), "Test") {
 		return true
 	}
-	bases := children(field(cls, "superclasses"))
-	for _, base := range bases {
-		if kind(base) == "identifier" && s.text(base) == "object" {
-			continue
-		}
-		return true
-	}
-	return false
+	return pythonInheritsStdlibTestCase(s, cls)
 }
 
 func pythonUnconditionalSkipMark(s source, itemText string, expr *node) bool {
