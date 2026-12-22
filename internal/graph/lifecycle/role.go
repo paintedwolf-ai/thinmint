@@ -23,7 +23,9 @@ type role struct {
 	check      *frameworks.CheckRow
 	at         syntax.Node // the call whose arguments the row reads, or a name without any
 	id         resolve.Identity
+	prints     *Printed
 	unfit      bool     // the row says only what its alternatives share
+	unproven   bool     // whether the runner takes the declaration is open
 	unknown    []string // fields the source does not settle
 }
 
@@ -103,6 +105,13 @@ func (e *engine) roles(n syntax.Node, s *scope) []role {
 			continue
 		}
 		made := e.roleOf(r.Match, n, e.evidence(n, s, r, bases))
+		if name := r.row.Convention.Escape; name != "" {
+			prints, holds := escapes[name](n)
+			if holds == no {
+				continue
+			}
+			made.prints, made.unproven = prints, holds == unsettled
+		}
 		if len(bases) > 0 {
 			bound = append(bound, made)
 		} else {

@@ -30,7 +30,9 @@ func (e *engine) follow(n syntax.Node, p place) {
 		return
 	}
 	p.calls, p.direct = append(slices.Clip(p.calls), id.Decl), false
-	e.walk(id.Decl.One(syntax.PartBody), p)
+	if body := id.Decl.One(syntax.PartBody); body.Valid() { // a method of an interface has none
+		e.walk(body, p)
+	}
 }
 
 // isHandle reports whether a type is what a test or one around it was given.

@@ -188,6 +188,10 @@ func (e *engine) register(f *found) {
 			f.gaps, f.mark = append(f.gaps, unsureGap(m, r)...), f.mark.and(m)
 		}
 	}
+	if f.unproven {
+		f.mark.unsure = true
+		f.gaps = append(f.gaps, Gap{At: f.decl, Reason: "whether the runner takes this declaration as a test is not known"})
+	}
 	missing, unsure := openGaps(f.others)
 	f.gaps, f.mark = append(f.gaps, missing...), f.mark.and(unsure)
 	e.found = append(e.found, f)

@@ -21,6 +21,7 @@ func (e *engine) assemble(f *found) *Test {
 		Body:        f.body.body(),
 		Runs:        e.narrowed(f.mark).verdict(),
 		Expects:     e.expects(f.mark.expects),
+		Prints:      f.prints,
 		Result:      Result(f.row.Result),
 		Gaps:        f.gaps,
 	}

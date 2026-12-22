@@ -1,6 +1,8 @@
 package lifecycle
 
 import (
+	"fmt"
+
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -18,9 +20,16 @@ type program interface {
 }
 
 // Discover returns the tests of a file in source order, and the declarations
-// that may be tests.
-func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclassified) {
-	return discover(p, set, t)
+// that may be tests. With an error nothing is known of the file, which is not
+// the same as a file without tests. It must be reported as not read.
+func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) (tests []*Test, open []Unclassified, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			tests, open, err = nil, nil, fmt.Errorf("%s: finding tests failed: %v", t.Path(), r)
+		}
+	}()
+	tests, open = discover(p, set, t)
+	return tests, open, nil
 }
 
 func discover(p program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclassified) {
