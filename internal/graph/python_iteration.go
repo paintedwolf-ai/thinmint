@@ -220,3 +220,23 @@ func pythonRepeatCardinality(a, b *Value) (cardinality, bool) {
 		return opaque, true
 	}
 }
+
+func valueHasCallDep(v *Value, depth int) bool {
+	if v == nil || depth > 8 {
+		return false
+	}
+	if v.Kind == "call" || v.Origin != nil {
+		return true
+	}
+	for _, a := range v.Args {
+		if valueHasCallDep(a, depth+1) {
+			return true
+		}
+	}
+	for _, d := range v.Deps {
+		if valueHasCallDep(d, depth+1) {
+			return true
+		}
+	}
+	return false
+}

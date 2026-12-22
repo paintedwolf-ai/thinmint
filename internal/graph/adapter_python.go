@@ -93,7 +93,7 @@ func pythonAdapter() *adapter {
 			return p.resolveImportedDef(key)
 		},
 		sizeOf: func(v *Value) *Value {
-			if v.Kind == "call" && v.Name == "len" && len(v.Args) == 1 && (v.Origin == nil || v.Origin.Target == "") {
+			if v.Kind == "call" && v.Name == "len" && len(v.Args) == 1 {
 				return v.Args[0]
 			}
 			return nil
@@ -541,7 +541,7 @@ func pythonAdapter() *adapter {
 					if last, ok := integer(arg); ok {
 						return sizeClass(last), true
 					}
-					if arg != nil && arg.Origin != nil && arg.Origin.Production {
+					if valueHasCallDep(arg, 0) {
 						return dynamic, true
 					}
 					return opaque, true
