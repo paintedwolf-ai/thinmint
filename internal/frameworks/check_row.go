@@ -71,10 +71,10 @@ func (r *CheckRow) takes() *Takes               { return r.Takes }
 func (r *CheckRow) options() []Option[CheckRow] { return r.Options }
 
 func (r *CheckRow) validate(n *docload.Node) error {
-	matches := slices.ContainsFunc(r.Operands, func(o Operand) bool { return o.Role == "matcher" })
+	matches := slices.ContainsFunc(r.Operands, func(o Operand) bool { return o.Role == AsMatcher })
 	var bounds []Operand
 	for _, o := range r.Operands {
-		if o.Role == "bound" && (r.Kind == Within || r.Kind == Outside || o.Included != nil) {
+		if o.Role == AsBound && (r.Kind == Within || r.Kind == Outside || o.Included != nil) {
 			bounds = append(bounds, o)
 		}
 	}

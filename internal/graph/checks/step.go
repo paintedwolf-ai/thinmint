@@ -129,7 +129,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		if o.Type != "" && !c.typed(o, f) {
 			continue
 		}
-		if o.Role == "matcher" {
+		if o.Role == frameworks.AsMatcher {
 			c.matcher(s, o, f, at.From == "rest")
 			return
 		}
@@ -139,7 +139,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				continue
 			}
 			v := Operand{Role: o.Role, Row: o, Node: n, Item: at.From == "rest"}
-			if o.Role == "expected" && slices.Contains(byEquality, s.Row.Kind) {
+			if o.Role == frameworks.AsExpected && slices.Contains(byEquality, s.Row.Kind) {
 				if m, ok := c.read(n, c.equal); ok {
 					v.Matcher = &m
 				}
@@ -151,8 +151,8 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 	switch {
 	case o.Default != "":
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: o.Default})
-	case o.Role == "expected" && s.Row.Kind != "" || o.Role == "bound":
-		s.gap(c.node, "the "+o.Role+" value is missing")
+	case o.Role == frameworks.AsExpected && s.Row.Kind != "" || o.Role == frameworks.AsBound:
+		s.gap(c.node, "the "+string(o.Role)+" value is missing")
 	}
 }
 
@@ -252,10 +252,10 @@ func (s *Step) settle(negated bool) {
 	}
 	several := 0
 	for _, o := range s.Operands {
-		if o.Role == "tolerance" {
+		if o.Role == frameworks.AsTolerance {
 			return
 		}
-		if o.Role == "expected" {
+		if o.Role == frameworks.AsExpected {
 			several++
 		}
 	}

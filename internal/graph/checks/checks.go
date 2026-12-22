@@ -42,7 +42,7 @@ type Subject struct {
 
 // Operand is a value that a check compares with or is limited by.
 type Operand struct {
-	Role    string
+	Role    frameworks.Role
 	Row     frameworks.Operand
 	Node    syntax.Node // not Valid when Value states it
 	Value   string      // what the name itself states, as the true in toBeTrue

@@ -209,7 +209,7 @@ func check(s Step) string {
 		} else if o.Node.Valid() {
 			v = shown(o.Node)
 		}
-		role := o.Role
+		role := string(o.Role)
 		if o.Item {
 			role = "item"
 		}
