@@ -65,7 +65,10 @@ func pythonBuiltinMaySubtype(sub, sup string) bool {
 	return false
 }
 
-func matchExpectedFailure(expectedType string, thrown *Value, kind throwKind) clauseMatchKind {
+// matchExpectedFailure compares proven unshadowed Python builtin identities for
+// an expected_failure block against an explicit throw. Unresolved or shadowed
+// identities always return clauseUncertain.
+func matchExpectedFailure(expectedType, thrownBuiltin string, kind throwKind) clauseMatchKind {
 	if expectedType == "" {
 		return clauseUncertain
 	}
@@ -76,7 +79,7 @@ func matchExpectedFailure(expectedType string, thrown *Value, kind throwKind) cl
 		if kind == throwException || kind == throwAssertion {
 			return clauseDefinite
 		}
-		if thrown != nil && (thrown.Name == "SystemExit" || thrown.Name == "KeyboardInterrupt" || thrown.Name == "GeneratorExit") {
+		if thrownBuiltin == "SystemExit" || thrownBuiltin == "KeyboardInterrupt" || thrownBuiltin == "GeneratorExit" {
 			return clauseNo
 		}
 		return clauseUncertain
@@ -84,16 +87,25 @@ func matchExpectedFailure(expectedType string, thrown *Value, kind throwKind) cl
 	if expectedType == "AssertionError" && kind == throwAssertion {
 		return clauseDefinite
 	}
-	if thrown != nil && thrown.Name != "" && isKnownNarrowPythonBuiltin(expectedType) && isKnownNarrowPythonBuiltin(thrown.Name) {
-		if expectedType == thrown.Name {
+	if thrownBuiltin != "" && isKnownNarrowPythonBuiltin(expectedType) && isKnownNarrowPythonBuiltin(thrownBuiltin) {
+		if expectedType == thrownBuiltin {
 			return clauseDefinite
 		}
-		if !pythonBuiltinMaySubtype(thrown.Name, expectedType) {
+		if !pythonBuiltinMaySubtype(thrownBuiltin, expectedType) {
 			return clauseNo
 		}
 		return clauseUncertain
 	}
 	return clauseUncertain
+}
+
+func hasThrowsCheckWithArgs(steps []instruction) bool {
+	for _, s := range steps {
+		if s.op == "check" && s.check != nil && s.check.Kind == "throws" && len(s.check.Operands) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func parseNumericNonZero(raw string) (bool, bool) {
@@ -181,38 +193,28 @@ func hasMayThrowOp(ops []*Operation) bool {
 	return false
 }
 
-func hasEarlyExitStep(steps []instruction) bool {
-	for _, s := range steps {
-		switch s.op {
-		case "return", "break", "continue":
-			return true
-		}
-		if hasEarlyExitStep(s.body) || hasEarlyExitStep(s.other) || hasEarlyExitStep(s.cleanup) {
-			return true
-		}
-	}
-	return false
-}
-
 func (w *walker) enterCatchClause(cl catchClause, branch route, tryAt Span, catch bool) []route {
 	sentinelMsg, isSentinel := sentinelErrorMessage(branch.thrown)
 	markCaughtThrow(&branch, tryAt)
 	if cl.region != nil {
 		branch.Regions = append(branch.Regions, cl.region)
 	}
-	prevKind, prevThrown, prevCheck := branch.activeThrowKind, branch.activeThrown, branch.activeThrowCheck
+	prevKind, prevThrown, prevBuiltin, prevCheck := branch.activeThrowKind, branch.activeThrown, branch.activeThrownBuiltin, branch.activeThrowCheck
 	branch.activeThrowKind = branch.thrownKind
 	branch.activeThrown = branch.thrown
+	branch.activeThrownBuiltin = branch.thrownBuiltin
 	branch.activeThrowCheck = branch.thrownCheck
 	branch.exit = ""
 	branch.thrownKind = throwUnknown
 	branch.thrown = nil
+	branch.thrownBuiltin = ""
 	branch.thrownCheck = nil
 	before := len(branch.Checks)
 	branches := w.execute(cl.body, []route{branch}, catch)
 	for k := range branches {
 		branches[k].activeThrowKind = prevKind
 		branches[k].activeThrown = prevThrown
+		branches[k].activeThrownBuiltin = prevBuiltin
 		branches[k].activeThrowCheck = prevCheck
 	}
 	if isSentinel && cl.caught != nil {
@@ -238,7 +240,7 @@ func (w *walker) executeTry(i instruction, r route, catch bool) []route {
 		}
 	}
 	prevForkCall := w.forkCallThrows
-	if len(i.clauses) > 0 && hasEarlyExitStep(i.body) {
+	if len(i.clauses) > 0 {
 		w.forkCallThrows = true
 	}
 	bodyRoutes := w.execute(i.body, []route{r}, canCatchAssertion || catch)
@@ -269,20 +271,22 @@ func (w *walker) executeTry(i instruction, r route, catch bool) []route {
 				branches = append(branches, branch)
 			}
 		case branch.exit == "call_throw" && len(i.clauses) > 0:
-			branch.exit = ""
 			definitelyCaught := false
 			for _, cl := range i.clauses {
 				switch matchCatchClause(cl.scope, throwUnknown) {
 				case clauseDefinite:
+					hb := branch
+					hb.exit = ""
 					if cl.region != nil {
-						branch.Regions = append(branch.Regions, cl.region)
+						hb.Regions = append(hb.Regions, cl.region)
 					}
-					branches = append(branches, w.execute(cl.body, []route{branch}, catch)...)
+					branches = append(branches, w.execute(cl.body, []route{hb}, catch)...)
 					definitelyCaught = true
 				case clauseUncertain:
 					branch.Unknown = true
 					branch.Construct = true
 					if hb, ok := w.fork(branch); ok {
+						hb.exit = ""
 						if cl.region != nil {
 							hb.Regions = append(hb.Regions, cl.region)
 						}
@@ -293,23 +297,9 @@ func (w *walker) executeTry(i instruction, r route, catch bool) []route {
 					break
 				}
 			}
-		case branch.exit == "" && len(i.clauses) > 0 && !hasCheckStep(i.body) && hasCallStep(i.body):
-			branches = append(branches, branch)
-			for _, cl := range i.clauses {
-				if !hasCheckStep(cl.body) {
-					continue
-				}
-				if caught, ok := w.fork(branch); ok {
-					if cl.region != nil {
-						caught.Regions = append(caught.Regions, cl.region)
-					}
-					before := len(caught.Checks)
-					for _, cb := range w.execute(cl.body, []route{caught}, catch) {
-						if len(cb.Checks) > before {
-							branches = append(branches, cb)
-						}
-					}
-				}
+			if !definitelyCaught {
+				// Preserve unmatched call_throw through cleanup (finally) and any outer handler.
+				branches = append(branches, branch)
 			}
 		default:
 			branches = []route{branch}

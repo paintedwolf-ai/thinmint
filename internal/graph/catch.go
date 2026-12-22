@@ -63,15 +63,20 @@ func cleanCatchType(raw string) string {
 	return s
 }
 
-func (b *builder) pythonRaiseIsExceptionSubclass(expr *node) bool {
+func (b *builder) pythonRaiseBuiltin(expr *node) (string, bool) {
 	if expr == nil {
-		return false
+		return "", false
 	}
 	typeNode := expr
 	if kind(expr) == "call" {
 		typeNode = field(expr, "function")
 	}
 	builtin, _, ok := (pythonExpectedFailure{b}).pythonBuiltinIdentity(typeNode)
+	return builtin, ok
+}
+
+func (b *builder) pythonRaiseIsExceptionSubclass(expr *node) bool {
+	builtin, ok := b.pythonRaiseBuiltin(expr)
 	if !ok {
 		return false
 	}

@@ -32,15 +32,17 @@ type instruction struct {
 type route struct {
 	failed bool
 	Path
-	exit             string
-	thrownKind       throwKind
-	thrown           *Value
-	thrownCheck      *Check
-	activeThrowKind  throwKind
-	activeThrown     *Value
-	activeThrowCheck *Check
-	guards           map[*Value]bool
-	defers           [][]instruction
+	exit                string
+	thrownKind          throwKind
+	thrown              *Value
+	thrownBuiltin       string
+	thrownCheck         *Check
+	activeThrowKind     throwKind
+	activeThrown        *Value
+	activeThrownBuiltin string
+	activeThrowCheck    *Check
+	guards              map[*Value]bool
+	defers              [][]instruction
 }
 
 func (r route) fork() route {
@@ -145,11 +147,13 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					r.exit = "throw"
 					r.thrownKind = throwAssertion
 					r.thrown = nil
+					r.thrownBuiltin = ""
 					r.thrownCheck = nil
 				} else if i.op == "throw" {
 					if i.throwKind == throwRethrow {
 						r.thrownKind = r.activeThrowKind
 						r.thrown = r.activeThrown
+						r.thrownBuiltin = r.activeThrownBuiltin
 						r.thrownCheck = r.activeThrowCheck
 						if r.activeThrowCheck != nil && len(r.Exits) > 0 {
 							cp := *r.Exits[len(r.Exits)-1]
@@ -159,6 +163,7 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 					} else {
 						r.thrownKind = i.throwKind
 						r.thrown = i.guard
+						r.thrownBuiltin = i.expectedType
 						r.thrownCheck = nil
 					}
 				}
@@ -191,14 +196,17 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if i.region != nil {
 					r.Regions = append(r.Regions, i.region)
 				}
+				beforeOps := len(r.Operations)
 				beforeExits := len(r.Exits)
 				for _, branch := range w.execute(i.body, []route{r}, catch) {
-					if branch.exit == "throw" {
-						switch matchExpectedFailure(i.expectedType, branch.thrown, branch.thrownKind) {
+					switch branch.exit {
+					case "throw":
+						switch matchExpectedFailure(i.expectedType, branch.thrownBuiltin, branch.thrownKind) {
 						case clauseDefinite:
 							branch.exit = ""
 							branch.thrownKind = throwUnknown
 							branch.thrown = nil
+							branch.thrownBuiltin = ""
 							branch.thrownCheck = nil
 							if len(branch.Exits) > beforeExits {
 								branch.Exits = branch.Exits[:beforeExits]
@@ -206,6 +214,14 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 						case clauseUncertain:
 							branch.Unknown = true
 							branch.Construct = true
+						}
+					case "":
+						// A missing expected throw (no throwing call and no unknown) cannot
+						// justify successful continuation past an expected_failure block.
+						if i.expr == "block" && !branch.Unknown && !hasMayThrowOp(branch.Operations[beforeOps:]) && !hasThrowsCheckWithArgs(i.body) {
+							branch.failed = true
+							branch.exit = "fail"
+							branch.Exits = append(branch.Exits, &Exit{Kind: "fail", Region: i.region, Span: i.at})
 						}
 					}
 					next = append(next, branch)
@@ -553,6 +569,9 @@ func (t *Test) routes(block []instruction) {
 			paths = next
 		}
 		for _, p := range paths {
+			if p.exit == "call_throw" {
+				p.Exits = append(p.Exits, &Exit{Kind: "throw", Span: t.Span})
+			}
 			if len(p.guards) == 1 && len(p.Visits) == 0 && !p.HasCaughtFailure() {
 				for g, taken := range p.guards {
 					p.Guard, p.TookThen = g, taken

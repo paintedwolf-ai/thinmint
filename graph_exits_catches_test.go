@@ -602,4 +602,137 @@ def test_ret_before_fail():
 			t.Fatalf("return before fail: must NOT promote guard to independent check (expected T702), got groups=%+v", retBeforeFail.Groups)
 		}
 	})
+
+	t.Run("403 unified call_throw probes: nonthrowing call, no-return mid check, unmatched finally+outer, missing/shadowed expected_failure", func(t *testing.T) {
+		// 1a. Nonthrowing call followed by handler-only check: handler must NOT run.
+		nonThrow := lowerSingleForExits(t, "NoThrowHandlerTest.java", `import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class NoThrowHandlerTest {
+  static void noop() {}
+  @Test void handlerUnreached() {
+    try {
+      noop();
+    } catch (Throwable t) {
+      assertEquals(1, 2);
+    }
+  }
+}
+`)
+		if len(nonThrow.Checks) != 1 {
+			t.Fatalf("expected 1 check, got %d", len(nonThrow.Checks))
+		}
+		if onPath, known := nonThrow.OnModeledPath(nonThrow.Checks[0]); !known || onPath {
+			t.Fatalf("nonthrowing call must not enter handler-only check (onPath=%v, known=%v)", onPath, known)
+		}
+
+		// 1b. Potentially throwing call followed by later check WITHOUT return: handler path must NOT include mid check.
+		noRetMid := lowerSingleForExits(t, "no_ret_mid.test.js", `test('no return mid check', () => {
+  try {
+    risky();
+    expect(mid()).toBe(1);
+  } catch (e) {
+    expect(inHandler()).toBe(2);
+  }
+});
+`)
+		if len(noRetMid.Checks) != 2 {
+			t.Fatalf("expected 2 checks, got %d", len(noRetMid.Checks))
+		}
+		midC, handlerC := noRetMid.Checks[0], noRetMid.Checks[1]
+		sawHandlerOnly := false
+		for _, p := range noRetMid.Paths {
+			if slices.Contains(p.Checks, handlerC) {
+				if slices.Contains(p.Checks, midC) {
+					t.Fatalf("handler path without return must NOT include mid check after risky()")
+				}
+				sawHandlerOnly = true
+			}
+		}
+		if !sawHandlerOnly {
+			t.Fatalf("expected handler path reaching inHandler without mid, paths=%+v", noRetMid.Paths)
+		}
+
+		// 2. Unmatched call_throw flows through finally and outer handler.
+		nested := lowerSingleForExits(t, "NestedCleanupOuterTest.java", `import java.io.IOException;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class NestedCleanupOuterTest {
+  @Test void flowsThroughFinallyToOuter() {
+    try {
+      try {
+        risky();
+      } catch (IOException e) {
+      } finally {
+        assertEquals(1, 1);
+      }
+    } catch (Throwable t) {
+      assertEquals(2, 2);
+    }
+  }
+}
+`)
+		if len(nested.Checks) != 2 {
+			t.Fatalf("expected 2 checks, got %d", len(nested.Checks))
+		}
+		cleanC, outerC := nested.Checks[0], nested.Checks[1]
+		sawBoth := false
+		for _, p := range nested.Paths {
+			if slices.Contains(p.Checks, cleanC) && slices.Contains(p.Checks, outerC) {
+				sawBoth = true
+				break
+			}
+		}
+		if !sawBoth {
+			t.Fatalf("unmatched call_throw must run finally cleanup and reach outer handler, paths=%+v", nested.Paths)
+		}
+
+		// 3a. Missing expected throw (no call, no throw) must NOT justify successful continuation.
+		noThrowEF := lowerSingleForExits(t, "test_no_throw_ef.py", `import pytest
+def test_missing_throw():
+    with pytest.raises(ValueError):
+        x = 1
+    assert work() == 2
+`)
+		if len(noThrowEF.Checks) < 2 {
+			t.Fatalf("expected >= 2 checks, got %d", len(noThrowEF.Checks))
+		}
+		postNoThrow := noThrowEF.Checks[len(noThrowEF.Checks)-1]
+		for _, p := range noThrowEF.Paths {
+			if noThrowEF.IsPathSuccessful(p) && slices.Contains(p.Checks, postNoThrow) {
+				t.Fatalf("missing expected throw must NOT justify successful continuation to post-block check")
+			}
+		}
+
+		// 3b. Ambiguous call inside expected_failure allows continuation.
+		ambigEF := lowerSingleForExits(t, "test_ambig_ef.py", `import pytest
+def test_ambig_call():
+    with pytest.raises(ValueError):
+        risky()
+    assert work() == 2
+`)
+		postAmbig := ambigEF.Checks[len(ambigEF.Checks)-1]
+		if onPath, known := ambigEF.OnModeledPath(postAmbig); !known || !onPath {
+			t.Fatalf("ambiguous call inside expected_failure should allow continuation (onPath=%v, known=%v)", onPath, known)
+		}
+
+		// 4. Shadowed local ValueError must preserve uncertainty rather than applying builtin match.
+		shadowedEF := lowerSingleForExits(t, "test_shadowed_ef.py", `import pytest
+class ValueError(Exception):
+    pass
+def test_shadowed():
+    with pytest.raises(ValueError):
+        raise ValueError("local")
+    assert work() == 2
+`)
+		sawUncertain := false
+		for _, p := range shadowedEF.Paths {
+			if p.Unknown {
+				sawUncertain = true
+				break
+			}
+		}
+		if !sawUncertain {
+			t.Fatalf("shadowed local ValueError in expected_failure must preserve Unknown path, paths=%+v", shadowedEF.Paths)
+		}
+	})
 }

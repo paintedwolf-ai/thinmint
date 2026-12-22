@@ -763,6 +763,7 @@ func (f *frame) run(events []event) {
 		case "fail":
 			inst.throws = e.throws
 		case "throw":
+			inst.expectedType = e.name
 			switch e.variant {
 			case "exception":
 				inst.throwKind = throwException
