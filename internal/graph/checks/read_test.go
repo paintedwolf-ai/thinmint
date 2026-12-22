@@ -431,7 +431,7 @@ func TestRead(t *testing.T) {
 		"by names and positions":          {on("call.named", num("3"), x(), labeled("delta", num("1"))), "equal(x expected:3 tolerance:1)"},
 		"a name before a position":        {on("call.named", labeled("first", num("3")), x()), "equal(x expected:3)"},
 		"a name that is not listed":       {on("call.named", num("3"), x(), labeled("epsilon", num("1"))), "?"},
-		"names after several arguments":   {on("call.named", spreading(st.Name("a")), labeled("delta", num("1"))), "equal(- expected:- tolerance:1)?"},
+		"names after several arguments":   {on("call.named", spreading(st.Name("a")), labeled("delta", num("1"))), "equal(- tolerance:1)?"},
 		"overload with a matcher":         {on("call.that", x(), on("m.eq", num("3"))), "equal(x expected:3)"},
 		"overload with a part of one":     {on("call.that", x(), collection(on("m.eq", num("3")))), "(x)?"},
 		"overload with a text":            {on("call.that", x(), text("why")), "truthy(x message:why)"},
