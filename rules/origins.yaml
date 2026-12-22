@@ -2800,12 +2800,12 @@ rules:
     as: op
     where:
       all:
-      - fact: [production, op]
       - exists:
-          from: test.operations
+          from: test.patches
           as: patch
           where:
             fact: [replaces, patch, op]
+      - fact: [production, op]
   witness: paired_slice
   risk: The test patches the same production definition that it calls, so the real implementation never runs.
   advice: Patch only collaborators of the subject under test.
