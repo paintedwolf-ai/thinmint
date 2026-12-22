@@ -134,3 +134,14 @@ names:
   PanicsWithErrorf: PanicsWithError
   Failf: Fail
   FailNowf: FailNow
+  # What these accept depends on Go's types and on which fields are exported.
+  EqualExportedValues: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: passed}
+  EqualExportedValuesf: EqualExportedValues
+  IsType: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: passed}
+  IsTypef: IsType
+  IsNotType: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: passed}
+  IsNotTypef: IsNotType
+  Implements: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: passed}
+  Implementsf: Implements
+  NotImplements: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: passed}
+  NotImplementsf: NotImplements
