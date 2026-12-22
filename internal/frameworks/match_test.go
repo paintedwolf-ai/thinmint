@@ -209,6 +209,81 @@ names:
 	}
 }
 
+// The arguments decide between overloads as in the language: the more exact one
+// is meant if it fits for certain.
+func TestMoreExactAlternative(t *testing.T) {
+	t.Parallel()
+	const head = "framework: a\nsurfaces: [kt, java]\nbind: [{import: m}]\nnames:\n"
+	const loose = "{takes: {count: [2]}, effect: check, kind: contains}"
+	const exact = "{takes: {count: [2], types: [text]}, effect: check, kind: pattern}"
+	const other = "{takes: {count: [2], types: [any, text]}, effect: check, kind: prefix}"
+	given := func(list ...ArgumentType) Call {
+		return Call{Count: 2, Type: func(i int) ArgumentType { return list[i] }}
+	}
+	for name, c := range map[string]struct {
+		tables []string
+		call   Call
+		kind   Kind
+		open   bool
+	}{
+		"both fit":               {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("text", "real"), Pattern, false},
+		"in the other order":     {[]string{"  has: [" + exact + ", " + loose + "]\n"}, given("text", "real"), Pattern, false},
+		"the exact one may fit":  {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("", "real"), "", true},
+		"the exact one does not": {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("list", "real"), Contains, false},
+		"neither is more exact":  {[]string{"  has: [" + exact + ", " + other + "]\n"}, given("text", "text"), "", true},
+		"one beats two":          {[]string{"  has: [" + loose + ", " + exact + ", " + other + ", {takes: {count: [2], types: [text, text]}, effect: check, kind: suffix}]\n"}, given("text", "text"), Suffix, false},
+		"in two tables":          {[]string{"  has: [" + loose + "]\n", "  has: [" + exact + "]\n"}, given("text", "real"), "", true},
+	} {
+		files := map[string]string{}
+		for i, rows := range c.tables {
+			files["checks/"+string(rune('a'+i))+".yaml"] = head + rows
+		}
+		s, err := load(tables(files), ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, surface := range []string{"kt", "java"} {
+			m, _ := s.Row(surface, external("m", "has"))
+			if r, unknown := m.Check(c.call); r.Kind != c.kind || slices.Contains(unknown, "kind") != c.open {
+				t.Errorf("%s: got %q, unknown %v", name, r.Kind, unknown)
+			}
+		}
+	}
+}
+
+func TestAlternativeByBlock(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [kt, java]
+bind: [{import: m}]
+names:
+  holds:
+  - {takes: {count: [1], block: false}, effect: check, kind: truthy}
+  - {takes: {count: [0, 1], block: true}, effect: check, use: must_fail}
+  either: {takes: {count: [1]}, effect: check, kind: truthy}
+`, "")
+	for name, c := range map[string]struct {
+		row  string
+		call Call
+		want string
+	}{
+		"without a block":      {"holds", Call{Count: 1}, "truthy"},
+		"with a block":         {"holds", Call{Count: 1, Block: true}, "must_fail"},
+		"count not known":      {"holds", Call{Count: -1}, ""},
+		"no such form":         {"holds", Call{Count: 0}, "none"},
+		"the row does not say": {"either", Call{Count: 1, Block: true}, "truthy"},
+	} {
+		m, _ := s.Row("kt", external("m", c.row))
+		got := "none"
+		if r, _ := m.Check(c.call); r != nil {
+			got = string(r.Kind) + r.Use
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q", name, got)
+		}
+	}
+}
+
 func TestOptionThatChangesTheFailure(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a

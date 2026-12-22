@@ -155,6 +155,7 @@ func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
 func (s *Set) Equal(surface string, id resolve.Identity) (m Match, group string, ok bool)
 func (s *Set) Registrations(surface string) []Match // by annotation, base or convention, and supplied by name
 func (s *Set) Supplies(surface, module, member string) (found, macro bool)
+func (s *Set) Extends(surface, module, member string) bool // a member that an import adds to other types
 func (s *Set) Ambient(surface, name string) bool
 
 type Match struct{ From []Origin }
@@ -1046,7 +1047,8 @@ each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
 
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
-Each has `takes`: a `count` of arguments, `types` by position, or both. The types are
+Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
+the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `callable`, `pattern`, `class`, `object` for a value with
 members, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
@@ -1054,6 +1056,11 @@ may be one, and a list is none of these. If only one alternative is left and it 
 its fields are unknown, since the call can be an overload that the table lacks. If
 several may fit, the fields on which they agree hold, so the alternatives of a name
 must cover every type that its arguments can have.
+
+Of two alternatives that both fit for certain, one takes the place of the other if it
+states a type wherever the other does, and at one more place. This is how a language
+chooses an overload. If the more exact one only may fit, both stay. Between two tables
+that have the name, both always stay.
 
 `options` says what an argument changes:
 
@@ -1116,7 +1123,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `throws`, `ends_process` | none | fails, or ends the process, when run |
 | `interaction` | none | received the described call |
 | `snapshot` | none | equals a value stored outside the test |
-| `unknown` | none | is not known. It is a check that can fail, and the table says no more. |
+| `unknown` | none | is not known. It is a check that can fail, and the table says no more. The reading gives the kind as unknown, not as a kind of its own. |
 
 A name needs a row with `kind: unknown` where it would mean something else without
 one, above all on a double whose members are doubles themselves (`members: same`).
@@ -1243,7 +1250,13 @@ are:
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
   With `constrains: count`, `count` is the number of checks.
-- `group` on a `matcher` names the group of matchers that it can be.
+- `group` on a `count` names the calls that give one, as in `Times(AtLeast(2))` or
+  `verify(m, times(2))`. Their rows are steps with a `count` and `counts`, and a range has
+  two of them. An argument that is a number is the count itself. Of any other argument
+  without a row in the group the count is not known.
+- `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
+  a `call` it says the same of each argument of the expected call. Those are also asked
+  for matchers that take part in the language's equality, as with Python's `ANY`.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
@@ -1300,7 +1313,7 @@ In the chain that such a check yields, or any check of one `call`, each link bel
 the one expected call: a step with `call`, `arguments` or `count` limits which calls
 count, and one with `sets` says what they give. A `count` in a link takes the place of
 one that the row states as a `value`. A `call` with `refers: declaration` is the name of
-the member, as in `method("save")`. A name that is not constant, no name, two numbers or a
+the member, as in `method("save")`. A name that is not constant, no name, two numbers that are not a range, or a
 link without a row leave the whole check unknown.
 
 ### Links
@@ -1322,6 +1335,9 @@ value holds what the check caught, and `yields` names the chain that reads it, a
 `pytest.raises` does. The holder is empty until its block has ended.
 
 `negates` on a row that is itself a check negates that check.
+
+A step that leaves its `effect`, `negates`, `settles`, `joins` or `subject` open, or
+that has an argument without a meaning, leaves every later check of the chain unknown.
 
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
 kind with `negated` set, and so does a check with a `close` comparison or a

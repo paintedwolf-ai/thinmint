@@ -32,8 +32,9 @@ names:
   double: {effect: double, yields: double, members: same}
   rigid: {effect: double, yields: double}
   spy: {effect: double, replaces: {object: 0, member: 1}, during: until}
-  expects: {effect: check, evaluated: end, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
+  expects: {effect: check, kind: interaction, evaluated: end, subject: receiver, operands: [{count: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
   verify: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {link: "*"}}, {count: {value: 1}}], yields: expected}
+  told: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, group: m}]}
   waits: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {limit: 2}]}
   differs: {effect: comparison, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], returns: difference}
   unequal: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}]}
@@ -55,7 +56,11 @@ framework: counts
 surfaces: [py, js]
 bind: [{import: counts}, {matcher: counts}]
 names:
-  exactly: {effect: check, kind: interaction, operands: [{count: 0}]}
+  exactly: {effect: step, operands: [{count: 0}]}
+  least: {effect: step, operands: [{count: 0, counts: least}]}
+  between: {effect: step, operands: [{count: 0, counts: least}, {count: 1, counts: most}]}
+  never: {effect: step, operands: [{count: {value: 0}}]}
+  odd: {effect: step}
 `,
 	"expected": `
 framework: expected
@@ -63,9 +68,23 @@ surfaces: [py, js]
 bind: [{chain: expected}]
 names:
   method: {effect: step, operands: [{call: 0, refers: declaration}]}
-  given: {effect: step, operands: [{arguments: {rest: 0}}]}
-  times: {effect: step, operands: [{count: 0}]}
+  given: {effect: step, operands: [{arguments: {rest: 0}, group: m}]}
+  times: {effect: step, operands: [{count: 0, group: counts}]}
   gives: {effect: step, sets: value, operands: [{result: 0}]}
+`,
+	"nextonly": `
+framework: nextonly
+surfaces: [py, js]
+bind: [{chain: expect}]
+names:
+  isnt: {effect: step, negates: next}
+`,
+	"forrest": `
+framework: forrest
+surfaces: [py, js]
+bind: [{chain: expect}]
+names:
+  isnt: {effect: step, negates: rest}
 `,
 	"double": `
 framework: double
@@ -279,6 +298,9 @@ func check(s Step) string {
 		if o.Item {
 			role = "item"
 		}
+		if o.Row.Counts != "" {
+			role += " " + o.Row.Counts
+		}
 		fmt.Fprintf(&b, " %s:%s", role, v)
 	}
 	b.WriteString(")")
@@ -376,6 +398,8 @@ func TestRead(t *testing.T) {
 		"both sides ask":                  {on("call.equal", on("asked.near", num("3")), on("asked.near", num("4"))), "equal close(call expected:3)?"},
 		"a part of the subject asks":      {on("call.equal", x(), collection(on("asked.near", num("3")))), "equal(collection expected:x)?"},
 		"a part of the value asks":        {on("call.equal", collection(on("asked.near", num("3"))), x()), "equal(x expected:collection)?"},
+		"may negate the next or all":      {then(st.Dot(expect(), "isnt"), "equal", num("3")), "equal(x expected:3)?"},
+		"gap before the check":            {then(on("chain.expect", x(), num("9")), "equal", num("3")), "equal(x expected:3)?"},
 		"identity asks none":              {on("call.same", on("asked.near", num("3")), x()), "identity(x expected:call)"},
 		"equality asks no other matcher":  {on("call.equal", on("m.eq", num("3")), x()), "equal(x expected:call)"},
 		"class":                           {on("call.which", st.Name("Shop")), "type(- expected:Shop)"},
@@ -529,6 +553,7 @@ func TestExpectedCall(t *testing.T) {
 		gap    bool
 	}{
 		"arguments and results":     {then(then(then(expects(), "method", text("save")), "given", num("3")), "gives", num("7")), "count:2 call:save item:3", 1, false},
+		"argument by a matcher":     {then(then(expects(), "method", text("save")), "given", on("m.eq", num("4"))), "count:2 call:save item:{equal(- expected:4)}", 0, false},
 		"in another order":          {then(then(expects(), "given", num("3")), "method", text("save")), "count:2 item:3 call:save", 0, false},
 		"two results":               {then(then(then(expects(), "method", text("save")), "gives", num("7")), "gives", num("8")), "count:2 call:save", 2, false},
 		"no call":                   {then(expects(), "given", num("3")), "count:2 item:3", 0, true},
@@ -536,6 +561,14 @@ func TestExpectedCall(t *testing.T) {
 		"link without a row":        {then(then(expects(), "method", text("save")), "later"), "count:2 call:save", 0, true},
 		"the usual number":          {verify(), "call:call count:1", 0, false},
 		"another number":            {then(verify(), "times", num("3")), "call:call count:3", 0, false},
+		"at least":                  {then(verify(), "times", on("counts.least", num("3"))), "call:call count least:3", 0, false},
+		"a range":                   {then(verify(), "times", on("counts.between", num("1"), num("3"))), "call:call count least:1 count most:3", 0, false},
+		"never":                     {then(verify(), "times", on("counts.never")), "call:call count:0", 0, false},
+		"never and once":            {then(then(verify(), "times", on("counts.never")), "times", num("1")), "call:call count:0 count:1", 0, true},
+		"a number of the project":   {then(verify(), "times", st.Name("n")), "call:call count:1", 0, true},
+		"a number without a row":    {then(verify(), "times", on("counts.other")), "call:call count:1", 0, true},
+		"a row without a number":    {then(verify(), "times", on("counts.odd")), "call:call count:1", 0, true},
+		"a longer number":           {then(verify(), "times", on("counts.exactly", num("1"), num("2"))), "call:call count:1", 0, true},
 		"two numbers":               {then(then(verify(), "times", num("3")), "times", num("4")), "call:call count:3 count:4", 0, true},
 	} {
 		one := st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems)
@@ -550,6 +583,51 @@ func TestExpectedCall(t *testing.T) {
 			t.Errorf("%s: got %s, %d results, gaps %v %v", name, got, len(s.Sets), s.Gaps, e.Gaps)
 		}
 	}
+}
+
+func TestMatcherAmongArguments(t *testing.T) {
+	t.Parallel()
+	in := Context{Program: fake{}, Set: load(t)}
+	d := func() draft { return st.Name("d") }
+	save := func(arguments ...draft) draft { return then(d(), "save", arguments...) }
+	for name, c := range map[string]struct {
+		source  draft
+		want    string // of each argument: a matcher, a value or an assumed one
+		unknown bool
+	}{
+		"value":               {on("call.told", d(), save(num("3"))), "3", false},
+		"matcher":             {on("call.told", d(), save(num("3"), on("m.eq", num("4")))), "3 {equal(- expected:4)}", false},
+		"language's equality": {on("call.told", d(), save(on("asked.near", num("4")))), "{equal close(- expected:4)}", false},
+		"matcher inside":      {on("call.told", d(), save(collection(on("m.eq", num("4"))))), "collection", true},
+		"name":                {on("call.told", d(), save(st.Name("y"))), "y assumed", false},
+		"inside a function":   {on("call.told", d(), lambda(save(on("m.eq", num("4"))))), "{equal(- expected:4)}", false},
+		"spread":              {on("call.told", d(), save(num("3"), spreading(st.Name("ys")))), "3", true},
+	} {
+		e, ok := Read(in, st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems))
+		if !ok || len(e.Steps) != 1 || len(e.Steps[0].Operands) != 1 {
+			t.Errorf("%s: got %+v", name, e)
+			continue
+		}
+		s := e.Steps[0]
+		var got []string
+		for _, a := range s.Operands[0].Arguments {
+			v := shown(a.Node)
+			if a.Matcher != nil {
+				v = "{" + said(*a.Matcher, true) + "}"
+			}
+			if slices.ContainsFunc(s.Assumed, func(by resolve.Assumption) bool { return by.At == a.Node }) {
+				v += " assumed"
+			}
+			got = append(got, v)
+		}
+		if strings.Join(got, " ") != c.want || (len(s.Gaps) > 0) != c.unknown {
+			t.Errorf("%s: got %v, gaps %v", name, got, s.Gaps)
+		}
+	}
+}
+
+func lambda(result draft) draft {
+	return st.N(syntax.Lambda, st.P(syntax.PartBody, st.Block(result)))
 }
 
 func TestReplaces(t *testing.T) {
