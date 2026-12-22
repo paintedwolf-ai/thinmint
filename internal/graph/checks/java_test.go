@@ -34,6 +34,13 @@ func (w static) Identity(n syntax.Node) resolve.Identity {
 	return resolve.Identity{}
 }
 
+// reference is x::name, the method itself.
+func reference(object draft, name string) draft {
+	out := st.Dot(object, name)
+	st.F(syntax.IsCallable)(out)
+	return out
+}
+
 func lambda(result draft) draft {
 	return st.N(syntax.Lambda, st.P(syntax.PartBody, st.Block(result)))
 }
@@ -61,7 +68,8 @@ func TestJavaRows(t *testing.T) {
 		"truth of a comparison": {five, bare("assertTrue", binary("eq", x(), num("3"))), "truthy(operator)"},
 		"truth of a sum":        {five, bare("assertTrue", binary("add", x(), num("3"))), "truthy(operator) assumed"},
 		"truth of a function":   {five, bare("assertTrue", lambda(x())), "truthy(lambda called)"},
-		"truth of a member":     {five, bare("assertTrue", st.Dot(x(), "ready")), "truthy(member)?"},
+		"truth of a member":     {five, bare("assertTrue", st.Dot(x(), "ready")), "truthy(member) assumed"},
+		"truth of a reference": {five, bare("assertTrue", reference(x(), "ready")), "truthy(member called)"},
 		"truth in 4":            {four, bare("assertTrue", text("m"), x()), "truthy(x message:m)"},
 		"failure":               {five, bare("assertThrows", st.Name("Shop"), lambda(x()), text("m")), "must_fail subtype(lambda failure:Shop message:m)"},
 		"failure of one class":  {five, bare("assertThrowsExactly", st.Name("Shop"), lambda(x())), "must_fail exact(lambda failure:Shop)"},

@@ -158,9 +158,6 @@ func (c *call) called(s *Step, n syntax.Node) bool {
 	case t != "" || len(c.names.Kinds(from)) > 0, from.Kind() == syntax.Conversion && from.Attr(syntax.AttrForm) == "test",
 		from.Kind() == syntax.OperatorNode && slices.Contains(tests, from.Ops()[0]):
 		return false
-	case from.Kind() == syntax.Member: // it can be the method itself
-		s.gap(n, "this can be a function that the check calls")
-		return false
 	}
 	name := ""
 	if n.Kind() == syntax.Name {
