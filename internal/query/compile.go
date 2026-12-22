@@ -17,9 +17,11 @@ import (
 )
 
 const SchemaVersion = "thinmint.rules/v1"
-const OperatorVersion = "thinmint.ops/v1"
+
+// VocabularyVersion names the facts, types, scopes, operators and shared
+// predicates a rule may use. It changes when an existing rule could stop
+// compiling or change meaning.
 const VocabularyVersion = "thinmint.vocab/v1"
-const PackSchemaVersion = "thinmint.pack/v1"
 
 var (
 	ruleID    = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_-]*$")
@@ -113,6 +115,7 @@ type compiler struct {
 	faults     []issue
 	signatures map[string][]string
 	defs       map[string]*syntax
+	hidden     map[universalKey][]universal
 }
 
 func (c *compiler) attempt(path string, fn func()) {
@@ -138,10 +141,15 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 		return nil, fmt.Errorf("expected 1 to %d modules", lim.MaxModules)
 	}
 	p := &Plan{SourceDigests: map[string]string{}, rules: map[string]*expression{}, predicates: map[string]*expression{}, raw: map[string]any{}}
-	c := compiler{reg: reg, plan: p, signatures: map[string][]string{}, defs: map[string]*syntax{}}
+	c := compiler{reg: reg, plan: p, signatures: map[string][]string{}, defs: map[string]*syntax{}, hidden: map[universalKey][]universal{}}
 	total := 0
 	src = slices.Clone(src)
-	sort.Slice(src, func(i, j int) bool { return src[i].Name < src[j].Name })
+	sort.Slice(src, func(i, j int) bool {
+		if src[i].Bundled != src[j].Bundled {
+			return src[i].Bundled
+		}
+		return src[i].Name < src[j].Name
+	})
 	for _, f := range src {
 		total += len(f.Data)
 		if total > lim.MaxBundle {
@@ -171,7 +179,7 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 	}
 	sort.Slice(p.Predicates, func(i, j int) bool { return p.Predicates[i].Name < p.Predicates[j].Name })
 	sort.Slice(p.Rules, func(i, j int) bool { return p.Rules[i].ID < p.Rules[j].ID })
-	raw := []any{SchemaVersion, OperatorVersion}
+	raw := []any{SchemaVersion, VocabularyVersion}
 	for _, pred := range p.Predicates {
 		s := c.defs[pred.Name]
 		c.attempt(pred.Name+".where", func() {
@@ -192,8 +200,9 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 			if !slices.Contains(reg.Witnesses[r.Witness], typ) {
 				s.fail("invalid witness %s for %s", r.Witness, typ)
 			}
-			if guard := compileCompleteness(&b, s.object["about"], r, sel, typ); guard != nil {
-				sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{sel.args[1], guard}}
+			c.requireCompleteness(b.root, r, sel)
+			if about := s.object["about"]; about != nil {
+				sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{sel.args[1], b.aboutGuard(about, r.About, sel, typ)}}
 			}
 			p.rules[r.ID] = sel
 		})
@@ -229,15 +238,22 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 	return p, nil
 }
 
+func (c *compiler) unique(at *syntax, kind, name string) {
+	if prior := c.defs[name]; prior != nil {
+		at.fail("%s %s is already defined at %s:%d:%d", kind, name, prior.File, prior.Line, prior.Column)
+	}
+}
+
 func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
 		s.keys("id title scope about severity claim gate risk advice advice_variants select witness examples")
 		name = s.get("id").str()
-		if !ruleID.MatchString(name) || c.defs[name] != nil {
-			s.fail("invalid or duplicate rule %s", name)
+		if !ruleID.MatchString(name) {
+			s.get("id").fail("invalid rule ID %s", name)
 		}
+		c.unique(s.get("id"), "rule", name)
 		if len(p.Rules) >= 512 {
 			s.fail("too many rules")
 		}
@@ -277,8 +293,8 @@ func (c *compiler) define(s *syntax, kind string) {
 		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Gate: gate, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: advice, AdviceVariants: variants, Witness: witness}
 		if ab := s.object["about"]; ab != nil {
 			r.About = ab.str()
-			if !slices.Contains(validAboutScopes, r.About) {
-				ab.fail("invalid about scope %q", r.About)
+			if !slices.Contains(aboutScopes, r.About) {
+				ab.fail("invalid about scope %q (want %s)", r.About, strings.Join(aboutScopes, ", "))
 			}
 		}
 		if exNode := s.object["examples"]; exNode != nil {
@@ -333,9 +349,10 @@ func (c *compiler) define(s *syntax, kind string) {
 	} else {
 		s.keys("name params where")
 		name = s.get("name").str()
-		if !qualified.MatchString(name) || c.defs[name] != nil {
-			s.fail("invalid or duplicate predicate %s", name)
+		if !qualified.MatchString(name) {
+			s.get("name").fail("invalid predicate name %s, want domain.question", name)
 		}
+		c.unique(s.get("name"), "predicate", name)
 		if len(p.Predicates) >= 512 {
 			s.fail("too many predicates")
 		}
@@ -463,19 +480,11 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 			e.args = append(e.args, a)
 		}
 	case "complete":
-		a := v.items()
-		if len(a) != 2 {
-			v.fail("complete requires scope and test target")
-		}
-		scope := a[0].str()
-		if scope != "checks" && scope != "declaration" {
-			a[0].fail("invalid complete scope %q (want checks or declaration)", scope)
-		}
-		target, typ := b.ref(a[1])
+		target, typ := b.ref(v)
 		if typ != "Test" {
-			a[1].fail("complete requires Test, got %s", typ)
+			v.fail("complete requires Test, got %s", typ)
 		}
-		return buildTestCompletenessGuard(b, s, scope, target)
+		return b.completeness(s, "checks", target)
 	case "fact", "call":
 		a := v.items()
 		e.name = a[0].str()

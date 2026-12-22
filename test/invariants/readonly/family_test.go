@@ -42,14 +42,12 @@ func LoadWithLimits(path string) error { return nil }
 
 import "example.com/fixture/internal/docload"
 
-func Load(path string) error { return docload.Load(path) }
+func LoadModules(path string) error { return docload.Load(path) }
 `,
 	"internal/query/pack.go": `package query
 
-import "example.com/fixture/internal/docload"
-
-func LoadPack(path string) error { return LoadPackWithLimits(path) }
-func LoadPackWithLimits(path string) error { return docload.LoadWithLimits(path) }
+func Load(path string) error { return loadPack(path) }
+func loadPack(path string) error { return LoadModules(path) }
 `,
 	"internal/graph/frameworks/load.go": `package frameworks
 
@@ -274,16 +272,16 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
 	})
 
-	t.Run("engine calling query.LoadPack fails", func(t *testing.T) {
+	t.Run("engine calling query.LoadModules fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
-			"internal/engine/autopack.go": "package engine\n\nimport \"example.com/fixture/internal/query\"\n\nfunc autopack() { _ = query.LoadPack(\".thinmint-pack\") }\n",
+			"internal/engine/automodules.go": "package engine\n\nimport \"example.com/fixture/internal/query\"\n\nfunc automodules() { _ = query.LoadModules(\".thinmint-pack\") }\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/autopack.go", 5, "")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/automodules.go", 5, "")
 	})
 }
 

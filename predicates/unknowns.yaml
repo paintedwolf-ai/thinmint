@@ -1,15 +1,5 @@
 schema: thinmint.rules/v1
 predicates:
-  - name: test.complete
-    params: [{suite_case: Test}]
-    where:
-      complete: [declaration, suite_case]
-
-  - name: test.closed_checks
-    params: [{suite_case: Test}]
-    where:
-      complete: [checks, suite_case]
-
   - name: test.reached
     params: [{suite_case: Test}, {value: Value}]
     where:

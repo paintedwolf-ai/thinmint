@@ -66,4 +66,3 @@ predicates:
           - not:
               fact: [check_operator, check, inert]
           - call: [check.reachable, test, check]
-    - call: [test.closed_checks, test]

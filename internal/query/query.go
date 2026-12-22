@@ -43,8 +43,9 @@ type Node struct {
 }
 
 type Source struct {
-	Name string
-	Data []byte
+	Name    string
+	Data    []byte
+	Bundled bool // shipped with thinmint, so a clash is reported at the other definition
 }
 type Span struct {
 	File   string `json:"file"`
@@ -103,6 +104,7 @@ type Plan struct {
 	Rules         []Rule
 	Predicates    []Predicate
 	Digest        string
+	Pack          *Pack // the explicitly selected pack, if any
 	SourceDigests map[string]string
 	rules         map[string]*expression
 	predicates    map[string]*expression
@@ -112,12 +114,10 @@ type Plan struct {
 // expression is the immutable, compiled tree. Every variable in a definition
 // is assigned a local slot. Predicate calls have separate evaluation frames.
 type expression struct {
-	op, name      string
-	completeScope string
-	completeOwner ownerRef
-	span          Span
-	args          []*expression
-	slot          int
-	fields        []string
-	number        int
+	op, name string
+	span     Span
+	args     []*expression
+	slot     int
+	fields   []string
+	number   int
 }

@@ -1,336 +1,194 @@
 package main
 
 import (
-	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func runCapturingStdout(t *testing.T, args []string) ([]byte, error) {
-	t.Helper()
-	origStdout := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.Stdout = w
-	runErr := run(args)
-	_ = w.Close()
-	os.Stdout = origStdout
-	out, readErr := io.ReadAll(r)
-	_ = r.Close()
-	if readErr != nil {
-		t.Fatal(readErr)
-	}
-	return out, runErr
-}
-
-func TestExplicitPackSelectionThroughCLI(t *testing.T) {
-	packDir := t.TempDir()
-	yamlPred := `schema: thinmint.rules/v1
+const (
+	packPredicateYAML = `schema: thinmint.rules/v1
 predicates:
-  - name: custom.always_const
-    params: [{c: Check}]
-    where:
-      fact: [check_operator, c, constant]
+- name: team.constant
+  params: [{c: Check}]
+  where: {fact: [check_operator, c, constant]}
 `
-	jsonRule := `{
-  "schema": "thinmint.rules/v1",
-  "rules": [
-    {
-      "id": "PACK_CONST",
-      "title": "Pack constant check",
-      "scope": "test",
-      "about": "check",
-      "severity": "high",
-      "claim": "cannot_fail",
-      "risk": "r",
-      "advice": "a",
-      "witness": "source_span",
-      "select": {
-        "from": "test.checks",
-        "as": "c",
-        "where": { "call": ["custom.always_const", "c"] }
-      }
-    }
-  ]
-}
+	packPredicateJSON = `{"schema": "thinmint.rules/v1", "predicates": [
+  {"name": "team.constant", "params": [{"c": "Check"}], "where": {"fact": ["check_operator", "c", "constant"]}}
+]}
 `
-	manifest := "schema: " + query.PackSchemaVersion + "\nname: cli-pack\nvocabulary: " + query.VocabularyVersion + "\nmodules:\n  - pred.yaml\n  - rule.json\n"
-	for name, body := range map[string]string{
-		"pack.yaml":       manifest,
-		"pred.yaml":       yamlPred,
-		"rule.json":       jsonRule,
-		"undeclared.yaml": "invalid: [unclosed\n",
-	} {
-		if err := os.WriteFile(filepath.Join(packDir, name), []byte(body), 0o600); err != nil {
+	packRuleYAML = `schema: thinmint.rules/v1
+rules:
+- id: TEAM1
+  title: Constant check
+  scope: test
+  about: check
+  severity: high
+  claim: cannot_fail
+  gate: true
+  risk: It cannot fail.
+  advice: Check a result.
+  witness: source_span
+  select: {from: test.checks, as: c, where: {call: [team.constant, c]}}
+`
+	packRuleJSON = `{"schema": "thinmint.rules/v1", "rules": [{
+  "id": "TEAM1", "title": "Constant check", "scope": "test", "about": "check", "severity": "high",
+  "claim": "cannot_fail", "gate": true, "risk": "It cannot fail.", "advice": "Check a result.", "witness": "source_span",
+  "select": {"from": "test.checks", "as": "c", "where": {"call": ["team.constant", "c"]}}
+}]}
+`
+)
+
+func writeTree(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	return dir
+}
 
-	// 1. Validate explicit pack through the real CLI path.
-	if _, err := runCapturingStdout(t, []string{"rules", "validate", packDir}); err != nil {
-		t.Fatalf("rules validate pack failed: %v", err)
-	}
+func packManifest(modules ...string) string {
+	return "schema: thinmint.pack/v1\nname: team\nvocabulary: thinmint.vocab/v1\nmodules:\n- " + strings.Join(modules, "\n- ") + "\n"
+}
 
-	// 2. Repo with one positive (`test_triv`), one meaningful control (`test_real`),
-	// and a hostile pack.yaml inside the scanned checkout that must never auto-load.
-	repo := initIdentityRepo(t, map[string]string{
-		"test_pack.py": "def test_triv():\n    assert True\n\ndef test_real():\n    x = compute()\n    assert x\n",
-		"pack.yaml":    "schema: thinmint.pack/v1\nname: evil\nvocabulary: thinmint.vocab/v0\nmodules:\n  - missing.yaml\n",
+// A pack means the same thing in either syntax, reads only what it declares,
+// and is named in the run record.
+func TestPackSelection(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	mixed := writeTree(t, map[string]string{
+		"pack.yaml": packManifest("lib/predicates.yaml", "rules.json"), "lib/predicates.yaml": packPredicateYAML, "rules.json": packRuleJSON,
+		"unlisted.yaml": "invalid: [unclosed\n",
 	})
-	orig, _ := os.Getwd()
-	if err := os.Chdir(repo); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
+	flipped := writeTree(t, map[string]string{
+		"pack.json":           `{"schema": "thinmint.pack/v1", "name": "team", "vocabulary": "thinmint.vocab/v1", "modules": ["lib/predicates.json", "rules.yaml"]}`,
+		"lib/predicates.json": packPredicateJSON, "rules.yaml": packRuleYAML,
+	})
+	repo := initIdentityRepo(t, map[string]string{
+		"test_pack.py": "def test_weak():\n    assert True\n\ndef test_control():\n    x = compute()\n    assert x == 1\n",
+		"pack.yaml":    packManifest("rules.yaml"), "rules.yaml": packRuleYAML,
+	})
 
-	// 3. Explicit pack scan via real CLI decodes JSON report and verifies PACK_CONST
-	// fires on test_triv ONLY and clears on test_real.
-	packOut, err := runCapturingStdout(t, []string{"scan", "--rules-file", packDir, "--format", "json"})
-	if err != nil {
-		t.Fatalf("scan --rules-file pack failed: %v", err)
-	}
-	var packRep engine.Report
-	if err := json.Unmarshal(packOut, &packRep); err != nil {
-		t.Fatalf("decode pack CLI JSON: %v\n%s", err, string(packOut))
-	}
-	if packRep.Run.Tests != 2 {
-		t.Fatalf("pack scan discovered %d tests, want 2", packRep.Run.Tests)
-	}
-	packHits := map[string][]string{}
-	for _, g := range packRep.Groups {
-		for _, f := range g.Findings {
-			packHits[g.Test] = append(packHits[g.Test], f.Rule.ID)
-		}
-	}
-	if len(packHits["test_triv"]) != 1 || packHits["test_triv"][0] != "PACK_CONST" {
-		t.Fatalf("test_triv findings = %v, want [PACK_CONST]", packHits["test_triv"])
-	}
-	if len(packHits["test_real"]) != 0 {
-		t.Fatalf("control test_real unexpectedly flagged: %v", packHits["test_real"])
-	}
-
-	// 4. Default scan via the same CLI path ignores checkout pack.yaml and never runs PACK_CONST.
-	defOut, err := runCapturingStdout(t, []string{"scan", "--format", "json"})
-	if err != nil {
-		t.Fatalf("default scan failed (must ignore checkout pack.yaml): %v", err)
-	}
-	var defRep engine.Report
-	if err := json.Unmarshal(defOut, &defRep); err != nil {
-		t.Fatalf("decode default CLI JSON: %v\n%s", err, string(defOut))
-	}
-	if defRep.Run.Tests != 2 {
-		t.Fatalf("default scan discovered %d tests, want 2", defRep.Run.Tests)
-	}
-	for _, g := range defRep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.ID == "PACK_CONST" {
-				t.Fatalf("default scan unexpectedly emitted pack rule PACK_CONST on %s", g.Test)
+	findings := func(rep *engine.Report) (ids []string) {
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				ids = append(ids, g.Test+" "+f.Rule.ID+" "+f.ID)
 			}
 		}
+		return ids
+	}
+	yaml, json := cliReport(t, bin, repo, "--rules-file", mixed), cliReport(t, bin, repo, "--rules-file", flipped)
+	if ids := findings(yaml); len(ids) != 1 || !strings.HasPrefix(ids[0], "test_weak TEAM1 ") || !slices.Equal(ids, findings(json)) {
+		t.Fatalf("findings %v and %v, want the same single TEAM1 on test_weak", ids, findings(json))
+	}
+	if yaml.Run.Catalog != json.Run.Catalog {
+		t.Errorf("equivalent packs compiled to %s and %s", yaml.Run.Catalog, json.Run.Catalog)
+	}
+	if p := yaml.Run.Pack; p == nil || p.Name != "team" || p.Vocabulary != "thinmint.vocab/v1" || p.Digest == "" || !slices.Equal(p.Modules, []string{"lib/predicates.yaml", "rules.json"}) {
+		t.Errorf("run record pack = %+v", p)
+	}
+	if yaml.Run.Pack.Digest == json.Run.Pack.Digest {
+		t.Error("packs with different contents share a digest")
+	}
+	// The checkout's own pack is data, not policy.
+	bundled := cliReport(t, bin, repo)
+	if bundled.Run.Pack != nil || slices.ContainsFunc(findings(bundled), func(id string) bool { return strings.Contains(id, " TEAM1 ") }) {
+		t.Errorf("default scan used the checkout's pack: %+v %v", bundled.Run.Pack, findings(bundled))
+	}
+	if code, out, stderr := runBinary(t, bin, repo, "rules", "validate", mixed); code != 0 || !strings.Contains(out, "pack team, 2 modules, vocabulary thinmint.vocab/v1") {
+		t.Errorf("validate exited %d: %s%s", code, out, stderr)
+	}
+	for _, args := range [][]string{{"rules", "--rules-file", mixed, "show", "TEAM1"}, {"predicates", "--rules-file", mixed, "show", "team.constant"}} {
+		if code, out, stderr := runBinary(t, bin, repo, args...); code != 0 || !strings.Contains(out, args[len(args)-1]) {
+			t.Errorf("%v exited %d: %s%s", args, code, out, stderr)
+		}
+	}
+
+	// The pack's gated rule decides the exit status.
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{"def test_weak():\n    assert True\n", 1},
+		{"def test_control():\n    x = compute()\n    assert x == 1\n", 0},
+	} {
+		gated := initIdentityRepo(t, map[string]string{"test_gate.py": tc.body})
+		if code, _, stderr := runBinary(t, bin, gated, "scan", "--gate", "--rules-file", mixed); code != tc.want {
+			t.Errorf("gate exited %d, want %d: %s", code, tc.want, stderr)
+		}
+	}
+	if code, _, _ := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", filepath.Join(mixed, "missing")); code != 2 {
+		t.Errorf("missing pack exited %d, want 2", code)
 	}
 }
 
-func TestBundledT681AboutResultWhyNotDistinguishesUnknownFromFalse(t *testing.T) {
-	src := `from prod import process
-
-def test_seq_weak():
-    xs = process([1, 2])
-    assert len(xs) == 2
-
-def test_seq_strong():
-    xs = process([1, 2])
-    assert len(xs) == 2
-    assert 1 in xs
-    assert 2 in xs
-
-def test_seq_related_unknown():
-    xs = process([1, 2])
-    opaque_verify(xs)
-    assert len(xs) == 2
-
-def test_seq_unrelated_unknown():
-    xs = process([1, 2])
-    other = make_other()
-    opaque_verify(other)
-    assert len(xs) == 2
-
-def test_seq_unresolved_producer():
-    xs = unknown_process([1, 2])
-    assert len(xs) == 2
-`
-	repo := initIdentityRepo(t, map[string]string{
-		"prod.py":     "def process(xs):\n    return xs\n",
-		"test_seq.py": src,
-	})
-	orig, _ := os.Getwd()
-	if err := os.Chdir(repo); err != nil {
-		t.Fatal(err)
+func TestPackRejections(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	outside := filepath.Join(writeTree(t, map[string]string{"rules.yaml": packRuleYAML, "sub/rules.yaml": packRuleYAML}), "rules.yaml")
+	manifest := func(modules ...string) map[string]string {
+		return map[string]string{"pack.yaml": packManifest(modules...), "predicates.yaml": packPredicateYAML, "rules.yaml": packRuleYAML}
 	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatalf("compile bundled catalog: %v", err)
+	with := func(files map[string]string, name, body string) map[string]string {
+		files[name] = body
+		return files
 	}
-
-	// Verify T681 uses compiler-owned `about: result`.
-	var foundT681 bool
-	for _, r := range plan.Rules {
-		if r.ID == "T681" {
-			foundT681 = true
-			if r.About != "result" {
-				t.Fatalf("T681 About = %q, want result", r.About)
-			}
-		}
+	edit := func(old, new string) map[string]string {
+		return with(manifest("predicates.yaml", "rules.yaml"), "pack.yaml", strings.Replace(packManifest("predicates.yaml", "rules.yaml"), old, new, 1))
 	}
-	if !foundT681 {
-		t.Fatal("T681 missing from bundled catalog")
-	}
-
-	checkWhyNot := func(testName string) *engine.WhyNotReport {
-		t.Helper()
-		rep, err := engine.ExplainRule(plan, engine.Options{}, "T681", "test_seq.py::"+testName)
-		if err != nil {
-			t.Fatalf("ExplainRule(%s): %v", testName, err)
-		}
-		if len(rep.Bindings) == 0 {
-			t.Fatalf("ExplainRule(%s): expected at least 1 binding, got 0", testName)
-		}
-		return rep
-	}
-	hasMatch := func(rep *engine.WhyNotReport) bool {
-		for _, b := range rep.Bindings {
-			if b.Truth == query.True {
-				return true
-			}
-		}
-		return false
-	}
-
-	// 1. Weak test -> True match.
-	weakRep := checkWhyNot("test_seq_weak")
-	if !hasMatch(weakRep) {
-		t.Fatalf("test_seq_weak: expected Truth=true binding, got %+v", weakRep.Bindings)
-	}
-
-	// 2. Strong control -> selected process binding evaluates to definite False
-	// (rejected replacement, not replay Unknown) with zero blocking unknowns.
-	strongRep := checkWhyNot("test_seq_strong")
-	if hasMatch(strongRep) {
-		t.Fatalf("test_seq_strong: unexpectedly matched")
-	}
-	var sawStrongFalse bool
-	for _, b := range strongRep.Bindings {
-		if len(b.Blocking) != 0 {
-			t.Errorf("test_seq_strong: binding %s has unexpected blocking unknowns: %+v", b.SubjectID, b.Blocking)
-		}
-		if b.Label == "process([1, 2])" && b.Truth == query.False {
-			sawStrongFalse = true
-		}
-	}
-	if !sawStrongFalse {
-		t.Fatalf("test_seq_strong: expected process([1, 2]) binding to evaluate to definite False, got %+v", strongRep.Bindings)
-	}
-
-	// 3. Related unknown on xs -> Unknown abstention with unknown_reaches decisive step and opaque_verify blocking unknown.
-	relRep := checkWhyNot("test_seq_related_unknown")
-	if hasMatch(relRep) {
-		t.Fatalf("test_seq_related_unknown: unexpectedly matched")
-	}
-	var sawUnknownReaches bool
-	for _, b := range relRep.Bindings {
-		if b.Truth == query.Unknown && b.Decisive != nil && b.Decisive.Op == "unknown_reaches" && len(b.Blocking) > 0 && b.Blocking[0].Call == "opaque_verify" {
-			sawUnknownReaches = true
-		}
-	}
-	if !sawUnknownReaches {
-		t.Fatalf("test_seq_related_unknown: expected Unknown binding caused by unknown_reaches with opaque_verify blocking, got %+v", relRep.Bindings)
-	}
-
-	// 4. Unrelated unknown on other -> compiler completeness guard passes (require_complete == true)
-	// and decisive cause is accepts_sequence (sequence.go rejects extra operations), NOT unknown_reaches.
-	unrelRep := checkWhyNot("test_seq_unrelated_unknown")
-	var sawCompletePassAndReplayCause bool
-	for _, b := range unrelRep.Bindings {
-		if b.Label != "process([1, 2])" {
-			continue
-		}
-		if b.Decisive != nil && b.Decisive.Op == "accepts_sequence" {
-			for _, st := range b.Steps {
-				if st.Op == "require_complete" && st.Truth == query.True {
-					sawCompletePassAndReplayCause = true
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		links map[string]string
+		at    string // file:line prefix inside the pack
+		want  string
+	}{
+		{"parent path", manifest("../rules.yaml"), nil, "pack.yaml:5:", "inside the pack"},
+		{"inner parent path", manifest("sub/../rules.yaml"), nil, "pack.yaml:5:", "inside the pack"},
+		{"absolute path", manifest(outside), nil, "pack.yaml:5:", "inside the pack"},
+		{"unclean path", manifest("./rules.yaml"), nil, "pack.yaml:5:", "clean"},
+		{"backslash", manifest(`..\rules.yaml`), nil, "pack.yaml:5:", "slash-separated"},
+		{"duplicate", manifest("rules.yaml", "rules.yaml"), nil, "pack.yaml:6:", "duplicate module"},
+		{"missing", manifest("absent.yaml"), nil, "pack.yaml:5:", "no such file"},
+		{"directory", with(manifest("sub"), "sub/rules.yaml", packRuleYAML), nil, "pack.yaml:5:", "not a regular file"},
+		{"linked module", manifest("linked.yaml"), map[string]string{"linked.yaml": outside}, "pack.yaml:5:", "symlink"},
+		{"linked directory", manifest("linked/rules.yaml"), map[string]string{"linked": filepath.Dir(outside)}, "pack.yaml:5:", "symlink"},
+		{"linked manifest", map[string]string{"rules.yaml": packRuleYAML}, map[string]string{"pack.yaml": outside}, "", "pack.yaml"},
+		{"two manifests", with(manifest("rules.yaml"), "pack.json", "{}"), nil, "", "conflicting pack manifests"},
+		{"pack version", edit("pack/v1", "pack/v2"), nil, "pack.yaml:1:", "expected schema thinmint.pack/v1"},
+		{"vocabulary version", edit("vocab/v1", "vocab/v2"), nil, "pack.yaml:3:", "offers thinmint.vocab/v1"},
+		{"tables key", edit("modules:", "tables: [t.yaml]\nmodules:"), nil, "pack.yaml:", `unknown field "tables"`},
+		{"module version", with(manifest("rules.yaml"), "rules.yaml", strings.Replace(packRuleYAML, "rules/v1", "rules/v2", 1)), nil, "rules.yaml:1:", "thinmint.rules/v1"},
+		{"bundled predicate", with(manifest("predicates.yaml", "rules.yaml"), "predicates.yaml", packPredicateYAML+"- name: check.positive\n  params: [{c: Check}]\n  where: {fact: [check_operator, c, constant]}\n"), nil, "predicates.yaml:6:", "predicate check.positive is already defined at predicates/"},
+		{"predicate in two modules", with(manifest("predicates.yaml", "z.yaml"), "z.yaml", packPredicateYAML), nil, "z.yaml:3:", "predicate team.constant is already defined at "},
+		{"predicate cycle", with(manifest("predicates.yaml"), "predicates.yaml", strings.Replace(packPredicateYAML, "{fact: [check_operator, c, constant]}", "{call: [team.constant, c]}", 1)), nil, "predicates.yaml:", "cycle"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeTree(t, tc.files)
+			for name, target := range tc.links {
+				if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+					t.Fatal(err)
 				}
 			}
-		}
-	}
-	if !sawCompletePassAndReplayCause {
-		t.Fatalf("test_seq_unrelated_unknown: expected require_complete=true and Decisive=accepts_sequence on process([1, 2]), got %+v", unrelRep.Bindings)
-	}
-
-	// 4b. Unresolved producer -> abstains (Unknown) when sequenceResultEstablished
-	// cannot establish a sequence result.
-	unresProdRep := checkWhyNot("test_seq_unresolved_producer")
-	if hasMatch(unresProdRep) {
-		t.Fatalf("test_seq_unresolved_producer: unexpectedly matched")
-	}
-	var sawUnresProdUnknown bool
-	for _, b := range unresProdRep.Bindings {
-		if b.Label == "unknown_process([1, 2])" && b.Truth == query.Unknown {
-			sawUnresProdUnknown = true
-		}
-	}
-	if !sawUnresProdUnknown {
-		t.Fatalf("test_seq_unresolved_producer: expected Unknown abstention on unknown_process([1, 2]), got %+v", unresProdRep.Bindings)
-	}
-
-	// 5. Real engine ExplainRule on a negated about:check rule distinguishes definite
-	// False (positive_constant == true -> not == false) from Unknown abstention
-	// (unknown_reaches on check operand -> Truth == unknown).
-	negRuleYAML := `schema: thinmint.rules/v1
-rules:
-  - id: RL_NEG_CHECK
-    title: Non-constant check
-    scope: test
-    about: check
-    severity: low
-    claim: cannot_fail
-    risk: r
-    advice: a
-    witness: source_span
-    select:
-      from: test.checks
-      as: c
-      where:
-        not:
-          fact: [check_operator, c, constant]
-`
-	negPlan, err := query.Compile([]query.Source{{Name: "neg.yaml", Data: []byte(negRuleYAML)}}, engine.Registry())
-	if err != nil {
-		t.Fatalf("compile neg rule: %v", err)
-	}
-	negRepo := initIdentityRepo(t, map[string]string{
-		"test_neg.py": "def test_definite_false():\n    assert True\n\ndef test_related_unknown():\n    x = compute()\n    opaque_verify(x)\n    assert x\n\ndef test_unrelated_unknown():\n    x = compute()\n    y = make_other()\n    opaque_verify(y)\n    assert x\n",
-	})
-	if err := os.Chdir(negRepo); err != nil {
-		t.Fatal(err)
-	}
-	defFalse, err := engine.ExplainRule(negPlan, engine.Options{}, "RL_NEG_CHECK", "test_neg.py::test_definite_false")
-	if err != nil || len(defFalse.Bindings) != 1 || defFalse.Bindings[0].Truth != query.False {
-		t.Fatalf("test_definite_false: want 1 False binding, err=%v bindings=%+v", err, defFalse.Bindings)
-	}
-	relUnk, err := engine.ExplainRule(negPlan, engine.Options{}, "RL_NEG_CHECK", "test_neg.py::test_related_unknown")
-	if err != nil || len(relUnk.Bindings) != 1 || relUnk.Bindings[0].Truth != query.Unknown || relUnk.Bindings[0].Decisive == nil || relUnk.Bindings[0].Decisive.Op != "unknown_reaches" {
-		t.Fatalf("test_related_unknown: want 1 Unknown binding caused by unknown_reaches, err=%v bindings=%+v", err, relUnk.Bindings)
-	}
-	unrelUnk, err := engine.ExplainRule(negPlan, engine.Options{}, "RL_NEG_CHECK", "test_neg.py::test_unrelated_unknown")
-	if err != nil || len(unrelUnk.Bindings) != 1 || unrelUnk.Bindings[0].Truth != query.True {
-		t.Fatalf("test_unrelated_unknown: want 1 True binding (unrelated unknown must not suppress check), err=%v bindings=%+v", err, unrelUnk.Bindings)
+			for _, args := range [][]string{{"rules", "validate", dir}, {"scan", "--rules-file", dir}} {
+				code, _, stderr := runBinary(t, bin, dir, args...)
+				at := ""
+				if tc.at != "" {
+					at = filepath.Join(dir, tc.at)
+				}
+				if code != 2 || !strings.Contains(stderr, tc.want) || !strings.Contains(stderr, at) {
+					t.Errorf("%s exited %d: %s\nwant %q at %s", args[0], code, stderr, tc.want, at)
+				}
+			}
+		})
 	}
 }

@@ -425,7 +425,7 @@ rules:
 - id: T607
   title: Membership supplied by the fixture
   scope: test
-  about: declaration
+  about: checks
   severity: medium
   claim: admits
   select:

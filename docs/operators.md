@@ -1,6 +1,6 @@
 # Query vocabulary
 
-Schema `thinmint.rules/v1` using `thinmint.ops/v1`.
+Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Scopes
 

@@ -47,17 +47,17 @@ type completeKey struct {
 }
 
 type evaluation struct {
-	plan          *Plan
-	roots         map[string]any
-	fact          func(string, []any) Truth
-	cache         map[key]memo
-	completeCache map[completeKey]Truth
-	proof         []Step
-	budget        int
-	tracing       bool
-	truncated     bool
-	trace         *traceNode
-	scratch       *frame
+	plan      *Plan
+	roots     map[string]any
+	fact      func(string, []any) Truth
+	cache     map[key]memo
+	complete  map[completeKey]Truth
+	proof     []Step
+	budget    int
+	tracing   bool
+	truncated bool
+	trace     *traceNode
+	scratch   *frame
 }
 
 func (e *evaluation) release() {
@@ -66,7 +66,7 @@ func (e *evaluation) release() {
 		memoPool.Put(e.cache)
 		e.cache = nil
 	}
-	e.completeCache = nil
+	e.complete = nil
 }
 
 type traceNode struct {
@@ -335,7 +335,7 @@ func decisiveCause(n *traceNode) *Step {
 	case "all", "any":
 		if n.op == "all" && n.truth == Unknown {
 			for _, c := range n.children {
-				if c.op == "require_complete" && c.truth == Unknown {
+				if c.op == "complete" && c.truth == Unknown {
 					if s := decisiveCause(c); s != nil {
 						return s
 					}
@@ -376,7 +376,7 @@ func decisiveCause(n *traceNode) *Step {
 			}
 		}
 		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
-	case "require_complete":
+	case "complete":
 		if n.truth == Unknown && len(n.children) > 0 {
 			if s := completenessCause(n.children[0]); s != nil {
 				s.Truth = Unknown
@@ -397,7 +397,7 @@ func decisiveCause(n *traceNode) *Step {
 }
 
 // completenessCause finds the offending unknown_reaches / unknown_extent leaf
-// inside a failed or uncertain require_complete guard.
+// inside a failed or uncertain complete guard.
 func completenessCause(n *traceNode) *Step {
 	if n == nil {
 		return nil
@@ -532,46 +532,19 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 			e.trace = parent
 		}
 		return e.record("not", x.span, nil, t)
-	case "require_complete":
+	case "complete":
 		if cur != nil {
-			cur.op = "require_complete"
-			if x.name != "" {
-				cur.args = []string{x.name}
-			}
+			cur.args = []string{x.name}
 		}
-		var ck completeKey
-		canCache := false
-		if !e.tracing && (x.completeScope == "checks" || x.completeScope == "declaration") && x.completeOwner.valid() {
-			ownerRef := expression{op: "ref", name: x.completeOwner.root, slot: x.completeOwner.slot, fields: x.completeOwner.fields}
-			if ownerVal, missing := e.ref(&ownerRef, f); !missing {
-				if ownerNode, ok := ownerVal.(*Node); ok && ownerNode != nil {
-					ck = completeKey{scope: x.completeScope, owner: ownerNode}
-					canCache = true
-					if cached, hit := e.completeCache[ck]; hit {
-						if !e.visit() {
-							return Unknown
-						}
-						return cached
-					}
-				}
-			}
-		}
-		v := e.test(x.args[0], f)
-		t := True
-		if v != True {
-			t = Unknown
-		}
-		if canCache && e.budget >= 0 {
-			if e.completeCache == nil {
-				e.completeCache = make(map[completeKey]Truth, 4)
-			}
-			e.completeCache[ck] = t
-		}
+		t := e.completeness(x, f)
 		if cur != nil {
+			if t == True {
+				cur.children = nil
+			}
 			cur.truth = t
 			e.trace = parent
 		}
-		return e.record("require_complete", x.span, []any{x.name}, t)
+		return e.record("complete", x.span, []any{x.name}, t)
 	case "fact", "call":
 		if cur != nil {
 			cur.op = x.name
@@ -723,6 +696,42 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 		e.trace = parent
 	}
 	return Unknown
+}
+
+// completeness evaluates a compiled guard. A failed obligation means evidence is
+// missing, so it is unknown and stays unknown under negation. The walk over the
+// owner's unknowns has a budget of its own and costs the rule one visit, so the
+// answer cannot depend on which rule asked first. Exhausting that budget
+// exhausts the rule, which reports it.
+func (e *evaluation) completeness(x *expression, f *frame) Truth {
+	v, missing := e.ref(x.args[0], f)
+	target, ok := v.(*Node)
+	if missing || !ok || !e.visit() {
+		return Unknown
+	}
+	k := completeKey{x.name, target}
+	if t, ok := e.complete[k]; ok {
+		return t
+	}
+	remaining, start, cut := e.budget, len(e.proof), e.truncated
+	e.budget = maxVisits
+	t := Unknown
+	if e.test(x.args[1], &frame{target}) == True {
+		t = True
+		// Unknowns that do not matter are not evidence for the finding.
+		e.proof, e.truncated = e.proof[:start], cut
+	}
+	if e.budget < 0 {
+		return Unknown
+	}
+	e.budget = remaining
+	if !e.tracing {
+		if e.complete == nil {
+			e.complete = map[completeKey]Truth{}
+		}
+		e.complete[k] = t
+	}
+	return t
 }
 
 func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {

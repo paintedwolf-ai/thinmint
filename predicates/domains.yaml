@@ -62,7 +62,7 @@ predicates:
       - not:
           fact: [binds_caught, c]
       - all:
-        - complete: [checks, t]
+        - complete: t
         - not:
             exists:
               from: t.checks

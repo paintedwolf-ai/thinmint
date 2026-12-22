@@ -97,20 +97,7 @@
           "type": "array"
         },
         "complete": {
-          "items": false,
-          "minItems": 2,
-          "prefixItems": [
-            {
-              "enum": [
-                "checks",
-                "declaration"
-              ]
-            },
-            {
-              "$ref": "#/$defs/path"
-            }
-          ],
-          "type": "array"
+          "$ref": "#/$defs/path"
         },
         "every": {
           "$ref": "#/$defs/selector"
@@ -2147,9 +2134,7 @@
           "enum": [
             "check",
             "checks",
-            "result",
-            "effect",
-            "declaration"
+            "result"
           ]
         },
         "advice": {

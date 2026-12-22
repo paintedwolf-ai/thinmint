@@ -11,7 +11,6 @@ rules:
     as: item
     where:
       all:
-      - call: [test.closed_checks, test]
       - call: [check.affirmative, item]
       - exists:
           from: test.loops
@@ -260,7 +259,7 @@ rules:
 - id: T661
   title: Membership in the iterated collection
   scope: test
-  about: declaration
+  about: checks
   severity: medium
   claim: admits
   select:

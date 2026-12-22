@@ -276,8 +276,7 @@ var Family = invariants.Family{
 			Name: "no-policy-from-scanned-tree",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Load"),
-				invariants.Func("internal/query", "LoadPack"),
-				invariants.Func("internal/query", "LoadPackWithLimits"),
+				invariants.Func("internal/query", "LoadModules"),
 				invariants.Func("internal/graph/frameworks", "Load"),
 				invariants.Func("internal/docload", "Load"),
 				invariants.Func("internal/docload", "LoadWithLimits"),
@@ -286,8 +285,7 @@ var Family = invariants.Family{
 				pkgs := r.TypedPackages("internal/engine", "internal/graph", "internal/query")
 				targets := []invariants.Identity{
 					{Pkg: r.Go().Pkg("internal/query"), Name: "Load"},
-					{Pkg: r.Go().Pkg("internal/query"), Name: "LoadPack"},
-					{Pkg: r.Go().Pkg("internal/query"), Name: "LoadPackWithLimits"},
+					{Pkg: r.Go().Pkg("internal/query"), Name: "LoadModules"},
 					{Pkg: r.Go().Pkg("internal/graph/frameworks"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadWithLimits"},
@@ -300,10 +298,12 @@ var Family = invariants.Family{
 						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
 							site := f.Site(ref.Pos)
 							// Explicit CLI policy doors delegate YAML/JSON reading to docload.
-							if site == "internal/graph/frameworks/frameworks.go:Load" ||
-								site == "internal/query/load.go:Load" ||
-								site == "internal/query/pack.go:LoadPack" ||
-								site == "internal/query/pack.go:LoadPackWithLimits" {
+							switch site {
+							case "internal/graph/frameworks/frameworks.go:Load",
+								"internal/query/load.go:LoadModules",
+								"internal/query/pack.go:Load",
+								"internal/query/pack.go:loadPack",
+								"internal/query/pack.go:packModule":
 								return
 							}
 							if !r.Exempt(site) {

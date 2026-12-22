@@ -728,7 +728,7 @@ rules:
             as: c
             where:
               fact: [same, c, c]
-        - complete: [checks, after]
+        - complete: after
         - not:
             exists:
               from: after.checks
@@ -2158,8 +2158,8 @@ rules:
       - not:
           fact: [skipped, before]
       - all:
-        - complete: [checks, before]
-        - complete: [checks, after]
+        - complete: before
+        - complete: after
         - not:
             fact: [skipped, after]
         - exists:
@@ -4460,8 +4460,8 @@ rules:
       - not:
           fact: [skipped, before]
       - all:
-        - complete: [checks, before]
-        - complete: [checks, after]
+        - complete: before
+        - complete: after
         - not:
             exists:
               from: change.removed

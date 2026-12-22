@@ -237,7 +237,7 @@ func scanProbe(t *testing.T, rulesYAML string, files map[string]string) *engine.
 	if err := os.WriteFile(ruleFile, []byte(rulesYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	src, err := query.Load(ruleFile)
+	src, err := query.LoadModules(ruleFile)
 	if err != nil {
 		t.Fatalf("load probe rules: %v", err)
 	}
@@ -450,7 +450,6 @@ rules:
 - id: P_NOT_MSG
   title: Negated message_of
   scope: test
-  about: declaration
   severity: low
   claim: admits
   select:
@@ -469,62 +468,23 @@ rules:
 `
 	t.Run("py str(err) message_of vs same-spelling user Wrapper.str(err)", func(t *testing.T) {
 		pos := scanProbe(t, msgProbe, map[string]string{
-			"test_msg.py": "def f(x):\n    return 'boom'\ndef test_m():\n    err = f(1)\n    assert str(err) == 'boom'\n",
+			"test_msg.py": "def test_m():\n    err = f(1)\n    assert str(err) == 'boom'\n",
 		})
 		if !hasProbeRule(pos, "P_MSG") || hasProbeRule(pos, "P_NOT_MSG") {
 			t.Errorf("expected str(err) to satisfy P_MSG only, got pos=%v neg=%v", hasProbeRule(pos, "P_MSG"), hasProbeRule(pos, "P_NOT_MSG"))
 		}
 		sameSpelling := scanProbe(t, msgProbe, map[string]string{
-			"test_msg.py": "def f(x):\n    return 'boom'\nclass Wrapper:\n    def str(self, x):\n        return 'boom'\ndef test_m():\n    err = f(1)\n    w = Wrapper()\n    assert w.str(err) == 'boom'\n",
+			"test_msg.py": "class Wrapper:\n    def str(self, x):\n        return 'boom'\ndef test_m():\n    err = f(1)\n    w = Wrapper()\n    assert w.str(err) == 'boom'\n",
 		})
 		if hasProbeRule(sameSpelling, "P_MSG") || !hasProbeRule(sameSpelling, "P_NOT_MSG") {
 			t.Errorf("expected same-spelling user Wrapper.str(err) to satisfy P_NOT_MSG only, got pos=%v neg=%v",
 				hasProbeRule(sameSpelling, "P_MSG"), hasProbeRule(sameSpelling, "P_NOT_MSG"))
 		}
 		ctrl := scanProbe(t, msgProbe, map[string]string{
-			"test_msg.py": "def f(x):\n    return 'boom'\ndef fmt(x):\n    return 'boom'\ndef test_m():\n    err = f(1)\n    assert fmt(err) == 'boom'\n",
+			"test_msg.py": "def test_m():\n    err = f(1)\n    assert fmt(err) == 'boom'\n",
 		})
-		if ctrl.Run.Tests != 1 || hasProbeRule(ctrl, "P_MSG") || !hasProbeRule(ctrl, "P_NOT_MSG") {
-			t.Errorf("expected resolved fmt(err) to discover 1 test and satisfy P_NOT_MSG only, got tests=%d pos=%v neg=%v",
-				ctrl.Run.Tests, hasProbeRule(ctrl, "P_MSG"), hasProbeRule(ctrl, "P_NOT_MSG"))
-		}
-		incompleteSrc := "def f(x):\n    return 'boom'\ndef fmt(x):\n    return 'boom'\ndef test_m():\n    err = f(1)\n    helper(err)\n    assert fmt(err) == 'boom'\n"
-		incompleteDecl := scanProbe(t, msgProbe, map[string]string{
-			"test_msg.py": incompleteSrc,
-		})
-		if incompleteDecl.Run.Tests != 1 || incompleteDecl.Run.Unknown == 0 || hasProbeRule(incompleteDecl, "P_MSG") || hasProbeRule(incompleteDecl, "P_NOT_MSG") {
-			t.Errorf("expected unresolved helper call to discover 1 test with Unknown and block declaration-guarded P_NOT_MSG, got tests=%d unknown=%d pos=%v neg=%v",
-				incompleteDecl.Run.Tests, incompleteDecl.Run.Unknown, hasProbeRule(incompleteDecl, "P_MSG"), hasProbeRule(incompleteDecl, "P_NOT_MSG"))
-		}
-		plan, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(msgProbe)}}, engine.Registry())
-		if err != nil {
-			t.Fatalf("compile msgProbe: %v", err)
-		}
-		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "test_msg.py"), []byte(incompleteSrc), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		for _, args := range [][]string{{"init", "-q"}, {"add", "test_msg.py"}} {
-			cmd := exec.Command("git", args...)
-			cmd.Dir = dir
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("git %v: %v\n%s", args, err, out)
-			}
-		}
-		orig, err := os.Getwd()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chdir(dir); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chdir(orig) })
-		why, err := engine.ExplainRule(plan, engine.Options{Workers: 1}, "P_NOT_MSG", "test_msg.py::test_m")
-		if err != nil {
-			t.Fatalf("ExplainRule(P_NOT_MSG): %v", err)
-		}
-		if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Decisive == nil || len(why.Bindings[0].Blocking) == 0 || why.Bindings[0].Blocking[0].Call != "helper" {
-			t.Fatalf("ExplainRule(P_NOT_MSG): want 1 Unknown binding blocked by helper, got %+v", why.Bindings)
+		if hasProbeRule(ctrl, "P_MSG") || !hasProbeRule(ctrl, "P_NOT_MSG") {
+			t.Errorf("expected fmt(err) to satisfy P_NOT_MSG only, got pos=%v neg=%v", hasProbeRule(ctrl, "P_MSG"), hasProbeRule(ctrl, "P_NOT_MSG"))
 		}
 	})
 
