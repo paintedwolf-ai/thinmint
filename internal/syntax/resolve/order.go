@@ -41,7 +41,7 @@ func reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 			other = append(other, d)
 			continue
 		case !later && use.Valid() && !d.ranBefore(use, home):
-			if shareLoop(d.from, use, home) && !inside(use, d.from) {
+			if shareLoop(d.from, use, home) && !within(use, d.from) {
 				other = append(other, d)
 			}
 			continue
@@ -62,7 +62,7 @@ func reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 // arm that excludes it.
 func (d *decl) ranBefore(use, home syntax.Node) bool {
 	if d.from.Kind() == syntax.Loop {
-		if inside(use, d.from.One(syntax.PartOver)) {
+		if within(use, d.from.One(syntax.PartOver)) {
 			return false
 		}
 		if home.Kind() == syntax.Comprehension {
@@ -92,7 +92,7 @@ func (d *decl) elsewhere() bool {
 	return false
 }
 
-func inside(n, around syntax.Node) bool {
+func within(n, around syntax.Node) bool {
 	if !n.Valid() || !around.Valid() || n.Tree() != around.Tree() {
 		return false
 	}
@@ -104,7 +104,7 @@ func inside(n, around syntax.Node) bool {
 // declaration, wherever they stand.
 func shareLoop(from, use, home syntax.Node) bool {
 	for n := use.Parent(); n.Valid() && n != home; n = n.Parent() {
-		if n.Kind() == syntax.Loop && from != n && inside(from, n) && !inside(use, n.One(syntax.PartOver)) {
+		if n.Kind() == syntax.Loop && from != n && within(from, n) && !within(use, n.One(syntax.PartOver)) {
 			return true
 		}
 	}
@@ -117,9 +117,9 @@ func apart(from, use, home syntax.Node) bool {
 		return false
 	}
 	for n := use; n.Valid() && n != home; n = n.Parent() {
-		if branch := n.Parent(); n.Kind() == syntax.Arm && !inside(from, n) && inside(from, branch) {
+		if branch := n.Parent(); n.Kind() == syntax.Arm && !within(from, n) && within(from, branch) {
 			return !branch.Has(syntax.IsFalls) && slices.ContainsFunc(branch.All(syntax.PartArms), func(a syntax.Node) bool {
-				return inside(from, a.One(syntax.PartBody))
+				return within(from, a.One(syntax.PartBody))
 			})
 		}
 	}
@@ -136,12 +136,12 @@ func (d *decl) conditional(use syntax.Node) bool {
 				return true
 			}
 		case syntax.Arm, syntax.Branch, syntax.Loop, syntax.Handler, syntax.Resource, syntax.Comprehension:
-			if !inside(use, n) {
+			if !within(use, n) {
 				return true
 			}
 		case syntax.OperatorNode:
 			short := []syntax.Operator{syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce}
-			if ops := n.Ops(); len(ops) > 0 && slices.Contains(short, ops[0]) && !inside(use, n) {
+			if ops := n.Ops(); len(ops) > 0 && slices.Contains(short, ops[0]) && !within(use, n) {
 				return true
 			}
 		}
@@ -151,7 +151,7 @@ func (d *decl) conditional(use syntax.Node) bool {
 
 // together reports whether two places are in the same part of a try.
 func together(a, b, try syntax.Node) bool {
-	return slices.ContainsFunc(try.Children(), func(part syntax.Node) bool { return inside(a, part) && inside(b, part) })
+	return slices.ContainsFunc(try.Children(), func(part syntax.Node) bool { return within(a, part) && within(b, part) })
 }
 
 // lastWilds lists the wildcard imports that ran after the declarations that a

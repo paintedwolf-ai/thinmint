@@ -749,7 +749,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `import.implicit` | list of modules | What is imported without being written, and which names are ambient? |
 | `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
-| `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. |
+| `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. |
 | `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
 | `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
@@ -778,7 +778,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
-| `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? |
+| `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
 | `failure.effect` | throw, abort | Does such a failure unwind through handlers and `finally`, or end the process? |
 
 Surfaces that differ only in what a library offers have the same rule values. A
@@ -829,7 +829,20 @@ state. A rule never names a framework, a file or a detector.
 written one may stand for, as `./x.js` can name `x.ts`. `configured` lists the
 starts of paths that a project's configuration gives a meaning, such as `@/`. Such
 a path is unknown, and never external. `bundled` names the directories that hold
-copies of other packages under their import paths, such as Go's `vendor`.
+copies of other packages under their import paths, such as Go's `vendor`. `tests`
+lists the ends of file names that are only built with the tests beside them, so an
+importer does not see what they declare. `library` lists the modules that come with
+the language, and the version the list is from. A file of the tree with such a name
+is meant only if it is in the source root of the importing file. Elsewhere the path
+is unknown.
+
+A `replace` in a `go.mod` holds for the files below it. A directory of the tree takes
+the place of the module, and anything else is external.
+
+A relative path that leads out of the outermost package is unknown. A package can give
+one name to a declaration and to a module inside it, and loading the module binds the
+name again. The answer is the later of the two. It is unknown if the package does not
+load the module and neither does the file that asks.
 
 ### Operations that can fail
 
