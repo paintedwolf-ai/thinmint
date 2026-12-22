@@ -92,7 +92,7 @@ type Operand struct {
 	Type     ArgumentType
 	Pattern  bool     // the same source read as a pattern
 	Refers   bool     // a text that names a declaration
-	Group    string   // of a matcher: the group of matchers it can be
+	Group    string   // of a matcher, or of the arguments of a call: the group of matchers it can be
 	Included *bool    // of a bound: whether the bound itself is inside
 	Unit     string   // of a tolerance: absolute, relative, places or ulps
 	Default  Constant // the documented value when the argument is left out
@@ -140,7 +140,9 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		var err error
 		switch {
 		case key == "type":
-			err = docload.Into(v, &o.Type)
+			if err = docload.Into(v, &o.Type); err == nil && o.Type == FailureType {
+				err = v.Errorf("only an option asks whether an argument is a failure")
+			}
 		case key == "pattern":
 			err = docload.Into(v, &o.Pattern)
 		case key == "counts":
@@ -192,8 +194,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("counts belongs to a count")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
-	case o.Role != AsMatcher && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
-		return n.Errorf("group belongs to a matcher, included to a bound and unit to a tolerance")
+	case !slices.Contains([]Role{AsMatcher, AsArguments, AsCall}, o.Role) && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
+		return n.Errorf("group belongs to a matcher, arguments or a call, included to a bound and unit to a tolerance")
 	}
 	return nil
 }

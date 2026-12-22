@@ -11,6 +11,7 @@ import (
 // failure reports whether a value is a failure, or a class of failures. A call of
 // a class gives an instance of it.
 func (r *reader) failure(n syntax.Node) frameworks.Settled {
+	n = r.origin(n)
 	of := n
 	if n.Kind() == syntax.Call {
 		of = n.One(syntax.PartCallee)

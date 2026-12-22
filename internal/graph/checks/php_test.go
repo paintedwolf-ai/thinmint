@@ -98,6 +98,8 @@ func TestPestRows(t *testing.T) {
 		"in a list":                  {`expect($x)->toBeIn($y)`, "contains identical($y expected:$x)"},
 		"key":                        {`expect($x)->toHaveKey('a.b')`, "has_key($x key:a.b)"},
 		"key and value":              {`expect($x)->toHaveKey('a', 3)`, "has_key own($x key:a expected:3)"},
+		"not that key and value":     {`expect($x)->not->toHaveKey('a', 3)`, "not has_key own($x key:a expected:3)"},
+		"not that key":               {`expect($x)->not->toHaveKey('a')`, "lacks_key($x key:a)"},
 		"between":                    {`expect($x)->toBeBetween(1, 3)`, "within($x bound:1 bound:3)"},
 		"class thrown":               {`expect(fn () => f())->toThrow(\LogicException::class)`, "must_fail(lambda failure:\\LogicException)"},
 		"class and message":          {`expect(fn () => f())->toThrow(\LogicException::class, 'no')`, "contains must_fail(lambda failure:\\LogicException expected:no)"},

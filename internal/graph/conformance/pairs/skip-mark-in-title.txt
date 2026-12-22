@@ -1,0 +1,49 @@
+obligation: "A skip mark spelled in a title is only text."
+pairs:
+- surface: cpp
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- cpp/positive/a_test.cc --
+#include <doctest/doctest.h>
+#include "prod.h"
+TEST_CASE("a" * doctest::skip(true)) {
+  CHECK(compute(1) == 2);
+}
+-- cpp/positive/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/positive/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/control/a_test.cc --
+#include <doctest/doctest.h>
+#include "prod.h"
+TEST_CASE("a doctest::skip(true)") {
+  CHECK(compute(1) == 2);
+}
+-- cpp/control/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/control/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/unknown/a_test.cc --
+#include <doctest/doctest.h>
+#include "prod.h"
+doctest::skip slowMark();
+TEST_CASE("a" * slowMark()) {
+  CHECK(compute(1) == 2);
+}
+-- cpp/unknown/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/unknown/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }

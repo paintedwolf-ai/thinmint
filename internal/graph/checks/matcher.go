@@ -34,11 +34,7 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 			c.matchers[n] = true
 			s.gap(n, "this can be a matcher")
 		default:
-			name := ""
-			if n.Kind() == syntax.Name {
-				name = n.Name()
-			}
-			s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: NoMatcher, Name: name, At: n})
+			s.assume(n, NoMatcher)
 		}
 	}
 }
@@ -160,10 +156,34 @@ func (c *call) called(s *Step, n syntax.Node) bool {
 		from.Kind() == syntax.OperatorNode && slices.Contains(tests, from.Ops()[0]):
 		return false
 	}
+	s.assume(n, NoFunction)
+	return false
+}
+
+// eitherSide reads a subject that the equality of the language asks, as in
+// assertEqual(approx(3), x). What is checked is then the other side.
+func (c *call) eitherSide(s *Step) {
+	n := s.Subject.Node
+	if !slices.Contains(byEquality, s.Row.Kind) || !n.Valid() || s.Subject.Use != "" && s.Subject.Use != "value" {
+		return
+	}
+	m, whole := c.read(c.origin(n), c.equal)
+	if !whole && !c.mentions(n, c.equal, map[syntax.Node]bool{}) {
+		return
+	}
+	at := slices.IndexFunc(s.Operands, func(o Operand) bool { return o.Role == frameworks.AsExpected && !o.Item })
+	if !whole || at < 0 || s.Operands[at].Matcher != nil || !s.Operands[at].Node.Valid() || s.Row.Kind != frameworks.Equal && s.Row.Kind != frameworks.NotEqual {
+		s.gap(n, "a part of the subject accepts more than itself")
+		return
+	}
+	s.Subject.Node, s.Operands[at].Node, s.Operands[at].Matcher = s.Operands[at].Node, n, &m
+}
+
+// assume records what the reading of a value stands on.
+func (s *Step) assume(n syntax.Node, reason string) {
 	name := ""
 	if n.Kind() == syntax.Name {
 		name = n.Name()
 	}
-	s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: NoFunction, Name: name, At: n})
-	return false
+	s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: reason, Name: name, At: n})
 }

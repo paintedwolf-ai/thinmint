@@ -1,0 +1,65 @@
+obligation: "A local name for a failure method is that method."
+pairs:
+- surface: go
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	stop := t.Fatal
+	if compute(1) != 2 {
+		stop("x")
+	}
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+func quiet(args ...any) {}
+
+func TestA(t *testing.T) {
+	stop := quiet
+	if compute(1) != 2 {
+		stop("x")
+	}
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	stop := vendorlib.Stop
+	if compute(1) != 2 {
+		stop("x")
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }

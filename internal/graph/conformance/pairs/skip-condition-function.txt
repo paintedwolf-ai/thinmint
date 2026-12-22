@@ -1,0 +1,72 @@
+obligation: "A condition given as a function is decided by what the function returns."
+pairs:
+- surface: java
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+class ATest {
+  @Test void a() throws Exception {
+    assumeTrue(() -> false);
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/positive/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+class ATest {
+  @Test void a() throws Exception {
+    assumeTrue(() -> true);
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/control/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+class ATest {
+  @Test void a() throws Exception {
+    assumeTrue(() -> Prod.compute(3) == 4);
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/unknown/src/test/java/p/OtherTest.java --
+package p;
+import org.junit.jupiter.api.Test;
+class OtherTest {
+  @Test void other() {}
+}

@@ -1,0 +1,111 @@
+obligation: "A recorded failure lets the test go on. A fatal one ends it there."
+pairs:
+- surface: go
+  rule: always_reached
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+- surface: cpp
+  rule: always_reached
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+    fails: LC07
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	t.Error("x")
+	if compute(1) != 2 {
+		t.Error("y")
+	}
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	t.Fatal("x")
+	if compute(1) != 2 {
+		t.Error("y")
+	}
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	stop := t.Error
+	if vendorlib.Strict() {
+		stop = t.Fatal
+	}
+	stop("x")
+	if compute(1) != 2 {
+		t.Error("y")
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- cpp/positive/a_test.cc --
+#include <gtest/gtest.h>
+#include "prod.h"
+TEST(A, A) {
+  ADD_FAILURE() << "x";
+  EXPECT_EQ(compute(1), 2);
+}
+-- cpp/positive/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/control/a_test.cc --
+#include <gtest/gtest.h>
+#include "prod.h"
+TEST(A, A) {
+  FAIL() << "x";
+  EXPECT_EQ(compute(1), 2);
+}
+-- cpp/control/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/unknown/a_test.cc --
+#include <gtest/gtest.h>
+#include "prod.h"
+#ifdef STRICT
+#define REPORT FAIL
+#else
+#define REPORT ADD_FAILURE
+#endif
+TEST(A, A) {
+  REPORT() << "x";
+  EXPECT_EQ(compute(1), 2);
+}
+-- cpp/unknown/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }

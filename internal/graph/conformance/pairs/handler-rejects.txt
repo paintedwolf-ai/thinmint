@@ -1,0 +1,52 @@
+obligation: "A handler that returns a rejected promise does not hide the failure."
+pairs:
+- surface: js
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- js/positive/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  try {
+    expect(compute(1)).toBe(2);
+  } catch (e) {
+    return Promise.resolve(1);
+  }
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  try {
+    expect(compute(1)).toBe(2);
+  } catch (e) {
+    return Promise.reject(e);
+  }
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { report } from 'vendorlib';
+test('a', async () => {
+  try {
+    expect(compute(1)).toBe(2);
+  } catch (e) {
+    return report(e);
+  }
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}

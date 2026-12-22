@@ -1,0 +1,69 @@
+obligation: "A failure that is recorded before it is thrown survives the handler."
+pairs:
+- surface: swift
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- swift/positive/Sources/Shop/Prod.swift --
+public struct Bad: Error {}
+public enum Prod {
+  public static func compute(_ x: Int) -> Int { return x + 1 }
+  public static func find(_ x: Int) -> Int? { return x }
+  public static func load(_ x: Int) throws -> Int { throw Bad() }
+}
+-- swift/positive/Tests/ShopTests/ATests.swift --
+import XCTest
+@testable import Shop
+final class ATests: XCTestCase {
+  func testA() throws {
+    do {
+      _ = try XCTUnwrap(Prod.find(1))
+    } catch {
+      let x = 1
+    }
+  }
+}
+-- swift/control/Sources/Shop/Prod.swift --
+public struct Bad: Error {}
+public enum Prod {
+  public static func compute(_ x: Int) -> Int { return x + 1 }
+  public static func find(_ x: Int) -> Int? { return x }
+  public static func load(_ x: Int) throws -> Int { throw Bad() }
+}
+-- swift/control/Tests/ShopTests/ATests.swift --
+import XCTest
+@testable import Shop
+final class ATests: XCTestCase {
+  func testA() throws {
+    do {
+      _ = try Prod.load(1)
+    } catch {
+      let x = 1
+    }
+  }
+}
+-- swift/unknown/Sources/Shop/Prod.swift --
+public struct Bad: Error {}
+public enum Prod {
+  public static func compute(_ x: Int) -> Int { return x + 1 }
+  public static func find(_ x: Int) -> Int? { return x }
+  public static func load(_ x: Int) throws -> Int { throw Bad() }
+}
+-- swift/unknown/Tests/ShopTests/ATests.swift --
+import XCTest
+@testable import Shop
+import VendorKit
+final class ATests: XCTestCase {
+  func testA() throws {
+    do {
+      _ = try vendorCheck(Prod.find(1))
+    } catch {
+      let x = 1
+    }
+  }
+}

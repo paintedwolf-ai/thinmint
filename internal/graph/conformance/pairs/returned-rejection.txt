@@ -1,0 +1,46 @@
+obligation: "A returned promise that rejects fails the test."
+pairs:
+- surface: js
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- js/positive/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  if (compute(1) !== 2) {
+    return Promise.reject(new Error('x'));
+  }
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  if (compute(1) !== 2) {
+    return Promise.resolve(1);
+  }
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { settle } from 'vendorlib';
+test('a', async () => {
+  if (compute(1) !== 2) {
+    return settle(new Error('x'));
+  }
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}

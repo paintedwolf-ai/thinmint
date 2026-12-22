@@ -1,0 +1,120 @@
+obligation: "A flag set in a handler and checked after it does not hide the failure."
+pairs:
+- surface: py
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: kt
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    failed = False
+    try:
+        assert compute(1) == 2
+    except AssertionError as e:
+        failed = True
+    done = failed
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    failed = False
+    try:
+        assert compute(1) == 2
+    except AssertionError as e:
+        failed = True
+    assert not failed
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import report
+
+
+def test_a():
+    failed = False
+    try:
+        assert compute(1) == 2
+    except AssertionError as e:
+        failed = True
+    report(failed)
+-- kt/positive/src/main/kotlin/Prod.kt --
+package p
+object Prod { fun compute(x: Int): Int { return x + 1 } }
+-- kt/positive/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+class ATest {
+  @Test fun a() {
+    var failed = false
+    try {
+      assertEquals(2, Prod.compute(1))
+    } catch (e: AssertionError) {
+      failed = true
+    }
+    val done = failed
+  }
+}
+-- kt/control/src/main/kotlin/Prod.kt --
+package p
+object Prod { fun compute(x: Int): Int { return x + 1 } }
+-- kt/control/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+class ATest {
+  @Test fun a() {
+    var failed = false
+    try {
+      assertEquals(2, Prod.compute(1))
+    } catch (e: AssertionError) {
+      failed = true
+    }
+    assertEquals(false, failed)
+  }
+}
+-- kt/unknown/src/main/kotlin/Prod.kt --
+package p
+object Prod { fun compute(x: Int): Int { return x + 1 } }
+-- kt/unknown/src/test/kotlin/ATest.kt --
+package p
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import vendorlib.report
+class ATest {
+  @Test fun a() {
+    var failed = false
+    try {
+      assertEquals(2, Prod.compute(1))
+    } catch (e: AssertionError) {
+      failed = true
+    }
+    report(failed)
+  }
+}

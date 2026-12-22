@@ -1,0 +1,120 @@
+obligation: "A handler that throws the failure again does not hide it."
+pairs:
+- surface: java
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: rb
+  rule: T624
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+class ATest {
+  @Test void a() throws Exception {
+    try {
+      assertEquals(2, Prod.compute(1));
+    } catch (AssertionError e) {
+      int x = 1;
+    }
+  }
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+class ATest {
+  @Test void a() throws Exception {
+    try {
+      assertEquals(2, Prod.compute(1));
+    } catch (AssertionError e) {
+      throw e;
+    }
+  }
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import vendorlib.Vendor;
+class ATest {
+  @Test void a() throws Exception {
+    try {
+      assertEquals(2, Prod.compute(1));
+    } catch (AssertionError e) {
+      Vendor.report(e);
+    }
+  }
+}
+-- rb/positive/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/positive/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def test_a
+    begin
+      assert_equal 2, compute(1)
+    rescue Exception => e
+      x = 1
+    end
+  end
+end
+-- rb/control/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/control/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def test_a
+    begin
+      assert_equal 2, compute(1)
+    rescue Exception => e
+      raise e
+    end
+  end
+end
+-- rb/unknown/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/unknown/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+require 'vendorlib'
+class ATest < Minitest::Test
+  def test_a
+    begin
+      assert_equal 2, compute(1)
+    rescue Exception => e
+      Vendorlib.report(e)
+    end
+  end
+end

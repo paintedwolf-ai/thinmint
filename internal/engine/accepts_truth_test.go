@@ -848,7 +848,7 @@ rules:
 			t.Fatalf("compile family rules: %v", err)
 		}
 		famIdx := &graph.Index{}
-		if err := famIdx.Add("test_fam.py", []byte("def test_a():\n    x = 1\n    y = f(x)\n    assert y == 2\ndef test_b():\n    x = 3\n    y = f(x)\n    assert y == 4\n")); err != nil {
+		if err := famIdx.Add("test_fam.py", []byte("def f(v):\n    return v + 1\n\ndef test_a():\n    x = 1\n    y = f(x)\n    assert y == 2\ndef test_b():\n    x = 3\n    y = f(x)\n    assert y == 4\n")); err != nil {
 			t.Fatal(err)
 		}
 		famTests := famIdx.Lowerer(nil)("test_fam.py")
@@ -872,7 +872,7 @@ rules:
 			t.Fatalf("compile table rules: %v", err)
 		}
 		tblIdx := &graph.Index{}
-		tblSrc := "import pytest\n@pytest.mark.parametrize('x,want', [(1, 2), (3, 4)])\ndef test_row(x, want):\n    y = f(x)\n    assert y == want\n"
+		tblSrc := "import pytest\n\ndef f(v):\n    return v + 1\n\n@pytest.mark.parametrize('x,want', [(1, 2), (3, 4)])\ndef test_row(x, want):\n    y = f(x)\n    assert y == want\n"
 		if err := tblIdx.Add("test_tbl.py", []byte(tblSrc)); err != nil {
 			t.Fatal(err)
 		}

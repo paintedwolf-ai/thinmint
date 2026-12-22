@@ -1,0 +1,51 @@
+obligation: "A class has the marks of its base class."
+pairs:
+- surface: py
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+import pytest
+class Base:
+    pytestmark = pytest.mark.skip(reason='x')
+class TestA(Base):
+    def test_a(self):
+        assert compute(1) == 2
+-- py/positive/test_other.py --
+def test_other():
+    pass
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+import pytest
+class Base:
+    pytestmark = pytest.mark.skipif(False, reason='x')
+class TestA(Base):
+    def test_a(self):
+        assert compute(1) == 2
+-- py/control/test_other.py --
+def test_other():
+    pass
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import Base
+class TestA(Base):
+    def test_a(self):
+        assert compute(1) == 2
+-- py/unknown/test_other.py --
+def test_other():
+    pass
