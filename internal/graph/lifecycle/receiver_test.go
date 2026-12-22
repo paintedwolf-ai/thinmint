@@ -269,3 +269,50 @@ func TestAMarkThatCannotBeRead(t *testing.T) {
 		}
 	}
 }
+
+const firstRows = `framework: two
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  Suite: {registers: suite, by: base}
+  early: {registers: hook, by: annotation, when: before, each: test, first: true}
+  late: {registers: hook, by: annotation, when: before, each: test}
+  leave: {registers: hook, by: annotation, when: after, each: test, first: true}
+  close: {registers: hook, by: annotation, when: after, each: test}
+  only: {registers: hook, by: annotation, when: before, each: test, modifiers: [static]}
+`
+
+// A hook that a row puts first runs before the others of its class, wherever it
+// stands, and one without the modifiers of its row does not run.
+func TestFirstHooksAndModifiers(t *testing.T) {
+	t.Parallel()
+	hook := func(name, mark string, options ...st.Option) *syntax.Draft {
+		return with(st.Func(name, st.Name(name)), append(options, on(dotted("plugin."+mark)))...)
+	}
+	for name, c := range map[string]struct {
+		hooks         []*syntax.Draft
+		before, after string
+	}{
+		"in order":         {[]*syntax.Draft{hook("a", "early"), hook("b", "late")}, "a b", ""},
+		"written later":    {[]*syntax.Draft{hook("b", "late"), hook("a", "early")}, "a b", ""},
+		"after the test":   {[]*syntax.Draft{hook("a", "leave"), hook("b", "close")}, "", "a b"},
+		"with a modifier":  {[]*syntax.Draft{hook("a", "only", st.F(syntax.IsStatic))}, "a", ""},
+		"without modifier": {[]*syntax.Draft{hook("a", "only")}, "", ""},
+	} {
+		for _, surface := range []string{"js", "py"} {
+			items := append(slices.Clone(c.hooks), st.Func("TestA"))
+			tree := st.File(t, st.Surface(t, surface), "a", class("Shop", []*syntax.Draft{dotted("plugin.Suite")}, items...))
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, firstRows), tree)
+			names := func(hooks []Hook) string {
+				var out []string
+				for _, h := range hooks {
+					out = append(out, firstName(h.Body))
+				}
+				return strings.Join(out, " ")
+			}
+			if b, a := names(tests[0].Before), names(tests[0].After); b != c.before || a != c.after {
+				t.Errorf("%s in %s: got %q before and %q after", name, surface, b, a)
+			}
+		}
+	}
+}

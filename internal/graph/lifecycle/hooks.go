@@ -38,13 +38,15 @@ func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 				before[building] = append(before[building], h)
 			}
 		}
-		var last [stages][]Hook
+		var early, last [stages][]Hook
 		for _, p := range e.hooksOf(s, f, in, &t.Gaps) {
 			at := p.stage()
 			if p.row.When != "after" {
 				before[at] = append(before[at], p.hook)
 			}
 			switch {
+			case p.row.When == "after" && p.row.First:
+				early[at] = append(early[at], p.hook)
 			case p.row.When == "after" && p.row.Order == "written":
 				last[at] = append(last[at], p.hook)
 			case p.row.When == "after", p.hook.Around.Valid():
@@ -52,7 +54,7 @@ func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 			}
 		}
 		for at := range after {
-			after[at] = append(last[at], after[at]...)
+			after[at] = slices.Concat(early[at], last[at], after[at])
 		}
 	}
 	t.Before = slices.Concat(before[:]...)
@@ -105,6 +107,15 @@ func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned 
 			out = append(out, planned{d, h})
 		}
 	}
+	slices.SortStableFunc(out, func(a, b planned) int {
+		switch {
+		case a.row.First == b.row.First:
+			return 0
+		case a.row.First:
+			return -1
+		}
+		return 1
+	})
 	return out
 }
 
