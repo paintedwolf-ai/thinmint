@@ -1213,4 +1213,56 @@ def test_shadowed_len_not_proven_nonempty():
 			t.Errorf("shadowed len returning 0 must NOT prove range(len([1]*4)) nonempty: %+v", findings)
 		}
 	})
+
+	t.Run("python_elif_exhaustive_branch_controls", func(t *testing.T) {
+		src := `def test_one_elif_exhaustive(x):
+    y = work(x)
+    if x == 0:
+        assert y == 0
+    elif x < 0:
+        assert y <= 0
+    else:
+        assert y >= 0
+
+def test_multi_elif_exhaustive(x):
+    y = work(x)
+    if x == 0:
+        assert y == 0
+    elif x == 1:
+        assert y == 1
+    elif x == 2:
+        assert y == 2
+    else:
+        assert y > 2
+
+def test_missing_final_else_fires(x):
+    y = work(x)
+    if x == 0:
+        assert y == 0
+    elif x == 1:
+        assert y == 1
+
+def test_unchecked_middle_elif_with_else_fires(x):
+    y = work(x)
+    if x == 0:
+        assert y == 0
+    elif x == 1:
+        pass
+    else:
+        assert y > 1
+`
+		findings := scanSnippet(t, "test_elif_branches.py", src)
+		if hasAdapterRule(findings, "test_one_elif_exhaustive", "T622") {
+			t.Errorf("exhaustive if/elif/else must NOT fire T622: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_multi_elif_exhaustive", "T622") {
+			t.Errorf("exhaustive multi-elif/else must NOT fire T622: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_missing_final_else_fires", "T622") {
+			t.Errorf("if/elif without final else must fire T622: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_unchecked_middle_elif_with_else_fires", "T622") {
+			t.Errorf("unchecked middle elif branch with else check must fire T622: %+v", findings)
+		}
+	})
 }

@@ -67,6 +67,15 @@ type unit struct {
 	paramUses    []paramUse
 }
 
+func firstNode(nodes ...*node) *node {
+	for _, n := range nodes {
+		if n != nil {
+			return n
+		}
+	}
+	return nil
+}
+
 func isNonZeroNumber(raw string) bool {
 	s := strings.ReplaceAll(strings.TrimSpace(raw), "_", "")
 	if s == "" {

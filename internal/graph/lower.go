@@ -316,7 +316,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.body = sub(cons)
 		var alts []*node
 		for _, c := range children(n) {
-			if kind(c) == "else_if_clause" || kind(c) == "else_clause" {
+			if kind(c) == "else_if_clause" || kind(c) == "elif_clause" || kind(c) == "else_clause" {
 				alts = append(alts, c)
 			}
 		}
@@ -331,7 +331,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 						op:    "if",
 						at:    b.span(a),
 						args:  []term{b.term(field(a, "condition"), 0)},
-						body:  sub(field(a, "body")),
+						body:  sub(firstNode(field(a, "consequence"), field(a, "body"))),
 						other: chained,
 					}}
 				}
