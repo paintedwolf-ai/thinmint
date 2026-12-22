@@ -858,7 +858,7 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [constant, item]
+        fact: [check_operator, item, inert]
     witness: source_span
     risk: Constant check cannot fail.
     advice: Check the production value.
