@@ -75,6 +75,22 @@ func (s *Set) Near(surface, group string, id resolve.Identity) bool {
 	})
 }
 
+// Handle reports whether a value that the lifecycle provides under this name is
+// one through which a test fails.
+func (s *Set) Handle(surface, provided string) bool {
+	return slices.ContainsFunc(s.on(surface), func(t *Table) bool {
+		if !slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Provided == provided && provided != "" }) {
+			return false
+		}
+		for _, rows := range t.Checks {
+			if slices.ContainsFunc(rows, func(r *CheckRow) bool { return r.Effect == "failure" }) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 // Link returns the rows of a name on the value that another row yields. The
 // name () is for calling that value.
 func (s *Set) Link(surface, chain, name string) (Match, bool) {
