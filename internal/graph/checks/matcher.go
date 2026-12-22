@@ -34,11 +34,7 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 			c.matchers[n] = true
 			s.gap(n, "this can be a matcher")
 		default:
-			name := ""
-			if n.Kind() == syntax.Name {
-				name = n.Name()
-			}
-			s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: NoMatcher, Name: name, At: n})
+			s.assume(n, NoMatcher)
 		}
 	}
 }
@@ -160,11 +156,7 @@ func (c *call) called(s *Step, n syntax.Node) bool {
 		from.Kind() == syntax.OperatorNode && slices.Contains(tests, from.Ops()[0]):
 		return false
 	}
-	name := ""
-	if n.Kind() == syntax.Name {
-		name = n.Name()
-	}
-	s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: NoFunction, Name: name, At: n})
+	s.assume(n, NoFunction)
 	return false
 }
 
@@ -185,4 +177,13 @@ func (c *call) eitherSide(s *Step) {
 		return
 	}
 	s.Subject.Node, s.Operands[at].Node, s.Operands[at].Matcher = s.Operands[at].Node, n, &m
+}
+
+// assume records what the reading of a value stands on.
+func (s *Step) assume(n syntax.Node, reason string) {
+	name := ""
+	if n.Kind() == syntax.Name {
+		name = n.Name()
+	}
+	s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: reason, Name: name, At: n})
 }
