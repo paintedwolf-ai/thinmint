@@ -268,7 +268,7 @@ type Check struct {
 	State int
 	Span
 	Kind, Expr, Variant  string
-	ExpectedFailureTypes []string
+	expectedFailureTypes []string
 	Operands, Controls   []*Value
 	Message              *Value
 	Original             []string

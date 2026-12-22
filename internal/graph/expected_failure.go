@@ -553,11 +553,11 @@ func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool
 	case "unknown_failure":
 		return false, false
 	}
-	if len(c.ExpectedFailureTypes) == 0 {
+	if len(c.expectedFailureTypes) == 0 {
 		return false, false
 	}
 	for _, ft := range op.FailureTypes {
-		if slices.Contains(c.ExpectedFailureTypes, ft) {
+		if slices.Contains(c.expectedFailureTypes, ft) {
 			return true, true
 		}
 	}
