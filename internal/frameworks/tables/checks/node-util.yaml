@@ -3,6 +3,8 @@ framework: node:util
 surfaces: [js, ts, tsx]
 bind:
 - import: "node:util"
+- import: "node:util.default"
 - import: util
+- import: util.default
 names:
   isDeepStrictEqual: {effect: comparison, kind: equal, subject: {argument: 0}, operands: [{expected: 1}], compares: [deep, same_type], returns: passed}
