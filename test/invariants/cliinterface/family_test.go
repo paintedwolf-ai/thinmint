@@ -1,8 +1,11 @@
 package cliinterface_test
 
 import (
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
@@ -64,6 +67,68 @@ func TestSeededUndocumentedFlagsBothDirections(t *testing.T) {
 	// Removed flag reappearing fails.
 	if errs := cliinterface.CheckFlagBidirectionalParity([]string{"at"}, []string{"at"}); len(errs) == 0 {
 		t.Fatal("expected removed flag --at to fail CheckFlagBidirectionalParity")
+	}
+}
+
+func TestSeededIndependentCommandSurfaceInventory(t *testing.T) {
+	t.Parallel()
+
+	// 1. Clean matching surface passes.
+	expected := []string{"explain", "facts", "frameworks", "languages", "predicates", "rules", "scan", "version"}
+	helpText := "thinmint · No relation to the cookie\n\n" +
+		"thinmint scan [options]\n" +
+		"thinmint explain [options]\n" +
+		"thinmint facts [options]\n" +
+		"thinmint rules\n" +
+		"thinmint predicates\n" +
+		"thinmint frameworks\n" +
+		"thinmint languages\n" +
+		"thinmint version\n"
+	helpCmds := cliinterface.ParseTopLevelHelpCommands(helpText)
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, expected, helpCmds); len(errs) != 0 {
+		t.Fatalf("expected clean surface to pass, got %v", errs)
+	}
+
+	// 2. Uncontracted command added simultaneously to cli.Commands AND --help fails against ExpectedCommands.
+	extraSpec := append(append([]string{}, expected...), "bench")
+	extraHelp := cliinterface.ParseTopLevelHelpCommands(helpText + "thinmint bench\n")
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, extraSpec, extraHelp); len(errs) < 2 {
+		t.Fatalf("expected uncontracted command across spec and help to fail, got %v", errs)
+	}
+
+	// 3. Negative control: simultaneous deletion of a contracted command from BOTH cli.Commands AND --help fails.
+	missingBothSpec := expected[:len(expected)-1] // drops "version"
+	missingBothHelp := cliinterface.ParseTopLevelHelpCommands(
+		"thinmint scan\nthinmint explain\nthinmint facts\nthinmint rules\nthinmint predicates\nthinmint frameworks\nthinmint languages\n",
+	)
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, missingBothSpec, missingBothHelp); len(errs) < 2 {
+		t.Fatalf("expected simultaneous deletion from spec and help to fail, got %v", errs)
+	}
+
+	// 4. Removed command (eval) reappearing fails.
+	removedSpec := append(append([]string{}, expected...), "eval")
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, removedSpec, helpCmds); len(errs) == 0 {
+		t.Fatal("expected removed command eval to fail")
+	}
+
+	// 5. ExtractMainFlags catches non-String/Bool/Int FlagSet methods (Duration, Float64Var).
+	fset := token.NewFileSet()
+	flagSrc := `package main
+import "flag"
+func run() {
+	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
+	_ = fs.Duration("timeout", 0, "timeout")
+	var ratio float64
+	fs.Float64Var(&ratio, "ratio", 0, "ratio")
+}
+`
+	flagAST, err := parser.ParseFile(fset, "main.go", flagSrc, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotFlags := cliinterface.ExtractMainFlags(flagAST)
+	if !slices.Equal(gotFlags, []string{"ratio", "timeout"}) {
+		t.Fatalf("ExtractMainFlags = %v, want [ratio timeout]", gotFlags)
 	}
 }
 
