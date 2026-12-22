@@ -307,9 +307,9 @@ listed in the order they are evaluated unless the text says otherwise.
 | `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed`, `forwards` |
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
 | `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing; `others`: copy, reference; `own_self` |
-| `member` | object?, name | `static`, `optional`, `closed` |
+| `member` | object?, name | `static`, `optional`, `closed`, `callable` |
 | `index` | object, keys* | `optional`, `closed` |
-| `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
+| `name` | | `callable`, `text`, `space`: value, type, macro, instance, global, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern, symbol; `value`, `complete`; `number`: integer, real, character, imaginary, decimal; `type` |
 | `template` | parts*, tag? | `form`: text, pattern, symbol |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
@@ -372,6 +372,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
   member. With the modifier `generator`, or a `yield` in its own body, it is a
   generator. A constructor without a name of its own is named `<init>`. A
   signature is a `function` without a body.
+- **A reference to a function or property**, as in `x::isReady`, is a `callable`
+  name or member. It is what a call would run and never its result, even if nothing
+  resolves. A language without syntax for this has a plain name or member.
 - **`others`** says how a lambda takes the outer names that `captures` does not
   list: `copy` for PHP's `fn` and C++'s `[=]`, `reference` for `[&]`.
 - **An exit names what it leaves.** `return` leaves the nearest function, or the
@@ -747,7 +750,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
 | `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. |
 | `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
-| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? |
+| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
 | `member.accessor` | none, declared, any | Does reading a member without parentheses run code? |
@@ -821,7 +824,8 @@ state. A rule never names a framework, a file or a detector.
 `suffixes` are tried in order after the path. `replaces` says which suffixes a
 written one may stand for, as `./x.js` can name `x.ts`. `configured` lists the
 starts of paths that a project's configuration gives a meaning, such as `@/`. Such
-a path is unknown, and never external.
+a path is unknown, and never external. `bundled` names the directories that hold
+copies of other packages under their import paths, such as Go's `vendor`.
 
 ### Operations that can fail
 
@@ -897,6 +901,15 @@ wildcard imports, implicit imports.
   Two known suppliers are unknown, unless the arguments fit only one.
 - A bare name that nothing supplies is external only if the surface declares it
   as an ambient name, as Python's builtins are. Otherwise it is unknown.
+
+- A declaration in the tree also has a full name, if the source or a manifest
+  states one. In Go it comes from `go.mod` and the directory, in Python from the
+  packages around the file, and in Java, Kotlin, C# and PHP from what the file
+  declares. A table then describes a library whose own source is scanned. The
+  declaration also has each name through which it was reached, so
+  `_pytest.raises.raises` is `pytest.raises` too. If only the layout suggests the
+  module, as with `tests/mock.py`, `Placed` records that. `example.com/shop/testing`
+  is never `testing`.
 
 **A name in the space `keyword`** is never looked up. **A `function` whose name
 resolves to a macro**, through a `#define` in the tree or a row bound by an include,
