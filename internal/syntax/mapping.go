@@ -348,6 +348,9 @@ func (r *rule) without(g *grammar, groups map[string][]string) *rule {
 			t.Nearest.Of, t.Nearest.Is = slices.DeleteFunc(t.Nearest.Of, lacks), slices.DeleteFunc(t.Nearest.Is, lacks)
 		}
 	}
+	for name, list := range r.Given {
+		r.Given[name] = slices.DeleteFunc(list, lacks)
+	}
 	maps.DeleteFunc(r.Ignores, func(name, _ string) bool { return lacks(name) && !g.fields[name] })
 	if r.Before != "" && lacks(r.Before) {
 		r.Before = ""

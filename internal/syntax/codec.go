@@ -31,10 +31,19 @@ type codec struct {
 }
 
 var codecs = map[string]codec{
-	"go_string": {"text", goText},
-	"go_raw":    {"text", goText},
-	"go_rune":   {"number", goNumber},
-	"go_number": {"number", goNumber},
+	"go_string":     {"text", goText},
+	"go_raw":        {"text", goText},
+	"go_rune":       {"number", goNumber},
+	"go_number":     {"number", goNumber},
+	"js_string":     {"text", jsString},
+	"js_template":   {"text", jsString},
+	"js_text":       {"text", jsText},
+	"js_name":       {"text", jsName},
+	"js_number":     {"number", jsNumber},
+	"js_regex":      {"pattern", jsRegex},
+	"jsx_text":      {"text", jsxText},
+	"jsx_string":    {"text", jsxString},
+	"jsx_character": {"text", jsxCharacter},
 }
 
 // IsCodec reports whether a table can name a codec to read a format text.
