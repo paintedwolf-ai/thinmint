@@ -1,0 +1,6 @@
+framework: pytest
+like: pytest
+surfaces: [py]
+bind:
+- import: pytest_asyncio
+names: {}

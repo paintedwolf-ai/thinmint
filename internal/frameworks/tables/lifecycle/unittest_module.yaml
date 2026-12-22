@@ -1,0 +1,7 @@
+framework: unittest
+surfaces: [py]
+bind:
+- ambient: true
+names:
+  setUpModule: {registers: hook, by: convention, convention: {kind: function}, when: before, each: scope}
+  tearDownModule: {registers: hook, by: convention, convention: {kind: function}, when: after, each: scope}

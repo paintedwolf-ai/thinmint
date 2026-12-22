@@ -1,0 +1,35 @@
+framework: pytest
+surfaces: [py]
+bind:
+- ambient: true
+names:
+  test function:
+    registers: test
+    by: convention
+    convention: {prefix: test, kind: function, files: ["test_*.py", "*_test.py"]}
+    through: parameter
+    matched: name
+    searched: [class, file, conftest.py]
+  test method:
+    registers: test
+    by: convention
+    convention: {prefix: test, kind: member}
+    through: parameter
+    matched: name
+    searched: [class, file, conftest.py]
+  Test:
+    registers: suite
+    by: convention
+    convention: {prefix: Test, kind: class, files: ["test_*.py", "*_test.py"], without: [__init__, __new__]}
+    instance: test
+  pytestmark: {by: convention, convention: {kind: field}, modifies: [tag]}
+  setup_module: {registers: hook, by: convention, convention: {kind: function}, when: before, each: scope, through: parameter, matched: position}
+  setUpModule: setup_module
+  teardown_module: {registers: hook, by: convention, convention: {kind: function}, when: after, each: scope, through: parameter, matched: position}
+  tearDownModule: teardown_module
+  setup_function: {registers: hook, by: convention, convention: {kind: function}, when: before, each: test, through: parameter, matched: position}
+  teardown_function: {registers: hook, by: convention, convention: {kind: function}, when: after, each: test, through: parameter, matched: position}
+  setup_class: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
+  teardown_class: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope}
+  setup_method: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, through: parameter, matched: position}
+  teardown_method: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, through: parameter, matched: position}
