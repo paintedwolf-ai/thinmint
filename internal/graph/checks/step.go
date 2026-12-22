@@ -21,6 +21,11 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	for _, o := range row.Operands {
 		in.operand(&s, o)
 	}
+	for _, o := range s.Operands {
+		if slices.Contains(s.Subject.Applied, o.Node) {
+			s.gap(o.Node, "this argument goes to the subject as well")
+		}
+	}
 	in.leftovers(&s)
 	if row.Effect == "check" {
 		s.Joined, c.joined = c.joined, ""

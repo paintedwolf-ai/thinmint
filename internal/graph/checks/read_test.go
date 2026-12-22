@@ -24,6 +24,7 @@ names:
   equal: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, type: real, unit: absolute}, {message: 2, type: text}]}
   cased: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2}, is: [true], then: {compares: [ignores_case]}}]}
   raises: {effect: check, use: must_fail, subject: [block, {argument: 1, applied: true}], operands: [{failure: 0}], returns: failure}
+  matching: {effect: check, use: must_fail, subject: {argument: 0, applied: true}, options: [{at: {argument: match}, then: {operands: [{expected: match}]}}]}
   logged: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: stream}]}
   "true": [{takes: {count: [1]}, effect: check, kind: truthy, subject: {argument: 0}}, {takes: {count: [2]}, effect: check, kind: truthy, subject: {argument: 1}, operands: [{message: 0}]}]
 `,
@@ -236,6 +237,7 @@ func TestRead(t *testing.T) {
 		"other alternative":               {on("call.true", text("m"), x()), "truthy(x message:m)"},
 		"no alternative":                  {on("call.true", text("m"), x(), x()), "?"},
 		"applied subject":                 {on("call.raises", st.Name("E"), st.Name("f"), num("1")), "must_fail(f applied:1 failure:E)"},
+		"argument for both":               {on("call.matching", st.Name("f"), labeled("match", num("1"))), "must_fail(f applied:1 expected:1)?"},
 		"stream":                          {st.N(syntax.OperatorNode, st.A(syntax.AttrOps, "shl"), st.P(syntax.PartOperands, on("call.logged", num("3"), x()), text("m"))), "equal(x expected:3 message:m)"},
 		"name of the project":             {on("mine.equal", num("3"), x()), "nothing"},
 		"use of what a check returns":     {then(on("call.raises", st.Name("E"), st.Name("f")), "message"), "nothing"},
@@ -310,5 +312,37 @@ func TestBlockSubject(t *testing.T) {
 	r := &reader{names: written{}, set: set, surface: "py", known: func(syntax.Node) (resolve.Identity, bool) { return resolve.Identity{}, false }}
 	if got := said(r.read(tree.Root().One(syntax.PartItems).One(syntax.PartItems), set.Row)); got != "must_fail(block failure:E)" {
 		t.Errorf("got %s", got)
+	}
+}
+
+// TestUnittestRows reads calls by the rows that come with thinmint.
+func TestUnittestRows(t *testing.T) {
+	t.Parallel()
+	set := frameworks.Builtin()
+	known := func(n syntax.Node) (resolve.Identity, bool) {
+		return resolve.Identity{Outcome: resolve.External, Module: "unittest", Members: []string{"TestCase"}}, n.Name() == "self"
+	}
+	x := func() draft { return st.Name("x") }
+	for name, c := range map[string]struct {
+		source draft
+		want   string
+	}{
+		"equal":                 {on("self.assertEqual", x(), num("3")), "equal(x expected:3)"},
+		"by name":               {on("self.assertEqual", labeled("second", num("3")), labeled("first", x())), "equal(x expected:3)"},
+		"container second":      {on("self.assertIn", num("3"), x()), "contains(x expected:3)"},
+		"any order":             {on("self.assertCountEqual", x(), num("3")), "equal ignores_order(x expected:3)"},
+		"sequence type":         {on("self.assertSequenceEqual", x(), num("3"), text("m"), st.Name("list")), "equal loose(x expected:3 message:m)?"},
+		"seven places":          {on("self.assertAlmostEqual", x(), num("3")), "equal close(x expected:3 tolerance:7)"},
+		"delta":                 {on("self.assertAlmostEqual", x(), num("3"), labeled("delta", num("1"))), "equal close(x expected:3 tolerance:1)"},
+		"outside seven places":  {on("self.assertNotAlmostEqual", x(), num("3")), "not equal close(x expected:3 tolerance:7)"},
+		"not found":             {on("self.assertNotRegex", x(), text("a")), "not pattern(x expected:a)"},
+		"raises":                {on("self.assertRaises", st.Name("E"), st.Name("f"), num("1")), "must_fail(f applied:1 failure:E)"},
+		"method of the project": {on("self.assertShop", x()), "nothing"},
+	} {
+		tree := st.File(t, st.Surface(t, "py"), "x", c.source)
+		r := &reader{names: written{}, set: set, surface: "py", known: known}
+		if got := said(r.read(tree.Root().One(syntax.PartItems), set.Row)); got != c.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", name, got, c.want)
+		}
 	}
 }
