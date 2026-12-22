@@ -83,6 +83,14 @@ var allowedReadOnlyGitSubcommands = map[string]bool{
 	"cat-file":  true,
 }
 
+var forbiddenGitFlags = map[string]bool{
+	"--textconv":    true,
+	"--filters":     true,
+	"--ext-diff":    true,
+	"--upload-pack": true,
+	"-c":            true,
+}
+
 func isNetworkPackage(p string) bool {
 	if p == "net" {
 		return true
@@ -123,25 +131,58 @@ var Family = invariants.Family{
 				)
 
 				pkgs := r.TypedPackages(".")
+				visited := map[string]bool{}
+				foundGitCommand := false
 				for _, pkg := range pkgs {
 					for i, f := range pkg.Files {
 						if f.IsTest {
 							continue
+						}
+						visited[f.Rel] = true
+						if f.Rel == "internal/engine/repository.go" {
+							for _, decl := range pkg.Syntax()[i].Decls {
+								if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "gitCommand" {
+									foundGitCommand = true
+								}
+							}
 						}
 						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
 							pkgPath := ref.Object.Pkg
 							name := ref.Object.Name
 							site := f.Site(ref.Pos)
 
-							// 1. os/exec.Command*, syscall.Exec/ForkExec/StartProcess, and os.StartProcess only inside internal/engine/repository.go:gitCommand.
+							// 1. os/exec.Command*, syscall.Exec/ForkExec/StartProcess, and os.StartProcess only inside internal/engine/repository.go:gitCommand,
+							// and gitCommand must invoke the literal "git" executable directly.
 							if pkgPath != enginePkg {
-								if site != "internal/engine/repository.go:gitCommand" && !r.Exempt(site) {
-									r.ReportAt(ref.Pos, "process execution %s.%s outside the Git door", pkgPath, name)
+								if site != "internal/engine/repository.go:gitCommand" {
+									if !r.Exempt(site) {
+										r.ReportAt(ref.Pos, "process execution %s.%s outside the Git door", pkgPath, name)
+									}
+									return
+								}
+								if ref.Use != invariants.RefCall {
+									r.ReportAt(ref.Pos, "gitCommand must call os/exec.Command directly, not reference %s.%s as a value", pkgPath, name)
+									return
+								}
+								if pkgPath != "os/exec" || (name != "Command" && name != "CommandContext") {
+									r.ReportAt(ref.Pos, "gitCommand must use os/exec.Command, not %s.%s", pkgPath, name)
+									return
+								}
+								call := ref.Node.(*ast.CallExpr)
+								binIdx := 0
+								if name == "CommandContext" {
+									binIdx = 1
+								}
+								if len(call.Args) <= binIdx {
+									r.ReportAt(ref.Pos, "gitCommand invokes %s.%s without executable", pkgPath, name)
+								} else if exe, ok := r.ConstString(f, call.Args[binIdx]); !ok || exe != "git" {
+									r.ReportAt(ref.Pos, "gitCommand executable must be literal \"git\", got %q", exe)
 								}
 								return
 							}
 
-							// 2. Every use of git(...) or gitCommand(...) must pass a literal read-only subcommand.
+							// 2. Every use of git(...) or gitCommand(...) must pass a literal read-only subcommand
+							// and must not pass config/filter/textconv escape flags.
 							if site == "internal/engine/repository.go:git" {
 								return
 							}
@@ -164,7 +205,32 @@ var Family = invariants.Family{
 							if !allowedReadOnlyGitSubcommands[subcmd] && !r.Exempt(site+":"+subcmd) {
 								r.ReportAt(ref.Pos, "%s subcommand %q is not in the read-only Git allowlist", name, subcmd)
 							}
+							for _, arg := range call.Args[1:] {
+								if flag, ok := r.ConstString(f, arg); ok {
+									if forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=") {
+										r.ReportAt(arg.Pos(), "%s passes forbidden Git flag %q", name, flag)
+									}
+								}
+							}
 						}, targets...)
+					}
+				}
+				if !foundGitCommand {
+					r.Report("internal/engine/repository.go:gitCommand not found")
+				}
+				// Also inspect build-tagged production files excluded from the current host's build tags.
+				for _, f := range r.GoFiles(invariants.Production, ".") {
+					if visited[f.Rel] || strings.HasPrefix(f.Rel, "test/") {
+						continue
+					}
+					for _, spec := range f.Syntax().Imports {
+						p, err := strconv.Unquote(spec.Path.Value)
+						if err != nil {
+							continue
+						}
+						if p == "os/exec" && !r.Exempt(f.Rel+":os/exec") {
+							r.ReportAt(spec.Pos(), "build-tagged production file imports %s outside the Git door", p)
+						}
 					}
 				}
 			},
@@ -173,20 +239,14 @@ var Family = invariants.Family{
 			Name:    "no-network-imports",
 			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
 			Check: func(r *invariants.Run) {
-				pkgs := r.TypedPackages(".")
-				for _, pkg := range pkgs {
-					for i, f := range pkg.Files {
-						if f.IsTest {
+				for _, f := range r.GoFiles(invariants.Production, ".") {
+					for _, spec := range f.Syntax().Imports {
+						p, err := strconv.Unquote(spec.Path.Value)
+						if err != nil {
 							continue
 						}
-						for _, spec := range pkg.Syntax()[i].Imports {
-							p, err := strconv.Unquote(spec.Path.Value)
-							if err != nil {
-								continue
-							}
-							if isNetworkPackage(p) && !r.Exempt(f.Rel+":"+p) {
-								r.ReportAt(spec.Pos(), "imports network package %s", p)
-							}
+						if isNetworkPackage(p) && !r.Exempt(f.Rel+":"+p) {
+							r.ReportAt(spec.Pos(), "imports network package %s", p)
 						}
 					}
 				}
@@ -217,12 +277,16 @@ var Family = invariants.Family{
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Load"),
 				invariants.Func("internal/graph/frameworks", "Load"),
+				invariants.Func("internal/docload", "Load"),
+				invariants.Func("internal/docload", "LoadWithLimits"),
 			},
 			Check: func(r *invariants.Run) {
 				pkgs := r.TypedPackages("internal/engine", "internal/graph", "internal/query")
 				targets := []invariants.Identity{
 					{Pkg: r.Go().Pkg("internal/query"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/graph/frameworks"), Name: "Load"},
+					{Pkg: r.Go().Pkg("internal/docload"), Name: "Load"},
+					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadWithLimits"},
 				}
 				for _, pkg := range pkgs {
 					for i, f := range pkg.Files {
@@ -231,8 +295,9 @@ var Family = invariants.Family{
 						}
 						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
 							site := f.Site(ref.Pos)
-							// frameworks.Load is itself the --frameworks-file door delegating YAML/JSON reading to query.Load.
-							if site == "internal/graph/frameworks/frameworks.go:Load" {
+							// Explicit CLI policy doors delegate YAML/JSON reading to docload.Load.
+							if site == "internal/graph/frameworks/frameworks.go:Load" ||
+								site == "internal/query/load.go:Load" {
 								return
 							}
 							if !r.Exempt(site) {
