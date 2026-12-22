@@ -1,0 +1,192 @@
+package resolve
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// supply is what one wildcard import says about a name.
+type supply struct {
+	from *decl
+	id   Identity
+	has  bool
+}
+
+const mayComeLater = "a later wildcard import may supply it too"
+
+// wildcards looks among the imports that bring every name of a module, and
+// then among what a file sees without an import.
+func (q *query) wildcards(c *climb) (Identity, bool) {
+	id, open, ok := q.supplied(c.file, c.wilds, c.name, c.role)
+	if ok {
+		return id, true
+	}
+	id, ok = q.implicit(c.file, c.name)
+	switch {
+	case ok:
+		for _, s := range open {
+			id.Assumed = append(id.Assumed, s.assumption(c.name))
+		}
+		return id, true
+	case len(open) > 0:
+		return unknown("a wildcard import whose names are not known may supply it"), false
+	}
+	return unknown(undeclared), false
+}
+
+func (s supply) assumption(name string) Assumption {
+	return Assumption{Reason: "this import does not supply the name as well", Name: name, At: s.from.node}
+}
+
+// supplied asks each wildcard for a name and settles a conflict by the rule of
+// the language. open lists those whose names are not known.
+func (q *query) supplied(f *file, wilds []*decl, name string, r role) (id Identity, open []supply, ok bool) {
+	var ids []Identity
+	macro := r == macroSpace
+	last := f.conflict(r, macro) == language.Last
+	for _, w := range slices.Backward(wilds) {
+		s, sure := q.supply(f, w, name, r)
+		if !s.has {
+			if !sure {
+				open = append(open, s)
+			}
+			continue
+		}
+		if last && len(open) > 0 {
+			return unknown(mayComeLater), nil, true
+		}
+		if last {
+			return s.id, nil, true
+		}
+		macro = macro || s.id.Outcome == Definite && s.id.Decl.Attr(syntax.AttrSpace) == "macro"
+		ids = append(ids, s.id)
+	}
+	if len(ids) == 0 {
+		return Identity{}, open, false
+	}
+	id = agree(ids, "several imports supply it")
+	if f.conflict(r, macro) == language.Overloads {
+		for _, s := range open {
+			id = id.assuming([]Assumption{s.assumption(name)})
+		}
+	}
+	return id, nil, true
+}
+
+func (f *file) conflict(r role, macro bool) language.Choice {
+	c := f.rules.ImportConflict
+	switch {
+	case macro:
+		return c.Macro
+	case r == functionSpace:
+		return c.Function
+	case r == typeSpace:
+		return c.Type
+	}
+	return c.Value
+}
+
+// supply asks one wildcard. sure is false if the names of its module are not
+// known in full.
+func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bool) {
+	of := q.imports(f, w.from)
+	s = supply{from: w}
+	switch of.Outcome {
+	case External:
+		s.id, s.has = q.listed(f, of, name)
+		return s, s.has
+	case Unknown:
+		return s, false
+	}
+	if other := q.fileOf(of.Decl); of.Decl.Kind() == syntax.Module && of.space == nil && other != nil {
+		names, constant := other.exportList()
+		if !constant {
+			return s, false
+		}
+		hidden := f.rules.ImportExports.Hidden
+		if names != nil && !slices.Contains(names, name) || names == nil && hidden != "" && strings.HasPrefix(name, hidden) {
+			return s, true
+		}
+	}
+	s.id = q.memberOf(of, name, r, w.node)
+	s.has = s.id.Reason != absent && s.id.Reason != unsure
+	return s, s.id.Reason != unsure
+}
+
+// exportList reads the list of names that a file exports. names is nil if the
+// file has none.
+func (f *file) exportList() (names []string, constant bool) {
+	list := f.rules.ImportExports.List
+	own := f.scopes[f.root]
+	if list == "" || own == nil || len(own.names[list]) == 0 {
+		return nil, true
+	}
+	ds := own.names[list]
+	value := ds[0].value
+	if len(ds) > 1 || ds[0].conditional() || !value.Valid() || value.Kind() != syntax.Collection {
+		return nil, false
+	}
+	if changed(f.root, ds[0].said, list) {
+		return nil, false
+	}
+	names = []string{}
+	for _, e := range value.All(syntax.PartEntries) {
+		v := e.One(syntax.PartValue)
+		if e.Attr(syntax.AttrSpread) != "" || v.Kind() != syntax.Literal {
+			return nil, false
+		}
+		names = append(names, v.Literal().Value)
+	}
+	return names, true
+}
+
+// changed reports whether a list is named anywhere but where it is given its
+// value. Its names could be added to there.
+func changed(n, said syntax.Node, list string) bool {
+	if n.Kind() == syntax.Name && n.Name() == list && n != said {
+		return true
+	}
+	return slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return changed(c, said, list) })
+}
+
+// implicit looks among the names that a file sees without an import.
+func (q *query) implicit(f *file, name string) (Identity, bool) {
+	rule := f.rules.ImportImplicit
+	for _, full := range rule.Ambient {
+		parts := f.splitName(full)
+		if len(parts) == 0 || parts[len(parts)-1] != name {
+			continue
+		}
+		id := f.outside(parts)
+		if len(parts) == 1 && len(rule.Modules) == 1 && f.rules.NamePath.Root == "" {
+			id = Identity{Outcome: External, Module: rule.Modules[0], Members: parts, style: f.style()}
+		}
+		id.Binding = Binding{Module: id.Module, Name: name}
+		return id, true
+	}
+	if q.names != nil && q.names.Ambient(f.tree.Surface().Name, name) {
+		return Identity{Outcome: External, Members: []string{name}, style: f.style(), Binding: Binding{Name: name}}, true
+	}
+	return Identity{}, false
+}
+
+// listed is a name that a table gives to a module or type outside the tree.
+func (q *query) listed(f *file, of Identity, name string) (Identity, bool) {
+	if of.Outcome != External || q.names == nil {
+		return Identity{}, false
+	}
+	if found, _ := q.names.Supplies(f.tree.Surface().Name, of.FullName(), name); !found {
+		return Identity{}, false
+	}
+	return of.member(name), true
+}
+
+// member is a member of something outside the tree.
+func (id Identity) member(name string) Identity {
+	id.Binding = Binding{Module: id.FullName(), Name: name}
+	id.Members = append(slices.Clone(id.Members), name)
+	return id
+}

@@ -22,9 +22,12 @@ func parse(t *testing.T, src string) *syntax.Tree {
 
 // Each source is read as the tree written beside it.
 func TestGoReadsAsTheCommonTree(t *testing.T) {
-	one := func() *syntax.Draft { return Lit("number", "1") }
+	one := func() *syntax.Draft { return Number("integer", "1") }
 	add := func(a, b *syntax.Draft) *syntax.Draft {
 		return N(syntax.OperatorNode, A(syntax.AttrOps, "add"), P(syntax.PartOperands, a, b))
+	}
+	div := func(a, b *syntax.Draft) *syntax.Draft {
+		return N(syntax.OperatorNode, A(syntax.AttrOps, "div"), P(syntax.PartOperands, a, b))
 	}
 	index := func(object, key *syntax.Draft) *syntax.Draft {
 		return N(syntax.Index, P(syntax.PartObject, object), P(syntax.PartKeys, key))
@@ -34,9 +37,12 @@ func TestGoReadsAsTheCommonTree(t *testing.T) {
 		body string
 		want []*syntax.Draft
 	}{
-		"call":             {`f(1, "a\n")`, []*syntax.Draft{Call(Name("f"), Lit("number", "1"), Lit("text", "a\n"))}},
+		"call":             {`f(1, "a\n")`, []*syntax.Draft{Call(Name("f"), Number("integer", "1"), Lit("text", "a\n"))}},
 		"parentheses":      {`((f))((1))`, []*syntax.Draft{Call(Name("f"), one())}},
 		"number":           {`f(0x1)`, []*syntax.Draft{Call(Name("f"), one())}},
+		"division":         {`f(7/2)`, []*syntax.Draft{Call(Name("f"), div(Number("integer", "7"), Number("integer", "2")))}},
+		"real division":    {`f(7.0/2)`, []*syntax.Draft{Call(Name("f"), div(Number("real", "7"), Number("integer", "2")))}},
+		"rune":             {`f('a')`, []*syntax.Draft{Call(Name("f"), Number("character", "97"))}},
 		"spread":           {`f(a...)`, []*syntax.Draft{Call(Name("f"), N(syntax.Argument, A(syntax.AttrSpread, "list"), P(syntax.PartValue, Name("a"))))}},
 		"member":           {`a.b.c()`, []*syntax.Draft{Call(Dot(Dot(Name("a"), "b"), "c"))}},
 		"index twice":      {`f(a[b.c][d.e])`, []*syntax.Draft{Call(Name("f"), index(index(Name("a"), Dot(Name("b"), "c")), Dot(Name("d"), "e")))}},
@@ -103,40 +109,23 @@ func TestGoReadsEveryChild(t *testing.T) {
 	}
 }
 
-func TestGoBuildLineDecidesTheFile(t *testing.T) {
-	branches := func(src string) (tests []string) {
-		walk(parse(t, src).Root(), func(n syntax.Node) {
-			if n.Attr(syntax.AttrDecided) == "build" {
-				tests = append(tests, String(n.One(syntax.PartArms).One(syntax.PartTest)))
+// A name can stand for a struct or for a map, so only a written type decides.
+func TestGoCollectionForms(t *testing.T) {
+	for source, want := range map[string]string{
+		"M{k: 1}":                   "",
+		"p.M{k: 1}":                 "",
+		"M[int]{k: 1}":              "",
+		"struct{ k int }{k: 1}":     "record",
+		"map[string]int{k: 1}":      "map",
+		"[]int{k: 1}":               "list",
+		"[...]int{k: 1}":            "list",
+		"map[string]struct{}{k: x}": "map",
+	} {
+		walk(parse(t, "package p\n\nvar x = "+source+"\n").Root(), func(n syntax.Node) {
+			if n.Kind() == syntax.Collection && n.Attr(syntax.AttrForm) != want {
+				t.Errorf("%s: got the form %q, want %q", source, n.Attr(syntax.AttrForm), want)
 			}
 		})
-		return tests
-	}
-	linux, cgo := Name("linux"), N(syntax.OperatorNode, A(syntax.AttrOps, "not"), P(syntax.PartOperands, Name("cgo")))
-	want := File(t, Surface(t, "go"), "x.go", N(syntax.OperatorNode, A(syntax.AttrOps, "and"), P(syntax.PartOperands, linux, cgo)))
-	if got := branches("// About.\n\n//go:build linux && !cgo\n\npackage p\n\nfunc F() {}\n"); !slices.Equal(got, []string{String(want.Root().Children()[0])}) {
-		t.Errorf("got %q", got)
-	}
-	for _, src := range []string{"// go:build linux\n\npackage p\n\nfunc F() {}\n", "package p\n\n//go:build linux\n\nfunc F() {}\n"} {
-		if got := branches(src); got != nil {
-			t.Errorf("%q: got %q", src, got)
-		}
-	}
-}
-
-// A condition that does not parse could be anything, so its node is not complete.
-func TestGoBuildLineThatDoesNotParse(t *testing.T) {
-	found := false
-	walk(parse(t, "//go:build linux &&\n\npackage p\n").Root(), func(n syntax.Node) {
-		if n.Kind() == syntax.Opaque {
-			found = true
-			if n.Has(syntax.IsComplete) {
-				t.Errorf("%q is complete", n.Attr(syntax.AttrReason))
-			}
-		}
-	})
-	if !found {
-		t.Error("the condition is not kept")
 	}
 }
 

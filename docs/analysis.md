@@ -148,4 +148,6 @@ JSON, JSONL and SARIF keep every finding. The optional binding token is meaningf
 
 T622 requires two successful paths. One executes a check and the other passes without one. A branch that prints diagnostics and then always fails can implement the assertion itself. It cannot serve as the checked success. The unchecked branch must also be free of loop visits. thinmint models only the first iteration, so skipping a check on that iteration cannot prove that later iterations skip it.
 
+The condition must read a result that the test obtained, or an environment value such as `os.environ.get("CI")`. A wrong result can then turn the checks off, or a run can skip them and still report a pass. A condition on anything else, such as a module constant, usually says where the test applies. T622 also stays quiet when the condition reads both sides of the comparison it guards, because skipping the check may mean that they matched.
+
 T621 covers zero iterations separately. For Rust, thinmint tracks named local arrays and strings through supported iterator views such as `.iter().copied()` and `.chars()`. Module constants and statics with unavailable contents and opaque methods with unmodeled range selections cannot establish an empty iteration.

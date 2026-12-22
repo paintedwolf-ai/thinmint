@@ -1,0 +1,121 @@
+package syntax_test
+
+import (
+	"go/build"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	. "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
+)
+
+// condition returns the test that decides whether the file is built.
+func condition(t *testing.T, path, src string) (test syntax.Node, decided bool) {
+	t.Helper()
+	tree, err := syntax.Parse(path, Surface(t, "go"), []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	walk(tree.Root(), func(n syntax.Node) {
+		if n.Attr(syntax.AttrDecided) == "build" {
+			if decided {
+				t.Fatalf("%s: a second condition", path)
+			}
+			test, decided = n.One(syntax.PartArms).One(syntax.PartTest), true
+		}
+	})
+	return test, decided
+}
+
+// built evaluates a condition for some tags.
+func built(t *testing.T, n syntax.Node, tags []string) bool {
+	t.Helper()
+	of := func(n syntax.Node) bool { return built(t, n, tags) }
+	operands := n.All(syntax.PartOperands)
+	switch op := n.Attr(syntax.AttrOps); {
+	case n.Kind() == syntax.Name:
+		return slices.Contains(tags, n.Attr(syntax.AttrText))
+	case op == "not":
+		return !of(operands[0])
+	case op == "and":
+		return of(operands[0]) && of(operands[1])
+	case op == "or":
+		return of(operands[0]) || of(operands[1])
+	}
+	t.Fatalf("got\n%s", String(n))
+	return false
+}
+
+// The tree has a condition where go/build finds one, with the same answer.
+func TestGoBuildConditions(t *testing.T) {
+	for _, c := range []struct {
+		path, head string
+		decided    bool
+	}{
+		{"x.go", "", false},
+		{"x.go", "// About.\n\n", false},
+		{"x.go", "// About.\n\n//go:build linux && !cgo\n\n", true},
+		{"x.go", "//go:build linux || (darwin && arm64)\n\n", true},
+		{"x.go", "// go:build windows\n\n", false},
+		{"x.go", "/* a */ //go:build windows\n\n", false},
+		{"x.go", "/* a */\n//go:build windows\n\n", true},
+		{"x.go", "/* a\n*/ //go:build windows\n\n", false},
+		{"x.go", "  //go:build windows\n\n", true},
+		{"x.go", "// +build windows\n\n", true},
+		{"x.go", "//+build windows,amd64 linux\n\n", true},
+		{"x.go", "// +build linux darwin\n// +build !arm64\n\n", true},
+		{"x.go", "// +build windows\n\n// More.\n", true},
+		{"x.go", "// +build windows\n", false},
+		{"x.go", "/* a */\n// +build windows\n\n", false},
+		{"x.go", "// +build windows\n/* a */\n\n", false},
+		{"x.go", "//go:build linux\n// +build windows\n\n", true},
+		{"a_windows.go", "", true},
+		{"a_linux_test.go", "", true},
+		{"dir/a_arm64.go", "", true},
+		{"a_linux_amd64.go", "", true},
+		{"a_linux_amd64_test.go", "", true},
+		{"a_windows.x.go", "", true},
+		{"a_windows_linux.go", "", true},
+		{"a_windows_b.go", "", false},
+		{"a_unix.go", "", false},
+		{"windows.go", "", false},
+		{"windows_test.go", "", false},
+		{"dir_windows/a.go", "", false},
+		{"a_linux.go", "//go:build !cgo\n\n", true},
+		{"a_windows.go", "//go:build linux\n\n", true},
+	} {
+		src := c.head + "package p\n\nfunc F() {}\n"
+		n, decided := condition(t, c.path, src)
+		if decided != c.decided {
+			t.Errorf("%s %q: got a condition: %v", c.path, c.head, decided)
+		}
+		for _, tags := range [][]string{{"linux", "amd64"}, {"linux", "arm64"}, {"windows", "amd64"}, {"darwin", "arm64"}} {
+			ctx := build.Context{GOOS: tags[0], GOARCH: tags[1], Compiler: "gc", OpenFile: func(string) (io.ReadCloser, error) {
+				return io.NopCloser(strings.NewReader(src)), nil
+			}}
+			i := strings.LastIndex(c.path, "/") + 1
+			want, err := ctx.MatchFile(c.path[:i], c.path[i:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := !decided || built(t, n, tags); got != want {
+				t.Errorf("%s %q for %v: got %v, and go/build says %v", c.path, c.head, tags, got, want)
+			}
+		}
+	}
+	if n, decided := condition(t, "x.go", "package p\n\n//go:build windows\n\nfunc F() {}\n"); decided {
+		t.Errorf("a line below the package clause: got\n%s", String(n))
+	}
+}
+
+// Such a condition could be anything, so its node is not complete.
+func TestGoBuildConditionsThatAreNotRead(t *testing.T) {
+	for _, head := range []string{"//go:build linux &&\n", "//go:build linux\n//go:build cgo\n"} {
+		n, decided := condition(t, "x.go", head+"\npackage p\n")
+		if !decided || n.Kind() != syntax.Opaque || n.Has(syntax.IsComplete) {
+			t.Errorf("%q: got a condition: %v, %s", head, decided, n.Kind())
+		}
+	}
+}

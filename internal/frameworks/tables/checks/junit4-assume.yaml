@@ -1,0 +1,11 @@
+# JUnit 4's Assume. A failed one ends the test without a verdict.
+framework: junit4
+surfaces: [java]
+bind: [{import: org.junit.Assume}]
+names:
+  assumeTrue:
+  - {takes: {count: [1]}, effect: skip, skip_when: "false", operands: [{condition: 0}]}
+  - {takes: {count: [2]}, effect: skip, skip_when: "false", operands: [{message: 0}, {condition: 1}]}
+  assumeFalse:
+  - {takes: {count: [1]}, effect: skip, skip_when: "true", operands: [{condition: 0}]}
+  - {takes: {count: [2]}, effect: skip, skip_when: "true", operands: [{message: 0}, {condition: 1}]}

@@ -184,6 +184,9 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
 				assumptions += " Grounded by sibling expectation at " + groundSite + "."
 			}
+			if alt.Kind == "collection" && v.result.Type == "array" {
+				assumptions += " Only its number of elements is meant. The declared element type is not modeled."
+			}
 			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
 		case *graph.Path:
 			for _, step := range v.Steps {

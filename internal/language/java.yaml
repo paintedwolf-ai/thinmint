@@ -18,6 +18,7 @@ rules:
   import.calls: {}
   import.anchors: {}
   import.exports: {}
+  import.fallback: []
   import.implicit:
     modules: [java.lang]
     ambient: [AbstractMethodError, Appendable, ArithmeticException, ArrayIndexOutOfBoundsException, ArrayStoreException, AssertionError,
@@ -54,7 +55,7 @@ rules:
     short: integer
     int: integer
     long: integer
-    char: [text, integer]
+    char: integer
     float: float
     double: float
     java.lang.Boolean: bool
@@ -62,7 +63,7 @@ rules:
     java.lang.Short: integer
     java.lang.Integer: integer
     java.lang.Long: integer
-    java.lang.Character: [text, integer]
+    java.lang.Character: integer
     java.lang.Float: float
     java.lang.Double: float
     java.lang.Number: [integer, float]

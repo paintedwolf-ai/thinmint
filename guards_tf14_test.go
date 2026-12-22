@@ -12,24 +12,24 @@ func TestTF14GuardsAndTruncation(t *testing.T) {
 		want  bool
 	}{
 		{
-			name: "T636 ambient os.environ early return reports",
-			rule: "T636",
+			name: "T622 ambient os.environ early return reports",
+			rule: "T622",
 			files: map[string]string{
 				"test_g.py": "import os\n\ndef test_slow():\n    if not os.environ.get('RUN_SLOW'):\n        return\n    assert work(1) == 2\n",
 			},
 			want: true,
 		},
 		{
-			name: "T636 ambient guard calling pytest.skip clears",
-			rule: "T636",
+			name: "T622 ambient guard calling pytest.skip clears",
+			rule: "T622",
 			files: map[string]string{
 				"test_g.py": "import os, pytest\n\ndef test_slow():\n    if not os.environ.get('RUN_SLOW'):\n        pytest.skip('slow')\n    assert work(1) == 2\n",
 			},
 			want: false,
 		},
 		{
-			name: "T636 production guard is not ambient",
-			rule: "T636",
+			name: "T622 early return on a result is left to T623",
+			rule: "T622",
 			files: map[string]string{
 				"app.py":    "def ready():\n    return True\n",
 				"test_g.py": "from app import ready\n\ndef test_prod_guard():\n    if not ready():\n        return\n    assert work(1) == 2\n",
