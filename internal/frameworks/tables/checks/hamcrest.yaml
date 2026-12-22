@@ -61,5 +61,10 @@ names:
   # A key can be a matcher too, so only a text is read as one.
   hasKey: {effect: check, kind: has_key, operands: [{expected: 0, type: text}]}
   hasEntry: {effect: check, kind: contains, compares: [deep, method], operands: [{key: 0, type: text}, {matcher: 1, group: hamcrest}, {expected: 1}]}
+  # One argument can be the list itself.
+  in: {effect: check, kind: one_of, compares: [method], operands: [{expected: 0}]}
+  isIn: in
+  oneOf: {effect: check, kind: one_of, compares: [method], operands: [{expected: {rest: 0}}]}
+  isOneOf: oneOf
   # Every property by equals, of an object that may be of a subclass.
   samePropertyValuesAs: {takes: {count: [1]}, effect: check, kind: equal, compares: [own], operands: [{expected: 0}]}
