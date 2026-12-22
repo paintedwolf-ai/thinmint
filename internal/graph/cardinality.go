@@ -329,7 +329,7 @@ func sequenceRepeatCardinality(a, b *Value) (cardinality, bool) {
 	switch base {
 	case empty:
 		return empty, true
-	case single:
+	case once:
 		return sizeClass(mult), true
 	case multiple:
 		return multiple, true
