@@ -174,8 +174,17 @@ var rows = map[string]frameworks.CheckRow{
 	"assert":  {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Truthy}, Failure: "throw", Throws: "tool.Failed"},
 }
 
-func (written) Matcher([]string, checks.Known, syntax.Node) (checks.Expression, bool) {
-	return checks.Expression{}, false
+// Matcher knows near(x), which accepts what is at most 1 away from x.
+func (w written) Matcher(_ []string, _ checks.Known, n syntax.Node) (checks.Expression, bool) {
+	callee := n.One(syntax.PartCallee)
+	if n.Kind() != syntax.Call || callee.Kind() != syntax.Name || callee.Name() != "near" {
+		return checks.Expression{}, false
+	}
+	row := &frameworks.CheckRow{Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Equal}}
+	return checks.Expression{Steps: []checks.Step{{At: n, Row: row, Kind: frameworks.Equal, Compares: []frameworks.Comparison{"close"}, Operands: []checks.Operand{
+		{Role: frameworks.AsExpected, Node: n.All(syntax.PartArguments)[0].One(syntax.PartValue)},
+		{Role: frameworks.AsTolerance, Row: frameworks.Operand{Unit: "absolute"}, Value: frameworks.Constant{Form: "number", Text: "1"}},
+	}}}}, true
 }
 
 func (w written) Read(_ []string, _ checks.Known, call syntax.Node) (checks.Expression, bool) {

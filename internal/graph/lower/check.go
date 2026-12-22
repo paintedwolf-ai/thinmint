@@ -23,6 +23,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 		condition = r.expression(s.At, "!", subject)
 	}
 	is, fixed := r.isTruth(s, operands)
+	of, held := r.verdict(condition)
 	switch {
 	case !known:
 		condition = nil
@@ -33,6 +34,8 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 		compared(c, condition)
 	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
 		condition = r.asExpression(s, subject, operands)
+	case of != nil && of.check == nil:
+		states(c, of.step, of.subject, of.operands, !held)
 	default:
 		compared(c, condition)
 	}

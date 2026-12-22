@@ -191,6 +191,7 @@ type about struct {
 	chain    checks.Chain        // what a check on it continues
 	subject  *graph.Value        // what that chain is about
 	verdict  *verdictOf          // how a comparison ended
+	matcher  *verdictOf          // what an equality asks of the other side
 	from     syntax.Node         // the call or member that gave it
 }
 

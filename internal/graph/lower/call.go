@@ -35,6 +35,9 @@ func (w *walker) call(n syntax.Node) *graph.Value {
 	if e, ok := w.asRow(n); ok {
 		return w.reading().steps(n, e)
 	}
+	if e, ok := w.Matcher(w.runners, w.holds, n); ok {
+		return w.reading().matcher(n, e)
+	}
 	return w.prepare(n).perform()
 }
 

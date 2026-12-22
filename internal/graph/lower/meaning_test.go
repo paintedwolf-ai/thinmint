@@ -82,3 +82,26 @@ func TestCheckForTrue(t *testing.T) {
 	// A value may be true enough without being true.
 	expect(t, holds(func() draft { return st.Name("a") }, "true"), "equal a,")
 }
+
+func TestMatcherInEquality(t *testing.T) {
+	checked := func(o syntax.Operator, left, right func() draft) func() []draft {
+		return test(func() drafts { return drafts{st.Call(st.Name("check"), op(o, left(), right()))} })
+	}
+	near := func() draft { return on("near", "a") }
+	x := func() draft { return st.Name("x") }
+	// The other side is what is checked, whichever stands first.
+	expect(t, checked(syntax.OpEq, x, near), "allclose x,a,")
+	expect(t, checked(syntax.OpEq, near, x), "allclose x,a,")
+	expect(t, checked(syntax.OpEq, x, func() draft { return st.Name("a") }), "equal x,a")
+	expect(t, checked(syntax.OpEq, x, func() draft { return on("size", "a") }), "equal x,")
+	expect(t, test(func() drafts {
+		return drafts{st.Let("m", near()), st.Call(st.Name("check"), op(syntax.OpEq, st.Name("m"), st.Name("x")))}
+	}), "allclose x,a,")
+	// Which of two matchers is asked is not known, nor what one inside a value is asked.
+	expect(t, checked(syntax.OpEq, near, near), "condition ,")
+	expect(t, checked(syntax.OpEq, x, func() draft {
+		return st.N(syntax.Collection, st.A(syntax.AttrForm, "list"), st.P(syntax.PartEntries, st.N(syntax.Entry, st.P(syntax.PartValue, near()))))
+	}), "condition x,")
+	// The facts have no form for a value that must be further away.
+	expect(t, checked(syntax.OpNe, x, near), "condition x,a,")
+}

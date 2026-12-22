@@ -1,0 +1,124 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// matcher makes a value that the equality of the language asks, such as a
+// tolerance. Making it checks nothing.
+func (r *reading) matcher(n syntax.Node, e checks.Expression) *graph.Value {
+	s := checks.Step{At: n, Row: &frameworks.CheckRow{Effect: "check"}}
+	if len(e.Steps) > 0 {
+		s = e.Steps[len(e.Steps)-1]
+	}
+	if s.Row.Effect != "check" {
+		return r.step(s)
+	}
+	if len(e.Steps) != 1 {
+		s.Gaps = append(slices.Clone(s.Gaps), checks.Gap{At: n, Reason: "a matcher of several parts"})
+	}
+	operands := r.operands(n, s.Operands)
+	for _, g := range append(slices.Clone(e.Gaps), s.Gaps...) {
+		if g.At != n {
+			r.valueOf(g.At)
+		}
+	}
+	s.Gaps = append(slices.Clone(s.Gaps), e.Gaps...)
+	v := r.effect(s, nil, operands)
+	v.Origin.Total = true
+	r.about[v] = about{matcher: &verdictOf{step: s, operands: operands}}
+	return v
+}
+
+// asks gives the matcher that an operand of an equality is, if it is one.
+func (w *walker) asks(n syntax.Node, v *graph.Value) *graph.Value {
+	if w.about[v].matcher != nil || n.Kind() != syntax.Name && n.Kind() != syntax.Member {
+		return v
+	}
+	if e, ok := w.Matcher(w.runners, w.holds, n); ok {
+		return w.reading().matcher(n, e)
+	}
+	return v
+}
+
+// equality compares two values. A matcher on either side is asked about the
+// other one.
+func (w *walker) equality(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
+	a, b := w.about[left].matcher, w.about[right].matcher
+	inside := w.hasMatcher(left) || w.hasMatcher(right)
+	if a == nil && b == nil && !inside {
+		return w.expression(n, symbol(op), left, right)
+	}
+	of := &verdictOf{subject: left, operands: []*graph.Value{right}}
+	switch {
+	case inside || a != nil && b != nil:
+		of.step = checks.Step{At: n, Gaps: []checks.Gap{{At: n, Reason: "a matcher inside a value"}}}
+	case a != nil:
+		of.step, of.subject, of.operands = a.step, right, a.operands
+	default:
+		of.step, of.operands = b.step, b.operands
+	}
+	v := w.expression(n, symbol(syntax.OpEq), left, right)
+	w.about[v] = about{verdict: of}
+	if op == syntax.OpNe {
+		return w.expression(n, "!", v)
+	}
+	return v
+}
+
+// hasMatcher says that a value holds a matcher somewhere inside.
+func (w *state) hasMatcher(v *graph.Value) bool {
+	return v != nil && holds(v) && slices.ContainsFunc(v.Args, func(a *graph.Value) bool {
+		return a != nil && (w.about[a].matcher != nil || a.Wildcard || w.hasMatcher(a))
+	})
+}
+
+// exact are the ways to compare that accept no value but an equal one.
+var exact = []frameworks.Comparison{"deep", "own", "method", "identical", "same_type"}
+
+// tolerant writes a check that also accepts values near the expected one. It is
+// false if the facts have no form for the way the values are compared.
+func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*graph.Value) bool {
+	if !slices.Equal(s.Compares, []frameworks.Comparison{"close"}) || c.Kind != string(frameworks.Equal) || c.Variant != "" || subject == nil {
+		return false
+	}
+	var expected *graph.Value
+	units := map[string]*graph.Value{}
+	i := 0
+	for _, o := range s.Operands {
+		if o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle {
+			continue
+		}
+		if i == len(operands) || o.Matcher != nil {
+			return false
+		}
+		switch o.Role {
+		case frameworks.AsExpected:
+			expected = operands[i]
+		case frameworks.AsTolerance:
+			units[o.Row.Unit] = operands[i]
+		default:
+			return false
+		}
+		i++
+	}
+	relative, absolute := units["relative"], units["absolute"]
+	switch {
+	case expected == nil || i != len(operands):
+		return false
+	case len(units) == 2 && s.Row.Combines == "max" && relative != nil && absolute != nil:
+		near := &graph.Value{Span: expected.Span, Kind: "call", Raw: expected.Raw, Args: []*graph.Value{expected, relative, absolute}}
+		near.ApproxKind = graph.ApproxPytest
+		c.Operands = []*graph.Value{subject, near}
+	case len(units) == 1 && absolute != nil:
+		c.Kind, c.Operands = "allclose", []*graph.Value{subject, expected, absolute}
+	default:
+		return false
+	}
+	return true
+}
