@@ -3,7 +3,7 @@ module github.com/paintedwolf-ai/thinmint
 go 1.23.0
 
 require (
-	github.com/paintedwolf-ai/snib v0.1.1-0.20261222021859-6e706b58f0aa
+	github.com/paintedwolf-ai/snib v0.1.1-0.20261222025841-16655b971744
 	github.com/tree-sitter/go-tree-sitter v0.25.0
 	github.com/tree-sitter/tree-sitter-go v0.25.0
 	github.com/tree-sitter/tree-sitter-javascript v0.25.0
