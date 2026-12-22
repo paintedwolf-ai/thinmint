@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
@@ -92,6 +94,27 @@ func FindingRuleMultiset(rep engine.Report, testName string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// CheckWitnessCandidateNotNullAndNot decodes a witness candidate as a typed
+// JSON value, rejecting malformed evidence, null/None values that violate
+// presence constraints, and values equal to forbidden (regardless of whitespace).
+func CheckWitnessCandidateNotNullAndNot(raw string, forbidden any) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fmt.Errorf("empty witness candidate")
+	}
+	var decoded any
+	if err := json.Unmarshal([]byte(trimmed), &decoded); err != nil {
+		return fmt.Errorf("malformed non-JSON candidate %q: %w", trimmed, err)
+	}
+	if decoded == nil {
+		return fmt.Errorf("candidate %q is null/None", trimmed)
+	}
+	if reflect.DeepEqual(decoded, forbidden) {
+		return fmt.Errorf("candidate %q equals forbidden true value %v", trimmed, forbidden)
+	}
+	return nil
 }
 
 // CheckNonEmptyFindingIDs fails closed if any finding in rep has an empty ID.
@@ -584,14 +607,9 @@ var Family = invariants.Family{
 					}
 					for _, f := range g.Findings {
 						if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.Validated {
-							cand := f.Witness.ValidatedValue
-							// Independently verify the shown candidate satisfies `x is not None`
-							// (i.e. is not None/nil/null) and differs from the true output [1, 2].
-							if cand == "None" || cand == "nil" || cand == "null" {
-								r.Report("validated witness %s proposed %q which violates `x is not None`", f.Rule.ID, cand)
-							}
-							if cand == "[1, 2]" {
-								r.Report("validated witness %s proposed true output %q instead of a faulty candidate", f.Rule.ID, cand)
+							if err := CheckWitnessCandidateNotNullAndNot(f.Witness.ValidatedValue, []any{float64(1), float64(2)}); err != nil {
+								r.Report("validated witness %s invalid: %v", f.Rule.ID, err)
+								continue
 							}
 							validatedRules = append(validatedRules, f.Rule.ID)
 						}
