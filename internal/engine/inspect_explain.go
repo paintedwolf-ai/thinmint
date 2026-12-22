@@ -275,7 +275,9 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 					Matches: []query.Match{{Rule: matchedRule, Subject: tb.Subject, Proof: tb.Steps}},
 				})
 				if len(probeGroup.Findings) == 0 {
-					if probeRep.Run.Unknown > 0 {
+					if n := len(probeGroup.Reasons); n > 0 {
+						b.WithheldReason = probeGroup.Reasons[n-1]
+					} else if probeRep.Run.Unknown > 0 {
 						b.WithheldReason = "witness replay unsupported or unproved for admits claim"
 					} else {
 						b.WithheldReason = "withheld during finding finalization"
