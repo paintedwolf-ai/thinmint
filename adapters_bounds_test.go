@@ -36,16 +36,13 @@ func hasRuleForTest(rep engine.Report, ruleID, testSubstr string) bool {
 	return false
 }
 
-func diagForTest(rep engine.Report, testSubstr string) (engine.TestDiagnostic, bool) {
-	if rep.Diagnostics == nil {
-		return engine.TestDiagnostic{}, false
-	}
-	for _, d := range rep.Diagnostics.Tests {
+func diagForTest(rep engine.Report, testSubstr string) (engine.Diagnostic, bool) {
+	for _, d := range rep.Diagnostics {
 		if strings.Contains(d.Test, testSubstr) {
 			return d, true
 		}
 	}
-	return engine.TestDiagnostic{}, false
+	return engine.Diagnostic{}, false
 }
 
 func lowerGraphTests(t *testing.T, path, src string) []*graph.Test {
@@ -557,6 +554,109 @@ class RealTests(unittest.TestCase):
 		}
 		if !hasRuleForTest(rep, "T405", "test_real_unittest_const") {
 			t.Errorf("RealTests(unittest.TestCase) self.assertEqual(1, 1) must trigger T405, groups=%+v", rep.Groups)
+		}
+	})
+}
+
+func TestParsedInterpolationAndAmbientTotality(t *testing.T) {
+	t.Run("js_plain_escaped_vs_actual_interpolation", func(t *testing.T) {
+		src := "test('plain_marker', () => { expect('${x}').toBe('${x}'); });\n" +
+			"test('escaped_interp', () => { expect(`\\${x}`).toBe(`\\${x}`); });\n" +
+			"test('actual_interp', () => { const x = compute(); expect(`${x}`).toBe('ok'); });\n"
+		rep := scanBundledAdapters(t, map[string]string{"interp.test.js": src})
+		if !hasRuleForTest(rep, "T405", "plain_marker") {
+			t.Errorf("plain literal '${x}' must remain literal text and trigger T405, groups=%+v", rep.Groups)
+		}
+		if !hasRuleForTest(rep, "T405", "escaped_interp") {
+			t.Errorf("escaped `\\${x}` must remain literal text and trigger T405, groups=%+v", rep.Groups)
+		}
+		if hasRuleForTest(rep, "T405", "actual_interp") {
+			t.Errorf("actual interpolation `${x}` must carry dependency and not trigger T405, groups=%+v", rep.Groups)
+		}
+		tests := lowerGraphTests(t, "interp.test.js", src)
+		for _, gt := range tests {
+			if gt.Name == "actual_interp" {
+				if len(gt.Checks) != 1 || gt.Checks[0].Operands[0].Kind != "expression" {
+					t.Errorf("actual_interp operand must be expression (not constant text), got %+v", gt.Checks)
+				}
+			}
+		}
+	})
+
+	t.Run("python_plain_escaped_vs_actual_fstring", func(t *testing.T) {
+		src := `def test_plain_braces():
+    assert "{x}" == "{x}"
+
+def test_escaped_fstring():
+    assert f"{{x}}" == "{{x}}"
+
+def test_actual_fstring():
+    x = compute()
+    assert f"{x}" == "ok"
+`
+		rep := scanBundledAdapters(t, map[string]string{"test_fstring.py": src})
+		if !hasRuleForTest(rep, "T405", "test_plain_braces") {
+			t.Errorf("plain '{x}' must trigger T405, groups=%+v", rep.Groups)
+		}
+		if !hasRuleForTest(rep, "T405", "test_escaped_fstring") {
+			t.Errorf("escaped f'{{x}}' must trigger T405, groups=%+v", rep.Groups)
+		}
+		if hasRuleForTest(rep, "T405", "test_actual_fstring") {
+			t.Errorf("actual f'{x}' must not trigger T405, groups=%+v", rep.Groups)
+		}
+	})
+
+	t.Run("ruby_env_fetch_throwing_vs_nonthrowing_ambient", func(t *testing.T) {
+		src := `RSpec.describe 'env' do
+  it 'env_index_nonthrowing' do
+    v = ENV['APP_MODE']
+    expect(v).to eq('prod')
+  end
+
+  it 'env_fetch_default_nonthrowing' do
+    v = ENV.fetch('APP_MODE', 'dev')
+    expect(v).to eq('prod')
+  end
+
+  it 'env_fetch_block_nonthrowing' do
+    v = ENV.fetch('APP_MODE') { 'dev' }
+    expect(v).to eq('prod')
+  end
+
+  it 'env_fetch_one_arg_throwing' do
+    v = ENV.fetch('APP_MODE')
+    expect(v).to eq('prod')
+  end
+end
+`
+		tests := lowerGraphTests(t, "spec/env_spec.rb", src)
+		byName := map[string]*graph.Test{}
+		for _, gt := range tests {
+			byName[gt.Name] = gt
+		}
+		for _, name := range []string{"env_fetch_default_nonthrowing", "env_fetch_block_nonthrowing"} {
+			gt := byName[name]
+			if gt == nil {
+				t.Fatalf("missing test %s", name)
+			}
+			foundPureAmbient := false
+			for _, op := range gt.Operations {
+				if op.Pure && strings.HasPrefix(op.Target, "ambient:") {
+					foundPureAmbient = true
+				}
+			}
+			if !foundPureAmbient {
+				t.Errorf("%s: expected resolved non-throwing pure ambient operation, got ops=%+v", name, gt.Operations)
+			}
+		}
+		gtThrow := byName["env_fetch_one_arg_throwing"]
+		if gtThrow == nil {
+			t.Fatalf("missing test env_fetch_one_arg_throwing")
+		}
+		for _, op := range gtThrow.Operations {
+			if op.Pure && strings.HasPrefix(op.Target, "ambient:") {
+				t.Errorf("1-arg ENV.fetch('APP_MODE') can raise KeyError and must NOT be marked pure ambient: %+v", op)
+			}
 		}
 	})
 }

@@ -9,6 +9,45 @@ import (
 
 func trim(v string) string     { return strings.Trim(strings.TrimSpace(v), "'\x22\x60") }
 func children(n *node) []*node { return settlement.NamedChildren(n) }
+
+// extractInterpolations returns parsed AST expressions embedded inside an
+// interpolated string/template literal. Plain string literals and escaped
+// interpolation sequences contain no interpolation AST nodes and return nil.
+func extractInterpolations(n *node) []*node {
+	if n == nil || n.NamedChildCount() == 0 {
+		return nil
+	}
+	var out []*node
+	var walk func(cur *node, inEncapsed bool)
+	walk = func(cur *node, inEncapsed bool) {
+		for _, c := range children(cur) {
+			k := kind(c)
+			switch k {
+			case "template_substitution", "interpolation", "interpolated_expression":
+				if expr := field(c, "expression"); expr != nil {
+					out = append(out, expr)
+				} else if c.NamedChildCount() > 0 {
+					out = append(out, children(c)...)
+				} else {
+					out = append(out, c)
+				}
+			case "interpolated_identifier":
+				out = append(out, c)
+			case "string", "string_literal", "concatenated_string", "encapsed_string", "heredoc", "heredoc_body", "template_string", "line_string_literal", "multi_line_string_literal", "interpolated_string_expression":
+				walk(c, inEncapsed || k == "encapsed_string" || k == "heredoc" || k == "heredoc_body")
+			case "string_content", "string_start", "string_end", "string_fragment", "string_text", "escape_sequence", "line_str_text", "multi_line_str_text", "heredoc_start", "heredoc_end", "interpolated_string_text", "interpolation_start", "interpolation_end":
+				// Literal text or escape sequence: not an interpolation.
+			default:
+				if inEncapsed {
+					out = append(out, c)
+				}
+			}
+		}
+	}
+	k := kind(n)
+	walk(n, k == "encapsed_string" || k == "heredoc")
+	return out
+}
 func (s source) terms(nodes []*node, d int) []term {
 	var out []term
 	for _, n := range nodes {
@@ -364,8 +403,14 @@ func (s source) term(n *node, d int) term {
 		t.kind = "id"
 	case "simple_symbol", "hash_key_symbol", "property_identifier":
 		t.kind = "text"
-	case "string_literal", "verbatim_string_literal", "string", "encapsed_string", "heredoc", "nowdoc", "interpreted_string_literal", "raw_string_literal", "concatenated_string", "template_string", "line_string_literal", "multi_line_string_literal":
-		t.kind = "text"
+	case "string_literal", "verbatim_string_literal", "string", "encapsed_string", "heredoc", "nowdoc", "interpreted_string_literal", "raw_string_literal", "concatenated_string", "template_string", "line_string_literal", "multi_line_string_literal", "interpolated_string_expression":
+		if interp := extractInterpolations(n); len(interp) > 0 {
+			t.kind = "expression"
+			t.name = "interpolate"
+			t.args = s.terms(interp, d+1)
+		} else {
+			t.kind = "text"
+		}
 	case "int_literal", "integer", "integer_literal", "decimal_integer_literal", "number", "number_literal":
 		if _, ok := ParseInt(strings.ReplaceAll(strings.TrimRight(t.raw, "uUlL"), "'", "")); ok {
 			t.kind = "number"

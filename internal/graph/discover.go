@@ -138,6 +138,28 @@ func (s source) discover(root *node) []unit {
 		}
 		return true
 	})
+	if b.tests && b.bindings != nil && b.bindings.web != nil && b.bindings.web.exhausted {
+		hasTest := false
+		for _, u := range b.result {
+			if u.test {
+				hasTest = true
+				break
+			}
+		}
+		if !hasTest {
+			sp := b.span(root)
+			b.result = append(b.result, unit{
+				Span:              sp,
+				scope:             b.scope,
+				lang:              b.lang,
+				name:              b.path,
+				test:              true,
+				testOnly:          true,
+				testingParamIndex: -1,
+				events:            []event{{op: "unknown", name: "binding analysis budget exceeded", at: sp}},
+			})
+		}
+	}
 	return b.result
 }
 

@@ -22,7 +22,7 @@ func isAmbientRead(name, raw string) bool {
 			strings.HasPrefix(s, "System.getenv") ||
 			strings.HasPrefix(s, "Environment.GetEnvironmentVariable") ||
 			strings.HasPrefix(s, "ENV[") ||
-			strings.HasPrefix(s, "ENV.fetch") ||
+			s == "ENV.fetch_default" ||
 			s == "getenv" {
 			return true
 		}

@@ -166,6 +166,20 @@ func rubyAdapter() *adapter {
 			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 				return b.rubyLowerCall(u, n, add)
 			},
+			normalizeCall: func(s source, n, _ *node, t *term, _ int) {
+				if kind(n) != "call" {
+					return
+				}
+				recv := field(n, "receiver")
+				if recv == nil || s.text(recv) != "ENV" {
+					return
+				}
+				if s.text(field(n, "method")) == "fetch" {
+					if len(t.args) >= 2 || field(n, "block") != nil {
+						t.name = "ENV.fetch_default"
+					}
+				}
+			},
 		},
 	}
 }

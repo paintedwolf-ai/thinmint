@@ -287,6 +287,8 @@ func (wb webBindingIndex) index(root *node) {
 			w.names[key] = webBinding{}
 		}
 	}
+	// Clear any roles cached before tape-handle registration and final write invalidation.
+	clear(w.roles)
 }
 
 func (wb webBindingIndex) nextScope(p *node) *node {
