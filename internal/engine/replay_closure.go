@@ -32,15 +32,15 @@ func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, kind string) (r
 			checked[v] = true
 		}
 	}
-	producer := producerOf(t, subject)
+	run := activationOf(t, subject)
 	for _, v := range t.Values {
-		if v == subject || producer.evaluated(v.Span) || checked[v] || acceptsAnyInput(v, kind) || siblingResult(v, subject) || !mayReceive(a, v, subject) {
+		if v == subject || run.evaluated(v.Span) || checked[v] || acceptsAnyInput(v, kind) || siblingResult(v, subject) || !mayReceive(a, v, subject) {
 			continue
 		}
 		return replayGap{v.Span, "an operation that may receive the result and could fail"}, true
 	}
 	for _, op := range t.Operations {
-		if len(op.Results) > 0 || inlinedHelper(op) || producer.evaluated(op.Span) {
+		if len(op.Results) > 0 || inlinedHelper(op) || run.evaluated(op.Span) {
 			continue
 		}
 		for _, arg := range op.Arguments {
@@ -52,18 +52,18 @@ func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, kind string) (r
 	return replayGap{}, false
 }
 
-// producer identifies what ran during the call that computed a result. Such
+// activation identifies what ran during the call that computed a result. Such
 // values are finished before the result exists.
-type producer struct {
+type activation struct {
 	called   []graph.Span
 	finished map[graph.Span]bool
 }
 
-// producerOf follows the calls made while computing subject. Two activations
+// activationOf follows the calls made while computing subject. Two activations
 // of one definition share their source, so a definition counts only when the
 // test calls it once.
-func producerOf(t *graph.Test, subject *graph.Value) producer {
-	p := producer{finished: map[graph.Span]bool{}}
+func activationOf(t *graph.Test, subject *graph.Value) activation {
+	p := activation{finished: map[graph.Span]bool{}}
 	if subject.Origin == nil || subject.Origin.Summary == nil {
 		return p
 	}
@@ -92,7 +92,7 @@ func producerOf(t *graph.Test, subject *graph.Value) producer {
 }
 
 // body returns the innermost called definition that contains s.
-func (p producer) body(s graph.Span) (graph.Span, bool) {
+func (p activation) body(s graph.Span) (graph.Span, bool) {
 	var found graph.Span
 	ok := false
 	for _, b := range p.called {
@@ -103,7 +103,7 @@ func (p producer) body(s graph.Span) (graph.Span, bool) {
 	return found, ok
 }
 
-func (p producer) evaluated(s graph.Span) bool {
+func (p activation) evaluated(s graph.Span) bool {
 	if len(p.finished) == 0 {
 		return false
 	}
