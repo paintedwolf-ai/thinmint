@@ -1,0 +1,32 @@
+# Catch2 3 and 2, matchers/*.hpp. A second argument for the case has no row. Several names
+# take a text, an element or a whole container, with another meaning for each, so they only
+# have rows for a text and a number.
+framework: catch2
+surfaces: [cpp]
+bind: [{import: "::Catch::Matchers"}, {import: "::Catch"}, {matcher: catch2}]
+names:
+  Equals: {takes: {count: [1], types: [text]}, effect: check, kind: equal, compares: [deep], operands: [{expected: 0}]}
+  ContainsSubstring: {takes: {count: [1]}, effect: check, kind: contains, operands: [{expected: 0}]}
+  Contains:
+  - {takes: {count: [1], types: [text]}, effect: check, kind: contains, operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: contains, operands: [{expected: 0}]}
+  VectorContains: {effect: check, kind: contains, operands: [{expected: 0}]}
+  StartsWith: {takes: {count: [1]}, effect: check, kind: prefix, operands: [{expected: 0}]}
+  EndsWith: {takes: {count: [1]}, effect: check, kind: suffix, operands: [{expected: 0}]}
+  Matches: {takes: {count: [1]}, effect: check, kind: pattern, syntax: regex, whole: true, operands: [{expected: 0}]}
+  WithinAbs: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, unit: absolute}]}
+  # Relative to the larger of both values, and ulps of the type of the first argument,
+  # which no unit says.
+  WithinRel: {takes: {count: [2]}, effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1}]}
+  WithinULP: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1}]}
+  Predicate: {effect: check, kind: predicate, operands: [{predicate: 0}, {message: 1}]}
+  Message: {effect: check, kind: equal, compares: [deep], view: message, operands: [{expected: 0}]}
+  MessageMatches: {effect: check, view: message, operands: [{matcher: 0, group: catch2}]}
+  IsEmpty: {effect: check, kind: empty}
+  SizeIs: {effect: check, kind: equal, view: size, operands: [{matcher: 0, group: catch2}, {expected: 0}]}
+  AllMatch: {effect: check, each: true, operands: [{matcher: 0, group: catch2}]}
+  AnyMatch: {effect: check, kind: contains, operands: [{matcher: 0, group: catch2}]}
+  AllTrue: {effect: check, kind: truthy, each: true}
+  RangeEquals: {takes: {count: [1]}, effect: check, kind: equal, operands: [{expected: 0}]}
+  UnorderedRangeEquals: {takes: {count: [1]}, effect: check, kind: equal, compares: [ignores_order], operands: [{expected: 0}]}
+  UnorderedEquals: UnorderedRangeEquals

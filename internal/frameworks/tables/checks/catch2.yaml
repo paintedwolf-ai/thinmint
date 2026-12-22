@@ -1,0 +1,31 @@
+# Catch2 3 and 2, catch_test_macros.hpp and catch_message.hpp. FAIL and SKIP throw. A
+# skipped test that has also failed is a failed test.
+framework: catch2
+surfaces: [cpp]
+bind:
+- {import: catch2/catch_test_macros.hpp, space: macro}
+- {import: catch2/catch_template_test_macros.hpp, space: macro}
+- {import: catch2/catch_all.hpp, space: macro}
+- {import: catch2/catch.hpp, space: macro}
+- {import: catch.hpp, space: macro}
+- {import: catch2/catch_message.hpp, space: macro}
+derives: {"::Catch::TestSkipException": any}
+names:
+  FAIL: {effect: failure, failure: throw, recorded: true, throws: "::Catch::TestFailureException", operands: [{message: {rest: 0}}]}
+  FAIL_CHECK: {effect: failure, failure: record, operands: [{message: {rest: 0}}]}
+  SKIP: {effect: skip, failure: throw, throws: "::Catch::TestSkipException", operands: [{message: {rest: 0}}]}
+  SUCCEED: {effect: none, operands: [{message: {rest: 0}}]}
+  INFO: SUCCEED
+  UNSCOPED_INFO: SUCCEED
+  WARN: SUCCEED
+  CAPTURE: SUCCEED
+  UNSCOPED_CAPTURE: SUCCEED
+  CATCH_FAIL: FAIL
+  CATCH_FAIL_CHECK: FAIL_CHECK
+  CATCH_SKIP: SKIP
+  CATCH_SUCCEED: SUCCEED
+  CATCH_INFO: INFO
+  CATCH_UNSCOPED_INFO: UNSCOPED_INFO
+  CATCH_WARN: WARN
+  CATCH_CAPTURE: CAPTURE
+  CATCH_UNSCOPED_CAPTURE: UNSCOPED_CAPTURE
