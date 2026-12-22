@@ -171,7 +171,7 @@ func (c *converter) convert(it item) []*Draft {
 		out = []*Draft{d}
 	case r.Escape != "":
 		rest := c.kinds[kindName(n)].Cases
-		out = escapeNamed(r.Escape)(c, it, rest[len(rest)-1])
+		out = escapeNamed(r.Escape)(c, it, r.Given, rest[len(rest)-1])
 	default:
 		out = c.make(it, r)
 	}

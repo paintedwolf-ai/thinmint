@@ -32,6 +32,8 @@ type mappingFile struct {
 
 type table = map[string]string
 
+type groups = map[string][]string
+
 // rule is an entry of a mapping or a selector inside one. An entry makes nodes
 // from a grammar node, and a selector finds or makes them for a part.
 type rule struct {
@@ -42,6 +44,7 @@ type rule struct {
 	Opaque      string  `doc:"opaque"`
 	Jumps       bool    `doc:"jumps"`
 	Escape      string  `doc:"escape"`
+	Given       groups  `doc:"given"` // the kinds that an escape works on, by its own names
 	Cases       []*rule `doc:"cases"`
 	When        []*test `doc:"when"`
 	Ignores     table   `doc:"ignores"` // a field, kind or token with the reason
@@ -295,17 +298,23 @@ func (f *mappingFile) link(own []string) error {
 			r.each(link)
 			return r
 		}
-		alone := &rule{at: r.at, Use: r.Use}
+		alone := &rule{at: r.at, When: r.When, Use: r.Use}
 		shared := f.Shared[r.Use]
 		switch {
 		case err != nil:
 		case !reflect.DeepEqual(r, alone):
-			err = r.at.Errorf("use stands alone")
+			err = r.at.Errorf("only when can stand beside use")
 		case shared == nil:
 			err = r.at.Errorf("there is no shared selector %q", r.Use)
 		}
 		used[r.Use] = true
-		return shared
+		if err != nil || r.When == nil {
+			return shared
+		}
+		chosen := *shared
+		chosen.When = r.When
+		chosen.each(link)
+		return &chosen
 	}
 	for _, name := range sortedKeys(f.Shared) {
 		f.Shared[name].each(func(r *rule) *rule {

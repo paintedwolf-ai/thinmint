@@ -121,9 +121,16 @@ func (c *checker) entry(r *rule) error {
 	if count(r.Transparent != "", r.Opaque != "", r.Escape != "", cases, selects) != 1 {
 		return r.at.Errorf("an entry takes one of is, a selector, transparent, opaque, cases and escape")
 	}
+	for _, name := range sortedKeys(r.Given) {
+		if err := c.names(r, r.Given[name]...); err != nil {
+			return err
+		}
+	}
 	switch {
 	case r.Escape != "" && escapeNamed(r.Escape) == nil:
 		return r.at.Errorf("there is no escape %q", r.Escape)
+	case r.Given != nil && r.Escape == "":
+		return r.at.Errorf("only an escape is given kinds")
 	case r.Escape != "" && r.When == nil:
 		return r.at.Errorf("an escape is a case, and the last case says how the node reads without it")
 	case r.Jumps && r.Opaque == "":

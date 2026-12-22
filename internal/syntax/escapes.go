@@ -6,7 +6,8 @@ import "go/build/constraint"
 // the entry's last case, which reads the node as if the construct were absent.
 // It reads a child by converting it or by marking it read, as a rule does. An
 // opaque node that it makes is not complete unless it sets whole.
-type escape func(c *converter, it item, rest *rule) []*Draft
+// given has the kinds that the mapping names for it.
+type escape func(c *converter, it item, given groups, rest *rule) []*Draft
 
 // escapeNamed returns nil for a name that is not registered here. Each is
 // described under Named escapes in docs/frontend.md.
@@ -17,7 +18,7 @@ func escapeNamed(name string) escape {
 }
 
 // goBuildLine puts the items of a file in a branch that the build decides.
-func goBuildLine(c *converter, it item, rest *rule) []*Draft {
+func goBuildLine(c *converter, it item, _ groups, rest *rule) []*Draft {
 	out := c.make(it, rest)
 	for _, k := range it.kids {
 		if k.node.IsNamed() && !k.node.IsExtra() {

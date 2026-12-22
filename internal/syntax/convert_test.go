@@ -64,6 +64,16 @@ func TestShared(t *testing.T) {
 	if got := outline(tree.Root().One(PartItems).One(PartBody)); got != "block(spawn(call(name f)))" {
 		t.Errorf("got %s", got)
 	}
+	chosen := strings.Replace(base, "{is: spawn, parts: {body: {use: what}}}", "{cases: [{when: [{has: {child: [index_expression]}}], opaque: an index}, {when: [{has: {child: [call_expression]}}], use: what}, {is: spawn, parts: {body: {use: what}}}]}", 1)
+	if m, err = load(map[string]string{"x.yaml": chosen}); err != nil {
+		t.Fatal(err)
+	}
+	if tree, err = m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f(); go a }\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got := outline(tree.Root().One(PartItems).One(PartBody)); got != "block(call(name f), spawn(name a))" {
+		t.Errorf("a case that uses a shared selector: got %s", got)
+	}
 	for name, text := range map[string]string{
 		"unknown name":    strings.Replace(base, "use: what", "use: who", 1),
 		"unused":          strings.Replace(base, "{use: what}", "{child: [_expression]}", 1),
