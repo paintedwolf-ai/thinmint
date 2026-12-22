@@ -518,16 +518,23 @@ func pythonAdapter() *adapter {
 				if len(v.Args) < 1 || len(v.Args) > 2 {
 					return opaque, true
 				}
-				last, ok := integer(v.Args[len(v.Args)-1])
-				if !ok {
-					return dynamic, true
-				}
 				if len(v.Args) == 1 {
-					return sizeClass(last), true
+					arg := v.Args[0]
+					if last, ok := integer(arg); ok {
+						return sizeClass(last), true
+					}
+					if arg != nil && arg.Kind == "call" && arg.Name == "len" && len(arg.Args) == 1 {
+						return iterations(arg.Args[0]), true
+					}
+					if arg != nil && arg.Origin != nil && arg.Origin.Production {
+						return dynamic, true
+					}
+					return opaque, true
 				}
-				first, ok := integer(v.Args[0])
-				if !ok {
-					return dynamic, true
+				first, okFirst := integer(v.Args[0])
+				last, okLast := integer(v.Args[1])
+				if !okFirst || !okLast {
+					return opaque, true
 				}
 				return interval(first, last, false), true
 			},

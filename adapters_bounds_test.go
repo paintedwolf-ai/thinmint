@@ -1096,4 +1096,73 @@ def test_run_false_xfail():
 			}
 		}
 	})
+
+	t.Run("transitive_local_uses_and_unused_controls", func(t *testing.T) {
+		src := `def test_unused_sibling():
+    def dead():
+        assert work(1) == 2
+    def live():
+        assert work(2) == 3
+    live()
+
+def test_self_recursive_unused():
+    def self_rec(n):
+        if n > 0:
+            self_rec(n - 1)
+        assert work(n) == 2
+
+def test_indirect_use_through_runner():
+    def inner():
+        assert work(1) == 2
+    def runner():
+        inner()
+    runner()
+`
+		findings := scanSnippet(t, "test_local_uses.py", src)
+		if !hasAdapterRule(findings, "test_unused_sibling", "T409") {
+			t.Errorf("true unused sibling must still fire T409: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_self_recursive_unused", "T409") {
+			t.Errorf("self-recursive unused local function must still fire T409: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_indirect_use_through_runner", "T409") {
+			t.Errorf("indirectly invoked local function must NOT fire T409: %+v", findings)
+		}
+	})
+
+	t.Run("python_nonempty_repeat_and_opaque_range_controls", func(t *testing.T) {
+		prod := `def get_items():
+    return []
+`
+		testSrc := `from prod import get_items
+
+def test_repeat_nonempty_range_len():
+    chunk = 1
+    tgt = [chunk] * 4
+    for i in range(len(tgt)):
+        assert tgt[i] == 1
+
+def test_opaque_range_bound_withheld():
+    for proto in range(cfg.HIGHEST + 1):
+        assert proto >= 0
+
+def test_prod_range_len_still_vacuous():
+    xs = get_items()
+    for i in range(len(xs)):
+        assert xs[i] == 1
+`
+		findings := scanBundledAdapters(t, map[string]string{
+			"prod.py":              prod,
+			"test_range_bounds.py": testSrc,
+		})
+		if hasAdapterRule(findings, "test_repeat_nonempty_range_len", "T621") {
+			t.Errorf("[chunk] * 4 through range(len(...)) must NOT fire T621: %+v", findings)
+		}
+		if hasAdapterRule(findings, "test_opaque_range_bound_withheld", "T621") {
+			t.Errorf("opaque range(cfg.HIGHEST + 1) must withhold instead of firing T621: %+v", findings)
+		}
+		if !hasAdapterRule(findings, "test_prod_range_len_still_vacuous", "T621") {
+			t.Errorf("production range(len(get_items())) must still fire T621: %+v", findings)
+		}
+	})
 }

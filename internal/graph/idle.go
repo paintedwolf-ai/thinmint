@@ -3,21 +3,27 @@ package graph
 import "strings"
 
 // usedLocalNames collects identifier names that are called, passed, returned,
-// or assigned to a non-blank target inside a test body. A nested function or
+// or assigned to a non-blank target inside a test body, including transitive
+// references from invoked local functions or closures. A nested function or
 // closure whose name is absent from this set is never invoked or escaped.
 func (b *builder) usedLocalNames(body *node) map[string]bool {
 	used := map[string]bool{}
 	if body == nil {
 		return used
 	}
-	var walk func(n *node, skipDecl *node)
-	walk = func(n *node, skipDecl *node) {
-		if n == nil || n == skipDecl {
+	edges := map[string][]string{}
+	var walk func(n *node, owner string)
+	walk = func(n *node, owner string) {
+		if n == nil {
 			return
 		}
 		switch kind(n) {
 		case "function_definition", "function_declaration":
-			// Do not count the function's own name or self-recursive calls inside its own body.
+			// Record references from this local function's body under its own
+			// name so they count only if this function is transitively used.
+			if fnName := strings.TrimSpace(b.text(field(n, "name"))); fnName != "" {
+				walk(field(n, "body"), fnName)
+			}
 			return
 		case "short_var_declaration", "assignment_statement", "assignment", "variable_declarator":
 			// Blank discard `_ = check` in Go does not use `check`.
@@ -32,20 +38,43 @@ func (b *builder) usedLocalNames(body *node) map[string]bool {
 			if l != nil && strings.TrimSpace(b.text(l)) == "_" {
 				return
 			}
-			// If RHS is a closure literal bound to a local name, skip walking its body.
+			// If RHS is a closure literal bound to a local name, attribute its
+			// body references to that binding rather than the enclosing scope.
 			if r != nil && isClosureLiteral(r) {
+				if lhsName := strings.TrimSpace(b.text(l)); lhsName != "" {
+					walk(closureBody(r), lhsName)
+				}
 				return
 			}
 		}
 		if kind(n) == "identifier" || kind(n) == "simple_identifier" {
-			used[b.text(n)] = true
+			name := b.text(n)
+			if owner == "" {
+				used[name] = true
+			} else if name != owner {
+				edges[owner] = append(edges[owner], name)
+			}
 		}
 		for _, c := range children(n) {
-			walk(c, skipDecl)
+			walk(c, owner)
 		}
 	}
 	for _, stmt := range children(body) {
-		walk(stmt, nil)
+		walk(stmt, "")
+	}
+	queue := make([]string, 0, len(used))
+	for name := range used {
+		queue = append(queue, name)
+	}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, ref := range edges[cur] {
+			if !used[ref] {
+				used[ref] = true
+				queue = append(queue, ref)
+			}
+		}
 	}
 	return used
 }
