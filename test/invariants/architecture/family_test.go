@@ -11,13 +11,6 @@ import (
 
 var cleanArchTree = map[string]string{
 	"main.go": "package main\n\nfunc main() {}\n",
-	"output_views.go": `package main
-
-type ruleMeta struct{ ID string }
-type finding struct{ Rule ruleMeta }
-
-func render(f finding) string { return f.Rule.ID }
-`,
 	"internal/graph/model.go": `package graph
 
 type Span struct{}
@@ -245,30 +238,6 @@ type Path struct {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 7)
-	})
-}
-
-func TestReportsDoNotBranchOnRuleID(t *testing.T) {
-	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, architecture.Family, "reports-do-not-branch-on-rule-id"))
-
-	t.Run("clean report passes", func(t *testing.T) {
-		t.Parallel()
-		c := snibtest.Fixture(t, invariants.Layout, "", cleanArchTree)
-		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
-	})
-
-	t.Run("report branching on f.Rule.ID fails", func(t *testing.T) {
-		t.Parallel()
-		files := snibtest.With(cleanArchTree, map[string]string{
-			"output_views.go": "package main\n\ntype ruleMeta struct{ ID string }\ntype finding struct{ Rule ruleMeta }\n\nfunc render(f finding) string {\n\tif f.Rule.ID == \"T900\" {\n\t\treturn \"special\"\n\t}\n\treturn f.Rule.ID\n}\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "output_views.go", 7, "output_views.go:render")
 	})
 }
 

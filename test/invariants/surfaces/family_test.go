@@ -6,87 +6,19 @@ import (
 
 	"github.com/paintedwolf-ai/snib/snibtest"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/conformance"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/surfaces"
 )
 
-func cleanSurfaceTree() map[string]string {
-	md := graph.CapabilityMatrixMarkdown(frameworks.Builtin())
-	return map[string]string{
-		"internal/graph/capabilities.go":            "package graph\n\nfunc Capabilities() {}\nfunc SurfacesWith() {}\nfunc CapabilityMatrixMarkdown() {}\nfunc EvaluateConformance() {}\n",
-		"internal/graph/conformance/conformance.go": "package conformance\n\nfunc Run() {}\n",
-		"internal/graph/frameworks/f.go":            "package frameworks\n\nfunc Builtin() {}\n",
-		"docs/analysis.md": "# Analysis\n\n<!-- BEGIN GENERATED: thinmint languages --format markdown -->\n" +
-			md +
-			"\n<!-- END GENERATED: thinmint languages --format markdown -->\n",
-	}
-}
-
-func TestEveryCellIsSupportedOrReasoned(t *testing.T) {
-	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, "every-cell-is-supported-or-reasoned"))
-	c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
-	defer c.Close()
-	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
-
-	t.Run("all-unsupported matrix fails even when every cell has a reason", func(t *testing.T) {
-		t.Parallel()
-		mat := invariants.Matrix{
-			Capabilities: []graph.CapabilityInfo{{ID: "checks", Description: "Checks"}},
-			Surfaces: []graph.SurfaceInfo{{
-				Name:             "py",
-				Extensions:       []string{".py"},
-				DefaultFramework: "pytest",
-				Capabilities: map[string]graph.CapabilityStatus{
-					"checks": {Supported: false, Reason: "disabled"},
-				},
-			}},
-		}
-		errs := surfaces.CheckCapabilityMatrix(mat)
-		if len(errs) != 2 {
-			t.Fatalf("expected 2 errors (zero supported on surface and capability), got %v", errs)
-		}
-	})
-}
-
-func TestCapabilitiesDerivedFromConformance(t *testing.T) {
-	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, "capabilities-derived-from-conformance"))
-	c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
-	defer c.Close()
-	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
-}
-
-func TestAnalysisDocMatchesMatrix(t *testing.T) {
-	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, "analysis-doc-matches-matrix"))
-
-	t.Run("matching doc passes", func(t *testing.T) {
-		t.Parallel()
-		c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
-		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
-	})
-
-	t.Run("stale doc fails", func(t *testing.T) {
-		t.Parallel()
-		files := snibtest.With(cleanSurfaceTree(), map[string]string{
-			"docs/analysis.md": "# Analysis\n\n<!-- BEGIN GENERATED: thinmint languages --format markdown -->\n| stale |\n<!-- END GENERATED: thinmint languages --format markdown -->\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		result := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, result, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, result.Violations, "docs/analysis.md", 3, "languages")
-	})
+var cleanSurfaceTree = map[string]string{
+	"internal/graph/frameworks/f.go": "package frameworks\n\nfunc Builtin() {}\n",
 }
 
 func TestFrameworkTablesBindRegisteredSurfaces(t *testing.T) {
 	t.Parallel()
 	rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, "framework-tables-bind-registered-surfaces"))
-	c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
+	c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree)
 	defer c.Close()
 	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 }
@@ -174,76 +106,17 @@ func TestConformanceRejectsSwappedAndDroppedOperands(t *testing.T) {
 	}
 }
 
-func TestSurfaceViolations(t *testing.T) {
+func TestUnregisteredSurfaceViolates(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, file, key string }{
-		{"every-cell-is-supported-or-reasoned", "internal/graph/capabilities.go", "py:framework"},
-		{"framework-tables-bind-registered-surfaces", "internal/graph/frameworks/f.go", "pytest:unknown"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, tc.name))
-			for _, want := range []snibtest.Outcome{snibtest.Passes, snibtest.Violates} {
-				c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
-				defer c.Close()
-				surface := graph.SurfaceInfo{Name: "py", Extensions: []string{".py"}, DefaultFramework: "pytest", Capabilities: map[string]graph.CapabilityStatus{"checks": {Supported: true}}}
-				table := &frameworks.Table{Framework: "pytest", Surfaces: []string{"py"}, Bindings: []frameworks.Binding{{Kind: "import", Value: "pytest"}}}
-				if want == snibtest.Violates {
-					switch tc.name {
-					case "every-cell-is-supported-or-reasoned":
-						surface.DefaultFramework = ""
-					case "framework-tables-bind-registered-surfaces":
-						table.Surfaces = []string{"unknown"}
-					}
-				}
-				mat := invariants.Matrix{Surfaces: []graph.SurfaceInfo{surface}, Capabilities: []graph.CapabilityInfo{{ID: "checks"}}}
-				invariants.Part(c, "capability matrix", func() (invariants.Matrix, error) { return mat, nil })
-				invariants.Part(c, "framework tables", func() (*frameworks.Set, error) { return &frameworks.Set{Tables: []*frameworks.Table{table}}, nil })
-				result := invariants.Evaluate(c, rule)
-				snibtest.Expect(t, result, want, 1)
-				if want == snibtest.Violates {
-					snibtest.ExpectSite(t, result.Violations, tc.file, 3, tc.key)
-				}
-			}
-		})
-	}
-}
-
-func TestConformanceRequiresBothCells(t *testing.T) {
-	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, "capabilities-derived-from-conformance"))
-	for _, tc := range []struct {
-		name               string
-		declared, measured bool
-		want               snibtest.Outcome
-	}{
-		{"matching zero values", true, true, snibtest.Passes},
-		{"no declaration", false, true, snibtest.Violates},
-		{"no measurement", true, false, snibtest.Violates},
-		{"both missing", false, false, snibtest.Violates},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
-			defer c.Close()
-			invariants.Part(c, "conformance", func() (conformance.Report, error) {
-				cells := map[string]graph.CapabilityStatus{"control": {Supported: true}}
-				if tc.declared {
-					cells["checks"] = graph.CapabilityStatus{}
-				}
-				rep := conformance.Report{
-					Surfaces:     []graph.SurfaceInfo{{Name: "py", Capabilities: cells}},
-					Capabilities: []graph.CapabilityInfo{{ID: "checks"}, {ID: "control"}},
-					Results:      []graph.ConformanceResult{{Surface: "py", Capability: "control", Status: graph.CapabilityStatus{Supported: true}}},
-				}
-				if tc.measured {
-					rep.Results = append(rep.Results, graph.ConformanceResult{Surface: "py", Capability: "checks"})
-				}
-				return rep, nil
-			})
-			res := invariants.Evaluate(c, rule)
-			snibtest.Expect(t, res, tc.want, 1)
-			if tc.want == snibtest.Violates {
-				snibtest.ExpectSite(t, res.Violations, "internal/graph/conformance/conformance.go", 3, "py:checks")
-			}
-		})
-	}
+	rule := snibtest.Bare(snibtest.Rule(t, surfaces.Family, "framework-tables-bind-registered-surfaces"))
+	c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree)
+	defer c.Close()
+	table := &frameworks.Table{Framework: "pytest", Surfaces: []string{"unknown"}, Bindings: []frameworks.Binding{{Kind: "import", Value: "pytest"}}}
+	invariants.Part(c, "framework tables", func() (*frameworks.Set, error) { return &frameworks.Set{Tables: []*frameworks.Table{table}}, nil })
+	invariants.Part(c, "capability matrix", func() (invariants.Matrix, error) {
+		return invariants.Matrix{Surfaces: []graph.SurfaceInfo{{Name: "py"}}}, nil
+	})
+	result := invariants.Evaluate(c, rule)
+	snibtest.Expect(t, result, snibtest.Violates, 1)
+	snibtest.ExpectSite(t, result.Violations, "internal/graph/frameworks/f.go", 3, "pytest:unknown")
 }

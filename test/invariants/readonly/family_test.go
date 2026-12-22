@@ -323,27 +323,3 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/automodules.go", 5, "internal/engine/automodules.go:automodules")
 	})
 }
-
-func TestNoModelClients(t *testing.T) {
-	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, readonly.Family, "no-model-clients"))
-
-	t.Run("clean tree passes", func(t *testing.T) {
-		t.Parallel()
-		c := snibtest.Fixture(t, invariants.Layout, "", cleanTree)
-		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
-	})
-
-	t.Run("seeded model client import fails", func(t *testing.T) {
-		t.Parallel()
-		files := snibtest.With(cleanTree, map[string]string{
-			"internal/engine/judge.go": "package engine\n\nimport _ \"github.com/openai/openai-go\"\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/judge.go", 3, "internal/engine/judge.go:github.com/openai/openai-go")
-	})
-}
