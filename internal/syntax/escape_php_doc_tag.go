@@ -12,8 +12,8 @@ var (
 
 // phpDocTag puts the tags of the documentation comment above a declaration in
 // front of its attributes. `@dataProvider rows` becomes a call of a keyword, so
-// only a table row gives it a meaning. Its operands are the first word and what
-// follows it.
+// only a table row gives it a meaning. Its arguments are the first word and, if there
+// is more, the whole text, as @testWith takes it.
 func phpDocTag(c *converter, it item, _ groups, rest *rule) []*Draft {
 	out := c.make(it, rest)
 	if len(out) != 1 || out[0].Kind != Function && out[0].Kind != Class {
@@ -48,11 +48,11 @@ func phpDocTag(c *converter, it item, _ groups, rest *rule) []*Draft {
 		}
 		call := &Draft{Kind: Call, Span: here, Attrs: map[Attr]string{AttrForm: "plain"}}
 		call.put(PartCallee, []*Draft{{Kind: Name, Span: here, Attrs: map[Attr]string{AttrText: text[at[2]:at[3]], AttrSpace: "keyword"}}})
-		first, more := words, ""
+		first, whole := words, ""
 		if i := strings.IndexAny(words, " \t\n"); i >= 0 {
-			first, more = words[:i], strings.TrimSpace(words[i:])
+			first, whole = words[:i], words
 		}
-		for _, w := range []string{first, more} {
+		for _, w := range []string{first, whole} {
 			if w != "" {
 				value := &Draft{Kind: Literal, Span: here, Flags: []Flag{IsComplete}, Attrs: map[Attr]string{AttrForm: "text", AttrValue: w}}
 				call.put(PartArguments, []*Draft{{Kind: Argument, Span: here, Parts: map[Part][]*Draft{PartValue: {value}}}})
