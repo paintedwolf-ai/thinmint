@@ -19,7 +19,7 @@ func phpunit(t *testing.T) func(draft) (Expression, bool) {
 	}
 	return func(source draft) (Expression, bool) {
 		tree := st.File(t, st.Surface(t, "php"), "x", source)
-		r := &reader{names: ambient{}, set: set, surface: "php", runners: []string{"pest"}, known: known}
+		r := &reader{names: phpNames{}, set: set, surface: "php", runners: []string{"pest"}, known: known}
 		return r.read(tree.Root().One(syntax.PartItems), set.Row)
 	}
 }
