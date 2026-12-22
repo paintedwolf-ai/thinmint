@@ -1,0 +1,477 @@
+item	destination	into	card
+branch:internal/engine/registry.go:factEligibility	engine	support from conformance pairs	LC08
+branch:internal/graph/ambient.go:ambientTarget	row	standard-library ambient rows	LC08
+branch:internal/graph/ambient.go:shadowed	engine	resolver scopes	LC08
+branch:internal/graph/capabilities.go:constructConformanceCells	engine	support from conformance pairs	LC08
+branch:internal/graph/catch.go:guardValue	rule	value.falsy	LC08
+branch:internal/graph/conformance_eval.go:<package>	engine	support from conformance pairs	LC08
+branch:internal/graph/conformance_fixtures.go:webCapabilityCells	engine	support from conformance pairs	LC08
+branch:internal/graph/conventions.go:named	engine	resolver	LC08
+branch:internal/graph/failure.go:lowerDo	mapping	common statements and expressions	LC08
+branch:internal/graph/failure.go:lowerTry	mapping	common statements and expressions	LC08
+branch:internal/graph/go_helpers.go:goTestingParam	row	provided handle	LC08
+branch:internal/graph/index.go:DirectDeps	rule	import.path	LC08
+branch:internal/graph/index.go:MayDependOn	rule	import.path	LC08
+branch:internal/graph/inert.go:comparisonOperands	mapping	common statements and expressions	LC08
+branch:internal/graph/inert.go:inertBlockChild	mapping	common statements and expressions	LC08
+branch:internal/graph/inert.go:isShortCircuitFailureCall	mapping	common statements and expressions	LC08
+branch:internal/graph/lower.go:dynamicNames	mapping	common statements and expressions	LC08
+branch:internal/graph/lower.go:inertOperator	rule	operator.user	LC08
+branch:internal/graph/lower.go:lowerStatement	mapping	common statements and expressions	LC08
+branch:internal/graph/lower.go:provesNoThrow	rule	failure.operations	LC08
+branch:internal/graph/lower.go:raisesOnlyByCall	rule	failure.operations	LC08
+branch:internal/graph/mocks.go:resolveDoubleCall	row	doubles	LC08
+branch:internal/graph/mocks.go:resolveWildcardValue	row	doubles	LC08
+branch:internal/graph/origins.go:assignUnresolvedBuiltinType	row	standard-library rows	LC08
+branch:internal/graph/project_methods.go:buildMethodIndex	engine	resolver	LC08
+branch:internal/graph/project_methods.go:constructedTypeName	rule	construct.by	LC08
+branch:internal/graph/project_methods.go:fileScope	rule	scope.files	LC08
+branch:internal/graph/project_methods.go:resolveTrackedType	engine	resolver	LC08
+branch:internal/graph/terms.go:collectionAlwaysTruthy	rule	value.falsy	LC08
+branch:internal/graph/terms.go:isTruthyConditionLang	rule	value.falsy	LC08
+branch:internal/graph/terms.go:predicate	rule	value.falsy	LC08
+branch:internal/graph/terms.go:term	mapping	common statements and expressions	LC08
+branch:internal/graph/values.go:call	engine	resolver	LC08
+branch:internal/graph/values.go:resolve	row	doubles	LC08
+branch:internal/graph/values.go:run	engine	lowering of the tree	LC08
+field:adapter.adapterFlags	engine	the stages	LC08
+field:adapter.defaultFramework	row	framework of the matched rows	LC08
+field:adapter.displayName	rule	surface identity	LC08
+field:adapter.extensions	rule	surface identity	LC08
+field:adapter.function	mapping	function and call nodes; lifecycle registration rows	LC08
+field:adapter.grammar	mapping	grammar	LC08
+field:adapter.imports	mapping	import nodes	LC08
+field:adapter.loweringHooks	engine	the stages	LC08
+field:adapter.messageOf	row	standard-library effect: message	LC08
+field:adapter.moduleHooks	engine	the stages	LC08
+field:adapter.name	rule	surface identity	LC08
+field:adapter.params	mapping	function.parameters	LC08
+field:adapter.resolveDef	engine	resolver lookup order	LC08
+field:adapter.sizeOf	row	standard-library effect: size	LC08
+field:adapter.testFile	row	lifecycle convention: files	LC08
+field:adapter.valueSemanticsHooks	engine	the stages	LC08
+field:adapterFlags.bareZeroArgCalls	rule	name.calls and member.accessor	LC08
+field:adapterFlags.functionScopedBind	rule	scope.locals and scope.assignment	LC08
+field:adapterFlags.hasAddressOf	mapping	operator address	LC08
+field:adapterFlags.hasPathParent	row	standard-library path rows	LC08
+field:adapterFlags.hasSharedRef	mapping	operator address	LC08
+field:adapterFlags.inlineTests	row	lifecycle convention: files	LC08
+field:adapterFlags.localImportsOnly	rule	import.path	LC08
+field:adapterFlags.numberCardinality	engine	loop bounds from literals	LC08
+field:adapterFlags.ownsContainer	engine	lifecycle scopes	LC08
+field:adapterFlags.packageScoped	rule	scope.files	LC08
+field:adapterFlags.rangeSingleVarIsKey	rule	loop.single	LC08
+field:adapterFlags.rawBacktickStrings	mapping	literal decode	LC08
+field:adapterFlags.skipDirectCall	engine	identity before row lookup	LC08
+field:adapterFlags.subtestInBlock	engine	lifecycle registration of a nested call	LC08
+field:adapterFlags.unwrapCast	mapping	conversion	LC08
+field:builder.count	engine	lowering frame	LC08
+field:builder.cppClasses	engine	lifecycle scopes	LC08
+field:builder.csharpClasses	engine	lifecycle scopes	LC08
+field:builder.declarations	engine	resolver scopes	LC08
+field:builder.goPackages	engine	resolver scopes	LC08
+field:builder.goSync	engine	detached regions with completes and waits rows	LC08
+field:builder.inExpectedFailure	engine	lowering frame	LC08
+field:builder.inKnownSetupHook	engine	lifecycle scopes	LC08
+field:builder.inTryDepth	engine	lowering frame	LC08
+field:builder.inUninvoked	engine	lowering frame	LC08
+field:builder.javaClasses	engine	lifecycle scopes	LC07
+field:builder.kotlinClasses	engine	lifecycle scopes	LC08
+field:builder.pyAssigned	engine	resolver scopes	LC07
+field:builder.result	engine	lowering frame	LC08
+field:builder.rubyClasses	engine	lifecycle scopes	LC08
+field:builder.rubyDynamicReceivers	rule	member.dynamic	LC08
+field:builder.rubySuites	engine	lifecycle scopes	LC08
+field:builder.scope	engine	resolver scopes	LC08
+field:builder.shadow	engine	resolver scopes	LC08
+field:builder.skipNodes	escape	cpp_macro_body	LC08
+field:builder.source	engine	lowering frame	LC08
+field:builder.tests	engine	lifecycle scopes	LC08
+field:builder.usedLocals	engine	use of a link that ends without a check	LC08
+field:builder.webPromises	engine	detached regions with completes and waits rows	LC08
+field:builder.wrappers	escape	rust_token_tree	LC08
+field:enclosure.container	engine	lifecycle scopes	LC08
+field:enclosure.syntax	engine	lifecycle scopes	LC08
+field:loweringHooks.binaryPath	mapping	operator coalesce, and, or	LC08
+field:loweringHooks.capturedFailure	engine	handler flow with a captured failure	LC08
+field:loweringHooks.catchClause	mapping	handler parts; types by failure.types	LC08
+field:loweringHooks.closureCapture	engine	captures	LC08
+field:loweringHooks.conditionalExpr	mapping	branch in an expression	LC08
+field:loweringHooks.enrichLoopInput	engine	iterated values	LC08
+field:loweringHooks.enrichQuantifierCollection	row	standard-library effect: quantifier	LC08
+field:loweringHooks.importedCall	engine	row lookup by identity	LC08
+field:loweringHooks.isPatternLiteral	mapping	literal form pattern	LC08
+field:loweringHooks.isSliceSubscript	mapping	range inside index	LC08
+field:loweringHooks.loopIteratesItems	mapping	loop.binds	LC08
+field:loweringHooks.loopParts	mapping	loop parts	LC08
+field:loweringHooks.lowerBlock	mapping	common statements	LC08
+field:loweringHooks.lowerCall	engine	row lookup by identity	LC08
+field:loweringHooks.lowerIfCond	engine	a branch that only fails is a check	LC08
+field:loweringHooks.lowerIfGuard	engine	a branch that only fails is a check	LC08
+field:loweringHooks.membershipProbe	engine	membership from loop, comparison and exit	LC08
+field:loweringHooks.mockAssignment	row	doubles: replaces and sets	LC08
+field:loweringHooks.mockCall	row	doubles: replaces and sets	LC08
+field:loweringHooks.normalizeCall	mapping	call	LC08
+field:loweringHooks.normalizeMember	mapping	member	LC08
+field:loweringHooks.pathIdent	row	standard-library path rows	LC08
+field:loweringHooks.predicateCall	row	standard-library rows	LC08
+field:loweringHooks.projectedType	mapping	conversion test and type literals	LC08
+field:loweringHooks.quantifier	row	standard-library effect: quantifier	LC08
+field:loweringHooks.shadowedQuantifier	engine	resolver scopes	LC08
+field:loweringHooks.sliceExpr	mapping	range inside index	LC08
+field:loweringHooks.stdType	row	standard-library rows	LC08
+field:loweringHooks.tableLoop	row	lifecycle rows: loop	LC08
+field:loweringHooks.ternaryPath	mapping	branch in an expression	LC08
+field:loweringHooks.textBoundary	row	standard-library rows	LC08
+field:module.bases	engine	resolver index	LC08
+field:module.classes	engine	resolver index	LC08
+field:module.collections	engine	resolver index	LC08
+field:module.contextHash	engine	index.Index	LC08
+field:module.crateRoot	rule	import.path	LC08
+field:module.defs	engine	resolver index	LC08
+field:module.exports	engine	resolver index	LC08
+field:module.framework	row	framework of the matched rows	LC08
+field:module.globals	engine	resolver index	LC08
+field:module.imports	engine	resolver index	LC08
+field:module.interfaces	engine	resolver index	LC08
+field:module.losses	engine	opaque and loss effects	LC08
+field:module.lossy	engine	opaque and loss effects	LC08
+field:module.modulePath	rule	import.path	LC08
+field:module.pkg	engine	resolver index	LC08
+field:module.pyImports	engine	resolver index	LC07
+field:module.rustMacros	escape	rust_token_tree	LC08
+field:module.truthHooks	rule	operator.user	LC08
+field:module.typeImports	engine	resolver index	LC08
+field:moduleHooks.collectionDecl	engine	type of an established literal	LC08
+field:moduleHooks.declHead	mapping	annotations, by the leading selector	LC08
+field:moduleHooks.declaredRows	engine	lifecycle assembly	LC08
+field:moduleHooks.enrichUnit	mapping	function parts and modifiers	LC08
+field:moduleHooks.enterScope	engine	lifecycle assembly	LC08
+field:moduleHooks.frameworkLabels	row	bindings of the resolved imports	LC08
+field:moduleHooks.ignoreLoss	escape	cpp_macro_body	LC08
+field:moduleHooks.implicitReturn	rule	return.last	LC08
+field:moduleHooks.indexModule	engine	resolver index	LC08
+field:moduleHooks.initBuilder	engine	resolver and lifecycle	LC08
+field:moduleHooks.leaveScope	engine	lifecycle assembly	LC08
+field:moduleHooks.postLowerTest	row	checks with subject rest and constrains	LC08
+field:moduleHooks.prepareTest	engine	lifecycle assembly	LC08
+field:moduleHooks.setupScope	engine	lifecycle assembly	LC08
+field:moduleHooks.suiteLabel	engine	lifecycle assembly	LC08
+field:moduleHooks.titleUses	engine	row values reaching a title	LC08
+field:source.adapter	engine	the stages	LC08
+field:source.bindings	engine	resolver scopes and imports	LC08
+field:source.classFields	engine	resolver members	LC08
+field:source.cppImports	engine	resolver scopes and imports	LC08
+field:source.csharpImports	engine	resolver scopes and imports	LC08
+field:source.data	engine	syntax.File	LC08
+field:source.fw	row	tables	LC08
+field:source.javaImports	engine	resolver scopes and imports	LC07
+field:source.kotlinImports	engine	resolver scopes and imports	LC08
+field:source.kotlinSpecs	engine	lifecycle scopes	LC08
+field:source.lang	engine	syntax.File	LC08
+field:source.localShadow	engine	resolver scopes and imports	LC08
+field:source.path	engine	syntax.File	LC08
+field:source.phpClasses	engine	resolver members	LC08
+field:source.phpImports	engine	resolver scopes and imports	LC08
+field:source.pyClasses	engine	resolver members	LC07
+field:source.pyImports	engine	resolver scopes and imports	LC07
+field:source.pyShadow	engine	resolver scopes and imports	LC07
+field:source.receiver	rule	member.self	LC08
+field:source.rubyImports	engine	resolver scopes and imports	LC08
+field:source.swiftImports	engine	resolver scopes and imports	LC08
+field:source.swiftTypes	engine	resolver members	LC08
+field:source.targetReceiver	rule	member.self	LC08
+field:unit.Span	engine	syntax.Node and its identity	LC08
+field:unit.async	mapping	function parts and modifiers	LC08
+field:unit.body	engine	frames over the tree	LC08
+field:unit.captured	engine	frames over the tree	LC08
+field:unit.dynamicRows	row	lifecycle rows	LC08
+field:unit.enclosure	engine	syntax.Node and its identity	LC08
+field:unit.events	engine	frames over the tree	LC08
+field:unit.fingerprint	engine	syntax.Node and its identity	LC08
+field:unit.goResults	mapping	function parts and modifiers	LC08
+field:unit.hasSubtests	row	lifecycle registration	LC08
+field:unit.head	engine	syntax.Node and its identity	LC08
+field:unit.helper	row	provided handle	LC08
+field:unit.lang	engine	syntax.Node and its identity	LC08
+field:unit.lenientMark	row	lifecycle registration	LC08
+field:unit.loss	engine	opaque and loss effects	LC08
+field:unit.name	engine	syntax.Node and its identity	LC08
+field:unit.owner	engine	syntax.Node and its identity	LC08
+field:unit.paramUses	engine	frames over the tree	LC08
+field:unit.params	mapping	function parts and modifiers	LC08
+field:unit.probe	engine	frames over the tree	LC08
+field:unit.projection	engine	frames over the tree	LC08
+field:unit.reads	engine	frames over the tree	LC08
+field:unit.rebound	engine	frames over the tree	LC08
+field:unit.receiver	mapping	function parts and modifiers	LC08
+field:unit.returnsArray	engine	established types	LC08
+field:unit.rows	row	lifecycle rows	LC08
+field:unit.scope	engine	syntax.Node and its identity	LC08
+field:unit.skipped	row	lifecycle registration	LC08
+field:unit.test	row	lifecycle registration	LC08
+field:unit.testOnly	row	lifecycle registration	LC08
+field:unit.trailingMessages	engine	operand sources	LC08
+field:unit.transfer	engine	frames over the tree	LC08
+field:unit.unitFailureInfo	engine	totality and exits	LC08
+field:unit.unitTestingHandle	row	provided handle	LC08
+field:unit.unknown	engine	opaque and loss effects	LC08
+field:unitFailureInfo.alwaysThrows	engine	totality and exits	LC08
+field:unitFailureInfo.cannotThrow	engine	totality and exits	LC08
+field:unitFailureInfo.failureExits	engine	totality and exits	LC08
+field:unitFailureInfo.failureTypes	engine	totality and exits	LC08
+field:unitFailureInfo.generator	mapping	function modifiers	LC08
+field:unitTestingHandle.testingParam	row	provided handle	LC08
+field:unitTestingHandle.testingParamIndex	row	provided handle	LC08
+field:unitTestingHandle.variadic	mapping	parameter.variadic	LC08
+field:valueSemanticsHooks.callCardinality	row	standard-library rows	LC08
+field:valueSemanticsHooks.callTarget	engine	resolver	LC08
+field:valueSemanticsHooks.classifyValue	engine	established types	LC08
+field:valueSemanticsHooks.collectionCardinality	engine	collection size from entries	LC08
+field:valueSemanticsHooks.globalKey	engine	resolver	LC08
+field:valueSemanticsHooks.isBuiltinShadowed	engine	resolver	LC08
+field:valueSemanticsHooks.isReversible	row	standard-library effect: reversible	LC08
+field:valueSemanticsHooks.isTextView	row	standard-library rows	LC08
+field:valueSemanticsHooks.onCallOp	row	standard-library rows	LC08
+field:valueSemanticsHooks.onCallValue	row	standard-library rows	LC08
+field:valueSemanticsHooks.typeSyntax	engine	established types, for operands limited by type	LC08
+field:valueSemanticsHooks.validSizeReceiver	engine	established types	LC08
+field:valueSemanticsHooks.validateCheck	engine	identity of a failing call	LC08
+file:internal/graph/adapter.go	engine	the stages	LC08
+file:internal/graph/adapter_cpp.go	mapping	mappings, language rules and rows of the surface	LC08
+file:internal/graph/adapter_csharp.go	mapping	mappings, language rules and rows of the surface	LC08
+file:internal/graph/adapter_go.go	mapping	mappings, language rules and rows of the surface	LC08
+file:internal/graph/adapter_java.go	mapping	mappings, language rules and rows of the surface	LC07
+file:internal/graph/adapter_kotlin.go	mapping	mappings, language rules and rows of the surface	LC08
+file:internal/graph/adapter_php.go	mapping	mappings, language rules and rows of the surface	LC08
+file:internal/graph/adapter_python.go	mapping	mappings, language rules and rows of the surface	LC07
+file:internal/graph/adapter_ruby.go	mapping	mappings, language rules and rows of the surface	LC08
+file:internal/graph/adapter_rust.go	mapping	mappings, language rules and rows of the surface	LC08
+file:internal/graph/adapter_swift.go	mapping	mappings, language rules and rows of the surface	LC08
+file:internal/graph/adapter_web.go	mapping	mappings, language rules and rows of the surface	LC08
+file:internal/graph/alternative_returns.go	engine	control flow of the lowering	LC08
+file:internal/graph/ambient.go	row	standard-library rows	LC08
+file:internal/graph/assert.go	engine	values of the lowering	LC08
+file:internal/graph/capture.go	engine	control flow of the lowering	LC08
+file:internal/graph/cardinality.go	engine	values of the lowering	LC08
+file:internal/graph/catch.go	engine	control flow of the lowering	LC08
+file:internal/graph/circular.go	engine	values of the lowering	LC08
+file:internal/graph/circular_syntax.go	engine	values of the lowering	LC08
+file:internal/graph/conventions.go	row	check rows	LC08
+file:internal/graph/cpp_assertions.go	row	check rows	LC08
+file:internal/graph/cpp_imports.go	engine	resolver	LC08
+file:internal/graph/cpp_setup.go	row	lifecycle rows	LC08
+file:internal/graph/csharp_assertions.go	row	check rows	LC08
+file:internal/graph/csharp_imports.go	engine	resolver	LC08
+file:internal/graph/csharp_setup.go	row	lifecycle rows	LC08
+file:internal/graph/discover.go	engine	lifecycle	LC08
+file:internal/graph/expected_failure.go	row	check rows	LC08
+file:internal/graph/failure.go	engine	control flow of the lowering	LC08
+file:internal/graph/go_helpers.go	engine	lifecycle	LC08
+file:internal/graph/go_imported.go	engine	resolver	LC08
+file:internal/graph/idle.go	engine	control flow of the lowering	LC08
+file:internal/graph/index.go	engine	resolver	LC08
+file:internal/graph/inert.go	engine	control flow of the lowering	LC08
+file:internal/graph/java_assertions.go	row	check rows	LC08
+file:internal/graph/java_imports.go	engine	resolver	LC07
+file:internal/graph/java_setup.go	row	lifecycle rows	LC07
+file:internal/graph/js_reads.go	engine	resolver	LC08
+file:internal/graph/kotlin_assertions.go	row	check rows	LC08
+file:internal/graph/kotlin_imports.go	engine	resolver	LC08
+file:internal/graph/kotlin_setup.go	row	lifecycle rows	LC08
+file:internal/graph/lower.go	engine	the stages	LC08
+file:internal/graph/mocks.go	row	doubles	LC08
+file:internal/graph/module_bindings.go	engine	resolver	LC08
+file:internal/graph/origins.go	engine	values of the lowering	LC08
+file:internal/graph/packed.go	engine	the tree is kept, so nothing is packed	LC08
+file:internal/graph/parameters.go	engine	values of the lowering	LC08
+file:internal/graph/parse_loss.go	engine	opaque and loss effects	LC08
+file:internal/graph/parser.go	mapping	syntax	LC08
+file:internal/graph/paths.go	engine	control flow of the lowering	LC08
+file:internal/graph/php_assertions.go	row	check rows	LC08
+file:internal/graph/php_imports.go	engine	resolver	LC08
+file:internal/graph/php_setup.go	row	lifecycle rows	LC08
+file:internal/graph/project_methods.go	engine	resolver	LC08
+file:internal/graph/projections.go	engine	values of the lowering	LC08
+file:internal/graph/python_assertions.go	row	check rows	LC07
+file:internal/graph/python_iteration.go	mapping	comprehension and loop	LC07
+file:internal/graph/python_setup.go	row	lifecycle rows	LC07
+file:internal/graph/quantifier.go	engine	values of the lowering	LC08
+file:internal/graph/read_projection.go	engine	values of the lowering	LC08
+file:internal/graph/ruby_assertions.go	row	check rows	LC08
+file:internal/graph/ruby_imports.go	engine	resolver	LC08
+file:internal/graph/ruby_setup.go	row	lifecycle rows	LC08
+file:internal/graph/rust_forward.go	escape	rust_token_tree	LC08
+file:internal/graph/sequence.go	engine	values of the lowering	LC08
+file:internal/graph/settlement/go_settlement.go	engine	detached regions with completes and waits rows	LC08
+file:internal/graph/settlement/go_sync_audit.go	engine	detached regions with completes and waits rows	LC08
+file:internal/graph/settlement/web_promises.go	engine	detached regions with completes and waits rows	LC08
+file:internal/graph/setup.go	engine	lifecycle	LC08
+file:internal/graph/summary.go	engine	values of the lowering	LC08
+file:internal/graph/swift_assertions.go	row	check rows	LC08
+file:internal/graph/swift_imports.go	engine	resolver	LC08
+file:internal/graph/swift_setup.go	row	lifecycle rows	LC08
+file:internal/graph/syntax.go	engine	the stages	LC08
+file:internal/graph/tables.go	row	lifecycle rows	LC08
+file:internal/graph/terms.go	engine	values of the lowering	LC08
+file:internal/graph/type_checks.go	engine	values of the lowering	LC08
+file:internal/graph/values.go	engine	values of the lowering	LC08
+file:internal/graph/web.go	row	check rows	LC08
+file:internal/graph/web_bindings.go	engine	resolver	LC08
+key:Binding.Export	row	identity path in the binding	LC08
+key:Binding.Fatal	row	failure	LC08
+key:Binding.HandleFirst	row	operand positions	LC08
+key:Binding.Label	row	framework	LC08
+key:Binding.MessageFirst	row	operands limited by type	LC08
+key:Binding.Prefix	row	identity path in the binding	LC08
+key:Binding.Role	row	chain, matcher and yields	LC08
+key:Entry.Arity	row	operand sources	LC08
+key:Entry.AutoMembers	row	doubles: members	LC08
+key:Entry.Callable	row	use	LC08
+key:Entry.Context	row	subject block and use	LC08
+key:Entry.Fatal	row	failure	LC08
+key:Entry.Labels	row	operand labels and links	LC08
+key:Entry.Literal	row	an operand with a fixed value	LC08
+key:Entry.Negate	row	negates	LC08
+key:Entry.Positional	row	operand sources	LC08
+key:Entry.Registration	row	registers	LC08
+key:Entry.Rest	row	operand source rest	LC08
+key:Entry.Roles	row	subject and operands	LC08
+key:Entry.Short	row	required operands	LC08
+key:Entry.Trailing	row	operands limited by type	LC08
+key:Table.Unlisted	row	a link or name without a row is unknown	LC08
+role:internal/graph/adapter_web.go:node-process	row	standard-library ambient rows	LC08
+role:internal/graph/adapter_web.go:tape	row	provided	LC08
+role:internal/graph/csharp_assertions.go:fluentassertions	row	chain	LC08
+role:internal/graph/csharp_assertions.go:nunit-that	row	matcher	LC08
+role:internal/graph/discover.go:setup	row	registers: hook	LC08
+role:internal/graph/discover.go:teardown	row	registers: hook	LC08
+role:internal/graph/inert.go:assertj	row	chain	LC08
+role:internal/graph/inert.go:expect	row	chain	LC08
+role:internal/graph/inert.go:pest-expect	row	chain	LC08
+role:internal/graph/inert.go:truth	row	chain	LC08
+role:internal/graph/java_assertions.go:assertj	row	chain	LC07
+role:internal/graph/java_assertions.go:assertj-throws	row	chain	LC07
+role:internal/graph/java_assertions.go:hamcrest	row	matcher	LC07
+role:internal/graph/java_assertions.go:mockito-verify	row	operand role call	LC07
+role:internal/graph/java_assertions.go:truth	row	chain	LC07
+role:internal/graph/java_assertions.go:truth-msg	row	chain	LC07
+role:internal/graph/js_reads.go:screen	row	provided	LC08
+role:internal/graph/kotlin_assertions.go:assertj	row	chain	LC08
+role:internal/graph/kotlin_assertions.go:assertj-throws	row	chain	LC08
+role:internal/graph/kotlin_assertions.go:hamcrest	row	matcher	LC08
+role:internal/graph/kotlin_assertions.go:mockito-verify	row	operand role call	LC08
+role:internal/graph/kotlin_assertions.go:truth	row	chain	LC08
+role:internal/graph/kotlin_assertions.go:truth-msg	row	chain	LC08
+role:internal/graph/lower.go:render	row	standard-library rows of testing-library	LC08
+role:internal/graph/mocks.go:expect	row	chain	LC08
+role:internal/graph/php_assertions.go:pest-expect	row	chain	LC08
+role:internal/graph/php_imports.go:pest-test	row	registers: test	LC08
+role:internal/graph/php_setup.go:pest-after	row	registers: hook	LC08
+role:internal/graph/php_setup.go:pest-before	row	registers: hook	LC08
+role:internal/graph/ruby_assertions.go:minitest-expect	row	chain	LC08
+role:internal/graph/ruby_assertions.go:rspec-expect	row	chain	LC08
+role:internal/graph/web.go:chai-assert	row	import binding	LC08
+role:internal/graph/web.go:chai-expect	row	chain	LC08
+role:internal/graph/web.go:expect	row	chain	LC08
+role:internal/graph/web.go:expect-type	row	evaluated: compile	LC08
+role:internal/graph/web.go:node-assert	row	import binding	LC08
+role:internal/graph/web.go:render	row	standard-library rows of testing-library	LC08
+role:internal/graph/web.go:tape	row	provided	LC08
+role:internal/graph/web.go:tape-handle	row	provided	LC08
+role:internal/graph/web_bindings.go:chai	row	import binding	LC08
+role:internal/graph/web_bindings.go:require	row	import nodes from the mapping	LC08
+role:internal/graph/web_bindings.go:setup	row	registers: hook	LC08
+role:internal/graph/web_bindings.go:suite_skip	row	registration modifier skip	LC08
+role:internal/graph/web_bindings.go:tape	row	provided	LC08
+role:internal/graph/web_bindings.go:teardown	row	registers: hook	LC08
+role:internal/graph/web_bindings.go:test_skip	row	registration modifier skip	LC08
+test:internal/graph/adapter_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/capability_matrix_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/cardinality_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/circular_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/conventions_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/cpp_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/csharp_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/failure_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/go_handle_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/go_helpers_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/graph_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/java_test.go	engine	conformance pairs and tests of the exported stages	LC07
+test:internal/graph/js_reads_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/kotlin_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/mocks_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/observation_adapters_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/parameters_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/php_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/project_methods_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/projections_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/python_exceptions_test.go	engine	conformance pairs and tests of the exported stages	LC07
+test:internal/graph/python_scopes_test.go	engine	conformance pairs and tests of the exported stages	LC07
+test:internal/graph/quantifier_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/read_projection_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/regions_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/resolution_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/ruby_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/rust_macros_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/scope_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/setup_and_rows_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/standalone_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/summary_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/swift_test.go	engine	conformance pairs and tests of the exported stages	LC08
+test:internal/graph/web_test.go	engine	conformance pairs and tests of the exported stages	LC08
+type:ambientScope	engine	resolver	LC08
+type:analysis	engine	lowering frame	LC08
+type:boundCall	engine	checks package	LC08
+type:callArg	engine	checks package	LC08
+type:callConfinement	engine	lowering frame	LC08
+type:captureInvalidator	engine	lowering frame	LC08
+type:checkRecorder	engine	checks package	LC08
+type:controlLowerer	engine	lowering frame	LC08
+type:cppClassIndex	engine	resolver	LC08
+type:cppClassInfo	engine	resolver	LC08
+type:csharpAssertionLowerer	engine	checks package	LC08
+type:csharpClassIndex	engine	resolver	LC08
+type:csharpClassInfo	engine	resolver	LC08
+type:declarations	engine	resolver	LC08
+type:frame	engine	lowering frame	LC08
+type:frameControlFlow	engine	lowering frame	LC08
+type:goSwitchLowerer	engine	lowering frame	LC08
+type:inertLowerer	engine	lowering frame	LC08
+type:javaAssertionLowerer	engine	checks package	LC07
+type:javaClassIndex	engine	resolver	LC07
+type:javaClassInfo	engine	resolver	LC07
+type:jsBindings	engine	resolver	LC08
+type:kotlinClassIndex	engine	resolver	LC08
+type:kotlinClassInfo	engine	resolver	LC08
+type:kotlinSpecIndex	engine	lifecycle scopes	LC08
+type:kotlinSpecTest	engine	lifecycle scopes	LC08
+type:node	mapping	syntax	LC08
+type:parsers	mapping	syntax	LC08
+type:phpAssertionLowerer	engine	checks package	LC08
+type:phpClassIndex	engine	resolver	LC08
+type:phpClassInfo	engine	resolver	LC08
+type:phpPestScope	engine	lifecycle scopes	LC08
+type:program	engine	resolver	LC08
+type:pyClassIndex	engine	resolver	LC07
+type:pyClassInfo	engine	resolver	LC07
+type:pythonApproxNormalizer	row	operand role tolerance	LC07
+type:pythonExpectedFailure	rule	failure.types and failure.operations	LC07
+type:readFrame	engine	lowering frame	LC08
+type:rubyAssertionLowerer	engine	checks package	LC08
+type:rubyClassIndex	engine	resolver	LC08
+type:rubyClassInfo	engine	resolver	LC08
+type:rubyLetDef	engine	lifecycle scopes	LC08
+type:rubySuiteIndex	engine	lifecycle scopes	LC08
+type:rubySuiteInfo	engine	lifecycle scopes	LC08
+type:swiftTypeIndex	engine	resolver	LC08
+type:swiftTypeInfo	engine	resolver	LC08
+type:throwSyntax	rule	failure.types and failure.operations	LC08
+type:typeSyntax	engine	established types	LC08
+type:valueClassifier	engine	established types	LC08
+type:webAssertionLowerer	engine	checks package	LC08
+type:webBinding	engine	resolver	LC08
+type:webBindingIndex	engine	resolver	LC08
+type:webExpectedFailure	rule	failure.types and failure.operations	LC08
+type:webFile	engine	resolver	LC08
+type:webHook	engine	lifecycle scopes	LC08

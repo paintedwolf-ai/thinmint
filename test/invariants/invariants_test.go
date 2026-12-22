@@ -11,6 +11,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/test/invariants/architecture"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/catalog"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/frontend"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/logic"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/readonly"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/surfaces"
@@ -23,6 +24,7 @@ var families = []invariants.Family{
 	surfaces.Family,
 	logic.Family,
 	cliinterface.Family,
+	frontend.Family,
 }
 
 func TestMain(m *testing.M) {
@@ -104,7 +106,7 @@ func TestFailingPartFailsOnlyConsumers(t *testing.T) {
 	snibtest.Expect(t, invariants.Evaluate(c, unrelated), snibtest.Passes, 0)
 }
 
-var cardOwnerPattern = regexp.MustCompile(`^(permanent|(FC|SI|RC|RM|WB|FM|RL|DR|WE|YP)[0-9]{2}):\s+\S`)
+var cardOwnerPattern = regexp.MustCompile(`^(permanent|(FC|LC|SI|RC|RM|WB|FM|RL|DR|WE|YP)[0-9]{2}):\s+\S`)
 
 func TestEveryExemptionHasCardOwner(t *testing.T) {
 	for _, family := range families {
