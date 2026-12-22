@@ -123,7 +123,7 @@ test("independent teardown", () => {
   unrelatedHelper(other);
   const a = loadA();
   const b = loadB();
-  expect(() => parse(flag ? a : b)).toThrow();
+  expect(() => parse(format(flag ? a : b))).toThrow();
 });
 `,
 			want: query.Unknown,
