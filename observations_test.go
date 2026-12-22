@@ -7,13 +7,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-func observationPairs() []rulePair {
-	return []rulePair{
-		{"T670", "test_mixed.py", "", "def test_case():\n    assert parse(2)==4\n    assert 'alpha' in emit(2)\n", "def test_case():\n    assert parse(2)==4\n    assert emit(2)=='alpha'\n"},
-		{"T671", "test_bound.py", "", "def test_case():\n    rows=fetch()\n    assert len(rows)<4\n", "def test_case():\n    rows=fetch()\n    assert len(rows)<4\n    assert len(rows)>0\n"},
-	}
-}
-
 func TestIndependentResults(t *testing.T) {
 	files := map[string]string{
 		"bounds_test.go": `package p

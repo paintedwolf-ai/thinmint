@@ -7,7 +7,7 @@ predicates:
       from: group.checks
       as: c
       where:
-        fact: [boundary, c]
+        call: [check.boundary, c]
 - name: text.interchangeable
   params: [{group: Observation}]
   where:

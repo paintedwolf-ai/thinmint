@@ -106,10 +106,10 @@ func evidence(x any) string {
 		for _, i := range v.Visits {
 			events = append(events, fmt.Sprintf("loop at line %d modeled with %d iterations", i.Loop.Line, i.Iterations))
 		}
-		if v.EarlyReturn {
+		if v.HasExit("return") {
 			events = append(events, "early return")
 		}
-		if v.CaughtFailure {
+		if v.HasCaughtFailure() {
 			events = append(events, "caught failure")
 		}
 		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
@@ -145,7 +145,9 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 	}
 	for _, m := range result.Matches {
 		data := m.Subject.Data
-		f := Finding{Binding: a.binding(data), Rule: m.Rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
+		rule := m.Rule
+		rule.Examples = nil
+		f := Finding{Binding: a.binding(data), Rule: rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
@@ -168,7 +170,7 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Validated: true, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
 		case *constraintObservation:
-			alt, ok := a.replayConstraintObservation(v)
+			alt, ok := replayConstraintObservation(a, v)
 			if !ok {
 				if m.Rule.Claim == "admits" {
 					r.Run.Unknown++
@@ -223,6 +225,13 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 		}
 		var substitutions, assumptions []string
+		subjectCheck, _ := data.(*graph.Check)
+		var (
+			hasRootFailure bool
+			matchedRegions []*graph.Region
+			multiExitOps   []*graph.Operation
+			fallibleOps    []*graph.Operation
+		)
 		for _, step := range m.Proof {
 			for _, arg := range step.Args {
 				if n := a.byID[arg]; n != nil {
@@ -270,11 +279,11 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			if step.Op == "accepts_empty_collection" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Replayed empty collection [] against every modeled check on this result. Iterations and universal quantifiers over it hold vacuously."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed empty collection [] against every modeled check on this result. Iterations and universal quantifiers over it hold vacuously."}
 					t := a.byID[step.Args[0]].Data.(*graph.Test)
 					val := a.byID[step.Args[1]].Data.(*graph.Value)
 					for _, l := range t.Loops {
-						if (emptyReplay{a}).loopEmptyBehavior(l.Guard, val) == loopEmptyOnEmpty {
+						if loopEmptyBehavior(a.depends, l.Guard, val) == loopEmptyOnEmpty {
 							related(l.Span)
 							for _, c := range l.Checks {
 								related(c.Span)
@@ -288,19 +297,52 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					}
 				}
 			}
-			if step.Op == "competing_failure" && len(step.Args) == 1 {
-				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok && c.CompetingFailure != nil {
-					related(*c.CompetingFailure)
-					label := c.CompetingFailureLabel
-					if label == "" {
-						label = fmt.Sprintf("line %d", c.CompetingFailure.Line)
+			switch step.Op {
+			case "root_failure":
+				if len(step.Args) == 1 && subjectCheck != nil {
+					if n := a.byID[step.Args[0]]; n != nil && n.Data == subjectCheck {
+						hasRootFailure = true
 					}
-					f.Witness = &Witness{Type: "source_span", Value: label, Cause: "competing_failure", SecondSite: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+				}
+			case "region_kind":
+				if len(step.Args) == 2 && step.Args[1] == "expected_failure" && subjectCheck != nil {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if r, ok := n.Data.(*graph.Region); ok && slices.Contains(r.Checks, subjectCheck) && !slices.Contains(matchedRegions, r) {
+							matchedRegions = append(matchedRegions, r)
+						}
+					}
+				}
+			case "multi_failure_exit":
+				if len(step.Args) == 1 {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(multiExitOps, op) {
+							multiExitOps = append(multiExitOps, op)
+						}
+					}
+				}
+			case "fallible":
+				if len(step.Args) == 1 {
+					if n := a.byID[step.Args[0]]; n != nil {
+						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(fallibleOps, op) {
+							fallibleOps = append(fallibleOps, op)
+						}
+					}
 				}
 			}
-			if step.Op == "positive_constant" && len(step.Args) == 1 {
-				if c, ok := a.byID[step.Args[0]].Data.(*graph.Check); ok {
-					f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(c), Cause: positiveConstantCauseKey(c), CallName: positiveConstantCallName(c), Assumptions: "This check passes unconditionally from its operand structure."}
+			if subjectCheck != nil && f.Witness == nil {
+				switch step.Op {
+				case "check_operator":
+					if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
+						f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(subjectCheck), Cause: positiveConstantCauseKey(subjectCheck), CallName: positiveConstantCallName(subjectCheck), Assumptions: "This check passes unconditionally from its operand structure."}
+					}
+				case "always_truthy":
+					if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
+						f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(subjectCheck), Cause: positiveConstantCauseKey(subjectCheck), CallName: positiveConstantCallName(subjectCheck), Assumptions: "This check passes unconditionally from its operand structure."}
+					}
+				case "empty_value":
+					if len(step.Args) == 1 && (subjectCheck.Kind == "prefix" || subjectCheck.Kind == "suffix" || subjectCheck.Kind == "contains") && len(subjectCheck.Operands) >= 2 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[1] {
+						f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(subjectCheck), Cause: positiveConstantCauseKey(subjectCheck), CallName: positiveConstantCallName(subjectCheck), Assumptions: "This check passes unconditionally from its operand structure."}
+					}
 				}
 			}
 			if step.Op == "iterated_membership" {
@@ -388,6 +430,50 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 				}
 			}
 		}
+		if hasRootFailure && len(matchedRegions) > 0 {
+			inMatchedRegion := func(op *graph.Operation) bool {
+				for _, r := range matchedRegions {
+					if slices.Contains(r.Operations, op) {
+						return true
+					}
+				}
+				return false
+			}
+			var scopedMulti *graph.Operation
+			for _, op := range multiExitOps {
+				if inMatchedRegion(op) && len(op.FailureExits) >= 2 {
+					scopedMulti = op
+					break
+				}
+			}
+			var scopedFallible []*graph.Operation
+			for _, op := range fallibleOps {
+				if inMatchedRegion(op) {
+					scopedFallible = append(scopedFallible, op)
+				}
+			}
+			switch {
+			case scopedMulti != nil:
+				comp := scopedMulti.FailureExits[1]
+				related(comp)
+				label := scopedMulti.Name + " second failure exit"
+				if scopedMulti.Name == "" {
+					label = fmt.Sprintf("line %d", comp.Line)
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			case len(scopedFallible) >= 2:
+				// Select the earlier fallible operation inside the matched check's
+				// own expected-failure region so unrelated proof ops cannot leak in.
+				comp := scopedFallible[0]
+				related(comp.Span)
+				related(scopedFallible[1].Span)
+				label := comp.Name
+				if label == "" {
+					label = fmt.Sprintf("line %d", comp.Span.Line)
+				}
+				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
+			}
+		}
 		if len(substitutions) > 1 {
 			values := strings.Join(substitutions, "\n")
 			if len(values) > 16384 {
@@ -455,9 +541,13 @@ func canonicalBinding(s string) string {
 func bindingKey(data any, f Finding) string {
 	switch v := data.(type) {
 	case *graph.Check:
-		return digest("check", v.Kind, v.Variant, canonicalBinding(v.Expr))
+		variant := v.Variant
+		if v.Kind == "throws" && (variant == "root_failure" || variant == "unknown_failure") {
+			variant = ""
+		}
+		return digest("check", v.Kind, variant, canonicalBinding(v.Expr))
 	case *graph.Path:
-		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.EarlyReturn), fmt.Sprint(v.CaughtFailure), fmt.Sprint(len(v.Checks))}
+		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.HasExit("return")), fmt.Sprint(v.HasCaughtFailure()), fmt.Sprint(len(v.Checks))}
 		if v.Guard != nil {
 			parts = append(parts, canonicalBinding(v.Guard.Raw))
 		}

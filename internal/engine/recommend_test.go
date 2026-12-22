@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -345,12 +346,34 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	subjMixed := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
 	elem0 := &graph.Value{Kind: "index", Raw: "items[0]", Deps: []*graph.Value{subjMixed}}
 	strA := &graph.Value{Kind: "text", Raw: `"a"`, Type: "text"}
-	testMixed := &graph.Test{Checks: []*graph.Check{
-		makeSizeCheck(subjMixed, "equal", "2"),
-		{Kind: "equal", Operands: []*graph.Value{elem0, strA}},
-	}}
-	if got, ok := replayAlternativeForSubject(newArena(), testMixed, subjMixed); ok {
+	testMixed := &graph.Test{
+		Values: []*graph.Value{subjMixed, elem0, strA},
+		Flows:  []*graph.FlowEdge{{From: subjMixed, To: elem0, Kind: "def_use"}},
+		Checks: []*graph.Check{
+			makeSizeCheck(subjMixed, "equal", "2"),
+			{Kind: "equal", Operands: []*graph.Value{elem0, strA}},
+		},
+	}
+	aMixed := newArena()
+	aMixed.wrap(testMixed)
+	if got, ok := replayAlternativeForSubject(aMixed, testMixed, subjMixed); ok {
 		t.Fatalf("len(x)==2 && x[0]==\"a\" must abstain, got %+v", got)
+	}
+
+	// Paired flow control: an ignored argument (present in Args, absent from
+	// Test.Flows) must NOT establish a return dependency in flowClosure.depends.
+	ignoredArg := &graph.Value{Kind: "call", Name: "secret", Type: "text"}
+	constRet := &graph.Value{Kind: "call", Name: "constant_fn", Type: "number", Args: []*graph.Value{ignoredArg}}
+	otherSrc := &graph.Value{Kind: "number", Raw: "1", Type: "number"}
+	otherDst := &graph.Value{Kind: "number", Raw: "2", Type: "number"}
+	testIgnored := &graph.Test{
+		Values: []*graph.Value{ignoredArg, constRet, otherSrc, otherDst},
+		Flows:  []*graph.FlowEdge{{From: otherSrc, To: otherDst, Kind: "def_use"}},
+	}
+	aIgnored := newArena()
+	aIgnored.wrap(testIgnored)
+	if got := aIgnored.depends(constRet, ignoredArg); got != query.False {
+		t.Fatalf("ignored argument in Args without FlowEdge must not establish dependency, got %v", got)
 	}
 
 	// 3. Text vs list: typed text subject with len(s) == 2 produces text "aa", never a list.
@@ -388,21 +411,34 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	// must produce a concrete candidate {"name":""} that passes BOTH checks, NEVER {}.
 	subjObj := &graph.Value{Kind: "call", Name: "read"}
 	memberName := &graph.Value{Kind: "member", Name: "name", Args: []*graph.Value{subjObj}, Deps: []*graph.Value{subjObj}}
-	testObj := &graph.Test{Checks: []*graph.Check{
-		{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
-		{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
-	}}
-	if got, ok := replayAlternativeForSubject(newArena(), testObj, subjObj); !ok || got.Kind != "object" || got.Raw != `{"name":""}` {
+	objFlows := []*graph.FlowEdge{{From: subjObj, To: memberName, Kind: "receiver_member"}}
+	testObj := &graph.Test{
+		Values: []*graph.Value{subjObj, memberName},
+		Flows:  objFlows,
+		Checks: []*graph.Check{
+			{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
+			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
+		},
+	}
+	aObj := newArena()
+	aObj.wrap(testObj)
+	if got, ok := replayAlternativeForSubject(aObj, testObj, subjObj); !ok || got.Kind != "object" || got.Raw != `{"name":""}` {
 		t.Fatalf("projected member type expected validated object {\"name\":\"\"}, got %+v (ok=%v)", got, ok)
 	}
 
 	// 8. Contradictory projected member types (string AND number) -> MUST withhold.
-	testContra := &graph.Test{Checks: []*graph.Check{
-		{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
-		{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
-		{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "number"}}},
-	}}
-	if got, ok := replayAlternativeForSubject(newArena(), testContra, subjObj); ok {
+	testContra := &graph.Test{
+		Values: []*graph.Value{subjObj, memberName},
+		Flows:  objFlows,
+		Checks: []*graph.Check{
+			{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
+			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
+			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "number"}}},
+		},
+	}
+	aContra := newArena()
+	aContra.wrap(testContra)
+	if got, ok := replayAlternativeForSubject(aContra, testContra, subjObj); ok {
 		t.Fatalf("contradictory member types must withhold, got %+v", got)
 	}
 
@@ -433,5 +469,59 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	testNumNonEmpty := &graph.Test{Checks: []*graph.Check{{Kind: "nonempty", Operands: []*graph.Value{subjNum}}}}
 	if got, ok := replayAlternativeForSubject(newArena(), testNumNonEmpty, subjNum); ok {
 		t.Fatalf("nonempty on ambiguous number kind must abstain, got %+v", got)
+	}
+}
+
+func TestIdleSiblingEqualityNeverGroundsAdvice(t *testing.T) {
+	lowerFile := func(src string) []*graph.Test {
+		t.Helper()
+		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		if err := idx.Add("prod.py", []byte("def calc(x):\n    return x\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := idx.Add("test_ground.py", []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		return idx.Lowerer(map[string]bool{"test_ground.py": true})("test_ground.py")
+	}
+	findTest := func(tests []*graph.Test, name string) *graph.Test {
+		for _, gt := range tests {
+			if gt.Name == name {
+				return gt
+			}
+		}
+		t.Fatalf("missing test %q", name)
+		return nil
+	}
+
+	// Idle sibling equality after unconditional return must NOT ground advice.
+	idleTests := lowerFile(`from prod import calc
+def test_weak():
+    assert calc("ok") is not None
+def test_sibling_idle():
+    return
+    assert calc("ok") == "ok"
+`)
+	weakIdle := findTest(idleTests, "test_weak")
+	if len(weakIdle.Operations) != 1 {
+		t.Fatalf("expected 1 op in test_weak, got %d", len(weakIdle.Operations))
+	}
+	if ans, _, ok := groundedExpectedForOperation(idleTests, weakIdle, weakIdle.Operations[0]); ok {
+		t.Fatalf("idle sibling equality must not ground advice, got %+v", ans)
+	}
+
+	// Paired reachable sibling equality DOES ground advice.
+	liveTests := lowerFile(`from prod import calc
+def test_weak():
+    assert calc("ok") is not None
+def test_sibling_live():
+    assert calc("ok") == "ok"
+`)
+	weakLive := findTest(liveTests, "test_weak")
+	if len(weakLive.Operations) != 1 {
+		t.Fatalf("expected 1 op in test_weak, got %d", len(weakLive.Operations))
+	}
+	if ans, _, ok := groundedExpectedForOperation(liveTests, weakLive, weakLive.Operations[0]); !ok || ans.Raw != "ok" {
+		t.Fatalf("reachable sibling equality expected grounded \"ok\", got %+v (ok=%v)", ans, ok)
 	}
 }

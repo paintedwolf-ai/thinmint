@@ -21,7 +21,7 @@ predicates:
       from: group.checks
       as: check
       where:
-        fact: [ordering, check]
+        call: [check.ordering, check]
 - name: observation.separate_output
   params: [{group: Observation}]
   where:
@@ -58,12 +58,12 @@ predicates:
         fact: [skipped, test]
     - not:
         fact: [has_subtests, test]
-    - fact: [closed_checks, test]
+    - call: [test.closed_checks, test]
     - none:
         from: test.checks
         as: check
         where:
           all:
           - not:
-              fact: [inert, check]
-          - fact: [reachable, check]
+              fact: [check_operator, check, inert]
+          - call: [check.reachable, test, check]

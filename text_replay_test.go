@@ -8,13 +8,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func textPairs() []rulePair {
-	return []rulePair{
-		{"T689", "test_edge.py", "", "def test_x():\n    assert normalize('old a').startswith('old')\n", "def test_x():\n    assert normalize('old a').startswith('new')\n"},
-		{"T690", "test_order.py", "", "def test_x():\n    out=render()\n    assert 'red' in out\n    assert 'blue' in out\n", "def test_x():\n    out=render()\n    assert 'red' in out\n    assert 'blue' in out\n    assert out=='red blue'\n"},
-	}
-}
-
 func TestReplayText(t *testing.T) {
 	files := map[string]string{
 		"example_test.go": `package p
@@ -75,7 +68,7 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [pattern_message, item]
+      fact: [check_variant, item, pattern_message]
   witness: source_span
   risk: Probe
   advice: Probe

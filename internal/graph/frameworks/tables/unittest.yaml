@@ -1,6 +1,7 @@
 # Python unittest assertion methods on the test case instance. Names with
 # the assert prefix that are not listed are checks this table does not model.
 framework: unittest
+failure_mode: throw
 surfaces: [py]
 bind:
   - receiver: self

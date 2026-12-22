@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 	js "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
 	typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 )
@@ -34,19 +35,7 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 		testFile:         webTestFile,
 		grammar:          grammar,
 		defaultFramework: "js-test",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
-
-		params: defaultParams,
-
+		params:           defaultParams,
 		function: func(s source, n *node) (string, *node, bool) {
 			name := s.text(field(n, "name"))
 			body := field(n, "body")
@@ -76,7 +65,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 			return "", nil, false
 		},
-
 		imports: func(s source, root *node) map[string]string {
 			out := map[string]string{}
 			add := func(local, path, name string) {
@@ -117,7 +105,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 			return out
 		},
-
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			key, imported := p.lookupImport(caller, name)
 			if !imported {
@@ -125,25 +112,19 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			}
 			return p.resolveImportedDef(key)
 		},
-
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "member" && v.Name == "length" && len(v.Args) == 1 {
 				return v.Args[0]
 			}
 			return nil
 		},
-
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "member" && v.Name == "message" && len(v.Args) == 1 && v.Args[0] == source
 		},
 		adapterFlags: adapterFlags{
-			unwrapCast:       unwrapCast,
-			receiverMethods:  true,
-			expectedFailures: true,
-			settlement:       true,
+			unwrapCast: unwrapCast,
 		},
 		moduleHooks: moduleHooks{
-
 			frameworkLabels: func(s source, root *node, add func(string)) {
 				for _, stmt := range children(root) {
 					if kind(stmt) == "import_statement" {
@@ -156,18 +137,16 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					}
 				}
 			},
-
 			indexModule: func(_ *Index, s source, root *node, m *module) {
 				m.exports = s.jsExports(root)
 				s.jsClasses(root, m)
 			},
-
 			initBuilder: func(b *builder, root *node) {
 				if b.tests {
 					(webBindingIndex{b.source}).index(root)
+					b.webPromises = settlement.NewWebPromiseTracker(b.data, root)
 				}
 			},
-
 			enrichUnit: func(b *builder, u *unit, n, body *node) {
 				if u.test {
 					u.captured = b.captures(n, b.params(body.Parent()))
@@ -176,7 +155,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					u.returnsArray = webReturnsArray(b.source, n)
 				}
 			},
-
 			declaredRows: func(b *builder, _ *unit, n, _ *node) (DeclaredRows, bool) {
 				if kind(n) != "call_expression" {
 					return DeclaredRows{}, false
@@ -195,7 +173,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			titleUses: func(s source, u *unit, args *node) {
 				s.webTitleUses(u, args)
 			},
-
 			postLowerTest: func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event {
 				if b.bindings != nil && b.bindings.web != nil {
 					rendered := false
@@ -214,14 +191,12 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				return bodyEvents
 			},
-
 			implicitReturn: func(_ *builder, n, body *node) *node {
 				if kind(n) == "arrow_function" && kind(body) != "statement_block" {
 					return body
 				}
 				return nil
 			},
-
 			prepareTest: func(b *builder, u *unit, _, body *node, setup *[]event) {
 				if strings.HasSuffix(b.path, ".test-d.ts") || strings.HasSuffix(b.path, ".test-d.tsx") ||
 					strings.HasSuffix(b.path, ".spec-d.ts") || strings.HasSuffix(b.path, ".spec-d.tsx") ||
@@ -239,21 +214,17 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			},
 		},
 		loweringHooks: loweringHooks{
-
 			capturedFailure: func(b *builder, n *node) (event, bool) {
 				return b.webCapturedFailure(n)
 			},
-
 			enrichLoopInput: func(b *builder, n, _ *node, input *term) {
 				if input.kind == "id" {
 					input.name = b.enclosingBound(n, input.raw)
 				}
 			},
-
 			loopIteratesItems: func(s source, n *node) bool {
 				return s.text(field(n, "operator")) == "of"
 			},
-
 			mockAssignment: func(b *builder, left, _, fn *node, args []*node, at Span) (event, bool) {
 				if kind(fn) != "member_expression" {
 					return event{}, false
@@ -280,7 +251,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					args:    b.terms(args, 0),
 				}, true
 			},
-
 			mockCall: func(b *builder, n, fn *node) (event, bool) {
 				if kind(fn) == "member_expression" && kind(field(fn, "object")) == "identifier" && (b.text(field(fn, "property")) == "mockReturnValue" || b.text(field(fn, "property")) == "mockResolvedValue") {
 					return event{
@@ -292,11 +262,8 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				return event{}, false
 			},
-
 			isPatternLiteral: func(n *node) bool { return kind(n) == "regex" },
-
-			pathIdent: func(raw string) bool { return raw == "__dirname" },
-
+			pathIdent:        func(raw string) bool { return raw == "__dirname" },
 			ternaryPath: func(s source, n *node, d int) (term, bool) {
 				choices := s.terms([]*node{field(n, "consequence"), field(n, "alternative")}, d+1)
 				if choices[0].kind == "path" && choices[1].kind == "path" {
@@ -311,13 +278,11 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				return term{}, false
 			},
-
 			normalizeMember: func(s source, n *node, t *term) {
 				if (t.raw == "document.body" || t.raw == "document.documentElement") && !(webBindingIndex{s}).isBound(n, "document") {
 					t.stdKind = StdDOM
 				}
 			},
-
 			stdType: func(s source, n *node, raw string) StdKind {
 				t := strings.TrimSpace(raw)
 				if t == "" {
@@ -348,7 +313,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				return StdNone
 			},
-
 			normalizeCall: func(s source, n, fn *node, t *term, d int) {
 				s.javascriptRead(n, fn, t, d)
 				t.iterSource, t.iterBound = s.jsMapSource(n)
@@ -399,7 +363,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					}
 				}
 			},
-
 			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 				if kind(n) != "call_expression" {
 					return false
@@ -441,7 +404,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				})
 				return true
 			},
-
 			textBoundary: func(v term, neg bool) (event, bool) {
 				if len(v.args) != 2 {
 					return event{}, false
@@ -460,14 +422,12 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				return event{op: "check", name: k, args: v.args, expr: v.raw}, true
 			},
-
 			projectedType: func(s source, x, y *node, negative bool) (event, bool) {
 				if kind(x) == "unary_expression" && s.text(field(x, "operator")) == "typeof" && kind(y) == "string" {
 					return typeCheck(s.term(field(x, "argument"), 0), s.term(y, 0), negative), true
 				}
 				return event{}, false
 			},
-
 			quantifier: func(s source, n, fn *node) (string, *node, *node) {
 				if kind(fn) != "member_expression" {
 					return "", nil, nil
@@ -486,13 +446,11 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				return mode, field(fn, "object"), args[0]
 			},
-
 			enrichQuantifierCollection: func(s source, n *node, col *term) {
 				if col.kind == "id" {
 					col.name = s.enclosingBound(n, col.raw)
 				}
 			},
-
 			membershipProbe: func(s source, body *node, arg string) *probe {
 				expr := singleBodyExpr(body)
 				if kind(expr) != "call_expression" {
@@ -513,7 +471,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				return &probe{s.text(obj), s.span(expr)}
 			},
-
 			conditionalExpr: func(_ source, body *node) (*node, *node, *node, *node) {
 				expr := singleReturnExpr(body, false)
 				if kind(expr) != "ternary_expression" {
@@ -523,7 +480,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 			},
 		},
 		valueSemanticsHooks: valueSemanticsHooks{
-
 			onCallValue: func(f *frame, v *Value, x term) {
 				f.jsIteration(v, x)
 				if v.Origin.Target != "" || x.iterKind == IteratorNone {
@@ -540,7 +496,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					}
 				}
 			},
-
 			classifyValue: func(f *frame, v *Value, x term) {
 				if v.Kind != "call" {
 					return
@@ -582,7 +537,6 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 				}
 				v.LookupKind = LookupUnknown
 			},
-
 			validSizeReceiver: func(v, target *Value) bool {
 				if target == nil || target.Unknown || v.Kind != "member" || v.Name != "length" {
 					return false

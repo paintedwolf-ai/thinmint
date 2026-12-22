@@ -19,26 +19,93 @@ rules:
   witness: paired_slice
   risk: The stub dictates the checked value.
   advice: Verify the routing decision or arguments.
-- id: T603
-  title: Fixture field
-  scope: test
-  severity: low
-  claim: admits
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - call: [oracle.copied_field, item]
-      - none:
-          from: test.operations
-          as: operation
-          where:
-            not:
-              fact: [pure, operation]
-  witness: paired_slice
-  risk: The fixture already supplies this field.
-  advice: Verify a computed property.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_t602.py:3
+    witness_type: "paired_slice"
+    witness_value: "mock() == \"ready\""
+    files:
+      test_t602.py: |
+        def test_mock_echo():
+            mock.return_value = "ready"
+            assert mock() == "ready"
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_t602.py: |
+        def test_mock_interaction():
+            mock.return_value = "ready"
+            assert mock() == "ready"
+            mock.assert_called_once()
+  - name: js_match
+    surface: js
+    expect: match
+    span: mock.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(stub(\"B\")).toBe(\"A\")"
+    files:
+      mock.test.js: |
+        test("configured", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      mock.test.js: |
+        test("interaction", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+          expect(stub).toHaveBeenCalledTimes(1);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: mock.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "expect(stub(\"B\")).toBe(\"A\")"
+    files:
+      mock.test.ts: |
+        test("configured", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      mock.test.ts: |
+        test("interaction", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+          expect(stub).toHaveBeenCalledTimes(1);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: mock.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(stub(\"B\")).toBe(\"A\")"
+    files:
+      mock.test.tsx: |
+        test("configured", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      mock.test.tsx: |
+        test("interaction", () => {
+          const stub = vi.fn().mockReturnValue("A");
+          expect(stub("B")).toBe("A");
+          expect(stub).toHaveBeenCalledTimes(1);
+        });
 - id: T604
   title: Self-derived answer
   scope: test
@@ -49,13 +116,62 @@ rules:
     as: item
     where:
       all:
-      - fact: [equality, item]
+      - fact: [check_operator, item, equal]
       - not:
           fact: [same, item.subject, item.expected]
       - fact: [identity_projection, item.expected, item.subject]
   witness: paired_slice
   risk: The expected operand reproduces the observed value.
   advice: Compute an independent expectation.
+  examples:
+  - name: go_match
+    surface: go
+    expect: match
+    span: id_test.go:5
+    witness_type: "paired_slice"
+    witness_value: "x != string([]byte(x))"
+    files:
+      id_test.go: |
+        package p
+        import "testing"
+        func TestID(t *testing.T) {
+            x := "x"
+            if x != string([]byte(x)) {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      id_test.go: |
+        package p
+        import "testing"
+        func TestID(t *testing.T) {
+            x := "x"
+            if x != string([]byte("y")) {
+                t.Fatal()
+            }
+        }
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_id.py:3
+    witness_type: "paired_slice"
+    witness_value: "x == x.encode().decode()"
+    files:
+      test_id.py: |
+        def test_id():
+            x = "x"
+            assert x == x.encode().decode()
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_id.py: |
+        def test_id():
+            x = "x"
+            assert x == "y".encode().decode()
 - id: T605
   title: Copied oracle
   scope: test
@@ -69,6 +185,418 @@ rules:
   witness: paired_slice
   risk: Both answers use the same pure implementation.
   advice: Use a separate reference or an invariant.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_t605.py:3
+    witness_type: "paired_slice"
+    witness_value: "bump(1) == bump(1)"
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            assert bump(1) == bump(1)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+        def other(n):
+            return n + 2
+      test_t605.py: |
+        from lib import bump, other
+        def test_expected():
+            assert bump(1) == other(1)
+  - name: go_match
+    surface: go
+    expect: match
+    span: copied_test.go:4
+    witness_type: "paired_slice"
+    witness_value: "bump(1) != bump(1)"
+    files:
+      prod.go: |
+        package demo
+        func bump(n int) int { return n + 1 }
+      copied_test.go: |
+        package demo
+        import "testing"
+        func TestCopied(t *testing.T) {
+            if bump(1) != bump(1) { t.Fatal() }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        func bump(n int) int { return n + 1 }
+        func other(n int) int { return n + 2 }
+      copied_test.go: |
+        package demo
+        import "testing"
+        func TestDistinct(t *testing.T) {
+            if bump(1) != other(1) { t.Fatal() }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: copied.test.js:3
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(1)).toBe(bump(1))"
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      copied.test.js: |
+        import { bump } from "./prod.js";
+        test("copied", () => {
+          expect(bump(1)).toBe(bump(1));
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+        export function other(n) { return n + 2; }
+      copied.test.js: |
+        import { bump, other } from "./prod.js";
+        test("distinct", () => {
+          expect(bump(1)).toBe(other(1));
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: copied.test.ts:3
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(1)).toBe(bump(1))"
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      copied.test.ts: |
+        import { bump } from "./prod";
+        test("copied", () => {
+          expect(bump(1)).toBe(bump(1));
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+        export function other(n: number): number { return n + 2; }
+      copied.test.ts: |
+        import { bump, other } from "./prod";
+        test("distinct", () => {
+          expect(bump(1)).toBe(other(1));
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: copied.test.tsx:3
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(1)).toBe(bump(1))"
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      copied.test.tsx: |
+        import { bump } from "./prod";
+        test("copied", () => {
+          expect(bump(1)).toBe(bump(1));
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+        export function other(n: number): number { return n + 2; }
+      copied.test.tsx: |
+        import { bump, other } from "./prod";
+        test("distinct", () => {
+          expect(bump(1)).toBe(other(1));
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: copied.rs:4
+    witness_type: "paired_slice"
+    witness_value: "assert_eq!(bump(1), bump(1))"
+    files:
+      copied.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn copied() {
+            assert_eq!(bump(1), bump(1));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      copied.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        fn other(n: i32) -> i32 { n + 2 }
+        #[test]
+        fn distinct() {
+            assert_eq!(bump(1), other(1));
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: CopiedTest.java:5
+    witness_type: "paired_slice"
+    witness_value: "assertEquals(Prod.bump(1), Prod.bump(1))"
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int n) { return n + 1; }
+        }
+      CopiedTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CopiedTest {
+          @Test void copied() {
+            assertEquals(Prod.bump(1), Prod.bump(1));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static int bump(int n) { return n + 1; }
+          static int other(int n) { return n + 2; }
+        }
+      CopiedTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CopiedTest {
+          @Test void distinct() {
+            assertEquals(Prod.other(1), Prod.bump(1));
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/CopiedTest.kt:6
+    witness_type: "paired_slice"
+    witness_value: "assertEquals(Calc.bump(1), Calc.bump(1))"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+        }
+      src/test/kotlin/CopiedTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class CopiedTest {
+          @Test fun copied() {
+            assertEquals(Calc.bump(1), Calc.bump(1))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+          fun other(n: Int): Int { return n + 2 }
+        }
+      src/test/kotlin/CopiedTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class CopiedTest {
+          @Test fun distinct() {
+            assertEquals(Calc.other(1), Calc.bump(1))
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: CopiedTests.cs:4
+    witness_type: "paired_slice"
+    witness_value: "Assert.Equal(Prod.Bump(1), Prod.Bump(1))"
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int n) { return n + 1; }
+        }
+      CopiedTests.cs: |
+        using Xunit;
+        public class CopiedTests {
+          [Fact] public void Copied() {
+            Assert.Equal(Prod.Bump(1), Prod.Bump(1));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static int Bump(int n) { return n + 1; }
+          public static int Other(int n) { return n + 2; }
+        }
+      CopiedTests.cs: |
+        using Xunit;
+        public class CopiedTests {
+          [Fact] public void Distinct() {
+            Assert.Equal(Prod.Other(1), Prod.Bump(1));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: copied_spec.rb:4
+    witness_type: "paired_slice"
+    witness_value: "expect(bump(1)).to eq(bump(1))"
+    files:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+      copied_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'copied' do
+          it 'same' do
+            expect(bump(1)).to eq(bump(1))
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+        def other(n)
+          n + 2
+        end
+      copied_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'copied' do
+          it 'distinct' do
+            expect(bump(1)).to eq(other(1))
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/CopiedTest.php:6
+    witness_type: "paired_slice"
+    witness_value: "$this->assertEquals(Calc::bump(1), Calc::bump(1))"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+        }
+      tests/CopiedTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class CopiedTest extends TestCase {
+          public function testCopied(): void {
+            $this->assertEquals(Calc::bump(1), Calc::bump(1));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+          public static function other(int $n): int { return $n + 2; }
+        }
+      tests/CopiedTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class CopiedTest extends TestCase {
+          public function testDistinct(): void {
+            $this->assertEquals(Calc::other(1), Calc::bump(1));
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/CopiedTests.swift:5
+    witness_type: "paired_slice"
+    witness_value: "XCTAssertEqual(Calc.bump(1), Calc.bump(1))"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func bump(_ n: Int) -> Int { return n + 1 }
+        }
+      Tests/ShopTests/CopiedTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CopiedTests: XCTestCase {
+          func testCopied() {
+            XCTAssertEqual(Calc.bump(1), Calc.bump(1))
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func bump(_ n: Int) -> Int { return n + 1 }
+          public static func other(_ n: Int) -> Int { return n + 2 }
+        }
+      Tests/ShopTests/CopiedTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CopiedTests: XCTestCase {
+          func testDistinct() {
+            XCTAssertEqual(Calc.bump(1), Calc.other(1))
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: copied_test.cc:4
+    witness_type: "paired_slice"
+    witness_value: "EXPECT_EQ(bump(1), bump(1))"
+    files:
+      prod.h: |
+        inline int bump(int n) { return n + 1; }
+      copied_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(CopiedSuite, Copied) {
+          EXPECT_EQ(bump(1), bump(1));
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        inline int bump(int n) { return n + 1; }
+        inline int other(int n) { return n + 2; }
+      copied_test.cc: |
+        #include "prod.h"
+        #include <gtest/gtest.h>
+        TEST(CopiedSuite, Distinct) {
+          EXPECT_EQ(bump(1), other(1));
+        }
 - id: T612
   title: Overwritten result
   scope: test
@@ -86,6 +614,460 @@ rules:
   witness: effect_trace
   risk: The checked value has replaced the operation result.
   advice: Observe the result before overwriting it.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_t612.py:3
+    witness_type: "effect_trace"
+    witness_value: "bump(1)"
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t612.py: |
+        from lib import bump
+        def test_overwritten():
+            x = bump(1)
+            x = 2
+            assert x == 2
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t612.py: |
+        from lib import bump
+        def test_observed_first():
+            x = bump(1)
+            assert x == 2
+            x = 2
+  - name: go_match
+    surface: go
+    expect: match
+    span: case_test.go:4
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.go: |
+        package p
+        func compute(n int) int { return n + 10 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestOver(t *testing.T) {
+            x := compute(1)
+            x = 2
+            if x != 2 {
+                t.Fatal()
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute(n int) int { return n + 10 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestObs(t *testing.T) {
+            x := compute(1)
+            if x != 11 {
+                t.Fatal()
+            }
+            x = 2
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: case.test.js:3
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.js: |
+        export function compute(n) { return n + 10; }
+      case.test.js: |
+        import { compute } from "./prod.js";
+        test("over", () => {
+          let x = compute(1);
+          x = 2;
+          expect(x).toBe(2);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function compute(n) { return n + 10; }
+      case.test.js: |
+        import { compute } from "./prod.js";
+        test("obs", () => {
+          let x = compute(1);
+          expect(x).toBe(11);
+          x = 2;
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: case.test.ts:3
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.ts: |
+        import { compute } from "./prod";
+        test("over", () => {
+          let x = compute(1);
+          x = 2;
+          expect(x).toBe(2);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.ts: |
+        import { compute } from "./prod";
+        test("obs", () => {
+          let x = compute(1);
+          expect(x).toBe(11);
+          x = 2;
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: case.test.tsx:3
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.tsx: |
+        import { compute } from "./prod";
+        test("over", () => {
+          let x = compute(1);
+          x = 2;
+          expect(x).toBe(2);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function compute(n: number): number { return n + 10; }
+      case.test.tsx: |
+        import { compute } from "./prod";
+        test("obs", () => {
+          let x = compute(1);
+          expect(x).toBe(11);
+          x = 2;
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: case.rs:4
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      case.rs: |
+        fn compute(n: i32) -> i32 { n + 10 }
+        #[test]
+        fn over() {
+            let mut x = compute(1);
+            x = 2;
+            assert_eq!(x, 2);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      case.rs: |
+        fn compute(n: i32) -> i32 { n + 10 }
+        #[test]
+        fn obs() {
+            let mut x = compute(1);
+            assert_eq!(x, 11);
+            x = 2;
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: CaseTest.java:5
+    witness_type: "effect_trace"
+    witness_value: "Prod.compute(1)"
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int n) { return n + 10; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void over() {
+            int x = Prod.compute(1);
+            x = 2;
+            assertEquals(2, x);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int compute(int n) { return n + 10; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void obs() {
+            int x = Prod.compute(1);
+            assertEquals(11, x);
+            x = 2;
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/CaseTest.kt:7
+    witness_type: "effect_trace"
+    witness_value: "Prod.compute(1)"
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun compute(n: Int): Int { return n + 10 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun over() {
+            var x = Prod.compute(1)
+            x = 2
+            assertEquals(2, x)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Prod.kt: |
+        package shop
+        object Prod {
+          fun compute(n: Int): Int { return n + 10 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun obs() {
+            var x = Prod.compute(1)
+            assertEquals(11, x)
+            x = 2
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: CaseTests.cs:4
+    witness_type: "effect_trace"
+    witness_value: "Prod.Compute(1)"
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int n) { return n + 10; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void Over() {
+            int x = Prod.Compute(1);
+            x = 2;
+            Assert.Equal(2, x);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute(int n) { return n + 10; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void Obs() {
+            int x = Prod.Compute(1);
+            Assert.Equal(11, x);
+            x = 2;
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: case_spec.rb:4
+    witness_type: "effect_trace"
+    witness_value: "compute(1)"
+    files:
+      prod.rb: |
+        def compute(n)
+          n + 10
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'c' do
+          it 'over' do
+            x = compute(1)
+            x = 2
+            expect(x).to eq(2)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      prod.rb: |
+        def compute(n)
+          n + 10
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'c' do
+          it 'obs' do
+            x = compute(1)
+            expect(x).to eq(11)
+            x = 2
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: tests/CaseTest.php:6
+    witness_type: "effect_trace"
+    witness_value: "Prod::compute(1)"
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function compute(int $n): int { return $n + 10; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class CaseTest extends TestCase {
+          public function testOver(): void {
+            $x = Prod::compute(1);
+            $x = 2;
+            $this->assertEquals(2, $x);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      src/Prod.php: |
+        <?php
+        namespace Shop;
+        class Prod {
+          public static function compute(int $n): int { return $n + 10; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Prod;
+        class CaseTest extends TestCase {
+          public function testObs(): void {
+            $x = Prod::compute(1);
+            $this->assertEquals(11, $x);
+            $x = 2;
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: Tests/ShopTests/CaseTests.swift:5
+    witness_type: "effect_trace"
+    witness_value: "Prod.compute(1)"
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func compute(_ n: Int) -> Int { return n + 10 }
+        }
+      Tests/ShopTests/CaseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CaseTests: XCTestCase {
+          func testOver() {
+            var x = Prod.compute(1)
+            x = 2
+            XCTAssertEqual(x, 2)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Sources/Shop/Prod.swift: |
+        public enum Prod {
+          public static func compute(_ n: Int) -> Int { return n + 10 }
+        }
+      Tests/ShopTests/CaseTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class CaseTests: XCTestCase {
+          func testObs() {
+            var x = Prod.compute(1)
+            XCTAssertEqual(x, 11)
+            x = 2
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: case_test.cc:4
+    witness_type: "effect_trace"
+    witness_value: "Prod::compute(1)"
+    files:
+      prod.h: |
+        struct Prod { static int compute(int n) { return n + 10; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(CaseSuite, Over) {
+          int x = Prod::compute(1);
+          x = 2;
+          EXPECT_EQ(x, 2);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        struct Prod { static int compute(int n) { return n + 10; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(CaseSuite, Obs) {
+          int x = Prod::compute(1);
+          EXPECT_EQ(x, 11);
+          x = 2;
+        }
 - id: T613
   title: Unchecked write
   scope: test
@@ -101,7 +1083,9 @@ rules:
           from: item.effects
           as: e
           where:
-            fact: [observable, e]
+            any:
+            - fact: [has_subject, e]
+            - fact: [escapes, e]
       - every:
           from: test.checks
           as: c
@@ -117,6 +1101,482 @@ rules:
   witness: effect_trace
   risk: The return status can pass without the expected write.
   advice: Read back the affected state.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_t613.py:3
+    witness_type: "omitted write"
+    witness_value: "omit write at line 2 and return bool \"true\""
+    files:
+      lib.py: |
+        def enable(obj):
+            obj.active = True
+            return True
+      test_t613.py: |
+        from lib import enable
+        def test_unchecked_write():
+            assert enable(obj) == True
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def enable(obj):
+            obj.active = True
+            return True
+      test_t613.py: |
+        from lib import enable
+        def test_checked_write():
+            assert enable(obj) == True
+            assert obj.active == True
+  - name: go_match
+    surface: go
+    expect: match
+    span: write_test.go:4
+    witness_type: "omitted write"
+    witness_value: "omit write at line 4 and return bool \"true\""
+    files:
+      prod.go: |
+        package demo
+        type Box struct { active bool }
+        func enable(obj *Box) bool {
+            obj.active = true
+            return true
+        }
+      write_test.go: |
+        package demo
+        import "testing"
+        func TestUncheckedWrite(t *testing.T) {
+            if enable(obj) != true { t.Fatal() }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package demo
+        type Box struct { active bool }
+        func enable(obj *Box) bool {
+            obj.active = true
+            return true
+        }
+      write_test.go: |
+        package demo
+        import "testing"
+        func TestCheckedWrite(t *testing.T) {
+            if enable(obj) != true { t.Fatal() }
+            if obj.active != true { t.Fatal() }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: write.test.js:3
+    witness_type: "omitted write"
+    witness_value: "omit write at line 2 and return bool \"true\""
+    files:
+      prod.js: |
+        export function enable(obj) {
+          obj.active = true;
+          return true;
+        }
+      write.test.js: |
+        import { enable } from "./prod.js";
+        test("unchecked", () => {
+          expect(enable(obj)).toBe(true);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function enable(obj) {
+          obj.active = true;
+          return true;
+        }
+      write.test.js: |
+        import { enable } from "./prod.js";
+        test("checked", () => {
+          expect(enable(obj)).toBe(true);
+          expect(obj.active).toBe(true);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: write.test.ts:3
+    witness_type: "omitted write"
+    witness_value: "omit write at line 2 and return bool \"true\""
+    files:
+      prod.ts: |
+        export function enable(obj: { active: boolean }): boolean {
+          obj.active = true;
+          return true;
+        }
+      write.test.ts: |
+        import { enable } from "./prod";
+        test("unchecked", () => {
+          expect(enable(obj)).toBe(true);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function enable(obj: { active: boolean }): boolean {
+          obj.active = true;
+          return true;
+        }
+      write.test.ts: |
+        import { enable } from "./prod";
+        test("checked", () => {
+          expect(enable(obj)).toBe(true);
+          expect(obj.active).toBe(true);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: write.test.tsx:3
+    witness_type: "omitted write"
+    witness_value: "omit write at line 2 and return bool \"true\""
+    files:
+      prod.ts: |
+        export function enable(obj: { active: boolean }): boolean {
+          obj.active = true;
+          return true;
+        }
+      write.test.tsx: |
+        import { enable } from "./prod";
+        test("unchecked", () => {
+          expect(enable(obj)).toBe(true);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function enable(obj: { active: boolean }): boolean {
+          obj.active = true;
+          return true;
+        }
+      write.test.tsx: |
+        import { enable } from "./prod";
+        test("checked", () => {
+          expect(enable(obj)).toBe(true);
+          expect(obj.active).toBe(true);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: write.rs:8
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      write.rs: |
+        struct Box { active: bool }
+        fn enable(obj: &mut Box) -> bool {
+            obj.active = true;
+            true
+        }
+        #[test]
+        fn unchecked_write() {
+            assert_eq!(enable(obj), true);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      write.rs: |
+        struct Box { active: bool }
+        fn enable(obj: &mut Box) -> bool {
+            obj.active = true;
+            true
+        }
+        #[test]
+        fn checked_write() {
+            assert_eq!(enable(obj), true);
+            assert_eq!(obj.active, true);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: WriteTest.java:5
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      Prod.java: |
+        class Prod {
+          static boolean enable(Box obj) {
+            obj.active = true;
+            return true;
+          }
+        }
+      WriteTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class WriteTest {
+          @Test void unchecked() {
+            assertEquals(true, Prod.enable(obj));
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      Prod.java: |
+        class Prod {
+          static boolean enable(Box obj) {
+            obj.active = true;
+            return true;
+          }
+        }
+      WriteTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class WriteTest {
+          @Test void checked() {
+            assertEquals(true, Prod.enable(obj));
+            assertEquals(true, obj.active);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/WriteTest.kt:6
+    witness_type: "omitted write"
+    witness_value: "omit write at line 4 and return bool \"true\""
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun enable(obj: Box): Boolean {
+            obj.active = true
+            return true
+          }
+        }
+      src/test/kotlin/WriteTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class WriteTest {
+          @Test fun unchecked() {
+            assertEquals(true, Calc.enable(obj))
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun enable(obj: Box): Boolean {
+            obj.active = true
+            return true
+          }
+        }
+      src/test/kotlin/WriteTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class WriteTest {
+          @Test fun checked() {
+            assertEquals(true, Calc.enable(obj))
+            assertEquals(true, obj.active)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: WriteTests.cs:4
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static bool Enable(Box obj) {
+            obj.Active = true;
+            return true;
+          }
+        }
+      WriteTests.cs: |
+        using Xunit;
+        public class WriteTests {
+          [Fact] public void Unchecked() {
+            Assert.Equal(true, Prod.Enable(obj));
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      Prod.cs: |
+        public static class Prod {
+          public static bool Enable(Box obj) {
+            obj.Active = true;
+            return true;
+          }
+        }
+      WriteTests.cs: |
+        using Xunit;
+        public class WriteTests {
+          [Fact] public void Checked() {
+            Assert.Equal(true, Prod.Enable(obj));
+            Assert.Equal(true, obj.Active);
+          }
+        }
+  - name: php_match
+    surface: php
+    expect: match
+    span: WriteTest.php:5
+    witness_type: "omitted write"
+    witness_value: "omit write at line 4 and return bool \"true\""
+    files:
+      Prod.php: |
+        <?php
+        class Prod {
+          public static function enable($obj): bool {
+            $obj->active = true;
+            return true;
+          }
+        }
+      WriteTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WriteTest extends TestCase {
+          public function testUnchecked(): void {
+            $this->assertEquals(true, Prod::enable($obj));
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      Prod.php: |
+        <?php
+        class Prod {
+          public static function enable($obj): bool {
+            $obj->active = true;
+            return true;
+          }
+        }
+      WriteTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WriteTest extends TestCase {
+          public function testChecked(): void {
+            $this->assertEquals(true, Prod::enable($obj));
+            $this->assertEquals(true, $obj->active);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: WriteTests.swift:3
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      Prod.swift: |
+        enum Prod {
+          static func enable(_ obj: Box) -> Bool {
+            obj.active = true
+            return true
+          }
+        }
+      WriteTests.swift: |
+        import Testing
+        @Test func unchecked() {
+          #expect(Prod.enable(obj) == true)
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      Prod.swift: |
+        enum Prod {
+          static func enable(_ obj: Box) -> Bool {
+            obj.active = true
+            return true
+          }
+        }
+      WriteTests.swift: |
+        import Testing
+        @Test func checked() {
+          #expect(Prod.enable(obj) == true)
+          #expect(obj.active == true)
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: write_test.cc:4
+    witness_type: "omitted write"
+    witness_value: "omit write at line 3 and return bool \"true\""
+    files:
+      prod.h: |
+        struct Box { bool active; };
+        inline bool enable(Box& obj) {
+          obj.active = true;
+          return true;
+        }
+      write_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(WriteSuite, Unchecked) {
+          EXPECT_EQ(enable(obj), true);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      prod.h: |
+        struct Box { bool active; };
+        inline bool enable(Box& obj) {
+          obj.active = true;
+          return true;
+        }
+      write_test.cc: |
+        #include <gtest/gtest.h>
+        #include "prod.h"
+        TEST(WriteSuite, Checked) {
+          EXPECT_EQ(enable(obj), true);
+          EXPECT_EQ(obj.active, true);
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: write_spec.rb:5
+    witness_type: "omitted write"
+    files:
+      lib.rb: |
+        def enable(obj)
+          obj[:active] = true
+          true
+        end
+      write_spec.rb: |
+        require_relative 'lib'
+        RSpec.describe 'write' do
+          it 'unchecked' do
+            obj = {}
+            expect(enable(obj)).to eq(true)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      lib.rb: |
+        def enable(obj)
+          obj[:active] = true
+          true
+        end
+      write_spec.rb: |
+        require_relative 'lib'
+        RSpec.describe 'write' do
+          it 'checked' do
+            obj = {}
+            expect(enable(obj)).to eq(true)
+            expect(obj[:active]).to eq(true)
+          end
+        end
 - id: T622
   title: Conditional bypass
   scope: test
@@ -127,12 +1587,17 @@ rules:
     as: item
     where:
       all:
-      - fact: [conditional, item]
+      - none:
+          from: item.checks
+          as: c
+          where:
+            fact: [same, c, c]
       - none:
           from: item.visits
           as: visit
           where:
             fact: [same, visit, visit]
+      - call: [path.conditional, item]
       - none:
           from: test.checks
           as: c
@@ -143,12 +1608,388 @@ rules:
               where:
                 fact: [complementary, c, guard]
       - not:
-          fact: [early_return, item]
+          call: [path.early_return, item]
       - call: [path.unchecked_success, test, item]
       - call: [path.checked_success, test]
   witness: feasible_path
   risk: A successful branch avoids every assertion.
   advice: Check the fallback branch.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_t622.py:2
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      test_t622.py: |
+        def test_conditional():
+            if ready:
+                assert status
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_t622.py: |
+        def test_both_branches():
+            if ready:
+                assert status
+            else:
+                assert blocked
+  - name: go_match
+    surface: go
+    expect: match
+    span: cond_test.go:4
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond_test.go: |
+        package p
+        import "testing"
+        func TestConditional(t *testing.T) {
+            if ready {
+                if !status {
+                    t.Fatal("bad")
+                }
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      cond_test.go: |
+        package p
+        import "testing"
+        func TestBothBranches(t *testing.T) {
+            if ready {
+                if !status {
+                    t.Fatal("bad")
+                }
+            } else {
+                if !blocked {
+                    t.Fatal("bad")
+                }
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: cond.test.js:2
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond.test.js: |
+        test("conditional", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      cond.test.js: |
+        test("both", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          } else {
+            expect(blocked).toBeTruthy();
+          }
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: cond.test.ts:2
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond.test.ts: |
+        test("conditional", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      cond.test.ts: |
+        test("both", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          } else {
+            expect(blocked).toBeTruthy();
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: cond.test.tsx:2
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond.test.tsx: |
+        test("conditional", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      cond.test.tsx: |
+        test("both", () => {
+          if (ready) {
+            expect(status).toBeTruthy();
+          } else {
+            expect(blocked).toBeTruthy();
+          }
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: cond.rs:3
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond.rs: |
+        #[test]
+        fn conditional() {
+            if ready {
+                assert!(status);
+            }
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      cond.rs: |
+        #[test]
+        fn both() {
+            if ready {
+                assert!(status);
+            } else {
+                assert!(blocked);
+            }
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: CondTest.java:5
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      CondTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CondTest {
+          @Test void conditional() {
+            if (ready) {
+              assertTrue(status);
+            }
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      CondTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CondTest {
+          @Test void both() {
+            if (ready) {
+              assertTrue(status);
+            } else {
+              assertTrue(blocked);
+            }
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: CondTest.kt:5
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      CondTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class CondTest {
+          @Test fun conditional() {
+            if (ready) {
+              assertTrue(status)
+            }
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      CondTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class CondTest {
+          @Test fun both() {
+            if (ready) {
+              assertTrue(status)
+            } else {
+              assertTrue(blocked)
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: CondTests.cs:4
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      CondTests.cs: |
+        using Xunit;
+        public class CondTests {
+          [Fact] public void Conditional() {
+            if (ready) {
+              Assert.True(status);
+            }
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      CondTests.cs: |
+        using Xunit;
+        public class CondTests {
+          [Fact] public void Both() {
+            if (ready) {
+              Assert.True(status);
+            } else {
+              Assert.True(blocked);
+            }
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: cond_spec.rb:3
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond_spec.rb: |
+        RSpec.describe 'cond' do
+          it 'conditional' do
+            if ready
+              expect(status).to be_truthy
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      cond_spec.rb: |
+        RSpec.describe 'cond' do
+          it 'both' do
+            if ready
+              expect(status).to be_truthy
+            else
+              expect(blocked).to be_truthy
+            end
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: CondTest.php:5
+    witness_type: "feasible_path"
+    witness_value: "branch $ready = false, 0 checks executed"
+    files:
+      CondTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class CondTest extends TestCase {
+          public function testConditional(): void {
+            if ($ready) {
+              $this->assertTrue($status);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      CondTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class CondTest extends TestCase {
+          public function testBoth(): void {
+            if ($ready) {
+              $this->assertTrue($status);
+            } else {
+              $this->assertTrue($blocked);
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: CondTests.swift:4
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      CondTests.swift: |
+        import XCTest
+        final class CondTests: XCTestCase {
+          func testConditional() {
+            if ready {
+              XCTAssertTrue(status)
+            }
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      CondTests.swift: |
+        import XCTest
+        final class CondTests: XCTestCase {
+          func testBoth() {
+            if ready {
+              XCTAssertTrue(status)
+            } else {
+              XCTAssertTrue(blocked)
+            }
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: cond_test.cc:3
+    witness_type: "feasible_path"
+    witness_value: "branch ready = false, 0 checks executed"
+    files:
+      cond_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(CondSuite, Conditional) {
+          if (ready) {
+            EXPECT_TRUE(status);
+          }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      cond_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(CondSuite, Both) {
+          if (ready) {
+            EXPECT_TRUE(status);
+          } else {
+            EXPECT_TRUE(blocked);
+          }
+        }
 - id: T624
   title: Caught failure
   scope: test
@@ -159,11 +2000,369 @@ rules:
     as: item
     where:
       all:
-      - fact: [caught_failure, item]
-      - fact: [successful, item]
+      - call: [path.caught_assertion, item]
+      - call: [path.successful, test, item]
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_t624.py:2
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      test_t624.py: |
+        def test_swallowed():
+            try:
+                assert False
+            except AssertionError:
+                pass
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_t624.py: |
+        def test_rethrown():
+            try:
+                assert False
+            except AssertionError:
+                raise
+  - name: js_match
+    surface: js
+    expect: match
+    span: catch.test.js:2
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      catch.test.js: |
+        test("swallow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {}
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      catch.test.js: |
+        test("rethrow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {
+            throw e;
+          }
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: catch.test.ts:2
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      catch.test.ts: |
+        test("swallow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {}
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      catch.test.ts: |
+        test("rethrow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {
+            throw e;
+          }
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: catch.test.tsx:2
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      catch.test.tsx: |
+        test("swallow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {}
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      catch.test.tsx: |
+        test("rethrow", () => {
+          try {
+            expect(compute()).toBe(1);
+          } catch (e) {
+            throw e;
+          }
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: CatchTest.java:5
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CatchTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CatchTest {
+          @Test void swallow() {
+            try {
+              assertEquals(1, compute());
+            } catch (Throwable e) {}
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      CatchTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CatchTest {
+          @Test void rethrow() {
+            try {
+              assertEquals(1, compute());
+            } catch (Throwable e) {
+              throw e;
+            }
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: CatchTest.kt:5
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CatchTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class CatchTest {
+          @Test fun swallow() {
+            try {
+              assertEquals(1, compute())
+            } catch (e: Throwable) {}
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      CatchTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class CatchTest {
+          @Test fun rethrow() {
+            try {
+              assertEquals(1, compute())
+            } catch (e: Throwable) {
+              throw e
+            }
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: CatchTests.cs:4
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CatchTests.cs: |
+        using Xunit;
+        public class CatchTests {
+          [Fact] public void Swallow() {
+            try {
+              Assert.Equal(1, compute());
+            } catch (System.Exception) {}
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      CatchTests.cs: |
+        using Xunit;
+        public class CatchTests {
+          [Fact] public void Rethrow() {
+            try {
+              Assert.Equal(1, compute());
+            } catch (System.Exception) {
+              throw;
+            }
+          }
+        }
+  - name: cs_setup_throw_post_assert
+    surface: cs
+    expect: clear
+    files:
+      CatchTests.cs: |
+        using System;
+        using Xunit;
+        public class CatchTests {
+          [Fact] public void SetupThrowPostAssert() {
+            Exception caught = null;
+            try {
+              throw new InvalidOperationException("boom");
+            } catch (Exception ex) {
+              caught = ex;
+            }
+            Assert.Equal("boom", format(caught));
+          }
+        }
+  - name: cs_setup_throw_handler_assert
+    surface: cs
+    expect: clear
+    files:
+      CatchTests.cs: |
+        using System;
+        using Xunit;
+        public class CatchTests {
+          [Fact] public void SetupThrowHandlerAssert() {
+            try {
+              throw new InvalidOperationException("boom");
+            } catch (Exception ex) {
+              Assert.Equal("boom", ex.Message);
+            }
+          }
+        }
+  - name: cs_setup_throw_with_passing_check
+    surface: cs
+    expect: clear
+    files:
+      CatchTests.cs: |
+        using System;
+        using Xunit;
+        public class CatchTests {
+          [Fact] public void SetupThrowWithPassingCheck() {
+            Exception caught = null;
+            try {
+              Assert.True(true);
+              throw new InvalidOperationException("boom");
+            } catch (Exception ex) {
+              caught = ex;
+            }
+            Assert.Equal("boom", format(caught));
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: catch_spec.rb:3
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      catch_spec.rb: |
+        RSpec.describe 'catch' do
+          it 'swallow' do
+            begin
+              expect(compute()).to eq(1)
+            rescue ::Exception
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      catch_spec.rb: |
+        RSpec.describe 'catch' do
+          it 'rethrow' do
+            begin
+              expect(compute()).to eq(1)
+            rescue ::Exception => e
+              raise e
+            end
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: CatchTest.php:5
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CatchTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class CatchTest extends TestCase {
+          public function testSwallow(): void {
+            try {
+              $this->assertEquals(1, compute());
+            } catch (\Throwable $e) {}
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      CatchTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class CatchTest extends TestCase {
+          public function testRethrow(): void {
+            try {
+              $this->assertEquals(1, compute());
+            } catch (\Throwable $e) {
+              throw $e;
+            }
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: CaughtTests.swift:4
+    witness_type: "feasible_path"
+    witness_value: "caught failure, 1 checks executed"
+    files:
+      CaughtTests.swift: |
+        import XCTest
+        final class CaughtTests: XCTestCase {
+            func testSwallowedUnwrap() {
+                do {
+                    _ = try XCTUnwrap(compute())
+                } catch {
+                }
+            }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      CaughtTests.swift: |
+        import XCTest
+        final class CaughtTests: XCTestCase {
+            func testRethrownUnwrap() throws {
+                do {
+                    _ = try XCTUnwrap(compute())
+                } catch {
+                    throw error
+                }
+            }
+        }
+  - name: swift_recording_control
+    surface: swift
+    expect: clear
+    files:
+      CaughtTests.swift: |
+        import XCTest
+        final class CaughtTests: XCTestCase {
+            func testRecordingOnlyAssert() {
+                do {
+                    XCTAssertEqual(1, 2)
+                } catch {
+                }
+            }
+        }
 - id: T409
   title: Check runs on no successful path
   scope: test
@@ -175,17 +2374,358 @@ rules:
     where:
       all:
       - not:
-          fact: [inert, item]
-      - not:
-          fact: [reachable, item]
+          fact: [check_operator, item, inert]
+      - call: [check.idle, test, item]
       - exists:
           from: test.paths
           as: p
           where:
-            fact: [successful, p]
+            call: [path.successful, test, p]
   witness: source_span
   risk: The test can pass without ever executing this check.
   advice: Move the check onto a path the test actually runs, or call the local helper.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_idle.py:5
+    witness_type: "source_span"
+    witness_value: "items == []"
+    files:
+      test_idle.py: |
+        import pytest
+        def test_raises():
+            with pytest.raises(ValueError):
+                add_item(-1)
+                assert items == []
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_idle.py: |
+        import pytest
+        def test_warns():
+            with pytest.warns(RuntimeWarning):
+                x = calc(1)
+                assert x == 2
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: idle.test.ts:5
+    witness_type: "source_span"
+    witness_value: "expect(x).toBe(2)"
+    files:
+      idle.test.ts: |
+        import { test, expect } from "vitest";
+        test("ret", () => {
+          const x = calc(1);
+          return;
+          expect(x).toBe(2);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      idle.test.ts: |
+        import { test, expect } from "vitest";
+        test("reached", () => {
+          const x = calc(1);
+          expect(x).toBe(2);
+        });
+  - name: go_match
+    surface: go
+    expect: match
+    span: idle_test.go:6
+    witness_type: "source_span"
+    witness_value: "x != 2"
+    files:
+      idle_test.go: |
+        package p
+        import "testing"
+        func TestAfterReturn(t *testing.T) {
+            x := calc(1)
+            return
+            if x != 2 {
+                t.Fatal("bad")
+            }
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      idle_test.go: |
+        package p
+        import "testing"
+        func TestReached(t *testing.T) {
+            x := calc(1)
+            if x != 2 {
+                t.Fatal("bad")
+            }
+        }
+  - name: js_match
+    surface: js
+    expect: match
+    span: idle.test.js:4
+    witness_type: "source_span"
+    witness_value: "expect(x).toBe(2)"
+    files:
+      idle.test.js: |
+        test("ret", () => {
+          const x = calc(1);
+          return;
+          expect(x).toBe(2);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      idle.test.js: |
+        test("reached", () => {
+          const x = calc(1);
+          expect(x).toBe(2);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: idle.test.tsx:4
+    witness_type: "source_span"
+    witness_value: "expect(x).toBe(2)"
+    files:
+      idle.test.tsx: |
+        test("ret", () => {
+          const x = calc(1);
+          return;
+          expect(x).toBe(2);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      idle.test.tsx: |
+        test("reached", () => {
+          const x = calc(1);
+          expect(x).toBe(2);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: idle.rs:5
+    witness_type: "source_span"
+    witness_value: "assert_eq!(x, 2)"
+    files:
+      idle.rs: |
+        #[test]
+        fn ret() {
+            let x = calc(1);
+            return;
+            assert_eq!(x, 2);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      idle.rs: |
+        #[test]
+        fn reached() {
+            let x = calc(1);
+            assert_eq!(x, 2);
+        }
+  - name: java_match
+    surface: java
+    expect: match
+    span: IdleTest.java:7
+    witness_type: "source_span"
+    witness_value: "assertEquals(2, x)"
+    files:
+      IdleTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class IdleTest {
+          @Test void ret() {
+            int x = calc(1);
+            return;
+            assertEquals(2, x);
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      IdleTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class IdleTest {
+          @Test void reached() {
+            int x = calc(1);
+            assertEquals(2, x);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: IdleTest.kt:7
+    witness_type: "source_span"
+    witness_value: "assertEquals(2, x)"
+    files:
+      IdleTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class IdleTest {
+          @Test fun ret() {
+            val x = calc(1)
+            return
+            assertEquals(2, x)
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      IdleTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class IdleTest {
+          @Test fun reached() {
+            val x = calc(1)
+            assertEquals(2, x)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: IdleTests.cs:6
+    witness_type: "source_span"
+    witness_value: "Assert.Equal(2, x)"
+    files:
+      IdleTests.cs: |
+        using Xunit;
+        public class IdleTests {
+          [Fact] public void Ret() {
+            var x = calc(1);
+            return;
+            Assert.Equal(2, x);
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      IdleTests.cs: |
+        using Xunit;
+        public class IdleTests {
+          [Fact] public void Reached() {
+            var x = calc(1);
+            Assert.Equal(2, x);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: idle_spec.rb:5
+    witness_type: "source_span"
+    witness_value: "expect(x).to eq(2)"
+    files:
+      idle_spec.rb: |
+        RSpec.describe 'idle' do
+          it 'ret' do
+            x = calc(1)
+            return
+            expect(x).to eq(2)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      idle_spec.rb: |
+        RSpec.describe 'idle' do
+          it 'reached' do
+            x = calc(1)
+            expect(x).to eq(2)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: IdleTest.php:7
+    witness_type: "source_span"
+    witness_value: "$this->assertEquals(2, $x)"
+    files:
+      IdleTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class IdleTest extends TestCase {
+          public function testRet(): void {
+            $x = calc(1);
+            return;
+            $this->assertEquals(2, $x);
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      IdleTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class IdleTest extends TestCase {
+          public function testReached(): void {
+            $x = calc(1);
+            $this->assertEquals(2, $x);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: IdleTests.swift:6
+    witness_type: "source_span"
+    witness_value: "XCTAssertEqual(x, 2)"
+    files:
+      IdleTests.swift: |
+        import XCTest
+        final class IdleTests: XCTestCase {
+          func testRet() {
+            let x = calc(1)
+            return
+            XCTAssertEqual(x, 2)
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      IdleTests.swift: |
+        import XCTest
+        final class IdleTests: XCTestCase {
+          func testReached() {
+            let x = calc(1)
+            XCTAssertEqual(x, 2)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: idle_test.cc:5
+    witness_type: "source_span"
+    witness_value: "EXPECT_EQ(x, 2)"
+    files:
+      idle_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(IdleSuite, Ret) {
+          int x = calc(1);
+          return;
+          EXPECT_EQ(x, 2);
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      idle_test.cc: |
+        #include <gtest/gtest.h>
+        TEST(IdleSuite, Reached) {
+          int x = calc(1);
+          EXPECT_EQ(x, 2);
+        }
 - id: T608
   title: Checked value comes from an unconfigured double
   scope: test
@@ -196,13 +2736,60 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
       - not:
-          fact: [interaction, item]
+          fact: [check_operator, item, interaction]
       - fact: [double_derived, item.subject]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.
   advice: Configure the collaborator double or assert on a value computed by production code.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_m.py:4
+    witness_type: "paired_slice"
+    witness_value: "cart.total()"
+    files:
+      test_m.py: |
+        from unittest.mock import MagicMock
+        def test_unconfigured():
+            cart = MagicMock()
+            assert cart.total()
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_m.py: |
+        from unittest.mock import MagicMock
+        def test_configured():
+            cart = MagicMock()
+            cart.total.return_value = 5
+            assert cart.total() == 5
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: m_spec.rb:4
+    witness_type: "paired_slice"
+    witness_value: "expect(cart.total).to be_truthy"
+    files:
+      m_spec.rb: |
+        RSpec.describe 'mock' do
+          it 'unconfigured spy' do
+            cart = spy('cart')
+            expect(cart.total).to be_truthy
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      m_spec.rb: |
+        RSpec.describe 'mock' do
+          it 'real call' do
+            expect(compute()).to eq(5)
+          end
+        end
 - id: T609
   title: Subject is replaced by a double
   scope: test
@@ -222,6 +2809,127 @@ rules:
   witness: paired_slice
   risk: The test patches the same production definition that it calls, so the real implementation never runs.
   advice: Patch only collaborators of the subject under test.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_shop.py:5
+    witness_type: "paired_slice"
+    witness_value: "shop.price(5)"
+    files:
+      shop.py: |
+        def price(x):
+            return x * 2
+        def tax(x):
+            return x * 0.1
+      test_shop.py: |
+        from unittest.mock import patch
+        import shop
+        def test_subject_patched():
+            with patch("shop.price", return_value=10):
+                assert shop.price(5) == 10
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      shop.py: |
+        def price(x):
+            return x * 2
+        def tax(x):
+            return x * 0.1
+      test_shop.py: |
+        from unittest.mock import patch
+        import shop
+        def test_collab_patched():
+            with patch("shop.tax", return_value=1):
+                assert shop.price(5) == 10
+  - name: js_match
+    surface: js
+    expect: match
+    span: shop.test.js:4
+    witness_type: "paired_slice"
+    witness_value: "shop.price(5)"
+    files:
+      shop.js: |
+        export function price(x) { return x * 2; }
+        export function tax(x) { return x * 0.1; }
+      shop.test.js: |
+        import * as shop from "./shop";
+        test("patched", () => {
+          vi.spyOn(shop, "price");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      shop.js: |
+        export function price(x) { return x * 2; }
+        export function tax(x) { return x * 0.1; }
+      shop.test.js: |
+        import * as shop from "./shop";
+        test("collab", () => {
+          vi.spyOn(shop, "tax");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: shop.test.ts:4
+    witness_type: "paired_slice"
+    witness_value: "shop.price(5)"
+    files:
+      shop.ts: |
+        export function price(x: number) { return x * 2; }
+        export function tax(x: number) { return x * 0.1; }
+      shop.test.ts: |
+        import * as shop from "./shop";
+        test("patched", () => {
+          vi.spyOn(shop, "price");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      shop.ts: |
+        export function price(x: number) { return x * 2; }
+        export function tax(x: number) { return x * 0.1; }
+      shop.test.ts: |
+        import * as shop from "./shop";
+        test("collab", () => {
+          vi.spyOn(shop, "tax");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: shop.test.tsx:4
+    witness_type: "paired_slice"
+    witness_value: "shop.price(5)"
+    files:
+      shop.tsx: |
+        export function price(x: number) { return x * 2; }
+        export function tax(x: number) { return x * 0.1; }
+      shop.test.tsx: |
+        import * as shop from "./shop";
+        test("patched", () => {
+          vi.spyOn(shop, "price");
+          expect(shop.price(5)).toBe(10);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      shop.tsx: |
+        export function price(x: number) { return x * 2; }
+        export function tax(x: number) { return x * 0.1; }
+      shop.test.tsx: |
+        import * as shop from "./shop";
+        test("collab", () => {
+          vi.spyOn(shop, "tax");
+          expect(shop.price(5)).toBe(10);
+        });
 - id: T610
   title: Interaction accepts any arguments
   scope: test
@@ -232,7 +2940,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [interaction, item]
+      - fact: [check_operator, item, interaction]
       - exists:
           from: item.operands
           as: arg
@@ -248,6 +2956,243 @@ rules:
   witness: paired_slice
   risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
   advice: Match at least one concrete argument passed to the collaborator.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_w.py:5
+    witness_type: "paired_slice"
+    witness_value: "store.put.assert_called_once_with(ANY, ANY)"
+    files:
+      test_w.py: |
+        from unittest.mock import MagicMock, ANY
+        def test_any():
+            store = MagicMock()
+            store.put("a", 1)
+            store.put.assert_called_once_with(ANY, ANY)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_w.py: |
+        from unittest.mock import MagicMock, ANY
+        def test_concrete():
+            store = MagicMock()
+            store.put("a", 1)
+            store.put.assert_called_once_with(ANY, 1)
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: w.test.ts:4
+    witness_type: "paired_slice"
+    witness_value: "expect(fn).toHaveBeenCalledWith(expect.anything())"
+    files:
+      w.test.ts: |
+        test("wild", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(expect.anything());
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      w.test.ts: |
+        test("concrete", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(1);
+        });
+  - name: js_match
+    surface: js
+    expect: match
+    span: w.test.js:4
+    witness_type: "paired_slice"
+    witness_value: "expect(fn).toHaveBeenCalledWith(expect.anything())"
+    files:
+      w.test.js: |
+        test("wild", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(expect.anything());
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      w.test.js: |
+        test("concrete", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(1);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: w.test.tsx:4
+    witness_type: "paired_slice"
+    witness_value: "expect(fn).toHaveBeenCalledWith(expect.anything())"
+    files:
+      w.test.tsx: |
+        test("wild", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(expect.anything());
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      w.test.tsx: |
+        test("concrete", () => {
+          const fn = jest.fn();
+          fn(1);
+          expect(fn).toHaveBeenCalledWith(1);
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: WildTest.java:7
+    witness_type: "paired_slice"
+    witness_value: "verify(store).put(anyString())"
+    files:
+      WildTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.mockito.Mockito.*;
+        class WildTest {
+          @Test void wild() {
+            var store = mock(Store.class);
+            store.put("a");
+            verify(store).put(anyString());
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      WildTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.mockito.Mockito.*;
+        class WildTest {
+          @Test void concrete() {
+            var store = mock(Store.class);
+            verify(store).put("a");
+          }
+        }
+  - name: java_unknown
+    surface: java
+    expect: unknown
+    files:
+      WildTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.mockito.Mockito.*;
+        class WildTest {
+          @Test void unresolvedCall() {
+            var store = mock(Store.class);
+            store.put("a");
+            verify(store).put("a");
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: WildTest.kt:7
+    witness_type: "paired_slice"
+    witness_value: "verify(store).put(anyString())"
+    files:
+      WildTest.kt: |
+        import kotlin.test.Test
+        import org.mockito.Mockito.*
+        class WildTest {
+          @Test fun wild() {
+            val store = mock(Store::class.java)
+            store.put("a")
+            verify(store).put(anyString())
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      WildTest.kt: |
+        import kotlin.test.Test
+        import org.mockito.Mockito.*
+        class WildTest {
+          @Test fun concrete() {
+            val store = mock(Store::class.java)
+            verify(store).put("a")
+          }
+        }
+  - name: kt_unknown
+    surface: kt
+    expect: unknown
+    files:
+      WildTest.kt: |
+        import kotlin.test.Test
+        import org.mockito.Mockito.*
+        class WildTest {
+          @Test fun unresolvedCall() {
+            val store = mock(Store::class.java)
+            store.put("a")
+            verify(store).put("a")
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: wild_spec.rb:5
+    witness_type: "paired_slice"
+    witness_value: "expect(store).to have_received(:put).with(anything, anything)"
+    files:
+      wild_spec.rb: |
+        RSpec.describe 'wild' do
+          it 'any' do
+            store = spy('store')
+            store.put('a', 1)
+            expect(store).to have_received(:put).with(anything, anything)
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      wild_spec.rb: |
+        RSpec.describe 'wild' do
+          it 'concrete' do
+            store = spy('store')
+            store.put('a', 1)
+            expect(store).to have_received(:put).with('a', anything)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: WildTest.php:6
+    witness_type: "paired_slice"
+    witness_value: "$store->expects($this->once())->method('put')->with($this->anything(), $this->anything())"
+    files:
+      WildTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WildTest extends TestCase {
+          public function testAny(): void {
+            $store = $this->createMock(Store::class);
+            $store->expects($this->once())->method('put')->with($this->anything(), $this->anything());
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      WildTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class WildTest extends TestCase {
+          public function testConcrete(): void {
+            $store = $this->createMock(Store::class);
+            $store->expects($this->once())->method('put')->with('a', $this->anything());
+          }
+        }
 - id: T626
   title: Any failure satisfies the expectation
   scope: test
@@ -258,12 +3203,130 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
-      - fact: [broad_failure, item]
-      - fact: [competing_failure, item]
+      - call: [check.broad_failure, test, item]
+      - call: [check.competing_failure, test, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
   advice: Assert a specific error type, message pattern, or property of the caught failure.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_ef.py:3
+    witness_type: "source_span"
+    witness_value: "make_item"
+    files:
+      test_ef.py: |
+        import pytest
+        def test_broad():
+            with pytest.raises(Exception):
+                work(make_item(), -1)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_ef.py: |
+        import pytest
+        def test_narrow():
+            with pytest.raises(ValueError):
+                work(make_item(), -1)
+  - name: js_match
+    surface: js
+    expect: match
+    span: ef.test.js:2
+    witness_type: "source_span"
+    witness_value: "makeItem"
+    files:
+      ef.test.js: |
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      ef.test.js: |
+        test("narrow", () => {
+          expect(() => work(makeItem(), -1)).toThrow(RangeError);
+        });
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: ef.test.ts:2
+    witness_type: "source_span"
+    witness_value: "makeItem"
+    files:
+      ef.test.ts: |
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      ef.test.ts: |
+        test("narrow", () => {
+          expect(() => work(makeItem(), -1)).toThrow(RangeError);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: ef.test.tsx:2
+    witness_type: "source_span"
+    witness_value: "makeItem"
+    files:
+      ef.test.tsx: |
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      ef.test.tsx: |
+        test("narrow", () => {
+          expect(() => work(makeItem(), -1)).toThrow(RangeError);
+        });
+  - name: rs_match
+    surface: rs
+    expect: match
+    span: ef_test.rs:5
+    witness_type: "source_span"
+    witness_value: "make_item"
+    files:
+      ef_test.rs: |
+        fn make_item() -> i32 { panic!("prep") }
+        fn work(x: i32, y: i32) { panic!("negative input") }
+        #[test]
+        #[should_panic]
+        fn panics_bare() {
+            work(make_item(), -1);
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      ef_test.rs: |
+        fn make_item() -> i32 { panic!("prep") }
+        fn work(x: i32, y: i32) { panic!("negative input") }
+        #[test]
+        #[should_panic(expected = "negative input")]
+        fn panics_expected() {
+            work(make_item(), -1);
+        }
+  - name: rs_unknown
+    surface: rs
+    expect: unknown
+    files:
+      ef_test.rs: |
+        fn make_item() -> i32 { panic!("prep") }
+        fn work(x: i32, y: i32) { panic!("negative input") }
+        #[test]
+        #[should_panic(expected = MSG)]
+        fn panics_const() {
+            work(make_item(), -1);
+        }
 - id: T627
   title: Expected failure does not say which call fails
   scope: test
@@ -274,13 +3337,37 @@ rules:
     as: item
     where:
       all:
-      - fact: [reachable, item]
-      - fact: [ambiguous_failure, item]
+      - call: [check.ambiguous_failure, test, item]
+      - call: [check.reachable, test, item]
   witness: paired_slice
   risk: Multiple calls inside the expected-failure block can fail, so an earlier setup or parse failure satisfies the check.
   advice: Keep only the single call expected to fail inside the expected-failure block.
+  examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_ef.py:3
+    witness_type: "paired_slice"
+    witness_value: "pytest.raises(ValueError)"
+    files:
+      test_ef.py: |
+        import pytest
+        def test_multi():
+            with pytest.raises(ValueError):
+                cfg = parse_cfg("x")
+                work(cfg)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_ef.py: |
+        import pytest
+        def test_single():
+            cfg = parse_cfg("x")
+            with pytest.raises(ValueError):
+                work(cfg)
 - id: T628
-  title: Checks run only when a failure is caught
+  title: A successful path skips every check
   scope: test
   severity: medium
   claim: admits
@@ -289,21 +3376,412 @@ rules:
     as: route
     where:
       all:
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - call: [path.unchecked_success, test, route]
       - not:
-          fact: [handler_path, route]
+          call: [path.handler_path, route]
       - exists:
           from: test.paths
           as: other
           where:
             all:
-            - fact: [handler_path, other]
+            - call: [path.handler_path, other]
             - exists:
                 from: other.checks
                 as: c
                 where:
                   fact: [contains, test.checks, c]
   witness: feasible_path
-  risk: Every check sits inside a failure handler, so if the guarded block completes without throwing, the test passes without running any check.
-  advice: Fail explicitly after the guarded call, or use the framework's expected-failure assertion.
+  risk: The identified non-handler path can complete without running a check, while another path includes a failure handler and a check.
+  advice: Ensure every normal completion path runs an intended check, or use the framework's expected-failure assertion.
+  examples:
+  - name: ts_match
+    surface: ts
+    expect: match
+    span: ef.test.ts:2
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    files:
+      ef.test.ts: |
+        test("catch only", () => {
+          try {
+            parse("{");
+          } catch (e) {
+            expect(e).toBeInstanceOf(SyntaxError);
+          }
+        });
+  - name: ts_control
+    surface: ts
+    expect: clear
+    files:
+      ef.test.ts: |
+        test("flag after", () => {
+          let caught = false;
+          try {
+            parse("{");
+          } catch (e) {
+            caught = true;
+          }
+          expect(caught).toBe(true);
+        });
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_ef.py:2
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    files:
+      test_ef.py: |
+        def test_catch_only():
+            try:
+                parse("{")
+            except Exception as e:
+                assert e is not None
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      test_ef.py: |
+        def test_flag_after():
+            caught = False
+            try:
+                parse("{")
+            except Exception:
+                caught = True
+            assert caught == True
+  - name: py_mixed_match
+    surface: py
+    expect: match
+    span: test_ef.py:2
+    witness_type: "feasible_path"
+    witness_value: "branch flag = false, 0 checks executed, assuming parse at line 5 returns"
+    files:
+      test_ef.py: |
+        def test_mixed_handler(flag):
+            if flag:
+                assert check_outer() == 1
+            try:
+                parse("{")
+            except Exception as e:
+                assert e is not None
+  - name: py_mixed_control
+    surface: py
+    expect: clear
+    files:
+      test_ef.py: |
+        def test_mixed_handler_checked(flag):
+            caught = False
+            if flag:
+                assert check_outer() == 1
+            try:
+                parse("{")
+            except Exception:
+                caught = True
+            assert caught == True
+  - name: js_match
+    surface: js
+    expect: match
+    span: ef.test.js:2
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    files:
+      ef.test.js: |
+        test("catch only", () => {
+          try {
+            parse("{");
+          } catch (e) {
+            expect(e).toBeInstanceOf(SyntaxError);
+          }
+        });
+  - name: js_control
+    surface: js
+    expect: clear
+    files:
+      ef.test.js: |
+        test("flag after", () => {
+          let caught = false;
+          try {
+            parse("{");
+          } catch (e) {
+            caught = true;
+          }
+          expect(caught).toBe(true);
+        });
+  - name: tsx_match
+    surface: tsx
+    expect: match
+    span: ef.test.tsx:2
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    files:
+      ef.test.tsx: |
+        test("catch only", () => {
+          try {
+            parse("{");
+          } catch (e) {
+            expect(e).toBeInstanceOf(SyntaxError);
+          }
+        });
+  - name: tsx_control
+    surface: tsx
+    expect: clear
+    files:
+      ef.test.tsx: |
+        test("flag after", () => {
+          let caught = false;
+          try {
+            parse("{");
+          } catch (e) {
+            caught = true;
+          }
+          expect(caught).toBe(true);
+        });
+  - name: java_match
+    surface: java
+    expect: match
+    span: EfTest.java:5
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    files:
+      EfTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EfTest {
+          @Test void catchOnly() {
+            try {
+              parse("{");
+            } catch (Throwable e) {
+              assertNotNull(e);
+            }
+          }
+        }
+  - name: java_control
+    surface: java
+    expect: clear
+    files:
+      EfTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class EfTest {
+          @Test void flagAfter() {
+            boolean caught = false;
+            try {
+              parse("{");
+            } catch (Throwable e) {
+              caught = true;
+            }
+            assertTrue(caught);
+          }
+        }
+  - name: kt_match
+    surface: kt
+    expect: match
+    span: EfTest.kt:5
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    files:
+      EfTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertNotNull
+        class EfTest {
+          @Test fun catchOnly() {
+            try {
+              parse("{")
+            } catch (e: Throwable) {
+              assertNotNull(e)
+            }
+          }
+        }
+  - name: kt_control
+    surface: kt
+    expect: clear
+    files:
+      EfTest.kt: |
+        import kotlin.test.Test
+        import kotlin.test.assertTrue
+        class EfTest {
+          @Test fun flagAfter() {
+            var caught = false
+            try {
+              parse("{")
+            } catch (e: Throwable) {
+              caught = true
+            }
+            assertTrue(caught)
+          }
+        }
+  - name: cs_match
+    surface: cs
+    expect: match
+    span: EfTests.cs:5
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    files:
+      EfTests.cs: |
+        using System;
+        using Xunit;
+        public class EfTests {
+          [Fact] public void CatchOnly() {
+            try {
+              parse("{");
+            } catch (Exception e) {
+              Assert.NotNull(e);
+            }
+          }
+        }
+  - name: cs_control
+    surface: cs
+    expect: clear
+    files:
+      EfTests.cs: |
+        using System;
+        using Xunit;
+        public class EfTests {
+          [Fact] public void FlagAfter() {
+            bool caught = false;
+            try {
+              parse("{");
+            } catch (Exception) {
+              caught = true;
+            }
+            Assert.True(caught);
+          }
+        }
+  - name: rb_match
+    surface: rb
+    expect: match
+    span: ef_spec.rb:3
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 4 returns"
+    files:
+      ef_spec.rb: |
+        RSpec.describe 'ef' do
+          it 'catch only' do
+            begin
+              parse('{')
+            rescue ::Exception => e
+              expect(e).not_to be_nil
+            end
+          end
+        end
+  - name: rb_control
+    surface: rb
+    expect: clear
+    files:
+      ef_spec.rb: |
+        RSpec.describe 'ef' do
+          it 'flag after' do
+            caught = false
+            begin
+              parse('{')
+            rescue Exception
+              caught = true
+            end
+            expect(caught).to eq(true)
+          end
+        end
+  - name: php_match
+    surface: php
+    expect: match
+    span: EfTest.php:5
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    files:
+      EfTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class EfTest extends TestCase {
+          public function testCatchOnly(): void {
+            try {
+              parse('{');
+            } catch (\Throwable $e) {
+              $this->assertNotNull($e);
+            }
+          }
+        }
+  - name: php_control
+    surface: php
+    expect: clear
+    files:
+      EfTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        class EfTest extends TestCase {
+          public function testFlagAfter(): void {
+            $caught = false;
+            try {
+              parse('{');
+            } catch (\Exception $e) {
+              $caught = true;
+            }
+            $this->assertTrue($caught);
+          }
+        }
+  - name: swift_match
+    surface: swift
+    expect: match
+    span: EfTests.swift:4
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 5 returns"
+    files:
+      EfTests.swift: |
+        import XCTest
+        final class EfTests: XCTestCase {
+          func testCatchOnly() {
+            do {
+              try parse("{")
+            } catch {
+              XCTAssertNotNil(error)
+            }
+          }
+        }
+  - name: swift_control
+    surface: swift
+    expect: clear
+    files:
+      EfTests.swift: |
+        import XCTest
+        final class EfTests: XCTestCase {
+          func testFlagAfter() {
+            var caught = false
+            do {
+              try parse("{")
+            } catch {
+              caught = true
+            }
+            XCTAssertTrue(caught)
+          }
+        }
+  - name: cpp_match
+    surface: cpp
+    expect: match
+    span: ef_test.cc:4
+    witness_type: "feasible_path"
+    witness_value: "0 checks executed, assuming parse at line 5 returns"
+    files:
+      ef_test.cc: |
+        #include <stdexcept>
+        #include <gtest/gtest.h>
+        TEST(EfSuite, CatchOnly) {
+          try {
+            parse("{");
+          } catch (...) {
+            EXPECT_TRUE(true);
+          }
+        }
+  - name: cpp_control
+    surface: cpp
+    expect: clear
+    files:
+      ef_test.cc: |
+        #include <stdexcept>
+        #include <gtest/gtest.h>
+        TEST(EfSuite, FlagAfter) {
+          bool caught = false;
+          try {
+            parse("{");
+          } catch (const std::exception&) {
+            caught = true;
+          }
+          EXPECT_TRUE(caught);
+        }

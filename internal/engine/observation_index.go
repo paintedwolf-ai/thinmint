@@ -19,8 +19,22 @@ type constraintObservation struct {
 	uncertain        bool
 }
 type operationInsight struct {
-	observations []*constraintObservation
-	complete     bool
+	observations     []*constraintObservation
+	complete         bool
+	incompleteCauses []*graph.Unknown
+	incompleteNotes  []UnknownEntry
+}
+
+func (info *operationInsight) addCause(u *graph.Unknown) {
+	if u != nil && !slices.Contains(info.incompleteCauses, u) {
+		info.incompleteCauses = append(info.incompleteCauses, u)
+	}
+}
+
+func (info *operationInsight) addNote(e UnknownEntry) {
+	if e.Reason != "" && !slices.Contains(info.incompleteNotes, e) {
+		info.incompleteNotes = append(info.incompleteNotes, e)
+	}
 }
 
 func observationKind(c *graph.Check) string {
@@ -103,9 +117,15 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 	if m, ok := a.indexed[t]; ok {
 		return m
 	}
-	empty := t.ChecksClosed() && len(t.Checks) == 0 && len(t.Paths) == 1 && t.Paths[0].Successful && !t.Paths[0].Unknown
+	empty := t.ChecksClosed() && len(t.Checks) == 0 && len(t.Paths) == 1 && t.IsPathSuccessful(t.Paths[0]) && !t.Paths[0].Unknown
 	b := observer{arena: a, index: make(map[*graph.Operation]*operationInsight, len(t.Operations)), writes: map[*graph.Value][]*graph.Operation{}, budget: 65536, closed: !t.Skipped && !t.HasWrites && (jointPath(t) || empty)}
 	a.indexed[t] = b.index
+	b.collect(t)
+	return b.index
+}
+
+func (b *observer) collect(t *graph.Test) {
+	a := b.arena
 	for _, op := range t.Operations {
 		info := &operationInsight{complete: true}
 		b.index[op] = info
@@ -138,6 +158,37 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 		info := b.index[op]
 		if b.budget <= 0 || !b.closed || slices.ContainsFunc(op.Results, func(v *graph.Value) bool { return !t.Supports(v) }) {
 			info.complete = false
+			if b.budget <= 0 {
+				info.addNote(UnknownEntry{Reason: "observation analysis budget exhausted", Extent: "operation", Span: op.Span})
+			}
+			for _, u := range t.Unknowns {
+				if u.Extent >= graph.ConstructExtent {
+					info.addCause(u)
+					continue
+				}
+				var anyBounded, anyUncertain bool
+				var hit bool
+				for _, r := range op.Results {
+					reached, uncertain, bounded := u.ReachesDetail(r)
+					if reached {
+						info.addCause(u)
+						hit = true
+						break
+					}
+					if bounded {
+						anyBounded = true
+					} else if uncertain {
+						anyUncertain = true
+					}
+				}
+				if !hit {
+					if anyBounded {
+						info.addNote(UnknownEntry{Reason: "reach traversal bound exhausted", Extent: "operation", Span: op.Span})
+					} else if anyUncertain {
+						info.addNote(UnknownEntry{Reason: "inconclusive dependency reach (" + u.Reason + ")", Extent: u.Extent.String(), Span: u.Site})
+					}
+				}
+			}
 		}
 		if len(info.observations) == 0 {
 			if !op.Discarded {
@@ -153,31 +204,49 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 			delete(n.Incomplete, "observations")
 		}
 	}
-	return b.index
 }
 
 // An opaque consumer can constrain the result through an alias, a
 // projection or a transformation. Follow each uncertain input once.
 func (b *observer) opaqueUses(t *graph.Test) {
-	var queue []*graph.Value
+	byCall := map[*graph.Operation]*graph.Unknown{}
+	for _, u := range t.Unknowns {
+		if u.Call != nil {
+			byCall[u.Call] = u
+		}
+	}
+	type item struct {
+		val   *graph.Value
+		cause *graph.Unknown
+	}
+	var queue []item
 	for _, v := range t.Values {
 		if v.Origin != nil && v.Origin.Unknown && graph.SizeOf(v) == nil {
-			queue = append(queue, v.Deps...)
+			u := byCall[v.Origin]
+			for _, d := range v.Deps {
+				queue = append(queue, item{val: d, cause: u})
+			}
 		}
 	}
 	seen := map[*graph.Value]bool{}
 	for len(queue) > 0 && b.budget > 0 {
 		b.budget--
-		v := queue[0]
+		cur := queue[0]
 		queue = queue[1:]
-		if v == nil || seen[v] {
+		if cur.val == nil {
 			continue
 		}
-		seen[v] = true
-		if info := b.index[v.Origin]; info != nil {
+		if info := b.index[cur.val.Origin]; info != nil {
 			info.complete = false
+			info.addCause(cur.cause)
 		}
-		queue = append(queue, v.Deps...)
+		if seen[cur.val] {
+			continue
+		}
+		seen[cur.val] = true
+		for _, d := range cur.val.Deps {
+			queue = append(queue, item{val: d, cause: cur.cause})
+		}
 	}
 }
 

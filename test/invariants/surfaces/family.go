@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/conformance"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
 
@@ -93,6 +94,30 @@ var Family = invariants.Family{
 					}
 					if len(tbl.Names) == 0 && tbl.Unlisted == nil && len(tbl.Bindings) == 0 {
 						r.Report("framework table %s has no bindings or entries", tbl.Framework)
+					}
+				}
+			},
+		},
+		{
+			Name: "capabilities-derived-from-conformance",
+			Anchors: []invariants.Anchor{
+				invariants.Func("internal/graph", "EvaluateConformance"),
+				invariants.Func("internal/graph/conformance", "Run"),
+			},
+			Check: func(r *invariants.Run) {
+				rep := conformance.Run(invariants.Frameworks(r.Corpus))
+				r.Expect(len(rep.Results), "conformance cell results")
+				byKey := make(map[graph.ConformanceKey]graph.CapabilityStatus, len(rep.Results))
+				for _, res := range rep.Results {
+					byKey[graph.ConformanceKey{Capability: res.Capability, Surface: res.Surface}] = res.Status
+				}
+				for _, s := range rep.Surfaces {
+					for _, c := range rep.Capabilities {
+						got := s.Capabilities[c.ID]
+						want := byKey[graph.ConformanceKey{Capability: c.ID, Surface: s.Name}]
+						if got != want {
+							r.Report("surface %s capability %s disagrees with conformance suite", s.Name, c.ID)
+						}
 					}
 				}
 			},

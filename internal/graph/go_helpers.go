@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
 
 // Read the leading module directive only. No module downloads, environment
@@ -289,9 +290,14 @@ func (b *builder) guardHelper(u *unit, decl, body *node) (event, bool) {
 	return check, true
 }
 
-// goSwitch lowers a Go expression switch without fallthrough or switch-level
-// break into chained if/else events, placing default as the final else branch.
-func (b *builder) goSwitch(u *unit, n *node, depth int) []event {
+// goSwitchLowerer lowers a Go expression switch without fallthrough or
+// switch-level break into chained if/else events, placing default last.
+type goSwitchLowerer struct {
+	b *builder
+}
+
+func (gl goSwitchLowerer) lower(u *unit, n *node, depth int) []event {
+	b := gl.b
 	unsupported := false
 	for _, c := range children(n) {
 		if kind(c) != "expression_case" && kind(c) != "default_case" {
@@ -374,4 +380,52 @@ func (b *builder) goSwitch(u *unit, n *node, depth int) []event {
 		tail = []event{{at: arms[i].at, op: "if", args: []term{arms[i].guard}, body: arms[i].body, other: tail}}
 	}
 	return append(events, tail...)
+}
+
+func hasAnyCheckEvent(events []event) bool {
+	for _, e := range events {
+		if e.op == "check" || hasAnyCheckEvent(e.body) || hasAnyCheckEvent(e.other) || hasAnyCheckEvent(e.cleanup) {
+			return true
+		}
+	}
+	return false
+}
+
+func lowerGoStatement(b *builder, n *node, sub func(*node) []event) ([]event, bool) {
+	if b.goSync == nil {
+		return nil, false
+	}
+	return settlement.LowerGoStatement(b.goSync, n, func(stmt *node) ([]event, bool) {
+		lowered := sub(stmt)
+		return lowered, hasAnyCheckEvent(lowered)
+	}, func(body []event, keys []string, unknown bool) event {
+		return event{
+			op:             "region",
+			expr:           "detached",
+			variant:        "goroutine",
+			at:             b.span(n),
+			body:           body,
+			settleKeys:     keys,
+			settledUnknown: unknown,
+		}
+	})
+}
+
+func enterSettlementScopes(b *builder, n *node, depth int) func() {
+	var savedGoSync settlement.GoSyncBlockScope
+	if b.goSync != nil && kind(n) == "block" && depth > 0 {
+		savedGoSync = b.goSync.EnterBlock()
+	}
+	var savedWebProm settlement.WebPromiseScope
+	if b.webPromises != nil && kind(n) == "statement_block" && depth > 0 {
+		savedWebProm = b.webPromises.EnterBlock()
+	}
+	return func() {
+		if savedGoSync.Active {
+			b.goSync.LeaveBlock(savedGoSync)
+		}
+		if savedWebProm.Active {
+			b.webPromises.LeaveBlock(savedWebProm)
+		}
+	}
 }

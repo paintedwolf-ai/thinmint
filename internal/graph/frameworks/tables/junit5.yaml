@@ -1,6 +1,7 @@
 # JUnit 5 (Jupiter) annotations and assertions (org.junit.jupiter).
 # Assertions take expected before actual, with an optional trailing message.
 framework: junit5
+failure_mode: throw
 surfaces: [java, kt]
 bind:
   - import: org.junit.jupiter.api

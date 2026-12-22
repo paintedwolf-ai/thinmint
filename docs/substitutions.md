@@ -21,7 +21,7 @@ Success means Boolean true. Empty includes zero, false, empty text or a supporte
 
 Use `family.pairs` for pairwise comparisons. Select from `families` to emit once per file-local operation group, even when many pairs qualify. The additional cross-file pass supplies pairs only. Use `tables` for rows expanded from one declaration. Groups above 91 cases are truncated with a diagnostic. A claim about one table excludes other declarations and runtime-generated cases.
 
-[Domain comparisons](domains.md) distinguish a strictly weaker check from interchangeable outputs (T645–T646). T647–T648 try success and argument strategies. T649 follows [summary inputs](summaries.md) to find a parameter that cannot affect a checked output. T650 examines missing lookups.
+[Domain comparisons](domains.md) distinguish a strictly weaker check from interchangeable outputs (T645–T646). T648 tries argument substitution across a family. T649 follows [summary inputs](summaries.md) to find a parameter that cannot affect a checked output. T650 examines missing lookups.
 
 ## One answer across iterations
 

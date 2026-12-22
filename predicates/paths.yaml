@@ -10,7 +10,7 @@ predicates:
     params: [{suite_case: Test}, {route: Path}]
     where:
       all:
-        - fact: [successful, route]
+        - call: [path.successful, suite_case, route]
         - every:
             from: suite_case.checks
             as: check
@@ -23,17 +23,17 @@ predicates:
       any:
         - all:
             - any:
-                - fact: [equality, c]
+                - fact: [check_operator, c, equal]
                 - fact: [check_kind, c, equality]
             - not:
                 fact: [null_literal, c.expected]
-        - fact: [presence, c]
-        - fact: [truthiness, c]
+        - call: [check.presence, c]
+        - fact: [check_operator, c, truthy]
         - call: [check.positive, c]
-        - fact: [boundary, c]
-        - fact: [pattern, c]
-        - fact: [ordering, c]
-        - fact: [interaction, c]
+        - call: [check.boundary, c]
+        - fact: [check_operator, c, pattern]
+        - call: [check.ordering, c]
+        - fact: [check_operator, c, interaction]
         - fact: [check_kind, c, type]
         - fact: [check_kind, c, cardinality]
 
@@ -49,11 +49,11 @@ predicates:
             - call: [check.positive_element, check]
 
   - name: path.checked_alternative
-    params: [{route: Path}, {other: Path}]
+    params: [{t: Test}, {route: Path}, {other: Path}]
     where:
       all:
         - fact: [same, route.guard, other.guard]
-        - fact: [successful, other]
+        - call: [path.successful, t, other]
         - not:
             fact: [equality_branch, other]
         - exists:
@@ -61,7 +61,7 @@ predicates:
             as: check
             where:
               all:
-                - fact: [equality, check]
+                - fact: [check_operator, check, equal]
                 - fact: [same, check.subject, route.compared]
                 - fact: [literal, check.expected]
                 - not:
@@ -75,7 +75,7 @@ predicates:
         as: path
         where:
           all:
-          - fact: [successful, path]
+          - call: [path.successful, t, path]
           - exists:
               from: path.checks
               as: c

@@ -25,13 +25,12 @@ func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
 		byID[r.ID] = r.Claim
 		witnessByID[r.ID] = r.Witness
 	}
-	for _, retired := range []string{"T101", "T201", "T202", "T302", "T410", "T629", "T641", "T691"} {
+	for _, retired := range []string{"T101", "T103", "T201", "T202", "T302", "T410", "T629", "T641", "T691"} {
 		if _, ok := byID[retired]; ok {
 			t.Errorf("retired rule %s still present in bundled catalog", retired)
 		}
 	}
 	wantRepaired := map[string][2]string{
-		"T103": {"admits", "typed_value"},
 		"T310": {"admits", "typed_value"},
 		"T624": {"admits", "feasible_path"},
 		"T625": {"admits", "paired_slice"},
@@ -353,10 +352,7 @@ def scale(n):
 def label(s):
     return s + "!"
 `,
-		"test_claims.py": `from lib import tag, scale, label
-
-def test_presence_replays_alternatives():
-    assert tag("a")
+		"test_claims.py": `from lib import scale, label
 
 def test_local_echo_with_independent_check():
     result = label("red")
@@ -410,14 +406,13 @@ test("catch with fail after call clears T628", () => {
 `,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 9 {
-		t.Fatalf("got %d discovered tests, want 9", r.Run.Tests)
+	if r.Run.Tests != 8 {
+		t.Fatalf("got %d discovered tests, want 8", r.Run.Tests)
 	}
 
 	for _, tc := range []struct {
 		test, rule string
 	}{
-		{"test_presence_replays_alternatives", "T103"},
 		{"test_local_echo_with_independent_check", "T310"},
 		{"test_local_echo_with_unrelated_opaque_helper", "T310"},
 		{"test_universal_admits_empty", "T625"},
@@ -596,7 +591,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [equality, item]
+      - fact: [check_operator, item, equal]
       - fact: [immutable, item.subject]
   witness: source_span
   risk: Probe

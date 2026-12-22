@@ -22,19 +22,7 @@ func rubyAdapter() *adapter {
 		},
 		grammar:          ruby.Language,
 		defaultFramework: "ruby-test",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
-
-		params: rubyMethodParams,
-
+		params:           rubyMethodParams,
 		function: func(s source, n *node) (string, *node, bool) {
 			switch kind(n) {
 			case "method", "singleton_method":
@@ -55,9 +43,7 @@ func rubyAdapter() *adapter {
 			}
 			return "", nil, false
 		},
-
 		imports: rubyRelativeImports,
-
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			if u := p.defs[caller.scope+"\x00"+name]; u != nil {
 				return u
@@ -89,45 +75,36 @@ func rubyAdapter() *adapter {
 			}
 			return found
 		},
-
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "call" && (strings.HasSuffix(v.Name, ".length") || strings.HasSuffix(v.Name, ".size") || strings.HasSuffix(v.Name, ".count")) && len(v.Args) == 0 && len(v.Deps) == 1 {
 				return v.Deps[0]
 			}
 			return nil
 		},
-
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && (strings.HasSuffix(v.Name, ".message") || strings.HasSuffix(v.Name, ".to_s")) && len(v.Deps) == 1 && v.Deps[0] == source
 		},
 		adapterFlags: adapterFlags{
 			skipDirectCall:   true,
-			receiverMethods:  true,
 			bareZeroArgCalls: true,
 		},
 		moduleHooks: moduleHooks{
-
 			frameworkLabels: rubyFrameworkLabels,
-
 			initBuilder: func(b *builder, root *node) {
 				b.rubyImports = b.buildRubyImports(root)
 				if b.tests {
 					b.rubyBuildIndexes(root)
 				}
 			},
-
 			prepareTest: func(b *builder, u *unit, n, body *node, setup *[]event) {
 				b.rubyPrepareTest(u, n, body, setup)
 			},
-
 			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
 				return b.rubyDeclaredRows(u, n)
 			},
-
 			setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
 				return b.rubySetupScope(u, n)
 			},
-
 			enterScope: func(b *builder, body *node) {
 				b.localShadow = b.shadow
 				if b.rubyImports == nil || len(b.rubyImports.methodMissingClasses) == 0 || body == nil {
@@ -148,12 +125,10 @@ func rubyAdapter() *adapter {
 				})
 				b.rubyDynamicReceivers = dyn
 			},
-
 			leaveScope: func(b *builder, prev map[string]bool) {
 				b.localShadow = prev
 				b.rubyDynamicReceivers = nil
 			},
-
 			implicitReturn: func(_ *builder, n, body *node) *node {
 				if kind(n) != "method" && kind(n) != "singleton_method" {
 					return nil
@@ -171,7 +146,6 @@ func rubyAdapter() *adapter {
 			},
 		},
 		loweringHooks: loweringHooks{
-
 			loopParts: func(_ *builder, n *node) (*node, *node) {
 				if kind(n) == "for" {
 					val := field(n, "value")
@@ -182,15 +156,12 @@ func rubyAdapter() *adapter {
 				}
 				return nil, nil
 			},
-
 			loopIteratesItems: func(_ source, n *node) bool {
 				return kind(n) == "for"
 			},
-
 			isPatternLiteral: func(n *node) bool {
 				return kind(n) == "regex"
 			},
-
 			catchClause: rubyCatchClause,
 			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 				return b.rubyLowerCall(u, n, add)

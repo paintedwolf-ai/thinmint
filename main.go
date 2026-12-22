@@ -82,6 +82,7 @@ func run(args []string) error {
 	entityFilter := fs.String("entity", "", cli.FlagUsage("entity"))
 	factFilter := fs.String("fact", "", cli.FlagUsage("fact"))
 	diffMode := fs.Bool("diff", false, cli.FlagUsage("diff"))
+	byOrder := fs.String("by", "entity", cli.FlagUsage("by"))
 	fs.IntVar(&o.Workers, "workers", 0, cli.FlagUsage("workers"))
 	fs.IntVar(&o.Limit, "limit", 0, cli.FlagUsage("limit"))
 	fs.BoolVar(&o.Direct, "direct", false, cli.FlagUsage("direct"))
@@ -156,15 +157,75 @@ func run(args []string) error {
 		return nil
 	}
 	o.Frameworks = conventions
-	if cmd == "rules" && len(rest) == 1 {
-		switch rest[0] {
-		case "schema":
-			fmt.Print(string(engine.Registry().Schema()))
-			return nil
-		case "reference":
-			fmt.Print(engine.Registry().Reference())
-			return nil
+	if cmd == "rules" && len(rest) == 1 && rest[0] == "schema" {
+		fmt.Print(string(engine.Registry().Schema()))
+		return nil
+	}
+	if cmd == "rules" && len(rest) >= 1 && rest[0] == "reference" {
+		order := *byOrder
+		if len(rest) > 1 {
+			sub := flag.NewFlagSet("rules reference", flag.ContinueOnError)
+			sub.StringVar(&order, "by", order, cli.FlagUsage("by"))
+			if err := sub.Parse(rest[1:]); err != nil {
+				if err == flag.ErrHelp {
+					return nil
+				}
+				return err
+			}
+			if len(sub.Args()) > 0 {
+				return errors.New(usage)
+			}
 		}
+		switch order {
+		case "entity":
+			fmt.Print(engine.Registry().Reference())
+		case "question":
+			fmt.Print(engine.Registry().ReferenceByQuestion())
+		default:
+			return fmt.Errorf("invalid --by value %q (expected entity or question)", order)
+		}
+		return nil
+	}
+	if cmd == "rules" && len(rest) >= 1 && rest[0] == "test" {
+		sub := flag.NewFlagSet("rules test", flag.ContinueOnError)
+		subFormat := sub.String("format", *format, "text or json")
+		subRulesFile := sub.String("rules-file", *path, "YAML/JSON bundle path")
+		if err := sub.Parse(rest[1:]); err != nil {
+			return err
+		}
+		*format = *subFormat
+		if !spec.SupportsFormat(*format) {
+			return fmt.Errorf("invalid format %q", *format)
+		}
+		testPath := *subRulesFile
+		subRest := sub.Args()
+		if len(subRest) == 1 {
+			testPath = subRest[0]
+		} else if len(subRest) > 1 {
+			return errors.New("rules test takes at most one path")
+		}
+		plan, err := compile(testPath, false)
+		if err != nil {
+			return err
+		}
+		o.RequireExamples = true
+		o.RequireSurfaces = testPath == ""
+		rep, err := engine.TestRuleExamples(plan, o)
+		if err != nil {
+			return err
+		}
+		if *format == "json" {
+			_ = json.NewEncoder(os.Stdout).Encode(rep)
+		} else {
+			fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total)
+			for _, f := range rep.Failures {
+				fmt.Fprintf(os.Stderr, "FAIL %s/%s (%s): expect %s, got %s %s\n", f.RuleID, f.Example, f.Surface, f.Expect, f.Got, f.Detail)
+			}
+		}
+		if len(rep.Failures) > 0 {
+			return fmt.Errorf("%d rule examples failed", len(rep.Failures))
+		}
+		return nil
 	}
 	validate := cmd == "rules" && len(rest) == 2 && rest[0] == "validate"
 	if validate {

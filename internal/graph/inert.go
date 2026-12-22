@@ -49,6 +49,9 @@ func (il inertLowerer) comparisonOperands(n *node) ([]term, bool) {
 	if n == nil {
 		return nil, false
 	}
+	if il.b.lang == "kt" && il.b.kotlinNestedAngleBinary(n) {
+		return nil, false
+	}
 	switch kind(n) {
 	case "binary_expression", "binary", "comparison_operator", "equality_expression", "comparison_expression":
 		var operands []*node
@@ -107,6 +110,33 @@ func (il inertLowerer) inertStatementEvents(u *unit, n *node, depth int) ([]even
 	}
 	if ev, ok := il.inertExpression(u, expr); ok {
 		return []event{ev}, true
+	}
+	return nil, false
+}
+
+// inertBlockChild handles statement-level discarded comparisons in Kotlin and
+// Swift, where statements appear directly under function_body, block, or
+// statements rather than expression_statement. Walking up only through those
+// containers to function_declaration guarantees trailing expressions consumed
+// as implicit returns or predicates in lambdas, closures, or branch expressions
+// are never treated as inert.
+func (il inertLowerer) inertBlockChild(u *unit, parent, child *node, depth int) ([]event, bool) {
+	if parent == nil || (il.b.lang != "kt" && il.b.lang != "swift") {
+		return nil, false
+	}
+	pk := kind(parent)
+	if pk != "statements" && pk != "function_body" && pk != "block" {
+		return nil, false
+	}
+	for p := parent; p != nil; p = p.Parent() {
+		switch kind(p) {
+		case "statements", "block", "function_body":
+			continue
+		case "function_declaration":
+			return il.inertStatementEvents(u, child, depth)
+		default:
+			return nil, false
+		}
 	}
 	return nil, false
 }
@@ -195,7 +225,7 @@ func (il inertLowerer) boundUncompletedBuilderArgs(n *node) []*node {
 		if b.bindings == nil || b.bindings.web == nil {
 			return nil
 		}
-		if _, ok := b.webExpect(n); ok {
+		if _, ok := (webAssertionLowerer{b.source}).webExpect(n); ok {
 			return nil
 		}
 		prop := b.text(field(n, "property"))
@@ -288,7 +318,7 @@ func (il inertLowerer) inertUncalledWebMatcher(n *node) (event, bool) {
 		return event{}, false
 	}
 	// If webExpect already recognizes this as a property-style matcher (e.g. Chai .to.be.true), it's a real check.
-	if _, ok := b.webExpect(n); ok {
+	if _, ok := (webAssertionLowerer{b.source}).webExpect(n); ok {
 		return event{}, false
 	}
 	prop := b.text(field(n, "property"))
@@ -390,7 +420,7 @@ func (il inertLowerer) isShortCircuitFailureCall(u *unit, n *node) bool {
 			}
 		}
 		if b.bindings != nil && b.bindings.web != nil {
-			if e, ok := b.webAssert(n); ok && (e.op == "fail" || e.op == "throw") {
+			if e, ok := (webAssertionLowerer{b.source}).webAssert(n); ok && (e.op == "fail" || e.op == "throw") {
 				return true
 			}
 		}

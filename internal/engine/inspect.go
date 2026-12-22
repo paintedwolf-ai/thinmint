@@ -206,6 +206,40 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 			raw:   l,
 		})
 	}
+	for i, fe := range match.Flows {
+		if fe == nil {
+			continue
+		}
+		sp := fe.To.Span
+		if sp.Line == 0 && fe.From != nil {
+			sp = fe.From.Span
+		}
+		register(inspectItem{
+			kind:  "FlowEdge",
+			index: i,
+			label: valueLabel(fe.From) + " -> " + valueLabel(fe.To),
+			role:  fe.Kind,
+			sig:   fe.Kind,
+			span:  sp,
+			node:  a.wrap(fe),
+			raw:   fe,
+		})
+	}
+	for i, u := range match.Unknowns {
+		if u == nil {
+			continue
+		}
+		register(inspectItem{
+			kind:  "Unknown",
+			index: i,
+			label: clip(u.Reason),
+			role:  u.Extent.String(),
+			sig:   u.Extent.String() + ":" + u.Reason,
+			span:  u.Site,
+			node:  a.wrap(u),
+			raw:   u,
+		})
+	}
 	seenEffects := map[*graph.Effect]bool{}
 	effectIdx := 0
 	addEffect := func(e *graph.Effect, owner *graph.Operation) {
@@ -410,6 +444,12 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 			out = append(out, e)
 		}
 	}
+	addEntry := func(e UnknownEntry) {
+		if !seen[e] {
+			seen[e] = true
+			out = append(out, e)
+		}
+	}
 	for _, u := range match.Unknowns {
 		switch v := item.raw.(type) {
 		case *graph.Test:
@@ -418,6 +458,9 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 			}
 		case *graph.Operation:
 			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
+				add(u)
+			}
+			if info := a.insights(match)[v]; info != nil && slices.Contains(info.incompleteCauses, u) {
 				add(u)
 			}
 		case *graph.Value:
@@ -474,6 +517,13 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 			}
 		}
 	}
+	if op, ok := item.raw.(*graph.Operation); ok {
+		if info := a.insights(match)[op]; info != nil {
+			for _, note := range info.incompleteNotes {
+				addEntry(note)
+			}
+		}
+	}
 	return out
 }
 
@@ -481,21 +531,13 @@ func valueAffectedByUnknown(a *arena, v *graph.Value, u *graph.Unknown) bool {
 	if v == nil || u == nil {
 		return false
 	}
-	if slices.Contains(u.Reach, v) {
-		return true
-	}
 	if v.Origin != nil && u.Call != nil && v.Origin == u.Call {
 		return true
 	}
-	for _, r := range u.Reach {
-		if a.depends(v, r) == query.True {
-			return true
-		}
+	if u.Extent >= graph.ConstructExtent {
+		return v.Unknown
 	}
-	if u.Extent >= graph.ConstructExtent && v.Unknown {
-		return true
-	}
-	return false
+	return unknownReaches(u, v) == query.True
 }
 
 func checkRole(c *graph.Check) string {
@@ -610,15 +652,15 @@ func pathLabel(i int, p *graph.Path) string {
 
 func pathRole(p *graph.Path) string {
 	switch {
-	case p.CaughtFailure:
+	case p.HasCaughtFailure():
 		return "caught_failure"
-	case p.HandlerPath:
+	case p.InRegion("handler"):
 		return "handler_path"
-	case p.EarlyReturn:
+	case p.HasExit("return"):
 		return "early_return"
-	case p.Conditional:
+	case p.InRegion("branch"):
 		return "conditional"
-	case p.Successful:
+	case p.IsSuccessful():
 		return "successful"
 	default:
 		return "path"

@@ -3,12 +3,36 @@
 // enumerates X nodes. T is a type variable scoped to one fact invocation.
 package query
 
+// FactMeta documents a registered fact for rule authors and invariants.
+type FactMeta struct {
+	Class       string // "primitive", "derivable", or "replay"
+	Question    string
+	Description string
+	UnknownWhen string
+	Capability  string
+	Surfaces    []string
+}
+
 type Registry struct {
 	Choices   map[string][]string
 	Fields    map[string]map[string]string
 	Scopes    map[string]map[string]string
 	Facts     map[string][]string
+	FactDocs  map[string]FactMeta
 	Witnesses map[string][]string
+}
+
+// Example is an inline inert test case carried by a rule.
+type Example struct {
+	Name         string            `json:"name"`
+	Surface      string            `json:"surface"`
+	Expect       string            `json:"expect"` // "match", "clear", or "unknown"
+	Before       map[string]string `json:"before,omitempty"`
+	Files        map[string]string `json:"files"`
+	Target       string            `json:"target,omitempty"`
+	Span         string            `json:"span,omitempty"`
+	WitnessType  string            `json:"witness_type,omitempty"`
+	WitnessValue *string           `json:"witness_value,omitempty"`
 }
 
 type Node struct {
@@ -39,6 +63,7 @@ type Rule struct {
 	Advice         string            `json:"advice"`
 	AdviceVariants map[string]string `json:"advice_variants,omitempty"`
 	Witness        string            `json:"witness"`
+	Examples       []Example         `json:"examples,omitempty"`
 	Span           Span              `json:"span"`
 }
 type Predicate struct {
@@ -69,6 +94,7 @@ type Match struct {
 type Result struct {
 	Matches     []Match
 	Unknown     int
+	Bounded     bool
 	Diagnostics []string
 }
 

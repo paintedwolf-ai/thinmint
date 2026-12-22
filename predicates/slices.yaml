@@ -9,7 +9,11 @@ predicates:
         as: leaf
         where:
           fact: [literal, leaf]
-    - fact: [call_free, s]
+    - none:
+        from: s.operations
+        as: op
+        where:
+          fact: [same, op, op]
 - name: slice.reads
   params: [{s: Slice}, {op: Operation}]
   where:
@@ -36,7 +40,7 @@ predicates:
             - fact: [same_view, c.subject, result]
             - call: [check.search, c]
           - all:
-            - fact: [equality, c]
+            - fact: [check_operator, c, equal]
             - fact: [null_literal, c.expected]
 - name: slice.disconnected
   params: [{t: Test}, {op: Operation}]

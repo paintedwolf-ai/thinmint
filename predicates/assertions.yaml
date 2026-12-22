@@ -1,16 +1,52 @@
 schema: thinmint.rules/v1
 predicates:
+# check.presence(c): Check asserts presence or variant tag only (present or variant).
+# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+- name: check.presence
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, present]
+    - fact: [check_operator, c, variant]
+# check.boundary(c): Check asserts a text prefix or suffix boundary.
+# Returns Unknown on unmodeled condition checks.
+# Applicable surfaces: go, py, js, ts, tsx, rs (textBoundary not lowered on
+# java, kt, cs, rb, php, swift, cpp).
+- name: check.boundary
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, prefix]
+    - fact: [check_operator, c, suffix]
+# check.ordering(c): Check asserts a relational inequality (<, <=, >, >=).
+# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+- name: check.ordering
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, gt]
+    - fact: [check_operator, c, ge]
+    - fact: [check_operator, c, lt]
+    - fact: [check_operator, c, le]
+# check.membership(c): Check asserts positive or negative membership (contains or excludes).
+# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+- name: check.membership
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, contains]
+    - fact: [check_operator, c, excludes]
 - name: check.present
   params: [{c: Check}]
   where:
     any:
-    - fact: [presence, c]
-    - fact: [truthiness, c]
+    - call: [check.presence, c]
+    - fact: [check_operator, c, truthy]
 - name: check.search
   params: [{c: Check}]
   where:
     all:
-    - fact: [membership, c]
+    - call: [check.membership, c]
     - fact: [literal, c.expected]
 - name: check.echo
   params: [{c: Check}]
@@ -18,48 +54,75 @@ predicates:
     all:
     - call: [check.search, c]
     - not:
-        fact: [excludes, c]
+        fact: [check_operator, c, excludes]
     - exists:
         from: c.subject.arguments
         as: arg
         where:
           fact: [same_value, arg, c.expected]
-- name: check.literal_input
-  params: [{c: Check}]
+- name: check.on_result
+  params: [{c: Check}, {v: Value}]
   where:
-    exists:
-      from: c.subject.arguments
-      as: arg
-      where:
-        fact: [literal, arg]
+    any:
+    - fact: [same, c.subject, v]
+    - call: [value.projects_from, c.subject, v]
+- name: check.guard
+  params: [{c: Check}, {v: Value}]
+  where:
+    all:
+    - call: [check.present, c]
+    - fact: [same, c.subject, v]
 - name: check.equal_constant
   params: [{c: Check}]
   where:
     all:
-    - fact: [equality, c]
+    - fact: [check_operator, c, equal]
     - fact: [literal, c.subject]
     - fact: [literal, c.expected]
     - fact: [direct_operands, c]
     - fact: [same_value, c.subject, c.expected]
+# check.positive_constant(c): Check passes unconditionally from its operand
+# structure (always_true constant, always-truthy subject, empty text affix,
+# or boolean constant matching polarity). Returns Unknown when an operand is
+# unknown or check is an unmodeled condition. Applicable surfaces: all 13.
+- name: check.positive_constant
+  params: [{c: Check}]
+  where:
+    any:
+    - all:
+      - fact: [check_operator, c, constant]
+      - fact: [check_variant, c, always_true]
+    - all:
+      - fact: [check_operator, c, truthy]
+      - fact: [always_truthy, c.subject]
+    - all:
+      - any:
+        - fact: [check_operator, c, prefix]
+        - fact: [check_operator, c, suffix]
+        - all:
+          - fact: [check_operator, c, contains]
+          - fact: [text, c.subject]
+      - fact: [binary_operands, c]
+      - fact: [text, c.expected]
+      - fact: [empty_value, c.expected]
+    - all:
+      - fact: [check_operator, c, constant]
+      - fact: [single_operand, c]
+      - fact: [true_literal, c.subject]
+      - not:
+          fact: [check_variant, c, negated]
+    - all:
+      - fact: [check_operator, c, constant]
+      - fact: [single_operand, c]
+      - fact: [boolean, c.subject]
+      - fact: [literal, c.subject]
+      - not:
+          fact: [true_literal, c.subject]
+      - fact: [check_variant, c, negated]
 - name: check.positive
   params: [{c: Check}]
   where:
-    all:
-    - fact: [membership, c]
-    - not:
-        fact: [excludes, c]
-- name: value.reflexive
-  params: [{v: Value}]
-  where:
-    all:
-    - fact: [immutable, v]
-    - any:
-      - fact: [text, v]
-      - fact: [boolean, v]
-      - fact: [size, v]
-      - all:
-        - fact: [literal, v]
-        - fact: [number, v]
+    fact: [check_operator, c, contains]
 - name: value.input
   params: [{t: Test}, {v: Value}]
   where:
@@ -107,7 +170,7 @@ predicates:
   params: [{c: Check}]
   where:
     all:
-    - fact: [equality, c]
+    - fact: [check_operator, c, equal]
     - any:
       - call: [oracle.configured, c.subject, c.expected]
       - call: [oracle.configured, c.expected, c.subject]
@@ -117,19 +180,6 @@ predicates:
     all:
     - fact: [mock_setup, result.origin.configuration]
     - fact: [configured_value, result.origin, reference]
-- name: oracle.copied_field
-  params: [{c: Check}]
-  where:
-    all:
-    - fact: [equality, c]
-    - fact: [member, c.subject]
-    - exists:
-        from: c.subject.dependencies
-        as: d
-        where:
-          all:
-          - fact: [literal, d]
-          - fact: [same_value, d, c.expected]
 - name: effect.verified_write
   params: [{t: Test}, {op: Operation}]
   where:
@@ -179,7 +229,7 @@ predicates:
   params: [{t: Test}, {c: Check}]
   where:
     all:
-    - fact: [equality, c]
+    - fact: [check_operator, c, equal]
     - not:
         fact: [same, c.subject.origin, c.expected.origin]
     - fact: [same_target, c.subject.origin, c.expected.origin]
@@ -208,3 +258,43 @@ predicates:
     all:
     - call: [family.compatible, p]
     - fact: [accepts_pair, p, swapped]
+- name: check.guarded_message
+  params: [{t: Test}, {c: Check}]
+  where:
+    all:
+    - exists:
+        from: c.controls
+        as: guard
+        where:
+          exists:
+            from: c.subject.dependencies
+            as: source
+            where:
+              all:
+              - fact: [message_of, c.subject, source]
+              - call: [value.depends_on, guard, source]
+    - exists:
+        from: t.paths
+        as: path
+        where:
+          call: [path.successful, t, path]
+    - every:
+        from: t.paths
+        as: path
+        where:
+          any:
+          - not:
+              call: [path.successful, t, path]
+          - fact: [contains, path.checks, c]
+- name: value.reflexive
+  params: [{v: Value}]
+  where:
+    all:
+    - fact: [immutable, v]
+    - any:
+      - fact: [text, v]
+      - fact: [boolean, v]
+      - fact: [size, v]
+      - all:
+        - fact: [literal, v]
+        - fact: [number, v]

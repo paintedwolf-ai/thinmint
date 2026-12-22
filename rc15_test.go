@@ -28,9 +28,9 @@ rules:
     where:
       all:
       - fact: [production, res.origin]
-      - fact: [closed_checks, test]
+      - call: [test.closed_checks, test]
       - not:
-          fact: [reached, test, res]
+          call: [test.reached, test, res]
       - fact: [accepts_empty_collection, test, res]
   witness: typed_value
   risk: Every modeled check on this production result still holds when the result is empty, because checks run only inside an iteration or universal quantifier over it.

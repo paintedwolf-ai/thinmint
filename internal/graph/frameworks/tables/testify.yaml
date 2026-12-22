@@ -1,6 +1,7 @@
 # Testify assertion packages. The first argument is the bound test handle and
 # is not an operand. require stops the test on failure.
 framework: testify
+failure_mode: record
 surfaces: [go]
 bind:
   - import: github.com/stretchr/testify/assert
@@ -40,8 +41,8 @@ names:
   JSONEqf: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, variant: json}
   YAMLEq: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, variant: yaml}
   YAMLEqf: {effect: check, kind: equal, operands: {expected: 0, actual: 1, message: 2}, variant: yaml}
-  Panics: {effect: check, kind: throws, rest: true, callable: true, root_types: [any, error]}
-  Panicsf: {effect: check, kind: throws, rest: true, callable: true, root_types: [any, error]}
+  Panics: {effect: check, kind: throws, operands: {actual: 0, message: 1}, callable: true, root_types: [any, error]}
+  Panicsf: {effect: check, kind: throws, operands: {actual: 0, message: 1}, callable: true, root_types: [any, error]}
   NotPanics: {effect: check, kind: throws, operands: {actual: 0, message: 1}, negate: true, variant: negated}
   NotPanicsf: {effect: check, kind: throws, operands: {actual: 0, message: 1}, negate: true, variant: negated}
   PanicsWithValue: {effect: check, kind: throws, operands: {expected: 0, actual: 1, message: 2}, root_types: [any, error]}

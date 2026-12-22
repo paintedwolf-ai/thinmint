@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
 // Effects form the closed vocabulary a name can have.
@@ -67,15 +67,24 @@ var bindings = []string{Import, Global, Qualifier, Receiver, Handle, Member, Mac
 
 var registrations = []string{"test", "suite", "rows", "skip"}
 
+// Failure modes declare what a failing check does at runtime under default
+// framework behavior (never assuming optional flags like throw_on_failure).
+const (
+	FailureThrow  = "throw"
+	FailureRecord = "record"
+)
+
+var failureModes = []string{FailureThrow, FailureRecord}
+
 type Entry struct {
-	Effect, Kind, Variant string
+	Effect, Kind, Variant, FailureMode string
 	// Roles holds the role at each argument position, empty when ignored.
 	// Rest takes every argument in order.
 	Roles []string
 	Rest  bool
 	// Literal is a fixed expected operand, null or undefined.
-	Literal                                                string
-	Negate, Fatal, Bare, Callable, Positional, AutoMembers bool
+	Literal                                          string
+	Negate, Fatal, Callable, Positional, AutoMembers bool
 	// Short says what fewer arguments than roles produce: condition or unknown.
 	Short string
 	// Context is the effect when the name opens a block, such as a with-statement.
@@ -99,12 +108,13 @@ type Binding struct {
 }
 
 type Table struct {
-	Framework string
-	Surfaces  []string
-	Bindings  []Binding
-	Names     map[string]Entry
-	Unlisted  *Entry
-	Source    string
+	Framework   string
+	FailureMode string
+	Surfaces    []string
+	Bindings    []Binding
+	Names       map[string]Entry
+	Unlisted    *Entry
+	Source      string
 }
 
 // Lookup returns the entry a name has under this table. Unlisted names fall
@@ -286,18 +296,18 @@ func (s *Set) HasEntry(surface string, match func(Entry) bool) bool {
 //go:embed tables/*.yaml
 var builtin embed.FS
 
-var sources = func() []query.Source {
+var sources = func() []docload.Source {
 	entries, err := builtin.ReadDir("tables")
 	if err != nil {
 		panic(err)
 	}
-	var out []query.Source
+	var out []docload.Source
 	for _, e := range entries {
 		data, err := builtin.ReadFile(path.Join("tables", e.Name()))
 		if err != nil {
 			panic(err)
 		}
-		out = append(out, query.Source{Name: "frameworks/" + e.Name(), Data: data})
+		out = append(out, docload.Source{Name: "frameworks/" + e.Name(), Data: data})
 	}
 	return out
 }()
@@ -318,21 +328,21 @@ func Load(p string) (*Set, error) {
 	if p == "" {
 		return defaults, nil
 	}
-	extra, err := query.Load(p)
+	extra, err := docload.Load(p)
 	if err != nil {
 		return nil, err
 	}
 	return build(append(slices.Clone(sources), extra...))
 }
 
-func build(sources []query.Source) (*Set, error) {
+func build(sources []docload.Source) (*Set, error) {
 	h := sha256.New()
 	set := &Set{}
 	seen := map[string]string{}
 	bound := map[string]string{}
 	for _, src := range sources {
 		fmt.Fprintf(h, "%d:%s%d:%s", len(src.Name), src.Name, len(src.Data), src.Data)
-		doc, err := query.Decode(src)
+		doc, err := docload.Decode(src)
 		if err != nil {
 			return nil, err
 		}
@@ -361,18 +371,18 @@ func build(sources []query.Source) (*Set, error) {
 }
 
 type fields struct {
-	doc  query.Document
+	doc  *docload.Node
 	used map[string]bool
 }
 
-func object(doc query.Document) (*fields, error) {
+func object(doc *docload.Node) (*fields, error) {
 	if !doc.IsObject() {
 		return nil, doc.Errorf("expected an object")
 	}
 	return &fields{doc: doc, used: map[string]bool{}}, nil
 }
 
-func (f *fields) get(key string) (query.Document, bool) {
+func (f *fields) get(key string) (*docload.Node, bool) {
 	f.used[key] = true
 	return f.doc.Field(key)
 }
@@ -433,20 +443,26 @@ func (f *fields) close() error {
 	return nil
 }
 
-func oneOf(doc query.Document, key, v string, allowed []string) error {
+func oneOf(doc *docload.Node, key, v string, allowed []string) error {
 	if v != "" && !slices.Contains(allowed, v) {
 		return doc.Errorf("unknown %s %q", key, v)
 	}
 	return nil
 }
 
-func table(doc query.Document) (*Table, error) {
+func table(doc *docload.Node) (*Table, error) {
 	f, err := object(doc)
 	if err != nil {
 		return nil, err
 	}
 	t := &Table{Names: map[string]Entry{}}
 	if t.Framework, err = f.text("framework", true); err != nil {
+		return nil, err
+	}
+	if t.FailureMode, err = f.text("failure_mode", false); err != nil {
+		return nil, err
+	}
+	if err := oneOf(doc, "failure_mode", t.FailureMode, failureModes); err != nil {
 		return nil, err
 	}
 	if t.Surfaces, err = f.list("surfaces"); err != nil {
@@ -466,11 +482,17 @@ func table(doc query.Document) (*Table, error) {
 		}
 		t.Bindings = append(t.Bindings, b)
 	}
+	applyDefaultMode := func(e *Entry) {
+		if e.FailureMode == "" && t.FailureMode != "" && (e.Effect == Check || e.Effect == Interaction || e.Effect == Failure) {
+			e.FailureMode = t.FailureMode
+		}
+	}
 	if u, ok := f.get("unlisted"); ok {
 		e, err := entry(u)
 		if err != nil {
 			return nil, err
 		}
+		applyDefaultMode(&e)
 		t.Unlisted = &e
 	}
 	if names, ok := f.get("names"); ok {
@@ -483,13 +505,14 @@ func table(doc query.Document) (*Table, error) {
 			if err != nil {
 				return nil, err
 			}
+			applyDefaultMode(&e)
 			t.Names[k] = e
 		}
 	}
 	return t, f.close()
 }
 
-func binding(doc query.Document) (Binding, error) {
+func binding(doc *docload.Node) (Binding, error) {
 	f, err := object(doc)
 	if err != nil {
 		return Binding{}, err
@@ -538,7 +561,7 @@ func binding(doc query.Document) (Binding, error) {
 	return b, f.close()
 }
 
-func entry(doc query.Document) (Entry, error) {
+func entry(doc *docload.Node) (Entry, error) {
 	f, err := object(doc)
 	if err != nil {
 		return Entry{}, err
@@ -557,12 +580,12 @@ func entry(doc query.Document) (Entry, error) {
 	if err := oneOf(doc, "effect", e.Effect, effects); err != nil {
 		return e, err
 	}
-	for key, dst := range map[string]*string{"kind": &e.Kind, "variant": &e.Variant, "literal": &e.Literal, "short": &e.Short, "context": &e.Context, "registration": &e.Registration} {
+	for key, dst := range map[string]*string{"kind": &e.Kind, "variant": &e.Variant, "literal": &e.Literal, "short": &e.Short, "context": &e.Context, "registration": &e.Registration, "failure_mode": &e.FailureMode} {
 		if *dst, err = f.text(key, false); err != nil {
 			return e, err
 		}
 	}
-	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "bare": &e.Bare, "callable": &e.Callable, "positional": &e.Positional, "auto_members": &e.AutoMembers} {
+	for key, dst := range map[string]*bool{"rest": &e.Rest, "negate": &e.Negate, "fatal": &e.Fatal, "callable": &e.Callable, "positional": &e.Positional, "auto_members": &e.AutoMembers} {
 		if *dst, err = f.flag(key); err != nil {
 			return e, err
 		}
@@ -608,6 +631,9 @@ func entry(doc query.Document) (Entry, error) {
 		return e, err
 	}
 	if err := oneOf(doc, "registration", e.Registration, registrations); err != nil {
+		return e, err
+	}
+	if err := oneOf(doc, "failure_mode", e.FailureMode, failureModes); err != nil {
 		return e, err
 	}
 	switch e.Effect {

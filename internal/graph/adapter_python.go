@@ -19,19 +19,7 @@ func pythonAdapter() *adapter {
 		},
 		grammar:          py.Language,
 		defaultFramework: "python-test",
-		capabilities: map[string]CapabilityStatus{
-			"declarations":       supportedCapability(),
-			"checks":             supportedCapability(),
-			"fatality":           supportedCapability(),
-			"setup_scope":        supportedCapability(),
-			"declared_rows":      supportedCapability(),
-			"branches_and_loops": supportedCapability(),
-			"value_flow":         supportedCapability(),
-			"interactions":       supportedCapability(),
-		},
-
-		params: defaultParams,
-
+		params:           defaultParams,
 		function: func(s source, n *node) (string, *node, bool) {
 			if n.Kind() == "function_definition" {
 				name := s.text(field(n, "name"))
@@ -39,7 +27,6 @@ func pythonAdapter() *adapter {
 			}
 			return "", nil, false
 		},
-
 		imports: func(s source, root *node) map[string]string {
 			out := map[string]string{}
 			add := func(local, path, name string) {
@@ -89,7 +76,6 @@ func pythonAdapter() *adapter {
 			}
 			return out
 		},
-
 		resolveDef: func(p *program, caller *unit, name string) *unit {
 			key, imported := p.lookupImport(caller, name)
 			if !imported && strings.Contains(name, ".") {
@@ -100,25 +86,20 @@ func pythonAdapter() *adapter {
 			}
 			return p.resolveImportedDef(key)
 		},
-
 		sizeOf: func(v *Value) *Value {
 			if v.Kind == "call" && v.Name == "len" && len(v.Args) == 1 {
 				return v.Args[0]
 			}
 			return nil
 		},
-
 		messageOf: func(v, source *Value) bool {
 			return v.Kind == "call" && v.Name == "str" && len(v.Args) == 1 && v.Args[0] == source
 		},
 		adapterFlags: adapterFlags{
 			functionScopedBind: true,
-			receiverMethods:    true,
-			expectedFailures:   true,
 			hasPathParent:      true,
 		},
 		moduleHooks: moduleHooks{
-
 			frameworkLabels: func(s source, root *node, add func(string)) {
 				for _, stmt := range children(root) {
 					if kind(stmt) != "import_from_statement" && kind(stmt) != "import_statement" {
@@ -139,27 +120,23 @@ func pythonAdapter() *adapter {
 					}
 				}
 			},
-
 			indexModule: func(_ *Index, s source, root *node, m *module) {
 				s.pythonClasses(root, m)
 				m.globals = s.pythonCollections(root)
 				m.pyImports = s.pythonImports(root)
 			},
-
 			initBuilder: func(b *builder, root *node) {
 				b.pyImports = b.pythonImports(root)
 				if b.tests {
 					b.pyClasses = b.pythonClassSetupIndex(root)
 				}
 			},
-
 			declHead: func(_ source, n *node) int {
 				if kind(n.Parent()) == "decorated_definition" {
 					return int(n.Parent().StartByte())
 				}
 				return int(n.StartByte())
 			},
-
 			prepareTest: func(b *builder, u *unit, n, _ *node, _ *[]event) {
 				if kind(n.Parent()) != "decorated_definition" {
 					return
@@ -181,15 +158,12 @@ func pythonAdapter() *adapter {
 					}
 				}
 			},
-
 			declaredRows: func(b *builder, u *unit, n, _ *node) (DeclaredRows, bool) {
 				return b.pythonDeclaredRows(u, n)
 			},
-
 			setupScope: func(b *builder, u *unit, n, _ *node) SetupScope {
 				return b.pythonSetupScope(u, n)
 			},
-
 			enterScope: func(b *builder, body *node) {
 				b.pyShadow = b.shadow
 				for _, name := range []string{"type", "isinstance"} {
@@ -199,11 +173,9 @@ func pythonAdapter() *adapter {
 				}
 				b.pythonLocals(body)
 			},
-
 			leaveScope: func(b *builder, prev map[string]bool) {
 				b.pyShadow = prev
 			},
-
 			collectionDecl: func(_ source, stmt *node, add func(id, value *node, ok bool)) {
 				if kind(stmt) != "expression_statement" || stmt.NamedChildCount() != 1 {
 					return
@@ -216,11 +188,8 @@ func pythonAdapter() *adapter {
 			},
 		},
 		loweringHooks: loweringHooks{
-
-			catchClause: pythonCatchClause,
-
+			catchClause:       pythonCatchClause,
 			loopIteratesItems: func(source, *node) bool { return true },
-
 			importedCall: func(b *builder, u *unit, n *node, name string, at Span) ([]event, bool) {
 				if b.inKnownSetupHook && b.pythonIsSuperHookCall(n) {
 					return nil, true
@@ -238,7 +207,6 @@ func pythonAdapter() *adapter {
 				}
 				return nil, false
 			},
-
 			mockAssignment: func(b *builder, left, _, fn *node, args []*node, at Span) (event, bool) {
 				switch b.text(fn) {
 				case "Mock", "MagicMock", "unittest.mock.Mock", "unittest.mock.MagicMock", "mock.Mock", "mock.MagicMock":
@@ -256,13 +224,10 @@ func pythonAdapter() *adapter {
 					args:    []term{b.term(field(args[0], "value"), 0)},
 				}, true
 			},
-
 			pathIdent: func(raw string) bool { return raw == "__file__" },
-
 			isSliceSubscript: func(n *node) bool {
 				return kind(n) == "subscript" && kind(field(n, "subscript")) == "slice"
 			},
-
 			binaryPath: func(s source, n *node, d int) (term, bool) {
 				if s.text(field(n, "operator")) != "/" {
 					return term{}, false
@@ -276,7 +241,6 @@ func pythonAdapter() *adapter {
 					args:  s.terms([]*node{field(n, "left"), field(n, "right")}, d+1),
 				}, true
 			},
-
 			normalizeCall: func(s source, n, fn *node, t *term, d int) {
 				if (pythonApproxNormalizer{s}).normalize(n, fn, t, d) {
 					return
@@ -312,7 +276,6 @@ func pythonAdapter() *adapter {
 					t.args = append([]term{s.term(obj, d+1)}, t.args...)
 				}
 			},
-
 			predicateCall: func(s source, n *node, v term, neg bool) (event, bool) {
 				if v.name == "isinstance" && !s.pyShadow[v.name] && len(v.args) == 2 && positional(children(field(n, "arguments"))) {
 					return typeCheck(v.args[0], v.args[1], neg), true
@@ -329,7 +292,6 @@ func pythonAdapter() *adapter {
 				}
 				return event{}, false
 			},
-
 			textBoundary: func(v term, neg bool) (event, bool) {
 				if len(v.args) != 2 {
 					return event{}, false
@@ -348,7 +310,6 @@ func pythonAdapter() *adapter {
 				}
 				return event{op: "check", name: k, args: v.args, expr: v.raw}, true
 			},
-
 			projectedType: func(s source, x, y *node, negative bool) (event, bool) {
 				fn := s.text(field(x, "function"))
 				if fn != "type" || s.pyShadow[fn] {
@@ -359,7 +320,6 @@ func pythonAdapter() *adapter {
 				}
 				return event{}, false
 			},
-
 			quantifier: func(s source, n, fn *node) (string, *node, *node) {
 				name := s.text(fn)
 				if name != "all" && name != "any" {
@@ -378,13 +338,11 @@ func pythonAdapter() *adapter {
 				}
 				return name, field(parts[1], "right"), parts[0]
 			},
-
 			shadowedQuantifier: func(f *frame, name string) bool {
 				_, defined := f.p.defs[f.u.scope+"\x00"+name]
 				_, imported := f.p.files[f.u.Path].imports[name]
 				return defined || imported || f.vars[name] != nil
 			},
-
 			membershipProbe: func(s source, body *node, arg string) *probe {
 				expr := singleBodyExpr(body)
 				if kind(expr) != "comparison_operator" || expr.ChildCount() != 3 || s.text(expr.Child(1)) != "in" {
@@ -396,7 +354,6 @@ func pythonAdapter() *adapter {
 				}
 				return &probe{s.text(obj), s.span(expr)}
 			},
-
 			conditionalExpr: func(_ source, body *node) (*node, *node, *node, *node) {
 				expr := singleReturnExpr(body, false)
 				if kind(expr) != "conditional_expression" {
@@ -410,15 +367,17 @@ func pythonAdapter() *adapter {
 			},
 		},
 		valueSemanticsHooks: valueSemanticsHooks{
-
 			isReversible: func(v *Value) bool {
 				return v.Name == ".decode" && v.Args[0].Name == ".encode"
 			},
-
 			onCallValue: func(f *frame, v *Value, x term) {
 				f.pythonIteration(v, x)
+				if (v.Name == "set" || v.Name == "frozenset" || v.Name == "sorted") && len(v.Args) == 1 {
+					if (v.Origin == nil || v.Origin.Target == "") && (valueClassifier{f}).isShadowedIdent(v.Name) {
+						v.Unknown = true
+					}
+				}
 			},
-
 			isBuiltinShadowed: func(f *frame, name string) bool {
 				if slices.Contains(f.u.params, name) || f.vars[name] != nil {
 					return true
@@ -433,14 +392,35 @@ func pythonAdapter() *adapter {
 				}
 				return false
 			},
-
 			classifyValue: func(f *frame, v *Value, x term) {
 				if v.Kind != "call" {
 					return
 				}
-				if v.Name == "dict" && (v.Origin == nil || v.Origin.Target == "") && !(valueClassifier{f}).isShadowedIdent("dict") {
-					v.StdKind = StdMapping
-					return
+				if !v.MemberCall && (v.Origin == nil || v.Origin.Target == "") {
+					vc := valueClassifier{f}
+					switch v.Name {
+					case "dict":
+						if !vc.isShadowedIdent("dict") {
+							v.StdKind = StdMapping
+						}
+						return
+					case "set", "frozenset":
+						if vc.isShadowedIdent(v.Name) {
+							v.NormalizerKind = NormalizerUnknown
+						} else {
+							v.StdKind = StdCollection
+							v.NormalizerKind = NormalizerSet
+						}
+						return
+					case "sorted":
+						if vc.isShadowedIdent(v.Name) {
+							v.NormalizerKind = NormalizerUnknown
+						} else {
+							v.StdKind = StdCollection
+							v.NormalizerKind = NormalizerOrder
+						}
+						return
+					}
 				}
 				if !strings.HasSuffix(v.Name, ".get") || len(v.Args) != 1 {
 					return
@@ -477,7 +457,6 @@ func pythonAdapter() *adapter {
 				}
 				v.LookupKind = LookupUnknown
 			},
-
 			callCardinality: func(v *Value) (cardinality, bool) {
 				if v.Name != "range" {
 					return 0, false
@@ -502,7 +481,8 @@ func pythonAdapter() *adapter {
 	}
 }
 
-// pythonApproxNormalizer recognizes and normalizes bound pytest.approx calls.
+// pythonApproxNormalizer resolves bound pytest.approx calls and extracts
+// their expected value and explicit tolerance keyword/positional arguments.
 type pythonApproxNormalizer struct {
 	s source
 }

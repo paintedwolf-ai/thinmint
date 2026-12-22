@@ -1,6 +1,7 @@
 # GoogleTest test registrations, assertions, failures, and skips.
 # EXPECT_* checks are nonfatal; ASSERT_* checks are fatal.
 framework: gtest
+failure_mode: record
 surfaces: [cpp]
 bind:
   - import: gtest/gtest.h

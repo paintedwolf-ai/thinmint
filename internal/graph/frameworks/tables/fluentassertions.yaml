@@ -1,6 +1,7 @@
 # FluentAssertions chains (FluentAssertions).
 # actual.Should() binds actual at position 0; chained matcher arguments follow.
 framework: fluentassertions
+failure_mode: throw
 surfaces: [cs]
 bind:
   - import: FluentAssertions

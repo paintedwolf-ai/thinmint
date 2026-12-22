@@ -147,5 +147,32 @@ var Family = invariants.Family{
 				}
 			},
 		},
+		{
+			Name: "every-fact-explicitly-classified",
+			Anchors: []invariants.Anchor{
+				invariants.Func("internal/engine", "Registry"),
+			},
+			Check: func(r *invariants.Run) {
+				reg := invariants.Registry(r.Corpus)
+				r.Expect(len(reg.Facts), "registered facts")
+				for name := range reg.Facts {
+					meta, ok := reg.FactDocs[name]
+					if !ok {
+						r.Report("fact %q has no FactDocs entry", name)
+						continue
+					}
+					switch meta.Class {
+					case "primitive", "derivable", "replay":
+					default:
+						r.Report("fact %q has unclassified or invalid class %q", name, meta.Class)
+					}
+				}
+				for name := range reg.FactDocs {
+					if _, ok := reg.Facts[name]; !ok {
+						r.Report("FactDocs entry %q is not registered in Facts", name)
+					}
+				}
+			},
+		},
 	},
 }

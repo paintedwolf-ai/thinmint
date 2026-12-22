@@ -14,16 +14,14 @@ const (
 	loopUnknownOnEmpty
 )
 
-type emptyReplay struct {
-	a *arena
-}
-
 // acceptsEmptyCollection replays the empty collection [] against every modeled
 // check and loop iterator in t. It succeeds only when at least one reachable
 // check iterates or universally quantifies over v, no iterator over v fails
 // when v is empty, and every modeled check on v still holds when v is empty.
 // Any unmodeled or uncertain constraint yields Unknown.
-func (e emptyReplay) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answer, query.Truth) {
+type valueDepends func(from, on *graph.Value) query.Truth
+
+func acceptsEmptyCollection(depends valueDepends, t *graph.Test, v *graph.Value) (answer, query.Truth) {
 	if t == nil || v == nil || t.Skipped || v.Unknown {
 		return answer{}, query.Unknown
 	}
@@ -44,7 +42,7 @@ func (e emptyReplay) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answ
 
 	skipped := map[*graph.Check]bool{}
 	for _, l := range t.Loops {
-		switch e.loopEmptyBehavior(l.Guard, v) {
+		switch loopEmptyBehavior(depends, l.Guard, v) {
 		case loopRaisesOnEmpty:
 			return answer{}, query.False
 		case loopUnknownOnEmpty:
@@ -59,11 +57,11 @@ func (e emptyReplay) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answ
 	empty := answer{Kind: "collection", Raw: "[]"}
 	hasVacuousCheck := false
 	for _, c := range t.Checks {
-		if c.Idle {
+		if t.IsIdle(c) {
 			continue
 		}
-		if c.Kind == "condition" || c.Inert {
-			dep := e.checkDepends(c, v)
+		if c.Kind == "condition" || c.Kind == "inert" {
+			dep := checkDepends(depends, c, v)
 			if dep != query.False {
 				return answer{}, query.Unknown
 			}
@@ -84,7 +82,7 @@ func (e emptyReplay) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answ
 				return answer{}, query.Unknown
 			}
 		}
-		dep := e.checkDepends(c, v)
+		dep := checkDepends(depends, c, v)
 		if dep == query.False {
 			continue
 		}
@@ -109,7 +107,7 @@ func (e emptyReplay) acceptsEmptyCollection(t *graph.Test, v *graph.Value) (answ
 	return empty, query.True
 }
 
-func (e emptyReplay) loopEmptyBehavior(guard, v *graph.Value) emptyLoopOutcome {
+func loopEmptyBehavior(depends valueDepends, guard, v *graph.Value) emptyLoopOutcome {
 	if guard == nil || v == nil {
 		return loopIndependent
 	}
@@ -149,11 +147,11 @@ func (e emptyReplay) loopEmptyBehavior(guard, v *graph.Value) emptyLoopOutcome {
 			return loopUnknownOnEmpty
 		}
 	case graph.IteratorUnknown:
-		if e.a.depends(guard, v) != query.False {
+		if depends(guard, v) != query.False {
 			return loopUnknownOnEmpty
 		}
 	}
-	dep := e.a.depends(guard, v)
+	dep := depends(guard, v)
 	if dep == query.False {
 		return loopIndependent
 	}
@@ -188,10 +186,38 @@ func iteratesEmpty(iterable, v *graph.Value, depth int) bool {
 	return false
 }
 
-func (e emptyReplay) checkDepends(c *graph.Check, v *graph.Value) query.Truth {
+func universal(c *graph.Check) query.Truth {
+	if len(c.Operands) == 0 || c.Operands[0].Kind != "quantifier" {
+		return query.False
+	}
+	v := c.Operands[0]
+	if v.Unknown || len(c.Controls) > 0 {
+		return query.Unknown
+	}
+	positive := true
+	switch c.Kind {
+	case "truthy":
+	case "falsy":
+		positive = false
+	case "equal", "not_equal":
+		if len(c.Operands) != 2 {
+			return query.Unknown
+		}
+		expected, ok := literal(c.Operands[1])
+		if !ok || expected.Kind != "bool" {
+			return query.Unknown
+		}
+		positive = (expected.Raw == "true") == (c.Kind == "equal")
+	default:
+		return query.Unknown
+	}
+	return truth((v.Name == "all") == positive)
+}
+
+func checkDepends(depends valueDepends, c *graph.Check, v *graph.Value) query.Truth {
 	res := query.False
 	for _, op := range c.Operands {
-		switch e.a.depends(op, v) {
+		switch depends(op, v) {
 		case query.True:
 			return query.True
 		case query.Unknown:
@@ -199,7 +225,7 @@ func (e emptyReplay) checkDepends(c *graph.Check, v *graph.Value) query.Truth {
 		}
 	}
 	for _, ctrl := range c.Controls {
-		switch e.a.depends(ctrl, v) {
+		switch depends(ctrl, v) {
 		case query.True:
 			return query.True
 		case query.Unknown:

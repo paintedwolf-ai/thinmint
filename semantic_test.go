@@ -227,8 +227,8 @@ rules:
     where:
       all:
       - any:
-        - fact: [membership, item]
-        - fact: [pattern, item]
+        - fact: [check_operator, item, contains]
+        - fact: [check_operator, item, pattern]
       - fact: [tracked_read, item.subject]
   witness: source_span
   risk: Tracked read probe

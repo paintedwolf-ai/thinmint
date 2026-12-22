@@ -1,5 +1,6 @@
 # Chai expect chain matchers bound through an explicit chai import or require.
 framework: chai-expect
+failure_mode: throw
 surfaces: [js, ts, tsx]
 bind:
   - import: chai

@@ -82,6 +82,8 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 		case *graph.Operation:
 			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
 				add(u)
+			} else if info := a.insights(match)[v]; info != nil && slices.Contains(info.incompleteCauses, u) {
+				add(u)
 			} else {
 				for _, res := range v.Results {
 					if valueAffectedByUnknown(a, res, u) {

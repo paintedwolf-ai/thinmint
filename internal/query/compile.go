@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
 const SchemaVersion = "thinmint.rules/v1"
@@ -128,8 +131,9 @@ func (c *compiler) attempt(path string, fn func()) {
 }
 
 func Compile(src []Source, reg Registry) (*Plan, error) {
-	if len(src) == 0 || len(src) > maxModules {
-		return nil, errors.New("expected 1 to 128 modules")
+	lim := docload.DefaultLimits()
+	if len(src) == 0 || len(src) > lim.MaxModules {
+		return nil, fmt.Errorf("expected 1 to %d modules", lim.MaxModules)
 	}
 	p := &Plan{SourceDigests: map[string]string{}, rules: map[string]*expression{}, predicates: map[string]*expression{}, raw: map[string]any{}}
 	c := compiler{reg: reg, plan: p, signatures: map[string][]string{}, defs: map[string]*syntax{}}
@@ -138,7 +142,7 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 	sort.Slice(src, func(i, j int) bool { return src[i].Name < src[j].Name })
 	for _, f := range src {
 		total += len(f.Data)
-		if total > maxBundle {
+		if total > lim.MaxBundle {
 			return nil, errors.New("bundle exceeds 8 MiB")
 		}
 		if _, exists := p.SourceDigests[f.Name]; exists {
@@ -224,7 +228,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope severity claim gate risk advice advice_variants select witness")
+		s.keys("id title scope severity claim gate risk advice advice_variants select witness examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) || c.defs[name] != nil {
 			s.fail("invalid or duplicate rule %s", name)
@@ -266,6 +270,49 @@ func (c *compiler) define(s *syntax, kind string) {
 			}
 		}
 		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Gate: gate, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: advice, AdviceVariants: variants, Witness: witness}
+		if exNode := s.object["examples"]; exNode != nil {
+			if len(exNode.list) == 0 {
+				exNode.fail("examples must be a non-empty list")
+			}
+			seenEx := map[string]bool{}
+			for _, item := range exNode.list {
+				item.keys("name surface expect before files target span witness_type witness_value")
+				ex := Example{
+					Name:    item.get("name").str(),
+					Surface: item.get("surface").str(),
+					Expect:  item.get("expect").str(),
+					Files:   map[string]string{},
+				}
+				if seenEx[ex.Name] {
+					item.fail("duplicate example %q in rule %s", ex.Name, name)
+				}
+				seenEx[ex.Name] = true
+				if !slices.Contains([]string{"match", "clear", "unknown"}, ex.Expect) {
+					item.get("expect").fail("example expect must be match, clear, or unknown")
+				}
+				if beforeNode := item.object["before"]; beforeNode != nil {
+					ex.Before = compileExampleFiles(beforeNode, "before")
+				}
+				ex.Files = compileExampleFiles(item.get("files"), "files")
+				if tgt := item.object["target"]; tgt != nil {
+					ex.Target = tgt.str()
+				}
+				if sp := item.object["span"]; sp != nil {
+					ex.Span = sp.str()
+				}
+				if wt := item.object["witness_type"]; wt != nil {
+					ex.WitnessType = wt.str()
+				}
+				if wv := item.object["witness_value"]; wv != nil {
+					v, ok := wv.scalar.(string)
+					if !ok {
+						wv.fail("example witness_value must be a string")
+					}
+					ex.WitnessValue = &v
+				}
+				r.Examples = append(r.Examples, ex)
+			}
+		}
 		if !slices.Contains([]string{"low", "medium", "high"}, r.Severity) || c.reg.Scopes[r.Scope] == nil {
 			s.fail("invalid severity or scope in %s", name)
 		}
@@ -490,4 +537,28 @@ func (c *compiler) checkDAG() {
 	for _, r := range c.plan.Rules {
 		c.attempt(r.ID, func() { measure(c.plan.rules[r.ID]) })
 	}
+}
+
+// NormalizeExamplePath canonicalizes an inline example file path identically
+// across YAML and JSON rule bundles.
+func NormalizeExamplePath(raw string) string {
+	return path.Clean(strings.ReplaceAll(raw, "\\", "/"))
+}
+
+func compileExampleFiles(node *syntax, fieldName string) map[string]string {
+	if len(node.object) == 0 {
+		node.fail("example %s must be a non-empty map", fieldName)
+	}
+	out := make(map[string]string, len(node.object))
+	orig := make(map[string]string, len(node.object))
+	for _, rawPath := range slices.Sorted(maps.Keys(node.object)) {
+		bodyNode := node.object[rawPath]
+		norm := NormalizeExamplePath(rawPath)
+		if prev, dup := orig[norm]; dup {
+			bodyNode.fail("example %s has colliding normalized path %q (from %q and %q)", fieldName, norm, prev, rawPath)
+		}
+		orig[norm] = rawPath
+		out[norm] = bodyNode.str()
+	}
+	return out
 }

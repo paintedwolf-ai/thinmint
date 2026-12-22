@@ -88,14 +88,14 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 		b.flag(&x.awaited, write)
 		if write {
 			b.count(int(x.shape))
-			b.count(int(x.approxKind))
 			b.count(int(x.stdKind))
 			b.count(int(x.lookupKind))
+			b.count(int(x.approxKind))
 		} else {
 			x.shape = ShapeKind(b.number())
-			x.approxKind = ApproxKind(b.number())
 			x.stdKind = StdKind(b.number())
 			x.lookupKind = LookupKind(b.number())
+			x.approxKind = ApproxKind(b.number())
 		}
 		b.text(&x.typ, write)
 		b.text(&x.ctorType, write)
@@ -115,16 +115,11 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		b.text(&x.name, write)
 		b.text(&x.expr, write)
 		b.text(&x.variant, write)
-		b.flag(&x.bare, write)
 		b.flag(&x.declare, write)
 		b.flag(&x.fatal, write)
-		b.flag(&x.idle, write)
-		b.flag(&x.broadFailure, write)
-		b.flag(&x.ambiguousFailure, write)
-		b.flag(&x.unsettled, write)
-		b.span(&x.competingFailure, path, write)
-		b.text(&x.competingFailureLabel, write)
+		b.flag(&x.throws, write)
 		b.flag(&x.hasMsg, write)
+		b.flag(&x.settledUnknown, write)
 		if x.hasMsg {
 			ms := []term{x.msg}
 			b.terms(&ms, path, write)
@@ -139,6 +134,14 @@ func (b *packed) events(events *[]event, path string, write bool) {
 		}
 		for j := range x.names {
 			b.text(&x.names[j], write)
+		}
+		if write {
+			b.count(len(x.settleKeys))
+		} else if n := b.number(); n != 0 {
+			x.settleKeys = make([]string, n)
+		}
+		for j := range x.settleKeys {
+			b.text(&x.settleKeys[j], write)
 		}
 		b.terms(&x.args, path, write)
 		b.events(&x.body, path, write)

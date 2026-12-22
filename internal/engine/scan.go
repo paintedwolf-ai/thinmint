@@ -18,6 +18,8 @@ import (
 type Options struct {
 	Direct                  bool
 	Diagnostics             bool
+	RequireExamples         bool
+	RequireSurfaces         bool
 	OrderByClaim            bool
 	Paths                   []string
 	Workers, Limit          int

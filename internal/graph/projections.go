@@ -17,23 +17,6 @@ func ProjectionBase(v *Value) *Value {
 	return nil
 }
 
-// SizeOf models proven standard size projections, keeping the original binding.
-// Builtin size functions (when unshadowed) and member/method size projections
-// on receivers with positive standard collection/text identity return the
-// underlying binding. Custom methods and unresolved receivers return nil.
-func SizeOf(v *Value) *Value {
-	if v == nil || v.Unknown || v.Origin != nil && v.Origin.Target != "" {
-		return nil
-	}
-	if v.SizeKind != SizeStandard {
-		return nil
-	}
-	if ad := adapterForPath(v.Path); ad != nil {
-		return ad.sizeOf(v)
-	}
-	return nil
-}
-
 // MessageOf recognizes projections on the same binding, not similarly
 // spelled expressions from other invocations.
 func MessageOf(v, source *Value) bool {
@@ -65,17 +48,34 @@ func NullableLookup(v *Value) bool {
 	return v.LookupKind == LookupNullable
 }
 
-// valueClassifier classifies adapter-specific value semantics, builtin
-// shadowing, and standard size-receiver projections for a resolved frame value.
+// SizeOf models proven standard size projections, keeping the original binding.
+// Builtin size functions (when unshadowed) and member/method size projections
+// on receivers with positive standard collection/text identity return the
+// underlying binding. Custom methods and unresolved receivers return nil.
+func SizeOf(v *Value) *Value {
+	if v == nil || v.Unknown || v.Origin != nil && v.Origin.Target != "" {
+		return nil
+	}
+	if v.SizeKind != SizeStandard {
+		return nil
+	}
+	if ad := adapterForPath(v.Path); ad != nil {
+		return ad.sizeOf(v)
+	}
+	return nil
+}
+
+// valueClassifier binds builtin shadowing, lookup, and standard size projection
+// semantics onto lowered values within one frame.
 type valueClassifier struct {
 	f *frame
 }
 
 func (vc valueClassifier) isShadowedIdent(name string) bool {
-	f := vc.f
 	if name == "" {
 		return false
 	}
+	f := vc.f
 	if ad := adapterFor(f.u.lang); ad != nil && ad.isBuiltinShadowed != nil {
 		return ad.isBuiltinShadowed(f, name)
 	}
@@ -92,10 +92,10 @@ func (vc valueClassifier) isShadowedIdent(name string) bool {
 }
 
 func (vc valueClassifier) classifyValueSemantics(v *Value, x term) {
-	f := vc.f
 	if v == nil || v.Unknown {
 		return
 	}
+	f := vc.f
 	if ad := adapterFor(f.u.lang); ad != nil && ad.classifyValue != nil {
 		ad.classifyValue(f, v, x)
 	}
@@ -103,8 +103,7 @@ func (vc valueClassifier) classifyValueSemantics(v *Value, x term) {
 }
 
 func (vc valueClassifier) classifySize(v *Value) {
-	f := vc.f
-	ad := adapterFor(f.u.lang)
+	ad := adapterFor(vc.f.u.lang)
 	if ad == nil || ad.sizeOf == nil {
 		return
 	}
@@ -156,4 +155,43 @@ func isStandardSizeReceiver(recv *Value) bool {
 		return true
 	}
 	return recv.StdKind == StdArray || recv.StdKind == StdCollection || recv.StdKind == StdText || recv.StdKind == StdMapping
+}
+
+// Normalize the standard binary boundary predicates. Extra arguments can
+// select an offset or range, so a two-argument relation would be unsound.
+func (s source) textBoundary(v term, neg bool) (event, bool) {
+	if s.adapter.textBoundary == nil {
+		return event{}, false
+	}
+	return s.adapter.textBoundary(v, neg)
+}
+
+// TextArgument admits simple line feeds without interpreting other escapes.
+// Language-specific raw and interpolated literals require separate handling.
+func TextArgument(v *Value) (string, bool) {
+	if v == nil || v.Unknown || v.Kind != "text" {
+		return "", false
+	}
+	if s, ok := v.StringValue(); ok {
+		return s, true
+	}
+	raw := v.Raw
+	if len(raw) < 2 || len(raw) > 4096 {
+		return "", false
+	}
+	quote := raw[0]
+	body := raw[1 : len(raw)-1]
+	if raw[len(raw)-1] != quote || strings.ContainsAny(body, "\r"+string(quote)) || strings.Contains(body, "${") {
+		return "", false
+	}
+	if quote == 96 {
+		if ad := adapterForPath(v.Path); ad != nil && ad.rawBacktickStrings {
+			return body, true
+		}
+	}
+	if quote != 34 && quote != 39 && quote != 96 {
+		return "", false
+	}
+	s := strings.ReplaceAll(body, "\\n", "\n")
+	return s, !strings.Contains(s, "\\")
 }

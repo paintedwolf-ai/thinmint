@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
 
 func unpack(n *node) []*node {
@@ -63,8 +64,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "block", "statement_block", "statement_list", "statements", "compound_statement", "expression_statement", "lexical_declaration", "variable_declaration", "var_declaration", "local_variable_declaration", "declaration", "local_declaration_statement", "arrow_expression_clause", "using_statement", "lock_statement", "checked_statement", "fixed_statement", "unsafe_statement", "function_body", "lambda_literal", "else_clause", "finally_clause", "finally_block", "except_clause", "catch_clause", "catch_block", "await_expression", "parenthesized_expression", "body_statement", "block_body", "then", "do", "else", "ensure", "parenthesized_statements":
 		if kind(n) == "expression_statement" && n.NamedChildCount() == 1 {
 			if evs, ok := (inertLowerer{b}).inertStatementEvents(u, n.NamedChild(0), depth); ok {
-				events = append(events, evs...)
-				return events
+				return append(events, evs...)
 			}
 		}
 		if kind(n) == "declaration" && b.lang == "cpp" {
@@ -73,6 +73,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				return events
 			}
 		}
+		leaveScopes := enterSettlementScopes(b, n, depth)
 		for _, c := range children(n) {
 			if b.count > 20000 {
 				break
@@ -97,13 +98,27 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 					continue
 				}
 			}
+			if evs, ok := (inertLowerer{b}).inertBlockChild(u, n, c, depth); ok {
+				events = append(events, evs...)
+				continue
+			}
 			events = append(events, sub(c)...)
 		}
+		leaveScopes()
 		return events
 	case "update_expression", "postfix_unary_expression", "inc_statement", "dec_statement":
 		e.op = "write"
 		e.args = []term{b.term(n.NamedChild(0), 0)}
 	case "const_item", "short_var_declaration", "assignment_statement", "assignment", "assignment_expression", "variable_declarator", "init_declarator", "var_spec", "let_declaration", "property_declaration", "augmented_assignment", "augmented_assignment_expression", "operator_assignment":
+		if b.goSync.Active() {
+			b.goSync.TrackDecl(n)
+			if keys := b.goSync.SettleKeysFromDecl(n); len(keys) > 0 {
+				e.settleKeys = keys
+			}
+		}
+		if b.webPromises.Active() {
+			b.webPromises.TrackDecl(u.params, b.shadow, n)
+		}
 		if kind(n) == "property_declaration" && b.lang == "kt" {
 			var lhs, rhs *node
 			for _, c := range children(n) {
@@ -200,15 +215,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		// A captured write can happen after an arbitrary call or suspension.
 		if u.test {
 			for _, arg := range unpack(r) {
-				traverse(arg, func(c *node) bool {
-					switch kind(c) {
-					case "update_expression", "inc_statement", "dec_statement", "augmented_assignment", "augmented_assignment_expression", "assignment_expression", "assignment_statement":
-						if c.NamedChildCount() > 0 {
-							add(event{op: "invalidate", args: []term{b.term(c.NamedChild(0), 0)}})
-						}
-					}
-					return true
-				})
+				(captureInvalidator{b}).invalidateCapturedWrites(arg, add)
 			}
 		}
 		if u.test && b.usedLocals != nil && r != nil && isClosureLiteral(r) {
@@ -261,7 +268,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				add(event{op: "bind", declare: true, names: []string{renderedView}, args: []term{b.term(l, 0)}})
 				return events
 			}
-			if match, ok := b.webExpect(r); ok && match.op == "unknown" {
+			if match, ok := (webAssertionLowerer{b.source}).webExpect(r); ok && match.op == "unknown" {
 				add(match)
 			}
 		}
@@ -407,8 +414,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		} else {
 			left, right = field(n, "left"), field(n, "right")
 		}
-		if b.itemIteration(n, left) {
-			e.expr = "items"
+		if kind := b.itemIterationKind(n, left); kind != "" {
+			e.expr = kind
 		}
 		names := unpack(left)
 		if len(names) > 0 {
@@ -442,7 +449,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.body = sub(field(n, "body"))
 	case "do_statement":
 		e.op = "try"
-		sawCatch, anyBroad := false, false
+		sawCatch, bestScope := false, catchNarrow
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "statements":
@@ -450,13 +457,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 					e.body = sub(c)
 				}
 			case "catch_block":
-				param, broad := b.inspectCatch(c)
+				param, scope := b.inspectCatch(c)
 				if param != "" && e.expr == "" {
 					e.expr = param
 				}
 				sawCatch = true
-				if broad {
-					anyBroad = true
+				if scope > bestScope {
+					bestScope = scope
 				}
 				e.name = "catch"
 				for _, cc := range children(c) {
@@ -466,22 +473,22 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				}
 			}
 		}
-		if sawCatch && !anyBroad {
-			e.variant = "unknown"
+		if sawCatch {
+			e.variant = catchScopeVariant(bestScope)
 		}
 	case "begin":
 		e.op = "try"
-		sawCatch, anyBroad := false, false
+		sawCatch, bestScope := false, catchNarrow
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "rescue":
-				param, broad := b.inspectCatch(c)
+				param, scope := b.inspectCatch(c)
 				if param != "" && e.expr == "" {
 					e.expr = param
 				}
 				sawCatch = true
-				if broad {
-					anyBroad = true
+				if scope > bestScope {
+					bestScope = scope
 				}
 				e.other = append(e.other, sub(field(c, "body"))...)
 				e.name = "catch"
@@ -493,8 +500,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				e.body = append(e.body, sub(c)...)
 			}
 		}
-		if sawCatch && !anyBroad {
-			e.variant = "unknown"
+		if sawCatch {
+			e.variant = catchScopeVariant(bestScope)
 		}
 	case "try_statement", "try_with_resources_statement", "try_expression":
 		if kind(n) == "try_expression" && field(n, "body") == nil {
@@ -540,17 +547,17 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 		e.body = sub(tryBody)
-		sawCatch, anyBroad := false, false
+		sawCatch, bestScope := false, catchNarrow
 		for _, c := range children(n) {
 			switch kind(c) {
 			case "except_clause", "catch_clause", "catch_block":
-				param, broad := b.inspectCatch(c)
+				param, scope := b.inspectCatch(c)
 				if param != "" && e.expr == "" {
 					e.expr = param
 				}
 				sawCatch = true
-				if broad {
-					anyBroad = true
+				if scope > bestScope {
+					bestScope = scope
 				}
 				e.other = append(e.other, sub(c)...)
 				e.name = "catch"
@@ -558,8 +565,8 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				e.cleanup = sub(c)
 			}
 		}
-		if sawCatch && !anyBroad {
-			e.variant = "unknown"
+		if sawCatch {
+			e.variant = catchScopeVariant(bestScope)
 		}
 	case "with_statement":
 		return b.lowerWith(u, n, at, sub)
@@ -576,7 +583,7 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			for kind(result) == "await_expression" || kind(result) == "parenthesized_expression" {
 				result = result.NamedChild(0)
 			}
-			if check, ok := b.webExpect(result); ok {
+			if check, ok := (webAssertionLowerer{b.source}).webExpect(result); ok {
 				add(check)
 				add(event{op: "return"})
 				return events
@@ -594,6 +601,13 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 	case "raise_statement", "throw_statement", "throw_expression":
 		e.op = "throw"
 		e.args = b.terms(children(n), 0)
+		if n.NamedChildCount() == 0 {
+			e.variant = "rethrow"
+		} else if b.lang == "py" {
+			if b.pythonRaiseIsExceptionSubclass(n.NamedChild(0)) {
+				e.variant = "exception"
+			}
+		}
 	case "control_transfer_statement":
 		kw := ""
 		if n.ChildCount() > 0 {
@@ -613,11 +627,17 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			return nil
 		}
 	case "assert_statement":
+		addThrow := func(ev event) {
+			if ev.op == "check" {
+				ev.throws = true
+			}
+			add(ev)
+		}
 		if chain, ok := b.comparisonChain(n.NamedChild(0)); ok {
-			add(chain)
+			addThrow(chain)
 			return events
 		}
-		b.predicates(n.NamedChild(0), false, add)
+		b.predicates(n.NamedChild(0), false, addThrow)
 		return events
 	case "macro_invocation":
 		if b.adapter.lowerCall != nil && b.adapter.lowerCall(b, u, n, add) {
@@ -677,25 +697,26 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		fn := field(n, "function")
 		name := b.text(fn)
 		if b.bindings != nil && b.bindings.web != nil {
-			if b.webExpectTypeOf(n) {
+			web := webAssertionLowerer{b.source}
+			if web.webExpectTypeOf(n) {
 				return []event{{op: "check", name: "type", variant: "expect_type", at: at, expr: b.text(n)}}
 			}
-			if check, ok := b.webExpectAssertions(n); ok {
+			if check, ok := web.webExpectAssertions(n); ok {
 				add(check)
 				return events
 			}
-			if ev, ok := b.webUnsettledThen(u, n, sub); ok {
-				return ev
+			if out, ok := lowerWebUnsettledThen(b, u, n, sub); ok {
+				return out
 			}
-			if check, ok := b.tapeCall(n); ok {
+			if check, ok := web.tapeCall(n); ok {
 				add(check)
 				return events
 			}
-			if check, ok := b.webAssert(n); ok {
+			if check, ok := web.webAssert(n); ok {
 				add(check)
 				return events
 			}
-			if check, ok := b.webExpect(n); ok {
+			if check, ok := web.webExpect(n); ok {
 				add(check)
 				return events
 			}
@@ -705,6 +726,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 			}
 		}
 
+		if b.goSync.Active() {
+			b.goSync.TrackWaitGroupAdd(n)
+			if keys := b.goSync.WaitSettleKeys(n); len(keys) > 0 {
+				e.settleKeys = keys
+			}
+		}
 		if b.adapter.importedCall != nil {
 			if evs, ok := b.adapter.importedCall(b, u, n, name, at); ok {
 				for _, ev := range evs {
@@ -776,6 +803,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 					break
 				}
 			}
+			if u.test {
+				(captureInvalidator{b}).invalidateClosureWrites(n, add)
+			}
 			e.op = "eval"
 			e.args = []term{b.term(n, 0)}
 			if b.lang == "py" && !b.shadow[base] && b.pyImports[base] != "" {
@@ -798,6 +828,9 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 				e = mockEv
 				break
 			}
+		}
+		if u.test {
+			(captureInvalidator{b}).invalidateClosureWrites(n, add)
 		}
 		e.op = "eval"
 		e.args = []term{b.term(n, 0)}
@@ -822,12 +855,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.name = "unsupported control: " + kind(n)
 	case "expression_switch_statement":
 		if b.lang == "go" {
-			return b.goSwitch(u, n, depth)
+			return (goSwitchLowerer{b}).lower(u, n, depth)
 		}
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "go_statement":
-		if ev, ok := b.goUnsettledGo(n, sub); ok {
+		if ev, ok := lowerGoStatement(b, n, sub); ok {
 			return ev
 		}
 		e.op = "unknown"
@@ -836,8 +869,12 @@ func (b *builder) block(u *unit, n *node, depth int) []event {
 		e.op = "unknown"
 		e.name = "unsupported control: " + kind(n)
 	case "unary_expression":
-		if b.lang == "go" && strings.HasPrefix(strings.TrimSpace(b.text(n)), "<-") {
-			return []event{{op: "eval", at: at, args: []term{b.term(n, 0)}}}
+		if b.goSync != nil && settlement.IsGoReceiveExpr(b.data, n) {
+			ev := event{op: "eval", at: at, args: []term{b.term(n, 0)}}
+			if keys := b.goSync.ReceiveSettleKeys(n); len(keys) > 0 {
+				ev.settleKeys = keys
+			}
+			return []event{ev}
 		}
 		return nil
 	default:
