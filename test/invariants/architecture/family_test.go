@@ -104,9 +104,7 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], "internal/engine/special.go:3:") {
-			t.Fatalf("expected violation at internal/engine/special.go:3, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/special.go", 3, "")
 	})
 
 	t.Run("concatenated rule ID literal fails", func(t *testing.T) {
@@ -118,7 +116,7 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], "T900") {
+		if !strings.Contains(res.Violations[0].Message, "T900") {
 			t.Fatalf("expected T900 concat violation, got %q", res.Violations[0])
 		}
 	})
@@ -133,7 +131,7 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], `"T90"`) {
+		if !strings.Contains(res.Violations[0].Message, `"T90"`) {
 			t.Fatalf("expected T90 prefix violation, got %q", res.Violations[0])
 		}
 	})
@@ -181,7 +179,8 @@ func TestAdapterFieldsAreModelFields(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], "Weak") {
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/model.go", 5, "")
+		if !strings.Contains(res.Violations[0].Message, "Weak") {
 			t.Fatalf("expected Weak field violation, got %q", res.Violations[0])
 		}
 	})

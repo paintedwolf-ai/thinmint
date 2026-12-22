@@ -432,8 +432,8 @@ var Family = invariants.Family{
 									r.ReportAt(node.Pos(), "%s: unauthorized construction of query.Registry outside internal/engine", f.Rel)
 								}
 							case *ast.CallExpr:
-								if id, ok := node.Fun.(*ast.Ident); ok {
-									if b, ok := pkg.Info.Uses[id].(*types.Builtin); ok && b.Name() == "new" {
+								if id, ok := node.Fun.(*ast.Ident); ok && id.Name == "new" {
+									if res := r.ResolveIdent(f, id); res.Kind == invariants.NotAReference && res.NotRef == invariants.NotRefBuiltin {
 										if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) && !r.Exempt(f.Site(node.Pos())+":query.Registry") {
 											r.ReportAt(node.Pos(), "%s: unauthorized new(query.Registry) outside internal/engine", f.Rel)
 										}
