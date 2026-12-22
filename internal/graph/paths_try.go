@@ -84,7 +84,7 @@ func hasMayThrowOp(ops []*Operation) bool {
 		if op == nil {
 			continue
 		}
-		if op.FailureExits || op.Unknown || op.Summary == nil || op.Summary.Unknown {
+		if len(op.FailureExits) > 0 || op.Unknown || op.Summary == nil || !op.Summary.Complete {
 			return true
 		}
 	}

@@ -520,7 +520,7 @@ func (t *Test) routes(block []instruction) {
 	if t.Skipped || t.bodyControlIncomplete() {
 		return
 	}
-	w := walker{lang: t.Language, slots: 255, assumed: map[*Operation]bool{}}
+	w := walker{lang: t.Lang, slots: 255, assumed: map[*Operation]bool{}}
 	for _, u := range t.Unknowns {
 		if u.Extent == CallExtent && u.Call != nil {
 			w.assumed[u.Call] = true
