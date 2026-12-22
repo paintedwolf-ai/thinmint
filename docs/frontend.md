@@ -395,8 +395,10 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
 - **A name declared elsewhere**, as in `declare const x`, is a binding whose value
   is `opaque`.
 - **A `name` key in a collection built from a type** names a field if that type
-  resolves to a class. Otherwise the key is evaluated. A collection whose type the
-  source leaves out has no `form` and takes its type from what is around it.
+  resolves to a record. Otherwise the key is evaluated. A collection has a `form` only
+  if the source writes the structure out, as in Go's `map[string]int{k: 1}` or
+  `struct{ k int }{k: 1}`. `M{k: 1}` has none, since `M` can be a struct or a map, and
+  neither has one whose type comes from what is around it.
 - **An object literal** is a `map` with text keys, and a computed key is its
   expression. An accessor in it is a `field` as the entry's value. An object made
   and then filled in, `new Foo(a) { X = 1 }`, is a `record` whose first entry

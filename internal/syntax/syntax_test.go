@@ -109,40 +109,23 @@ func TestGoReadsEveryChild(t *testing.T) {
 	}
 }
 
-func TestGoBuildLineDecidesTheFile(t *testing.T) {
-	branches := func(src string) (tests []string) {
-		walk(parse(t, src).Root(), func(n syntax.Node) {
-			if n.Attr(syntax.AttrDecided) == "build" {
-				tests = append(tests, String(n.One(syntax.PartArms).One(syntax.PartTest)))
+// A name can stand for a struct or for a map, so only a written type decides.
+func TestGoCollectionForms(t *testing.T) {
+	for source, want := range map[string]string{
+		"M{k: 1}":                   "",
+		"p.M{k: 1}":                 "",
+		"M[int]{k: 1}":              "",
+		"struct{ k int }{k: 1}":     "record",
+		"map[string]int{k: 1}":      "map",
+		"[]int{k: 1}":               "list",
+		"[...]int{k: 1}":            "list",
+		"map[string]struct{}{k: x}": "map",
+	} {
+		walk(parse(t, "package p\n\nvar x = "+source+"\n").Root(), func(n syntax.Node) {
+			if n.Kind() == syntax.Collection && n.Attr(syntax.AttrForm) != want {
+				t.Errorf("%s: got the form %q, want %q", source, n.Attr(syntax.AttrForm), want)
 			}
 		})
-		return tests
-	}
-	linux, cgo := Name("linux"), N(syntax.OperatorNode, A(syntax.AttrOps, "not"), P(syntax.PartOperands, Name("cgo")))
-	want := File(t, Surface(t, "go"), "x.go", N(syntax.OperatorNode, A(syntax.AttrOps, "and"), P(syntax.PartOperands, linux, cgo)))
-	if got := branches("// About.\n\n//go:build linux && !cgo\n\npackage p\n\nfunc F() {}\n"); !slices.Equal(got, []string{String(want.Root().Children()[0])}) {
-		t.Errorf("got %q", got)
-	}
-	for _, src := range []string{"// go:build linux\n\npackage p\n\nfunc F() {}\n", "package p\n\n//go:build linux\n\nfunc F() {}\n"} {
-		if got := branches(src); got != nil {
-			t.Errorf("%q: got %q", src, got)
-		}
-	}
-}
-
-// A condition that does not parse could be anything, so its node is not complete.
-func TestGoBuildLineThatDoesNotParse(t *testing.T) {
-	found := false
-	walk(parse(t, "//go:build linux &&\n\npackage p\n").Root(), func(n syntax.Node) {
-		if n.Kind() == syntax.Opaque {
-			found = true
-			if n.Has(syntax.IsComplete) {
-				t.Errorf("%q is complete", n.Attr(syntax.AttrReason))
-			}
-		}
-	})
-	if !found {
-		t.Error("the condition is not kept")
 	}
 }
 

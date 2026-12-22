@@ -724,8 +724,12 @@ kinds:
         is: collection
         set: {form: list}
         parts: {type: {field: type}, entries: {in: [{field: body}, {child: [keyed_element, literal_element]}], as: entry}}
-      - is: collection
+      - when: [{of: {field: type}, kind: [struct_type]}]
+        is: collection
         set: {form: record}
+        parts: {type: {field: type}, entries: {in: [{field: body}, {child: [keyed_element, literal_element]}], as: entry}}
+      # A name can stand for a struct, a map or a list, so this has no form.
+      - is: collection
         parts: {type: {field: type}, entries: {in: [{field: body}, {child: [keyed_element, literal_element]}], as: entry}}
   # The element type of the literal around it says what this builds, so it has no form.
   literal_value: {is: collection, parts: {entries: {child: [keyed_element, literal_element], as: entry}}}
