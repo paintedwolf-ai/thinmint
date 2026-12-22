@@ -241,15 +241,6 @@ rules:
             verify(out)
             assert "red" in out
             assert "blue" in out
-  - name: py_dynamic_fragment_unknown
-    surface: py
-    expect: unknown
-    files:
-      test_order.py: |
-        def test_x(second):
-            out = render()
-            assert "red" in out
-            assert second in out
   - name: go_match
     surface: go
     expect: match

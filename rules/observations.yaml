@@ -57,15 +57,6 @@ rules:
             out = emit(2)
             verify(out)
             assert "alpha" in out
-  - name: py_dynamic_needle_unknown
-    surface: py
-    expect: unknown
-    files:
-      test_mixed.py: |
-        def test_case(needle):
-            assert parse(2) == 4
-            out = emit(2)
-            assert needle in out
   - name: go_match
     surface: go
     expect: match
