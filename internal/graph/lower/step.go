@@ -38,7 +38,7 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 		return nil
 	}
 	s := e.Steps[e.Value.Step]
-	if e.Value.Chain != (checks.Chain{}) {
+	if started(e.Value.Chain) {
 		v := r.made(n, "chain")
 		r.about[v] = about{chain: e.Value.Chain, subject: r.values[s.Subject.Node]}
 		return v
