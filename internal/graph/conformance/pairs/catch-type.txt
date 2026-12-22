@@ -1,0 +1,222 @@
+obligation: "A handler takes a failed check only if its type covers the type that the check throws."
+pairs:
+- surface: py
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+- surface: cs
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+- surface: rb
+  rule: T624
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+- surface: php
+  rule: T624
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    try:
+        assert compute(1) == 2
+    except Exception:
+        pass
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    try:
+        assert compute(1) == 2
+    except KeyError:
+        pass
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+import vendorlib
+
+
+def test_a():
+    try:
+        assert compute(1) == 2
+    except vendorlib.CheckError:
+        pass
+-- cs/positive/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    try {
+      Assert.Equal(2, Prod.Compute(1));
+    } catch (Exception e) {
+      var x = 1;
+    }
+  }
+}
+-- cs/positive/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/control/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    try {
+      Assert.Equal(2, Prod.Compute(1));
+    } catch (ArgumentException e) {
+      var x = 1;
+    }
+  }
+}
+-- cs/control/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/unknown/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    try {
+      Assert.Equal(2, Prod.Compute(1));
+    } catch (Vendorlib.CheckException e) {
+      var x = 1;
+    }
+  }
+}
+-- cs/unknown/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- rb/positive/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/positive/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def test_a
+    begin
+      assert_equal 2, compute(1)
+    rescue Exception
+      x = 1
+    end
+  end
+end
+-- rb/control/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/control/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def test_a
+    begin
+      assert_equal 2, compute(1)
+    rescue StandardError
+      x = 1
+    end
+  end
+end
+-- rb/unknown/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/unknown/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+require 'vendorlib'
+class ATest < Minitest::Test
+  def test_a
+    begin
+      assert_equal 2, compute(1)
+    rescue Vendorlib::CheckError
+      x = 1
+    end
+  end
+end
+-- php/positive/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/positive/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    try {
+      $this->assertSame(2, Prod::compute(1));
+    } catch (\RuntimeException $e) {
+      $x = 1;
+    }
+  }
+}
+-- php/control/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/control/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    try {
+      $this->assertSame(2, Prod::compute(1));
+    } catch (\InvalidArgumentException $e) {
+      $x = 1;
+    }
+  }
+}
+-- php/unknown/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/unknown/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    try {
+      $this->assertSame(2, Prod::compute(1));
+    } catch (\Vendorlib\CheckError $e) {
+      $x = 1;
+    }
+  }
+}
