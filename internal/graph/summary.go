@@ -57,10 +57,14 @@ func compileTransfer(lang string, params []string, body []event) *transfer {
 		case "expression":
 			switch x.name {
 			case "+", "-", "*", "==", "!=", "<", ">", "<=", ">=", "!", "not":
+				if len(x.args) < 1 || len(x.args) > 2 {
+					return -1
+				}
+			case "interpolate":
+				if len(x.args) < 1 {
+					return -1
+				}
 			default:
-				return -1
-			}
-			if len(x.args) < 1 || len(x.args) > 2 {
 				return -1
 			}
 		case "text":

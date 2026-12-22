@@ -9,6 +9,8 @@ type pyClassInfo struct {
 	node          *node
 	name          string
 	bases         []*node
+	methods       map[string]bool
+	marks         []*node
 	setUp         *node
 	setUpClass    *node
 	tearDown      *node
@@ -16,8 +18,30 @@ type pyClassInfo struct {
 }
 
 type pyClassIndex struct {
-	byID   map[uintptr]*pyClassInfo
-	byName map[string]*pyClassInfo
+	byID        map[uintptr]*pyClassInfo
+	byName      map[string]*pyClassInfo
+	moduleMarks []*node
+}
+
+func pythonExtractMarkValues(s source, stmt *node) []*node {
+	if kind(stmt) != "expression_statement" || stmt.NamedChildCount() != 1 {
+		return nil
+	}
+	assign := stmt.NamedChild(0)
+	if kind(assign) != "assignment" {
+		return nil
+	}
+	if s.text(field(assign, "left")) != "pytestmark" {
+		return nil
+	}
+	rhs := field(assign, "right")
+	if rhs == nil {
+		return nil
+	}
+	if kind(rhs) == "list" || kind(rhs) == "tuple" {
+		return children(rhs)
+	}
+	return []*node{rhs}
 }
 
 func (b *builder) pythonClassSetupIndex(root *node) *pyClassIndex {
@@ -25,16 +49,26 @@ func (b *builder) pythonClassSetupIndex(root *node) *pyClassIndex {
 		byID:   map[uintptr]*pyClassInfo{},
 		byName: map[string]*pyClassInfo{},
 	}
+	for _, stmt := range children(root) {
+		if ms := pythonExtractMarkValues(b.source, stmt); len(ms) > 0 {
+			idx.moduleMarks = append(idx.moduleMarks, ms...)
+		}
+	}
 	traverse(root, func(n *node) bool {
 		if kind(n) != "class_definition" {
 			return true
 		}
 		info := &pyClassInfo{
-			node:  n,
-			name:  b.text(field(n, "name")),
-			bases: children(field(n, "superclasses")),
+			node:    n,
+			name:    b.text(field(n, "name")),
+			bases:   children(field(n, "superclasses")),
+			methods: map[string]bool{},
 		}
 		for _, member := range children(field(n, "body")) {
+			if ms := pythonExtractMarkValues(b.source, member); len(ms) > 0 {
+				info.marks = append(info.marks, ms...)
+				continue
+			}
 			fn := member
 			if kind(fn) == "decorated_definition" {
 				fn = field(fn, "definition")
@@ -42,7 +76,11 @@ func (b *builder) pythonClassSetupIndex(root *node) *pyClassIndex {
 			if kind(fn) != "function_definition" {
 				continue
 			}
-			switch b.text(field(fn, "name")) {
+			mName := b.text(field(fn, "name"))
+			if mName != "" {
+				info.methods[mName] = true
+			}
+			switch mName {
 			case "setUp":
 				info.setUp = fn
 			case "setUpClass":
@@ -91,6 +129,38 @@ func (b *builder) pythonHook(fn *node) SetupHook {
 		Body:     field(fn, "body"),
 		Receiver: b.pythonReceiver(fn),
 	}
+}
+
+func (idx *pyClassIndex) enclosing(start int) *pyClassInfo {
+	if idx == nil {
+		return nil
+	}
+	var best *pyClassInfo
+	for _, info := range idx.byID {
+		if info == nil || info.node == nil {
+			continue
+		}
+		cs, ce := int(info.node.StartByte()), int(info.node.EndByte())
+		if cs <= start && start < ce {
+			if best == nil || (ce-cs) < int(best.node.EndByte()-best.node.StartByte()) {
+				best = info
+			}
+		}
+	}
+	return best
+}
+
+func (info *pyClassInfo) mayInheritTestCase(textOf func(*node) string) bool {
+	if info == nil {
+		return false
+	}
+	for _, base := range info.bases {
+		if kind(base) == "identifier" && textOf(base) == "object" {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 func (b *builder) isPythonStdlibTestCase(base *node) bool {

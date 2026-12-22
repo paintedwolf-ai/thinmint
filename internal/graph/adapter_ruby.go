@@ -172,6 +172,18 @@ func rubyAdapter() *adapter {
 			lowerCall: func(b *builder, u *unit, n *node, add func(event)) bool {
 				return b.rubyLowerCall(u, n, add)
 			},
+			normalizeCall: func(s source, n, _ *node, t *term, _ int) {
+				if kind(n) != "call" {
+					return
+				}
+				recv := field(n, "receiver")
+				if recv == nil || s.text(recv) != "ENV" || s.text(field(n, "method")) != "fetch" {
+					return
+				}
+				if blk := field(n, "block"); blk != nil {
+					t.args = append(t.args, term{kind: "closure", at: s.span(blk)})
+				}
+			},
 		},
 	}
 }

@@ -127,8 +127,13 @@ func (s source) discover(root *node) []unit {
 			if kind(n) == "call" && rubyIsSetupOrLetCall(s, n) {
 				return false
 			}
-			if role := (webBindingIndex{s}).role(field(n, "function"), 0); role == "setup" || role == "teardown" {
-				return false
+			if b.bindings != nil && b.bindings.web != nil {
+				fn := field(n, "function")
+				if fn != nil && fn.EndByte()-fn.StartByte() <= 128 {
+					if role := (webBindingIndex{s}).role(fn, 0); role == "setup" || role == "teardown" {
+						return false
+					}
+				}
 			}
 		}
 		return true
@@ -300,8 +305,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				fn = field(fn, "function")
 			}
 		}
-		switch b.text(fn) {
-		case "it.skip", "test.skip", "xit", "xtest", "it.todo", "test.todo":
+		if webTestCallSkipped(b.text(fn)) {
 			u.skipped = true
 		}
 		if b.adapter.prepareTest != nil {

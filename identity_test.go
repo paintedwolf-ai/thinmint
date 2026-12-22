@@ -520,6 +520,70 @@ group("a::b", () => {
 	if !shadowAmbiguous {
 		t.Fatalf("shadowed local describe() must NOT grant suite container identity; expected AmbiguousBase under --changed")
 	}
+
+	// 5. Combined #142 + #145 nested JS: aliased group.skip suppresses skipped suite
+	//    findings, whitespace/comment around "." still resolves suite identity, and
+	//    dynamic template labels stay uncontainerized (AmbiguousBase under --changed).
+	combinedJS := `import { describe as group, describe, it, expect } from "vitest";
+group /* comment */ . only("Active", () => {
+  it("check", () => {
+    expect(true).toBe(true);
+  });
+});
+group.skip("SkippedSuite", () => {
+  it("check", () => {
+    expect(true).toBe(true);
+  });
+});
+const dyn = "x";
+describe(` + "`Dyn ${dyn}`" + `, () => {
+  it("dyn_same", () => {
+    expect(true).toBe(true);
+  });
+});
+describe(` + "`Dyn ${dyn}`" + `, () => {
+  it("dyn_same", () => {
+    expect(true).toBe(true);
+  });
+});
+`
+	combDir := initIdentityRepo(t, map[string]string{"combined.test.js": combinedJS})
+	combBase := strings.TrimSpace(runGit(t, combDir, "rev-parse", "HEAD"))
+	if err := os.Chdir(combDir); err != nil {
+		t.Fatal(err)
+	}
+	combRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeChecks := 0
+	for _, g := range combRep.Groups {
+		if g.Test == "check" {
+			activeChecks++
+		}
+	}
+	if activeChecks != 1 {
+		t.Fatalf("expected exactly 1 active check finding (group.skip suppressed, group /* comment */ . only active), got %d (%+v)", activeChecks, combRep.Groups)
+	}
+	if err := os.WriteFile(filepath.Join(combDir, "combined.test.js"), []byte(combinedJS+"\n// touch\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	combChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: combBase})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dynAmbiguous := false
+	for _, g := range combChanged.Groups {
+		if strings.HasPrefix(g.Test, "dyn_same") && g.AmbiguousBase {
+			dynAmbiguous = true
+		}
+		if g.Test == "check" && g.AmbiguousBase {
+			t.Fatalf("resolved Active suite via group /* comment */ . only must pair cleanly without AmbiguousBase")
+		}
+	}
+	if !dynAmbiguous {
+		t.Fatalf("dynamic template suite labels must remain uncertain/uncontainerized (AmbiguousBase under --changed)")
+	}
 }
 
 func TestRM04MovedFileAndSelectionIndependentFamilyIdentity(t *testing.T) {

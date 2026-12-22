@@ -102,6 +102,12 @@ bind:
   - import: mocha
     export: suite
     role: suite
+  - import: mocha
+    export: xdescribe
+    role: suite_skip
+  - import: mocha
+    export: xcontext
+    role: suite_skip
   - import: "@jest/globals"
     export: describe
     role: suite
@@ -110,7 +116,7 @@ bind:
     role: suite
   - import: "@jest/globals"
     export: xdescribe
-    role: suite
+    role: suite_skip
   - import: vitest
     export: describe
     role: suite
@@ -128,10 +134,13 @@ bind:
     role: suite
   - global: xdescribe
     export: xdescribe
-    role: suite
+    role: suite_skip
   - global: context
     export: context
     role: suite
+  - global: xcontext
+    export: xcontext
+    role: suite_skip
   - global: suite
     export: suite
     role: suite
