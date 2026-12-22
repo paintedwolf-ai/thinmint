@@ -674,6 +674,9 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 	if w.Has != nil {
 		from = w.Has
 	}
+	if w.Lacks != nil && len(c.find(it, w.Lacks)) == 0 {
+		return "true", ""
+	}
 	if from == nil {
 		return w.constant, ""
 	}

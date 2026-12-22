@@ -55,6 +55,41 @@ func TestFunctionReferencesAreCallable(t *testing.T) {
 	}
 }
 
+// A test runner that takes only public methods must see what the language
+// assumes when nothing is written.
+func TestPublicFollowsTheLanguage(t *testing.T) {
+	t.Parallel()
+	for source, want := range map[string]bool{
+		"java.yaml class A { public void f() {} }":             true,
+		"java.yaml class A { void f() {} }":                    false,
+		"java.yaml class A { protected void f() {} }":          false,
+		"java.yaml interface A { void f(); }":                  true,
+		"java.yaml interface A { private void f() {} }":        false,
+		"kt.yaml class A { fun f() {} }":                       true,
+		"kt.yaml class A { public fun f() {} }":                true,
+		"kt.yaml class A { internal fun f() {} }":              false,
+		"kt.yaml class A { protected fun f() {} }":             false,
+		"php.yaml <?php class A { function f() {} }":           true,
+		"php.yaml <?php class A { public function f() {} }":    true,
+		"php.yaml <?php class A { protected function f() {} }": false,
+		"php.yaml <?php class A { private function f() {} }":   false,
+	} {
+		file, text, _ := strings.Cut(source, " ")
+		found := false
+		each(readWith(t, file, leastWork, text), func(d *Draft) {
+			if d.Kind == Function {
+				found = true
+				if got := slices.Contains(d.Flags, IsPublic); got != want {
+					t.Errorf("%s: got %v", source, got)
+				}
+			}
+		})
+		if !found {
+			t.Errorf("%s: no function", source)
+		}
+	}
+}
+
 // Records are equal by what they hold and other instances by identity.
 func TestRecordsHaveEqualMembers(t *testing.T) {
 	t.Parallel()

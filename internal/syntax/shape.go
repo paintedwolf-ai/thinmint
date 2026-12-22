@@ -25,7 +25,7 @@ type shape struct {
 	attrs map[Attr][]string // the values allowed, nil for any text
 }
 
-const modifiers = " async generator static abstract override open private lazy test_only const"
+const modifiers = " async generator static abstract override open private public lazy test_only const"
 
 // The node set. In a part, * is a list, ! is required and :k allows only the
 // kind k. An attribute without values is a flag, and =text takes any text.

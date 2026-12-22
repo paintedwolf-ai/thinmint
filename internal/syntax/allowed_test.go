@@ -154,7 +154,7 @@ func (m *mapping) reads(r *rule, seen map[string]bool) bool {
 		all = m.reads(x, seen) && all
 	}
 	for _, w := range r.Set {
-		for _, x := range []*rule{w.From, w.Has} {
+		for _, x := range []*rule{w.From, w.Has, w.Lacks} {
 			if x != nil {
 				m.reads(x, seen)
 			}

@@ -147,6 +147,7 @@ func (r *rule) each(edit func(*rule) *rule) {
 	for _, w := range r.Set {
 		one(&w.From)
 		one(&w.Has)
+		one(&w.Lacks)
 	}
 	for _, t := range slices.Concat(r.When, r.Where) {
 		one(&t.Of)
@@ -233,6 +234,7 @@ type with struct {
 	Values   table  `doc:"values"` // an empty value leaves the attribute out
 	Decode   string `doc:"decode"`
 	Has      *rule  `doc:"has"`
+	Lacks    *rule  `doc:"lacks"`
 }
 
 // DecodeDoc reads a constant or a selector with its table.
@@ -251,8 +253,8 @@ func (w *with) DecodeDoc(n *docload.Node) error {
 	if err := docload.Into(n, (*fields)(w)); err != nil {
 		return err
 	}
-	if (w.From == nil) == (w.Has == nil) || w.Has != nil && (w.Values != nil || w.Decode != "") {
-		return n.Errorf("an attribute takes a constant, from or has")
+	if count(w.From != nil, w.Has != nil, w.Lacks != nil) != 1 || w.From == nil && (w.Values != nil || w.Decode != "") {
+		return n.Errorf("an attribute takes a constant, from, has or lacks")
 	}
 	return says(n, w)
 }

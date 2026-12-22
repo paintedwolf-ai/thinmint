@@ -17,6 +17,8 @@ groups:
 shared:
   abstract: {in: [{child: [modifiers]}, {child: ["'abstract'"]}]}
   private: {in: [{child: [modifiers]}, {child: ["'private'"]}]}
+  # What an interface declares is public without the word.
+  public: {any: [{in: [{child: [modifiers]}, {child: ["'public'"]}]}, {self: true, where: [{parent: [annotation_type_body, interface_body]}, {lacks: {in: [{child: [modifiers]}, {child: ["'private'"]}]}}]}]}
   static: {in: [{child: [modifiers]}, {child: ["'static'"]}]}
   final: {in: [{child: [modifiers]}, {child: ["'final'"]}]}
   annotations: {in: [{child: [modifiers]}, {child: [_annotation]}]}
@@ -77,7 +79,7 @@ kinds:
   # ---- types
   class_declaration:
     is: class
-    set: {name: {from: {field: name}}, form: class, abstract: {has: {use: abstract}}, private: {has: {use: private}}, static: {has: {use: static}}}
+    set: {name: {from: {field: name}}, form: class, abstract: {has: {use: abstract}}, private: {has: {use: private}}, public: {has: {use: public}}, static: {has: {use: static}}}
     parts:
       annotations: {use: annotations}
       type_parameters: {use: type_parameters}
@@ -86,7 +88,7 @@ kinds:
     ignores: {permits: it limits who may extend the class}
   interface_declaration:
     is: class
-    set: {name: {from: {field: name}}, form: interface, private: {has: {use: private}}, static: {has: {use: static}}}
+    set: {name: {from: {field: name}}, form: interface, private: {has: {use: private}}, public: {has: {use: public}}, static: {has: {use: static}}}
     parts:
       annotations: {use: annotations}
       type_parameters: {use: type_parameters}
@@ -95,7 +97,7 @@ kinds:
     ignores: {permits: it limits who may extend the interface}
   record_declaration:
     is: class
-    set: {name: {from: {field: name}}, form: class, equal_members: true, private: {has: {use: private}}, static: {has: {use: static}}}
+    set: {name: {from: {field: name}}, form: class, equal_members: true, private: {has: {use: private}}, public: {has: {use: public}}, static: {has: {use: static}}}
     parts:
       annotations: {use: annotations}
       type_parameters: {use: type_parameters}
@@ -104,17 +106,17 @@ kinds:
       members: {in: [{field: body}, {child: [_member]}]}
   enum_declaration:
     is: class
-    set: {name: {from: {field: name}}, form: enum, private: {has: {use: private}}, static: {has: {use: static}}}
+    set: {name: {from: {field: name}}, form: enum, private: {has: {use: private}}, public: {has: {use: public}}, static: {has: {use: static}}}
     parts:
       annotations: {use: annotations}
       bases: {use: interfaces}
       members: {all: [{in: [{field: body}, {child: [enum_constant]}]}, {in: [{field: body}, {child: [enum_body_declarations]}, {child: [_member]}]}]}
   annotation_type_declaration:
     is: class
-    set: {name: {from: {field: name}}, form: interface, private: {has: {use: private}}, static: {has: {use: static}}}
+    set: {name: {from: {field: name}}, form: interface, private: {has: {use: private}}, public: {has: {use: public}}, static: {has: {use: static}}}
     parts: {annotations: {use: annotations}, members: {in: [{field: body}, {child: [_member]}]}}
   # The declarations above look inside these.
-  modifiers: {transparent: true, ignores: {"'default'": the body shows it, "'native'": the missing body shows it, "'non-sealed'": the compiler alone checks it, "'sealed'": the compiler alone checks it, "'protected'": a test that compiles uses only what it may see, "'public'": a test that compiles uses only what it may see, "'strictfp'": every computation is strict, "'synchronized'": only threads that run at once differ, "'volatile'": only threads that run at once differ, "'transient'": only for serialization}}
+  modifiers: {transparent: true, ignores: {"'default'": the body shows it, "'native'": the missing body shows it, "'non-sealed'": the compiler alone checks it, "'sealed'": the compiler alone checks it, "'protected'": a test that compiles uses only what it may see, "'strictfp'": every computation is strict, "'synchronized'": only threads that run at once differ, "'volatile'": only threads that run at once differ, "'transient'": only for serialization}}
   superclass: {transparent: true}
   super_interfaces: {transparent: true}
   extends_interfaces: {transparent: true}
@@ -158,7 +160,7 @@ kinds:
     parts: {annotations: {use: annotations}, type: {use: type}, value: {field: value}}
   method_declaration:
     is: function
-    set: {name: {from: {field: name}}, abstract: {has: {use: abstract}}, private: {has: {use: private}}, static: {has: {use: static}}}
+    set: {name: {from: {field: name}}, abstract: {has: {use: abstract}}, private: {has: {use: private}}, public: {has: {use: public}}, static: {has: {use: static}}}
     parts:
       annotations: {all: [{in: [{child: [modifiers]}, {child: [_annotation]}]}, {child: [_annotation]}]}
       type_parameters: {use: type_parameters}
@@ -168,7 +170,7 @@ kinds:
     ignores: {throws: it changes no value}
   constructor_declaration:
     is: function
-    set: {name: <init>, private: {has: {use: private}}}
+    set: {name: <init>, private: {has: {use: private}}, public: {has: {use: public}}}
     parts:
       annotations: {use: annotations}
       type_parameters: {use: type_parameters}

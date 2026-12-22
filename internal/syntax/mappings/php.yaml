@@ -152,14 +152,14 @@ kinds:
       parts: {type: {field: type}, targets: {in: [{item: true}, {child: [name], before: "'='"}]}, values: {in: [{item: true}, {child: [expression], after: "'='"}]}}
       ignores: {attributes: about the name and no value, abstract_modifier: not allowed here, final_modifier: not allowed here, readonly_modifier: not allowed here, static_modifier: not allowed here, var_modifier: not allowed here, visibility_modifier: not allowed here}
   const_element: {opaque: the declaration reads it}
-  function_definition: {is: function, set: {name: {from: {field: name}}}, parts: {annotations: {use: annotations}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}, ignores: {reference_modifier: the caller must ask for the reference too}}
+  function_definition: {is: function, set: {public: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}, ignores: {reference_modifier: the caller must ask for the reference too}}
   method_declaration:
     cases:
     - {when: [{has: {field: name}}], escape: php_doc_tag}
     - is: function
-      set: {name: {from: {field: name}}, static: {has: {child: [static_modifier]}}, abstract: {has: {child: [abstract_modifier]}}, private: {has: {use: private}}}
+      set: {name: {from: {field: name}}, static: {has: {child: [static_modifier]}}, abstract: {has: {child: [abstract_modifier]}}, private: {has: {use: private}}, public: {lacks: {in: [{child: [visibility_modifier]}, {child: ["'private'", "'protected'"]}]}}}
       parts: {annotations: {use: annotations}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}
-      ignores: {final_modifier: no value depends on it, readonly_modifier: not allowed here, reference_modifier: the caller must ask for the reference too, var_modifier: not allowed here, visibility_modifier: only private is kept}
+      ignores: {final_modifier: no value depends on it, readonly_modifier: not allowed here, reference_modifier: the caller must ask for the reference too, var_modifier: not allowed here, visibility_modifier: protected is as good as neither}
   formal_parameters: {opaque: a function reads its parameters}
   simple_parameter: {is: parameter, set: {label: {from: {in: [{field: name}, {child: [name]}]}}, by: {from: {field: reference_modifier}, values: {"&": reference}}}, parts: {annotations: {use: annotations}, target: {field: name}, type: {field: type}, default: {field: default_value}}}
   variadic_parameter: {is: parameter, set: {variadic: list, by: {from: {field: reference_modifier}, values: {"&": reference}}}, parts: {annotations: {use: annotations}, target: {field: name}, type: {field: type}}}
@@ -174,12 +174,12 @@ kinds:
     cases:
     - {when: [{has: {field: name}}], escape: php_doc_tag}
     - is: class
-      set: {form: class, name: {from: {field: name}}, abstract: {has: {child: [abstract_modifier]}}}
+      set: {form: class, public: true, name: {from: {field: name}}, abstract: {has: {child: [abstract_modifier]}}}
       parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}
       ignores: {final_modifier: no value depends on it, readonly_modifier: no value depends on it, static_modifier: not allowed here, var_modifier: not allowed here, visibility_modifier: not allowed here}
-  interface_declaration: {is: class, set: {form: interface, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}}
-  trait_declaration: {is: class, set: {form: class, abstract: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {use: traits}, members: {use: members}}}
-  enum_declaration: {is: class, set: {form: enum, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, underlying: {child: [primitive_type]}, members: {use: members}}}
+  interface_declaration: {is: class, set: {form: interface, public: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}}
+  trait_declaration: {is: class, set: {form: class, public: true, abstract: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {use: traits}, members: {use: members}}}
+  enum_declaration: {is: class, set: {form: enum, public: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, underlying: {child: [primitive_type]}, members: {use: members}}}
   enum_case: {is: field, set: {name: {from: {field: name}}, static: true, const: true}, parts: {annotations: {use: annotations}, value: {is: call, set: {form: construct}, parts: {arguments: {field: value, as: argument}}}}}
   # The base of a class without a name is the call that makes its only object.
   anonymous_class:

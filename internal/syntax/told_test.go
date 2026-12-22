@@ -146,8 +146,10 @@ func (a *teller) read(r *rule, at []string) {
 		if w.From != nil {
 			a.text(a.find(w.From, from))
 		}
-		if w.Has != nil {
-			a.find(w.Has, from)
+		for _, x := range []*rule{w.Has, w.Lacks} {
+			if x != nil {
+				a.find(x, from)
+			}
 		}
 	}
 }

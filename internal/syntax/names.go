@@ -146,6 +146,7 @@ const (
 	IsOverride     Flag = "override"
 	IsOpen         Flag = "open"
 	IsPrivate      Flag = "private"
+	IsPublic       Flag = "public"
 	IsLazy         Flag = "lazy"
 	IsTestOnly     Flag = "test_only"
 	IsConst        Flag = "const"
