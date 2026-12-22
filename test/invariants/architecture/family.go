@@ -4,7 +4,9 @@ package architecture
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
@@ -86,6 +88,46 @@ var forbiddenAdapterIdentNames = map[string]bool{
 	"Finding":    true,
 }
 
+func constStringExpr(e ast.Expr) (string, bool) {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		if x.Kind != token.STRING {
+			return "", false
+		}
+		v, err := strconv.Unquote(x.Value)
+		if err != nil {
+			return "", false
+		}
+		return v, true
+	case *ast.ParenExpr:
+		return constStringExpr(x.X)
+	case *ast.BinaryExpr:
+		if x.Op != token.ADD {
+			return "", false
+		}
+		l, lok := constStringExpr(x.X)
+		r, rok := constStringExpr(x.Y)
+		if !lok || !rok {
+			return "", false
+		}
+		return l + r, true
+	default:
+		return "", false
+	}
+}
+
+func isDetectorIDPrefix(s string, ruleIDs map[string]bool) bool {
+	if len(s) < 2 || s[0] != 'T' || s[1] < '0' || s[1] > '9' {
+		return false
+	}
+	for id := range ruleIDs {
+		if strings.HasPrefix(id, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // Family is the architecture invariant table.
 var Family = invariants.Family{
 	Name: "architecture",
@@ -137,13 +179,38 @@ var Family = invariants.Family{
 				r.Expect(len(ruleIDs), "bundled rule IDs")
 
 				for _, f := range r.GoFiles(invariants.Production, ".") {
-					invariants.StringLits(f.Syntax(), func(lit *ast.BasicLit, value string) {
-						if ruleIDs[value] {
-							key := f.Site(lit.Pos()) + ":" + value
-							if !r.Exempt(key) {
-								r.ReportAt(lit.Pos(), "production Go references bundled rule ID %q", value)
+					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
+						switch node := n.(type) {
+						case *ast.BinaryExpr:
+							if node.Op == token.ADD {
+								if value, ok := constStringExpr(node); ok && ruleIDs[value] {
+									key := f.Site(node.Pos()) + ":" + value
+									if !r.Exempt(key) {
+										r.ReportAt(node.Pos(), "production Go references bundled rule ID %q via constant expression", value)
+									}
+									return false
+								}
+							}
+						case *ast.BasicLit:
+							if value, ok := constStringExpr(node); ok && ruleIDs[value] {
+								key := f.Site(node.Pos()) + ":" + value
+								if !r.Exempt(key) {
+									r.ReportAt(node.Pos(), "production Go references bundled rule ID %q", value)
+								}
+							}
+						case *ast.CallExpr:
+							sel, ok := node.Fun.(*ast.SelectorExpr)
+							if !ok || sel.Sel.Name != "HasPrefix" || len(node.Args) != 2 {
+								return true
+							}
+							if prefix, ok := constStringExpr(node.Args[1]); ok && isDetectorIDPrefix(prefix, ruleIDs) {
+								key := f.Site(node.Pos()) + ":" + prefix
+								if !r.Exempt(key) {
+									r.ReportAt(node.Pos(), "production Go dispatches on bundled rule ID prefix %q", prefix)
+								}
 							}
 						}
+						return true
 					})
 				}
 			},

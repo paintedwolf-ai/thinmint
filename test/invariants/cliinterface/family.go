@@ -842,6 +842,34 @@ var Family = invariants.Family{
 				if bareRule != "" && bareRule == sizeRule {
 					r.Report("target examples produced identical rule ID %q for cannot_fail and admits", bareRule)
 				}
+
+				// --gate exits 1 on unacknowledged cannot_fail findings.
+				gateFail := exec.Command(bin, "scan", "--gate", "--format", "json")
+				gateFail.Dir = dir
+				err = gateFail.Run()
+				if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 1 {
+					r.Report("scan --gate with cannot_fail finding exit = %v, want exit 1", err)
+				}
+
+				// --gate exits 0 when no unacknowledged cannot_fail findings exist.
+				cleanDir := initGitFixture(r, map[string]string{
+					"prod.py":       targetProdPy,
+					"test_clean.py": "from prod import compute\ndef test_strong():\n    assert compute(1) == 2\n",
+				})
+				gateClean := exec.Command(bin, "scan", "--gate", "--format", "json")
+				gateClean.Dir = cleanDir
+				if out, err := gateClean.CombinedOutput(); err != nil {
+					r.Report("scan --gate on clean repo failed: %v\n%s", err, string(out))
+				}
+
+				// --gate exits 2 on operational error (non-git directory).
+				nonGit := r.Scratch()
+				gateErr := exec.Command(bin, "scan", "--gate", "--format", "json")
+				gateErr.Dir = nonGit
+				err = gateErr.Run()
+				if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 2 {
+					r.Report("scan --gate outside git repo exit = %v, want exit 2", err)
+				}
 			},
 		},
 	},

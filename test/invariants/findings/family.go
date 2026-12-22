@@ -561,5 +561,48 @@ var Family = invariants.Family{
 				}
 			},
 		},
+		{
+			Name: "witness-replay-validates-admitting-candidates",
+			Anchors: []invariants.Anchor{
+				invariants.Func("internal/engine", "Scan"),
+			},
+			Check: func(r *invariants.Run) {
+				scan := binaryScanner(r, invariants.Binary(r.Corpus))
+				posDir := initGitFixture(r, map[string]string{
+					"prod.py":   sampleProdPy,
+					"test_w.py": "from prod import compute\n\ndef test_presence_only():\n    x = compute(1)\n    assert x is not None\n",
+				})
+				posRep := scan(posDir)
+				var validatedRules []string
+				for _, g := range posRep.Groups {
+					if g.Test != "test_presence_only" {
+						continue
+					}
+					for _, f := range g.Findings {
+						if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.Validated && f.Witness.ValidatedValue != "" {
+							validatedRules = append(validatedRules, f.Rule.ID)
+						}
+					}
+				}
+				if len(validatedRules) == 0 {
+					r.Report("presence-only test produced no admits finding with a validated counterexample witness")
+				}
+
+				// Control: adding an exact equality check contradicts the empty/zero
+				// counterexample candidate during witness replay, so those admits findings
+				// must not be emitted.
+				ctrlDir := initGitFixture(r, map[string]string{
+					"prod.py":   sampleProdPy,
+					"test_w.py": "from prod import compute\n\ndef test_presence_with_exact():\n    x = compute(1)\n    assert x is not None\n    assert x == \"ok\"\n",
+				})
+				ctrlRep := scan(ctrlDir)
+				ctrlRules := FindingRuleMultiset(ctrlRep, "test_presence_with_exact")
+				for _, rid := range validatedRules {
+					if slices.Contains(ctrlRules, "test_presence_with_exact|"+rid) {
+						r.Report("witness replay failed to reject %s when an exact check contradicts the candidate", rid)
+					}
+				}
+			},
+		},
 	},
 }

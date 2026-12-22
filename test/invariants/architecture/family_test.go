@@ -108,6 +108,35 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 			t.Fatalf("expected violation at internal/engine/special.go:3, got %q", res.Violations[0])
 		}
 	})
+
+	t.Run("concatenated rule ID literal fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/concat.go": "package engine\n\nfunc special(id string) bool { return id == \"T\"+\"900\" }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		if !strings.Contains(res.Violations[0], "T900") {
+			t.Fatalf("expected T900 concat violation, got %q", res.Violations[0])
+		}
+	})
+
+	t.Run("rule ID prefix dispatch fails while benign filter passes", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/prefix.go": "package engine\n\nimport \"strings\"\n\nfunc special(id string) bool { return strings.HasPrefix(id, \"T90\") }\n",
+			"internal/engine/filter.go": "package engine\n\nfunc matchesFilter(id, userFilter string) bool { return userFilter == \"\" || id == userFilter }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		if !strings.Contains(res.Violations[0], `"T90"`) {
+			t.Fatalf("expected T90 prefix violation, got %q", res.Violations[0])
+		}
+	})
 }
 
 func TestAdaptersEmitNoFindingsOrSeverity(t *testing.T) {

@@ -28,6 +28,25 @@ func TestEveryCellIsSupportedOrReasoned(t *testing.T) {
 	c := snibtest.Fixture(t, invariants.Layout, "", cleanSurfaceTree())
 	defer c.Close()
 	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+
+	t.Run("all-unsupported matrix fails even when every cell has a reason", func(t *testing.T) {
+		t.Parallel()
+		mat := graph.CapabilityMatrix{
+			Capabilities: []graph.CapabilityInfo{{ID: "checks", Description: "Checks"}},
+			Surfaces: []graph.SurfaceInfo{{
+				Name:             "py",
+				Extensions:       []string{".py"},
+				DefaultFramework: "pytest",
+				Capabilities: map[string]graph.CapabilityStatus{
+					"checks": {Supported: false, Reason: "disabled"},
+				},
+			}},
+		}
+		errs := surfaces.CheckCapabilityMatrix(mat)
+		if len(errs) != 2 {
+			t.Fatalf("expected 2 errors (zero supported on surface and capability), got %v", errs)
+		}
+	})
 }
 
 func TestCapabilitiesDerivedFromConformance(t *testing.T) {
