@@ -482,17 +482,17 @@ rules:
 				hasProbeRule(sameSpelling, "P_MSG"), hasProbeRule(sameSpelling, "P_NOT_MSG"))
 		}
 		ctrl := scanProbe(t, msgProbe, map[string]string{
-			"test_msg.py": "def f(x):\n    return 'boom'\ndef fmt(x):\n    return 'boom'\ndef test_m():\n    err = f(1)\n    assert fmt(err) == 'boom'\n",
-		})
-		if hasProbeRule(ctrl, "P_MSG") || !hasProbeRule(ctrl, "P_NOT_MSG") {
-			t.Errorf("expected resolved fmt(err) to satisfy P_NOT_MSG only, got pos=%v neg=%v", hasProbeRule(ctrl, "P_MSG"), hasProbeRule(ctrl, "P_NOT_MSG"))
-		}
-		unresolvedCtrl := scanProbe(t, msgProbe, map[string]string{
 			"test_msg.py": "def f(x):\n    return 'boom'\ndef test_m():\n    err = f(1)\n    assert fmt(err) == 'boom'\n",
 		})
-		if hasProbeRule(unresolvedCtrl, "P_MSG") || hasProbeRule(unresolvedCtrl, "P_NOT_MSG") {
-			t.Errorf("expected unresolved fmt(err) to abstain on both P_MSG and declaration-guarded P_NOT_MSG, got pos=%v neg=%v",
-				hasProbeRule(unresolvedCtrl, "P_MSG"), hasProbeRule(unresolvedCtrl, "P_NOT_MSG"))
+		if hasProbeRule(ctrl, "P_MSG") || !hasProbeRule(ctrl, "P_NOT_MSG") {
+			t.Errorf("expected fmt(err) to satisfy P_NOT_MSG only, got pos=%v neg=%v", hasProbeRule(ctrl, "P_MSG"), hasProbeRule(ctrl, "P_NOT_MSG"))
+		}
+		incompleteDecl := scanProbe(t, msgProbe, map[string]string{
+			"test_msg.py": "def f(x):\n    return 'boom'\ndef test_m():\n    err = f(1)\n    helper(err)\n    assert fmt(err) == 'boom'\n",
+		})
+		if hasProbeRule(incompleteDecl, "P_MSG") || hasProbeRule(incompleteDecl, "P_NOT_MSG") {
+			t.Errorf("expected unresolved helper call to block declaration-guarded P_NOT_MSG, got pos=%v neg=%v",
+				hasProbeRule(incompleteDecl, "P_MSG"), hasProbeRule(incompleteDecl, "P_NOT_MSG"))
 		}
 	})
 
