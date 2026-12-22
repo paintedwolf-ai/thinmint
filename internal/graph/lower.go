@@ -8,13 +8,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph/settlement"
 )
 
-func rhsTerms(s source, targets int, r *node) []term {
-	if targets == 1 && kind(r) == "tuple" {
-		return []term{s.term(r, 0)}
-	}
-	return s.terms(unpack(r), 0)
-}
-
 func unpack(n *node) []*node {
 	if n == nil {
 		return nil
