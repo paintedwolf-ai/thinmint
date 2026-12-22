@@ -682,8 +682,15 @@ func TestConstant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !moveDiff.CompleteParity() {
-		t.Fatalf("line-only movement produced non-empty diff: %+v", moveDiff)
+	if !moveDiff.Empty() || moveDiff.CompleteParity() || !moveDiff.PartialParity() {
+		t.Fatalf("line-only movement across distinct source digests must yield empty partial parity, got %+v", moveDiff)
+	}
+	sameDiff, err := Compare(dBase, dBase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameDiff.CompleteParity() {
+		t.Fatalf("identical report must yield complete parity, got %+v", sameDiff)
 	}
 
 	// Stripping groups from a real finding-bearing report must fail closed (never report confident losses).
