@@ -71,8 +71,9 @@ func (a *arena) project(c *graph.Check, roots []*graph.Value) *node {
 	return n
 }
 
-// When a guard is the negation of the assertion, taking the other branch
-// already establishes the checked relation (for example, err == nil).
+// complementary reports a guard written as the negation of the assertion.
+// The other branch then establishes the checked relation (for example,
+// err == nil). False says nothing about what the other branch establishes.
 func complementary(c *graph.Check, guard *graph.Value) query.Truth {
 	if c == nil || guard == nil || c.Kind == "condition" || guard.Unknown {
 		return query.Unknown
