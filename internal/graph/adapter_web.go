@@ -51,7 +51,8 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					return "", nil, false
 				}
 				fn := s.text(target)
-				if !jsTest.MatchString(fn) && (webBindingIndex{s}).role(target, 0) != "tape" {
+				_, _, isBoundTest := (webBindingIndex{s}).callRoleAndMods(n, "test", "test_skip")
+				if !isBoundTest && !jsTest.MatchString(fn) && (webBindingIndex{s}).role(target, 0) != "tape" {
 					return "", nil, false
 				}
 				a := field(n, "arguments")
@@ -598,25 +599,6 @@ func webReturnsArray(s source, n *node) bool {
 	default:
 		return false
 	}
-}
-
-func webTestCallSkipped(fn string) bool {
-	if fn == "" {
-		return false
-	}
-	parts := strings.Split(fn, ".")
-	if parts[0] == "xit" || parts[0] == "xtest" {
-		return true
-	}
-	if parts[0] != "it" && parts[0] != "test" {
-		return false
-	}
-	for _, p := range parts[1:] {
-		if p == "skip" || p == "todo" || p == "fixme" {
-			return true
-		}
-	}
-	return false
 }
 
 func webEnclosingSuiteSkipped(s source, n *node) (bool, bool) {

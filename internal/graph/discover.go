@@ -206,7 +206,7 @@ func (b *builder) collect(n, body *node, name string, test bool, setup []event) 
 				fn = field(fn, "function")
 			}
 		}
-		if webTestCallSkipped(b.text(fn)) {
+		if webTestCallSkipped(b.source, n) {
 			u.skipped = true
 		}
 		if b.adapter.prepareTest != nil {

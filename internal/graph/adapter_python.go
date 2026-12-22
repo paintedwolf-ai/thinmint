@@ -657,10 +657,45 @@ func pythonIsCollectableTestClass(s source, cls *node) bool {
 	}
 	bases := children(field(cls, "superclasses"))
 	for _, base := range bases {
-		if kind(base) == "identifier" && s.text(base) == "object" {
-			continue
+		if pythonBaseIsStdlibTestCase(s, base) {
+			return true
 		}
-		return true
+	}
+	return false
+}
+
+func pythonBaseIsStdlibTestCase(s source, base *node) bool {
+	if base == nil || s.pyImports == nil {
+		return false
+	}
+	isStdlibTarget := func(target string) bool {
+		return target == "unittest.TestCase" ||
+			target == "unittest.case.TestCase" ||
+			target == "unittest.IsolatedAsyncioTestCase" ||
+			target == "unittest.async_case.IsolatedAsyncioTestCase"
+	}
+	switch kind(base) {
+	case "identifier":
+		return isStdlibTarget(s.pyImports[s.text(base)])
+	case "attribute":
+		attr := s.text(field(base, "attribute"))
+		obj := field(base, "object")
+		if kind(obj) == "identifier" {
+			mod := s.pyImports[s.text(obj)]
+			if mod != "" && isStdlibTarget(mod+"."+attr) {
+				return true
+			}
+		}
+		if kind(obj) == "attribute" {
+			innerAttr := s.text(field(obj, "attribute"))
+			root := field(obj, "object")
+			if kind(root) == "identifier" {
+				mod := s.pyImports[s.text(root)]
+				if mod != "" && isStdlibTarget(mod+"."+innerAttr+"."+attr) {
+					return true
+				}
+			}
+		}
 	}
 	return false
 }

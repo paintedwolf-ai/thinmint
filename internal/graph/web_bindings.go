@@ -386,31 +386,31 @@ func webStaticSuiteLabel(s source, n *node) string {
 	return ""
 }
 
-func (wb webBindingIndex) suiteCallInfo(call *node) (webSuiteCallInfo, bool) {
+func (wb webBindingIndex) callRoleAndMods(call *node, baseRole, skipRole string) (string, []string, bool) {
 	s := wb.s
 	if kind(call) != "call_expression" {
-		return webSuiteCallInfo{}, false
+		return "", nil, false
 	}
 	callee := field(call, "function")
 	if kind(callee) == "call_expression" {
 		inner := field(callee, "function")
 		if kind(inner) != "member_expression" {
-			return webSuiteCallInfo{}, false
+			return "", nil, false
 		}
 		mod := s.text(field(inner, "property"))
 		if mod != "each" && mod != "for" {
-			return webSuiteCallInfo{}, false
+			return "", nil, false
 		}
 		callee = field(inner, "object")
 	}
 	if callee == nil {
-		return webSuiteCallInfo{}, false
+		return "", nil, false
 	}
 	var role string
 	var mods []string
 	cur := callee
 	for depth := 0; cur != nil && depth < 8; depth++ {
-		if r := wb.role(cur, 0); r == "suite" || r == "suite_skip" {
+		if r := wb.role(cur, 0); r == baseRole || r == skipRole {
 			role = r
 			break
 		}
@@ -423,14 +423,32 @@ func (wb webBindingIndex) suiteCallInfo(call *node) (webSuiteCallInfo, bool) {
 		}
 		mod := s.text(prop)
 		switch mod {
-		case "skip", "todo", "fixme", "only", "concurrent", "sequential", "shuffle":
+		case "skip", "todo", "fixme", "only", "concurrent", "sequential", "shuffle", "fails":
 			mods = append(mods, mod)
 		default:
-			return webSuiteCallInfo{}, false
+			return "", nil, false
 		}
 		cur = field(cur, "object")
 	}
 	if role == "" {
+		return "", nil, false
+	}
+	return role, mods, true
+}
+
+func webHasSkipModifier(mods []string) bool {
+	for _, mod := range mods {
+		if mod == "skip" || mod == "todo" || mod == "fixme" {
+			return true
+		}
+	}
+	return false
+}
+
+func (wb webBindingIndex) suiteCallInfo(call *node) (webSuiteCallInfo, bool) {
+	s := wb.s
+	role, mods, ok := wb.callRoleAndMods(call, "suite", "suite_skip")
+	if !ok {
 		return webSuiteCallInfo{}, false
 	}
 	args := field(call, "arguments")
@@ -447,17 +465,21 @@ func (wb webBindingIndex) suiteCallInfo(call *node) (webSuiteCallInfo, bool) {
 	if !hasCallback {
 		return webSuiteCallInfo{}, false
 	}
-	skipped := role == "suite_skip"
-	for _, mod := range mods {
-		if mod == "skip" || mod == "todo" || mod == "fixme" {
-			skipped = true
-			break
-		}
-	}
 	return webSuiteCallInfo{
 		Label:   webStaticSuiteLabel(s, args.NamedChild(0)),
-		Skipped: skipped,
+		Skipped: role == "suite_skip" || webHasSkipModifier(mods),
 	}, true
+}
+
+func webTestCallSkipped(s source, call *node) bool {
+	if call == nil || s.bindings == nil || s.bindings.web == nil || s.bindings.web.exhausted {
+		return false
+	}
+	role, mods, ok := (webBindingIndex{s}).callRoleAndMods(call, "test", "test_skip")
+	if !ok {
+		return false
+	}
+	return role == "test_skip" || webHasSkipModifier(mods)
 }
 
 func (wb webBindingIndex) enclosingSuites(n *node) ([]webSuiteCallInfo, bool) {

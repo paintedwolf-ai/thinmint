@@ -1312,4 +1312,69 @@ def test_dynamic_single_loop_still_fires():
 			t.Errorf("genuine dynamic input must still fire T621: %+v", report.Groups)
 		}
 	})
+
+	t.Run("python_class_collection_controls", func(t *testing.T) {
+		src := `import unittest
+
+class OrdinaryBase:
+    pass
+
+class UnrelatedHelper(OrdinaryBase):
+    def test_helper_method(self):
+        assert 1 == 1
+
+class MixinChecks:
+    def test_from_mixin(self):
+        assert 1 == 1
+
+class TestConcrete(MixinChecks):
+    def test_own_method(self):
+        assert 1 == 1
+
+class RealUnitSuite(unittest.TestCase):
+    def test_real_case(self):
+        self.assertEqual(1, 1)
+`
+		report := scanSnippet(t, "test_classes.py", src)
+		if hasAdapterRule(report, "test_helper_method", "T405") {
+			t.Errorf("unrelated class deriving from ordinary base must NOT be collected as a test class: %+v", report.Groups)
+		}
+		if hasAdapterRule(report, "test_from_mixin", "T405") {
+			t.Errorf("non-Test* mixin must NOT be collected directly without inheritance expansion: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "test_own_method", "T405") {
+			t.Errorf("Test* class own test method must be collected: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "test_real_case", "T405") {
+			t.Errorf("resolved unittest.TestCase subclass must be collected: %+v", report.Groups)
+		}
+	})
+
+	t.Run("web_direct_test_skip_alias_and_formatting", func(t *testing.T) {
+		src := `import { test as myTest, expect } from 'vitest';
+
+myTest.skip('aliased skip', () => {
+  expect(1).toBe(1);
+});
+
+myTest
+  .skip('aliased multiline skip', () => {
+    expect(1).toBe(1);
+  });
+
+myTest('active aliased test', () => {
+  expect(1).toBe(1);
+});
+`
+		report := scanSnippet(t, "alias_skip.test.ts", src)
+		if hasAdapterRule(report, "aliased skip", "T405") {
+			t.Errorf("imported alias myTest.skip must be marked skipped: %+v", report.Groups)
+		}
+		if hasAdapterRule(report, "aliased multiline skip", "T405") {
+			t.Errorf("imported alias with newline before .skip must be marked skipped: %+v", report.Groups)
+		}
+		if !hasAdapterRule(report, "active aliased test", "T405") {
+			t.Errorf("active imported alias myTest must still be analyzed: %+v", report.Groups)
+		}
+	})
 }
