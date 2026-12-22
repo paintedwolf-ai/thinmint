@@ -2,6 +2,7 @@ package checks
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -33,14 +34,14 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	c.follow(row, s.Subject)
 	c.Steps = append(c.Steps, s)
-	c.Value = Returned{returned(row, c.name), len(c.Steps) - 1}
+	c.Value = Returned{returned(row, c.name), len(c.Steps) - 1, c.Chain}
 	return 1 + len(in.later)
 }
 
 // choose picks the row for a link. A row can ask for links after its own, which
 // are known only when there is a row, so it is picked once without them.
 func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *frameworks.CheckRow, []string) {
-	in := &call{reader: r, link: rest[0], receiver: rest[0].object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}}
+	in := &call{reader: r, link: rest[0], receiver: rest[0].object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}}
 	if c.name != "" {
 		in.receiver = c.subject.Node
 	}
@@ -111,6 +112,9 @@ func (c *call) after(a syntax.Node) []syntax.Node {
 
 func (s *Step) gap(at syntax.Node, reason string) { s.Gaps = append(s.Gaps, Gap{at, reason}) }
 
+// byEquality lists the kinds that ask the equality of the language.
+var byEquality = []frameworks.Kind{frameworks.Equal, frameworks.NotEqual, frameworks.Contains, frameworks.Excludes}
+
 // operand adds what a row's operand holds in this call.
 func (c *call) operand(s *Step, o frameworks.Operand) {
 	for _, at := range o.At {
@@ -134,7 +138,13 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			if c.matchers[n] {
 				continue
 			}
-			s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n, Item: at.From == "rest"})
+			v := Operand{Role: o.Role, Row: o, Node: n, Item: at.From == "rest"}
+			if o.Role == "expected" && slices.Contains(byEquality, s.Row.Kind) {
+				if m, ok := c.read(n, c.equal); ok {
+					v.Matcher = &m
+				}
+			}
+			s.Operands = append(s.Operands, v)
 		}
 		return
 	}
@@ -169,7 +179,12 @@ func (c *call) leftovers(s *Step) {
 	if b := c.node; b.Kind() == syntax.Call && b.One(syntax.PartBlock).Valid() {
 		arguments = append(arguments, b.One(syntax.PartBlock))
 	}
-	for _, a := range arguments {
+	for i := 0; i < len(arguments); i++ {
+		a := arguments[i]
+		if v := value(a); c.opened[a] && !c.claimed[a] && v.Kind() == syntax.Collection {
+			arguments = append(arguments, v.All(syntax.PartEntries)...)
+			continue
+		}
 		if !c.claimed[a] {
 			s.gap(value(a), "the row gives this argument no meaning")
 		}
@@ -187,6 +202,9 @@ func (c *chain) negated(row *frameworks.CheckRow) bool {
 // follow moves the chain on from a row.
 func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	if row.Effect == "step" {
+		if row.Settles != "" {
+			c.Settles = row.Settles
+		}
 		c.next = c.next != (row.Negates == "next")
 		c.rest = c.rest != (row.Negates == "rest")
 		if row.Joins != "" {
@@ -194,15 +212,16 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		}
 	}
 	if row.Effect == "step" && len(row.Subject) > 0 || c.name == "" {
+		c.Settles = row.Settles
 		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied}
 	}
 	switch {
 	case row.Yields != "":
-		c.name, c.words = row.Yields, row.Words
+		c.name, c.words = row.Yields, strings.Join(row.Words, " ")
 	case row.Returns != "" && row.Returns != "chain":
-		c.name, c.words = "", nil
+		c.Chain = Chain{}
 	case row.Words != nil:
-		c.words = row.Words
+		c.words = strings.Join(row.Words, " ")
 	}
 }
 
@@ -221,6 +240,14 @@ func (s *Step) settle(negated bool) {
 	s.fold()
 	s.Negated = s.Negated != negated
 	if !s.Negated {
+		return
+	}
+	states := s.Row
+	if s.States != nil {
+		states = s.States
+	}
+	if states.Negated == "each" {
+		s.Kind, s.Negated = frameworks.Excludes, false
 		return
 	}
 	several := 0

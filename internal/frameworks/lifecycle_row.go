@@ -36,6 +36,7 @@ type LifecycleRow struct {
 	Provides string   `doc:"provides"` // the provided value, whose members have rows
 
 	Rows    *Rows                  `doc:"rows"`
+	Takes   *Takes                 `doc:"takes"`   // for one of several alternatives
 	Options []Option[LifecycleRow] `doc:"options"` // what other arguments change
 	Result  string                 `doc:"result" oneof:"ignored truth failure settles"`
 }
@@ -61,7 +62,7 @@ type Rows struct {
 	Names     []Source `doc:"names"`
 }
 
-func (r *LifecycleRow) takes() *Takes                   { return nil }
+func (r *LifecycleRow) takes() *Takes                   { return r.Takes }
 func (r *LifecycleRow) options() []Option[LifecycleRow] { return r.Options }
 
 func (r *LifecycleRow) validate(n *docload.Node) error {
@@ -81,18 +82,20 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 }
 
 // Binding says how code reaches the names of a table. One field is set, and
-// beside it Space if the names are not values, or Equality if the matchers take
-// part in the equality of the language, as unittest.mock.ANY does.
+// beside it Space if the names are not values, From if only some runners supply
+// them, or Equality if the matchers take part in the equality of the language, as
+// unittest.mock.ANY does.
 type Binding struct {
-	Import    string `doc:"import"`
-	Ambient   bool   `doc:"ambient"`
-	Extension string `doc:"extension"`
-	Base      string `doc:"base"`
-	Provided  string `doc:"provided"`
-	Chain     string `doc:"chain"`
-	Matcher   string `doc:"matcher"`
-	Equality  bool   `doc:"equality"`
-	Space     string `doc:"space" oneof:"macro"`
+	Import    string   `doc:"import"`
+	Ambient   bool     `doc:"ambient"`
+	From      []string `doc:"from"` // the runners that supply the ambient names
+	Extension string   `doc:"extension"`
+	Base      string   `doc:"base"`
+	Provided  string   `doc:"provided"`
+	Chain     string   `doc:"chain"`
+	Matcher   string   `doc:"matcher"`
+	Equality  bool     `doc:"equality"`
+	Space     string   `doc:"space" oneof:"macro"`
 }
 
 // DecodeDoc reads a binding from a table.
@@ -104,8 +107,11 @@ func (b *Binding) DecodeDoc(n *docload.Node) error {
 	if b.Equality && b.Matcher == "" {
 		return n.Errorf("equality belongs to a matcher")
 	}
+	if b.From != nil && !b.Ambient {
+		return n.Errorf("from belongs to ambient")
+	}
 	ways := n.Keys()
-	ways = slices.DeleteFunc(ways, func(key string) bool { return key == "space" || key == "equality" })
+	ways = slices.DeleteFunc(ways, func(key string) bool { return key == "space" || key == "equality" || key == "from" })
 	if len(ways) != 1 {
 		return n.Errorf("a binding is one way to reach the table")
 	}

@@ -16,6 +16,7 @@ type CheckRow struct {
 	Whole     bool         `doc:"whole"`                                        // for pattern: it matches all of the text
 	Syntax    string       `doc:"syntax" oneof:"regex wildcard"`                // for pattern
 	TypeMatch string       `doc:"accepts_type" oneof:"exact subtype supertype"` // for type
+	Boxes     bool         `doc:"boxes"`                                        // for type: a primitive has the type of its wrapper
 	Nulls     []string     `doc:"nulls" oneof:"null undefined"`
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
@@ -30,9 +31,10 @@ type CheckRow struct {
 	Evaluated string `doc:"evaluated" oneof:"run compile"`
 
 	Negates string   `doc:"negates" oneof:"next rest"`
+	Negated string   `doc:"negated" oneof:"each"` // for contains: when negated, none of the values is present
 	Settles string   `doc:"settles" oneof:"value failure"`
 	Joins   string   `doc:"joins" oneof:"and or"`
-	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder"`
+	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed"`
 	Yields  string   `doc:"yields"` // the chain that continues here
 	Words   []string `doc:"words"`  // links that pass the subject on
 
@@ -57,8 +59,11 @@ func (r *CheckRow) raises(name string) {
 	if r.Failure == "throw" && r.Throws == "" {
 		r.Throws = name
 	}
-	for _, o := range r.Options {
+	for i, o := range r.Options {
 		o.row.raises(name)
+		if slices.Contains(o.sets, "failure") && !slices.Contains(o.sets, "throws") {
+			r.Options[i].sets = append(slices.Clone(o.sets), "throws")
+		}
 	}
 }
 
@@ -82,6 +87,10 @@ func (r *CheckRow) validate(n *docload.Node) error {
 		return n.Errorf("whole and syntax belong to kind: pattern")
 	case r.Kind != Type && r.TypeMatch != "":
 		return n.Errorf("accepts_type belongs to kind: type")
+	case r.Kind != Type && r.Boxes:
+		return n.Errorf("boxes belongs to kind: type")
+	case r.Kind != Contains && r.Negated != "":
+		return n.Errorf("negated belongs to kind: contains")
 	case (r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || slices.ContainsFunc(bounds, func(o Operand) bool { return o.Included == nil }):
 		return n.Errorf("within and outside take two bounds, each with included, and nothing else does")
 	case r.Throws != "" && r.Failure != "throw":

@@ -25,6 +25,10 @@ names:
   cased: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2}, is: [true], then: {compares: [ignores_case]}}]}
   raises: {effect: check, use: must_fail, subject: [block, {argument: 1, applied: true}], operands: [{failure: 0}], returns: failure}
   matching: {effect: check, use: must_fail, subject: {argument: 0, applied: true}, options: [{at: {argument: match}, then: {operands: [{expected: match}]}}]}
+  options: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2, member: fold}, is: [true], then: {compares: [ignores_case]}}]}
+  unequal: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}]}
+  same: {effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}]}
+  which: [{takes: {types: [class]}, effect: check, kind: type, subject: none, operands: [{expected: 0}]}, {takes: {types: [pattern]}, effect: check, kind: pattern, subject: none, operands: [{expected: 0}]}]
   logged: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: stream}]}
   "true": [{takes: {count: [1]}, effect: check, kind: truthy, subject: {argument: 0}}, {takes: {count: [2]}, effect: check, kind: truthy, subject: {argument: 1}, operands: [{message: 0}]}]
 `,
@@ -45,10 +49,18 @@ names:
   not: {effect: step, negates: next}
   never: {effect: step, negates: rest}
   and: {effect: step, subject: {argument: 0}}
+  holds: {effect: check, kind: contains, negated: each, operands: [{expected: {rest: 0}}]}
   prefix: {effect: check, kind: prefix, operands: [{expected: 0}]}
   matches: {effect: check, operands: [{matcher: 0, group: m}]}
   mismatches: {effect: check, negates: next, operands: [{matcher: 0, group: m}]}
   has: {effect: check, kind: contains, operands: [{matcher: 0, group: m}, {expected: 0}]}
+`,
+	"asked": `
+framework: asked
+surfaces: [py, js]
+bind: [{import: asked}, {matcher: asked, equality: true}]
+names:
+  near: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}]}
 `,
 	"matchers": `
 framework: matchers
@@ -101,8 +113,11 @@ func (w written) Identity(n syntax.Node) resolve.Identity {
 	case syntax.Member:
 		return w.Member(w.Identity(n.One(syntax.PartObject)), n)
 	case syntax.Name:
-		if slices.Contains([]string{"call", "chain", "m"}, n.Name()) {
+		if slices.Contains([]string{"call", "chain", "m", "asked"}, n.Name()) {
 			return resolve.Identity{Outcome: resolve.External, Module: n.Name()}
+		}
+		if n.Name() == "Shop" {
+			return resolve.Identity{Outcome: resolve.Definite, Decl: shop}
 		}
 	}
 	return resolve.Identity{}
@@ -133,6 +148,8 @@ func (written) Constant(n syntax.Node) (resolve.Constant, bool) {
 }
 
 type draft = *syntax.Draft
+
+var shop syntax.Node // the declaration of a class
 
 // on calls path, such as call.equal, with arguments.
 func on(path string, arguments ...draft) draft {
@@ -220,8 +237,19 @@ func shown(n syntax.Node) string {
 func TestRead(t *testing.T) {
 	t.Parallel()
 	set := load(t)
+	shop = st.File(t, st.Surface(t, "py"), "shop", st.N(syntax.Class, st.A(syntax.AttrName, "Shop"))).Root().One(syntax.PartItems)
 	x := func() draft { return st.Name("x") }
 	expect := func() draft { return on("chain.expect", x()) }
+	options := func(entries ...draft) draft {
+		return on("call.options", num("3"), x(), st.N(syntax.Collection, st.A(syntax.AttrForm, "map"), st.P(syntax.PartEntries, entries...)))
+	}
+	entry := func(key, value draft) draft {
+		return st.N(syntax.Entry, st.P(syntax.PartKey, key), st.P(syntax.PartValue, value))
+	}
+	yes := func() draft { return st.Lit("bool", "true") }
+	more := func() draft {
+		return st.N(syntax.Entry, st.A(syntax.AttrSpread, "map"), st.P(syntax.PartValue, st.Name("o")))
+	}
 	for name, c := range map[string]struct {
 		source draft
 		want   string
@@ -270,12 +298,29 @@ func TestRead(t *testing.T) {
 		"element by a matcher":            {then(expect(), "has", on("m.eq", num("3"))), "contains(x matcher:{equal(- expected:3)})"},
 		"alternatives":                    {then(expect(), "matches", on("m.any", on("m.eq", num("3")), on("m.eq", num("4")))), "(x item:{equal(- expected:3)} item:{equal(- expected:4)})"},
 		"operand that is no matcher":      {then(expect(), "matches", st.Name("y")), "(x)?"},
+		"equality asks a matcher":         {on("call.equal", on("asked.near", num("3")), x()), "equal close(x expected:3)"},
+		"inequality asks a matcher":       {on("call.unequal", on("asked.near", num("3")), x()), "not equal close(x expected:3)"},
+		"identity asks none":              {on("call.same", on("asked.near", num("3")), x()), "identity(x expected:call)"},
+		"equality asks no other matcher":  {on("call.equal", on("m.eq", num("3")), x()), "equal(x expected:call)"},
+		"class":                           {on("call.which", st.Name("Shop")), "type(- expected:Shop)"},
+		"pattern":                         {on("call.which", st.Lit("pattern", "a+")), "pattern(- expected:a+)"},
+		"a type that no row takes":        {on("call.which", text("s")), "?"},
+		"neither is known":                {on("call.which", x()), "(- expected:x)?"},
+		"none of several":                 {then(st.Dot(expect(), "not"), "holds", num("3"), num("4")), "excludes(x item:3 item:4)"},
+		"all of several":                  {then(expect(), "holds", num("3"), num("4")), "contains(x item:3 item:4)"},
+		"member":                          {options(entry(text("fold"), yes())), "equal ignores_case(x expected:3)"},
+		"object without members":          {options(), "equal(x expected:3)"},
+		"member the row does not know":    {options(entry(text("fold"), yes()), entry(text("trim"), yes())), "equal ignores_case(x expected:3)?"},
+		"computed member":                 {options(entry(st.Name("k"), yes())), "equal(x expected:3)?"},
+		"spread hides the member":         {options(entry(text("fold"), yes()), more()), "equal(x expected:3)?"},
+		"object that is not written":      {on("call.options", num("3"), x(), st.Name("o")), "equal(x expected:3)?"},
+		"no object":                       {on("call.options", num("3"), x()), "equal(x expected:3)"},
 		"a matcher alone":                 {on("m.eq", num("3")), "nothing"},
 	} {
 		// The same source means the same on each surface that has the tables.
 		for _, surface := range []string{"py", "js"} {
 			tree := st.File(t, st.Surface(t, surface), "x", c.source)
-			r := &reader{names: written{}, set: set, surface: surface, known: func(syntax.Node) (resolve.Identity, bool) { return resolve.Identity{}, false }}
+			r := &reader{names: written{}, set: set, surface: surface, known: func(syntax.Node) (Held, bool) { return Held{}, false }}
 			if got := said(r.read(tree.Root().One(syntax.PartItems), set.Row)); got != c.want {
 				t.Errorf("%s, %s:\ngot  %s\nwant %s", surface, name, got, c.want)
 			}
@@ -294,11 +339,39 @@ func TestReadUsesWhatTheCallerKnows(t *testing.T) {
 		"a value that has none":    {"other", "nothing"},
 	} {
 		tree := st.File(t, st.Surface(t, "py"), "x", on("t.equal", num("3"), st.Name("x")))
-		known := func(n syntax.Node) (resolve.Identity, bool) {
-			return resolve.Identity{Outcome: resolve.External, Module: c.module}, n.Name() == "t"
+		known := func(n syntax.Node) (Held, bool) {
+			return Held{Identity: resolve.Identity{Outcome: resolve.External, Module: c.module}}, n.Name() == "t"
 		}
 		r := &reader{names: written{}, set: set, surface: "py", known: known}
 		if got := said(r.read(tree.Root().One(syntax.PartItems), set.Row)); got != c.want {
+			t.Errorf("%s: got %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+// A chain that a variable holds goes on where it was left.
+func TestReadContinuesAChain(t *testing.T) {
+	t.Parallel()
+	set := load(t)
+	expect := func() draft { return on("chain.expect", st.Name("x")) }
+	nobody := func(syntax.Node) (Held, bool) { return Held{}, false }
+	for name, c := range map[string]struct {
+		held, use draft
+		want      string
+	}{
+		"a check":            {expect(), then(st.Name("e"), "equal", num("3")), "equal(e expected:3)"},
+		"negated before":     {st.Dot(expect(), "not"), then(then(st.Name("e"), "equal", num("3")), "equal", num("4")), "not_equal(e expected:3); equal(e expected:4)"},
+		"words":              {expect(), then(st.Dot(st.Name("e"), "to"), "equal", num("3")), "equal(e expected:3)"},
+		"link without a row": {expect(), then(st.Name("e"), "odd"), "?"},
+		"no chain":           {on("call.equal", num("3"), st.Name("x")), then(st.Name("e"), "equal", num("3")), "nothing"},
+		"another variable":   {expect(), then(st.Name("f"), "equal", num("3")), "nothing"},
+	} {
+		tree := st.File(t, st.Surface(t, "py"), "x", st.Block(c.held, c.use))
+		both := tree.Root().One(syntax.PartItems).All(syntax.PartItems)
+		r := &reader{names: written{}, set: set, surface: "py", known: nobody}
+		first, _ := r.read(both[0], set.Row)
+		r.known = func(n syntax.Node) (Held, bool) { return Held{Chain: first.Value.Chain}, n.Name() == "e" }
+		if got := said(r.read(both[1], set.Row)); got != c.want {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)
 		}
 	}
@@ -309,11 +382,11 @@ func TestBlockSubject(t *testing.T) {
 	set := load(t)
 	call := on("call.raises", st.Name("E"))
 	tree := st.File(t, st.Surface(t, "py"), "x", st.N(syntax.Resource, st.P(syntax.PartItems, call), st.P(syntax.PartBody, st.Block(st.Name("f")))))
-	e, ok := Read(resolve.New([]*syntax.Tree{tree}, nil, set), set, nil, tree.Root().One(syntax.PartItems).One(syntax.PartItems))
+	e, ok := Read(Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set), Set: set}, tree.Root().One(syntax.PartItems).One(syntax.PartItems))
 	if ok {
 		t.Fatalf("an unresolved name has no row, got %+v", e)
 	}
-	r := &reader{names: written{}, set: set, surface: "py", known: func(syntax.Node) (resolve.Identity, bool) { return resolve.Identity{}, false }}
+	r := &reader{names: written{}, set: set, surface: "py", known: func(syntax.Node) (Held, bool) { return Held{}, false }}
 	if got := said(r.read(tree.Root().One(syntax.PartItems).One(syntax.PartItems), set.Row)); got != "must_fail(block failure:E)" {
 		t.Errorf("got %s", got)
 	}
@@ -323,8 +396,8 @@ func TestBlockSubject(t *testing.T) {
 func TestUnittestRows(t *testing.T) {
 	t.Parallel()
 	set := frameworks.Builtin()
-	known := func(n syntax.Node) (resolve.Identity, bool) {
-		return resolve.Identity{Outcome: resolve.External, Module: "unittest", Members: []string{"TestCase"}}, n.Name() == "self"
+	known := func(n syntax.Node) (Held, bool) {
+		return Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "unittest", Members: []string{"TestCase"}}}, n.Name() == "self"
 	}
 	x := func() draft { return st.Name("x") }
 	for name, c := range map[string]struct {

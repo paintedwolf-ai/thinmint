@@ -15,6 +15,7 @@ type Source struct {
 	Position int    // for argument, rest and type_argument
 	Label    string // for argument and link, instead of a position
 	Value    string // for value
+	Member   string // for argument: this member of an object that is written there
 	Applied  bool   // the arguments after this one are passed to it
 }
 
@@ -40,6 +41,12 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 			}
 			continue
 		}
+		if key == "member" {
+			if s.Member, _ = v.Text(); s.Member == "" {
+				return v.Errorf("a member has a name")
+			}
+			continue
+		}
 		if s.From != "" {
 			return v.Errorf("a source is one place, and this has %q and %q", s.From, key)
 		}
@@ -47,8 +54,8 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 			return err
 		}
 	}
-	if s.From == "" || s.Applied && s.From != "argument" {
-		return n.Errorf("only an argument can be applied")
+	if s.From == "" || (s.Applied || s.Member != "") && s.From != "argument" {
+		return n.Errorf("only an argument can be applied or have a member")
 	}
 	return nil
 }
@@ -83,9 +90,10 @@ type Operand struct {
 	Unit     string // of a tolerance: absolute, relative, places or ulps
 	Default  string // the documented value when the argument is left out
 	Format   string // the codec that reads the names inside a format text
+	Path     bool   // of a key: a text that names a key inside a key, with dots
 }
 
-var operandRoles = []string{"expected", "tolerance", "message", "failure", "bound", "condition", "handler", "matcher", "operator", "predicate", "arguments", "call"}
+var operandRoles = []string{"expected", "tolerance", "message", "failure", "bound", "condition", "handler", "matcher", "operator", "predicate", "arguments", "call", "handle", "key", "count", "position"}
 
 // DecodeDoc reads an operand from a table.
 func (o *Operand) DecodeDoc(n *docload.Node) error {
@@ -100,6 +108,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			err = docload.Into(v, &o.Type)
 		case key == "pattern":
 			err = docload.Into(v, &o.Pattern)
+		case key == "path":
+			err = docload.Into(v, &o.Path)
 		case key == "group":
 			err = docload.Into(v, &o.Group)
 		case key == "included":
@@ -135,6 +145,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 	switch {
 	case o.Role == "":
 		return n.Errorf("an operand needs a role")
+	case o.Role != "key" && o.Path:
+		return n.Errorf("path belongs to a key")
 	case o.Role != "matcher" && o.Group != "", o.Role != "bound" && o.Included != nil, o.Role != "tolerance" && o.Unit != "":
 		return n.Errorf("group belongs to a matcher, included to a bound and unit to a tolerance")
 	}

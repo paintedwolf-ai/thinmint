@@ -72,12 +72,13 @@ func (k Kind) Negate() (Kind, bool) {
 	return k, false
 }
 
-// Comparison relaxes how a check matches elements or values.
+// Comparison says how a check matches elements or values, where that is not by
+// the equality of the language.
 type Comparison string
 
 // Values lists every comparison.
 func (Comparison) Values() []string {
-	return []string{"loose", "close", "ignores_case", "ignores_space", "ignores_order", "in_order", "parsed", "normalized"}
+	return []string{"loose", "close", "ignores_case", "ignores_space", "ignores_order", "in_order", "parsed", "normalized", "deep", "ignores_absent", "same_type"}
 }
 
 // ArgumentType limits an operand to arguments of one established type.
@@ -87,4 +88,6 @@ type ArgumentType string
 const AnyType ArgumentType = "any"
 
 // Values lists every argument type.
-func (ArgumentType) Values() []string { return []string{"text", "integer", "real", "callable", "any"} }
+func (ArgumentType) Values() []string {
+	return []string{"text", "integer", "real", "callable", "pattern", "class", "object", "any"}
+}

@@ -37,8 +37,8 @@ func withBlock(call draft) draft {
 func TestRubyRows(t *testing.T) {
 	t.Parallel()
 	set := frameworks.Builtin()
-	known := func(n syntax.Node) (resolve.Identity, bool) {
-		return resolve.Identity{Outcome: resolve.External, Module: "Minitest", Members: []string{"Test"}}, n.Name() == "self"
+	known := func(n syntax.Node) (Held, bool) {
+		return Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "Minitest::Test"}}, n.Name() == "self"
 	}
 	x := func() draft { return st.Name("x") }
 	to := func(m draft) draft { return then(bare("expect", x()), "to", m) }

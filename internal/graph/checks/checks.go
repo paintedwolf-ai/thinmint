@@ -60,8 +60,25 @@ const (
 
 // Returned is what an expression evaluates to, and which step gives it.
 type Returned struct {
-	Is   string // the values of the field returns of a row
-	Step int
+	Is    string // the values of the field returns of a row
+	Step  int
+	Chain Chain // what a later link on the value continues
+}
+
+// Chain is how far a chain has been read. A caller keeps it with the value and
+// gives it back unchanged. The zero value is no chain.
+type Chain struct {
+	Settles string // what the subject has been settled to, if anything
+
+	name, words string // the words are apart by spaces
+	next, rest  bool   // the next check is negated, or every later check is
+	joined      Join
+}
+
+// Held is what a caller knows of a value.
+type Held struct {
+	Identity resolve.Identity // what it is an instance of
+	Chain    Chain
 }
 
 // Gap is a link or operand without a meaning.
@@ -70,18 +87,37 @@ type Gap struct {
 	Reason string
 }
 
-// Known says what the value of a node is an instance of where the caller knows
-// more than the source at that place, as for a parameter of a helper.
-type Known func(syntax.Node) (resolve.Identity, bool)
+// Known says what a node holds where the caller knows more than the source at
+// that place, as for a parameter of a helper or a variable with a chain.
+type Known func(syntax.Node) (Held, bool)
+
+// Context is what a reading depends on beside the source.
+type Context struct {
+	Program *resolve.Program
+	Set     *frameworks.Set
+	Runners []string // the frameworks that may run the code, or none if that is not known
+	Known   Known    // asked before the program. It may be nil.
+}
 
 // Read gives the meaning of a whole chain or call. It evaluates nothing, and
-// asks known, which may be nil, before the program. It is false if the
-// outermost part has no meaning of its own: no row, or a use of what a check
-// returned.
-func Read(p *resolve.Program, set *frameworks.Set, known Known, call syntax.Node) (Expression, bool) {
-	if known == nil {
-		known = func(syntax.Node) (resolve.Identity, bool) { return resolve.Identity{}, false }
-	}
-	r := &reader{names: p, set: set, known: known, surface: call.Tree().Surface().Name}
+// is false if the outermost part has no meaning of its own: no row, or a use of
+// what a check returned.
+func Read(in Context, call syntax.Node) (Expression, bool) {
+	r := in.reader(call)
 	return r.read(call, r.set.Row)
+}
+
+// Matcher reads a value that the equality of the language asks, such as a
+// tolerance that == compares by. It is false for every other value.
+func Matcher(in Context, value syntax.Node) (Expression, bool) {
+	r := in.reader(value)
+	return r.read(value, r.equal)
+}
+
+func (in Context) reader(n syntax.Node) *reader {
+	known := in.Known
+	if known == nil {
+		known = func(syntax.Node) (Held, bool) { return Held{}, false }
+	}
+	return &reader{names: in.Program, set: in.Set, runners: in.Runners, known: known, surface: n.Tree().Surface().Name}
 }

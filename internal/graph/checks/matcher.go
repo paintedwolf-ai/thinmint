@@ -10,8 +10,8 @@ import (
 // matcher reads operands that can be matchers. One that is no matcher is left
 // for a later operand of the row, if its type shows that it is a value.
 func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
-	start := func(surface string, id resolve.Identity) (frameworks.Match, bool) {
-		return c.set.Matcher(surface, o.Group, id)
+	start := func(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool) {
+		return c.set.Matcher(surface, o.Group, id, runners...)
 	}
 	for i, n := range f.nodes {
 		var own found
@@ -37,15 +37,16 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 // matcher is to be accepted by it.
 func (s *Step) fold() {
 	at := slices.IndexFunc(s.Operands, func(o Operand) bool { return o.Matcher != nil })
-	if at < 0 || s.Row.Use != "" || s.Kind != "" && (s.Kind != frameworks.Equal || s.Operands[at].Item) {
+	if at < 0 || s.Row.Use != "" || s.Kind != "" && (s.Kind != frameworks.Equal && s.Kind != frameworks.NotEqual || s.Operands[at].Item) {
 		return
 	}
+	unequal := s.Kind == frameworks.NotEqual
 	in, ok := s.Operands[at].Matcher.single()
 	if ok = ok && !slices.ContainsFunc(s.Operands[at+1:], func(o Operand) bool { return o.Matcher != nil }); !ok {
-		s.Kind, s.Compares = "", nil // the matchers say what is accepted
+		s.Kind, s.Compares, s.Negated = "", nil, unequal // the matchers say what is accepted
 		return
 	}
-	s.States, s.Kind, s.Compares, s.Negated = in.Row, in.Kind, in.Compares, in.Negated
+	s.States, s.Kind, s.Compares, s.Negated = in.Row, in.Kind, in.Compares, in.Negated != unequal
 	s.Unknown = append(s.Unknown, in.Unknown...)
 	s.Gaps = append(s.Gaps, in.Gaps...)
 	s.Assumed = append(s.Assumed, in.Assumed...)

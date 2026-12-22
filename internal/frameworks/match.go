@@ -36,25 +36,26 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 }
 
 // Row returns the rows of a resolved name. The members of a provided value have
-// the name of that value as their module.
-func (s *Set) Row(surface string, id resolve.Identity) (Match, bool) {
+// the name of that value as their module. runners are the frameworks that may run
+// the code, or none if that is not known. Only their ambient names count.
+func (s *Set) Row(surface string, id resolve.Identity, runners ...string) (Match, bool) {
 	return s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
-		return t.group() == "" && t.reaches(surface, id, name)
+		return t.group() == "" && t.reaches(surface, id, name, runners)
 	})
 }
 
 // Matcher returns the rows of an operand in a group of matchers.
-func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool) {
+func (s *Set) Matcher(surface, group string, id resolve.Identity, runners ...string) (Match, bool) {
 	return s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
-		return t.group() == group && t.reaches(surface, id, name)
+		return t.group() == group && t.reaches(surface, id, name, runners)
 	})
 }
 
 // Equal returns the rows of a matcher that takes part in the equality of the
 // language, with its group.
-func (s *Set) Equal(surface string, id resolve.Identity) (m Match, group string, ok bool) {
+func (s *Set) Equal(surface string, id resolve.Identity, runners ...string) (m Match, group string, ok bool) {
 	m, ok = s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
-		if !slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Equality }) || !t.reaches(surface, id, name) {
+		if !slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Equality }) || !t.reaches(surface, id, name, runners) {
 			return false
 		}
 		group = t.group()
@@ -171,10 +172,13 @@ func (t *Table) group() string {
 
 // reaches reports whether a binding of the table leads to its row name from id.
 // An import may state the first parts of that name as its module.
-func (t *Table) reaches(surface string, id resolve.Identity, name string) bool {
+func (t *Table) reaches(surface string, id resolve.Identity, name string, runners []string) bool {
 	parts := strings.Split(name, ".")
 	return slices.ContainsFunc(t.Bind, func(b Binding) bool {
 		if b.Ambient {
+			if b.From != nil && len(runners) > 0 && !slices.ContainsFunc(runners, func(r string) bool { return slices.Contains(b.From, r) }) {
+				return false
+			}
 			return id.Outcome == resolve.External && id.Module == "" && strings.Join(id.Members, ".") == name
 		}
 		at := b.Import + b.Extension + b.Base + b.Provided // one of them is set
