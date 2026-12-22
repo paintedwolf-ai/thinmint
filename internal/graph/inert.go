@@ -111,8 +111,26 @@ func (il inertLowerer) inertStatementEvents(u *unit, n *node, depth int) ([]even
 	return nil, false
 }
 
+// inertBlockChild handles statement-level discarded comparisons in languages
+// (such as Kotlin and Swift) whose statements appear directly under
+// function_body or statements rather than expression_statement. Restricting to
+// a test function's own body guarantees trailing expressions consumed as
+// implicit returns or predicates in lambdas, closures, or helpers are never
+// treated as inert.
 func (il inertLowerer) inertBlockChild(u *unit, parent, child *node, depth int) ([]event, bool) {
-	if kind(parent) != "statements" && kind(parent) != "function_body" {
+	if parent == nil {
+		return nil, false
+	}
+	pk := kind(parent)
+	if pk != "statements" && pk != "function_body" {
+		return nil, false
+	}
+	gp := parent.Parent()
+	if gp == nil {
+		return nil, false
+	}
+	gpk := kind(gp)
+	if gpk != "function_declaration" && gpk != "function_body" {
 		return nil, false
 	}
 	return il.inertStatementEvents(u, child, depth)

@@ -1548,7 +1548,7 @@ rules:
     files:
       lib.rb: |
         def enable(obj)
-          obj.active = true
+          obj[:active] = true
           true
         end
       write_spec.rb: |
@@ -1565,7 +1565,7 @@ rules:
     files:
       lib.rb: |
         def enable(obj)
-          obj.active = true
+          obj[:active] = true
           true
         end
       write_spec.rb: |
@@ -1574,7 +1574,7 @@ rules:
           it 'checked' do
             obj = {}
             expect(enable(obj)).to eq(true)
-            expect(obj.active).to eq(true)
+            expect(obj[:active]).to eq(true)
           end
         end
 - id: T622

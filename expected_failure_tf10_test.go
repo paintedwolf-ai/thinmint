@@ -359,3 +359,54 @@ func TestRubyPHPInteractionProjectionAndChainOrder(t *testing.T) {
 		}
 	})
 }
+
+// TestKotlinSwiftInertDiscardedVsConsumedControls verifies that bare discarded
+// comparisons in Kotlin/Swift test bodies emit T408 while trailing comparisons
+// consumed as implicit returns or predicates in lambdas/closures do not.
+func TestKotlinSwiftInertDiscardedVsConsumedControls(t *testing.T) {
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  bool
+	}{
+		{
+			name: "kotlin bare discarded comparison triggers T408",
+			files: map[string]string{
+				"InertTest.kt": "import org.junit.jupiter.api.Test\nclass InertTest {\n  @Test fun bare() {\n    compute() == 1\n  }\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "kotlin trailing comparison in lambda predicate is consumed, not inert",
+			files: map[string]string{
+				"InertTest.kt": "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertTrue\nclass InertTest {\n  @Test fun lambdaPred() {\n    val items = listOf(1, 2)\n    assertTrue(items.any { it == 1 })\n  }\n}\n",
+			},
+			want: false,
+		},
+		{
+			name: "swift bare discarded comparison triggers T408",
+			files: map[string]string{
+				"InertTests.swift": "import Testing\n@Test func bare() {\n  compute() == 1\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "swift trailing comparison in closure predicate is consumed, not inert",
+			files: map[string]string{
+				"InertTests.swift": "import Testing\n@Test func closurePred() {\n  let items = [1, 2]\n  #expect(items.contains { $0 == 1 })\n}\n",
+			},
+			want: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := lossScan(t, nil, tc.files)
+			if r.Run.Tests != 1 {
+				t.Fatalf("expected 1 discovered test, got %d", r.Run.Tests)
+			}
+			if got := hasRule(r, "T408"); got != tc.want {
+				t.Fatalf("hasRule(T408) = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
