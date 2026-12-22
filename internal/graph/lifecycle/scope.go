@@ -203,9 +203,13 @@ func (s *scope) annotate(e *engine, r role) {
 
 // listed reads the value of a variable as annotations of its scope.
 func (e *engine) listed(n syntax.Node) []role {
-	items := present(valueOf(n))
-	if len(items) == 1 && items[0].Kind() == syntax.Collection {
-		items = entryValues(items[0])
+	value := valueOf(n)
+	if !value.Valid() {
+		return nil
+	}
+	items := []syntax.Node{value}
+	if value.Kind() == syntax.Collection {
+		items = entryValues(value)
 	}
 	var out []role
 	for _, item := range items {

@@ -111,7 +111,7 @@ func (e *engine) markOf(r role) mark {
 // applies says when the test may run beside a mark. For a mark that does not
 // stop the test, holds asks instead when the mark itself applies.
 func (e *engine) applies(r role, holds bool) mark {
-	at := firstSource(r.at, r.row.Condition)
+	at, _ := e.first(r.at, r.row.Condition)
 	switch {
 	case r.unknownField("skip_when") || r.unknownField("condition") || r.row.SkipWhen == "unknown":
 		return mark{unsure: true}

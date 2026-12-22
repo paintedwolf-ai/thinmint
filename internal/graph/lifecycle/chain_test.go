@@ -152,3 +152,46 @@ func TestFrameworkIsWhatTheRegistrationsShare(t *testing.T) {
 		}
 	}
 }
+
+const optionRows = `framework: one
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  test:
+  - {registers: test, by: call, body: {argument: 0}, takes: {types: [callable]}}
+  - {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, takes: {types: [text, callable]}}
+  - registers: test
+    by: call
+    title: {argument: 0}
+    body: {argument: 2}
+    takes: {types: [text, any, callable]}
+    options:
+    - {at: {argument: 1, member: skip}, is: [true], then: {modifies: [skip]}}
+`
+
+func TestAlternativesAndMembers(t *testing.T) {
+	t.Parallel()
+	record := func(name string, value *syntax.Draft) *syntax.Draft {
+		return st.N(syntax.Collection, st.A(syntax.AttrForm, "map"), st.P(syntax.PartEntries, st.N(syntax.Entry, st.P(syntax.PartKey, text(name)), st.P(syntax.PartValue, value))))
+	}
+	for name, c := range map[string]struct {
+		args []*syntax.Draft
+		want string
+	}{
+		"a body alone":        {[]*syntax.Draft{arrow(nil)}, "test runs"},
+		"a title":             {[]*syntax.Draft{text("a"), arrow(nil)}, "a runs"},
+		"an option":           {[]*syntax.Draft{text("a"), record("skip", flag("true")), arrow(nil)}, "a never"},
+		"an option not taken": {[]*syntax.Draft{text("a"), record("skip", flag("false")), arrow(nil)}, "a runs"},
+		"another option":      {[]*syntax.Draft{text("a"), record("slow", flag("true")), arrow(nil)}, "a runs"},
+		"no documented form":  {[]*syntax.Draft{num("1")}, "test unknown"},
+		"an option not known": {[]*syntax.Draft{text("a"), record("skip", st.Name("odd")), arrow(nil)}, "a unknown"},
+	} {
+		for _, surface := range []string{"js", "py"} {
+			tree := st.File(t, st.Surface(t, surface), "a", st.Call(dotted("plugin.test"), c.args...))
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, optionRows), tree)
+			if got := summary(tests); got != c.want {
+				t.Errorf("%s in %s: got %q, want %q", name, surface, got, c.want)
+			}
+		}
+	}
+}
