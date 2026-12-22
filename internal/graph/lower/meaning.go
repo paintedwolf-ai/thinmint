@@ -105,6 +105,9 @@ func states(c *graph.Check, s checks.Step, subject *graph.Value, operands []*gra
 		c.Kind = "condition"
 	}
 	c.Operands = slices.DeleteFunc(append([]*graph.Value{subject}, operands...), func(v *graph.Value) bool { return v == nil })
+	if slices.ContainsFunc(s.Compares, func(x frameworks.Comparison) bool { return !slices.Contains(exact, x) }) && !tolerant(c, s, subject, operands) {
+		c.Kind = "condition"
+	}
 	for _, o := range s.Operands {
 		if o.Node.Valid() {
 			c.Original = append(c.Original, textOf(o.Node))

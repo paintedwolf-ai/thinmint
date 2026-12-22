@@ -1,0 +1,41 @@
+obligation: "A tolerance in an equality compares the other side, whichever stands first."
+pairs:
+- surface: py
+  rule: T635
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def scale(x):
+    return x / 3
+-- py/positive/test_a.py --
+import pytest
+from prod import scale
+
+
+def test_a():
+    assert pytest.approx(0.001, abs=0.01) == scale(2)
+-- py/control/prod.py --
+def scale(x):
+    return x / 3
+-- py/control/test_a.py --
+import pytest
+from prod import scale
+
+
+def test_a():
+    assert pytest.approx(0.001, abs=0.0001) == scale(2)
+-- py/unknown/prod.py --
+def scale(x):
+    return x / 3
+-- py/unknown/test_a.py --
+import pytest
+from prod import scale
+from vendorlib import margin
+
+
+def test_a():
+    assert pytest.approx(0.001, abs=margin) == scale(2)
