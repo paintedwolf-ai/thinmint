@@ -2986,8 +2986,9 @@ rules:
       test_t651.py: |
         from prod import bump
         def test_case():
-            x = bump(2)
-            assert x == 3
+            x = bump(1)
+            assert x == 2
+            assert bump(2) == 3
   - name: go_match
     surface: go
     expect: match
@@ -3044,8 +3045,11 @@ rules:
         package p
         import "testing"
         func TestCase(t *testing.T) {
-            x := bump(2)
-            if x != 3 {
+            x := bump(1)
+            if x != 2 {
+                t.Fatal("bad")
+            }
+            if bump(2) != 3 {
                 t.Fatal("bad")
             }
         }
@@ -3091,8 +3095,9 @@ rules:
       case.test.js: |
         import { bump } from "./prod.js";
         test("case", () => {
-          const x = bump(2);
-          expect(x).toBe(3);
+          const x = bump(1);
+          expect(x).toBe(2);
+          expect(bump(2)).toBe(3);
         });
   - name: ts_match
     surface: ts
@@ -3136,8 +3141,9 @@ rules:
       case.test.ts: |
         import { bump } from "./prod";
         test("case", () => {
-          const x = bump(2);
-          expect(x).toBe(3);
+          const x = bump(1);
+          expect(x).toBe(2);
+          expect(bump(2)).toBe(3);
         });
   - name: tsx_match
     surface: tsx
@@ -3181,8 +3187,9 @@ rules:
       case.test.tsx: |
         import { bump } from "./prod";
         test("case", () => {
-          const x = bump(2);
-          expect(x).toBe(3);
+          const x = bump(1);
+          expect(x).toBe(2);
+          expect(bump(2)).toBe(3);
         });
   - name: rs_match
     surface: rs
@@ -3222,8 +3229,9 @@ rules:
         fn bump(n: i32) -> i32 { n + 1 }
         #[test]
         fn case_test() {
-            let x = bump(2);
-            assert_eq!(x, 3);
+            let x = bump(1);
+            assert_eq!(x, 2);
+            assert_eq!(bump(2), 3);
         }
   - name: java_match
     surface: java
@@ -3286,8 +3294,9 @@ rules:
         import static org.junit.jupiter.api.Assertions.*;
         class CaseTest {
           @Test void caseTest() {
-            int x = Prod.bump(2);
-            assertEquals(3, x);
+            int x = Prod.bump(1);
+            assertEquals(2, x);
+            assertEquals(3, Prod.bump(2));
           }
         }
   - name: kt_match
@@ -3363,8 +3372,9 @@ rules:
         import org.junit.jupiter.api.Assumptions.assumeTrue
         class CaseTest {
           @Test fun caseTest() {
-            val x = Calc.bump(2)
-            assertEquals(3, x)
+            val x = Calc.bump(1)
+            assertEquals(2, x)
+            assertEquals(3, Calc.bump(2))
           }
         }
   - name: cs_match
@@ -3424,8 +3434,9 @@ rules:
         using Xunit;
         public class CaseTests {
           [Fact] public void CaseTest() {
-            var x = Prod.Bump(2);
-            Assert.Equal(3, x);
+            var x = Prod.Bump(1);
+            Assert.Equal(2, x);
+            Assert.Equal(3, Prod.Bump(2));
           }
         }
   - name: rb_match
@@ -3485,8 +3496,9 @@ rules:
         require_relative 'prod'
         RSpec.describe 'case' do
           it 'works' do
-            x = bump(2)
-            expect(x).to eq(3)
+            x = bump(1)
+            expect(x).to eq(2)
+            expect(bump(2)).to eq(3)
           end
         end
   - name: php_match
@@ -3562,8 +3574,9 @@ rules:
         use Shop\Calc;
         class CaseTest extends TestCase {
           public function testCase(): void {
-            $x = Calc::bump(2);
-            $this->assertEquals(3, $x);
+            $x = Calc::bump(1);
+            $this->assertEquals(2, $x);
+            $this->assertEquals(3, Calc::bump(2));
           }
         }
   - name: swift_match
@@ -3627,8 +3640,9 @@ rules:
         @testable import Shop
         final class CaseTests: XCTestCase {
           func testCase() {
-            let x = Calc.bump(2)
-            XCTAssertEqual(x, 3)
+            let x = Calc.bump(1)
+            XCTAssertEqual(x, 2)
+            XCTAssertEqual(Calc.bump(2), 3)
           }
         }
   - name: cpp_match
@@ -3677,8 +3691,9 @@ rules:
         #include <gtest/gtest.h>
         #include "calc.h"
         TEST(CaseSuite, Case) {
-          auto x = Calc::bump(2);
-          EXPECT_EQ(x, 3);
+          auto x = Calc::bump(1);
+          EXPECT_EQ(x, 2);
+          EXPECT_EQ(Calc::bump(2), 3);
         }
 - id: T652
   title: New successful bypass
