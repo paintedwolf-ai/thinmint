@@ -523,7 +523,7 @@ kinds:
 | `transparent: none` | Trivia. It has no meaning and no children to keep. |
 | `opaque: <reason>` | An `opaque` node. Its mapped descendants are kept in `inside`. `jumps: true` says that the construct itself moves control. |
 | `cases` | A list of the entries above, each with `when`. The first that holds is used. The last has no `when`. |
-| `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
+| `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. If the `when` of the entry for a whole file names the kind `ERROR` beside its own, the escape also reads a file whose root is an error. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
 
 ### Selectors
 
@@ -542,6 +542,8 @@ A selector finds zero or more grammar nodes. A part takes one selector.
 | `is: kind` | a new common node made from the same grammar node |
 | `every: s` with `is: kind` or `cases` | one new common node for each thing `s` finds. Inside it, `item: true` is that thing. |
 | `fold: s` with `is: member` | one member of a member for a flat list. A single item stays as it is. |
+| `start: s`, `fold: t` and `cases` | begins with what `s` finds and applies the case that holds to each thing `t` finds, in order. Inside a case, `item: true` is that thing and `so_far: true` is what was made before it. C++ builds `int (*f)(int)` this way. |
+| `nested: s` | what `s` finds, what it finds inside that, and so on, from the outside in |
 | `use: name` | the selector of that name under `shared` at the top of the file. A shared selector uses no other. |
 | `split: t` | groups of children between the tokens `t`. A group is read like a node, so a Kotlin parameter and the default value beside it become one `parameter`. With `holes: true` an empty group, except the last, is a pattern that takes anything. |
 
@@ -824,7 +826,8 @@ state. A rule never names a framework, a file or a detector.
 `suffixes` are tried in order after the path. `replaces` says which suffixes a
 written one may stand for, as `./x.js` can name `x.ts`. `configured` lists the
 starts of paths that a project's configuration gives a meaning, such as `@/`. Such
-a path is unknown, and never external.
+a path is unknown, and never external. `bundled` names the directories that hold
+copies of other packages under their import paths, such as Go's `vendor`.
 
 ### Operations that can fail
 
@@ -900,6 +903,15 @@ wildcard imports, implicit imports.
   Two known suppliers are unknown, unless the arguments fit only one.
 - A bare name that nothing supplies is external only if the surface declares it
   as an ambient name, as Python's builtins are. Otherwise it is unknown.
+
+- A declaration in the tree also has a full name, if the source or a manifest
+  states one. In Go it comes from `go.mod` and the directory, in Python from the
+  packages around the file, and in Java, Kotlin, C# and PHP from what the file
+  declares. A table then describes a library whose own source is scanned. The
+  declaration also has each name through which it was reached, so
+  `_pytest.raises.raises` is `pytest.raises` too. If only the layout suggests the
+  module, as with `tests/mock.py`, `Placed` records that. `example.com/shop/testing`
+  is never `testing`.
 
 **A name in the space `keyword`** is never looked up. **A `function` whose name
 resolves to a macro**, through a `#define` in the tree or a row bound by an include,
@@ -1033,11 +1045,11 @@ differ is unknown.
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
 Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
 the call has a trailing block, which `count` leaves out. The types are
-`text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `list`, `object` for a value with
-members, `matcher` for a value with a row in the group that the operand at its place names,
+`text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
+members, `list` for a list or a tuple, `matcher` for a value with a row in the group that the operand at its place names,
 or one that holds such a value, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
-may be one, and a list is none of these. If only one alternative is left and it only may fit,
+may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
 several may fit, the fields on which they agree hold, so the alternatives of a name
 must cover every type that its arguments can have.
@@ -1126,7 +1138,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `throws`, `ends_process` | none | fails, or ends the process, when run |
 | `interaction` | none | received the described call |
 | `snapshot` | none | equals a value stored outside the test |
-| `unknown` | none | is not known. It is a check that can fail, and the table says no more. |
+| `unknown` | none | is not known. It is a check that can fail, and the table says no more. The reading gives the kind as unknown, not as a kind of its own. |
 
 A name needs a row with `kind: unknown` where it would mean something else without
 one, above all on a double whose members are doubles themselves (`members: same`).
@@ -1264,7 +1276,9 @@ are:
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
   With `constrains: count`, `count` is the number of checks.
-- `group` on a `matcher` names the group of matchers that it can be.
+- `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
+  a `call` it says the same of each argument of the expected call. Those are also asked
+  for matchers that take part in the language's equality, as with Python's `ANY`.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
@@ -1345,6 +1359,9 @@ value holds what the check caught, and `yields` names the chain that reads it, a
 
 `negates` on a row that is itself a check negates that check.
 
+A step that leaves its `effect`, `negates`, `settles`, `joins` or `subject` open, or
+that has an argument without a meaning, leaves every later check of the chain unknown.
+
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
 kind with `negated` set, and so does a check with a `close` comparison or a
 tolerance. An order (`lt`, `le`, `gt`, `ge`, `within`, `outside`) also stays, unless
@@ -1416,7 +1433,7 @@ change. Every call records the binding its callee was read from.
 | `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: one for each call, in order, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. What a call after the last of the `results` does is unknown. |
 | `once` | beside `sets`: it holds for one call. Several in a row are used in order. |
 | `raises` | beside `sets: results`: a failure among them is raised. Without it, it is a value like the others. |
-| `clears` | the calls made before it no longer count |
+| `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. If the reset may not run, the count is unknown |
 | `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from

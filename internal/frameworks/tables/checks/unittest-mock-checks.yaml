@@ -46,7 +46,14 @@ names:
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{result: side_effect}]}}
     - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{result: side_effect}]}}
-  reset_mock: {effect: step, clears: true}
+  # What the mock returns after its result is taken away is a new mock, so no
+  # operand says what is set.
+  reset_mock:
+    effect: step
+    clears: true
+    options:
+    - {at: {argument: return_value}, is: [true], then: {sets: value}}
+    - {at: {argument: side_effect}, is: [true], then: {sets: value}}
   # An argument of these has no meaning here, so what the mock then is, is unknown.
   attach_mock: {effect: none}
   mock_add_spec: {effect: none}

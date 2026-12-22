@@ -52,13 +52,14 @@ type Replaced struct{ Path, Object, Member syntax.Node }
 
 // Operand is a value that a check compares with or is limited by.
 type Operand struct {
-	Role    frameworks.Role
-	Row     frameworks.Operand
-	Node    syntax.Node         // not Valid when Value states it
-	Label   string              // of the argument, for one that the row does not name
-	Value   frameworks.Constant // what the name itself states, as the true in toBeTrue
-	Matcher *Expression         // when the operand is a matcher
-	Item    bool                // it is one item of a list that the arguments make up
+	Role      frameworks.Role
+	Row       frameworks.Operand
+	Node      syntax.Node         // not Valid when Value states it
+	Label     string              // of the argument, for one that the row does not name
+	Value     frameworks.Constant // what the name itself states, as the true in toBeTrue
+	Matcher   *Expression         // when the operand is a matcher
+	Arguments []Operand           // of a call that is described and not made
+	Item      bool                // it is one item of a list that the arguments make up
 }
 
 // Join says how a step combines with the check before it.
@@ -89,7 +90,9 @@ type Chain struct {
 	each        bool   // the checks look at every element of the subject
 	notEach     bool   // and one element must fail
 	joined      Join
-	given       *Chain // what the value gives, if that is another chain
+	given       *Chain   // what the value gives, if that is another chain
+	doubts      []string // fields that an earlier link left open and that change every later check
+	gaps        []Gap    // what an earlier link holds and has no meaning
 }
 
 // Held is what a caller knows of a value.

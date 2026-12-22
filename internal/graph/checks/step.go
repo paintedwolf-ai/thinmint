@@ -18,7 +18,13 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		return 1
 	}
 	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares, Assumed: assumed}
-	s.Assumed = slices.Concat(s.Assumed, *in.assumed)
+	for _, n := range *in.assumed {
+		s.assume(n, NoFunction)
+	}
+	if s.Kind == frameworks.Unmodeled {
+		s.Kind = ""
+		s.Unknown = append(slices.Clone(s.Unknown), "kind")
+	}
 	s.Subject = in.subject(&s, c)
 	s.Each = row.Each
 	in.replaces(&s)
@@ -34,9 +40,16 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 			s.gap(o.Node, "this argument goes to the subject as well")
 		}
 	}
+	if row.Sets != "" && row.Sets != "original" && !slices.ContainsFunc(row.Operands, func(o frameworks.Operand) bool { return o.Role == frameworks.AsResult }) {
+		s.gap(in.node, "the value that is set is not known")
+	}
+	if len(row.Subject) > 0 {
+		in.eitherSide(&s)
+	}
 	in.leftovers(&s)
 	s.combined()
 	if row.Effect == "check" || row.Effect == "comparison" {
+		c.doubtful(&s)
 		s.Joined, c.joined = c.joined, ""
 		negated := c.negated(row)
 		c.look(&s)
@@ -46,6 +59,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	if row.Effect == "step" && row.Joins != "" && c.notEach {
 		c.together(s.At)
 	}
+	c.doubt(&s, c.name == "")
 	c.follow(row, s.Subject)
 	s.Gives = c.gives(row)
 	switch {
@@ -210,9 +224,13 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				}
 			}
 			if o.Role == frameworks.AsExpected && slices.Contains(byEquality, s.Row.Kind) {
-				if m, ok := c.read(c.origin(n), c.equal); ok {
-					v.Matcher = &m
-				}
+				c.accepts(s, &v)
+			}
+			if o.Role == frameworks.AsArguments {
+				c.accepts(s, &v)
+			}
+			if o.Role == frameworks.AsCall && !o.Refers {
+				v.Arguments = c.described(s, v)
 			}
 			s.Operands = append(s.Operands, v)
 		}
@@ -397,10 +415,11 @@ func (r *reader) settle(s *Step, negated bool) {
 	}
 	several := 0
 	for _, o := range s.Operands {
-		if o.Role == frameworks.AsTolerance {
-			return
-		}
-		if o.Role == frameworks.AsExpected {
+		switch {
+		case o.Role == frameworks.AsTolerance, o.Role == frameworks.AsCount,
+			o.Role == frameworks.AsExpected && s.Kind == frameworks.HasKey:
+			return // {a: 4} has not the entry a: 3, and it does not lack the key
+		case o.Role == frameworks.AsExpected:
 			several++
 		}
 	}
@@ -444,4 +463,31 @@ func (s *Step) combined() {
 	if tolerances > 1 && s.Row.Combines == "" {
 		s.Unknown = append(slices.Clone(s.Unknown), "combines")
 	}
+}
+
+// doubt keeps what a link leaves open for the checks after it. Without that, a
+// step that may negate would read as one that does not.
+func (c *chain) doubt(s *Step, starts bool) {
+	fields := []string{"effect", "negates", "settles", "joins", "subject"}
+	if s.Row.Effect == "check" {
+		if !starts {
+			return // it is over with this link
+		}
+		fields = []string{"subject"}
+	}
+	for _, f := range fields {
+		if slices.Contains(s.Unknown, f) && !slices.Contains(c.doubts, f) {
+			c.doubts = append(slices.Clone(c.doubts), f)
+		}
+	}
+	c.gaps = slices.Concat(c.gaps, s.Gaps)
+}
+
+func (c *chain) doubtful(s *Step) {
+	for _, f := range c.doubts {
+		if !slices.Contains(s.Unknown, f) {
+			s.Unknown = append(slices.Clone(s.Unknown), f)
+		}
+	}
+	s.Gaps = slices.Concat(c.gaps, s.Gaps)
 }

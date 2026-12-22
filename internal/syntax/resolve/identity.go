@@ -25,16 +25,22 @@ const (
 // the variable holds is not. A name that only refers to another declaration,
 // such as an import or an alias, has the outcome of that declaration and the
 // Binding of the name itself.
+//
+// Module and Members are the full name. An External identity always has one. A
+// Definite one has it if the source or a manifest states where the declaration
+// belongs, so that a table can also describe a library whose source is scanned.
 type Identity struct {
 	Outcome    Outcome
 	Decl       syntax.Node // Definite
-	Module     string      // External; empty for a name that needs no import
-	Members    []string    // External
+	Module     string      // the module of the full name; empty for a name that needs no import
+	Members    []string    // the names that lead on from the module
 	Binding    Binding
 	Reason     string        // Unknown
 	Candidates []syntax.Node // Unknown
 	Assumed    []Assumption
+	Placed     []Assumption // Definite: what the full name relies on, and nothing else does
 
+	also  []route // Definite: other names that lead to Decl
 	style style
 	space *space // the package or namespace that Decl is a part of
 	dir   string // a directory that is a package without a file of its own
@@ -73,45 +79,54 @@ func (s style) join(parts ...string) string {
 	return strings.Join(parts, sep)
 }
 
-// FullName is the name of an External identity as rule files write it, such as
-// java.lang.Error. It is empty for any other identity.
-func (id Identity) FullName() string {
-	if id.Outcome != External {
-		return ""
+// write gives a full name as rule files write it, such as java.lang.Error.
+func (s style) write(r route) string {
+	if r.module == "" || s.apart {
+		if len(r.members) == 0 {
+			return ""
+		}
+		return s.root + s.join(r.members...)
 	}
-	if id.Module == "" || id.style.apart {
-		return id.style.root + id.style.join(id.Members...)
-	}
-	return id.style.join(append([]string{id.Module}, id.Members...)...)
+	return s.join(append([]string{r.module}, r.members...)...)
 }
 
-// In gives the names that lead from a module or type to an External identity.
-// It is false if the identity is not inside it. An import can stop at any part
-// of a path, so unittest with mock, patch is in unittest.mock as patch. The name
-// of the module can be written in full, with the root of the surface in front.
+// FullName is the full name of an identity, or empty if it has none.
+func (id Identity) FullName() string { return id.style.write(route{id.Module, id.Members}) }
+
+// In gives the names that lead from a module or type to an identity. It is false
+// if the identity is not inside it. An import can stop at any part of a path, so
+// unittest with mock, patch is in unittest.mock as patch. The name of the module
+// can be written in full, with the root of the surface in front. A declaration
+// is also in each package through which it was reached.
 func (id Identity) In(module string) ([]string, bool) {
-	if id.Outcome != External {
-		return nil, false
+	for _, r := range id.routes() {
+		if names, ok := id.style.in(r, module); ok {
+			return names, true
+		}
 	}
-	at := id.Module
-	if id.style.apart && at != "" {
+	return nil, false
+}
+
+func (s style) in(r route, module string) ([]string, bool) {
+	at := r.module
+	if s.apart && at != "" {
 		if at == module {
-			return id.Members, true
+			return r.members, true
 		}
 		at = ""
 	}
-	module = strings.TrimPrefix(module, id.style.root)
+	module = strings.TrimPrefix(module, s.root)
 	for i := 0; ; i++ {
 		if at == module {
-			return id.Members[i:], true
+			return r.members[i:], true
 		}
-		if i == len(id.Members) {
+		if i == len(r.members) {
 			return nil, false
 		}
 		if at == "" {
-			at = id.Members[i]
+			at = r.members[i]
 		} else {
-			at = id.style.join(at, id.Members[i])
+			at = s.join(at, r.members[i])
 		}
 	}
 }
