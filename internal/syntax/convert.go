@@ -15,13 +15,14 @@ type converter struct {
 	path    string
 	source  []byte
 	parser  *ts.Parser
-	depth   int      // how many times an escape parsed the source around again
-	lines   []int    // where each line starts, for an escape that parses again
-	left    *int     // the work that parsing again may still take
-	item    *item    // what every is looking at
-	looking bool     // a condition is tested, which reads and takes nothing
-	soFar   []*Draft // what the fold being read has made
-	top     *rule    // the case of its entry that takes an error
+	depth   int               // how many times an escape parsed the source around again
+	lines   []int             // where each line starts, for an escape that parses again
+	left    *int              // the work that parsing again may still take
+	item    *item             // what every is looking at
+	looking bool              // a condition is tested, which reads and takes nothing
+	soFar   []*Draft          // what the fold being read has made
+	top     *rule             // the case of its entry that takes an error
+	tights  map[uintptr]tight // by the groups that a mapping gives
 }
 
 // item is a grammar node, or a run of siblings.

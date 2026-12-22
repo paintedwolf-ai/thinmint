@@ -285,7 +285,7 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport`, `everywhere` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
@@ -387,6 +387,8 @@ PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
 - **A `type` may stand where a value is expected**, as in `make([]int, 3)`. An
   embedded Go field is a `field` whose type is also one of the class's `bases`. A
   value where a type stands, as in `typeof x`, means the type of that value.
+- **An `everywhere` import** holds in every file of its project, as C#'s
+  `global using` does.
 - **A class** holds in `bases` only what it inherits or embeds. `underlying` is
   the type it is built on, which gives its values and fields but not its
   methods, as in Go's `type ID int` or `enum E : byte`. `extends` is the type
@@ -1532,6 +1534,7 @@ framework name or be called from outside its stage.
 | `php_doc_tag` | syntax | `@test` and `@dataProvider rows` in a documentation comment are annotations. | Elsewhere an annotation is syntax. Tags become `annotation` nodes with an ambient name. |
 | `go_build_line` | syntax | A `//go:build` line, or without one the `// +build` lines, and a file name such as `a_linux_arm64_test.go` decide whether the file is built. | No other language states this in comments and in the name of the file. All conditions together become a `decided: build` branch around the items of the file. |
 | `precedence` | syntax | The grammar binds an operator more tightly than what follows its operand, so `!a.isEmpty()` reads as `(!a).isEmpty()` and `a && b!.c` as `(a && b)!.c`. | The Kotlin, Swift and TypeScript grammars have such errors and others do not. The node that follows moves to the operand that the language gives it. Source in parentheses stays as written. The mapping gives the operator kinds, their ranks and the kinds that chain. |
+| `grouping` | syntax | The grammar gives an operator the wrong operands, so C#'s `x is A && b` reads as `x is (A && b)` and `!a?.b` as `(!a)?.b`. | Other grammars group these rightly. The first node of an expression groups all of it again, in the order of the source and by the ranks that the mapping gives. What stands in parentheses stays together. |
 | `go_example_output` | lifecycle | The comment `// Output:` that ends an `Example` function is its expected output. | No other framework bound here takes an expected value from a comment. |
 
 Difficulty is not a reason for an escape. If a second language needs the same
