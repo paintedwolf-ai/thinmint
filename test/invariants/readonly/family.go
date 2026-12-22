@@ -38,6 +38,8 @@ var processExecTargets = []invariants.Identity{
 	{Pkg: "os", Name: "StartProcess"},
 }
 
+// forbiddenWriteTargets lists the write functions and methods of os (and
+// io/ioutil) with these names as of Go 1.26; review when the Go version moves.
 var forbiddenWriteTargets = []invariants.Identity{
 	{Pkg: "os", Name: "WriteFile"},
 	{Pkg: "os", Name: "Create"},

@@ -53,10 +53,12 @@ type (
 	Reference        = snib.Reference
 )
 
-// Reference-use constants re-exported from github.com/paintedwolf-ai/snib.
+// Resolution and reference-use constants re-exported from github.com/paintedwolf-ai/snib.
 const (
-	RefCall  = snib.RefCall
-	RefValue = snib.RefValue
+	NotAReference = snib.NotAReference
+	NotRefBuiltin = snib.NotRefBuiltin
+	RefCall       = snib.RefCall
+	RefValue      = snib.RefValue
 )
 
 // Core helpers re-exported from github.com/paintedwolf-ai/snib.
