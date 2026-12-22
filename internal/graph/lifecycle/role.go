@@ -1,0 +1,232 @@
+package lifecycle
+
+import (
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+const maxComposed = 8 // annotations that stand on annotations
+
+// role is what one row makes of a declaration or call.
+type role struct {
+	origin  frameworks.Origin
+	row     *frameworks.LifecycleRow // with its options applied, nil if no lifecycle row matched
+	check   *frameworks.CheckRow
+	at      syntax.Node // the call whose arguments the row reads, or a name without any
+	id      resolve.Identity
+	unknown []string // fields the source does not settle
+}
+
+func (r role) unknownField(name string) bool { return slices.Contains(r.unknown, name) }
+
+func (r role) registers(what string) bool { return r.row != nil && r.row.Registers == what }
+
+// roleOf reads the rows of a name for one call, or for a name that nothing
+// calls.
+func (e *engine) roleOf(m frameworks.Match, at syntax.Node) role {
+	r := role{origin: m.From[0], at: at}
+	call := e.call(at)
+	r.row, r.unknown = m.Lifecycle(call)
+	r.check, _ = m.Check(call)
+	return r
+}
+
+// call tells the tables what a call holds.
+func (e *engine) call(at syntax.Node) frameworks.Call {
+	if at.Kind() != syntax.Call {
+		return frameworks.Call{}
+	}
+	return frameworks.Call{Count: len(positional(at)), Value: func(s frameworks.Source) frameworks.Value {
+		nodes := source(at, s)
+		if len(nodes) == 0 {
+			return frameworks.Value{Known: !spreads(at)}
+		}
+		text, known := e.constantText(nodes[0])
+		return frameworks.Value{Present: true, Known: known, Text: text}
+	}}
+}
+
+func (e *engine) constantText(n syntax.Node) (string, bool) {
+	c, ok := e.Constant(n)
+	if !ok || c.Literal.Form == "" || !c.Literal.Complete {
+		return "", false
+	}
+	return c.Literal.Value, true
+}
+
+// provision is a row that applies by a convention, or by the name alone.
+type provision struct {
+	frameworks.Match
+	origin frameworks.Origin
+	row    *frameworks.LifecycleRow
+}
+
+// provisions lists the rows of a surface that no annotation, base or call leads
+// to.
+func (e *engine) provisions(surface string) []provision {
+	if out, ok := e.byName[surface]; ok {
+		return out
+	}
+	out := []provision{}
+	for _, m := range e.Registrations(surface) {
+		if row, _ := m.Lifecycle(frameworks.Call{}); row != nil && (row.By == "convention" || row.By == "") {
+			out = append(out, provision{m, m.From[0], row})
+		}
+	}
+	e.byName[surface] = out
+	return out
+}
+
+// roles lists what the annotations and conventions make of a declaration. A
+// row bound to a base comes first, since it says the most.
+func (e *engine) roles(n syntax.Node, s *scope) []role {
+	var bound, rest []role
+	for _, a := range n.All(syntax.PartAnnotations) {
+		if a.Kind() == syntax.Annotation {
+			rest = append(rest, e.annotation(a.One(syntax.PartValue), 0)...)
+		}
+	}
+	for _, r := range e.provisions(surface(n)) {
+		bases := boundBases(r.origin.Bind)
+		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
+			continue
+		}
+		made := e.roleOf(r.Match, n)
+		if len(bases) > 0 {
+			bound = append(bound, made)
+		} else {
+			rest = append(rest, made)
+		}
+	}
+	return append(bound, rest...)
+}
+
+// annotation reads one annotation, through a variable that holds one and
+// through the annotations on its own declaration. A role without rows stands
+// for a name that nothing explains.
+func (e *engine) annotation(value syntax.Node, depth int) []role {
+	name := value
+	if value.Kind() == syntax.Call {
+		name = value.One(syntax.PartCallee)
+	}
+	if !name.Valid() || depth > maxComposed {
+		return nil
+	}
+	id := e.Identity(name)
+	if m, ok := e.Row(surface(value), id); ok {
+		return []role{e.roleOf(m, value)}
+	}
+	if id.Outcome != resolve.Definite {
+		return []role{{at: name, id: id}}
+	}
+	if held := e.held(id); held.Valid() {
+		return e.annotation(held, depth+1)
+	}
+	var out []role
+	for _, a := range id.Decl.All(syntax.PartAnnotations) {
+		if a.Kind() != syntax.Annotation {
+			continue
+		}
+		for _, r := range e.annotation(a.One(syntax.PartValue), depth+1) {
+			if r.row != nil && r.row.Composed {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// boundBases lists the bases whose members the rows of a table describe.
+func boundBases(bind []frameworks.Binding) []string {
+	var out []string
+	for _, b := range bind {
+		if b.Base != "" {
+			out = append(out, b.Base)
+		}
+	}
+	return out
+}
+
+// conforms reports whether a declaration meets every part of a convention.
+func (e *engine) conforms(n syntax.Node, s *scope, r provision, bases []string) bool {
+	c := r.row.Convention
+	return named(n, r.origin.Name, c) && standsAs(n, s, r, bases) && inFiles(n.Tree().Path(), c.Files) &&
+		(c.Parameter == "" || e.takesOnly(n, c.Parameter)) &&
+		!slices.ContainsFunc(n.All(syntax.PartMembers), func(m syntax.Node) bool { return slices.Contains(c.Without, m.Name()) })
+}
+
+func named(n syntax.Node, row string, c *frameworks.Convention) bool {
+	name := declaredName(n)
+	switch {
+	case name == "":
+		return false
+	case c.Pattern != "":
+		ok, err := regexp.MatchString(c.Pattern, name)
+		return err == nil && ok
+	case c.Prefix != "":
+		return strings.HasPrefix(name, c.Prefix)
+	}
+	return name == row
+}
+
+func declaredName(n syntax.Node) string {
+	if !n.Valid() {
+		return ""
+	}
+	if targets := n.All(syntax.PartTargets); n.Kind() == syntax.Binding && len(targets) == 1 {
+		return targets[0].Name()
+	}
+	return n.Name()
+}
+
+// standsAs reports whether the declaration is of the kind the convention asks
+// for, in a class that the runner reads.
+func standsAs(n syntax.Node, s *scope, r provision, bases []string) bool {
+	switch r.row.Convention.Kind {
+	case "class":
+		return n.Kind() == syntax.Class && (len(bases) == 0 || s.derives(bases))
+	case "field":
+		return n.Kind() == syntax.Field || n.Kind() == syntax.Binding
+	case "function":
+		return n.Kind() == syntax.Function && s.kind != inClass
+	}
+	if n.Kind() != syntax.Function || s.kind != inClass {
+		return false
+	}
+	if len(bases) > 0 {
+		return s.derives(bases)
+	}
+	return s.suite.registers("suite") && s.suite.origin.Framework == r.origin.Framework
+}
+
+func inFiles(name string, globs []string) bool {
+	return len(globs) == 0 || slices.ContainsFunc(globs, func(g string) bool {
+		ok, err := path.Match(g, path.Base(name))
+		return err == nil && ok
+	})
+}
+
+// takesOnly reports whether a function has one parameter and it has the type.
+func (e *engine) takesOnly(n syntax.Node, typ string) bool {
+	params := n.All(syntax.PartParameters)
+	if len(params) != 1 {
+		return false
+	}
+	t := params[0].One(syntax.PartType)
+	for t.Valid() && t.Attr(syntax.AttrForm) == "pointer" {
+		t = first(t.All(syntax.PartArguments))
+	}
+	return t.Valid() && is(e.Identity(t), typ)
+}
+
+// is reports whether an identity outside the tree has a full name.
+func is(id resolve.Identity, name string) bool {
+	inside, ok := id.In(name)
+	return ok && len(inside) == 0
+}
