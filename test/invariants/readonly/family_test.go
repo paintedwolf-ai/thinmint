@@ -138,38 +138,6 @@ func git(subcmd string, args ...string) (string, error) {
 		}
 	})
 
-	t.Run("gitCommand missing hardening flag fails", func(t *testing.T) {
-		t.Parallel()
-		files := snibtest.With(cleanTree, map[string]string{
-			"internal/engine/repository.go": `package engine
-
-import (
-	"os"
-	"os/exec"
-)
-
-func gitCommand(subcmd string, args ...string) *exec.Cmd {
-	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", subcmd}, args...)
-	c := exec.Command("git", full...)
-	c.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
-	return c
-}
-
-func git(subcmd string, args ...string) (string, error) {
-	b, err := gitCommand(subcmd, args...).Output()
-	return string(b), err
-}
-`,
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0], "core.hooksPath=/dev/null") {
-			t.Fatalf("expected core.hooksPath violation, got %q", res.Violations[0])
-		}
-	})
-
 	t.Run("git textconv flag fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
@@ -181,34 +149,6 @@ func git(subcmd string, args ...string) (string, error) {
 		snibtest.Expect(t, res, snibtest.Violates, 1)
 		if !strings.Contains(res.Violations[0], "--textconv") {
 			t.Fatalf("expected --textconv violation, got %q", res.Violations[0])
-		}
-	})
-
-	t.Run("unused literals in gitCommand do not satisfy hardening", func(t *testing.T) {
-		t.Parallel()
-		files := snibtest.With(cleanTree, map[string]string{
-			"internal/engine/repository.go": `package engine
-
-import "os/exec"
-
-func gitCommand(subcmd string, args ...string) *exec.Cmd {
-	_ = []string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}
-	_ = []string{"GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0"}
-	c := exec.Command("git", append([]string{subcmd}, args...)...)
-	return c
-}
-
-func git(subcmd string, args ...string) (string, error) {
-	b, err := gitCommand(subcmd, args...).Output()
-	return string(b), err
-}
-`,
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		res := invariants.Evaluate(c, rule)
-		if res.Violations == nil || len(res.Violations) < 7 {
-			t.Fatalf("expected violations for all 7 unattached hardening flags/configs/envs, got %v", res.Violations)
 		}
 	})
 

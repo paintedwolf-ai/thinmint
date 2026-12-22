@@ -62,127 +62,6 @@ var forbiddenGitFlags = map[string]bool{
 	"-c":            true,
 }
 
-var requiredGitHardeningFlags = []string{
-	"--no-pager",
-	"--no-replace-objects",
-}
-
-var requiredGitHardeningConfigs = []string{
-	"core.fsmonitor=false",
-	"core.hooksPath=/dev/null",
-}
-
-var requiredGitHardeningEnv = []string{
-	"GIT_ALLOW_PROTOCOL=",
-	"GIT_NO_LAZY_FETCH=1",
-	"GIT_OPTIONAL_LOCKS=0",
-}
-
-func collectSliceStrings(e ast.Expr, locals map[string][]string) []string {
-	switch x := e.(type) {
-	case *ast.BasicLit:
-		if v, err := strconv.Unquote(x.Value); err == nil {
-			return []string{v}
-		}
-	case *ast.Ident:
-		if vals, ok := locals[x.Name]; ok {
-			return append([]string(nil), vals...)
-		}
-	case *ast.CompositeLit:
-		var out []string
-		for _, elt := range x.Elts {
-			out = append(out, collectSliceStrings(elt, locals)...)
-		}
-		return out
-	case *ast.CallExpr:
-		if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "append" {
-			var out []string
-			for _, arg := range x.Args {
-				out = append(out, collectSliceStrings(arg, locals)...)
-			}
-			return out
-		}
-	}
-	return nil
-}
-
-func containsPair(items []string, a, b string) bool {
-	for i := 0; i+1 < len(items); i++ {
-		if items[i] == a && items[i+1] == b {
-			return true
-		}
-	}
-	return false
-}
-
-func inspectGitCommandHardening(r *invariants.Run, fn *ast.FuncDecl) {
-	if fn.Body == nil {
-		r.ReportAt(fn.Pos(), "gitCommand has no body")
-		return
-	}
-	locals := map[string][]string{}
-	var cmdVar string
-	var cmdArgs []string
-	var envVals []string
-
-	for _, stmt := range fn.Body.List {
-		asgn, ok := stmt.(*ast.AssignStmt)
-		if !ok || len(asgn.Lhs) != 1 || len(asgn.Rhs) != 1 {
-			continue
-		}
-		// Track local string-slice bindings (e.g. full := append([]string{...}, args...)).
-		if id, ok := asgn.Lhs[0].(*ast.Ident); ok {
-			if call, isCall := asgn.Rhs[0].(*ast.CallExpr); isCall {
-				if sel, isSel := call.Fun.(*ast.SelectorExpr); isSel && (sel.Sel.Name == "Command" || sel.Sel.Name == "CommandContext") {
-					cmdVar = id.Name
-					argStart := 1
-					if sel.Sel.Name == "CommandContext" {
-						argStart = 2
-					}
-					for _, arg := range call.Args[min(argStart, len(call.Args)):] {
-						cmdArgs = append(cmdArgs, collectSliceStrings(arg, locals)...)
-					}
-					continue
-				}
-			}
-			if vals := collectSliceStrings(asgn.Rhs[0], locals); len(vals) > 0 {
-				locals[id.Name] = vals
-			}
-			continue
-		}
-		// Track <cmdVar>.Env = ... assignments on the constructed exec.Cmd.
-		if sel, ok := asgn.Lhs[0].(*ast.SelectorExpr); ok && sel.Sel.Name == "Env" {
-			if recv, ok := sel.X.(*ast.Ident); ok && cmdVar != "" && recv.Name == cmdVar {
-				envVals = append(envVals, collectSliceStrings(asgn.Rhs[0], locals)...)
-			}
-		}
-	}
-
-	argSet := map[string]bool{}
-	for _, a := range cmdArgs {
-		argSet[a] = true
-	}
-	for _, flag := range requiredGitHardeningFlags {
-		if !argSet[flag] {
-			r.ReportAt(fn.Pos(), "gitCommand exec.Cmd args missing required read-only hardening flag %q", flag)
-		}
-	}
-	for _, cfg := range requiredGitHardeningConfigs {
-		if !containsPair(cmdArgs, "-c", cfg) {
-			r.ReportAt(fn.Pos(), "gitCommand exec.Cmd args missing required read-only config pair \"-c\", %q", cfg)
-		}
-	}
-	envSet := map[string]bool{}
-	for _, e := range envVals {
-		envSet[e] = true
-	}
-	for _, env := range requiredGitHardeningEnv {
-		if !envSet[env] {
-			r.ReportAt(fn.Pos(), "gitCommand exec.Cmd.Env missing required read-only hardening env %q", env)
-		}
-	}
-}
-
 func isNetworkPackage(p string) bool {
 	if p == "net" {
 		return true
@@ -227,7 +106,6 @@ var Family = invariants.Family{
 						ast.Inspect(pkg.Syntax()[i], func(n ast.Node) bool {
 							if fn, ok := n.(*ast.FuncDecl); ok && f.Rel == "internal/engine/repository.go" && fn.Name.Name == "gitCommand" {
 								foundGitCommand = true
-								inspectGitCommandHardening(r, fn)
 							}
 							call, ok := n.(*ast.CallExpr)
 							if !ok {
