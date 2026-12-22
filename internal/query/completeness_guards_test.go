@@ -149,7 +149,7 @@ rules:
 			t.Fatalf("TraceRule(POS_CONJ): %v", err)
 		}
 		if len(trPos.Bindings) != 2 || trPos.Bindings[0].Truth != Unknown || trPos.Bindings[1].Truth != False {
-			t.Fatalf("TraceRule(POS_CONJ, incomplete): want [Unknown, False], got [%s, %s]", trPos.Bindings[0].Truth, trPos.Bindings[1].Truth)
+			t.Fatalf("TraceRule(POS_CONJ, incomplete): want [Unknown, False], got %+v", trPos.Bindings)
 		}
 		// Complete test: POS_CONJ gives [True, False].
 		trPosOk, err := plan.TraceRule("POS_CONJ", "test", map[string]any{"test": completeTest}, fact)
@@ -157,7 +157,7 @@ rules:
 			t.Fatalf("TraceRule(POS_CONJ, complete): %v", err)
 		}
 		if len(trPosOk.Bindings) != 2 || trPosOk.Bindings[0].Truth != True || trPosOk.Bindings[1].Truth != False {
-			t.Fatalf("TraceRule(POS_CONJ, complete): want [True, False], got [%s, %s]", trPosOk.Bindings[0].Truth, trPosOk.Bindings[1].Truth)
+			t.Fatalf("TraceRule(POS_CONJ, complete): want [True, False], got %+v", trPosOk.Bindings)
 		}
 	})
 
