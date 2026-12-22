@@ -1,0 +1,62 @@
+# GoogleTest 1.17, gtest.h and gtest-death-test.h. ASSERT_ records a failure and returns
+# from the function it stands in, so in a helper the test goes on.
+framework: gtest
+surfaces: [cpp]
+bind:
+- {import: gtest/gtest.h, space: macro}
+- {import: gmock/gmock.h, space: macro}
+failure: end_function
+names:
+  ASSERT_TRUE: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: stream}]}
+  ASSERT_FALSE: {effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: stream}]}
+  # With the operators of the language, so two C strings are compared by address.
+  ASSERT_EQ: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  ASSERT_NE: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  ASSERT_LT: {effect: check, kind: lt, subject: {argument: 0}, operands: [{bound: 1}, {message: stream}]}
+  ASSERT_LE: {effect: check, kind: le, subject: {argument: 0}, operands: [{bound: 1}, {message: stream}]}
+  ASSERT_GT: {effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: 1}, {message: stream}]}
+  ASSERT_GE: {effect: check, kind: ge, subject: {argument: 0}, operands: [{bound: 1}, {message: stream}]}
+  # The text of two C strings. Null equals only null.
+  ASSERT_STREQ: {effect: check, kind: equal, compares: [deep], subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  ASSERT_STRNE: {effect: check, kind: not_equal, compares: [deep], subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  ASSERT_STRCASEEQ: {effect: check, kind: equal, compares: [deep, ignores_case], subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  ASSERT_STRCASENE: {effect: check, kind: not_equal, compares: [deep, ignores_case], subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  # 4 ulps (FloatingPoint::kMaxUlps). FLOAT_EQ makes a float of each value first, and
+  # the ulps are those of a float, which no unit says.
+  ASSERT_DOUBLE_EQ: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: {value: 4}, unit: ulps}, {message: stream}]}
+  ASSERT_FLOAT_EQ: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: {value: 4}}, {message: stream}]}
+  ASSERT_NEAR: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute}, {message: stream}]}
+  ASSERT_THROW: {effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0, applied: written}, operands: [{failure: 1}, {message: stream}]}
+  ASSERT_ANY_THROW: {effect: check, use: must_fail, subject: {argument: 0, applied: written}, operands: [{message: stream}]}
+  ASSERT_NO_THROW: {effect: check, use: must_not_fail, subject: {argument: 0, applied: written}, operands: [{message: stream}]}
+  # The code runs in a process of its own. The pattern is searched in what it writes
+  # to stderr, and a matcher takes all of that.
+  ASSERT_DEATH: {effect: check, use: must_end, kind: pattern, syntax: regex, subject: {argument: 0, applied: written}, operands: [{matcher: 1, group: gmock}, {expected: 1}, {message: stream}]}
+  ASSERT_EXIT: {effect: check, use: must_end, kind: pattern, syntax: regex, subject: {argument: 0, applied: written}, operands: [{predicate: 1}, {matcher: 2, group: gmock}, {expected: 2}, {message: stream}]}
+  # Nothing is run where death tests are not supported, as on some embedded systems.
+  ASSERT_DEATH_IF_SUPPORTED: ASSERT_DEATH
+  # In a build with NDEBUG this only runs the code.
+  ASSERT_DEBUG_DEATH: {effect: check, kind: unknown, subject: {argument: 0, applied: written}, operands: [{arguments: 1}, {message: stream}]}
+  # Only a fatal failure inside fails this one, but any failure inside fails the test.
+  ASSERT_NO_FATAL_FAILURE: {effect: check, use: holds_checks, subject: {argument: 0, applied: written}, operands: [{message: stream}]}
+  ASSERT_PRED1: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{predicate: 0}, {arguments: {rest: 1}}, {message: stream}]}
+  ASSERT_PRED2: ASSERT_PRED1
+  ASSERT_PRED3: ASSERT_PRED1
+  ASSERT_PRED4: ASSERT_PRED1
+  ASSERT_PRED5: ASSERT_PRED1
+  # The function also gets the text of each argument.
+  ASSERT_PRED_FORMAT1: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: {rest: 0}}, {message: stream}]}
+  ASSERT_PRED_FORMAT2: ASSERT_PRED_FORMAT1
+  ASSERT_PRED_FORMAT3: ASSERT_PRED_FORMAT1
+  ASSERT_PRED_FORMAT4: ASSERT_PRED_FORMAT1
+  ASSERT_PRED_FORMAT5: ASSERT_PRED_FORMAT1
+  ASSERT_HRESULT_SUCCEEDED: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: stream}]}
+  ASSERT_HRESULT_FAILED: ASSERT_HRESULT_SUCCEEDED
+  GTEST_ASSERT_TRUE: ASSERT_TRUE
+  GTEST_ASSERT_FALSE: ASSERT_FALSE
+  GTEST_ASSERT_EQ: ASSERT_EQ
+  GTEST_ASSERT_NE: ASSERT_NE
+  GTEST_ASSERT_LT: ASSERT_LT
+  GTEST_ASSERT_LE: ASSERT_LE
+  GTEST_ASSERT_GT: ASSERT_GT
+  GTEST_ASSERT_GE: ASSERT_GE

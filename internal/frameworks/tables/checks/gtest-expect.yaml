@@ -1,0 +1,55 @@
+# GoogleTest 1.17, gtest.h and gtest-death-test.h. EXPECT_ records a failure and goes on.
+framework: gtest
+surfaces: [cpp]
+bind:
+- {import: gtest/gtest.h, space: macro}
+- {import: gmock/gmock.h, space: macro}
+failure: record
+names:
+  EXPECT_TRUE: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: stream}]}
+  EXPECT_FALSE: {effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: stream}]}
+  # With the operators of the language, so two C strings are compared by address.
+  EXPECT_EQ: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  EXPECT_NE: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  EXPECT_LT: {effect: check, kind: lt, subject: {argument: 0}, operands: [{bound: 1}, {message: stream}]}
+  EXPECT_LE: {effect: check, kind: le, subject: {argument: 0}, operands: [{bound: 1}, {message: stream}]}
+  EXPECT_GT: {effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: 1}, {message: stream}]}
+  EXPECT_GE: {effect: check, kind: ge, subject: {argument: 0}, operands: [{bound: 1}, {message: stream}]}
+  # The text of two C strings. Null equals only null.
+  EXPECT_STREQ: {effect: check, kind: equal, compares: [deep], subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  EXPECT_STRNE: {effect: check, kind: not_equal, compares: [deep], subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  EXPECT_STRCASEEQ: {effect: check, kind: equal, compares: [deep, ignores_case], subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  EXPECT_STRCASENE: {effect: check, kind: not_equal, compares: [deep, ignores_case], subject: {argument: 0}, operands: [{expected: 1}, {message: stream}]}
+  # 4 ulps (FloatingPoint::kMaxUlps). FLOAT_EQ makes a float of each value first, and
+  # the ulps are those of a float, which no unit says.
+  EXPECT_DOUBLE_EQ: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: {value: 4}, unit: ulps}, {message: stream}]}
+  EXPECT_FLOAT_EQ: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: {value: 4}}, {message: stream}]}
+  EXPECT_NEAR: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute}, {message: stream}]}
+  EXPECT_THROW: {effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0, applied: written}, operands: [{failure: 1}, {message: stream}]}
+  EXPECT_ANY_THROW: {effect: check, use: must_fail, subject: {argument: 0, applied: written}, operands: [{message: stream}]}
+  EXPECT_NO_THROW: {effect: check, use: must_not_fail, subject: {argument: 0, applied: written}, operands: [{message: stream}]}
+  # The code runs in a process of its own. The pattern is searched in what it writes
+  # to stderr, and a matcher takes all of that.
+  EXPECT_DEATH: {effect: check, use: must_end, kind: pattern, syntax: regex, subject: {argument: 0, applied: written}, operands: [{matcher: 1, group: gmock}, {expected: 1}, {message: stream}]}
+  EXPECT_EXIT: {effect: check, use: must_end, kind: pattern, syntax: regex, subject: {argument: 0, applied: written}, operands: [{predicate: 1}, {matcher: 2, group: gmock}, {expected: 2}, {message: stream}]}
+  # Nothing is run where death tests are not supported, as on some embedded systems.
+  EXPECT_DEATH_IF_SUPPORTED: EXPECT_DEATH
+  # In a build with NDEBUG this only runs the code.
+  EXPECT_DEBUG_DEATH: {effect: check, kind: unknown, subject: {argument: 0, applied: written}, operands: [{arguments: 1}, {message: stream}]}
+  # Only a fatal failure inside fails this one, but any failure inside fails the test.
+  EXPECT_NO_FATAL_FAILURE: {effect: check, use: holds_checks, subject: {argument: 0, applied: written}, operands: [{message: stream}]}
+  EXPECT_PRED1: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{predicate: 0}, {arguments: {rest: 1}}, {message: stream}]}
+  EXPECT_PRED2: EXPECT_PRED1
+  EXPECT_PRED3: EXPECT_PRED1
+  EXPECT_PRED4: EXPECT_PRED1
+  EXPECT_PRED5: EXPECT_PRED1
+  # The function also gets the text of each argument.
+  EXPECT_PRED_FORMAT1: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: {rest: 0}}, {message: stream}]}
+  EXPECT_PRED_FORMAT2: EXPECT_PRED_FORMAT1
+  EXPECT_PRED_FORMAT3: EXPECT_PRED_FORMAT1
+  EXPECT_PRED_FORMAT4: EXPECT_PRED_FORMAT1
+  EXPECT_PRED_FORMAT5: EXPECT_PRED_FORMAT1
+  EXPECT_HRESULT_SUCCEEDED: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: stream}]}
+  EXPECT_HRESULT_FAILED: EXPECT_HRESULT_SUCCEEDED
+  GTEST_EXPECT_TRUE: EXPECT_TRUE
+  GTEST_EXPECT_FALSE: EXPECT_FALSE
