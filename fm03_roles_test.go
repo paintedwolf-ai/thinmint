@@ -1257,6 +1257,12 @@ def gen_always_fail(x):
     yield x
     raise ValueError("generator stop")
 
+def nested_once(a, b):
+    if a:
+        if b:
+            raise ValueError("single nested exit")
+    return a
+
 def caught_locally(x):
     try:
         raise ValueError("caught")
@@ -1522,6 +1528,41 @@ def test_case():
 			}
 		})
 	}
+
+	t.Run("nested conditional records exactly one failure exit per throw", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"helpers.py": helpers,
+			"test_nested.py": `import pytest
+from helpers import nested_once
+
+def test_case(a, b):
+    with pytest.raises(ValueError):
+        nested_once(a, b)
+`,
+		})
+		if hasRule(rep, "T627") || hasRule(rep, "T626") {
+			t.Fatalf("single nested throw must not be duplicated into multi-exit failure; groups=%+v", rep.Groups)
+		}
+	})
+
+	t.Run("literal parse_cfg(\"x\") control uses narrowed modeled-site witness assumption", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"helpers.py": helpers,
+			"test_lit.py": `import pytest
+from helpers import parse_cfg, work
+
+def test_case():
+    with pytest.raises(ValueError):
+        cfg = parse_cfg("x")
+        work(cfg)
+`,
+		})
+		if f := findRuleFinding(rep, "T627"); f != nil && f.Witness != nil {
+			if strings.Contains(f.Witness.Assumptions, "either can satisfy") {
+				t.Fatalf("literal-argument witness must not overclaim execution of both alternatives: %+v", f.Witness)
+			}
+		}
+	})
 
 	t.Run("async and generator callees do not truncate subsequent reachable checks", func(t *testing.T) {
 		for _, tc := range []struct {

@@ -446,9 +446,9 @@ func isAsyncOrGeneratorDecl(s source, decl, body *node) bool {
 		case "generator_function_declaration", "generator_function":
 			return true
 		}
-		for i := range int(decl.ChildCount()) {
+		for i := range decl.ChildCount() {
 			ch := decl.Child(i)
-			if ch != nil && (kind(ch) == "async" || s.text(ch) == "async") {
+			if ch != nil && kind(ch) == "async" {
 				return true
 			}
 		}
@@ -582,11 +582,14 @@ doneTop:
 			}
 		}
 	}
+	const maxFailureWalkSteps = 2048
+	walkSteps := 0
 	var walk func(*node)
 	walk = func(n *node) {
-		if n == nil {
+		if n == nil || walkSteps >= maxFailureWalkSteps {
 			return
 		}
+		walkSteps++
 		if n != body {
 			switch kind(n) {
 			case "function_definition", "function_declaration", "method_declaration", "method_definition",
@@ -601,6 +604,9 @@ doneTop:
 		switch kind(n) {
 		case "block", "statement_block", "compound_statement":
 			for _, st := range children(n) {
+				if walkSteps >= maxFailureWalkSteps {
+					return
+				}
 				switch kind(st) {
 				case "return_statement", "break_statement", "continue_statement":
 					return
@@ -618,24 +624,30 @@ doneTop:
 				}
 			}
 			return
-		case "if_statement":
+		case "if_statement", "elif_clause":
 			cond := field(n, "condition")
 			cons := field(n, "consequence")
-			alt := field(n, "alternative")
 			if val, known := staticLiteralTruth(s, cond); known {
 				if val {
 					walk(cons)
-				} else if alt != nil {
-					walk(alt)
+					return
+				}
+				for _, ch := range children(n) {
+					if cond != nil && ch.StartByte() == cond.StartByte() && ch.EndByte() == cond.EndByte() {
+						continue
+					}
+					if cons != nil && ch.StartByte() == cons.StartByte() && ch.EndByte() == cons.EndByte() {
+						continue
+					}
+					walk(ch)
 				}
 				return
 			}
-			walk(cons)
-			walk(alt)
 			for _, ch := range children(n) {
-				if ch != cond && ch != cons && ch != alt {
-					walk(ch)
+				if cond != nil && ch.StartByte() == cond.StartByte() && ch.EndByte() == cond.EndByte() {
+					continue
 				}
+				walk(ch)
 			}
 			return
 		case "raise_statement", "throw_statement", "throw_expression",

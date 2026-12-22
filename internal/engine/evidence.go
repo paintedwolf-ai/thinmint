@@ -476,12 +476,12 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 					labelSecond = fmt.Sprintf("line %d", second.Span.Line)
 				}
 				label := labelFirst + "; " + labelSecond
-				assumption := "At least two distinct compatible fallible operations share this expected-failure scope; either can satisfy the expectation."
+				assumption := "At least two distinct operations with compatible modeled failure exits share this expected-failure scope."
 				if hasRootFailure {
 					if len(first.FailureExits) > 0 && len(second.FailureExits) > 0 {
-						assumption = "At least two distinct operations with modeled failure exits share this expected-failure scope; either can satisfy the broad expectation."
+						assumption = "At least two distinct operations with modeled failure exits share this expected-failure scope."
 					} else {
-						assumption = "Totality is unproved for at least one competing operation in this broad expected-failure scope; any uncaught failure satisfies the broad expectation."
+						assumption = "Totality is unproved for at least one competing operation in this broad expected-failure scope."
 					}
 				}
 				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: assumption}
