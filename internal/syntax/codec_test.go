@@ -104,6 +104,16 @@ func TestNumberCodecs(t *testing.T) {
 		{"ruby_number", "1.0", "1", "real", ""},
 		{"ruby_number", "2i", "2", "imaginary", ""},
 		{"ruby_number", "1.50r", "1.5", "decimal", "::Rational"},
+		{"rust_number", "0o1_7", "15", "integer", ""},
+		{"rust_number", "1u8", "1", "integer", "std::primitive::u8"},
+		{"rust_number", "0x1f32", "7986", "integer", ""},
+		{"rust_number", "1.50", "1.5", "real", ""},
+		{"rust_number", "1f32", "1", "real", "std::primitive::f32"},
+		{"rust_number", "0.1f32", "0.10000000149011612", "real", "std::primitive::f32"},
+		{"rust_number", "1e3", "1000", "real", ""},
+		{"rust_char", "'a'", "97", "character", ""},
+		{"rust_char", `'\''`, "39", "character", ""},
+		{"rust_char", "b'a'", "97", "integer", "std::primitive::u8"},
 		{"php_number", "017", "15", "integer", ""},
 		{"php_number", "9223372036854775808", "9223372036854775808", "real", ""},
 	} {
@@ -121,6 +131,8 @@ func TestNumberCodecs(t *testing.T) {
 		"java_character": {"'ab'"},
 		"kotlin_number":  {long},
 		"ruby_number":    {long},
+		"rust_number":    {long, "1e999"},
+		"rust_char":      {"'ab'", "b'ab'"},
 		"php_number":     {long},
 	} {
 		for _, source := range sources {
@@ -142,6 +154,7 @@ func TestStatedTypesAreKnown(t *testing.T) {
 		"x.kt":   {"kotlin_number": {"1L", "1f", "1u", "1uL"}},
 		"x.js":   {"js_number": {"1n"}},
 		"x.rb":   {"ruby_number": {"1r"}},
+		"x.rs":   {"rust_number": {"1u8", "1i128", "1usize", "1f32"}, "rust_char": {"b'a'"}},
 	} {
 		surface, _ := language.ForPath(file)
 		for codec, texts := range sources {

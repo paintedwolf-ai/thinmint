@@ -39,8 +39,8 @@ var shapes = parseShapes(map[Kind][2]string{
 	Annotation: {"value!", "target=declaration|enclosing"},
 
 	Block:    {"items*", "label=text"},
-	Binding:  {"type values* targets*!", "declares removes scope=block|function|module|enclosing constant delegated op=operator gives=before|after"},
-	Branch:   {"subject arms*:arm", "breakable binds_after label=text order=written|any decided=run|build"},
+	Binding:  {"type values* targets*!", "declares static removes scope=block|function|module|enclosing constant delegated op=operator gives=before|after"},
+	Branch:   {"subject arms*:arm", "breakable binds_after must_match label=text order=written|any decided=run|build"},
 	Arm:      {"patterns*:pattern test body!", "falls"},
 	Loop:     {"init* over test target body step* otherwise", "form=each|while|until|forever tests=before|after binds=default|key label=text async"},
 	Exit:     {"value cause", "form=return|throw|break|continue label=text leaves=function|lambda"},
@@ -57,9 +57,9 @@ var shapes = parseShapes(map[Kind][2]string{
 	Index:         {"object! keys*!", "optional closed"},
 	Name:          {"", "text=text space=value|type|macro|instance|global|keyword"},
 	Literal:       {"", "form=text|bytes|number|bool|null|pattern|symbol value=text number=integer|real|character|imaginary|decimal type=text complete"},
-	Template:      {"parts* tag", ""},
+	Template:      {"parts* tag", "form=text|pattern|symbol"},
 	Collection:    {"type entries*:entry", "form=list|map|set|tuple|record"},
-	Entry:         {"key value!", "spread=list|map by=reference|copy"},
+	Entry:         {"key value!", "spread=list|map by=reference|copy space=function|type|value"},
 	OperatorNode:  {"operands*!", "ops=operator"},
 	Conversion:    {"value! type pattern:pattern spec", "form=cast|checked|present|test|format"},
 	Range:         {"from to step", "inclusive"},
@@ -68,7 +68,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Spawn:         {"body!", ""},
 
 	Pattern: {"parts* type value", "form=any|bind|value|list|record|type|alternatives|all|not|present op=eq|ne|same|loose_eq|lt|le|gt|ge|in|matches name=text"},
-	Type:    {"name arguments*", "nullable form=named|list|array|map|tuple|record|function|pointer|channel|union|intersection"},
+	Type:    {"name arguments*", "nullable form=named|list|array|map|tuple|record|function|pointer|reference|channel|union|intersection"},
 
 	Opaque: {"inside*", "reason=text complete jumps"},
 	Loss:   {"inside*", "form=error|missing"},
