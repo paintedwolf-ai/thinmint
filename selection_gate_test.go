@@ -87,7 +87,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		"vendor/test_v.py":         weakTest,
 		"notes/readme.md":          "notes\n",
 		"gone/test_gone.py":        strongTest,
-		"gone/calc.py":             "x = 1\n",
+		"gone/service.py":             "x = 1\n",
 		"vendor/readme.md":         "notes\n",
 		"huge/test_huge.py":        strings.Repeat("# padding\n", 450_000),
 		"mixed/calc.py":            "def add(a, b):\n    return a + b\n",
@@ -136,7 +136,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		{"document", []string{"notes/readme.md"}, 0, ""},
 		{"untracked production file", []string{"loose/helper.py"}, 0, ""},
 		{"excluded document", []string{"vendor/readme.md"}, 0, ""},
-		{"deleted production file", []string{"gone/calc.py"}, 0, ""},
+		{"deleted production file", []string{"gone/service.py"}, 0, ""},
 		{"link to a document", []string{"NOTES.md"}, 0, ""},
 		{"plain link to a test file", []string{"plain.py"}, 2, "symbolic link"},
 		{"broken file", []string{"broken/test_broken.py"}, 2, "syntax errors reach every test"},
@@ -291,8 +291,8 @@ rules:
 - {id: GROUP, title: Family, scope: family, severity: high, claim: cannot_fail, gate: true, select: {from: families, as: group, where: {exists: {from: group.pairs, as: item, where: {fact: [nonexact, item.left]}}}}, witness: case_matrix, risk: r, advice: a}
 - {id: PAIR, title: Pair, scope: family, severity: high, claim: cannot_fail, gate: true, select: {from: family.pairs, as: item, where: {fact: [nonexact, item.left]}}, witness: case_matrix, risk: r, advice: a}
 `
-	const helper = "def label(v):\n    return 'item ' + v\n\ndef test_a():\n    assert 'a' in label('a')\n\ndef test_b():\n    assert 'b' in label('b')\n"
-	repo, rules := gateRepository(t, map[string]string{"pkg/sub/test_label.py": helper})
+	const helper = "def bump(n):\n    return n + 1\n\ndef test_a():\n    assert bump(97) > 0\n\ndef test_b():\n    assert bump(98) > 0\n"
+	repo, rules := gateRepository(t, map[string]string{"pkg/sub/test_bump.py": helper})
 	writeGateFiles(t, filepath.Dir(rules), map[string]string{"rules.yaml": policy})
 	sub := filepath.Join(repo, "pkg", "sub")
 
@@ -313,8 +313,8 @@ rules:
 		}
 		return ids
 	}
-	root := byRule(repo, "pkg/sub/test_label.py")
-	for _, args := range [][]string{{"test_label.py"}, {"."}, nil} {
+	root := byRule(repo, "pkg/sub/test_bump.py")
+	for _, args := range [][]string{{"test_bump.py"}, {"."}, nil} {
 		if got := byRule(sub, args...); !maps.EqualFunc(root, got, slices.Equal[[]string]) {
 			t.Errorf("IDs from the subdirectory with %q: %v, want %v", args, got, root)
 		}
