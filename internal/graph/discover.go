@@ -136,12 +136,14 @@ func (s source) discover(root *node) []unit {
 	return b.result
 }
 
-// enclosingContainer walks lexical ancestors of a test declaration to collect
-// structured enclosing class, module, namespace, or adapter-resolved suite
-// names (outermost to innermost) without flattening delimiters.
+const maxContainerDepth = 64
+
+// enclosingContainer walks bounded lexical ancestors of a test declaration to
+// collect structured enclosing class, module, namespace, or adapter-resolved
+// suite names (outermost to innermost) without flattening delimiters.
 func enclosingContainer(s source, n *node) []string {
 	var parts []string
-	for p := n.Parent(); p != nil; p = p.Parent() {
+	for p, depth := n.Parent(), 0; p != nil && depth < maxContainerDepth; p, depth = p.Parent(), depth+1 {
 		if label := containerLabel(s, p); label != "" {
 			parts = append(parts, label)
 		}
@@ -210,8 +212,15 @@ func firstSuiteStringArg(s source, p *node) string {
 				return label
 			}
 		case "template_string":
-			// Only static template literals without interpolations are resolved labels.
-			if arg.NamedChildCount() == 0 {
+			// Only static template literals without parsed template substitutions are resolved labels.
+			hasSub := false
+			for _, c := range children(arg) {
+				if kind(c) == "template_substitution" || kind(c) == "interpolation" {
+					hasSub = true
+					break
+				}
+			}
+			if !hasSub {
 				if label := strings.TrimSpace(trim(s.text(arg))); label != "" {
 					return label
 				}

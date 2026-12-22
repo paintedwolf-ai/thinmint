@@ -459,6 +459,48 @@ describe("FakeSuiteB", () => {
 		t.Fatalf("length-delimited containers [\"a::b\"] and [\"a\",\"b\"] (via alias and describe) must produce 2 distinct group IDs, got %d (%v)", len(delimIDs), delimIDs)
 	}
 
+	// Reorder the two suites and use static backtick label on one in --changed mode:
+	// both must keep their exact IDs and pair with AmbiguousBase == false (proving no collapse!).
+	reorderedSuiteJS := `import { describe as group, describe, it, expect } from "vitest";
+describe("a", () => {
+  describe(` + "`b`" + `, () => {
+    it("works", () => {
+      expect(true).toBe(true);
+    });
+  });
+});
+group("a::b", () => {
+  it("works", () => {
+    expect(true).toBe(true);
+  });
+});
+`
+	if err := os.WriteFile(filepath.Join(webDir, "delim.test.js"), []byte(reorderedSuiteJS), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	delimChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: webBaseSHA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reorderedIDs := map[string]bool{}
+	for _, g := range delimChanged.Groups {
+		if g.Declaration.Path != "delim.test.js" {
+			continue
+		}
+		if g.AmbiguousBase {
+			t.Fatalf("reordered [\"a::b\"] and [\"a\",\"b\"] suites must pair cleanly without AmbiguousBase: %+v", g)
+		}
+		reorderedIDs[g.ID] = true
+	}
+	for id := range reorderedIDs {
+		if !delimIDs[id] {
+			t.Fatalf("reordering [\"a::b\"] and [\"a\",\"b\"] (with static backtick label) changed group ID %s (before=%v after=%v)", id, delimIDs, reorderedIDs)
+		}
+	}
+	if len(reorderedIDs) == 0 {
+		t.Fatalf("expected changed groups for reordered delim.test.js")
+	}
+
 	// Shadowed local function describe(...) must NOT be treated as a resolved suite container,
 	// so the two top-level it("same") declarations remain ambiguous under --changed!
 	shadowedEdit := shadowedJS + "\n// touch file\n"
