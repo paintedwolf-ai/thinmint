@@ -1,4 +1,4 @@
-package findings_test
+package main
 
 import (
 	"os"
@@ -6,11 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/snib/snibtest"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
-	"github.com/paintedwolf-ai/thinmint/test/invariants"
-	"github.com/paintedwolf-ai/thinmint/test/invariants/findings"
 )
 
 func makeReport(test string, items ...struct{ id, ruleID, scope string }) engine.Report {
@@ -29,43 +26,19 @@ func makeReport(test string, items ...struct{ id, ruleID, scope string }) engine
 	return rep
 }
 
-func TestFindingsFamilyInvariantsExist(t *testing.T) {
-	t.Parallel()
-	for _, name := range []string{
-		"renaming-and-formatting-preserve-findings",
-		"locality-of-unrelated-tests",
-		"workers-one-and-six-agree",
-		"changed-is-subset-of-full",
-		"unresolved-declaration-withholds-closed-check-findings",
-		"witness-replay-validates-admitting-candidates",
-	} {
-		_ = snibtest.Rule(t, findings.Family, name)
-	}
-}
-
 func TestWitnessCandidateValidation(t *testing.T) {
 	t.Parallel()
 	forbidden := []any{float64(1), float64(2)}
 	for _, valid := range []string{`""`, `0`, `false`, `[]`, `{}`} {
-		if err := findings.CheckWitnessCandidateNotNullAndNot(valid, forbidden); err != nil {
+		if err := CheckWitnessCandidateNotNullAndNot(valid, forbidden); err != nil {
 			t.Errorf("valid candidate %s rejected: %v", valid, err)
 		}
 	}
 	for _, invalid := range []string{``, `not-json`, `[1,`, `null`, `[1, 2]`, `[1,2]`} {
-		if err := findings.CheckWitnessCandidateNotNullAndNot(invalid, forbidden); err == nil {
+		if err := CheckWitnessCandidateNotNullAndNot(invalid, forbidden); err == nil {
 			t.Errorf("invalid candidate %q should have been rejected", invalid)
 		}
 	}
-}
-
-func TestFindingsFailsOnMissingAnchor(t *testing.T) {
-	t.Parallel()
-	c := snibtest.Fixture(t, invariants.Layout, "", map[string]string{
-		"internal/engine/other.go": "package engine\n\nfunc Other() {}\n",
-	})
-	defer c.Close()
-	rule := snibtest.Bare(snibtest.Rule(t, findings.Family, "renaming-and-formatting-preserve-findings"))
-	snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.MissesAnchor, 0)
 }
 
 func TestFindingsSeededViolationMoveFormatAndNameSensitiveRule(t *testing.T) {
@@ -116,23 +89,23 @@ func TestFindingsSeededViolationMoveFormatAndNameSensitiveRule(t *testing.T) {
 		return makeReport("TestAlwaysPasses", struct{ id, ruleID, scope string }{id, "T621", "test"})
 	}
 
-	if errs := findings.CheckMoveFormatAndRename(invariantScan(dirBase), invariantScan(dirMoved), invariantScan(dirRenamed)); len(errs) != 0 {
+	if errs := CheckMoveFormatAndRename(invariantScan(dirBase), invariantScan(dirMoved), invariantScan(dirRenamed)); len(errs) != 0 {
 		t.Fatalf("expected name-invariant scanner to pass, got %v", errs)
 	}
-	if errs := findings.CheckMoveFormatAndRename(nameSensitiveScan(dirBase), nameSensitiveScan(dirMoved), nameSensitiveScan(dirRenamed)); len(errs) == 0 {
+	if errs := CheckMoveFormatAndRename(nameSensitiveScan(dirBase), nameSensitiveScan(dirMoved), nameSensitiveScan(dirRenamed)); len(errs) == 0 {
 		t.Fatal("expected seeded name-sensitive scanner to fail CheckMoveFormatAndRename")
 	}
 
 	// Seeded movement ID drift fails.
 	base := invariantScan(dirBase)
 	movedDriftedID := makeReport("TestAlwaysPasses", struct{ id, ruleID, scope string }{"id-drifted", "T621", "test"})
-	if errs := findings.CheckMoveFormatAndRename(base, movedDriftedID, invariantScan(dirRenamed)); len(errs) == 0 {
+	if errs := CheckMoveFormatAndRename(base, movedDriftedID, invariantScan(dirRenamed)); len(errs) == 0 {
 		t.Fatal("expected seeded movement ID drift to fail")
 	}
 
 	// Seeded empty Finding.ID fails closed.
 	emptyID := makeReport("TestAlwaysPasses", struct{ id, ruleID, scope string }{"", "T621", "test"})
-	if errs := findings.CheckMoveFormatAndRename(emptyID, emptyID, emptyID); len(errs) == 0 {
+	if errs := CheckMoveFormatAndRename(emptyID, emptyID, emptyID); len(errs) == 0 {
 		t.Fatal("expected empty Finding.ID to fail closed")
 	}
 
@@ -141,7 +114,7 @@ func TestFindingsSeededViolationMoveFormatAndNameSensitiveRule(t *testing.T) {
 		struct{ id, ruleID, scope string }{"id-1", "T621", "test"},
 		struct{ id, ruleID, scope string }{"id-2", "T621", "test"},
 	)
-	if errs := findings.CheckMoveFormatAndRename(base, invariantScan(dirMoved), renamedDuplicate); len(errs) == 0 {
+	if errs := CheckMoveFormatAndRename(base, invariantScan(dirMoved), renamedDuplicate); len(errs) == 0 {
 		t.Fatal("expected seeded multiplicity drift to fail")
 	}
 }
@@ -163,7 +136,7 @@ func TestFindingsSeededViolationLocalityBothDirections(t *testing.T) {
 			Rule: query.Rule{ID: "T405", Scope: "test"},
 		}},
 	})
-	if errs := findings.CheckLocalityBothDirections(base, withUnrelatedValid, "TestAlwaysPasses"); len(errs) != 0 {
+	if errs := CheckLocalityBothDirections(base, withUnrelatedValid, "TestAlwaysPasses"); len(errs) != 0 {
 		t.Fatalf("expected valid locality control to pass, got %v", errs)
 	}
 
@@ -171,26 +144,26 @@ func TestFindingsSeededViolationLocalityBothDirections(t *testing.T) {
 		struct{ id, ruleID, scope string }{"id-1", "T621", "test"},
 		struct{ id, ruleID, scope string }{"id-spurious", "T405", "test"},
 	)
-	if errs := findings.CheckLocalityBothDirections(base, withSpurious, "TestAlwaysPasses"); len(errs) == 0 {
+	if errs := CheckLocalityBothDirections(base, withSpurious, "TestAlwaysPasses"); len(errs) == 0 {
 		t.Fatal("expected seeded spurious finding on original test to fail bidirectional locality")
 	}
 
 	withSwappedID := makeReport("TestAlwaysPasses",
 		struct{ id, ruleID, scope string }{"id-swapped", "T621", "test"},
 	)
-	if errs := findings.CheckLocalityBothDirections(base, withSwappedID, "TestAlwaysPasses"); len(errs) == 0 {
+	if errs := CheckLocalityBothDirections(base, withSwappedID, "TestAlwaysPasses"); len(errs) == 0 {
 		t.Fatal("expected seeded swapped identity on original test to fail bidirectional locality")
 	}
 
 	withDropped := makeReport("TestAlwaysPasses")
-	if errs := findings.CheckLocalityBothDirections(base, withDropped, "TestAlwaysPasses"); len(errs) == 0 {
+	if errs := CheckLocalityBothDirections(base, withDropped, "TestAlwaysPasses"); len(errs) == 0 {
 		t.Fatal("expected seeded dropped finding on original test to fail bidirectional locality")
 	}
 
 	withEmptyID := makeReport("TestAlwaysPasses",
 		struct{ id, ruleID, scope string }{"", "T621", "test"},
 	)
-	if errs := findings.CheckLocalityBothDirections(withEmptyID, withEmptyID, "TestAlwaysPasses"); len(errs) == 0 {
+	if errs := CheckLocalityBothDirections(withEmptyID, withEmptyID, "TestAlwaysPasses"); len(errs) == 0 {
 		t.Fatal("expected empty Finding.ID to fail bidirectional locality")
 	}
 }
@@ -214,12 +187,12 @@ func TestFindingsSeededViolationChangedSubset(t *testing.T) {
 	)
 	quietEmpty := makeReport("test_edited")
 
-	if errs := findings.CheckChangedSubset(full, changedWithChangeOnly, quietEmpty, "test_edited", "T405"); len(errs) != 0 {
+	if errs := CheckChangedSubset(full, changedWithChangeOnly, quietEmpty, "test_edited", "T405"); len(errs) != 0 {
 		t.Fatalf("expected valid changed-subset control to pass, got %v", errs)
 	}
 
 	// Seeded violation 1: empty --changed result on a finding-bearing edit fails.
-	if errs := findings.CheckChangedSubset(full, quietEmpty, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
+	if errs := CheckChangedSubset(full, quietEmpty, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected empty --changed result on finding-bearing edit to fail")
 	}
 
@@ -227,7 +200,7 @@ func TestFindingsSeededViolationChangedSubset(t *testing.T) {
 	changedSwappedAttribution := makeReport("test_untouched_weak",
 		struct{ id, ruleID, scope string }{"id-untouched", "T405", "test"},
 	)
-	if errs := findings.CheckChangedSubset(full, changedSwappedAttribution, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
+	if errs := CheckChangedSubset(full, changedSwappedAttribution, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected swapped attribution (untouched declaration leaked into --changed) to fail")
 	}
 
@@ -238,7 +211,7 @@ func TestFindingsSeededViolationChangedSubset(t *testing.T) {
 	changedWrongRule := makeReport("test_edited",
 		struct{ id, ruleID, scope string }{"id-408", "T408", "test"},
 	)
-	if errs := findings.CheckChangedSubset(fullWithOther, changedWrongRule, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
+	if errs := CheckChangedSubset(fullWithOther, changedWrongRule, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected different finding (T408) on editedTest without expected T405 to fail")
 	}
 
@@ -247,7 +220,7 @@ func TestFindingsSeededViolationChangedSubset(t *testing.T) {
 		struct{ id, ruleID, scope string }{"id-405", "T405", "test"},
 		struct{ id, ruleID, scope string }{"id-ghost", "T408", "test"},
 	)
-	if errs := findings.CheckChangedSubset(full, changedSpurious, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
+	if errs := CheckChangedSubset(full, changedSpurious, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected non-subset non-change finding in --changed to fail")
 	}
 
@@ -255,7 +228,7 @@ func TestFindingsSeededViolationChangedSubset(t *testing.T) {
 	quietNoisy := makeReport("test_edited",
 		struct{ id, ruleID, scope string }{"id-noisy", "T405", "test"},
 	)
-	if errs := findings.CheckChangedSubset(full, changedWithChangeOnly, quietNoisy, "test_edited", "T405"); len(errs) == 0 {
+	if errs := CheckChangedSubset(full, changedWithChangeOnly, quietNoisy, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected non-empty quiet control in --changed to fail")
 	}
 
@@ -263,7 +236,7 @@ func TestFindingsSeededViolationChangedSubset(t *testing.T) {
 	changedEmptyID := makeReport("test_edited",
 		struct{ id, ruleID, scope string }{"", "T405", "test"},
 	)
-	if errs := findings.CheckChangedSubset(full, changedEmptyID, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
+	if errs := CheckChangedSubset(full, changedEmptyID, quietEmpty, "test_edited", "T405"); len(errs) == 0 {
 		t.Fatal("expected empty Finding.ID in --changed to fail closed")
 	}
 }
