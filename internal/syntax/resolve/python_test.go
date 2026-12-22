@@ -1,0 +1,130 @@
+package resolve
+
+import "testing"
+
+func TestPythonNames(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"shop/__init__.py": "from .prices import price as cost\nfrom . import tax\n",
+		"shop/prices.py":   "def price(n):\n    return n\n\nrate = price\n",
+		"shop/tax.py":      "class Tax:\n    def add(self, n):\n        return n\n",
+		"shop/open.py":     "def __getattr__(name): return name\n",
+		"shop/some.py":     "__all__ = ['listed']\ndef listed(): pass\ndef left_out(): pass\n",
+		"tests/test_shop.py": `import os.path
+import unittest.mock
+from unittest import mock
+import shop
+import shop.prices as prices
+import missing.part as part
+from shop import cost, tax, nothing
+from shop.open import anything
+from shop.some import *
+
+price = 3
+
+def test_price():
+    cost(1)  #1
+    shop.cost(1)  #2
+    prices.rate(1)  #3
+    tax.Tax  #4
+    price  #5
+    nothing  #6
+    anything  #7
+    os.path.join  #8
+    unittest.mock.patch  #9
+    mock.patch  #10
+    part.f  #11
+    len  #12
+    unheard_of  #13
+    listed  #14
+    left_out  #15
+
+def test_local(price):
+    price  #16
+    def inner():
+        price  #17
+    len = 3
+    len  #18
+
+class A:
+    price = 4
+    price  #19
+    def run(self):
+        price  #20
+`,
+	})
+	expect(t, p, "tests/test_shop.py", []want{
+		{"#1", "cost", "prices.py:1 function"},
+		{"#2", "shop.cost", "prices.py:1 function"},
+		{"#3", "prices.rate", "prices.py:1 function"},
+		{"#4", "tax.Tax", "tax.py:1 class"},
+		{"#5", "price", "test_shop.py:11 name"},
+		{"#6", "nothing", "unknown"},
+		{"#7", "anything", "unknown"},
+		{"#8", "os.path.join", "external os.path.join"},
+		{"#9", "unittest.mock.patch", "external unittest.mock.patch"},
+		{"#10", "mock.patch", "external unittest.mock.patch"},
+		{"#11", "part.f", "external missing.part.f"},
+		{"#12", "len", "external builtins.len"},
+		{"#13", "unheard_of", "unknown"},
+		{"#14", "listed", "some.py:2 function"},
+		{"#15", "left_out", "unknown"},
+		{"#16", "price", "test_shop.py:30 parameter"},
+		{"#17", "price", "test_shop.py:30 parameter"},
+		{"#18", "len", "test_shop.py:34 name"},
+		{"#19", "price", "test_shop.py:38 field"},
+		{"#20", "price", "test_shop.py:11 name"},
+	})
+}
+
+func TestPythonMembers(t *testing.T) {
+	t.Parallel()
+	p := project(t, rows{"unittest.TestCase": {"assertEqual"}}, map[string]string{
+		"base.py": `import unittest
+class Base(unittest.TestCase):
+    def helper(self): pass
+class Plain:
+    def shared(self): pass
+`,
+		"test_it.py": `from base import Base, Plain
+class Shop(Plain):
+    def __init__(self):
+        self.n = 1
+    def price(self):
+        self.shared()  #1
+        self.n  #2
+        self.gone  #3
+        super().shared  #4
+
+class TestShop(Base):  #0
+    def setUp(self):
+        self.shop = Shop()
+    def test_it(self):
+        self.helper()  #5
+        self.assertEqual(1, 1)  #6
+        self.other()  #7
+        self.shop.price()  #8
+        shop = Shop()
+        shop.shared()  #9
+
+def test_free(shop):
+    shop.price()  #10
+`,
+	})
+	expect(t, p, "test_it.py", []want{
+		{"#1", "self.shared", "base.py:5 function"},
+		{"#2", "self.n", "test_it.py:4 member"},
+		{"#3", "self.gone", "unknown"},
+		{"#4", "super().shared", "base.py:5 function"},
+		{"#5", "self.helper", "base.py:3 function"},
+		{"#6", "self.assertEqual", "external unittest.TestCase.assertEqual"},
+		{"#7", "self.other", "unknown"},
+		{"#8", "self.shop.price", "test_it.py:5 function"},
+		{"#9", "shop.shared", "base.py:5 function"},
+		{"#10", "shop.price", "unknown"},
+	})
+	classes, outside := p.Lineage(p.Identity(at(t, p, "test_it.py", "#0", "Base")).Decl)
+	if len(classes) != 1 || len(outside) != 1 || outside[0].FullName() != "unittest.TestCase" {
+		t.Errorf("lineage of Base: %d classes, outside %v", len(classes), outside)
+	}
+}

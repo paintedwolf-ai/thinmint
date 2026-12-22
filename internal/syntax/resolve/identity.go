@@ -36,6 +36,8 @@ type Identity struct {
 	Assumed    []Assumption
 
 	style style
+	space *space // the package or namespace that Decl is a part of
+	dir   string // a directory that is a package without a file of its own
 }
 
 // Binding is one variable. It is comparable, and the same for every read and
