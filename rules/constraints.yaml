@@ -946,6 +946,19 @@ rules:
             x = bump(1)
             assert x > 1
             assert x >= 1
+  - name: py_equivalent_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t632.py: |
+        from prod import bump
+        def test_equivalent_pair():
+            x = bump(1)
+            assert x > 1
+            assert x > 1
   - name: py_control
     surface: py
     expect: clear
