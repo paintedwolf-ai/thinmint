@@ -119,7 +119,7 @@ func (ps *paths) moduleOf(rule language.ImportPath, dir string) string {
 	}
 	var best root
 	for _, r := range ps.roots {
-		if (r.dir == "." || dir == r.dir || strings.HasPrefix(dir, r.dir+"/")) && (best.dir == "" || best.dir == "." || len(r.dir) > len(best.dir)) {
+		if !r.replaces && (r.dir == "." || dir == r.dir || strings.HasPrefix(dir, r.dir+"/")) && (best.dir == "" || best.dir == "." || len(r.dir) > len(best.dir)) {
 			best = r
 		}
 	}

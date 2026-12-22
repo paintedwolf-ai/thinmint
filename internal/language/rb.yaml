@@ -6,11 +6,12 @@ rules:
   scope.assignment: declares
   scope.closure: shares
   scope.nested: none
-  scope.hoists: {}
+  scope.hoists: {later: [functions, types, constants]}
   scope.members: bare
   scope.files: loaded
   scope.spaces: [function, instance]
   scope.implicit: [it, _1, _2, _3, _4, _5, _6, _7, _8, _9]
+  scope.defaults: inside
   scope.redeclares: reuses
   import.path: {by: root, suffixes: [.rb]}
   import.binds: members
@@ -24,11 +25,14 @@ rules:
   member.self: {names: [self], base: [super]}
   member.open: "yes"
   member.dynamic: [const_missing, define_method, method_missing]
+  member.enter: ""
+  member.private: ""
   member.accessor: any
   member.promotes: none
   name.path: {separator: "::", root: "::"}
   name.calls: "yes"
   name.case: []
+  name.replaces: "no"
   name.suffix: ""
   element.host: none
   pattern.name: binds
