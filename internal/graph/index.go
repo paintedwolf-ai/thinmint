@@ -82,6 +82,7 @@ func (idx *Index) Add(path string, data []byte) error {
 		m.hashContext(data)
 	}
 	s.confineLoss(root, &m)
+	s.recordUses(root, m.defs)
 	for i := range m.defs {
 		m.defs[i].pack()
 	}
@@ -354,6 +355,8 @@ type program struct {
 	methods     map[string]*unit
 	tracked     map[string]bool
 	rustMacros  map[string]map[string]rustForward
+	// helpers holds helpers whose bodies use names outside their checks.
+	helpers map[string]*unit
 }
 
 func (p *program) resolve(caller *unit, name string) *unit {
@@ -417,7 +420,7 @@ func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	p := program{fw: conventions, collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}, rustMacros: map[string]map[string]rustForward{}}
+	p := program{fw: conventions, collections: map[string]Span{}, globals: map[string]bool{}, files: idx.files, tracked: tracked, defs: map[string]*unit{}, rustMacros: map[string]map[string]rustForward{}, helpers: map[string]*unit{}}
 
 	for file, m := range idx.files {
 		for key, span := range m.collections {
@@ -450,6 +453,9 @@ func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 			if u.test {
 				continue
 			}
+			if len(u.uses) > 0 || len(u.free) > 0 {
+				p.helpers[u.Path+":"+strconv.Itoa(u.Start)] = u
+			}
 			key := u.scope + "\x00" + u.name
 			if _, ok := p.defs[key]; ok {
 				p.defs[key] = nil
@@ -461,19 +467,21 @@ func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 	p.buildMethodIndex()
 	return func(path string) []*Test {
 		var tests []*Test
-		visit := func(t *Test) { tests = append(tests, t) }
 		m := p.files[path]
 		for i := range m.defs {
 			u := &m.defs[i]
 			if !u.test {
 				continue
 			}
+			first := len(tests)
 			if len(u.rows) == 0 {
-				visit(p.lower(u, nil, u.name))
-				continue
+				tests = append(tests, p.lower(u, nil, u.name))
 			}
 			for index, row := range u.rows {
-				visit(p.lower(u, row, u.name+"["+strconv.Itoa(index)+"]"))
+				tests = append(tests, p.lower(u, row, u.name+"["+strconv.Itoa(index)+"]"))
+			}
+			for _, t := range tests[first:] {
+				p.attachUses(u, t)
 			}
 		}
 		return tests

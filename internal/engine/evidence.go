@@ -121,6 +121,20 @@ func evidence(x any) string {
 	return ""
 }
 
+// withhold reports a finding that has no validated witness because a use of
+// the result could reject every candidate.
+func (r *Report) withhold(g *Group, rule string, gap replayGap) {
+	reason := rule + " withheld: " + gap.String()
+	if slices.Contains(g.Reasons, reason) {
+		return
+	}
+	g.Reasons = append(slices.Clone(g.Reasons), reason)
+	r.Run.Unknowns.Causes[causeUnmodeledUse]++
+	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
+}
+
+const causeUnmodeledUse = "unmodeled use of the observed result"
+
 func observationSites(o *constraintObservation, related func(graph.Span)) {
 	related(o.operation.Span)
 	if o.check != nil {
@@ -170,10 +184,13 @@ func (r *Report) collectRelated(g *Group, a *arena, result query.Result, extra [
 			}
 			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Validated: true, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
 		case *constraintObservation:
-			alt, ok := replayConstraintObservation(a, v)
+			alt, gap, ok := replayConstraintObservation(a, v)
 			if !ok {
 				if m.Rule.Claim == "admits" {
 					r.Run.Unknown++
+					if gap.reason != "" {
+						r.withhold(g, m.Rule.ID, gap)
+					}
 					continue
 				}
 				observationSites(v, related)

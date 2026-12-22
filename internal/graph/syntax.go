@@ -72,6 +72,10 @@ type unit struct {
 	rows  [][]term
 	unitFailureInfo
 	paramUses []paramUse
+	// uses, stored and free describe names whose use no check carries.
+	uses   []heldUse
+	stored map[string]holders
+	free   map[string]bool
 }
 
 func firstNode(nodes ...*node) *node {

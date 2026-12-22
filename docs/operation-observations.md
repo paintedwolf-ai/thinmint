@@ -22,6 +22,10 @@ See [adapter boundaries](observation-adapters.md) for type, presence and project
 
 The same rules distinguish a test that checks only execution (T702) from a result checked only for presence, type or size (T703). Either can be deliberate when the contract is limited to availability or shape.
 
+T703 prints a replacement value only when every use of the result that could reject it has been evaluated. Lowering records the names it read in syntax it did not model, in branch conditions, in storage shared with a helper and in other subtests. When one of them may hold the result, through an assignment, an element or a captured variable, the finding is withheld. Replay also stops at an operation on the result that could fail, such as an index. The run warns with `T703 withheld:`, the name and its line. A harmless use such as logging can cause this too.
+
+Numeric types follow the language. A Python or PHP integer does not satisfy a float check, a Python boolean satisfies an integer check, and JavaScript has a single number type.
+
 With `--changed REV`, [T654](../rules/lost.yaml) queries `change.losses`. Each loss connects a prior equality to the list of revised observations. For example, replacing equality to `"ab"` with a requirement of two characters admits `"xb"`. thinmint verifies the original and a distinct candidate against **every** revised check. The old equality must reject the candidate. The JSON witness carries the candidate.
 
 This comparison requires a matched declaration, one direct call with matching supported inputs, complete paths, no modeled writes and a single prior equality. It handles ASCII text and bounded nonempty homogeneous scalar sequences. Reference equality on a sequence cannot prove content equality. Unsupported comparisons, competing producers and unchanged exact constraints suppress the finding. Existing scalar replay takes precedence where it already has a witness.

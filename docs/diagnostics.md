@@ -8,6 +8,7 @@ Read `languages` first. Each language contains framework groups. For example, `l
 - `unresolved_tests` counts declarations marked incomplete while lowering the graph. A test with unresolved calls can still have recognizable checks. Calls in expressions can produce unknown values without making a whole declaration incomplete.
 - `unrecognized` counts non-skipped declarations with no recognized checks. These can be setup-only parents of subtests, unsupported assertion styles or genuinely unguarded tests.
 - `reasons` counts recorded causes. Several can overlap, and a reason can recur at distinct sites in one declaration. Query truncation and unpaired revision comparisons appear even for complete graphs. Inspect `run.warnings` for individual rule budgets and file-level problems. A file with parse loss warns with the number of declarations that contain the loss or read a binding from a lossy statement. Recovery can leave declarations after an unbalanced delimiter undiscovered, so the count can be zero.
+- `unmodeled use of the observed result` means a finding was withheld because a [use of the result](operation-observations.md#review-rules) could reject its replacement value. `run.warnings` names the use and its line.
 
 A broad expected-failure check alone does not trigger [T626](../rules/origins.yaml). The analysis needs a [second possible source of failure](../internal/graph/expected_failure.go). Without one, the check appears in diagnostics as “broad failure, single opaque call”.
 

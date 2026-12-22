@@ -37,6 +37,7 @@ type Test struct {
 	Exits                             []*Exit
 	Flows                             []*FlowEdge
 	Parameters                        []*Value
+	Unmodeled                         []UnmodeledUse
 	checkOrder                        map[*Check]int
 }
 
