@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -96,6 +97,9 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 				if !ok || subject != v || len(c.Controls) > 0 {
 					return query.Unknown
 				}
+				if ambiguousFragment(v, p, x) {
+					return query.Unknown
+				}
 				if result := p.eval(x); result != query.True {
 					return result
 				}
@@ -108,6 +112,13 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 		}
 	}
 	return query.True
+}
+
+// A containment check looks for an element in a collection and for a fragment
+// in text. The two disagree on a proper fragment unless the result is text.
+func ambiguousFragment(v *graph.Value, p constraint, x answer) bool {
+	return (p.op == "contains" || p.op == "excludes") && x.Kind == "text" && p.want.Kind == "text" &&
+		v.Type != "text" && x.Raw != p.want.Raw && strings.Contains(x.Raw, p.want.Raw)
 }
 
 // A unique integer satisfying several bounds is already pinned down.

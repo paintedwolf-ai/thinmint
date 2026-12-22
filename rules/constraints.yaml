@@ -240,6 +240,22 @@ rules:
             assertTrue(Prod.tag("red").contains("ed!"));
           }
         }
+  - name: java_unknown
+    surface: java
+    expect: unknown
+    files:
+      Prod.java: |
+        public class Prod {
+          public static java.util.Set<String> tag(String x) { return java.util.Set.of("re", x); }
+        }
+      TextTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class TextTest {
+          @Test void unchanged() {
+            assertTrue(Prod.tag("red").contains("re"));
+          }
+        }
   - name: kt_match
     surface: kt
     expect: match
