@@ -46,6 +46,11 @@ func (e *engine) assemble(f *found) *Test {
 	for _, s := range scopes {
 		in.of(s.body, role{}, s.node, supplied) // a suite's own parameters have only rows
 	}
+	filled := in.filled(f, scopes)
+	for _, i := range filled {
+		supplied = append(supplied, i.Target)
+	}
+	t.Inputs = append(t.Inputs, filled...)
 	in.noRows = f.noRows
 	t.Inputs = append(t.Inputs, in.of(f.body, f.role, f.decl, supplied)...)
 	in.noRows = false
@@ -55,6 +60,7 @@ func (e *engine) assemble(f *found) *Test {
 		for _, c := range s.family() {
 			t.assume(c.suite)
 			t.assume(c.rows...)
+			t.assume(c.gives...)
 			for _, d := range c.hooks {
 				t.assume(d.role)
 			}

@@ -1,8 +1,0 @@
-# A benchmark can have smaller ones.
-framework: testing
-surfaces: [go]
-bind:
-- provided: testing.B
-names:
-  Run: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, through: parameter, matched: position, provides: testing.B}
-  Cleanup: {registers: hook, by: call, when: after, each: test, order: reversed, body: {argument: 0}}

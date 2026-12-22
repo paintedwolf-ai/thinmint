@@ -113,6 +113,9 @@ func (e *engine) unexplained(n syntax.Node, roles []role) {
 		return
 	}
 	for _, r := range open(roles) {
+		if r.id.Outcome == resolve.Definite {
+			continue // a function of the project's own registers nothing by itself
+		}
 		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: r.at, Missing: r.id})
 	}
 }
@@ -170,11 +173,19 @@ func openGaps(roles []role) ([]Gap, mark) {
 	return out, mark{unsure: out != nil}
 }
 
+func unsureGap(m mark, r role) []Gap {
+	if !m.unsure {
+		return nil
+	}
+	return []Gap{{At: r.at, Reason: "whether a mark keeps the test from running is not known"}}
+}
+
 // register keeps a test and finds the subtests in its body.
 func (e *engine) register(f *found) {
 	for _, r := range append([]role{f.role}, f.others...) {
 		if r.row != nil {
-			f.mark = f.mark.and(e.markOf(r))
+			m := e.markOf(r)
+			f.gaps, f.mark = append(f.gaps, unsureGap(m, r)...), f.mark.and(m)
 		}
 	}
 	missing, unsure := openGaps(f.others)

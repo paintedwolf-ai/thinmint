@@ -216,3 +216,43 @@ func (in *inputs) same(a, b syntax.Node) bool {
 	}
 	return x.Outcome == resolve.External && y.Outcome == resolve.External && x.Module == y.Module && slices.Equal(x.Members, y.Members)
 }
+
+// gives reports whether an annotation passes a value to the test it is on.
+func gives(r role) bool {
+	return r.row != nil && r.row.By == "annotation" && r.row.Registers == "" && r.row.Matched == "position"
+}
+
+// filled lists the parameters that annotations fill by position. The one
+// nearest to the function comes first, and those on a class come after.
+func (in *inputs) filled(f *found, scopes []*scope) []Input {
+	var from []role
+	for _, r := range slices.Backward(f.others) {
+		if gives(r) {
+			from = append(from, r)
+		}
+	}
+	for _, s := range slices.Backward(scopes) {
+		for _, c := range slices.Backward(s.family()) {
+			for _, r := range slices.Backward(c.gives) {
+				from = append(from, r)
+			}
+		}
+	}
+	var out []Input
+	params := f.body.parameters()
+	for _, r := range from {
+		switch {
+		case r.unknownField("through"):
+			in.gap(r.at, "whether an annotation fills a parameter is not known")
+			return out
+		case r.row.Through != "parameter":
+			continue
+		case len(params) == 0:
+			in.gap(r.at, "an annotation fills a parameter that the test does not have")
+			return out
+		}
+		out = append(out, Input{Target: params[0], Name: parameterName(params[0]), Through: "parameter", Provided: r.row.Provides})
+		params = params[1:]
+	}
+	return out
+}

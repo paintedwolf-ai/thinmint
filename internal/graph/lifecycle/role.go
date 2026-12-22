@@ -134,6 +134,9 @@ func (e *engine) annotation(value syntax.Node, depth int) []role {
 		return e.annotation(held, depth+1)
 	}
 	var out []role
+	if id.Decl.Kind() == syntax.Function {
+		out = append(out, role{at: name, id: id}) // its code can do anything to the test
+	}
 	for _, a := range id.Decl.All(syntax.PartAnnotations) {
 		if a.Kind() != syntax.Annotation {
 			continue
