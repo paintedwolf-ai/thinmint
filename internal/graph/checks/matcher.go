@@ -9,7 +9,7 @@ import (
 
 // matcher reads operands that can be matchers. One that is no matcher is left
 // for a later operand of the row, if its type shows that it is a value.
-func (c *call) matcher(s *Step, o frameworks.Operand, f found) {
+func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 	start := func(surface string, id resolve.Identity) (frameworks.Match, bool) {
 		return c.set.Matcher(surface, o.Group, id)
 	}
@@ -21,7 +21,7 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found) {
 		if m, ok := c.read(n, start); ok {
 			c.claim(own)
 			c.matchers[n] = true
-			s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n, Matcher: &m})
+			s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n, Matcher: &m, Item: item})
 			continue
 		}
 		if len(c.names.Kinds(n)) == 0 {
@@ -37,7 +37,7 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found) {
 // matcher is to be accepted by it.
 func (s *Step) fold() {
 	at := slices.IndexFunc(s.Operands, func(o Operand) bool { return o.Matcher != nil })
-	if at < 0 || s.Row.Use != "" || s.Kind != "" && s.Kind != frameworks.Equal {
+	if at < 0 || s.Row.Use != "" || s.Kind != "" && (s.Kind != frameworks.Equal || s.Operands[at].Item) {
 		return
 	}
 	in, ok := s.Operands[at].Matcher.single()

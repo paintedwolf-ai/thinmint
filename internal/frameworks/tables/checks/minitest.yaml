@@ -1,0 +1,46 @@
+# Minitest's assertions, as methods of a test class. The expected value stands first.
+framework: minitest
+surfaces: [rb]
+bind:
+- base: Minitest::Test
+- base: ActiveSupport::TestCase
+names:
+  assert: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}], failure: throw}
+  assert_nil: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}], failure: throw}
+  assert_empty: {effect: check, kind: empty, subject: {argument: 0}, operands: [{message: 1}], failure: throw}
+  assert_equal: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], failure: throw}
+  assert_same: {effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], failure: throw}
+  assert_includes: {effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], failure: throw}
+  assert_instance_of: {effect: check, kind: type, accepts_type: exact, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], failure: throw}
+  assert_kind_of: {effect: check, kind: type, accepts_type: subtype, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], failure: throw}
+  assert_in_delta: {effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute, default: "0.001"}, {message: 3}], failure: throw}
+  assert_in_epsilon: {effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: relative, default: "0.001"}, {message: 3}], failure: throw}
+  assert_predicate: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{predicate: 1}, {message: 2}], failure: throw}
+  # With two arguments the operator is a predicate.
+  assert_operator:
+  - {takes: {count: [2]}, effect: check, kind: predicate, subject: {argument: 0}, operands: [{predicate: 1}], failure: throw}
+  - {takes: {count: [3, 4]}, effect: check, kind: predicate, subject: {argument: 0}, operands: [{operator: 1}, {expected: 2}, {message: 3}], failure: throw}
+  assert_path_exists: {effect: check, kind: present, view: file, subject: {argument: 0}, operands: [{message: 1}], failure: throw}
+  assert_respond_to: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{arguments: 1}, {message: 2}], failure: throw}
+  refute: {effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: 1}], failure: throw}
+  refute_nil: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}], failure: throw}
+  refute_empty: {effect: check, kind: nonempty, subject: {argument: 0}, operands: [{message: 1}], failure: throw}
+  refute_equal: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], failure: throw}
+  refute_same: {effect: check, kind: nonidentity, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], failure: throw}
+  refute_includes: {effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], failure: throw}
+  refute_instance_of: {effect: check, kind: type, accepts_type: exact, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], negates: next, failure: throw}
+  refute_kind_of: {effect: check, kind: type, accepts_type: subtype, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], negates: next, failure: throw}
+  refute_in_delta: {effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute, default: "0.001"}, {message: 3}], negates: next, failure: throw}
+  refute_in_epsilon: {effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: relative, default: "0.001"}, {message: 3}], negates: next, failure: throw}
+  refute_predicate: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{predicate: 1}, {message: 2}], negates: next, failure: throw}
+  # With two arguments the operator is a predicate.
+  refute_operator:
+  - {takes: {count: [2]}, effect: check, kind: predicate, subject: {argument: 0}, operands: [{predicate: 1}], negates: next, failure: throw}
+  - {takes: {count: [3, 4]}, effect: check, kind: predicate, subject: {argument: 0}, operands: [{operator: 1}, {expected: 2}, {message: 3}], negates: next, failure: throw}
+  refute_path_exists: {effect: check, kind: absent, view: file, subject: {argument: 0}, operands: [{message: 1}], failure: throw}
+  refute_respond_to: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{arguments: 1}, {message: 2}], negates: next, failure: throw}
+  # One class. Several classes, or a text at the end as a message, are not modeled.
+  assert_raises: {effect: check, use: must_fail, subject: block, operands: [{failure: 0, default: "::StandardError"}], returns: failure, failure: throw}
+  assert_throws: {effect: check, use: must_have, has: symbol, subject: block, operands: [{expected: 0}, {message: 1}], failure: throw}
+  flunk: {effect: failure, operands: [{message: 0}], failure: throw}
+  skip: {effect: skip, operands: [{message: 0}]}

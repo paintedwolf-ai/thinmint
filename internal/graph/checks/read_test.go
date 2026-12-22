@@ -192,7 +192,11 @@ func check(s Step) string {
 		} else if o.Node.Valid() {
 			v = shown(o.Node)
 		}
-		fmt.Fprintf(&b, " %s:%s", o.Role, v)
+		role := o.Role
+		if o.Item {
+			role = "item"
+		}
+		fmt.Fprintf(&b, " %s:%s", role, v)
 	}
 	b.WriteString(")")
 	if len(s.Gaps)+len(s.Unknown) > 0 {
@@ -264,7 +268,7 @@ func TestRead(t *testing.T) {
 		"matcher or value: matcher":       {then(expect(), "matches", on("m.is", on("m.not", on("m.eq", num("3"))))), "not_equal(x expected:3)"},
 		"matcher or value: not known":     {then(expect(), "matches", on("m.is", st.Name("y"))), "equal(x)?"},
 		"element by a matcher":            {then(expect(), "has", on("m.eq", num("3"))), "contains(x matcher:{equal(- expected:3)})"},
-		"alternatives":                    {then(expect(), "matches", on("m.any", on("m.eq", num("3")), on("m.eq", num("4")))), "(x matcher:{equal(- expected:3)} matcher:{equal(- expected:4)})"},
+		"alternatives":                    {then(expect(), "matches", on("m.any", on("m.eq", num("3")), on("m.eq", num("4")))), "(x item:{equal(- expected:3)} item:{equal(- expected:4)})"},
 		"operand that is no matcher":      {then(expect(), "matches", st.Name("y")), "(x)?"},
 		"a matcher alone":                 {on("m.eq", num("3")), "nothing"},
 	} {

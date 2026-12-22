@@ -126,7 +126,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			continue
 		}
 		if o.Role == "matcher" {
-			c.matcher(s, o, f)
+			c.matcher(s, o, f, at.From == "rest")
 			return
 		}
 		c.claim(f)
@@ -134,7 +134,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			if c.matchers[n] {
 				continue
 			}
-			s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n})
+			s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n, Item: at.From == "rest"})
 		}
 		return
 	}
@@ -232,7 +232,8 @@ func (s *Step) settle(negated bool) {
 			several++
 		}
 	}
-	if several > 1 || slices.Contains(s.Compares, "close") {
+	list := s.Kind == frameworks.Equal || s.Kind == frameworks.NotEqual
+	if several > 1 && !list || slices.Contains(s.Compares, "close") {
 		return
 	}
 	if k, ok := s.Kind.Negate(); ok {
