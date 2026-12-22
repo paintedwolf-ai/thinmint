@@ -830,7 +830,8 @@ class C(B):
         self.__go()  #? self.__go
 
 === property gives another object
-none: AttributeError
+is: t.py:2 function
+today: unknown
 --- t.py
 class D:
     def go(self): pass
@@ -841,7 +842,7 @@ class C:
 C().d.go()  #? C().d.go
 
 === new gives another class
-none: AttributeError
+is: t.py:2 function
 today: wrong (10 types at run time)
 --- t.py
 class D:
@@ -888,13 +889,14 @@ class K2(B, E):
 class Z(K2, K1): pass
 Z().go()  #? Z().go
 
-=== global read before any function sets it
+=== global that only a function sets
 is: t.py:1 function
 --- t.py
 def h(): pass
 def f():
     global x
     x = h
+f()
 x()  #? x
 
 === default of a method that hides a global
@@ -1042,6 +1044,7 @@ b #? b
 
 === submodule loaded over a function of the package
 is: p/a.py:1 module
+today: wrong (8 import paths)
 --- p/__init__.py
 def a(): pass
 --- p/a.py
@@ -1063,6 +1066,7 @@ p.a() #? p.a
 
 === submodule loaded after a function of the package
 is: p/a.py:1 module
+today: wrong (8 import paths)
 --- p/__init__.py
 def a(): pass
 from .a import h
@@ -1101,6 +1105,7 @@ def h(): pass
 
 === relative import in a file without a package
 none: ImportError
+today: wrong (8 import paths)
 --- a.py
 def h(): pass
 --- t.py
@@ -1118,6 +1123,7 @@ h() #? h
 
 === relative wildcard beyond the top
 none: ImportError
+today: wrong (8 import paths)
 --- a.py
 def h(): pass
 --- p/__init__.py
@@ -1127,6 +1133,7 @@ h() #? h
 
 === name of a library module against a file elsewhere
 is: external json.loads
+today: wrong (8 import paths)
 --- p/__init__.py
 --- p/t.py
 from json import loads
@@ -1162,6 +1169,7 @@ input #? input
 
 === metaclass method called on the class
 is: t.py:2 function
+today: unknown
 --- t.py
 class M(type):
     def make(cls): pass
@@ -1188,6 +1196,7 @@ C.make() #? C.make
 
 === metaclass makes another object
 is: t.py:2 function
+today: wrong (10 types at run time)
 --- t.py
 class D:
     def go(self): pass
@@ -1199,6 +1208,7 @@ C().go() #? C().go
 
 === metaclass of a base makes another object
 is: t.py:2 function
+today: wrong (10 types at run time)
 --- t.py
 class D:
     def go(self): pass
@@ -1211,6 +1221,7 @@ C().go() #? C().go
 
 === method of an enumeration member
 is: t.py:4 function
+today: unknown
 --- t.py
 from enum import Enum
 class Color(Enum):

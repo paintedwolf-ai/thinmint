@@ -638,8 +638,12 @@ func F() {
 package dep
 
 func H() {}
+--- dep/go.mod
+module ex.com/local
 --- go.mod
 module ex.com/m
+
+require ex.com/dep v1.2.0
 
 replace ex.com/dep => ./dep
 
@@ -1158,6 +1162,7 @@ module ex.com/m
 
 === replace in a block with a version
 is: dep/a.go:3 function
+today: wrong (8 import paths)
 --- a.go
 package m
 
@@ -1170,6 +1175,8 @@ func F() {
 package sub
 
 func H() {}
+--- dep/go.mod
+module ex.com/local
 --- go.mod
 module ex.com/m
 
@@ -1193,6 +1200,8 @@ func F() {
 package dep
 
 func H() {}
+--- dep/go.mod
+module ex.com/local
 --- go.mod
 module ex.com/m
 
@@ -1214,8 +1223,12 @@ func F() {
 package dep
 
 func H() {}
+--- dep/go.mod
+module ex.com/local
 --- go.mod
 module ex.com/m
+
+require ex.com/dep v1.2.0
 
 replace ex.com/dep => ex.com/fork v1.0.0
 
@@ -1233,13 +1246,18 @@ func F() {
 package dep
 
 func H() {}
+--- dep/go.mod
+module ex.com/local
 --- go.mod
 module ex.com/m
+
+require ex.com/dep v1.2.0
 
 replace ex.com/dep => ../dep
 
 === replace by another copy in the tree
 is: fork/a.go:3 function
+today: wrong (8 import paths)
 --- a.go
 package m
 
@@ -1263,6 +1281,8 @@ module ex.com/dep
 --- go.mod
 module ex.com/m
 
+require ex.com/dep v1.2.0
+
 replace ex.com/dep => ./fork
 
 === replace in the manifest of another module
@@ -1279,8 +1299,12 @@ func F() {
 package dep
 
 func H() {}
+--- dep/go.mod
+module ex.com/local
 --- go.mod
 module ex.com/m
+
+require ex.com/dep v1.2.0
 --- other/go.mod
 module ex.com/other
 
@@ -1309,6 +1333,7 @@ var Low = low
 
 === ignored file beside its package
 is: b.go:3 function
+today: unknown
 --- a.go
 package main
 
@@ -1349,6 +1374,7 @@ module ex.com/m
 
 === ignored file does not see its directory
 none: it does not compile
+today: wrong (14 visibility)
 --- a.go
 package main
 
@@ -1366,6 +1392,7 @@ module ex.com/m
 
 === package of nothing but tests
 none: it does not compile
+today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -1383,6 +1410,7 @@ func H() {}
 
 === unexported method of another package
 none: it does not compile
+today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -1403,6 +1431,7 @@ func (C) low() {}
 
 === unexported method of another package hides nothing
 is: a.go:7 function
+today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -1530,6 +1559,7 @@ module ex.com/m
 === default of a type switch
 is: a.go:3 function
 runs: unknown
+today: wrong (15 writes and interfaces)
 --- a.go
 package m
 
@@ -1567,8 +1597,10 @@ func F(x any) {
 	case C:
 		v2 := v
 		_ = v2
-		v := D{}
-		v.Go() //? v.Go
+		{
+			v := D{}
+			v.Go() //? v.Go
+		}
 	}
 }
 --- go.mod
@@ -1744,6 +1776,7 @@ module ex.com/m
 
 === type parameter of a receiver with the name of a type
 none: it does not compile
+today: wrong (16 type parameters of a receiver)
 --- a.go
 package m
 
@@ -1761,6 +1794,7 @@ module ex.com/m
 
 === type parameter of a receiver with the name of a type, by its name
 none: it is the type parameter
+today: wrong (16 type parameters of a receiver)
 --- a.go
 package m
 
@@ -1812,6 +1846,7 @@ module ex.com/m
 
 === result of a generic function
 is: a.go:5 function
+today: unknown
 --- a.go
 package m
 
@@ -1829,6 +1864,7 @@ module ex.com/m
 
 === result of a generic function whose parameter has the name of a type
 is: a.go:9 function
+today: unknown
 --- a.go
 package m
 
