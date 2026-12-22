@@ -81,6 +81,8 @@ const (
 	Eager       Choice = "eager"
 	Inline      Choice = "inline"
 	Deferred    Choice = "deferred"
+	New         Choice = "new"
+	Reuses      Choice = "reuses"
 	Item        Choice = "item"
 	Key         Choice = "key"
 	Lambda      Choice = "lambda"
