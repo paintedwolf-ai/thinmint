@@ -9,9 +9,9 @@ names:
   concurrent: {modifies: [tag]}
   serial: {modifies: [tag]}
   if: {modifies: [skip], skip_when: "false", condition: {argument: 0}}
-  runIf: {modifies: [skip], skip_when: "false", condition: {argument: 0}}
+  runIf: if
   skipIf: {modifies: [skip], skip_when: "true", condition: {argument: 0}}
-  todoIf: {modifies: [skip], skip_when: "true", condition: {argument: 0}}
+  todoIf: skipIf
   each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
   for: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: value}}
   (): {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}

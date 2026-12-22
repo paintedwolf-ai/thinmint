@@ -1,0 +1,10 @@
+# https://pkg.go.dev/github.com/google/go-cmp/cmp. The two values are interchangeable,
+# and the documentation writes the wanted one first. An option can change what is
+# equal, so a call with one is unknown.
+framework: go-cmp
+surfaces: [go]
+bind:
+- import: github.com/google/go-cmp/cmp
+names:
+  Equal: {effect: comparison, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], compares: [deep, same_type], returns: passed}
+  Diff: {effect: comparison, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], compares: [deep, same_type], returns: difference}

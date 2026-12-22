@@ -1,0 +1,18 @@
+# What toEqual and the like accept in the place of a value.
+framework: jest-values
+surfaces: [js, ts, tsx]
+bind:
+- matcher: jest
+names:
+  expect.anything: {effect: check, kind: present, nulls: ["null", undefined]}
+  expect.any: {effect: check, kind: type, operands: [{expected: 0}], accepts_type: subtype, boxes: true}
+  expect.stringContaining: {effect: check, kind: contains, operands: [{expected: 0}]}
+  expect.stringMatching: {effect: check, kind: pattern, operands: [{expected: 0}], syntax: regex}
+  expect.arrayContaining: {effect: check, kind: superset, operands: [{expected: 0}], compares: [deep]}
+  expect.objectContaining: expect.arrayContaining
+  expect.closeTo: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: 1, unit: places, default: 2}], compares: [close]}
+  expect.not.stringContaining: {effect: check, kind: contains, operands: [{expected: 0}], negates: next}
+  expect.not.stringMatching: {effect: check, kind: pattern, operands: [{expected: 0}], syntax: regex, negates: next}
+  expect.not.arrayContaining: {effect: check, kind: superset, operands: [{expected: 0}], compares: [deep], negates: next}
+  expect.not.objectContaining: expect.not.arrayContaining
+  expect.not.closeTo: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: 1, unit: places, default: 2}], compares: [close], negates: next}

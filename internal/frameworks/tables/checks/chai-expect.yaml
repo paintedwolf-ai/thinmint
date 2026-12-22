@@ -1,0 +1,112 @@
+# https://www.chaijs.com/api/bdd. A flag holds for the rest of the chain, and a chain
+# with two flags that no table lists is unknown. include with an object looks at its
+# members if the subject is an object too, so only a text or number has a row. keys,
+# change, increase and decrease have none.
+framework: chai-expect
+surfaces: [js, ts, tsx]
+bind:
+- chain: chai
+- chain: vitest
+- chain: web-expect
+throws: chai.AssertionError
+failure: throw
+names:
+  to: {effect: step}
+  be: {effect: step}
+  been: {effect: step}
+  is: {effect: step}
+  and: {effect: step}
+  has: {effect: step}
+  have: {effect: step}
+  with: {effect: step}
+  that: {effect: step}
+  which: {effect: step}
+  at: {effect: step}
+  of: {effect: step}
+  same: {effect: step}
+  but: {effect: step}
+  does: {effect: step}
+  still: {effect: step}
+  also: {effect: step}
+  not: {effect: step, negates: rest}
+  deep: {effect: step, yields: chai-deep}
+  nested: {effect: step, yields: chai-nested}
+  ordered: {effect: step, yields: chai-ordered}
+  equal: {effect: check, kind: equal, operands: [{expected: 0}, {message: 1}]}
+  equals: equal
+  eq: equal
+  # Leaves are compared with ===, but NaN equals itself and 0 is not -0.
+  eql: {effect: check, kind: equal, operands: [{expected: 0}, {message: 1}], compares: [deep, same_type]}
+  eqls: eql
+  ok: {effect: check, kind: truthy}
+  "true": {effect: check, kind: identity, operands: [{expected: {value: true}}]}
+  "false": {effect: check, kind: identity, operands: [{expected: {value: false}}]}
+  "null": {effect: check, kind: absent, nulls: ["null"]}
+  undefined: {effect: check, kind: absent, nulls: [undefined]}
+  exist: {effect: check, kind: present, nulls: ["null", undefined]}
+  exists: exist
+  empty: {effect: check, kind: empty}
+  NaN: {effect: check, kind: predicate}
+  numeric: {effect: check, kind: predicate}
+  callable: {effect: check, kind: predicate}
+  arguments: {effect: check, kind: predicate}
+  finite: {effect: check, kind: predicate}
+  extensible: {effect: check, kind: predicate}
+  sealed: {effect: check, kind: predicate}
+  frozen: {effect: check, kind: predicate}
+  iterable: {effect: check, kind: predicate}
+  # The type is a text such as string, in any case.
+  a:
+  - {takes: {count: [0]}, effect: step}
+  - {takes: {count: [1, 2]}, effect: check, kind: equal, operands: [{expected: 0}, {message: 1}], view: type}
+  an: a
+  instanceof: {effect: check, kind: type, operands: [{expected: 0}, {message: 1}], accepts_type: subtype}
+  instanceOf: instanceof
+  include:
+  - {takes: {count: [0]}, effect: step, yields: chai-include}
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [integer]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [real]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
+  includes: include
+  contain: include
+  contains: include
+  # As many times each, in any order.
+  members: {effect: check, kind: equal, operands: [{expected: 0}, {message: 1}], compares: [ignores_order]}
+  length:
+  - {takes: {count: [0]}, effect: step, yields: chai-length}
+  - {takes: {count: [1, 2]}, effect: check, kind: equal, operands: [{expected: 0}, {message: 1}], view: size}
+  lengthOf: length
+  above: {effect: check, kind: gt, operands: [{bound: 0}, {message: 1}]}
+  gt: above
+  greaterThan: above
+  least: {effect: check, kind: ge, operands: [{bound: 0}, {message: 1}]}
+  gte: least
+  greaterThanOrEqual: least
+  below: {effect: check, kind: lt, operands: [{bound: 0}, {message: 1}]}
+  lt: below
+  lessThan: below
+  most: {effect: check, kind: le, operands: [{bound: 0}, {message: 1}]}
+  lte: most
+  lessThanOrEqual: most
+  within: {effect: check, kind: within, operands: [{bound: 0, included: true}, {bound: 1, included: true}, {message: 2}]}
+  property:
+  - {takes: {count: [1]}, effect: check, kind: has_key, operands: [{key: 0}], returns: matched, yields: chai}
+  - {takes: {count: [2, 3]}, effect: check, kind: has_key, operands: [{key: 0}, {expected: 1}, {message: 2}], returns: matched, yields: chai}
+  match: {effect: check, kind: pattern, operands: [{expected: 0}, {message: 1}], syntax: regex}
+  matches: match
+  string: {effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
+  throw:
+  - {takes: {count: [0]}, effect: check, use: must_fail, returns: matched, yields: chai}
+  - {takes: {count: [1, 3], types: [class]}, effect: check, operands: [{failure: 0}, {message: 2}], use: must_fail, returns: matched, yields: chai}
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 2}], use: must_fail, view: message, returns: matched, yields: chai}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}, {message: 2}], use: must_fail, syntax: regex, view: message, returns: matched, yields: chai}
+  - {takes: {types: [class, text]}, effect: check, kind: contains, operands: [{failure: 0}, {expected: 1}, {message: 2}], use: must_fail, view: message, returns: matched, yields: chai}
+  - {takes: {types: [class, pattern]}, effect: check, kind: pattern, operands: [{failure: 0}, {expected: 1}, {message: 2}], use: must_fail, syntax: regex, view: message, returns: matched, yields: chai}
+  throws: throw
+  Throw: throw
+  containSubset: {effect: check, kind: superset, operands: [{expected: 0}, {message: 1}], compares: [deep, partial]}
+  satisfy: {effect: check, kind: predicate, operands: [{predicate: 0}, {message: 1}]}
+  satisfies: satisfy
+  closeTo: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: 1, unit: absolute}, {message: 2}], compares: [close]}
+  approximately: closeTo
+  oneOf: {effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: receiver}, {message: 1}]}

@@ -1,0 +1,11 @@
+# https://pkg.go.dev/github.com/stretchr/testify/mock. A text names the method.
+framework: testify-mock
+surfaces: [go]
+bind:
+- base: github.com/stretchr/testify/mock.Mock
+failure: record
+names:
+  AssertExpectations: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}], returns: passed}
+  AssertNumberOfCalls: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {count: 2}], returns: passed}
+  AssertCalled: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {arguments: {rest: 2}}], returns: passed}
+  AssertNotCalled: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {arguments: {rest: 2}}], negates: next, returns: passed}
