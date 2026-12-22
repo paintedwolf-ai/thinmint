@@ -18,6 +18,7 @@ rules:
   import.calls: {require: root, require_relative: relative, load: root}
   import.anchors: {}
   import.exports: {}
+  import.fallback: []
   import.implicit:
     ambient: [ARGF, ARGV, ArgumentError, Array, BasicObject, Binding, Class, ClosedQueueError, Comparable, Complex, ConditionVariable, DATA, Data, Dir, ENV, EOFError, Encoding, EncodingError, Enumerable, Enumerator, Errno, Exception, FalseClass, Fiber, FiberError, File, FileTest, Float, FloatDomainError, FrozenError, GC, Hash, IO, IOError, IndexError, Integer, Interrupt, Kernel, KeyError, LoadError, LocalJumpError, Marshal, MatchData, Math, Method, Module, Mutex, NameError, NilClass, NoMatchingPatternError, NoMatchingPatternKeyError, NoMemoryError, NoMethodError, NotImplementedError, Numeric, Object, ObjectSpace, Proc, Process, Queue, RUBY_DESCRIPTION, RUBY_ENGINE, RUBY_PLATFORM, RUBY_VERSION, Ractor, Random, Range, RangeError, Rational, Refinement, Regexp, RegexpError, RubyVM, RuntimeError, STDERR, STDIN, STDOUT, ScriptError, SecurityError, Set, Signal, SignalException, SizedQueue, StandardError, StopIteration, String, Struct, Symbol, SyntaxError, SystemCallError, SystemExit, SystemStackError, TOPLEVEL_BINDING, Thread, ThreadError, ThreadGroup, Time, TracePoint, TrueClass, TypeError, UnboundMethod, UncaughtThrowError, Warning, ZeroDivisionError, __callee__, __dir__, __method__, abort, at_exit, autoload, autoload?, binding, block_given?, caller, caller_locations, catch, eval, exec, exit, exit!, fail, fork, format, gets, global_variables, lambda, load, local_variables, loop, open, p, pp, print, printf, proc, putc, puts, raise, rand, readline, readlines, require, require_relative, select, set_trace_func, sleep, spawn, sprintf, srand, syscall, system, test, throw, trace_var, trap, untrace_var, warn]
   member.self: {names: [self], base: [super]}
@@ -34,9 +35,9 @@ rules:
   construct.by: {by: member, member: new, constructor: initialize}
   value.falsy: ["null"]
   value.eq: value
-  value.types: {"::Array": list, "::FalseClass": bool, "::Float": float, "::Hash": map, "::Integer": integer, "::NilClass": "null", "::Numeric": [integer, float], "::Rational": number, "::Set": set, "::String": text, "::TrueClass": bool}
+  value.types: {"::Array": list, "::FalseClass": bool, "::Float": float, "::Hash": map, "::Integer": integer, "::NilClass": "null", "::Numeric": number, "::Rational": number, "::Set": set, "::String": text, "::TrueClass": bool}
   value.copies: []
-  operator.user: [eq, ne, lt, le, gt, ge, compare, matches, not_matches, add, sub, mul, div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, text, iterate]
+  operator.user: [eq, ne, lt, le, gt, ge, compare, matches, not_matches, add, sub, mul, div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, text, iterate, index]
   call.order: left
   call.async: none
   loop.single: item
@@ -80,6 +81,6 @@ rules:
       "::ZeroDivisionError": "::StandardError"
       "::SystemExit": "::Exception"
       "::SystemStackError": "::Exception"
-  failure.operations: [null_member, member, index, key, divide, convert, overflow, iterate, unpack, unbound, match]
+  failure.operations: [null_member, member, index, key, divide, overflow, iterate, unpack, unbound, match, operand_type]
   failure.effect: throw
   build.names: {}

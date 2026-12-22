@@ -18,6 +18,7 @@ rules:
   import.calls: {}
   import.anchors: {}
   import.exports: {}
+  import.fallback: []
   import.implicit:
     modules: [java.lang]
     ambient: [AbstractMethodError, Appendable, ArithmeticException, ArrayIndexOutOfBoundsException, ArrayStoreException, AssertionError,

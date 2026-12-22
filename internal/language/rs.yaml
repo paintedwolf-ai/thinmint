@@ -18,6 +18,7 @@ rules:
   import.calls: {}
   import.anchors: {root: crate, self: self, parent: super}
   import.exports: {}
+  import.fallback: []
   import.implicit:
     ambient:
       - std::marker::Copy
