@@ -27,6 +27,7 @@ def div_one(x):
 			wantLabel string
 			wantPath  string
 			wantLine  int
+			wantLine2 int
 		}{
 			{
 				name: "pure-but-partial helper plus subject is fallible and fires T626/T627",
@@ -40,9 +41,10 @@ def test_case():
 `,
 				wantT627:  true,
 				wantT626:  true,
-				wantLabel: "div_one",
+				wantLabel: "div_one; work",
 				wantPath:  "test_case.py",
 				wantLine:  6,
+				wantLine2: 7,
 			},
 			{
 				name: "known-total helper plus single opaque subject clears T626/T627",
@@ -68,9 +70,10 @@ def test_case():
 `,
 				wantT627:  true,
 				wantT626:  true,
-				wantLabel: "unknown_setup",
+				wantLabel: "unknown_setup; work",
 				wantPath:  "test_case.py",
 				wantLine:  5,
+				wantLine2: 6,
 			},
 		}
 
@@ -94,8 +97,8 @@ def test_case():
 					if found == nil || found.Witness == nil || found.Witness.Type != "source_span" || found.Witness.Value != tc.wantLabel {
 						t.Fatalf("expected T626 competing-site witness value %q, got %+v", tc.wantLabel, found)
 					}
-					if !hasRelatedSpan(found, tc.wantPath, tc.wantLine) {
-						t.Fatalf("expected T626 Related to contain competing site %s:%d, got %+v", tc.wantPath, tc.wantLine, found.Related)
+					if !hasRelatedSpan(found, tc.wantPath, tc.wantLine) || !hasRelatedSpan(found, tc.wantPath, tc.wantLine2) {
+						t.Fatalf("expected T626 Related to contain both competing sites %s:%d and %s:%d, got %+v", tc.wantPath, tc.wantLine, tc.wantPath, tc.wantLine2, found.Related)
 					}
 				}
 			})
@@ -128,8 +131,8 @@ def test_inside():
 `,
 		})
 		fInside := findRuleFinding(insideRep, "T626")
-		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "prep" || !hasRelatedSpan(fInside, "test_inside.py", 5) {
-			t.Fatalf("expected T626 inside region with witness 'prep' and related test_inside.py:5, got %+v", fInside)
+		if fInside == nil || fInside.Witness == nil || fInside.Witness.Value != "prep; work" || !hasRelatedSpan(fInside, "test_inside.py", 5) || !hasRelatedSpan(fInside, "test_inside.py", 6) {
+			t.Fatalf("expected T626 inside region with witness 'prep; work' and related test_inside.py:5,6, got %+v", fInside)
 		}
 
 		// 3. Unrelated earlier expected_failure region -> must CLEAR T626 on second single-call region.
@@ -157,8 +160,8 @@ def test_nested():
 `,
 		})
 		fNested := findRuleFinding(nestedRep, "T626")
-		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "make_item" || !hasRelatedSpan(fNested, "test_nested.py", 5) {
-			t.Fatalf("expected T626 nested call with witness 'make_item' and related test_nested.py:5, got %+v", fNested)
+		if fNested == nil || fNested.Witness == nil || fNested.Witness.Value != "make_item; work" || !hasRelatedSpan(fNested, "test_nested.py", 5) {
+			t.Fatalf("expected T626 nested call with witness 'make_item; work' and related test_nested.py:5, got %+v", fNested)
 		}
 	})
 
@@ -368,8 +371,8 @@ def test_inside():
 `,
 		}
 		bundled := findRuleFinding(lossScan(t, nil, files), "T626")
-		if bundled == nil || bundled.Witness == nil || bundled.Witness.Value != "prep" {
-			t.Fatalf("expected bundled T626 witness 'prep', got %+v", bundled)
+		if bundled == nil || bundled.Witness == nil || bundled.Witness.Value != "prep; work" {
+			t.Fatalf("expected bundled T626 witness 'prep; work', got %+v", bundled)
 		}
 
 		renamedYAML := `schema: thinmint.rules/v1
@@ -478,8 +481,8 @@ rules:
 			if got.Witness.Type != bundled.Witness.Type || got.Witness.Value != bundled.Witness.Value {
 				t.Fatalf("%s: Witness = %+v, want %+v", variant.name, got.Witness, bundled.Witness)
 			}
-			if !hasRelatedSpan(got, "test_inside.py", 5) {
-				t.Fatalf("%s: expected Related to contain test_inside.py:5, got %+v", variant.name, got.Related)
+			if !hasRelatedSpan(got, "test_inside.py", 5) || !hasRelatedSpan(got, "test_inside.py", 6) {
+				t.Fatalf("%s: expected Related to contain both test_inside.py:5 and test_inside.py:6, got %+v", variant.name, got.Related)
 			}
 		}
 

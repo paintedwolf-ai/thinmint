@@ -588,13 +588,33 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 		}
 	})
 
-	t.Run("negated_type_check_alone_withholds_unresolved_type", func(t *testing.T) {
+	t.Run("negated_type_check_alone_on_known_return_type_passes_when_compatible", func(t *testing.T) {
 		ans, ok := replayCase(t, map[string]string{
 			"prod.js":      "export function compute() { return 'n1'; }\n",
 			"case.test.js": "import { compute } from './prod';\ntest('t', () => {\n  const r = compute();\n  expect(typeof r).not.toBe('number');\n});\n",
 		}, "case.test.js", "compute")
+		if !ok || ans.Kind != "text" {
+			t.Fatalf("known string return with not-number check expected validated text witness, got ok=%v ans=%+v", ok, ans)
+		}
+	})
+
+	t.Run("negated_type_check_alone_withholds_unresolved_type", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.js":      "export function compute(x) { return x; }\n",
+			"case.test.js": "import { compute } from './prod';\ntest('t', () => {\n  const r = compute(input());\n  expect(typeof r).not.toBe('number');\n});\n",
+		}, "case.test.js", "compute")
 		if ok {
-			t.Fatalf("negated type check alone must withhold rather than replay as positive, got %+v", ans)
+			t.Fatalf("negated type check alone on unresolved type must withhold rather than replay as positive, got %+v", ans)
+		}
+	})
+
+	t.Run("negated_type_check_rejects_known_return_type", func(t *testing.T) {
+		ans, ok := replayCase(t, map[string]string{
+			"prod.js":      "export function compute() { return 'n1'; }\n",
+			"case.test.js": "import { compute } from './prod';\ntest('t', () => {\n  const r = compute();\n  expect(typeof r).not.toBe('string');\n});\n",
+		}, "case.test.js", "compute")
+		if ok {
+			t.Fatalf("negated type check matching known return type must reject candidate, got %+v", ans)
 		}
 	})
 
