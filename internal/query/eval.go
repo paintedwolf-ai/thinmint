@@ -532,10 +532,33 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 				cur.args = []string{x.name}
 			}
 		}
+		var cacheKey key
+		canCache := false
+		if !e.tracing && (x.completeScope == "checks" || x.completeScope == "declaration") && x.completeOwner.valid() {
+			ownerRef := expression{op: "ref", name: x.completeOwner.root, slot: x.completeOwner.slot, fields: x.completeOwner.fields}
+			if ownerVal, missing := e.ref(&ownerRef, f); !missing {
+				if ownerNode, ok := ownerVal.(*Node); ok && ownerNode != nil {
+					cacheKey = key{pred: x, args: [8]*Node{ownerNode}}
+					canCache = true
+					if m, hit := e.cache[cacheKey]; hit {
+						if !e.visit() {
+							return Unknown
+						}
+						return m.truth
+					}
+				}
+			}
+		}
 		v := e.test(x.args[0], f)
 		t := True
 		if v != True {
 			t = Unknown
+		}
+		if canCache && e.budget >= 0 && len(e.cache) < 512 {
+			if e.cache == nil {
+				e.cache = memoPool.Get().(map[key]memo)
+			}
+			e.cache[cacheKey] = memo{truth: t, cost: 1}
 		}
 		if cur != nil {
 			cur.truth = t

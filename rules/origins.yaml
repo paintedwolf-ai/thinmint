@@ -3383,7 +3383,6 @@ rules:
     as: route
     where:
       all:
-      - call: [test.closed_checks, test]
       - call: [path.unchecked_success, test, route]
       - not:
           call: [path.handler_path, route]
@@ -3398,6 +3397,7 @@ rules:
                 as: c
                 where:
                   fact: [contains, test.checks, c]
+      - call: [test.closed_checks, test]
   witness: feasible_path
   risk: The identified non-handler path can complete without running a check, while another path includes a failure handler and a check.
   advice: Ensure every normal completion path runs an intended check, or use the framework's expected-failure assertion.

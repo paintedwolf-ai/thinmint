@@ -58,7 +58,6 @@ predicates:
         fact: [skipped, test]
     - not:
         fact: [has_subtests, test]
-    - call: [test.closed_checks, test]
     - none:
         from: test.checks
         as: check
@@ -67,3 +66,4 @@ predicates:
           - not:
               fact: [check_operator, check, inert]
           - call: [check.reachable, test, check]
+    - call: [test.closed_checks, test]
