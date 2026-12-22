@@ -34,6 +34,24 @@ test("unresolved", () => { const n = count(1); expect(typeof n).toBe("number"); 
 		}
 }
 
+// An array that is only sized admits an empty one, unless an element is read.
+func arrayReplayFixture(ext string) (map[string]string, []replayCase) {
+	path := "array_" + ext + "/list.test." + ext
+	return map[string]string{
+			"array_" + ext + "/prod." + ext: "export function list(x: number): string[] { return [\"a\", \"b\"]; }\n",
+			path: `import { list } from "./prod";
+test("size bound", () => { const r = list(1); expect(r.length).toBeGreaterThanOrEqual(0); });
+test("size bound and member read", () => { const r = list(1); expect(r.length).toBeGreaterThanOrEqual(0); const n = r[0].length; });
+test("size bound and other read", () => { const r = list(1); const s = ["a"]; expect(r.length).toBeGreaterThanOrEqual(0); const n = s[0].length; });
+test("size bound and unresolved", () => { const r = list(1); expect(r.length).toBeGreaterThanOrEqual(0); verifyElsewhere(r); });
+`}, []replayCase{
+			{path: path, test: "size bound", shown: []string{"[]"}},
+			{path: path, test: "size bound and member read", withheld: true},
+			{path: path, test: "size bound and other read", shown: []string{"[]"}},
+			{path: path, test: "size bound and unresolved"},
+		}
+}
+
 func replayFixtures() (map[string]string, []replayCase) {
 	files := map[string]string{
 		"py/prod.py": "def compute(x):\n    return \"ok\"\n\ndef ratio(x):\n    return x / 2\n\ndef flag(x):\n    return unknown(x)\n\ndef take(x, f):\n    f(x)\n    return \"ok\"\n",
@@ -248,6 +266,14 @@ func TestIndexUnresolved(t *testing.T) {
 			files[path] = src
 		}
 		cases = append(cases, webCases...)
+		if ext == "js" {
+			continue
+		}
+		arrayFiles, arrayCases := arrayReplayFixture(ext)
+		for path, src := range arrayFiles {
+			files[path] = src
+		}
+		cases = append(cases, arrayCases...)
 	}
 	return files, cases
 }
