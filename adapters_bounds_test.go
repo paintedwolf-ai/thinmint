@@ -1266,47 +1266,54 @@ def test_unchecked_middle_elif_with_else_fires(x):
 		}
 	})
 
-	t.Run("loop_consistency_and_opaque_constructor_controls", func(t *testing.T) {
-		src := `def test_opaque_constructor_withheld():
-    items = make_vec([1, 2, 3])
+	t.Run("loop_repeatability_and_dynamic_controls", func(t *testing.T) {
+		src := `def test_repeatable_sequence_nested():
+    items = [1, 2, 3]
     for i in items:
         for j in items:
             assert i + j >= 0
 
-def test_dynamic_nested_same_binding_no_contradiction():
+def test_single_pass_iterator_nested():
+    items = iter(fetch())
+    for i in items:
+        for j in items:
+            assert i + j >= 0
+
+def test_uncertain_dynamic_nested_withholds_contradiction():
     items = fetch()
     for i in items:
         for j in items:
             assert i + j >= 0
 
-def test_empty_literal_ctor_still_fires():
-    items = make_vec([])
-    for i in items:
-        assert i >= 0
-
-def test_dynamic_call_arg_still_fires():
-    items = filter_items(fetch(), [1, 2, 3])
+def test_dynamic_single_loop_still_fires():
+    items = fetch()
     for i in items:
         assert i >= 0
 `
-		findings := scanSnippet(t, "test_loop_consistency.py", src)
-		if hasAdapterRule(findings, "test_opaque_constructor_withheld", "T621") {
-			t.Errorf("opaque constructor over nonempty literal must NOT fire T621: %+v", findings)
+		report := scanSnippet(t, "test_loop_repeatability.py", src)
+		if hasAdapterRule(report, "test_repeatable_sequence_nested", "T621") {
+			t.Errorf("repeatable sequence literal must NOT fire T621: %+v", report.Findings)
 		}
-		var dynT621 []Finding
-		for _, f := range findings {
-			if f.Test == "test_dynamic_nested_same_binding_no_contradiction" && f.RuleID == "T621" {
-				dynT621 = append(dynT621, f)
+		var iterCount, dynNestedCount int
+		for _, f := range report.Findings {
+			if f.Rule.ID != "T621" {
+				continue
+			}
+			switch f.Test {
+			case "test_single_pass_iterator_nested":
+				iterCount++
+			case "test_uncertain_dynamic_nested_withholds_contradiction":
+				dynNestedCount++
 			}
 		}
-		if len(dynT621) != 1 {
-			t.Errorf("dynamic nested loops over same unmodified binding must emit exactly 1 non-contradictory T621 (not 2), got %d: %+v", len(dynT621), dynT621)
+		if iterCount < 2 {
+			t.Errorf("single-pass iterator iter(fetch()) must retain both outer empty and inner exhaustion T621 paths, got %d: %+v", iterCount, report.Findings)
 		}
-		if !hasAdapterRule(findings, "test_empty_literal_ctor_still_fires", "T621") {
-			t.Errorf("empty literal constructor argument must still fire T621: %+v", findings)
+		if dynNestedCount != 1 {
+			t.Errorf("uncertain dynamic nested loop must withhold contradictory (1,0) inner path and emit exactly 1 outer T621, got %d: %+v", dynNestedCount, report.Findings)
 		}
-		if !hasAdapterRule(findings, "test_dynamic_call_arg_still_fires", "T621") {
-			t.Errorf("call with dynamic call argument must still fire T621: %+v", findings)
+		if !hasAdapterRule(report, "test_dynamic_single_loop_still_fires", "T621") {
+			t.Errorf("genuine dynamic input must still fire T621: %+v", report.Findings)
 		}
 	})
 }

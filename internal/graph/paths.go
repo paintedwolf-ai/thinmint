@@ -89,6 +89,28 @@ func guardValue(v *Value) (bool, bool) {
 	}
 	return false, false
 }
+
+type loopRepeat uint8
+
+const (
+	repeatUncertain loopRepeat = iota
+	repeatProven
+	repeatSinglePass
+)
+
+func loopRepeatability(v *Value) loopRepeat {
+	if v == nil || v.Unknown {
+		return repeatUncertain
+	}
+	if v.IterKind != IteratorNone {
+		return repeatSinglePass
+	}
+	switch v.Kind {
+	case "collection", "text", "interval", "number":
+		return repeatProven
+	}
+	return repeatUncertain
+}
 func (w *walker) execute(block []instruction, states []route, catch bool) []route {
 	for _, i := range block {
 		w.work += len(states)
@@ -232,8 +254,22 @@ func (w *walker) execute(block []instruction, states []route, catch bool) []rout
 				if i.guard != nil && r.loopNonempty != nil {
 					knownNonempty, hasKnown = r.loopNonempty[i.guard]
 				}
-				if bound != once && bound != multiple && (!hasKnown || !knownNonempty) {
+				rep := loopRepeatability(i.guard)
+				canForkEmpty := bound != once && bound != multiple
+				emptyUncertain := false
+				if hasKnown && knownNonempty {
+					switch rep {
+					case repeatProven:
+						canForkEmpty = false
+					case repeatUncertain:
+						emptyUncertain = true
+					}
+				}
+				if canForkEmpty {
 					if empty, ok := w.fork(r); ok {
+						if emptyUncertain {
+							empty.Unknown = true
+						}
 						if i.guard != nil {
 							if empty.loopNonempty == nil {
 								empty.loopNonempty = map[*Value]bool{}
