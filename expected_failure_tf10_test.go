@@ -2,6 +2,8 @@ package main
 
 import (
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestTF10ExpectedFailure(t *testing.T) {

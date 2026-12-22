@@ -150,7 +150,10 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 	if len(surfaces) == 0 {
 		t.Fatal("expected non-empty surfaces")
 	}
-	plan := bundledPlanForTests(t)
+	plan, err := compile("", false)
+	if err != nil {
+		t.Fatalf("compile bundled catalog: %v", err)
+	}
 	seenKeys := map[string]bool{}
 	for _, b := range narrowConstructBindings {
 		if seenKeys[b.key] {
