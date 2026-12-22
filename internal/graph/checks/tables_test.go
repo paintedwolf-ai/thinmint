@@ -145,7 +145,7 @@ func TestJavaSource(t *testing.T) {
 		{"assertThat(x, 3)", "(x)?"},
 		{`assertThat("m", x, greaterThan(3))`, "gt(x message:m bound:3)"},
 		{"assertThat(x, hasSize(3))", "equal(x expected:3)"},
-		{"assertThat(x, hasSize(greaterThan(3)))", "gt size(x bound:3)"},
+		{"assertThat(x, hasSize(greaterThan(3)))", "gt(x bound:3)"},
 		{`assertThat(x, hasEntry("k", 3))`, "contains deep method(x key:k expected:3)"},
 		{`assertThat(x, hasEntry(equalTo("k"), 3))`, "contains deep method(x expected:3)?"},
 		{"assertThat(x, contains(3, 4))", "equal deep method(x item:3 item:4)"},
