@@ -1,0 +1,31 @@
+obligation: "Loose comparison of the leaves is not equivalent to a strict one"
+pairs:
+- surface: js
+  rule: equivalent
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import assert from "node:assert";
+test("x", () => {
+  const got = f(1);
+    assert.deepStrictEqual(got, [3]);
+    assert.deepStrictEqual(got, [3]);
+})
+-- js/control/x.test.js --
+import assert from "node:assert";
+test("x", () => {
+  const got = f(1);
+    assert.deepStrictEqual(got, [3]);
+    assert.deepEqual(got, [3]);
+})
+-- js/unknown/x.test.js --
+import assert from "node:assert";
+test("x", () => {
+  const got = f(1);
+    assert.deepStrictEqual(got, [3]);
+    assert.deepStrictEqual(got, g());
+})

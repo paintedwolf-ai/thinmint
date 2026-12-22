@@ -1,0 +1,43 @@
+obligation: "Two wildcard imports of one framework keep its names bound"
+pairs:
+- surface: kt
+  rule: equivalent
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- kt/positive/XTest.kt --
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.*
+import io.kotest.matchers.collections.*
+class XTest : StringSpec({
+  "x" {
+    val got = f(1)
+    got shouldBe 3
+    got shouldBe 3
+  }
+})
+-- kt/control/XTest.kt --
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.*
+import io.kotest.matchers.collections.*
+class XTest : StringSpec({
+  "x" {
+    val got = f(1)
+    got shouldBe 3
+    got shouldBe 4
+  }
+})
+-- kt/unknown/XTest.kt --
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.*
+import io.kotest.matchers.collections.*
+class XTest : StringSpec({
+  "x" {
+    val got = f(1)
+    got shouldBe 3
+    got shouldBe g()
+  }
+})

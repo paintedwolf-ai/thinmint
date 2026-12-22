@@ -9,7 +9,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: ts
   rule: T702
   target: "a.test.ts::runs"
@@ -19,7 +18,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: py
   rule: T702
   target: "test_a.py::test_runs"
@@ -29,7 +27,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: go
   rule: T702
   target: "a_test.go::TestRuns"
@@ -48,7 +45,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: kt
   rule: T702
   target: "src/test/kotlin/ATest.kt::ATest.runs"
@@ -58,7 +54,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: cs
   rule: T702
   target: "tests/ATest.cs::ATest.Runs"
@@ -68,7 +63,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: php
   rule: T702
   target: "tests/ATest.php::ATest::testRuns"
@@ -78,7 +72,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: rb
   rule: T702
   target: "test/a_test.rb::ATest::test_runs"
@@ -88,7 +81,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: swift
   rule: T702
   target: "Tests/ProdTests/ATests.swift::ATests.testRuns"
@@ -96,7 +88,6 @@ pairs:
     expect: [clear, unknown]
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
 -- js/positive/a.test.js --

@@ -1,0 +1,28 @@
+obligation: "A step of an expect chain is a check, not a discarded comparison"
+pairs:
+- surface: js
+  rule: kind_inert
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import { expect } from "chai";
+test("x", () => {
+  const got = f(1);
+    got === 3;
+})
+-- js/control/x.test.js --
+import { expect } from "chai";
+test("x", () => {
+  const got = f(1);
+    expect(got).to.equals([3]);
+})
+-- js/unknown/x.test.js --
+import { expect } from "chai";
+test("x", () => {
+  const got = f(1);
+    custom(got).equals([3]);
+})

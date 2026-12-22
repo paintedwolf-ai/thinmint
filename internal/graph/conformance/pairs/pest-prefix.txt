@@ -1,0 +1,31 @@
+obligation: "The check holds only at the start of the text"
+pairs:
+- surface: php
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- php/positive/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toBe("abc");
+    expect($got)->toStartWith("ab");
+});
+-- php/control/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toBe("cab");
+    expect($got)->toStartWith("ab");
+});
+-- php/unknown/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toBe("abc");
+    expect($got)->toStartWith(g());
+});

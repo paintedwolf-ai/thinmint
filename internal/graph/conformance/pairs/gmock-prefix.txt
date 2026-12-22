@@ -1,0 +1,37 @@
+obligation: "The check holds only at the start of the text"
+pairs:
+- surface: cpp
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- cpp/positive/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+    EXPECT_STREQ(got, "abc");
+    EXPECT_THAT(got, StartsWith("ab"));
+}
+-- cpp/control/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+    EXPECT_STREQ(got, "cab");
+    EXPECT_THAT(got, StartsWith("ab"));
+}
+-- cpp/unknown/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+    EXPECT_STREQ(got, "abc");
+    EXPECT_THAT(got, StartsWith(g()));
+}

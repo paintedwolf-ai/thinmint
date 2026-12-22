@@ -1,0 +1,83 @@
+obligation: "A test of the type of a value guards a check of a member that only that type has."
+pairs:
+- surface: py
+  rule: T622
+  positive:
+    expect: [match]
+    note: "the builtin type test, not negated, on a value whose member the check reads; a value of another type need not have the member"
+  control:
+    expect: [clear]
+    note: "the builtin type test, not negated, on a value whose member the check reads; a value of another type need not have the member"
+  unknown:
+    expect: [unknown]
+    note: "the builtin type test, not negated, on a value whose member the check reads; a value of another type need not have the member"
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+
+
+class Box:
+    size = 1
+
+
+def load(x):
+    return Box()
+-- py/positive/test_shop.py --
+import shop
+
+
+def test_load():
+    r = shop.load(5)
+    if isinstance(r, shop.Box):
+        assert r.size == 1
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+
+
+class Box:
+    size = 1
+
+
+def load(x):
+    return Box()
+-- py/control/test_shop.py --
+import shop
+
+
+def test_load():
+    r = shop.load(5)
+    if not isinstance(r, shop.Box):
+        assert isinstance(r, shop.Box)
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+
+
+class Box:
+    size = 1
+
+
+def load(x):
+    return Box()
+-- py/unknown/test_shop.py --
+import shop
+from checks import isinstance
+
+
+def test_load():
+    r = shop.load(5)
+    if isinstance(r, shop.Box):
+        assert r.size == 1

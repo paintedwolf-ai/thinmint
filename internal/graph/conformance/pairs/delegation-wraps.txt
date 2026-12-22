@@ -8,11 +8,9 @@ pairs:
   control:
     expect: [clear]
     note: "a configured return value wins over wraps"
-    fails: LC07
   unknown:
     expect: [unknown]
     note: "a configured return value wins over wraps"
-    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2

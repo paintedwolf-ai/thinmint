@@ -1122,7 +1122,8 @@ that has the construct:
 - `unknown` hides the deciding part. A match there is always wrong.
 
 A YAML header names a rule that shows the difference, the test it looks at and
-the outcomes each case accepts. The sources follow as plain text:
+the outcomes each case accepts. The rule is a bundled one, or a probe from
+`probes.yaml` that asks for one fact. The sources follow as plain text:
 
 ```text
 obligation: "A call before the patch starts runs the original."
@@ -1139,7 +1140,9 @@ pairs:
 
 A match can also give the witness `value` it must report. `fails` names the card
 that makes a wrong outcome right. A case that holds may not carry it, and it
-never covers a project that does not parse or a test that is not found.
+never covers a project that does not parse or a test that is not found. If the
+language always settles the meaning, `settled` gives the reason and takes the
+place of `unknown`.
 
 A mapping, rule value, row field or escape is supported on a surface only if a
 pair on that surface shows it.

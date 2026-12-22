@@ -1,0 +1,27 @@
+obligation: "A failed snapshot throws under Vitest and is only recorded under Jest. A global expect names no runner"
+pairs:
+- surface: js
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import { expect, test } from "vitest";
+test("x", () => {
+  const got = f(1);
+    try { expect(got).toMatchSnapshot() } catch (e) {}
+})
+-- js/control/x.test.js --
+import { expect, test } from "@jest/globals";
+test("x", () => {
+  const got = f(1);
+    try { expect(got).toMatchSnapshot() } catch (e) {}
+})
+-- js/unknown/x.test.js --
+test("x", () => {
+  const got = f(1);
+    try { expect(got).toMatchSnapshot() } catch (e) {}
+})

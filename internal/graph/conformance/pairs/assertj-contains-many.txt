@@ -1,0 +1,40 @@
+obligation: "contains with several values needs all of them"
+pairs:
+- surface: java
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- java/positive/XTest.java --
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+class XTest {
+  @Test void x() {
+    String got = f(1);
+    assertThat(got).isEqualTo("abcd");
+    assertThat(got).contains("ab", "cd");
+  }
+}
+-- java/control/XTest.java --
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+class XTest {
+  @Test void x() {
+    String got = f(1);
+    assertThat(got).isEqualTo("ab");
+    assertThat(got).contains("ab", "cd");
+  }
+}
+-- java/unknown/XTest.java --
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+class XTest {
+  @Test void x() {
+    String got = f(1);
+    assertThat(got).isEqualTo("abcd");
+    assertThat(got).contains("ab", g());
+  }
+}

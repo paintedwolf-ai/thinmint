@@ -34,6 +34,7 @@ type pair struct {
 	Positive *pairCase `json:"positive"`
 	Control  *pairCase `json:"control"`
 	Unknown  *pairCase `json:"unknown"`
+	Settled  string    `json:"settled"` // why no source leaves the meaning open
 }
 
 type pairCase struct {
@@ -127,7 +128,7 @@ func (o *obligation) check() error {
 		if slices.ContainsFunc(cases["positive"].Expect, func(e string) bool { return slices.Contains(cases["control"].Expect, e) }) {
 			return fmt.Errorf("%s: one outcome satisfies the positive and the control", at)
 		}
-		if slices.Contains(cases["unknown"].Expect, "match") {
+		if p.Unknown != nil && slices.Contains(p.Unknown.Expect, "match") {
 			return fmt.Errorf("%s: a match is a certain answer to an unsettled case", at)
 		}
 	}
@@ -135,7 +136,11 @@ func (o *obligation) check() error {
 }
 
 func (p pair) cases() map[string]*pairCase {
-	return map[string]*pairCase{"positive": p.Positive, "control": p.Control, "unknown": p.Unknown}
+	cases := map[string]*pairCase{"positive": p.Positive, "control": p.Control, "unknown": p.Unknown}
+	if p.Unknown == nil && p.Settled != "" {
+		delete(cases, "unknown")
+	}
+	return cases
 }
 
 // accepts says whether every finding in the detail of an evidence mismatch
@@ -190,11 +195,12 @@ func loadPairs(t *testing.T) []*obligation {
 	return out
 }
 
-func bundledPlan(t *testing.T) *query.Plan {
+// pairPlan holds the bundled rules and the probes.
+func pairPlan(t *testing.T) *query.Plan {
 	t.Helper()
 	var src []query.Source
-	for _, dir := range []string{"rules", "predicates"} {
-		modules, err := query.LoadModules(filepath.Join("..", "..", "..", dir))
+	for _, path := range []string{"../../../rules", "../../../predicates", "probes.yaml"} {
+		modules, err := query.LoadModules(filepath.FromSlash(path))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,7 +214,7 @@ func bundledPlan(t *testing.T) *query.Plan {
 }
 
 func TestConformancePairs(t *testing.T) {
-	plan := bundledPlan(t)
+	plan := pairPlan(t)
 	surfaces := map[string]bool{}
 	for _, s := range graph.Surfaces() {
 		surfaces[s.Name] = true

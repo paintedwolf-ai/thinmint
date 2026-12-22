@@ -1,0 +1,70 @@
+obligation: "Negation written as a word negates a guard."
+pairs:
+- surface: py
+  rule: T622
+  positive:
+    expect: [match]
+    note: "Python writes negation as a word"
+  control:
+    expect: [clear]
+    note: "Python writes negation as a word"
+  unknown:
+    expect: [unknown]
+    note: "Python writes negation as a word"
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+
+
+def load(x):
+    return [x]
+-- py/positive/test_shop.py --
+import shop
+
+
+def test_price():
+    r = shop.price(5)
+    if not r == 3:
+        assert r == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+
+
+def load(x):
+    return [x]
+-- py/control/test_shop.py --
+import shop
+
+
+def test_price():
+    r = shop.price(5)
+    if not r == 10:
+        assert r == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+
+
+def load(x):
+    return [x]
+-- py/unknown/test_shop.py --
+import shop
+
+
+def test_price(flag):
+    r = shop.price(5)
+    if not flag:
+        assert r == 10

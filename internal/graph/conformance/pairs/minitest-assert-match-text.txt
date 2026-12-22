@@ -1,0 +1,37 @@
+obligation: "A text operand is escaped, so its dot matches only a dot"
+pairs:
+- surface: rb
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- rb/positive/x_test.rb --
+require 'minitest/autorun'
+class XTest < Minitest::Test
+  def test_x
+    got = f(1)
+    assert_equal "a.b", got
+    assert_match "a.b", got
+  end
+end
+-- rb/control/x_test.rb --
+require 'minitest/autorun'
+class XTest < Minitest::Test
+  def test_x
+    got = f(1)
+    assert_equal "acb", got
+    assert_match "a.b", got
+  end
+end
+-- rb/unknown/x_test.rb --
+require 'minitest/autorun'
+class XTest < Minitest::Test
+  def test_x
+    got = f(1)
+    assert_equal "a.b", got
+    assert_match g, got
+  end
+end

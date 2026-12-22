@@ -4,32 +4,26 @@ pairs:
   rule: T609
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: ts
   rule: T609
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: tsx
   rule: T609
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- js/positive/shop.js --
 export function price(x) {
   return x * 2;

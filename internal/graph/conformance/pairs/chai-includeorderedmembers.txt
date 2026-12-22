@@ -1,0 +1,31 @@
+obligation: "An ordered member check is not equivalent to an unordered one"
+pairs:
+- surface: js
+  rule: equivalent
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import { assert } from "chai";
+test("x", () => {
+  const got = f(1);
+    assert.includeOrderedMembers(got, [1, 2]);
+    assert.includeOrderedMembers(got, [1, 2]);
+})
+-- js/control/x.test.js --
+import { assert } from "chai";
+test("x", () => {
+  const got = f(1);
+    assert.includeOrderedMembers(got, [1, 2]);
+    assert.includeMembers(got, [1, 2]);
+})
+-- js/unknown/x.test.js --
+import { assert } from "chai";
+test("x", () => {
+  const got = f(1);
+    assert.includeOrderedMembers(got, [1, 2]);
+    assert.includeOrderedMembers(got, g());
+})

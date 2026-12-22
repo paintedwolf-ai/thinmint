@@ -1,0 +1,31 @@
+obligation: "A loose comparison is not equivalent to a strict one"
+pairs:
+- surface: php
+  rule: equivalent
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- php/positive/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toBe(3);
+    expect($got)->toBe(3);
+});
+-- php/control/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toBe(3);
+    expect($got)->toEqual(3);
+});
+-- php/unknown/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toBe(3);
+    expect($got)->toBe(g());
+});

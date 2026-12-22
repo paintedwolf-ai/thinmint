@@ -5,7 +5,6 @@ pairs:
   target: "shape.test.js::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -16,7 +15,6 @@ pairs:
   target: "shape.test.ts::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -27,7 +25,6 @@ pairs:
   target: "shape.test.tsx::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -38,7 +35,6 @@ pairs:
   target: "shape_test.go::TestSubject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: "aa"
@@ -49,7 +45,6 @@ pairs:
   target: "src/test/kotlin/ShapeTest.kt::ShapeTest.subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -60,31 +55,26 @@ pairs:
   target: "Tests/ShopTests/ShapeTests.swift::ShapeTests.testSubject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: rb
   rule: T703
   target: "spec/shape_spec.rb::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: php
   rule: T703
   target: "tests/ShapeTest.php::ShapeTest::testSubject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -95,7 +85,6 @@ pairs:
   target: "src/test/java/ShapeTest.java::ShapeTest.subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -106,7 +95,6 @@ pairs:
   target: "ShapeTests.cs::ShapeTests.Subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
@@ -117,7 +105,6 @@ pairs:
   target: "shape_test.cc::Shape.Subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: "aa"
@@ -128,7 +115,6 @@ pairs:
   target: "tests/shape.rs::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: "aa"

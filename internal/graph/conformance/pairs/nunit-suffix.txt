@@ -1,0 +1,37 @@
+obligation: "The check holds only at the end of the text"
+pairs:
+- surface: cs
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- cs/positive/XTests.cs --
+using NUnit.Framework;
+public class XTests {
+  [Test] public void X() {
+    var got = f(1);
+    Assert.That(got, Is.EqualTo("cab"));
+    Assert.That(got, Does.EndWith("ab"));
+  }
+}
+-- cs/control/XTests.cs --
+using NUnit.Framework;
+public class XTests {
+  [Test] public void X() {
+    var got = f(1);
+    Assert.That(got, Is.EqualTo("abc"));
+    Assert.That(got, Does.EndWith("ab"));
+  }
+}
+-- cs/unknown/XTests.cs --
+using NUnit.Framework;
+public class XTests {
+  [Test] public void X() {
+    var got = f(1);
+    Assert.That(got, Is.EqualTo("cab"));
+    Assert.That(got, Does.EndWith(g()));
+  }
+}

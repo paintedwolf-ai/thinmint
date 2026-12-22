@@ -1,0 +1,37 @@
+obligation: "Equal sets pass Superset and fail ProperSuperset"
+pairs:
+- surface: cs
+  rule: equivalent
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- cs/positive/XTests.cs --
+using Xunit;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    Assert.ProperSuperset(new HashSet<int> { 1 }, got);
+    Assert.ProperSuperset(new HashSet<int> { 1 }, got);
+  }
+}
+-- cs/control/XTests.cs --
+using Xunit;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    Assert.ProperSuperset(new HashSet<int> { 1 }, got);
+    Assert.Superset(new HashSet<int> { 1 }, got);
+  }
+}
+-- cs/unknown/XTests.cs --
+using Xunit;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    Assert.ProperSuperset(new HashSet<int> { 1 }, got);
+    Assert.ProperSuperset(g(), got);
+  }
+}

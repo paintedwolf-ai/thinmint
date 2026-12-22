@@ -1,0 +1,34 @@
+obligation: "A comparison by identity is not equivalent to a comparison by value"
+pairs:
+- surface: js
+  rule: equivalent
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import test from "tape";
+test("x", (t) => {
+  const got = f(1);
+    t.notDeepEqual(got, [3]);
+    t.notDeepEqual(got, [3]);
+  t.end();
+})
+-- js/control/x.test.js --
+import test from "tape";
+test("x", (t) => {
+  const got = f(1);
+    t.notDeepEqual(got, [3]);
+    t.notEqual(got, [3]);
+  t.end();
+})
+-- js/unknown/x.test.js --
+import test from "tape";
+test("x", (t) => {
+  const got = f(1);
+    t.notDeepEqual(got, [3]);
+    t.notDeepEqual(got, g());
+  t.end();
+})

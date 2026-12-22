@@ -1,0 +1,40 @@
+obligation: "White space passes the second check only"
+pairs:
+- surface: cs
+  rule: equivalent
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- cs/positive/XTests.cs --
+using Xunit;
+using Shouldly;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    got.ShouldBeNullOrEmpty();
+    got.ShouldBeNullOrEmpty();
+  }
+}
+-- cs/control/XTests.cs --
+using Xunit;
+using Shouldly;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    got.ShouldBeNullOrEmpty();
+    got.ShouldBeNullOrWhiteSpace();
+  }
+}
+-- cs/unknown/XTests.cs --
+using Xunit;
+using Shouldly;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    got.ShouldBeNullOrEmpty();
+    custom(got).ShouldBeNullOrEmpty();
+  }
+}

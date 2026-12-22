@@ -1,0 +1,40 @@
+obligation: "The check holds only at the end of the text"
+pairs:
+- surface: php
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- php/positive/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertSame("cab", $got);
+    $this->assertStringEndsWith("ab", $got);
+  }
+}
+-- php/control/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertSame("abc", $got);
+    $this->assertStringEndsWith("ab", $got);
+  }
+}
+-- php/unknown/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertSame("cab", $got);
+    $this->assertStringEndsWith(g(), $got);
+  }
+}
