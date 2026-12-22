@@ -97,7 +97,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `escapes(Effect)` — Side effect escapes the local test scope. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `establishes(ConstraintObservation, ObservationKind)` — Constraint observation establishes the named observation kind on its target operation. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
-- `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, swift]
+- `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `explicit_failure(Test)` — A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper. (unknown when: body control flow is incomplete or no paths are modeled) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
@@ -179,7 +179,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `used(Value)` — Value is referenced by at least one downstream operation or check. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `varying_input(Case, Case)` — Two cases supply different inputs to the same production operation. (unknown when: inputs cannot be compared) [surfaces: go, py, js, ts, tsx]
-- `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [surfaces: go, py, js, ts, tsx, rb, php, cpp]
+- `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, rb, php]
 
 ## Witnesses and allowed subjects
