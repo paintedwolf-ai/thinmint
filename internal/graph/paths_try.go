@@ -125,6 +125,12 @@ func guardValue(lang string, v *Value) (bool, bool) {
 	if v == nil || v.Unknown {
 		return false, false
 	}
+	if v.Kind == "expression" && (v.Name == "!" || v.Name == "not") && len(v.Args) == 1 {
+		if inner, ok := guardValue(lang, v.Args[0]); ok {
+			return !inner, true
+		}
+		return false, false
+	}
 	if v.Kind == "bool" {
 		return strings.EqualFold(v.Raw, "true"), true
 	}
@@ -183,10 +189,13 @@ func guardValue(lang string, v *Value) (bool, bool) {
 // non-throwing (it has failure exits, is unresolved/unknown, or lacks a complete summary).
 func hasMayThrowOp(ops []*Operation) bool {
 	for _, op := range ops {
-		if op == nil {
+		if op == nil || op.Total {
 			continue
 		}
-		if len(op.FailureExits) > 0 || op.Unknown || op.Summary == nil || !op.Summary.Complete {
+		if len(op.FailureExits) > 0 || op.Unknown || op.Summary == nil {
+			return true
+		}
+		if !op.Summary.Complete && len(op.Summary.Effects) > 0 {
 			return true
 		}
 	}
@@ -273,7 +282,7 @@ func (w *walker) executeTry(i instruction, r route, catch bool) []route {
 		case branch.exit == "call_throw" && len(i.clauses) > 0:
 			definitelyCaught := false
 			for _, cl := range i.clauses {
-				switch matchCatchClause(cl.scope, throwUnknown) {
+				switch matchCatchClause(cl.scope, throwException) {
 				case clauseDefinite:
 					hb := branch
 					hb.exit = ""
