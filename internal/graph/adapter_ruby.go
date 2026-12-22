@@ -81,9 +81,6 @@ func rubyAdapter() *adapter {
 			}
 			return nil
 		},
-		messageOf: func(v, source *Value) bool {
-			return v.Kind == "call" && (strings.HasSuffix(v.Name, ".message") || strings.HasSuffix(v.Name, ".to_s")) && len(v.Deps) == 1 && v.Deps[0] == source
-		},
 		adapterFlags: adapterFlags{
 			skipDirectCall:   true,
 			bareZeroArgCalls: true,

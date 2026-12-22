@@ -46,7 +46,7 @@ func (as ambientScope) resolve(v *Value) (canonical string, ok bool) {
 	return ambientTarget(as.lang, as.unitName, v, as.shadowed, as.mod, as.hasMod)
 }
 
-func (as ambientScope) evalNonCall(v *Value, writeState int) (op *Operation, impure bool) {
+func (as ambientScope) evalNonCall(v *Value) (op *Operation, impure bool) {
 	canonical, ok := as.resolve(v)
 	if !ok {
 		return nil, false
@@ -57,14 +57,13 @@ func (as ambientScope) evalNonCall(v *Value, writeState int) (op *Operation, imp
 		return nil, false
 	}
 	o := &Operation{
-		Span:       v.Span,
-		Name:       canonical,
-		Arguments:  v.Args,
-		Results:    []*Value{v},
-		Target:     "ambient:" + canonical,
-		Pure:       pure,
-		Total:      false,
-		WriteState: writeState,
+		Span:      v.Span,
+		Name:      canonical,
+		Arguments: v.Args,
+		Results:   []*Value{v},
+		Target:    "ambient:" + canonical,
+		Pure:      pure,
+		Total:     false,
 	}
 	v.Origin = o
 	return o, !pure
@@ -259,57 +258,6 @@ func ambientSemantics(canonical string, v *Value) (pure, total bool) {
 	default:
 		return false, false
 	}
-}
-
-// pythonUnconditionalLenientMark reports whether a pytest xfail-style mark
-// establishes unconditional leniency (non-strict, unconditional, unrestricted
-// failure acceptance that still runs the test).
-func pythonUnconditionalLenientMark(s source, decExpr *node) bool {
-	if kind(decExpr) != "call" {
-		return true
-	}
-	posIdx := 0
-	for _, arg := range children(field(decExpr, "arguments")) {
-		switch kind(arg) {
-		case "list_splat", "dictionary_splat":
-			return false
-		case "keyword_argument":
-			name := s.text(field(arg, "name"))
-			val := strings.TrimSpace(s.text(field(arg, "value")))
-			switch name {
-			case "reason":
-				continue
-			case "condition":
-				if val != "True" {
-					return false
-				}
-			case "strict":
-				if val != "False" {
-					return false
-				}
-			case "raises":
-				if val != "None" {
-					return false
-				}
-			case "run":
-				if val != "True" {
-					return false
-				}
-			default:
-				return false
-			}
-		default:
-			if posIdx == 0 {
-				if strings.TrimSpace(s.text(arg)) != "True" {
-					return false
-				}
-			} else {
-				return false
-			}
-			posIdx++
-		}
-	}
-	return true
 }
 
 func isTruncatingZip(guard *Value) (*Value, bool) {

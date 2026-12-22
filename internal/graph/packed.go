@@ -89,12 +89,10 @@ func (b *packed) terms(args *[]term, path string, write bool) {
 		if write {
 			b.count(int(x.shape))
 			b.count(int(x.stdKind))
-			b.count(int(x.lookupKind))
 			b.count(int(x.approxKind))
 		} else {
 			x.shape = ShapeKind(b.number())
 			x.stdKind = StdKind(b.number())
-			x.lookupKind = LookupKind(b.number())
 			x.approxKind = ApproxKind(b.number())
 		}
 		b.text(&x.typ, write)

@@ -294,36 +294,6 @@ func verifyProjectionControl(callName string) func(tests []*Test) bool {
 	}
 }
 
-func hasMessageProjection(tests []*Test) bool {
-	for _, x := range tests {
-		for _, c := range x.Checks {
-			if c.Kind != "equal" {
-				continue
-			}
-			for _, op := range c.Operands {
-				for _, src := range x.Values {
-					if MessageOf(op, src) {
-						return true
-					}
-				}
-			}
-		}
-	}
-	return false
-}
-
-func verifyMessageControl(callName, literal string) func(tests []*Test) bool {
-	return func(tests []*Test) bool {
-		return len(tests) == 1 && hasCheckCallLiteral(tests, "equal", callName, literal)
-	}
-}
-
-func verifyLookupControl(callName, literal string) func(tests []*Test) bool {
-	return func(tests []*Test) bool {
-		return len(tests) == 1 && hasCheckCallLiteral(tests, "equal", callName, literal)
-	}
-}
-
 func hasDetachedRegion(tests []*Test) bool {
 	for _, x := range tests {
 		for _, r := range x.Regions {
@@ -466,9 +436,6 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
-	"lenient_marks": func(tests []*Test) bool {
-		return len(tests) == 1 && tests[0].LenientMark
-	},
 	"ambient_reads": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, v := range x.Values {
@@ -512,17 +479,6 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
-	"message_projections": hasMessageProjection,
-	"nullable_lookups": func(tests []*Test) bool {
-		for _, x := range tests {
-			for _, v := range x.Values {
-				if NullableLookup(v) {
-					return true
-				}
-			}
-		}
-		return false
-	},
 	"auto_member_doubles": func(tests []*Test) bool {
 		for _, x := range tests {
 			for _, c := range x.Checks {
@@ -540,16 +496,6 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		for _, x := range tests {
 			for _, op := range x.Operations {
 				if op.PatchTarget != "" {
-					return true
-				}
-			}
-		}
-		return false
-	},
-	"reversible_projections": func(tests []*Test) bool {
-		for _, x := range tests {
-			for _, v := range x.Values {
-				if v.Reversible {
 					return true
 				}
 			}
@@ -628,19 +574,6 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 			for _, v := range x.Values {
 				if v.ShapeKind == SequenceLiteral {
 					return true
-				}
-			}
-		}
-		return false
-	},
-	"normalized_equality": func(tests []*Test) bool {
-		for _, x := range tests {
-			for _, c := range x.Checks {
-				if c.Kind == "equal" && len(c.Operands) == 2 {
-					v := c.Operands[0]
-					if len(v.Args) == 1 && (v.NormalizerKind == NormalizerSet || v.NormalizerKind == NormalizerOrder) {
-						return true
-					}
 				}
 			}
 		}
@@ -735,9 +668,6 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	"tolerances": func(tests []*Test) bool {
 		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3")
 	},
-	"lenient_marks": func(tests []*Test) bool {
-		return len(tests) == 1 && hasEqualCallLiteral(tests, "f", "3") && !tests[0].LenientMark
-	},
 	"ambient_reads": func(tests []*Test) bool {
 		return len(tests) >= 1 && len(tests[0].Checks) >= 1
 	},
@@ -747,16 +677,11 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	"unknowns": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Unknowns) == 0 && hasEqualLiterals(tests, "1", "1")
 	},
-	"size_projections":    verifyProjectionControl("xs.custom"),
-	"message_projections": verifyMessageControl("err.custom", `"boom"`),
-	"nullable_lookups":    verifyLookupControl("document.custom", "1"),
+	"size_projections": verifyProjectionControl("xs.custom"),
 	"auto_member_doubles": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Checks) >= 1
 	},
 	"target_patching": func(tests []*Test) bool {
-		return len(tests) == 1 && len(tests[0].Checks) >= 1
-	},
-	"reversible_projections": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Checks) >= 1
 	},
 	"universal_quantifiers": func(tests []*Test) bool {
@@ -779,9 +704,6 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	},
 	"sequence_literals": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Checks) >= 1
-	},
-	"normalized_equality": func(tests []*Test) bool {
-		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")
 	},
 	"typed_observations": func(tests []*Test) bool {
 		return len(tests) == 1 && hasAnyCheckOfKind(tests, "equal")

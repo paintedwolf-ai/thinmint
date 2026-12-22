@@ -67,9 +67,6 @@ func swiftAdapter() *adapter {
 			}
 			return nil
 		},
-		messageOf: func(v, source *Value) bool {
-			return v.Kind == "member" && (v.Name == "localizedDescription" || v.Name == "description") && len(v.Args) == 1 && v.Args[0] == source
-		},
 		adapterFlags: adapterFlags{
 			unwrapCast:     true,
 			skipDirectCall: true,

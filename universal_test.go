@@ -15,13 +15,9 @@ func TestEvery(t *testing.T){ rows:=fetch(); %s if slices.ContainsFunc(rows, fun
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		add("every.test."+ext, `test("every",()=>{const rows=fetch(); %s expect(rows.every(row=>row>0)).toBe(true)})`, "expect(rows.length).toBeGreaterThan(0);")
 	}
-	const bounds = "from lib import bump\ndef test_bounds():\n    x=bump(3)\n    assert x>0\n    assert x>=2\n    "
-	const same = "from lib import bump\ndef test_left():\n    assert bump(3)==4\ndef test_right():\n    value=bump(3)\n    assert 4<=value\n    "
 	return append(pairs,
 		rulePair{"T625", "test_negative_any.py", "", "def test_rows():\n    assert not any(row < 1 for row in fetch())\n", "def test_rows():\n    assert any(row < 1 for row in fetch())\n"},
 		rulePair{"T625", "negative.test.ts", "", `test("rows",()=>{expect(fetch().some(x=>x < 1)).toBe(false)})`, `test("rows",()=>{expect(fetch().some(x=>x < 1)).toBe(true)})`},
 		rulePair{"T625", "test_range.py", "", "def test_range():\n    assert all(x for x in range(1,1))\n", "def test_range():\n    assert all(x for x in range(1,2))\n"},
-		rulePair{"T634", "test_dilution.py", "", bounds + "assert x>2\n", bounds + "assert x<7\n"},
-		rulePair{"T642", "test_domain.py", "", same + "assert value<=4\n", same + "assert value<=5\n"},
 	)
 }
