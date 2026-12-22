@@ -109,6 +109,10 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 		}
 		s.annotate(e, r)
 	}
+	if s.suite.registers("suite") && s.suite.row.By == "base" && !e.launched(s) {
+		s.mark.unsure = true
+		s.gaps = append(s.gaps, Gap{At: n, Reason: "nothing found in the tree runs this suite"})
+	}
 	e.declareAll(e.members(n), s, mark{})
 	return s
 }

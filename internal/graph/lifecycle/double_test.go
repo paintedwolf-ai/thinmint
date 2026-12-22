@@ -246,3 +246,16 @@ func (d *double) Kinds(n syntax.Node) []string {
 	}
 	return nil
 }
+
+// Type knows a value that is made where it is asked for.
+func (d *double) Type(n syntax.Node) resolve.Identity { return d.Identity(n) }
+
+func (d *double) Dependencies(name string) []string {
+	var out []string
+	for other := range d.trees {
+		if other != name {
+			out = append(out, other)
+		}
+	}
+	return out
+}

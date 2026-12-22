@@ -13,6 +13,8 @@ type program interface {
 	Tree(path string) (*syntax.Tree, bool)
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base)
 	Declares(class syntax.Node) []syntax.Node
+	Type(n syntax.Node) resolve.Identity
+	Dependencies(path string) []string
 }
 
 // Discover returns the tests of a file in source order, and the declarations
@@ -43,6 +45,7 @@ type engine struct {
 	found        []*found
 	unclassified []Unclassified
 	focused      []*focus
+	launches     map[syntax.Node]bool // the classes that a call runs as a suite, nil until one is asked for
 }
 
 // found is a registered test before its surroundings are known in full.
@@ -63,8 +66,9 @@ type place struct {
 	mark   mark          // what decides whether this place is reached
 	loops  []syntax.Node // the loops around it since the last suite or test
 	parent *found
-	direct bool // an item of a suite's own body
-	inBody bool // inside the body of a test, and not of a suite in it
+	calls  []syntax.Node // the functions of the tree that the test called to get here
+	direct bool          // an item of a suite's own body
+	inBody bool          // inside the body of a test, and not of a suite in it
 }
 
 func surface(n syntax.Node) string { return n.Tree().Surface().Name }
