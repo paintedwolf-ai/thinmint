@@ -457,9 +457,9 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 					continue
 				}
 				// Explicit-delta surfaces (Go, PHP, C++, JS/TS/TSX) must bind actual, expected,
-				// and the explicit 0.1 tolerance operand at index 2.
+				// and the explicit 0.1 tolerance operand at index 2 on an allclose check.
 				expectedOK := c.Operands[1].Raw == "3" || c.Operands[1].Raw == "3.0"
-				if c.Kind == "equal" && expectedOK && len(c.Operands) == 3 && c.Operands[2] != nil && c.Operands[2].Raw == "0.1" {
+				if c.Kind == "allclose" && expectedOK && len(c.Operands) == 3 && c.Operands[2] != nil && c.Operands[2].Raw == "0.1" {
 					return true
 				}
 			}
