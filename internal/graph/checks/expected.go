@@ -26,9 +26,12 @@ func (s *Step) limit(by Step) {
 		return
 	}
 	if by.has(frameworks.AsCount) { // it takes the place of the usual number
-		s.Operands = slices.DeleteFunc(slices.Clone(s.Operands), func(o Operand) bool { return o.Role == frameworks.AsCount && !o.Node.Valid() })
+		s.Operands = slices.DeleteFunc(slices.Clone(s.Operands), func(o Operand) bool { return o.Role == frameworks.AsCount && !o.linked && !o.Node.Valid() })
 	}
-	s.Operands = append(s.Operands, by.Operands...)
+	for _, o := range by.Operands {
+		o.linked = true
+		s.Operands = append(s.Operands, o)
+	}
 }
 
 // expected closes the call that a check expects, when its chain has been read.
@@ -40,11 +43,12 @@ func (c *chain) expected() {
 	if c.ended {
 		s.Gaps = append(s.Gaps, c.Gaps...)
 	}
-	calls, counts := 0, 0
+	calls := 0
+	var counts []string
 	for _, o := range s.Operands {
 		switch {
 		case o.Role == frameworks.AsCount:
-			counts++
+			counts = append(counts, o.Row.Counts)
 		case o.Role == frameworks.AsCall:
 			calls++
 		}
@@ -52,7 +56,8 @@ func (c *chain) expected() {
 	if calls != 1 {
 		s.gap(s.At, "it does not say which one call is expected")
 	}
-	if counts > 1 {
+	slices.Sort(counts)
+	if len(counts) > 1 && !slices.Equal(counts, []string{"least", "most"}) {
 		s.gap(s.At, "it states two numbers of calls")
 	}
 }
@@ -115,4 +120,29 @@ func (c *call) described(s *Step, o Operand) []Operand {
 		out = append(out, v)
 	}
 	return out
+}
+
+// count reads a number of calls that another call can give, as in
+// Times(AtLeast(2)). Without a row in the group, a number is the count itself.
+func (c *call) count(s *Step, o frameworks.Operand, f found) {
+	c.claim(f)
+	n := f.nodes[0]
+	from := c.origin(n)
+	m, ok := c.read(from, func(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool) {
+		return c.set.Matcher(surface, o.Group, id, runners...)
+	})
+	switch {
+	case ok && len(m.Steps) == 1 && len(m.Gaps) == 0 && m.Steps[0].has(frameworks.AsCount):
+		by := m.Steps[0]
+		s.Gaps = append(s.Gaps, by.Gaps...)
+		s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
+		if len(by.Unknown) > 0 {
+			s.gap(n, "this number of calls is open")
+		}
+		s.Operands = append(s.Operands, by.Operands...)
+	case !ok && slices.Contains([]frameworks.ArgumentType{"integer", "real"}, c.typeOf(from)):
+		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n})
+	default:
+		s.gap(n, "this number of calls is not known")
+	}
 }

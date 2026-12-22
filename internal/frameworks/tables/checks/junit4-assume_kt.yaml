@@ -1,0 +1,5 @@
+# JUnit 4's Assume, called from Kotlin.
+framework: junit4
+surfaces: [kt]
+bind: [{import: org.junit.Assume}]
+like: junit4-assume

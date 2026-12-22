@@ -1,0 +1,81 @@
+# kotlin.test. The expected value stands first. A trailing block is the code under
+# test, or a function that gives the message.
+framework: kotlin.test
+surfaces: [kt]
+bind: [{import: kotlin.test}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  # With a text before it, the block gives the value. With a value before it, the message.
+  assertTrue:
+  - {takes: {count: [1], block: false}, effect: check, kind: truthy, subject: {argument: 0}}
+  - {takes: {count: [0], block: true}, effect: check, kind: truthy, subject: block}
+  - {takes: {count: [1], block: true}, effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: block}]}
+  - {takes: {count: [1], types: [text], block: true}, effect: check, kind: truthy, subject: block, operands: [{message: 0}]}
+  - {takes: {count: [2], block: false}, effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}
+  - {takes: {count: [2], types: [text, callable], block: false}, effect: check, kind: truthy, subject: {argument: 1, applied: known}, operands: [{message: 0}]}
+  assertFalse:
+  - {takes: {count: [1], block: false}, effect: check, kind: falsy, subject: {argument: 0}}
+  - {takes: {count: [0], block: true}, effect: check, kind: falsy, subject: block}
+  - {takes: {count: [1], block: true}, effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: block}]}
+  - {takes: {count: [1], types: [text], block: true}, effect: check, kind: falsy, subject: block, operands: [{message: 0}]}
+  - {takes: {count: [2], block: false}, effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: 1}]}
+  - {takes: {count: [2], types: [text, callable], block: false}, effect: check, kind: falsy, subject: {argument: 1, applied: known}, operands: [{message: 0}]}
+  assertNull: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: [1, block]}]}
+  # A trailing block gives the message, or runs on the value. Nothing tells which.
+  assertNotNull:
+  - {takes: {block: false}, effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}], returns: subject}
+  - {takes: {block: true}, effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}]}
+  assertSame: {effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}, {message: [2, block]}]}
+  assertNotSame: {effect: check, kind: nonidentity, subject: {argument: 1}, operands: [{expected: 0}, {message: [2, block]}]}
+  # A third argument is the message, or how far two reals may be apart.
+  assertEquals:
+  - {takes: {count: [2]}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: block}]}
+  - {takes: {count: [3], types: [any, any, text], block: false}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, callable], block: false}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, real], block: false}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - {takes: {count: [3], block: true}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: block}]}
+  - {takes: {count: [4]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}]}
+  assertNotEquals:
+  - {takes: {count: [2]}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: block}]}
+  - {takes: {count: [3], types: [any, any, text], block: false}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, callable], block: false}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, real], block: false}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - {takes: {count: [3], block: true}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: block}]}
+  - {takes: {count: [4]}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}]}
+  assertIs: {effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: [1, block]}], returns: subject}
+  assertIsNot: {effect: check, kind: type, accepts_type: subtype, negates: next, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: [1, block]}]}
+  # An element, the key of a map, or a part of a text. A pattern can match any part.
+  assertContains:
+  - {takes: {types: [any]}, effect: check, kind: contains, compares: [method], subject: {argument: 0}, operands: [{expected: 1}, {message: [2, block]}]}
+  - {takes: {types: [object]}, effect: check, kind: has_key, compares: [method], subject: {argument: 0}, operands: [{expected: 1}, {message: [2, block]}]}
+  - {takes: {types: [text, pattern]}, effect: check, kind: pattern, syntax: regex, subject: {argument: 0}, operands: [{expected: 1}, {message: [2, block]}]}
+  - takes: {types: [text]}
+    effect: check
+    kind: contains
+    subject: {argument: 0}
+    operands: [{expected: 1}, {message: [3, block]}]
+    options: [{at: {argument: 2}, is: [true], then: {compares: [ignores_case]}}]
+  # Element by element, and an array inside is one element.
+  assertContentEquals: {effect: check, kind: equal, compares: [own], subject: {argument: 1}, operands: [{expected: 0}, {message: [2, block]}]}
+  expect:
+  - {takes: {count: [1], block: true}, effect: check, kind: equal, compares: [method], subject: block, operands: [{expected: 0}]}
+  - {takes: {count: [2], block: true}, effect: check, kind: equal, compares: [method], subject: block, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {count: [2], block: false}, effect: check, kind: equal, compares: [method], subject: {argument: 1, applied: known}, operands: [{expected: 0}]}
+  - {takes: {count: [3], block: false}, effect: check, kind: equal, compares: [method], subject: {argument: 2, applied: known}, operands: [{expected: 0}, {message: 1}]}
+  # A failed check inside is accepted like any other failure.
+  assertFails:
+  - {takes: {block: true}, effect: check, use: must_fail, subject: block, operands: [{failure: {value: kotlin.Throwable}}, {message: 0}], returns: failure}
+  - {takes: {count: [1], block: false}, effect: check, use: must_fail, subject: {argument: 0}, operands: [{failure: {value: kotlin.Throwable}}], returns: failure}
+  - {takes: {count: [2], block: false}, effect: check, use: must_fail, subject: {argument: 1}, operands: [{failure: {value: kotlin.Throwable}}, {message: 0}], returns: failure}
+  # The class is the type argument or stands first.
+  assertFailsWith:
+  - {takes: {count: [0], block: true}, effect: check, use: must_fail, accepts_type: subtype, subject: block, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [1], types: [text], block: true}, effect: check, use: must_fail, accepts_type: subtype, subject: block, operands: [{failure: {type_argument: 0}}, {message: 0}], returns: failure}
+  - {takes: {count: [1], types: [class], block: true}, effect: check, use: must_fail, accepts_type: subtype, subject: block, operands: [{failure: 0}], returns: failure}
+  - {takes: {count: [2], block: true}, effect: check, use: must_fail, accepts_type: subtype, subject: block, operands: [{failure: 0}, {message: 1}], returns: failure}
+  - {takes: {count: [1], block: false}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], types: [text], block: false}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 1}, operands: [{failure: {type_argument: 0}}, {message: 0}], returns: failure}
+  - {takes: {count: [2], types: [class], block: false}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 1}, operands: [{failure: 0}], returns: failure}
+  - {takes: {count: [3], block: false}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 2}, operands: [{failure: 0}, {message: 1}], returns: failure}
+  fail: {effect: failure, operands: [{message: {rest: 0}}]}
