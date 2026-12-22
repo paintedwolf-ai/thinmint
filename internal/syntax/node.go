@@ -2,6 +2,7 @@ package syntax
 
 import (
 	"errors"
+	"slices"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 )
@@ -117,10 +118,31 @@ func (n *node) after(root *node, inside bool) *node {
 	return nil
 }
 
+// around returns the innermost node that holds a range.
+func (n *node) around(start, end uint32) *node {
+	for {
+		i := slices.IndexFunc(n.kids, func(k kid) bool { return k.node.start <= start && end <= k.node.end })
+		if i < 0 {
+			return n
+		}
+		n = n.kids[i].node
+	}
+}
+
 func (n *node) ChildByFieldName(field string) *node {
 	for _, k := range n.kids {
 		if k.field == field {
 			return k.node
+		}
+	}
+	return nil
+}
+
+// first finds a named node by its kind, in source order.
+func first(root *node, kind string) *node {
+	for n := root; n != nil; n = n.after(root, n.IsNamed()) {
+		if n.IsNamed() && n.Kind() == kind {
+			return n
 		}
 	}
 	return nil

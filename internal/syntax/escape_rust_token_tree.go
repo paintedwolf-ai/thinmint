@@ -111,15 +111,6 @@ func keyworded(root *node, text []byte, from, to int) bool {
 	return false
 }
 
-func first(root *node, kind string) *node {
-	for n := root; n != nil; n = n.after(root, n.IsNamed()) {
-		if n.IsNamed() && n.Kind() == kind {
-			return n
-		}
-	}
-	return nil
-}
-
 // move shifts d to where its text is in the file, without the text added around.
 func (d *Draft) move(by, from, to int, lines []int) {
 	start, end := min(max(d.Span.Start+by, from), to), min(max(d.Span.End+by, from), to)
