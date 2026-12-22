@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"reflect"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -68,8 +69,11 @@ func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 		held.Identity = *known.instance
 	}
 	held.From = known.from
-	return held, known.instance != nil || known.chain != checks.Chain{} || known.from.Valid()
+	return held, known.instance != nil || started(known.chain) || known.from.Valid()
 }
+
+// started says that a value continues a chain.
+func started(c checks.Chain) bool { return !reflect.ValueOf(c).IsZero() }
 
 // memberIdentity resolves a member through what the object holds here.
 func (w *state) memberIdentity(n syntax.Node, object *graph.Value) resolve.Identity {

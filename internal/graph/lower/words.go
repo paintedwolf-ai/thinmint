@@ -33,6 +33,10 @@ var built = map[string][]string{
 // builtRoles are the operands whose role the lowering gives a meaning.
 var builtRoles = []frameworks.Role{frameworks.AsExpected, frameworks.AsTolerance, frameworks.AsMessage, frameworks.AsFailure, frameworks.AsCondition, frameworks.AsHandler, frameworks.AsHandle, frameworks.AsMatcher}
 
+// builtOperand are the fields of an operand that the lowering follows, or that
+// the reader has. A tolerance is compared with its unit and default in tolerant.
+var builtOperand = []string{"Role", "At", "Type", "Group", "Unit", "Default"}
+
 // stating are the keys that say only what a check accepts. Without them the
 // check still runs where it stands, and what it means is not known.
 var stating = keysOf(reflect.TypeFor[frameworks.Meaning](), "view", "joins", "operands", "matcher", "chain")
@@ -51,7 +55,7 @@ func lacks(s checks.Step) []string {
 		out = append(out, "view")
 	}
 	for _, o := range s.Operands {
-		if !slices.Contains(builtRoles, o.Role) || o.Row.Pattern || o.Row.Format != "" || o.Row.Refers && s.Subject.Use != "must_fail" {
+		if !slices.Contains(builtRoles, o.Role) || says(o.Row) {
 			out = append(out, "operands")
 		}
 		if o.Matcher != nil && s.States == nil {
@@ -59,6 +63,17 @@ func lacks(s checks.Step) []string {
 		}
 	}
 	return out
+}
+
+// says reports whether a row says more of an operand than the lowering follows.
+func says(o frameworks.Operand) bool {
+	v := reflect.ValueOf(o)
+	for i := range v.NumField() {
+		if !v.Field(i).IsZero() && !slices.Contains(builtOperand, v.Type().Field(i).Name) {
+			return true
+		}
+	}
+	return false
 }
 
 func unbuilt(row reflect.Value, out []string) []string {

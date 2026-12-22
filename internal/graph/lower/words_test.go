@@ -122,9 +122,20 @@ func TestEveryRole(t *testing.T) {
 	if s := stepWith(frameworks.Operand{}, frameworks.AsExpected); len(lacks(s)) != 0 {
 		t.Errorf("an expected value is followed, and not unknown for %v", lacks(s))
 	}
-	for _, o := range []frameworks.Operand{{Pattern: true}, {Format: "printf"}, {Refers: true}} {
-		if len(lacks(stepWith(o, frameworks.AsExpected))) == 0 {
-			t.Errorf("%+v is neither followed nor unknown", o)
+	for i := range reflect.TypeFor[frameworks.Operand]().NumField() {
+		var o frameworks.Operand
+		f := reflect.ValueOf(&o).Elem().Field(i)
+		switch f.Kind() {
+		case reflect.Bool:
+			f.SetBool(true)
+		case reflect.String:
+			f.SetString("word")
+		case reflect.Pointer:
+			f.Set(reflect.New(f.Type().Elem()))
+		}
+		name := reflect.TypeFor[frameworks.Operand]().Field(i).Name
+		if !f.IsZero() && !slices.Contains(builtOperand, name) && len(lacks(stepWith(o, frameworks.AsExpected))) == 0 {
+			t.Errorf("%s is neither followed nor unknown", name)
 		}
 	}
 }
