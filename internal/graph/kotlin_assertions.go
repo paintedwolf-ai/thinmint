@@ -62,13 +62,21 @@ func kotlinUnpackCall(n *node) (callee *node, typeArgs []*node, args []*node, tr
 	return callee, typeArgs, args, trailingLambda
 }
 
+// kotlinIsGenericCallBinary reports whether tree-sitter-kotlin parsed a generic
+// call such as `foo<Type>(args)` or `foo<Type> { ... }` as a nested
+// `(binary_expression (binary_expression callee "<" Type) ">" suffix)`.
+func (s source) kotlinIsGenericCallBinary(n *node) bool {
+	if kind(n) != "binary_expression" || n.ChildCount() != 3 || s.text(n.Child(1)) != ">" {
+		return false
+	}
+	left := field(n, "left")
+	return kind(left) == "binary_expression" && left.ChildCount() == 3 && s.text(left.Child(1)) == "<"
+}
+
 // kotlinUnpackGenericTrailingLambda recognizes `callee<Type> { ... }`, which
 // tree-sitter-kotlin parses as `(binary_expression (binary_expression callee "<" Type) ">" lambda_literal)`.
 func (s source) kotlinUnpackGenericTrailingLambda(n *node) (callee *node, typeArg *node, lambda *node, ok bool) {
-	if kind(n) != "binary_expression" || n.ChildCount() != 3 {
-		return nil, nil, nil, false
-	}
-	if s.text(n.Child(1)) != ">" {
+	if !s.kotlinIsGenericCallBinary(n) {
 		return nil, nil, nil, false
 	}
 	right := field(n, "right")
@@ -76,9 +84,6 @@ func (s source) kotlinUnpackGenericTrailingLambda(n *node) (callee *node, typeAr
 		return nil, nil, nil, false
 	}
 	left := field(n, "left")
-	if kind(left) != "binary_expression" || left.ChildCount() != 3 || s.text(left.Child(1)) != "<" {
-		return nil, nil, nil, false
-	}
 	return field(left, "left"), field(left, "right"), right, true
 }
 

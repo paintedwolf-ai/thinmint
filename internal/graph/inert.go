@@ -49,6 +49,9 @@ func (il inertLowerer) comparisonOperands(n *node) ([]term, bool) {
 	if n == nil {
 		return nil, false
 	}
+	if il.b.lang == "kt" && il.b.kotlinIsGenericCallBinary(n) {
+		return nil, false
+	}
 	switch kind(n) {
 	case "binary_expression", "binary", "comparison_operator", "equality_expression", "comparison_expression":
 		var operands []*node
@@ -121,10 +124,8 @@ func (il inertLowerer) inertBlockChild(u *unit, parent, child *node, depth int) 
 	if parent == nil || (il.b.lang != "kt" && il.b.lang != "swift") {
 		return nil, false
 	}
-	if il.b.lang == "kt" {
-		if _, _, _, ok := il.b.kotlinUnpackGenericTrailingLambda(child); ok {
-			return nil, false
-		}
+	if il.b.lang == "kt" && il.b.kotlinIsGenericCallBinary(child) {
+		return nil, false
 	}
 	pk := kind(parent)
 	if pk != "statements" && pk != "function_body" && pk != "block" {

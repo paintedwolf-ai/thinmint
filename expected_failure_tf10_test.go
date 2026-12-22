@@ -379,6 +379,27 @@ func TestKotlinSwiftInertDiscardedVsConsumedControls(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "kotlin bare discarded less-than comparison triggers T408",
+			files: map[string]string{
+				"InertTest.kt": "import kotlin.test.Test\nclass InertTest {\n  @Test fun bareLt() {\n    val x = compute(1)\n    x < 2\n  }\n}\n",
+			},
+			want: true,
+		},
+		{
+			name: "kotlin generic method call with type argument is not an inert comparison",
+			files: map[string]string{
+				"InertTest.kt": "import kotlin.test.Test\nclass InertTest {\n  @Test fun genericGet() {\n    koin.get<Simple.ComponentInterface1>(named(\"default\"))\n  }\n}\n",
+			},
+			want: false,
+		},
+		{
+			name: "kotlin generic top-level assertion call with type argument is not an inert comparison",
+			files: map[string]string{
+				"InertTest.kt": "import kotlin.test.Test\nclass InertTest {\n  @Test fun genericAssert() {\n    assertInstanceOf<Person>(maybePerson)\n  }\n}\n",
+			},
+			want: false,
+		},
+		{
 			name: "kotlin trailing comparison in lambda predicate is consumed, not inert",
 			files: map[string]string{
 				"InertTest.kt": "import org.junit.jupiter.api.Test\nimport org.junit.jupiter.api.Assertions.assertTrue\nclass InertTest {\n  @Test fun lambdaPred() {\n    val items = listOf(1, 2)\n    assertTrue(items.any { it == 1 })\n  }\n}\n",
