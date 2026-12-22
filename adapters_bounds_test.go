@@ -1381,6 +1381,40 @@ class AmbiguousChild(DupBase):
 		if !hasAdapterRule(report, "test_transitive_case", "T405") {
 			t.Errorf("transitive unittest.TestCase subclass must be collected: %+v", report.Groups)
 		}
+
+		reboundSrc := `import unittest as ut
+
+class OrdinaryBase:
+    pass
+
+TestCase = OrdinaryBase
+unittest = OrdinaryBase
+
+class ReboundTCChild(TestCase):
+    def test_rebound_tc(self):
+        assert 1 == 1
+
+class ReboundModChild(unittest.TestCase):
+    def test_rebound_mod(self):
+        assert 1 == 1
+
+class AliasedUnitSuite(ut.TestCase):
+    def test_aliased_case(self):
+        self.assertEqual(1, 1)
+`
+		reboundRep := scanSnippet(t, "test_rebound_classes.py", reboundSrc)
+		if reboundRep.Run.Tests != 1 {
+			t.Errorf("expected only AliasedUnitSuite.test_aliased_case (1 test), got %d", reboundRep.Run.Tests)
+		}
+		if hasAdapterRule(reboundRep, "test_rebound_tc", "T405") {
+			t.Errorf("rebound TestCase = OrdinaryBase must NOT be collected: %+v", reboundRep.Groups)
+		}
+		if hasAdapterRule(reboundRep, "test_rebound_mod", "T405") {
+			t.Errorf("rebound unittest = OrdinaryBase must NOT be collected: %+v", reboundRep.Groups)
+		}
+		if !hasAdapterRule(reboundRep, "test_aliased_case", "T405") {
+			t.Errorf("aliased ut.TestCase subclass must be collected: %+v", reboundRep.Groups)
+		}
 	})
 
 	t.Run("web_direct_test_skip_alias_and_formatting", func(t *testing.T) {

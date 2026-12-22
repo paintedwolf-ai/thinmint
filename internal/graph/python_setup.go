@@ -164,7 +164,7 @@ func (info *pyClassInfo) mayInheritTestCase(textOf func(*node) string) bool {
 }
 
 func pythonIsStdlibTestCaseBase(s source, base *node) bool {
-	if base == nil {
+	if base == nil || s.pyImports == nil {
 		return false
 	}
 	isStdlibTarget := func(target string) bool {
@@ -173,28 +173,9 @@ func pythonIsStdlibTestCaseBase(s source, base *node) bool {
 			target == "unittest.IsolatedAsyncioTestCase" ||
 			target == "unittest.async_case.IsolatedAsyncioTestCase"
 	}
-	raw := s.text(base)
-	switch raw {
-	case "unittest.TestCase", "unittest.case.TestCase", "unittest.IsolatedAsyncioTestCase", "unittest.async_case.IsolatedAsyncioTestCase":
-		target, imported := s.pyImports["unittest"]
-		return !imported || target == "unittest"
-	case "TestCase", "IsolatedAsyncioTestCase":
-		target, imported := s.pyImports[raw]
-		if !imported {
-			if s.pyClasses != nil {
-				_, local := s.pyClasses.byName[raw]
-				return !local
-			}
-			return true
-		}
-		return isStdlibTarget(target)
-	}
-	if s.pyImports == nil {
-		return false
-	}
 	switch kind(base) {
 	case "identifier":
-		return isStdlibTarget(s.pyImports[raw])
+		return isStdlibTarget(s.pyImports[s.text(base)])
 	case "attribute":
 		attr := s.text(field(base, "attribute"))
 		obj := field(base, "object")
