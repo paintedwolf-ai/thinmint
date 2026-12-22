@@ -29,7 +29,11 @@ func (w *walker) operator(n syntax.Node) *graph.Value {
 		return left
 	}
 	if len(operands) == 2 {
-		return w.binary(n, ops[0], left, w.eval(operands[1]))
+		right := w.eval(operands[1])
+		if ops[0] == syntax.OpEq || ops[0] == syntax.OpNe {
+			left, right = w.asks(operands[0], left), w.asks(operands[1], right)
+		}
+		return w.binary(n, ops[0], left, right)
 	}
 	return w.chain(n, ops, operands, left)
 }
@@ -84,6 +88,9 @@ func (w *walker) binary(n syntax.Node, op syntax.Operator, left, right *graph.Va
 		w.fails("overflow", n)
 	}
 	w.mayRunUserCode(n, op, left, right)
+	if op == syntax.OpEq || op == syntax.OpNe {
+		return w.equality(n, op, left, right)
+	}
 	return w.expression(n, symbol(op), left, right)
 }
 
