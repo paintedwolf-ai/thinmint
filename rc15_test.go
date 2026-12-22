@@ -20,6 +20,7 @@ rules:
 - id: T639
   title: Checks hold for an empty result
   scope: test
+  about: checks
   severity: low
   claim: admits
   select:
@@ -28,7 +29,6 @@ rules:
     where:
       all:
       - fact: [production, res.origin]
-      - call: [test.closed_checks, test]
       - not:
           call: [test.reached, test, res]
       - fact: [accepts_empty_collection, test, res]

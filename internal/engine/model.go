@@ -184,7 +184,7 @@ func (a *arena) wrap(x any) *node {
 		if v.Unknown {
 			n.Fields["regions"] = []*node(nil)
 			n.Fields["exits"] = []*node(nil)
-			incomplete(n, "checks", "operations", "visits", "regions", "exits")
+			incomplete(n, "checks", "operations", "assumptions", "visits", "regions", "exits")
 		} else {
 			n.Fields["regions"] = many(a, v.Regions)
 			n.Fields["exits"] = many(a, v.Exits)
@@ -276,12 +276,21 @@ func (a *arena) wrap(x any) *node {
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "pairs", "flows")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "parameters", "pairs", "flows", "regions", "exits")
 		case !v.ChecksClosed():
 			incomplete(n, "subjects", "checks", "pairs")
 		}
 		if v.Widest() == graph.DeclarationExtent {
 			incomplete(n, "paths")
+		}
+		// Regions and loops hide what their declaration hides.
+		for _, inner := range slices.Concat(n.Fields["regions"].([]*node), n.Fields["loops"].([]*node)) {
+			if v.Widest() > graph.VariableExtent {
+				incomplete(inner, "operations", "exits")
+			}
+			if !v.ChecksClosed() {
+				incomplete(inner, "checks")
+			}
 		}
 		var pairs []*node
 		visited := 0
