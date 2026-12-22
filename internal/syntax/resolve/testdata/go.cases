@@ -625,7 +625,6 @@ func Add() {}
 
 === replace in go.mod
 is: dep/a.go:3 function
-today: wrong (8 import paths)
 --- a.go
 package m
 
@@ -955,7 +954,6 @@ module ex.com/m
 
 === unexported member of another package
 none: it does not compile
-today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -973,7 +971,6 @@ func low() {}
 
 === dot import of an unexported name over a builtin
 is: external builtin.len
-today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -991,7 +988,6 @@ func len() {}
 
 === declaration in a test file seen from outside
 none: it does not compile
-today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -1013,7 +1009,6 @@ func H() {}
 
 === two packages in one directory
 is: p/a.go:3 function
-today: unknown
 --- a.go
 package m
 
@@ -1037,7 +1032,6 @@ func H() {}
 
 === ignored file of a package with a short name
 is: p/a.go:3 function
-today: unknown
 --- a.go
 package m
 
@@ -1061,7 +1055,6 @@ func H() {}
 
 === ignored file, short name used
 none: it does not compile
-today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -1162,7 +1155,6 @@ module ex.com/m
 
 === replace in a block with a version
 is: dep/a.go:3 function
-today: wrong (8 import paths)
 --- a.go
 package m
 
@@ -1257,7 +1249,6 @@ replace ex.com/dep => ../dep
 
 === replace by another copy in the tree
 is: fork/a.go:3 function
-today: wrong (8 import paths)
 --- a.go
 package m
 
@@ -1333,7 +1324,6 @@ var Low = low
 
 === ignored file beside its package
 is: b.go:3 function
-today: unknown
 --- a.go
 package main
 
@@ -1374,7 +1364,6 @@ module ex.com/m
 
 === ignored file does not see its directory
 none: it does not compile
-today: wrong (14 visibility)
 --- a.go
 package main
 
@@ -1392,7 +1381,6 @@ module ex.com/m
 
 === package of nothing but tests
 none: it does not compile
-today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -1894,5 +1882,43 @@ func Id[T any](x T) T { return x }
 func F() {
 	Id[int](1) //? Id
 }
+--- go.mod
+module ex.com/m
+
+=== file that some builds leave out
+none: b.go:3 or gen.go:5
+--- a.go
+package main
+
+func F() {
+	help() //? help
+}
+--- b.go
+package main
+
+func help() {}
+--- gen.go
+//go:build ignore || special
+
+package main
+
+func help() {}
+--- go.mod
+module ex.com/m
+
+=== file whose condition always holds
+is: gen.go:5 function
+--- a.go
+package main
+
+func F() {
+	help() //? help
+}
+--- gen.go
+//go:build !ignore
+
+package main
+
+func help() {}
 --- go.mod
 module ex.com/m
