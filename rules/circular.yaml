@@ -252,8 +252,7 @@ rules:
     as: item
     where:
       all:
-      - call: [check.membership, item]
-      - fact: [collection, item.subject]
+      - call: [check.collection_membership, item]
       - not:
           call: [test.reached, test, item.subject]
       - none:

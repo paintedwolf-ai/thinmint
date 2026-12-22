@@ -667,6 +667,25 @@ var defaultConformanceVerifier = map[string]func(tests []*Test) bool{
 		}
 		return false
 	},
+	"collection_membership": func(tests []*Test) bool {
+		for _, x := range tests {
+			for _, c := range x.Checks {
+				if c.Kind != "contains" || len(c.Operands) < 2 {
+					continue
+				}
+				subj, elem := c.Operands[0], c.Operands[1]
+				if subj == nil || elem == nil || subj.Kind != "collection" {
+					continue
+				}
+				for _, item := range subj.Args {
+					if item != nil && item.Kind == elem.Kind && item.Raw == elem.Raw && item.Raw != "" {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	},
 }
 
 // defaultConformanceControlVerifier requires every control fixture to prove
@@ -767,5 +786,8 @@ var defaultConformanceControlVerifier = map[string]func(tests []*Test) bool{
 	},
 	"block_expected_failure": func(tests []*Test) bool {
 		return len(tests) == 1 && len(tests[0].Checks) >= 1
+	},
+	"collection_membership": func(tests []*Test) bool {
+		return len(tests) == 1 && hasAnyCheckOfKind(tests, "contains")
 	},
 }

@@ -182,7 +182,9 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 				return nil
 			}
 			visiting[e.name] = true
-			out := eval(p.predicates[e.name])
+			out := map[string]string{}
+			mergeExcl(out, exclFor("call:"+e.name))
+			mergeExcl(out, eval(p.predicates[e.name]))
 			delete(visiting, e.name)
 			return out
 		case "select", "exists":

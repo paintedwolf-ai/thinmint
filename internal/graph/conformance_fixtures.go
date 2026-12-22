@@ -768,4 +768,63 @@ func addWildcardAndBlockConstructCells(out map[string]map[string]ConformanceCell
 			out["block_expected_failure"][a.name] = ConformanceCell{Unsupported: reason}
 		}
 	}
+	addCollectionMembershipConstructCells(out)
+}
+
+func addCollectionMembershipConstructCells(out map[string]map[string]ConformanceCell) {
+	out["collection_membership"] = map[string]ConformanceCell{
+		"py": {
+			Path:     "test_cm.py",
+			Positive: "def test_m():\n    xs = [1, 2]\n    assert 1 in xs\n",
+			Control:  "def test_m():\n    xs = [1, 2]\n    assert 9 in xs\n",
+		},
+		"go": {
+			Path:     "cm_test.go",
+			Positive: "package demo\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestM(t *testing.T) {\n\txs := []int{1, 2}\n\tassert.Contains(t, xs, 1)\n}\n",
+			Control:  "package demo\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestM(t *testing.T) {\n\txs := []int{1, 2}\n\tassert.Contains(t, xs, 9)\n}\n",
+		},
+		"java": {
+			Path:     "CmTest.java",
+			Positive: "import org.junit.jupiter.api.Test;\nimport static org.assertj.core.api.Assertions.*;\nclass CmTest {\n  @Test void m() { int[] xs = {1, 2}; assertThat(xs).contains(1); }\n}\n",
+			Control:  "import org.junit.jupiter.api.Test;\nimport static org.assertj.core.api.Assertions.*;\nclass CmTest {\n  @Test void m() { int[] xs = {1, 2}; assertThat(xs).contains(9); }\n}\n",
+		},
+		"cs": {
+			Path:     "CmTests.cs",
+			Positive: "using Xunit;\npublic class CmTests {\n  [Fact] public void M() { int[] xs = { 1, 2 }; Assert.Contains(1, xs); }\n}\n",
+			Control:  "using Xunit;\npublic class CmTests {\n  [Fact] public void M() { int[] xs = { 1, 2 }; Assert.Contains(9, xs); }\n}\n",
+		},
+		"php": {
+			Path:     "CmTest.php",
+			Positive: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CmTest extends TestCase {\n  public function testM(): void { $xs = [1, 2]; $this->assertContains(1, $xs); }\n}\n",
+			Control:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CmTest extends TestCase {\n  public function testM(): void { $xs = [1, 2]; $this->assertContains(9, $xs); }\n}\n",
+		},
+		"rb": {
+			Path:     "cm_spec.rb",
+			Positive: "RSpec.describe 'cm' do\n  it 'm' do\n    xs = [1, 2]\n    expect(xs).to include(1)\n  end\nend\n",
+			Control:  "RSpec.describe 'cm' do\n  it 'm' do\n    xs = [1, 2]\n    expect(xs).to include(9)\n  end\nend\n",
+		},
+		"swift": {
+			Path:     "CmTests.swift",
+			Positive: "import Testing\n@Test func m() { let xs = [1, 2]; #expect(xs.contains(1)) }\n",
+			Control:  "import Testing\n@Test func m() { let xs = [1, 2]; #expect(xs.contains(9)) }\n",
+		},
+		"cpp": {
+			Path:     "cm_test.cc",
+			Positive: "#include <gtest/gtest.h>\n#include <gmock/gmock.h>\nusing ::testing::Contains;\nTEST(CmTest, M) { auto xs = {1, 2}; EXPECT_THAT(xs, Contains(1)); }\n",
+			Control:  "#include <gtest/gtest.h>\n#include <gmock/gmock.h>\nusing ::testing::Contains;\nTEST(CmTest, M) { auto xs = {1, 2}; EXPECT_THAT(xs, Contains(9)); }\n",
+		},
+		"rs": {
+			Unsupported: "Rust slice/Vec contains(&x) borrows its element operand via &x rather than binding the unborrowed element directly",
+		},
+		"kt": {
+			Unsupported: "Kotlin collection factories (listOf/intArrayOf/arrayOf) parse as call expressions rather than collection literals",
+		},
+	}
+	for _, spec := range []struct{ surface, ext string }{{"js", "js"}, {"ts", "ts"}, {"tsx", "tsx"}} {
+		out["collection_membership"][spec.surface] = ConformanceCell{
+			Path:     "cm.test." + spec.ext,
+			Positive: "test(\"m\", () => { const xs = [1, 2]; expect(xs).toContain(1); })\n",
+			Control:  "test(\"m\", () => { const xs = [1, 2]; expect(xs).toContain(9); })\n",
+		}
+	}
 }

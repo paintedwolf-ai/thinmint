@@ -150,13 +150,18 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 	if len(surfaces) == 0 {
 		t.Fatal("expected non-empty surfaces")
 	}
+	plan := bundledPlanForTests(t)
 	seenKeys := map[string]bool{}
 	for _, b := range narrowConstructBindings {
 		if seenKeys[b.key] {
 			t.Errorf("duplicate narrowConstructBindings key %q", b.key)
 		}
 		seenKeys[b.key] = true
-		if b.key != "field:parameters" {
+		if pred, isCall := strings.CutPrefix(b.key, "call:"); isCall {
+			if _, err := plan.Describe("predicate", pred); err != nil {
+				t.Errorf("narrowConstructBindings key %q references unknown predicate %q: %v", b.key, pred, err)
+			}
+		} else if b.key != "field:parameters" {
 			base, _, _ := strings.Cut(b.key, ":")
 			if _, ok := reg.Facts[base]; !ok {
 				t.Errorf("narrowConstructBindings key %q references unregistered fact %q", b.key, base)

@@ -410,3 +410,77 @@ func TestKotlinSwiftInertDiscardedVsConsumedControls(t *testing.T) {
 		})
 	}
 }
+
+// TestCollectionMembershipLimitationProbes retains executable probes for the
+// two surfaces where collection_membership is explicitly unsupported:
+// - Rust: contains(&x) borrows its element operand via &x (reference_expression)
+// - Kotlin: listOf/intArrayOf parse as call expressions rather than collections
+// Each probe verifies test discovery, check lowering, the exact missing binding
+// or kind, and a paired control, while confirming general collection/membership
+// support remains intact.
+func TestCollectionMembershipLimitationProbes(t *testing.T) {
+	t.Run("rust borrowed contains operand does not bind unborrowed element", func(t *testing.T) {
+		probe := "#[test]\nfn fixture() {\n    let xs = [1, 2];\n    assert!(xs.contains(&1));\n}\n"
+		control := "#[test]\nfn absent() {\n    let xs = [1, 2];\n    assert!(xs.contains(&9));\n}\n"
+		test := lowerSingleTest(t, "mem_test.rs", probe)
+		var found *graph.Check
+		for _, c := range test.Checks {
+			if c.Kind == "contains" && len(c.Operands) >= 2 {
+				found = c
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("expected lowered contains check in Rust probe, got %+v", test.Checks)
+		}
+		if found.Operands[0].Kind != "collection" {
+			t.Fatalf("expected Rust array literal subject to keep collection kind, got %q", found.Operands[0].Kind)
+		}
+		if found.Operands[1].Raw != "&1" {
+			t.Fatalf("expected borrowed operand \"&1\", got %q (kind=%q)", found.Operands[1].Raw, found.Operands[1].Kind)
+		}
+		for _, item := range found.Operands[0].Args {
+			if item.Kind == found.Operands[1].Kind && item.Raw == found.Operands[1].Raw {
+				t.Fatalf("borrowed operand unexpectedly matched unborrowed element %+v; promote to rules/slices.yaml", item)
+			}
+		}
+		rProbe := lossScan(t, nil, map[string]string{"mem_test.rs": probe})
+		if rProbe.Run.Tests != 1 || hasRule(rProbe, "T607") {
+			t.Fatalf("probe: Tests=%d T607=%v", rProbe.Run.Tests, hasRule(rProbe, "T607"))
+		}
+		rCtrl := lossScan(t, nil, map[string]string{"mem_test.rs": control})
+		if rCtrl.Run.Tests != 1 || hasRule(rCtrl, "T607") {
+			t.Fatalf("control: Tests=%d T607=%v", rCtrl.Run.Tests, hasRule(rCtrl, "T607"))
+		}
+	})
+
+	t.Run("kotlin factory listOf lowers as call rather than collection", func(t *testing.T) {
+		probe := "import kotlin.test.*\nclass MemTest {\n  @Test fun fixture() {\n    val xs = listOf(1, 2)\n    assertTrue(xs.contains(1))\n  }\n}\n"
+		control := "import kotlin.test.*\nclass MemTest {\n  @Test fun absent() {\n    val xs = listOf(1, 2)\n    assertTrue(xs.contains(9))\n  }\n}\n"
+		test := lowerSingleTest(t, "MemTest.kt", probe)
+		var found *graph.Check
+		for _, c := range test.Checks {
+			if c.Kind == "contains" && len(c.Operands) >= 2 {
+				found = c
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("expected lowered contains check in Kotlin probe, got %+v", test.Checks)
+		}
+		if found.Operands[0].Kind == "collection" {
+			t.Fatalf("Kotlin listOf now lowers as collection; promote to rules/slices.yaml and rules/circular.yaml")
+		}
+		if found.Operands[0].Kind != "call" {
+			t.Fatalf("expected Kotlin listOf subject to lower as call, got %q", found.Operands[0].Kind)
+		}
+		rProbe := lossScan(t, nil, map[string]string{"MemTest.kt": probe})
+		if rProbe.Run.Tests != 1 || hasRule(rProbe, "T607") {
+			t.Fatalf("probe: Tests=%d T607=%v", rProbe.Run.Tests, hasRule(rProbe, "T607"))
+		}
+		rCtrl := lossScan(t, nil, map[string]string{"MemTest.kt": control})
+		if rCtrl.Run.Tests != 1 || hasRule(rCtrl, "T607") {
+			t.Fatalf("control: Tests=%d T607=%v", rCtrl.Run.Tests, hasRule(rCtrl, "T607"))
+		}
+	})
+}
