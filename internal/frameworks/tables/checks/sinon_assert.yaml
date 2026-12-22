@@ -1,5 +1,5 @@
-# https://sinonjs.org/concepts/assertions/. calledWith accepts a call with more arguments,
-# which has no row.
+# https://sinonjs.org/concepts/assertions/ and src/sinon/assert.js. The checks of
+# unknown kind compare several calls, or accept a call with more arguments.
 framework: sinon-assert
 surfaces: [js, ts, tsx]
 bind:
@@ -16,4 +16,24 @@ names:
   assert.callCount: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: 1}]}
   assert.calledWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
   assert.calledOnceWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 1}}, {matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
+  assert.match: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.calledOn: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.alwaysCalledOn: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.calledWithNew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.alwaysCalledWithNew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.calledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.alwaysCalledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.calledOnceWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.neverCalledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.calledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.alwaysCalledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.calledOnceWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.neverCalledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.alwaysCalledWithExactly: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.threw: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.alwaysThrew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  assert.callOrder: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  assert.pass: {effect: none}
   assert.fail: {effect: failure, operands: [{message: 0}]}
+  verify: {effect: check, kind: unknown}
+  verifyAndRestore: verify
