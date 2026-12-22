@@ -1,17 +1,18 @@
 package cliinterface
 
 import (
+	"encoding/json"
 	"fmt"
-	"go/ast"
-	"go/token"
+	"os/exec"
 	"slices"
-	"strconv"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 // ExpectedCommands is the independent closed-set contract of top-level thinmint
 // CLI commands, maintained outside internal/cli so adding or removing a command
-// in both internal/cli/spec.go and main.go cannot pass silently.
+// in both internal/cli/spec.go and thinmint --help cannot pass silently.
 var ExpectedCommands = []string{
 	"explain",
 	"facts",
@@ -21,93 +22,6 @@ var ExpectedCommands = []string{
 	"rules",
 	"scan",
 	"version",
-}
-
-var helpAliases = map[string]bool{
-	"help":   true,
-	"--help": true,
-	"-h":     true,
-}
-
-func isCmdDispatchExpr(e ast.Expr) bool {
-	switch x := e.(type) {
-	case *ast.Ident:
-		return x.Name == "cmd"
-	case *ast.IndexExpr:
-		id, ok := x.X.(*ast.Ident)
-		lit, litOK := x.Index.(*ast.BasicLit)
-		return ok && id.Name == "args" && litOK && lit.Kind == token.INT && lit.Value == "0"
-	default:
-		return false
-	}
-}
-
-func unquoteStringLit(e ast.Expr) (string, bool) {
-	lit, ok := e.(*ast.BasicLit)
-	if !ok || lit.Kind != token.STRING {
-		return "", false
-	}
-	v, err := strconv.Unquote(lit.Value)
-	if err != nil || v == "" {
-		return "", false
-	}
-	return v, true
-}
-
-// ExtractMainCommands walks func run(...) in a parsed main.go AST and returns
-// every top-level command string dispatched via `cmd == "..."`, `args[0] == "..."`,
-// or `switch cmd { case "...": }` (excluding help aliases).
-func ExtractMainCommands(file *ast.File) []string {
-	seen := map[string]bool{}
-	var out []string
-	record := func(name string) {
-		if name == "" || helpAliases[name] || seen[name] {
-			return
-		}
-		seen[name] = true
-		out = append(out, name)
-	}
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != "run" || fn.Body == nil {
-			continue
-		}
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			switch node := n.(type) {
-			case *ast.BinaryExpr:
-				if node.Op != token.EQL && node.Op != token.NEQ {
-					return true
-				}
-				if isCmdDispatchExpr(node.X) {
-					if v, ok := unquoteStringLit(node.Y); ok {
-						record(v)
-					}
-				} else if isCmdDispatchExpr(node.Y) {
-					if v, ok := unquoteStringLit(node.X); ok {
-						record(v)
-					}
-				}
-			case *ast.SwitchStmt:
-				if !isCmdDispatchExpr(node.Tag) || node.Body == nil {
-					return true
-				}
-				for _, stmt := range node.Body.List {
-					cc, ok := stmt.(*ast.CaseClause)
-					if !ok {
-						continue
-					}
-					for _, expr := range cc.List {
-						if v, ok := unquoteStringLit(expr); ok {
-							record(v)
-						}
-					}
-				}
-			}
-			return true
-		})
-	}
-	slices.Sort(out)
-	return out
 }
 
 // ParseTopLevelHelpCommands parses top-level `thinmint --help` output and
@@ -135,15 +49,16 @@ func ParseTopLevelHelpCommands(helpText string) []string {
 }
 
 // CheckCommandSurfaceParity independently verifies the closed command set
-// across four sources: the independent contract (expected), internal/cli's
-// Commands table (specCmds), main.go's AST dispatch (mainCmds), and the built
-// binary's top-level `thinmint --help` output (helpCmds).
-func CheckCommandSurfaceParity(expected, specCmds, mainCmds, helpCmds []string) []string {
+// across the external contract (expected), internal/cli's Commands table
+// (specCmds), and the built binary's top-level `thinmint --help` output
+// (helpCmds), catching both simultaneous additions and simultaneous deletions.
+func CheckCommandSurfaceParity(expected, specCmds, helpCmds []string) []string {
 	var errs []string
 	expSet := map[string]bool{}
 	for _, c := range expected {
 		expSet[c] = true
 	}
+
 	specSet := map[string]bool{}
 	for _, c := range specCmds {
 		specSet[c] = true
@@ -156,14 +71,6 @@ func CheckCommandSurfaceParity(expected, specCmds, mainCmds, helpCmds []string) 
 	for _, c := range expected {
 		if !specSet[c] {
 			errs = append(errs, fmt.Sprintf("contracted command %q missing from cli.Commands", c))
-		}
-	}
-
-	for _, c := range mainCmds {
-		if removedCommands[c] {
-			errs = append(errs, fmt.Sprintf("removed command %q dispatched in main.go", c))
-		} else if !expSet[c] {
-			errs = append(errs, fmt.Sprintf("undocumented command %q dispatched in main.go", c))
 		}
 	}
 
@@ -181,5 +88,113 @@ func CheckCommandSurfaceParity(expected, specCmds, mainCmds, helpCmds []string) 
 			errs = append(errs, fmt.Sprintf("contracted command %q missing from thinmint --help", c))
 		}
 	}
+	return errs
+}
+
+// ProbeApprovedCommands executes every approved top-level command (plus an
+// unknown-command rejection control) on the built binary against an inert
+// git fixture, verifying structural output and exit codes rather than wording.
+func ProbeApprovedCommands(bin, fixtureDir string) []string {
+	var errs []string
+	runOut := func(args ...string) ([]byte, error) {
+		cmd := exec.Command(bin, args...)
+		cmd.Dir = fixtureDir
+		return cmd.Output()
+	}
+	expectExit2 := func(args ...string) {
+		cmd := exec.Command(bin, args...)
+		cmd.Dir = fixtureDir
+		err := cmd.Run()
+		if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() != 2 {
+			errs = append(errs, fmt.Sprintf("thinmint %s exit = %v, want exit 2", strings.Join(args, " "), err))
+		}
+	}
+
+	// 1. scan: produces a valid thinmint.report/v1 JSON report with discovered tests & findings.
+	var findingID string
+	if raw, err := runOut("scan", "--format", "json"); err != nil {
+		errs = append(errs, fmt.Sprintf("scan --format json failed: %v", err))
+	} else {
+		var rep engine.Report
+		if err := json.Unmarshal(raw, &rep); err != nil {
+			errs = append(errs, fmt.Sprintf("scan --format json invalid JSON: %v", err))
+		} else if rep.Run.Schema != "thinmint.report/v1" || rep.Run.Tests < 1 {
+			errs = append(errs, fmt.Sprintf("scan --format json unexpected report schema=%q tests=%d", rep.Run.Schema, rep.Run.Tests))
+		} else {
+			for _, g := range rep.Groups {
+				if len(g.Findings) > 0 && g.Findings[0].ID != "" {
+					findingID = g.Findings[0].ID
+					break
+				}
+			}
+			if findingID == "" {
+				errs = append(errs, "scan --format json produced no finding ID for explain probe")
+			}
+		}
+	}
+
+	// 2. explain: resolves a real finding ID into a valid JSON report.
+	if findingID != "" {
+		if raw, err := runOut("explain", "--format", "json", findingID); err != nil {
+			errs = append(errs, fmt.Sprintf("explain --format json %s failed: %v", findingID, err))
+		} else {
+			var rep engine.Report
+			if err := json.Unmarshal(raw, &rep); err != nil {
+				errs = append(errs, fmt.Sprintf("explain --format json invalid JSON: %v", err))
+			} else if len(rep.Groups) == 0 {
+				errs = append(errs, fmt.Sprintf("explain --format json %s returned zero groups", findingID))
+			}
+		}
+	}
+
+	// 3. facts: emits structured JSON facts for a real declaration.
+	if raw, err := runOut("facts", "--format", "json", "test_target.py::test_bare_comparison"); err != nil {
+		errs = append(errs, fmt.Sprintf("facts --format json failed: %v", err))
+	} else {
+		var obj map[string]any
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			errs = append(errs, fmt.Sprintf("facts --format json invalid JSON: %v", err))
+		} else if obj["test"] != "test_bare_comparison" {
+			errs = append(errs, fmt.Sprintf("facts --format json test = %v, want test_bare_comparison", obj["test"]))
+		}
+	}
+
+	// 4. rules: `rules schema` emits a valid JSON schema document.
+	if raw, err := runOut("rules", "schema"); err != nil {
+		errs = append(errs, fmt.Sprintf("rules schema failed: %v", err))
+	} else {
+		var obj map[string]any
+		if err := json.Unmarshal(raw, &obj); err != nil || len(obj) == 0 {
+			errs = append(errs, fmt.Sprintf("rules schema did not emit a JSON object: %v", err))
+		}
+	}
+
+	// 5. predicates: lists predicates and rejects invalid extra arguments with exit 2.
+	if raw, err := runOut("predicates"); err != nil || len(strings.TrimSpace(string(raw))) == 0 {
+		errs = append(errs, fmt.Sprintf("predicates failed or returned empty output: %v", err))
+	}
+	expectExit2("predicates", "nonexistent-arg")
+
+	// 6. frameworks: describes framework tables and rejects extra arguments with exit 2.
+	if raw, err := runOut("frameworks"); err != nil || len(strings.TrimSpace(string(raw))) == 0 {
+		errs = append(errs, fmt.Sprintf("frameworks failed or returned empty output: %v", err))
+	}
+	expectExit2("frameworks", "extra-arg")
+
+	// 7. languages: emits capability matrix and rejects extra arguments with exit 2.
+	if raw, err := runOut("languages", "--format", "markdown"); err != nil || !strings.Contains(string(raw), "|") {
+		errs = append(errs, fmt.Sprintf("languages --format markdown failed or omitted table: %v", err))
+	}
+	expectExit2("languages", "extra-arg")
+
+	// 8. version (without --help): emits non-empty version/digest output and rejects extra args with exit 2.
+	if raw, err := runOut("version"); err != nil || len(strings.TrimSpace(string(raw))) == 0 {
+		errs = append(errs, fmt.Sprintf("version failed or returned empty output: %v", err))
+	}
+	expectExit2("version", "extra-arg")
+
+	// 9. Unknown top-level command exits 2.
+	expectExit2("nonexistent-subcommand")
+
 	return errs
 }

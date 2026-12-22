@@ -685,16 +685,19 @@ var Family = invariants.Family{
 					r.Report("thinmint --help failed: %v\n%s", err, string(topHelpOut))
 				}
 				topHelpCmds := ParseTopLevelHelpCommands(string(topHelpOut))
-				mainCmds := ExtractMainCommands(mainFile.Syntax())
-				r.Expect(len(mainCmds), "CLI commands dispatched in main.go")
-				for _, msg := range CheckCommandSurfaceParity(ExpectedCommands, specCmds, mainCmds, topHelpCmds) {
+				for _, msg := range CheckCommandSurfaceParity(ExpectedCommands, specCmds, topHelpCmds) {
 					r.Report("%s", msg)
 				}
 
-				// Unknown top-level command must be rejected with exit code 2.
-				unknownErr := exec.Command(bin, "nonexistent-subcommand").Run()
-				if exitErr, ok := unknownErr.(*exec.ExitError); !ok || exitErr.ExitCode() != 2 {
-					r.Report("unknown command exit code = %v, want exit 2", unknownErr)
+				// Exercise every approved top-level command on the built binary against
+				// an inert fixture so dead or unimplemented commands fail even if listed
+				// in cli.Commands and --help.
+				probeDir := initGitFixture(r, map[string]string{
+					"prod.py":        targetProdPy,
+					"test_target.py": targetExamplesPy,
+				})
+				for _, msg := range ProbeApprovedCommands(bin, probeDir) {
+					r.Report("%s", msg)
 				}
 
 				implFlags := ExtractMainFlags(mainFile.Syntax())

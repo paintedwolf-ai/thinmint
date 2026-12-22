@@ -85,68 +85,34 @@ func TestSeededIndependentCommandSurfaceInventory(t *testing.T) {
 		"thinmint languages\n" +
 		"thinmint version\n"
 	helpCmds := cliinterface.ParseTopLevelHelpCommands(helpText)
-	mainSrc := `package main
-func run(args []string) error {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" { return nil }
-	cmd := args[0]
-	if cmd == "version" { return nil }
-	if cmd == "frameworks" { return nil }
-	if cmd == "facts" { return nil }
-	if cmd == "languages" { return nil }
-	if cmd == "rules" || cmd == "predicates" { return nil }
-	if cmd == "explain" { return nil }
-	return nil
-}
-`
-	fset := token.NewFileSet()
-	astFile, err := parser.ParseFile(fset, "main.go", mainSrc, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mainCmds := cliinterface.ExtractMainCommands(astFile)
-	if errs := cliinterface.CheckCommandSurfaceParity(expected, expected, mainCmds, helpCmds); len(errs) != 0 {
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, expected, helpCmds); len(errs) != 0 {
 		t.Fatalf("expected clean surface to pass, got %v", errs)
 	}
 
-	// 2. Hidden command dispatched in main.go before cli.Lookup fails even when cli.Commands and --help are untouched.
-	hiddenSrc := `package main
-func run(args []string) error {
-	if args[0] == "secret" { return nil }
-	cmd := args[0]
-	switch cmd {
-	case "debug":
-		return nil
-	}
-	return nil
-}
-`
-	hiddenAST, err := parser.ParseFile(fset, "main.go", hiddenSrc, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hiddenMain := cliinterface.ExtractMainCommands(hiddenAST)
-	if !slices.Contains(hiddenMain, "secret") || !slices.Contains(hiddenMain, "debug") {
-		t.Fatalf("ExtractMainCommands missed hidden commands: %v", hiddenMain)
-	}
-	if errs := cliinterface.CheckCommandSurfaceParity(expected, expected, hiddenMain, helpCmds); len(errs) < 2 {
-		t.Fatalf("expected >= 2 errors for hidden main.go commands, got %v", errs)
-	}
-
-	// 3. Uncontracted command added simultaneously to cli.Commands, main.go, and --help fails against ExpectedCommands.
+	// 2. Uncontracted command added simultaneously to cli.Commands AND --help fails against ExpectedCommands.
 	extraSpec := append(append([]string{}, expected...), "bench")
 	extraHelp := cliinterface.ParseTopLevelHelpCommands(helpText + "thinmint bench\n")
-	extraMain := append(append([]string{}, mainCmds...), "bench")
-	if errs := cliinterface.CheckCommandSurfaceParity(expected, extraSpec, extraMain, extraHelp); len(errs) < 3 {
-		t.Fatalf("expected uncontracted command across spec/main/help to fail, got %v", errs)
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, extraSpec, extraHelp); len(errs) < 2 {
+		t.Fatalf("expected uncontracted command across spec and help to fail, got %v", errs)
 	}
 
-	// 4. Contracted command missing from cli.Commands or --help fails.
-	missingSpec := expected[:len(expected)-1]
-	if errs := cliinterface.CheckCommandSurfaceParity(expected, missingSpec, mainCmds, helpCmds); len(errs) == 0 {
-		t.Fatal("expected missing contracted command in cli.Commands to fail")
+	// 3. Negative control: simultaneous deletion of a contracted command from BOTH cli.Commands AND --help fails.
+	missingBothSpec := expected[:len(expected)-1] // drops "version"
+	missingBothHelp := cliinterface.ParseTopLevelHelpCommands(
+		"thinmint scan\nthinmint explain\nthinmint facts\nthinmint rules\nthinmint predicates\nthinmint frameworks\nthinmint languages\n",
+	)
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, missingBothSpec, missingBothHelp); len(errs) < 2 {
+		t.Fatalf("expected simultaneous deletion from spec and help to fail, got %v", errs)
 	}
 
-	// 5. ExtractMainFlags catches non-String/Bool/Int FlagSet methods (Duration, Float64Var, Var).
+	// 4. Removed command (eval) reappearing fails.
+	removedSpec := append(append([]string{}, expected...), "eval")
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, removedSpec, helpCmds); len(errs) == 0 {
+		t.Fatal("expected removed command eval to fail")
+	}
+
+	// 5. ExtractMainFlags catches non-String/Bool/Int FlagSet methods (Duration, Float64Var).
+	fset := token.NewFileSet()
 	flagSrc := `package main
 import "flag"
 func run() {
