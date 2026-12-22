@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -405,20 +406,21 @@ type selectedTest struct {
 }
 
 func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) []pendingCase {
-	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, ambiguousMove)
-	r.evaluateTests(p, o, current, old, tests, previous, selected, groups, families)
+	testIDs := computeFileIdentities(tests, "")
+	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, ambiguousMove, testIDs)
+	r.evaluateTests(p, o, current, old, tests, previous, selected, groups, families, testIDs)
 	return r.collectGroups(o, old, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
-	priorNames := map[string]bool{}
-	names := map[string]int{}
+func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, ambiguousMove bool, testIDs map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
+	priorKeys := map[string]bool{}
+	keys := map[string]int{}
 	if old != nil {
 		for _, t := range previous {
-			priorNames[qualifiedTestName(t)] = true
+			priorKeys[pairKey(t)] = true
 		}
 		for _, t := range tests {
-			names[qualifiedTestName(t)]++
+			keys[pairKey(t)]++
 		}
 	}
 	var selected []selectedTest
@@ -430,17 +432,17 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 			families[key] = append(families[key], t)
 		}
 		prev := paired[t]
-		qname := qualifiedTestName(t)
+		pk := pairKey(t)
 		reason := ""
 		if old != nil {
-			reason = changeReason(old, current, prev, t, ambiguousMove || priorNames[qname] || names[qname] > 1)
+			reason = changeReason(old, current, prev, t, ambiguousMove || priorKeys[pk] || keys[pk] > 1)
 			if snapshotExpectationRewritten(old, current, t) {
 				reason = "expectation rewritten"
 			}
 		}
 
 		// Current declaration identity uses t.Path (separate from rename pairing)
-		// and resolved enclosing container so full and changed scans agree and
+		// and structured enclosing container so full and changed scans agree and
 		// same-named tests in distinct containers never collide.
 		key := declarationKey(t.Path, t.Container, t.Name)
 		counts[key]++
@@ -470,14 +472,14 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: groupIDForTestInFile(tests, t, ""), Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: testIDs[t], Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}
 	return selected, groups, families
 }
 
-func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test) {
+func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test, testIDs map[*graph.Test]string) {
 	domains := fileDomains(tests)
 	var prevDomains map[string][]domain
 	if old != nil && len(previous) > 0 {
@@ -559,7 +561,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 		}
 	}
-	r.compareFamilies(p, tests, families, groups, false, "")
+	r.compareFamilies(p, testIDs, families, groups, false)
 	r.compareRows(p, tests, groups)
 
 	// Evaluate comparable base families and rows so pre-existing family/row
@@ -580,8 +582,9 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 		if len(tests) > 0 && tests[0].Path != previous[0].Path {
 			pathOverride = tests[0].Path
 		}
+		prevIDs := computeFileIdentities(previous, pathOverride)
 		prevFamRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-		prevFamRep.compareFamilies(p, previous, prevFamilies, prevGroups, false, pathOverride)
+		prevFamRep.compareFamilies(p, prevIDs, prevFamilies, prevGroups, false)
 		prevFamRep.compareRows(p, previous, prevGroups)
 	}
 
@@ -787,68 +790,106 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	return ""
 }
 
-func qualifiedTestName(t *graph.Test) string {
+// pairKey returns a length-delimited structural key for pairing and case-pair
+// bindings. Top-level tests (no container) keep their leaf name; containerized
+// tests hash the container length, each segment, and leaf name so ["a::b"] and
+// ["a","b"] never collide.
+func pairKey(t *graph.Test) string {
 	if t == nil {
 		return ""
 	}
-	if t.Container == "" {
+	if len(t.Container) == 0 {
 		return t.Name
 	}
-	return t.Container + "::" + t.Name
+	parts := make([]string, 0, len(t.Container)+3)
+	parts = append(parts, "container", strconv.Itoa(len(t.Container)))
+	parts = append(parts, t.Container...)
+	parts = append(parts, t.Name)
+	return digest(parts...)
 }
 
-func declarationKey(identityPath, container, name string) string {
-	if container == "" {
+func declarationKey(identityPath string, container []string, name string) string {
+	if len(container) == 0 {
 		return digest(identityPath, name)
 	}
-	return digest(identityPath, container, name)
+	parts := make([]string, 0, len(container)+3)
+	parts = append(parts, identityPath, strconv.Itoa(len(container)))
+	parts = append(parts, container...)
+	parts = append(parts, name)
+	return digest(parts...)
 }
 
-func groupIDForTest(tests []*graph.Test, target *graph.Test) string {
-	return groupIDForTestInFile(tests, target, "")
+// duplicateSemanticAnchor builds a formatting-independent semantic digest for
+// disambiguating true same-container duplicate test declarations without
+// churning on blank lines, comments, or whitespace edits.
+func duplicateSemanticAnchor(t *graph.Test) string {
+	var parts []string
+	if len(t.Checks) > 0 {
+		ck := make([]string, len(t.Checks))
+		for i, c := range t.Checks {
+			ck[i] = canonicalBinding(checkKey(c, false))
+		}
+		slices.Sort(ck)
+		parts = append(parts, "checks", strconv.Itoa(len(ck)))
+		parts = append(parts, ck...)
+	}
+	if len(t.Operations) > 0 {
+		ok := make([]string, len(t.Operations))
+		for i, op := range t.Operations {
+			target := op.StableTarget
+			if target == "" {
+				target = op.Target
+			}
+			ok[i] = canonicalBinding(op.Name) + "\x00" + target + "\x00" + valuesKey(op.Arguments, false)
+		}
+		slices.Sort(ok)
+		parts = append(parts, "ops", strconv.Itoa(len(ok)))
+		parts = append(parts, ok...)
+	}
+	if len(parts) > 0 {
+		return digest(parts...)
+	}
+	return fmt.Sprintf("%x", t.DeclarationHash)
 }
 
-// groupIDForTestInFile computes a stable declaration group ID. Unique
-// (path, container, name) declarations keep a body-independent ID; duplicate
-// same-container declarations are disambiguated by DeclarationHash so
-// inserting a new same-named test never transfers an acknowledgement.
-func groupIDForTestInFile(tests []*graph.Test, target *graph.Test, pathOverride string) string {
-	path := target.Path
-	if pathOverride != "" {
-		path = pathOverride
+// computeFileIdentities precomputes stable declaration group IDs once for every
+// test in a file before selection. Unique (path, container, name) declarations
+// keep a body-independent ID; true same-container duplicates are disambiguated
+// by their formatting-independent semantic anchor so inserting a distinct
+// sibling never transfers an acknowledgement.
+func computeFileIdentities(tests []*graph.Test, pathOverride string) map[*graph.Test]string {
+	ids := make(map[*graph.Test]string, len(tests))
+	if len(tests) == 0 {
+		return ids
 	}
-	key := declarationKey(path, target.Container, target.Name)
-	total := 0
-	for _, t := range tests {
-		tp := t.Path
+	keys := make([]string, len(tests))
+	totals := make(map[string]int, len(tests))
+	for i, t := range tests {
+		path := t.Path
 		if pathOverride != "" {
-			tp = pathOverride
+			path = pathOverride
 		}
-		if declarationKey(tp, t.Container, t.Name) == key {
-			total++
-		}
+		k := declarationKey(path, t.Container, t.Name)
+		keys[i] = k
+		totals[k]++
 	}
-	if total <= 1 {
-		return digest(key, "1")
+	type dupKey struct {
+		declKey string
+		anchor  string
 	}
-	hashHex := fmt.Sprintf("%x", target.DeclarationHash)
-	ord := 0
-	for _, t := range tests {
-		tp := t.Path
-		if pathOverride != "" {
-			tp = pathOverride
+	dupOrd := map[dupKey]int{}
+	for i, t := range tests {
+		k := keys[i]
+		if totals[k] <= 1 {
+			ids[t] = digest(k, "1")
+			continue
 		}
-		if declarationKey(tp, t.Container, t.Name) == key && t.DeclarationHash == target.DeclarationHash {
-			ord++
-		}
-		if t == target {
-			break
-		}
+		anchor := duplicateSemanticAnchor(t)
+		dk := dupKey{declKey: k, anchor: anchor}
+		dupOrd[dk]++
+		ids[t] = digest(k, "dup", anchor, strconv.Itoa(dupOrd[dk]))
 	}
-	if ord == 0 {
-		ord = 1
-	}
-	return digest(key, "dup", hashHex, fmt.Sprint(ord))
+	return ids
 }
 
 func pairTests(a, b []*graph.Test) map[*graph.Test]*graph.Test {
@@ -858,7 +899,7 @@ func pairTests(a, b []*graph.Test) map[*graph.Test]*graph.Test {
 			if t.ParseLoss() {
 				continue
 			}
-			k := qualifiedTestName(t)
+			k := pairKey(t)
 			if _, ok := m[k]; ok {
 				m[k] = nil
 			} else {

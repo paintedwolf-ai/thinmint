@@ -212,6 +212,15 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					}
 				}
 			},
+			suiteLabel: func(s source, p *node) string {
+				if kind(p) != "call_expression" || s.bindings == nil || s.bindings.web == nil {
+					return ""
+				}
+				if !(webBindingIndex{s, s.bindings.web}).suiteCall(p) {
+					return ""
+				}
+				return firstSuiteStringArg(s, p)
+			},
 		},
 		loweringHooks: loweringHooks{
 			capturedFailure: func(b *builder, n *node) (event, bool) {

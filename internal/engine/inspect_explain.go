@@ -190,8 +190,9 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	a.tracked = snap.tracked
 	root := a.wrap(match)
 
+	testIDs := computeFileIdentities(tests, "")
 	finalGroup := &Group{
-		ID:          groupIDForTest(tests, match),
+		ID:          testIDs[match],
 		Test:        match.Name,
 		Language:    match.Lang,
 		Declaration: match.Span,

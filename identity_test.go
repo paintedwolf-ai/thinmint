@@ -181,6 +181,9 @@ func TestDup(t *testing.T) {
 			seen[f.ID] = true
 		}
 	}
+	if len(seen) < 2 {
+		t.Fatalf("expected at least 2 duplicate findings in dup_test.go, got %d", len(seen))
+	}
 }
 
 func TestRM04ContainerIdentityPairingAndNoAckTransferOnInsertion(t *testing.T) {
@@ -387,6 +390,106 @@ def test_dup():
 	}
 	if !anyAmbiguous {
 		t.Fatalf("true same-container duplicate tests must expose AmbiguousBase under --changed")
+	}
+
+	// 3. Formatting-only edit inside a duplicate declaration must preserve its ID
+	//    (no churn from blank lines/comments), while still refusing ack transfer.
+	dupFormatted := `def test_dup():
+    # formatting-only comment
+
+    assert True
+
+def test_dup():
+    assert 1 == 1
+`
+	if err := os.WriteFile(filepath.Join(dupDir, "test_dup.py"), []byte(dupFormatted), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dupReformatted, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keptAfterFormat := false
+	for _, g := range dupReformatted.Groups {
+		for _, f := range g.Findings {
+			if f.ID == ackID {
+				keptAfterFormat = true
+			}
+		}
+	}
+	if !keptAfterFormat {
+		t.Fatalf("formatting-only edit inside duplicate test_dup must preserve ID %s", ackID)
+	}
+
+	// 4. Adapter-resolved suite aliases vs shadowed calls, plus length-delimited
+	//    container segments (["a::b"] vs ["a", "b"] must never collide).
+	webSuiteJS := `import { describe as group, describe, it, expect } from "vitest";
+group("a::b", () => {
+  it("works", () => {
+    expect(true).toBe(true);
+  });
+});
+describe("a", () => {
+  describe("b", () => {
+    it("works", () => {
+      expect(true).toBe(true);
+    });
+  });
+});
+`
+	shadowedJS := `import { it, expect } from "vitest";
+function describe(_label, fn) { fn(); }
+describe("FakeSuiteA", () => {
+  it("same", () => {
+    expect(true).toBe(true);
+  });
+});
+describe("FakeSuiteB", () => {
+  it("same", () => {
+    expect(true).toBe(true);
+  });
+});
+`
+	webDir := initIdentityRepo(t, map[string]string{
+		"delim.test.js":  webSuiteJS,
+		"shadow.test.js": shadowedJS,
+	})
+	webBaseSHA := strings.TrimSpace(runGit(t, webDir, "rev-parse", "HEAD"))
+	if err := os.Chdir(webDir); err != nil {
+		t.Fatal(err)
+	}
+	webRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	delimIDs := map[string]bool{}
+	for _, g := range webRep.Groups {
+		if g.Declaration.Path == "delim.test.js" {
+			delimIDs[g.ID] = true
+		}
+	}
+	if len(delimIDs) != 2 {
+		t.Fatalf("length-delimited containers [\"a::b\"] and [\"a\",\"b\"] (via alias and describe) must produce 2 distinct group IDs, got %d (%v)", len(delimIDs), delimIDs)
+	}
+
+	// Shadowed local function describe(...) must NOT be treated as a resolved suite container,
+	// so the two top-level it("same") declarations remain ambiguous under --changed!
+	shadowedEdit := shadowedJS + "\n// touch file\n"
+	if err := os.WriteFile(filepath.Join(webDir, "shadow.test.js"), []byte(shadowedEdit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	webChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: webBaseSHA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shadowAmbiguous := false
+	for _, g := range webChanged.Groups {
+		if g.Declaration.Path == "shadow.test.js" && g.AmbiguousBase {
+			shadowAmbiguous = true
+		}
+	}
+	if !shadowAmbiguous {
+		t.Fatalf("shadowed local describe() must NOT grant suite container identity; expected AmbiguousBase under --changed")
 	}
 }
 

@@ -87,6 +87,54 @@ bind:
   - global: afterAll
     export: afterAll
     role: teardown
+  - import: "node:test"
+    export: describe
+    role: suite
+  - import: "node:test"
+    export: suite
+    role: suite
+  - import: mocha
+    export: describe
+    role: suite
+  - import: mocha
+    export: context
+    role: suite
+  - import: mocha
+    export: suite
+    role: suite
+  - import: "@jest/globals"
+    export: describe
+    role: suite
+  - import: "@jest/globals"
+    export: fdescribe
+    role: suite
+  - import: "@jest/globals"
+    export: xdescribe
+    role: suite
+  - import: vitest
+    export: describe
+    role: suite
+  - import: vitest
+    export: suite
+    role: suite
+  - import: "bun:test"
+    export: describe
+    role: suite
+  - global: describe
+    export: describe
+    role: suite
+  - global: fdescribe
+    export: fdescribe
+    role: suite
+  - global: xdescribe
+    export: xdescribe
+    role: suite
+  - global: context
+    export: context
+    role: suite
+  - global: suite
+    export: suite
+    role: suite
   - global: jest
   - global: vi
 names:

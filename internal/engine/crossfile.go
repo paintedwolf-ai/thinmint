@@ -49,7 +49,7 @@ func (r *Report) finishFamilies(p *query.Plan, o Options, pending [][]pendingCas
 			delete(families, k)
 		}
 	}
-	r.compareFamilies(p, nil, families, groups, true, "")
+	r.compareFamilies(p, nil, families, groups, true)
 	for _, file := range pending {
 		for _, c := range file {
 			c.part.include(c.group, o)
@@ -62,13 +62,13 @@ func (r *Report) finishFamilies(p *query.Plan, o Options, pending [][]pendingCas
 
 // Full scans also compare identical inputs across files. The second pass
 // consumes cross-file pairs only. Family-wide witnesses remain file-local.
-func (r *Report) compareFamilies(p *query.Plan, fileTests []*graph.Test, families map[string][]*graph.Test, groups map[*graph.Test]*Group, across bool, pathOverride string) {
+func (r *Report) compareFamilies(p *query.Plan, testIDs map[*graph.Test]string, families map[string][]*graph.Test, groups map[*graph.Test]*Group, across bool) {
 	canonicalIDFor := func(t *graph.Test, fallback string) string {
 		if t == nil {
 			return fallback
 		}
-		if len(fileTests) > 0 {
-			return groupIDForTestInFile(fileTests, t, pathOverride)
+		if id, ok := testIDs[t]; ok && id != "" {
+			return id
 		}
 		if g := groups[t]; g != nil {
 			return g.ID

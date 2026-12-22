@@ -600,7 +600,7 @@ func bindingKey(data any, f Finding) string {
 	case *checkPair:
 		return digest("checkpair", canonicalBinding(v.a.Expr), canonicalBinding(v.b.Expr))
 	case *casePair:
-		return digest("casepair", qualifiedTestName(v.a), qualifiedTestName(v.b))
+		return digest("casepair", pairKey(v.a), pairKey(v.b))
 	case *loss:
 		parts := []string{"loss", canonicalBinding(v.candidate)}
 		if v.before != nil && v.before.operation != nil {

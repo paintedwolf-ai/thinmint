@@ -324,3 +324,30 @@ func (wb webBindingIndex) role(n *node, depth int) string {
 	}
 	return wb.role(b.value, depth+1)
 }
+
+func (wb webBindingIndex) suiteCall(call *node) bool {
+	if call == nil || kind(call) != "call_expression" {
+		return false
+	}
+	return wb.isSuiteCallee(field(call, "function"), 0)
+}
+
+func (wb webBindingIndex) isSuiteCallee(fn *node, depth int) bool {
+	if fn == nil || depth > 4 {
+		return false
+	}
+	if wb.role(fn, 0) == "suite" {
+		return true
+	}
+	switch kind(fn) {
+	case "member_expression":
+		prop := strings.TrimSpace(wb.s.text(field(fn, "property")))
+		switch prop {
+		case "only", "skip", "concurrent", "sequential", "each", "todo", "shuffle":
+			return wb.isSuiteCallee(field(fn, "object"), depth+1)
+		}
+	case "call_expression":
+		return wb.isSuiteCallee(field(fn, "function"), depth+1)
+	}
+	return false
+}

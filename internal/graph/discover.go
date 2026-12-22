@@ -137,9 +137,9 @@ func (s source) discover(root *node) []unit {
 }
 
 // enclosingContainer walks lexical ancestors of a test declaration to collect
-// enclosing class, module, namespace, or suite names (outermost to innermost)
-// so same-named tests in distinct containers never collide.
-func enclosingContainer(s source, n *node) string {
+// structured enclosing class, module, namespace, or adapter-resolved suite
+// names (outermost to innermost) without flattening delimiters.
+func enclosingContainer(s source, n *node) []string {
 	var parts []string
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		if label := containerLabel(s, p); label != "" {
@@ -147,10 +147,10 @@ func enclosingContainer(s source, n *node) string {
 		}
 	}
 	if len(parts) == 0 {
-		return ""
+		return nil
 	}
 	slices.Reverse(parts)
-	return strings.Join(parts, "::")
+	return parts
 }
 
 func containerLabel(s source, p *node) string {
@@ -175,27 +175,16 @@ func containerLabel(s source, p *node) string {
 		}
 	case "companion_object":
 		return "companion"
-	case "call_expression", "call", "function_call_expression":
-		return suiteCallLabel(s, p)
+	}
+	if s.adapter != nil && s.adapter.suiteLabel != nil {
+		return s.adapter.suiteLabel(s, p)
 	}
 	return ""
 }
 
-func suiteCallLabel(s source, p *node) string {
-	callee := field(p, "function")
-	if callee == nil {
-		callee = field(p, "method")
-	}
-	if callee == nil && p.NamedChildCount() > 0 {
-		callee = p.NamedChild(0)
-	}
-	if callee == nil {
-		return ""
-	}
-	calleeText := strings.TrimSpace(s.text(callee))
-	if !isSuiteCallee(calleeText) {
-		return ""
-	}
+// firstSuiteStringArg extracts the first literal string or constant label
+// argument from a resolved suite call, returning "" for dynamic/unresolved labels.
+func firstSuiteStringArg(s source, p *node) string {
 	args := field(p, "arguments")
 	if args == nil {
 		for _, c := range children(p) {
@@ -216,9 +205,16 @@ func suiteCallLabel(s source, p *node) string {
 			arg = arg.NamedChild(0)
 		}
 		switch kind(arg) {
-		case "string", "string_literal", "interpreted_string_literal", "template_string", "line_string_literal":
+		case "string", "string_literal", "interpreted_string_literal", "line_string_literal":
 			if label := strings.TrimSpace(trim(s.text(arg))); label != "" {
 				return label
+			}
+		case "template_string":
+			// Only static template literals without interpolations are resolved labels.
+			if arg.NamedChildCount() == 0 {
+				if label := strings.TrimSpace(trim(s.text(arg))); label != "" {
+					return label
+				}
 			}
 		case "constant", "scope_resolution":
 			if label := strings.TrimSpace(s.text(arg)); label != "" {
@@ -228,21 +224,6 @@ func suiteCallLabel(s source, p *node) string {
 		break
 	}
 	return ""
-}
-
-func isSuiteCallee(raw string) bool {
-	if raw == "" {
-		return false
-	}
-	// Strip chained modifiers like describe.only, describe.skip, describe.each, RSpec.describe.
-	parts := strings.Split(raw, ".")
-	for _, part := range parts {
-		switch strings.TrimSpace(part) {
-		case "describe", "fdescribe", "xdescribe", "context", "fcontext", "xcontext", "suite", "feature", "scenario", "given", "behavior":
-			return true
-		}
-	}
-	return false
 }
 
 func (b *builder) collect(n, body *node, name string, test bool, setup []event) {

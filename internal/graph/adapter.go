@@ -55,6 +55,7 @@ type moduleHooks struct {
 	postLowerTest   func(b *builder, u *unit, n *node, setup *[]event, bodyEvents []event) []event
 	implicitReturn  func(b *builder, n, body *node) *node
 	collectionDecl  func(s source, stmt *node, add func(id, value *node, ok bool))
+	suiteLabel      func(s source, p *node) string
 }
 
 // loweringHooks groups optional statement and expression lowering hooks.
