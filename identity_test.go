@@ -636,6 +636,96 @@ describe(` + "`Dyn ${dyn}`" + `, () => {
 			t.Fatalf("reordering deep nested suites changed ID %s (before=%v)", g.ID, deepIDs)
 		}
 	}
+
+	// 7. Confident top-level vs unresolved dynamic suite label vs exhausted outer chain:
+	//    moving an acknowledged top-level test under an unresolved dynamic suite label or
+	//    an exhausted outer chain (>256 ancestors) must NOT consume its old top-level ack,
+	//    while an unrelated incomplete top-level declaration preserves its top-level ID.
+	topJS := `import { describe, it, expect } from "vitest";
+it("target", () => {
+  expect(true).toBe(true);
+});
+`
+	moveDir := initIdentityRepo(t, map[string]string{"move_ack.test.js": topJS})
+	if err := os.Chdir(moveDir); err != nil {
+		t.Fatal(err)
+	}
+	topRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(topRep.Groups) != 1 || len(topRep.Groups[0].Findings) != 1 {
+		t.Fatalf("expected 1 top-level finding, got %+v", topRep.Groups)
+	}
+	topID := topRep.Groups[0].Findings[0].ID
+
+	// (a) Unresolved dynamic suite label must NOT consume topID.
+	dynWrapJS := `import { describe, it, expect } from "vitest";
+const label = getLabel();
+describe(label, () => {
+  it("target", () => {
+    expect(true).toBe(true);
+  });
+});
+`
+	if err := os.WriteFile(filepath.Join(moveDir, "move_ack.test.js"), []byte(dynWrapJS), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dynRep, err := engine.Scan(plan, engine.Options{
+		Severity:         "low",
+		Acknowledgements: map[string]string{topID: "old top-level ack"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dynRep.Groups) != 1 || len(dynRep.Groups[0].Findings) != 1 || dynRep.Groups[0].Findings[0].ID == topID {
+		t.Fatalf("moving top-level test under unresolved dynamic suite label must NOT consume old top-level ack %s, got %+v", topID, dynRep.Groups)
+	}
+
+	// (b) Exhausted outer chain (>256 ancestors) must NOT consume topID.
+	var exhSB strings.Builder
+	exhSB.WriteString("import { describe, it, expect } from \"vitest\";\n")
+	for range 80 {
+		exhSB.WriteString("describe(\"d\", () => {\n")
+	}
+	exhSB.WriteString("it(\"target\", () => { expect(true).toBe(true); });\n")
+	for range 80 {
+		exhSB.WriteString("});\n")
+	}
+	if err := os.WriteFile(filepath.Join(moveDir, "move_ack.test.js"), []byte(exhSB.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exhRep, err := engine.Scan(plan, engine.Options{
+		Severity:         "low",
+		Acknowledgements: map[string]string{topID: "old top-level ack"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exhRep.Groups) != 1 || len(exhRep.Groups[0].Findings) != 1 || exhRep.Groups[0].Findings[0].ID == topID {
+		t.Fatalf("moving top-level test under exhausted outer chain must NOT consume old top-level ack %s, got %+v", topID, exhRep.Groups)
+	}
+	if !exhRep.Groups[0].Incomplete {
+		t.Fatalf("expected exhausted outer chain group to be marked Incomplete")
+	}
+
+	// (c) Control: unrelated incomplete top-level declaration preserves topID.
+	incTopJS := `import { it, expect } from "vitest";
+it("target", () => {
+  unknownHelper();
+  expect(true).toBe(true);
+});
+`
+	if err := os.WriteFile(filepath.Join(moveDir, "move_ack.test.js"), []byte(incTopJS), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	incTopRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(incTopRep.Groups) != 1 || len(incTopRep.Groups[0].Findings) != 1 || incTopRep.Groups[0].Findings[0].ID != topID {
+		t.Fatalf("unrelated incomplete top-level declaration must preserve top-level ID %s, got %+v", topID, incTopRep.Groups)
+	}
 }
 
 func TestRM04MovedFileAndSelectionIndependentFamilyIdentity(t *testing.T) {

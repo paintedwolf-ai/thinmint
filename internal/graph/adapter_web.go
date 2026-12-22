@@ -222,10 +222,12 @@ func webAdapter(name, displayName string, extensions []string, grammar func() un
 					}
 					if suite.Label != "" {
 						labels = append(labels, suite.Label)
+					} else {
+						labels = append(labels, "\x00unresolved")
 					}
 				}
 				if exhausted {
-					u.container = nil
+					u.container = []string{"\x00exhausted"}
 					u.unknown = true
 					if !u.skipped {
 						*setup = append(*setup, event{op: "unknown", name: "suite walk budget exceeded", at: u.Span})

@@ -150,7 +150,7 @@ func initTestIdentity(s source, u *unit, n *node) {
 	}
 	labels, exhausted := enclosingContainer(s, n)
 	if exhausted {
-		u.container = nil
+		u.container = []string{"\x00exhausted"}
 		u.unknown = true
 		return
 	}
