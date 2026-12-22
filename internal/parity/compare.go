@@ -18,19 +18,35 @@ import (
 const ExpectedSchema = "thinmint.report/v1"
 
 // Entry identifies one finding in a report, preserving semantic fields,
-// witness kind/value/assumptions, and replay scope while excluding source lines.
+// evidence, recommendation, witness validation/kind/value/assumptions, and
+// replay scope while excluding source lines.
 type Entry struct {
-	ID          string `json:"id"`
-	RuleID      string `json:"rule_id"`
-	Surface     string `json:"surface"`
-	Test        string `json:"test"`
-	Path        string `json:"path"`
-	Severity    string `json:"severity"`
-	Claim       string `json:"claim,omitempty"`
-	ReplayScope string `json:"replay_scope,omitempty"`
-	WitnessType string `json:"witness_type,omitempty"`
-	Witness     string `json:"witness,omitempty"`
-	Assumptions string `json:"assumptions,omitempty"`
+	ID                    string `json:"id"`
+	RuleID                string `json:"rule_id"`
+	Surface               string `json:"surface"`
+	Test                  string `json:"test"`
+	Path                  string `json:"path"`
+	GroupChange           string `json:"group_change,omitempty"`
+	GroupIncomplete       bool   `json:"group_incomplete,omitempty"`
+	GroupAmbiguousBase    bool   `json:"group_ambiguous_base,omitempty"`
+	Severity              string `json:"severity"`
+	Claim                 string `json:"claim,omitempty"`
+	Gate                  bool   `json:"gate,omitempty"`
+	Evidence              string `json:"evidence,omitempty"`
+	Recommendation        string `json:"recommendation,omitempty"`
+	RecommendedCheck      string `json:"recommended_check,omitempty"`
+	AdviceVariant         string `json:"advice_variant,omitempty"`
+	ReplayScope           string `json:"replay_scope,omitempty"`
+	WitnessType           string `json:"witness_type,omitempty"`
+	Witness               string `json:"witness,omitempty"`
+	WitnessValidated      bool   `json:"witness_validated,omitempty"`
+	WitnessValidatedValue string `json:"witness_validated_value,omitempty"`
+	WitnessCause          string `json:"witness_cause,omitempty"`
+	WitnessRejectingKind  string `json:"witness_rejecting_kind,omitempty"`
+	WitnessGroundSite     string `json:"witness_ground_site,omitempty"`
+	WitnessSecondSite     string `json:"witness_second_site,omitempty"`
+	WitnessCallName       string `json:"witness_call_name,omitempty"`
+	Assumptions           string `json:"assumptions,omitempty"`
 }
 
 // ChangedEntry records a finding with the same stable ID whose semantic fields changed.
@@ -42,38 +58,86 @@ type ChangedEntry struct {
 	After   Entry  `json:"after"`
 }
 
-// Diff summarizes every difference between two reports, including version/digest
-// provenance, observed scan limitations, scan degradation signals, and
-// declaration resolution changes.
-type Diff struct {
+// Provenance identifies the versions and digests of the compared reports.
+type Provenance struct {
 	BaseVersion string `json:"base_version,omitempty"`
 	CandVersion string `json:"cand_version,omitempty"`
 	BaseCatalog string `json:"base_catalog,omitempty"`
 	CandCatalog string `json:"cand_catalog,omitempty"`
 	BaseSource  string `json:"base_source,omitempty"`
 	CandSource  string `json:"cand_source,omitempty"`
+}
 
-	FilesBefore      int `json:"files_before"`
-	FilesAfter       int `json:"files_after"`
-	FilesDelta       int `json:"files_delta,omitempty"`
-	TestsBefore      int `json:"tests_before"`
-	TestsAfter       int `json:"tests_after"`
-	TestsDelta       int `json:"tests_delta,omitempty"`
-	UnresolvedBefore int `json:"unresolved_before"`
-	UnresolvedAfter  int `json:"unresolved_after"`
-	UnresolvedDelta  int `json:"unresolved_delta,omitempty"`
-	TruncatedBefore  int `json:"truncated_before,omitempty"`
-	TruncatedAfter   int `json:"truncated_after,omitempty"`
-	TruncatedDelta   int `json:"truncated_delta,omitempty"`
+// ScanCounts holds core file, support-file, test, check, and resolution counts and deltas.
+type ScanCounts struct {
+	FilesBefore        int `json:"files_before"`
+	FilesAfter         int `json:"files_after"`
+	FilesDelta         int `json:"files_delta,omitempty"`
+	SupportBefore      int `json:"support_before"`
+	SupportAfter       int `json:"support_after"`
+	SupportDelta       int `json:"support_delta,omitempty"`
+	TestsBefore        int `json:"tests_before"`
+	TestsAfter         int `json:"tests_after"`
+	TestsDelta         int `json:"tests_delta,omitempty"`
+	ChecksBefore       int `json:"checks_before"`
+	ChecksAfter        int `json:"checks_after"`
+	ChecksDelta        int `json:"checks_delta,omitempty"`
+	SkippedBefore      int `json:"skipped_before,omitempty"`
+	SkippedAfter       int `json:"skipped_after,omitempty"`
+	SkippedDelta       int `json:"skipped_delta,omitempty"`
+	UnrecognizedBefore int `json:"unrecognized_before,omitempty"`
+	UnrecognizedAfter  int `json:"unrecognized_after,omitempty"`
+	UnrecognizedDelta  int `json:"unrecognized_delta,omitempty"`
+	UnresolvedBefore   int `json:"unresolved_before"`
+	UnresolvedAfter    int `json:"unresolved_after"`
+	UnresolvedDelta    int `json:"unresolved_delta,omitempty"`
+	UnknownBefore      int `json:"unknown_before,omitempty"`
+	UnknownAfter       int `json:"unknown_after,omitempty"`
+	UnknownDelta       int `json:"unknown_delta,omitempty"`
+}
 
-	WarningsBefore   []string `json:"warnings_before,omitempty"`
-	WarningsAfter    []string `json:"warnings_after,omitempty"`
-	WarningsAdded    []string `json:"warnings_added,omitempty"`
-	WarningsRemoved  []string `json:"warnings_removed,omitempty"`
-	ParseLossBefore  []string `json:"parse_loss_before,omitempty"`
-	ParseLossAfter   []string `json:"parse_loss_after,omitempty"`
-	ParseLossAdded   []string `json:"parse_loss_added,omitempty"`
-	ParseLossRemoved []string `json:"parse_loss_removed,omitempty"`
+// LimitAndGateCounts holds truncation, --limit omission, and acknowledgement counts.
+type LimitAndGateCounts struct {
+	TruncatedBefore             int `json:"truncated_before,omitempty"`
+	TruncatedAfter              int `json:"truncated_after,omitempty"`
+	TruncatedDelta              int `json:"truncated_delta,omitempty"`
+	OmittedGroupsBefore         int `json:"omitted_groups_before,omitempty"`
+	OmittedGroupsAfter          int `json:"omitted_groups_after,omitempty"`
+	OmittedGroupsDelta          int `json:"omitted_groups_delta,omitempty"`
+	AcknowledgedBefore          int `json:"acknowledged_before,omitempty"`
+	AcknowledgedAfter           int `json:"acknowledged_after,omitempty"`
+	AcknowledgedDelta           int `json:"acknowledged_delta,omitempty"`
+	AcknowledgedCertainBefore   int `json:"acknowledged_cannot_fail_before,omitempty"`
+	AcknowledgedCertainAfter    int `json:"acknowledged_cannot_fail_after,omitempty"`
+	AcknowledgedCertainDelta    int `json:"acknowledged_cannot_fail_delta,omitempty"`
+	StaleAcknowledgementsBefore int `json:"stale_acknowledgements_before,omitempty"`
+	StaleAcknowledgementsAfter  int `json:"stale_acknowledgements_after,omitempty"`
+	StaleAcknowledgementsDelta  int `json:"stale_acknowledgements_delta,omitempty"`
+}
+
+// DiagnosticsDiff holds warning, parse-loss, language, and unknown breakdown differences.
+type DiagnosticsDiff struct {
+	WarningsBefore        []string `json:"warnings_before,omitempty"`
+	WarningsAfter         []string `json:"warnings_after,omitempty"`
+	WarningsAdded         []string `json:"warnings_added,omitempty"`
+	WarningsRemoved       []string `json:"warnings_removed,omitempty"`
+	ParseLossBefore       []string `json:"parse_loss_before,omitempty"`
+	ParseLossAfter        []string `json:"parse_loss_after,omitempty"`
+	ParseLossAdded        []string `json:"parse_loss_added,omitempty"`
+	ParseLossRemoved      []string `json:"parse_loss_removed,omitempty"`
+	LanguagesChanged      []string `json:"languages_changed,omitempty"`
+	UnknownExtentsChanged []string `json:"unknown_extents_changed,omitempty"`
+	UnknownCausesChanged  []string `json:"unknown_causes_changed,omitempty"`
+}
+
+// Diff summarizes every difference between two reports, including version/digest
+// provenance, observed scan limitations, scan degradation signals, and
+// declaration resolution changes.
+type Diff struct {
+	Provenance
+	ScanCounts
+	LimitAndGateCounts
+	DiagnosticsDiff
 
 	ResolutionKnown     bool     `json:"resolution_known"`
 	ObservedLimitations []string `json:"observed_limitations,omitempty"`
@@ -96,7 +160,15 @@ func (d Diff) Empty() bool {
 		len(d.Added) == 0 && len(d.Lost) == 0 && len(d.Changed) == 0 &&
 		len(d.BecameUnresolved) == 0 && len(d.BecameResolved) == 0 &&
 		d.UnresolvedDelta == 0 && d.TestsDelta == 0 && d.FilesDelta == 0 &&
-		d.TruncatedDelta == 0 && len(d.WarningsRemoved) == 0 && len(d.ParseLossRemoved) == 0
+		d.SupportDelta == 0 &&
+		d.ChecksDelta == 0 && d.SkippedDelta == 0 && d.UnrecognizedDelta == 0 &&
+		d.UnknownDelta == 0 && d.TruncatedDelta == 0 && d.OmittedGroupsDelta == 0 &&
+		d.AcknowledgedDelta == 0 && d.AcknowledgedCertainDelta == 0 &&
+		d.StaleAcknowledgementsDelta == 0 &&
+		len(d.WarningsAdded) == 0 && len(d.WarningsRemoved) == 0 &&
+		len(d.ParseLossAdded) == 0 && len(d.ParseLossRemoved) == 0 &&
+		len(d.LanguagesChanged) == 0 &&
+		len(d.UnknownExtentsChanged) == 0 && len(d.UnknownCausesChanged) == 0
 }
 
 // CompleteParity reports whether before and after agree completely with zero
@@ -206,8 +278,10 @@ func ValidateReport(rep *engine.Report) error {
 	if rep.Groups == nil {
 		return fmt.Errorf("missing required groups array")
 	}
-	if rep.Run.Files < 0 || rep.Run.Tests < 0 || rep.Run.Checks < 0 ||
-		rep.Run.Skipped < 0 || rep.Run.Unresolved < 0 || rep.Run.Truncated < 0 {
+	if rep.Run.Files < 0 || rep.Run.Support < 0 || rep.Run.Tests < 0 || rep.Run.Checks < 0 ||
+		rep.Run.Skipped < 0 || rep.Run.Unrecognized < 0 || rep.Run.Unresolved < 0 ||
+		rep.Run.Unknown < 0 || rep.Run.Truncated < 0 || rep.Run.OmittedGroups < 0 ||
+		rep.Run.Acknowledged < 0 || rep.Run.AcknowledgedCertain < 0 || rep.Run.StaleAcknowledgements < 0 {
 		return fmt.Errorf("report contains negative run count")
 	}
 
@@ -267,38 +341,84 @@ func Compare(before, after *engine.Report) (Diff, error) {
 	aHasDiag := hasDiagnostics(after)
 
 	d := Diff{
-		BaseVersion:      before.Run.Version,
-		CandVersion:      after.Run.Version,
-		BaseCatalog:      before.Run.Catalog,
-		CandCatalog:      after.Run.Catalog,
-		BaseSource:       before.Run.Source,
-		CandSource:       after.Run.Source,
-		FilesBefore:      before.Run.Files,
-		FilesAfter:       after.Run.Files,
-		FilesDelta:       after.Run.Files - before.Run.Files,
-		TestsBefore:      before.Run.Tests,
-		TestsAfter:       after.Run.Tests,
-		TestsDelta:       after.Run.Tests - before.Run.Tests,
-		UnresolvedBefore: before.Run.Unresolved,
-		UnresolvedAfter:  after.Run.Unresolved,
-		UnresolvedDelta:  after.Run.Unresolved - before.Run.Unresolved,
-		TruncatedBefore:  before.Run.Truncated,
-		TruncatedAfter:   after.Run.Truncated,
-		TruncatedDelta:   after.Run.Truncated - before.Run.Truncated,
-		WarningsBefore:   sortedUnique(before.Run.Warnings),
-		WarningsAfter:    sortedUnique(after.Run.Warnings),
-		ParseLossBefore:  parseLossSet(before),
-		ParseLossAfter:   parseLossSet(after),
-		ResolutionKnown:  bHasDiag && aHasDiag,
+		Provenance: Provenance{
+			BaseVersion: before.Run.Version,
+			CandVersion: after.Run.Version,
+			BaseCatalog: before.Run.Catalog,
+			CandCatalog: after.Run.Catalog,
+			BaseSource:  before.Run.Source,
+			CandSource:  after.Run.Source,
+		},
+		ScanCounts: ScanCounts{
+			FilesBefore:        before.Run.Files,
+			FilesAfter:         after.Run.Files,
+			FilesDelta:         after.Run.Files - before.Run.Files,
+			SupportBefore:      before.Run.Support,
+			SupportAfter:       after.Run.Support,
+			SupportDelta:       after.Run.Support - before.Run.Support,
+			TestsBefore:        before.Run.Tests,
+			TestsAfter:         after.Run.Tests,
+			TestsDelta:         after.Run.Tests - before.Run.Tests,
+			ChecksBefore:       before.Run.Checks,
+			ChecksAfter:        after.Run.Checks,
+			ChecksDelta:        after.Run.Checks - before.Run.Checks,
+			SkippedBefore:      before.Run.Skipped,
+			SkippedAfter:       after.Run.Skipped,
+			SkippedDelta:       after.Run.Skipped - before.Run.Skipped,
+			UnrecognizedBefore: before.Run.Unrecognized,
+			UnrecognizedAfter:  after.Run.Unrecognized,
+			UnrecognizedDelta:  after.Run.Unrecognized - before.Run.Unrecognized,
+			UnresolvedBefore:   before.Run.Unresolved,
+			UnresolvedAfter:    after.Run.Unresolved,
+			UnresolvedDelta:    after.Run.Unresolved - before.Run.Unresolved,
+			UnknownBefore:      before.Run.Unknown,
+			UnknownAfter:       after.Run.Unknown,
+			UnknownDelta:       after.Run.Unknown - before.Run.Unknown,
+		},
+		LimitAndGateCounts: LimitAndGateCounts{
+			TruncatedBefore:             before.Run.Truncated,
+			TruncatedAfter:              after.Run.Truncated,
+			TruncatedDelta:              after.Run.Truncated - before.Run.Truncated,
+			OmittedGroupsBefore:         before.Run.OmittedGroups,
+			OmittedGroupsAfter:          after.Run.OmittedGroups,
+			OmittedGroupsDelta:          after.Run.OmittedGroups - before.Run.OmittedGroups,
+			AcknowledgedBefore:          before.Run.Acknowledged,
+			AcknowledgedAfter:           after.Run.Acknowledged,
+			AcknowledgedDelta:           after.Run.Acknowledged - before.Run.Acknowledged,
+			AcknowledgedCertainBefore:   before.Run.AcknowledgedCertain,
+			AcknowledgedCertainAfter:    after.Run.AcknowledgedCertain,
+			AcknowledgedCertainDelta:    after.Run.AcknowledgedCertain - before.Run.AcknowledgedCertain,
+			StaleAcknowledgementsBefore: before.Run.StaleAcknowledgements,
+			StaleAcknowledgementsAfter:  after.Run.StaleAcknowledgements,
+			StaleAcknowledgementsDelta:  after.Run.StaleAcknowledgements - before.Run.StaleAcknowledgements,
+		},
+		DiagnosticsDiff: DiagnosticsDiff{
+			WarningsBefore:        sortedUnique(before.Run.Warnings),
+			WarningsAfter:         sortedUnique(after.Run.Warnings),
+			ParseLossBefore:       parseLossSet(before),
+			ParseLossAfter:        parseLossSet(after),
+			LanguagesChanged:      countMapDiff(before.Run.Languages, after.Run.Languages),
+			UnknownExtentsChanged: countMapDiff(before.Run.Unknowns.Extents, after.Run.Unknowns.Extents),
+			UnknownCausesChanged:  countMapDiff(before.Run.Unknowns.Causes, after.Run.Unknowns.Causes),
+		},
+		ResolutionKnown: bHasDiag && aHasDiag,
 	}
 	d.WarningsAdded, d.WarningsRemoved = stringSetDiff(d.WarningsBefore, d.WarningsAfter)
 	d.ParseLossAdded, d.ParseLossRemoved = stringSetDiff(d.ParseLossBefore, d.ParseLossAfter)
 
 	// Record all observed scan limitations transparently, even when identical
 	// across baseline and candidate.
+	if before.Run.Source != after.Run.Source {
+		d.ObservedLimitations = append(d.ObservedLimitations,
+			fmt.Sprintf("source_digest mismatch: baseline=%s candidate=%s", before.Run.Source, after.Run.Source))
+	}
 	if before.Run.Truncated > 0 || after.Run.Truncated > 0 {
 		d.ObservedLimitations = append(d.ObservedLimitations,
 			fmt.Sprintf("truncated: baseline=%d candidate=%d", before.Run.Truncated, after.Run.Truncated))
+	}
+	if before.Run.OmittedGroups > 0 || after.Run.OmittedGroups > 0 {
+		d.ObservedLimitations = append(d.ObservedLimitations,
+			fmt.Sprintf("omitted_groups: baseline=%d candidate=%d", before.Run.OmittedGroups, after.Run.OmittedGroups))
 	}
 	if len(d.WarningsBefore) > 0 || len(d.WarningsAfter) > 0 {
 		d.ObservedLimitations = append(d.ObservedLimitations,
@@ -309,7 +429,13 @@ func Compare(before, after *engine.Report) (Diff, error) {
 			fmt.Sprintf("parse_loss: baseline=%d candidate=%d", len(d.ParseLossBefore), len(d.ParseLossAfter)))
 	}
 
-	// Flag scan degradation or missing/inconsistent diagnostic coverage as Incomplete.
+	// Flag scan degradation, --limit truncation, or missing/inconsistent diagnostic coverage as Incomplete.
+	if before.Run.OmittedGroups > 0 {
+		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("baseline report truncated by --limit (%d omitted group(s))", before.Run.OmittedGroups))
+	}
+	if after.Run.OmittedGroups > 0 {
+		d.IncompleteReasons = append(d.IncompleteReasons, fmt.Sprintf("candidate report truncated by --limit (%d omitted group(s))", after.Run.OmittedGroups))
+	}
 	if !bHasDiag {
 		d.IncompleteReasons = append(d.IncompleteReasons, "baseline report missing or inconsistent diagnostics; per-test resolution changes unknown")
 	}
@@ -440,26 +566,52 @@ func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 			if prev, exists := out[f.ID]; exists {
 				return nil, fmt.Errorf("duplicate finding ID %q (in %s::%s and %s::%s)", f.ID, prev.Path, prev.Test, g.Declaration.Path, g.Test)
 			}
-			witnessType := ""
-			witness := ""
-			assumptions := ""
+			var (
+				witnessType, witness, witnessValidatedValue string
+				witnessCause, witnessRejectingKind          string
+				witnessGroundSite, witnessSecondSite        string
+				witnessCallName, assumptions                string
+				witnessValidated                            bool
+			)
 			if f.Witness != nil {
 				witnessType = f.Witness.Type
 				witness = f.Witness.Value
+				witnessValidated = f.Witness.Validated
+				witnessValidatedValue = f.Witness.ValidatedValue
+				witnessCause = f.Witness.Cause
+				witnessRejectingKind = f.Witness.RejectingKind
+				witnessGroundSite = f.Witness.GroundSite
+				witnessSecondSite = f.Witness.SecondSite
+				witnessCallName = f.Witness.CallName
 				assumptions = f.Witness.Assumptions
 			}
 			out[f.ID] = Entry{
-				ID:          f.ID,
-				RuleID:      f.Rule.ID,
-				Surface:     g.Language,
-				Test:        g.Test,
-				Path:        g.Declaration.Path,
-				Severity:    f.Rule.Severity,
-				Claim:       f.Rule.Claim,
-				ReplayScope: f.ReplayScope,
-				WitnessType: witnessType,
-				Witness:     witness,
-				Assumptions: assumptions,
+				ID:                    f.ID,
+				RuleID:                f.Rule.ID,
+				Surface:               g.Language,
+				Test:                  g.Test,
+				Path:                  g.Declaration.Path,
+				GroupChange:           g.Change,
+				GroupIncomplete:       g.Incomplete,
+				GroupAmbiguousBase:    g.AmbiguousBase,
+				Severity:              f.Rule.Severity,
+				Claim:                 f.Rule.Claim,
+				Gate:                  f.Rule.Gate,
+				Evidence:              f.Evidence,
+				Recommendation:        f.Recommendation,
+				RecommendedCheck:      f.RecommendedCheck,
+				AdviceVariant:         f.AdviceVariant,
+				ReplayScope:           f.ReplayScope,
+				WitnessType:           witnessType,
+				Witness:               witness,
+				WitnessValidated:      witnessValidated,
+				WitnessValidatedValue: witnessValidatedValue,
+				WitnessCause:          witnessCause,
+				WitnessRejectingKind:  witnessRejectingKind,
+				WitnessGroundSite:     witnessGroundSite,
+				WitnessSecondSite:     witnessSecondSite,
+				WitnessCallName:       witnessCallName,
+				Assumptions:           assumptions,
 			}
 		}
 	}
@@ -552,4 +704,26 @@ func stringSetDiff(before, after []string) (added, removed []string) {
 	slices.Sort(added)
 	slices.Sort(removed)
 	return added, removed
+}
+
+func countMapDiff(before, after map[string]int) []string {
+	keys := map[string]bool{}
+	for k := range before {
+		keys[k] = true
+	}
+	for k := range after {
+		keys[k] = true
+	}
+	var sorted []string
+	for k := range keys {
+		if before[k] != after[k] {
+			sorted = append(sorted, k)
+		}
+	}
+	slices.Sort(sorted)
+	var out []string
+	for _, k := range sorted {
+		out = append(out, fmt.Sprintf("%s: %d -> %d", k, before[k], after[k]))
+	}
+	return out
 }
