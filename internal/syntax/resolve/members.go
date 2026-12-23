@@ -130,8 +130,11 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 	switch of.Decl.Kind() {
 	case syntax.Module:
 		other := q.fileOf(of.Decl)
-		if other.rules.ImportPath.By == language.Directory {
+		switch other.rules.ImportPath.By {
+		case language.Directory:
 			return q.inSpace(q.folder(other), asking{file: other, name: name, at: at, role: r})
+		case language.Relative:
+			return q.provides(other, name, r, at)
 		}
 		return q.attribute(other, name, q.exported(other, name, r, at), at)
 	case syntax.Class:
