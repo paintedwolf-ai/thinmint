@@ -205,6 +205,7 @@ type test struct {
 	Lacks   *rule    `doc:"lacks"`
 	Kind    []string `doc:"kind"`
 	Word    []string `doc:"word"`
+	AnyCase bool     `doc:"any_case"` // of word
 	Count   *int     `doc:"count"`
 	Parent  []string `doc:"parent"`
 	Nearest *nearest `doc:"nearest"`
@@ -223,6 +224,9 @@ func (t *test) DecodeDoc(n *docload.Node) error {
 	if t.Nearest != nil && (len(t.Nearest.Of) == 0 || len(t.Nearest.Is) == 0) {
 		return n.Errorf("nearest needs kinds in of and is")
 	}
+	if err := anyCase(n, t.AnyCase, t.Word); err != nil {
+		return err
+	}
 	return says(n, t)
 }
 
@@ -237,7 +241,8 @@ type nearest struct {
 type with struct {
 	constant string
 	From     *rule  `doc:"from"`
-	Values   table  `doc:"values"` // an empty value leaves the attribute out
+	Values   table  `doc:"values"`   // an empty value leaves the attribute out
+	AnyCase  bool   `doc:"any_case"` // of values
 	Decode   string `doc:"decode"`
 	Has      *rule  `doc:"has"`
 	Lacks    *rule  `doc:"lacks"`
@@ -262,7 +267,36 @@ func (w *with) DecodeDoc(n *docload.Node) error {
 	if count(w.From != nil, w.Has != nil, w.Lacks != nil) != 1 || w.From == nil && (w.Values != nil || w.Decode != "") {
 		return n.Errorf("an attribute takes a constant, from, has or lacks")
 	}
+	if err := anyCase(n, w.AnyCase, sortedKeys(w.Values)); err != nil {
+		return err
+	}
 	return says(n, w)
+}
+
+// anyCase checks the words that a rule reads without regard to case.
+func anyCase(n *docload.Node, stated bool, words []string) error {
+	if !stated {
+		return nil
+	}
+	if !slices.ContainsFunc(words, func(w string) bool { return lower(w) != w || strings.ToUpper(w) != w }) {
+		return n.Errorf("any_case without a word that has a letter")
+	}
+	for i, w := range words {
+		if slices.ContainsFunc(words[:i], func(before string) bool { return lower(before) == lower(w) }) {
+			return n.Errorf("%q is listed twice, since case does not matter", w)
+		}
+	}
+	return nil
+}
+
+// lower changes only ASCII letters, as the languages do in their own words.
+func lower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
 }
 
 // trivia is how a transparent node passes on: true gives its children, and
