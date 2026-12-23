@@ -8,6 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // checkUnknown is the kind of a check that the facts do not describe.
@@ -157,6 +158,30 @@ func (w *state) another(v, of *graph.Value) {
 func (w *state) perhapsAnother(v *graph.Value) {
 	v.Double, v.DoubleAutoMembers, v.Unknown = true, true, true
 	w.standing.loose[v] = true
+}
+
+// heldBy is the value that a chain starts from, or nil if it is not known.
+func (r *reading) heldBy(n syntax.Node) *graph.Value {
+	for n.Valid() {
+		if v := r.values[n]; v != nil {
+			return v
+		}
+		switch n.Kind() {
+		case syntax.Call:
+			n = n.One(syntax.PartCallee)
+		case syntax.Member:
+			n = n.One(syntax.PartObject)
+		case syntax.Name:
+			b := r.Identity(n).Binding
+			if b == (resolve.Binding{}) {
+				return nil
+			}
+			return r.now.env.get(r.slotOf(b))
+		default:
+			return nil
+		}
+	}
+	return nil
 }
 
 // automatic notes that members and results of a double are doubles too. Where a
