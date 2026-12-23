@@ -1089,3 +1089,32 @@ func TestExitsThatBecomeOnePath(t *testing.T) {
 		}
 	}
 }
+
+// What recover gives depends on whether the code before it panicked. Neither
+// side of a condition on it is certain, and the reason says so.
+func TestConditionOnARecoveredFailure(t *testing.T) {
+	const head = "import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n"
+	for name, c := range map[string]struct {
+		body    string
+		certain bool // a path is known to be possible
+	}{
+		"a check if it panicked":    {"\tdefer func() {\n\t\tif r := recover(); r != nil {\n\t\t\tif r != 1 {\n\t\t\t\tt.Error(r)\n\t\t\t}\n\t\t}\n\t}()\n\ttotal(1)\n", false},
+		"a failure if it did not":   {"\tdefer func() {\n\t\tif r := recover(); r == nil {\n\t\t\tt.Fatal(\"no panic\")\n\t\t}\n\t}()\n\ttotal(1)\n", false},
+		"through a variable":        {"\tdefer func() {\n\t\tr := recover()\n\t\tdid := r != nil\n\t\tif did {\n\t\t\tt.Error(r)\n\t\t}\n\t}()\n\ttotal(1)\n", false},
+		"not in a deferred call":    {"\tif r := recover(); r != nil {\n\t\tt.Error(r)\n\t}\n", false},
+		"a panic that it may stop":  {"\tdefer func() { recover() }()\n\tpanic(1)\n", false},
+		"nothing asks":              {"\tdefer func() { recover() }()\n\ttotal(1)\n", true},
+		"another function is asked": {"\tdefer func() {\n\t\tif r := other(); r != nil {\n\t\t\tt.Error(r)\n\t\t}\n\t}()\n\ttotal(1)\n", true},
+	} {
+		x := lowered(t, golang(head+c.body+"}\n"))
+		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return !p.Unknown }); got != c.certain {
+			t.Errorf("%s: a path is certain: %t, want %t", name, got, c.certain)
+		}
+		said := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
+			return u.Reason == "what this gives depends on how the code before it ended"
+		})
+		if want := strings.Contains(c.body, "recover"); said != want {
+			t.Errorf("%s: the reason is given: %t, want %t", name, said, want)
+		}
+	}
+}

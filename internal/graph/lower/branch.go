@@ -228,12 +228,13 @@ func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain 
 			b.out, b.now, b.test.Unknowns = b.out[:from], flow{env: b.now.env.push()}, b.test.Unknowns[:unknowns]
 		}()
 	}
-	b.in("branch", arm, true, func() {
+	region := b.in("branch", arm, true, func() {
 		for _, p := range arm.All(syntax.PartPatterns) {
 			b.bind(p, b.subject)
 		}
 		b.set(b.result, b.eval(arm.One(syntax.PartBody)))
 	})
+	region.MayHandle = b.dependsOnEnd(guard) || b.dependsOnEnd(otherwise)
 	if guard == nil && reached {
 		guard = otherwise
 	}
