@@ -324,6 +324,8 @@ func (c *call) facts() frameworks.Call {
 					return v
 				}
 				v.Type, v.Failure = c.typeOf(f.nodes[0]), c.failure(f.nodes[0])
+				made := []syntax.Kind{syntax.Template, syntax.Collection, syntax.Comprehension, syntax.Lambda, syntax.Type}
+				v.Made = slices.Contains(made, c.origin(f.nodes[0]).Kind()) || v.Type == "class"
 				if k, ok := c.names.Constant(f.nodes[0]); ok && k.Literal.Complete {
 					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
 				}

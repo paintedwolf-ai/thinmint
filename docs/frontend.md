@@ -1113,13 +1113,18 @@ fixture:
 ```
 
 The fields in `then` replace those of the row if the place in `at` holds one of the
-values in `is`, a value of the type in `type`, or anything if there is neither. A value in
-`is` can be the full name of a constant, as in `{name: System.StringComparison.Ordinal}`.
+values in `is` or a value of the type in `type`. With `not` they do for anything there
+but the values it lists, which switch the option off: `{at: {argument: match}, not:
+[null]}` for `raises(X, match=None)`. An option on an argument needs one of these or
+`matches`, and `not: []` says that every value counts. The values under `not` come from
+the framework's source, since an empty text or 0 can switch an option off too. `null` is
+the language's own null, and JavaScript's `undefined` is not. A value in `is` or `not`
+can be the full name of a constant, as in `{name: System.StringComparison.Ordinal}`.
 Another constant of the same type is another value, and any other name may hold it. They
-are unknown if that cannot be decided, or if two options that apply disagree. The
-types are those of `takes`, and `failure`: a class of the failure types or an instance
-of one, which is then no `class` or `object`. If options ask for the type of an argument
-and it has none that they name, the argument has no meaning. If `callable` is the only type
+are unknown if that cannot be decided, or if two options that apply disagree. The types
+are those of `takes`, and `failure`: a class of the failure types or an instance of one,
+which is then no `class` or `object`. If options ask for the type of an argument and it
+has none that they name, the argument has no meaning. If `callable` is the only type
 they ask for, the row itself is for every other value, and a value of no known type is
 taken for no function. The check records that assumption.
 
