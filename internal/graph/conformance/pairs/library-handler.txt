@@ -1,0 +1,140 @@
+obligation: "A library call that takes what its block throws hides a failed check."
+pairs:
+- surface: py
+  rule: T624
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+- surface: js
+  rule: T624
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: rs
+  rule: T624
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+import contextlib
+
+
+def test_a():
+    with contextlib.suppress(AssertionError):
+        assert compute(1) == 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+import contextlib
+
+
+def test_a():
+    with contextlib.suppress(KeyError):
+        assert compute(1) == 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+import contextlib
+import vendorlib
+
+
+def test_a():
+    with contextlib.suppress(vendorlib.CheckError):
+        assert compute(1) == 2
+-- js/positive/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  await Promise.resolve().then(() => {
+    expect(compute(1)).toBe(2);
+  }).catch(() => {});
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  await Promise.resolve().then(() => {
+    expect(compute(1)).toBe(2);
+  }).catch((e) => { throw e; });
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { report } from 'vendorlib';
+test('a', async () => {
+  await Promise.resolve().then(() => {
+    expect(compute(1)).toBe(2);
+  }).catch(report);
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- rs/positive/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+fn a() {
+    let r = std::panic::catch_unwind(|| {
+        assert_eq!(compute(1), 2);
+    });
+}
+}
+-- rs/control/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+fn a() {
+    let r = std::panic::catch_unwind(|| {
+        assert_eq!(compute(1), 2);
+    });
+    r.unwrap();
+}
+}
+-- rs/unknown/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+fn a() {
+    let r = vendorlib::guard(|| {
+        assert_eq!(compute(1), 2);
+    });
+}
+}

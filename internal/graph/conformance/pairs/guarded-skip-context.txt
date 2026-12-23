@@ -1,0 +1,63 @@
+obligation: "A skip called on the test context is a skip."
+pairs:
+- surface: js
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- js/positive/a.test.js --
+import { expect } from 'chai';
+import { compute } from './prod';
+describe('compute', function () {
+  it('a', function () {
+    if (true) {
+      this.skip();
+    }
+    expect(compute(1)).to.equal(2);
+  });
+});
+-- js/positive/other.test.js --
+test('other', () => {});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { expect } from 'chai';
+import { compute } from './prod';
+describe('compute', function () {
+  it('a', function () {
+    if (false) {
+      this.skip();
+    }
+    expect(compute(1)).to.equal(2);
+  });
+});
+-- js/control/other.test.js --
+test('other', () => {});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { expect } from 'chai';
+import { compute } from './prod';
+describe('compute', function () {
+  it('a', function () {
+    if (process.env.SLOW) {
+      this.skip();
+    }
+    expect(compute(1)).to.equal(2);
+  });
+});
+-- js/unknown/other.test.js --
+test('other', () => {});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
