@@ -725,3 +725,32 @@ func TestWhereAssumptionsReach(t *testing.T) {
 		}
 	}
 }
+
+const givingRows = `framework: one
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  give: {registers: provider, by: annotation, through: parameter, matched: name, searched: [file]}
+  Test: {registers: test, by: convention, convention: {prefix: test_, kind: function}, through: parameter, matched: name, searched: [file]}
+`
+
+// What a test takes from a provider relies on what finding that provider does.
+func TestAssumptionsOfAProvider(t *testing.T) {
+	t.Parallel()
+	guess := []resolve.Assumption{{Reason: "the package has the name that its path ends with", Name: "plugin"}}
+	for _, surface := range []string{"py", "js"} {
+		for name, c := range map[string]struct {
+			takes []string
+			want  int
+		}{"it takes it": {[]string{"price"}, 1}, "it takes none": {nil, 0}} {
+			fixture := with(st.Func("price"), on(dotted("plugin.give")))
+			test := with(st.Func("test_a"), takes(c.takes...))
+			tree := st.File(t, st.Surface(t, surface), "a", fixture, test)
+			d := &double{imports: map[string]string{"plugin": "plugin"}, assumed: guess, trees: map[string]*syntax.Tree{"a": tree}}
+			tests, _ := discover(d, chainTables(t, givingRows), nil, tree)
+			if len(tests) != 1 || len(tests[0].Assumed) != c.want {
+				t.Errorf("%s in %s: got %+v", name, surface, tests)
+			}
+		}
+	}
+}
