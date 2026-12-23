@@ -25,6 +25,7 @@ type Set struct {
 // lifecycle rows, by the directory it is in.
 type Table struct {
 	Name      string // of its file
+	kind      string // checks or lifecycle
 	Framework string
 	Surfaces  []string
 	Bind      []Binding
@@ -131,7 +132,7 @@ func table(src docload.Source, dir string, known map[string]body) (*Table, error
 	if err != nil {
 		return nil, err
 	}
-	t.Name = named(src)
+	t.Name, t.kind = named(src), dir
 	if _, taken := known[t.Name]; taken {
 		return nil, doc.Errorf("there is another table %s/%s", dir, t.Name)
 	}
