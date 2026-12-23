@@ -1,0 +1,42 @@
+obligation: "The check compares parsed JSON, and not its text."
+pairs:
+- surface: php
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- php/positive/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertSame('{"a": 1}', $got);
+    $this->assertJsonStringEqualsJsonString('{"a":1}', $got);
+  }
+}
+-- php/control/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertSame('{"a": 1}', $got);
+    $this->assertSame('{"a":1}', $got);
+  }
+}
+-- php/unknown/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertSame('{"a": 1}', $got);
+    $this->assertJsonStringEqualsJsonString(g(), $got);
+  }
+}
