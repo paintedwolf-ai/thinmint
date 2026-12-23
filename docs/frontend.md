@@ -155,6 +155,7 @@ func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
 func (s *Set) Equal(surface string, id resolve.Identity) (m Match, group string, ok bool)
 func (s *Set) Registrations(surface string) []Match // by annotation, base or convention, and supplied by name
 func (s *Set) Supplies(surface, module, member string) (found, macro bool)
+func (s *Set) Extends(surface, module, member string) bool // a member that an import adds to other types
 func (s *Set) Ambient(surface, name string) bool
 
 type Match struct{ From []Origin }
@@ -1276,6 +1277,10 @@ are:
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
   With `constrains: count`, `count` is the number of checks.
+- `group` on a `count` names the calls that give one, as in `Times(AtLeast(2))` or
+  `verify(m, times(2))`. Their rows are steps with a `count` and `counts`, and a range has
+  two of them. An argument that is a number is the count itself. Of any other argument
+  without a row in the group the count is not known.
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
@@ -1335,7 +1340,7 @@ In the chain that such a check yields, or any check of one `call`, each link bel
 the one expected call: a step with `call`, `arguments` or `count` limits which calls
 count, and one with `sets` says what they give. A `count` in a link takes the place of
 one that the row states as a `value`. A `call` with `refers: declaration` is the name of
-the member, as in `method("save")`. A name that is not constant, no name, two numbers or a
+the member, as in `method("save")`. A name that is not constant, no name, two numbers that are not a range, or a
 link without a row leave the whole check unknown.
 
 ### Links

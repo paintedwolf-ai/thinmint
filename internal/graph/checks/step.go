@@ -48,6 +48,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	in.leftovers(&s)
 	s.combined()
+	s.decided()
 	if row.Effect == "check" || row.Effect == "comparison" {
 		c.doubtful(&s)
 		s.Joined, c.joined = c.joined, ""
@@ -207,6 +208,10 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		}
 		if o.Type != "" && !c.typed(o, f) {
 			continue
+		}
+		if o.Role == frameworks.AsCount && o.Group != "" {
+			c.count(s, o, f)
+			return
 		}
 		if o.Role == frameworks.AsMatcher {
 			c.matcher(s, o, f, at.From == "rest")
@@ -470,6 +475,14 @@ func (s *Step) combined() {
 	}
 }
 
+// decided drops the doubt about how values compare where only a function does.
+func (s *Step) decided() {
+	if len(s.Operands) > 0 && !slices.ContainsFunc(s.Operands, func(o Operand) bool { return o.Role != frameworks.AsPredicate && o.Role != frameworks.AsMessage }) &&
+		slices.ContainsFunc(s.Operands, func(o Operand) bool { return o.Role == frameworks.AsPredicate }) {
+		s.Unknown = slices.DeleteFunc(slices.Clone(s.Unknown), func(key string) bool { return key == "compares" })
+	}
+}
+
 // doubt keeps what a link leaves open for the checks after it. Without that, a
 // step that may negate would read as one that does not.
 func (c *chain) doubt(s *Step, starts bool) {
@@ -484,6 +497,13 @@ func (c *chain) doubt(s *Step, starts bool) {
 		if slices.Contains(s.Unknown, f) && !slices.Contains(c.doubts, f) {
 			c.doubts = append(slices.Clone(c.doubts), f)
 		}
+	}
+	r := s.Row
+	if slices.Contains([]string{"double", "scoped_state", "ambient"}, r.Effect) || r.Sets != "" || r.Clears {
+		return // what a double does says nothing of how it was called
+	}
+	if slices.Contains(s.Unknown, "options") && !slices.Contains(c.doubts, "options") {
+		c.doubts = append(slices.Clone(c.doubts), "options")
 	}
 	c.gaps = slices.Concat(c.gaps, s.Gaps)
 }

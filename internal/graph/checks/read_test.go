@@ -32,7 +32,7 @@ names:
   double: {effect: double, yields: double, members: same}
   rigid: {effect: double, yields: double}
   spy: {effect: double, replaces: {object: 0, member: 1}, during: until}
-  expects: {effect: check, evaluated: end, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
+  expects: {effect: check, kind: interaction, evaluated: end, subject: receiver, operands: [{count: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
   verify: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {link: "*"}}, {count: {value: 1}}], yields: expected}
   told: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, group: m}]}
   waits: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {limit: 2}]}
@@ -40,6 +40,7 @@ names:
   named: {takes: {names: [first, second, delta]}, effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2}]}
   that: [{takes: {types: [any, matcher]}, effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: m}]}, {takes: {count: [2], types: [any, text]}, effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}]
   finds: {effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}]}}]}
+  filters: {effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 0}, type: text, then: {compares: [culture]}}, {at: {argument: 1}, type: callable, then: {subject: {argument: 0}, operands: [{predicate: 1}]}}]}
   compared: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2}, is: [{name: m.Mode.Fold}], then: {kind: equal, compares: [ignores_case]}}, {at: {argument: 2}, is: [{name: m.Mode.Exact}], then: {kind: equal}}]}
   unequal: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}]}
   same: {effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}]}
@@ -60,7 +61,11 @@ framework: counts
 surfaces: [py, js]
 bind: [{import: counts}, {matcher: counts}]
 names:
-  exactly: {effect: check, kind: interaction, operands: [{count: 0}]}
+  exactly: {effect: step, operands: [{count: 0}]}
+  least: {effect: step, operands: [{count: 0, counts: least}]}
+  between: {effect: step, operands: [{count: 0, counts: least}, {count: 1, counts: most}]}
+  never: {effect: step, operands: [{count: {value: 0}}]}
+  odd: {effect: step}
 `,
 	"expected": `
 framework: expected
@@ -69,7 +74,7 @@ bind: [{chain: expected}]
 names:
   method: {effect: step, operands: [{call: 0, refers: declaration}]}
   given: {effect: step, operands: [{arguments: {rest: 0}, group: m}]}
-  times: {effect: step, operands: [{count: 0}]}
+  times: {effect: step, operands: [{count: 0, group: counts}]}
   gives: {effect: step, sets: value, operands: [{result: 0}]}
 `,
 	"nextonly": `
@@ -317,6 +322,9 @@ func check(s Step) string {
 		if o.Item {
 			role = "item"
 		}
+		if o.Row.Counts != "" {
+			role += " " + o.Row.Counts
+		}
 		fmt.Fprintf(&b, " %s:%s", role, v)
 	}
 	b.WriteString(")")
@@ -437,6 +445,8 @@ func TestRead(t *testing.T) {
 		"overload with a text":            {on("call.that", x(), text("why")), "truthy(x message:why)"},
 		"overload with either":            {on("call.that", x(), st.Name("y")), "(x)?"},
 		"option for a function":           {on("call.finds", lambda(num("1")), x()), "contains(x predicate:lambda)"},
+		"how a function compares":         {on("call.filters", x(), lambda(num("1"))), "contains(x predicate:lambda)"},
+		"how a value compares":            {on("call.filters", st.Name("y"), x()), "contains(x expected:y)? assumed"},
 		"option for no function":          {on("call.finds", num("3"), x()), "contains(x expected:3)"},
 		"option for a value of no type":   {on("call.finds", st.Name("y"), x()), "contains(x expected:y) assumed"},
 		"option by the name of a value":   {on("call.compared", num("3"), x(), st.Dot(st.Dot(st.Name("m"), "Mode"), "Fold")), "equal ignores_case(x expected:3)"},
@@ -611,6 +621,14 @@ func TestExpectedCall(t *testing.T) {
 		"link without a row":        {then(then(expects(), "method", text("save")), "later"), "count:2 call:save", 0, true},
 		"the usual number":          {verify(), "call:call count:1", 0, false},
 		"another number":            {then(verify(), "times", num("3")), "call:call count:3", 0, false},
+		"at least":                  {then(verify(), "times", on("counts.least", num("3"))), "call:call count least:3", 0, false},
+		"a range":                   {then(verify(), "times", on("counts.between", num("1"), num("3"))), "call:call count least:1 count most:3", 0, false},
+		"never":                     {then(verify(), "times", on("counts.never")), "call:call count:0", 0, false},
+		"never and once":            {then(then(verify(), "times", on("counts.never")), "times", num("1")), "call:call count:0 count:1", 0, true},
+		"a number of the project":   {then(verify(), "times", st.Name("n")), "call:call count:1", 0, true},
+		"a number without a row":    {then(verify(), "times", on("counts.other")), "call:call count:1", 0, true},
+		"a row without a number":    {then(verify(), "times", on("counts.odd")), "call:call count:1", 0, true},
+		"a longer number":           {then(verify(), "times", on("counts.exactly", num("1"), num("2"))), "call:call count:1", 0, true},
 		"two numbers":               {then(then(verify(), "times", num("3")), "times", num("4")), "call:call count:3 count:4", 0, true},
 	} {
 		one := st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems)
