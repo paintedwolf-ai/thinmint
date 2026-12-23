@@ -488,7 +488,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		f.ID = digest(m.Rule.ID, owner, bindingKey(data, f, g.Declaration.Path))
 		f.key, f.cases = f.ID, cases
 		_, f.whole = data.(*[]*graph.Test)
-		f.Assumed = a.assumed(data, cases)
+		f.Assumed = a.assumed(data, m.Proof, cases)
 		g.Findings = append(g.Findings, f)
 	}
 }

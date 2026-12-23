@@ -36,6 +36,20 @@ rules:
     witness: source_span
     risk: Probe.
     advice: Probe.
+  - id: P903
+    title: A check on some path
+    scope: test
+    severity: high
+    claim: cannot_fail
+    gate: true
+    select:
+      from: test.checks
+      as: item
+      where:
+        exists: {from: test.paths, as: route, where: {fact: [contains, route.checks, item]}}
+    witness: source_span
+    risk: Probe.
+    advice: Probe.
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -58,6 +72,12 @@ rules:
 		{"python path", "P901", "", "", map[string]string{"shop.py": pyCode, "test_shop.py": "from shop import total\n\ndef test_total():\n    assert total(1) == 2\n"}},
 		{"python check under a mark", "P902", "no installed plugin acts on this mark", "slow",
 			map[string]string{"shop.py": pyCode, "test_shop.py": "import pytest\nfrom shop import total\n\n@pytest.mark.slow\ndef test_total():\n    assert total(1) == 2\n"}},
+		{"python check on a path past an unknown call", "P903", "the call returns", "prepare",
+			map[string]string{"shop.py": pyCode, "test_shop.py": "from shop import total\n\ndef test_total():\n    prepare()\n    assert total(1) == 2\n"}},
+		{"python check on a path", "P903", "", "", map[string]string{"shop.py": pyCode, "test_shop.py": "from shop import total\n\ndef test_total():\n    assert total(1) == 2\n"}},
+		{"go check on a path past an unknown call", "P903", "the call returns", "prepare",
+			map[string]string{"shop.go": goCode, "shop_test.go": strings.Replace(goTest, "%s", "\tprepare()\n", 1)}},
+		{"go check on a path", "P903", "", "", map[string]string{"shop.go": goCode, "shop_test.go": strings.Replace(goTest, "%s", "", 1)}},
 		{"python check", "P902", "", "", map[string]string{"shop.py": pyCode, "test_shop.py": "import pytest\nfrom shop import total\n\ndef test_total():\n    assert total(1) == 2\n"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

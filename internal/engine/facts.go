@@ -595,7 +595,7 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return query.True
 	}
 	if name == "ambient" {
-		return truth(v.Ambient)
+		return ambient(v, map[*graph.Value]bool{})
 	}
 	if name == "testing_handle" {
 		return truth(v.IsTestingHandle())
@@ -658,8 +658,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 			return unconfigured(v.Origin)
 		}
 		return query.True
-	case "ambient":
-		return truth(v.Ambient)
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "collection":

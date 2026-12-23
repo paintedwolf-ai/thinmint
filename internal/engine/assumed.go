@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // callReturns is what a path relies on for each call whose end is not known.
@@ -20,13 +21,23 @@ func passed(p *graph.Path) []graph.Assumption {
 }
 
 // assumed is everything that a finding about data relies on without evidence in
-// the source: what its evidence states and what the reading of its tests takes
-// for granted. A claim about several declarations names them as cases. Any other
-// claim is about the tests of the arena.
-func (a *arena) assumed(data any, cases []*graph.Test) []graph.Assumption {
+// the source: the calls that its path, and each path that its proof rests on,
+// has to pass, and what the reading of its tests takes for granted. A claim about
+// several declarations names them as cases. Any other claim is about the tests
+// of the arena.
+func (a *arena) assumed(data any, proof []query.Step, cases []*graph.Test) []graph.Assumption {
 	var out []graph.Assumption
 	if p, ok := data.(*graph.Path); ok {
 		out = passed(p)
+	}
+	for _, step := range proof {
+		for _, id := range step.Args {
+			if n := a.byID[id]; n != nil {
+				if p, ok := n.Data.(*graph.Path); ok {
+					out = append(out, passed(p)...)
+				}
+			}
+		}
 	}
 	if len(cases) == 0 {
 		for x := range a.nodes {

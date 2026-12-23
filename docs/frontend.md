@@ -1104,8 +1104,8 @@ reaches every claim that relies on it, also through a double or a hook. A claim
 that would be the same without the assumption does not carry it.
 
 The engine adds one reason: a path that passes a call whose end is not known holds
-only if the call returns. One function lists what a finding relies on, and both its
-evidence and its assumptions come from there.
+only if the call returns. This counts for the path that a finding is about and for
+each path that its proof rests on. One function lists what a finding relies on.
 
 An identity is never established by spelling, letter case, file name or the
 framework a file appears to use.
