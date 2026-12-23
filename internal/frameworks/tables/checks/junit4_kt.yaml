@@ -1,0 +1,12 @@
+# JUnit 4's Assert, called from Kotlin. A trailing block is the code under test.
+framework: junit4
+surfaces: [kt]
+bind: [{import: org.junit.Assert}]
+like: junit4
+throws: kotlin.AssertionError
+names:
+  assertThrows:
+  - {takes: {count: [1], block: true}, effect: check, use: must_fail, accepts_type: subtype, subject: block, operands: [{failure: 0}], returns: failure}
+  - {takes: {count: [2], block: true}, effect: check, use: must_fail, accepts_type: subtype, subject: block, operands: [{message: 0}, {failure: 1}], returns: failure}
+  - {takes: {count: [2], block: false}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 1}, operands: [{failure: 0}], returns: failure}
+  - {takes: {count: [3], block: false}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 2}, operands: [{message: 0}, {failure: 1}], returns: failure}

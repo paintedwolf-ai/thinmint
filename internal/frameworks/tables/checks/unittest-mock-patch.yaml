@@ -1,0 +1,47 @@
+# CPython 3.15, Lib/unittest/mock.py. new_callable and patch.multiple have no meaning here.
+framework: unittest-mock
+surfaces: [py]
+bind: [{import: unittest.mock}, {import: mock}]
+names:
+  # Without new it makes a mock, or an AsyncMock if the target is an async function.
+  patch:
+    effect: double
+    replaces: {argument: 0}
+    during: block
+    original: not_called
+    yields: unittest-patch
+    gives: unittest-mock
+    members: same
+    operands: [{arguments: [{argument: 3}, {argument: create}]}]
+    options:
+    - {at: [{argument: 1}, {argument: new}], not: [], then: {sets: binding, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: [{argument: 1}, {argument: new}]}]}}
+    - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: wraps}]}}
+    - {at: [{argument: 2}, {argument: spec}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 4}, {argument: spec_set}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 5}, {argument: autospec}], not: [{literal: "null"}, false], then: {members: fixed}}
+  patch.object:
+    effect: double
+    replaces: {object: 0, member: 1}
+    during: block
+    original: not_called
+    yields: unittest-patch
+    gives: unittest-mock
+    members: same
+    operands: [{arguments: [{argument: 4}, {argument: create}]}]
+    options:
+    - {at: [{argument: 2}, {argument: new}], not: [], then: {sets: binding, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: [{argument: 2}, {argument: new}]}]}}
+    - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: wraps}]}}
+    - {at: [{argument: 3}, {argument: spec}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 5}, {argument: spec_set}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 6}, {argument: autospec}], not: [{literal: "null"}, false], then: {members: fixed}}
+  # The entries of the dictionary are restored.
+  patch.dict: {effect: scoped_state, during: block, yields: unittest-patch, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  patch.stopall: {effect: double, ends: all}

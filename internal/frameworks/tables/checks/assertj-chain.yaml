@@ -1,0 +1,515 @@
+# The checks of AssertJ. Values are compared by equals, and arrays by their
+# elements. A name that changes how later checks compare, or that leads to a value
+# which the source does not show, has no row, so what follows it is unknown.
+framework: assertj
+surfaces: [java, kt]
+bind: [{chain: assertj}]
+failure: throw
+throws: java.lang.AssertionError
+names:
+  as: {effect: step, operands: [{message: {rest: 0}}]}
+  describedAs: as
+  withFailMessage: as
+  overridingErrorMessage: as
+  withRepresentation: as
+  withThreadDumpOnError: as
+  # Links that look at a part of the subject, and those that go back.
+  size: {effect: step, view: size}
+  message: {effect: step, view: message}
+  asString: {effect: step, view: text}
+  returnToMap: {effect: step, joins: and}
+  returnToIterable: returnToMap
+  returnToFile: returnToMap
+  returnToBigDecimal: returnToMap
+
+  isEqualTo:
+  - {takes: {count: [1]}, effect: check, kind: equal, compares: [deep, method], operands: [{expected: 0}]}
+  - {takes: {count: [2]}, effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, group: assertj-offsets}]}
+  # A text with arguments is a format.
+  - {takes: {count: [2, 3, 4, 5, 6], types: [text]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  isNotEqualTo: {takes: {count: [1]}, effect: check, kind: not_equal, compares: [deep, method], operands: [{expected: 0}]}
+  isSameAs: {effect: check, kind: identity, operands: [{expected: 0}]}
+  isNotSameAs: {effect: check, kind: nonidentity, operands: [{expected: 0}]}
+  isNull: {effect: check, kind: absent, returns: nothing}
+  isNotNull: {effect: check, kind: present}
+  isTrue: {effect: check, kind: truthy}
+  isFalse: {effect: check, kind: falsy}
+  isInstanceOf: {effect: check, kind: type, accepts_type: subtype, boxes: true, operands: [{expected: 0}]}
+  isNotInstanceOf: {effect: check, kind: type, accepts_type: subtype, boxes: true, operands: [{expected: 0}], negates: next}
+  isExactlyInstanceOf: {effect: check, kind: type, accepts_type: exact, boxes: true, operands: [{expected: 0}]}
+  isNotExactlyInstanceOf: {effect: check, kind: type, accepts_type: exact, boxes: true, operands: [{expected: 0}], negates: next}
+  hasToString:
+  - {takes: {count: [1]}, effect: check, kind: equal, view: text, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  # One argument is the collection itself.
+  isIn:
+  - {takes: {count: [1]}, effect: check, kind: one_of, compares: [deep, method], operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: one_of, compares: [deep, method], operands: [{expected: {rest: 0}}]}
+  isNotIn:
+  - {takes: {count: [1]}, effect: check, kind: none_of, compares: [deep, method], operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: none_of, compares: [deep, method], operands: [{expected: {rest: 0}}]}
+
+  # Numbers and other values with an order. compareTo accepts 1.0 for 1.00.
+  isEqualByComparingTo: {effect: check, kind: equal, compares: [loose], operands: [{expected: 0}]}
+  isNotEqualByComparingTo: {effect: check, kind: not_equal, compares: [loose], operands: [{expected: 0}]}
+  isGreaterThan: {effect: check, kind: gt, operands: [{bound: 0}]}
+  isGreaterThanOrEqualTo: {effect: check, kind: ge, operands: [{bound: 0}]}
+  isLessThan: {effect: check, kind: lt, operands: [{bound: 0}]}
+  isLessThanOrEqualTo: {effect: check, kind: le, operands: [{bound: 0}]}
+  isBetween: {effect: check, kind: within, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}
+  isStrictlyBetween: {effect: check, kind: within, operands: [{bound: 0, included: false}, {bound: 1, included: false}]}
+  isZero: {effect: check, kind: equal, compares: [loose], operands: [{expected: {value: 0}}]}
+  isNotZero: {effect: check, kind: not_equal, compares: [loose], operands: [{expected: {value: 0}}]}
+  isOne: {effect: check, kind: equal, compares: [loose], operands: [{expected: {value: 1}}]}
+  isPositive: {effect: check, kind: gt, operands: [{bound: {value: 0}}]}
+  isNotNegative: {effect: check, kind: ge, operands: [{bound: {value: 0}}]}
+  isNegative: {effect: check, kind: lt, operands: [{bound: {value: 0}}]}
+  isNotPositive: {effect: check, kind: le, operands: [{bound: {value: 0}}]}
+  isCloseTo: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, group: assertj-offsets}]}
+
+  # Texts, collections and maps.
+  isEmpty: {effect: check, kind: empty}
+  isNotEmpty: {effect: check, kind: nonempty}
+  isNullOrEmpty: {effect: check, kind: unknown}
+  hasSize: {effect: check, kind: equal, view: size, operands: [{expected: 0}]}
+  hasSizeGreaterThan: {effect: check, kind: gt, view: size, operands: [{bound: 0}]}
+  hasSizeGreaterThanOrEqualTo: {effect: check, kind: ge, view: size, operands: [{bound: 0}]}
+  hasSizeLessThan: {effect: check, kind: lt, view: size, operands: [{bound: 0}]}
+  hasSizeLessThanOrEqualTo: {effect: check, kind: le, view: size, operands: [{bound: 0}]}
+  hasSizeBetween: {effect: check, kind: within, view: size, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}
+  contains: {effect: check, kind: contains, compares: [deep, method], operands: [{expected: {rest: 0}}]}
+  containsAll: {effect: check, kind: superset, compares: [deep, method], operands: [{expected: 0}]}
+  doesNotContain: {effect: check, kind: excludes, compares: [deep, method], operands: [{expected: {rest: 0}}]}
+  containsExactly: {effect: check, kind: equal, compares: [deep, method], operands: [{expected: {rest: 0}}]}
+  containsExactlyInAnyOrder: {effect: check, kind: equal, compares: [ignores_order, deep, method], operands: [{expected: {rest: 0}}]}
+  containsExactlyElementsOf: {effect: check, kind: equal, compares: [deep, method], operands: [{expected: 0}]}
+  containsExactlyInAnyOrderElementsOf: {effect: check, kind: equal, compares: [ignores_order, deep, method], operands: [{expected: 0}]}
+  # On a collection, several arguments are a sequence.
+  startsWith:
+  - {takes: {count: [1]}, effect: check, kind: prefix, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  endsWith:
+  - {takes: {count: [1]}, effect: check, kind: suffix, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  allMatch: {effect: check, kind: predicate, each: true, operands: [{predicate: 0}, {message: 1}]}
+  containsKey: {effect: check, kind: has_key, operands: [{key: 0}]}
+  containsKeys: {effect: check, kind: has_key, operands: [{key: {rest: 0}}]}
+  doesNotContainKey: {effect: check, kind: lacks_key, operands: [{key: 0}]}
+  containsEntry: {effect: check, kind: contains, compares: [deep, method], operands: [{key: 0}, {expected: 1}]}
+  doesNotContainEntry: {effect: check, kind: excludes, compares: [deep, method], operands: [{key: 0}, {expected: 1}]}
+
+  # Texts alone.
+  isEqualToIgnoringCase: {effect: check, kind: equal, compares: [ignores_case], operands: [{expected: 0}]}
+  isNotEqualToIgnoringCase: {effect: check, kind: not_equal, compares: [ignores_case], operands: [{expected: 0}]}
+  isEqualToIgnoringWhitespace: {effect: check, kind: equal, compares: [ignores_space], operands: [{expected: 0}]}
+  isNotEqualToIgnoringWhitespace: {effect: check, kind: not_equal, compares: [ignores_space], operands: [{expected: 0}]}
+  isEqualToNormalizingWhitespace: {effect: check, kind: equal, compares: [ignores_space], operands: [{expected: 0}]}
+  containsIgnoringCase: {effect: check, kind: contains, compares: [ignores_case], operands: [{expected: 0}]}
+  doesNotContainIgnoringCase: {effect: check, kind: excludes, compares: [ignores_case], operands: [{expected: {rest: 0}}]}
+  startsWithIgnoringCase: {effect: check, kind: prefix, compares: [ignores_case], operands: [{expected: 0}]}
+  endsWithIgnoringCase: {effect: check, kind: suffix, compares: [ignores_case], operands: [{expected: 0}]}
+  doesNotStartWith: {effect: check, kind: prefix, operands: [{expected: 0}], negates: next}
+  doesNotEndWith: {effect: check, kind: suffix, operands: [{expected: 0}], negates: next}
+  doesNotStartWithIgnoringCase: {effect: check, kind: prefix, compares: [ignores_case], operands: [{expected: 0}], negates: next}
+  doesNotEndWithIgnoringCase: {effect: check, kind: suffix, compares: [ignores_case], operands: [{expected: 0}], negates: next}
+  # A function takes the subject, and a text or a pattern must match all of it.
+  matches:
+  - {takes: {types: [text]}, effect: check, kind: pattern, syntax: regex, whole: true, operands: [{expected: 0}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, whole: true, operands: [{expected: 0}]}
+  - {takes: {types: [callable]}, effect: check, kind: predicate, operands: [{predicate: 0}, {message: 1}]}
+  doesNotMatch:
+  - {takes: {types: [text]}, effect: check, kind: pattern, syntax: regex, whole: true, operands: [{expected: 0}], negates: next}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, whole: true, operands: [{expected: 0}], negates: next}
+  - {takes: {types: [callable]}, effect: check, kind: predicate, operands: [{predicate: 0}, {message: 1}], negates: next}
+  containsPattern: {effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}]}
+  doesNotContainPattern: {effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}], negates: next}
+
+  # Failures.
+  # With more arguments the text is a format.
+  hasMessage:
+  - {takes: {count: [1]}, effect: check, kind: equal, view: message, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  hasMessageContaining:
+  - {takes: {count: [1]}, effect: check, kind: contains, view: message, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  hasMessageStartingWith:
+  - {takes: {count: [1]}, effect: check, kind: prefix, view: message, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  hasMessageEndingWith:
+  - {takes: {count: [1]}, effect: check, kind: suffix, view: message, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  hasMessageContainingAll: {effect: check, kind: contains, view: message, operands: [{expected: {rest: 0}}]}
+  # A failure without a message passes.
+  hasMessageNotContaining: {effect: check, kind: excludes, view: message, operands: [{expected: 0}]}
+  hasMessageNotContainingAny: {effect: check, kind: excludes, view: message, operands: [{expected: {rest: 0}}]}
+  hasMessageMatching: {effect: check, kind: pattern, syntax: regex, whole: true, view: message, operands: [{expected: 0}]}
+  hasMessageFindingMatch: {effect: check, kind: pattern, syntax: regex, view: message, operands: [{expected: 0}]}
+
+  # An Optional holds one value or none, and an atomic number or reference one.
+  hasValue:
+  - {takes: {count: [1]}, effect: check, kind: contains, compares: [method], operands: [{expected: 0}]}
+  - {takes: {count: [2]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  isPresent: {effect: check, kind: nonempty}
+  isNotPresent: {effect: check, kind: empty}
+
+  # The checks are inside a function that is given the subject, or each element.
+  satisfies: {effect: check, use: holds_checks, subject: [block, {rest: 0}]}
+  allSatisfy: {effect: check, use: holds_checks, subject: [block, {argument: 0}], calls_back: each}
+
+  # Checks that no kind describes.
+  hasSameSizeAs: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  hasLineCount: hasSameSizeAs
+  hasSameClassAs: hasSameSizeAs
+  doesNotHaveSameClassAs: hasSameSizeAs
+  hasSameHashCodeAs: hasSameSizeAs
+  doesNotHaveSameHashCodeAs: hasSameSizeAs
+  doesNotHaveToString: hasSameSizeAs
+  isInstanceOfAny: hasSameSizeAs
+  isNotInstanceOfAny: hasSameSizeAs
+  isOfAnyClassIn: hasSameSizeAs
+  isNotOfAnyClassIn: hasSameSizeAs
+  isInstanceOfSatisfying: hasSameSizeAs
+  accepts: hasSameSizeAs
+  acceptsAll: hasSameSizeAs
+  canRead: hasSameSizeAs
+  canWrite: hasSameSizeAs
+  completesExceptionallyWithin: hasSameSizeAs
+  containsPatternSatisfying: hasSameSizeAs
+  doesNotEndWithWhitespaces: hasSameSizeAs
+  doesNotExist: hasSameSizeAs
+  doesNotHaveNullValue: hasSameSizeAs
+  doesNotHaveValue: hasSameSizeAs
+  doesNotStartWithWhitespaces: hasSameSizeAs
+  doesNotThrowAnyExceptionExcept: hasSameSizeAs
+  endsWithRaw: hasSameSizeAs
+  exists: hasSameSizeAs
+  existsNoFollowLinks: hasSameSizeAs
+  failsWithin: hasSameSizeAs
+  hasAnchor: hasSameSizeAs
+  hasAnnotation: hasSameSizeAs
+  hasAnnotations: hasSameSizeAs
+  hasArray: hasSameSizeAs
+  hasAuthority: hasSameSizeAs
+  hasBinaryContent: hasSameSizeAs
+  hasCharacteristics: hasSameSizeAs
+  hasContent: hasSameSizeAs
+  hasContentEqualTo: hasSameSizeAs
+  hasDayOfMonth: hasSameSizeAs
+  hasDayOfWeek: hasSameSizeAs
+  hasDays: hasSameSizeAs
+  hasDeclaredFields: hasSameSizeAs
+  hasDeclaredMethods: hasSameSizeAs
+  hasDigest: hasSameSizeAs
+  hasDimensions: hasSameSizeAs
+  hasExtension: hasSameSizeAs
+  hasFailed: hasSameSizeAs
+  hasFailedWithThrowableThat: hasSameSizeAs
+  hasFields: hasSameSizeAs
+  hasFileName: hasSameSizeAs
+  hasFileSystem: hasSameSizeAs
+  hasFragment: hasSameSizeAs
+  hasHost: hasSameSizeAs
+  hasHour: hasSameSizeAs
+  hasHourOfDay: hasSameSizeAs
+  hasHours: hasSameSizeAs
+  hasMethods: hasSameSizeAs
+  hasMillis: hasSameSizeAs
+  hasMillisecond: hasSameSizeAs
+  hasMinute: hasSameSizeAs
+  hasMinutes: hasSameSizeAs
+  hasMonth: hasSameSizeAs
+  hasMonthValue: hasSameSizeAs
+  hasMonths: hasSameSizeAs
+  hasName: hasSameSizeAs
+  hasNano: hasSameSizeAs
+  hasNanos: hasSameSizeAs
+  hasNegativeValue: hasSameSizeAs
+  hasNext: hasSameSizeAs
+  hasNoAnchor: hasSameSizeAs
+  hasNoExtension: hasSameSizeAs
+  hasNoFragment: hasSameSizeAs
+  hasNoHost: hasSameSizeAs
+  hasNoPackage: hasSameSizeAs
+  hasNoParameter: hasSameSizeAs
+  hasNoParameters: hasSameSizeAs
+  hasNoParent: hasSameSizeAs
+  hasNoParentRaw: hasSameSizeAs
+  hasNoPath: hasSameSizeAs
+  hasNoPort: hasSameSizeAs
+  hasNoQuery: hasSameSizeAs
+  hasNoSuperclass: hasSameSizeAs
+  hasNoUserInfo: hasSameSizeAs
+  hasNonNegativeValue: hasSameSizeAs
+  hasNonPositiveValue: hasSameSizeAs
+  hasNotFailed: hasSameSizeAs
+  hasNullValue: hasSameSizeAs
+  hasNumberOfRows: hasSameSizeAs
+  hasOnlyCharacteristics: hasSameSizeAs
+  hasOnlyDeclaredFields: hasSameSizeAs
+  hasOnlyPublicFields: hasSameSizeAs
+  hasPackage: hasSameSizeAs
+  hasParameter: hasSameSizeAs
+  hasParent: hasSameSizeAs
+  hasParentRaw: hasSameSizeAs
+  hasPath: hasSameSizeAs
+  hasPermittedSubclasses: hasSameSizeAs
+  hasPort: hasSameSizeAs
+  hasPositiveValue: hasSameSizeAs
+  hasProtocol: hasSameSizeAs
+  hasPublicFields: hasSameSizeAs
+  hasPublicMethods: hasSameSizeAs
+  hasQuery: hasSameSizeAs
+  hasRecordComponents: hasSameSizeAs
+  hasReference: hasSameSizeAs
+  hasSameBinaryContentAs: hasSameSizeAs
+  hasSameContentAs: hasSameSizeAs
+  hasSameDimensionsAs: hasSameSizeAs
+  hasSameFileSystemAs: hasSameSizeAs
+  hasSameHourAs: hasSameSizeAs
+  hasSameTextualContentAs: hasSameSizeAs
+  hasSameTimeAs: hasSameSizeAs
+  hasScaleOf: hasSameSizeAs
+  hasScheme: hasSameSizeAs
+  hasSecond: hasSameSizeAs
+  hasSeconds: hasSameSizeAs
+  hasStamp: hasSameSizeAs
+  hasSuperclass: hasSameSizeAs
+  hasTime: hasSameSizeAs
+  hasUserInfo: hasSameSizeAs
+  hasValueBetween: hasSameSizeAs
+  hasValueCloseTo: hasSameSizeAs
+  hasValueGreaterThan: hasSameSizeAs
+  hasValueGreaterThanOrEqualTo: hasSameSizeAs
+  hasValueLessThan: hasSameSizeAs
+  hasValueLessThanOrEqualTo: hasSameSizeAs
+  hasValueMatching: hasSameSizeAs
+  hasYear: hasSameSizeAs
+  hasYears: hasSameSizeAs
+  isAbsolute: hasSameSizeAs
+  isAbstract: hasSameSizeAs
+  isAfter: hasSameSizeAs
+  isAfterOrEqualTo: hasSameSizeAs
+  isAfterOrEqualsTo: hasSameSizeAs
+  isAfterYear: hasSameSizeAs
+  isAnnotation: hasSameSizeAs
+  isAssignableFrom: hasSameSizeAs
+  isAssignableTo: hasSameSizeAs
+  isAtSameInstantAs: hasSameSizeAs
+  isBefore: hasSameSizeAs
+  isBeforeOrEqualTo: hasSameSizeAs
+  isBeforeOrEqualsTo: hasSameSizeAs
+  isBeforeYear: hasSameSizeAs
+  isCancelled: hasSameSizeAs
+  isCanonical: hasSameSizeAs
+  isCloseToUtcNow: hasSameSizeAs
+  isCompleted: hasSameSizeAs
+  isCompletedExceptionally: hasSameSizeAs
+  isCompletedWithValue: hasSameSizeAs
+  isCompletedWithValueMatching: hasSameSizeAs
+  isCompletedWithValueMatchingWithin: hasSameSizeAs
+  isCurrentYearMonth: hasSameSizeAs
+  isDeepEqualTo: hasSameSizeAs
+  isDirectory: hasSameSizeAs
+  isDirectoryContaining: hasSameSizeAs
+  isDirectoryNotContaining: hasSameSizeAs
+  isDirectoryRecursivelyContaining: hasSameSizeAs
+  isDone: hasSameSizeAs
+  isEmptyDirectory: hasSameSizeAs
+  isEmptyFile: hasSameSizeAs
+  isEqualToIgnoringHours: hasSameSizeAs
+  isEqualToIgnoringMillis: hasSameSizeAs
+  isEqualToIgnoringMinutes: hasSameSizeAs
+  isEqualToIgnoringNanos: hasSameSizeAs
+  isEqualToIgnoringSeconds: hasSameSizeAs
+  isEqualToIgnoringTimezone: hasSameSizeAs
+  isEqualToWithSortedQueryParameters: hasSameSizeAs
+  isExecutable: hasSameSizeAs
+  isExhausted: hasSameSizeAs
+  isFile: hasSameSizeAs
+  isFinal: hasSameSizeAs
+  isInSameDayAs: hasSameSizeAs
+  isInSameHourAs: hasSameSizeAs
+  isInSameHourWindowAs: hasSameSizeAs
+  isInSameMinuteAs: hasSameSizeAs
+  isInSameMinuteWindowAs: hasSameSizeAs
+  isInSameMonthAs: hasSameSizeAs
+  isInSameSecondAs: hasSameSizeAs
+  isInSameSecondWindowAs: hasSameSizeAs
+  isInSameYearAs: hasSameSizeAs
+  isInTheFuture: hasSameSizeAs
+  isInThePast: hasSameSizeAs
+  isInWithStringDateCollection: hasSameSizeAs
+  isInterface: hasSameSizeAs
+  isMarked: hasSameSizeAs
+  isNormalized: hasSameSizeAs
+  isNotAnnotation: hasSameSizeAs
+  isNotBetween: hasSameSizeAs
+  isNotCancelled: hasSameSizeAs
+  isNotCompleted: hasSameSizeAs
+  isNotCompletedExceptionally: hasSameSizeAs
+  isNotDone: hasSameSizeAs
+  isNotEmptyDirectory: hasSameSizeAs
+  isNotEmptyFile: hasSameSizeAs
+  isNotFinal: hasSameSizeAs
+  isNotInWithStringDateCollection: hasSameSizeAs
+  isNotInterface: hasSameSizeAs
+  isNotMarked: hasSameSizeAs
+  isNotPrimitive: hasSameSizeAs
+  isNotRecord: hasSameSizeAs
+  isNotSealed: hasSameSizeAs
+  isNotStatic: hasSameSizeAs
+  isPackagePrivate: hasSameSizeAs
+  isPrimitive: hasSameSizeAs
+  isPrivate: hasSameSizeAs
+  isProtected: hasSameSizeAs
+  isPublic: hasSameSizeAs
+  isReadable: hasSameSizeAs
+  isRecord: hasSameSizeAs
+  isRegularFile: hasSameSizeAs
+  isRelative: hasSameSizeAs
+  isSealed: hasSameSizeAs
+  isStatic: hasSameSizeAs
+  isSymbolicLink: hasSameSizeAs
+  isToday: hasSameSizeAs
+  isWithinDayOfMonth: hasSameSizeAs
+  isWithinDayOfWeek: hasSameSizeAs
+  isWithinHourOfDay: hasSameSizeAs
+  isWithinMillisecond: hasSameSizeAs
+  isWithinMinute: hasSameSizeAs
+  isWithinMonth: hasSameSizeAs
+  isWithinSecond: hasSameSizeAs
+  isWithinYear: hasSameSizeAs
+  isWritable: hasSameSizeAs
+  isXmlEqualToContentOf: hasSameSizeAs
+  matchesSatisfying: hasSameSizeAs
+  rejects: hasSameSizeAs
+  rejectsAll: hasSameSizeAs
+  startsWithRaw: hasSameSizeAs
+  succeedsWithin: hasSameSizeAs
+  zipSatisfy: hasSameSizeAs
+  is: hasSameSizeAs
+  isNot: hasSameSizeAs
+  has: hasSameSizeAs
+  doesNotHave: hasSameSizeAs
+  are: hasSameSizeAs
+  areNot: hasSameSizeAs
+  have: hasSameSizeAs
+  doNotHave: hasSameSizeAs
+  areAtLeast: hasSameSizeAs
+  areAtLeastOne: hasSameSizeAs
+  areAtMost: hasSameSizeAs
+  areExactly: hasSameSizeAs
+  haveAtLeast: hasSameSizeAs
+  haveAtLeastOne: hasSameSizeAs
+  haveAtMost: hasSameSizeAs
+  haveExactly: hasSameSizeAs
+  satisfiesAnyOf: hasSameSizeAs
+  satisfiesExactly: hasSameSizeAs
+  satisfiesExactlyInAnyOrder: hasSameSizeAs
+  satisfiesOnlyOnce: hasSameSizeAs
+  anySatisfy: hasSameSizeAs
+  noneSatisfy: hasSameSizeAs
+  anyMatch: hasSameSizeAs
+  noneMatch: hasSameSizeAs
+  hasOnlyOneElementSatisfying: hasSameSizeAs
+  containsAnyOf: hasSameSizeAs
+  containsAnyElementsOf: hasSameSizeAs
+  containsOnly: hasSameSizeAs
+  containsOnlyElementsOf: hasSameSizeAs
+  hasSameElementsAs: hasSameSizeAs
+  containsOnlyOnce: hasSameSizeAs
+  containsOnlyOnceElementsOf: hasSameSizeAs
+  containsOnlyNulls: hasSameSizeAs
+  containsNull: hasSameSizeAs
+  doesNotContainNull: hasSameSizeAs
+  containsSequence: hasSameSizeAs
+  doesNotContainSequence: hasSameSizeAs
+  containsSubsequence: hasSameSizeAs
+  doesNotContainSubsequence: hasSameSizeAs
+  isSubsetOf: hasSameSizeAs
+  doesNotContainAnyElementsOf: hasSameSizeAs
+  doesNotHaveDuplicates: hasSameSizeAs
+  hasAtLeastOneElementOfType: hasSameSizeAs
+  hasOnlyElementsOfType: hasSameSizeAs
+  hasOnlyElementsOfTypes: hasSameSizeAs
+  hasExactlyElementsOfTypes: hasSameSizeAs
+  doesNotHaveAnyElementsOfTypes: hasSameSizeAs
+  isSorted: hasSameSizeAs
+  isSortedAccordingTo: hasSameSizeAs
+  containsAllEntriesOf: hasSameSizeAs
+  containsExactlyEntriesOf: hasSameSizeAs
+  containsExactlyInAnyOrderEntriesOf: hasSameSizeAs
+  containsOnlyKeys: hasSameSizeAs
+  containsValue: hasSameSizeAs
+  containsValues: hasSameSizeAs
+  doesNotContainValue: hasSameSizeAs
+  doesNotContainKeys: hasSameSizeAs
+  hasEntrySatisfying: hasSameSizeAs
+  hasKeySatisfying: hasSameSizeAs
+  hasValueSatisfying: hasSameSizeAs
+  isUnmodifiable: hasSameSizeAs
+  containsInstanceOf: hasSameSizeAs
+  containsSame: hasSameSizeAs
+  hasFieldOrProperty: hasSameSizeAs
+  hasFieldOrPropertyWithValue: hasSameSizeAs
+  hasNoNullFieldsOrProperties: hasSameSizeAs
+  hasNoNullFieldsOrPropertiesExcept: hasSameSizeAs
+  hasAllNullFieldsOrProperties: hasSameSizeAs
+  hasAllNullFieldsOrPropertiesExcept: hasSameSizeAs
+  hasOnlyFields: hasSameSizeAs
+  returns: hasSameSizeAs
+  doesNotReturn: hasSameSizeAs
+  isEqualToComparingFieldByField: hasSameSizeAs
+  isEqualToComparingFieldByFieldRecursively: hasSameSizeAs
+  isEqualToComparingOnlyGivenFields: hasSameSizeAs
+  isEqualToIgnoringGivenFields: hasSameSizeAs
+  isEqualToIgnoringNullFields: hasSameSizeAs
+  isNotCloseTo: hasSameSizeAs
+  isNaN: hasSameSizeAs
+  isNotNaN: hasSameSizeAs
+  isFinite: hasSameSizeAs
+  isNotFinite: hasSameSizeAs
+  isInfinite: hasSameSizeAs
+  isNotInfinite: hasSameSizeAs
+  isEven: hasSameSizeAs
+  isOdd: hasSameSizeAs
+  isBlank: hasSameSizeAs
+  isNotBlank: hasSameSizeAs
+  isJavaBlank: hasSameSizeAs
+  isNotJavaBlank: hasSameSizeAs
+  isEqualToNormalizingNewlines: hasSameSizeAs
+  isEqualToIgnoringNewLines: hasSameSizeAs
+  isNotEqualToNormalizingWhitespace: hasSameSizeAs
+  isEqualToNormalizingPunctuationAndWhitespace: hasSameSizeAs
+  isEqualToNormalizingUnicode: hasSameSizeAs
+  containsIgnoringWhitespaces: hasSameSizeAs
+  containsIgnoringNewLines: hasSameSizeAs
+  containsOnlyDigits: hasSameSizeAs
+  containsOnlyWhitespaces: hasSameSizeAs
+  containsWhitespaces: hasSameSizeAs
+  doesNotContainAnyWhitespaces: hasSameSizeAs
+  doesNotContainOnlyWhitespaces: hasSameSizeAs
+  isSubstringOf: hasSameSizeAs
+  isUpperCase: hasSameSizeAs
+  isLowerCase: hasSameSizeAs
+  isMixedCase: hasSameSizeAs
+  isAlphabetic: hasSameSizeAs
+  isAlphanumeric: hasSameSizeAs
+  isASCII: hasSameSizeAs
+  isHexadecimal: hasSameSizeAs
+  isPrintable: hasSameSizeAs
+  isVisible: hasSameSizeAs
+  isBase64: hasSameSizeAs
+  isXmlEqualTo: hasSameSizeAs
+  hasCause: hasSameSizeAs
+  hasNoCause: hasSameSizeAs
+  hasCauseReference: hasSameSizeAs
+  hasCauseInstanceOf: hasSameSizeAs
+  hasCauseExactlyInstanceOf: hasSameSizeAs
+  hasRootCause: hasSameSizeAs
+  hasRootCauseInstanceOf: hasSameSizeAs
+  hasRootCauseExactlyInstanceOf: hasSameSizeAs
+  hasRootCauseMessage: hasSameSizeAs
+  hasStackTraceContaining: hasSameSizeAs
+  hasSuppressedException: hasSameSizeAs
+  hasNoSuppressedExceptions: hasSameSizeAs

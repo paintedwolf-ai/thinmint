@@ -1,0 +1,45 @@
+# https://playwright.dev/docs/test-assertions. An option other than timeout, such as
+# visible or ignoreCase, has no row. Neither has a list of texts, an address or an attribute.
+framework: playwright-matchers
+surfaces: [js, ts, tsx]
+like: jest-matchers
+bind:
+- chain: playwright
+failure: throw
+names:
+  toPass: {effect: check, operands: [{limit: {argument: 0, member: timeout}}], use: holds_checks}
+  toBeAttached: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeChecked: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeDisabled: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeEditable: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeEmpty: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeEnabled: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeFocused: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeHidden: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeInViewport: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeVisible: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toBeOK: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
+  toHaveCount: {effect: check, kind: equal, operands: [{expected: 0}, {limit: {argument: 1, member: timeout}}], view: size}
+  toHaveText:
+  - {takes: {types: [text]}, effect: check, kind: equal, operands: [{expected: 0}, {limit: {argument: 1, member: timeout}}], view: text, compares: [normalized]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}, {limit: {argument: 1, member: timeout}}], syntax: regex, view: text}
+  toContainText:
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {limit: {argument: 1, member: timeout}}], view: text, compares: [normalized]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}, {limit: {argument: 1, member: timeout}}], syntax: regex, view: text}
+  # The state of a page or an element that no view names, and pictures.
+  toContainClass: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  toHaveAccessibleDescription: toContainClass
+  toHaveAccessibleErrorMessage: toContainClass
+  toHaveAccessibleName: toContainClass
+  toHaveAttribute: toContainClass
+  toHaveCSS: toContainClass
+  toHaveClass: toContainClass
+  toHaveId: toContainClass
+  toHaveJSProperty: toContainClass
+  toHaveRole: toContainClass
+  toHaveScreenshot: toContainClass
+  toHaveTitle: toContainClass
+  toHaveURL: toContainClass
+  toHaveValue: toContainClass
+  toHaveValues: toContainClass
+  toMatchAriaSnapshot: toContainClass

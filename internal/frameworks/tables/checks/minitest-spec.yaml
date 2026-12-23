@@ -1,0 +1,8 @@
+# The start of a Minitest expectation, with a value or a block.
+framework: minitest
+surfaces: [rb]
+bind: [{ambient: true, from: [minitest]}]
+names:
+  _: {effect: step, subject: [block, {argument: 0}], yields: minitest-expect}
+  expect: _
+  value: _

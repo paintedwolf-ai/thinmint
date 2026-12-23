@@ -1,0 +1,14 @@
+# Kotest's checks of an exception. A text is compared without the space around it, and
+# a pattern has to match the whole message.
+framework: kotest
+surfaces: [kt]
+bind: [{extension: io.kotest.matchers.throwable}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  shouldHaveMessage:
+  - {takes: {types: [text]}, effect: check, kind: equal, compares: [loose], view: message, subject: receiver, operands: [{expected: 0}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, whole: true, view: message, subject: receiver, operands: [{expected: 0}]}
+  shouldNotHaveMessage:
+  - {takes: {types: [text]}, effect: check, kind: not_equal, compares: [loose], view: message, subject: receiver, operands: [{expected: 0}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, whole: true, view: message, negates: next, subject: receiver, operands: [{expected: 0}]}

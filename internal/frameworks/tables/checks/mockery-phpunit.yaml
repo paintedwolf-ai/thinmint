@@ -1,0 +1,10 @@
+# library/Mockery/Adapter/Phpunit: both call Mockery::close() after each test. A TestListener does so too, but
+# only phpunit.xml names it.
+framework: mockery
+surfaces: [php]
+bind: [{import: \Mockery\Adapter\Phpunit}]
+failure: throw
+throws: \Mockery\Exception\InvalidCountException
+names:
+  MockeryPHPUnitIntegration: {effect: verify, subject: none}
+  MockeryTestCase: MockeryPHPUnitIntegration

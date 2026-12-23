@@ -1,0 +1,13 @@
+# GoogleMock 1.17, gmock-actions.h and gmock-more-actions.h. DoDefault, DoAll and the
+# actions that write through an argument have no row.
+framework: gmock
+surfaces: [cpp]
+bind: [{matcher: gmock-action}, {import: "::testing"}]
+names:
+  Return: {takes: {count: [1]}, effect: step, sets: value, operands: [{result: 0}]}
+  ReturnRef: {effect: step, sets: value, operands: [{result: 0}]}
+  ReturnRefOfCopy: ReturnRef
+  Invoke: {takes: {count: [1]}, effect: step, sets: implementation, operands: [{result: 0}]}
+  # The function gets no arguments.
+  InvokeWithoutArgs: Invoke
+  Throw: {effect: step, sets: failure, operands: [{result: 0}]}

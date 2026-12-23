@@ -1,0 +1,18 @@
+framework: vitest
+surfaces: [js, ts, tsx]
+bind:
+- chain: vitest-suite
+- chain: web-suite
+names:
+  only: {modifies: [focus]}
+  skip: {modifies: [skip]}
+  todo: {modifies: [skip]}
+  concurrent: {modifies: [tag]}
+  shuffle: {modifies: [tag]}
+  skipIf: {modifies: [skip], skip_when: "true", condition: {argument: 0}}
+  runIf: {modifies: [skip], skip_when: "false", condition: {argument: 0}}
+  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
+  for: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: value}}
+  ():
+  - {takes: {types: [any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}
+  - {takes: {types: [any, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}, options: [{at: {argument: 1, member: skip}, not: [false], then: {modifies: [skip]}}, {at: {argument: 1, member: todo}, not: [false], then: {modifies: [skip]}}, {at: {argument: 1, member: only}, not: [false], then: {modifies: [focus]}}]}

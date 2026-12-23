@@ -1,0 +1,22 @@
+# In the sources of Jest. The echo has the names that Jest 30 removed and older versions still have.
+framework: jest-matchers
+version: "30.5.2"
+source: https://github.com/jestjs/jest/tree/v30.5.2
+lists:
+- tables: [jest-matchers]
+  command: |-
+    { grep -hoE '^  (to|last|nth)\w*' packages/expect/src/{matchers,spyMatchers,toThrowMatchers}.ts
+          grep -oE '^export const to\w+' packages/jest-snapshot/src/index.ts | sed 's/.* //'
+          grep -oE '^    (not|resolves|rejects):' packages/expect/src/index.ts | grep -oE '\w+:$' | tr -d :
+          echo toBeCalled toBeCalledTimes toBeCalledWith lastCalledWith nthCalledWith toThrowError toReturn toReturnTimes toReturnWith lastReturnedWith nthReturnedWith
+        } | tr ' ' '\n' | grep . | sort -u
+  names: >-
+    lastCalledWith lastReturnedWith not nthCalledWith nthReturnedWith rejects resolves toBe
+    toBeCalled toBeCalledTimes toBeCalledWith toBeCloseTo toBeDefined toBeFalsy toBeGreaterThan
+    toBeGreaterThanOrEqual toBeInstanceOf toBeLessThan toBeLessThanOrEqual toBeNaN toBeNull
+    toBeTruthy toBeUndefined toContain toContainEqual toEqual toHaveBeenCalled toHaveBeenCalledTimes
+    toHaveBeenCalledWith toHaveBeenLastCalledWith toHaveBeenNthCalledWith toHaveLastReturnedWith
+    toHaveLength toHaveNthReturnedWith toHaveProperty toHaveReturned toHaveReturnedTimes
+    toHaveReturnedWith toMatch toMatchInlineSnapshot toMatchObject toMatchSnapshot toReturn
+    toReturnTimes toReturnWith toStrictEqual toThrow toThrowError toThrowErrorMatchingInlineSnapshot
+    toThrowErrorMatchingSnapshot

@@ -1,0 +1,10 @@
+# GoogleMock 1.17, gmock-spec-builders.h. Without Times, a chain without results expects
+# exactly one call. A call that no expectation of the method accepts fails the test, also
+# if an ON_CALL accepts it. A bare name is the member, with any arguments.
+framework: gmock
+surfaces: [cpp]
+bind: [{import: gmock/gmock.h, space: macro}]
+failure: record
+names:
+  EXPECT_CALL: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {argument: 1, spelled: true}, group: gmock}, {count: {value: 1}}], yields: gmock-expected}
+  ON_CALL: {effect: double, subject: {argument: 0}, operands: [{call: {argument: 1, spelled: true}, group: gmock}], yields: gmock-default}

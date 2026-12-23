@@ -1,0 +1,8 @@
+framework: mocha
+surfaces: [js, ts, tsx]
+bind:
+- chain: mocha-suite
+- chain: web-suite
+names:
+  only: {modifies: [focus]}
+  skip: {modifies: [skip]}

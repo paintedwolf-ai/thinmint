@@ -1,0 +1,10 @@
+# assert is also a function.
+framework: chai-assert-call
+surfaces: [js, ts, tsx]
+bind:
+- import: chai
+- import: vitest
+throws: chai.AssertionError
+failure: throw
+names:
+  assert: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}

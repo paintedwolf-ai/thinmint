@@ -1,0 +1,21 @@
+# Kotest's matchers of texts.
+framework: kotest
+surfaces: [kt]
+bind: [{import: io.kotest.matchers.string}, {matcher: kotest}]
+names:
+  # A pattern can match any part here, and has to match the whole text in the next one.
+  contain:
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}]}
+  match: {effect: check, kind: pattern, syntax: regex, whole: true, operands: [{expected: 0}]}
+  include: {effect: check, kind: contains, operands: [{expected: 0}]}
+  containIgnoringCase: {effect: check, kind: contains, compares: [ignores_case], operands: [{expected: 0}]}
+  beEqualIgnoringCase: {effect: check, kind: equal, compares: [ignores_case], operands: [{expected: 0}]}
+  startWith: {takes: {types: [text]}, effect: check, kind: prefix, operands: [{expected: 0}]}
+  endWith: {takes: {types: [text]}, effect: check, kind: suffix, operands: [{expected: 0}]}
+  beEmpty: {effect: check, kind: empty}
+  haveLength: {effect: check, kind: equal, view: size, operands: [{expected: 0}]}
+  haveMinLength: {effect: check, kind: ge, view: size, operands: [{bound: 0}]}
+  haveMaxLength: {effect: check, kind: le, view: size, operands: [{bound: 0}]}
+  haveLengthBetween: {takes: {count: [2]}, effect: check, kind: within, view: size, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}
+  haveSubstring: include
