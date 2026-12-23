@@ -10,6 +10,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
 // The answers to whether a test returns at a statement.
@@ -22,9 +23,10 @@ const (
 // surrounding is what the tests of a surface stand in. The body takes the place
 // of BODY and declarations that of REST.
 var surrounding = map[string]struct{ path, source, indent string }{
-	"go": {"a_test.go", "package a\n\nimport \"testing\"\n\nREST\n\nfunc TestA(t *testing.T) {\nBODY\n}\n", "\t"},
-	"py": {"test_a.py", "REST\n\n\ndef test_a():\nBODY\n", "    "},
-	"js": {"a.test.js", "import { test } from 'vitest';\n\nREST\n\ntest('a', () => {\nBODY\n});\n", "  "},
+	"go":         {"a_test.go", "package a\n\nimport \"testing\"\n\nREST\n\nfunc TestA(t *testing.T) {\nBODY\n}\n", "\t"},
+	"py":         {"test_a.py", "REST\n\n\ndef test_a():\nBODY\n", "    "},
+	"py recwarn": {"test_a.py", "REST\n\n\ndef test_a(recwarn):\nBODY\n", "    "},
+	"js":         {"a.test.js", "import { test } from 'vitest';\n\nREST\n\ntest('a', () => {\nBODY\n});\n", "  "},
 }
 
 // change is a body in which something may have changed a value, and one that is
@@ -62,8 +64,13 @@ func (c change) returns(t *testing.T, body, rest string) string {
 	if err != nil || len(tests) != 1 {
 		t.Fatalf("%d tests and %v from\n%s", len(tests), err, source)
 	}
+	return returned(tests[0])
+}
+
+// returned says whether the paths of a test end in a return.
+func returned(t *graph.Test) string {
 	is, not := 0, 0
-	for _, p := range tests[0].Paths {
+	for _, p := range t.Paths {
 		if slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return e.Kind == byReturn }) {
 			is++
 		} else {
@@ -230,9 +237,6 @@ var changes = []change{
 		control: "match 1:\n    case 1:\n        return", still: always},
 
 	// What a literal says.
-	{name: "equal elements of a set", surface: "py",
-		changed: "for i, x in enumerate({a(), b()}):\n    if i == 1:\n        return", now: maybe,
-		control: "xs = [1, 2]\nif xs[1] == 2:\n    return", still: always},
 	{name: "spread after a key", surface: "py",
 		changed: "o = given()\nd = {'a': 1, **o}\nif d['a'] == 1:\n    return", now: maybe,
 		control: "o = given()\nd = {**o, 'a': 1}\nif d['a'] == 1:\n    return", still: always},
@@ -272,7 +276,82 @@ var changes = []change{
 	{name: "object that can be false", surface: "py", rest: pyCounter,
 		changed: "c = C()\nif c:\n    return", now: maybe,
 		control: "c = C()\nc = lambda: 1\nif c:\n    return", still: always},
+	{name: "provided value that can be false", surface: "py recwarn",
+		changed: "if recwarn:\n    return", now: maybe,
+		control: "recwarn = lambda: 1\nif recwarn:\n    return", still: always},
 	{name: "place after a spread", surface: "py", rest: "def third(a, b, c):\n    assert True\n    return a",
 		changed: "if third(*pair(), 3) == 3:\n    return", now: maybe,
 		control: "if third(3, *pair()) == 3:\n    return", still: always},
+}
+
+func TestSizeOfALiteral(t *testing.T) {
+	t.Parallel()
+	entry := func(value draft) draft { return st.N(syntax.Entry, st.P(syntax.PartValue, value)) }
+	keyed := func(key, value draft) draft {
+		return st.N(syntax.Entry, st.P(syntax.PartKey, key), st.P(syntax.PartValue, value))
+	}
+	one := func() draft { return st.Number("int", "1") }
+	two := func() draft { return st.Number("int", "2") }
+	for _, c := range []struct {
+		name, form  string
+		entries     []draft
+		least, most int
+	}{
+		{"names in a list", "list", drafts{entry(st.Name("a")), entry(st.Name("b"))}, 2, 2},
+		{"names in a set", "set", drafts{entry(st.Name("a")), entry(st.Name("b"))}, 1, 2},
+		{"one name in a set", "set", drafts{entry(st.Name("a"))}, 1, 1},
+		{"equal literals in a set", "set", drafts{entry(one()), entry(one())}, 1, 1},
+		{"different literals in a set", "set", drafts{entry(one()), entry(two())}, 2, 2},
+		{"names as keys", "map", drafts{keyed(st.Name("a"), one()), keyed(st.Name("b"), one())}, 1, 2},
+		{"one key twice", "map", drafts{keyed(one(), one()), keyed(one(), two())}, 1, 1},
+		{"different keys", "map", drafts{keyed(one(), one()), keyed(two(), one())}, 2, 2},
+		{"spread", "list", drafts{entry(st.Name("a")), st.N(syntax.Entry, st.A(syntax.AttrSpread, "list"), st.P(syntax.PartValue, st.Name("b")))}, 1, -1},
+		{"nothing", "list", nil, 0, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			options := []st.Option{st.A(syntax.AttrForm, c.form)}
+			if len(c.entries) > 0 {
+				options = append(options, st.P(syntax.PartEntries, c.entries...))
+			}
+			w := lowered(t, "py", st.Func("test", st.Let("x", st.N(syntax.Collection, options...))))
+			i := slices.IndexFunc(w.test.Values, func(v *graph.Value) bool { return v.Kind == collectionKind })
+			if i < 0 {
+				t.Fatal("no collection")
+			}
+			if least, most := w.size(w.test.Values[i]); least != c.least || most != c.most {
+				t.Errorf("%d to %d elements, not %d to %d", least, most, c.least, c.most)
+			}
+		})
+	}
+}
+
+// A part that decides what runs and that no rule read is not a part that the
+// source leaves out.
+func TestDecidingPartThatWasNotRead(t *testing.T) {
+	t.Parallel()
+	unread := func() st.Option { return st.P(syntax.PartUnread, opaque()) }
+	for _, c := range []struct {
+		name string
+		test func(more ...st.Option) draft
+	}{
+		{"test of an arm", func(more ...st.Option) draft {
+			return when(st.N(syntax.Arm, append(more, st.P(syntax.PartBody, st.Block(returns())))...))
+		}},
+		{"test of a loop", func(more ...st.Option) draft {
+			return st.N(syntax.Loop, append(more, st.P(syntax.PartBody, st.Block(returns())))...)
+		}},
+		{"types of a handler", func(more ...st.Option) draft {
+			return try(st.Block(throws("TypeError")), st.P(syntax.PartHandlers, st.N(syntax.Handler, append(more, st.P(syntax.PartBody, st.Block(returns())))...)))
+		}},
+	} {
+		if got := returned(lowered(t, "py", st.Func("test", c.test(unread()))).test); got != maybe {
+			t.Errorf("%s: returns %s, not %s", c.name, got, maybe)
+		}
+		if got := returned(lowered(t, "py", st.Func("test", c.test())).test); got != always {
+			t.Errorf("%s: without one, returns %s, not %s", c.name, got, always)
+		}
+	}
+	// A skip whose row asks for a condition that the call does not show.
+	expect(t, test(func() drafts { return drafts{on("skipif"), on("check", "b")} }), "skip", "truthy b")
+	expect(t, test(func() drafts { return drafts{on("skip"), on("check", "b")} }), "skip")
 }
