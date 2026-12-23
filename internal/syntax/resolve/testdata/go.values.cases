@@ -1611,3 +1611,115 @@ last:
 }
 --- go.mod
 module ex.com/m
+
+=== constant of another package
+constant: 8192
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() { use(limits.Size) } //? limits.Size
+--- limits/limits.go
+package limits
+
+const Size = 8192
+--- go.mod
+module ex.com/m
+
+=== constant of another package made of another one
+constant: 8192
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() { use(limits.Size) } //? limits.Size
+--- limits/limits.go
+package limits
+
+const Size = 2 * half
+--- limits/half.go
+package limits
+
+const half int = 4000 + 100 - 4
+--- go.mod
+module ex.com/m
+
+=== variable of another package written once
+constant: 8192
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() { use(limits.Size) } //? limits.Size
+--- limits/limits.go
+package limits
+
+var Size = 8192
+--- go.mod
+module ex.com/m
+
+=== variable of another package that a function there writes
+constant: varies
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() {
+	limits.Grow()
+	use(limits.Size) //? limits.Size
+}
+--- limits/limits.go
+package limits
+
+var Size = 8192
+
+func Grow() { Size = 9000 }
+--- go.mod
+module ex.com/m
+
+=== variable of another package that its reader writes
+constant: varies
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() {
+	limits.Size = 9000
+	use(limits.Size) //? limits.Size
+}
+--- limits/limits.go
+package limits
+
+var Size = 8192
+--- go.mod
+module ex.com/m
+
+=== number that wraps around in a small variable
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	var n uint8 = 200
+	size := n * 2
+	use(size) //? size
+}
+--- go.mod
+module ex.com/m
