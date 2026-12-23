@@ -34,7 +34,7 @@ var built = map[string][]string{
 }
 
 // builtRoles are the operands whose role the lowering gives a meaning.
-var builtRoles = []frameworks.Role{frameworks.AsExpected, frameworks.AsTolerance, frameworks.AsMessage, frameworks.AsFailure, frameworks.AsCondition, frameworks.AsHandler, frameworks.AsHandle, frameworks.AsMatcher}
+var builtRoles = []frameworks.Role{frameworks.AsExpected, frameworks.AsTolerance, frameworks.AsMessage, frameworks.AsFailure, frameworks.AsCondition, frameworks.AsHandler, frameworks.AsHandle, frameworks.AsMatcher, frameworks.AsMember}
 
 // builtOperand are the fields of an operand that the lowering follows, or that
 // the reader has. A tolerance is compared with its unit and default in tolerant.
