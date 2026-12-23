@@ -1,0 +1,6 @@
+# https://pkg.go.dev/slices
+framework: go-slices
+surfaces: [go]
+bind: [{import: slices}]
+names:
+  ContainsFunc: {effect: quantifier, holds: any, subject: {argument: 0}, operands: [{arguments: 1}]}

@@ -193,7 +193,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	v := c.operation()
 	op := v.Origin
 	op.Total = harmless(s.Row)
-	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "none", "nullable", "comparison"}, s.Row.Effect)
+	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
 	switch s.Row.Effect {
 	case "double", "scoped_state":
 		op.MockSetup = true
@@ -202,6 +202,8 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		if s.Row.Iterates != "" || slices.Contains(s.Unknown, "iterates") {
 			r.iterates(s, v)
 		}
+	case "quantifier":
+		r.quantifies(s, v, subject, operands)
 	case "text":
 		v.Type = "text"
 	case "wildcard":
@@ -217,6 +219,30 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		}
 	}
 	return v
+}
+
+// quantifies says of which elements a condition must hold. A comprehension holds
+// both, if it goes through every element of one value.
+func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []*graph.Value) {
+	v.Type = "bool"
+	over, condition := subject, (*graph.Value)(nil)
+	switch n := s.Subject.Node; {
+	case len(operands) == 1:
+		condition = operands[0]
+		if fns, complete := r.Functions(s.Operands[0].Node); !complete || slices.ContainsFunc(fns, func(fn syntax.Node) bool { return r.summary(fn).acts != no }) {
+			v.Origin.Total, v.Origin.Pure = false, false
+			c := call{walker: r.walker, at: s.At}
+			r.unknown(unknown{reason: "what a condition on each element does", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: c.reachable(v, append(operands, subject)), mayCheck: true, mayExit: true})
+		}
+	case n.Valid() && n.Kind() == syntax.Comprehension && len(n.All(syntax.PartClauses)) == 1 && subject != nil && len(subject.Args) == 2:
+		over, condition = subject.Args[0], subject.Args[1]
+	}
+	if over == nil || condition == nil {
+		return
+	}
+	v.Kind, v.Name = "quantifier", s.Row.Holds
+	v.Args = []*graph.Value{over, condition}
+	v.Deps = slices.Clone(v.Args)
 }
 
 // iterates says how a value goes through the arguments of the call that made it.
