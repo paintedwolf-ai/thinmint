@@ -21,9 +21,36 @@ type summary struct {
 	defers    bool    // it holds code that runs when it ends
 	generates bool
 	writes    []resolve.Binding // variables outside it
+	changes   []changing        // what is in other values
+	open      bool              // it makes a call that is not resolved
 	thrown    []thrown
 	relies    reliance
 }
+
+// changing is a value that code changes something in.
+type changing struct {
+	of     holderOf
+	name   resolve.Binding // of a variable
+	inside bool            // only what the value holds has changed, not which values it holds
+	param  int             // of an argument: which parameter takes it, from 1, or 0 for any
+
+	at    syntax.Node // the first place that does it
+	maybe bool        // it may not be this value, or nothing may change
+}
+
+// same says that two changes are of the same thing.
+func (c changing) same(o changing) bool {
+	return c.of == o.of && c.name == o.name && c.inside == o.inside && c.param == o.param
+}
+
+// holderOf says what has the value.
+type holderOf int
+
+const (
+	aVariable  holderOf = iota // outside the code
+	itself                     // the object that a method belongs to
+	anArgument                 // any of them
+)
 
 // summarized is a function under the framework that runs the test, which can
 // decide what a name means.
@@ -47,11 +74,14 @@ type summarizer struct {
 	*Lowerer
 	rules   *language.Rules
 	runners []string
-	fn      syntax.Node
+	fn      syntax.Node // the function, or other code that is read like one
+	sources map[resolve.Binding][]origin
 	within  *summarizer // the function whose call led here
 	depth   int
 	cyclic  bool
 	partial map[syntax.Node]*summary // functions read inside a cycle, for one question
+	at      syntax.Node              // what is being read
+	unsure  bool                     // whether what is marked changes
 	out     *summary
 }
 
@@ -93,14 +123,11 @@ func (b *summarizer) read() {
 	}
 	b.visit(body)
 	b.out.thrown, _ = b.throwing(body)
-	touch := b.Touches(b.fn)
-	for _, w := range touch.Writes {
+	// What is written in a member or an item is noted with the value that has it.
+	for _, w := range b.Touches(b.fn).Writes {
 		if !within(w.Scope, b.fn) {
 			b.out.writes = append(b.out.writes, w)
 		}
-	}
-	if !touch.Complete {
-		b.unclear()
 	}
 }
 
@@ -110,15 +137,23 @@ func (b *summarizer) unclear() { b.out.acts, b.out.total = max(b.out.acts, perha
 func (b *summarizer) include(s *summary) {
 	b.out.acts, b.out.total = max(b.out.acts, s.acts), b.out.total && s.total
 	b.out.callsBack = b.out.callsBack || s.callsBack
-	b.out.throws = b.out.throws || s.throws
+	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
 	b.out.relies.add(s.relies.on...)
 }
 
 func (b *summarizer) visit(n syntax.Node) {
 	switch n.Kind() {
 	case syntax.Lambda, syntax.Function:
-		b.include(b.summarize(n))
+		s := b.summarize(n)
+		b.include(s)
+		b.at = n
+		b.possibly(func() { b.handed(s, n, syntax.Node{}, nil) }) // nothing says that it is called
 		return
+	case syntax.Binding:
+		b.at = n
+		for _, t := range n.All(syntax.PartTargets) {
+			b.target(t, n)
+		}
 	case syntax.Class:
 		for _, m := range n.All(syntax.PartMembers) {
 			if m.Kind() == syntax.Function && b.summarize(m).acts != no {
@@ -185,11 +220,22 @@ func (b *summarizer) call(n syntax.Node) {
 	fns, complete, _ := b.Functions(callee)
 	for _, fn := range fns {
 		s := b.summarize(fn)
+		b.at = n
 		b.include(s)
 		b.out.writes = append(b.out.writes, s.writes...)
+		if len(fns) > 1 || !complete {
+			b.possibly(func() { b.handed(s, fn, callee, n.All(syntax.PartArguments)) })
+		} else {
+			b.handed(s, fn, callee, n.All(syntax.PartArguments))
+		}
+	}
+	b.at = n
+	if !complete || b.passesChanger(n) {
+		b.possibly(func() { b.given(n) })
 	}
 	if !complete {
 		b.unclear()
+		b.out.open = true
 		b.out.callsBack = b.out.callsBack || b.usesParameter(n)
 	}
 }

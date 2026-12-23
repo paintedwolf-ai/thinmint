@@ -32,6 +32,7 @@ rules:
   member.private: ""
   member.accessor: none
   member.promotes: embedded
+  member.keys: "no"
   member.static: shared
   member.calls: {}
   member.rebinds: []
@@ -49,6 +50,7 @@ rules:
   operator.user: []
   call.async: none
   loop.single: key
+  binding.success: [index, conversion, receive]
   return.last: none
   failure.types: {root: any}
   failure.operations: [null_member, index, divide, convert]

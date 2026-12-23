@@ -28,11 +28,11 @@ func symbol(op syntax.Operator) string {
 
 // truth says whether a value is true in a condition on this path.
 func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
-	if c := p.choiceOf(v); c != nil && c.is == nil {
+	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
 		return c.truth, true
 	}
 	v = p.on(v)
-	if c := p.choiceOf(v); c != nil && c.is == nil {
+	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
 		return c.truth, true
 	}
 	if lit := w.about[v].literal; lit != nil {
@@ -45,6 +45,14 @@ func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
 	case v.Name == "!" && len(v.Args) == 1:
 		is, known = w.truth(p, v.Args[0])
 		return !is, known
+	case composed(v):
+		// The right part decides only where the left one does not.
+		or := v.Name == symbol(syntax.OpOr)
+		if is, known = w.truth(p, v.Args[0]); known && is == or {
+			return is, true
+		}
+		right, sure := w.truth(p, v.Args[1])
+		return right, sure && (known || right == or)
 	case len(v.Args) == 2:
 		a, b := p.on(v.Args[0]), p.on(v.Args[1])
 		x, y := w.about[a].literal, w.about[b].literal
@@ -53,6 +61,11 @@ func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
 		}
 	}
 	return false, false
+}
+
+// composed says that a value is a condition made of two others.
+func composed(v *graph.Value) bool {
+	return v.Kind == expressionKind && len(v.Args) == 2 && (v.Name == symbol(syntax.OpAnd) || v.Name == symbol(syntax.OpOr))
 }
 
 // truthOf applies the rule value.falsy to a literal.

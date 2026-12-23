@@ -10,6 +10,9 @@ import (
 // dropped records a comparison in the test that is a statement by itself, so
 // nothing asks how it ended.
 func (w *walker) dropped(n syntax.Node, v *graph.Value) {
+	if v == nil || v.Span != w.span(n) { // the value of a part of it, where the rest decides something
+		return
+	}
 	if n.Kind() == syntax.OperatorNode || n.Kind() == syntax.Call {
 		w.inert(n, "discarded", v)
 	}
@@ -56,8 +59,14 @@ func (w *walker) expecting() bool {
 	return at.Kind() != syntax.Try || len(at.All(syntax.PartHandlers)) > 0
 }
 
-// valued says that the last item of a block can be the value of its function.
-func (w *walker) valued(block syntax.Node) bool {
+// givesValue says that the last item of a block can be the value of its function, or
+// of the choice that the block is an arm of.
+func (w *walker) givesValue(block syntax.Node) bool {
+	if arm := block.Parent(); arm.Valid() && arm.Kind() == syntax.Arm {
+		if in := arm.Parent().Parent(); in.Valid() && in.Kind() != syntax.Block {
+			return true
+		}
+	}
 	fn := functionAround(block)
 	return !fn.Valid() || w.ending(fn, &graph.Value{}) != nil
 }

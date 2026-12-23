@@ -6,10 +6,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
-// mixed is one way out for many operations that may throw anything. A handler
+// wayOut is one way out for many operations that may throw anything. A handler
 // could tell them apart only by what the variables hold, and by the calls that
 // completed before. A variable that differs has a value that is one of several.
-type mixed struct {
+type wayOut struct {
 	at    int // where the way out is among those of the region
 	exit  *graph.Exit
 	last  flow // where the last of the operations was
@@ -32,8 +32,9 @@ func (w *state) mix() bool {
 		if before := at.last.before; before == nil || before.what != (more{}) {
 			at.last = before.then(more{}).then(m.exit)
 		}
+		at.turned = at.turned.or(p.turned)
 		if p.known != m.last.paths[i].known {
-			at.known = shared(at.known, p.known)
+			at.known = w.shared(at.known, p.known)
 		}
 	}
 	for _, s := range changedSlots(m.last.env, []flow{w.now}) {
@@ -45,17 +46,27 @@ func (w *state) mix() bool {
 }
 
 // mixIn lets a slot also hold what it holds now.
-func (w *state) mixIn(m *mixed, into *env, s *slot) {
+func (w *state) mixIn(m *wayOut, into *env, s *slot) {
+	if s.ofLoss {
+		w.joinLoss(into, s, into, w.now.env)
+		return
+	}
 	old, v := into.get(s), w.now.env.get(s)
+	widest := w.widest(old, v)
 	switch {
 	case old == v || w.now.env.unset(s):
 	case into.unset(s):
 		w.put(into, s, v)
+	case widest != nil:
+		w.put(into, s, widest)
 	case old == nil || old != m.cells[s]:
 		m.cells[s] = w.joined([]*graph.Value{old, v})
 		w.put(into, s, m.cells[s])
 	case v != nil && !slices.Contains(old.Deps, v):
 		old.Deps = append(old.Deps, v)
+		if s.object != nil {
+			w.put(into, s, old) // it is known again after what the object lost
+		}
 		if old.Type != v.Type {
 			old.Type = ""
 		}

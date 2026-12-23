@@ -1,0 +1,81 @@
+obligation: "What a call after a loop does with the values that the loop went over can be the check of them. A check after the loop runs for no elements too."
+pairs:
+- surface: py
+  rule: T621
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T621
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/test_a.py --
+def test_a():
+    rows = fetch()
+    for row in rows:
+        assert row.valid()
+    close()
+-- py/control/test_a.py --
+def test_a():
+    rows = fetch()
+    for row in rows:
+        assert row.valid()
+    else:
+        assert done() == 1
+-- py/unknown/test_a.py --
+def test_a():
+    rows = fetch()
+    for row in rows:
+        assert row.valid()
+    verify(rows)
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	rows := fetch()
+	for _, row := range rows {
+		if !row.valid() {
+			t.Fatal()
+		}
+	}
+	shut()
+}
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	rows := fetch()
+	for _, row := range rows {
+		if !row.valid() {
+			t.Fatal()
+		}
+	}
+	if done() != 1 {
+		t.Fatal()
+	}
+}
+-- go/unknown/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	rows := fetch()
+	for _, row := range rows {
+		if !row.valid() {
+			t.Fatal()
+		}
+	}
+	verify(rows)
+}

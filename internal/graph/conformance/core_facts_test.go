@@ -522,8 +522,58 @@ func TestProviderNeededTwiceRunsOnce(t *testing.T) {
 	if made != 1 || len(x.Checks) != 3 {
 		t.Errorf("the provider ran %d times, and the test has %d checks, want 1 and 3", made, len(x.Checks))
 	}
-	if c := x.Checks[1]; len(c.Operands) != 2 || c.Operands[0] != c.Operands[1] {
+	if c := x.Checks[2]; len(c.Operands) != 2 || c.Operands[0] != c.Operands[1] {
 		t.Errorf("both sides are the value of one provider: %v", c.Operands)
+	}
+}
+
+// Calls that may fail are one way out into a cleanup. What one of them did before
+// it is then open there, and not certain.
+func TestCleanupAfterOneOfManyCalls(t *testing.T) {
+	body := func(guarded, finally string) *graph.Test {
+		return lowered(t, python("from unittest.mock import Mock\nfrom shop import first, second\n\ndef test_total():\n    m = Mock()\n    a = None\n    try:\n"+guarded+"    finally:\n"+finally+"\n"))
+	}
+	// The value of the first call reaches the cleanup if the second one failed.
+	x := body("        a = first()\n        b = second()\n", "        a.close()")
+	from := func(v *graph.Value) bool { return v.Origin != nil && v.Origin.Name == "first" }
+	found := false
+	for _, op := range x.Operations {
+		if op.Name != "a.close" {
+			continue
+		}
+		for _, d := range op.Results[0].Deps {
+			found = found || from(d) || slices.ContainsFunc(d.Deps, from)
+		}
+	}
+	if !found {
+		t.Error("the cleanup does not see the value of the first call")
+	}
+	// A check in the cleanup of a double that some ways out have not called.
+	for name, guarded := range map[string]string{
+		"called between":   "        first()\n        m(1)\n        second()\n",
+		"called before it": "        m(1)\n        first()\n        second()\n",
+	} {
+		x := body(guarded, "        m.assert_called_once_with(1)")
+		if len(x.Checks) != 1 {
+			t.Errorf("%s: %d checks", name, len(x.Checks))
+		}
+		if slices.ContainsFunc(x.Exits, func(e *graph.Exit) bool { return e.Check != nil && e.Certain }) {
+			t.Errorf("%s: the check is sure to fail on a path", name)
+		}
+	}
+	// A deferred function reads a variable that only some ways out have set.
+	deferred := "n := 0\n\tdefer func() {\n\t\tif n != 1 {\n\t\t\tt.Error(n)\n\t\t}\n\t}()\n\t"
+	for name, c := range map[string]struct {
+		rest  string
+		fails bool
+	}{
+		"set on some": {"if bad() {\n\t\treturn\n\t}\n\tn = 1", true},
+		"set on all":  {"n = 1\n\tif bad() {\n\t\treturn\n\t}", false},
+	} {
+		x := lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t"+deferred+c.rest+"\n}\n"))
+		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return !x.IsPathSuccessful(p) }); got != c.fails {
+			t.Errorf("%s: the deferred check fails on a path: %v, want %v", name, got, c.fails)
+		}
 	}
 }
 
@@ -655,5 +705,113 @@ func TestValueThatIsReplacedBeforeItIsRead(t *testing.T) {
 				t.Errorf("%s, %s: replaced before it was read is %t", surface, name, lost)
 			}
 		}
+	}
+}
+
+// A condition that the test itself takes is what sends a path its way. What a
+// check states is not.
+func TestConditionThatSendsAPathItsWay(t *testing.T) {
+	const python, goHead = "from prod import total\n\n\ndef test_a():\n", "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n"
+	for name, c := range map[string]struct {
+		python, golang string
+		guards         string
+	}{
+		"a check":              {"    assert total(1) == 2\n", "\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n}\n", ""},
+		"two checks":           {"    assert total(1) == 2\n    assert total(2) == 3\n", "\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n", ""},
+		"a return":             {"    if ready():\n        return\n    assert total(1) == 2\n", "\tif ready() {\n\t\treturn\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n}\n", "ready()=false ready()=true"},
+		"a check that is last": {"    if ready:\n        run()\n        return\n    assert total(1) == 2\n", "\tif total(1) == 2 {\n\t\trun()\n\t} else {\n\t\tt.Fatal()\n\t}\n}\n", ""},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"prod.py": "def total(n):\n    return n + 1\n", "test_a.py": python + c.python},
+			"go": {"prod.go": "package a\n\nfunc total(n int) int { return n + 1 }\n", "a_test.go": goHead + c.golang},
+		} {
+			if surface == "py" && name == "a check that is last" {
+				continue // an assert has no other side
+			}
+			var guards []string
+			for _, p := range lowered(t, files).Paths {
+				if p.Guard != nil {
+					guards = append(guards, fmt.Sprintf("%s=%t", p.Guard.Raw, p.TookThen))
+				}
+			}
+			slices.Sort(guards)
+			if got := strings.Join(guards, " "); got != c.guards {
+				t.Errorf("%s, %s: paths depend on %q, want %q", surface, name, got, c.guards)
+			}
+		}
+	}
+}
+
+// What a call writes is a fact about the value that the test holds.
+func TestWhatACallWrites(t *testing.T) {
+	const python, goHead = "from prod import act\n\n\ndef test_a():\n", "package a\n\nimport \"testing\"\n\ntype Box struct{ on bool }\n\nfunc TestA(t *testing.T) {\n\ta, b := makeA(), makeB()\n\tact(a, b)\n}\n"
+	for name, c := range map[string]struct {
+		python, call, golang string
+		writes               string
+	}{
+		"the first argument":            {"def act(x, y):\n    x.on = True\n", "act(a, b)", "func act(x, y *Box) { x.on = true }", "makeA()"},
+		"the second argument":           {"def act(x, y):\n    y.on = True\n", "act(a, b)", "func act(x, y *Box) { y.on = true }", "makeB()"},
+		"through another function":      {"def act(x, y):\n    turn(y)\n\n\ndef turn(z):\n    z.on = True\n", "act(a, b)", "func act(x, y *Box) { turn(y) }\n\nfunc turn(z *Box) { z.on = true }", "makeB()"},
+		"one of two":                    {"def act(x, y):\n    z = x or y\n    z.on = True\n", "act(a, b)", "func act(x, y *Box) {\n\tz := x\n\tif x.on {\n\t\tz = y\n\t}\n\tz.on = true\n}", "perhaps perhaps"},
+		"an argument given by its name": {"def act(x, y):\n    x.on = True\n", "act(y=a, x=b)", "", "makeB()"},
+		"nothing":                       {"def act(x, y):\n    return x.on\n", "act(a, b)", "func act(x, y *Box) bool { return x.on }", ""},
+		"a copy":                        {"", "", "func act(x *Box, y *Box) {\n\tz := *x\n\tz.on = true\n}", "perhaps"},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"prod.py": c.python, "test_a.py": python + "    a, b = makeA(), makeB()\n    " + c.call + "\n"},
+			"go": {"prod.go": "package a\n\n" + c.golang + "\n", "a_test.go": goHead},
+		} {
+			if surface == "py" && c.python == "" || surface == "go" && c.golang == "" {
+				continue
+			}
+			var writes []string
+			for _, op := range lowered(t, files).Operations {
+				for _, e := range op.Effects {
+					if e.Escapes {
+						writes = append(writes, "perhaps")
+					} else {
+						writes = append(writes, e.Subject.Raw)
+					}
+				}
+			}
+			if got := strings.Join(writes, " "); got != c.writes {
+				t.Errorf("%s, %s: writes %q, want %q", surface, name, got, c.writes)
+			}
+		}
+	}
+}
+
+// Subtests that share a result are read together. What an unknown reaches has to
+// stay as it was found.
+func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
+	r, err := readCore(map[string]string{
+		"prod.go":   "package a\n\nfunc total(n int) int { return n + 1 }\n",
+		"a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tgot := total(1)\n\tt.Run(\"one\", func(t *testing.T) {\n\t\tother := total(2)\n\t\tregister(got, other)\n\t})\n\tt.Run(\"two\", func(t *testing.T) {\n\t\tif got != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t})\n}\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, x := range r.all() {
+		for _, u := range x.Unknowns {
+			var reach []string
+			for _, v := range u.Reach {
+				if v == nil {
+					t.Fatalf("%s: %s reaches a value that is missing", x.Name, u.Reason)
+				}
+				reach = append(reach, v.Raw)
+			}
+			if u.Reason == "unresolved call" {
+				found = true
+				// The others share only the result that was there before the subtests.
+				want := map[bool]string{true: "total(1) total(2)", false: "total(1)"}[strings.HasSuffix(x.Name, "/one")]
+				if got := strings.Join(reach, " "); got != want {
+					t.Errorf("%s: the call reaches %q, want %q", x.Name, got, want)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("no unresolved call was found")
 	}
 }
