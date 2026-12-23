@@ -45,7 +45,7 @@ func (fs *Files) Needs(t *syntax.Tree) []string {
 	if by != language.Package && by != language.Relative && by != language.Directory {
 		return fs.seen[t.Surface()]
 	}
-	n := &need{Files: fs, file: f, out: map[string]bool{}}
+	n := &need{Files: fs, file: f, out: map[string]bool{}, dirs: map[string]bool{}}
 	n.walk(f.root)
 	switch by {
 	case language.Directory:
@@ -62,6 +62,7 @@ type need struct {
 	file  *file
 	out   map[string]bool
 	words map[string]bool
+	dirs  map[string]bool // packages whose modules were looked for
 }
 
 func (n *need) folder(dir string) {
@@ -96,8 +97,16 @@ func (n *need) walk(node syntax.Node) {
 		}
 	case syntax.Literal:
 		// The text can name a declaration, as in patch("shop.price").
-		if text := node.Literal().Value; rules.ImportPath.By == language.Package && strings.Contains(text, ".") && !strings.ContainsAny(text, " /\n") {
-			n.path(language.Package, text)
+		text := node.Literal().Value
+		switch rules.ImportPath.By {
+		case language.Package:
+			if strings.Contains(text, ".") && !strings.ContainsAny(text, " /\n") {
+				n.path(language.Package, text)
+			}
+		case language.Relative: // or a file, as in mock("./price")
+			if strings.HasPrefix(text, "./") || strings.HasPrefix(text, "../") || len(n.paths.packagesOf(text)) > 0 {
+				n.path(language.Relative, text)
+			}
 		}
 	case syntax.Call:
 		callee, given := node.One(syntax.PartCallee), node.All(syntax.PartArguments)
@@ -117,6 +126,10 @@ func (n *need) walk(node syntax.Node) {
 // a module of its own.
 func (n *need) path(by language.Choice, text string) {
 	rule := n.file.rules.ImportPath
+	if by == language.Relative && rule.By == by && !strings.HasPrefix(text, ".") {
+		n.named(text)
+		return
+	}
 	if by != language.Package {
 		n.found(n.paths.find(by, rule, n.file.path, text))
 		return
@@ -128,6 +141,22 @@ func (n *need) path(by language.Choice, text string) {
 	}
 	if dots != "" {
 		n.found(n.paths.find(by, rule, n.file.path, dots))
+	}
+}
+
+// named adds what the name of a package can mean: all of a package of the same
+// checkout, or the files that a configuration may give the name to.
+func (n *need) named(text string) {
+	rule := n.file.rules.ImportPath
+	for _, dir := range n.paths.packagesOf(text) {
+		for _, name := range n.all {
+			if (dir == "." || strings.HasPrefix(name, dir+"/")) && suffixed(rule, name) {
+				n.out[name] = true
+			}
+		}
+	}
+	for _, name := range n.paths.aliased(rule, text) {
+		n.out[name] = true
 	}
 }
 
@@ -156,6 +185,10 @@ func (n *need) found(at found) {
 // inside adds the modules of a package that the file may reach as members: those
 // whose name it writes anywhere.
 func (n *need) inside(dir string) {
+	if n.dirs[dir] {
+		return
+	}
+	n.dirs[dir] = true
 	if n.words == nil {
 		n.words = map[string]bool{}
 		var walk func(syntax.Node)
