@@ -15,7 +15,10 @@ type supply struct {
 	has  bool
 }
 
-const mayComeLater = "a later wildcard import may supply it too"
+const (
+	mayComeLater = "a later wildcard import may supply it too"
+	maySupply    = "a wildcard import whose names are not known may supply it"
+)
 
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
@@ -26,13 +29,15 @@ func (c *climb) wildcards() (Identity, bool) {
 	}
 	id, ok = c.implicit(c.file, c.name)
 	switch {
+	case ok && c.file.rules.ImportImplicit.Conflicts:
+		return id, true
 	case ok:
 		for _, s := range open {
 			id.Assumed = append(id.Assumed, s.assumption(c.name))
 		}
 		return id, true
 	case len(open) > 0:
-		return unknown("a wildcard import whose names are not known may supply it"), false
+		return unknown(maySupply), false
 	}
 	return unknown(undeclared), false
 }
