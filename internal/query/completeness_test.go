@@ -349,7 +349,7 @@ func TestCompleteValueGuardsOnlyWhatAsksAboutIt(t *testing.T) {
 	none := func(where string) string { return "{none: {from: test.checks, as: c, where: " + where + "}}" }
 	guarded := func(where string) string { return "{all: [{complete: x}, " + where + "]}" }
 	another := func(where string) string {
-		return "{exists: {from: test.values, as: y, where: " + guarded(where) + "}}"
+		return "{exists: {from: test.values, as: other, where: " + guarded(where) + "}}"
 	}
 	const apart = "is not shown to ask only about x, use about: checks"
 	for _, tc := range []struct{ name, where, reject string }{
@@ -359,7 +359,7 @@ func TestCompleteValueGuardsOnlyWhatAsksAboutIt(t *testing.T) {
 		{"an operand of the check", guarded(none("{exists: {from: c.operands, as: o, where: {fact: [same, o, x]}}}")), ""},
 		{"a part of the value", guarded(none("{exists: {from: x.inputs, as: i, where: {fact: [looks_at, c, i]}}}")), ""},
 		{"another condition besides", guarded(none("{all: [{fact: [weak, c]}, {fact: [looks_at, c, x]}]}")), ""},
-		{"a value that a fact ties to it", guarded(none("{exists: {from: test.values, as: y, where: {all: [{fact: [same, y, x]}, {fact: [looks_at, c, y]}]}}}")), ""},
+		{"a value that a fact ties to it", guarded(none("{exists: {from: test.values, as: other, where: {all: [{fact: [same, other, x]}, {fact: [looks_at, c, other]}]}}}")), ""},
 		{"through a predicate", guarded("{call: [v.unseen, test, x]}"), ""},
 
 		{"no guard", none("{fact: [looks_at, c, x]}"), "none over Test.checks requires about: checks"},
@@ -367,9 +367,9 @@ func TestCompleteValueGuardsOnlyWhatAsksAboutIt(t *testing.T) {
 		{"negated guard", "{all: [{not: {complete: x}}, " + none("{fact: [looks_at, c, x]}") + "]}", "none over Test.checks requires about: checks"},
 		{"no value", guarded(none("{fact: [weak, c]}")), "none over Test.checks " + apart},
 		{"the value without the check", guarded(none("{all: [{fact: [weak, c]}, {fact: [used, x]}]}")), "none over Test.checks " + apart},
-		{"another of the same collection", another(none("{fact: [looks_at, c, y]}")), "none over Test.checks " + apart},
-		{"another through a predicate", another("{call: [v.unseen, test, y]}"), "none over Test.checks in v.unseen " + apart},
-		{"any of the same collection", guarded(none("{exists: {from: test.values, as: y, where: {fact: [looks_at, c, y]}}}")), "none over Test.checks " + apart},
+		{"another of the same collection", another(none("{fact: [looks_at, c, other]}")), "none over Test.checks " + apart},
+		{"another through a predicate", another("{call: [v.unseen, test, other]}"), "none over Test.checks in v.unseen " + apart},
+		{"any of the same collection", guarded(none("{exists: {from: test.values, as: other, where: {fact: [looks_at, c, other]}}}")), "none over Test.checks " + apart},
 		{"one alternative without the value", guarded(none("{any: [{fact: [looks_at, c, x]}, {fact: [weak, c]}]}")), "none over Test.checks " + apart},
 		{"one alternative in a predicate", guarded("{call: [v.either, test, x]}"), "none over Test.checks in v.either " + apart},
 		{"every that does", guarded("{every: {from: test.checks, as: c, where: {fact: [looks_at, c, x]}}}"), "every over Test.checks " + apart},
