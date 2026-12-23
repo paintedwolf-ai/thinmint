@@ -140,7 +140,7 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Literal:
 		return w.literal(n, n.Literal())
 	case syntax.Template:
-		return w.derived(n, "template", w.all(n.All(syntax.PartParts))...)
+		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
 	case syntax.Collection:
 		return w.collection(n)
 	case syntax.Member:
@@ -257,8 +257,15 @@ func (w *walker) supply(name string) *graph.Value {
 
 // first is the value of a variable that nothing on these paths has written.
 func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
+	if w.importedLate(id) {
+		v := w.made(n, "id")
+		v.Unknown = true
+		return v
+	}
 	if c, ok := w.Constant(n); ok && c.Literal.Complete {
-		return w.literal(n, c.Literal)
+		v := w.literal(n, c.Literal)
+		v.Unknown = v.Unknown || w.replaced && id.Decl.Valid() && !id.Decl.Has(syntax.IsConstant)
+		return v
 	}
 	v := w.made(n, "id")
 	w.declared(v, id, nil)
@@ -267,6 +274,18 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	known.outside = id.Decl.Valid()
 	w.about[v] = known
 	return v
+}
+
+// importedLate says that code imports a name while it runs, after a double has
+// stood in its place. What it then has depends on when that was.
+func (w *state) importedLate(id resolve.Identity) bool {
+	if id.Outcome != resolve.Definite || !id.Binding.Scope.Valid() || id.Binding.Scope.Kind() == syntax.Module {
+		return false
+	}
+	return slices.ContainsFunc(w.standing.begun, func(d *double) bool {
+		at := d.at.name
+		return at.Scope.Valid() && at.Scope != id.Binding.Scope && at.Name == id.Decl.Name() && id.Decl.Tree() == at.Scope.Tree() && !functionAround(id.Decl.Parent()).Valid()
+	})
 }
 
 // declared notes that a value is a function or class of the project.
@@ -340,7 +359,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name, v.ShapeKind = collectionKind, form, shapeOf(n)
 	v.Iterates(w.size(v))
-	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n)}
+	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n), handed: writtenAsArgument(n) && !slices.ContainsFunc(parts, w.varies)}
 	all, _ := w.parts(v)
 	for _, p := range all {
 		if p.value != nil && w.about[p.value].literal == nil { // what cannot change needs no note
@@ -348,6 +367,36 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 		}
 	}
 	return v
+}
+
+// writtenAsArgument says that a collection stands in a call as an argument or
+// inside one, where nothing else can hold it.
+func writtenAsArgument(n syntax.Node) bool {
+	for in := n.Parent(); in.Valid(); n, in = in, in.Parent() {
+		switch in.Kind() {
+		case syntax.Argument:
+			return true
+		case syntax.Call:
+			return slices.Contains(in.All(syntax.PartArguments), n)
+		case syntax.Collection, syntax.Entry:
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// varies says that a value is not made of literals alone.
+func (w *walker) varies(v *graph.Value) bool {
+	switch {
+	case v == nil:
+		return true
+	case w.about[v].literal != nil:
+		return false
+	case v.Kind == collectionKind || v.Kind == pairKind:
+		return slices.ContainsFunc(v.Args, w.varies)
+	}
+	return true
 }
 
 // pair is an entry with a key. A name as a key names a field, but not in a map.
@@ -453,6 +502,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	w.fails("key", n)
 	v := w.derived(n, "member", append([]*graph.Value{object}, keys...)...)
 	v.ShapeKind = graph.IndexAccess
+	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
 	if ok {
 		w.discover(w.memberSlot(object, name), v)
 	} else {

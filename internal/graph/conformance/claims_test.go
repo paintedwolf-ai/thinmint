@@ -1,0 +1,184 @@
+package conformance_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+const (
+	pyShop = `def price(x):
+    return x * 2
+
+
+def load(x):
+    if x > 9:
+        raise KeyError(x)
+    return x
+
+
+async def fetch(x):
+    return x
+
+
+def lines():
+    yield 1
+
+
+def note(text):
+    print(text)
+
+
+def refuse(text):
+    raise AssertionError(text)
+
+
+class Cart:
+    def __init__(self):
+        self.items = []
+
+    def add(self, x):
+        self.items.append(x)
+
+    def total(self):
+        return len(self.items)
+`
+	pyHead = `from unittest.mock import patch
+
+import pytest
+import shop
+from away import other
+
+
+def prep():
+    if shop.price(1) > 5:
+        raise ValueError("prep")
+    return 1
+
+
+def work(x):
+    if x < 0:
+        raise ValueError("work")
+    return x
+
+
+def plain(x):
+    return x
+
+
+def wraps(x):
+    return shop.load(x)
+
+
+def test_it():
+    `
+	goShop = `package shop
+
+import (
+	"errors"
+	"os"
+)
+
+func Price(x int) int { return x * 2 }
+
+func Name(x string) string { return x + os.Getenv("SUFFIX") }
+
+func Check(x string) error {
+	if os.Getenv(x) == "" {
+		return errors.New("missing " + x)
+	}
+	return nil
+}
+`
+	goHead = `package shop
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestIt(t *testing.T) {
+	`
+)
+
+// claim is the body of a test, with a rule and its answer.
+type claim struct{ name, surface, rule, want, source string }
+
+// claims are small tests with the rule that reads them and its answer. Each group
+// has a control that differs in one place, and one that stays unknown.
+var claims = []claim{
+	// Two calls that can fail, of which the test names neither.
+	{"nested call of a helper", "py", "T626", "match", "with pytest.raises(Exception):\n        work(prep())"},
+	{"nested call that cannot fail", "py", "T626", "clear", "with pytest.raises(Exception):\n        work(plain(1))"},
+	{"nested call that is not known", "py", "T626", "unknown", "with pytest.raises(Exception):\n        work(other())"},
+	{"one of the calls stands before", "py", "T626", "clear", "y = prep()\n    with pytest.raises(Exception):\n        work(y)"},
+	{"two helpers in turn", "py", "T627", "match", "with pytest.raises(ValueError):\n        prep()\n        work(1)"},
+	{"one helper", "py", "T627", "clear", "with pytest.raises(ValueError):\n        work(1)"},
+	{"a helper that leads to one that fails", "py", "T627", "unknown", "with pytest.raises(KeyError):\n        shop.load(1)\n        wraps(1)"},
+	{"calls in a branch", "py", "T626", "match", "with pytest.raises(Exception):\n        if other:\n            prep()\n        work(1)"},
+	{"calls in a function that is given", "py", "T626", "match", "pytest.raises(Exception, lambda: work(prep()))"},
+	{"one call in a function that is given", "py", "T626", "clear", "pytest.raises(Exception, lambda: work(1))"},
+	{"a type that is not known", "py", "T626", "unknown", "with pytest.raises(other.Exception):\n        prep()\n        work(1)"},
+	{"a narrow type of the language", "py", "T626", "clear", "with pytest.raises(ValueError):\n        prep()\n        work(1)"},
+
+	// A result of the code under test decides whether it is checked.
+	{"returns on a result", "go", "T623", "match", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
+	{"fails before it returns", "go", "T623", "clear", "x := Price(3)\n\tif x == 0 {\n\t\tt.Error()\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
+	{"checks another result", "go", "T623", "clear", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif Price(4) != 8 {\n\t\tt.Fatal()\n\t}"},
+	{"checks only some results", "go", "T622", "match", "got := Name(\"a\")\n\tif got != \"\" {\n\t\tif !strings.Contains(got, \"a\") {\n\t\t\tt.Error()\n\t\t}\n\t}"},
+	{"checks only an error", "go", "T622", "match", "if err := Check(\"a\"); err != nil {\n\t\tif !strings.Contains(err.Error(), \"a\") {\n\t\t\tt.Fatal()\n\t\t}\n\t}"},
+	{"no error is a failure", "go", "T622", "clear", "if err := Check(\"a\"); err == nil {\n\t\tt.Fatal()\n\t} else if !strings.Contains(err.Error(), \"a\") {\n\t\tt.Fatal()\n\t}"},
+	{"what decides is not known", "go", "T622", "unknown", "if missing(t) {\n\t\tif Price(3) != 6 {\n\t\t\tt.Fatal()\n\t\t}\n\t}"},
+
+	// A body that nothing awaits makes an object, and that is always true.
+	{"a call that is not awaited", "py", "T405", "match", "assert shop.fetch(1)"},
+	{"a generator", "py", "T405", "match", "assert shop.lines()"},
+	{"a call that runs", "py", "T405", "clear", "assert shop.price(1)"},
+	{"compared, not awaited", "py", "T405", "clear", "assert shop.fetch(1) == 1"},
+	{"a call that is not known", "py", "T405", "clear unknown", "assert other(1)"},
+	{"a function", "py", "T405", "match", "assert lambda: shop.price(1)"},
+
+	// A comparison that only decides whether something is written.
+	{"or writes", "py", "T408", "match", "shop.price(60) == 120 or shop.note('wrong')"},
+	{"and writes", "py", "T408", "match", "shop.price(60) != 120 and shop.note('wrong')"},
+	{"or fails", "py", "T408", "clear", "shop.price(60) == 120 or pytest.fail('wrong')"},
+	{"or throws", "py", "T408", "clear unknown", "shop.price(60) == 120 or shop.refuse('wrong')"},
+	{"or something that is not known", "py", "T408", "clear unknown", "shop.price(60) == 120 or other('wrong')"},
+
+	// A function that reads the value of a check later.
+	{"nothing reads it", "py", "T307", "match", "out = other('alpha')\n    assert 'alpha' in out"},
+	{"a function that is called rejects the input", "py", "T307", "clear", "fn = lambda: out\n    out = other('alpha')\n    assert 'alpha' in out\n    assert fn() == 'alpha!'"},
+	{"a function that is called accepts the input", "py", "T307", "match", "fn = lambda: out\n    out = other('alpha')\n    assert 'alpha' in out\n    assert fn() == 'alpha'"},
+	{"a function that other code gets", "py", "T307", "unknown", "out = other('alpha')\n    assert 'alpha' in out\n    other(lambda: out)"},
+
+	// A double for a name outside the project, which another root can give to the
+	// module of the test.
+	{"a double for the module", "py", "T609", "match", "with patch('shop.price', return_value=2):\n        assert shop.price(1) == 2"},
+	{"a double for the module from another root", "py", "T609", "unknown", "with patch('src.shop.price', return_value=2):\n        assert shop.price(1) == 2"},
+	{"a double for something else from another root", "py", "T609", "clear", "with patch('src.shop.load', return_value=2):\n        assert shop.price(1) == 2"},
+	{"a double from another root that ended", "py", "T609", "clear", "with patch('src.shop.price', return_value=2):\n        pass\n    assert shop.price(1) == 2"},
+
+	{"state of an object", "py", "T702", "clear", "c = shop.Cart()\n    c.add(2)\n    assert c.total() == 1"},
+}
+
+func (c claim) files() map[string]string {
+	if c.surface == "go" {
+		return map[string]string{"shop.go": goShop, "shop_test.go": goHead + c.source + "\n}\n"}
+	}
+	return map[string]string{"shop.py": pyShop, "test_shop.py": pyHead + c.source + "\n"}
+}
+
+func TestClaimsThroughCommonTree(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, c := range claims {
+		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
+			want := strings.Fields(c.want)
+			if got, detail, r := answer(plan, pair{Surface: c.surface, Rule: c.rule}, &pairCase{Expect: want, files: c.files()}); !slices.Contains(want, got) {
+				t.Errorf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source)
+				for _, x := range r.all() {
+					dump(x)
+				}
+			}
+		})
+	}
+}

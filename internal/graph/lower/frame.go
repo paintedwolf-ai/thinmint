@@ -165,8 +165,8 @@ func (c call) frameOf(fn *closure) *frame {
 	return f
 }
 
-// through enters a function of the code under test. The call is a fact of the
-// test, and its results stand for what the function gave.
+// through enters a function and keeps the call as a fact of the test. Its results
+// stand for what the function gave.
 func (c call) through(fn *closure, s *summary) *graph.Value {
 	op := c.operation().Origin
 	c.describe(op, fn.node, s)
