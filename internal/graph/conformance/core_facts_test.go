@@ -8,10 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
-	"github.com/paintedwolf-ai/thinmint/rules"
 )
 
 // all lists the tests of each file in the order of the paths.
@@ -354,57 +351,6 @@ func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 // both standalone and inside a subtest.
 func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 	plan := *pairPlan(t)
-	probeSrc := append(rules.PredicateSources(), query.Source{
-		Name: "handle_probes.yaml",
-		Data: []byte(`rules:
-- id: P_CALLS_RESOLVED
-  title: calls resolved
-  scope: test
-  about: checks
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.operations
-    as: op
-    where:
-      fact: [calls_resolved, test]
-  witness: source_span
-  risk: probe
-  advice: probe
-- id: P_EXEC_ONLY
-  title: execution only
-  scope: test
-  about: checks
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.operations
-    as: op
-    where:
-      call: [observation.execution_only, test]
-  witness: source_span
-  risk: probe
-  advice: probe
-- id: P_CHECK_REACHABLE
-  title: check reachable
-  scope: test
-  about: checks
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: chk
-    where:
-      call: [check.reachable, test, chk]
-  witness: source_span
-  risk: probe
-  advice: probe
-`),
-	})
-	probes, err := query.Compile(probeSrc, engine.Registry())
-	if err != nil {
-		t.Fatal(err)
-	}
 	const handle = "what a call does with the handle of the test is not known"
 	for name, tc := range map[string]struct {
 		body          string
@@ -490,17 +436,17 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 				t.Errorf("%s, %s: handle gap got call=%v reach=%d, want typed call/reach=%v",
 					name, target, found.Call != nil, len(found.Reach), tc.wantFlags)
 			}
-			checkRule := func(p query.Plan, rule, want string) {
+			checkRule := func(rule, want string) {
 				t.Helper()
-				got, detail, r := answer(p, pair{Surface: "go", Rule: rule, Target: "shop_test.go::" + target}, &pairCase{Expect: []string{want}, files: files})
+				got, detail, r := answer(plan, pair{Surface: "go", Rule: rule, Target: "shop_test.go::" + target}, &pairCase{Expect: []string{want}, files: files})
 				if got != want {
 					t.Errorf("%s, %s: %s got %q, want %q: %s [%s]", name, target, rule, got, want, detail, r.reasons())
 				}
 			}
-			checkRule(plan, "T702", tc.wantT702)
-			checkRule(*probes, "P_CALLS_RESOLVED", tc.wantResolved)
-			checkRule(*probes, "P_EXEC_ONLY", tc.wantExecOnly)
-			checkRule(*probes, "P_CHECK_REACHABLE", tc.wantReachable)
+			checkRule("T702", tc.wantT702)
+			checkRule("calls_resolved", tc.wantResolved)
+			checkRule("cannot_fail", tc.wantExecOnly)
+			checkRule("check_reachable", tc.wantReachable)
 		}
 	}
 }
