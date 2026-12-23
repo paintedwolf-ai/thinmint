@@ -215,6 +215,36 @@ func TestMonkeypatch(t *testing.T) {
 	}
 }
 
+// TestMocker reads the fixture of pytest-mock, whose patches start at once.
+func TestMocker(t *testing.T) {
+	t.Parallel()
+	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest_mock.MockerFixture"}}
+	for source, want := range map[string]string{
+		`m.patch("shop.price")`:                              "double for shop.price gives unittest-mock with members; given; a mock",
+		`m.patch("shop.price", 3)`:                           "double for shop.price sets binding 3; given",
+		`m.patch("shop.price", return_value=3)`:              "double for shop.price sets value 3 gives unittest-mock with members; given; a mock",
+		`m.patch("shop.price", autospec=True)`:               "double for shop.price gives unittest-mock; given",
+		`m.patch("shop.price", new_callable=f)`:              "double for shop.price gives unittest-mock with members ?; given; a mock",
+		`m.patch("shop.price").assert_called()`:              "double for shop.price gives unittest-mock with members; check interaction; a mock",
+		`m.patch.object(x, "price", side_effect=ValueError)`: "double for x.price sets failure ValueError gives unittest-mock with members; given; a mock",
+		`m.patch.dict(x, {"a": 1})`:                          "scoped_state",
+		`m.spy(x, "price")`:                                  "double for x.price gives unittest-mock; given",
+		`m.spy(x, "price").assert_called_once()`:             "double for x.price gives unittest-mock; check interaction",
+		`m.spy(x, "price", duplicate_iterators=True)`:        "double for x.price gives unittest-mock ?; given",
+		`m.stub(name="price")`:                               "double",
+		`m.Mock(return_value=3)`:                             "double sets value 3; a mock",
+		`m.MagicMock().assert_called()`:                      "double; check interaction; a mock",
+		`m.AsyncMock(return_value=3)`:                        "double sets value 3 settles value; a mock",
+		`m.stopall()`:                                        "double ends all",
+		`m.stop(x)`:                                          "nothing",
+		`m.price()`:                                          "nothing",
+	} {
+		if got := heldReads(t, source, of); got != want {
+			t.Errorf("%s\ngot  %s\nwant %s", source, got, want)
+		}
+	}
+}
+
 // TestProvidedMock reads a mock that a decorator passes as a parameter.
 func TestProvidedMock(t *testing.T) {
 	t.Parallel()
