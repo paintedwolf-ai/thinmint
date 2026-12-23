@@ -74,6 +74,15 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		"go variables outside the functions beside calls": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\n" + repeat(n, "var a# int\n") + "\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta# = #\n") + repeat(n, "\tsend(#)\n") + "\tif a0 != 0 {\n\t\tt.Fatal()\n\t}\n}\n"}
 		},
+		"go variables outside the functions, each read after another call": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\n" + repeat(n, "var a# int\n") + "\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta# = #\n") + repeat(n, "\tsend(#)\n\tif a# != 0 {\n\t\tt.Fatal()\n\t}\n") + "}\n"}
+		},
+		"go variables outside the functions, known since different calls": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\n" + repeat(n, "var a# int\n") + "\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta# = #\n\tsend(#)\n") + repeat(n, "\tnote(a#)\n") + "}\n"}
+		},
+		"go function that writes many variables": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "shop.go": "package shop\n\n" + repeat(n, "var a# int\n") + "\nfunc Change() {\n" + repeat(n, "\ta# = next()\n") + "}\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + repeat(n, "\tChange()\n") + "\tif a0 != 0 {\n\t\tt.Fatal()\n\t}\n}\n"}
+		},
 		"go variable that is only declared, read between calls": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nvar limit, other int\n\nfunc TestA(t *testing.T) {\n\tother = 1\n" + repeat(n, "\tsend(#)\n\tif limit != 3 {\n\t\tt.Fatal()\n\t}\n") + "}\n"}
 		},
@@ -85,23 +94,26 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cost := func(n int) (memory, values float64) {
+			cost := func(n int) (memory, values, edges float64) {
 				files := shape(n)
 				var before, after runtime.MemStats
 				runtime.ReadMemStats(&before)
-				values = float64(len(lowered(t, files).Values))
+				test := lowered(t, files)
 				runtime.ReadMemStats(&after)
-				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20), values
+				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20), float64(len(test.Values)), float64(len(test.Flows))
 			}
 			cost(20) // what is made once
-			small, few := cost(100)
-			large, many := cost(200)
-			t.Logf("100: %.1f MiB and %.0f values, 200: %.1f MiB and %.0f values", small, few, large, many)
+			small, few, short := cost(100)
+			large, many, long := cost(200)
+			t.Logf("100: %.1f MiB, %.0f values and %.0f edges, 200: %.1f MiB, %.0f values and %.0f edges", small, few, short, large, many, long)
 			if large > 3*small {
 				t.Errorf("twice the size takes %.1f times the memory", large/small)
 			}
 			if many > 2.5*few {
 				t.Errorf("twice the size has %.1f times the values", many/few)
+			}
+			if long > 2.5*short {
+				t.Errorf("twice the size has %.1f times the edges", long/short)
 			}
 		})
 	}
