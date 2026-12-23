@@ -4,7 +4,6 @@ pairs:
   rule: T408
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
     fails: LC07
@@ -15,13 +14,11 @@ pairs:
   rule: T408
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
     waits: "after the switch: a fact that says that a call is of the library of the language"
   unknown:
     expect: [unknown]
-    fails: LC07
 -- go/positive/shop.go --
 package shop
 

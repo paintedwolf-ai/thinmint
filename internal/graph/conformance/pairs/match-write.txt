@@ -12,7 +12,6 @@ pairs:
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/prod.py --
 def compute(x):
     return "ok"

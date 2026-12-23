@@ -8,7 +8,6 @@ pairs:
     fails: LC07
   control:
     expect: [match]
-    fails: LC07
     value: ""
   unknown:
     expect: [unknown]

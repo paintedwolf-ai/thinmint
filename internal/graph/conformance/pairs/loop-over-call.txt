@@ -30,7 +30,6 @@ pairs:
     waits: "after the switch: whether the result of a function can be empty"
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
 -- py/positive/prod.py --

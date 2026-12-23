@@ -103,10 +103,6 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 // waiting lists what the common tree leaves open until after the switch, with the
 // reason. It excuses no wrong answer, and it ends when the answer holds.
 var waiting = map[string]string{
-	"T307 py_boundary_match":                         "after the switch: the type of what a function without a declared type gives",
-	"T307 py_boundary_control":                       "after the switch: the type of what a function without a declared type gives",
-	"T307 py_suffix_match":                           "after the switch: the type of what a function without a declared type gives",
-	"T405 py_nonempty_prefix_control":                "after the switch: the type of what a function without a declared type gives",
 	"T602 py_other_value_control":                    "after the switch: a double that the module of the test makes",
 	"T602 py_swapped_match":                          "after the switch: a double that the module of the test makes",
 	"T621 py_call_match":                             "after the switch: what a method of an unknown value checks",
