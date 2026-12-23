@@ -699,8 +699,10 @@ func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
 			}
 			if u.Reason == "unresolved call" {
 				found = true
-				if got := strings.Join(reach, " "); got != "total(1) total(2)" {
-					t.Errorf("%s: the call reaches %q", x.Name, got)
+				// The others share only the result that was there before the subtests.
+				want := map[bool]string{true: "total(1) total(2)", false: "total(1)"}[strings.HasSuffix(x.Name, "/one")]
+				if got := strings.Join(reach, " "); got != want {
+					t.Errorf("%s: the call reaches %q, want %q", x.Name, got, want)
 				}
 			}
 		}
