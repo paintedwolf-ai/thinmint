@@ -238,7 +238,7 @@ func (w spread) forget(v *graph.Value) {
 // placed lists the slots that hold a value here. A slot that may hold it is lost.
 func (w spread) placed(v, by *graph.Value) (out []*slot) {
 	for _, h := range slices.Clone(w.holders[v]) {
-		if w.now.env.get(h.slot) != h.root || slices.Contains(out, h.slot) {
+		if w.now.env.kept(h.slot) != h.root || slices.Contains(out, h.slot) {
 			continue
 		}
 		if h.root == v {
