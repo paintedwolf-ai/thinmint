@@ -162,7 +162,7 @@ func (e *reader) truth(n syntax.Node) answer {
 			return settled(value)
 		}
 	case syntax.OperatorNode:
-		return e.combined(n)
+		return combined(n, e.truth)
 	}
 	if c, ok := e.Constant(n); ok {
 		return boolean(c.Literal)
@@ -170,7 +170,8 @@ func (e *reader) truth(n syntax.Node) answer {
 	return unsettled
 }
 
-func (e *reader) combined(n syntax.Node) answer {
+// combined evaluates an operator from what truth says of its operands.
+func combined(n syntax.Node, truth func(syntax.Node) answer) answer {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
 	if len(ops) == 0 {
 		return unsettled
@@ -178,7 +179,7 @@ func (e *reader) combined(n syntax.Node) answer {
 	var stops answer // the operand value that settles the whole
 	switch ops[0] {
 	case syntax.OpNot:
-		return e.truth(operands[0]).not()
+		return truth(operands[0]).not()
 	case syntax.OpAnd:
 		stops = no
 	case syntax.OpOr:
@@ -188,7 +189,7 @@ func (e *reader) combined(n syntax.Node) answer {
 	}
 	out := stops.not()
 	for _, o := range operands {
-		switch e.truth(o) {
+		switch truth(o) {
 		case stops:
 			return stops
 		case unsettled:
