@@ -206,6 +206,27 @@ var changes = []change{
 		changed:     "c = C()\nc.n = 1\nc.twice()\nif c.n == 1:\n    return", now: maybe,
 		control: "c = C()\nc.n = 1\nc.twice()\nif c.n == 1:\n    return", still: always},
 
+	// What stands on a function or class, and in the head of a class, is code.
+	{name: "class that stands on a function", surface: "py",
+		rest:    "class Q:\n    def __init__(self, f):\n        self.f = f\n    def __call__(self):\n        return 1",
+		changed: "@Q\ndef get():\n    return 2\nif get() == 2:\n    return", now: maybe,
+		control: "def get():\n    return 2\nif get() == 2:\n    return", still: always},
+	{name: "call in the head of a class", surface: "py",
+		rest: "def base():\n    raise ValueError()", controlRest: "def base():\n    return object",
+		changed: "class A(base()):\n    pass\nreturn", now: never,
+		control: "class A(base()):\n    pass\nreturn", still: always},
+	{name: "function that stands on a class", surface: "py",
+		rest: "def mark(c):\n    raise ValueError()", controlRest: "def mark(c):\n    return c",
+		changed: "@mark\nclass A:\n    pass\nreturn", now: never,
+		control: "@mark\nclass A:\n    pass\nreturn", still: always},
+	{name: "function that stands on a method", surface: "py",
+		rest: "def mark(c):\n    raise ValueError()", controlRest: "def mark(c):\n    return c",
+		changed: "class A:\n    @mark\n    def go(self):\n        pass\nreturn", now: never,
+		control: "class A:\n    @mark\n    def go(self):\n        pass\nreturn", still: always},
+	{name: "unknown function that stands on a method", surface: "py",
+		changed: "class A:\n    @make\n    def p(self):\n        return 1\nreturn", now: maybe,
+		control: "class A:\n    @property\n    def p(self):\n        return 1\n    @p.setter\n    def p(self, v):\n        pass\nreturn", still: always},
+
 	// What a resource does with a failure in its block, and what it gives.
 	{name: "resource whose method returns true", surface: "py",
 		rest: "class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return True", controlRest: "class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        print(a)",
