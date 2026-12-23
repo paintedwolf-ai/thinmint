@@ -1,0 +1,37 @@
+# In the sources of Vitest.
+framework: vitest-doubles
+version: "5.1.2"
+source: https://github.com/vitest-dev/vitest/tree/v5.1.2
+lists:
+- tables: [vitest-doubles]
+  command: |-
+    sed -n '/^export interface VitestUtils/,/^}/p' packages/vitest/src/integrations/vi.ts | grep -oE '^  \w+' | sed 's/ */vi./' | sort -u
+  names: >-
+    vi.advanceTimersByTime vi.advanceTimersByTimeAsync vi.advanceTimersToNextFrame
+    vi.advanceTimersToNextTimer vi.advanceTimersToNextTimerAsync vi.clearAllMocks vi.clearAllTimers
+    vi.defineHelper vi.doMock vi.doUnmock vi.dynamicImportSettled vi.fn vi.getMockedSystemTime
+    vi.getRealSystemTime vi.getTimerCount vi.hoisted vi.importActual vi.importMock vi.isFakeTimers
+    vi.isMockFunction vi.isWhenChain vi.mock vi.mockObject vi.mocked vi.resetAllMocks vi.resetConfig
+    vi.resetModules vi.restoreAllMocks vi.runAllTicks vi.runAllTimers vi.runAllTimersAsync
+    vi.runOnlyPendingTimers vi.runOnlyPendingTimersAsync vi.setConfig vi.setSystemTime
+    vi.setTimerTickMode vi.spyOn vi.stubEnv vi.stubGlobal vi.unmock vi.unstubAllEnvs
+    vi.unstubAllGlobals vi.useFakeTimers vi.useRealTimers vi.waitFor vi.waitUntil vi.when
+  without:
+    It sets or moves the clock, which no row can say.: >-
+      vi.advanceTimersByTime vi.advanceTimersByTimeAsync vi.advanceTimersToNextFrame
+      vi.advanceTimersToNextTimer vi.advanceTimersToNextTimerAsync vi.clearAllTimers vi.runAllTicks
+      vi.runAllTimers vi.runAllTimersAsync vi.runOnlyPendingTimers vi.runOnlyPendingTimersAsync
+      vi.setSystemTime vi.setTimerTickMode vi.useFakeTimers vi.useRealTimers
+    It gives a value and checks nothing.: >-
+      vi.getMockedSystemTime vi.getRealSystemTime vi.getTimerCount vi.isFakeTimers vi.isMockFunction
+      vi.isWhenChain vi.importActual vi.importMock vi.hoisted vi.defineHelper
+    It changes the modules that are loaded from then on, which no row can say.: >-
+      vi.doMock vi.doUnmock vi.unmock vi.resetModules vi.dynamicImportSettled
+    It replaces a global, and no source names one.: >-
+      vi.stubGlobal vi.unstubAllGlobals
+    It is a check, and has a row in the table for waiting.: >-
+      vi.waitFor vi.waitUntil
+    It changes the settings of the run.: >-
+      vi.setConfig vi.resetConfig
+    It makes a double that no row describes, so its answers are open.: >-
+      vi.mockObject vi.when
