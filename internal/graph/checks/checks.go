@@ -19,7 +19,7 @@ type Expression struct {
 type Step struct {
 	At       syntax.Node
 	Row      *frameworks.CheckRow // never nil
-	States   *frameworks.CheckRow // the matcher's row, if that says what the check accepts
+	States   *frameworks.CheckRow // the row of a matcher or an action, if that says what is accepted or set
 	Unknown  []string             // fields on which the candidate rows differ
 	Gaps     []Gap                // arguments without a meaning
 	Kind     frameworks.Kind      // for a check, after negation
@@ -28,6 +28,7 @@ type Step struct {
 	Subject  Subject
 	Operands []Operand
 	Replaces Replaced // for a double
+	Each     bool     // every element of the subject must pass
 	Gives    Chain    // of what a resource binds or a decorator passes on
 	Sets     []Step   // for an expected call: the links that say what it gives, in order
 	Joined   Join
@@ -61,6 +62,8 @@ type Operand struct {
 	Matcher   *Expression         // when the operand is a matcher
 	Arguments []Operand           // of a call that is described and not made
 	Item      bool                // it is one item of a list that the arguments make up
+
+	linked bool // a link of the chain states it, and not the row of the check
 }
 
 // Join says how a step combines with the check before it.
@@ -87,6 +90,9 @@ type Chain struct {
 	name, words string // the words are apart by spaces
 	members     bool   // a member without a row is another value of the chain
 	next, rest  bool   // the next check is negated, or every later check is
+	view        string // what the checks look at of the subject, until a link joins another
+	each        bool   // the checks look at every element of the subject
+	notEach     bool   // and one element must fail
 	joined      Join
 	given       *Chain   // what the value gives, if that is another chain
 	others      string   // what the double says of a call that no expected call accepts
@@ -137,10 +143,14 @@ func Matcher(in Context, value syntax.Node) (Expression, bool) {
 // Facts is what a table needs to know of one call to choose its row.
 func Facts(in Context, one syntax.Node) frameworks.Call { return in.call(one).facts() }
 
-// At finds what a source names in one call. If open is set, something there
-// cannot be placed.
-func At(in Context, one syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
-	f := in.call(one).at(s)
+// At finds what a source names in one call, by the names that the row gives its
+// parameters. If open is set, something there cannot be placed.
+func At(in Context, one syntax.Node, takes *frameworks.Takes, s frameworks.Source) (nodes []syntax.Node, open bool) {
+	c := in.call(one)
+	if takes != nil {
+		c.parameters = takes.Names
+	}
+	f := c.at(s)
 	return f.nodes, f.open
 }
 

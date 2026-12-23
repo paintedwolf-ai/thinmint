@@ -3,7 +3,6 @@ package resolve
 import (
 	"path"
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -69,10 +68,10 @@ func (q *query) imported(f *file, d *decl) Identity {
 		}
 		return id
 	}
-	of := q.imports(f, imp)
 	if imp.Attr(syntax.AttrForm) == "whole" {
-		return of
+		return q.whole(f, imp)
 	}
+	of := q.imports(f, imp)
 	name := d.name
 	if key := d.entry.One(syntax.PartKey); key.Valid() {
 		name = textOf(key)
@@ -116,7 +115,7 @@ func (q *query) path(f *file, text string) Identity {
 }
 
 // found turns the place that a path names into an identity.
-func (q *query) found(f *file, text string, at found) Identity {
+func (p *Program) found(f *file, text string, at found) Identity {
 	switch {
 	case at.reason != "":
 		return unknown(at.reason)
@@ -125,17 +124,17 @@ func (q *query) found(f *file, text string, at found) Identity {
 	case len(at.many) > 0:
 		id := unknown("the path could name several files")
 		for _, name := range at.many {
-			if other := q.files[name]; other != nil {
+			if other := p.files[name]; other != nil {
 				id.Candidates = append(id.Candidates, other.root)
 			}
 		}
 		return id
 	case at.folder != "" && f.rules.ImportPath.By == language.Directory:
-		return q.packageIn(at.folder)
+		return p.packageIn(at.folder)
 	case at.folder != "":
 		return Identity{Reason: "a directory without a file of its own", dir: at.folder}
 	}
-	other := q.files[at.file]
+	other := p.files[at.file]
 	if other == nil {
 		return unknown(unloaded)
 	}
@@ -146,48 +145,15 @@ func (q *query) found(f *file, text string, at found) Identity {
 	return id
 }
 
-// packageIn is the namespace that the files of a directory make. Where a
-// directory holds two, the name of one starts with that of the other, and only
-// the shorter can be imported.
-func (q *query) packageIn(dir string) Identity {
-	var best *space
-	for _, s := range q.byDir[dir] {
-		if best == nil || strings.HasPrefix(best.name, s.name) {
-			best = s
-		} else if !strings.HasPrefix(s.name, best.name) {
-			return unknown("the directory holds several packages")
-		}
-	}
-	if best == nil {
-		return unknown(unloaded)
-	}
-	return Identity{Outcome: Definite, Decl: best.parts[0].node, space: best}
-}
-
 // dotted resolves a path whose parts files declare.
 func (q *query) dotted(f *file, parts []string, at syntax.Node) Identity {
 	switch f.rules.ImportPath.By {
 	case language.Declared:
+		return q.stated(f, parts, at)
 	case language.Module:
 		return unknown("paths in a tree of modules are not resolved yet")
-	default:
-		return q.path(f, path.Join(parts...))
 	}
-	for i := len(parts); i > 0; i-- {
-		s := q.top.find(parts[:i])
-		if s == nil || len(s.parts) == 0 {
-			continue
-		}
-		id := s.identity()
-		for _, name := range parts[i:] {
-			id = q.memberOf(id, name, anySpace, at)
-		}
-		return id
-	}
-	if q.unreadFor(f, parts) {
-		return unknown(unloaded)
-	}
-	return f.outside(parts)
+	return q.path(f, path.Join(parts...))
 }
 
 // Path resolves a dotted path, such as the text in patch("shop.price"), as an
