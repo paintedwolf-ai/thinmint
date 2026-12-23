@@ -16,6 +16,7 @@ type typing struct{ *query }
 const (
 	untyped   = "nothing establishes the type"
 	manyTypes = "its values have several types"
+	remade    = "the class may give something else than its body names"
 )
 
 func (q typing) established(n syntax.Node) Identity {
@@ -131,7 +132,7 @@ func (q typing) typeOfBinding(b Binding) Identity {
 			if v := d.value; v.Valid() && !d.typ.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
 				continue // its members can only be reached once it has another value
 			}
-			id := q.typeOfDecl(d)
+			id := q.typeOfMember(b, d)
 			if id.Outcome == Unknown && len(ids) > 0 {
 				return unknown(manyTypes)
 			}
@@ -174,6 +175,23 @@ func (q *naming) declarations(b Binding) []*decl {
 		return q.writes(f, ds)
 	}
 	return nil
+}
+
+// typeOfMember is typeOfDecl where the variable can be a member of a class.
+func (q typing) typeOfMember(b Binding, d *decl) Identity {
+	assumed, ok := q.asWritten(b, d)
+	if !ok {
+		return unknown(remade)
+	}
+	id := q.typeOfDecl(d)
+	if b.Scope.Kind() == syntax.Class && d.value.Valid() && d.said.Kind() != syntax.Member {
+		more, ok := q.asItself(id)
+		if !ok {
+			return unknown(remade)
+		}
+		assumed = also(assumed, more)
+	}
+	return id.assuming(assumed)
 }
 
 func (q typing) typeOfDecl(d *decl) Identity {
