@@ -212,22 +212,13 @@ func (p *Program) unreadFor(f *file, parts []string) bool {
 	})
 }
 
-type visit struct {
-	file *file
-	node syntax.Node // a module inside the file
-	name string
-}
-
 // exported is what a file gives to those that import it.
 func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity {
-	key := visit{file: f, name: name}
-	if level, ok := q.visits[key]; ok {
-		q.cycle = min(q.cycle, level-1)
-		return q.submodule(f, name) // from . import tax in the package that holds tax
-	}
-	q.visits[key] = len(q.active)
-	defer delete(q.visits, key)
+	// from . import tax, in the package that holds tax, gives the file.
+	return q.passing(visit{file: f, name: name, role: r}, q.submodule(f, name), func() Identity { return q.foundIn(f, name, r, at) })
+}
 
+func (q *query) foundIn(f *file, name string, r role, at syntax.Node) Identity {
 	var wilds, ds []*decl
 	if own := f.scopes[f.root]; own != nil {
 		for _, d := range own.of(f, name) {
@@ -289,8 +280,9 @@ func (q *query) among(steps []step, name string, r role, at syntax.Node, object 
 	ds, open := q.search(steps, name, r, f)
 	switch {
 	case len(open) == 0 && len(ds) > 0:
-		ds, writes := q.settled(steps, ds, name, object)
-		return q.pick(ds, asking{file: f, name: name, at: at, role: r}).rewritten(writes)
+		assumed := leaning(steps, ds[0].home)
+		ds, writes := q.replacedBy(steps, ds, name, object)
+		return q.pick(ds, asking{file: f, name: name, at: at, role: r}).rewritten(writes).assuming(assumed)
 	case len(open) == 0:
 		for _, s := range steps {
 			if slices.ContainsFunc(s.parts, func(p part) bool { return p.file.dynamic(p.node) }) {
@@ -313,11 +305,11 @@ func (q *query) among(steps []step, name string, r role, at syntax.Node, object 
 	return id
 }
 
-// settled separates what a class declares from what methods assign to their
+// replacedBy separates what a class declares from what methods assign to their
 // object. One of exactly this class gets the value that the constructor always
 // gives it, and one of a class below can have another constructor. Any
 // other assignment may have replaced what the class declares.
-func (q *query) settled(steps []step, ds []*decl, name string, object bool) (kept []*decl, writes []syntax.Node) {
+func (q *query) replacedBy(steps []step, ds []*decl, name string, object bool) (kept []*decl, writes []syntax.Node) {
 	var body []*decl
 	for _, d := range ds {
 		if !d.said.Valid() || d.said.Kind() != syntax.Member {
@@ -326,6 +318,9 @@ func (q *query) settled(steps []step, ds []*decl, name string, object bool) (kep
 	}
 	if len(body) == 0 || slices.ContainsFunc(body, func(d *decl) bool { return d.holdsValue() || d.kind == field }) {
 		return ds, nil
+	}
+	if !q.fileOf(body[0].node).swaps() {
+		return body, nil
 	}
 	var set []*decl
 	for _, s := range steps {

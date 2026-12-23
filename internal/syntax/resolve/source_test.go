@@ -25,6 +25,12 @@ func (r rows) Ambient(_, name string) bool { return slices.Contains(r[""], name)
 // project links real source. A file that no surface reads is a support file.
 func project(t *testing.T, tables rows, files map[string]string) *Program {
 	t.Helper()
+	trees, support := parsed(t, files)
+	return New(trees, support, tables, nil)
+}
+
+func parsed(t *testing.T, files map[string]string) ([]*syntax.Tree, map[string][]byte) {
+	t.Helper()
 	var trees []*syntax.Tree
 	support := map[string][]byte{}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
@@ -42,7 +48,7 @@ func project(t *testing.T, tables rows, files map[string]string) *Program {
 		}
 		trees = append(trees, tree)
 	}
-	return New(trees, support, tables, nil)
+	return trees, support
 }
 
 // answering has every surface as if its names were resolved already, so that

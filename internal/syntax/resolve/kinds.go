@@ -9,11 +9,14 @@ import (
 
 // Kinds lists what the value of an expression can be, in the words of the rule
 // value.types. It is empty if the type is not established or is not built in.
-func (p *Program) Kinds(n syntax.Node) []string {
+func (p *Program) Kinds(n syntax.Node) (names []string, assumed []Assumption) {
 	k := kinds{p.query(), map[syntax.Node]bool{}}
 	out := slices.Clone(k.of(n))
 	slices.Sort(out)
-	return slices.Compact(out)
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return slices.Compact(out), k.relied
 }
 
 type kinds struct {
@@ -146,7 +149,7 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 // have put another in its place.
 func (id Identity) runs() bool {
 	return id.Outcome == Definite && id.Decl.Kind() == syntax.Function &&
-		!slices.ContainsFunc(id.Assumed, func(a Assumption) bool { return a.Reason == keeps })
+		!id.assumes(AnnotationKeeps)
 }
 
 func (k kinds) ofCall(f *file, n syntax.Node) []string {

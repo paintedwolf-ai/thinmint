@@ -63,8 +63,8 @@ func (q *query) imported(f *file, d *decl) Identity {
 			}
 		}
 		id := q.imports(f, imp)
-		if f.namedByPath(d, id) && q.settled[id.Module] != d.name {
-			return id.assuming([]Assumption{{Reason: "the package has the name that its path ends with", Name: d.name, At: imp}})
+		if f.namedByPath(d, id) && q.packages[id.Module] != d.name {
+			return id.assuming([]Assumption{{Reason: PathNamesPackage, Name: d.name, At: imp}})
 		}
 		return id
 	}
@@ -143,7 +143,7 @@ func (p *Program) found(f *file, text string, at found) Identity {
 	}
 	id := Identity{Outcome: Definite, Decl: other.root}
 	if at.assumed != "" {
-		id.Assumed = []Assumption{{Reason: "imports are searched in the directory", Name: at.assumed, At: other.root}}
+		id.Assumed = []Assumption{{Reason: DirectorySearched, Name: at.assumed, At: other.root}}
 	}
 	return id
 }

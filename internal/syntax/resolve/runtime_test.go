@@ -16,7 +16,7 @@ type runs struct {
 func expectRuns(t *testing.T, p *Program, file string, wants []runs) {
 	t.Helper()
 	for _, w := range wants {
-		fns, complete := p.Functions(at(t, p, file, w.mark, w.text))
+		fns, complete, _ := p.Functions(at(t, p, file, w.mark, w.text))
 		var got []string
 		for _, fn := range fns {
 			got = append(got, said(Identity{Outcome: Definite, Decl: fn}))
@@ -200,7 +200,7 @@ k()  #2
 		{"#1", "h", "t.py:3 function assumed"},
 		{"#2", "k", "t.py:4 function"},
 	})
-	if id := p.Identity(at(t, p, "t.py", "#1", "h")); len(id.Assumed) != 1 || id.Assumed[0].Reason != notRun || id.Assumed[0].At.Kind() != syntax.Function {
+	if id := p.Identity(at(t, p, "t.py", "#1", "h")); len(id.Assumed) != 1 || id.Assumed[0].Reason != CodeRan || id.Assumed[0].At.Kind() != syntax.Function {
 		t.Errorf("the assumption is %v", id.Assumed)
 	}
 }
@@ -234,4 +234,13 @@ var g = struct{ limit int }{limit: 1} //7
 		{"//6", "limit", "unknown"},
 		{"//7", "limit", "a.go:15 field"},
 	})
+}
+
+// A file that was not read can hold a class that replaces a method.
+func TestFunctionsBesideAFileThatWasNotRead(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{"t.py": "class A:\n    def go(self): pass\n    def f(self):\n        self.go()  #1\n"}
+	trees, _ := parsed(t, files)
+	expectRuns(t, New(trees, nil, nil, []string{"other.py"}), "t.py", []runs{{"#1", "self.go", "t.py:2 function", false}})
+	expectRuns(t, New(trees, nil, nil, []string{"other.go"}), "t.py", []runs{{"#1", "self.go", "t.py:2 function", true}})
 }

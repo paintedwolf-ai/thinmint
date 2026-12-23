@@ -43,7 +43,8 @@ func expectConstants(t *testing.T, p *Program, file string, wants []want) {
 func expectKinds(t *testing.T, p *Program, file string, wants []want) {
 	t.Helper()
 	for _, w := range wants {
-		if got := strings.Join(p.Kinds(at(t, p, file, w.mark, w.text)), " "); got != w.is {
+		kinds, _ := p.Kinds(at(t, p, file, w.mark, w.text))
+		if got := strings.Join(kinds, " "); got != w.is {
 			t.Errorf("%s %s %s: got %q, want %q", file, w.mark, w.text, got, w.is)
 		}
 	}
