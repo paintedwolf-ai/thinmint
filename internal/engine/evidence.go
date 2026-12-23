@@ -644,7 +644,7 @@ func positiveConstantCause(c *graph.Check) string {
 		op := c.Operands[0]
 		switch {
 		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
-			return "un-awaited coroutine or async result is always truthy"
+			return "un-awaited coroutine, async result or generator is always truthy"
 		case op.Kind == "collection":
 			return "non-empty tuple or collection literal is always truthy"
 		case op.Kind == "member" || op.Kind == "id":

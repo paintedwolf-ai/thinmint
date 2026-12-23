@@ -137,7 +137,10 @@ func TestGuard(t *testing.T) {
 		{"assert", "assert.Equal(t, 2, got)", false},
 		{"assert", "got == 2", true},
 	} {
-		r := lossScan(t, nil, map[string]string{"guard_test.go": fmt.Sprintf(file, c.pkg, c.guard)})
+		r := lossScan(t, nil, map[string]string{
+			"calc.go":       "package p\n\nfunc compute(x int) int { return x - 1 }\n\nfunc other(x int) int { return x + 1 }\n",
+			"guard_test.go": fmt.Sprintf(file, c.pkg, c.guard),
+		})
 		bypass := slices.ContainsFunc(r.Groups, func(g *engine.Group) bool {
 			return slices.ContainsFunc(g.Findings, func(f engine.Finding) bool { return f.Rule.ID == "T622" })
 		})

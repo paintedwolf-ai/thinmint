@@ -191,7 +191,8 @@ func (b *observer) collect(t *graph.Test) {
 			}
 		}
 		if len(info.observations) == 0 {
-			if !op.Discarded {
+			// A known call outside the code under test only passes on what it got.
+			if !op.Discarded && (op.Production || op.MayBeProduction || op.Unknown) {
 				info.complete = false
 			}
 			if op.Discarded && (info.complete || len(t.Checks) == 0) && len(op.Effects) == 0 && (op.Summary == nil || len(op.Summary.Checks) == 0) {
@@ -225,6 +226,12 @@ func (b *observer) opaqueUses(t *graph.Test) {
 			u := byCall[v.Origin]
 			for _, d := range v.Deps {
 				queue = append(queue, item{val: d, cause: u})
+			}
+		}
+		// A lookup that fails for want of its key is a check of the key.
+		if v.NeedsKey && len(v.Args) > 1 {
+			for _, key := range v.Args[1:] {
+				queue = append(queue, item{val: key})
 			}
 		}
 	}

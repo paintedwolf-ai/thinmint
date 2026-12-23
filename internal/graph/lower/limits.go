@@ -31,12 +31,25 @@ func (w *state) unknown(u unknown) {
 	}
 	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces}
 	for _, v := range u.reach {
-		if v != nil && w.about[v].literal == nil && !slices.Contains(out.Reach, v) {
+		if v != nil && w.about[v].literal == nil && !w.about[v].handed && !slices.Contains(out.Reach, v) {
 			out.Reach = append(out.Reach, v)
 		}
 	}
 	w.test.Record(out)
 	w.replaced = w.replaced || u.replaces
+	if u.replaces && u.call != nil && len(u.call.Results) > 0 {
+		for _, s := range slices.Clone(w.byFrame[w.globals]) {
+			v := w.now.env.get(s)
+			if v == nil {
+				continue
+			}
+			known := w.about[v]
+			away := s.name.Scope.Valid() && s.name.Scope.Tree() != u.at.Tree() && known.runs == nil && !known.class.Valid()
+			if known.literal != nil || away {
+				spread{w}.lose(s, u.call.Results[0])
+			}
+		}
+	}
 	if u.mayExit {
 		w.reports(u)
 		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, u.at, nil)

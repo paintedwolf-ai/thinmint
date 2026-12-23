@@ -20,6 +20,7 @@ type double struct {
 	before *graph.Value     // what stood there when it began
 	by     *graph.Value     // the object it was made through, which can end it
 	during string
+	away   string    // the full name of what it replaces, if that is outside the project
 	scope  bool      // it replaces nothing and ends what was made through it
 	within []*double // those
 }
@@ -135,7 +136,7 @@ func (r doubles) holder(s checks.Step, operands []*graph.Value) *graph.Value {
 // replaces makes a double for a binding. It stands there at once, unless a
 // block or a later call begins it.
 func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Value) *graph.Value {
-	at, original := r.place(s.Replaces)
+	at, original, id := r.place(s.Replaces)
 	if at == nil {
 		s.Unknown = append(slices.Clone(s.Unknown), "replaces")
 		return r.opened(s, by, operands)
@@ -143,6 +144,9 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	v := r.effect(s, nil, operands)
 	v.Origin.Total, v.Origin.Replacement = true, &graph.Replacement{}
 	d := &double{made: v.Origin, at: at, value: v, first: original, by: by, during: s.Row.During}
+	if id.Outcome == resolve.External {
+		d.away = id.FullName()
+	}
 	r.about[v] = about{double: d}
 	switch {
 	case s.Row.Sets == "binding":
@@ -181,27 +185,27 @@ func (w stage) uncertain(at syntax.Node) *graph.Value {
 	return v
 }
 
-// place finds the binding that a path or an object and a member name, and what
-// stands there. It is nil if that is not known.
-func (r doubles) place(at checks.Replaced) (*slot, *graph.Value) {
+// place finds the binding that a path or an object and a member name, what
+// stands there, and what it is. The binding is nil if that is not known.
+func (r doubles) place(at checks.Replaced) (*slot, *graph.Value, resolve.Identity) {
 	if at.Path.Valid() {
 		name := r.text(at.Path)
 		id := r.Path(at.Path, name)
 		if name == "" || id.Outcome == resolve.Unknown || id.Binding == (resolve.Binding{}) {
-			return nil, nil
+			return nil, nil, id
 		}
 		s := r.slotOf(id.Binding)
-		return s, r.stands(s, at.Path, id)
+		return s, r.stands(s, at.Path, id), id
 	}
 	if !at.Object.Valid() || r.text(at.Member) == "" {
-		return nil, nil
+		return nil, nil, resolve.Identity{}
 	}
 	object := r.valueOf(at.Object)
 	if object == nil {
-		return nil, nil
+		return nil, nil, resolve.Identity{}
 	}
 	s, id := stage{&r.state}.placeOf(at.Object, object, r.text(at.Member))
-	return s, r.stands(s, at.Object, id)
+	return s, r.stands(s, at.Object, id), id
 }
 
 // text is what a constant text says, or empty.

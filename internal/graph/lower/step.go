@@ -223,7 +223,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	v := c.operation()
 	op := v.Origin
 	op.Total = harmless(s.Row)
-	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
+	op.Pure = slices.Contains([]string{"ambient", "size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
 	switch s.Row.Effect {
 	case "double", "scoped_state":
 		op.MockSetup = true
@@ -240,6 +240,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		v.Wildcard = true
 	case "ambient":
 		v.Ambient = true
+		op.Total = len(r.rules.OperatorUser) == 0 || !slices.ContainsFunc(op.Arguments, func(a *graph.Value) bool { return r.about[a].literal == nil }) // a name of another type fails
 	case "recovers":
 		r.recover(s.At, v)
 	case "size":

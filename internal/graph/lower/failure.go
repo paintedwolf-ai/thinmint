@@ -169,6 +169,16 @@ func (k kinds) broad(id resolve.Identity) bool {
 	return name == tree.Root || tree.Assertion != "" && name != tree.Assertion && k.below(tree.Assertion, name) == yes
 }
 
+// described says that the project declares a type, or that the language or a
+// table does.
+func (k kinds) described(id resolve.Identity) bool {
+	if id.Outcome == resolve.External {
+		_, listed := k.basesOf(id.FullName())
+		return listed
+	}
+	return isType(id)
+}
+
 // below says whether a failure type is the other one or something under it. A
 // type that the rules do not list may be either.
 func (k kinds) below(name, above string) verdict {

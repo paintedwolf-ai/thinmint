@@ -3,7 +3,6 @@ rules:
 - id: T621
   title: Checks depend on a nonempty iteration
   scope: test
-  about: checks
   severity: medium
   claim: admits
   select:
