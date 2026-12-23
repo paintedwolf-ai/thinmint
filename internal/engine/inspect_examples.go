@@ -5,8 +5,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -60,7 +61,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		conventions = frameworks.Builtin()
 	}
 	reg := Registry()
-	allSurfaces := graph.SurfacesWith(conventions)
+	allSurfaces := graph.SurfacesWith(nil)
 	allSurfaceNames := make([]string, 0, len(allSurfaces))
 	surfaceCaps := map[string]map[string]graph.CapabilityStatus{}
 	for _, s := range allSurfaces {
@@ -120,13 +121,12 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
 				continue
 			}
-			if o.Front == nil && ex.Expect == "match" && !slices.Contains(supportedSurfaces, ex.Surface) {
+			if ex.Expect == "match" && !slices.Contains(supportedSurfaces, ex.Surface) {
 				fail("unsupported_surface", fmt.Sprintf("surface %q is not supported for rule %s", ex.Surface, rule.ID))
 				continue
 			}
 
 			parseFiles := func(raw map[string]string) (func(string) []*graph.Test, map[string]bool, []string, bool) {
-				idx := &graph.Index{Frameworks: conventions}
 				tracked := map[string]bool{}
 				paths := make([]string, 0, len(raw))
 				norm := make(map[string]string, len(raw))
@@ -146,25 +146,18 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					paths = append(paths, fpath)
 				}
 				slices.Sort(paths)
-				if o.Front != nil {
-					tests, err := o.Front(norm)
-					if err != nil {
-						fail("error", err.Error())
-						return nil, nil, nil, false
-					}
-					return func(path string) []*graph.Test { return tests[path] }, tracked, paths, true
-				}
+				idx := index.New(tracked, conventions)
 				for _, fpath := range paths {
 					if err := idx.Add(fpath, []byte(norm[fpath])); err != nil {
 						fail("error", fmt.Sprintf("%s: %v", fpath, err))
 						return nil, nil, nil, false
 					}
-					if idx.HasParseError(fpath) {
+					if idx.Losses(fpath) > 0 {
 						fail("parse_error", fmt.Sprintf("syntax error in %s", fpath))
 						return nil, nil, nil, false
 					}
 				}
-				return idx.Lowerer(tracked), tracked, paths, true
+				return idx.Open().Tests, tracked, paths, true
 			}
 
 			lower, tracked, paths, ok := parseFiles(ex.Files)

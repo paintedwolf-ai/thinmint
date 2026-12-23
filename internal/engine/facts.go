@@ -182,7 +182,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Guard != nil && v.Guard.IterKind == graph.IteratorUnknown {
 				return query.Unknown
 			}
-			return truth(v.Truncating)
+			return given("Loop.Truncating", v.Truncating)
 		}
 		return truth(v.Items)
 	case *constraintObservation:
@@ -454,13 +454,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 				return truth(slices.Contains(r.Answered, w))
 			}
-			if v.PatchTarget == "" {
-				return query.False
-			}
-			if w == nil || w.Target == "" {
-				return query.Unknown
-			}
-			return truth(v.PatchTarget == w.Target)
+			return query.False
 		}
 		if v.Unknown {
 			return query.Unknown
@@ -479,7 +473,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.SettledUnknown {
 				return query.Unknown
 			}
-			return truth(v.Settled)
+			return given("Region.Settled", v.Settled)
 		case "block_region":
 			return truth(v.Variant == "block")
 		case "region_encloses":
@@ -639,14 +633,17 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "wildcard":
 		return truth(v.Wildcard)
 	case "double_derived":
-		if !v.Double || !v.DoubleAutoMembers || v.DoubleConfigured {
+		if !v.Double {
 			return query.False
 		}
-		if v.Origin != nil {
-			if v.Origin.Unknown {
-				return query.Unknown
-			}
-			return truth(v.Origin.Configuration == nil)
+		automatic, configured := given("Value.DoubleAutoMembers", v.DoubleAutoMembers), given("Value.DoubleConfigured", v.DoubleConfigured)
+		switch {
+		case automatic == query.False || configured == query.True:
+			return query.False
+		case automatic == query.Unknown || configured == query.Unknown || v.Origin != nil && v.Origin.Unknown:
+			return query.Unknown
+		case v.Origin != nil:
+			return unconfigured(v.Origin)
 		}
 		return query.True
 	case "ambient":

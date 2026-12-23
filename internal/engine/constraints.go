@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -27,8 +28,8 @@ func literal(v *graph.Value) (answer, bool) {
 	}
 	switch v.Kind {
 	case "number":
-		i, ok := graph.ParseInt(v.Raw)
-		return number(i), ok
+		i, err := strconv.ParseInt(v.Raw, 10, 64)
+		return number(i), err == nil
 	case "bool":
 		s := strings.ToLower(v.Raw)
 		return answer{"bool", s}, s == "true" || s == "false"
@@ -512,12 +513,6 @@ func concreteValueType(v *graph.Value) string {
 	if v.Type != "" {
 		return v.Type
 	}
-	switch v.StdKind {
-	case graph.StdText:
-		return "text"
-	case graph.StdArray, graph.StdCollection:
-		return "collection"
-	}
 	switch v.Kind {
 	case "collection", "text", "number", "bool", "object":
 		return v.Kind
@@ -581,7 +576,10 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 		if len(c.Operands) < 2 {
 			return constraint{}, false
 		}
-		lang := graph.Language(c.Path)
+		lang := ""
+		if surface, ok := language.ForPath(c.Path); ok {
+			lang = surface.Name
+		}
 		k := normalizedTypeKind(lang, c.Operands[1])
 		if k == "" {
 			return constraint{}, false

@@ -9,6 +9,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 )
 
 func TestRC14TrivialOperands(t *testing.T) {
@@ -188,8 +189,7 @@ it('expected failure with not()', function (): void {
 		"test_callable.py":    pySrc,
 		"tests/NotTest.php":   phpSrc,
 	}
-	var idx graph.Index
-	tracked := map[string]bool{}
+	idx := index.New(nil, nil)
 	for rel, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, rel), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
@@ -197,12 +197,14 @@ it('expected failure with not()', function (): void {
 		if err := idx.Add(rel, []byte(content)); err != nil {
 			t.Fatal(err)
 		}
-		tracked[rel] = true
 	}
 	byName := map[string]*graph.Test{}
-	idx.Tests(tracked, func(gt *graph.Test) {
-		byName[gt.Name] = gt
-	})
+	open := idx.Open()
+	for rel := range files {
+		for _, gt := range open.Tests(rel) {
+			byName[gt.Name] = gt
+		}
+	}
 	runGit("add", ".")
 	runGit("commit", "-q", "-m", "init")
 

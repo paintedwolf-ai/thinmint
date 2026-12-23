@@ -263,7 +263,7 @@ func New(tracked map[string]bool, set *frameworks.Set) *Index
 func (x *Index) Add(path string, data []byte) error
 func (x *Index) Reuse(from *Index, path string) bool
 func (x *Index) HasParseError(path string) bool
-func (x *Index) Lowerer() func(path string) []*graph.Test
+func (x *Index) Open() *Revision
 ```
 
 The engine calls `index` and reads `graph`. It adds every support file, such as

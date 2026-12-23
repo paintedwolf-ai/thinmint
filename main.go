@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -14,8 +15,8 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -43,7 +44,7 @@ func (e gateError) Error() string {
 type unanalyzedError struct{ count int }
 
 func (e unanalyzedError) Error() string {
-	return fmt.Sprintf("gate incomplete: %d named path(s) not analyzed", e.count)
+	return fmt.Sprintf("gate incomplete: %d path(s) not analyzed", e.count)
 }
 
 func main() {
@@ -162,9 +163,9 @@ func run(args []string) error {
 		}
 		switch *format {
 		case "text":
-			fmt.Print(graph.DescribeLanguages(conventions))
+			fmt.Print(graph.DescribeLanguages(nil))
 		case "markdown":
-			fmt.Print(graph.CapabilityMatrixMarkdown(conventions))
+			fmt.Print(graph.CapabilityMatrixMarkdown(nil))
 		}
 		return nil
 	}
@@ -353,6 +354,9 @@ func run(args []string) error {
 	}
 	if len(r.Run.WithoutTests) > 0 {
 		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.WithoutTests, ", ")))
+	}
+	if n := len(r.Run.PossibleTests); n > 0 {
+		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)
 	}
 	enc := json.NewEncoder(os.Stdout)
 	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings%s, showing %d groups\n",
@@ -554,37 +558,16 @@ func init() {
 // describeFrameworks lists each loaded table with its bindings and names.
 func describeFrameworks(s *frameworks.Set) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d tables, digest %s\n", len(s.Tables), s.Digest())
-	for _, t := range s.Tables {
-		fmt.Fprintf(&b, "\n%s (%s) from %s\n", t.Framework, strings.Join(t.Surfaces, ", "), t.Source)
-		for _, bind := range t.Bindings {
-			fmt.Fprintf(&b, "  bound by %s %s", bind.Kind, bind.Value)
-			if bind.Export != "" {
-				fmt.Fprintf(&b, ", export %s as %s", bind.Export, bind.Role)
+	fmt.Fprintf(&b, "%d tables, digest %s\n", len(s.Tables()), s.Digest())
+	for _, t := range s.Tables() {
+		fmt.Fprintf(&b, "\n%s (%s)\n", t.Framework, strings.Join(t.Surfaces, ", "))
+		for _, name := range slices.Sorted(maps.Keys(t.Checks)) {
+			for _, r := range t.Checks[name] {
+				fmt.Fprintf(&b, "  %s: %s\n", name, strings.TrimSpace(r.Effect+" "+string(r.Kind)))
 			}
-			if bind.Fatal {
-				b.WriteString(", fatal")
-			}
-			b.WriteString("\n")
 		}
-		names := make([]string, 0, len(t.Names))
-		for name := range t.Names {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		for _, name := range names {
-			e := t.Names[name]
-			detail := e.Effect
-			if e.Kind != "" {
-				detail += " " + e.Kind
-			}
-			if e.Registration != "" {
-				detail += " " + e.Registration
-			}
-			fmt.Fprintf(&b, "  %s: %s\n", name, detail)
-		}
-		if t.Unlisted != nil {
-			fmt.Fprintf(&b, "  other names: %s %s\n", t.Unlisted.Effect, t.Unlisted.Kind)
+		for _, name := range slices.Sorted(maps.Keys(t.Lifecycle)) {
+			fmt.Fprintf(&b, "  %s: lifecycle\n", name)
 		}
 	}
 	return b.String()

@@ -84,7 +84,7 @@ func workOn(t *testing.T, fs files, name string) uint64 {
 	x := revision(t, fs, nil, nil)
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	tests := x.Lowerer()(name)
+	tests := x.Open().Tests(name)
 	runtime.ReadMemStats(&after)
 	if len(tests) == 0 {
 		t.Fatal("no test was found")

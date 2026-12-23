@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
 func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
@@ -32,7 +31,7 @@ func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
 		t.Fatalf("docs/analysis.md missing end marker %q", end)
 	}
 	got := rest[:stop]
-	want := graph.CapabilityMatrixMarkdown(frameworks.Builtin())
+	want := graph.CapabilityMatrixMarkdown(nil)
 	if got != want {
 		t.Fatalf("docs/analysis.md supported-surfaces table is stale; regenerate with `thinmint languages --format markdown`\ngot:\n%s\nwant:\n%s", got, want)
 	}
@@ -62,7 +61,7 @@ func TestLanguagesCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("languages text failed: %v", err)
 	}
-	if textOut != graph.DescribeLanguages(frameworks.Builtin()) {
+	if textOut != graph.DescribeLanguages(nil) {
 		t.Errorf("languages text output mismatch")
 	}
 
@@ -70,7 +69,7 @@ func TestLanguagesCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("languages markdown failed: %v", err)
 	}
-	if mdOut != graph.CapabilityMatrixMarkdown(frameworks.Builtin()) {
+	if mdOut != graph.CapabilityMatrixMarkdown(nil) {
 		t.Errorf("languages markdown output mismatch")
 	}
 

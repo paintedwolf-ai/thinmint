@@ -133,7 +133,7 @@ var dependencies = map[string]struct {
 		nil},
 }
 
-func facts(x *Index, name string) []*graph.Test { return x.Lowerer()(name) }
+func facts(x *Index, name string) []*graph.Test { return x.Open().Tests(name) }
 
 func TestFactsFollowOtherFiles(t *testing.T) {
 	for name, c := range dependencies {
@@ -167,8 +167,8 @@ func TestAdd(t *testing.T) {
 	if err := x.Add("a.py", make([]byte, maxFile+1)); err == nil {
 		t.Error("a file over the limit was read")
 	}
-	if err := x.Add("b.py", []byte("def f(:\n")); err != nil || !x.HasParseError("b.py") || x.HasParseError("a.py") {
-		t.Errorf("parse errors: %v, %v and %v", err, x.HasParseError("b.py"), x.HasParseError("a.py"))
+	if err := x.Add("b.py", []byte("def f(:\n")); err != nil || x.Losses("b.py") == 0 || x.Losses("a.py") > 0 {
+		t.Errorf("parse errors: %v, %v and %v", err, x.Losses("b.py") > 0, x.Losses("a.py") > 0)
 	}
 	if x.Reuse(x, "b.py") || x.Reuse(nil, "b.py") || New(nil, nil).Reuse(x, "a.py") {
 		t.Error("a file was reused that is not there")
@@ -176,10 +176,10 @@ func TestAdd(t *testing.T) {
 }
 
 // A Lowerer answers from the files that were there when it was made.
-func TestLowererKeepsItsFiles(t *testing.T) {
+func TestRevisionKeepsItsFiles(t *testing.T) {
 	c := dependencies["py imported file"]
 	x := revision(t, c.before, nil, nil)
-	first := x.Lowerer()
+	first := x.Open().Tests
 	before := first(c.test)
 	if err := x.Add("shop/price.py", []byte(c.change["shop/price.py"])); err != nil {
 		t.Fatal(err)

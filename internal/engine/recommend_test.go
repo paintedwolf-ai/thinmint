@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -470,14 +470,14 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 func TestIdleSiblingEqualityNeverGroundsAdvice(t *testing.T) {
 	lowerFile := func(src string) []*graph.Test {
 		t.Helper()
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		idx := index.New(nil, nil)
 		if err := idx.Add("prod.py", []byte("def calc(x):\n    return x\n")); err != nil {
 			t.Fatal(err)
 		}
 		if err := idx.Add("test_ground.py", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		return idx.Lowerer(map[string]bool{"test_ground.py": true})("test_ground.py")
+		return idx.Open().Tests("test_ground.py")
 	}
 	findTest := func(tests []*graph.Test, name string) *graph.Test {
 		for _, gt := range tests {

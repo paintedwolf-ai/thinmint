@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -356,7 +356,7 @@ var narrowConstructBindings = []narrowConstructBinding{
 // facts) under conventions, intersecting narrow construct conformance with the
 // parent capability.
 func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set) (map[string][]string, map[string]map[string]string) {
-	allSurfaces := graph.SurfacesWith(conventions)
+	allSurfaces := graph.SurfacesWith(nil)
 	factSurfaces := make(map[string][]string, len(docs)+4)
 	factReasons := make(map[string]map[string]string, len(docs)+4)
 	bindCap := func(key, capID string) {
@@ -386,7 +386,7 @@ func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set
 	bindCap("check_operator:suffix", "text_boundaries")
 	bindCap("check_operator:throws", "expected_failures")
 	for _, b := range narrowConstructBindings {
-		stBySurf := graph.ConstructSupport(b.construct, conventions)
+		stBySurf := graph.ConstructSupport(b.construct, nil)
 		var surfs []string
 		reasons := map[string]string{}
 		for _, s := range allSurfaces {
@@ -409,12 +409,20 @@ func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set
 	}
 	// exit_check requires exception handlers plus a throwing assertion contract
 	// from the supplied framework tables (or Python's built-in assert statement).
-	handlerSurfs := graph.ConstructSupport("handlers", conventions)
+	handlerSurfs := graph.ConstructSupport("handlers", nil)
 	var throwSurfs []string
 	throwReasons := map[string]string{}
 	hasCheckMode := func(surface, mode string) bool {
-		return conventions.HasEntry(surface, func(e frameworks.Entry) bool {
-			return e.Effect == frameworks.Check && e.FailureMode == mode
+		return slices.ContainsFunc(conventions.Tables(), func(t *frameworks.Table) bool {
+			if !slices.Contains(t.Surfaces, surface) {
+				return false
+			}
+			for _, rows := range t.Checks {
+				if slices.ContainsFunc(rows, func(r *frameworks.CheckRow) bool { return r.Effect == "check" && r.Failure == mode }) {
+					return true
+				}
+			}
+			return false
 		})
 	}
 	for _, s := range allSurfaces {
@@ -424,8 +432,8 @@ func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set
 			}
 			continue
 		}
-		if s.Name != "py" && !hasCheckMode(s.Name, frameworks.FailureThrow) {
-			if hasCheckMode(s.Name, frameworks.FailureRecordThrow) {
+		if s.Name != "py" && !hasCheckMode(s.Name, "throw") {
+			if hasCheckMode(s.Name, "record_throw") {
 				throwReasons[s.Name] = s.Name + " assertions record the failure before throwing, so a handler cannot rescue the test"
 				continue
 			}

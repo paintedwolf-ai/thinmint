@@ -50,13 +50,44 @@ func returnedExpression(op *graph.Operation, expected *graph.Value) query.Truth 
 	return compare(op.Returned, expected, 0)
 }
 
+// given is the truth of a fact that lowering may not produce.
+func given(fact string, holds bool) query.Truth {
+	if !holds && !graph.Given(fact) {
+		return query.Unknown
+	}
+	return truth(holds)
+}
+
+func not(t query.Truth) query.Truth {
+	switch t {
+	case query.True:
+		return query.False
+	case query.False:
+		return query.True
+	}
+	return query.Unknown
+}
+
+// unconfigured reports whether no test code states what the call returns.
+func unconfigured(op *graph.Operation) query.Truth {
+	return not(given("Operation.Configuration", op.Configuration != nil))
+}
+
+// effectFree reports whether the call changes nothing that a test can see.
+func effectFree(op *graph.Operation) query.Truth {
+	if op.Pure {
+		return truth(len(op.Effects) == 0)
+	}
+	return not(given("Operation.Effects", len(op.Effects) > 0))
+}
+
 // Match the bound response only. Invocation arguments are also dependencies
 // of the call and cannot establish what the stub returns.
 func configuredValue(op *graph.Operation, expected *graph.Value) query.Truth {
 	if op.AsyncResponse {
 		return query.False
 	}
-	if op.Unknown || op.Configuration == nil {
+	if op.Unknown || op.Configuration == nil || !graph.Given("Operation.AsyncResponse") {
 		return query.Unknown
 	}
 	config := op.Configuration

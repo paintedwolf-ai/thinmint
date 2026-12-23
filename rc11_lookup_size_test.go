@@ -8,6 +8,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 )
 
 func scanRC11Fixture(t *testing.T, policyPath string, files map[string]string) *engine.Report {
@@ -449,18 +450,19 @@ fn typed_vec_size_without_cardinality() {
 		}
 
 		// Verify actual loop and shape facts directly in the lowered graph.
-		idx := &graph.Index{}
-		tracked := map[string]bool{}
+		idx := index.New(nil, nil)
 		for path, body := range files {
-			tracked[path] = true
 			if err := idx.Add(path, []byte(body)); err != nil {
 				t.Fatal(err)
 			}
 		}
 		tests := map[string]*graph.Test{}
-		idx.Tests(tracked, func(gt *graph.Test) {
-			tests[gt.Name] = gt
-		})
+		open := idx.Open()
+		for path := range files {
+			for _, gt := range open.Tests(path) {
+				tests[gt.Name] = gt
+			}
+		}
 		for _, name := range []string{
 			"opaque_nonempty_vec_loop_abstains",
 			"modeled_empty_array_loop_fires",

@@ -2,17 +2,18 @@ package engine
 
 import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"testing"
 )
 
 func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 	t.Helper()
-	i := &graph.Index{}
+	i := index.New(nil, nil)
 	if err := i.Add(path, []byte(source)); err != nil {
 		t.Fatal(err)
 	}
-	tests := i.Lowerer(nil)(path)
+	tests := i.Open().Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%d declarations", len(tests))
 	}

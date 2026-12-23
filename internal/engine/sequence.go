@@ -9,6 +9,11 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+// ordered reports a literal whose items have an order.
+func ordered(v *graph.Value) bool {
+	return v.Kind == "collection" && (v.Name == "list" || v.Name == "tuple")
+}
+
 func sequenceResultEstablished(v *graph.Value) bool {
 	if v == nil || v.Origin == nil {
 		return false
@@ -16,7 +21,7 @@ func sequenceResultEstablished(v *graph.Value) bool {
 	if graph.GoResult(v) == "slice" {
 		return true
 	}
-	if r := v.Origin.Returned; r != nil && !r.Unknown && r.ShapeKind == graph.SequenceLiteral {
+	if r := v.Origin.Returned; r != nil && !r.Unknown && ordered(r) {
 		return true
 	}
 	return false
@@ -29,7 +34,7 @@ func sequenceReplacement(t *graph.Test, v *graph.Value) (answer, query.Truth) {
 		return answer{}, query.Unknown
 	}
 	typ := graph.GoResult(v)
-	if typ != "" && typ != "slice" || v.Origin.Configuration != nil || len(v.Origin.Effects) > 0 {
+	if typ != "" && typ != "slice" || unconfigured(v.Origin) != query.True || effectFree(v.Origin) != query.True {
 		return answer{}, query.Unknown
 	}
 	if t.Skipped || t.HasWrites || len(t.Checks) > 64 || len(t.Operations) > 65 || !jointPath(t) {
@@ -40,7 +45,7 @@ func sequenceReplacement(t *graph.Test, v *graph.Value) (answer, query.Truth) {
 			return answer{}, query.Unknown
 		}
 	}
-	if typ == "slice" && (len(v.Args) != 1 || v.Args[0].ShapeKind != graph.SequenceLiteral) {
+	if typ == "slice" && (len(v.Args) != 1 || !ordered(v.Args[0])) {
 		if ans, ok := repeatedSlice(t, v); ok {
 			return ans, query.True
 		}
@@ -75,7 +80,7 @@ func sequenceReplacement(t *graph.Test, v *graph.Value) (answer, query.Truth) {
 }
 
 func sequenceItems(v *graph.Value) ([]answer, bool) {
-	if v.Unknown || v.Killed || v.ShapeKind != graph.SequenceLiteral || len(v.Args) == 0 || len(v.Args) > 64 {
+	if v.Unknown || v.Killed || !ordered(v) || len(v.Args) == 0 || len(v.Args) > 64 {
 		return nil, false
 	}
 	xs := make([]answer, 0, len(v.Args))
@@ -145,7 +150,7 @@ func hasSequenceConstraint(t *graph.Test, result *graph.Value) bool {
 			constrained, isSeq = true, true
 		case graph.SizeOf(value) == result:
 			constrained, isSeq = true, true
-		case value.ShapeKind == graph.IndexAccess && len(value.Args) == 2 && value.Args[0] == result:
+		case value.Kind == "index" && len(value.Args) == 2 && value.Args[0] == result:
 			constrained, isSeq = true, true
 		}
 	}
@@ -192,7 +197,7 @@ func sequencePasses(t *graph.Test, result *graph.Value, items []answer) query.Tr
 			}
 		case graph.SizeOf(value) == result:
 			step = p.eval(number(int64(len(items))))
-		case value.ShapeKind == graph.IndexAccess && len(value.Args) == 2 && value.Args[0] == result:
+		case value.Kind == "index" && len(value.Args) == 2 && value.Args[0] == result:
 			pos, ok := scalarInput(value.Args[1])
 			if !ok || pos.Kind != "number" || pos.int() < 0 || pos.int() >= int64(len(items)) {
 				step = query.Unknown

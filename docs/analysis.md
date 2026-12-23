@@ -42,8 +42,10 @@ Only files tracked by Git are read, including staged additions. Anything inside 
 Each named path has one of three outcomes:
 
 - **Analyzed.** At least one test file was read and parsed. Remaining gaps appear as warnings and unresolved tests.
-- **Nothing to analyze.** It is a file that is not a test file, for example `README.md` or production source, or a tracked directory without test files. It is mentioned on stderr. Test files are recognized by [language and name](../internal/graph/parser.go), so tests in a file with another name are not found.
-- **Not analyzed.** The path might hold tests that thinmint did not read. It is a test file or directory that is untracked, excluded, a symbolic link, in a submodule, missing from the work tree or too large. This also covers test files where syntax errors reach every test and directories whose only test files are untracked. The path and reason appear as a warning, on stderr and in `run.unanalyzed_paths`.
+- **Nothing to analyze.** It is a file that is not a test file, for example `README.md` or production source, or a tracked directory without test files. It is mentioned on stderr. A file holds tests if a runner reads it by its name or if it registers a test, a hook or a fixture.
+- **Not analyzed.** The path might hold tests that thinmint did not read. It is a test file or directory that is untracked, excluded, a symbolic link, in a submodule, missing from the work tree or too large. This also covers test files where syntax errors reach every test, directories whose only test files are untracked, and a file that may hold tests because a name in it does not resolve. The path and reason appear as a warning, on stderr and in `run.unanalyzed_paths`.
+
+With `--changed`, a changed file that may hold tests and could not be recognized or read counts as not analyzed too. In a scan of the whole repository such files are listed in `run.possible_tests` and as a warning, each with the name that did not resolve. The analysis is then incomplete, but `--gate` does not fail for it.
 
 A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.
 
@@ -54,13 +56,13 @@ A path that neither exists nor is tracked, or that lies outside the repository, 
 | Reason | Selection |
 | --- | --- |
 | moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
-| modified | A paired declaration changed bytes or skip state. Python decorators and Rust test attributes participate. Formatting edits inside a declaration count. |
+| modified | The source of a paired declaration or its skip state changed. Decorators and attributes participate. Comments and formatting do not. |
 | ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file or parse loss prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
-| dependency | A recognized dependency changed on either side. Resolution is file-level, so this is a review lead. |
-| file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
+| dependency | The declaration is the same and its facts differ, because another place in the repository changed. |
+| file-only | Another test of the file changed, appeared or went away, or one revision of the file could not be read. Some rules compare the tests of a file with each other. |
 
-[Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
+[Parse loss](diagnostics.md) on either side prevents pairing. Line shifts, comments and edits that change no fact drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
 
 ### Finding identity
 

@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -734,15 +735,13 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 
 	buildSingleGraphTest := func(t *testing.T, name string, files map[string]string) *graph.Test {
 		t.Helper()
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
-		tracked := map[string]bool{}
+		idx := index.New(nil, nil)
 		for rel, content := range files {
 			if err := idx.Add(rel, []byte(content)); err != nil {
 				t.Fatal(err)
 			}
-			tracked[rel] = true
 		}
-		lower := idx.Lowerer(tracked)
+		lower := idx.Open().Tests
 		var tests []*graph.Test
 		for rel := range files {
 			tests = append(tests, lower(rel)...)

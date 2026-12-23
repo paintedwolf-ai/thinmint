@@ -9,8 +9,13 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// Load reads the tables of a directory.
-func Load(path string) (*Set, error) { return load(os.DirFS(path), ".") }
+// Load reads the tables of a directory. An empty path means the built-in ones.
+func Load(path string) (*Set, error) {
+	if path == "" {
+		return Builtin(), nil
+	}
+	return load(os.DirFS(path), ".")
+}
 
 // Match is what the tables say of one name. More than one table can.
 type Match struct {

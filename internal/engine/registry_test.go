@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -142,8 +142,7 @@ rules:
 
 func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 	reg := Registry()
-	conventions := frameworks.Builtin()
-	surfaces := graph.SurfacesWith(conventions)
+	surfaces := graph.SurfacesWith(nil)
 	if len(surfaces) == 0 {
 		t.Fatal("expected non-empty surfaces")
 	}
@@ -165,7 +164,7 @@ func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
 		if _, ok := surfaces[0].Capabilities[b.parentCap]; !ok {
 			t.Errorf("narrowConstructBindings key %q references unknown parent capability %q", b.key, b.parentCap)
 		}
-		if res, _ := graph.EvaluateConstructConformance(b.construct, conventions); len(res) == 0 {
+		if res, _ := graph.EvaluateConstructConformance(b.construct, nil); len(res) == 0 {
 			t.Errorf("narrowConstructBindings key %q references unknown construct %q", b.key, b.construct)
 		}
 	}
@@ -221,7 +220,7 @@ func TestRecorder(t *testing.T) {
 		"callee resolved":        {"r.got = r.want", query.True},
 		"callee partly resolved": {"if r.got != r.want {\n\t\tt.Errorf(\"got %d\", r.got)\n\t}", query.Unknown},
 	} {
-		i := &graph.Index{}
+		i := index.New(nil, nil)
 		for path, source := range map[string]string{
 			"recorder.go":      "package shop\n\nimport \"testing\"\n\ntype Recorder struct{ want, got int }\n\nfunc (r *Recorder) Verify(t testing.TB) {\n\t" + c.body + "\n}\n",
 			"recorder_test.go": suite,
@@ -230,7 +229,7 @@ func TestRecorder(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		tests := i.Lowerer(nil)("recorder_test.go")
+		tests := i.Open().Tests("recorder_test.go")
 		if len(tests) != 1 {
 			t.Fatalf("%s: %d declarations", name, len(tests))
 		}

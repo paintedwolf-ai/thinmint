@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // One arena per root. Pointer equality preserves aliases without equating
@@ -47,6 +48,15 @@ func (a *arena) make(kind string, x any) *node {
 func (a *arena) field(n *node, k string, v any) {
 	if child := a.wrap(v); child != nil {
 		n.Fields[k] = child
+	}
+}
+
+// given is field for a fact that lowering may not produce. Without a value it is
+// then unknown whether there is one.
+func (a *arena) given(n *node, k, fact string, v any) {
+	a.field(n, k, v)
+	if n.Fields[k] == nil && !graph.Given(fact) {
+		incomplete(n, k)
 	}
 }
 func many[T any](a *arena, v []*T) []*node {
@@ -107,9 +117,7 @@ func (a *arena) wrap(x any) *node {
 			}
 			a.field(n, "expected", expected)
 		}
-		if v.Message != nil {
-			a.field(n, "message", v.Message)
-		}
+		a.given(n, "message", "Check.Message", v.Message)
 		if v.Kind == "condition" {
 			incomplete(n, "operands")
 		}
@@ -125,12 +133,12 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Operation", v)
 		incomplete(n, "observations")
-		a.field(n, "returned", v.Returned)
-		a.field(n, "configuration", v.Configuration)
+		a.given(n, "returned", "Operation.Returned", v.Returned)
+		a.given(n, "configuration", "Operation.Configuration", v.Configuration)
 		n.Fields["arguments"] = many(a, v.Arguments)
 		n.Fields["results"] = many(a, v.Results)
 		n.Fields["effects"] = many(a, v.Effects)
-		if v.Unknown {
+		if v.Unknown || len(v.Effects) == 0 && effectFree(v) != query.True {
 			incomplete(n, "effects")
 		}
 	case *graph.Effect:
@@ -281,7 +289,7 @@ func (a *arena) wrap(x any) *node {
 func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
 	var patches []*node
 	for _, op := range v.Operations {
-		if op.PatchTarget != "" || op.Replacement != nil {
+		if op.Replacement != nil {
 			patches = append(patches, a.wrap(op))
 		}
 	}

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -36,18 +36,14 @@ class ToleranceSemanticsTest < Minitest::Test
   end
 end
 `
-	idx := &graph.Index{Frameworks: fw.Builtin()}
+	idx := index.New(nil, nil)
 	if err := idx.Add("lib/scorer.rb", []byte(prodSrc)); err != nil {
 		t.Fatalf("add ruby production file: %v", err)
 	}
 	if err := idx.Add("test/tolerance_semantics_test.rb", []byte(testSrc)); err != nil {
 		t.Fatalf("add ruby test file: %v", err)
 	}
-	lower := idx.Lowerer(map[string]bool{
-		"lib/scorer.rb":                    true,
-		"test/tolerance_semantics_test.rb": true,
-	})
-	tests := lower("test/tolerance_semantics_test.rb")
+	tests := idx.Open().Tests("test/tolerance_semantics_test.rb")
 	if len(tests) != 4 {
 		t.Fatalf("got %d tests, want 4", len(tests))
 	}

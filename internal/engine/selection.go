@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -8,7 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 // Request records what a scan was asked to report, after defaults. Paths are
@@ -35,12 +37,30 @@ func sortedSet(items []string) []string {
 	return slices.Compact(out)
 }
 
-func (s *snapshot) recordSelection(run *Run, o Options) {
+// recordSelection says what was asked for and which of it was not analyzed. A
+// changed file that may hold tests counts as named, since the scan is about it.
+func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
 	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
 	run.WithoutTests = s.named.empty
-	for _, u := range s.named.unanalyzed {
+	for _, u := range s.mayHoldTests(old) {
+		switch {
+		case slices.ContainsFunc(run.UnanalyzedPaths, func(n Unanalyzed) bool { return n.Path == u.Path }):
+		case old != nil:
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
+		default:
+			run.PossibleTests = append(run.PossibleTests, u)
+		}
+	}
+	for _, u := range run.UnanalyzedPaths {
 		run.Warnings = append(run.Warnings, u.String())
+	}
+	if n := len(run.PossibleTests); n > 0 {
+		var first []string
+		for _, u := range run.PossibleTests[:min(n, 3)] {
+			first = append(first, u.Path+" ("+u.Reason+")")
+		}
+		run.Warnings = append(run.Warnings, fmt.Sprintf("%d files may hold tests that were not recognized: %s", n, strings.Join(first, "; ")))
 	}
 }
 
@@ -51,6 +71,7 @@ type selection struct {
 	coverage map[string]*coverage
 	// modes holds the index mode of named files and of nonregular entries.
 	modes map[string]string
+	oids  map[string]string // of the named files in the index
 	// unanalyzed names may hold tests that were not read. Empty names are
 	// known to hold none.
 	unanalyzed []Unanalyzed
@@ -64,7 +85,7 @@ type coverage struct {
 }
 
 func newSelection(names []string) *selection {
-	s := &selection{coverage: map[string]*coverage{}, modes: map[string]string{}}
+	s := &selection{coverage: map[string]*coverage{}, modes: map[string]string{}, oids: map[string]string{}}
 	for _, name := range names {
 		name = path.Clean(name)
 		if s.coverage[name] == nil {
@@ -89,25 +110,31 @@ func (s *selection) covering(file string, visit func(*coverage)) bool {
 	}
 }
 
-func (s *selection) track(file, mode string) {
+func (s *selection) track(file, mode, oid string) {
+	if s.coverage[file] != nil {
+		s.oids[file] = oid
+	}
 	if s.coverage[file] != nil || !strings.HasPrefix(mode, "100") {
 		s.modes[file] = mode
 	}
 	s.covering(file, func(c *coverage) { c.tracked++ })
 }
 
-// read records the outcome for a supported file. An empty warning means that
-// its contents were read.
-func (s *selection) read(file, warning string) {
-	if !graph.TestFile(file) {
+// read records the outcome for one file. It is analyzed if its contents were read
+// and are known to be test code.
+func (s *selection) read(file string, code index.Code, read bool) {
+	if code.Known && !code.Tests {
 		return
 	}
 	s.covering(file, func(c *coverage) {
 		c.tests++
-		if warning == "" {
+		if code.Tests && read {
 			c.read = append(c.read, file)
 		} else if c.failure == "" {
-			c.failure = warning
+			c.failure = code.Why
+			if read {
+				c.failure = "may hold tests, " + code.Why
+			}
 		}
 	})
 }
@@ -176,48 +203,71 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	case len(c.read) > 0:
 		return "syntax errors reach every test", nil
 	case c.tests > 0 && directory:
-		return fmt.Sprintf("none of its %d test files could be read", c.tests), nil
+		return fmt.Sprintf("none of its %d test files could be read, the first: %s", c.tests, c.failure), nil
 	case c.tests > 0:
-		return strings.TrimPrefix(c.failure, name+": "), nil
+		return c.failure, nil
 	}
-	untracked, err := untrackedTests(name)
-	if err != nil || untracked == 0 {
+	untracked, err := s.untrackedTests(root, name)
+	if err != nil || untracked == "" {
 		return "", err
 	}
-	return fmt.Sprintf("its only test files (%d) are not tracked by Git", untracked), nil
+	return untracked + " may hold tests and is not tracked by Git", nil
 }
 
-// otherFile reports a file whose name, and whose target's name if it is a
-// link, is not that of a test file. Its state cannot hide a test.
+// otherFile reports a file that holds no source, or whose content is not test
+// code. Its state cannot hide a test.
 func (s *selection) otherFile(root checkout, name string) bool {
-	if graph.TestFile(name) {
+	info, err := os.Lstat(root.file(name))
+	switch {
+	case err != nil:
+		return strings.HasPrefix(s.modes[name], "100") && !s.mayHoldTests(root, name)
+	case info.Mode()&os.ModeSymlink != 0:
+		target, err := filepath.EvalSymlinks(root.file(name))
+		if err != nil {
+			return false
+		}
+		info, err = os.Stat(target)
+		return err == nil && info.Mode().IsRegular() && !input(filepath.ToSlash(target))
+	}
+	return info.Mode().IsRegular() && (excluded(name) || s.coverage[name].tracked == 0) && !s.mayHoldTests(root, name) || !info.IsDir() && !input(name)
+}
+
+// mayHoldTests reads one file on its own. A file that is gone from the work tree
+// is read from the index.
+func (s *selection) mayHoldTests(root checkout, name string) bool {
+	if _, source := language.ForPath(name); !source {
 		return false
 	}
-	target, err := filepath.EvalSymlinks(root.file(name))
-	if err != nil {
-		_, linkErr := os.Lstat(root.file(name))
-		return linkErr != nil && strings.HasPrefix(s.modes[name], "100")
+	data, err := root.workingFile(name)
+	if errors.Is(err, os.ErrNotExist) && s.oids[name] != "" {
+		data, err = blob(s.oids[name])
 	}
-	info, err := os.Stat(target)
-	return err == nil && info.Mode().IsRegular() && !graph.TestFile(filepath.ToSlash(target))
+	if err != nil {
+		return true
+	}
+	x := index.New(map[string]bool{name: true}, nil)
+	if x.Add(name, data) != nil {
+		return true
+	}
+	code := x.Open().Code(name)
+	return code.Tests || !code.Known
 }
 
-// untrackedTests counts test files under a directory that Git neither tracks
-// nor ignores.
-func untrackedTests(dir string) (int, error) {
+// untrackedTests returns the first file under a directory that may hold tests and
+// that Git neither tracks nor ignores.
+func (s *selection) untrackedTests(root checkout, dir string) (string, error) {
 	pathspec := ":/"
 	if dir != "." {
 		pathspec = ":(top,literal)" + dir
 	}
 	list, err := git("ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", pathspec)
 	if err != nil {
-		return 0, err
+		return "", err
 	}
-	n := 0
 	for _, file := range strings.Split(list, "\x00") {
-		if graph.TestFile(file) && !excluded(file) {
-			n++
+		if file != "" && !excluded(file) && s.mayHoldTests(root, file) {
+			return file, nil
 		}
 	}
-	return n, nil
+	return "", nil
 }

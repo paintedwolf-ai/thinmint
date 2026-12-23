@@ -4,14 +4,13 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -31,8 +30,6 @@ type Options struct {
 	BaseAcknowledgements map[string]string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
-	// Front reads the files of an example. Nil means the adapters.
-	Front func(files map[string]string) (map[string][]*graph.Test, error)
 }
 
 func digest(parts ...string) string {
@@ -98,13 +95,13 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	r.Run.Files = len(current.files)
 	r.Run.Support = current.support
 	r.Run.Source = current.digest
-	current.recordSelection(&r.Run, o)
 	r.Run.Warnings = append(r.Run.Warnings, current.warnings...)
+	current.recordSelection(&r.Run, o, old)
 	if base == "" {
 		if head, err := commitRevision("HEAD"); err == nil && head != "" {
 			if headOIDs, headBad, err := baseTreeOIDs(head); err == nil {
 				for p := range current.files {
-					if graph.TestFile(p) && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
+					if current.code[p].Tests && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
 						r.Run.UncommittedTestChanges = true
 						break
 					}
@@ -140,7 +137,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	// --explain, --limit) so display filters never suppress gating or fabricate
 	// stale acknowledgements.
 	completeCoverage := o.Base == "" && o.Explain == "" && current.allTestsSelected() &&
-		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0
+		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0
 	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true
@@ -174,7 +171,7 @@ func movedAway(path string, left map[string]string, current *snapshot) bool {
 func removedDeclarations(old, current *snapshot, left, right map[string]string) map[string]bool {
 	out := map[string]bool{}
 	for path, h := range old.files {
-		if current.tracked[path] || !graph.TestFile(path) || left[h] == path && right[h] != "" {
+		if current.tracked[path] || left[h] == path && right[h] != "" {
 			continue
 		}
 		for _, t := range old.lower(path) {
@@ -214,7 +211,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	}
 	var work []int
 	for i, path := range paths {
-		if !graph.TestFile(path) {
+		if c := current.code[path]; c.Known && !c.Tests {
 			continue
 		}
 		if old != nil && o.Direct && old.files[path] == current.files[path] && old.bad[path] == current.bad[path] && !snapshotFileChanged(old, current, path) {

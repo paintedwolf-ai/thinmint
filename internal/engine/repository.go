@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -16,10 +17,20 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
+
+// input reports whether the scan reads a file with this path.
+func input(path string) bool {
+	_, source := language.ForPath(path)
+	return source || resolve.Support(path)
+}
 
 type snapshot struct {
 	root     checkout
@@ -27,12 +38,15 @@ type snapshot struct {
 	oids     map[string]string
 	selected map[string]bool
 	bad      map[string]bool
+	unread   map[string]string // the warning for each file that was not read
 	tracked  map[string]bool
 	digest   string
 	warnings []string
-	index    *graph.Index
+	index    *index.Index
+	code     map[string]index.Code
 	lower    func(string) []*graph.Test
 	support  int
+	workers  int
 	named    *selection
 }
 
@@ -41,7 +55,7 @@ func (s *snapshot) allTestsSelected() bool {
 		return false
 	}
 	for p := range s.files {
-		if graph.TestFile(p) && !s.selected[p] {
+		if (s.code[p].Tests || !s.code[p].Known) && !s.selected[p] {
 			return false
 		}
 	}
@@ -142,7 +156,7 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 // working tree, so local edits and unmerged entries cannot affect it. Paths
 // are repository-relative and select from the working tree only.
 func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
-	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}}
+	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}}
 	root, err := openCheckout()
 	if err != nil {
 		return nil, err
@@ -175,7 +189,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		}
 		cols := strings.Fields(header)
 		if len(cols) >= 3 {
-			named.track(path, cols[0])
+			named.track(path, cols[0], cols[1])
 		}
 		if excluded(path) {
 			continue
@@ -197,7 +211,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			}
 		}
 		fmt.Fprintf(h, "%d:%s", len(path), path)
-		if graph.Language(path) == "" && filepath.Base(path) != "go.mod" && filepath.Base(path) != "Cargo.toml" {
+		if !input(path) {
 			continue
 		}
 		if len(paths) == 0 || named.covering(path, func(*coverage) {}) {
@@ -214,15 +228,12 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 				}
 			}
 		}
-		if !graph.TestFile(path) {
-			s.support++
-		}
 		inputs = append(inputs, it)
 	}
 	if err := named.missing(root); err != nil {
 		return nil, err
 	}
-	index := &graph.Index{Frameworks: conventions}
+	files := index.New(tracked, conventions)
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
@@ -247,8 +258,8 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 				}
 				if e == nil {
 					f.hash = fmt.Sprintf("%x", sha256.Sum256(j.b))
-					if reuse == nil || reuse.files[f.path] != f.hash || !index.Reuse(reuse.index, f.path) {
-						e = index.Add(f.path, j.b)
+					if reuse == nil || reuse.files[f.path] != f.hash || !files.Reuse(reuse.index, f.path) {
+						e = files.Add(f.path, j.b)
 					}
 				}
 				if e != nil {
@@ -270,7 +281,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			if f.warning != "" {
 				continue
 			}
-			if reuse != nil && len(f.oid) == 40 && reuse.oids[f.path] == f.oid && index.Reuse(reuse.index, f.path) {
+			if reuse != nil && len(f.oid) == 40 && reuse.oids[f.path] == f.oid && files.Reuse(reuse.index, f.path) {
 				f.hash = reuse.files[f.path]
 				continue
 			}
@@ -289,8 +300,8 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		if f.warning != "" {
 			s.bad[f.path] = true
 			s.warnings = append(s.warnings, f.warning)
+			s.unread[f.path] = f.warning
 		}
-		named.read(f.path, f.warning)
 		s.files[f.path] = f.hash
 		if f.oid != "" && f.warning == "" {
 			s.oids[f.path] = f.oid
@@ -298,7 +309,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
-	s.index = index
+	s.index, s.workers = files, workers
 	return s, nil
 }
 
@@ -320,7 +331,7 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 			bad[path] = true
 			continue
 		}
-		if graph.Language(path) == "" && filepath.Base(path) != "go.mod" {
+		if !input(path) {
 			continue
 		}
 		size, e := strconv.Atoi(cols[3])
@@ -333,17 +344,77 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 	return oids, bad, nil
 }
 
+// finish resolves the files and finds which of them hold tests. That can depend
+// on every file, so it waits until all are read.
 func (s *snapshot) finish() error {
-	s.lower = s.index.Lowerer(s.tracked)
-	loss := s.index.ParseLoss()
-	for path, affected := range loss {
-		s.warnings = append(s.warnings, fmt.Sprintf("%s: incomplete parse affects %d declarations", path, affected))
+	open := s.index.Open()
+	s.lower = open.Tests
+	paths := slices.Sorted(maps.Keys(s.files))
+	found := make([]index.Code, len(paths))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range s.workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := int(next.Add(1)) - 1; i < len(paths); i = int(next.Add(1)) - 1 {
+				if _, source := language.ForPath(paths[i]); source {
+					found[i] = open.Code(paths[i])
+				} else {
+					found[i] = index.Code{Known: true}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	s.code = map[string]index.Code{}
+	for i, path := range paths {
+		c := found[i]
+		if warning := s.unread[path]; warning != "" && !c.Known {
+			c.Why = strings.TrimPrefix(warning, path+": ")
+		}
+		s.code[path] = c
+		if !c.Tests {
+			s.support++
+		}
+		if n := s.index.Losses(path); n > 0 && (c.Tests || !c.Known) {
+			s.warnings = append(s.warnings, fmt.Sprintf("%s: %d places could not be parsed", path, n))
+		}
+		s.named.read(path, c, s.unread[path] == "")
 	}
 	slices.Sort(s.warnings)
 	return s.named.settle(s.root, func(file string) bool {
-		_, lossy := loss[file]
-		return !lossy || slices.ContainsFunc(s.lower(file), func(t *graph.Test) bool { return !t.ParseLoss() })
+		return s.index.Losses(file) == 0 || slices.ContainsFunc(s.lower(file), func(t *graph.Test) bool { return !t.ParseLoss() })
 	})
+}
+
+// mayHoldTests lists the selected files of which it is not known whether they
+// belong to the tests. With an older revision it lists only those that changed.
+func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
+	var out []Unanalyzed
+	for _, path := range slices.Sorted(maps.Keys(s.code)) {
+		c := s.code[path]
+		same := old != nil && old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
+		if !c.Known && s.selected[path] && !same {
+			out = append(out, Unanalyzed{Path: path, Reason: "may hold tests, " + c.Why})
+		}
+	}
+	return out
+}
+
+// blob reads one object that is small enough to analyze.
+func blob(oid string) ([]byte, error) {
+	text, err := git("cat-file", "-s", oid)
+	if err != nil {
+		return nil, err
+	}
+	size, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || size > fileLimit {
+		return nil, fmt.Errorf("object %s cannot be read", oid)
+	}
+	var out []byte
+	err = blobs(1, func(int) (string, int) { return oid, size }, func(_ int, b []byte) { out = b })
+	return out, err
 }
 
 // Read raw blobs by immutable object IDs. No Git filters, hooks or checkout.

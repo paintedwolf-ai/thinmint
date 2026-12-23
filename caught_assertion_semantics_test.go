@@ -7,17 +7,18 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 )
 
 func lowerSingleTest(t *testing.T, path, src string) *graph.Test {
 	t.Helper()
-	idx := &graph.Index{Frameworks: frameworks.Builtin()}
+	idx := index.New(nil, nil)
 	if err := idx.Add(path, []byte(src)); err != nil {
 		t.Fatal(err)
 	}
-	tests := idx.Lowerer(map[string]bool{path: true})(path)
+	tests := idx.Open().Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
 	}
@@ -441,11 +442,11 @@ final class XCTestFalseTests: XCTestCase {
 			if hasRule(rep, "T624") {
 				t.Errorf("%s: recording-only failed assertion must not trigger T624, groups=%+v", tc.name, rep.Groups)
 			}
-			idx := &graph.Index{Frameworks: frameworks.Builtin()}
+			idx := index.New(nil, nil)
 			if err := idx.Add(tc.path, []byte(tc.src)); err != nil {
 				t.Fatal(err)
 			}
-			tests := idx.Lowerer(map[string]bool{tc.path: true})(tc.path)
+			tests := idx.Open().Tests(tc.path)
 			if len(tests) != 1 || len(tests[0].Paths) == 0 {
 				t.Fatalf("%s: expected 1 test with >=1 path, got %d tests", tc.name, len(tests))
 			}
@@ -598,11 +599,11 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 		if hasRule(rep, "T624") {
 			t.Errorf("fresh ValueError raised inside inner handler must escape outer AssertionError handler (no T624), groups=%+v", rep.Groups)
 		}
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		idx := index.New(nil, nil)
 		if err := idx.Add("test_fresh_escape.py", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Lowerer(map[string]bool{"test_fresh_escape.py": true})("test_fresh_escape.py")
+		tests := idx.Open().Tests("test_fresh_escape.py")
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test, got %d", len(tests))
 		}
@@ -617,11 +618,11 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
 	lowerSingle := func(t *testing.T, path, src string) *graph.Test {
 		t.Helper()
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		idx := index.New(nil, nil)
 		if err := idx.Add(path, []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Lowerer(map[string]bool{path: true})(path)
+		tests := idx.Open().Tests(path)
 		if len(tests) != 1 {
 			t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
 		}

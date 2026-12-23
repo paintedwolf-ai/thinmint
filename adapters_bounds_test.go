@@ -8,7 +8,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -63,11 +63,11 @@ func diagForTest(rep engine.Report, testSubstr string) (engine.Diagnostic, bool)
 
 func lowerGraphTests(t *testing.T, path, src string) []*graph.Test {
 	t.Helper()
-	idx := &graph.Index{Frameworks: frameworks.Builtin()}
+	idx := index.New(nil, nil)
 	if err := idx.Add(path, []byte(src)); err != nil {
 		t.Fatalf("idx.Add(%s): %v", path, err)
 	}
-	return idx.Lowerer(map[string]bool{path: true})(path)
+	return idx.Open().Tests(path)
 }
 
 // guardsOnAmbient reports whether the named test branches on an environment or

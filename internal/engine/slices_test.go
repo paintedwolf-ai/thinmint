@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -18,11 +19,11 @@ func TestSliceIdentityAndUncertainty(t *testing.T) {
 		"calc.rs":       "#[test] fn x(){let a=input(2);let b=a;assert_eq!(b,expected(3));}",
 	} {
 		t.Run(path, func(t *testing.T) {
-			idx := &graph.Index{}
+			idx := index.New(nil, nil)
 			if err := idx.Add(path, []byte(source)); err != nil {
 				t.Fatal(err)
 			}
-			tests := idx.Lowerer(nil)(path)
+			tests := idx.Open().Tests(path)
 			if len(tests) != 1 || len(tests[0].Checks) != 1 {
 				t.Fatalf("declarations: %+v", tests)
 			}
@@ -66,11 +67,11 @@ func TestSliceBoundsAndCycles(t *testing.T) {
 func TestRustSharedReferenceProjectionAndUncertainty(t *testing.T) {
 	lower := func(t *testing.T, src string) *graph.Test {
 		t.Helper()
-		idx := &graph.Index{}
+		idx := index.New(nil, nil)
 		if err := idx.Add("mem_test.rs", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Lowerer(nil)("mem_test.rs")
+		tests := idx.Open().Tests("mem_test.rs")
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test, got %d", len(tests))
 		}

@@ -85,7 +85,7 @@ func (a *arena) independence(expected, result *graph.Value) query.Truth {
 		return query.False
 	}
 	// Distinct calls can consult the same implementation or shared state.
-	if expected.ShapeKind == graph.SequenceLiteral || expected.Kind == "collection" && len(expected.Args) > 0 {
+	if expected.Kind == "collection" && len(expected.Args) > 0 {
 		for _, v := range expected.Args {
 			if _, ok := literal(v); !ok {
 				return query.Unknown
@@ -133,6 +133,9 @@ func (b *observer) collect(t *graph.Test) {
 			if v.Unknown || v.Killed {
 				info.complete = false
 			}
+		}
+		if len(op.Effects) == 0 && effectFree(op) == query.Unknown {
+			info.complete = false
 		}
 		for _, e := range op.Effects {
 			if e.Subject == nil || e.Escapes {
@@ -194,7 +197,7 @@ func (b *observer) collect(t *graph.Test) {
 			if !op.Discarded {
 				info.complete = false
 			}
-			if op.Discarded && (info.complete || len(t.Checks) == 0) && len(op.Effects) == 0 && (op.Summary == nil || len(op.Summary.Checks) == 0) {
+			if op.Discarded && (info.complete || len(t.Checks) == 0) && effectFree(op) == query.True && (op.Summary == nil || len(op.Summary.Checks) == 0) {
 				info.observations = append(info.observations, &constraintObservation{operation: op, kind: "execution", uncertain: !info.complete, independent: query.Unknown})
 			}
 		}
@@ -341,6 +344,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			// Opaque consumers do not establish a return dependency.
 			next = nil
 			if op.Summary != nil {
+				b.closed = b.closed && graph.Given("Summary.Outputs")
 				for _, out := range op.Summary.Outputs {
 					if out.Result == v && out.Complete {
 						if out.Identity != nil {

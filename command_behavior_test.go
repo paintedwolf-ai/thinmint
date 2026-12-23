@@ -2,8 +2,8 @@ package main
 
 import (
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
 
 	"encoding/json"
@@ -324,14 +324,14 @@ func TestApprovedCommands(t *testing.T) {
 	plan := bundledPlanForTests(t)
 	fwSet := frameworks.Builtin()
 	wantProbe := CommandProbeExpectations{
-		LanguagesMarkdown: graph.CapabilityMatrixMarkdown(fwSet),
+		LanguagesMarkdown: graph.CapabilityMatrixMarkdown(nil),
 		CatalogDigest:     plan.Digest,
 	}
 	if len(plan.Predicates) > 0 {
 		wantProbe.SamplePredicate = plan.Predicates[0].Name
 	}
-	if len(fwSet.Tables) > 0 {
-		wantProbe.SampleFramework = fwSet.Tables[0].Framework
+	if len(fwSet.Tables()) > 0 {
+		wantProbe.SampleFramework = fwSet.Tables()[0].Framework
 	}
 	probeDir := initGitFixture(t, map[string]string{
 		"prod.py":        targetProdPy,

@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 )
 
 // A framework table committed in the scanned checkout is inert data. Only a

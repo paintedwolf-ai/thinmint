@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -93,17 +94,26 @@ func (x *Index) Reuse(from *Index, path string) bool {
 	return parsed || supports
 }
 
-// HasParseError reports whether a part of the file could not be parsed.
-func (x *Index) HasParseError(path string) bool {
+// Losses counts the places in a file that the parser did not understand.
+func (x *Index) Losses(path string) int {
 	x.mu.Lock()
 	t := x.trees[path]
 	x.mu.Unlock()
-	return t != nil && len(t.Losses()) > 0
+	if t == nil {
+		return 0
+	}
+	return len(t.Losses())
 }
 
-// Lowerer returns the function that gives the tests of a file. It answers from
-// the files that the index has now.
-func (x *Index) Lowerer() func(path string) []*graph.Test {
+// Revision answers from the files that an index had when it was opened.
+type Revision struct {
+	trees map[string]*syntax.Tree
+	scan  *lifecycle.Scan
+	lower *lower.Lowerer
+}
+
+// Open resolves the files that the index has now.
+func (x *Index) Open() *Revision {
 	x.mu.Lock()
 	trees, support := maps.Clone(x.trees), maps.Clone(x.support)
 	x.mu.Unlock()
@@ -114,16 +124,60 @@ func (x *Index) Lowerer() func(path string) []*graph.Test {
 		}
 	}
 	p := resolve.New(slices.Collect(maps.Values(trees)), support, x.set, unread)
-	l := lower.New(p, x.set)
-	return func(path string) []*graph.Test {
-		if trees[path] == nil {
-			return nil
-		}
-		var out []*graph.Test
-		tests, _ := lifecycle.Discover(p, x.set, trees[path])
-		for _, t := range tests {
-			out = append(out, l.Tests(t)...)
-		}
-		return out
+	return &Revision{trees: trees, scan: lifecycle.New(p, x.set, support), lower: lower.New(p, x.set)}
+}
+
+// Code says whether a file holds test code.
+type Code struct {
+	Tests, Known bool
+	Why          string // what kept it from being known
+}
+
+// Code tells test code from other source.
+func (r *Revision) Code(path string) Code {
+	t := r.trees[path]
+	if t == nil {
+		return Code{Why: "it was not read"}
 	}
+	tests, open, err := r.scan.Discover(t)
+	if err != nil {
+		return Code{Why: err.Error()}
+	}
+	if is, known := r.scan.TestCode(t.Root()); known || len(tests) > 0 {
+		return Code{Tests: is || len(tests) > 0, Known: true}
+	}
+	c := Code{Why: "it could not be parsed in full"}
+	for _, u := range open {
+		if u.Missing.Outcome == resolve.Unknown {
+			at := u.At
+			if !at.Valid() {
+				at = u.Declaration
+			}
+			name, _, _ := strings.Cut(t.Source(at.Span()), "\n")
+			c.Why = fmt.Sprintf("line %d: %.60s is not resolved", at.Span().Line, name)
+			if u.Missing.Reason != "" {
+				c.Why += ": " + u.Missing.Reason
+			}
+			break
+		}
+	}
+	return c
+}
+
+// Tests lowers the tests of a file. Code says when they could not be found.
+func (r *Revision) Tests(path string) []*graph.Test {
+	t := r.trees[path]
+	if t == nil {
+		return nil
+	}
+	found, _, _ := r.scan.Discover(t)
+	var out []*graph.Test
+	for _, test := range found {
+		hash := declarationHash(test)
+		for _, facts := range r.lower.Tests(test) {
+			facts.DeclarationHash = hash
+			out = append(out, facts)
+		}
+	}
+	return out
 }
