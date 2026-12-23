@@ -6,7 +6,8 @@ pairs:
     expect: [match]
     fails: LC07
   control:
-    expect: [clear, unknown]
+    expect: [clear]
+    waits: "after the switch: what the failure of a library call says (a48752630f57fb090)"
   settled: "Which function a call runs is there to read in both."
 -- go/positive/mux.go --
 package mux

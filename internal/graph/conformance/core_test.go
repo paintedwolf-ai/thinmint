@@ -126,8 +126,7 @@ func (r *reading) reasons() string {
 }
 
 // tally counts the cases of a surface, and the pairs of which every case holds.
-// Of the cases that hold, open are those left unknown where the pair also accepts that.
-type tally struct{ pairs, held, holds, open, waits, unknown, wrong int }
+type tally struct{ pairs, held, holds, waits, unknown, wrong int }
 
 // TestPairsThroughCommonTree runs the pairs of each surface through the
 // parser, the resolver, the tables, discovery and lowering. An answer that is
@@ -139,7 +138,7 @@ func TestPairsThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	only := os.Getenv("THINMINT_CORE_SURFACE")
 	totals := map[string]*tally{}
-	var lost, others, either []string
+	var lost, others []string
 	for _, o := range loadPairs(t) {
 		for _, p := range o.Pairs {
 			if only != "" && p.Surface != only || only == "" && !finished[p.Surface] {
@@ -151,6 +150,9 @@ func TestPairsThroughCommonTree(t *testing.T) {
 			sum, cases, all := totals[p.Surface], p.cases(), true
 			for _, name := range slices.Sorted(maps.Keys(cases)) {
 				c := *cases[name]
+				if finished[p.Surface] && len(c.Expect) > 1 {
+					t.Errorf("%s/%s/%s: the source settles one answer, and the case accepts %v", o.file, p.Surface, name, c.Expect)
+				}
 				got, detail, r := answer(plan, p, &c)
 				msg, kind := c.judgeWaiting(got, detail), "wrong"
 				switch {
@@ -159,12 +161,6 @@ func TestPairsThroughCommonTree(t *testing.T) {
 					continue
 				case msg == "":
 					sum.holds++
-					if len(c.Expect) > 1 {
-						either = append(either, fmt.Sprintf("%s/%s/%s: %s of %v", o.file, p.Surface, name, got, c.Expect))
-						if got == "unknown" {
-							sum.open++
-						}
-					}
 					continue
 				case got == "unknown":
 					sum.unknown++
@@ -188,12 +184,11 @@ func TestPairsThroughCommonTree(t *testing.T) {
 	}
 	for _, s := range slices.Sorted(maps.Keys(totals)) {
 		n := totals[s]
-		t.Logf("%s: %d of %d pairs hold; of the cases %d hold (%d of them unknown where that is accepted beside another answer), %d wait, %d are unknown, %d are wrong", s, n.held, n.pairs, n.holds, n.open, n.waits, n.unknown, n.wrong)
+		t.Logf("%s: %d of %d pairs hold; of the cases %d hold, %d wait, %d are unknown, %d are wrong", s, n.held, n.pairs, n.holds, n.waits, n.unknown, n.wrong)
 		if finished[s] && n.held != n.pairs {
 			t.Errorf("%s: every pair must hold", s)
 		}
 	}
 	t.Logf("%d cases that the adapters get right:\n%s", len(lost), strings.Join(lost, "\n"))
 	t.Logf("%d other cases:\n%s", len(others), strings.Join(others, "\n"))
-	t.Logf("%d cases that accept several answers:\n%s", len(either), strings.Join(either, "\n"))
 }

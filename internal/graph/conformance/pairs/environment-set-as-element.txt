@@ -5,7 +5,8 @@ pairs:
   positive:
     expect: [match]
   control:
-    expect: [unknown, clear]
+    expect: [clear]
+    waits: "after the switch: what the environment holds once the test has set it (a2a975c57a9e67cc1)"
   unknown:
     expect: [unknown]
 -- py/positive/shop.py --
