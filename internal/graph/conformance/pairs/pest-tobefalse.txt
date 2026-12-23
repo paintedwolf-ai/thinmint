@@ -1,0 +1,32 @@
+obligation: "The check compares with the boolean itself, and not with truthiness."
+pairs:
+- surface: php
+  rule: accepts_first
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- php/positive/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toBe(0);
+    expect($got)->toBeFalsy();
+});
+-- php/control/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toBe(0);
+    expect($got)->toBeFalse();
+});
+-- php/unknown/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toBe(g());
+    expect($got)->toBeFalse();
+});

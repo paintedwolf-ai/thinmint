@@ -24,7 +24,7 @@ names:
   equal: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, type: real, unit: absolute}, {message: 2, type: text}]}
   cased: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2}, is: [true], then: {compares: [ignores_case]}}]}
   raises: {effect: check, use: must_fail, subject: [block, {argument: 1, applied: true}], operands: [{failure: 0}], returns: failure}
-  matching: {effect: check, use: must_fail, subject: {argument: 0, applied: true}, options: [{at: {argument: match}, then: {operands: [{expected: match}]}}]}
+  matching: {effect: check, use: must_fail, subject: {argument: 0, applied: true}, options: [{at: {argument: match}, not: [], then: {operands: [{expected: match}]}}]}
   options: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2, member: fold}, is: [true], then: {compares: [ignores_case]}}]}
   with: {effect: check, kind: interaction, subject: none, operands: [{expected: {rest: 0}}, {expected: labeled}, {message: msg}]}
   both: {effect: check, kind: equal, combines: max, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2}, {tolerance: 3}]}
