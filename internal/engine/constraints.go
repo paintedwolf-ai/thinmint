@@ -718,11 +718,15 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 	if owner == nil || owner.Skipped || !owner.ChecksClosed() || !owner.Supports(v.result) || len(owner.Checks) > 256 {
 		return answer{}, replayGap{}, false
 	}
-	ans, ok := replayAlternativeForSubject(a, owner, v.result)
+	subject := v.result
+	if v.part.v != nil {
+		subject = v.part.v
+	}
+	ans, ok := replayAlternativeForSubject(a, owner, subject)
 	if !ok {
 		return answer{}, replayGap{}, false
 	}
-	if gap, blocked := replayGapFor(a, owner, v.result, ans.Kind); blocked {
+	if gap, blocked := replayGapFor(a, owner, subject, ans.Kind); blocked {
 		return answer{}, gap, false
 	}
 	return ans, replayGap{}, true

@@ -132,7 +132,13 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	}
 	operands := r.operands(s.At, s.Operands)
 	for _, g := range s.Gaps {
-		if g.At != s.At { // what is missing has the place of the call
+		switch {
+		case g.At == s.At: // what is missing has the place of the call
+		case within(s.At, g.At): // a later link, whose value is that of the chain read here
+			for _, a := range g.At.All(syntax.PartArguments) {
+				r.valueOf(a.One(syntax.PartValue))
+			}
+		default:
 			r.valueOf(g.At)
 		}
 	}
