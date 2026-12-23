@@ -14,7 +14,7 @@ import (
 // that the key can have. A key without words takes any. Whatever is not here
 // makes the answer unknown, so a new key or word is never silently left out.
 var built = map[string][]string{
-	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "quantifier", "nullable", "protects", "double", "verify"},
+	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "quantifier", "nullable", "protects", "double", "verify", "recovers"},
 
 	// What a check states. compares has its own rule in states.
 	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
