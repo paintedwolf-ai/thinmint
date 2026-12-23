@@ -14,7 +14,7 @@ import (
 // that the key can have. A key without words takes any. Whatever is not here
 // makes the answer unknown, so a new key or word is never silently left out.
 var built = map[string][]string{
-	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "nullable", "protects", "double"},
+	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "nullable", "protects", "double", "verify"},
 
 	// What a check states. compares has its own rule in states.
 	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
@@ -22,7 +22,7 @@ var built = map[string][]string{
 	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size"},
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
-	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run"},
+	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run", "verified"},
 	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "record"},
 
 	"replaces": nil, "during": {"block", "test", "open"}, "ends": nil, "gives": nil, "once": nil, "raises": nil,

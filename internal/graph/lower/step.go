@@ -142,7 +142,13 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	case "comparison":
 		return r.compares(s, subject, operands)
 	case "check":
+		if s.Row.Evaluated == "verified" {
+			r.expects(s, subject, operands)
+			return subject
+		}
 		return r.check(s, subject, operands)
+	case "verify":
+		return r.verifies(s, subject)
 	case "step":
 		if s.Row.Returns == "record" {
 			return r.calls(s.At, subject)
