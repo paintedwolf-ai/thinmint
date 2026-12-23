@@ -10,27 +10,48 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// farthest is how many functions the search for a caller goes through before it
-// takes one to exist.
+// farthest is how many functions or names the search for a caller goes through
+// before it conservatively assumes a test object can reach the place.
 const farthest = 200
+
+type fixtureConvention struct {
+	name string
+	spec *frameworks.Convention
+}
+
+// carrierIndex is built once per carriers search to avoid repeated whole-project
+// source scans per distinct spelling while tracking aliased imports via the
+// authoritative resolver.
+type carrierIndex struct {
+	uses    map[string][]syntax.Node // non-import Name uses (or enclosing Member) by spelling
+	aliases map[syntax.Node][]string // imported alias local names per resolved declaration
+}
 
 // carriers finds which objects in the code can be a test as the runner sees it.
 // Its members have common names, so the name of a member says nothing.
 type carriers struct {
 	*project
-	by     *frameworks.MarkReaders
-	trees  []*syntax.Tree
-	values []string // the names under which the runner supplies one
-	loads  map[*syntax.Tree]bool
-	uses   map[string][]syntax.Node
-	places *places
+	by          *frameworks.MarkReaders
+	trees       []*syntax.Tree
+	values      []string // the names under which the runner supplies one
+	conventions []fixtureConvention
+	loads       map[*syntax.Tree]bool
+	idx         *carrierIndex
+	places      *places
 }
 
 func newCarriers(p *project, by *frameworks.MarkReaders, surface string, trees []*syntax.Tree) *carriers {
-	c := &carriers{project: p, by: by, trees: trees, loads: map[*syntax.Tree]bool{}, uses: map[string][]syntax.Node{}}
+	c := &carriers{project: p, by: by, trees: trees, loads: map[*syntax.Tree]bool{}}
 	for _, m := range p.Registrations(surface) {
-		if row, _ := m.Lifecycle(frameworks.Call{}); row != nil && slices.Contains(by.Objects, row.Provides) {
+		row, _ := m.Lifecycle(frameworks.Call{})
+		if row == nil {
+			continue
+		}
+		if slices.Contains(by.Objects, row.Provides) {
 			c.values = append(c.values, m.From[0].Name)
+		}
+		if row.Convention != nil && row.Through == "parameter" && row.Matched == "name" {
+			c.conventions = append(c.conventions, fixtureConvention{name: m.From[0].Name, spec: row.Convention})
 		}
 	}
 	return c
@@ -61,16 +82,16 @@ func (c *carriers) hands(n syntax.Node, seen map[any]bool) bool {
 func (c *carriers) typed(n syntax.Node) (is, known bool) {
 	id := c.Type(n)
 	if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Class {
-		is = id.Outcome == resolve.External && c.object(id)
+		is = id.Outcome == resolve.External && isCarrierObject(c.by, id)
 		return is, is
 	}
 	_, outside, _ := c.Lineage(id.Decl)
-	is = slices.ContainsFunc(outside, func(b resolve.Base) bool { return c.object(b.Identity) })
+	is = slices.ContainsFunc(outside, func(b resolve.Base) bool { return isCarrierObject(c.by, b.Identity) })
 	return is, is || len(outside) == 0
 }
 
-func (c *carriers) object(id resolve.Identity) bool {
-	return slices.ContainsFunc(c.by.Objects, func(name string) bool { return is(id, name) })
+func isCarrierObject(by *frameworks.MarkReaders, id resolve.Identity) bool {
+	return slices.ContainsFunc(by.Objects, func(name string) bool { return is(id, name) })
 }
 
 // reached reports whether the runner calls the code around a place, or code
@@ -80,7 +101,7 @@ func (c *carriers) reached(n syntax.Node, seen map[any]bool) bool {
 		return true
 	}
 	for ; n.Valid(); n = n.Parent() {
-		if n.Kind() == syntax.Function && slices.ContainsFunc(n.All(syntax.PartParameters), c.given) {
+		if n.Kind() == syntax.Function && slices.ContainsFunc(n.All(syntax.PartParameters), func(p syntax.Node) bool { return c.given(n, p) }) {
 			return true
 		}
 		if (n.Kind() == syntax.Function || n.Kind() == syntax.Class) && c.handed(n, seen) {
@@ -90,9 +111,10 @@ func (c *carriers) reached(n syntax.Node, seen map[any]bool) bool {
 	return false
 }
 
-// given reports whether a parameter has a test by its type or its name.
-func (c *carriers) given(p syntax.Node) bool {
-	if slices.Contains(c.values, parameterName(p)) {
+// given reports whether a parameter of fn has a test by its type, or by its
+// framework-supplied name when the runner can invoke fn with fixtures.
+func (c *carriers) given(fn, p syntax.Node) bool {
+	if slices.Contains(c.values, parameterName(p)) && c.receivesFixtures(fn) {
 		return true
 	}
 	target := p.One(syntax.PartTarget)
@@ -103,73 +125,130 @@ func (c *carriers) given(p syntax.Node) bool {
 	return is
 }
 
+// receivesFixtures reports whether fn is eligible to receive runner-injected
+// fixture parameters by name (annotated, or matching a fixture-injecting test
+// convention).
+func (c *carriers) receivesFixtures(fn syntax.Node) bool {
+	if len(fn.All(syntax.PartAnnotations)) > 0 {
+		return true
+	}
+	in := enclosing(fn)
+	for _, conv := range c.conventions {
+		if !conv.spec.Fits(conv.name, fn.Name()) || !inFiles(fn.Tree().Path(), conv.spec.Files) {
+			continue
+		}
+		switch conv.spec.Kind {
+		case "function":
+			if in.Valid() && in.Kind() == syntax.Module {
+				return true
+			}
+		case "member":
+			if in.Valid() && in.Kind() == syntax.Class {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // loaded reports whether the runner loads a file by its name, or finds one of
 // its hooks in it.
 func (c *carriers) loaded(t *syntax.Tree) bool {
 	out, ok := c.loads[t]
 	if !ok {
-		out = slices.Contains(c.by.Files, path.Base(t.Path())) || c.by.Hooks != "" && c.hooks(t.Root())
+		out = slices.Contains(c.by.Files, path.Base(t.Path())) || c.by.Hooks != "" && hasHookPrefix(t.Root(), c.by.Hooks)
 		c.loads[t] = out
 	}
 	return out
 }
 
-func (c *carriers) hooks(n syntax.Node) bool {
-	return n.Kind() == syntax.Function && strings.HasPrefix(n.Name(), c.by.Hooks) || slices.ContainsFunc(n.Children(), c.hooks)
+func hasHookPrefix(n syntax.Node, prefix string) bool {
+	return n.Kind() == syntax.Function && strings.HasPrefix(n.Name(), prefix) ||
+		slices.ContainsFunc(n.Children(), func(child syntax.Node) bool { return hasHookPrefix(child, prefix) })
 }
 
-// handed reports whether some code hands a test to a function or class. Its
-// name decides, since what an object of unknown type calls is unknown too.
+// handed reports whether some code hands a test to a function or class. It
+// checks both the declaration's own spelling and any imported aliases, using
+// resolved identity to exclude unrelated same-named declarations while keeping
+// unresolved uses conservatively open.
 func (c *carriers) handed(declaration syntax.Node, seen map[any]bool) bool {
 	if seen[declaration] || declaration.Name() == "" {
 		return false
 	}
 	seen[declaration] = true
 	if len(seen) > farthest {
-		return true
+		return true // cutoff: cannot rule out a caller handing a test object
 	}
-	return slices.ContainsFunc(c.named(declaration.Name()), func(use syntax.Node) bool {
-		if up := use.Parent(); up.Kind() == syntax.Call && up.One(syntax.PartCallee) == use {
-			return slices.ContainsFunc(up.All(syntax.PartArguments), func(a syntax.Node) bool { return c.hands(argumentValue(a), seen) })
+	idx := c.index()
+	names := append([]string{declaration.Name()}, idx.aliases[declaration]...)
+	for _, name := range names {
+		for _, use := range idx.uses[name] {
+			if use == declaration {
+				continue
+			}
+			id := c.Identity(use)
+			if id.Outcome == resolve.External || (id.Outcome == resolve.Definite && id.Decl != declaration) {
+				continue
+			}
+			if up := use.Parent(); up.Kind() == syntax.Call && up.One(syntax.PartCallee) == use {
+				if slices.ContainsFunc(up.All(syntax.PartArguments), func(a syntax.Node) bool { return c.hands(argumentValue(a), seen) }) {
+					return true
+				}
+				continue
+			}
+			if c.reached(use, seen) { // who gets the function calls it
+				return true
+			}
 		}
-		return c.reached(use, seen) // who gets the function calls it
-	})
+	}
+	return false
 }
 
-// named lists where the code uses a name. An import does not.
-func (c *carriers) named(name string) []syntax.Node {
-	out, ok := c.uses[name]
-	if ok {
-		return out
+// index builds the single-pass use and aliased-import index across c.trees.
+func (c *carriers) index() *carrierIndex {
+	if c.idx != nil {
+		return c.idx
 	}
-	var find func(syntax.Node)
-	find = func(n syntax.Node) {
+	idx := &carrierIndex{
+		uses:    map[string][]syntax.Node{},
+		aliases: map[syntax.Node][]string{},
+	}
+	var walk func(syntax.Node)
+	walk = func(n syntax.Node) {
 		if n.Kind() == syntax.Import {
+			for _, entry := range n.All(syntax.PartNames) {
+				if value := entry.One(syntax.PartValue); value.Valid() && value.Kind() != syntax.Import {
+					if id := c.Identity(value); id.Outcome == resolve.Definite && id.Decl.Valid() {
+						if local := value.Name(); local != "" && local != id.Decl.Name() && !slices.Contains(idx.aliases[id.Decl], local) {
+							idx.aliases[id.Decl] = append(idx.aliases[id.Decl], local)
+						}
+					}
+				}
+			}
 			return
 		}
-		if n.Kind() == syntax.Name && n.Name() == name {
-			use := n
-			if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
-				use = up
+		if n.Kind() == syntax.Name {
+			if name := n.Name(); name != "" {
+				use := n
+				if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
+					use = up
+				}
+				idx.uses[name] = append(idx.uses[name], use)
 			}
-			out = append(out, use)
 		}
 		for _, child := range n.Children() {
-			find(child)
+			walk(child)
 		}
 	}
 	for _, t := range c.trees {
-		if strings.Contains(t.Source(t.Root().Span()), name) {
-			find(t.Root())
-		}
+		walk(t.Root())
 	}
-	c.uses[name] = out
-	return out
+	c.idx = idx
+	return idx
 }
 
 // kept reports whether an object comes from a place where some code keeps a test:
 // a member, a variable outside the function, or something that one of them holds.
-// The name of the place decides, as for a function.
 func (c *carriers) kept(n syntax.Node, seen map[any]bool) bool {
 	switch n.Kind() {
 	case syntax.Literal, syntax.Lambda:
@@ -209,9 +288,9 @@ func (c *carriers) keeps(name string, seen map[any]bool) bool {
 	}
 	seen[name] = true
 	if len(seen) > farthest {
-		return true
+		return true // cutoff: cannot rule out storage of a test object
 	}
-	return slices.Contains(c.setBy().names, name) || slices.ContainsFunc(c.named(name), func(use syntax.Node) bool {
+	return slices.Contains(c.setBy().names, name) || slices.ContainsFunc(c.index().uses[name], func(use syntax.Node) bool {
 		if fn := functionOf(use); use.Kind() == syntax.Name && fn.Valid() && parameterNamed(fn.All(syntax.PartParameters), name).Valid() {
 			return false
 		}
@@ -220,10 +299,11 @@ func (c *carriers) keeps(name string, seen map[any]bool) bool {
 }
 
 // places are the members that the runner's code gives something that can be a test
-// by a function that is told the name.
+// by a function that is told the name, or dynamic calls that pass a test object
+// to an unresolved non-member callee.
 type places struct {
 	names []string
-	any   bool // a name that is not constant can be any member
+	any   bool // a dynamic name or unresolved non-member transfer can reach any target
 }
 
 func (c *carriers) setBy() *places {
@@ -233,13 +313,25 @@ func (c *carriers) setBy() *places {
 	c.places = &places{}
 	var find func(syntax.Node)
 	find = func(n syntax.Node) {
-		if n.Kind() == syntax.Call && c.sets(n) {
-			args := n.All(syntax.PartArguments)
-			if len(args) != 3 {
-				c.places.any = true
-			} else if c.hands(argumentValue(args[2]), map[any]bool{}) {
-				name, constant := c.text(argumentValue(args[1]))
-				c.places.names, c.places.any = append(c.places.names, name), c.places.any || !constant
+		if n.Kind() == syntax.Call {
+			if isMemberSetter(c.project, n) {
+				args := n.All(syntax.PartArguments)
+				if len(args) != 3 {
+					c.places.any = true
+				} else if c.hands(argumentValue(args[2]), map[any]bool{}) {
+					name, constant := c.text(argumentValue(args[1]))
+					c.places.names, c.places.any = append(c.places.names, name), c.places.any || !constant
+				}
+			} else if !c.places.any {
+				callee := n.One(syntax.PartCallee)
+				if callee.Valid() && callee.Kind() != syntax.Member {
+					id := c.Identity(callee)
+					resolvedTarget := id.Outcome == resolve.External ||
+						(id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class))
+					if !resolvedTarget && slices.ContainsFunc(n.All(syntax.PartArguments), func(a syntax.Node) bool { return c.hands(argumentValue(a), map[any]bool{}) }) {
+						c.places.any = true
+					}
+				}
 			}
 		}
 		for _, child := range n.Children() {
@@ -254,9 +346,9 @@ func (c *carriers) setBy() *places {
 	return c.places
 }
 
-// sets reports whether a call sets the member that it is told the name of.
-func (c *carriers) sets(call syntax.Node) bool {
-	id := c.Identity(call.One(syntax.PartCallee))
+// isMemberSetter reports whether a call sets a member by dynamic name.
+func isMemberSetter(p *project, call syntax.Node) bool {
+	id := p.Identity(call.One(syntax.PartCallee))
 	return id.Outcome == resolve.External && slices.Contains(call.Tree().Surface().Rules.MemberSetters, id.FullName())
 }
 
@@ -297,29 +389,55 @@ func functionOf(n syntax.Node) syntax.Node {
 	return n
 }
 
-// boundTo lists what a function gives a variable of its own.
+// boundTo lists what a function gives a variable of its own, without descending
+// into nested functions, lambdas, or classes.
 func boundTo(n syntax.Node, name string) []syntax.Node {
 	if !n.Valid() {
 		return nil
 	}
 	var out []syntax.Node
-	is := func(target syntax.Node) bool { return holdsName(target, name) }
-	switch {
-	case n.Kind() == syntax.Binding && slices.ContainsFunc(n.All(syntax.PartTargets), is):
-		out = append(out, n.All(syntax.PartValues)...)
-	case n.Kind() == syntax.Loop && is(n.One(syntax.PartTarget)):
-		out = append(out, n.One(syntax.PartOver))
+	var walk func(syntax.Node)
+	walk = func(cur syntax.Node) {
+		is := func(target syntax.Node) bool { return holdsName(target, name) }
+		switch {
+		case cur.Kind() == syntax.Binding && slices.ContainsFunc(cur.All(syntax.PartTargets), is):
+			out = append(out, cur.All(syntax.PartValues)...)
+		case cur.Kind() == syntax.Loop && is(cur.One(syntax.PartTarget)):
+			out = append(out, cur.One(syntax.PartOver))
+		}
+		for _, child := range cur.Children() {
+			if child.Kind() == syntax.Function || child.Kind() == syntax.Lambda || child.Kind() == syntax.Class {
+				continue
+			}
+			walk(child)
+		}
 	}
-	for _, child := range n.Children() {
-		out = append(out, boundTo(child, name)...)
-	}
+	walk(n)
 	return out
 }
 
-// fromOutside reports whether a function says that a variable is not its own.
+// fromOutside reports whether a function declares that a variable belongs to an
+// enclosing/global scope, without descending into nested functions or classes.
 func fromOutside(n syntax.Node, name string) bool {
-	return n.Kind() == syntax.Binding && n.Attr(syntax.AttrScope) != "" && slices.ContainsFunc(n.All(syntax.PartTargets), func(t syntax.Node) bool { return holdsName(t, name) }) ||
-		slices.ContainsFunc(n.Children(), func(child syntax.Node) bool { return fromOutside(child, name) })
+	if !n.Valid() {
+		return false
+	}
+	var walk func(syntax.Node) bool
+	walk = func(cur syntax.Node) bool {
+		if cur.Kind() == syntax.Binding && cur.Attr(syntax.AttrScope) != "" && slices.ContainsFunc(cur.All(syntax.PartTargets), func(t syntax.Node) bool { return holdsName(t, name) }) {
+			return true
+		}
+		for _, child := range cur.Children() {
+			if child.Kind() == syntax.Function || child.Kind() == syntax.Lambda || child.Kind() == syntax.Class {
+				continue
+			}
+			if walk(child) {
+				return true
+			}
+		}
+		return false
+	}
+	return walk(n)
 }
 
 // holdsName reports whether a target binds the name, alone or among others.

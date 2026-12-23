@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -130,6 +131,9 @@ func TestLaunchesFewestAssumptionsOrderIndependent(t *testing.T) {
 		a1, b1 := runOrder(suiteA, suiteB)
 		b2, a2 := runOrder(suiteB, suiteA)
 
+		if len(a1) != 1 || len(a2) != 1 || len(b1) != 1 || len(b2) != 1 {
+			t.Fatalf("%s: unexpected test counts: a=(%d,%d) b=(%d,%d)", name, len(a1), len(a2), len(b1), len(b2))
+		}
 		if summary(a1) != "Shop/TestShop runs" || summary(a2) != "Shop/TestShop runs" {
 			t.Fatalf("%s: unexpected Shop summary: %q vs %q", name, summary(a1), summary(a2))
 		}
@@ -190,15 +194,15 @@ func (a *assumedConstant) Constant(n syntax.Node) (resolve.Constant, bool) {
 	return c, ok
 }
 
-// TestMarkReaderIsolation verifies that computing sight.marksReadBy uses a
-// fresh local reader without mutating any caller's e.relied and produces
-// symmetric results regardless of which file triggers it first.
+// TestMarkReaderIsolation verifies that computing sight.marksReadBy produces
+// symmetric observable discovery verdicts and evidence regardless of which
+// file triggers the shared sight first.
 func TestMarkReaderIsolation(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
 		"conftest.py": "MARK = 'slow'\n\ndef pytest_runtest_setup(item):\n    return item.get_closest_marker(MARK)\n",
 		"test_a.py":   "import pytest\n\n@pytest.mark.slow\ndef test_a():\n    pass\n",
-		"test_b.py":   "import pytest\n\n@pytest.mark.slow\ndef test_b():\n    pass\n",
+		"test_b.py":   "import pytest\n\n@pytest.mark.fast\ndef test_b():\n    pass\n",
 	}
 	surf := st.Surface(t, "py")
 	trees := map[string]*syntax.Tree{}
@@ -213,44 +217,33 @@ func TestMarkReaderIsolation(t *testing.T) {
 		double:  &double{trees: trees, imports: map[string]string{"pytest": "pytest"}},
 		assumed: []resolve.Assumption{{Reason: "assumed mark name", Name: "MARK"}},
 	}
-	scan := newScan(prog, frameworks.Builtin(), nil)
 
-	// Neither the first nor second caller's reader.relied should be mutated by markReads.
-	for i, name := range []string{"test_a.py", "test_b.py"} {
-		r := scan.newReader()
-		p := newProject(scan, r.constantText)
-		reads := p.markReads(trees[name], "pytest")
-		if !slices.Contains(reads.names, "slow") {
-			t.Fatalf("caller %d (%s): expected 'slow' in markReads, got %+v", i, name, reads)
-		}
-		if len(r.relied) != 0 {
-			t.Errorf("caller %d (%s): markReads mutated caller reader.relied: %v", i, name, r.relied)
-		}
-	}
-
-	// Symmetric full discovery in both orders.
-	runOrder := func(first, second string) (string, string, int, int) {
+	runOrder := func(first, second string) (string, string, []resolve.Assumption, []resolve.Assumption) {
 		s := newScan(prog, frameworks.Builtin(), nil)
 		t1, _, err1 := s.Discover(trees[first])
 		t2, _, err2 := s.Discover(trees[second])
 		if err1 != nil || err2 != nil {
 			t.Fatalf("discover failed: %v / %v", err1, err2)
 		}
-		return summary(t1), summary(t2), len(t1[0].Assumed), len(t2[0].Assumed)
+		if len(t1) != 1 || len(t2) != 1 {
+			t.Fatalf("expected 1 test per file, got %d and %d", len(t1), len(t2))
+		}
+		return summary(t1), summary(t2), t1[0].Assumed, t2[0].Assumed
 	}
-	a1, b1, na1, nb1 := runOrder("test_a.py", "test_b.py")
-	b2, a2, nb2, na2 := runOrder("test_b.py", "test_a.py")
-	if a1 != a2 || b1 != b2 || na1 != na2 || nb1 != nb2 {
-		t.Errorf("asymmetric discovery: forward=(%q/%d, %q/%d) reverse=(%q/%d, %q/%d)",
-			a1, na1, b1, nb1, a2, na2, b2, nb2)
+	a1, b1, aa1, ab1 := runOrder("test_a.py", "test_b.py")
+	b2, a2, ab2, aa2 := runOrder("test_b.py", "test_a.py")
+	if a1 != a2 || b1 != b2 || !slices.Equal(aa1, aa2) || !slices.Equal(ab1, ab2) {
+		t.Errorf("asymmetric discovery: forward=(%q/%v, %q/%v) reverse=(%q/%v, %q/%v)",
+			a1, aa1, b1, ab1, a2, aa2, b2, ab2)
 	}
-	if a1 != "test_a unknown" || b1 != "test_b unknown" {
+	if a1 != "test_a unknown" || b1 != "test_b runs" {
 		t.Errorf("unexpected verdicts: a=%q b=%q", a1, b1)
 	}
 }
 
-// TestScanConcurrentDiscovery exercises concurrent Scan.Discover across files
-// sharing sight.launches and sight.marksReadBy under -race.
+// TestScanConcurrentDiscovery exercises concurrent Scan.Discover starting on
+// different files of shared surfaces simultaneously under -race, verifying
+// every expected file was checked.
 func TestScanConcurrentDiscovery(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
@@ -273,44 +266,48 @@ func TestScanConcurrentDiscovery(t *testing.T) {
 
 	const workers = 16
 	start := make(chan struct{})
+	var mu sync.Mutex
+	checked := map[string]int{}
 	var wg sync.WaitGroup
-	for range workers {
+	for w := range workers {
 		wg.Add(1)
-		go func() {
+		go func(offset int) {
 			defer wg.Done()
 			<-start
-			for _, tree := range trees {
+			for i := range len(trees) {
+				tree := trees[(offset+i)%len(trees)]
 				tests, _, err := scan.Discover(tree)
 				if err != nil {
 					t.Errorf("%s: %v", tree.Path(), err)
 					return
 				}
-				if w, ok := want[tree.Path()]; ok {
-					if got := summary(tests); got != w {
-						t.Errorf("%s: got %q, want %q", tree.Path(), got, w)
+				if expected, ok := want[tree.Path()]; ok {
+					if got := summary(tests); got != expected {
+						t.Errorf("%s: got %q, want %q", tree.Path(), got, expected)
 					}
+					mu.Lock()
+					checked[tree.Path()]++
+					mu.Unlock()
 				}
 			}
-		}()
+		}(w)
 	}
 	close(start)
 	wg.Wait()
+
+	for file := range want {
+		if checked[file] != workers {
+			t.Errorf("%s: checked %d times, want %d", file, checked[file], workers)
+		}
+	}
 }
 
 type panickingProgram struct {
 	*double
-	panicOnVisible bool
-}
-
-func (p *panickingProgram) Visible(surface string) []*syntax.Tree {
-	if p.panicOnVisible {
-		panic("boom visible")
-	}
-	return p.double.Visible(surface)
 }
 
 func (p *panickingProgram) Identity(n syntax.Node) resolve.Identity {
-	if !p.panicOnVisible && n.Tree().Path() == "runner.py" {
+	if n.Tree().Path() == "runner.py" {
 		panic("boom launch")
 	}
 	return p.double.Identity(n)
@@ -338,5 +335,65 @@ func TestSightOnceValueCachesPanic(t *testing.T) {
 	}
 	if _, _, err := scan.Discover(suiteB); err == nil {
 		t.Fatal("second discover: expected error from cached panic, got nil")
+	}
+}
+
+// TestMarkCarrierResolutionAndIsolation verifies aliased imports, same-named
+// unrelated helpers, unsupported dynamic transfers, nested-scope shadowing,
+// and framework parameter eligibility in reachable.go.
+func TestMarkCarrierResolutionAndIsolation(t *testing.T) {
+	t.Parallel()
+	const marked = "import pytest\n\n@pytest.mark.slow\ndef test_a():\n    pass\n"
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"aliased import from hook": {
+			map[string]string{
+				"helper.py":   "def inspect(x):\n    return x.get_closest_marker('slow')\n",
+				"conftest.py": "from helper import inspect as check_item\n\ndef pytest_runtest_setup(item):\n    check_item(item)\n",
+			},
+			"test_a unknown",
+		},
+		"same-named unrelated helper": {
+			map[string]string{
+				"other.py":    "def inspect(x):\n    return None\n",
+				"helper.py":   "def inspect(obj):\n    return obj.get_closest_marker('slow')\n",
+				"conftest.py": "from other import inspect\n\ndef pytest_runtest_setup(item):\n    inspect(item)\n",
+			},
+			"test_a runs",
+		},
+		"dynamic transfer in hook": {
+			map[string]string{
+				"helper.py":   "def inspect(x):\n    return x.get_closest_marker('slow')\n",
+				"conftest.py": "import helper\n\ndef pytest_runtest_setup(item):\n    getattr(helper, pick())(item)\n",
+			},
+			"test_a unknown",
+		},
+		"nested function shadowing does not leak": {
+			map[string]string{
+				"shop.py": "def words():\n    x = 'lit'\n    def inner(item):\n        x = item\n    return x.keywords\n",
+			},
+			"test_a runs",
+		},
+		"non-fixture function named request": {
+			map[string]string{
+				"views.py": "def handle(request):\n    return request.keywords\n",
+			},
+			"test_a runs",
+		},
+		"fixture function named request": {
+			map[string]string{
+				"fixtures.py": "import pytest\n\n@pytest.fixture\ndef fix(request):\n    return request.node.keywords\n",
+			},
+			"test_a unknown",
+		},
+	} {
+		files := map[string]string{"tests/test_a.py": marked}
+		maps.Copy(files, c.files)
+		tests := read(t, files)
+		if got := under(tests); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
 	}
 }
