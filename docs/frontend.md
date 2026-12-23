@@ -1573,8 +1573,13 @@ with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }
 
 `verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
 `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
-`quantifier`, `reversible`, `nullable`, `pure`, `completes` and `waits` use the
+`quantifier`, `reversible`, `nullable`, `pure`, `completes`, `waits` and `recovers` use the
 same bindings and operand sources.
+
+**`recovers`** says that what a call gives depends on how the code before it ended,
+as Go's `recover` does. The value is unknown. Neither side of a condition on it is
+certain to be possible, and either may be the handler of a panic. A path that a panic
+was leaving is unknown after the call.
 
 **`skip`** ends the test without a verdict. `skip_when: true`, `false` or
 `unknown` says which value of the operand with the role `condition` skips.
