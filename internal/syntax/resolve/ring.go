@@ -46,7 +46,8 @@ func circles(f *file) bool {
 // together finds what every file of a ring gives for a name. It starts at those
 // that can have it without the others, and follows the imports from there. So
 // most files find it in the first import that they ask, and a name that no file
-// can have by itself is absent from all.
+// can have by itself is absent from all. A file that only may have it comes after
+// those that get it from one that does, or they would take it to supply it too.
 func (q *importing) together(g *ring, f *file, name string, r role) Identity {
 	key := inRing{g, name, r}
 	before := func() []Identity {
@@ -57,17 +58,17 @@ func (q *importing) together(g *ring, f *file, name string, r role) Identity {
 		return out
 	}
 	ids := q.joint(key, before, func() []Identity {
-		var order []int
+		starts := map[standing][]int{}
 		for i, f := range g.files {
-			if q.starts(g, f, name, r) {
-				order = append(order, i)
+			if s := q.standsFor(g, f, name, r); s != lacks {
+				starts[s] = append(starts[s], i)
 			}
 		}
-		if _, led := q.guess[key]; !led && len(order) == 0 {
+		if _, led := q.guess[key]; !led && len(starts) == 0 {
 			return []Identity{unknown(absent)}
 		}
 		q.guessed(key, before)
-		for _, i := range g.from(order) {
+		for _, i := range g.from(starts[has], starts[takes], starts[hides]) {
 			q.improve(key, i, q.foundIn(g.files[i], name, r, g.files[i].root))
 		}
 		return slices.Clone(q.guess[key])
@@ -75,32 +76,57 @@ func (q *importing) together(g *ring, f *file, name string, r role) Identity {
 	return ids[min(g.place[f], len(ids)-1)]
 }
 
-// starts reports whether a file may have a name that no other of its ring gives it.
-func (q *importing) starts(g *ring, f *file, name string, r role) bool {
+// standing is what a file of a ring has to do with a name without the others.
+type standing uint8
+
+const (
+	lacks standing = iota
+	has
+	takes // an import from outside the ring may supply it
+	hides // the file may have it in a way that is not known
+)
+
+func (q *importing) standsFor(g *ring, f *file, name string, r role) standing {
 	own := f.scopes[f.root]
-	if len(own.of(f, name)) > 0 || len(f.tree.Losses()) > 0 || f.dynamic(f.root) || q.submodule(f, name).Reason != absent {
-		return true
+	if len(own.of(f, name)) > 0 || q.submodule(f, name).Reason != absent {
+		return has
 	}
-	return slices.ContainsFunc(own.wilds, func(w *decl) bool {
+	out := lacks
+	if len(f.tree.Losses()) > 0 || f.dynamic(f.root) {
+		out = hides
+	}
+	for _, w := range own.wilds {
 		if g.inside[w] {
-			return false
+			continue
 		}
-		s, sure := q.supply(f, w, name, r)
-		return s.has || !sure
-	})
+		switch s, sure := q.supply(f, w, name, r); {
+		case s.has:
+			return has
+		case !sure:
+			out = takes
+		}
+	}
+	return out
 }
 
-// from lists files, and then all that take their names from one that is listed.
-func (g *ring) from(order []int) []int {
+// from lists files, each group with all that take their names from one that is
+// listed, before the next group.
+func (g *ring) from(groups ...[]int) (order []int) {
 	seen := make([]bool, len(g.files))
-	for _, i := range order {
-		seen[i] = true
-	}
-	for next := 0; next < len(order) && len(order) < len(g.files); next++ {
-		for _, i := range g.takers[order[next]] {
+	next := 0
+	for _, group := range groups {
+		for _, i := range group {
 			if !seen[i] {
 				seen[i] = true
 				order = append(order, i)
+			}
+		}
+		for ; next < len(order) && len(order) < len(g.files); next++ {
+			for _, i := range g.takers[order[next]] {
+				if !seen[i] {
+					seen[i] = true
+					order = append(order, i)
+				}
 			}
 		}
 	}
