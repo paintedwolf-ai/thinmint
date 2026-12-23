@@ -12,3 +12,7 @@ names:
   BeforeTest: SetupTest
   AfterTest: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
   TearDownTest: AfterTest
+  Run: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
+  # They run for each call of Run in a test and not for the test itself.
+  SetupSubTest: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, modifies: [skip], skip_when: unknown}
+  TearDownSubTest: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, modifies: [skip], skip_when: unknown}

@@ -2,11 +2,21 @@ framework: pytest
 surfaces: [py]
 bind:
 - ambient: true
+# In the order of https://docs.pytest.org/en/stable/reference/customize.html for
+# pytest 9.
+settings:
+- {file: pytest.toml, sections: [pytest]}
+- {file: .pytest.toml, sections: [pytest]}
+- {file: pytest.ini, sections: [pytest]}
+- {file: .pytest.ini, sections: [pytest]}
+- {file: pyproject.toml, sections: [tool.pytest, tool.pytest.ini_options], needed: true}
+- {file: tox.ini, sections: [pytest], needed: true}
+- {file: setup.cfg, sections: ["tool:pytest"], needed: true}
 names:
   test function:
     registers: test
     by: convention
-    convention: {prefix: test, kind: function, files: ["test_*.py", "*_test.py"]}
+    convention: {prefix: test, kind: function, files: ["test_*.py", "*_test.py"], configured: [python_functions, python_files]}
     through: parameter
     matched: name
     searched: [class, file, conftest.py]
@@ -20,8 +30,9 @@ names:
   Test:
     registers: suite
     by: convention
-    convention: {prefix: Test, kind: class, files: ["test_*.py", "*_test.py"], without: [__init__, __new__]}
+    convention: {prefix: Test, kind: class, files: ["test_*.py", "*_test.py"], without: [__init__, __new__], configured: [python_classes]}
     instance: test
+  __test__: {by: convention, convention: {kind: field}, modifies: [skip], skip_when: "false", condition: assigned}
   pytestmark: {by: convention, convention: {kind: field}, modifies: [tag]}
   setup_module: {registers: hook, by: convention, convention: {kind: function}, when: before, each: scope, through: parameter, matched: position}
   setUpModule: setup_module

@@ -182,7 +182,7 @@ func (b *summarizer) call(n syntax.Node) {
 		b.unclear()
 		return
 	}
-	fns, complete := b.Functions(callee)
+	fns, complete, _ := b.Functions(callee)
 	for _, fn := range fns {
 		s := b.summarize(fn)
 		b.include(s)

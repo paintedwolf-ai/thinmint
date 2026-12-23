@@ -94,11 +94,11 @@ func (w written) Identity(n syntax.Node) resolve.Identity {
 	return resolve.Identity{Binding: resolve.Binding{Module: "?", Name: n.Name()}}
 }
 
-func (w written) Functions(n syntax.Node) ([]syntax.Node, bool) {
+func (w written) Functions(n syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) {
 	if d := w.Identity(n).Decl; d.Valid() && d.Kind() == syntax.Function {
-		return []syntax.Node{d}, true
+		return []syntax.Node{d}, true, nil
 	}
-	return nil, false
+	return nil, false, nil
 }
 
 func (written) Constant(n syntax.Node) (resolve.Constant, bool) {
@@ -156,8 +156,8 @@ func (written) Bases(surface, failure string) ([]string, bool) {
 	return []string{rootFailure[surface]}, failure == "tool.Failed"
 }
 func (written) Row(syntax.Node) *frameworks.CheckRow { return nil }
-func (written) Lineage(c syntax.Node) ([]syntax.Node, []resolve.Base) {
-	return []syntax.Node{c}, nil
+func (written) Lineage(c syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
+	return []syntax.Node{c}, nil, nil
 }
 
 // rows gives a meaning to the calls that the hand-built tests make.
@@ -279,7 +279,11 @@ func shown(w *walker) []string {
 			visit(c)
 		}
 	}
-	visit(w.meanings.(relying).meanings.(written).file)
+	source := w.meanings
+	for noted, ok := source.(relying); ok; noted, ok = source.(relying) {
+		source = noted.meanings
+	}
+	visit(source.(written).file)
 	var out []string
 	for _, p := range w.test.Paths {
 		out = append(out, shownPath(w.test, p, names))

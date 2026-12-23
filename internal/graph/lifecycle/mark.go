@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // answer is a condition as far as the source settles it.
@@ -23,6 +24,9 @@ type mark struct {
 	focus         []*focus // outermost first
 	lenient       *mark
 	expects       []role
+	settles       bool                 // the runner waits for what the test returns
+	maySettle     bool                 // it is not known whether it does
+	assumed       []resolve.Assumption // what this relies on
 }
 
 // focus is a mark that keeps the tests outside it from running.
@@ -34,6 +38,9 @@ type focus struct {
 func (m mark) and(o mark) mark {
 	m.never = m.never || o.never
 	m.unsure = m.unsure || o.unsure
+	m.settles = m.settles || o.settles
+	m.maySettle = m.maySettle || o.maySettle
+	m.assumed = slices.Concat(m.assumed, o.assumed)
 	m.when = slices.Concat(m.when, o.when)
 	m.expects = slices.Concat(m.expects, o.expects)
 	if len(o.focus) > 0 {
@@ -68,9 +75,11 @@ func (e *engine) narrowed(m mark) mark {
 	return m
 }
 
-// given adds a condition to a mark.
-func (e *reader) given(m mark, at syntax.Node, is bool) mark {
-	switch e.truth(at) {
+// under adds a condition to a mark.
+func (e *reader) under(m mark, at syntax.Node, is bool) mark {
+	var holds answer
+	m.assumed = slices.Concat(m.assumed, e.gather(func() { holds = e.truth(at) }))
+	switch holds {
 	case unsettled:
 		m.when = append(slices.Clip(m.when), Condition{At: at, Is: is})
 	case yes:
@@ -83,7 +92,7 @@ func (e *reader) given(m mark, at syntax.Node, is bool) mark {
 
 // markOf reads what a role says about running the test it is on.
 func (e *engine) markOf(r role) mark {
-	var m mark
+	m := mark{settles: Result(r.row.Result) == ResultSettles, maySettle: r.unknownField("result")}
 	for _, how := range r.row.Modifies {
 		switch how {
 		case "skip":
@@ -111,7 +120,7 @@ func (e *engine) markOf(r role) mark {
 // applies says when the test may run beside a mark. For a mark that does not
 // stop the test, holds asks instead when the mark itself applies.
 func (e *reader) applies(r role, holds bool) mark {
-	at, _ := e.first(r.at, r.row.Condition)
+	at, _ := e.first(r.at, r.row.Takes, r.row.Condition)
 	switch {
 	case r.unknownField("skip_when") || r.unknownField("condition") || r.row.SkipWhen == "unknown":
 		return mark{unsure: true}
@@ -122,7 +131,7 @@ func (e *reader) applies(r role, holds bool) mark {
 	case at.Kind() == syntax.Literal && at.Literal().Form != "bool":
 		return mark{unsure: true} // the framework evaluates it in its own way
 	}
-	return e.given(mark{}, at, (r.row.SkipWhen == "true") == holds)
+	return e.under(mark{}, at, (r.row.SkipWhen == "true") == holds)
 }
 
 // reached is one arm of a branch with what must hold to take it.
@@ -144,8 +153,8 @@ func (e *reader) arms(branch syntax.Node, m mark) []reached {
 		case subject || len(arm.All(syntax.PartPatterns)) > 0:
 			here.unsure = true
 		case test.Valid():
-			here = e.given(m, test, true)
-			m = e.given(m, test, false)
+			here = e.under(m, test, true)
+			m = e.under(m, test, false)
 		}
 		out = append(out, reached{arm, here})
 	}
