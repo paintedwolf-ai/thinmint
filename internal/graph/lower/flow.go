@@ -691,11 +691,13 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 			a, b := p, p
 			a.known = w.more(a.known, guard, nil, true)
 			b.known = w.more(b.known, guard, nil, false)
-			if c, is, ok := w.impliedBy(&p, guard, true); ok {
-				a.known = w.more(a.known, c, nil, is)
-			}
-			if c, is, ok := w.impliedBy(&p, guard, false); ok {
-				b.known = w.more(b.known, c, nil, is)
+			if c, onTrue, hasTrue, onFalse, hasFalse := w.impliedByPair(&p, guard); c != nil {
+				if hasTrue {
+					a.known = w.more(a.known, c, nil, onTrue)
+				}
+				if hasFalse {
+					b.known = w.more(b.known, c, nil, onFalse)
+				}
 			}
 			a.turned, b.turned = &turn{guard, true, p.turned}, &turn{guard, false, p.turned}
 			yes.paths, no.paths = append(yes.paths, a), append(no.paths, b)

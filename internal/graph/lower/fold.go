@@ -342,24 +342,29 @@ func (w *state) selectValue(cond, thenVal, elseVal *graph.Value) *graph.Value {
 	return v
 }
 
-// impliedBy checks whether learning guard == truth on path p uniquely
-// determines the condition of a guarded value referenced by guard.
-func (w *state) impliedBy(p *path, guard *graph.Value, truth bool) (cond *graph.Value, is, ok bool) {
+// impliedByPair computes once whether learning guard == true or guard == false
+// on path p uniquely determines the condition of a guarded value in guard.
+func (w *state) impliedByPair(p *path, guard *graph.Value) (cond *graph.Value, onTrue, hasTrue, onFalse, hasFalse bool) {
 	c := w.guardedCond(p, guard, 0)
 	if c == nil {
-		return nil, false, false
+		return nil, false, false, false, false
 	}
 	tTrue, kTrue := w.newTruths(p, map[*graph.Value]bool{c: true}).of(guard)
 	tFalse, kFalse := w.newTruths(p, map[*graph.Value]bool{c: false}).of(guard)
-	trueFits := !kTrue || tTrue == truth
-	falseFits := !kFalse || tFalse == truth
-	switch {
-	case trueFits && !falseFits:
-		return c, true, true
-	case falseFits && !trueFits:
-		return c, false, true
+	pick := func(want bool) (is, ok bool) {
+		trueFits := !kTrue || tTrue == want
+		falseFits := !kFalse || tFalse == want
+		switch {
+		case trueFits && !falseFits:
+			return true, true
+		case falseFits && !trueFits:
+			return false, true
+		}
+		return false, false
 	}
-	return nil, false, false
+	onTrue, hasTrue = pick(true)
+	onFalse, hasFalse = pick(false)
+	return c, onTrue, hasTrue, onFalse, hasFalse
 }
 
 // guardedCond returns the guard condition of a guarded value directly used in v
