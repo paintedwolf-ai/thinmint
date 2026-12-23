@@ -11,27 +11,16 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// reliance is what the answers about the source took for granted.
-type reliance struct{ on []resolve.Assumption }
-
-func (r *reliance) add(all ...resolve.Assumption) {
-	for _, a := range all {
-		if !slices.Contains(r.on, a) {
-			r.on = append(r.on, a)
-		}
-	}
-}
-
 // relying passes every question on and keeps the assumptions of the answers, so
 // that no caller has to.
 type relying struct {
 	meanings
-	*reliance
+	*resolve.Assumptions
 }
 
 // kept notes what an identity relies on.
 func (r relying) kept(id resolve.Identity) resolve.Identity {
-	r.add(id.Assumed...)
+	r.Add(id.Assumed...)
 	return id
 }
 
@@ -39,25 +28,31 @@ func (r relying) Identity(n syntax.Node) resolve.Identity { return r.kept(r.mean
 
 func (r relying) Functions(n syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) {
 	fns, complete, assumed := r.meanings.Functions(n)
-	r.add(assumed...)
+	r.Add(assumed...)
 	return fns, complete, assumed
 }
 
 func (r relying) Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
 	classes, outside, assumed := r.meanings.Lineage(class)
-	r.add(assumed...)
+	r.Add(assumed...)
 	return classes, outside, assumed
 }
 
 func (r relying) Constant(n syntax.Node) (resolve.Constant, bool) {
 	c, ok := r.meanings.Constant(n)
-	r.add(c.Assumed...)
+	r.Add(c.Assumed...)
 	return c, ok
+}
+
+func (r relying) Kept(field syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) {
+	calls, kept, assumed := r.meanings.Kept(field)
+	r.Add(assumed...)
+	return calls, kept, assumed
 }
 
 func (r relying) Touches(n syntax.Node) resolve.Touch {
 	t := r.meanings.Touches(n)
-	r.add(t.Assumed...)
+	r.Add(t.Assumed...)
 	return t
 }
 
@@ -92,14 +87,14 @@ func (r relying) Row(n syntax.Node) *frameworks.CheckRow {
 
 func (r relying) steps(e checks.Expression) {
 	for _, s := range e.Steps {
-		r.add(s.Assumed...)
+		r.Add(s.Assumed...)
 	}
 }
 
 // assumed writes the assumptions into the facts of the test.
 func (w *state) assumed(from ...resolve.Assumption) {
-	w.relies.add(from...)
-	for _, a := range w.relies.on {
+	w.relies.Add(from...)
+	for _, a := range w.relies.Items() {
 		out := graph.Assumption{Reason: string(a.Reason), Name: a.Name}
 		if a.At.Valid() {
 			out.Span = w.span(a.At)

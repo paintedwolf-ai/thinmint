@@ -16,7 +16,7 @@ func (p *Program) Kinds(n syntax.Node) (names []string, assumed []Assumption) {
 	if len(out) == 0 {
 		return nil, nil
 	}
-	return slices.Compact(out), k.relied
+	return slices.Compact(out), k.relied.Items()
 }
 
 type kinds struct {
@@ -121,7 +121,7 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 		if !known || len(set) > 0 {
 			return nil
 		}
-		k.relied = also(k.relied, assumed)
+		k.relied.Add(assumed...)
 		ds = append(slices.Clone(ds), others...)
 	}
 	for _, d := range ds {
@@ -130,7 +130,7 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 		if !ok {
 			return nil
 		}
-		k.relied = also(k.relied, assumed)
+		k.relied.Add(assumed...)
 		switch {
 		case d.typ.Valid():
 			one = k.ofType(d.typ)
