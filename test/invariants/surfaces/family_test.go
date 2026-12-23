@@ -48,5 +48,5 @@ func TestUnregisteredSurfaceViolates(t *testing.T) {
 	invariants.Part(c, "language surfaces", func() ([]string, error) { return []string{"go"}, nil })
 	result := invariants.Evaluate(c, rule)
 	snibtest.Expect(t, result, snibtest.Violates, 1)
-	snibtest.ExpectSite(t, result.Violations, "internal/frameworks/f.go", 3, "checks/pytest.yaml:py")
+	snibtest.ExpectSite(t, result.Violations, "internal/frameworks/f.go", 3, "pytest:py")
 }
