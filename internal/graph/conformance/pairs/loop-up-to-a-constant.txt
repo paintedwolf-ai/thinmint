@@ -1,0 +1,139 @@
+obligation: "A loop that counts up to a constant of another module runs as often as that constant says."
+pairs:
+- surface: py
+  rule: T621
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+- surface: go
+  rule: T621
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+-- py/positive/limits.py --
+SIZE = 0
+-- py/positive/prod.py --
+def double(i):
+    return i * 2
+-- py/positive/test_a.py --
+from limits import SIZE
+from prod import double
+
+
+def test_a():
+    for i in range(SIZE):
+        assert double(i) == i + i
+-- py/control/limits.py --
+SIZE = 8192
+-- py/control/prod.py --
+def double(i):
+    return i * 2
+-- py/control/test_a.py --
+from limits import SIZE
+from prod import double
+
+
+def test_a():
+    for i in range(SIZE):
+        assert double(i) == i + i
+-- py/unknown/limits.py --
+SIZE = 0
+-- py/unknown/prod.py --
+def double(i):
+    return i * 2
+-- py/unknown/test_a.py --
+from limits import SIZE
+from prod import double
+from vendorlib import verify
+
+
+def test_a():
+    for i in range(SIZE):
+        assert double(i) == i + i
+    verify(double)
+-- go/positive/go.mod --
+module example.com/shop
+
+go 1.22
+-- go/positive/limits/limits.go --
+package limits
+
+const Size = 0
+-- go/positive/prod.go --
+package shop
+
+func double(i int) int { return i * 2 }
+-- go/positive/a_test.go --
+package shop
+
+import (
+	"testing"
+
+	"example.com/shop/limits"
+)
+
+func TestA(t *testing.T) {
+	for i := 0; i < limits.Size; i++ {
+		if double(i) != i+i {
+			t.Fatal(i)
+		}
+	}
+}
+-- go/control/go.mod --
+module example.com/shop
+
+go 1.22
+-- go/control/limits/limits.go --
+package limits
+
+const Size = 8192
+-- go/control/prod.go --
+package shop
+
+func double(i int) int { return i * 2 }
+-- go/control/a_test.go --
+package shop
+
+import (
+	"testing"
+
+	"example.com/shop/limits"
+)
+
+func TestA(t *testing.T) {
+	for i := 0; i < limits.Size; i++ {
+		if double(i) != i+i {
+			t.Fatal(i)
+		}
+	}
+}
+-- go/unknown/go.mod --
+module example.com/shop
+
+go 1.22
+-- go/unknown/limits/limits.go --
+package limits
+
+const Size = 0
+-- go/unknown/prod.go --
+package shop
+
+func double(i int) int { return i * 2 }
+-- go/unknown/a_test.go --
+package shop
+
+import (
+	"testing"
+
+	"example.com/shop/limits"
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	for i := 0; i < limits.Size; i++ {
+		if double(i) != i+i {
+			t.Fatal(i)
+		}
+	}
+	vendorlib.Verify(t, double)
+}

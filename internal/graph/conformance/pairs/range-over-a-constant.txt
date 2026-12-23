@@ -1,0 +1,93 @@
+obligation: "A loop over a number that is a constant of another package runs as often as that constant says."
+pairs:
+- surface: go
+  rule: T621
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+-- go/positive/go.mod --
+module example.com/shop
+
+go 1.22
+-- go/positive/limits/limits.go --
+package limits
+
+const Size = 0
+-- go/positive/prod.go --
+package shop
+
+func double(i int) int { return i * 2 }
+-- go/positive/a_test.go --
+package shop
+
+import (
+	"testing"
+
+	"example.com/shop/limits"
+)
+
+func TestA(t *testing.T) {
+	for i := range limits.Size {
+		if double(i) != i+i {
+			t.Fatal(i)
+		}
+	}
+}
+-- go/control/go.mod --
+module example.com/shop
+
+go 1.22
+-- go/control/limits/limits.go --
+package limits
+
+const Size = 8192
+-- go/control/prod.go --
+package shop
+
+func double(i int) int { return i * 2 }
+-- go/control/a_test.go --
+package shop
+
+import (
+	"testing"
+
+	"example.com/shop/limits"
+)
+
+func TestA(t *testing.T) {
+	for i := range limits.Size {
+		if double(i) != i+i {
+			t.Fatal(i)
+		}
+	}
+}
+-- go/unknown/go.mod --
+module example.com/shop
+
+go 1.22
+-- go/unknown/limits/limits.go --
+package limits
+
+const Size = 0
+-- go/unknown/prod.go --
+package shop
+
+func double(i int) int { return i * 2 }
+-- go/unknown/a_test.go --
+package shop
+
+import (
+	"testing"
+
+	"example.com/shop/limits"
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	for i := range limits.Size {
+		if double(i) != i+i {
+			t.Fatal(i)
+		}
+	}
+	vendorlib.Verify(t, double)
+}
