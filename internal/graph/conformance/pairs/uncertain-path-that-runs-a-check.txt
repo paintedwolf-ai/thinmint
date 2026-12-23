@@ -1,0 +1,118 @@
+obligation: "A path that may not be possible and runs a check does not pass without one."
+pairs:
+- surface: py
+  rule: T621
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+- surface: go
+  rule: T621
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+-- py/positive/test_a.py --
+def test_a():
+    for row in fetch():
+        assert row > 0
+-- py/control/prod.py --
+def rows(n):
+    out = []
+    while n:
+        out.append(n)
+        n -= 1
+    return out
+
+
+def total():
+    return 3
+-- py/control/test_a.py --
+from prod import rows, total
+
+
+def test_a():
+    for row in rows(2):
+        assert row > 0
+    assert total() == 3
+-- py/unknown/prod.py --
+def rows(n):
+    out = []
+    while n:
+        out.append(n)
+        n -= 1
+    return out
+
+
+def total():
+    return 3
+-- py/unknown/test_a.py --
+from prod import rows, total
+
+
+def test_a():
+    for row in rows(2):
+        assert row > 0
+    total()
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for _, row := range fetch() {
+		if row < 1 {
+			t.Fatal(row)
+		}
+	}
+}
+-- go/control/prod.go --
+package a
+
+func rows(n int) []int {
+	var out []int
+	for ; n > 0; n-- {
+		out = append(out, n)
+	}
+	return out
+}
+
+func total() int { return 3 }
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for _, row := range rows(2) {
+		if row < 1 {
+			t.Fatal(row)
+		}
+	}
+	if total() != 3 {
+		t.Fatal("total")
+	}
+}
+-- go/unknown/prod.go --
+package a
+
+func rows(n int) []int {
+	var out []int
+	for ; n > 0; n-- {
+		out = append(out, n)
+	}
+	return out
+}
+
+func total() int { return 3 }
+-- go/unknown/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for _, row := range rows(2) {
+		if row < 1 {
+			t.Fatal(row)
+		}
+	}
+	total()
+}
