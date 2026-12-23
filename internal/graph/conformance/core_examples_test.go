@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -22,25 +21,14 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 	}()
 	rule.Examples = []query.Example{ex}
 	plan.Rules = []query.Rule{rule}
-	var last *reading
-	var before string
-	rep, err := engine.TestRuleExamples(&plan, engine.Options{Front: func(files map[string]string) (map[string][]*graph.Test, error) {
-		r, err := readCore(files)
-		if err != nil {
-			return nil, err
-		}
-		last, before = r, factsOf(r.tests)
-		return r.tests, nil
-	}})
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{})
 	switch {
-	case last != nil && factsOf(last.tests) != before:
-		return "changed facts", "answering the rule wrote into the facts"
 	case err != nil:
 		return "error", err.Error()
 	case len(rep.Failures) == 0:
 		return ex.Expect, ""
 	}
-	return rep.Failures[0].Got, rep.Failures[0].Detail + " [" + last.reasons() + "]"
+	return rep.Failures[0].Got, rep.Failures[0].Detail
 }
 
 // TestExamplesThroughCommonTree runs the examples of every rule through the

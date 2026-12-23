@@ -46,7 +46,8 @@ func readCore(files map[string]string) (*reading, error) {
 	}
 	set := frameworks.Builtin()
 	program := resolve.New(trees, support, set, nil)
-	l := lower.New(program, set, support)
+	scan := lifecycle.New(program, set, support)
+	l := lower.New(program, set, scan)
 	out := &reading{tests: map[string][]*graph.Test{}}
 	for _, tree := range trees {
 		tests, open, err := l.File(tree)
@@ -87,13 +88,7 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, r *readin
 			plan.Rules[i].Examples = []query.Example{ex}
 		}
 	}
-	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}, Front: func(files map[string]string) (map[string][]*graph.Test, error) {
-		var err error
-		if r, err = readCore(files); err != nil {
-			return nil, err
-		}
-		return r.tests, nil
-	}})
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}})
 	if err != nil {
 		return "error", err.Error(), r
 	}

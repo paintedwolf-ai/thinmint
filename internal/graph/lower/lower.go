@@ -93,10 +93,11 @@ func (p program) Row(n syntax.Node) *frameworks.CheckRow {
 	return row
 }
 
-// New prepares to lower the tests of a program. support holds the files that are
-// not source.
-func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Lowerer {
-	scan := lifecycle.New(p, set, support)
+// New prepares to lower the tests of a program using the shared lifecycle scan.
+func New(p *resolve.Program, set *frameworks.Set, scan *lifecycle.Scan) *Lowerer {
+	if scan == nil {
+		scan = lifecycle.New(p, set, nil)
+	}
 	l := with(program{p, set, scan})
 	l.scan = scan
 	return l

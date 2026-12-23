@@ -98,8 +98,8 @@ func Frameworks(c *Corpus) *frameworks.Set {
 func Surfaces(c *Corpus) []string {
 	return Part(c, "language surfaces", func() ([]string, error) {
 		var surfaces []string
-		for _, spec := range language.All() {
-			surfaces = append(surfaces, spec.Surface)
+		for _, spec := range language.Surfaces() {
+			surfaces = append(surfaces, spec.Name)
 		}
 		if len(surfaces) == 0 {
 			return nil, fmt.Errorf("no language surface is registered")

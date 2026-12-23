@@ -1012,4 +1012,3 @@ func (v *Value) format(shape bool) string {
 	add(v, 0)
 	return b.String()
 }
-

@@ -113,4 +113,9 @@ type Gap struct {
 type Unclassified struct {
 	Declaration, At syntax.Node
 	Missing         resolve.Identity
+	Named           bool // it has the name that a runner looks for
 }
+
+// Settled reports whether the declaration is taken for no test all the same. The
+// name on it is known to come from outside, and nothing else speaks for a test.
+func (u Unclassified) Settled() bool { return u.Missing.Outcome != resolve.Unknown && !u.Named }

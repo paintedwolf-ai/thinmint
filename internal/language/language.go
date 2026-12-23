@@ -372,6 +372,47 @@ func Decode(src docload.Source) (*Surface, error) {
 // Surfaces returns every surface in the order of their names.
 func Surfaces() []*Surface { return surfaces }
 
+// Unsupported describes a registered surface whose resolver still leaves names
+// unresolved, derived directly from the live surface inventory.
+type Unsupported struct {
+	Name        string
+	DisplayName string
+	Extensions  []string
+	Reason      string
+}
+
+// Waiting returns every surface that currently leaves names unresolved, with
+// the non-empty reason declared in its surface file.
+func Waiting() []Unsupported {
+	var out []Unsupported
+	for _, s := range surfaces {
+		if s.Unresolved != "" {
+			out = append(out, Unsupported{
+				Name:        s.Name,
+				DisplayName: s.DisplayName,
+				Extensions:  s.Extensions,
+				Reason:      s.Unresolved,
+			})
+		}
+	}
+	return out
+}
+
+// WaitingFor reports whether name belongs to a surface whose resolver currently
+// leaves names unresolved.
+func WaitingFor(name string) (Unsupported, bool) {
+	s, ok := ForPath(name)
+	if !ok || s.Unresolved == "" {
+		return Unsupported{}, false
+	}
+	return Unsupported{
+		Name:        s.Name,
+		DisplayName: s.DisplayName,
+		Extensions:  s.Extensions,
+		Reason:      s.Unresolved,
+	}, true
+}
+
 // ForPath returns the surface that reads a file with this name.
 func ForPath(name string) (*Surface, bool) {
 	ext := strings.ToLower(path.Ext(name))

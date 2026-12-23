@@ -26,9 +26,6 @@ var Family = invariants.Family{Name: "frontend", Invariants: []invariants.Invari
 	{
 		Name:  "code-does-not-branch-on-a-surface",
 		Claim: "Go code compares no value with a surface name, so a difference between languages is a declared rule every stage reads the same way.",
-		Exempt: []invariants.Exemption{
-			{Key: "internal/engine", Reason: "LC07: A type check compares the surface name to read the word of a type and to tell whether a truth value is a number."},
-		},
 		Anchors: []invariants.Anchor{
 			invariants.Package("internal/graph"),
 			invariants.Package("internal/engine"),
@@ -95,8 +92,8 @@ func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.E
 
 func surfaceNames(r *invariants.Run) map[string]bool {
 	surfaces := map[string]bool{}
-	for _, s := range language.All() {
-		surfaces[s.Surface] = true
+	for _, s := range language.Surfaces() {
+		surfaces[s.Name] = true
 	}
 	r.Expect(len(surfaces), "registered surfaces")
 	return surfaces
