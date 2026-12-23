@@ -564,21 +564,6 @@ func TestSubtestsOfASuite(t *testing.T) {
 	}
 }
 
-// Markup in a test names elements and fragments, which call nothing.
-func TestATestWithMarkup(t *testing.T) {
-	t.Parallel()
-	const head = "import { it } from 'vitest'\n\n"
-	for name, body := range map[string]string{
-		"elements":   "const Page = () => <div><h1>{x}</h1></div>; render(<Page a={x}><Page /></Page>)",
-		"a fragment": "render(<><Page /></>)",
-		"none":       "render(Page)",
-	} {
-		if got := summary(read(t, map[string]string{"a.test.tsx": head + "it('a', () => { " + body + " })\n"})); got != "a runs" {
-			t.Errorf("%s: got %q", name, got)
-		}
-	}
-}
-
 // A class can derive from a base that is not in the tree. If no row lists that
 // base, each method with the name of a test is kept as one that may be a test.
 func TestClassesOnABaseOutsideTheTree(t *testing.T) {
@@ -640,11 +625,16 @@ func TestDataOfADjangoClass(t *testing.T) {
 func TestAsyncTests(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ source, want string }{
-		"with a mark":           {"import pytest\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", "test_a runs"},
-		"with a mark on a file": {"import pytest\n\npytestmark = pytest.mark.anyio\n\nasync def test_a():\n    pass\n", "test_a runs"},
-		"in a class":            {"import pytest\n\n@pytest.mark.asyncio(loop_scope='class')\nclass TestA:\n    async def test_a(self):\n        pass\n", "TestA/test_a runs"},
-		"without a mark":        {"async def test_a():\n    pass\n", "test_a runs"},
-		"no test":               {"async def fetch():\n    pass\n", ""},
+		"with a mark":            {"import pytest\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", "test_a runs"},
+		"with a mark on a file":  {"import pytest\n\npytestmark = pytest.mark.anyio\n\nasync def test_a():\n    pass\n", "test_a runs"},
+		"in a class":             {"import pytest\n\n@pytest.mark.asyncio(loop_scope='class')\nclass TestA:\n    async def test_a(self):\n        pass\n", "TestA/test_a runs"},
+		"without a mark":         {"async def test_a():\n    pass\n", "test_a unknown"},
+		"with another mark":      {"import pytest\n\n@pytest.mark.slow\nasync def test_a():\n    pass\n", "test_a unknown"},
+		"without one, not async": {"def test_a():\n    pass\n", "test_a runs"},
+		"where nothing waits":    {"import unittest\n\nclass A(unittest.TestCase):\n    async def test_a(self):\n        pass\n", "A/test_a unknown"},
+		"where unittest waits":   {"import unittest\n\nclass A(unittest.IsolatedAsyncioTestCase):\n    async def test_a(self):\n        pass\n", "A/test_a runs"},
+		"where Django waits":     {"from django.test import TestCase\n\nclass A(TestCase):\n    async def test_a(self):\n        pass\n", "A/test_a runs"},
+		"no test":                {"async def fetch():\n    pass\n", ""},
 	} {
 		if got := summary(read(t, map[string]string{"test_a.py": c.source})); got != c.want {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)

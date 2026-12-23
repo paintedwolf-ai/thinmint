@@ -90,6 +90,9 @@ func (f *found) result() Result {
 		}
 		out = Result(r.row.Result)
 	}
+	if out == "" && f.mark.settles { // by a mark on what is around it
+		return ResultSettles
+	}
 	return out
 }
 
