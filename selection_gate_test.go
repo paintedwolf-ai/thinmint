@@ -441,11 +441,7 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 			}
 
 			if tc.deleteBase {
-				cmd := exec.Command("git", "rm", "-q", "tests/base.py")
-				cmd.Dir = repo
-				if out, err := cmd.CombinedOutput(); err != nil {
-					t.Fatalf("git rm tests/base.py: %v\n%s", err, out)
-				}
+				runGit(t, repo, "rm", "-q", "tests/base.py")
 			} else if tc.commentEdit {
 				writeGateFiles(t, repo, map[string]string{
 					"tests/base.py": "# comment only\n" + baseModule,
