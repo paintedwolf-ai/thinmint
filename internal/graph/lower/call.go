@@ -56,11 +56,11 @@ func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
 
 // holds says what a variable has in this activation.
 func (w *state) holds(n syntax.Node) (checks.Held, bool) {
-	if n.Kind() != syntax.Name {
+	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
 		return checks.Held{}, false
 	}
 	b := w.Identity(n).Binding
-	if b == (resolve.Binding{}) {
+	if b == (resolve.Binding{}) || n.Kind() == syntax.Member && len(w.standing.in[w.slotOf(b)]) == 0 {
 		return checks.Held{}, false
 	}
 	known := w.about[w.now.env.get(w.slotOf(b))]
@@ -125,6 +125,9 @@ func (w *walker) prepared(n syntax.Node) func() {
 }
 
 func (c call) perform() *graph.Value {
+	if v, ok := c.answering(); ok {
+		return v
+	}
 	known := c.about[c.callee]
 	if callee := c.at.One(syntax.PartCallee); known.runs == nil && !known.class.Valid() && callee.Valid() {
 		if fns, complete := c.Functions(callee); complete && len(fns) == 1 {
@@ -177,6 +180,9 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	v := c.operation()
 	c.describe(v.Origin, fn.node, s)
+	if len(c.standing.begun) > 0 {
+		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
+	}
 	for _, b := range s.writes {
 		c.lose(c.slotOf(b), v)
 	}

@@ -3,6 +3,7 @@ package lower
 import (
 	"strconv"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -101,7 +102,7 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 		}
 	case syntax.Member:
 		if o := b.eval(t.One(syntax.PartObject)); o != nil {
-			b.write(o, t.One(syntax.PartName).Name(), v)
+			b.assign(t, o, v)
 		}
 	case syntax.Index:
 		b.store(t, v)
@@ -149,6 +150,30 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 		return
 	}
 	b.mutated(object)
+}
+
+// assign writes a member, or tells a double what to do.
+func (b binder) assign(t syntax.Node, object, v *graph.Value) {
+	if known := b.about[object]; known.answers || known.instance != nil || started(known.chain) {
+		if e, ok := b.asRow(t); ok && len(e.Steps) > 0 && ofDouble(e.Steps[len(e.Steps)-1]) {
+			s, r := e.Steps[len(e.Steps)-1], b.reading()
+			r.values[t.One(syntax.PartObject)] = object
+			for _, o := range s.Operands {
+				if o.Role == frameworks.AsResult && o.Node.Valid() {
+					r.values[o.Node] = v
+				}
+			}
+			r.step(s)
+			return
+		}
+	}
+	name := t.One(syntax.PartName).Name()
+	if s, _ := b.placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
+		b.test.HasWrites = true
+		b.set(s, v)
+		return
+	}
+	b.write(object, name, v)
 }
 
 // write stores a member. What is read from the object as a whole is no longer

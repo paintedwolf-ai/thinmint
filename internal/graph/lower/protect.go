@@ -100,6 +100,20 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 		return w.now.env.get(result)
 	}
 	v := w.run(items[0])
+	if made := w.among(v); len(made) > 0 {
+		if one := w.about[v].double; one != nil {
+			binder{w}.bindTo(items[0], one.value)
+		}
+		w.around(n, made, func() {
+			for _, d := range made {
+				if w.about[v].double == nil {
+					w.doubted(d, v) // which one it is depends on the path
+				}
+			}
+			rest()
+		})
+		return w.now.env.get(result)
+	}
 	out := w.watch(n, rest)
 	absorbed := []flow{w.now}
 	if v != nil && v.Origin != nil && v.Origin.Unknown {
