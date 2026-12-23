@@ -328,13 +328,6 @@ func TestPythonLibrary(t *testing.T) {
 		"skip in a method": {`self.skipTest("why")`, "skip"},
 		"fail in a method": {`self.fail("why")`, "failure"},
 	})
-	for context, want := range map[string]reading{
-		"assertRaises(ValueError)":           {"cm.exception", "step; failure"},
-		"assertWarns(UserWarning)":           {"cm.warning", "step; matched"},
-		"assertWarnsRegex(UserWarning, 'a')": {"cm.warning", "step; matched"},
-	} {
-		readsAs(t, doubled, "py", method+"        with self."+context+" as cm:\n            f()\n        HERE\n", nil, nil, map[string]reading{context: want})
-	}
 	readsAs(t, func(e Expression, ok bool) string {
 		if !ok || len(e.Steps) != 1 {
 			return "nothing"
@@ -344,4 +337,46 @@ func TestPythonLibrary(t *testing.T) {
 		"suppressed":  {`contextlib.suppress(ValueError, KeyError)`, "(block item:ValueError item:KeyError)"},
 		"no handling": {`contextlib.nullcontext(x)`, "(- arguments:x)"},
 	})
+}
+
+// TestWhatAContextBinds reads a use of m after `with ... as m`. The caller binds m
+// to what the context gives, or to what the call returns if the row names nothing else.
+// A decorator passes the same value to the test.
+func TestWhatAContextBinds(t *testing.T) {
+	t.Parallel()
+	set, s := frameworks.Builtin(), st.Surface(t, "py")
+	file := pythonImports[:strings.Index(pythonImports, "def ")] + "class T(unittest.TestCase):\n    def test_it(self, x, f):\n        with CONTEXT as m:\n            f()\n        HERE\n"
+	for _, c := range []struct{ context, use, want string }{
+		{`mock.patch("shop.price")`, `m.assert_called()`, "check interaction; a mock"},
+		{`mock.patch("shop.price", f)`, `m.assert_called()`, "nothing"},
+		{`mock.patch("shop.price", new=f)`, `m.save.assert_called()`, "nothing"},
+		{`mock.patch.object(x, "price", f)`, `m.assert_called()`, "nothing"},
+		{`mock.patch.object(x, "price")`, `m.save.assert_called()`, "check interaction; .save; a mock"},
+		{`self.assertRaises(ValueError)`, `m.exception`, "step; failure"},
+		{`self.assertWarns(UserWarning)`, `m.warning`, "step; matched"},
+		{`self.assertWarnsRegex(UserWarning, "a")`, `m.warning`, "step; matched"},
+	} {
+		source := strings.Replace(file, "CONTEXT", c.context, 1)
+		at := strings.Index(source, "HERE")
+		tree, err := syntax.Parse("x.py", s, []byte(strings.Replace(source, "HERE", c.use, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set, nil), Set: set}
+		e, ok := Read(in, expressionAt(tree.Root(), strings.Index(source, c.context)))
+		if !ok {
+			t.Errorf("%s has no meaning", c.context)
+			continue
+		}
+		bound := e.Value.Chain
+		if last := e.Steps[len(e.Steps)-1]; last.Row.Gives != "" {
+			bound = last.Gives
+		}
+		in.Known = func(n syntax.Node) (Held, bool) {
+			return Held{Chain: bound}, bound.name != "" && n.Kind() == syntax.Name && n.Name() == "m"
+		}
+		if got := doubled(Read(in, expressionAt(tree.Root(), at))); got != c.want {
+			t.Errorf("with %s as m: %s\ngot  %s\nwant %s", c.context, c.use, got, c.want)
+		}
+	}
 }
