@@ -173,18 +173,27 @@ func TestClosures(t *testing.T) {
 	}
 }
 
-// A function in a member of an object may run where the object goes.
+// A function in a member of an object may run where the object goes, and by what
+// the object does itself. One that nothing holds does not run.
 func TestFunctionInMember(t *testing.T) {
 	member := func(object string) draft {
 		return st.N(syntax.Binding, st.P(syntax.PartTargets, st.N(syntax.Member, st.P(syntax.PartObject, st.Name(object)), st.P(syntax.PartName, st.Name("f")))), st.P(syntax.PartValues, lambda(on("check", "a"))))
 	}
 	for _, surface := range []string{"py", "js"} {
-		for given, want := range map[string]int{"c": 0, "d": 1} {
+		for name, c := range map[string]struct {
+			holds  draft
+			checks int
+			may    bool
+		}{
+			"an object": {member("c"), 0, true},
+			"a name":    {st.Let("f", lambda(on("check", "a"))), 1, false},
+		} {
 			w := lowered(t, surface, test(func() drafts {
-				return drafts{st.Let("c", on("size", "x")), st.Let("d", on("size", "y")), member("c"), on("other", given)}
+				return drafts{st.Let("c", on("size", "x")), c.holds, on("other", "d")}
 			})()...)
-			if len(w.test.Checks) != want {
-				t.Errorf("%s: with %s given, the test has %d checks, want %d", surface, given, len(w.test.Checks), want)
+			may := slices.ContainsFunc(w.test.Unknowns, func(u *graph.Unknown) bool { return u.Reason == "a function that other code may run" })
+			if len(w.test.Checks) != c.checks || may != c.may {
+				t.Errorf("%s: with %s that holds it, the test has %d checks, and that it may run is %v", surface, name, len(w.test.Checks), may)
 			}
 		}
 	}

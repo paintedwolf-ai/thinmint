@@ -48,9 +48,10 @@ func TestDefaultThatOnlyFails(t *testing.T) {
 		})
 	}
 	expect(t, either(func() draft { return on("stop") }), "equal a,b; truthy c")
-	expect(t, either(func() draft { return on("size", "x") }), "truthy c", "truthy c")
+	// Nothing tells the arms apart after them, so they are one path.
+	expect(t, either(func() draft { return on("size", "x") }), "truthy c")
 	// What an unresolved call does is not known.
-	expect(t, either(func() draft { return on("other") }), "truthy c", "truthy c")
+	expect(t, either(func() draft { return on("other") }), "truthy c")
 }
 
 func TestBranchOnRecordedCheck(t *testing.T) {
