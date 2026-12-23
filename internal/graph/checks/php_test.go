@@ -2,12 +2,14 @@ package checks
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
 // phpNames stands for the resolver, which does not answer for PHP yet.
@@ -335,4 +337,37 @@ func TestMockery(t *testing.T) {
 		"the class itself":        {`\Mockery::mock('overload:Shop')`, "?; "},
 		"class that is not known": {`\Mockery::mock($x)`, " ?"},
 	})
+}
+
+// TestChecksOfEachElement holds which checks pass for an empty list, whatever they expect.
+func TestChecksOfEachElement(t *testing.T) {
+	t.Parallel()
+	readsAs(t, func(e Expression, ok bool) string {
+		if !ok || len(e.Steps) != 1 {
+			return "not read"
+		}
+		return strconv.FormatBool(e.Steps[0].Row.Each || e.Steps[0].States != nil && e.Steps[0].States.Each)
+	}, "php", phpunitCase, phpNames{}, nil, map[string]reading{
+		"each has the type":     {`$this->assertContainsOnlyInt($x)`, "true"},
+		"each, as a constraint": {`$this->assertThat($x, $this->containsOnlyInt())`, "true"},
+		"the list has the type": {`$this->assertIsInt($x)`, "false"},
+		"one is in the list":    {`$this->assertContains(3, $x)`, "false"},
+	})
+}
+
+// TestFailuresThatAnExpectedFailureTakes holds that assert_raises(Exception) passes for a
+// failed check in its block, and assert_raises(StandardError) does not.
+func TestFailuresThatAnExpectedFailureTakes(t *testing.T) {
+	t.Parallel()
+	set, parents := frameworks.Builtin(), st.Surface(t, "rb").Rules.FailureTypes.Parents
+	above := map[string]bool{}
+	for next := []string{"::Minitest::Assertion"}; len(next) > 0; next = next[1:] {
+		bases, _ := set.Bases("rb", next[0])
+		for _, b := range append(slices.Clone(bases), parents[next[0]]...) {
+			above[b], next = true, append(next, b)
+		}
+	}
+	if !above["::Exception"] || above["::StandardError"] {
+		t.Errorf("a failed check of Minitest is taken for %v", above)
+	}
 }

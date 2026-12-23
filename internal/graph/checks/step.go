@@ -79,7 +79,7 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 	if c.name != "" {
 		in.receiver = c.subject.Node
 		if i := c.replacing(); i >= 0 {
-			in.replaced = c.Steps[i].Replaces.Member
+			in.double = &c.Steps[i]
 		}
 	}
 	row, unknown := m.Check(in.facts())
@@ -226,7 +226,12 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			if o.Role == frameworks.AsArguments {
 				c.accepts(s, &v)
 			}
-			if o.Role == frameworks.AsCall && !o.Refers {
+			if by := c.double; at.From == "replaced" && by.has(frameworks.AsCall) {
+				v = by.replaced() // its arguments were read there
+				v.Row.At = o.At
+				s.Gaps = append(s.Gaps, by.Gaps...)
+				s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
+			} else if o.Role == frameworks.AsCall && !o.Refers {
 				v.Arguments = c.described(s, v)
 			}
 			s.Operands = append(s.Operands, v)
@@ -238,6 +243,8 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: o.Default})
 	case o.Role == frameworks.AsResult:
 		s.gap(c.node, "the value that is set is not known")
+	case slices.Contains(o.At, frameworks.Source{From: "replaced"}):
+		s.gap(c.node, "nothing before it says which call is expected")
 	case o.Role == frameworks.AsExpected && s.Row.Kind != "" || o.Role == frameworks.AsBound:
 		s.gap(c.node, "the "+string(o.Role)+" value is missing")
 	case slices.ContainsFunc(o.At, func(at frameworks.Source) bool { return at.From == "type_argument" }):
