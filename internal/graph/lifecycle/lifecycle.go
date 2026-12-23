@@ -12,9 +12,10 @@ import (
 type Test struct {
 	Name, Framework string
 	Declaration     syntax.Node
-	Body            syntax.Node // the block that runs, not Valid when it is outside the tree
-	Scopes          []Scope     // the classes and suites around it, outermost first
-	Parent          *Test       // for a subtest, the same for all its siblings
+	Body            syntax.Node   // the block that runs, not Valid when it is outside the tree
+	Scopes          []Scope       // the classes and suites around it, outermost first
+	Parent          *Test         // for a subtest, the same for all its siblings
+	Via             []syntax.Node // the calls from the parent's body to the function that registers it, outermost first
 	Runs            Verdict
 	Lenient         *Verdict // where a failure is tolerated, if anywhere
 	Before, After   []Hook   // as they run
