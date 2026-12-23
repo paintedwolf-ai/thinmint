@@ -1,0 +1,527 @@
+=== function of the root, from a namespace
+is: external \strlen
+today: unknown
+--- a.php
+<?php
+namespace Shop;
+strlen('a'); //? strlen
+
+=== function of the namespace hides the root's
+is: b.php:3 function
+--- a.php
+<?php
+namespace Shop;
+require __DIR__ . '/b.php';
+strlen('a'); //? strlen
+--- b.php
+<?php
+namespace Shop;
+function strlen($x) { return 0; }
+
+=== root function by its full name
+is: external \strlen
+today: unknown
+--- a.php
+<?php
+namespace Shop;
+function strlen($x) { return 0; }
+\strlen('a'); //? \strlen
+
+=== class of the root, from a namespace
+is: external \Shop\DateTime
+today: unknown
+--- a.php
+<?php
+namespace Shop;
+new DateTime(); //? DateTime
+
+=== class of the root that is imported
+is: external \DateTime
+--- a.php
+<?php
+namespace Shop;
+use DateTime;
+new DateTime(); //? DateTime
+
+=== class of the root by its full name
+is: external \DateTime
+today: unknown
+--- a.php
+<?php
+namespace Shop;
+new \DateTime(); //? \DateTime
+
+=== constant of the root, from a namespace
+is: external \E_ALL
+today: unknown
+--- a.php
+<?php
+namespace Shop;
+echo E_ALL; //? E_ALL
+
+=== function that is imported
+is: b.php:3 function
+--- a.php
+<?php
+namespace Shop;
+use function Lib\run;
+require __DIR__ . '/b.php';
+run(); //? run
+--- b.php
+<?php
+namespace Lib;
+function run() {}
+
+=== function that is imported by another name
+is: b.php:3 function
+--- a.php
+<?php
+namespace Shop;
+use function Lib\run as go;
+require __DIR__ . '/b.php';
+go(); //? go
+--- b.php
+<?php
+namespace Lib;
+function run() {}
+
+=== import of a class is no import of a function
+is: external \strlen
+today: wrong
+--- a.php
+<?php
+namespace Shop;
+use Lib\strlen;
+strlen('a'); //? strlen
+
+=== import of a function is no import of a class
+is: external \Shop\Run
+today: wrong
+--- a.php
+<?php
+namespace Shop;
+use function Lib\Run;
+new Run(); //? Run
+
+=== imported in a group
+is: b.php:4 class
+--- a.php
+<?php
+namespace Shop;
+use Lib\{Cart, Item as Thing};
+require __DIR__ . '/b.php';
+new Thing(); //? Thing
+--- b.php
+<?php
+namespace Lib;
+class Cart {}
+class Item {}
+
+=== function in a mixed group
+is: external \Lib\run
+--- a.php
+<?php
+namespace Shop;
+use Lib\{Cart, function run};
+run(); //? run
+
+=== qualified name through an import
+is: external \Lib\Model\User
+--- a.php
+<?php
+namespace Shop;
+use Lib\Model as M;
+new M\User(); //? M\User
+
+=== qualified name without an import
+is: external \Shop\Model\User
+today: unknown
+--- a.php
+<?php
+namespace Shop;
+new Model\User(); //? Model\User
+
+=== qualified function has no fallback
+is: external \Shop\Text\strlen
+today: unknown
+--- a.php
+<?php
+namespace Shop;
+Text\strlen('a'); //? Text\strlen
+
+=== name that starts with the word namespace
+is: a.php:3 function
+today: unknown
+--- a.php
+<?php
+namespace Shop;
+function strlen($x) { return 0; }
+namespace\strlen('a'); //? namespace\strlen
+
+=== import of another namespace in the file
+is: external \B\Cart
+today: wrong
+--- a.php
+<?php
+namespace A;
+use Lib\Cart;
+namespace B;
+new Cart(); //? Cart
+
+=== class of another file
+is: src/User.php:3 class
+--- tests/UserTest.php
+<?php
+namespace Shop\Tests;
+use Shop\User;
+new User(); //? User
+--- src/User.php
+<?php
+namespace Shop;
+class User {}
+--- composer.json
+{"autoload": {"psr-4": {"Shop\\": "src/"}}}
+
+=== class that two files declare
+none: which one is loaded is decided at run time
+--- a.php
+<?php
+namespace Shop;
+new User(); //? User
+--- b.php
+<?php
+namespace Shop;
+class User {}
+--- c.php
+<?php
+namespace Shop;
+class User {}
+
+=== function called before its declaration
+is: a.php:3 function
+today: unknown
+--- a.php
+<?php
+run(); //? run
+function run() {}
+
+=== function under a condition, after it
+is: a.php:2 function
+--- a.php
+<?php
+if (!function_exists('run')) { function run() {} }
+run(); //? run
+
+=== function under a condition, before it
+none: Error, undefined function
+--- a.php
+<?php
+run(); //? run
+if (PHP_VERSION_ID > 1) { function run() {} }
+
+=== function on both branches
+none: which one is declared is decided at run time
+--- a.php
+<?php
+if (PHP_OS === 'Linux') { function run() {} } else { function run() {} }
+run(); //? run
+
+=== function declared in a function
+is: a.php:2 function
+today: unknown
+--- a.php
+<?php
+function outer() { function inner() {} }
+outer();
+inner(); //? inner
+
+=== function in another case
+is: a.php:2 function
+--- a.php
+<?php
+function loadAll() {}
+LOADALL(); //? LOADALL
+
+=== function of the root in another case
+is: external \strlen
+today: unknown
+--- a.php
+<?php
+StrLen('a'); //? StrLen
+
+=== class in another case
+is: a.php:2 class
+--- a.php
+<?php
+class Cart {}
+new CART(); //? CART
+
+=== import in another case
+is: external \Lib\Cart
+today: unknown
+--- a.php
+<?php
+use Lib\Cart;
+new cart(); //? cart
+
+=== constant in another case
+none: Error, undefined constant
+--- a.php
+<?php
+const LIMIT = 3;
+echo Limit; //? Limit
+
+=== method in another case
+is: a.php:3 function
+--- a.php
+<?php
+final class Cart {
+    function save() {}
+    function run() { $this->SAVE(); } //? $this->SAVE
+}
+
+=== method and property of one name
+is: a.php:4 function
+--- a.php
+<?php
+final class Cart {
+    public $save;
+    function save() {}
+    function run() { $this->save(); } //? $this->save
+}
+
+=== method that a subclass can replace
+is: a.php:3 function
+runs: unknown
+today: wrong
+--- a.php
+<?php
+class Cart {
+    function save() {}
+    function run() { $this->save(); } //? $this->save
+}
+class Big extends Cart {
+    function save() {}
+}
+
+=== private method that a subclass declares too
+is: a.php:3 function
+--- a.php
+<?php
+class Cart {
+    private function save() {}
+    function run() { $this->save(); } //? $this->save
+}
+class Big extends Cart {
+    private function save() {}
+}
+
+=== self with a subclass
+is: a.php:3 function
+today: unknown
+--- a.php
+<?php
+class Cart {
+    static function make() {}
+    static function run() { self::make(); } //? self::make
+}
+class Big extends Cart {
+    static function make() {}
+}
+
+=== static with a subclass
+is: a.php:3 function
+runs: unknown
+today: unknown
+--- a.php
+<?php
+class Cart {
+    static function make() {}
+    static function run() { static::make(); } //? static::make
+}
+class Big extends Cart {
+    static function make() {}
+}
+
+=== parent
+is: a.php:3 function
+--- a.php
+<?php
+class Cart {
+    function save() {}
+}
+class Big extends Cart {
+    function save() { parent::save(); } //? parent::save
+}
+
+=== method of a trait
+is: a.php:2 function
+--- a.php
+<?php
+trait Saves { function save() {} }
+final class Cart {
+    use Saves;
+    function run() { $this->save(); } //? $this->save
+}
+
+=== method of the class before a trait
+is: a.php:5 function
+--- a.php
+<?php
+trait Saves { function save() {} }
+final class Cart {
+    use Saves;
+    function save() {}
+    function run() { $this->save(); } //? $this->save
+}
+
+=== method of a trait before the base
+is: a.php:3 function
+--- a.php
+<?php
+class Base { function save() {} }
+trait Saves { function save() {} }
+final class Cart extends Base {
+    use Saves;
+    function run() { $this->save(); } //? $this->save
+}
+
+=== traits with insteadof
+is: a.php:3 function
+today: wrong
+--- a.php
+<?php
+trait A { function save() {} }
+trait B { function save() {} }
+final class Cart {
+    use A, B { B::save insteadof A; }
+    function run() { $this->save(); } //? $this->save
+}
+
+=== trait method by another name
+is: a.php:2 function
+today: unknown
+--- a.php
+<?php
+trait A { function save() {} }
+final class Cart {
+    use A { save as protected store; }
+    function run() { $this->store(); } //? $this->store
+}
+
+=== trait that calls a method of its class
+none: the class that uses the trait decides
+--- a.php
+<?php
+trait A {
+    function run() { $this->save(); } //? $this->save
+}
+final class Cart { use A; function save() {} }
+final class Shop { use A; function save() {} }
+
+=== self in a trait
+none: the class that uses the trait decides
+--- a.php
+<?php
+trait A {
+    static function make() {}
+    static function run() { self::make(); } //? self::make
+}
+final class Cart { use A; static function make() {} }
+
+=== method that __call takes
+none: no declaration
+--- a.php
+<?php
+final class Cart {
+    function __call($name, $arguments) {}
+    function run() { $this->save(); } //? $this->save
+}
+
+=== method of an object that is new
+is: a.php:2 function
+--- a.php
+<?php
+class Cart { function save() {} }
+$cart = new Cart();
+$cart->save(); //? $cart->save
+
+=== method of a parameter of an interface
+is: a.php:2 function
+runs: unknown
+--- a.php
+<?php
+interface Store { function save(); }
+class Disk implements Store { function save() {} }
+function run(Store $store) { $store->save(); } //? $store->save
+
+=== variable of the file in a function
+none: Warning, undefined variable
+--- a.php
+<?php
+$run = function () {};
+function go() { $run(); } //? $run
+
+=== variable that a closure does not list
+none: Warning, undefined variable
+--- a.php
+<?php
+function go() {
+    $run = function () {};
+    return function () { $run(); }; //? $run
+}
+
+=== $this in a static closure
+none: Error, no $this
+today: wrong
+--- a.php
+<?php
+final class Cart {
+    function save() {}
+    function run() { return static function () { $this->save(); }; } //? $this->save
+}
+
+=== $this in a closure
+is: a.php:3 function
+--- a.php
+<?php
+final class Cart {
+    function save() {}
+    function run() { return function () { $this->save(); }; } //? $this->save
+}
+
+=== constant of the class
+constant: 3
+today: unknown
+--- a.php
+<?php
+final class Cart {
+    const LIMIT = 3;
+    function run() { return self::LIMIT; } //? self::LIMIT
+}
+
+=== constant that a subclass can replace
+constant: varies
+--- a.php
+<?php
+class Cart {
+    const LIMIT = 3;
+    function run() { return static::LIMIT; } //? static::LIMIT
+}
+class Big extends Cart { const LIMIT = 4; }
+
+=== constant of the namespace hides the root's
+constant: 1
+--- a.php
+<?php
+namespace Shop;
+const E_ALL = 1;
+echo E_ALL; //? E_ALL
+
+=== function as a value
+is: external \strlen
+today: unknown
+--- a.php
+<?php
+namespace Shop;
+$f = strlen(...); //? strlen
