@@ -44,15 +44,16 @@ type header struct {
 	Bind      []Binding           `doc:"bind,required"`
 	Throws    string              `doc:"throws"` // for the rows of checks that throw and do not say what
 	Derives   map[string][]string `doc:"derives"`
-	Failure   *docload.Node       `doc:"failure"` // for the checks and failures that do not say
-	Names     *docload.Node       `doc:"names"`   // with like, only the rows that differ
+	Failure   *docload.Node       `doc:"failure"`  // for the checks and failures that do not say
+	Recorded  *docload.Node       `doc:"recorded"` // beside failure
+	Names     *docload.Node       `doc:"names"`    // with like, only the rows that differ
 }
 
 // body is what a table gives to one that is like it.
 type body struct {
-	names, failure *docload.Node
-	throws         string
-	derives        map[string][]string
+	names, failure, recorded *docload.Node
+	throws                   string
+	derives                  map[string][]string
 }
 
 //go:embed tables
@@ -113,8 +114,8 @@ func table(src docload.Source, dir string, known map[string]body) (*Table, error
 	switch {
 	case dir == "checks":
 		t.Checks, err = decodeRows[CheckRow](b.stated())
-	case b.failure != nil || b.throws != "" || b.derives != nil:
-		err = doc.Errorf("failure, throws and derives are about checks")
+	case b.failure != nil || b.recorded != nil || b.throws != "" || b.derives != nil:
+		err = doc.Errorf("failure, recorded, throws and derives are about checks")
 	default:
 		t.Lifecycle, err = decodeRows[LifecycleRow](b.names)
 	}
@@ -180,6 +181,9 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 			return nil, body{}, doc.Object["surfaces"].Errorf("there is no surface %q", name)
 		}
 	}
+	if h.Recorded != nil && h.Failure == nil {
+		return nil, body{}, h.Recorded.Errorf("recorded stands beside failure")
+	}
 	if h.Names != nil && !slices.ContainsFunc(h.Bind, func(b Binding) bool { return b.Chain == "" }) {
 		for _, name := range h.Names.Keys() {
 			if strings.Contains(name, ".") {
@@ -187,7 +191,7 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 			}
 		}
 	}
-	b := body{h.Names, h.Failure, h.Throws, h.Derives}
+	b := body{h.Names, h.Failure, h.Recorded, h.Throws, h.Derives}
 	switch base, ok := known[h.Like]; {
 	case h.Like == "" && h.Names == nil:
 		return nil, body{}, doc.Errorf("a table needs names, or another table that it is like")
@@ -237,7 +241,7 @@ func (b body) over(base body) body {
 		b.names = merge(base.names, b.names)
 	}
 	if b.failure == nil {
-		b.failure = base.failure
+		b.failure, b.recorded = base.failure, base.recorded
 	}
 	if b.throws == "" {
 		b.throws = base.throws
@@ -278,7 +282,11 @@ func (b body) state(row *docload.Node) *docload.Node {
 	if word, _ := effect.Text(); word != "check" && word != "failure" {
 		return row
 	}
-	return replace(&docload.Node{Span: row.Span, Object: map[string]*docload.Node{"failure": b.failure}}, row)
+	header := map[string]*docload.Node{"failure": b.failure}
+	if _, own := row.Field("failure"); !own && b.recorded != nil {
+		header["recorded"] = b.recorded
+	}
+	return replace(&docload.Node{Span: row.Span, Object: header}, row)
 }
 
 // merge returns base with the fields that over restates.

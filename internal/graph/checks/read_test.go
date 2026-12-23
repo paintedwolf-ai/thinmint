@@ -85,6 +85,8 @@ names:
   given: {effect: step, operands: [{arguments: {rest: 0}, group: m}]}
   times: {effect: step, operands: [{count: 0, group: counts}]}
   gives: {effect: step, sets: value, operands: [{result: 0}]}
+  answers: {effect: step, sets: value, once: true, operands: [{result: 0}, {count: none, counts: unknown}]}
+  repeats: {effect: step, sets: value, operands: [{result: 0}, {count: none, counts: unknown}]}
 `,
 	"nextonly": `
 framework: nextonly
@@ -234,6 +236,35 @@ func (fake) Constant(n syntax.Node) (resolve.Constant, bool) {
 	return resolve.Constant{At: n, Literal: n.Literal()}, n.Kind() == syntax.Literal
 }
 
+// Spelling follows the macros of the file, as the resolver is to do.
+func (w fake) Spelling(n syntax.Node) (string, bool) {
+	if !n.Valid() || n.Kind() != syntax.Name {
+		return "", false
+	}
+	root := n
+	for root.Parent().Valid() {
+		root = root.Parent()
+	}
+	var is []syntax.Node
+	var find func(syntax.Node)
+	find = func(at syntax.Node) {
+		if at.Kind() == syntax.Name && at.Name() == n.Name() && at.Attr(syntax.AttrSpace) == "macro" && at.Parent().Kind() == syntax.Binding {
+			is = append(is, at.Parent())
+		}
+		for _, c := range at.Children() {
+			find(c)
+		}
+	}
+	find(root)
+	if len(is) == 0 {
+		return n.Name(), true
+	}
+	if len(is) > 1 || is[0].Parent() != root {
+		return "", false
+	}
+	return w.Spelling(is[0].One(syntax.PartValues))
+}
+
 type draft = *syntax.Draft
 
 var shop syntax.Node // the declaration of a class
@@ -294,15 +325,15 @@ func check(s Step) string {
 		b.WriteString("not ")
 	}
 	b.WriteString(strings.TrimSpace(fmt.Sprintf("%s %s", s.Kind, s.Subject.Use)))
-	if s.Subject.Use == "must_fail" && s.Row.TypeMatch != "" {
-		b.WriteString(" " + s.Row.TypeMatch)
-	}
-	for _, c := range s.Compares {
-		fmt.Fprintf(&b, " %s", c)
-	}
 	states := s.Row
 	if s.States != nil {
 		states = s.States
+	}
+	if s.Subject.Use == "must_fail" && states.TypeMatch != "" {
+		b.WriteString(" " + states.TypeMatch)
+	}
+	for _, c := range s.Compares {
+		fmt.Fprintf(&b, " %s", c)
 	}
 	if s.Subject.View != states.View { // the row that says what is accepted does not
 		b.WriteString(" " + s.Subject.View)
@@ -636,6 +667,15 @@ func TestExpectedCall(t *testing.T) {
 		"link without a row":        {then(then(expects(), "method", text("save")), "later"), "count:2 call:save", 0, true},
 		"the usual number":          {verify(), "call:call count:1", 0, false},
 		"another number":            {then(verify(), "times", num("3")), "call:call count:3", 0, false},
+		"one result":                {then(verify(), "answers", num("7")), "call:call count:1", 1, false},
+		"results of two calls":      {then(then(verify(), "answers", num("7")), "answers", num("8")), "call:call count unknown:", 2, false},
+		"results of three calls":    {then(then(then(verify(), "answers", num("7")), "answers", num("8")), "answers", num("9")), "call:call count unknown:", 3, false},
+		"a result for all calls":    {then(verify(), "repeats", num("7")), "call:call count unknown:", 1, false},
+		"one, then all":             {then(then(verify(), "answers", num("7")), "repeats", num("8")), "call:call count unknown:", 2, false},
+		"a number and all":          {then(then(verify(), "times", num("3")), "repeats", num("7")), "call:call count:3", 1, false},
+		"a number and two results":  {then(then(then(verify(), "times", num("2")), "answers", num("7")), "answers", num("8")), "call:call count:2", 2, false},
+		"a number before a result":  {then(then(verify(), "times", num("3")), "answers", num("7")), "call:call count:3", 1, false},
+		"a number after a result":   {then(then(verify(), "answers", num("7")), "times", num("3")), "call:call count:3", 1, false},
 		"at least":                  {then(verify(), "times", on("counts.least", num("3"))), "call:call count least:3", 0, false},
 		"a range":                   {then(verify(), "times", on("counts.between", num("1"), num("3"))), "call:call count least:1 count most:3", 0, false},
 		"never":                     {then(verify(), "times", on("counts.never")), "call:call count:0", 0, false},
@@ -681,6 +721,7 @@ func TestMatcherAmongArguments(t *testing.T) {
 		"no call":             {on("call.told", d(), num("3")), "", true},
 		"two calls":           {on("call.told", d(), st.N(syntax.Lambda, st.P(syntax.PartBody, st.Block(save(num("3")), save(num("4")))))), "", true},
 		"row of its own":      {on("call.told", d(), on("call.told", d(), save())), "", true},
+		"name for the call":   {on("call.told", d(), st.Name("e")), "", true}, // it can hold the function
 	} {
 		e, ok := Read(in, st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems))
 		if !ok || len(e.Steps) != 1 || len(e.Steps[0].Operands) != 1 {

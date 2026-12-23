@@ -223,27 +223,3 @@ func (s *Step) assume(n syntax.Node, reason string) {
 	}
 	s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: reason, Name: name, At: n})
 }
-
-// given reads a number that a call can give with what it means, as in
-// Times(AtLeast(2)) or isCloseTo(3.0, within(0.1)). Without a row in the group, a
-// number is meant as it stands.
-func (c *call) given(s *Step, o frameworks.Operand, f found) {
-	c.claim(f)
-	n := f.nodes[0]
-	from := c.origin(n)
-	m, ok := c.read(from, c.group(o.Group))
-	switch {
-	case ok && len(m.Steps) == 1 && len(m.Gaps) == 0 && m.Steps[0].has(o.Role):
-		by := m.Steps[0]
-		s.Gaps = append(s.Gaps, by.Gaps...)
-		s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
-		if len(by.Unknown) > 0 {
-			s.gap(n, "what this says of the "+string(o.Role)+" is open")
-		}
-		s.Operands = append(s.Operands, by.Operands...)
-	case !ok && slices.Contains([]frameworks.ArgumentType{"integer", "real"}, c.typeOf(from)):
-		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n})
-	default:
-		s.gap(n, "this "+string(o.Role)+" is not known")
-	}
-}
