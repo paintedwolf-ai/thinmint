@@ -57,6 +57,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	w.frame = w.globals
 	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}}).run()
 	w.uncalled()
+	w.unverified()
 	w.finish()
 	return w
 }

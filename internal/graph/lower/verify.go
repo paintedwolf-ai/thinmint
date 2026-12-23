@@ -10,6 +10,9 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// checkUnknown is the kind of a check that the facts do not describe.
+const checkUnknown = "condition"
+
 // received reads what a step says of the calls that a double received: the
 // record of those calls, and the arguments that the step describes. How the
 // arguments are compared is not in the facts, since no rule replays a call with
@@ -160,7 +163,11 @@ func unnamed(e checks.Expression, n syntax.Node) bool {
 func describing(o checks.Operand) bool {
 	row := o.Row
 	switch o.Role {
-	case frameworks.AsArguments, frameworks.AsMatcher, frameworks.AsPosition:
+	case frameworks.AsMatcher, frameworks.AsPosition:
+	case frameworks.AsArguments:
+		if row.Others == "expected" { // no expected call of the facts accepts more for it
+			row.Others = ""
+		}
 	case frameworks.AsCount:
 		if o.Matcher != nil || !slices.Contains([]string{"", "exactly", "least", "most"}, row.Counts) {
 			return false
@@ -175,4 +182,84 @@ func describing(o checks.Operand) bool {
 		return false
 	}
 	return !says(row)
+}
+
+// expectation is a call that a test expects, until something checks that it came.
+type expectation struct {
+	step     checks.Step
+	double   *graph.Value // whose call it is
+	calls    *graph.Value
+	operands []*graph.Value
+	made     []*graph.Check // by each place that verifies it
+}
+
+// expects notes an expected call. What the double then gives for it is unknown.
+func (r *reading) expects(s checks.Step, calls *graph.Value, operands []*graph.Value) {
+	e := &expectation{step: s, double: calls.Receiver, calls: calls, operands: operands}
+	r.standing.expected = append(r.standing.expected, e)
+	r.record(e)
+	for _, o := range s.Operands {
+		name := doubles{r}.text(o.Node)
+		if o.Role != frameworks.AsCall || e.double == nil || name == "" {
+			continue
+		}
+		at, _ := stage{&r.state}.placeOf(s.Subject.Node, e.double, name)
+		spread{&r.state}.lose(at, calls)
+	}
+}
+
+// verifies makes the checks of the calls that a double expects. Of a double
+// without one in sight, it is not known what is checked.
+func (r *reading) verifies(s checks.Step, double *graph.Value) *graph.Value {
+	some := false
+	for _, e := range r.standing.expected {
+		on := no
+		if e.double == double {
+			on = r.everywhere(e)
+		}
+		if on == no {
+			continue
+		}
+		some = true
+		c := r.newCheck(e.step.At, string(e.step.Kind))
+		r.states(c, e.step, r.calls(e.step.At, double), e.operands, false)
+		if on == perhaps {
+			c.Kind = checkUnknown
+		}
+		r.verified(s, c)
+		e.made = append(e.made, c)
+	}
+	if !some {
+		c := r.newCheck(s.At, checkUnknown, r.calls(s.At, double))
+		r.verified(s, c)
+	}
+	return nil
+}
+
+func (r *reading) verified(s checks.Step, c *graph.Check) {
+	c.Fatal = failing(s.Row)
+	r.decide(s, c, nil)
+}
+
+// unverified leaves open the expected calls that a test can end without
+// verifying. The double may still have checked the calls that came.
+func (w *walker) unverified() {
+	end := w.now
+	ends := slices.Clone(end.paths)
+	for _, l := range w.out {
+		if !l.exit.Implicit && l.exit.Check == nil {
+			ends = append(ends, l.flow.paths...)
+		}
+	}
+	for _, e := range w.standing.expected {
+		for _, p := range ends {
+			w.now = flow{paths: []path{p}, env: end.env}
+			if w.everywhere(e) == no || slices.ContainsFunc(e.made, func(c *graph.Check) bool { return w.everywhere(c) == yes }) {
+				continue
+			}
+			w.unknown(unknown{reason: "an expected call that nothing is known to verify", at: e.step.At, extent: graph.CallExtent, reach: []*graph.Value{e.double}, mayCheck: true})
+			break
+		}
+	}
+	w.now = end
 }

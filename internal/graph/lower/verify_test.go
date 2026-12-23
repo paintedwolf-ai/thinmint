@@ -1,0 +1,132 @@
+package lower
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
+)
+
+// calling gives a meaning to the calls about what a double received. The first
+// argument is the double, a number is how many calls there are, and the rest is
+// what they are called with. The name any stands for every value.
+var calling = map[string]frameworks.CheckRow{
+	"got":     {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "throw"},
+	"atleast": {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "throw"},
+	"lost":    {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "throw"},
+	"expects": {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "record", Evaluated: "verified"},
+	"verify":  {Effect: "verify", Failure: "record"},
+	"record":  {Effect: "step", Chaining: frameworks.Chaining{Returns: "record"}},
+}
+
+func readCalling(call syntax.Node, name string) (checks.Expression, bool) {
+	row, ok := calling[name]
+	if !ok {
+		return checks.Expression{}, false
+	}
+	s := checks.Step{At: call, Row: &row, Kind: row.Kind, Negated: name == "lost"}
+	for i, a := range call.All(syntax.PartArguments) {
+		v := a.One(syntax.PartValue)
+		o := checks.Operand{Role: frameworks.AsArguments, Node: v}
+		switch {
+		case i == 0:
+			s.Subject.Node = v
+			continue
+		case v.Kind() == syntax.Literal && v.Literal().Form == "number":
+			o.Role = frameworks.AsCount
+			if name == "atleast" {
+				o.Row.Counts = "least"
+			}
+		case v.Kind() == syntax.Name && v.Name() == "any":
+			o.Matcher = &checks.Expression{Steps: []checks.Step{{At: v, Row: &frameworks.CheckRow{Effect: "wildcard"}}}}
+		case v.Kind() == syntax.Name && v.Name() == "strict":
+			o.Row.Others = "fail"
+		}
+		s.Operands = append(s.Operands, o)
+	}
+	return checks.Expression{Steps: []checks.Step{s}, Value: checks.Returned{Is: row.Returns}}, true
+}
+
+// checked lists the checks of a test in order, with a star for each argument that
+// accepts everything, and a question mark if more may be checked.
+func checked(w *walker) string {
+	var out []string
+	for _, c := range w.test.Checks {
+		s := strings.TrimSpace(c.Kind + " " + c.Variant)
+		for _, o := range c.Operands[1:] {
+			if o.Wildcard {
+				s += " *"
+			} else {
+				s += " " + o.Raw
+			}
+		}
+		out = append(out, s)
+	}
+	s := strings.Join(out, ", ")
+	for _, u := range w.test.Unknowns {
+		if u.MayCheck {
+			return strings.TrimSpace(s + " ?")
+		}
+	}
+	return s
+}
+
+func TestWhatADoubleReceived(t *testing.T) {
+	word := func(name string, more ...draft) draft {
+		return st.Call(st.Name(name), append(drafts{st.Name("m")}, more...)...)
+	}
+	for name, c := range map[string]struct {
+		want string
+		body func() []draft
+	}{
+		"called":           {"interaction", func() []draft { return drafts{word("got")} }},
+		"called with":      {"interaction * a", func() []draft { return drafts{word("got", st.Name("any"), st.Name("a"))} }},
+		"called twice":     {"interaction", func() []draft { return drafts{word("got", number(2))} }},
+		"not called with":  {"interaction negated a", func() []draft { return drafts{word("lost", st.Name("a"))} }},
+		"at least once":    {"interaction", func() []draft { return drafts{word("atleast", number(1))} }},
+		"any number":       {"condition", func() []draft { return drafts{word("atleast", number(0))} }},
+		"others fail":      {"condition strict", func() []draft { return drafts{word("got", st.Name("strict"))} }},
+		"expected":         {"?", func() []draft { return drafts{word("expects", st.Name("a"))} }},
+		"expected and met": {"interaction a", func() []draft { return drafts{word("expects", st.Name("a")), word("verify")} }},
+		"two expected": {"interaction a, interaction *", func() []draft {
+			return drafts{word("expects", st.Name("a")), word("expects", st.Name("any")), word("verify")}
+		}},
+		"of another double": {"condition ?", func() []draft { return drafts{word("expects", st.Name("a")), on("verify", "other")} }},
+		"verified before":   {"condition ?", func() []draft { return drafts{word("verify"), word("expects", st.Name("a"))} }},
+		"verified on one path": {"interaction a ?", func() []draft {
+			return drafts{word("expects", st.Name("a")), given(st.Name("c"), word("verify"))}
+		}},
+		"expected on one path": {"condition a", func() []draft {
+			return drafts{given(st.Name("c"), word("expects", st.Name("a"))), word("verify")}
+		}},
+	} {
+		for _, surface := range []string{"py", "js"} {
+			if got := checked(lowered(t, surface, st.Func("test", c.body()...))); got != c.want {
+				t.Errorf("%s on %s: got %q, want %q", name, surface, got, c.want)
+			}
+		}
+	}
+}
+
+// TestRecordOfADouble compares what a double recorded before and after a call.
+func TestRecordOfADouble(t *testing.T) {
+	record := func() draft { return on("record", "m") }
+	for _, surface := range []string{"py", "js"} {
+		w := lowered(t, surface, st.Func("test", on("act", "m"), st.Call(st.Name("equal"), record(), record())))
+		c := w.test.Checks[0]
+		if len(c.Operands) != 2 || c.Operands[0] == c.Operands[1] {
+			t.Fatalf("%s: two reads of a record are one value", surface)
+		}
+		act := w.test.Operations[0]
+		if len(c.Operands[0].Deps) != 1 || c.Operands[0].Deps[0] != act.Results[0] {
+			t.Errorf("%s: a record must depend on the call that was given the double", surface)
+		}
+		w = lowered(t, surface, st.Func("test", on("act", "other"), st.Call(st.Name("equal"), record(), st.Name("a"))))
+		if n := len(w.test.Checks[0].Operands[0].Deps); n != 0 {
+			t.Errorf("%s: a record depends on %d calls that never had the double", surface, n)
+		}
+	}
+}
