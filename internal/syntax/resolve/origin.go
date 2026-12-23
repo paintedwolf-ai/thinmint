@@ -126,8 +126,6 @@ func returns(fn syntax.Node) (values []syntax.Node, ok bool) {
 	return values, ok
 }
 
-const keeps = "the annotation gives back what it marks"
-
 // marked is what the name of a function or class means where its annotations
 // can put something else in its place. One in the tree is read. One outside is
 // assumed to give back what it marks, unless a table or the language has it.
@@ -155,7 +153,7 @@ func (q *query) marked(f *file, d *decl, own Identity) Identity {
 				continue
 			}
 		}
-		own = own.assuming([]Assumption{{Reason: keeps, Name: d.name, At: a}})
+		own = own.assuming([]Assumption{{Reason: AnnotationKeeps, Name: d.name, At: a}})
 	}
 	return own
 }
