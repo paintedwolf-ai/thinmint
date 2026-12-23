@@ -253,8 +253,9 @@ names:
 		"named":              {Value{Present: true, Name: "m.Case.Exact"}, Contains, false},
 		"of another type":    {Value{Present: true, Name: "m.Form.Whole"}, Suffix, false},
 		"another constant":   {Value{Present: true, Name: "m.Case.Other"}, "", true},
+		"alias elsewhere":    {Value{Present: true, Name: "ours.Exact"}, "", true},
 		"a text":             {Value{Present: true, Known: true, Type: "text", Constant: Constant{"text", "why"}}, Prefix, false},
-		"no type, no name":   {Value{Present: true}, "", true},
+		"variable":           {Value{Present: true}, "", true},
 		"of a type not text": {Value{Present: true, Type: "object"}, "", true},
 	} {
 		r, unknown := m.Check(Call{Count: 2, Type: func(i int) ArgumentType {
