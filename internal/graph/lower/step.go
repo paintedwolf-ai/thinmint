@@ -129,7 +129,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	}
 	operands := r.operands(s.At, s.Operands)
 	for _, g := range s.Gaps {
-		r.valueOf(g.At)
+		if g.At != s.At { // what is missing has the place of the call
+			r.valueOf(g.At)
+		}
 	}
 	if ofDouble(s) {
 		return doubles{r}.step(s, operands)
