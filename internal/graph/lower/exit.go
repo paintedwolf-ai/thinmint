@@ -286,6 +286,16 @@ func (w *ways) catch(l leaving, accepts verdict) flow {
 	return f
 }
 
+// mayNotTake gives the reason why the paths on both sides of a handler are open.
+func (w *ways) mayNotTake(at syntax.Node, onlyPaths bool) {
+	w.tell(unknown{reason: "a handler that may not take what is thrown", at: at, extent: graph.VariableExtent, ofPath: onlyPaths})
+}
+
+// opens says that a handler leaves the paths of an exit open.
+func (l leaving) opens(accepts verdict) bool {
+	return accepts == perhaps && (l.exit.Certain || !l.exit.Implicit)
+}
+
 // swallow is catch for a handler that keeps a failed check from the test.
 func (w *ways) swallow(l leaving, accepts verdict) flow {
 	f := w.catch(l, accepts)

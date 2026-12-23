@@ -97,12 +97,13 @@ func (r *reading) subject(s checks.Subject) *graph.Value {
 func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Value {
 	result := r.temporary()
 	ended := []flow{r.now}
-	types := r.failures(s)
+	types, open := r.failures(s), false
 	for _, l := range out {
 		accepts := no
 		if l.thrown() {
 			accepts = r.acceptsNamed(s.Row.Accepts, types, l.failure)
 		}
+		open = open || l.opens(accepts)
 		if accepts != yes {
 			r.out = append(r.out, l.unless(accepts))
 		}
@@ -124,6 +125,9 @@ func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Valu
 		ended = []flow{ended[0], r.now}
 	}
 	r.now = r.join(base, ended...)
+	if open {
+		r.mayNotTake(s.At, true)
+	}
 	return r.now.env.get(result)
 }
 
