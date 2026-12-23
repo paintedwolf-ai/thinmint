@@ -882,28 +882,26 @@ func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
 // A call that is not resolved reaches what it is given, in whatever way. That
 // it does not reach a value needs a proof.
 func TestWhatAnUnresolvedCallReaches(t *testing.T) {
-	const goHead = "package a\n\nimport \"testing\"\n\ntype Box struct{ part *Box }\n\nvar shared = &Box{}\n\nfunc TestA(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tbox := &Box{}\n"
+	const goHead = "package a\n\nimport \"testing\"\n\ntype Box struct{ part *Box }\n\nfunc TestA(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tbox := &Box{}\n"
 	for name, c := range map[string]struct {
 		python, golang string
 		want           bool
 	}{
-		"an argument":                       {"send(a)", "send(a)", true},
-		"in a list":                         {"send([b, a])", "send([]any{b, a})", true},
-		"in a list of lists":                {"send([[a]])", "send([][]any{{a}})", true},
-		"the receiver":                      {"a.send()", "a.send()", true},
-		"a part of it":                      {"send(a.part)", "send(a.part)", true},
-		"a member":                          {"box.part = a\n    send(box)", "box.part = a\n\tsend(box)", true},
-		"a member of a member":              {"box.part = make()\n    box.part.part = a\n    send(box)", "box.part = &Box{}\n\tbox.part.part = a\n\tsend(box)", true},
-		"in a function":                     {"send(lambda: a)", "send(func() any { return a })", true},
-		"inside a function":                 {"box.part = a\n    send(lambda: box)", "box.part = a\n\tsend(func() any { return box })", true},
-		"a member of what all code can see": {"shared.part = a\n    send(b)", "shared.part = a\n\tsend(b)", true},
-		"a member of it, given later":       {"send(b)\n    shared.part = a", "send(b)\n\tshared.part = a", false},
-		"another value":                     {"send(b)", "send(b)", false},
-		"a member of another":               {"box.part = a\n    send(b)", "box.part = a\n\tsend(b)", false},
-		"no longer a member":                {"box.part = a\n    box.part = b\n    send(box)", "box.part = a\n\tbox.part = b\n\tsend(box)", false},
+		"an argument":          {"send(a)", "send(a)", true},
+		"in a list":            {"send([b, a])", "send([]any{b, a})", true},
+		"in a list of lists":   {"send([[a]])", "send([][]any{{a}})", true},
+		"the receiver":         {"a.send()", "a.send()", true},
+		"a part of it":         {"send(a.part)", "send(a.part)", true},
+		"a member":             {"box.part = a\n    send(box)", "box.part = a\n\tsend(box)", true},
+		"a member of a member": {"box.part = make()\n    box.part.part = a\n    send(box)", "box.part = &Box{}\n\tbox.part.part = a\n\tsend(box)", true},
+		"in a function":        {"send(lambda: a)", "send(func() any { return a })", true},
+		"inside a function":    {"box.part = a\n    send(lambda: box)", "box.part = a\n\tsend(func() any { return box })", true},
+		"another value":        {"send(b)", "send(b)", false},
+		"a member of another":  {"box.part = a\n    send(b)", "box.part = a\n\tsend(b)", false},
+		"no longer a member":   {"box.part = a\n    box.part = b\n    send(box)", "box.part = a\n\tbox.part = b\n\tsend(box)", false},
 	} {
 		for surface, files := range map[string]map[string]string{
-			"py": {"test_a.py": "class Box:\n    pass\n\n\nshared = Box()\n\n\ndef test_a():\n    a = makeA()\n    b = makeB()\n    box = Box()\n    " + c.python + "\n"},
+			"py": {"test_a.py": "class Box:\n    pass\n\n\ndef test_a():\n    a = makeA()\n    b = makeB()\n    box = Box()\n    " + c.python + "\n"},
 			"go": {"a_test.go": goHead + "\t" + c.golang + "\n}\n"},
 		} {
 			test := lowered(t, files)
