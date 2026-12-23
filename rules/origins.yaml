@@ -46,7 +46,9 @@ rules:
     expect: clear
     files:
       test_t602.py: |
+        from unittest.mock import Mock
         def test_mock_echo():
+            mock = Mock()
             mock.return_value = "ready"
             assert mock() == "steady"
   - name: js_match
