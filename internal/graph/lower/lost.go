@@ -63,12 +63,22 @@ func (m *memory) tick() int {
 }
 
 // loseOutside makes what is written outside the functions unknown, where no
-// double can stand.
+// double can stand. A value that was known until now is lost at once, because the
+// other code can read it. One that is unknown already waits until it is read.
 func (w *state) loseOutside(by *graph.Value) {
-	if !slices.ContainsFunc(w.byFrame[w.globals], func(s *slot) bool {
-		v, _, _ := w.now.env.last(s)
-		return v != nil && s.written > 0 && s.stood == 0 && !w.unwatched(s)
-	}) {
+	var known []*slot
+	places, changes := false, false
+	for _, s := range w.byFrame[w.globals] {
+		v, _, lost := w.now.env.last(s)
+		if v == nil || s.written == 0 || s.stood > 0 {
+			continue
+		}
+		places, changes = true, changes || !w.unwatched(s)
+		if lost == nil && (w.about[v].was == nil || !v.Unknown) {
+			known = append(known, s)
+		}
+	}
+	if !places {
 		return
 	}
 	l := &loss{at: w.tick(), by: by, ways: &w.ways}
@@ -76,7 +86,12 @@ func (w *state) loseOutside(by *graph.Value) {
 		l.before = []*loss{last}
 	}
 	w.now.env.lose(w.outside, l)
-	w.changed(nil)
+	for _, s := range known {
+		w.now.env.get(s)
+	}
+	if changes {
+		w.changed(nil)
+	}
 }
 
 // losable gives the points between which a loss is one for a place that was known

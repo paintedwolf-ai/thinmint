@@ -73,11 +73,6 @@ func (w closing) passedOn() map[*graph.Value]bool {
 			add(w.now.env.kept(s))
 		}
 	}
-	for _, s := range w.byFrame[w.globals] {
-		if v, _, by := w.now.env.last(s); by != nil {
-			add(v) // other code can read it
-		}
-	}
 	waits := func(c *closure) bool {
 		return slices.ContainsFunc(w.postponed, func(p *postponed) bool { return p.fn == c && !p.ran })
 	}
