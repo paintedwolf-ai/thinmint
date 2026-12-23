@@ -99,6 +99,10 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 	if w.rules.NameReplaces == language.Yes {
 		for _, a := range n.All(syntax.PartAnnotations) {
 			value := a.One(syntax.PartValue)
+			if !value.Valid() {
+				by = append(by, call{walker: w.walker, at: a, arguments: w.given(a)})
+				continue
+			}
 			if id := w.Identity(value); id.Outcome == resolve.External && slices.Contains(w.rules.ImportImplicit.Modules, id.Module) {
 				continue
 			}
@@ -117,9 +121,21 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 	}
 	return func(v *graph.Value) *graph.Value {
 		for _, c := range slices.Backward(by) {
-			c.arguments = []argument{{value: v}}
+			c.arguments = append([]argument{{value: v}}, c.arguments...)
+			if c.at.Kind() == syntax.Opaque {
+				v = c.unresolved(c.at.Attr(syntax.AttrReason))
+				continue
+			}
 			v = c.perform()
 		}
 		return v
 	}
+}
+
+// given evaluates what a class hands to the code that makes it.
+func (w functions) given(a syntax.Node) (out []argument) {
+	for _, x := range a.All(syntax.PartInside) {
+		out = append(out, argument{x.Label(), x.Attr(syntax.AttrSpread) != "", w.value(x)})
+	}
+	return out
 }

@@ -163,6 +163,13 @@ func (t *trial) annotated() []syntax.Node {
 // runs. The nearest one begins first.
 func (t *trial) replaced(run func()) {
 	var made []*double
+	for _, s := range t.Scopes {
+		for _, a := range s.Node.All(syntax.PartAnnotations) {
+			if a.Kind() == syntax.Opaque {
+				t.opaque(a) // it can change the class of the test
+			}
+		}
+	}
 	for _, a := range t.annotated() {
 		if a.Kind() == syntax.Call {
 			if e, ok := t.asRow(a); !ok || !slices.ContainsFunc(e.Steps, ofDouble) {
