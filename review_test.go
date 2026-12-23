@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"unicode"
 
@@ -196,18 +198,32 @@ func TestTerminalBoundariesAndRemovedFlags(t *testing.T) {
 	}
 }
 
-// Of two tests with one name, only the one whose function changed is affected.
+// Two tests of one name are told apart, so only the one that changed is selected.
 func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
 	const suite = "from prod import text\n\ndef test_dup():\n    assert 'ready' in text()\n\ndef test_dup():\n    assert 2 == 2\n"
-	scanRevisions(t,
-		map[string]string{"test_cases.py": suite, "prod.py": "def text(n=1):\n    return 'ready' * n\n"},
-		map[string]string{"test_cases.py": suite, "prod.py": "def text(n=1):\n    if n > 3:\n        raise ValueError(n)\n    return 'ready' * n\n"})
-	p := readProbePlan(t)
-	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 3 {
-		t.Fatalf("wrong impacted declarations: %+v", r.Diagnostics)
+	const prod = "def text(n=1):\n    return 'ready' * n\n"
+	for name, c := range map[string]struct {
+		suite, prod string
+		lines       []int // of the tests that are selected
+	}{
+		"neither changes":      {suite, prod + "\ndef other():\n    pass\n", nil},
+		"the first changes":    {strings.Replace(suite, "'ready' in", "'read' in", 1), prod, []int{3}},
+		"the second changes":   {strings.Replace(suite, "2 == 2", "2 == 3", 1), prod, []int{6}},
+		"what the first calls": {suite, "def text(n=1):\n    if n > 3:\n        raise ValueError(n)\n    return 'ready' * n\n", []int{3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scanRevisions(t, map[string]string{"test_cases.py": suite, "prod.py": prod}, map[string]string{"test_cases.py": c.suite, "prod.py": c.prod})
+			r, err := engine.Scan(readProbePlan(t), engine.Options{Base: "HEAD", Severity: "low", Diagnostics: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var lines []int
+			for _, d := range r.Diagnostics {
+				lines = append(lines, d.Declaration.Line)
+			}
+			if !slices.Equal(lines, c.lines) || r.Run.Tests != len(c.lines) {
+				t.Fatalf("tests at lines %v are selected, want %v", lines, c.lines)
+			}
+		})
 	}
 }
