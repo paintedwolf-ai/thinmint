@@ -38,7 +38,7 @@ func stated(at syntax.Node) syntax.Node {
 }
 
 // compared reads a truth check of a comparison as the check it states.
-func compared(c *graph.Check, condition *graph.Value) {
+func (w *state) compared(c *graph.Check, condition *graph.Value) {
 	positive := true
 	for condition != nil && condition.Kind == expressionKind && condition.Name == "!" && len(condition.Args) == 1 {
 		condition, positive = condition.Args[0], !positive
@@ -57,7 +57,7 @@ func compared(c *graph.Check, condition *graph.Value) {
 	left, right := condition.Args[0], condition.Args[1]
 	if kinds, ok := comparisons[condition.Name]; ok {
 		c.Operands = []*graph.Value{left, right}
-		if !positive && kinds[0].Ordered() && !total(left) {
+		if !positive && kinds[0].Ordered() && !w.comparable(left, right) {
 			c.Kind, c.Variant = string(kinds[0]), "negated" // NaN is on neither side
 			return
 		}
