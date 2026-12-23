@@ -20,6 +20,7 @@ func tables(files map[string]string) fstest.MapFS {
 func TestLoad(t *testing.T) {
 	t.Parallel()
 	const head = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nnames:\n"
+	const set = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nsettings: [{file: a.ini, sections: [a]}]\nnames:\n"
 	for _, c := range []struct{ name, checks, lifecycle, err string }{
 		{"rows", head + "  eq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, type: real}]}", head + "  T: {registers: test, by: call}", ""},
 		{"matcher without a kind", head + "  that: {effect: check, operands: [{matcher: 1}]}", "", ""},
@@ -50,8 +51,13 @@ func TestLoad(t *testing.T) {
 		{"modifiers of a call", "", head + "  T: {registers: test, by: call, modifiers: [public]}", "modifiers belong to a declaration"},
 		{"providers by name", "", head + "  T: {by: annotation, asks: rest, searched: [file]}", ""},
 		{"providers of a call", "", head + "  T: {registers: test, by: call, asks: rest}", "belong to an annotation"},
-		{"marks", "", head + "  T: {by: annotation, marks: {read_by: [get], configured: {-m: [a.ini]}}}", ""},
-		{"marks that nothing reads", "", head + "  T: {by: annotation, marks: {configured: {-m: [a.ini]}}}", "read_by"},
+		{"marks", "", set + "  T: {by: annotation, marks: {read_by: [get], configured: [-m], given: {mode: auto}}}", ""},
+		{"marks that nothing reads", "", set + "  T: {by: annotation, marks: {configured: [-m]}}", "read_by"},
+		{"option without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], configured: [-m]}}", "no table states the settings of a"},
+		{"mark that an option gives, without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], given: {mode: auto}}}", "no table states the settings of a"},
+		{"option of a convention, without settings", "", head + "  T: {registers: test, by: convention, convention: {kind: function, configured: [names]}}", "no table states the settings of a"},
+		{"settings without sections", "", strings.Replace(set, ", sections: [a]", "", 1) + "  T: {registers: test, by: call}", "sections"},
+		{"settings in two tables", set + "  eq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}]}", set + "  T: {registers: test, by: call}", "another table states the settings of a"},
 		{"provider that runs after", "", head + "  T: {registers: provider, by: call, when: after}", "only a provider that runs unasked"},
 		{"thrown without a throw", head + "  eq: {effect: check, kind: equal, failure: record, throws: m.E}", "", "throws belongs to failure: throw"},
 		{"holder", head + "  raises: {effect: check, use: must_fail, returns: holder, yields: info}", "", ""},

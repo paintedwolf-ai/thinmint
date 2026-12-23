@@ -1,9 +1,13 @@
 package lifecycle
 
 import (
+	"cmp"
+	"path"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -133,4 +137,40 @@ func (e *reader) namedForTests(t *syntax.Tree) bool {
 	return slices.ContainsFunc(e.provisions(t.Surface().Name), func(p provision) bool {
 		return p.row.Convention != nil && p.row.Convention.Files != nil && inFiles(t.Path(), p.row.Convention.Files)
 	})
+}
+
+// Setting is an option in a configuration file that changes which declarations
+// are tests. The scan does not follow it, so tests can be missing.
+type Setting struct{ Path, Name string }
+
+// Settings lists the options of that kind that the project sets.
+func (s *Scan) Settings() []Setting {
+	var out []Setting
+	for _, t := range s.set.Tables() {
+		for _, rows := range t.Lifecycle {
+			for _, r := range rows {
+				if r.Convention == nil {
+					continue
+				}
+				for _, option := range r.Convention.Configured {
+					out = append(out, s.sets(option, s.set.Settings(t.Framework))...)
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Setting) int {
+		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Name, b.Name))
+	})
+	return slices.Compact(out)
+}
+
+func (s *Scan) sets(option string, files []frameworks.SettingsFile) []Setting {
+	var out []Setting
+	line := regexp.MustCompile(`(?m)^[ \t]*["']?` + regexp.QuoteMeta(option) + `["']?[ \t]*[=:]`)
+	for name, data := range s.support {
+		if slices.ContainsFunc(files, func(f frameworks.SettingsFile) bool { return f.File == path.Base(name) }) && line.Match(data) {
+			out = append(out, Setting{name, option})
+		}
+	}
+	return out
 }

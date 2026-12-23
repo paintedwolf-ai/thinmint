@@ -1,0 +1,11 @@
+# pytest-mock 3.17, src/pytest_mock/plugin.py. Each fixture ends its patches where its scope ends.
+framework: pytest
+surfaces: [py]
+bind:
+- import: pytest_mock
+names:
+  mocker: {registers: provider, through: parameter, matched: name, provides: pytest_mock.MockerFixture}
+  class_mocker: {registers: provider, through: parameter, matched: name, provides: pytest_mock.MockerFixture, shared: true}
+  module_mocker: class_mocker
+  package_mocker: class_mocker
+  session_mocker: class_mocker
