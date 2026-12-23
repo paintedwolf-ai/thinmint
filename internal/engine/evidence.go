@@ -141,6 +141,17 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	r.collectOwned(g, g.ID, nil, a, result)
 }
 
+// checkOf is the check that a finding is about.
+func checkOf(data any) *graph.Check {
+	switch v := data.(type) {
+	case *graph.Check:
+		return v
+	case *constraintObservation:
+		return v.check
+	}
+	return nil
+}
+
 // collectOwned attaches findings to g under an identity that may span several
 // declarations. The cases are the declarations a family or table claim covers.
 func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result) {
@@ -150,6 +161,10 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 	}
 	for _, m := range result.Matches {
 		data := m.Subject.Data
+		if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
+			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "a check of a function that other code may run"})
+			continue
+		}
 		rule := m.Rule
 		rule.Examples = nil
 		f := Finding{Binding: a.binding(data), Rule: rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
