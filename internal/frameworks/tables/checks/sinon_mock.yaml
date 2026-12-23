@@ -5,6 +5,7 @@ bind:
 - chain: sinon-mock
 failure: throw
 names:
-  expects: {effect: double, replaces: {object: receiver, member: 0}, during: open, original: not_called, yields: sinon-expectation}
-  verify: {effect: check, kind: unknown}
+  expects:
+  - {takes: {count: [1]}, effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: 0, refers: declaration}, {count: {value: 1}}], yields: sinon-expected}
+  verify: {effect: verify, subject: receiver}
   restore: {effect: double, ends: this, returns: nothing}
