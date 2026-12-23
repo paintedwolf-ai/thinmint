@@ -51,6 +51,10 @@ var doubled = []struct {
 	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
 
 	{"any argument", "py", "T610", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)"},
+	{"a check of the argument under a condition that no source shows", "py", "T610", "unknown", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    if f():\n        assert c.put.call_args.args[0] == 1"},
+	{"a check of the argument that never runs", "py", "T610", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    if False:\n        assert c.put.call_args.args[0] == 1"},
+	{"a check of the argument that always runs", "py", "T610", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    if True:\n        assert c.put.call_args.args[0] == 1"},
+	{"a condition without a check of the argument", "py", "T610", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    if f():\n        shop.price(1)"},
 	{"one argument", "py", "T610", "clear", "c = MagicMock()\n    c.put(1, 2)\n    c.put.assert_called_once_with(ANY, 2)"},
 	{"an argument with a label", "py", "T610", "clear", "c = MagicMock()\n    c.put(1, b=2)\n    c.put.assert_called_with(ANY, b=2)"},
 	{"any inside an argument", "py", "T610", "clear", "c = MagicMock()\n    c.put([1])\n    c.put.assert_called_with([ANY])"},
