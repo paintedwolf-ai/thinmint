@@ -123,18 +123,11 @@ func (b *summarizer) read() {
 	}
 	b.visit(body)
 	b.out.thrown, _ = b.throwing(body)
-	touch := b.Touches(b.fn)
-	for _, w := range touch.Writes {
+	// What is written in a member or an item is noted with the value that has it.
+	for _, w := range b.Touches(b.fn).Writes {
 		if !within(w.Scope, b.fn) {
 			b.out.writes = append(b.out.writes, w)
 		}
-		if w.Scope.Valid() && w.Scope.Kind() == syntax.Class {
-			b.at = b.fn
-			b.mark(changing{of: itself})
-		}
-	}
-	if !touch.Complete {
-		b.unclear()
 	}
 }
 

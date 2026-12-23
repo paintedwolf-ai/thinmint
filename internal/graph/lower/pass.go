@@ -48,7 +48,11 @@ func (c call) pass(fn *closure) {
 		case variadic != "":
 			c.bind(p, c.collected(p, &left))
 		case p.One(syntax.PartDefault).Valid() && !spread:
-			c.bind(p, c.value(p.One(syntax.PartDefault)))
+			v, made := fn.defaults[p]
+			if !made {
+				v = c.value(p.One(syntax.PartDefault))
+			}
+			c.bind(p, v)
 		default:
 			c.bind(p, nil)
 		}

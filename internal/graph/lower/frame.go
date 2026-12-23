@@ -27,8 +27,9 @@ type closure struct {
 	up              *frame
 	self            *graph.Value
 	called, escaped bool
-	read            bool         // as one that nothing calls
-	value           *graph.Value // what the source holds of it
+	read            bool                         // as one that nothing calls
+	value           *graph.Value                 // what the source holds of it
+	defaults        map[syntax.Node]*graph.Value // of the parameters, where the declaration evaluates them
 }
 
 // functionAround returns the function or lambda that a node is in, or is.
@@ -171,6 +172,16 @@ func (w *walker) lambda(n syntax.Node) *graph.Value {
 	}
 	w.about[v] = about{runs: c}
 	w.closures = append(w.closures, c)
+	if w.rules.ScopeDefaults == language.Around {
+		for _, p := range n.All(syntax.PartParameters) {
+			if d := p.One(syntax.PartDefault); d.Valid() {
+				if c.defaults == nil {
+					c.defaults = map[syntax.Node]*graph.Value{}
+				}
+				c.defaults[p] = w.value(d)
+			}
+		}
+	}
 	return v
 }
 

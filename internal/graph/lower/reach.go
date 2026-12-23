@@ -52,6 +52,10 @@ func (b *summarizer) target(t, in syntax.Node) {
 			b.target(c, in)
 		}
 	case syntax.Name:
+		if scope := b.Identity(t).Binding.Scope; scope.Valid() && scope.Kind() == syntax.Class {
+			b.mark(changing{of: itself}) // a member that is named without its object
+			return
+		}
 		if op := in.Attr(syntax.AttrOp); op != "" && slices.Contains(b.rules.OperatorUser, op) {
 			b.roots(t, false) // the type can change the object in place
 		}

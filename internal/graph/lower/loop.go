@@ -70,7 +70,8 @@ func (l *looping) place(t syntax.Node, guard *graph.Value) {
 		l.bind(t.One(syntax.PartKey), l.key(guard))
 		l.bind(t.One(syntax.PartValue), l.facts.Element)
 	case by == string(language.Key) || by == "" && l.rules.LoopSingle == language.Key:
-		l.bind(t, l.key(guard))
+		l.facts.Element = l.key(guard) // the body gets nothing else of the element
+		l.bind(t, l.facts.Element)
 	default:
 		l.bind(t, l.single(guard))
 	}

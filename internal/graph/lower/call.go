@@ -239,7 +239,7 @@ func (c call) changedBy(of changing, fn syntax.Node) (values []*graph.Value, sur
 // effects lists what a function writes that outlives the call.
 func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 	var out []*graph.Effect
-	if len(s.writes) > 0 {
+	if slices.ContainsFunc(s.writes, func(b resolve.Binding) bool { return !b.Scope.Valid() || b.Scope.Kind() != syntax.Class }) {
 		out = append(out, &graph.Effect{Span: c.span(fn), Kind: "write", Escapes: true})
 	}
 	for _, of := range s.changes {
