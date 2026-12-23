@@ -29,6 +29,10 @@ func TestWebRows(t *testing.T) {
 		`const test = v.test.extend({}).extend({}); test("a"` + body:                "a runs",
 		`v.test("a")`:                                      "a never",
 		`v.test("a", {skip: true}` + body:                  "a never",
+		`v.test("a", {skip: "why"}` + body:                 "a never",
+		`v.test("a", {skip: false}` + body:                 "a unknown", // two options hold and disagree
+		`v.test("a", {skip: x}` + body:                     "a unknown",
+		`n.test("a", {skip: false}` + body:                 "a unknown",
 		`v.test("a", {timeout: 5}` + body:                  "a runs",
 		`v.test.skipIf(x)("a"` + body:                      "a when",
 		`v.test.each([[1, 2], [3, 4]])("a", (x, y) => {})`: "a runs",
