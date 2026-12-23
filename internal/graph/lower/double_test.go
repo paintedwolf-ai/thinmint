@@ -52,7 +52,7 @@ func readDouble(call syntax.Node, name string) (checks.Expression, bool) {
 func answers(w *walker) string {
 	var out []string
 	for _, op := range w.test.Operations {
-		if op.Name != "price" {
+		if op.Name != "price" && !strings.HasSuffix(op.Name, ".price") {
 			continue
 		}
 		is := ""

@@ -255,11 +255,21 @@ func (c call) operation() *graph.Value {
 	return v
 }
 
+// nameOf writes a callee of names alone in full, such as shop.price, and of any
+// other only the member that is called.
 func nameOf(call syntax.Node) string {
 	callee := call.One(syntax.PartCallee)
-	switch {
-	case !callee.Valid():
+	if !callee.Valid() {
 		return ""
+	}
+	n, name := callee, ""
+	for n.Valid() && n.Kind() == syntax.Member {
+		name = "." + n.One(syntax.PartName).Name() + name
+		n = n.One(syntax.PartObject)
+	}
+	switch {
+	case n.Valid() && n.Kind() == syntax.Name:
+		return n.Name() + name
 	case callee.Kind() == syntax.Member:
 		return callee.One(syntax.PartName).Name()
 	}

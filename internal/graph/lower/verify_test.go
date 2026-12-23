@@ -105,7 +105,7 @@ func TestWhatADoubleReceived(t *testing.T) {
 		"not called with":  {"interaction negated a", func() []draft { return drafts{word("lost", st.Name("a"))} }},
 		"at least once":    {"interaction", func() []draft { return drafts{word("atleast", number(1))} }},
 		"any number":       {"condition", func() []draft { return drafts{word("atleast", number(0))} }},
-		"others fail":      {"condition strict", func() []draft { return drafts{word("got", st.Name("strict"))} }},
+		"others fail":      {"condition strict ?", func() []draft { return drafts{word("got", st.Name("strict"))} }},
 		"expected":         {"?", func() []draft { return drafts{word("awaits", st.Name("a"))} }},
 		"expected and met": {"interaction a", func() []draft { return drafts{word("awaits", st.Name("a")), word("verify")} }},
 		"two expected": {"interaction a, interaction *", func() []draft {

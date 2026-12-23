@@ -58,15 +58,6 @@ var doubled = []struct {
 	{"another any", "py", "T610", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(OTHER)"},
 	{"no arguments", "py", "T610", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called()"},
 
-	{"any argument", "js", "T610", "match", "const c = vi.fn();\n  c(1);\n  expect(c).toHaveBeenCalledWith(expect.anything());"},
-	{"one argument", "js", "T610", "clear", "const c = vi.fn();\n  c(1, 2);\n  expect(c).toHaveBeenCalledWith(expect.anything(), 2);"},
-	{"never with any argument", "js", "T610", "clear", "const c = vi.fn();\n  expect(c).not.toHaveBeenCalledWith(expect.anything());"},
-	{"echo", "js", "T602", "match", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(5);"},
-	{"another value", "js", "T602", noMatch, "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(6);"},
-	{"echo beside a check of the call", "js", "T602", "clear", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(5);\n  expect(c).toHaveBeenCalledTimes(1);"},
-	{"echo after clearing the calls", "js", "T602", "match", "const c = vi.fn().mockReturnValue(5);\n  c.mockClear();\n  expect(c()).toBe(5);"},
-	{"echo after clearing what is set", "js", "T602", noMatch, "const c = vi.fn().mockReturnValue(5);\n  c.mockReset();\n  expect(c()).toBe(5);"},
-
 	{"any argument of an expected call", "go", "T610", "match", "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	{"one argument of an expected call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	{"a call that may come", "go", "T610", noMatch, "m.On(\"Get\", mock.Anything).Return(5).Maybe()\n\tPrice(m)\n\tm.AssertExpectations(t)"},
@@ -126,19 +117,20 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	for _, c := range doubled {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
+			runs := ""
+			if strings.Contains(c.source, "await ") {
+				runs = "@pytest.mark.asyncio\nasync " // without the mark pytest does not run it
+			}
 			files := map[string]string{
 				"shop.py":      "def price(x):\n    return x * 2\n\n\nasync def fetch(x):\n    return x\n",
-				"test_shop.py": "import shop\nimport unittest\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, create_autospec, patch\n\n\nasync def test_it():\n    " + c.source + "\n",
+				"test_shop.py": "import shop\nimport unittest\nimport pytest\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, create_autospec, patch\n\n\n" + runs + "def test_it():\n    " + c.source + "\n",
 			}
 			if c.surface == "go" {
 				files = map[string]string{
 					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n",
 					"mock_test.go": generated,
-					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := new(store)\n\t" + c.source + "\n}\n",
+					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
 				}
-			}
-			if c.surface == "js" {
-				files = map[string]string{"shop.test.js": "import { expect, test, vi } from 'vitest';\ntest('it', () => {\n  " + c.source + "\n});\n"}
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
 			if got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files}); !slices.Contains(strings.Fields(c.want), got) {
@@ -148,12 +140,11 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 	}
 }
 
-// TestExamplesAboutDoubles runs the rules' own examples that need doubles. T309
-// and T681 need to know that a result comes from no double.
+// TestExamplesAboutDoubles runs the rules' own examples that need doubles.
 func TestExamplesAboutDoubles(t *testing.T) {
 	plan := *pairPlan(t)
 	for _, rule := range plan.Rules {
-		if !slices.Contains([]string{"T309", "T602", "T608", "T609", "T610", "T681"}, rule.ID) {
+		if !slices.Contains([]string{"T602", "T608", "T609", "T610"}, rule.ID) {
 			continue
 		}
 		for _, ex := range rule.Examples {

@@ -61,7 +61,7 @@ func oneRow(t *testing.T, role, place string) *frameworks.Set {
 	case "result":
 		states = "effect: step, sets: value, subject: {argument: 0}"
 	case "member":
-		states = "effect: double"
+		states, first = "effect: double", "{message: 0}, "
 	case "count", "position":
 		states = "effect: check, kind: interaction, subject: {argument: 0}"
 	case "condition":
