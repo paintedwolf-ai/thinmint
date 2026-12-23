@@ -191,9 +191,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 		switch name {
 		case "establishes":
-			return truth(v.kind == x[1].(string) || v.part.v != nil && v.part.kind == x[1].(string))
+			return truth(v.kind == x[1].(string))
 		case "direct_observation":
-			return truth(v.direct || v.part.v != nil)
+			return truth(v.direct)
+		case "weak_part":
+			return truth(v.part.v != nil)
 		case "independent_expectation":
 			return v.independent
 		}

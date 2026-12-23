@@ -79,6 +79,7 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `inspects_caught` | `(Check, Check)` | `true` if second check inspects the caught error/exception bound by the first expected-failure check |
 | `establishes` | `(ConstraintObservation, ObservationKind)` | `unknown` if `ConstraintObservation.uncertain` |
 | `direct_observation` | `(ConstraintObservation)` | `unknown` if `ConstraintObservation.uncertain` |
+| `weak_part` | `(ConstraintObservation)` | `unknown` if `ConstraintObservation.uncertain` |
 | `true_literal` | `(Value)` | `unknown` if `Value.Unknown` |
 | `size` | `(Value)` | `unknown` if `Value.Unknown` |
 | `collection` | `(Value)` | `unknown` if `Value.Unknown` |
