@@ -26,6 +26,7 @@ type summary struct {
 	changes   []changing        // what is in other values
 	open      bool              // it makes a call that is not resolved
 	hides     bool              // it may change more than what is listed
+	prints    bool              // it writes something that a test can capture
 	thrown    []thrown
 	relies    reliance
 }
@@ -147,6 +148,7 @@ func (b *summarizer) include(s *summary) {
 	b.out.acts, b.out.others = max(b.out.acts, s.acts), b.out.others || !s.total
 	b.out.callsBack, b.out.hides = b.out.callsBack || s.callsBack, b.out.hides || s.hides
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
+	b.out.prints = b.out.prints || s.prints
 	b.out.relies.add(s.relies.on...)
 }
 
@@ -265,6 +267,7 @@ func (b *summarizer) row(e checks.Expression) {
 			b.out.throws = true // what production code throws is no failure that a test states
 			continue
 		}
+		b.out.prints = b.out.prints || s.Row.Effect == "output"
 		if !harmless(s.Row) {
 			b.out.acts, b.out.others = yes, true
 		}
