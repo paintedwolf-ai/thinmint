@@ -70,7 +70,7 @@ func (w *state) loseOutside(by *graph.Value) {
 	places, changes := false, false
 	for _, s := range w.byFrame[w.globals] {
 		v, _, lost := w.now.env.last(s)
-		if v == nil || s.written == 0 || s.stood > 0 {
+		if v == nil || s.stood > 0 || !w.canChange(s) {
 			continue
 		}
 		places, changes = true, changes || !w.unwatched(s)
@@ -94,14 +94,26 @@ func (w *state) loseOutside(by *graph.Value) {
 	}
 }
 
+// canChange says that code which the walk does not see can write a variable
+// outside the functions, because the test or the project does.
+func (w *state) canChange(s *slot) bool {
+	if s.written == 0 && s.changes == notAsked {
+		s.changes = unwritten
+		if w.Rewritten(s.name) {
+			s.changes = mayChange
+		}
+	}
+	return s.written > 0 || s.changes == mayChange
+}
+
 // losable gives the points between which a loss is one for a place that was known
-// from some point on. A variable that nothing has written, or in which a double
-// can stand, keeps what it has.
+// from some point on. A variable that nothing in the test or the project writes,
+// or in which a double can stand, keeps what it has.
 func (s *slot) losable(from int) (after, before int) {
 	switch {
 	case s.object != nil:
 		return from, math.MaxInt
-	case s.written == 0:
+	case s.written == 0 && s.changes != mayChange:
 		return 0, 0
 	case s.stood > 0:
 		return max(from, s.written), s.stood
