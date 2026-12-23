@@ -33,7 +33,10 @@ func TestUnregisteredSurfaceViolates(t *testing.T) {
 	if err := os.MkdirAll(checksDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	table := "framework: pytest\nsurfaces: [py]\nbind:\n  - {kind: import, value: pytest}\nnames: {}\n"
+	if err := os.MkdirAll(filepath.Join(dir, "lifecycle"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	table := "framework: pytest\nsurfaces: [py]\nbind:\n  - {import: pytest}\nnames: {}\n"
 	if err := os.WriteFile(filepath.Join(checksDir, "pytest.yaml"), []byte(table), 0o644); err != nil {
 		t.Fatal(err)
 	}
