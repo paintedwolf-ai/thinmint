@@ -577,6 +577,68 @@ func TestCleanupAfterOneOfManyCalls(t *testing.T) {
 	}
 }
 
+// What a call on one branch may have changed is unknown after both, because of
+// that call, and it does not matter where it is read first.
+func TestMemberChangedOnOneBranch(t *testing.T) {
+	for name, c := range map[string]struct {
+		body   string
+		writer string
+	}{
+		"read after":                     {"    if flag():\n        a.run()\n    assert a.n == 1", "a.run"},
+		"read on the other branch first": {"    if flag():\n        a.run()\n    else:\n        show(a.n)\n    assert a.n == 1", "a.run"},
+		"read on the branch first":       {"    if flag():\n        a.run()\n        show(a.n)\n    assert a.n == 1", "a.run"},
+		"set again":                      {"    if flag():\n        a.run()\n    a.n = 1\n    assert a.n == 1", ""},
+		"nothing called":                 {"    if flag():\n        run()\n    assert a.n == 1", ""},
+	} {
+		x := lowered(t, python("from other import make, flag, show, run\n\ndef test_total():\n    a = make()\n    a.n = 1\n"+c.body+"\n"))
+		v := x.Checks[0].Operands[0]
+		writer := ""
+		if v.PossibleWriter != nil {
+			writer = v.PossibleWriter.Name
+		}
+		if writer != c.writer || v.Unknown != (c.writer != "") {
+			t.Errorf("%s: unknown %v because of %q, want %q", name, v.Unknown, writer, c.writer)
+		}
+	}
+}
+
+// A call into the code under test that is not entered may throw, may change
+// what it is given, and gives a value that is not known.
+func TestProductionCallThatIsNotEntered(t *testing.T) {
+	files := func(own, body string) map[string]string {
+		out := python("from shop import Order, pay\n" + own + "\ndef test_total():\n" + body)
+		out["shop.py"] = "from bank import send\n\nclass Order:\n    def __init__(self):\n        self.total = 0\n        self.lines = {}\n\n    def note(self):\n        pass\n\ndef pay(order):\n    order.total = 2\n    order.lines['a'] = 2\n    order.note()\n    return send(order)\n"
+		return out
+	}
+	x := lowered(t, files("", "    o = Order()\n    o.total = 1\n    o.lines = {'a': 1}\n    r = pay(o)\n    assert o.total == 1\n    assert o.lines['a'] == 1\n    assert r == 3\n"))
+	if len(x.Checks) != 3 {
+		t.Fatalf("%d checks", len(x.Checks))
+	}
+	for i, c := range x.Checks[:2] {
+		if v := c.Operands[0]; !v.Unknown || v.PossibleWriter == nil || v.PossibleWriter.Name != "pay" {
+			t.Errorf("check %d: the call may have changed %q, but it is unknown %v because of %v", i, v.Raw, v.Unknown, v.PossibleWriter)
+		}
+	}
+	if o := x.Checks[2].Operands[0].Origin; o == nil || o.Name != "pay" || !o.Unknown {
+		t.Errorf("the result is that of a call that is not known: %+v", o)
+	}
+	x = lowered(t, files("", "    try:\n        pay(Order())\n    except ValueError:\n        assert flag()\n"))
+	if len(x.Checks) != 1 || !slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return slices.Contains(p.Checks, x.Checks[0]) }) {
+		t.Error("the call may throw, but nothing reaches the handler")
+	}
+	// The object of a class in the test acts for it, also if the class derives from
+	// one of the code under test, or if another object holds it.
+	for name, body := range map[string]string{
+		"itself":         "    pay(Fake())\n",
+		"inside another": "    o = Order()\n    o.note = Fake().note\n    pay(o)\n",
+	} {
+		x := lowered(t, files("\nclass Fake(Order):\n    def note(self):\n        assert self.total == 2\n", body))
+		if len(x.Checks) != 1 {
+			t.Errorf("%s: %d checks run in the object of the test, want 1", name, len(x.Checks))
+		}
+	}
+}
+
 // A variable that is declared before a branch has a value on both sides of it.
 func TestVariableDeclaredBeforeABranch(t *testing.T) {
 	for name, c := range map[string]struct {

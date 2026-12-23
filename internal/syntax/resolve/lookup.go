@@ -250,7 +250,7 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 	}
 	switch {
 	case c.file.ordered() && len(seen)+len(later) > 0:
-		return reaching(append(seen, later...), c.at, s, c.ran)
+		return c.file.reaching(append(seen, later...), c.at, s, c.ran)
 	case len(seen) == 0 && c.ran:
 		return sight{ds: later}
 	}

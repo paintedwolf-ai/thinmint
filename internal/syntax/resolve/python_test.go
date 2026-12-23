@@ -145,3 +145,111 @@ class Odd(Plain):
 		t.Errorf("lineage of Base: %d classes, outside %v", len(classes), outside)
 	}
 }
+
+// A call can run a function while a variable still has an earlier value, if the
+// function exists by then.
+func TestVariableOfAClosure(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{"t.py": `def tax(): pass
+def rate(): pass
+def use(f): pass
+
+def called():
+    price = tax
+    def total(): price()  #1
+    use(total)
+    price = rate
+    use(total)
+
+def quiet():
+    price = tax
+    def total(): price()  #2
+    price = rate
+    use(total)
+
+def made_later():
+    price = tax
+    use(price)
+    price = rate
+    def total(): price()  #3
+    use(total)
+
+def made_in_a_loop():
+    keep = []
+    for n in range(3):
+        price = tax
+        for f in keep: f()
+        price = rate
+        def total(): price()  #4
+        keep.append(total)
+`})
+	expect(t, p, "t.py", []want{
+		{"#1", "price", "unknown"}, {"#2", "price", "t.py:2 function"}, {"#3", "price", "t.py:2 function"}, {"#4", "price", "unknown"},
+	})
+}
+
+// A file that writes into the table of its names can have any name.
+func TestNamesWrittenIntoATable(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"writes.py": "def tax(): pass\nfor name in ['price']:\n    globals()[name] = tax\nprice()  #1\n",
+		"inside.py": "def tax(): pass\ndef fill():\n    globals().update(price=tax)\n    locals()['rate'] = tax\nfill()\n",
+		"reads.py":  "def tax(): pass\nif 'price' in globals(): pass\nfound = globals()['tax']\nprice()  #1\n",
+		"given.py":  "def tax(): pass\nabout = {}\nset_ = vars(tax)\nexec('x = 1', about)\n",
+		"runs.py":   "def tax(): pass\nexec('price = tax')\n",
+		"local.py":  "def tax(): pass\ndef fill():\n    locals()['price'] = tax\n",
+		"passes.py": "from writes import *\n",
+		"class_.py": "def tax(): pass\nclass Open:\n    for name in ['price']:\n        locals()[name] = tax\nclass Shut:\n    names = 1\n",
+		"t.py": `import writes, inside, reads, local, passes, class_, given, runs
+writes.price  #1
+writes.tax  #2
+inside.price  #3
+reads.price  #4
+local.price  #5
+passes.price  #6
+class_.Open.price  #7
+class_.Shut.price  #8
+given.price  #9
+runs.price  #10
+`,
+	})
+	expect(t, p, "t.py", []want{{"#2", "writes.tax", "writes.py:1 function"}})
+	for _, w := range []struct{ file, mark, text, reason string }{
+		{"t.py", "#1", "writes.price", unsure}, {"t.py", "#3", "inside.price", unsure}, {"t.py", "#4", "reads.price", absent},
+		{"t.py", "#5", "local.price", absent}, {"t.py", "#6", "passes.price", unsure}, {"t.py", "#7", "class_.Open.price", unsure},
+		{"t.py", "#8", "class_.Shut.price", absent}, {"t.py", "#9", "given.price", absent}, {"t.py", "#10", "runs.price", unsure}, {"writes.py", "#1", "price", unsure}, {"reads.py", "#1", "price", undeclared},
+	} {
+		if id := p.Identity(at(t, p, w.file, w.mark, w.text)); id.Outcome != Unknown || id.Reason != w.reason {
+			t.Errorf("%s %s: got %s (%s), want unknown (%s)", w.file, w.text, said(id), id.Reason, w.reason)
+		}
+	}
+}
+
+// Names that get their values one by one are what those are.
+func TestPythonNamesInARow(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{"t.py": `def tax(): pass
+def rate(): pass
+def both(): return tax, rate
+
+price, cost = tax, rate
+price()  #1
+cost()  #2
+near, *rest = tax, rate
+near()  #3
+far, off = both()
+far()  #4
+more, less = (*[tax], rate)
+more()  #5
+price = rate
+price()  #6
+cost, price = both, cost
+price()  #7
+cost()  #8
+`})
+	expect(t, p, "t.py", []want{
+		{"#1", "price", "t.py:1 function"}, {"#2", "cost", "t.py:2 function"}, {"#3", "near", "t.py:8 name"},
+		{"#4", "far", "t.py:10 name"}, {"#5", "more", "t.py:12 name"}, {"#6", "price", "t.py:2 function"},
+		{"#7", "price", "t.py:2 function"}, {"#8", "cost", "t.py:3 function"},
+	})
+}
