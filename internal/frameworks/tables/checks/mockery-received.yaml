@@ -1,12 +1,6 @@
-# The checks of calls that were made: Mockery's library/Mockery/VerificationDirector.php. Each link makes the
-# check again. atLeast and atMost change the number after them, and have no row.
+# The arguments of a check of calls that were made: library/Mockery/VerificationDirector.php.
 framework: mockery
 surfaces: [php]
 bind: [{chain: mockery-received}]
 names:
   with: {effect: step, operands: [{arguments: {rest: 0}, group: mockery}]}
-  withAnyArgs: {effect: step}
-  once: {effect: step, operands: [{count: {value: 1}}]}
-  twice: {effect: step, operands: [{count: {value: 2}}]}
-  times:
-  - {takes: {count: [1]}, effect: step, operands: [{count: 0}]}
