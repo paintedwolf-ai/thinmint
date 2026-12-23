@@ -37,11 +37,42 @@ type Assumption struct {
 	At     syntax.Node
 }
 
+const linearDedupLimit = 16
+
 func also(list, more []Assumption) []Assumption {
-	for _, a := range more {
-		if !slices.Contains(list, a) {
-			list = append(slices.Clip(list), a)
+	if len(more) == 0 {
+		return list
+	}
+	copied := false
+	if len(list)+len(more) <= linearDedupLimit {
+		for i, a := range more {
+			if slices.Contains(list, a) {
+				continue
+			}
+			if !copied {
+				out := make([]Assumption, len(list), len(list)+len(more)-i)
+				copy(out, list)
+				list, copied = out, true
+			}
+			list = append(list, a)
 		}
+		return list
+	}
+	seen := make(map[Assumption]struct{}, len(list)+len(more))
+	for _, a := range list {
+		seen[a] = struct{}{}
+	}
+	for i, a := range more {
+		if _, ok := seen[a]; ok {
+			continue
+		}
+		if !copied {
+			out := make([]Assumption, len(list), len(list)+len(more)-i)
+			copy(out, list)
+			list, copied = out, true
+		}
+		seen[a] = struct{}{}
+		list = append(list, a)
 	}
 	return list
 }
@@ -60,8 +91,9 @@ func (id Identity) assumes(reason Assumes) bool {
 // aside answers a question whose answer is remembered for others. What it
 // relies on is a part of that answer, and not of the one that led to it.
 func aside[T any](q *asker, answer func() T) T {
-	before := q.relied
+	before, beforeSeen := q.relied, q.reliedSeen
+	q.relied, q.reliedSeen = nil, nil
 	out := answer()
-	q.relied = before
+	q.relied, q.reliedSeen = before, beforeSeen
 	return out
 }

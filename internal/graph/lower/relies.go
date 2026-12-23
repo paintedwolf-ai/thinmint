@@ -2,6 +2,7 @@ package lower
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -11,15 +12,52 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+const linearRelianceLimit = 16
+
 // reliance is what the answers about the source took for granted.
-type reliance struct{ on []resolve.Assumption }
+type reliance struct {
+	on   []resolve.Assumption
+	seen map[resolve.Assumption]struct{}
+}
 
 func (r *reliance) add(all ...resolve.Assumption) {
+	if len(all) == 0 {
+		return
+	}
+	if r.seen == nil && len(r.on)+len(all) > linearRelianceLimit {
+		r.seen = make(map[resolve.Assumption]struct{}, len(r.on)+len(all))
+		for _, a := range r.on {
+			r.seen[a] = struct{}{}
+		}
+	}
+	if r.seen != nil {
+		for _, a := range all {
+			if _, ok := r.seen[a]; !ok {
+				r.seen[a] = struct{}{}
+				r.on = append(r.on, a)
+			}
+		}
+		return
+	}
 	for _, a := range all {
 		if !slices.Contains(r.on, a) {
 			r.on = append(r.on, a)
 		}
 	}
+}
+
+func (r *reliance) cloneFrom(other *reliance) {
+	r.on = slices.Clone(other.on)
+	r.seen = maps.Clone(other.seen)
+}
+
+func (r *reliance) truncate(n int) {
+	if r.seen != nil {
+		for _, a := range r.on[n:] {
+			delete(r.seen, a)
+		}
+	}
+	r.on = r.on[:n:n]
 }
 
 // relying passes every question on and keeps the assumptions of the answers, so

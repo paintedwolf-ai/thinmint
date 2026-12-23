@@ -121,7 +121,7 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 		if !known || len(set) > 0 {
 			return nil
 		}
-		k.relied = also(k.relied, assumed)
+		k.note(assumed)
 		ds = append(slices.Clone(ds), others...)
 	}
 	for _, d := range ds {
@@ -130,7 +130,7 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 		if !ok {
 			return nil
 		}
-		k.relied = also(k.relied, assumed)
+		k.note(assumed)
 		switch {
 		case d.typ.Valid():
 			one = k.ofType(d.typ)
