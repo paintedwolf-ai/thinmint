@@ -1,4 +1,4 @@
-# Catch2 3 and 2, catch_test_macros.hpp and catch_matchers.hpp. CHECK records a failure and goes on.
+# Catch2 3.16 and 2.13, catch_test_macros.hpp and catch_matchers.hpp. CHECK records a failure and goes on.
 # With CATCH_CONFIG_PREFIX_ALL every name starts with CATCH_. A condition is one argument,
 # although the macro takes several for the sake of commas in it.
 framework: catch2
@@ -33,6 +33,8 @@ names:
   CHECK_THAT: {effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: catch2}]}
   STATIC_CHECK: {effect: check, kind: truthy, evaluated: compile, subject: {argument: 0}}
   STATIC_CHECK_FALSE: {effect: check, kind: falsy, evaluated: compile, subject: {argument: 0}}
+  # Made by the compiler, or when it runs with CATCH_CONFIG_RUNTIME_STATIC_REQUIRE.
+  STATIC_CHECK_THAT: {effect: check, evaluated: compile, subject: {argument: 0}, operands: [{matcher: 1, group: catch2}]}
   # A false condition is reported, and the test does not fail by it.
   CHECK_NOFAIL: {effect: none, operands: [{arguments: {rest: 0}}]}
   CATCH_CHECK: CHECK
@@ -46,3 +48,4 @@ names:
   CATCH_STATIC_CHECK: STATIC_CHECK
   CATCH_STATIC_CHECK_FALSE: STATIC_CHECK_FALSE
   CATCH_CHECK_NOFAIL: CHECK_NOFAIL
+  CATCH_STATIC_CHECK_THAT: STATIC_CHECK_THAT

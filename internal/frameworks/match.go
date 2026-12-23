@@ -15,8 +15,8 @@ func Load(path string) (*Set, error) { return load(os.DirFS(path), ".") }
 // Match is what the tables say of one name. More than one table can.
 type Match struct {
 	From      []Origin
-	checks    []*CheckRow
-	lifecycle []*LifecycleRow
+	checks    [][]*CheckRow // the alternatives of each origin
+	lifecycle [][]*LifecycleRow
 }
 
 // Origin is the table and the name that a row stands under.
@@ -28,6 +28,11 @@ type Origin struct {
 // Check returns the check row for a call, and the fields that are not known. It
 // is nil if there is none that fits.
 func (m Match) Check(c Call) (*CheckRow, []string) { return choose[CheckRow](m.checks, c) }
+
+// Assigned reports whether the check rows are about an assignment to the name.
+func (m Match) Assigned() bool {
+	return slices.ContainsFunc(m.checks, func(rows []*CheckRow) bool { return slices.ContainsFunc(rows, (*CheckRow).Assigned) })
+}
 
 // Lifecycle returns the lifecycle row for a call, and the fields that are not
 // known. It is nil if there is none.
@@ -41,6 +46,19 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 func (s *Set) Row(surface string, id resolve.Identity, runners ...string) (Match, bool) {
 	return s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
 		return t.group() == "" && t.reaches(surface, id, name, runners)
+	})
+}
+
+// Instance returns the rows of the name that makes a value which the lifecycle
+// provides, as unittest.mock.MagicMock does. The value is what a call of it gives.
+func (s *Set) Instance(surface, provided string) (Match, bool) {
+	at := strings.LastIndex(provided, separator(surface))
+	if at < 0 {
+		return Match{}, false
+	}
+	module, made := provided[:at], provided[at+len(separator(surface)):]
+	return s.match(surface, made, func(t *Table, name string) bool {
+		return t.group() == "" && name == made && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Import == module })
 	})
 }
 
@@ -118,7 +136,7 @@ func (s *Set) Registrations(surface string) []Match {
 		for _, name := range sortedNames(t.Lifecycle) {
 			for _, r := range t.Lifecycle[name] {
 				if slices.Contains([]string{"annotation", "base", "convention"}, r.By) || r.Registers == "provider" && r.By == "" {
-					out = append(out, Match{From: []Origin{t.origin(name)}, lifecycle: []*LifecycleRow{r}})
+					out = append(out, Match{From: []Origin{t.origin(name)}, lifecycle: [][]*LifecycleRow{{r}}})
 				}
 			}
 		}
@@ -136,6 +154,16 @@ func (s *Set) Supplies(surface, module, member string) (found, macro bool) {
 	return found, slices.ContainsFunc(m.From, func(o Origin) bool {
 		return slices.ContainsFunc(o.Bind, func(b Binding) bool { return b.Import == module && b.Space == "macro" })
 	})
+}
+
+// Extends reports whether a table lists the member among those that an import of
+// the module adds to values of other types. Such a member is no name of the
+// module, so Supplies does not list it.
+func (s *Set) Extends(surface, module, member string) bool {
+	_, ok := s.match(surface, lastPart(member), func(t *Table, name string) bool {
+		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Extension == module && module != "" })
+	})
+	return ok
 }
 
 // Ambient reports whether the runner supplies the name without an import.
@@ -185,8 +213,8 @@ func (s *Set) match(surface, last string, found func(t *Table, name string) bool
 			continue
 		}
 		m.From = append(m.From, t.origin(name))
-		m.checks = append(m.checks, t.Checks[name]...)
-		m.lifecycle = append(m.lifecycle, called...)
+		m.checks = append(m.checks, t.Checks[name])
+		m.lifecycle = append(m.lifecycle, called)
 	}
 	return m, m.From != nil
 }

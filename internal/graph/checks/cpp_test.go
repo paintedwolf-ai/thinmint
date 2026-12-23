@@ -7,6 +7,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
 // cppNames stands for the resolver, which does not answer for C++ yet. A bare name
@@ -125,6 +126,117 @@ func TestGoogleMockMatchers(t *testing.T) {
 		"matcher of the project": {`EXPECT_THAT(x, IsShiny())`, "equal(x expected:call) assumed"},
 		"death by a matcher":     {`EXPECT_DEATH(f(x), HasSubstr("a"))`, "pattern must_end(call matcher:{contains(- expected:a)})"},
 	})
+}
+
+func TestGoogleMockCalls(t *testing.T) {
+	t.Parallel()
+	names := cppNames{header: "gmock/gmock.h", spaces: []string{"::testing"}, groups: []string{"gmock", "gmock-count", "gmock-action"}}
+	for _, c := range []struct{ source, want, gives string }{
+		{`EXPECT_CALL(m, get(3))`, "interaction(m call:call count:1)", ""},
+		{`EXPECT_CALL(m, get)`, "interaction(m call:get count:1)", ""},
+		{`EXPECT_CALL(m, get())`, "interaction(m call:call count:1)", ""},
+		{`EXPECT_CALL(m, get(3)).Times(2)`, "interaction(m call:call count:2)", ""},
+		{`EXPECT_CALL(m, get(3)).Times(AtLeast(2))`, "interaction(m call:call count least:2)", ""},
+		{`EXPECT_CALL(m, get(3)).Times(testing::Between(1, 3))`, "interaction(m call:call count least:1 count most:3)", ""},
+		{`EXPECT_CALL(m, get(3)).Times(AnyNumber())`, "interaction(m call:call count least:0)", ""},
+		{`EXPECT_CALL(m, get(3)).Times(n)`, "interaction(m call:call count:1)?", ""},
+		{`EXPECT_CALL(m, get(3)).WillOnce(Return(5))`, "interaction(m call:call count:1)", "value 5 once"},
+		{`EXPECT_CALL(m, get(3)).WillOnce(Return(5)).WillOnce(Return(6))`, "interaction(m call:call count unknown:)", "value 5 once; value 6 once"},
+		{`EXPECT_CALL(m, get(3)).WillRepeatedly(Return(5))`, "interaction(m call:call count unknown:)", "value 5"},
+		{`EXPECT_CALL(m, get(3)).WillOnce(Return(5)).WillRepeatedly(Return(6))`, "interaction(m call:call count unknown:)", "value 5 once; value 6"},
+		{`EXPECT_CALL(m, get(3)).Times(1).WillOnce(Return(5))`, "interaction(m call:call count:1)", "value 5 once"},
+		{`EXPECT_CALL(m, get(3)).Times(2).WillOnce(Return(5)).WillOnce(Return(6))`, "interaction(m call:call count:2)", "value 5 once; value 6 once"},
+		{`EXPECT_CALL(m, get(3)).Times(4).WillRepeatedly(Return(5))`, "interaction(m call:call count:4)", "value 5"},
+		{`EXPECT_CALL(m, get(3)).WillOnce(Invoke(f))`, "interaction(m call:call count:1)", "implementation f once"},
+		{`EXPECT_CALL(m, get(3)).WillOnce([](int x) { return x; })`, "interaction(m call:call count:1)", "value lambda once"},
+		{`EXPECT_CALL(m, get(3)).WillOnce(Throw(e))`, "interaction(m call:call count:1)", "failure e once"},
+		{`EXPECT_CALL(m, get(3)).WillOnce(DoAll(save, Return(5)))`, "interaction(m call:call count:1)", "?"},
+		{`EXPECT_CALL(m, get(3)).WillOnce(action)`, "interaction(m call:call count:1)", "?"},
+		{`EXPECT_CALL(m, get(3)).With(Lt())`, "interaction(m call:call count:1)?; ?", ""},
+		{`ON_CALL(m, get(3)).WillByDefault(Return(5))`, "", "value 5"},
+	} {
+		e, ok := Read(Context{Program: names, Set: frameworks.Builtin()}, cppExpression(t, c.source))
+		if got := said(e, ok); got != c.want {
+			t.Errorf("%s\ngot  %s\nwant %s", c.source, got, c.want)
+		}
+		if got := given(e); got != c.gives {
+			t.Errorf("%s gives %s, want %s", c.source, got, c.gives)
+		}
+	}
+	for define, want := range map[string]string{"#define LOAD get\n": "get", "#ifdef FAST\n#define LOAD get\n#endif\n": "", "": "LOAD"} {
+		tree, err := syntax.Parse("x.cc", st.Surface(t, "cpp"), []byte(define+strings.Replace(cppTest, "HERE", "EXPECT_CALL(m, LOAD)", 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, _ := Read(Context{Program: names, Set: frameworks.Builtin()}, expressionAt(tree.Root(), len(define)+strings.Index(cppTest, "HERE")))
+		if s := e.Steps[0]; s.Operands[0].Value.Text != want || (len(s.Gaps) > 0) != (want == "") {
+			t.Errorf("after %q: the member is %q, gaps %v", define, s.Operands[0].Value.Text, s.Gaps)
+		}
+	}
+	e, _ := Read(Context{Program: names, Set: frameworks.Builtin()}, cppExpression(t, `EXPECT_CALL(m, get(_, Gt(3), 4))`))
+	var got []string
+	for _, o := range e.Steps[0].Operands[0].Arguments {
+		if o.Matcher != nil {
+			got = append(got, "{"+said(*o.Matcher, true)+"}")
+		} else {
+			got = append(got, shown(o.Node))
+		}
+	}
+	if want := "{} {gt(- bound:3)} 4"; strings.Join(got, " ") != want {
+		t.Errorf("arguments: got %v, want %s", got, want)
+	}
+}
+
+func cppExpression(t *testing.T, source string) syntax.Node {
+	t.Helper()
+	tree, err := syntax.Parse("x.cc", st.Surface(t, "cpp"), []byte(strings.Replace(cppTest, "HERE", source, 1)))
+	if err != nil || len(tree.Losses()) > 0 {
+		t.Fatalf("%s does not parse: %v", source, err)
+	}
+	return expressionAt(tree.Root(), strings.Index(cppTest, "HERE"))
+}
+
+// Whoever reads the check needs to know that a return in the argument leaves the
+// function around it.
+func TestWrittenCode(t *testing.T) {
+	t.Parallel()
+	names := cppNames{header: "gtest/gtest.h", spaces: []string{"::testing"}}
+	for source, written := range map[string]bool{`EXPECT_THROW({ f(x); }, Failure)`: true, `EXPECT_TRUE(f(x))`: false} {
+		e, ok := Read(Context{Program: names, Set: frameworks.Builtin()}, cppExpression(t, source))
+		if !ok || e.Steps[0].Subject.Source.Written != written {
+			t.Errorf("%s: the argument is the code that runs: %v", source, !written)
+		}
+	}
+}
+
+// given writes what the calls of a double give.
+func given(e Expression) string {
+	var out []string
+	for _, s := range e.Steps {
+		for _, by := range append([]Step{s}, s.Sets...) {
+			if by.Row.Sets == "" {
+				continue
+			}
+			if len(by.Gaps)+len(by.Unknown) > 0 {
+				out = append(out, "?")
+				continue
+			}
+			row, text := by.Row, ""
+			if by.States != nil {
+				row = by.States
+			}
+			for _, o := range by.Operands {
+				if o.Role == frameworks.AsResult {
+					text = row.Sets + " " + shown(o.Node)
+				}
+			}
+			if by.Row.Once {
+				text += " once"
+			}
+			out = append(out, text)
+		}
+	}
+	return strings.Join(out, "; ")
 }
 
 func TestCatch2Rows(t *testing.T) {

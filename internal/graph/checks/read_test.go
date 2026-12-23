@@ -32,7 +32,7 @@ names:
   double: {effect: double, yields: double, members: same}
   rigid: {effect: double, yields: double}
   spy: {effect: double, replaces: {object: 0, member: 1}, during: until}
-  expects: {effect: check, evaluated: end, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
+  expects: {effect: check, kind: interaction, evaluated: end, subject: receiver, operands: [{count: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
   verify: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {link: "*"}}, {count: {value: 1}}], yields: expected}
   told: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, group: m}]}
   waits: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {limit: 2}]}
@@ -56,7 +56,11 @@ framework: counts
 surfaces: [py, js]
 bind: [{import: counts}, {matcher: counts}]
 names:
-  exactly: {effect: check, kind: interaction, operands: [{count: 0}]}
+  exactly: {effect: step, operands: [{count: 0}]}
+  least: {effect: step, operands: [{count: 0, counts: least}]}
+  between: {effect: step, operands: [{count: 0, counts: least}, {count: 1, counts: most}]}
+  never: {effect: step, operands: [{count: {value: 0}}]}
+  odd: {effect: step}
 `,
 	"expected": `
 framework: expected
@@ -65,9 +69,9 @@ bind: [{chain: expected}]
 names:
   method: {effect: step, operands: [{call: 0, refers: declaration}]}
   given: {effect: step, operands: [{arguments: {rest: 0}, group: m}]}
-  times: {effect: step, operands: [{count: 0}]}
+  times: {effect: step, operands: [{count: 0, group: counts}]}
   gives: {effect: step, sets: value, operands: [{result: 0}]}
-  answers: {effect: step, sets: once, operands: [{result: 0}, {count: none, counts: once}]}
+  answers: {effect: step, sets: value, once: true, operands: [{result: 0}, {count: none, counts: unknown}]}
   repeats: {effect: step, sets: value, operands: [{result: 0}, {count: none, counts: unknown}]}
 `,
 	"nextonly": `
@@ -328,6 +332,9 @@ func check(s Step) string {
 		role := string(o.Role)
 		if o.Item {
 			role = "item"
+		}
+		if o.Row.Counts != "" {
+			role += " " + o.Row.Counts
 		}
 		fmt.Fprintf(&b, " %s:%s", role, v)
 	}
@@ -590,14 +597,22 @@ func TestExpectedCall(t *testing.T) {
 		"the usual number":          {verify(), "call:call count:1", 0, false},
 		"another number":            {then(verify(), "times", num("3")), "call:call count:3", 0, false},
 		"one result":                {then(verify(), "answers", num("7")), "call:call count:1", 1, false},
-		"results of two calls":      {then(then(verify(), "answers", num("7")), "answers", num("8")), "call:call count:", 2, false},
-		"results of three calls":    {then(then(then(verify(), "answers", num("7")), "answers", num("8")), "answers", num("9")), "call:call count:", 3, false},
-		"a result for all calls":    {then(verify(), "repeats", num("7")), "call:call count:", 1, false},
-		"one, then all":             {then(then(verify(), "answers", num("7")), "repeats", num("8")), "call:call count:", 2, false},
+		"results of two calls":      {then(then(verify(), "answers", num("7")), "answers", num("8")), "call:call count unknown:", 2, false},
+		"results of three calls":    {then(then(then(verify(), "answers", num("7")), "answers", num("8")), "answers", num("9")), "call:call count unknown:", 3, false},
+		"a result for all calls":    {then(verify(), "repeats", num("7")), "call:call count unknown:", 1, false},
+		"one, then all":             {then(then(verify(), "answers", num("7")), "repeats", num("8")), "call:call count unknown:", 2, false},
 		"a number and all":          {then(then(verify(), "times", num("3")), "repeats", num("7")), "call:call count:3", 1, false},
 		"a number and two results":  {then(then(then(verify(), "times", num("2")), "answers", num("7")), "answers", num("8")), "call:call count:2", 2, false},
 		"a number before a result":  {then(then(verify(), "times", num("3")), "answers", num("7")), "call:call count:3", 1, false},
 		"a number after a result":   {then(then(verify(), "answers", num("7")), "times", num("3")), "call:call count:3", 1, false},
+		"at least":                  {then(verify(), "times", on("counts.least", num("3"))), "call:call count least:3", 0, false},
+		"a range":                   {then(verify(), "times", on("counts.between", num("1"), num("3"))), "call:call count least:1 count most:3", 0, false},
+		"never":                     {then(verify(), "times", on("counts.never")), "call:call count:0", 0, false},
+		"never and once":            {then(then(verify(), "times", on("counts.never")), "times", num("1")), "call:call count:0 count:1", 0, true},
+		"a number of the project":   {then(verify(), "times", st.Name("n")), "call:call count:1", 0, true},
+		"a number without a row":    {then(verify(), "times", on("counts.other")), "call:call count:1", 0, true},
+		"a row without a number":    {then(verify(), "times", on("counts.odd")), "call:call count:1", 0, true},
+		"a longer number":           {then(verify(), "times", on("counts.exactly", num("1"), num("2"))), "call:call count:1", 0, true},
 		"two numbers":               {then(then(verify(), "times", num("3")), "times", num("4")), "call:call count:3 count:4", 0, true},
 	} {
 		one := st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems)
@@ -631,6 +646,7 @@ func TestMatcherAmongArguments(t *testing.T) {
 		"name":                {on("call.told", d(), save(st.Name("y"))), "y assumed", false},
 		"inside a function":   {on("call.told", d(), lambda(save(on("m.eq", num("4"))))), "{equal(- expected:4)}", false},
 		"spread":              {on("call.told", d(), save(num("3"), spreading(st.Name("ys")))), "3", true},
+		"name for the call":   {on("call.told", d(), st.Name("e")), "", true}, // it can hold the function
 	} {
 		e, ok := Read(in, st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems))
 		if !ok || len(e.Steps) != 1 || len(e.Steps[0].Operands) != 1 {

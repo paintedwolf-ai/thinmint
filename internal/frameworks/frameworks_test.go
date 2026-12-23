@@ -119,6 +119,16 @@ func TestLoad(t *testing.T) {
 		{"least of a value", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, counts: least}]}", "", "counts belongs to a count"},
 		{"failure that passes through a value", head + "  eq: {effect: check, kind: equal, never_accepts: [a.F]}", "", "never_accepts belongs to"},
 		{"members of no chain", head + "  eq: {effect: step, members: same}", "", "members needs yields"},
+		{"option by type", head + "  m: {effect: double, options: [{at: {argument: x}, type: failure, then: {sets: failure, operands: [{result: x}]}}]}", "", ""},
+		{"option by type and value", head + "  m: {effect: double, options: [{at: {argument: x}, type: list, is: [a], then: {sets: value}}]}", "", "for values, for one type"},
+		{"alternative for a failure", head + "  m: {takes: {types: [failure]}, effect: double}", "", "only an option asks"},
+		{"operand for a failure", head + "  m: {effect: check, kind: equal, operands: [{expected: 0, type: failure}]}", "", "only an option asks"},
+		{"one call", head + "  m: {effect: double, sets: failure, once: true}", "", ""},
+		{"one call of several results", head + "  m: {effect: double, sets: results, once: true}", "", "once belongs to"},
+		{"raised value", head + "  m: {effect: double, sets: value, raises: true}", "", "raises belongs to"},
+		{"value for a while", head + "  m: {effect: double, replaces: {argument: 0}, during: block, gives: a, members: same}", "", ""},
+		{"check that gives", head + "  m: {effect: check, kind: equal, gives: a}", "", "gives belongs to"},
+		{"record of a check", head + "  m: {effect: check, kind: equal, returns: record}", "", "only a step returns the record"},
 		{"equality of the type", head + "  eq: {effect: check, kind: equal, compares: [deep, method]}", "", ""},
 		{"two equalities", head + "  eq: {effect: check, kind: equal, compares: [own, method]}", "", "exclude each other"},
 		{"same size of an equality", head + "  eq: {effect: check, kind: equal, compares: [same_size]}", "", "same_size belongs to"},
@@ -141,11 +151,9 @@ func TestLoad(t *testing.T) {
 		{"skip that stays", head + "  skip: {effect: skip, failure: record}", "", "a skip says by its failure"},
 		{"option by a part of a text", "", head + "  T: {registers: test, by: call, options: [{at: {argument: 0}, matches: ^x, then: {modifies: [skip]}}]}", ""},
 		{"option by no pattern", "", head + "  T: {registers: test, by: call, options: [{at: {argument: 0}, matches: (, then: {modifies: [skip]}}]}", "matches: error parsing"},
-		{"option by a text and a part", "", head + "  T: {registers: test, by: call, options: [{at: {argument: 0}, is: [x], matches: x, then: {modifies: [skip]}}]}", "by is or by matches"},
+		{"option by a text and a part", "", head + "  T: {registers: test, by: call, options: [{at: {argument: 0}, is: [x], matches: x, then: {modifies: [skip]}}]}", "or for a pattern"},
 		{"unknown number", head + "  eq: {effect: step, operands: [{count: none, counts: unknown}]}", "", ""},
 		{"unknown number in a place", head + "  eq: {effect: step, operands: [{count: 0, counts: unknown}]}", "", "in no place"},
-		{"one call", head + "  eq: {effect: step, sets: once, operands: [{result: 0}, {count: none, counts: once}]}", "", ""},
-		{"one call without a result", head + "  eq: {effect: step, operands: [{count: none, counts: once}]}", "", "sets a result"},
 		{"number in no place", head + "  eq: {effect: step, operands: [{count: none}]}", "", "in no place"},
 		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no file before this one is "b"`},
 	} {
@@ -188,7 +196,7 @@ func TestNegateIsItsOwnInverse(t *testing.T) {
 
 func TestNamesForTheResolver(t *testing.T) {
 	set, err := load(tables(map[string]string{
-		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {import: h, space: macro}]\nnames:\n  eq: {effect: check, kind: equal}\n",
+		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {import: h, space: macro}, {extension: x}]\nnames:\n  eq: {effect: check, kind: equal}\n",
 		"lifecycle/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{ambient: true}]\nnames:\n  it: {registers: test, by: call}\n  Fact: {registers: test, by: annotation}\n",
 	}), ".")
 	if err != nil {
@@ -204,10 +212,14 @@ func TestNamesForTheResolver(t *testing.T) {
 		{"py", "m", "eq", false, false},
 		{"go", "h", "eq", true, true},
 		{"go", "m.Case", "eq", true, false},
+		{"go", "x", "eq", false, false},
 	} {
 		if found, macro := set.Supplies(c.surface, c.module, c.member); found != c.found || macro != c.macro {
 			t.Errorf("%+v: got %v, %v", c, found, macro)
 		}
+	}
+	if !set.Extends("go", "x", "eq") || set.Extends("go", "m", "eq") || set.Extends("go", "x", "it") || set.Extends("go", "", "eq") {
+		t.Error("Extends does not follow the extension binding")
 	}
 	if !set.Ambient("go", "it") || set.Ambient("go", "eq") {
 		t.Error("Ambient does not follow the ambient binding")

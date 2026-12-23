@@ -113,6 +113,9 @@ func (r *reader) read(n syntax.Node, start find) (Expression, bool) {
 		}
 		if c.name != "" {
 			m, ok := r.set.Link(r.surface, c.name, l.name)
+			if ok && m.Assigned() && !assigned(l.node).present && !assigned(l.node).open {
+				ok = false // the value is only read
+			}
 			if !ok && c.members {
 				c.member(l)
 				rest = rest[1:]
@@ -147,7 +150,17 @@ func (r *reader) held(l link) (Chain, bool) {
 		return Chain{}, false
 	}
 	v, ok := r.known(l.object)
-	return v.Chain, ok && v.Chain.name != ""
+	if !ok || v.Chain.name != "" || v.Identity.Outcome != resolve.External {
+		return v.Chain, ok && v.Chain.name != ""
+	}
+	m, _ := r.set.Instance(r.surface, v.Identity.FullName())
+	row, _ := m.Check(frameworks.Call{})
+	if row == nil || row.Yields == "" {
+		return Chain{}, false
+	}
+	var c chain
+	c.follow(row, Subject{})
+	return c.Chain, true
 }
 
 // longest finds the longest name with rows, up to the first call: expect.soft(x)

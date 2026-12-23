@@ -1,4 +1,4 @@
-# Catch2 3 and 2, catch_test_macros.hpp and catch_message.hpp. FAIL and SKIP throw. A
+# Catch2 3.16 and 2.13, catch_test_macros.hpp and catch_message.hpp. FAIL and SKIP throw. A
 # skipped test that has also failed is a failed test.
 framework: catch2
 surfaces: [cpp]

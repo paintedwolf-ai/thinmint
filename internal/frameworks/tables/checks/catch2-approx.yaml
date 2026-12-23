@@ -1,4 +1,4 @@
-# Catch2 3 and 2, catch_approx.cpp. It takes part in ==. The default is 100 times the
+# Catch2 3.16 and 2.13, catch_approx.cpp. It takes part in ==. The default is 100 times the
 # epsilon of a float, relative to the value given here. A link such as margin has no row.
 framework: catch2
 surfaces: [cpp]

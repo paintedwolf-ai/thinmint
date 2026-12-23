@@ -155,6 +155,7 @@ func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
 func (s *Set) Equal(surface string, id resolve.Identity) (m Match, group string, ok bool)
 func (s *Set) Registrations(surface string) []Match // by annotation, base or convention, and supplied by name
 func (s *Set) Supplies(surface, module, member string) (found, macro bool)
+func (s *Set) Extends(surface, module, member string) bool // a member that an import adds to other types
 func (s *Set) Ambient(surface, name string) bool
 
 type Match struct{ From []Origin }
@@ -1043,14 +1044,20 @@ each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
 
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
-Each has `takes`: a `count` of arguments, `types` by position, or both. The types are
+Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
+the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `callable`, `pattern`, `class`, `object` for a value with
-members, and `any`. An object or a map that is
+members, `list` for a list or a tuple, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
-may be one, and a list is none of these. If only one alternative is left and it only may fit,
+may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
 several may fit, the fields on which they agree hold, so the alternatives of a name
 must cover every type that its arguments can have.
+
+Of two alternatives that both fit for certain, one takes the place of the other if it
+states a type wherever the other does, and at one more place. This is how a language
+chooses an overload. If the more exact one only may fit, both stay. Between two tables
+that have the name, both always stay.
 
 `options` says what an argument changes:
 
@@ -1063,8 +1070,11 @@ fixture:
 ```
 
 The fields in `then` replace those of the row if the place in `at` holds one of the
-values in `is`, or holds anything if there is no `is`. They are unknown if that
-cannot be decided, or if two options that apply disagree.
+values in `is`, a value of the type in `type`, or anything if there is neither. They
+are unknown if that cannot be decided, or if two options that apply disagree. The
+types are those of `takes`, and `failure`: a class of the failure types or an instance
+of one, which is then no `class` or `object`. If options ask for the type of an argument
+and it has none that they name, the argument has no meaning.
 
 `matches` stands in place of `is` and is a regular expression, in Go's syntax and not
 anchored, that a text must match. It is only for a rule that the runner documents, and
@@ -1072,7 +1082,9 @@ the comment names the place. A text that is not constant leaves the fields unkno
 `spelled: true` beside an argument says that a macro makes a text of what stands there.
 A name that is a macro in the tree is replaced first, as in
 `#define MAYBE_X DISABLED_X`. If it has several definitions, or one in an arm of an
-`#if`, the text is unknown. Without `spelled` a bare name is a variable:
+`#if`, the text is unknown. Without `spelled` a bare name is a variable. In a `call`
+operand it is so the member that is expected, with any arguments, as in
+`EXPECT_CALL(m, Save)`:
 
 ```yaml
 - {at: {argument: 1, spelled: true}, matches: ^DISABLED_, then: {modifies: [skip]}}
@@ -1173,7 +1185,7 @@ difference matters. With `boxes: true`, a primitive has the type of its wrapper.
 |---|---|
 | `argument: n` | that positional argument, or `argument: label` |
 | `receiver` | the value the name was reached through. On a chain this is the chain's subject. |
-| `block` | the call's trailing block, or the body of the `resource` the call opens |
+| `block` | the call's trailing block, or the body of the `resource` the call opens. A check of a value calls the block and looks at what it returns. |
 | `rest` | the statements that follow in the test, as after PHPUnit's `expectException` |
 | `rest: n` | with `use: holds_checks`, every function from position `n`. All run in order, and the check fails after the last one if any failed. |
 | `none` | nothing |
@@ -1231,7 +1243,8 @@ are:
 | `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
 | `labeled` | every argument with a label that no other operand takes |
-| `type_argument: n` | `Assert.Throws<E>(...)` |
+| `assigned` | the value assigned to the member that the row names: the 3 in `m.return_value = 3`. The row means nothing where the member is only read. An assignment to several targets, or with an operator, gives no value. |
+| `type_argument: n` | `Assert.Throws<E>(...)`. If it is not written, the language infers it, and the check is unknown. |
 | `link: name` | the 10 in `be_within(1).of(10)` |
 | `stream` | what follows `<<` after a C++ assertion |
 | `value: v` | a constant that the name itself states: the `true` in `toBeTrue()`, the null in `assertNull(x)` |
@@ -1254,14 +1267,21 @@ are:
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
   On a link, `{count: none, counts: unknown}` says that it changes the number in a way
-  that no row states, as gMock's `WillRepeatedly` does. `{count: none, counts: once}` is
-  for a link that gives the result of one call, as `WillOnce` does: the first leaves the
-  usual number, and a second makes it unknown. A number that the chain states takes the
-  place of both, wherever it stands.
+  that no row states, as gMock's `WillRepeatedly` does. Beside `once: true`, as for
+  `WillOnce`, the first such link leaves the usual number, and a second makes it unknown.
+  A number that the chain states takes the place of both, wherever it stands.
   With `constrains: count`, `count` is the number of checks.
+- `group` on a `count` names the calls that give one, as in `Times(AtLeast(2))` or
+  `verify(m, times(2))`. Their rows are steps with a `count` and `counts`, and a range has
+  two of them. An argument that is a number is the count itself. Of any other argument
+  without a row in the group the count is not known.
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
+- `group` on a `count` or a `result` names rows that give it: the number in
+  `Times(AtLeast(2))`, and what is set in `WillOnce(Return(5))`. These rows are steps with
+  a `count`, or with `sets` and a `result`. Without a row, a number is the count itself
+  and a function is what a call runs. Anything else is unknown.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
@@ -1318,7 +1338,7 @@ In the chain that such a check yields, or any check of one `call`, each link bel
 the one expected call: a step with `call`, `arguments` or `count` limits which calls
 count, and one with `sets` says what they give. A `count` in a link takes the place of
 one that the row states as a `value`. A `call` with `refers: declaration` is the name of
-the member, as in `method("save")`. A name that is not constant, no name, two numbers or a
+the member, as in `method("save")`. A name that is not constant, no name, two numbers that are not a range, or a
 link without a row leave the whole check unknown.
 
 ### Links
@@ -1327,11 +1347,12 @@ A row on a chain can be a check, a step, or both.
 
 | Field | Values |
 |---|---|
-| `members` | beside `yields`. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
+| `gives` | the chain of what a resource binds or a decorator passes on, where that is not what the call returns. `with patch(...) as m` gives a mock, and `patch(...)` returns a patcher. With `sets: binding` the value itself is given. |
+| `members` | beside `yields`, or about the chain in `gives` if there is one. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, or `difference`: a value that is empty if it held |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, or `record`: what a double has recorded of its calls, whose content is not known |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.
@@ -1411,10 +1432,13 @@ change. Every call records the binding its callee was read from.
 | Field | Values |
 |---|---|
 | `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. One that does not resolve is unknown. |
-| `during` | `block`: the resource, decorated function or class. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
+| `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
-| `sets` | on a row that configures a double: `value`, `once`, `implementation`, `failure`. The operand `result` is what is set. Several in a row are used in order, one for each call. |
+| `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: one for each call, in order, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. What a call after the last of the `results` does is unknown. |
+| `once` | beside `sets`: it holds for one call. Several in a row are used in order. |
+| `raises` | beside `sets: results`: a failure among them is raised. Without it, it is a value like the others. |
+| `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. If the reset may not run, the count is unknown |
 | `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from
@@ -1427,7 +1451,7 @@ that is not modeled received the double.
 
 What a double does can be set later, through the variable that holds it, the
 member it replaced, or the parameter a decorator passes it to. These are one
-value. A `once` value covers one call, and the calls after it use what was set
+value. What is set with `once` covers one call, and the calls after it use what was set
 before. A configured value wins over the original. A function that a double runs
 calls the original only if it reaches it, through any binding, including one that
 was read before the replacement began.
@@ -1537,7 +1561,8 @@ test. The table states this with `instance: test` or `instance: scope`.
 | `context` | an object that a hook fills and the body reads | AVA, Go fixtures |
 
 The value is what a provider returns or yields, what the hook assigns, or a
-`provided` value whose members have rows. A provider can take its own inputs the
+`provided` value whose members have rows. If the name of the provided value has a row
+of its own, as `unittest.mock.MagicMock` does, the value is what a call of that name gives. A provider can take its own inputs the
 same way. A row's `searched` lists where providers are looked for: the class, the
 file, or files of a given name in each directory outward. A cycle or two equal
 providers is unknown. A provider with `when: before` also runs for tests that do not
