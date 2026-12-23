@@ -276,7 +276,11 @@ func shown(w *walker) []string {
 			visit(c)
 		}
 	}
-	visit(w.meanings.(relying).meanings.(written).file)
+	source := w.meanings
+	for noted, ok := source.(relying); ok; noted, ok = source.(relying) {
+		source = noted.meanings
+	}
+	visit(source.(written).file)
 	var out []string
 	for _, p := range w.test.Paths {
 		out = append(out, shownPath(w.test, p, names))
