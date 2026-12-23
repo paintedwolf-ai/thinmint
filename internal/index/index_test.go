@@ -176,6 +176,25 @@ func TestAdd(t *testing.T) {
 }
 
 // A Lowerer answers from the files that were there when it was made.
+func TestWhatIsOpenMayBeInAnotherFile(t *testing.T) {
+	const own = "class TestRate(Shared):\n    def test_rate(self):\n        self.check(2)\n"
+	base := strings.Repeat("# what every test shares\n", 40) + "from outside import Base\n\nclass Shared(Base):\n    x = 1\n"
+	for name, c := range map[string]struct {
+		files files
+		want  string
+	}{
+		"base of a base": {files{"test_rate.py": "from shared import Shared\n\n" + own, "shared.py": base}, "of shared.py: "},
+		"base":           {files{"test_rate.py": "from outside import Shared\n\n" + own}, "line 3: "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := revision(t, c.files, nil, nil).Open().Code("test_rate.py")
+			if got.Known || !strings.Contains(got.Why, c.want) {
+				t.Errorf("%+v, want it open for a reason %q", got, c.want)
+			}
+		})
+	}
+}
+
 func TestRevisionKeepsItsFiles(t *testing.T) {
 	c := dependencies["py imported file"]
 	x := revision(t, c.before, nil, nil)
