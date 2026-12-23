@@ -327,16 +327,15 @@ func (w *walker) mayRunIn(given []*graph.Value) {
 
 // acts says that a value can act for the test when code receives it: a function
 // or an object of a class of the test, a handle, a double, or what holds one of
-// these. A function that does nothing the test could notice is none of them.
-// Code of the test is followed with any function and any object.
-func (w *walker) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool {
+// these. Code of the test is followed with any function and any object.
+func (w *state) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool {
 	if seen[v] {
 		return false
 	}
 	seen[v] = true
 	ofTest := func(n syntax.Node) bool { return inTest || !w.production(n) }
 	known := w.about[v]
-	if v.TestingHandle || known.runs != nil && ofTest(known.runs.node) && (inTest || !w.summary(known.runs.node).idle()) {
+	if v.TestingHandle || known.runs != nil && ofTest(known.runs.node) {
 		return true
 	}
 	if of := known.instance; of != nil && (of.Decl.Valid() && !w.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double)) {
