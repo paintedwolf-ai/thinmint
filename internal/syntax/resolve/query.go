@@ -52,6 +52,10 @@ func (q *query) resolve(n syntax.Node) Identity {
 		return unknown("a type without a name")
 	case syntax.Call:
 		return q.identity(n.One(syntax.PartCallee))
+	case syntax.Index:
+		if id := q.identity(n.One(syntax.PartObject)); id.Outcome == Definite && id.Decl.Kind() == syntax.Function {
+			return id // a function has no items: these are its type arguments, as in each[int]
+		}
 	case syntax.Annotation, syntax.Argument, syntax.Entry:
 		return q.identity(n.One(syntax.PartValue))
 	case syntax.Function, syntax.Class, syntax.Field:

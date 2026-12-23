@@ -16,7 +16,7 @@ func (p *Program) Touches(n syntax.Node) Touch {
 	if !n.Valid() {
 		return Touch{}
 	}
-	t := &touching{query: p.query(), root: n, seen: map[Binding]bool{}, held: map[Binding]bool{}}
+	t := &touching{query: p.query(), root: n, seen: map[Binding]bool{}, holds: map[Binding]bool{}}
 	t.out.Complete = true
 	t.walk(n, n.Kind() == syntax.Lambda || n.Kind() == syntax.Function)
 	t.out.Assumed = t.relied
@@ -25,10 +25,10 @@ func (p *Program) Touches(n syntax.Node) Touch {
 
 type touching struct {
 	*query
-	root syntax.Node
-	out  Touch
-	seen map[Binding]bool // the variables whose value something here changes
-	held map[Binding]bool // those that may hold such a value
+	root  syntax.Node
+	out   Touch
+	seen  map[Binding]bool // the variables whose value something here changes
+	holds map[Binding]bool // those that may hold such a value
 }
 
 // walk visits a part. later says that it belongs to a function, which runs at
@@ -212,8 +212,8 @@ func (t *touching) takers(b Binding, named, part bool) {
 			case to.whole && (!part || i < own):
 				t.add(other, false, true, false)
 				t.others(other, named)
-			case !t.held[other]:
-				t.held[other] = true
+			case !t.holds[other]:
+				t.holds[other] = true
 				t.add(other, false, true, false)
 				t.takers(other, named, false)
 			}
