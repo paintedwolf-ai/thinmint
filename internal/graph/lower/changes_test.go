@@ -206,6 +206,20 @@ var changes = []change{
 		changed:     "c = C()\nc.n = 1\nc.twice()\nif c.n == 1:\n    return", now: maybe,
 		control: "c = C()\nc.n = 1\nc.twice()\nif c.n == 1:\n    return", still: always},
 
+	// Code that is not known can write what stands outside the functions.
+	{name: "variable outside the functions", surface: "go", rest: "var n int",
+		changed: "n = 1\naway()\nif n == 1 { return }", now: maybe,
+		control: "away()\nn = 1\nif n == 1 { return }", still: always},
+	{name: "variable outside the functions, on one path", surface: "go", rest: "var n int",
+		changed: "c := given()\nn = 1\nif c { away() }\nif n == 1 { return }", now: maybe,
+		control: "c := given()\nn = 1\nif c { away(); n = 1 }\nif n == 1 { return }", still: always},
+	{name: "variable of the module", surface: "py", rest: "n = 0",
+		changed: "global n\nn = 1\naway()\nif n == 1:\n    return", now: maybe,
+		control: "global n\naway()\nn = 1\nif n == 1:\n    return", still: always},
+	{name: "variable of the module, read between two calls", surface: "py", rest: "n = 0",
+		changed: "global n\nn = 1\naway()\nm = n\naway()\nif n == 1:\n    return", now: maybe,
+		control: "global n\nn = 1\nm = n\naway()\nif m == 1:\n    return", still: always},
+
 	// A goroutine runs beside the test.
 	{name: "goroutine that writes", surface: "go",
 		changed: "done := false\ngo func() { done = true }()\nif !done { return }", now: maybe,

@@ -71,6 +71,9 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		"go expected calls with links that have no row": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\nfunc TestA(t *testing.T) {\n\tm := new(mock.Mock)\n" + repeat(n/10, "\tm.On(\"Save\", #).Return(#).WaitUntil(after(#)).Run(note).Once()\n") + "\tm.AssertExpectations(t)\n}\n"}
 		},
+		"go variables outside the functions beside calls": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\n" + repeat(n, "var a# int\n") + "\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta# = #\n") + repeat(n, "\tsend(#)\n") + "\tif a0 != 0 {\n\t\tt.Fatal()\n\t}\n}\n"}
+		},
 		"go literals": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + repeat(n, "\tif got := total(func() int { return # }); got != # {\n\t\tt.Errorf(\"got %d\", got)\n\t}\n") + "}\n"}
 		},

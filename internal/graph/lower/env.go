@@ -20,11 +20,12 @@ type slot struct {
 	member string
 
 	first    *graph.Value // what it holds on a path that has not written it
-	written  bool         // the walk has seen a write
+	written  int          // the point of the walk of its first write, or 0
+	stood    int          // the point from which a double can stand in it, or 0
 	declared bool         // the first write is its declaration, and nothing reads it before
 
 	since  int   // from which point of the walk first is known
-	losses *slot // what the object lost
+	losses *slot // what the object lost, or everything outside the functions
 	ofLoss bool  // it is such a slot
 }
 
@@ -47,6 +48,9 @@ func (m *memory) slot(key slot) *slot {
 			m.byObject[s.object] = append(m.byObject[s.object], s)
 		} else {
 			m.byFrame[s.frame] = append(m.byFrame[s.frame], s)
+			if s.frame == m.globals {
+				s.losses = m.outside
+			}
 		}
 	}
 	return s
@@ -71,7 +75,9 @@ func (w *ways) discover(s *slot, v *graph.Value) {
 }
 
 func (w *ways) set(s *slot, v *graph.Value) {
-	s.written = true
+	if s.written == 0 {
+		s.written = w.tick()
+	}
 	w.put(w.now.env, s, v)
 	w.changed(s)
 }
@@ -126,6 +132,7 @@ type memory struct {
 	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
 	someOf     map[*graph.Value]*graph.Value   // the object that a value is an unknown element of
 	losses     map[*graph.Value]*slot          // where the last loss of an object is
+	outside    *slot                           // where the last loss of what is outside the functions is
 	ticks      int                             // how far the walk is
 	used       int                             // the number of slots made
 	temps      []*slot                         // the temporary ones of the current statement
@@ -181,6 +188,7 @@ func newMemory() *memory {
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},
+		outside:  &slot{ofLoss: true},
 		depends:  map[*graph.Value]bool{},
 	}
 }
