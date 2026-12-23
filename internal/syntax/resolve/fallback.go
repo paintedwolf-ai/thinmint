@@ -20,8 +20,8 @@ type rootedName struct {
 	node syntax.Node
 }
 
-// resolve finds a class, function or constant.
-func (q rootedName) resolve() (Identity, bool) {
+// rooted finds a class, function or constant.
+func (q rootedName) rooted() (Identity, bool) {
 	f, n, name := q.file, q.node, q.node.Name()
 	if f.rules.NamePath.Root == "" || strings.HasPrefix(name, sign) {
 		return Identity{}, false

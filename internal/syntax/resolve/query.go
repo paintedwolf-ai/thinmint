@@ -144,7 +144,7 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	if id, ok := q.key(f, n); ok {
 		return id
 	}
-	if id, ok := (rootedName{q, f, n}).resolve(); ok {
+	if id, ok := (rootedName{q, f, n}).rooted(); ok {
 		return id
 	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
