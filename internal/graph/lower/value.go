@@ -304,6 +304,9 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 // memberOf reads a member of an object, or what was last written to it.
 func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *graph.Value {
 	s := w.memberSlot(object, name)
+	if n.Kind() == syntax.Member {
+		s, _ = w.placeOf(n.One(syntax.PartObject), object, name)
+	}
 	if v := w.now.env.get(s); v != nil {
 		return v
 	}

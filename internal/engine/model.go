@@ -281,7 +281,7 @@ func (a *arena) wrap(x any) *node {
 func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
 	var patches []*node
 	for _, op := range v.Operations {
-		if op.PatchTarget != "" {
+		if op.PatchTarget != "" || op.Replacement != nil {
 			patches = append(patches, a.wrap(op))
 		}
 	}
