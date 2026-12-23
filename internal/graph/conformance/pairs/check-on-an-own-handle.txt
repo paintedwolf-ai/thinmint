@@ -1,0 +1,83 @@
+obligation: "A check on a handle of an own type counts for the test only if the handle passes the failure on."
+pairs:
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- go/positive/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+type recorder struct{ failed bool }
+
+func (r *recorder) Errorf(format string, args ...any) { r.failed = true }
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	assert.Equal(&recorder{}, []int{1, 2}, items)
+}
+-- go/control/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+type recorder struct{ to assert.TestingT }
+
+func (r *recorder) Errorf(format string, args ...any) { r.to.Errorf(format, args...) }
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	assert.Equal(&recorder{to: t}, []int{1, 2}, items)
+}
+-- go/unknown/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/vendorlib"
+	"github.com/stretchr/testify/assert"
+)
+
+type recorder struct{ to assert.TestingT }
+
+func (r *recorder) Errorf(format string, args ...any) { r.to.Errorf(format, args...) }
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	assert.Equal(&recorder{to: vendorlib.Handle(t)}, []int{1, 2}, items)
+}
