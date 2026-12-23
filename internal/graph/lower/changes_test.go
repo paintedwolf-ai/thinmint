@@ -128,6 +128,14 @@ var changes = []change{
 		changed: "c := &C{n: 1}\nfill(c)\nif c.n == 1 { return }", now: maybe,
 		control: "c := &C{n: 1}\nd := &C{n: 1}\nfill(d)\nif c.n == 1 { return }", still: always},
 
+	// Code that the walk does not see runs what the project has.
+	{name: "variable that only the project writes", surface: "py", rest: "on = False\ndef turn():\n    global on\n    on = True",
+		changed: "if on:\n    repair()\n    if not on:\n        return", now: maybe,
+		control: "if on:\n    repair()\n    if not on:\n        return", still: never, controlRest: "on = False\ndef turn():\n    on = True"},
+	{name: "variable that only the project writes", surface: "go", rest: "var on = start()\nfunc turn() { on = true }",
+		changed: "if on {\n\trepair()\n\tif !on { return }\n}", now: maybe,
+		control: "if on {\n\trepair()\n\tif !on { return }\n}", still: never, controlRest: "var on = start()\nfunc turn() { on := true; use(on) }"},
+
 	// A literal says what a collection holds until something changes it.
 	{name: "list given away", surface: "py",
 		changed: "out = []\ncollect(out)\nfor x in out:\n    return", now: maybe,

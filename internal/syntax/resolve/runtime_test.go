@@ -232,6 +232,26 @@ func TestNamesInsideAModuleThatComputesSome(t *testing.T) {
 	}
 }
 
+func TestVariablesThatTheProjectRewrites(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"prod.py": "state = 1\nplain = 1\nfrom_out = 1\nat_load = 1\nat_load = 2\nloose = 1\nother = 1\ndef advance():\n    global state\n    state = 2\n    plain = 3\n",
+		"uses.py": "import prod, lib, sys\nprod.at_load = 3\ndef go(any, box: Box):\n    prod.from_out = 2\n    sys.stdout = any\n    any.loose = 2\n    box.other = 2\nclass Box: pass\n",
+		"t.py":    "import prod, sys\nprod.state  #1\nprod.plain  #2\nprod.from_out  #3\nprod.at_load  #4\nprod.loose  #5\nprod.other  #6\nsys.stdout  #7\nsys.stderr  #8\n",
+	})
+	for _, c := range []struct {
+		mark, text string
+		want       bool
+	}{
+		{"#1", "prod.state", true}, {"#2", "prod.plain", false}, {"#3", "prod.from_out", true}, {"#4", "prod.at_load", false},
+		{"#5", "prod.loose", true}, {"#6", "prod.other", false}, {"#7", "sys.stdout", true}, {"#8", "sys.stderr", false},
+	} {
+		if b := p.Identity(at(t, p, "t.py", c.mark, c.text)).Binding; p.Rewritten(b) != c.want {
+			t.Errorf("%s (%s %s): got %v, want %v", c.text, b.Module, b.Name, !c.want, c.want)
+		}
+	}
+}
+
 func TestKeysOfLiterals(t *testing.T) {
 	t.Parallel()
 	p := project(t, nil, map[string]string{
