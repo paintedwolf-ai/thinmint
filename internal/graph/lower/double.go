@@ -225,6 +225,9 @@ func (r doubles) stands(s *slot, at syntax.Node, id resolve.Identity) *graph.Val
 		return v
 	}
 	v := r.made(at, "id")
+	if name := id.FullName(); name != "" {
+		v.Raw = name // the call that makes the double may name it in a text
+	}
 	r.declared(v, id, nil)
 	r.discover(s, v)
 	return v
