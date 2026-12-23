@@ -34,7 +34,7 @@ func (c call) values() []*graph.Value {
 // call reads a call by its row, then by the function of the project it runs.
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
-	if e, ok := w.asRow(n); ok {
+	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		return w.reading().steps(n, e)
 	}
 	if e, ok := w.asMatcher(n); ok {
@@ -52,7 +52,7 @@ func (w *state) asRow(n syntax.Node) (checks.Expression, bool) {
 // asMatcher reads a value that an equality asks.
 func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
 	e, ok := w.Matcher(w.runners, w.holds, n)
-	return judged(e), ok
+	return judged(e), ok && len(e.Steps)+len(e.Gaps) > 0
 }
 
 // holds says what a variable has in this activation.
@@ -112,7 +112,7 @@ func (w *walker) prepare(n syntax.Node) call {
 
 // prepared evaluates the parts of a deferred call now and makes the call later.
 func (w *walker) prepared(n syntax.Node) func() {
-	if e, ok := w.asRow(n); ok {
+	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		r := w.reading()
 		for _, s := range e.Steps {
 			r.valueOf(s.Subject.Node)
@@ -165,7 +165,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
-	if s.acts == yes || written || s.throws && inTest || s.callsBack && c.runsWhatItGets(s, inTest) {
+	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		return c.enter(fn)
 	}
 	fn.called = true
@@ -297,9 +297,19 @@ func (w *walker) mayRunIn(given []*graph.Value) {
 }
 
 // active says that a value can act for the test when code receives it: a
-// function, or a value that the framework supplies.
-func (w *state) active(v *graph.Value) bool {
-	return v != nil && (v.TestingHandle || w.about[v].runs != nil || w.about[v].instance != nil)
+// function, a value that the framework supplies, an object of a class in the
+// test code, or anything that holds one of these.
+func (w *state) active(v *graph.Value) bool { return w.acts(v, map[*graph.Value]bool{nil: true}) }
+
+func (w *state) acts(v *graph.Value, seen map[*graph.Value]bool) bool {
+	if seen[v] {
+		return false
+	}
+	seen[v] = true
+	known := w.about[v]
+	of := known.instance
+	return v.TestingHandle || known.runs != nil || of != nil && (!of.Decl.Valid() || !w.production(of.Decl)) ||
+		slices.ContainsFunc(w.heldBy(v), func(x *graph.Value) bool { return w.acts(x, seen) })
 }
 
 // postpone reads a call whose body runs only when its value is used.
@@ -329,7 +339,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 
 func (c call) construct(class syntax.Node) *graph.Value {
 	v := c.operation()
-	v.AlwaysTruthy = !slices.Contains(c.rules.OperatorUser, "truth")
+	v.AlwaysTruthy = !slices.Contains(c.rules.OperatorUser, "truth") // or its class may say something else
 	id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
 	made := c.Named(id, c.rules.Construct.Constructor)
@@ -361,11 +371,21 @@ func (w *state) names(n syntax.Node) bool {
 	return of.Outcome == resolve.External || of.Outcome == resolve.Definite && (of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class)
 }
 
+// nameOf writes a callee of names alone in full, such as shop.price, and of any
+// other only the member that is called.
 func nameOf(call syntax.Node) string {
 	callee := call.One(syntax.PartCallee)
-	switch {
-	case !callee.Valid():
+	if !callee.Valid() {
 		return ""
+	}
+	n, name := callee, ""
+	for n.Valid() && n.Kind() == syntax.Member {
+		name = "." + n.One(syntax.PartName).Name() + name
+		n = n.One(syntax.PartObject)
+	}
+	switch {
+	case n.Valid() && n.Kind() == syntax.Name:
+		return n.Name() + name
 	case callee.Kind() == syntax.Member:
 		return callee.One(syntax.PartName).Name()
 	}
@@ -402,7 +422,7 @@ func (w *walker) spawn(n syntax.Node) *graph.Value {
 func (w *walker) changedBeside(base *env, n syntax.Node) (out []*slot) {
 	visible := func(s *slot) bool {
 		if s.frame == nil {
-			return s.object != nil && base.get(s) != nil
+			return s.ofLoss || s.object != nil && base.get(s) != nil
 		}
 		for f := w.frame; f != nil; f = f.up {
 			if f == s.frame {
@@ -412,7 +432,7 @@ func (w *walker) changedBeside(base *env, n syntax.Node) (out []*slot) {
 		return s.frame == w.globals
 	}
 	for _, s := range changedSlots(base, []flow{w.now}) {
-		if w.now.env.get(s) != base.get(s) && visible(s) {
+		if (s.ofLoss || w.now.env.get(s) != base.get(s)) && visible(s) {
 			out = append(out, s)
 		}
 	}

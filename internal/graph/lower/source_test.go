@@ -208,6 +208,9 @@ func (w written) Read(_ []string, _ checks.Known, call syntax.Node) (checks.Expr
 	if e, ok := readDouble(call, callee.Name()); ok {
 		return e, true
 	}
+	if e, ok := readCalling(call, callee.Name()); ok {
+		return e, true
+	}
 	row, ok := rows[callee.Name()]
 	if !ok {
 		return checks.Expression{}, false

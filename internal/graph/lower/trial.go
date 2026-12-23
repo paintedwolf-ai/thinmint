@@ -81,6 +81,7 @@ func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 func (w *walker) closes(body syntax.Node) {
 	w.members = append(w.members, w.test)
 	w.uncalled(body)
+	w.unverified()
 	w.unused()
 	w.finish()
 	w.assumed()
