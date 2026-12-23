@@ -30,10 +30,12 @@ names:
   both: {effect: check, kind: equal, combines: max, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2}, {tolerance: 3}]}
   either: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2}, {tolerance: 3}]}
   double: {effect: double, yields: double, members: same}
+  strict: {effect: double, yields: double, options: [{at: {argument: 0}, is: [true], then: {others: expected}}]}
   rigid: {effect: double, yields: double}
   spy: {effect: double, replaces: {object: 0, member: 1}, during: until}
   expects: {effect: check, evaluated: end, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
   forbids: {effect: check, evaluated: end, negates: next, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
+  mayforbid: {effect: check, kind: interaction, evaluated: end, subject: receiver, operands: [{call: {link: method}, refers: declaration}], options: [{at: {argument: 0}, is: [true], then: {negates: next}}], yields: expected}
   verify: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {link: "*"}}, {count: {value: 1}}], yields: expected}
   awaits: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, others: expected}]}
   told: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, group: m}]}
@@ -92,6 +94,7 @@ surfaces: [py, js]
 bind: [{chain: double}]
 names:
   called: {effect: check, kind: interaction}
+  awaits: {effect: check, kind: interaction, evaluated: end, operands: [{call: 0, refers: declaration}], yields: expected}
   gives: {effect: double, sets: value, settles: value, operands: [{result: 0}], yields: double}
   step: {effect: step, sets: value, settles: value, operands: [{result: 0}]}
 `,
@@ -267,6 +270,9 @@ func said(e Expression, ok bool) string {
 
 func check(s Step) string {
 	var b strings.Builder
+	if s.Row.Evaluated == "verified" {
+		b.WriteString("verified ")
+	}
 	if s.Negated {
 		b.WriteString("not ")
 	}
@@ -299,6 +305,9 @@ func check(s Step) string {
 			role = "item"
 		}
 		fmt.Fprintf(&b, " %s:%s", role, v)
+	}
+	if others := s.Others(); others != "" {
+		b.WriteString(" others:" + others)
 	}
 	b.WriteString(")")
 	if len(s.Gaps)+len(s.Unknown) > 0 {
@@ -595,6 +604,50 @@ func TestOtherArguments(t *testing.T) {
 		}
 		if got := e.Steps[0].Others(); got != c.want {
 			t.Errorf("%+v: got %q", c, got)
+		}
+	}
+}
+
+// TestOthersOfADouble asks what a double says of the calls that nothing expects.
+func TestOthersOfADouble(t *testing.T) {
+	t.Parallel()
+	strict := func(flag draft) draft { return on("call.strict", flag) }
+	yes, no := func() draft { return st.Lit("bool", "true") }, func() draft { return st.Lit("bool", "false") }
+	for name, c := range map[string]struct {
+		source draft
+		want   string
+		open   bool
+	}{
+		"strict":              {then(strict(yes()), "awaits", text("save")), "expected", false},
+		"goes first":          {then(then(strict(yes()), "awaits", text("save")), "strictly", num("3")), "expected", false},
+		"loose":               {then(strict(no()), "awaits", text("save")), "", false},
+		"loose, link says it": {then(then(strict(no()), "awaits", text("save")), "strictly", num("3")), "fail", false},
+		"open":                {then(strict(st.Name("x")), "awaits", text("save")), "", true},
+		"open, calls made":    {then(strict(st.Name("x")), "called"), "", false},
+	} {
+		e, ok := Read(Context{Program: fake{}, Set: load(t)}, st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems))
+		s := e.Steps[len(e.Steps)-1]
+		if !ok || s.Row.Effect != "check" || s.Others() != c.want || len(s.Gaps)+len(s.Unknown) > 0 != c.open {
+			t.Errorf("%s: got %q of %+v", name, s.Others(), s)
+		}
+	}
+}
+
+// TestOpenNegation holds that a check is unknown if it may be negated, whatever
+// other arguments do.
+func TestOpenNegation(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		flag draft
+		open bool
+	}{
+		"open":  {st.Name("x"), true},
+		"known": {st.Lit("bool", "false"), false},
+	} {
+		source := then(then(on("call.mayforbid", c.flag), "method", text("save")), "known", num("3"))
+		e, ok := Read(Context{Program: fake{}, Set: load(t)}, st.File(t, st.Surface(t, "js"), "x", source).Root().One(syntax.PartItems))
+		if !ok || len(e.Steps) != 1 || e.Steps[0].Others() != "expected" || len(e.Steps[0].Gaps)+len(e.Steps[0].Unknown) > 0 != c.open {
+			t.Errorf("%s: got %+v", name, e)
 		}
 	}
 }

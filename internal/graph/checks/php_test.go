@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -265,15 +266,15 @@ func TestPHPUnitDoubles(t *testing.T) {
 		}
 		return out
 	}, "php", phpunitCase, phpNames{}, nil, map[string]reading{
-		"call expected once":          {mock + `->expects($this->once())->method('save')->with(3)`, "check interaction(call count:1 call:save item:3)"},
+		"call expected once":          {mock + `->expects($this->once())->method('save')->with(3)`, "check interaction(call count:1 call:save item:3 others:fail)"},
 		"never":                       {mock + `->expects(self::never())->method('save')`, "check interaction(call count:0 call:save)"},
 		"number given":                {mock + `->expects($this->exactly(2))->method('save')`, "check interaction(call count:2 call:save)"},
 		"at most":                     {mock + `->expects($this->atMost(2))->method('save')`, "check interaction(call count:2 call:save)"},
 		"method that is not constant": {mock + `->expects($this->once())->method($x)`, "check interaction(call count:1 call:$x)?"},
 		"no method":                   {mock + `->expects($this->once())`, "check interaction(call count:1)?"},
 		"rule in a variable":          {mock + `->expects($x)->method('save')`, "check (call call:save)?"},
-		"argument by a constraint":    {mock + `->expects($this->once())->method('save')->with($this->greaterThan(3))`, "check interaction(call count:1 call:save item:{gt(- bound:3)})"},
-		"any argument":                {mock + `->expects($this->once())->method('save')->with($this->anything())`, "check interaction(call count:1 call:save item:{})"},
+		"argument by a constraint":    {mock + `->expects($this->once())->method('save')->with($this->greaterThan(3))`, "check interaction(call count:1 call:save item:{gt(- bound:3)} others:fail)"},
+		"any argument":                {mock + `->expects($this->once())->method('save')->with($this->anything())`, "check interaction(call count:1 call:save item:{} others:fail)"},
 		"arguments of each call":      {mock + `->expects($this->once())->method('save')->withConsecutive([3])`, "check interaction(call count:1 call:save)?; ?"},
 		"expected call with a result": {mock + `->expects($this->once())->method('save')->willReturn(3)`, "check interaction(call count:1 call:save); sets value"},
 		"result by a rule":            {mock + `->expects($this->once())->method('save')->will($x)`, "check interaction(call count:1 call:save)?; sets implementation"},
@@ -294,16 +295,37 @@ func TestPHPUnitDoubles(t *testing.T) {
 // TestMockery reads the doubles of Mockery and the checks of calls that were made.
 func TestMockery(t *testing.T) {
 	t.Parallel()
-	const spy = `\Mockery::spy(Shop::class)`
+	const spy, mocked = `\Mockery::spy(Shop::class)`, `\Mockery::mock(Shop::class)`
 	readsSource(t, "php", phpunitCase, phpNames{}, nil, map[string]reading{
 		"call made":               {spy + `->shouldHaveReceived('save')`, "interaction(call call:save count:1)"},
 		"with an argument":        {spy + `->shouldHaveReceived('save')->with(3)->once()`, "interaction(call call:save item:3 count:1)"},
 		"with a matcher":          {spy + `->shouldHaveReceived('save')->with(\Mockery::any())`, "interaction(call call:save count:1 item:{})"},
 		"at least a number":       {spy + `->shouldHaveReceived('save')->atLeast()->twice()`, "interaction(call call:save count:1)?; ?"},
 		"no call":                 {spy + `->shouldNotHaveReceived('save')`, "interaction(call call:save count:0)"},
-		"expected of later calls": {spy + `->shouldReceive('save')->once()`, "?"},
-		"expected once":           {spy + `->expects('save')`, "?"},
+		"expected of later calls": {mocked + `->shouldReceive('save')->once()`, "verified interaction(call call:save count:1)"},
+		"expected once":           {mocked + `->expects('save')`, "verified interaction(call call:save count:1)"},
+		"expected twice":          {mocked + `->expects('save')->twice()`, "verified interaction(call call:save count:2)"},
+		"arguments first":         {mocked + `->shouldReceive('save')->with(3)->once()`, "verified interaction(call call:save count:1 item:3 others:expected)"},
+		"arguments last":          {mocked + `->shouldReceive('save')->once()->with(3)->andReturn(4)`, "verified interaction(call call:save count:1 item:3 others:expected)"},
+		"arguments of a spy":      {spy + `->shouldReceive('save')->with(3)->once()`, "verified interaction(call call:save count:1 item:3)"},
+		"others let through":      {mocked + `->shouldIgnoreMissing()->expects('save')->with(3)`, "verified interaction(call call:save count:1 item:3)"},
+		"not expected":            {mocked + `->shouldNotReceive('save')`, "verified interaction(call call:save count:0)"},
+		"any number":              {mocked + `->shouldReceive('save')->with(3)`, ""},
+		"number that is open":     {mocked + `->shouldReceive('save')->atLeast()->once()`, "?"},
 	})
+	readsAs(t, func(e Expression, _ bool) string {
+		last := e.Steps[len(e.Steps)-1]
+		return last.Row.Effect + " " + last.Subject.Source.From + " " + last.Row.Failure
+	}, "php", phpunitCase, phpNames{}, nil, map[string]reading{
+		"every double": {`\Mockery::close()`, "verify none throw"},
+		"one double":   {mocked + `->mockery_verify()`, "verify receiver throw"},
+	})
+	trait := resolve.Identity{Outcome: resolve.External, Module: `\Mockery\Adapter\Phpunit`, Members: []string{"MockeryPHPUnitIntegration"}}
+	if m, ok := frameworks.Builtin().Row("php", trait); !ok {
+		t.Error("the trait has no row")
+	} else if row, _ := m.Check(frameworks.Call{}); row == nil || row.Effect != "verify" {
+		t.Errorf("the trait verifies nothing: %+v", row)
+	}
 	readsAs(t, doubled, "php", phpunitCase, phpNames{}, nil, map[string]reading{
 		"result":                  {spy + `->shouldReceive('price')->andReturn(3)`, "double; double for call.price; step sets value 3"},
 		"several results":         {spy + `->allows('price')->andReturn(3, 4)`, "double; double for call.price; step sets results 3 4"},
