@@ -53,11 +53,11 @@ names:
   secondCall: {effect: step, yields: sinon-call}
   thirdCall: {effect: step, yields: sinon-call}
   lastCall: {effect: step, yields: sinon-call}
-  callCount: {effect: step, returns: record}
-  args: callCount
-  returnValues: callCount
-  thisValues: callCount
-  exceptions: callCount
-  firstArg: callCount
-  lastArg: callCount
-  getCalls: callCount
+  callCount: {effect: step, returns: count}
+  args: {effect: step, returns: arguments}
+  returnValues: {effect: step, returns: record}
+  thisValues: returnValues
+  exceptions: returnValues
+  firstArg: args
+  lastArg: args
+  getCalls: returnValues # calls with all of it

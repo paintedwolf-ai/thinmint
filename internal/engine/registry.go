@@ -34,6 +34,7 @@ func Registry() query.Registry {
 			"OperatorKind":     {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
 			"CheckVariant":     {"always_true", "discarded", "expect_type", "negated", "output_only", "pattern_message", "snapshot"},
 			"QuantifierKind":   {"all", "any"},
+			"RecordKind":       {"arguments", "count"},
 		},
 		Fields: map[string]map[string]string{
 			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "flows": "[]FlowEdge", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "patches": "[]Operation", "checked_operations": "[]Operation", "values": "[]Value"},
@@ -45,7 +46,7 @@ func Registry() query.Registry {
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check", "sources": "[]Value"},
-			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value"},
+			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value", "double": "Value"},
 			"Slice":                 {"values": "[]Value", "leaves": "[]Value", "operations": "[]Operation"},
 			"Loss":                  {"before": "ConstraintObservation", "after": "[]ConstraintObservation"},
 			"ConstraintObservation": {"operation": "Operation", "result": "Value", "expected": "Value", "check": "Check"},
@@ -91,6 +92,7 @@ func Registry() query.Registry {
 
 	// Flow & Unknown primitives (FM04, FM05).
 	add(FactClassPrimitive, "flow_kind", "FlowEdge", "FlowKind")
+	add(FactClassPrimitive, "records", "Value", "RecordKind")
 	add(FactClassPrimitive, "flows_to input_to", "Value", "Value")
 	add(FactClassPrimitive, "unknown_extent", "Unknown", "UnknownExtent")
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
@@ -105,7 +107,6 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "direct_operands same_spelling root_failure binds_caught single_operand binary_operands has_controls", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
 	add(FactClassDerivable, "complementary", "Check", "Value")
-	add(FactClassDerivable, "observes_call_arguments", "Check", "Value")
 	add(FactClassDerivable, "lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
 	add(FactClassDerivable, "wide_tolerance", "Test", "Check")
@@ -288,7 +289,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("item_iteration", qEffect, "branches_and_loops", "Loop iterates over elements of a collection or iterable.", "never")
 	doc("truncating_loop", qEffect, "branches_and_loops", "Loop zips a dynamic iterable with another sequence without strict length enforcement.", "never")
 	doc("iterated_membership", qEffect, "membership_probes", "Loop checks membership of each iterated element against the operation's result.", "never")
-	doc("observes_call_arguments", qCheck, "interactions", "Check looks at the arguments that a double got, where the value is what the double recorded of its calls. A check of the number of calls does not.", "the check computes with the record in a way that is not followed")
+	doc("records", qValue, "interactions", "Value is what a test double recorded of its calls: the arguments that it got, or only whether and how often it was called.", "no table says which of them the member holds")
 	doc("observes_effect", qEffect, "value_flow", "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
 	// What is not known

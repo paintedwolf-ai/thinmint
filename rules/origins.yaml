@@ -3959,7 +3959,7 @@ rules:
           from: test.checks
           as: other
           where:
-            fact: [observes_call_arguments, other, item.subject]
+            call: [check.of_arguments, test, other, item.subject]
   witness: paired_slice
   risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
   advice: Match at least one concrete argument passed to the collaborator.
