@@ -1217,3 +1217,65 @@ def h(): pass
 --- t.py
 import p
 p.a #? p.a
+
+=== function that runs before the second def of a name
+none: t.py:1 function
+today: wrong (1 order)
+--- t.py
+def g(): return 1
+def f(): return g() #? g
+f()
+def g(): return 2
+
+=== override below a base that a call gives
+is: t.py:3 function
+runs: t.py:6 function
+today: wrong (5 bodies)
+--- t.py
+def extra(c): return c
+class A:
+    def run(self): return 1
+    def f(self): return self.run() #? self.run
+class B(extra(A)):
+    def run(self): return 2
+B().f()
+
+=== override below a base with another name
+is: t.py:3 function
+runs: t.py:7 function
+today: wrong (5 bodies)
+--- t.py
+import random
+class A:
+    def run(self): return 1
+    def f(self): return self.run() #? self.run
+Z = A if random else object
+class B(Z):
+    def run(self): return 2
+B().f()
+
+=== method whose place the constructor takes, called below a class that has its own
+none: t.py:4 function
+today: wrong (4 members)
+--- t.py
+def other(): return 2
+class A:
+    def __init__(self): self.run = other
+    def run(self): return 1
+    def f(self): return self.run() #? self.run
+class B(A):
+    def __init__(self): pass
+B().f()
+
+=== def in an arm that returned before
+is: t.py:6 function
+today: unknown
+--- t.py
+def f(c):
+    if c:
+        def g(): return 1
+        return g()
+    else:
+        def g(): return 2
+    return g() #? g
+f(0)

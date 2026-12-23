@@ -22,7 +22,8 @@ type Constant struct {
 	Literal     syntax.LiteralValue
 	Keys, Items []Constant
 	// Shared lists the calls that received this list or record through a
-	// variable. Any of them could have changed it.
+	// variable. Any of them could have changed it and what is in it. A call that
+	// received only one of the items is listed there.
 	Shared []syntax.Node
 }
 
