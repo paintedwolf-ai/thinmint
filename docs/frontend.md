@@ -1036,12 +1036,14 @@ it. Every answer of the resolver carries what it assumes, also a type, a constan
 and the functions that a call can run. A report shows it, and a finding that relies
 on one cannot fail a build.
 
-The reasons have the type `resolve.Assumes`, and the list is closed. Only two
+The reasons have the type `resolve.Assumes`, and the list is closed. Only three
 packages may assume, and each lists its reasons in one block of constants:
-`resolve` for what a name refers to, and `lifecycle` for which tests run and with
-what. An assumption never replaces reading: where the project can say it, as in
-its configuration, a plugin of its own or a declaration, that decides. It reaches
-every claim that relies on it, also through a double or a hook.
+`resolve` for what a name refers to, `lifecycle` for which tests run and with
+what, and `checks` for a value of unknown type that could be a matcher or a
+function. An assumption never replaces reading: where the project can say it, as in
+its configuration, a plugin of its own, a declaration or a type, that decides. It
+reaches every claim that relies on it, also through a double or a hook. A claim
+that would be the same without the assumption does not carry it.
 
 An identity is never established by spelling, letter case, file name or the
 framework a file appears to use.
