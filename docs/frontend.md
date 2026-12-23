@@ -819,6 +819,7 @@ give the true answer or unknown.
 | `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
+| `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |

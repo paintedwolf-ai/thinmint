@@ -142,7 +142,7 @@ func (l *looping) while() flow {
 	ended := flow{env: base.push()}
 	first := l.n.Attr(syntax.AttrTests) != "after"
 	decide := func() {
-		if !test.Valid() && stated(l.n) {
+		if !test.Valid() && leftOut(l.n) {
 			return
 		}
 		l.facts.Guard = l.value(test)
@@ -162,7 +162,7 @@ func (l *looping) while() flow {
 	for _, s := range l.n.All(syntax.PartStep) {
 		l.run(s)
 	}
-	if test.Valid() || !stated(l.n) {
+	if test.Valid() || !leftOut(l.n) {
 		if !first {
 			decide()
 		} else {

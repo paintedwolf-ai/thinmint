@@ -170,6 +170,7 @@ rules:
   operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, div, mod, neg, pos, not, text, iterate]
   call.async: inline
   loop.single: item
+  binding.success: []
   return.last: lambda
   failure.types:
     root: kotlin.Throwable
