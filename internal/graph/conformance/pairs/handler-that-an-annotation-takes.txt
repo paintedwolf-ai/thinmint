@@ -7,7 +7,7 @@ pairs:
   control:
     expect: [clear]
   unknown:
-    expect: [clear, unknown]
+    expect: [unknown]
 -- py/positive/prod.py --
 def total(n):
     return n + 1

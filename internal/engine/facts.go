@@ -481,7 +481,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	case *graph.Region:
 		switch name {
 		case "region_kind":
-			if v.MayHandle && x[1].(string) == "handler" {
+			if v.MayBe != "" && v.MayBe == x[1].(string) {
 				return query.Unknown
 			}
 			return truth(v.Kind == x[1].(string))
@@ -599,6 +599,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return query.True
 	}
 	if name == "ambient" {
+		if !v.Ambient && madeByOpenCall(v) {
+			return query.Unknown
+		}
 		return truth(v.Ambient)
 	}
 	if name == "testing_handle" {
@@ -659,8 +662,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 			return truth(v.Origin.Configuration == nil)
 		}
 		return query.True
-	case "ambient":
-		return truth(v.Ambient)
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "collection":
@@ -730,4 +731,26 @@ func valuesKey(vs []*graph.Value, shape bool) string {
 }
 func checkKey(c *graph.Check, shape bool) string {
 	return c.Kind + "\x00" + valuesKey(c.Operands, shape)
+}
+
+// madeByOpenCall says that a value depends on what a call gave that nothing
+// resolved.
+func madeByOpenCall(v *graph.Value) bool {
+	seen := map[*graph.Value]bool{nil: true}
+	for next := []*graph.Value{v}; len(next) > 0; {
+		v := next[len(next)-1]
+		next = next[:len(next)-1]
+		if seen[v] {
+			continue
+		}
+		seen[v] = true
+		if v.Origin != nil && slices.Contains(v.Origin.Results, v) {
+			if v.Origin.Unknown {
+				return true
+			}
+			continue // what a function makes of the environment is up to it
+		}
+		next = append(next, v.Deps...)
+	}
+	return false
 }
