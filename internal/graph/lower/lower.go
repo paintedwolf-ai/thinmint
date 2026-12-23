@@ -22,12 +22,13 @@ import (
 
 // The bounds of one test. Reaching one is an unknown that names it.
 const (
-	maxPaths  = 256
-	maxDepth  = 16  // helpers inside helpers
-	maxFrames = 512 // helper calls
-	maxNodes  = 100_000
-	maxWork   = 8_000_000 // with the tests that it starts
-	maxRows   = 3         // that reach maxWork, of one test
+	maxPaths    = 256
+	maxDepth    = 16  // helpers inside helpers
+	maxFrames   = 512 // helper calls
+	maxNodes    = 100_000
+	maxWork     = 8_000_000   // with the tests that it starts
+	maxRows     = 3           // that reach maxWork, of one test
+	maxDeclWork = 3 * maxWork // cumulative across all rows of one test
 
 	valueCost = 8 // of a value, beside a step on one path
 )
@@ -57,10 +58,11 @@ type meanings interface {
 // Lowerer lowers the tests of one scan. It is safe for concurrent use.
 type Lowerer struct {
 	meanings
-	summaries *sync.Map // summarized to *summary
-	scan      *lifecycle.Scan
-	framework map[syntax.Node]bool // the functions of the file that it runs by itself
-	budget    int                  // the work for one row of a test
+	summaries  *sync.Map // summarized to *summary
+	scan       *lifecycle.Scan
+	framework  map[syntax.Node]bool // the functions of the file that it runs by itself
+	budget     int                  // the work for one row of a test
+	declBudget int                  // the cumulative work across all rows of one test
 }
 
 type program struct {
@@ -100,7 +102,9 @@ func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Lo
 	return l
 }
 
-func with(m meanings) *Lowerer { return &Lowerer{meanings: m, summaries: &sync.Map{}, budget: maxWork} }
+func with(m meanings) *Lowerer {
+	return &Lowerer{meanings: m, summaries: &sync.Map{}, budget: maxWork, declBudget: maxDeclWork}
+}
 
 // running is the same with the functions that the framework runs for these tests:
 // the tests, their hooks, and what provides their inputs.
@@ -131,7 +135,7 @@ func (l *Lowerer) noting(on *reliance) *Lowerer {
 	if r, ok := from.(relying); ok {
 		from = r.meanings
 	}
-	return &Lowerer{relying{from, on}, l.summaries, l.scan, l.framework, l.budget}
+	return &Lowerer{relying{from, on}, l.summaries, l.scan, l.framework, l.budget, l.declBudget}
 }
 
 // File lowers the tests of one file. An error names the file and what in it was
@@ -261,13 +265,15 @@ func outermost(t *lifecycle.Test) *lifecycle.Test {
 // the tests that it started, by body.
 func (l *Lowerer) runs(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Test) (own []*graph.Test, ran map[syntax.Node][]*graph.Test) {
 	ran = map[syntax.Node][]*graph.Test{}
-	full := 0
+	full, spent := 0, 0
 	one := func(row *lifecycle.Row, index int) {
-		if full == maxRows {
+		if full == maxRows || spent >= l.declBudget {
 			own = append(own, unread(t, row, index))
 			return
 		}
-		w := l.walk(t, row, index, started)
+		limit := min(l.budget, l.declBudget-spent)
+		w := l.walk(t, row, index, started, limit)
+		spent += w.test.Cost.Work
 		if slices.Contains(w.test.Cost.Limits, workLimit) {
 			full++
 		}

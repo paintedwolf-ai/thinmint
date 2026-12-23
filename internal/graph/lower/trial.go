@@ -32,11 +32,11 @@ type inside struct {
 }
 
 // walk reads a test, and the tests in started that it starts.
-func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started map[syntax.Node]*lifecycle.Test) *walker {
+func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started map[syntax.Node]*lifecycle.Test, budget int) *walker {
 	surface := t.Declaration.Tree().Surface()
 	relies := &reliance{}
 	l = l.noting(relies)
-	values := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, about: map[*graph.Value]about{}, budget: l.budget}
+	values := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, about: map[*graph.Value]about{}, budget: budget}
 	places := newMemory()
 	w := &walker{state{
 		Lowerer:   l,

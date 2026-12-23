@@ -194,3 +194,109 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 		}
 	})
 }
+
+// A parameterized declaration whose rows each finish below the per-row work
+// budget is still bounded by the per-declaration aggregate allowance, while
+// cheap rows complete and the next declaration gets a fresh allowance.
+func TestDeclarationAggregateWorkAllowance(t *testing.T) {
+	const text = "import pytest\n\n" +
+		"@pytest.mark.parametrize('n', [1, 2, 3, 4, 5, 6])\n" +
+		"def test_first(n):\n" +
+		"    a = n + 1\n" +
+		"    b = a + 2\n" +
+		"    c = b + 3\n" +
+		"    assert c > 0\n\n" +
+		"@pytest.mark.parametrize('n', [1, 2, 3])\n" +
+		"def test_second(n):\n" +
+		"    a = n + 1\n" +
+		"    b = a + 2\n" +
+		"    c = b + 3\n" +
+		"    assert c > 0\n"
+
+	read := func(rowBudget, declBudget int) []*graph.Test {
+		t.Helper()
+		surface, _ := language.ForPath("test_agg.py")
+		tree, err := syntax.Parse("test_agg.py", surface, []byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := frameworks.Builtin()
+		l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+		l.budget = rowBudget
+		l.declBudget = declBudget
+		tests, _, err := l.File(tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tests
+	}
+
+	baseline := read(maxWork, maxDeclWork)
+	if len(baseline) != 9 {
+		t.Fatalf("got %d tests, want 9", len(baseline))
+	}
+	rowWork := baseline[0].Cost.Work
+	if rowWork <= 0 {
+		t.Fatalf("expected non-zero per-row work, got %d", rowWork)
+	}
+	for i, x := range baseline {
+		if x.Cost.Work != rowWork || x.Incomplete() || x.Cost.Unread {
+			t.Fatalf("baseline[%d] (%s): work=%d want %d incomplete=%v unread=%v", i, x.Name, x.Cost.Work, rowWork, x.Incomplete(), x.Cost.Unread)
+		}
+	}
+
+	t.Run("rows just below per-row budget stop at declaration allowance and next declaration resets", func(t *testing.T) {
+		got := read(rowWork+1, 3*rowWork)
+		if len(got) != 9 {
+			t.Fatalf("got %d tests, want 9", len(got))
+		}
+		for i := range 3 {
+			x := got[i]
+			if x.Incomplete() || x.Cost.Unread || slices.Contains(x.Cost.Limits, workLimit) || x.Cost.Work != rowWork {
+				t.Errorf("test_first row %d should complete: cost=%+v incomplete=%v", i, x.Cost, x.Incomplete())
+			}
+		}
+		for i := 3; i < 6; i++ {
+			x := got[i]
+			if !x.Cost.Unread || x.Cost.Work != 0 || !x.Incomplete() || !slices.Contains(x.Cost.Limits, workLimit) || !slices.Contains(x.Reasons, workLimit) {
+				t.Errorf("test_first row %d should be unread at work limit: cost=%+v incomplete=%v reasons=%v", i, x.Cost, x.Incomplete(), x.Reasons)
+			}
+		}
+		for i := 6; i < 9; i++ {
+			x := got[i]
+			if x.Incomplete() || x.Cost.Unread || slices.Contains(x.Cost.Limits, workLimit) || x.Cost.Work != rowWork {
+				t.Errorf("test_second row %d should get fresh allowance: cost=%+v incomplete=%v", i-6, x.Cost, x.Incomplete())
+			}
+		}
+	})
+
+	t.Run("remaining declaration allowance tightens boundary row before unread", func(t *testing.T) {
+		got := read(rowWork+1, 2*rowWork+rowWork/2)
+		if len(got) != 9 {
+			t.Fatalf("got %d tests, want 9", len(got))
+		}
+		for i := range 2 {
+			if got[i].Incomplete() || got[i].Cost.Unread {
+				t.Errorf("row %d should complete: cost=%+v incomplete=%v", i, got[i].Cost, got[i].Incomplete())
+			}
+		}
+		boundary := got[2]
+		if boundary.Cost.Unread || boundary.Cost.Work <= 0 || !boundary.Incomplete() || !slices.Contains(boundary.Cost.Limits, workLimit) || !slices.Contains(boundary.Reasons, workLimit) {
+			t.Errorf("boundary row should hit work limit mid-row: cost=%+v incomplete=%v reasons=%v", boundary.Cost, boundary.Incomplete(), boundary.Reasons)
+		}
+		for i := 3; i < 6; i++ {
+			if !got[i].Cost.Unread || got[i].Cost.Work != 0 || !slices.Contains(got[i].Cost.Limits, workLimit) {
+				t.Errorf("row %d after boundary should be unread: cost=%+v", i, got[i].Cost)
+			}
+		}
+	})
+
+	t.Run("cheap rows within declaration allowance all complete", func(t *testing.T) {
+		got := read(rowWork+1, 6*rowWork)
+		for i, x := range got {
+			if x.Incomplete() || x.Cost.Unread || slices.Contains(x.Cost.Limits, workLimit) {
+				t.Errorf("control[%d] (%s) unexpectedly limited: cost=%+v incomplete=%v", i, x.Name, x.Cost, x.Incomplete())
+			}
+		}
+	})
+}
