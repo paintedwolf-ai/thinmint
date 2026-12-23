@@ -52,7 +52,7 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `exit_kind` | `(Exit, ExitKind)` | Never `unknown` (`return`/`fail`/`skip`/`throw`/`break`/`continue`) |
 | `unconditional_exit` | `(Exit)` | Never `unknown` (`Exit.Unconditional`) |
 | `exit_caught` | `(Exit)` | Never `unknown` (`Exit.Caught`) |
-| `precedes_in_region` | `(Exit, Check)` | `true` if `Exit` executes before `Check` in its region or an enclosing active region (stopping at `handler`/`cleanup`) |
+| `precedes_in_region` | `(Exit, Check)` | `true` if `Exit` executes before `Check` in its region or an enclosing active region (stopping at `handler`/`cleanup`). An `Exit` that a path caught precedes each later check of a block that it left, also if a function raised it that the block calls |
 | `on_modeled_path` | `(Test, Check)` | `true` if `Check` executes on a modeled path before any construct unknown; `unknown` if body control flow is incomplete, no paths are modeled, or an unknown path precedes `Check` |
 | `all_paths_exit_before` | `(Test, Check)` | `true` if every modeled path terminates via `return`/`fail`/`skip`/uncaught `throw` before `Check`; `unknown` if body control flow is incomplete, no paths are modeled, or any path is unknown, or a path gets to `Check` only if an unresolved call throws |
 | `checks_nothing_on` | `(Test, Path)` | `true` if no check runs on `Path`; `unknown` if the path is unknown, or an unknown call on it gets a value that a check could be about |

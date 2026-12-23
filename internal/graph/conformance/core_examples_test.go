@@ -111,6 +111,7 @@ var waiting = map[string]string{
 	"T602 py_swapped_match":                          "after the switch: a double that the module of the test makes",
 	"T621 py_call_match":                             "after the switch: what a method of an unknown value checks",
 	"go reaches no longer a member":                  "after the switch: what a member of a struct held before",
+	"go/T409/behind a call that panics":              "after the switch: the full meaning of recovers",
 	"py/T608/set where a type fixes the members":     "after the switch: the members that a type fixes",
 	"go/T610/a call that may come":                   "after the switch: the expected calls of testify",
 	"go/T610/an expected call that nothing verifies": "after the switch: the expected calls of testify",
