@@ -24,18 +24,43 @@ type role struct {
 	at         syntax.Node // the call whose arguments the row reads, or a name without any
 	id         resolve.Identity
 	prints     *Printed
-	unfit      bool     // the row says only what its alternatives share
-	unproven   bool     // whether the runner takes the declaration is open
-	unknown    []string // fields the source does not settle
+	unfit      bool                // the row says only what its alternatives share
+	unproven   bool                // whether the runner takes the declaration is open
+	unknown    []string            // fields the source does not settle
+	chosen     []frameworks.Source // places whose value chose an option of the row
 }
 
 func (r role) unknownField(name string) bool { return slices.Contains(r.unknown, name) }
+
+// follows lists the fields whose unknown value has a consequence of its own
+// where it is read.
+var follows = strings.Fields("body when each shared instance rows skip_when condition modifies yields order result")
+
+// open says which other fields are not known, and what the engine does not
+// follow. Without a gap neither would leave a trace. passed are fields that the
+// caller reads itself.
+func (r role) open(passed ...string) []Gap {
+	var keys []string
+	for _, key := range r.unknown {
+		if !slices.Contains(follows, key) && !slices.Contains(passed, key) {
+			keys = append(keys, key)
+		}
+	}
+	if r.row != nil && r.row.Runs == "one" {
+		keys = append(keys, "runs")
+	}
+	if keys == nil {
+		return nil
+	}
+	slices.Sort(keys)
+	return []Gap{{At: r.at, Reason: "what the framework does here is not known: " + strings.Join(keys, ", ")}}
+}
 
 func (r role) registers(what string) bool { return r.row != nil && r.row.Registers == what }
 
 // roleOf reads the rows of a name for one call, or for a name that nothing
 // calls.
-func (e *engine) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity) role {
+func (e *reader) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity) role {
 	r := role{origin: m.From[0], at: at, id: id}
 	for _, o := range m.From {
 		if !slices.Contains(r.frameworks, o.Framework) {
@@ -48,6 +73,7 @@ func (e *engine) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity)
 	}
 	r.row, r.unknown = m.Lifecycle(call)
 	r.check, _ = m.Check(call)
+	r.chosen = m.Chosen(call)
 	if r.row == nil && r.check == nil {
 		// The arguments fit none of the alternatives, so which one runs is open.
 		r.row, r.unknown = m.Lifecycle(frameworks.Call{Count: -1})
@@ -56,7 +82,7 @@ func (e *engine) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity)
 	return r
 }
 
-func (e *engine) constantText(n syntax.Node) (string, bool) {
+func (e *reader) constantText(n syntax.Node) (string, bool) {
 	if n.Kind() == syntax.Literal {
 		return n.Literal().Value, n.Literal().Complete
 	}
@@ -76,7 +102,7 @@ type provision struct {
 
 // provisions lists the rows of a surface that no annotation, base or call leads
 // to.
-func (e *engine) provisions(surface string) []provision {
+func (e *reader) provisions(surface string) []provision {
 	if out, ok := e.byName[surface]; ok {
 		return out
 	}
@@ -92,7 +118,7 @@ func (e *engine) provisions(surface string) []provision {
 
 // roles lists what the annotations and conventions make of a declaration. A
 // row bound to a base comes first, since it says the most.
-func (e *engine) roles(n syntax.Node, s *scope) []role {
+func (e *reader) roles(n syntax.Node, s *scope) []role {
 	var bound, rest []role
 	for _, a := range n.All(syntax.PartAnnotations) {
 		if a.Kind() == syntax.Annotation {
@@ -112,6 +138,7 @@ func (e *engine) roles(n syntax.Node, s *scope) []role {
 			}
 			made.prints, made.unproven = prints, holds == unsettled
 		}
+		made.unproven = made.unproven || made.unknownField("modifiers")
 		if len(bases) > 0 {
 			bound = append(bound, made)
 		} else {
@@ -126,7 +153,7 @@ func (e *engine) roles(n syntax.Node, s *scope) []role {
 // annotation reads one annotation, through a variable that holds one and
 // through the annotations on its own declaration. A role without rows stands
 // for a name that nothing explains.
-func (e *engine) annotation(value syntax.Node, depth int) []role {
+func (e *reader) annotation(value syntax.Node, depth int) []role {
 	name := value
 	if value.Kind() == syntax.Call {
 		name = value.One(syntax.PartCallee)
@@ -149,8 +176,11 @@ func (e *engine) annotation(value syntax.Node, depth int) []role {
 	if held := e.held(id); held.Valid() {
 		return e.annotation(held, depth+1)
 	}
+	if r, ok := e.derived(value, id); ok {
+		return []role{r}
+	}
 	var out []role
-	if id.Decl.Kind() == syntax.Function {
+	if id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class && value.Tree().Surface().Rules.NameReplaces == "yes" {
 		out = append(out, role{at: name, id: id}) // its code can do anything to the test
 	}
 	for _, a := range id.Decl.All(syntax.PartAnnotations) {
@@ -158,12 +188,39 @@ func (e *engine) annotation(value syntax.Node, depth int) []role {
 			continue
 		}
 		for _, r := range e.annotation(a.One(syntax.PartValue), depth+1) {
-			if r.row != nil && r.row.Composed {
+			switch {
+			case r.unknownField("composed"):
+				out = append(out, role{at: name, id: id})
+			case r.row != nil && r.row.Composed:
 				out = append(out, r)
 			}
 		}
 	}
 	return out
+}
+
+// derived reads an annotation of the project whose class extends one that
+// registers a test, as with a class that extends the FactAttribute of xUnit. The
+// runner takes it too, and what the class changes is not known.
+func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
+	if id.Decl.Kind() != syntax.Class {
+		return role{}, false
+	}
+	_, outside := e.Lineage(id.Decl)
+	for _, b := range outside {
+		m, ok := e.Row(surface(id.Decl), b.Identity)
+		if ok {
+			m, ok = m.By("annotation")
+		}
+		if !ok {
+			continue
+		}
+		if r := e.roleOf(m, id.Decl, id); r.registers("test") {
+			r.at, r.row, r.unproven = value, &frameworks.LifecycleRow{Registers: "test", By: "annotation", Result: string(ResultUnknown)}, true
+			return r, true
+		}
+	}
+	return role{}, false
 }
 
 // boundBases lists the bases whose members the rows of a table describe.
@@ -179,7 +236,7 @@ func boundBases(bind []frameworks.Binding) []string {
 
 // evidence is the identity that a convention rests on: that of the parameter
 // type or of the base it asks for.
-func (e *engine) evidence(n syntax.Node, s *scope, r provision, bases []string) resolve.Identity {
+func (e *reader) evidence(n syntax.Node, s *scope, r provision, bases []string) resolve.Identity {
 	if r.row.Convention.Parameter != "" {
 		return e.Identity(parameterType(n.All(syntax.PartParameters)[0]))
 	}
@@ -194,7 +251,7 @@ func (e *engine) evidence(n syntax.Node, s *scope, r provision, bases []string) 
 }
 
 // conforms reports whether a declaration meets every part of a convention.
-func (e *engine) conforms(n syntax.Node, s *scope, r provision, bases []string) bool {
+func (e *reader) conforms(n syntax.Node, s *scope, r provision, bases []string) bool {
 	c := r.row.Convention
 	return named(n, r.origin.Name, c) && standsAs(n, s, r, bases) && inFiles(n.Tree().Path(), c.Files) &&
 		(c.Parameter == "" || e.takesOnly(n, c.Parameter)) &&
@@ -256,7 +313,7 @@ func inFiles(name string, globs []string) bool {
 }
 
 // takesOnly reports whether a function has one parameter and it has the type.
-func (e *engine) takesOnly(n syntax.Node, typ string) bool {
+func (e *reader) takesOnly(n syntax.Node, typ string) bool {
 	params := n.All(syntax.PartParameters)
 	if len(params) != 1 {
 		return false

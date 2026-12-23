@@ -229,7 +229,7 @@ type Test struct {
 	Parent          *Test       // for a subtest
 	Runs            Verdict     // runs, never, or a condition node
 	Before, After   []Hook      // body, scope and certainty of order, as they run
-	Inputs          []Input     // target, through, provider, shared
+	Inputs          []Input     // target, through, provider, shared, and the annotation that passes it
 	Rows            []Row       // values for each input; one frame each
 	Expects         []checks.Step // a failure expected of the whole body
 	Prints          *Printed      // the output that the test must have
@@ -745,6 +745,10 @@ A language rule is a named choice with a closed set of values. Each surface
 states a value for every rule. The resolver and the lowering read them through
 `language.Rules`. No other type describes a language.
 
+`unresolved` states why the resolver answers unknown for every name of a
+surface. A surface has it until its cases in `internal/syntax/resolve/testdata`
+give the true answer or unknown.
+
 | Rule | Values | Question |
 |---|---|---|
 | `scope.locals` | block, function | How far does a local reach? |
@@ -752,7 +756,9 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.closure` | shares, reads, copies, listed | What does a lambda do with an outer local? `reads`: assigning makes a new local. `listed`: its captures say. |
 | `scope.nested` | shares, reads, none | The same question for a named function inside a function. |
 | `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. `later` lists what a function inside sees as well, because it runs when the rest has been declared: all of it in Python, and nothing in Java, where a lambda does not see a local declared below it. |
+| `scope.receiver` | declares, refers | What is a type argument of a receiver, as `T` in `func (l L[T])`? `declares`: the name of a type parameter. |
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
+| `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package, module, loaded | Which other files share top-level names? |
@@ -763,19 +769,22 @@ states a value for every rule. The resolver and the lowering read them through
 | `import.implicit` | list of modules | What is imported without being written, and which names are ambient? With `conflicts`, a written wildcard that supplies such a name is an error, as in Java. Otherwise it wins. |
 | `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
-| `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. |
+| `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. |
 | `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
 | `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
+| `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
+| `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
 | `member.accessor` | none, declared, any | Does reading a member without parentheses run code? |
 | `name.path` | a separator, and a root | How is a full name written? |
 | `name.calls` | yes, no | Is a bare name that is no local a call? |
 | `name.case` | exact, or the spaces that ignore case | Do `Foo` and `foo` name one thing? |
+| `name.replaces` | yes, no | Can an annotation put something else in place of the function or class it marks? What a call of it gives is then known only if the annotation is. |
 | `name.suffix` | a suffix for annotations, or none | Which other name does `[Foo]` try? |
 | `element.host` | lower, none | Which element names never refer to a local name? `lower`: a simple one that starts with a lower-case letter or has a hyphen. |
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |
-| `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. |
+| `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. |
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.eq` | value, identity, primitive, coerces | What does `eq` compare? `primitive`: identity for objects. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
@@ -789,7 +798,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
-| `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? |
+| `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
 | `failure.effect` | throw, abort | Does such a failure unwind through handlers and `finally`, or end the process? |
 
 Surfaces that differ only in what a library offers have the same rule values. A
@@ -840,7 +849,20 @@ state. A rule never names a framework, a file or a detector.
 written one may stand for, as `./x.js` can name `x.ts`. `configured` lists the
 starts of paths that a project's configuration gives a meaning, such as `@/`. Such
 a path is unknown, and never external. `bundled` names the directories that hold
-copies of other packages under their import paths, such as Go's `vendor`.
+copies of other packages under their import paths, such as Go's `vendor`. `tests`
+lists the ends of file names that are only built with the tests beside them, so an
+importer does not see what they declare. `library` lists the modules that come with
+the language, and the version the list is from. A file of the tree with such a name
+is meant only if it is in the source root of the importing file. Elsewhere the path
+is unknown.
+
+A `replace` in a `go.mod` holds for the files below it. A directory of the tree takes
+the place of the module, and anything else is external.
+
+A relative path that leads out of the outermost package is unknown. A package can give
+one name to a declaration and to a module inside it, and loading the module binds the
+name again. The answer is the later of the two. It is unknown if the package does not
+load the module and neither does the file that asks.
 
 ### Operations that can fail
 
@@ -1270,8 +1292,8 @@ are:
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
-- `others` on the `arguments` of an expected call says what a call of the same member with
-  other arguments does. `fail`: it fails the check, whatever other expectations say, as
+- `others` on the `arguments` of an expected call, or on the `call` that holds them, says
+  what a call of the same member with other arguments does. `fail`: it fails the check, whatever other expectations say, as
   with PHPUnit. `expected`: it fails unless another expectation of the member accepts it,
   as with Mockery. Without the key it is ignored, as with Jest. A count of zero changes
   neither of them: the calls that `never()` describes fail, and so do the others. Negation
@@ -1494,8 +1516,8 @@ body, an `init` block or an argument to a base constructor. `by: base` makes a
 class a suite when a base resolves to the bound identity.
 
 `by: convention` states a documented rule of the runner, and all parts it lists
-must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files`,
-`parameter` type, enclosing `base`. With `kind: field` the documented name
+must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files` and
+`parameter` type. An enclosing base is stated by the table's `bind: base`. With `kind: field` the documented name
 is that of a variable or member whose value has the meaning, as with pytest's
 `pytestmark`. A convention is evidence that the runner calls the
 declaration. It says nothing about what the declaration means or tests.
@@ -1521,17 +1543,19 @@ that code can use.
 annotation that has it. If that one is declared outside the tree, its effect is
 unknown. `title` takes places, and each one present is a name of the test. Any
 other key that takes places uses the first one present, since one argument can
-be passed by position or by label. `within` names the class around the test.
+be passed by position or by label. An argument of a registering call that no row reads
+changes nothing. That rests on the assumption that nothing chooses tests by it, which
+the test records, as for a tag of RSpec. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
 
 `marks` on an annotation row says that a member of its name without a row is a mark
-that only the project gives a meaning, as with pytest's `mark` or RSpec's metadata. By
-itself it changes nothing, and the test runs on the assumption that no installed
-plugin acts on it. `read_by` lists the members that read marks, and `files` where the
-project uses them. `option` and `configured` name the option that selects by marks and
-the configuration files that can hold it, which are read as data. A mark that one of
-them reads leaves unknown whether the test runs. So does any mark if a name there is
-not constant.
+that only the project gives a meaning, as with pytest's `mark`. By itself it changes
+nothing, and the test runs on the assumption that no installed plugin acts on it.
+`read_by` lists the members that read marks. Any module of the project can be loaded as
+a plugin, so each is searched for them. `configured` gives, for an option that selects
+by marks, the configuration files that can hold it, which are read as data. A mark that
+one of these reads leaves unknown whether the test runs. So does any mark if a name
+there is not constant.
 
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
@@ -1548,9 +1572,9 @@ A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
 one. After-hooks run in reverse, on every exit. An override replaces the base's
 hook of the same name. In a scope, `order` is `written` or `reversed` when the
-framework documents it. `first: true` puts the hooks of a row before the scope's others
-with the same `when` and `each`, wherever they stand. Otherwise it is unknown and matters only if the hooks
-touch the same state. Whether a hook skips the test follows from its body. The
+framework documents it, or `first` when the hooks of a row run before the scope's others
+with the same `when` and `each`, wherever they stand. Without it the order is unknown,
+which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
 body of an `around` hook is split at its `yield` or at the call of its
 parameter.
 
@@ -1601,8 +1625,11 @@ one, gives a single test with unknown inputs.
 
 `result` says how the framework judges what the body returns: `ignored`, `truth`
 (a property must return true), `failure` (a `Result`, an error or a process
-status can fail the test) or `settles` (a returned promise that rejects fails
-it). A callback such as `done(reason)` is a `provided` value whose call has the
+status can fail the test), `settles` (a returned promise that rejects fails it)
+or `unknown` (the value is judged, and the row cannot say how, as with
+`ExpectedResult` of NUnit). Rows on one test that disagree give `unknown` too.
+From it nothing definite follows, neither that nothing is checked nor that a
+returned value passes. A callback such as `done(reason)` is a `provided` value whose call has the
 effect `failure` when its operand is present. With any value but `ignored`, a
 test without a written check can still fail.
 

@@ -5,10 +5,10 @@ surfaces: [php]
 bind: [{ambient: true}]
 names:
   "@test": {registers: test, by: annotation, modifiers: [public], instance: test, result: ignored}
-  "@beforeClass": {registers: hook, by: annotation, modifiers: [static], when: before, each: scope, first: true}
-  "@before": {registers: hook, by: annotation, when: before, each: test, first: true}
+  "@beforeClass": {registers: hook, by: annotation, modifiers: [static], when: before, each: scope, order: first}
+  "@before": {registers: hook, by: annotation, when: before, each: test, order: first}
   "@preCondition": {registers: hook, by: annotation, when: before, each: test}
-  "@postCondition": {registers: hook, by: annotation, when: after, each: test, first: true}
+  "@postCondition": {registers: hook, by: annotation, when: after, each: test, order: first}
   "@after": {registers: hook, by: annotation, when: after, each: test}
   "@afterClass": {registers: hook, by: annotation, modifiers: [static], when: after, each: scope}
   "@dataProvider": {by: annotation, modifies: [rows], rows: {source: member, at: {argument: 0}, reach: position}}
