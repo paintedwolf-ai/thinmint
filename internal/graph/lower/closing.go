@@ -45,6 +45,9 @@ func (w closing) uncalled(body syntax.Node) {
 			w.aside(h, end, "uninvoked")
 		}
 	}
+	for _, h := range w.handed {
+		w.test.Handed = append(w.test.Handed, w.span(h.node))
+	}
 	w.now = end
 }
 
