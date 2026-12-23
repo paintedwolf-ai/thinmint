@@ -27,6 +27,38 @@ func TestSurfaces(t *testing.T) {
 	}
 }
 
+// A language that is not analyzed yet is named with or without a file of rules.
+// A surface whose names are all unknown cannot answer for any test, so it waits.
+func TestWaiting(t *testing.T) {
+	t.Parallel()
+	waits := map[string]Unsupported{}
+	for _, u := range Waiting() {
+		waits[u.Name] = u
+		for _, x := range u.Extensions {
+			if got, ok := WaitingFor("dir/A" + strings.ToUpper(x)); !ok || got.Name != u.Name {
+				t.Errorf("a %s file belongs to %q and not to %s", x, got.Name, u.Name)
+			}
+			if s, ok := ForPath("a" + x); ok && s.Name != u.Name {
+				t.Errorf("%s reads %s, which waits as %s", s.Name, x, u.Name)
+			}
+		}
+	}
+	for _, s := range Surfaces() {
+		u, listed := waits[s.Name]
+		if s.Unresolved != "" && !listed {
+			t.Errorf("%s resolves no name and is not listed as unsupported", s.Name)
+		}
+		if listed && (!slices.Equal(u.Extensions, s.Extensions) || u.DisplayName != s.DisplayName) {
+			t.Errorf("%s: the list and the file of rules differ", s.Name)
+		}
+	}
+	for _, name := range []string{"a.py", "a_test.go", "Makefile"} {
+		if u, ok := WaitingFor(name); ok {
+			t.Errorf("%s waits as %s", name, u.Name)
+		}
+	}
+}
+
 // A surface that leaves a rule out would otherwise get a value nobody chose.
 func TestEveryRuleIsStated(t *testing.T) {
 	t.Parallel()

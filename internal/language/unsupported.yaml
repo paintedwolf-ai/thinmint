@@ -1,0 +1,14 @@
+# The languages that are known and not analyzed yet. An entry goes in the change
+# that turns the language on. It does not need a file of rules beside this one.
+unsupported:
+- {surface: cpp, display: C++, extensions: [.cc, .cpp, .cxx, .c++, .h, .hh, .hpp, .hxx], reason: names that come from other files are not resolved yet}
+- {surface: cs, display: C#, extensions: [.cs], reason: names that come from other files are not resolved yet}
+- {surface: java, display: Java, extensions: [.java], reason: names that come from other files are not resolved yet}
+- {surface: js, display: JavaScript, extensions: [.js, .jsx, .mjs, .cjs], reason: names that come from other modules are not resolved yet}
+- {surface: kt, display: Kotlin, extensions: [.kt, .kts], reason: names that come from other files are not resolved yet}
+- {surface: php, display: PHP, extensions: [.php], reason: names that come from other files are not resolved yet}
+- {surface: rb, display: Ruby, extensions: [.rb], reason: names that come from other files are not resolved yet}
+- {surface: rs, display: Rust, extensions: [.rs], reason: names that come from other modules are not resolved yet}
+- {surface: swift, display: Swift, extensions: [.swift], reason: its syntax is not read yet}
+- {surface: ts, display: TypeScript, extensions: [.ts, .mts, .cts], reason: names that come from other modules are not resolved yet}
+- {surface: tsx, display: TSX, extensions: [.tsx], reason: names that come from other modules are not resolved yet}

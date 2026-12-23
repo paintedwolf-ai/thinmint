@@ -276,6 +276,9 @@ var surfaces = func() []*Surface {
 	}
 	var out []*Surface
 	for _, e := range entries {
+		if e.Name() == waitingFile {
+			continue
+		}
 		data, err := files.ReadFile(e.Name())
 		if err != nil {
 			panic(err)
