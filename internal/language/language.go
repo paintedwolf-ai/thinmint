@@ -151,6 +151,7 @@ type NameRules struct {
 	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
 	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`
+	MemberKeys     Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
 	NamePath       NamePath `doc:"name.path,required"`
 	NameCalls      Choice   `doc:"name.calls,required" oneof:"yes no"`
 	NameCase       []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case

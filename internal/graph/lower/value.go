@@ -2,7 +2,6 @@ package lower
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -17,6 +16,17 @@ const (
 	pairKind       = "pair"
 	functionKind   = "function"
 )
+
+// value is what a node gives where a value is needed. If it gives none, what
+// stands there is unknown.
+func (w *walker) value(n syntax.Node) *graph.Value {
+	v := w.eval(n)
+	if v == nil && n.Valid() && w.now.live() {
+		v = w.made(n, "id")
+		v.Unknown = true
+	}
+	return v
+}
 
 // run evaluates a statement.
 func (w *walker) run(n syntax.Node) *graph.Value {
@@ -186,7 +196,7 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 func (w *walker) all(nodes []syntax.Node) []*graph.Value {
 	var out []*graph.Value
 	for _, n := range nodes {
-		if v := w.eval(n); v != nil {
+		if v := w.value(n); v != nil {
 			out = append(out, v)
 		}
 	}
@@ -277,35 +287,45 @@ func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 }
 
 func (w *walker) collection(n syntax.Node) *graph.Value {
+	form := n.Attr(syntax.AttrForm)
 	var parts []*graph.Value
 	for _, e := range n.All(syntax.PartEntries) {
 		if e.Kind() != syntax.Entry {
-			parts = append(parts, w.eval(e))
+			parts = append(parts, w.value(e))
 			continue
 		}
-		value := w.eval(e.One(syntax.PartValue))
-		if e.Attr(syntax.AttrSpread) != "" {
+		value := w.value(e.One(syntax.PartValue))
+		if e.Attr(syntax.AttrSpread) != "" && value != nil {
 			value = w.derived(e, spreadKind, value)
 		}
 		if key := e.One(syntax.PartKey); key.Valid() && value != nil {
-			value = w.pair(e, key, value)
+			value = w.pair(e, key, value, form == "map")
 		}
 		parts = append(parts, value)
 	}
 	v := w.derived(n, collectionKind, parts...)
-	v.Type, v.Name = collectionKind, n.Attr(syntax.AttrForm)
-	v.Iterates(size(v))
+	v.Type, v.Name = collectionKind, form
+	v.Iterates(w.size(v))
+	if w.isRecord(n) {
+		w.about[v] = about{record: true}
+	}
+	all, _ := w.parts(v)
+	for _, p := range all {
+		if p.value != nil && w.about[p.value].literal == nil { // what cannot change needs no note
+			w.containers[p.value] = append(w.containers[p.value], v)
+		}
+	}
 	return v
 }
 
-// pair is an entry with a key. A name as a key names a field.
-func (w *walker) pair(e, key syntax.Node, value *graph.Value) *graph.Value {
-	if key.Kind() == syntax.Name {
+// pair is an entry with a key. A name as a key names a field, but not in a map.
+func (w *walker) pair(e, key syntax.Node, value *graph.Value, inMap bool) *graph.Value {
+	if key.Kind() == syntax.Name && !inMap {
 		v := w.derived(e, pairKind, value)
 		v.Name = key.Name()
 		return v
 	}
-	k := w.eval(key)
+	k := w.value(key)
 	v := w.derived(e, pairKind, k, value)
 	if l := w.about[k].literal; l != nil && l.Complete {
 		v.Name = l.Value
@@ -318,7 +338,7 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 	if !object.Valid() {
 		return w.made(n, "id")
 	}
-	o := w.eval(object)
+	o := w.value(object)
 	if o == nil {
 		return nil
 	}
@@ -326,8 +346,23 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 	return w.memberOf(n, o, n.One(syntax.PartName).Name())
 }
 
+// pointee is what a pointer leads to, or the value itself if it is none.
+func (w *state) pointee(v *graph.Value) *graph.Value {
+	known := w.about[v]
+	if known.address == nil {
+		return v
+	}
+	if to := w.now.env.get(known.address); to != nil {
+		return to
+	}
+	to := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: known.address.title()})
+	w.discover(known.address, to)
+	return to
+}
+
 // memberOf reads a member of an object, or what was last written to it.
 func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *graph.Value {
+	object = w.pointee(object)
 	s := w.memberSlot(object, name)
 	if n.Kind() == syntax.Member {
 		s, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
@@ -336,12 +371,8 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	if v := w.now.env.get(s); v != nil {
 		return v
 	}
-	if object.Kind == collectionKind {
-		for _, p := range object.Args {
-			if p.Kind == pairKind && p.Name == name {
-				return p.Args[len(p.Args)-1]
-			}
-		}
+	if v := w.entryOf(object, name); v != nil {
+		return v
 	}
 	w.fails("null_member", n)
 	w.fails("member", n)
@@ -355,18 +386,19 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 }
 
 func (w *walker) index(n syntax.Node) *graph.Value {
-	object := w.eval(n.One(syntax.PartObject))
+	object := w.value(n.One(syntax.PartObject))
 	if object == nil {
 		return nil
 	}
 	operators{w}.skipsNull(n, object)
+	object = w.pointee(object)
 	keys := w.all(n.All(syntax.PartKeys))
 	name, ok := w.keyName(keys)
 	if ok {
 		if v := w.now.env.get(w.memberSlot(object, name)); v != nil {
 			return v
 		}
-		if v := w.entryOf(object, *w.about[keys[0]].literal); v != nil {
+		if v := w.entryOf(object, name); v != nil {
 			return v
 		}
 	}
@@ -375,6 +407,8 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	v := w.derived(n, "member", append([]*graph.Value{object}, keys...)...)
 	if ok {
 		w.discover(w.memberSlot(object, name), v)
+	} else {
+		w.someOf[v] = object
 	}
 	return v
 }
@@ -388,28 +422,7 @@ func (w *walker) keyName(keys []*graph.Value) (string, bool) {
 	if l == nil || !l.Complete {
 		return "", false
 	}
-	return "[" + l.Form + " " + l.Value + "]", true
-}
-
-// entryOf finds the element of a literal collection. Without keys in the source
-// the position is the key.
-func (w *walker) entryOf(object *graph.Value, key syntax.LiteralValue) *graph.Value {
-	if object.Kind != collectionKind {
-		return nil
-	}
-	for i, p := range object.Args {
-		switch {
-		case p.Kind == spreadKind:
-			return nil
-		case p.Kind == pairKind:
-			if l := w.about[p.Args[0]].literal; len(p.Args) == 2 && l != nil && *l == key {
-				return p.Args[1]
-			}
-		case key.Form == "number" && key.Value == strconv.Itoa(i):
-			return p
-		}
-	}
-	return nil
+	return w.itemKey(l.Form, l.Value), true
 }
 
 func (w *walker) comprehension(n syntax.Node) *graph.Value {
@@ -422,7 +435,7 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 				w.eval(c)
 				continue
 			}
-			over = w.eval(c.One(syntax.PartOver))
+			over = w.value(c.One(syntax.PartOver))
 			if t := c.One(syntax.PartTarget); t.Valid() {
 				w.bind(t, w.derived(c, "member", over))
 			}
@@ -435,7 +448,7 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 }
 
 func (w *walker) conversion(n syntax.Node) *graph.Value {
-	value := w.eval(n.One(syntax.PartValue))
+	value := w.value(n.One(syntax.PartValue))
 	if s := n.One(syntax.PartSpec); s.Valid() && contents(s).mayCheck {
 		w.eval(s) // the form of the text is an expression too
 	}
