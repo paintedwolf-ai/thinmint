@@ -204,8 +204,8 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 		{
 			name: "go_unchanged_alias", surface: "go",
 			files: map[string]string{
-				"go.mod":  "module example.com/shop\n\ngo 1.22\n",
-				"prod.go": "package shop\nfunc compute() string { return \"ok\" }\n",
+				"go.mod":       "module example.com/shop\n\ngo 1.22\n",
+				"prod.go":      "package shop\nfunc compute() string { return \"ok\" }\n",
 				"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T) {\n\ta := compute()\n\tb := a\n\tif a != b {\n\t\tt.Fatal()\n\t}\n}\n",
 			},
 			want404: "match", want406: "match",
@@ -213,8 +213,8 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 		{
 			name: "go_definite_replace", surface: "go",
 			files: map[string]string{
-				"go.mod":  "module example.com/shop\n\ngo 1.22\n",
-				"prod.go": "package shop\ntype Prod struct{ State string }\nfunc newProd() *Prod { return &Prod{State: \"init\"} }\n",
+				"go.mod":       "module example.com/shop\n\ngo 1.22\n",
+				"prod.go":      "package shop\ntype Prod struct{ State string }\nfunc newProd() *Prod { return &Prod{State: \"init\"} }\n",
 				"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T) {\n\tprod := newProd()\n\tbefore := prod.State\n\tprod.State = \"other\"\n\tif prod.State != before {\n\t\tt.Fatal()\n\t}\n}\n",
 			},
 			want404: "clear", want406: "clear",
@@ -222,8 +222,8 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 		{
 			name: "go_sibling_was", surface: "go",
 			files: map[string]string{
-				"go.mod":  "module example.com/shop\n\ngo 1.22\n",
-				"prod.go": "package shop\ntype Prod struct{ State string }\nfunc newProd() *Prod { return &Prod{State: \"init\"} }\n",
+				"go.mod":       "module example.com/shop\n\ngo 1.22\n",
+				"prod.go":      "package shop\ntype Prod struct{ State string }\nfunc newProd() *Prod { return &Prod{State: \"init\"} }\n",
 				"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T) {\n\tprod := newProd()\n\tflag := given()\n\ta := prod.State\n\tb := prod.State\n\tif flag {\n\t\trepair1(prod)\n\t\ta = prod.State\n\t} else {\n\t\trepair2(prod)\n\t\tb = prod.State\n\t}\n\tif a != b {\n\t\tt.Fatal()\n\t}\n}\n",
 			},
 			want404: "unknown", want406: "unknown",
@@ -231,8 +231,8 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 		{
 			name: "go_diamond_join", surface: "go",
 			files: map[string]string{
-				"go.mod":  "module example.com/shop\n\ngo 1.22\n",
-				"prod.go": "package shop\ntype Prod struct{ State string }\nfunc newProd() *Prod { return &Prod{State: \"init\"} }\n",
+				"go.mod":       "module example.com/shop\n\ngo 1.22\n",
+				"prod.go":      "package shop\ntype Prod struct{ State string }\nfunc newProd() *Prod { return &Prod{State: \"init\"} }\n",
 				"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T) {\n\tprod := newProd()\n\tflag := given()\n\tbefore := prod.State\n\tif flag {\n\t\trepair1(prod)\n\t\t_ = prod.State\n\t} else {\n\t\trepair2(prod)\n\t\t_ = prod.State\n\t}\n\tif prod.State != before {\n\t\tt.Fatal()\n\t}\n}\n",
 			},
 			want404: "unknown", want406: "unknown",
