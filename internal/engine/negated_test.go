@@ -33,10 +33,27 @@ func TestNegatedComparison(t *testing.T) {
 			}
 		}
 	}
-	a := newArena()
-	never := a.wrap(&graph.Check{Kind: "interaction", Variant: "negated", Operands: []*graph.Value{x}})
-	if got := a.fact("check_operator", []any{never, "interaction"}); got != query.True {
-		t.Errorf("a call that must not happen is %v as an interaction", got)
+}
+
+// A constant, a call that must not happen and code that must not fail keep their
+// kind when they are negated. A rule tells them apart by the variant.
+func TestNegatedKindsThatKeepTheirMeaning(t *testing.T) {
+	x := &graph.Value{Kind: "call"}
+	for _, kind := range []string{"constant", "interaction", "throws"} {
+		for _, variant := range []string{"", "negated"} {
+			a := newArena()
+			n := a.wrap(&graph.Check{Kind: kind, Variant: variant, Operands: []*graph.Value{x}})
+			if got := a.fact("check_operator", []any{n, kind}); got != query.True {
+				t.Errorf("%s %q: the operator is %v", kind, variant, got)
+			}
+			want := query.False
+			if variant == "negated" {
+				want = query.True
+			}
+			if got := a.fact("check_variant", []any{n, "negated"}); got != want {
+				t.Errorf("%s %q: negated is %v, want %v", kind, variant, got, want)
+			}
+		}
 	}
 }
 

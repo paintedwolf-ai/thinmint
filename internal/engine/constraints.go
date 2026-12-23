@@ -385,7 +385,7 @@ func (d domain) booleanResult() bool {
 	if d.kind != "bool" {
 		return false
 	}
-	if d.subject.Type == "bool" {
+	if d.subject.Type == graph.BoolType {
 		return true
 	}
 	for _, c := range d.checks {
@@ -508,7 +508,7 @@ func concreteValueType(v *graph.Value) string {
 	}
 	// Only the JavaScript and TypeScript adapter sets this type, for arrays
 	// without a fixed length. Tuples stay untyped.
-	if v.Type == "array" {
+	if v.Type == graph.ArrayType {
 		return "collection"
 	}
 	if v.Type != "" {
