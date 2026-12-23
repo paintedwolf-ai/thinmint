@@ -87,7 +87,7 @@ def test_values(given):
 	expectConstants(t, p, "test_rates.py", []want{
 		{"#1", "LOW", "-5"}, {"#2", "TWICE", "unknown"}, {"#3", "GROWS", "unknown"},
 		{"#4", "joined", "ab"}, {"#5", "mixed", "unknown"}, {"#6", "again", "unknown"},
-		{"#7", "rows", "[x:1 y:[2 3]]"}, {"#8", "kept", "[1 2] shared"}, {"#9", "alias", "unknown"},
+		{"#7", "rows", "[x:1 y:[2 3]]"}, {"#8", "kept", "[1 2] shared"}, {"#9", "alias", "[1 2] shared"},
 		{"#10", "spread", "unknown"}, {"#11", "each", "unknown"}, {"#13", "given", "unknown"},
 	})
 }
