@@ -67,8 +67,8 @@ func TestMembersThatADataclassGets(t *testing.T) {
 		if len(x.Checks) == 1 {
 			v = x.Checks[0].Operands[0]
 		}
-		if v == nil || !c.known && !v.Unknown && v.Raw != "2" {
-			t.Errorf("%s: %+v", name, v)
+		if v == nil || c.known == v.Unknown && v.Raw != "2" {
+			t.Errorf("%s: b[0] is %+v, want known %t", name, v, c.known)
 		}
 	}
 }
