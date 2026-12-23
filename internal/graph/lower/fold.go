@@ -247,21 +247,24 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 	exitsBefore, loopsBefore, closuresBefore := len(b.test.Exits), len(b.test.Loops), len(b.closures)
 
 	// Lower then-arm on a fresh child env without multiplying paths.
+	// Run inside sometimes() so assignments do not mark prior values Killed.
 	b.now = flow{paths: slices.Clone(savedPaths), env: b.base.push()}
-	thenVal := b.eval(arms[0].One(syntax.PartBody))
-	if thenVal != nil {
-		b.set(b.result, thenVal)
-	}
+	b.sometimes(func() {
+		if thenVal := b.eval(arms[0].One(syntax.PartBody)); thenVal != nil {
+			b.set(b.result, thenVal)
+		}
+	})
 	thenFlow := b.now
 
 	// Lower else-arm (or keep base env when there is no else).
 	elseFlow := flow{paths: slices.Clone(savedPaths), env: b.base.push()}
 	if len(arms) == 2 {
 		b.now = elseFlow
-		elseVal := b.eval(arms[1].One(syntax.PartBody))
-		if elseVal != nil {
-			b.set(b.result, elseVal)
-		}
+		b.sometimes(func() {
+			if elseVal := b.eval(arms[1].One(syntax.PartBody)); elseVal != nil {
+				b.set(b.result, elseVal)
+			}
+		})
 		elseFlow = b.now
 	}
 
@@ -277,6 +280,9 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 	}
 
 	outEnv := b.base.push()
+	isDouble := func(v *graph.Value) bool {
+		return v != nil && (v.Double || b.about[v].answers || b.about[v].double != nil)
+	}
 	for _, s := range changedSlots(b.base, []flow{thenFlow, elseFlow}) {
 		if s.ofLoss {
 			b.now = flow{paths: savedPaths, env: savedEnv}
@@ -284,6 +290,10 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 		}
 		v0, u0 := thenFlow.env.get(s), thenFlow.env.unset(s)
 		v1, u1 := elseFlow.env.get(s), elseFlow.env.unset(s)
+		if isDouble(v0) || isDouble(v1) {
+			b.now = flow{paths: savedPaths, env: savedEnv}
+			return false
+		}
 		switch {
 		case u0 && u1:
 		case u0:

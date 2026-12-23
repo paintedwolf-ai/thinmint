@@ -94,6 +94,15 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 		return right, sure && (known || right == or)
 	case len(v.Args) == 2:
 		a, b := t.on(p, v.Args[0]), t.on(p, v.Args[1])
+		if g := t.about[a].guarded; g != nil {
+			if is, known := t.bothArmsAgree(p, v, g.cond); known {
+				return is, true
+			}
+		} else if g := t.about[b].guarded; g != nil {
+			if is, known := t.bothArmsAgree(p, v, g.cond); known {
+				return is, true
+			}
+		}
 		if v.Name == "===" || v.Name == "!==" {
 			if is, known := t.sameIdentity(a, b, v.Name == "==="); known {
 				return is, true
@@ -103,6 +112,23 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 		if x != nil && y != nil {
 			return compare(v.Name, *x, *y)
 		}
+	}
+	return false, false
+}
+
+// bothArmsAgree reports whether expr evaluates to the same known truth value
+// regardless of whether cond is true or false.
+func (t truths) bothArmsAgree(p *path, expr, cond *graph.Value) (is, known bool) {
+	if _, already := t.known[cond]; already {
+		return false, false
+	}
+	tTrue, kTrue := (truths{t.state, p, map[*graph.Value]answered{cond: {true, true}}}).of(expr)
+	if !kTrue {
+		return false, false
+	}
+	tFalse, kFalse := (truths{t.state, p, map[*graph.Value]answered{cond: {false, true}}}).of(expr)
+	if kFalse && tTrue == tFalse {
+		return tTrue, true
 	}
 	return false, false
 }
