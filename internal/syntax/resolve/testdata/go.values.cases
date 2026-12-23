@@ -851,3 +851,875 @@ func f() { //? f
 }
 --- go.mod
 module ex.com/m
+
+=== record changed by a method that has a name
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	f := v.Add
+	f()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record with a method of a copy that has a name
+constant: [1]
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	f := v.Add
+	f()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record with a keyed field changed by a method that has a name
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{count: 1}
+	f := v.Add
+	f()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record changed by a method
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	v.Add()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record with a method of a copy
+constant: [1]
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	v.Add()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record whose field has a name
+constant: [1]
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	n := v.count
+	use(n)
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record changed by a method that a call gets
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func run(f func()) { f() }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	run(v.Add)
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record changed by a method of its type
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	(*P).Add(&v)
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record changed by a deferred method
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	func() { defer v.Add() }()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record that a deferred method changes later
+constant: [1]
+today: unknown
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	defer v.Add()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record changed by a method of what it embeds
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+type Q struct{ P }
+
+func use(...any) {}
+
+func F() {
+	v := Q{P{1}}
+	f := v.Add
+	f()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== record changed by a method of a part
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+type Q struct{ p P }
+
+func use(...any) {}
+
+func F() {
+	v := Q{P{1}}
+	f := v.p.Add
+	f()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== item changed by a method that has a name
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []P{{1}}
+	f := xs[0].Add
+	f()
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== item changed by a method
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []P{{1}}
+	xs[0].Add()
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== number changed by a method
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+func use(...any) {}
+
+func F() {
+	var n N = 1
+	n.Add()
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== number with a method of a copy
+constant: 1
+--- a.go
+package m
+
+type N int
+
+func (n N) Add() { n++ }
+
+func use(...any) {}
+
+func F() {
+	var n N = 1
+	n.Add()
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== number changed by a method that has a name
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+func use(...any) {}
+
+func F() {
+	var n N = 1
+	f := n.Add
+	f()
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== number changed by a method in a closure
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+func use(...any) {}
+
+func F() {
+	var n N = 1
+	func() { n.Add() }()
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== number changed by a deferred method
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+func use(...any) {}
+
+func F() {
+	var n N = 1
+	func() { defer n.Add() }()
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== number changed by a method of its type
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+func use(...any) {}
+
+func F() {
+	var n N = 1
+	(*N).Add(&n)
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== number of the package changed by a method
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+var n N = 1
+
+func use(...any) {}
+
+func F() {
+	n.Add()
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== number given by a constant and changed by a method
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+const one N = 1
+
+func use(...any) {}
+
+func F() {
+	n := one
+	n.Add()
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== number in a list changed by a method
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []N{1}
+	xs[0].Add()
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== number in a list changed by its place
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []N{1}
+	for i := range xs {
+		xs[i].Add()
+	}
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== number in a list with a method of a copy
+constant: [1]
+today: unknown
+--- a.go
+package m
+
+type N int
+
+func (n N) Add() { n++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []N{1}
+	xs[0].Add()
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== number in a record changed by a method
+constant: varies
+--- a.go
+package m
+
+type N int
+
+func (n *N) Add() { *n++ }
+
+type R struct{ n N }
+
+func use(...any) {}
+
+func F() {
+	v := R{1}
+	v.n.Add()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== text changed by a method
+constant: varies
+--- a.go
+package m
+
+type S string
+
+func (s *S) Add() { *s += "b" }
+
+func use(...any) {}
+
+func F() {
+	var s S = "a"
+	s.Add()
+	use(s) //? s
+}
+--- go.mod
+module ex.com/m
+
+=== list with a name changed by a method
+constant: varies
+--- a.go
+package m
+
+type L []int
+
+func (l *L) Add() { *l = append(*l, 2) }
+
+func use(...any) {}
+
+func F() {
+	xs := L{1}
+	f := xs.Add
+	f()
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== list passed to a call in a loop
+constant: varies
+--- a.go
+package m
+
+func grow(v []int) { use(v); v[0]++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []int{1}
+	for i := 0; i < 2; i++ {
+		grow(xs) //? xs
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== list passed to a call that runs once
+constant: [1]
+--- a.go
+package m
+
+func grow(v []int) { use(v); v[0]++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []int{1}
+	grow(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== list made in the loop that passes it on
+constant: [1]
+--- a.go
+package m
+
+func grow(v []int) { use(v); v[0]++ }
+
+func use(...any) {}
+
+func F() {
+	for i := 0; i < 2; i++ {
+		xs := []int{1}
+		grow(xs) //? xs
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== table of records with field names
+constant: [[count:1]]
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []P{{count: 1}}
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== table of records without a type name
+constant: [[count:1]]
+--- a.go
+package m
+
+
+func use(...any) {}
+
+func F() {
+	xs := []struct{ count int }{{count: 1}}
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== record with a field name
+constant: [count:1]
+--- a.go
+package m
+
+type P struct{ count int }
+
+func (p *P) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{count: 1}
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== map whose key is a constant
+constant: [x:1]
+--- a.go
+package m
+
+type M map[string]int
+
+const count = "x"
+
+func use(...any) {}
+
+func F() {
+	v := M{count: 1}
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== list of maps whose key is a constant
+constant: [[x:1]]
+--- a.go
+package m
+
+type M map[string]int
+
+const count = "x"
+
+func use(...any) {}
+
+func F() {
+	xs := []M{{count: 1}}
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== record changed by a method whose receiver has another name for the pointer
+constant: varies
+--- a.go
+package m
+
+type P struct{ count int }
+
+type T = *P
+
+func (p T) Add() { p.count++ }
+
+func use(...any) {}
+
+func F() {
+	v := P{1}
+	f := v.Add
+	f()
+	use(v) //? v
+}
+--- go.mod
+module ex.com/m
+
+=== list passed to a call that a jump runs again
+constant: varies
+--- a.go
+package m
+
+func grow(v []int) { use(v); v[0]++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []int{1}
+	i := 0
+again:
+	grow(xs) //? xs
+	i++
+	if i < 2 {
+		goto again
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== list passed to a call after a jump
+constant: [1]
+--- a.go
+package m
+
+func grow(v []int) { use(v); v[0]++ }
+
+func use(...any) {}
+
+func F() {
+	xs := []int{1}
+	i := 0
+	if i > 0 {
+		goto last
+	}
+last:
+	grow(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== constant of another package
+constant: 8192
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() { use(limits.Size) } //? limits.Size
+--- limits/limits.go
+package limits
+
+const Size = 8192
+--- go.mod
+module ex.com/m
+
+=== constant of another package made of another one
+constant: 8192
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() { use(limits.Size) } //? limits.Size
+--- limits/limits.go
+package limits
+
+const Size = 2 * half
+--- limits/half.go
+package limits
+
+const half int = 4000 + 100 - 4
+--- go.mod
+module ex.com/m
+
+=== variable of another package written once
+constant: 8192
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() { use(limits.Size) } //? limits.Size
+--- limits/limits.go
+package limits
+
+var Size = 8192
+--- go.mod
+module ex.com/m
+
+=== variable of another package that a function there writes
+constant: varies
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() {
+	limits.Grow()
+	use(limits.Size) //? limits.Size
+}
+--- limits/limits.go
+package limits
+
+var Size = 8192
+
+func Grow() { Size = 9000 }
+--- go.mod
+module ex.com/m
+
+=== variable of another package that its reader writes
+constant: varies
+--- a.go
+package m
+
+import "ex.com/m/limits"
+
+func use(...any) {}
+
+func F() {
+	limits.Size = 9000
+	use(limits.Size) //? limits.Size
+}
+--- limits/limits.go
+package limits
+
+var Size = 8192
+--- go.mod
+module ex.com/m
+
+=== number that wraps around in a small variable
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	var n uint8 = 200
+	size := n * 2
+	use(size) //? size
+}
+--- go.mod
+module ex.com/m
