@@ -2257,3 +2257,91 @@ func F() {
 }
 --- go.mod
 module ex.com/m
+
+=== function of a package beside a field of the same name
+is: shop/a.go:3 function
+--- shop/a.go
+package shop
+
+func Run() {}
+
+type Job struct{ Run func() }
+--- m/a_test.go
+package m
+
+import "ex.com/m/shop"
+
+func F(j *shop.Job, fake func()) {
+	j.Run = fake
+	shop.Run() //? shop.Run
+}
+--- go.mod
+module ex.com/m
+
+=== package variable that holds a function and is replaced
+is: shop/a.go:3 function
+written: m/a_test.go:6
+today: unknown
+--- shop/a.go
+package shop
+
+func run() {}
+
+var Run = run
+--- m/a_test.go
+package m
+
+import "ex.com/m/shop"
+
+func F(fake func()) {
+	shop.Run = fake
+	shop.Run() //? shop.Run
+}
+--- go.mod
+module ex.com/m
+
+=== package variable with the name of the function that it holds
+is: real/a.go:3 function
+written: m/a_test.go:6
+today: unknown
+--- shop/a.go
+package shop
+
+import "ex.com/m/real"
+
+var Run = real.Run
+--- m/a_test.go
+package m
+
+import "ex.com/m/shop"
+
+func F(fake func()) {
+	shop.Run = fake
+	shop.Run() //? shop.Run
+}
+--- real/a.go
+package real
+
+func Run() {}
+--- go.mod
+module ex.com/m
+
+=== type of a package beside a field of the same name
+is: shop/a.go:3 class
+--- shop/a.go
+package shop
+
+type Config struct{}
+
+type Job struct{ Config any }
+--- m/a_test.go
+package m
+
+import "ex.com/m/shop"
+
+func F(j *shop.Job) {
+	j.Config = 1
+	_ = shop.Config{} //? shop.Config
+}
+--- go.mod
+module ex.com/m
