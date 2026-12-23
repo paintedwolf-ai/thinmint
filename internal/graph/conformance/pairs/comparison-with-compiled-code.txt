@@ -4,13 +4,11 @@ pairs:
   rule: T408
   positive:
     expect: [match]
-    fails: LC07
     note: "the package gets KINDS from _compiled"
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
     note: "no source shows which module KINDS is from"
 -- py/positive/shop/__init__.py --
 from ._compiled import *

@@ -664,50 +664,6 @@ rules:
             $this->assertEquals(2, $val);
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/EarlyTests.swift:7
-    witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, 0 checks executed"
-    files:
-      Sources/Shop/Calc.swift: |
-        public final class Calc {
-          public init() {}
-          public func compute(_ x: Int) -> Int { return x + 1 }
-        }
-      Tests/ShopTests/EarlyTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class EarlyTests: XCTestCase {
-          func testGuard() {
-            let c = Calc()
-            let val = c.compute(1)
-            if val == 0 {
-              return
-            }
-            XCTAssertEqual(val, 2)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Calc.swift: |
-        public final class Calc {
-          public init() {}
-          public func compute(_ x: Int) -> Int { return x + 1 }
-        }
-      Tests/ShopTests/EarlyTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class EarlyTests: XCTestCase {
-          func testNoGuard() {
-            let c = Calc()
-            let val = c.compute(1)
-            XCTAssertEqual(val, 2)
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match

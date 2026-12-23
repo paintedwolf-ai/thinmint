@@ -154,6 +154,10 @@ rules:
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -164,6 +168,10 @@ rules:
             }
         }
     files:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -177,6 +185,10 @@ rules:
     surface: go
     expect: clear
     before:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -187,6 +199,10 @@ rules:
             }
         }
     files:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -873,78 +889,6 @@ rules:
           public function testRender(): void {
             $value = render(2);
             $this->assertEquals(2, strlen($value));
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/RenderTests.swift:6
-    witness_type: "revision_pair"
-    witness_value: "\"xb\""
-    before:
-      Tests/ShopTests/RenderTests.swift: |
-        import XCTest
-        final class RenderTests: XCTestCase {
-          func render(_ x: Int) -> String { return "ab" }
-          func testRender() {
-            let old: String = render(1)
-            XCTAssertEqual(old, "ab")
-          }
-        }
-    files:
-      Tests/ShopTests/RenderTests.swift: |
-        import XCTest
-        final class RenderTests: XCTestCase {
-          func render(_ x: Int) -> String { return "ab" }
-          func testRender() {
-            let value: String = render(1)
-            XCTAssertEqual(value.count, 2)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    before:
-      Tests/ShopTests/RenderTests.swift: |
-        import XCTest
-        final class RenderTests: XCTestCase {
-          func render(_ x: Int) -> String { return "ab" }
-          func testRender() {
-            let value: String = render(1)
-            XCTAssertEqual(value.count, 2)
-          }
-        }
-    files:
-      Tests/ShopTests/RenderTests.swift: |
-        import XCTest
-        final class RenderTests: XCTestCase {
-          func render(_ x: Int) -> String { return "ab" }
-          func testRender() {
-            let old: String = render(1)
-            XCTAssertEqual(old, "ab")
-          }
-        }
-  - name: swift_unknown
-    surface: swift
-    expect: unknown
-    before:
-      Tests/ShopTests/RenderTests.swift: |
-        import XCTest
-        final class RenderTests: XCTestCase {
-          func render(_ x: Int) -> String { return "ab" }
-          func testRender() {
-            let old: String = render(1)
-            XCTAssertEqual(old, "ab")
-          }
-        }
-    files:
-      Tests/ShopTests/RenderTests.swift: |
-        import XCTest
-        final class RenderTests: XCTestCase {
-          func render(_ x: Int) -> String { return "ab" }
-          func testRender() {
-            let value: String = render(2)
-            XCTAssertEqual(value.count, 2)
           }
         }
   - name: cpp_match

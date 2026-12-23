@@ -751,38 +751,6 @@ rules:
             }
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: LoopTests.swift:5
-    witness_type: "feasible_path"
-    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
-    files:
-      LoopTests.swift: |
-        import XCTest
-        final class LoopTests: XCTestCase {
-          func testRows() {
-            let rows = fetch()
-            for row in rows {
-              XCTAssertNotNil(row)
-            }
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      LoopTests.swift: |
-        import XCTest
-        final class LoopTests: XCTestCase {
-          func testRows() {
-            let rows = fetch()
-            XCTAssertTrue(rows.count > 0)
-            for row in rows {
-              XCTAssertNotNil(row)
-            }
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match

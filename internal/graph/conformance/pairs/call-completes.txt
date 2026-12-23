@@ -14,7 +14,6 @@ pairs:
     expect: [clear]
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [clear, unknown]
 -- js/positive/a.test.js --

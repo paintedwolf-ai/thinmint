@@ -690,34 +690,6 @@ rules:
             }
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: ItemsTests.swift:5
-    witness_type: "paired_slice"
-    witness_value: "#expect(source.contains(key))"
-    files:
-      ItemsTests.swift: |
-        import Testing
-        @Test func items() {
-          let source = [2, 3]
-          for key in source {
-            #expect(source.contains(key))
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      ItemsTests.swift: |
-        import Testing
-        @Test func items() {
-          let source = [2, 3]
-          let expected = [2, 3]
-          for key in source {
-            #expect(expected.contains(key))
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match

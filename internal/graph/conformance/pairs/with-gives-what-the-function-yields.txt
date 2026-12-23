@@ -4,7 +4,6 @@ pairs:
   rule: T405
   positive:
     expect: [match]
-    fails: LC07
     note: "a generator is true, whether it gives anything or not"
   control:
     expect: [clear]

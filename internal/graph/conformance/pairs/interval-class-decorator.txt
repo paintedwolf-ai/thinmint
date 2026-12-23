@@ -4,13 +4,11 @@ pairs:
   rule: T609
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
     waits: "after the switch: a patch that decorates a class"
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2
