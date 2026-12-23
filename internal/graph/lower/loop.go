@@ -183,9 +183,10 @@ func (l *looping) while() flow {
 
 // iteration runs a body. A continue reaches its end, and a break is returned.
 func (l *looping) iteration(base *env, body func()) flow {
-	from := len(l.test.Checks)
+	from, unknowns := len(l.test.Checks), len(l.test.Unknowns)
 	out := l.exits(func() { l.in("loop", l.n, true, body) })
 	l.facts.Checks = slices.Clone(l.test.Checks[from:])
+	l.facts.Closed = graph.HoldNoCheck(l.test.Unknowns[unknowns:])
 	var broken []flow
 	out = slices.DeleteFunc(out, func(x leaving) bool {
 		if x.to == l.to && x.by == byBreak {
