@@ -315,7 +315,16 @@ second_part = part
 class Bag: items = Keeper()
 bag = Bag()
 bag_items = bag.items
+twin = mate = {}
+outer = keeper.row = inner = {}
+sole = {}
+lone = {}
 
+def writes_twin(): twin["a"] = 1
+def writes_mate(): mate["a"] = 1
+def writes_outer(): outer["a"] = 1
+def writes_inner(): inner["a"] = 1
+def writes_sole(): sole["a"] = 1
 def writes_listed(): listed["a"] = 1
 def writes_boxed(): boxed["a"] = 1
 def writes_viewed(): viewed["a"] = 1
@@ -363,6 +372,9 @@ func writesSized()  { sized["a"] = 1 }
 	})
 	for _, w := range []want{
 		{"held.py", "writes_listed", "r:listed w:in_list_too,listed,listed_in"},
+		{"held.py", "writes_twin", "r:twin w:mate,twin"}, {"held.py", "writes_mate", "r:mate w:mate,twin"},
+		{"held.py", "writes_outer", "r:outer w:inner,keeper,outer,row"}, {"held.py", "writes_inner", "r:inner w:inner,keeper,outer,row"},
+		{"held.py", "writes_sole", "r:sole w:sole"},
 		{"held.py", "writes_boxed", "r:boxed w:boxed,boxed_in"},
 		{"held.py", "writes_viewed", "r:viewed w:viewed,viewed_in"},
 		{"held.py", "writes_looped", "r:looped w:looped,looped_in"},
