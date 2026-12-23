@@ -165,14 +165,13 @@ func (t *Test) doubtfulCatchBefore(p *Path, c *Check) bool {
 	})
 }
 
-// expects says that c is the check that something in a region fails.
+// expects says that c is the check that something in a region fails, and that
+// nothing between the two could have taken the failure.
 func expects(c *Check, in *Region) bool {
-	for ; in != nil; in = in.Parent {
-		if in.Kind == "expected_failure" && in.Span == c.Span && slices.Contains(in.Checks, c) {
-			return true
-		}
+	for in != nil && in.Kind != "expected_failure" && in.Kind != "body" {
+		in = in.Parent
 	}
-	return false
+	return in != nil && in.Kind == "expected_failure" && in.Span == c.Span && slices.Contains(in.Checks, c)
 }
 
 // unresolvedThrowBefore says that p gets to c only if an unresolved call throws.

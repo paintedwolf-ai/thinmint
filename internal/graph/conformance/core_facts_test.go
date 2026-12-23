@@ -1210,17 +1210,24 @@ func TestReasonOfAPath(t *testing.T) {
 // Whichever failure a block takes, the check that it fails runs.
 func TestCheckOfAFailureRuns(t *testing.T) {
 	const head = "import pytest\nimport vendor\nfrom shop import total\n\ndef fails(x):\n    if x < 0:\n        raise ValueError('x')\n    raise RuntimeError('y')\n\ndef test_total():\n    with pytest.raises(Exception):\n"
+	inner := func(expects string) string {
+		return "        with pytest.raises(" + expects + "):\n            raise ValueError('x')\n"
+	}
 	for name, c := range map[string]struct {
-		body   string
-		throws bool
-		want   bool
+		body string
+		line int // of the check
+		want bool
 	}{
-		"several failures":                  {"        fails(1)\n        vendor.work()\n", true, true},
-		"a check in the block":              {"        assert total(1) == 2\n        fails(1)\n", false, true},
-		"a check behind a doubtful handler": {"        try:\n            raise ValueError('x')\n        except vendor.Error:\n            pass\n        assert total(1) == 2\n", false, false},
+		"several failures":                   {"        fails(1)\n        vendor.work()\n", 11, true},
+		"a check in the block":               {"        assert total(1) == 2\n        fails(1)\n", 12, true},
+		"a check behind a doubtful handler":  {"        try:\n            raise ValueError('x')\n        except vendor.Error:\n            pass\n        assert total(1) == 2\n", 16, false},
+		"a doubtful handler in the block":    {"        try:\n            raise ValueError('x')\n        except vendor.Error:\n            pass\n", 11, false},
+		"a block that perhaps takes it":      {inner("vendor.Error"), 11, false},
+		"the check of that block":            {inner("vendor.Error"), 12, true},
+		"a block that takes another failure": {inner("KeyError"), 11, true},
 	} {
 		x := lowered(t, python(head+c.body))
-		i := slices.IndexFunc(x.Checks, func(k *graph.Check) bool { return (k.Kind == "throws") == c.throws })
+		i := slices.IndexFunc(x.Checks, func(k *graph.Check) bool { return k.Line == c.line })
 		if i < 0 {
 			t.Fatalf("%s: no such check", name)
 		}
