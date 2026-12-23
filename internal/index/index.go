@@ -212,11 +212,16 @@ func (r *Revision) Code(path string) Code {
 			if !at.Valid() {
 				at = u.Declaration
 			}
-			name, _, _ := strings.Cut(t.Source(at.Span()), "\n")
-			c.Why = fmt.Sprintf("line %d: %.60s is not resolved", at.Span().Line, name)
+			// What is open may be in another file, such as the base of a base class.
+			place := fmt.Sprintf("line %d", at.Span().Line)
+			if at.Tree() != t {
+				place += " of " + at.Tree().Path()
+			}
+			name, _, _ := strings.Cut(at.Tree().Source(at.Span()), "\n")
+			c.Why = fmt.Sprintf("%s: %.60s is not resolved", place, name)
 			switch {
 			case u.Missing.Outcome == resolve.External:
-				c.Why = fmt.Sprintf("line %d: %.60s is from outside the project, and no table describes it", at.Span().Line, name)
+				c.Why = fmt.Sprintf("%s: %.60s is from outside the project, and no table describes it", place, name)
 			case u.Missing.Reason != "":
 				c.Why += ": " + u.Missing.Reason
 			}

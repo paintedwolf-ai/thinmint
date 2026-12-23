@@ -362,8 +362,12 @@ func TestEvalRuleNamesWhatIsOpen(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(r.Open, tc.want) || (r.Unknown > 0) != (len(tc.want) > 0) {
-				t.Errorf("%d unknown, open %q, want %q", r.Unknown, r.Open, tc.want)
+			var open []string
+			for _, gap := range r.Open {
+				open = append(open, gap.Name)
+			}
+			if !slices.Equal(open, tc.want) || (r.Unknown > 0) != (len(tc.want) > 0) {
+				t.Errorf("%d unknown, open %q, want %q", r.Unknown, open, tc.want)
 			}
 		})
 	}

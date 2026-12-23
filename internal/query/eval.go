@@ -2,7 +2,6 @@ package query
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -41,6 +40,7 @@ var memoPool = sync.Pool{New: func() any { return make(map[key]memo) }}
 type memo struct {
 	truth Truth
 	cost  int
+	open  *expression // what the first unknown answer inside asked for
 }
 
 type completeKey struct {
@@ -60,13 +60,19 @@ type evaluation struct {
 	truncated bool
 	trace     *traceNode
 	scratch   *frame
-	open      map[string]bool // see Result.Open; nil if nobody asks
+	open      []*expression // what left the answer unknown so far, see unknown
 }
 
-func (e *evaluation) leaves(what string) {
-	if e.open != nil {
-		e.open[what] = true
+// maxOpen bounds how much of one unknown answer is named.
+const maxOpen = 8
+
+// unknown is the only way to an unknown answer: it keeps what was asked. test
+// drops it again when the answer around it is known without it.
+func (e *evaluation) unknown(x *expression) Truth {
+	if len(e.open) < maxOpen && !slices.Contains(e.open, x) {
+		e.open = append(e.open, x)
 	}
+	return Unknown
 }
 
 func (e *evaluation) release() {
@@ -124,11 +130,10 @@ func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string
 	if target.Scope != scope {
 		return Result{}, fmt.Errorf("rule %q has scope %q, not %q", id, target.Scope, scope)
 	}
-	e := evaluation{plan: p, roots: roots, fact: fact, open: map[string]bool{}}
+	e := evaluation{plan: p, roots: roots, fact: fact}
 	defer e.release()
 	var res Result
 	p.evalRule(&e, target, &res)
-	res.Open = slices.Sorted(maps.Keys(e.open))
 	return res, nil
 }
 
@@ -147,7 +152,7 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 	values, missing := e.ref(sel.args[0], &f)
 	set, ok := values.([]*Node)
 	if missing || !ok {
-		res.Unknown++
+		res.undecided(r, refName(sel.args[0]))
 	}
 	hits := 0
 	var seen map[*Node]bool
@@ -156,17 +161,17 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 			break
 		}
 		if v == nil {
-			res.Unknown++
+			res.undecided(r, refName(sel.args[0]))
 			continue
 		}
-		e.proof = e.proof[:0]
+		e.proof, e.open = e.proof[:0], e.open[:0]
 		f[sel.slot] = v
 		t := e.test(sel.args[1], &f)
 		if e.budget < 0 {
 			break
 		}
 		if t == Unknown {
-			res.Unknown++
+			res.undecided(r, names(e.open)...)
 			continue
 		}
 		if t != True || seen[v] {
@@ -182,7 +187,7 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 			// original tuple budget independent of proof construction.
 			trace := evaluation{plan: p, roots: e.roots, fact: e.fact, budget: maxVisits, tracing: true, scratch: e.scratch}
 			if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
-				res.Unknown++
+				res.undecided(r, "proof replay")
 				res.Bounded = true
 				if trace.budget < 0 {
 					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay budget exhausted")
@@ -203,13 +208,45 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 		res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("%s: %d additional witnesses omitted", r.ID, hits-32))
 	}
 	if e.budget < 0 {
-		res.Unknown++
+		res.undecided(r, "tuple budget")
 		if r.About == "checks" && e.withheld(sel, &f) {
 			return
 		}
 		res.Bounded = true
 		res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
 	}
+}
+
+// NoReason stands for a missing name. An answer that has it is a fault of the
+// evaluation.
+const NoReason = "no reason recorded"
+
+// undecided counts a candidate without an answer and names what left it open.
+func (res *Result) undecided(r *Rule, open ...string) {
+	res.Unknown++
+	if len(open) == 0 {
+		open = []string{NoReason}
+	}
+	for _, name := range open {
+		if gap := (Gap{r.ID, name}); !slices.Contains(res.Open, gap) {
+			res.Open = append(res.Open, gap)
+		}
+	}
+}
+
+func names(open []*expression) []string {
+	out := make([]string, len(open))
+	for i, x := range open {
+		switch x.op {
+		case "ref":
+			out[i] = refName(x)
+		case "complete":
+			out[i] = "complete " + x.name
+		default:
+			out[i] = x.name
+		}
+	}
+	return out
 }
 
 // TraceBinding records the bounded evaluation trace for one candidate subject
@@ -438,14 +475,6 @@ func completenessCause(n *traceNode) *Step {
 
 func (e *evaluation) visit() bool { e.budget--; return e.budget >= 0 }
 func (e *evaluation) ref(x *expression, f *frame) (any, bool) {
-	v, open := e.read(x, f)
-	if open {
-		e.leaves(refName(x))
-	}
-	return v, open
-}
-
-func (e *evaluation) read(x *expression, f *frame) (any, bool) {
 	var v any
 	if x.slot < 0 {
 		v = e.roots[x.name]
@@ -505,6 +534,15 @@ func negate(v Truth) Truth {
 	return Unknown
 }
 func (e *evaluation) test(x *expression, f *frame) Truth {
+	before := len(e.open)
+	t := e.decide(x, f)
+	if t != Unknown {
+		e.open = e.open[:before]
+	}
+	return t
+}
+
+func (e *evaluation) decide(x *expression, f *frame) Truth {
 	if e.budget < 0 {
 		if e.trace != nil {
 			e.trace.children = append(e.trace.children, &traceNode{op: "budget", span: x.span, truth: Unknown})
@@ -593,7 +631,7 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 					cur.truth = Unknown
 					e.trace = parent
 				}
-				return Unknown
+				return e.unknown(a)
 			}
 			if partial {
 				if _, ok := v.([]*Node); !ok {
@@ -602,7 +640,7 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 						cur.truth = Unknown
 						e.trace = parent
 					}
-					return Unknown
+					return e.unknown(a)
 				}
 				incomplete = true
 			}
@@ -627,7 +665,7 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 					cur.truth = Unknown
 					e.trace = parent
 				}
-				return Unknown
+				return e.unknown(x)
 			}
 			if m, ok := e.cache[k]; ok {
 				e.budget -= m.cost
@@ -643,15 +681,23 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 					cur.truth = m.truth
 					e.trace = parent
 				}
+				if m.truth == Unknown && m.open != nil {
+					return e.unknown(m.open)
+				}
 				return m.truth
 			}
-			b := e.budget
+			b, before := e.budget, len(e.open)
 			t := e.test(body, &child)
 			if e.budget >= 0 && len(e.cache) < 512 {
 				if e.cache == nil {
 					e.cache = memoPool.Get().(map[key]memo)
 				}
-				e.cache[k] = memo{t, b - e.budget}
+				m := memo{truth: t, cost: b - e.budget}
+				if t == Unknown && len(e.open) > 0 {
+					// What was open before may be all that there is room for.
+					m.open = e.open[min(before, len(e.open)-1)]
+				}
+				e.cache[k] = m
 			}
 			if cur != nil {
 				cur.truth = t
@@ -669,6 +715,9 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 		}
 		if incomplete && (x.name != "contains" || t != True) {
 			t = Unknown
+		}
+		if t == Unknown {
+			e.unknown(x)
 		}
 		if cur != nil {
 			cur.truth = t
@@ -703,7 +752,7 @@ func (e *evaluation) test(x *expression, f *frame) Truth {
 						cur.truth = Unknown
 						e.trace = parent
 					}
-					return Unknown
+					return e.unknown(a)
 				}
 				n[i] = num
 			}
@@ -736,10 +785,13 @@ func (e *evaluation) completeness(x *expression, f *frame) Truth {
 	v, missing := e.ref(x.args[0], f)
 	target, ok := v.(*Node)
 	if missing || !ok || !e.visit() {
-		return Unknown
+		return e.unknown(x)
 	}
 	k := completeKey{x.name, target}
 	if t, ok := e.complete[k]; ok {
+		if t == Unknown {
+			e.unknown(x)
+		}
 		return t
 	}
 	remaining, start, cut := e.budget, len(e.proof), e.truncated
@@ -749,6 +801,8 @@ func (e *evaluation) completeness(x *expression, f *frame) Truth {
 		t = True
 		// Unknowns that do not matter are not evidence for the finding.
 		e.proof, e.truncated = e.proof[:start], cut
+	} else {
+		e.unknown(x)
 	}
 	if e.budget < 0 {
 		return Unknown
@@ -759,9 +813,6 @@ func (e *evaluation) completeness(x *expression, f *frame) Truth {
 			e.complete = map[completeKey]Truth{}
 		}
 		e.complete[k] = t
-	}
-	if t == Unknown {
-		e.leaves("complete " + x.name)
 	}
 	return t
 }
@@ -782,7 +833,7 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 			cur.truth = Unknown
 			e.trace = parent
 		}
-		return Unknown, 0
+		return e.unknown(x.args[0]), 0
 	}
 	start := len(e.proof)
 	var matches map[*Node]bool
@@ -791,6 +842,9 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 	}
 	cut := e.truncated
 	hasUnknownChild := false
+	if partial {
+		e.unknown(x.args[0])
+	}
 	for _, item := range items {
 		if !e.visit() {
 			if cur != nil {
@@ -802,6 +856,7 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 		}
 		if item == nil {
 			partial = true
+			e.unknown(x.args[0])
 			if cur != nil && !hasUnknownChild {
 				cur.children = append(cur.children, &traceNode{op: "ref", span: x.args[0].span, args: []string{refName(x.args[0]) + "[nil]"}, truth: Unknown})
 				hasUnknownChild = true

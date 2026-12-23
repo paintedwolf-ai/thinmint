@@ -19,10 +19,20 @@ type constraintObservation struct {
 	uncertain        bool
 }
 type operationInsight struct {
-	observations     []*constraintObservation
-	complete         bool
+	observations []*constraintObservation
+	// Either of them leaves open whether more observations exist, so none is
+	// left open without a reason.
 	incompleteCauses []*graph.Unknown
 	incompleteNotes  []UnknownEntry
+}
+
+func (info *operationInsight) complete() bool {
+	return len(info.incompleteCauses) == 0 && len(info.incompleteNotes) == 0
+}
+
+// leave notes what about an operation is not known.
+func (info *operationInsight) leave(op *graph.Operation, why string) {
+	info.addNote(UnknownEntry{Reason: why, Extent: "operation", Span: op.Span})
 }
 
 func (info *operationInsight) addCause(u *graph.Unknown) {
@@ -108,7 +118,7 @@ type observer struct {
 	writes map[*graph.Value][]*graph.Operation
 	opened map[*graph.Value]bool // what leaveOpen went through
 	budget int
-	closed bool
+	open   *UnknownEntry // why not every check of the test is known, if so
 }
 
 func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
@@ -119,28 +129,44 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 		return m
 	}
 	empty := t.ChecksClosed() && len(t.Checks) == 0 && len(t.Paths) == 1 && t.IsPathSuccessful(t.Paths[0]) && !t.Paths[0].Unknown
-	b := observer{arena: a, index: make(map[*graph.Operation]*operationInsight, len(t.Operations)), writes: map[*graph.Value][]*graph.Operation{}, opened: map[*graph.Value]bool{}, budget: 65536, closed: !t.Skipped && !t.HasWrites && (jointPath(t) || empty)}
+	b := observer{arena: a, index: make(map[*graph.Operation]*operationInsight, len(t.Operations)), writes: map[*graph.Value][]*graph.Operation{}, opened: map[*graph.Value]bool{}, budget: 65536}
+	switch {
+	case t.Skipped:
+		b.leave("the test is skipped", t.Span)
+	case t.HasWrites:
+		b.leave("the test writes to its own values", t.Span)
+	case !empty && !jointPath(t):
+		b.leave("not every check runs each time the test passes", t.Span)
+	}
 	a.indexed[t] = b.index
 	b.collect(t)
 	return b.index
 }
 
+// leave notes why other checks of the test may exist or not run. The first
+// reason is enough.
+func (b *observer) leave(why string, at graph.Span) {
+	if b.open == nil {
+		b.open = &UnknownEntry{Reason: why, Extent: "declaration", Span: at}
+	}
+}
+
 func (b *observer) collect(t *graph.Test) {
 	a := b.arena
 	for _, op := range t.Operations {
-		info := &operationInsight{complete: true}
+		info := &operationInsight{}
 		b.index[op] = info
 		for _, v := range op.Results {
 			if v.Unknown || v.Killed {
-				info.complete = false
+				info.leave(op, "what the call returns is not known")
 			}
 		}
 		if len(op.Effects) == 0 && effectFree(op) == query.Unknown {
-			info.complete = false
+			info.leave(op, "what the call changes is not known")
 		}
 		for _, e := range op.Effects {
 			if e.Subject == nil || e.Escapes {
-				info.complete = false
+				info.leave(op, "the call may change something that the test does not hold")
 				continue
 			}
 			if e.Kind == "write" {
@@ -168,10 +194,12 @@ func (b *observer) collect(t *graph.Test) {
 			touches = append(touches, touch)
 			supported = supported && !wide && !reached && !uncertain
 		}
-		if b.budget <= 0 || !b.closed || !supported {
-			info.complete = false
+		if b.budget <= 0 || b.open != nil || !supported {
 			if b.budget <= 0 {
-				info.addNote(UnknownEntry{Reason: "observation analysis budget exhausted", Extent: "operation", Span: op.Span})
+				info.leave(op, "observation analysis budget exhausted")
+			}
+			if b.open != nil {
+				info.addNote(*b.open)
 			}
 			for i, u := range t.Unknowns {
 				if u.Extent >= graph.ConstructExtent {
@@ -195,25 +223,28 @@ func (b *observer) collect(t *graph.Test) {
 				}
 				if !hit {
 					if anyBounded {
-						info.addNote(UnknownEntry{Reason: "reach traversal bound exhausted", Extent: "operation", Span: op.Span})
+						info.leave(op, "reach traversal bound exhausted")
 					} else if anyUncertain {
 						info.addNote(UnknownEntry{Reason: "inconclusive dependency reach (" + u.Reason + ")", Extent: u.Extent.String(), Span: u.Site})
 					}
 				}
 			}
+			if !supported && info.complete() {
+				info.leave(op, "what may reach the result is not known")
+			}
 		}
 		if len(info.observations) == 0 {
 			// A known call outside the code under test only passes on what it got.
 			if !op.Discarded && (op.Production || op.MayBeProduction || op.Unknown) {
-				info.complete = false
+				info.leave(op, "no check of what the call returns is known")
 			}
-			if op.Discarded && (info.complete || len(t.Checks) == 0) && effectFree(op) == query.True && (op.Summary == nil || len(op.Summary.Checks) == 0) {
-				info.observations = append(info.observations, &constraintObservation{operation: op, kind: "execution", uncertain: !info.complete, independent: query.Unknown})
+			if op.Discarded && (info.complete() || len(t.Checks) == 0) && effectFree(op) == query.True && (op.Summary == nil || len(op.Summary.Checks) == 0) {
+				info.observations = append(info.observations, &constraintObservation{operation: op, kind: "execution", uncertain: !info.complete(), independent: query.Unknown})
 			}
 		}
 		n := a.wrap(op)
 		n.Fields["observations"] = many(a, info.observations)
-		if info.complete {
+		if info.complete() {
 			delete(n.Incomplete, "observations")
 		}
 	}
@@ -251,8 +282,9 @@ func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown) {
 			continue
 		}
 		if info := b.index[v.Origin]; info != nil {
-			info.complete = false
-			info.addCause(cause)
+			if info.addCause(cause); cause == nil {
+				info.leave(v.Origin, "code that is not followed may check what the call returns")
+			}
 		}
 		if !b.opened[v] {
 			b.opened[v] = true
@@ -263,7 +295,7 @@ func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown) {
 
 func (b *observer) check(c *graph.Check) {
 	if len(c.Operands) == 0 || c.Kind == "condition" {
-		b.closed = false
+		b.leave("a check has a condition that is not taken apart", c.Span)
 		return
 	}
 	actual := c.Operands[0]
@@ -303,10 +335,10 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 		}
 		seen[v] = true
 		if v.Unknown || v.Killed {
-			b.closed = false
+			b.leave("a check has a value that is not known", c.Span)
 			if op := v.PossibleWriter; b.index[op] != nil && op.Path == c.Path && op.End <= c.Start {
 				info := b.index[op]
-				info.complete = false
+				info.leave(op, "the call may have written the value that a check reads")
 				for _, k := range []string{"effect", s.kind} {
 					info.observations = append(info.observations, &constraintObservation{operation: op, expected: want, check: c, kind: k, uncertain: true, independent: query.Unknown})
 					if k == "effect" && s.kind == "effect" {
@@ -333,7 +365,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			if subject {
 				independent = b.independence(want, v)
 			} else {
-				info.complete = false
+				info.leave(op, "a check uses what the call returns, and not as its subject")
 			}
 			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent}
 			info.observations = append(info.observations, o)

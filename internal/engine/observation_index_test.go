@@ -5,6 +5,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"slices"
 	"testing"
 )
 
@@ -86,7 +87,7 @@ func TestObservationScope(t *testing.T) {
 			if op.Name == "load" {
 				found = true
 				info := a.insights(g)[op]
-				if len(info.observations) != 1 || info.complete != tc.closed || a.wrap(op).Incomplete["observations"] == tc.closed {
+				if len(info.observations) != 1 || info.complete() != tc.closed || a.wrap(op).Incomplete["observations"] == tc.closed {
 					t.Errorf("%s: %+v %v", tc.src, info, g.Reasons)
 				}
 			}
@@ -102,7 +103,7 @@ func TestPossibleWriteCannotProveAConstraint(t *testing.T) {
 	for _, op := range g.Operations {
 		if op.Name == "fill" {
 			info := a.insights(g)[op]
-			if info.complete || len(info.observations) != 2 {
+			if info.complete() || len(info.observations) != 2 {
 				t.Fatalf("%+v", info)
 			}
 			for _, o := range info.observations {
@@ -114,4 +115,26 @@ func TestPossibleWriteCannotProveAConstraint(t *testing.T) {
 		}
 	}
 	t.Fatal("missing writer")
+}
+
+// A change that leaves the test keeps the observations of the call open, and
+// the reader is told so.
+func TestEscapingEffectIsTheReason(t *testing.T) {
+	const why = "the call may change something that the test does not hold"
+	for name, effect := range map[string]*graph.Effect{
+		"escapes":    {Kind: "write", Escapes: true},
+		"no subject": {Kind: "write"},
+		"held":       {Kind: "write", Subject: &graph.Value{Kind: "object"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			op := &graph.Operation{Name: "lookup", Production: true, Effects: []*graph.Effect{effect}}
+			test := &graph.Test{Name: "test_lookup", Lang: "py", Operations: []*graph.Operation{op}}
+			a := newArena()
+			a.wrap(test)
+			told := slices.ContainsFunc(attributeEntityUnknowns(a, test, inspectItem{kind: "Operation", raw: op}), func(e UnknownEntry) bool { return e.Reason == why })
+			if open := effect.Subject == nil; told != open {
+				t.Errorf("told %v, want %v: %+v", told, open, a.insights(test)[op])
+			}
+		})
+	}
 }

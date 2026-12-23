@@ -144,7 +144,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 // collectOwned attaches findings to g under an identity that may span several
 // declarations. The cases are the declarations a family or table claim covers.
 func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result) {
-	r.Run.Unknown += result.Unknown
+	r.undecided(result.Unknown, result.Open...)
 	for _, d := range result.Diagnostics {
 		r.cut(g, d)
 	}
@@ -175,8 +175,8 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			alt, gap, ok := replayConstraintObservation(a, v)
 			if !ok {
 				if m.Rule.Claim == "admits" {
-					r.Run.Unknown++
-					if gap.reason != "" {
+					r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: gap.reason})
+					if gap.at.Path != "" {
 						r.withhold(g, m.Rule.ID, gap)
 					}
 					continue
@@ -462,7 +462,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			}
 		}
 		if m.Rule.Witness == "typed_value" && f.Witness == nil {
-			r.Run.Unknown++
+			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "no value is confirmed to pass every check"})
 			continue
 		}
 		if f.Evidence == "" {

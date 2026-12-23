@@ -25,21 +25,6 @@ type ExampleFailure struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
-// blockers names what was unknown while a rule was evaluated: the answers of
-// facts, the parts of the model that are not complete, and why a match was
-// withheld.
-type blockers map[string]bool
-
-func (b blockers) note(fact func(string, []any) query.Truth) func(string, []any) query.Truth {
-	return func(name string, args []any) query.Truth {
-		is := fact(name, args)
-		if is == query.Unknown {
-			b[name] = true
-		}
-		return is
-	}
-}
-
 // RuleExampleCoverage says on which surfaces the examples of one rule show it
 // to work. A surface that thinmint does not support yet is in none of the lists.
 type RuleExampleCoverage struct {
@@ -269,28 +254,9 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			}
 
 			var findings []Finding
-			ruleUnknown := false
-			blocked := blockers{}
 			dummyReport := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
 			recordEval := func(g *Group, a *arena, res query.Result) {
-				for _, name := range res.Open {
-					blocked[name] = true
-				}
-				if res.Unknown > 0 {
-					ruleUnknown = true
-				}
-				if len(res.Matches) > 0 {
-					dummyReport.collect(g, a, res)
-					if dummyReport.Run.Unknown > 0 {
-						ruleUnknown = true
-						for _, reason := range g.Reasons {
-							blocked[reason] = true
-						}
-						if len(g.Reasons) == 0 && len(blocked) == 0 {
-							blocked["whether another result passes every check"] = true
-						}
-					}
-				}
+				dummyReport.collect(g, a, res)
 			}
 
 			evalErr := false
@@ -308,7 +274,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.tracked = tracked
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, blocked.note(holds(a, ex.Surface)))
+					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -343,7 +309,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					family := a.family(famTests)
 					g := &Group{Declaration: famTests[0].Span, Test: famTests[0].Name}
 					roots := fields{"family": family, "families": []*node{family}}
-					res, err := p.EvalRule(rule.ID, "family", roots, blocked.note(holds(a, ex.Surface)))
+					res, err := p.EvalRule(rule.ID, "family", roots, holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -376,7 +342,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					change, known := delta(prev, t)
 					if !known {
 						evaluated++
-						ruleUnknown = true
+						dummyReport.undecided(1, query.Gap{Rule: rule.ID, Name: "what the revision changed"})
 						continue
 					}
 					if change == nil {
@@ -387,7 +353,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.fileTests = testsByFile[t.Path]
 					a.tracked = tracked
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "change", a.revision(change), blocked.note(holds(a, ex.Surface)))
+					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -408,11 +374,20 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				continue
 			}
 
+			var open []string
+			for _, what := range slices.Sorted(maps.Keys(dummyReport.Run.Unknowns.Open)) {
+				open = append(open, strings.TrimPrefix(what, rule.ID+": "))
+			}
+			if slices.Contains(open, query.NoReason) {
+				fail("unnamed_unknown", "an answer is unknown, and nothing says what it waits for")
+				continue
+			}
+
 			// Derive actual outcome independently of ex.Expect.
 			got := "clear"
 			if len(findings) > 0 {
 				got = "match"
-			} else if ruleUnknown {
+			} else if dummyReport.Run.Unknown > 0 {
 				got = "unknown"
 			}
 			if got != ex.Expect && got != "match" && rule.Unsupported[ex.Surface] != "" {
@@ -424,7 +399,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			if got != ex.Expect {
 				detail := ""
 				if got == "unknown" {
-					detail = "not known: " + strings.Join(slices.Sorted(maps.Keys(blocked)), ", ")
+					detail = "not known: " + strings.Join(open, ", ")
 				}
 				fail(got, detail)
 				continue

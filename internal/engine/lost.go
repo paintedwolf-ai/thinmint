@@ -50,7 +50,7 @@ func (a *arena) revisionResult(t *graph.Test) (*graph.Value, []*constraintObserv
 		return nil, nil
 	}
 	info := a.insights(t)[result.Origin]
-	if info == nil || !info.complete {
+	if info == nil || !info.complete() {
 		return nil, nil
 	}
 	var observations []*constraintObservation

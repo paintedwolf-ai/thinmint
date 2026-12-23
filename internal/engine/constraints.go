@@ -701,11 +701,11 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 // against EVERY check and control-flow guard referencing or depending on
 // v.result in the owning test. Withholds (false) when the result type is
 // unresolved, when any check or control-flow guard depending on v.result is
-// unmodeled, or when no bounded candidate passes all constraints. The gap
-// names a use that blocked replay.
+// unmodeled, or when no bounded candidate passes all constraints. The gap says
+// which, with the place of a use that blocked replay.
 func replayConstraintObservation(a *arena, v *constraintObservation) (answer, replayGap, bool) {
 	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed || v.result.Mutated {
-		return answer{}, replayGap{}, false
+		return answer{}, replayGap{reason: "a result that is not known"}, false
 	}
 	var owner *graph.Test
 	for _, t := range a.fileTests {
@@ -715,11 +715,11 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 		}
 	}
 	if owner == nil || owner.Skipped || !owner.ChecksClosed() || !owner.Supports(v.result) || len(owner.Checks) > 256 {
-		return answer{}, replayGap{}, false
+		return answer{}, replayGap{reason: "a test that is not read in full"}, false
 	}
 	ans, ok := replayAlternativeForSubject(a, owner, v.result)
 	if !ok {
-		return answer{}, replayGap{}, false
+		return answer{}, replayGap{reason: "no other result is confirmed to pass every check"}, false
 	}
 	if gap, blocked := replayGapFor(a, owner, v.result, ans.Kind); blocked {
 		return answer{}, gap, false
