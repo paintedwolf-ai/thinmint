@@ -4,6 +4,7 @@ pairs:
   rule: T703
   positive:
     expect: [match]
+    waits: "after the switch: what a check of the size of a result says in Python"
   control:
     expect: [clear]
   unknown:
@@ -102,17 +103,14 @@ func first(text string, n int) string {
 -- go/control/shop_test.go --
 package shop
 
-import (
-	"fmt"
-	"testing"
-)
+import "testing"
 
 func TestA(t *testing.T) {
 	got := load(1)
 	if len(got) != 2 {
 		t.Fatal()
 	}
-	if fmt.Sprint(got) != "ok" {
+	if max(got, "a") != "ok" {
 		t.Fatal()
 	}
 }
