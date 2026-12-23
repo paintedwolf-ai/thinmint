@@ -50,15 +50,20 @@ func remember[T any](q *asker, in *sync.Map, key any, answer func() T) T {
 // passes lists the uses of a variable that give its value, or a part of it, to
 // something else. Most uses only read it, so there are few.
 func (t *touching) passes(b Binding) []passed {
+	var got remembered[[]passed]
 	if local(b) {
-		return remember(t.asker, &t.uses, passesOf(b), func() []passed { return t.passing(b)[b] })
+		got = remember(t.asker, &t.uses, passesOf(b), func() remembered[[]passed] { return t.passing(b)[b] })
+	} else {
+		got = remember(t.asker, &t.uses, spelled(b.Name), func() map[Binding]remembered[[]passed] { return t.passing(b) })[b]
 	}
-	return remember(t.asker, &t.uses, spelled(b.Name), func() map[Binding][]passed { return t.passing(b) })[b]
+	t.relied = also(t.relied, got.relied)
+	return got.value
 }
 
-// passing reads every use that can be of a variable.
-func (t *touching) passing(b Binding) map[Binding][]passed {
-	out := map[Binding][]passed{}
+// passing reads every use that can be of a variable. What following the uses of
+// one variable assumes is kept apart from the others with its name.
+func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
+	out := map[Binding]remembered[[]passed]{}
 	for _, n := range t.words().that(b) {
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
@@ -67,16 +72,27 @@ func (t *touching) passing(b Binding) map[Binding][]passed {
 		if of == (Binding{}) {
 			continue
 		}
-		p := passed{whole: t.takes(n)}
-		if by, depth := target(n); depth == 0 && by.Valid() && by.Kind() == syntax.Binding {
-			p.whole = append(p.whole, t.takes(by)...) // a = b = [] gives a what it gives b
+		uses, before := out[of], t.relied
+		t.relied = uses.relied
+		if p := t.passedBy(n); len(p.whole)+len(p.parts) > 0 {
+			uses.value = append(uses.value, p)
 		}
-		for up := n.Parent(); up.One(syntax.PartObject) == n; n, up = up, up.Parent() {
-			p.parts = append(p.parts, t.takes(up)...)
-		}
-		if len(p.whole)+len(p.parts) > 0 {
-			out[of] = append(out[of], p)
+		uses.relied, t.relied = t.relied, before
+		if len(uses.value)+len(uses.relied) > 0 {
+			out[of] = uses
 		}
 	}
 	return out
+}
+
+// passedBy is what one use gives the value to.
+func (t *touching) passedBy(n syntax.Node) passed {
+	p := passed{whole: t.takes(n)}
+	if by, depth := target(n); depth == 0 && by.Valid() && by.Kind() == syntax.Binding {
+		p.whole = append(p.whole, t.takes(by)...) // a = b = [] gives a what it gives b
+	}
+	for up := n.Parent(); up.One(syntax.PartObject) == n; n, up = up, up.Parent() {
+		p.parts = append(p.parts, t.takes(up)...)
+	}
+	return p
 }
