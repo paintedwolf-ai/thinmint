@@ -422,11 +422,14 @@ func TestFoldNearShortCircuitBypass(t *testing.T) {
 `
 		tests := lowerPython(t, map[string]string{"p_test.go": src})
 
-		// Known-failing first operand (x == 2) short-circuits before sideEffect().
+		// Known-failing first operand (x == 2) short-circuits before sideEffect()
+		// on every modeled path.
 		knownFalse := tests["TestFoldShortCircuitKnownFalseSkipsRight"]
-		for _, op := range knownFalse.Operations {
-			if op.Name == "sideEffect" {
-				t.Errorf("TestFoldShortCircuitKnownFalseSkipsRight: sideEffect() should be bypassed when x == 2 is known false")
+		for _, p := range knownFalse.Paths {
+			for _, op := range p.Operations {
+				if op.Name == "sideEffect" {
+					t.Errorf("TestFoldShortCircuitKnownFalseSkipsRight: sideEffect() should be bypassed on modeled paths when x == 2 is known false")
+				}
 			}
 		}
 		if len(knownFalse.Checks) < 2 {
@@ -434,12 +437,14 @@ func TestFoldNearShortCircuitBypass(t *testing.T) {
 		}
 
 		// Known-true first operand (x == 1) reaches right operand other() == 3
-		// and preserves both check identities.
+		// on modeled paths and preserves both check identities.
 		knownTrue := tests["TestFoldShortCircuitKnownTrueRunsRight"]
 		ranOther := false
-		for _, op := range knownTrue.Operations {
-			if op.Name == "other" {
-				ranOther = true
+		for _, p := range knownTrue.Paths {
+			for _, op := range p.Operations {
+				if op.Name == "other" {
+					ranOther = true
+				}
 			}
 		}
 		if !ranOther {
