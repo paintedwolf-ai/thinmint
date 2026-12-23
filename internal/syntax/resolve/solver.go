@@ -57,8 +57,8 @@ const (
 	unstable = "what it depends on refers back to it"
 )
 
-func newSolver(known *sync.Map) *solver {
-	return &solver{known: known, asked: map[any]int{}, kept: map[any]answered{}, guess: map[any][]Identity{}, low: nobody}
+func newSolver(store *sync.Map) *solver {
+	return &solver{store: store, asked: map[any]int{}, kept: map[any]answered{}, guess: map[any][]Identity{}, low: nobody}
 }
 
 // rely notes that the current answer depends on the open question of a depth.
