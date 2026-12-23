@@ -171,8 +171,10 @@ func (t *trial) replaced(run func()) {
 		} else if a.Kind() != syntax.Name {
 			continue
 		}
-		for _, d := range (stage{&t.state}).among(t.eval(a)) {
-			made = append(made, d)
+		for _, d := range (stage{&t.state}).among(t.eval(a), map[*graph.Value]bool{}) {
+			if !slices.Contains(made, d) {
+				made = append(made, d)
+			}
 			t.filled[a], t.filled[a.Parent()] = d.value, d.value
 		}
 	}
