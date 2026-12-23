@@ -271,10 +271,14 @@ func TestPythonTypeOfALiteral(t *testing.T) {
     maybe = None
     if on: maybe = "abc"
     maybe.startswith("")  #6
+    f"{on}".startswith("")  #7
+    maker = make()
+    maker.startswith("")  #8
 `})
 	expect(t, p, "t.py", []want{
 		{"#1", "text.startswith", "external builtins.str.startswith"}, {"#2", `"abc".startswith`, "external builtins.str.startswith"},
 		{"#3", "number.bit_length", "external builtins.int.bit_length"}, {"#4", "raw.startswith", "unknown"},
 		{"#5", "either.real", "unknown"}, {"#6", "maybe.startswith", "external builtins.str.startswith"},
+		{"#7", `f"{on}".startswith`, "external builtins.str.startswith"}, {"#8", "maker.startswith", "unknown"},
 	})
 }
