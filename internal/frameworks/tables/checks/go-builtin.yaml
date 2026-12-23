@@ -8,7 +8,7 @@ names:
   len: {effect: size, subject: {argument: 0}}
   panic: {effect: failure, operands: [{arguments: 0}], failure: throw}
   recover: {effect: recovers}
-  print: {effect: output, operands: [{message: {rest: 0}}]}
+  print: {effect: output, stream: stderr, seen_by: [os.Stderr], operands: [{message: {rest: 0}}]}
   println: print
   cap: {effect: pure, operands: [{arguments: {rest: 0}}]}
   min: cap

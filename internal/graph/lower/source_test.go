@@ -333,3 +333,10 @@ func expect(t *testing.T, build func() []draft, want ...string) {
 		}
 	}
 }
+
+func (written) Tree(string) (*syntax.Tree, bool)           { return nil, false }
+func (written) Dependencies(string) []string               { return nil }
+func (written) Together(...string) (map[string]bool, bool) { return nil, true }
+func (written) Unread(string) bool                         { return false }
+func (written) Replaces(syntax.Node, []string) bool        { return false }
+func (written) Around(*syntax.Tree) []string               { return nil }

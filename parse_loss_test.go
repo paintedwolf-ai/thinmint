@@ -146,7 +146,7 @@ func TestFifth(t *testing.T) { if value(3) != 4 { t.Fatal("x") } }
 	if _, ok := lossCause(want["TestLost"]); ok || want["TestLost"].Stage == "parse_loss" {
 		t.Fatalf("control declaration %+v", want["TestLost"])
 	}
-	if !slices.Contains(lossy.Run.Warnings, "five_test.go: incomplete parse affects 1 declarations") || len(control.Run.Warnings) != 0 {
+	if !slices.Contains(lossy.Run.Warnings, "five_test.go: 2 places could not be parsed") || len(control.Run.Warnings) != 0 {
 		t.Fatalf("warnings %q and %q", lossy.Run.Warnings, control.Run.Warnings)
 	}
 }

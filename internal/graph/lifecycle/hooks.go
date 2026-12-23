@@ -88,8 +88,14 @@ func (e *reader) searchedFiles(surface string) []string {
 	if out, ok := e.searches[surface]; ok {
 		return out
 	}
+	out := searchedFiles(e.Set, surface)
+	e.searches[surface] = out
+	return out
+}
+
+func searchedFiles(set *frameworks.Set, surface string) []string {
 	out := []string{}
-	for _, m := range e.Registrations(surface) {
+	for _, m := range set.Registrations(surface) {
 		row, _ := m.Lifecycle(frameworks.Call{})
 		if row == nil || row.Registers != "provider" {
 			continue
@@ -100,7 +106,6 @@ func (e *reader) searchedFiles(surface string) []string {
 			}
 		}
 	}
-	e.searches[surface] = out
 	return out
 }
 
