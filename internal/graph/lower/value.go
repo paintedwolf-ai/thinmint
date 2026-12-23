@@ -289,7 +289,7 @@ func (w *state) importedLate(id resolve.Identity) bool {
 }
 
 // declared notes that a value is a function or class of the project.
-func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
+func (w *knowledge) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
 	if id.Outcome != resolve.Definite {
 		return
 	}
@@ -306,7 +306,7 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 // method notes what a member of an object runs. Which one a method is depends on
 // the class that the object was made from. If that is not known here, it is a
 // method that nothing else can take the place of.
-func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
+func (w *knowledge) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 	id := w.memberIdentity(n, object)
 	if w.about[object].instance == nil && id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function {
 		fns, complete, _ := w.Functions(n)
@@ -319,7 +319,7 @@ func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 }
 
 // itself is the object that a method gets which is called on a value.
-func (w *state) itself(v *graph.Value) *graph.Value {
+func (w *knowledge) itself(v *graph.Value) *graph.Value {
 	if of := w.about[v].above; of != nil {
 		return of
 	}

@@ -14,7 +14,7 @@ type state struct {
 	relies *reliance
 	*family
 	*memory
-	kinds
+	knowledge
 	ways
 
 	runners []string // the framework that runs the test, if it is known
