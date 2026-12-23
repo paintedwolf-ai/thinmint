@@ -6,10 +6,25 @@ names:
   setattr:
   - {takes: {count: [2], names: [target, name, value, raising]}, effect: double, replaces: {argument: 0}, during: block, original: not_called, sets: binding, operands: [{result: 1}]}
   - {takes: {count: [3, 4], names: [target, name, value, raising]}, effect: double, replaces: {object: 0, member: 1}, during: block, original: not_called, sets: binding, operands: [{result: 2}, {arguments: 3}]}
-  setitem: {effect: scoped_state, during: block, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
-  delitem: setitem
-  setenv: setitem
-  delenv: setitem
-  syspath_prepend: setitem
-  chdir: setitem
+  # It writes to the dictionary that it is given, which can be of a class of the project.
+  setitem: {effect: function, during: block, takes: {names: [dic, name, value]}, operands: [{arguments: {rest: 0}}, {arguments: labeled}], does: {writes: dic, keeps: nothing, outside: nothing, runs: [{any: dic}, {hash: name}, {compare: name}]}}
+  delitem: {effect: function, during: block, takes: {names: [dic, name, raising]}, operands: [{arguments: {rest: 0}}, {arguments: labeled}], does: {writes: dic, keeps: nothing, outside: nothing, runs: [{any: dic}, {hash: name}, {compare: name}]}}
+  # A value that is no text is made one, with a warning, and a warning can be a failure.
+  setenv:
+  - {takes: {types: [text, text], count: [2], names: [name, value, prepend]}, effect: function, during: block, operands: [{arguments: {rest: 0}}, {arguments: labeled}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: environment, changes: environment}, runs: nothing}}
+  - {takes: {names: [name, value, prepend]}, effect: function, during: block, operands: [{arguments: {rest: 0}}, {arguments: labeled}], does: {holds: nothing, writes: nothing, keeps: nothing, outside: {reads: environment, changes: environment}, runs: {text: value}}}
+  # A name that is not there fails, unless raising is false.
+  delenv:
+    effect: function
+    during: block
+    takes: {names: [name, raising]}
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {total: false, fails: builtins.KeyError, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: environment, changes: environment}, runs: nothing}
+    options:
+    - at: {argument: raising}
+      is: [false]
+      then: {does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: environment, changes: environment}, runs: nothing}}
+  # What an import or a path means after these is not followed.
+  syspath_prepend: {effect: scoped_state, during: block, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  chdir: syspath_prepend
   undo: {effect: double, ends: all}

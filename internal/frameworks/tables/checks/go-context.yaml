@@ -1,0 +1,8 @@
+# https://pkg.go.dev/context. The key of WithValue must be comparable, and it panics if not.
+framework: go-context
+surfaces: [go]
+bind: [{import: context}]
+names:
+  Background: {effect: function, does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  TODO: Background
+  WithValue: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: false, gives: new, holds: [0, 1, 2], writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}

@@ -145,7 +145,7 @@ func TestGoRows(t *testing.T) {
 		test + `require.HTTPSuccess(t, h, "GET", "/", nil) }`:                                  "(h handle:t arguments:GET arguments:/ arguments:)? end_test, passed",
 		method + `s.EventuallyWithT(f, 5, 1) }`:                                                "holds_checks(f limit:5 limit:1) record, passed",
 		test + `x := t.TempDir() }`:                                                            "resource",
-		test + `t.Setenv("A", "b") }`:                                                          "scoped_state",
+		test + `t.Setenv("A", "b") }`:                                                          "function",
 		test + `func(t *testing.T) { t.Fail() }(t) }`:                                          "failure record",
 		`func FuzzIt(f *testing.F) { f.Fatal("a") }`:                                           "failure end_test",
 		`func check(tb testing.TB) { tb.Helper(); tb.Error() }`:                                "failure record",

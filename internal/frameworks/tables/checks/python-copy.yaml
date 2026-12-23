@@ -1,0 +1,8 @@
+# https://docs.python.org/3/library/copy.html. __copy__, __deepcopy__ and the methods of pickle can do
+# anything. A function or a class is given back unchanged.
+framework: python
+surfaces: [py]
+bind: [{import: copy}]
+names:
+  copy: {effect: function, takes: {names: [obj]}, operands: [{arguments: 0}], does: {gives: [new, 0], writes: nothing, keeps: nothing, outside: nothing, runs: {any: 0}}}
+  deepcopy: {effect: function, takes: {names: [obj, memo]}, operands: [{arguments: 0}, {arguments: 1}], does: {gives: [new, 0], writes: 1, keeps: nothing, outside: nothing, runs: [{any: 0}, {any: {elements: 0}}]}}

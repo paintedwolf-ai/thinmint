@@ -1,0 +1,6 @@
+# https://docs.python.org/3/library/inspect.html#inspect.getsource
+framework: python
+surfaces: [py]
+bind: [{import: inspect}]
+names:
+  getsource: {effect: function, takes: {names: [object]}, operands: [{arguments: 0}], does: {total: false, fails: [builtins.OSError, builtins.TypeError], holds: nothing, writes: nothing}}

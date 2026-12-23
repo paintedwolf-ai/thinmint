@@ -1,0 +1,6 @@
+# https://pkg.go.dev/path/filepath#Join
+framework: go-filepath
+surfaces: [go]
+bind: [{import: path/filepath}]
+names:
+  Join: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}

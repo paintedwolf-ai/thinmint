@@ -1,0 +1,9 @@
+# https://docs.python.org/3/library/pathlib.html. A segment can be an object with __fspath__.
+framework: python
+surfaces: [py]
+bind: [{import: pathlib}]
+names:
+  Path: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, gives: new, writes: nothing, keeps: nothing, outside: nothing, runs: {convert: {rest: 0}}}}
+  PurePath: Path
+  # The directory can be gone.
+  Path.cwd: {takes: {count: [0]}, effect: function, does: {total: false, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: files}, runs: nothing}}

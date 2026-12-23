@@ -5,3 +5,5 @@ bind:
 - import: errors
 names:
   Is: {effect: comparison, kind: contains, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
+  # https://pkg.go.dev/errors#New. Each call gives an error that differs from every other.
+  New: {effect: function, operands: [{arguments: {rest: 0}}], result_type: builtin.error, does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}

@@ -1,0 +1,10 @@
+# https://docs.python.org/3/library/datetime.html#datetime.datetime. A number outside its range fails.
+framework: python
+surfaces: [py]
+bind: [{import: datetime}]
+names:
+  datetime:
+    effect: function
+    takes: {names: [year, month, day, hour, minute, second, microsecond, tzinfo, fold]}
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {total: false, fails: builtins.ValueError, gives: new, holds: tzinfo, writes: nothing, keeps: nothing, outside: nothing}

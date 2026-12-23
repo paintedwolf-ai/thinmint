@@ -3,7 +3,10 @@ framework: python
 surfaces: [py]
 bind: [{import: tempfile}]
 names:
-  TemporaryDirectory: {effect: resource, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  TemporaryDirectory:
+    effect: resource
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {total: false, gives: new, writes: nothing, keeps: nothing, outside: {reads: files, changes: files}}
   NamedTemporaryFile: TemporaryDirectory
   TemporaryFile: TemporaryDirectory
   SpooledTemporaryFile: TemporaryDirectory

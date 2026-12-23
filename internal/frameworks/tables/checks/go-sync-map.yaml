@@ -1,0 +1,12 @@
+# https://pkg.go.dev/sync#Map. A key that cannot be hashed panics, as in every map.
+framework: go-sync
+surfaces: [go]
+bind: [{provided: sync.Map}]
+names:
+  Load: {effect: function, operands: [{arguments: 0}], does: {writes: nothing, keeps: nothing, outside: nothing, runs: {hash: 0}}}
+  Store: {effect: function, operands: [{arguments: {rest: 0}}], does: {holds: nothing, writes: receiver, keeps: nothing, outside: nothing, runs: {hash: 0}}}
+  Delete: Store
+  LoadOrStore: {effect: function, operands: [{arguments: {rest: 0}}], does: {writes: receiver, keeps: nothing, outside: nothing, runs: {hash: 0}}}
+  LoadAndDelete: LoadOrStore
+  # The function can end it early.
+  Range: {effect: function, operands: [{arguments: 0}], does: {holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: {call: 0}}}

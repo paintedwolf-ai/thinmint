@@ -1,0 +1,10 @@
+# https://docs.python.org/3/library/pickle.html. loads has no row, since it runs any code.
+framework: python
+surfaces: [py]
+bind: [{import: pickle}]
+names:
+  dumps:
+    effect: function
+    takes: {names: [obj, protocol, fix_imports, buffer_callback]}
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {total: false, fails: pickle.PicklingError, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: [{any: 0}, {any: {elements: 0}}, {call: buffer_callback}]}

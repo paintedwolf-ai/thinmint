@@ -7,3 +7,8 @@ names:
   Print: {effect: output, operands: [{message: {rest: 0}}]}
   Printf: Print
   Println: Print
+  # https://pkg.go.dev/fmt#hdr-Printing. It calls Format, Error, String or GoString of an operand. A
+  # panic of these becomes a part of the text.
+  Sprintf: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: {text: {rest: 1}, caught: true}}}
+  Sprint: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: {text: {rest: 0}, caught: true}}}
+  Sprintln: Sprint

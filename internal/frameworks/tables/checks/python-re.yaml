@@ -1,0 +1,6 @@
+# https://docs.python.org/3/library/re.html#re.compile. The last patterns are kept and given again.
+framework: python
+surfaces: [py]
+bind: [{import: re}]
+names:
+  compile: {effect: function, takes: {names: [pattern, flags]}, operands: [{arguments: 0}, {arguments: 1}], does: {total: false, fails: re.PatternError, gives: shared, writes: nothing, runs: nothing}}

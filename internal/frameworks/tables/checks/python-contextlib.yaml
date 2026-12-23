@@ -4,4 +4,6 @@ surfaces: [py]
 bind: [{import: contextlib}]
 names:
   suppress: {effect: protects, subject: block, operands: [{failure: {rest: 0}}]}
-  nullcontext: {takes: {names: [enter_result]}, effect: resource, operands: [{arguments: 0}]}
+  nullcontext: {takes: {names: [enter_result]}, effect: resource, operands: [{arguments: 0}], does: {total: true, gives: new, holds: enter_result, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  # The end of the block calls close of the thing.
+  closing: {takes: {names: [thing]}, effect: resource, operands: [{arguments: 0}], does: {total: true, gives: new, holds: thing, writes: nothing, keeps: nothing, outside: nothing, runs: {member: thing, later: true}}}

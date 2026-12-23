@@ -1,0 +1,6 @@
+# https://docs.python.org/3/library/socket.html#socket.socket
+framework: python
+surfaces: [py]
+bind: [{import: socket}]
+names:
+  socket: {effect: resource, operands: [{arguments: {rest: 0}}, {arguments: labeled}], does: {total: false, fails: builtins.OSError, gives: new, writes: nothing, keeps: nothing, outside: {changes: network}}}

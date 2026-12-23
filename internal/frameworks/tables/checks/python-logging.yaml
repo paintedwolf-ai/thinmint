@@ -1,0 +1,11 @@
+# https://docs.python.org/3/library/logging.html#logging.getLogger. All calls with one name give the same logger.
+framework: python
+surfaces: [py]
+bind: [{import: logging}]
+names:
+  getLogger:
+    effect: function
+    takes: {names: [name]}
+    operands: [{arguments: 0}]
+    result_type: logging.Logger
+    does: {gives: shared, writes: nothing, keeps: nothing, outside: {reads: state, changes: state}, runs: nothing}

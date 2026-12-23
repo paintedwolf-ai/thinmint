@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
 func tables(files map[string]string) fstest.MapFS {
@@ -224,6 +226,18 @@ func TestLoad(t *testing.T) {
 		{"unknown number", head + "  eq: {effect: step, operands: [{count: none, counts: unknown}]}", "", ""},
 		{"unknown number in a place", head + "  eq: {effect: step, operands: [{count: 0, counts: unknown}]}", "", "in no place"},
 		{"number in no place", head + "  eq: {effect: step, operands: [{count: none}]}", "", "in no place"},
+		{"function", head + "  f: {effect: function, does: {total: true, gives: [new, 0], holds: {elements: 0}, writes: receiver, keeps: nothing, outside: {reads: environment, changes: [files, state]}, runs: [{iterate: 0}, {call: key, times: each, later: true}, {text: {rest: 1}, caught: true}]}}", "", ""},
+		{"function that says nothing", head + "  f: {effect: function}", "", "a function says what it does"},
+		{"check that does something", head + "  eq: {effect: check, kind: equal, does: {total: true}}", "", "does belongs to a call that states no check"},
+		{"total function that fails", head + "  f: {effect: function, does: {total: true, fails: a.E}}", "", "what is total does not fail"},
+		{"unknown surroundings", head + "  f: {effect: function, does: {outside: {reads: weather}}}", "", `"weather" is not one of environment`},
+		{"surroundings without what happens", head + "  f: {effect: function, does: {outside: environment}}", "", "what it reads and changes"},
+		{"unknown way to run", head + "  f: {effect: function, does: {runs: {walk: 0}}}", "", `"walk" is not one of call`},
+		{"two ways to run", head + "  f: {effect: function, does: {runs: {call: 0, text: 0}}}", "", "code runs in one way"},
+		{"times of something else", head + "  f: {effect: function, does: {runs: {text: 0, times: once}}}", "", "times belongs to a call"},
+		{"unknown times", head + "  f: {effect: function, does: {runs: {call: 0, times: twice}}}", "", "times is once, each or when"},
+		{"place that is no argument", head + "  f: {effect: function, does: {writes: {link: a}}}", "", "expected one argument"},
+		{"end of a check", head + "  eq: {effect: check, kind: equal, during: test}", "", "for how long"},
 		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no file before this one is "b"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -233,6 +247,34 @@ func TestLoad(t *testing.T) {
 				t.Fatalf("got error %v, want %q", err, c.err)
 			}
 		})
+	}
+}
+
+// TestStatedAndLeftOut keeps what a row leaves out apart from what it says is
+// nothing.
+func TestStatedAndLeftOut(t *testing.T) {
+	t.Parallel()
+	read := func(does string) *Does {
+		t.Helper()
+		row := new(CheckRow)
+		n, err := docload.Decode(docload.Source{Name: "a.yaml", Data: []byte("effect: function\ndoes: " + does)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := docload.Into(n, row); err != nil {
+			t.Fatal(err)
+		}
+		return row.Does
+	}
+	if d := read("{total: false}"); d.Total == nil || *d.Total || d.Writes != nil || d.Keeps != nil || d.Holds != nil || d.Outside != nil || d.Runs != nil {
+		t.Errorf("left out: %+v", d)
+	}
+	d := read("{writes: nothing, keeps: nothing, holds: nothing, outside: nothing, runs: nothing}")
+	if d.Total != nil || d.Writes == nil || d.Keeps == nil || d.Holds == nil || d.Outside == nil || d.Runs == nil {
+		t.Fatalf("stated: %+v", d)
+	}
+	if len(d.Writes.At)+len(d.Keeps.At)+len(d.Holds.At)+len(d.Outside.Reads)+len(d.Outside.Changes)+len(d.Runs.Code) != 0 {
+		t.Errorf("stated: %+v", d)
 	}
 }
 

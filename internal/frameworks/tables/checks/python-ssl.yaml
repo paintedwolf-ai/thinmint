@@ -1,0 +1,6 @@
+# https://docs.python.org/3/library/ssl.html#ssl.MemoryBIO
+framework: python
+surfaces: [py]
+bind: [{import: ssl}]
+names:
+  MemoryBIO: {takes: {count: [0]}, effect: function, does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}

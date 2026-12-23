@@ -1,0 +1,13 @@
+# https://pkg.go.dev/strings. A text cannot change, so what is given shares nothing with it.
+# Repeat has no row, since it panics for a negative count.
+framework: go-strings
+surfaces: [go]
+bind: [{import: strings}]
+names:
+  Join: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  TrimSpace: Join
+  ReplaceAll: Join
+  ToUpper: Join
+  ToLower: Join
+  Count: Join
+  Split: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}

@@ -5,3 +5,6 @@ surfaces: [py]
 bind: [{provided: pytest.FixtureRequest}]
 names:
   getfixturevalue: {effect: double, during: test}
+  # https://docs.pytest.org/en/stable/reference/reference.html#pytest.nodes.Node.get_closest_marker
+  # Which marks the test has is not said.
+  node.get_closest_marker: {effect: function, takes: {names: [name, default]}, operands: [{arguments: {rest: 0}}, {arguments: labeled}], does: {total: true, writes: nothing, keeps: nothing, outside: {reads: state}, runs: nothing}}

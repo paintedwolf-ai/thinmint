@@ -1,0 +1,10 @@
+# https://docs.python.org/3/library/threading.html#threading.Thread. target runs when the thread is started.
+framework: python
+surfaces: [py]
+bind: [{import: threading}]
+names:
+  Thread:
+    effect: function
+    takes: {names: [group, target, name, args, kwargs, daemon, context]}
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {gives: new, holds: [target, args, kwargs, context], writes: nothing, runs: {call: target, times: once, later: true}}

@@ -1,0 +1,8 @@
+# https://docs.python.org/3/library/io.html#io.StringIO
+framework: python
+surfaces: [py]
+bind: [{import: io}]
+names:
+  StringIO:
+  - {takes: {count: [0]}, effect: function, does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  - {takes: {count: [1], types: [text], names: [initial_value]}, effect: function, operands: [{arguments: 0}], does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}

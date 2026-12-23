@@ -1,0 +1,7 @@
+# https://docs.python.org/3/library/weakref.html#weakref.ref. The callback runs when the object goes. Not every
+# object can be referred to.
+framework: python
+surfaces: [py]
+bind: [{import: weakref}]
+names:
+  ref: {takes: {count: [1, 2]}, effect: function, operands: [{arguments: 0}, {arguments: 1}], does: {total: false, fails: builtins.TypeError, writes: nothing, keeps: 1, outside: nothing, runs: {call: 1, later: true}}}

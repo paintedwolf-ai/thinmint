@@ -1,0 +1,8 @@
+# https://docs.python.org/3/library/time.html
+framework: python
+surfaces: [py]
+bind: [{import: time}]
+names:
+  monotonic: {takes: {count: [0]}, effect: function, does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: time}, runs: nothing}}
+  # A handler of a signal can run and throw.
+  sleep: {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {holds: nothing, writes: nothing, keeps: nothing}}

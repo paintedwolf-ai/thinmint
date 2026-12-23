@@ -1,0 +1,10 @@
+# https://docs.python.org/3/library/asyncio.html. What waits, as sleep and wait_for do, has no row, since any
+# other task runs meanwhile. The same holds for what starts a task.
+framework: python
+surfaces: [py]
+bind: [{import: asyncio}]
+names:
+  Event: {takes: {count: [0]}, effect: function, does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  # A policy that was set decides which loop it is.
+  new_event_loop: {takes: {count: [0]}, effect: function, does: {gives: new, holds: nothing, writes: nothing, keeps: nothing}}
+  get_running_loop: {takes: {count: [0]}, effect: function, does: {total: false, fails: builtins.RuntimeError, gives: shared, writes: nothing, keeps: nothing, outside: {reads: state}, runs: nothing}}

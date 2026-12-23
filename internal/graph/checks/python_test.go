@@ -236,7 +236,7 @@ func TestMonkeypatch(t *testing.T) {
 		`m.setattr(x, "price", f, raising=False)`:   "double for x.price sets binding f",
 		`m.setattr("shop.price", 3)`:                "double for shop.price sets binding 3",
 		`m.setattr("shop.price", 3, raising=False)`: "double for shop.price.3 sets binding ?",
-		`m.setenv("A", "1")`:                        "scoped_state",
+		`m.setenv("A", "1")`:                        "function",
 		`m.undo()`:                                  "double ends all",
 		`m.context()`:                               "scoped_state gives pytest-monkeypatch-context",
 	} {

@@ -1,0 +1,10 @@
+# https://docs.python.org/3/library/collections.html#deque-objects
+framework: python
+surfaces: [py]
+bind: [{import: collections}]
+names:
+  # A negative maxlen fails.
+  deque:
+  - {takes: {count: [0]}, effect: function, does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  - {takes: {count: [1], names: [iterable]}, effect: function, operands: [{arguments: 0}], does: {total: true, gives: new, holds: {elements: 0}, writes: nothing, keeps: nothing, outside: nothing, runs: {iterate: 0}}}
+  - {takes: {count: [2], names: [iterable, maxlen]}, effect: function, operands: [{arguments: 0}, {arguments: 1}], does: {gives: new, holds: {elements: 0}, writes: nothing, keeps: nothing, outside: nothing, runs: {iterate: 0}}}

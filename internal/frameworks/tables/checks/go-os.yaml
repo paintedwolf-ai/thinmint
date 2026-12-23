@@ -7,3 +7,8 @@ names:
   Exit: {effect: failure, operands: [{arguments: 0}], failure: end_process}
   # https://pkg.go.dev/os#Getenv
   Getenv: {effect: ambient, operands: [{arguments: 0}]}
+  # https://pkg.go.dev/os. These return their errors.
+  RemoveAll: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: {changes: files}, runs: nothing}}
+  Remove: RemoveAll
+  MkdirTemp: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: environment, changes: files}, runs: nothing}}
+  Stat: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: files}, runs: nothing}}

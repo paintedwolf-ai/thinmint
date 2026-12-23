@@ -1594,7 +1594,7 @@ A step with its own `subject` replaces the chain's subject. Pest's `and($y)` has
 `passed`, or the `difference`. A branch on that value which fails the test is a check
 with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }`.
 
-`verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `resource`,
+`verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `function`, `resource`,
 `scoped_state`, `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
 `quantifier`, `reversible`, `nullable`, `pure`, `completes`, `waits` and `recovers` use the
 same bindings and operand sources.
@@ -1602,9 +1602,33 @@ same bindings and operand sources.
 **`resource`** makes something that is used and then given back, such as a file or
 a directory. It may fail, and it is not pure. The end of its block closes it, makes
 no check and lets every failure through. **`scoped_state`** changes something that
-other code sees until a block or the test ends: an environment variable, an entry of
-a dictionary, how warnings are treated. The lowering follows neither yet, so a call
+other code sees until a block or the test ends, such as how warnings are treated or
+where imports are found. The lowering follows neither yet, so a call
 with such a row is unknown.
+
+**`function`** is a function of a library that states no check. Its key `does` says
+what it does, and a `resource` can have it too. A field that is left out is not
+stated, which is never a no. The word `nothing` states that there is none. Each row
+names the documentation it rests on. The lowering does not read `does` yet, so a call
+with such a row is unknown.
+
+| Key of `does` | Meaning |
+|---|---|
+| `total` | `true`: its own code completes and throws nothing. `false`: it may fail. |
+| `fails` | full names of failures that it can throw. There can be others. |
+| `gives` | `new`, `shared` (other calls get the same value) or a place. Of a list it is one, and which one is not known. |
+| `holds` | the places whose values are in what it gives |
+| `writes` | the places whose contents it may change |
+| `keeps` | the places that later code can reach without the caller |
+| `outside` | what else it `reads` and `changes`: `environment`, `files`, `network`, `state` (of the library), `streams` or `time`. With `during`, the change lasts that long. |
+| `runs` | the code of its arguments that it runs. The other fields are about its own code only. |
+
+A place is an argument, a label, `receiver`, `{rest: 1}` or `{elements: 0}`. An entry of
+`runs` is a way and a place, as in `{iterate: 0}`. The ways are `call`, `iterate`, `text`,
+`hash`, `compare`, `size`, `member`, `convert`, `operate` and `any`, which stands for every
+method. A `call` has `times`: `once`, `each` (for each element) or `when` (at most once).
+Without it, any number is possible, also none. `later: true` runs the code when the result
+is used, and `caught: true` lets none of its failures out.
 
 **`recovers`** says that what a call gives depends on how the code before it ended,
 as Go's `recover` does. The value is unknown. Neither side of a condition on it is

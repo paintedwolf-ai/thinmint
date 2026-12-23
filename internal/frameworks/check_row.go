@@ -9,7 +9,7 @@ import (
 // CheckRow is what a name does to a value or a test: a check, a step of a
 // chain, or another effect.
 type CheckRow struct {
-	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient resource scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits recovers"`
+	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient function resource scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits recovers"`
 	Meaning
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
@@ -37,6 +37,8 @@ type CheckRow struct {
 	Holds      string   `doc:"holds" oneof:"all any"`                         // for quantifier: of how many elements the condition must hold
 
 	Doubling
+
+	Does *Does `doc:"does"` // for a function of a library
 
 	Takes   *Takes             `doc:"takes"`   // for one of several alternatives
 	Options []Option[CheckRow] `doc:"options"` // what other arguments change
@@ -126,6 +128,9 @@ func (r *CheckRow) validate(n *docload.Node) error {
 				return n.Errorf("%s", f.says)
 			}
 		}
+	}
+	if r.Does != nil {
+		return r.Does.validate(n)
 	}
 	return nil
 }
@@ -230,7 +235,9 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.Others != "" && (r.isNot("double", "step") || r.Replaces != nil), "others belongs to a double that is a value, or to a step on it"},
 		{r.Raises && r.Sets != "results", "raises belongs to sets: results"},
 		{r.Once && (r.Sets == "" || r.Sets == "results" || r.Sets == "binding"), "once belongs to what a double does when it is called"},
-		{double && r.isNot("double", "step", "scoped_state", "ambient"), "only what replaces a value says what it replaces, and for how long"},
+		{r.Does != nil && !r.isNot("check", "comparison", "step", "verify", "failure", "skip", "double", "protects"), "does belongs to a call that states no check"},
+		{r.Effect == "function" && r.Does == nil, "a function says what it does"},
+		{double && r.isNot("double", "step", "scoped_state", "ambient") && (r.During == "" || r.Does == nil), "only what replaces a value says what it replaces, and for how long"},
 	}
 }
 

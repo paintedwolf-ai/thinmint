@@ -1,0 +1,8 @@
+# https://docs.python.org/3/library/logging.html#logger-objects. A level can come from a logger further up.
+framework: python
+surfaces: [py]
+bind: [{provided: logging.Logger}]
+names:
+  getEffectiveLevel: {effect: function, does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: state}, runs: nothing}}
+  # A level that is no number and no known name fails.
+  setLevel: {effect: function, operands: [{arguments: 0}], does: {holds: nothing, writes: receiver, keeps: nothing, outside: {changes: state}}}

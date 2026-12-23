@@ -1,5 +1,5 @@
-# https://pkg.go.dev/builtin. append, copy, delete, clear and close have no row, since they
-# write to an argument.
+# https://pkg.go.dev/builtin. copy, delete, clear and close have no row, since they write
+# to an argument.
 framework: go-builtin
 surfaces: [go]
 bind:
@@ -18,3 +18,6 @@ names:
   complex: cap
   real: cap
   imag: cap
+  # https://pkg.go.dev/builtin#append. With room left it writes behind the end of the first slice and
+  # gives a slice of the same array.
+  append: {effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, gives: [new, 0], holds: [{elements: 0}, {rest: 1}], writes: 0, keeps: nothing, outside: nothing, runs: nothing}}

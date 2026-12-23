@@ -1,4 +1,5 @@
-# https://docs.python.org/3/library/functions.html
+# https://docs.python.org/3/library/functions.html. The rows of set, dict and list also rest on
+# stdtypes.html. exec and eval have no row, since they run any code.
 framework: python
 surfaces: [py]
 bind: [{import: builtins}]
@@ -17,5 +18,69 @@ names:
   all: {effect: quantifier, holds: all, subject: {argument: 0}}
   any: {effect: quantifier, holds: any, subject: {argument: 0}}
   len: {effect: size, subject: {argument: 0}}
-  open: {effect: resource, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  # An opener is called for the file. The file can be an object with __fspath__.
+  open:
+    effect: resource
+    takes: {names: [file, mode, buffering, encoding, errors, newline, closefd, opener]}
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {total: false, fails: [builtins.OSError], gives: new, writes: nothing, keeps: nothing, outside: {reads: files, changes: files}, runs: [{convert: file}, {call: opener}]}
   print: {effect: output, operands: [{message: {rest: 0}}, {message: labeled}]}
+  object: {takes: {count: [0]}, effect: function, does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  # What is iterated can be asked for its length first (object.__length_hint__).
+  list:
+  - {takes: {count: [0]}, effect: function, does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  - {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: true, gives: new, holds: {elements: 0}, writes: nothing, keeps: nothing, outside: nothing, runs: [{iterate: 0}, {size: 0}]}}
+  # A tuple is given back unchanged.
+  tuple:
+  - {takes: {count: [0]}, effect: function, does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  - {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: true, gives: [new, 0], holds: {elements: 0}, writes: nothing, keeps: nothing, outside: nothing, runs: [{iterate: 0}, {size: 0}]}}
+  set:
+  - {takes: {count: [0]}, effect: function, does: {total: true, gives: new, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  - {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: true, gives: new, holds: {elements: 0}, writes: nothing, keeps: nothing, outside: nothing, runs: [{iterate: 0}, {size: 0}, {hash: {elements: 0}}, {compare: {elements: 0}}]}}
+  # The documentation does not say whether a frozenset is copied.
+  frozenset:
+  - {takes: {count: [0]}, effect: function, does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  - {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: true, gives: [new, 0], holds: {elements: 0}, writes: nothing, keeps: nothing, outside: nothing, runs: [{iterate: 0}, {size: 0}, {hash: {elements: 0}}, {compare: {elements: 0}}]}}
+  # A mapping is asked for keys() and for each item, anything else is iterated. Pairs of another
+  # length fail.
+  dict:
+    effect: function
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {gives: new, writes: nothing, keeps: nothing, outside: nothing, runs: [{any: 0}, {any: {elements: 0}}]}
+  hash: {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: {hash: 0}}}
+  repr: {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: {text: 0}}}
+  bool:
+  - {takes: {count: [0]}, effect: function, does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  - {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: [{convert: 0}, {size: 0}]}}
+  callable: {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  id: callable
+  # With three arguments it makes a class, which runs code of the bases.
+  type:
+  - {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: true, gives: shared, writes: nothing, keeps: nothing, outside: nothing, runs: nothing}}
+  - {takes: {count: [3]}, effect: function, operands: [{arguments: {rest: 0}}], does: {gives: new, runs: [{any: {elements: 1}}, {any: {elements: 2}}]}}
+  getattr:
+  - {takes: {types: [any, text], count: [2]}, effect: function, operands: [{arguments: {rest: 0}}], does: {total: false, fails: builtins.AttributeError, writes: nothing, keeps: nothing, outside: nothing, runs: {member: 0}}}
+  - {takes: {types: [any, text, any], count: [3]}, effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, writes: nothing, keeps: nothing, outside: nothing, runs: {member: 0}}}
+  hasattr: {takes: {types: [any, text], count: [2]}, effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, holds: nothing, writes: nothing, keeps: nothing, outside: nothing, runs: {member: 0}}}
+  # The object may not allow the member.
+  setattr: {takes: {types: [any, text, any], count: [3]}, effect: function, operands: [{arguments: {rest: 0}}], does: {total: false, holds: nothing, writes: 0, keeps: nothing, outside: nothing, runs: {member: 0}}}
+  dir: {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {gives: new, writes: nothing, keeps: nothing, outside: nothing, runs: {member: 0}}}
+  # A default stands for the failure at the end.
+  next:
+  - {takes: {count: [1]}, effect: function, operands: [{arguments: 0}], does: {total: false, fails: builtins.StopIteration, writes: nothing, keeps: nothing, outside: nothing, runs: {iterate: 0}}}
+  - {takes: {count: [2]}, effect: function, operands: [{arguments: {rest: 0}}], does: {total: true, writes: nothing, keeps: nothing, outside: nothing, runs: {iterate: 0}}}
+  # The items may not have an order.
+  sorted:
+    effect: function
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {gives: new, holds: {elements: 0}, writes: nothing, keeps: nothing, outside: nothing, runs: [{iterate: 0}, {size: 0}, {call: key, times: each}, {compare: {elements: 0}}]}
+  # Of one argument the items are compared, and of an empty one there is none.
+  max:
+    effect: function
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {total: false, fails: builtins.ValueError, writes: nothing, keeps: nothing, outside: nothing, runs: [{iterate: 0}, {call: key, times: each}, {compare: {elements: 0}}, {compare: {rest: 0}}]}
+  min: max
+  sum:
+    effect: function
+    operands: [{arguments: {rest: 0}}, {arguments: labeled}]
+    does: {writes: nothing, keeps: nothing, outside: nothing, runs: [{iterate: 0}, {operate: {elements: 0}}, {operate: 1}, {operate: start}]}

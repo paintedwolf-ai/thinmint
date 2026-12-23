@@ -20,9 +20,11 @@ names:
   Skipf: {effect: skip, failure: end_test, operands: [{message: {rest: 0}}]}
   Log: {effect: output, operands: [{message: {rest: 0}}]}
   Logf: {effect: output, operands: [{message: {rest: 0}}]}
-  Setenv: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: test}
+  # It fails in a test that runs beside others.
+  Setenv: {effect: function, during: test, operands: [{arguments: {rest: 0}}], does: {total: false, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: environment, changes: environment}, runs: nothing}}
   Chdir: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: test}
-  TempDir: {effect: resource}
+  # A directory that cannot be made ends the test.
+  TempDir: {effect: resource, does: {total: false, holds: nothing, writes: nothing, keeps: nothing, outside: {reads: [environment, files], changes: files}, runs: nothing}}
   # Canceled before the functions that Cleanup registers.
   Context: TempDir
   Helper: {effect: none}
