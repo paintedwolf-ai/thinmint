@@ -334,6 +334,9 @@ func TestPythonEqualityRows(t *testing.T) {
 		"approx with both": {`self.assertEqual(x, pytest.approx(3, abs=1, rel=2))`, "equal close(x expected:3 tolerance:0 tolerance:1)?"},
 		"approx and NaN":   {`self.assertEqual(x, pytest.approx(3, nan_ok=True))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)?"},
 		"anything":         {`self.assertEqual(x, ANY)`, "(x expected:{})"},
+		"a call":           {`self.assertEqual(x, [mock.call(1)])`, "equal(x expected:collection)"},
+		"a call with any":  {`self.assertEqual(x, [mock.call(ANY)])`, "equal(x expected:collection)?"},
+		"any by name":      {`self.assertEqual(x, [mock.call(key=ANY)])`, "equal(x expected:collection)?"},
 	})
 }
 
@@ -346,6 +349,7 @@ func TestPythonLibrary(t *testing.T) {
 		"size":                  {`len(x)`, "size"},
 		"output":                {`print(x, file=y)`, "output"},
 		"ends":                  {`sys.exit(1)`, "failure"},
+		"a call":                {`mock.call(1, key=x)`, "pure"},
 		"environment":           {`os.environ.get("A", x)`, "ambient"},
 		"skip":                  {`unittest.SkipTest("why")`, "skip"},
 		"skip without a module": {`pytest.importorskip("numpy", reason="why")`, "skip"},
