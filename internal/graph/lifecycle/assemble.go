@@ -133,7 +133,7 @@ func (e *engine) expects(roles []role) []checks.Step {
 			for _, o := range r.check.Operands {
 				operand, open := e.operand(r.at, r.check.Takes, o)
 				if open {
-					step.Gaps = append(step.Gaps, checks.Gap{At: r.at, Reason: "an operand of the expected failure is not known"})
+					step.Gaps = append(step.Gaps, checks.Gap{At: r.at, Reason: "which " + string(o.Role) + " is expected is not known"})
 				} else if operand.Node.Valid() || operand.Value != (frameworks.Constant{}) {
 					step.Operands = append(step.Operands, operand)
 				}
