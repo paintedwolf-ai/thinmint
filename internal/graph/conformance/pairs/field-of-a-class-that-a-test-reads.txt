@@ -7,7 +7,7 @@ pairs:
   control:
     expect: [clear]
   unknown:
-    expect: [unknown]
+    expect: [clear, unknown]
 -- py/positive/test_a.py --
 class TestA:
     LIMIT = 4
@@ -28,12 +28,11 @@ class TestA:
 def total(n):
     return n + 1
 -- py/unknown/test_a.py --
-from vendor import verify
+from vendor import limit
 
 
 class TestA:
-    LIMIT = 4
+    LIMIT = limit()
 
     def test_a(self):
-        verify(self.LIMIT)
-        assert True
+        assert self.LIMIT

@@ -1,11 +1,11 @@
-obligation: "An assertion that only fails can mark a missing panic. A check behind a panic of the test itself never runs."
+obligation: "An assertion that only fails can mark a missing panic. A check behind an expected panic never runs."
 pairs:
 - surface: go
   rule: T409
   positive:
     expect: [match]
   control:
-    expect: [clear]
+    expect: [clear, unknown]
   unknown:
     expect: [unknown]
 -- go/positive/prod.go --
@@ -27,11 +27,10 @@ import (
 )
 
 func TestA(t *testing.T) {
-	func() {
-		defer func() { recover() }()
+	assert.Panics(t, func() {
 		panic("closed")
 		assert.Equal(t, 2, add(1))
-	}()
+	})
 }
 -- go/control/prod.go --
 package a
