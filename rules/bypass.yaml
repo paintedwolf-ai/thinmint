@@ -600,6 +600,11 @@ rules:
           where:
             all:
             - fact: [truncating_loop, loop]
+            - exists:
+                from: loop.sources
+                as: side
+                where:
+                  call: [value.reads_result, test, side]
             - fact: [contains, loop.checks, item]
       - call: [check.reachable, test, item]
   witness: paired_slice
@@ -649,6 +654,16 @@ rules:
             items = collect(1)
             for got, want in zip(items, [1, 2], strict=True):
                 assert got == want
+  - name: py_literal_sequences_control
+    surface: py
+    expect: clear
+    files:
+      test_zip.py: |
+        class TestFuncs:
+            funcs = [min, max]
+            def test_zip_literals(self):
+                for func, want in zip(self.funcs, [1, 2]):
+                    assert func([1, 2]) == want
   - name: py_unknown
     surface: py
     expect: unknown

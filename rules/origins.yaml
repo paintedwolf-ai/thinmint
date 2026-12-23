@@ -3753,9 +3753,45 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_ef.py:3
+    span: test_ef.py:4
     witness_type: "source_span"
     witness_value: "make_item; work"
+    files:
+      prod.py: |
+        def make_item():
+            if broken:
+                raise ValueError("item")
+            return 1
+        def work(item, count):
+            if count < 0:
+                raise ValueError("count")
+            return item
+      test_ef.py: |
+        import pytest
+        from prod import make_item, work
+        def test_broad():
+            with pytest.raises(Exception):
+                work(make_item(), -1)
+  - name: py_total_call_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def make_item():
+            return 1
+        def work(item, count):
+            if count < 0:
+                raise ValueError("count")
+            return item
+      test_ef.py: |
+        import pytest
+        from prod import make_item, work
+        def test_broad():
+            with pytest.raises(Exception):
+                work(make_item(), -1)
+  - name: py_unresolved_unknown
+    surface: py
+    expect: unknown
     files:
       test_ef.py: |
         import pytest
@@ -3774,9 +3810,44 @@ rules:
   - name: js_match
     surface: js
     expect: match
-    span: ef.test.js:2
+    span: ef.test.js:3
     witness_type: "source_span"
     witness_value: "makeItem; work"
+    files:
+      prod.js: |
+        export function makeItem() {
+          if (broken) { throw new Error("item"); }
+          return 1;
+        }
+        export function work(item, count) {
+          if (count < 0) { throw new Error("count"); }
+          return item;
+        }
+      ef.test.js: |
+        import { makeItem, work } from "./prod";
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: js_total_call_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function makeItem() {
+          return 1;
+        }
+        export function work(item, count) {
+          if (count < 0) { throw new Error("count"); }
+          return item;
+        }
+      ef.test.js: |
+        import { makeItem, work } from "./prod";
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: js_unresolved_unknown
+    surface: js
+    expect: unknown
     files:
       ef.test.js: |
         test("broad", () => {
@@ -3793,9 +3864,44 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
-    span: ef.test.ts:2
+    span: ef.test.ts:3
     witness_type: "source_span"
     witness_value: "makeItem; work"
+    files:
+      prod.ts: |
+        export function makeItem() {
+          if (broken) { throw new Error("item"); }
+          return 1;
+        }
+        export function work(item, count) {
+          if (count < 0) { throw new Error("count"); }
+          return item;
+        }
+      ef.test.ts: |
+        import { makeItem, work } from "./prod";
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: ts_total_call_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function makeItem() {
+          return 1;
+        }
+        export function work(item, count) {
+          if (count < 0) { throw new Error("count"); }
+          return item;
+        }
+      ef.test.ts: |
+        import { makeItem, work } from "./prod";
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: ts_unresolved_unknown
+    surface: ts
+    expect: unknown
     files:
       ef.test.ts: |
         test("broad", () => {
@@ -3812,9 +3918,44 @@ rules:
   - name: tsx_match
     surface: tsx
     expect: match
-    span: ef.test.tsx:2
+    span: ef.test.tsx:3
     witness_type: "source_span"
     witness_value: "makeItem; work"
+    files:
+      prod.tsx: |
+        export function makeItem() {
+          if (broken) { throw new Error("item"); }
+          return 1;
+        }
+        export function work(item, count) {
+          if (count < 0) { throw new Error("count"); }
+          return item;
+        }
+      ef.test.tsx: |
+        import { makeItem, work } from "./prod";
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: tsx_total_call_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.tsx: |
+        export function makeItem() {
+          return 1;
+        }
+        export function work(item, count) {
+          if (count < 0) { throw new Error("count"); }
+          return item;
+        }
+      ef.test.tsx: |
+        import { makeItem, work } from "./prod";
+        test("broad", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
+        });
+  - name: tsx_unresolved_unknown
+    surface: tsx
+    expect: unknown
     files:
       ef.test.tsx: |
         test("broad", () => {
@@ -3837,6 +3978,29 @@ rules:
     files:
       ef_test.rs: |
         fn make_item() -> i32 { panic!("prep") }
+        fn work(x: i32, y: i32) { panic!("negative input") }
+        #[test]
+        #[should_panic]
+        fn panics_bare() {
+            work(make_item(), -1);
+        }
+  - name: rs_total_call_control
+    surface: rs
+    expect: clear
+    files:
+      ef_test.rs: |
+        fn make_item() -> i32 { 1 }
+        fn work(x: i32, y: i32) { panic!("negative input") }
+        #[test]
+        #[should_panic]
+        fn panics_bare() {
+            work(make_item(), -1);
+        }
+  - name: rs_unresolved_unknown
+    surface: rs
+    expect: unknown
+    files:
+      ef_test.rs: |
         fn work(x: i32, y: i32) { panic!("negative input") }
         #[test]
         #[should_panic]
