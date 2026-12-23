@@ -2,6 +2,7 @@ package query
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -327,5 +328,43 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 	roots["test"].(*Node).Fields["unknowns"] = manyUnknowns(maxVisits + 1)
 	if r, _ := plan.EvalRule("R", "test", roots, fact); len(r.Matches) != 0 || r.Unknown == 0 || !r.Bounded || len(r.Diagnostics) == 0 {
 		t.Fatalf("exhausted obligation gave %+v", r)
+	}
+}
+
+// An unknown answer without a name sends its reader to look for it by hand.
+func TestEvalRuleNamesWhatIsOpen(t *testing.T) {
+	fact := func(name string, args []any) Truth {
+		if name == "weak" || name == "unknown_extent" && args[1] == "construct" {
+			return True
+		}
+		return False
+	}
+	gap := completenessNode("Unknown", "gap", map[string]any{"reach": []*Node{}})
+	for _, tc := range []struct {
+		name       string
+		incomplete bool
+		unknowns   []*Node
+		want       []string
+	}{
+		{"all is known", false, []*Node{}, nil},
+		{"more checks may exist", true, []*Node{}, []string{"test.checks"}},
+		{"a construct is not modeled", false, []*Node{gap}, []string{"complete checks"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			check := completenessNode("Check", "c", map[string]any{"operands": []*Node{}})
+			root := completenessNode("Test", "test", map[string]any{"checks": []*Node{check}, "unknowns": tc.unknowns})
+			root.Incomplete = map[string]bool{"checks": tc.incomplete}
+			plan, err := Compile([]Source{{Name: "r.yaml", Data: []byte(completenessRule("test", "", "test.checks", "{all: [{complete: checks}, {fact: [weak, x]}]}"))}}, completenessRegistry())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := plan.EvalRule("R", "test", map[string]any{"test": root}, fact)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(r.Open, tc.want) || (r.Unknown > 0) != (len(tc.want) > 0) {
+				t.Errorf("%d unknown, open %q, want %q", r.Unknown, r.Open, tc.want)
+			}
+		})
 	}
 }

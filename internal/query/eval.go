@@ -2,6 +2,8 @@ package query
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"sync"
 )
@@ -58,6 +60,13 @@ type evaluation struct {
 	truncated bool
 	trace     *traceNode
 	scratch   *frame
+	open      map[string]bool // see Result.Open; nil if nobody asks
+}
+
+func (e *evaluation) leaves(what string) {
+	if e.open != nil {
+		e.open[what] = true
+	}
 }
 
 func (e *evaluation) release() {
@@ -115,10 +124,11 @@ func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string
 	if target.Scope != scope {
 		return Result{}, fmt.Errorf("rule %q has scope %q, not %q", id, target.Scope, scope)
 	}
-	e := evaluation{plan: p, roots: roots, fact: fact}
+	e := evaluation{plan: p, roots: roots, fact: fact, open: map[string]bool{}}
 	defer e.release()
 	var res Result
 	p.evalRule(&e, target, &res)
+	res.Open = slices.Sorted(maps.Keys(e.open))
 	return res, nil
 }
 
@@ -428,6 +438,14 @@ func completenessCause(n *traceNode) *Step {
 
 func (e *evaluation) visit() bool { e.budget--; return e.budget >= 0 }
 func (e *evaluation) ref(x *expression, f *frame) (any, bool) {
+	v, open := e.read(x, f)
+	if open {
+		e.leaves(refName(x))
+	}
+	return v, open
+}
+
+func (e *evaluation) read(x *expression, f *frame) (any, bool) {
 	var v any
 	if x.slot < 0 {
 		v = e.roots[x.name]
@@ -741,6 +759,9 @@ func (e *evaluation) completeness(x *expression, f *frame) Truth {
 			e.complete = map[completeKey]Truth{}
 		}
 		e.complete[k] = t
+	}
+	if t == Unknown {
+		e.leaves("complete " + x.name)
 	}
 	return t
 }

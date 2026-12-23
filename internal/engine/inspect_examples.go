@@ -25,7 +25,8 @@ type ExampleFailure struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
-// blockers names the facts whose answer was unknown while a rule was evaluated.
+// blockers names what was unknown while a rule was evaluated: the answers of
+// facts, and the parts of the model that are not complete.
 type blockers map[string]bool
 
 func (b blockers) note(fact func(string, []any) query.Truth) func(string, []any) query.Truth {
@@ -271,6 +272,9 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			blocked := blockers{}
 			dummyReport := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
 			recordEval := func(g *Group, a *arena, res query.Result) {
+				for _, name := range res.Open {
+					blocked[name] = true
+				}
 				if res.Unknown > 0 {
 					ruleUnknown = true
 				}

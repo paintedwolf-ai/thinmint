@@ -97,6 +97,7 @@ type Result struct {
 	Unknown     int
 	Bounded     bool
 	Diagnostics []string
+	Open        []string // what EvalRule asked for that was not complete, sorted
 }
 
 type Plan struct {
