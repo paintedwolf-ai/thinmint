@@ -20,6 +20,7 @@ var unsaid = map[string]map[string]string{
 		"CheckVariant snapshot":        noRow,
 		"OperatorKind throws":          regionInstead,
 		"OperatorKind variant":         "Python has no variants",
+		"RegionKind detached":          "Python starts code beside the test by a call, and no table has a row for one",
 	},
 	"go": {
 		"CheckVariant expect_type":     "Go has no check that only a type checker makes",
@@ -27,6 +28,7 @@ var unsaid = map[string]map[string]string{
 		"CheckVariant snapshot":        noRow,
 		"OperatorKind throws":          regionInstead,
 		"OperatorKind variant":         "Go has no variants",
+		"RegionKind handler":           "Go has no handlers, and code that recovers is a deferred call",
 		"QuantifierKind all":           "the standard library has no function that asks this of every element",
 	},
 }
@@ -49,13 +51,18 @@ class TestA(unittest.TestCase):
         self.assertRegex(str(got), "^1")
 `},
 		{"test_a.py": `def test_a():
-    text = "abc"
+    text = str(compute())
     assert text.startswith("a")
     assert text.endswith("c")
     for x in fetch():
         if x:
             continue
         assert x == 0
+`},
+		{"test_a.py": `def test_a():
+    got = = compute()
+    return
+    assert got == 1
 `},
 	},
 	"go": {
@@ -73,6 +80,7 @@ func TestA(t *testing.T) {
 	assert.Regexp(t, regexp.MustCompile("^a"), compute())
 	assert.Greater(t, compute(), want["a"])
 	assert.True(t, true)
+	assert.True(t, compute() == 1 || true)
 	assert.Panics(t, func() { compute() })
 	t.Cleanup(func() { compute() })
 	for _, x := range fetch() {
@@ -94,6 +102,24 @@ func TestB(t *testing.T) {
 	}()
 	go func() { compute() }()
 	panic(fetch())
+}
+`},
+		{"a_test.go": `package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/mock"
+)
+
+type store struct{ mock.Mock }
+
+func TestA(t *testing.T) {
+	s := new(store)
+	s.On("Put", 1).Return(nil)
+	run(s)
+	s.AssertCalled(t, "Put", 1)
+	s.AssertNumberOfCalls(t, "Put", 1)
 }
 `},
 	},
