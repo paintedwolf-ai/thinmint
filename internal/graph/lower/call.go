@@ -140,7 +140,10 @@ func (c call) perform() *graph.Value {
 	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
 		return c.unresolved("a double may answer this call")
 	case known.runs != nil:
-		return c.apply(known.runs)
+		from := len(c.test.Operations)
+		v := c.apply(known.runs)
+		c.mayBeReplaced(c.test.Operations[from:])
+		return v
 	case known.class.Valid():
 		return c.construct(known.class)
 	}
