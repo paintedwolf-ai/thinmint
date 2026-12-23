@@ -21,11 +21,10 @@ func endIfWaiting(t *testing.T, files map[string]string) {
 	t.Helper()
 	want := map[string]int{}
 	for path := range files {
-		if _, on := language.ForPath(path); on {
-			return
-		}
 		if u, off := language.WaitingFor(path); off {
 			want[u.Name]++
+		} else if _, on := language.ForPath(path); on {
+			return
 		}
 	}
 	if len(want) == 0 {

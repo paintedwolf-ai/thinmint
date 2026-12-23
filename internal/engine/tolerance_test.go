@@ -44,7 +44,7 @@ end
 		t.Fatalf("add ruby test file: %v", err)
 	}
 	open := idx.Open()
-	endIfWaiting(t, open, "test/tolerance_semantics_test.rb")
+	endIfWaiting(t, "test/tolerance_semantics_test.rb")
 	tests := open.Tests("test/tolerance_semantics_test.rb")
 	if len(tests) != 4 {
 		t.Fatalf("got %d tests, want 4", len(tests))
