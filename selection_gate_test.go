@@ -418,3 +418,25 @@ func TestUnsupportedLanguages(t *testing.T) {
 		})
 	}
 }
+
+// A failure of thinmint is an error of every scan, a path that was left out only
+// one of a gate.
+func TestIncompleteScan(t *testing.T) {
+	left := []engine.Unanalyzed{{Path: "a.py", Reason: "r"}}
+	for _, tc := range []struct {
+		name string
+		run  engine.Run
+		gate bool
+		want error
+	}{
+		{"complete", engine.Run{}, true, nil},
+		{"failed", engine.Run{Errors: left}, false, scannerError{1}},
+		{"failed under a gate", engine.Run{Errors: left, UnanalyzedPaths: left}, true, scannerError{1}},
+		{"left out", engine.Run{UnanalyzedPaths: left}, false, nil},
+		{"left out under a gate", engine.Run{UnanalyzedPaths: left}, true, unanalyzedError{1}},
+	} {
+		if got := incomplete(&tc.run, tc.gate); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

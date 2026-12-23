@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -198,6 +199,28 @@ func (s *selection) read(file string, code index.Code, read bool) {
 		}
 	})
 }
+
+// recordErrors lists the files in which thinmint itself failed. Such a failure is
+// a defect in thinmint and says nothing about the tests.
+func (r *Run) recordErrors(current, old *snapshot) {
+	add := func(s *snapshot, revision string) {
+		if s == nil || s.failed == nil {
+			return
+		}
+		failed := s.failed()
+		for _, path := range slices.Sorted(maps.Keys(failed)) {
+			r.Errors = append(r.Errors, Unanalyzed{Path: path, Reason: revision + failed[path].Error()})
+		}
+	}
+	add(current, "")
+	add(old, "in the base revision: ")
+	for _, e := range r.Errors {
+		r.Warnings = append(r.Warnings, e.ScannerError())
+	}
+}
+
+// ScannerError words the entry as a failure of thinmint.
+func (u Unanalyzed) ScannerError() string { return u.Path + ": scanner error: " + u.Reason }
 
 func unsupportedReason(files int) string {
 	return fmt.Sprintf("it holds no test that was analyzed, and %d files of languages that are not supported yet", files)

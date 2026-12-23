@@ -49,6 +49,7 @@ type snapshot struct {
 	index    *index.Index
 	code     map[string]index.Code
 	lower    func(string) []*graph.Test
+	failed   func() map[string]error
 	support  int
 	workers  int
 	named    *selection
@@ -360,7 +361,7 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 // on every file, so it waits until all are read.
 func (s *snapshot) finish() error {
 	open := s.index.Open()
-	s.lower = open.Tests
+	s.lower, s.failed = open.Tests, open.Failed
 	paths := slices.Sorted(maps.Keys(s.files))
 	found := make([]index.Code, len(paths))
 	var next atomic.Int64

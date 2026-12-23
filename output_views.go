@@ -165,7 +165,7 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 			warn(warning)
 		}
 	}
-	invocation := properties{"executionSuccessful": true, "toolExecutionNotifications": notices}
+	invocation := properties{"executionSuccessful": len(r.Run.Errors) == 0, "toolExecutionNotifications": notices}
 	run := properties{"tool": properties{"driver": driver}, "invocations": []properties{invocation}, "results": results, "properties": properties{"analysis": r.Run}}
 	return json.NewEncoder(w).Encode(properties{"version": "2.1.0", "runs": []properties{run}})
 }
@@ -198,6 +198,8 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	if gateEnabled {
 		if len(gated) > 0 {
 			fmt.Fprintf(w, "Gate: **failed** (%d certain finding(s))\n\n", len(gated))
+		} else if n := len(r.Run.Errors); n > 0 {
+			fmt.Fprintf(w, "Gate: **incomplete** (thinmint failed in %d file(s))\n\n", n)
 		} else if n := len(r.Run.UnanalyzedPaths); n > 0 {
 			fmt.Fprintf(w, "Gate: **incomplete** (%d path(s) not analyzed)\n\n", n)
 		} else {
@@ -216,6 +218,9 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		}
 	}
 	fmt.Fprintln(w)
+	for _, u := range r.Run.Errors {
+		fmt.Fprintf(w, "- Scanner error: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
+	}
 	for _, u := range r.Run.UnanalyzedPaths {
 		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
 	}

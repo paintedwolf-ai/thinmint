@@ -45,6 +45,7 @@ type Run struct {
 	Base                   string             `json:"base,omitempty"`
 	Request                *Request           `json:"request"`
 	UnanalyzedPaths        []Unanalyzed       `json:"unanalyzed_paths"`
+	Errors                 []Unanalyzed       `json:"errors,omitempty"`
 	PossibleTests          []Unanalyzed       `json:"possible_tests,omitempty"` // files that were read and may hold tests that were not recognized
 	Unsupported            []UnsupportedFiles `json:"unsupported,omitempty"`
 	WithoutTests           []string           `json:"-"` // named paths known to hold no tests

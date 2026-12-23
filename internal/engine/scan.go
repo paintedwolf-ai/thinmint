@@ -111,6 +111,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	}
 	r.analyzeFiles(p, o, current, old)
 	current.nothingAnalyzed(&r.Run, old)
+	r.Run.recordErrors(current, old)
 	r.sortGroups(o)
 	slices.SortFunc(r.Resolved, func(a, b ResolvedFinding) int {
 		if a.Span.Path != b.Span.Path {
@@ -138,7 +139,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	// --explain, --limit) so display filters never suppress gating or fabricate
 	// stale acknowledgements.
 	completeCoverage := o.Base == "" && o.Explain == "" && current.allTestsSelected() &&
-		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0 && len(r.Run.Unsupported) == 0
+		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0 && len(r.Run.Unsupported) == 0 && len(r.Run.Errors) == 0
 	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true
