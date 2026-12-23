@@ -361,6 +361,7 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 		out.Iterates(0, -1)
 	}
 	w.about[out] = next
+	w.replaces(v, out)
 	if kept != nothing {
 		w.carries(v, out, inside, became)
 	}

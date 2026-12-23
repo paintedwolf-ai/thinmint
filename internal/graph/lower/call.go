@@ -243,23 +243,12 @@ func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
 		}
 		return values
 	})
-	for _, v := range append(c.values(), c.receiver) {
-		if v != nil && c.about[v].literal == nil && !slices.Contains([]string{"text", "number", "bool"}, v.Type) {
-			given.values = append(given.values, v)
-		}
-	}
+	c.hands(given)
 	for _, v := range changed {
 		if v != nil && v != by {
 			c.nowKeeps(v, func(k keeping) keeping { return k.and(c.about[by].keeps) })
 		}
 	}
-}
-
-// nowKeeps changes what is noted about what a value may hold.
-func (c call) nowKeeps(v *graph.Value, change func(keeping) keeping) {
-	known := c.about[v]
-	known.keeps = change(known.keeps)
-	c.about[v] = known
 }
 
 // changedBy gives the values that a change in a function is about, and whether

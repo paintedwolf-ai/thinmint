@@ -529,6 +529,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	v := w.derived(n, "member", object)
 	v.Name = name
 	doubt(v, object)
+	w.partOf(v, object)
 	if n.Kind() == syntax.Member {
 		w.method(v, n, object)
 		w.dependsOnMachine(v, n)
@@ -567,6 +568,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	v.ShapeKind = graph.IndexAccess
 	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
 	doubt(v, object)
+	w.partOf(v, object)
 	if held != nil {
 		return standsFor(&w.state, v, held, w.memberSlot(object, name))
 	}

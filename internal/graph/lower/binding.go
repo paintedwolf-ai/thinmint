@@ -299,6 +299,10 @@ func (b binder) write(object *graph.Value, name string, v *graph.Value) {
 	by := cmp.Or(v, object)
 	spread{&b.state}.loseInside(b.someOf[object], by, map[*graph.Value]bool{})
 	object = spread{&b.state}.renew(object, by, entries)
+	seen := map[*graph.Value]bool{object: true}
+	for _, x := range b.maybeSame(object) {
+		spread{&b.state}.loseMembers(x, by, seen)
+	}
 	b.set(b.memberSlot(object, name), v)
 }
 

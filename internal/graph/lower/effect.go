@@ -70,6 +70,9 @@ func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool)
 	}
 	w.renew(object, by, nothing)
 	w.loseInside(w.someOf[object], by, seen)
+	for _, x := range w.maybeSame(object) {
+		w.loseMembers(x, by, seen)
+	}
 }
 
 // loseInside does so for the objects that an object holds or leads to, but not
@@ -99,10 +102,9 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 	if x := w.about[v].stands; x != nil {
 		out = append(out, x)
 	}
-	keeps := w.about[v].keeps
-	for _, h := range append(slices.Clip(keeps.of), keeps.own) {
-		if h != nil {
-			out = append(out, h.values...)
+	for _, h := range w.about[v].keeps.all() {
+		for _, x := range h.values {
+			out = append(out, w.since(x)...)
 		}
 	}
 	for _, s := range w.byObject[v] {

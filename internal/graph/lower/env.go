@@ -154,6 +154,7 @@ type memory struct {
 	standing   standing
 	depends    map[*graph.Value]bool // values that depend on how the code before them ended
 	hooked     bool                  // the code of the test registered something for its end
+	alike      likenesses
 }
 
 // about is what the walk knows of a value and the facts do not say.
@@ -191,25 +192,6 @@ type about struct {
 	keeps    keeping
 }
 
-// handed is what a call that was not entered was given. It is empty until what
-// the call changes is lost, since the call does not change it by keeping it.
-type handed struct{ values []*graph.Value }
-
-// keeping is what a value may hold because a call that was not entered gave or
-// changed it.
-type keeping struct {
-	own *handed // of the call that this is the result of
-	of  []*handed
-}
-
-// and is what the value may hold after another call changed it.
-func (k keeping) and(by keeping) keeping {
-	if by.own != nil && !slices.Contains(k.of, by.own) {
-		k.of = append(slices.Clone(k.of), by.own)
-	}
-	return k
-}
-
 func newMemory() *memory {
 	return &memory{
 		history: newHistory(), choices: numbers{},
@@ -220,5 +202,6 @@ func newMemory() *memory {
 		wrote:    map[*summary]*writings{},
 		outside:  &slot{ofLoss: true},
 		depends:  map[*graph.Value]bool{},
+		alike:    likenesses{map[*graph.Value][]*handed{}, map[*graph.Value][]*graph.Value{}},
 	}
 }
