@@ -62,9 +62,9 @@ func (q *naming) rewrites(n, object syntax.Node, of Identity, name string) []syn
 		apart := q.fileOf(on).rules.MemberStatic == language.Apart
 		switch {
 		case shared:
-			hit = !of.itself && of.Outcome == Definite && of.Decl.Kind() == syntax.Class &&
+			hit = of.flags&flagItself == 0 && of.Outcome == Definite && of.Decl.Kind() == syntax.Class &&
 				slices.ContainsFunc(q.kinship.lineage(of.Decl), func(s step) bool { return s.has(class) })
-		case apart && id.names() && !of.itself && of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
+		case apart && id.names() && of.flags&flagItself == 0 && of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
 			// a member of the class itself, which its objects do not have
 		case !id.names():
 			hit = id.Binding.Name != "" && (id.Binding == q.identity(object).Binding || q.source(on) == q.source(object))

@@ -349,6 +349,38 @@ from m import *
 def h(): pass
 h()  #? h
 
+=== star of a name that the file sets through globals
+none: m.py:1 or t.py:1
+--- m.py
+def h(): pass
+--- t.py
+def fake(): pass
+from m import *
+globals()["h"] = fake
+h()  #? h
+
+=== star of a name when globals sets another
+is: m.py:1 function
+--- m.py
+def h(): pass
+--- t.py
+def fake(): pass
+from m import *
+globals()["other"] = fake
+h()  #? h
+
+=== star of a file that sets the name through globals
+none: m.py:1 or n.py:1
+--- m.py
+def h(): pass
+--- n.py
+def fake(): pass
+from m import *
+globals()["h"] = fake
+--- t.py
+from n import *
+h()  #? h
+
 === star with a submodule that nobody imported
 is: external builtins.input
 --- p/__init__.py

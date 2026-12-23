@@ -29,7 +29,7 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 	h := q.heirs()
 	object := []syntax.Node{of.Decl} // the classes that it can have
 	known = true
-	if !of.itself && of.from != made {
+	if of.flags&flagItself == 0 && of.from != made {
 		object = append(object, h.of[of.Decl]...)
 		known = !h.loose[q.fileOf(of.Decl).tree.Surface()]
 	}
@@ -40,7 +40,7 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 		if class != b.Scope {
 			out = append(out, q.kinship.own(q.partsOf(class), b.Name, valueSpace, f)...)
 		}
-		if of.itself {
+		if of.flags&flagItself != 0 {
 			continue
 		}
 		for _, s := range q.kinship.lineage(class) {
@@ -60,11 +60,11 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 		case to.Outcome == Unknown:
 			known = false
 		case to.Outcome != Definite || to.Decl.Kind() != syntax.Class:
-		case to.itself:
+		case to.flags&flagItself != 0:
 			if sees(to.Decl) && (to.Decl == b.Scope || slices.Contains(h.of[b.Scope], to.Decl)) {
 				out = append(out, w)
 			}
-		case of.itself: // the object gets a value, and the class keeps its own
+		case of.flags&flagItself != 0: // the object gets a value, and the class keeps its own
 		case slices.Contains(object, to.Decl), to.from != made && sees(to.Decl):
 			out = append(out, w)
 		}

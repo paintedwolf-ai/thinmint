@@ -281,7 +281,7 @@ func (q *importing) overtaken(f *file, id Identity, wilds []*decl, name string, 
 	case other.ok:
 		return agree([]Identity{id, other.id}, several)
 	case len(other.open) > 0:
-		return q.later(other.open, id, name, r, sure)
+		return q.later(other.open, id, name, sure)
 	}
 	return id
 }
