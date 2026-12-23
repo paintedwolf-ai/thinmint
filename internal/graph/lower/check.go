@@ -1,0 +1,185 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// check records a check, and the way the code goes on when it fails.
+func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
+	if s.Row.Each {
+		return r.every(s, subject, operands)
+	}
+	c := r.newCheck(s.At, string(s.Kind))
+	c.Fatal = failing(s.Row)
+	c.Message = r.message(s)
+	r.states(c, s, subject, operands, false)
+	known := c.Kind != "condition"
+	condition := subject
+	if s.Kind == frameworks.Falsy && subject != nil {
+		condition = r.expression(s.At, "!", subject)
+	}
+	is, fixed := r.isTruth(s, operands)
+	of, held := r.verdict(condition)
+	switch {
+	case !known:
+		condition = nil
+	case fixed && decides(subject):
+		if condition = subject; !is {
+			condition = r.expression(s.At, "!", subject)
+		}
+		r.compared(c, condition)
+	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
+		condition = r.asExpression(s, subject, operands)
+	case of != nil && of.check == nil:
+		r.states(c, of.step, of.subject, of.operands, !held)
+	default:
+		r.compared(c, condition)
+	}
+	r.decide(s, c, condition)
+	return c.Caught
+}
+
+// every makes a check of each element. Without an element nothing is checked.
+func (r *reading) every(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
+	row := *s.Row
+	row.Each = false
+	s.Row = &row
+	base := r.fork()
+	l := &looping{r.walker, s.At, &graph.Loop{Span: r.span(s.At)}, &target{node: s.At, frame: r.frame}}
+	r.test.Loops = append(r.test.Loops, l.facts)
+	ended := l.repeat(subject, func() { r.check(s, l.facts.Element, operands) })
+	r.now = r.join(base, ended, l.now)
+	return nil
+}
+
+// isTruth says that a check asks for exactly true or exactly false.
+func (r *reading) isTruth(s checks.Step, operands []*graph.Value) (is, ok bool) {
+	if s.Kind != frameworks.Identity && s.Kind != frameworks.Equal || s.Negated || s.Subject.View != "" || len(operands) != 1 {
+		return false, false
+	}
+	l := r.about[operands[0]].literal
+	if l == nil || !l.Complete || l.Form != "bool" {
+		return false, false
+	}
+	return l.Value == "true", true
+}
+
+// decides says that a value is always true or false, as a comparison is.
+func decides(v *graph.Value) bool {
+	if v == nil || v.Kind != expressionKind {
+		return false
+	}
+	_, ok := comparisons[v.Name]
+	return ok || v.Name == "!" || v.Name == symbol(syntax.OpIn) || v.Name == symbol(syntax.OpNotIn)
+}
+
+// asExpression is the condition under which a check with two operands holds.
+func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
+	if subject == nil || len(operands) != 1 || s.Negated || s.Subject.View != "" {
+		return nil
+	}
+	// Two values that differ are not equal either where the types count too.
+	strict := s.Kind == frameworks.Equal && !slices.ContainsFunc(s.Compares, func(c frameworks.Comparison) bool { return c != "deep" && c != "same_type" })
+	if len(s.Compares) > 0 && !strict {
+		return nil
+	}
+	for name, kinds := range comparisons {
+		if kinds[0] == s.Kind {
+			v := &graph.Value{Kind: expressionKind, Name: name, Args: []*graph.Value{subject, operands[0]}}
+			return v
+		}
+	}
+	return nil
+}
+
+// decide records the check on the paths where it can hold. On a path where it
+// cannot, or where something looks at its failure, the code leaves.
+func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) {
+	r.record(c)
+	if condition != nil {
+		holds, fails := r.now, flow{env: r.now.env.push()}
+		holds.paths = nil
+		for _, p := range r.now.paths {
+			if is, known := r.truth(&p, condition); known && !is {
+				fails.paths = append(fails.paths, p)
+			} else {
+				holds.paths = append(holds.paths, p)
+			}
+		}
+		if fails.live() {
+			base := r.now.env
+			r.now = fails
+			r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row, c) })
+			holds.env = holds.env.push()
+			r.now = r.join(base, holds, r.now)
+		}
+	}
+	if failing(s.Row) && r.now.live() {
+		r.mayFail(s, c)
+	}
+}
+
+// mayFail notes that a check can end the code around it.
+func (r *reading) mayFail(s checks.Step, c *graph.Check) {
+	l := leaving{by: byThrow, failure: raised(s.Row.Throws)}
+	switch s.Row.Failure {
+	case "end_function":
+		l.by, l.to, l.settled = byFailure, r.frame.target, true
+	case "end_test", "end_process":
+		l.by, l.settled = byFailure, true
+	}
+	r.mayLeave(l, s.At, c)
+}
+
+// assertion reads an arm that only fails the test as a check of the condition
+// that avoids it. from is where the exits of the arm start.
+func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorded bool) *graph.Check {
+	if !recorded && (w.now.live() || from == len(w.out)) {
+		return nil
+	}
+	fatal := !recorded
+	for _, l := range w.out[from:] {
+		if l.exit.Implicit {
+			continue
+		}
+		if l.by != byFailure && (l.by != byThrow || w.watched > 0) {
+			return nil
+		}
+	}
+	if fn := w.frame.function; !recorded && fn.Valid() && w.production(fn) && !slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.by == byFailure }) {
+		return nil // production code that throws states nothing about the test
+	}
+	of, held := w.verdict(guard)
+	if of != nil && of.check != nil && !held {
+		// The check has failed on every path that comes here.
+		of.check.Fatal = of.check.Fatal || fatal
+		if w.watched == 0 {
+			w.out, w.now = w.out[:from], flow{env: w.now.env.push()}
+		}
+		return nil
+	}
+	c := w.newCheck(arm, string(frameworks.Falsy), guard)
+	c.Controls = slices.DeleteFunc(c.Controls, func(v *graph.Value) bool { return v == guard })
+	c.Fatal = fatal
+	if of != nil && of.check == nil {
+		w.states(c, of.step, of.subject, of.operands, held)
+	} else {
+		avoids := w.expression(arm, "!", guard)
+		if guard.Kind == expressionKind && guard.Name == "!" {
+			avoids = guard.Args[0]
+		}
+		w.compared(c, avoids)
+	}
+	if w.watched == 0 {
+		// The failure of a check is not a path of its own, unless something
+		// looks at it.
+		w.out = w.out[:from]
+		w.now = flow{env: w.now.env.push()}
+	}
+	return c
+}

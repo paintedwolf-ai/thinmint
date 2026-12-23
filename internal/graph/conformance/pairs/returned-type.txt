@@ -1,0 +1,44 @@
+obligation: "A text that must only lack something can be empty. That it is a text follows from what the function returns."
+pairs:
+- surface: py
+  rule: T306
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def tag(x):
+    return str(x + "!")
+-- py/positive/test_a.py --
+from prod import tag
+
+
+def test_a():
+    out = tag("a")
+    assert "bad" not in out
+-- py/control/prod.py --
+def tag(x):
+    return str(x + "!")
+-- py/control/test_a.py --
+from prod import tag
+
+
+def test_a():
+    out = tag("a")
+    assert "bad" not in out
+    assert out == "a!"
+-- py/unknown/prod.py --
+from vendorlib import render
+
+
+def tag(x):
+    return render(x + "!")
+-- py/unknown/test_a.py --
+from prod import tag
+
+
+def test_a():
+    out = tag("a")
+    assert "bad" not in out

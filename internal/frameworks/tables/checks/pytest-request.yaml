@@ -1,0 +1,7 @@
+# pytest 9.2, src/_pytest/fixtures.py. getfixturevalue runs a fixture by its name.
+# What the fixture replaces then stays until the test ends.
+framework: pytest
+surfaces: [py]
+bind: [{provided: pytest.FixtureRequest}]
+names:
+  getfixturevalue: {effect: double, during: test}

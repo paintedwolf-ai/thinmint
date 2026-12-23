@@ -1,0 +1,33 @@
+obligation: "One value bound to two names is one object, so what is done through one name is seen through the other. Two equal values are two objects."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+    fails: LC07
+    waits: "after the switch: what an unresolved call does to an object with two names"
+  control:
+    expect: [clear]
+    fails: LC07
+    waits: "after the switch: what an unresolved call does to an object with two names"
+  unknown:
+    expect: [unknown]
+-- py/positive/test_a.py --
+def test_a():
+    a = b = []
+    a.append(1)
+    assert b
+-- py/control/test_a.py --
+def test_a():
+    a = []
+    b = []
+    a.append(1)
+    assert b
+-- py/unknown/test_a.py --
+from vendor import make
+
+
+def test_a():
+    a = b = make()
+    a.append(1)
+    assert b

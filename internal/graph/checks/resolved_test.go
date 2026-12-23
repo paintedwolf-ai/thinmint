@@ -10,13 +10,18 @@ import (
 )
 
 // TestPlaceOfAScannedLibrary reads a library whose own source is scanned. If only
-// its place in the tree suggests the full name, the double relies on that.
+// its place in the tree suggests the full name, the double relies on that. A script
+// that installs the root settles where imports start.
 func TestPlaceOfAScannedLibrary(t *testing.T) {
 	t.Parallel()
 	python := st.Surface(t, "py")
 	for library, assumed := range map[string]bool{"mock/__init__.py": false, "tests/mock.py": true} {
 		var trees []*syntax.Tree
-		for name, source := range map[string]string{library: "class Mock:\n    pass\n", "tests/test_a.py": "import mock\n\nx = mock.Mock()\n"} {
+		files := map[string]string{library: "class Mock:\n    pass\n", "tests/test_a.py": "import mock\n\nx = mock.Mock()\n"}
+		if !assumed {
+			files["setup.py"] = "import setuptools\n"
+		}
+		for name, source := range files {
 			tree, err := syntax.Parse(name, python, []byte(source))
 			if err != nil {
 				t.Fatal(err)

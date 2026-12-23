@@ -19,6 +19,7 @@ type Span struct {
 type Test struct {
 	DeclarationHash, ContextHash [32]byte
 	HasWrites                    bool
+	MayNotFit                    bool // it takes a value apart that may have another number of parts, and then fails
 	lost                         bool
 	Framework                    string
 	ReasonSites                  map[string]Span
@@ -28,9 +29,12 @@ type Test struct {
 	Container             []string
 	Syntax                string
 	Skipped, HasSubtests  bool
+	MaySkip               bool // some path skips it, or may
 	Unknowns              []*Unknown
+	Assumed               []Assumption
 	Reasons, Dependencies []string
 	Checks                []*Check
+	Elsewhere             []*Check // of a result of this test, in its parent or in a subtest
 	Values                []*Value
 	Operations            []*Operation
 	Loops                 []*Loop
@@ -48,6 +52,7 @@ type Region struct {
 	Variant        string
 	Settled        bool
 	SettledUnknown bool
+	MayBe          string // another kind that it perhaps is: a branch a handler, a function uninvoked
 	Parent         *Region
 	Span           Span
 	Order          int
@@ -99,7 +104,8 @@ func (t *Test) bodyControlIncomplete() bool {
 
 // OnModeledPath reports whether c executes on any modeled path of t before a
 // construct unknown. Returns (false, false) when body/control-flow analysis is
-// incomplete, no paths were modeled, or any path is unknown and no path reaches c.
+// incomplete, no paths were modeled, or no path is known to reach c and one is
+// unknown or gets there only if a call that is not resolved throws.
 func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
@@ -107,7 +113,10 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	anyUnknown := false
 	for _, p := range t.Paths {
 		if slices.Contains(p.Checks, c) {
-			return true, true
+			if !t.unresolvedThrowBefore(p, c) {
+				return true, true
+			}
+			anyUnknown = true
 		}
 		if p.Unknown || p.Construct {
 			anyUnknown = true
@@ -117,6 +126,34 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 		return false, false
 	}
 	return false, true
+}
+
+// ChecksNothingOn reports whether no check runs on p. It is unknown where the
+// path makes an unknown call that gets a value a check could be about.
+func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
+	if t == nil || p == nil || t.Widest() > VariableExtent || p.Unknown {
+		return false, false
+	}
+	if len(p.Checks) > 0 {
+		return false, true
+	}
+	for _, u := range t.Unknowns {
+		if u.Call != nil && !p.Merged && !slices.Contains(p.Operations, u.Call) {
+			continue
+		}
+		if u.gotTested() {
+			return false, false
+		}
+	}
+	return true, true
+}
+
+// unresolvedThrowBefore says that p gets to c only if an unresolved call throws.
+func (t *Test) unresolvedThrowBefore(p *Path, c *Check) bool {
+	return slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
+		return ex != nil && ex.Implicit && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c] &&
+			slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.Call != nil && u.Call.Span == ex.Span })
+	})
 }
 
 // AllPathsExitBefore reports whether every modeled path of t terminates via
@@ -132,7 +169,7 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		return false, false
 	}
 	for _, p := range t.Paths {
-		if p.Unknown || p.Construct {
+		if p.Unknown || p.Construct || t.unresolvedThrowBefore(p, c) {
 			return false, false
 		}
 	}
@@ -162,12 +199,19 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 	if t == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
 	}
+	perhaps := false // a handler may take the failure
 	for _, p := range t.Paths {
 		for _, ex := range p.Exits {
-			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw") {
-				return true, true
+			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw" || ex.Kind == "end") {
+				if !p.Unknown {
+					return true, true
+				}
+				perhaps = true
 			}
 		}
+	}
+	if perhaps || t.MayNotFit || slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
+		return false, false
 	}
 	return false, true
 }
@@ -301,6 +345,10 @@ type Check struct {
 	Original            []string
 }
 
+// PerhapsInert is the variant of an inert check where code that is not known may
+// still fail the test for it.
+const PerhapsInert = "perhaps"
+
 // SizeKind classifies whether an expression has proven standard size semantics.
 type SizeKind uint8
 
@@ -335,6 +383,9 @@ const (
 type ValueSemantics struct {
 	ShapeKind  ShapeKind
 	SizeKind   SizeKind
+	SizeOf     *Value  // whose size this is
+	NeedsKey   bool    // an entry that a lookup by key gives, or fails for want of it
+	Text       *string // of a literal that is known in full
 	StdKind    StdKind
 	ApproxKind ApproxKind
 }
@@ -373,11 +424,13 @@ type Value struct {
 	IterSources    []*Value
 	Reads          []Read
 	Span
-	Kind, Raw, Name, Type, Tracked, Constructed                                                                  string
-	Args, Deps                                                                                                   []*Value
-	Receiver                                                                                                     *Value
-	Origin                                                                                                       *Operation
-	Unknown, Killed, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
+	Kind, Raw, Name, Type, Tracked, Constructed string
+	Args, Deps                                  []*Value
+	Receiver                                    *Value
+	Origin                                      *Operation
+	// Killed: another value took its place before anything read it. Mutated: code
+	// may have changed what it holds.
+	Unknown, Killed, Mutated, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
 }
 
 // Summary binds a definition's transfer to one invocation. Positive facts
@@ -405,11 +458,12 @@ type Operation struct {
 	standardContains bool
 	cannotThrow      bool
 	Discarded        bool
-	goResults        []string
+	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
 	Membership       *Membership
 	Summary          *Summary
 	Returned         *Value
 	Configuration    *Operation
+	Replacement      *Replacement // of a call that puts a double in the place of a function
 	AsyncResponse    bool
 	Span
 	Name, Target, StableTarget, PatchTarget     string
@@ -419,6 +473,7 @@ type Operation struct {
 	FailureTypes                                []string
 	AlwaysThrows                                bool
 	Production, Pure, Total, MockSetup, Unknown bool
+	MayBeProduction                             bool // it is not known whether it is part of the tests
 }
 
 type Effect struct {
@@ -427,6 +482,19 @@ type Effect struct {
 	Subject *Value
 	Escapes bool
 }
+
+// Replacement lists the calls that a double answered in the place of what they
+// name, and those that it may have answered.
+type Replacement struct{ Answered, Possible []*Operation }
+
+// Assumption is what the reading of a test takes for granted without evidence
+// in the source.
+type Assumption struct {
+	Reason string `json:"reason"`
+	Name   string `json:"name,omitempty"`
+	Span   Span   `json:"span"`
+}
+
 type Path struct {
 	// Guard identifies the sole dynamic branch when a path has just one.
 	Guard *Value
@@ -443,7 +511,10 @@ type Path struct {
 	Regions    []*Region
 	Exits      []*Exit
 	Unknown    bool
-	Steps      []Span
+	// Merged marks paths that differ only in operations, regions and visits.
+	// Those that are listed happen on all of them, and others may on some.
+	Merged bool
+	Steps  []Span // of the statements that can lead another way
 }
 
 // HasCaughtFailure reports whether the path executed a throw exit that was
@@ -520,6 +591,7 @@ type Loop struct {
 	Guard   *Value
 	Element *Value
 	Checks  []*Check
+	Closed  bool // Checks lists every check that its body can make
 }
 
 // Extent bounds what an unknown can affect, from narrowest to widest.
@@ -599,6 +671,10 @@ type Unknown struct {
 	// What the source that is not known can do. docs/frontend.md says which
 	// answers each one makes unknown.
 	MayCheck, MayExit, Jumps bool
+	// MayReplace says that it may put a double in the place of a function.
+	MayReplace bool
+	// OfPath says that it is only the reason why a path is unknown.
+	OfPath bool
 }
 
 // SetOrder places a check among the others of the test, as they run.
@@ -613,8 +689,14 @@ func (t *Test) SetOrder(c *Check, order int) {
 // not lowered and is never paired across revisions.
 func (t *Test) ParseLoss() bool { return t.lost }
 
-// Incomplete reports any unknown of any extent.
-func (t *Test) Incomplete() bool { return len(t.Unknowns) > 0 }
+// Lose marks a declaration that contains or reads parse loss.
+func (t *Test) Lose() { t.lost = true }
+
+// Incomplete reports any unknown of any extent. What makes only a path unknown is
+// left to those who ask about the path.
+func (t *Test) Incomplete() bool {
+	return slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return !u.OfPath })
+}
 
 // Widest returns the widest extent among the unknowns, or zero.
 func (t *Test) Widest() Extent {
@@ -628,7 +710,8 @@ func (t *Test) Widest() Extent {
 // Unresolvable records a declaration unknown found outside lowering.
 func (t *Test) Unresolvable(reason string) { t.declarationUnknown(reason, t.Span) }
 
-func (t *Test) record(u *Unknown) {
+// Record adds what is not known, and keeps where each reason was first met.
+func (t *Test) Record(u *Unknown) {
 	t.Unknowns = append(t.Unknowns, u)
 	if !slices.Contains(t.Reasons, u.Reason) {
 		t.Reasons = append(t.Reasons, u.Reason)
@@ -685,15 +768,15 @@ func (t *Test) truncateUnknowns(n int) {
 }
 
 func (t *Test) declarationUnknown(reason string, site Span) {
-	t.record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
+	t.Record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
 }
 
 func (t *Test) constructUnknown(reason string, site Span) {
-	t.record(&Unknown{Reason: reason, Site: site, Extent: ConstructExtent})
+	t.Record(&Unknown{Reason: reason, Site: site, Extent: ConstructExtent})
 }
 
 func (t *Test) variableUnknown(reason string, site Span, value *Value) {
-	t.record(&Unknown{Reason: reason, Site: site, Extent: VariableExtent, Reach: []*Value{value}})
+	t.Record(&Unknown{Reason: reason, Site: site, Extent: VariableExtent, Reach: []*Value{value}})
 }
 
 // callUnknown records a call under the default call model. Immutable
@@ -709,92 +792,7 @@ func (t *Test) callUnknownWithShape(reason string, site Span, op *Operation, inp
 			u.Reach = append(u.Reach, v)
 		}
 	}
-	t.record(u)
-}
-
-// ReachesDetail reports whether a call or variable unknown u may have touched v,
-// distinguishing definite reach, inconclusive uncertainty (an unknown value in
-// either backward walk), and traversal bound exhaustion (4096 nodes). Immutable
-// literals are never reached.
-func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
-	if u == nil || v == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) || len(u.Reach) == 0 {
-		return false, false, false
-	}
-	if literal(v) {
-		return false, false, false
-	}
-	touched := map[*Value]bool{}
-	var mark func(*Value)
-	mark = func(x *Value) {
-		if x == nil || touched[x] || literal(x) {
-			return
-		}
-		if len(touched) >= 4096 {
-			bounded = true
-			uncertain = true
-			return
-		}
-		touched[x] = true
-		if x.Unknown {
-			uncertain = true
-		}
-		for _, d := range x.Deps {
-			mark(d)
-		}
-	}
-	for _, r := range u.Reach {
-		mark(r)
-	}
-	seen := map[*Value]bool{}
-	var dep func(*Value) bool
-	dep = func(x *Value) bool {
-		if x == nil || seen[x] {
-			return false
-		}
-		if len(seen) >= 4096 {
-			bounded = true
-			uncertain = true
-			return false
-		}
-		seen[x] = true
-		if touched[x] {
-			return true
-		}
-		if x.Unknown {
-			uncertain = true
-		}
-		return slices.ContainsFunc(x.Deps, dep)
-	}
-	if dep(v) {
-		return true, false, false
-	}
-	return false, uncertain, bounded
-}
-
-// Reaches reports whether a call or variable unknown u may have touched v.
-// It marks non-literal backward dependencies of u.Reach (so shared immutable
-// literals never link unrelated values) and checks whether v depends on any
-// marked node. Both traversals are bounded at 4096 nodes; uncertain is true if
-// either walk hit the bound or encountered an unknown value before matching.
-func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
-	reached, uncertain, _ = u.ReachesDetail(v)
-	return reached, uncertain
-}
-
-// ReachedState reports whether any call or variable unknown definitely reaches
-// v, or whether reachability is uncertain due to an unknown intermediate value
-// or traversal bound. A definite hit dominates uncertainty.
-func (t *Test) ReachedState(v *Value) (reached, uncertain bool) {
-	for _, u := range t.Unknowns {
-		r, unc := u.Reaches(v)
-		if r {
-			return true, false
-		}
-		if unc {
-			uncertain = true
-		}
-	}
-	return false, uncertain
+	t.Record(u)
 }
 
 // Reached reports whether a call or variable unknown definitely touched v.
@@ -827,17 +825,23 @@ func (v *Value) IsTestingHandle() bool {
 // ChecksClosed reports whether no unknown can hold a check on a value under
 // test. Unknown calls may still receive the testing handle and literals.
 func (t *Test) ChecksClosed() bool {
-	if t.Widest() > VariableExtent {
-		return false
-	}
-	for _, u := range t.Unknowns {
-		for _, v := range u.Reach {
-			if !v.TestingHandle {
-				return false
-			}
+	return t.Widest() <= VariableExtent && HoldNoCheck(t.Unknowns)
+}
+
+// HoldNoCheck says that none of some unknowns got a value under test.
+func HoldNoCheck(unknowns []*Unknown) bool {
+	for _, u := range unknowns {
+		if u.gotTested() {
+			return false
 		}
 	}
 	return true
+}
+
+// gotTested says that code which is not known got a value that a check could be
+// about. A handle and a literal are none.
+func (u *Unknown) gotTested() bool {
+	return slices.ContainsFunc(u.Reach, func(v *Value) bool { return !v.TestingHandle && !literal(v) })
 }
 
 func literal(v *Value) bool {
@@ -849,6 +853,9 @@ func literal(v *Value) bool {
 }
 
 func (v *Value) StringValue() (string, bool) {
+	if v != nil && v.Text != nil {
+		return *v.Text, true
+	}
 	if v == nil || v.Kind != "text" || len(v.Raw) < 2 {
 		return "", false
 	}
@@ -887,4 +894,146 @@ func (v *Value) format(shape bool) string {
 	}
 	add(v, 0)
 	return b.String()
+}
+
+// maxReach bounds the values that one walk follows.
+const maxReach = 4096
+
+// Reach answers for a number of unknowns which of them may have touched a value.
+// What each unknown reaches is walked once, and so is what a value comes from,
+// however many unknowns there are. It holds for the values as they were when it was
+// made, so it is for tests that are complete.
+type Reach struct {
+	touched   map[*Value]bitset // the unknowns that reach a value for sure
+	active    bitset            // the unknowns that reach anything
+	uncertain bitset            // those whose own walk met an unknown value or the bound
+	bounded   bitset
+	n         int
+}
+
+// Touch says which unknowns of a Reach touched one value.
+type Touch struct{ reached, uncertain, bounded bitset }
+
+type bitset []uint64
+
+func (b bitset) has(i int) bool { return i/64 < len(b) && b[i/64]&(1<<(i%64)) != 0 }
+func (b bitset) set(i int)      { b[i/64] |= 1 << (i % 64) }
+func (b bitset) any() bool {
+	return slices.ContainsFunc(b, func(word uint64) bool { return word != 0 })
+}
+func (b bitset) add(o bitset) {
+	for i, word := range o {
+		b[i] |= word
+	}
+}
+
+// NewReach walks what the unknowns reach.
+func NewReach(unknowns []*Unknown) *Reach {
+	r := &Reach{touched: map[*Value]bitset{}, n: len(unknowns)}
+	r.active, r.uncertain, r.bounded = r.bits(), r.bits(), r.bits()
+	for i, u := range unknowns {
+		if u == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) || len(u.Reach) == 0 {
+			continue
+		}
+		r.active.set(i)
+		w := walk{seen: map[*Value]bool{}, skip: literal}
+		for _, v := range u.Reach {
+			w.from(v)
+		}
+		for v := range w.seen {
+			if r.touched[v] == nil {
+				r.touched[v] = r.bits()
+			}
+			r.touched[v].set(i)
+		}
+		if w.unknown || w.bounded {
+			r.uncertain.set(i)
+		}
+		if w.bounded {
+			r.bounded.set(i)
+		}
+	}
+	return r
+}
+
+func (r *Reach) bits() bitset { return make(bitset, (r.n+63)/64) }
+
+// At follows what a value comes from. An immutable literal is never reached.
+func (r *Reach) At(v *Value) Touch {
+	if v == nil || literal(v) || !r.active.any() {
+		return Touch{}
+	}
+	t := Touch{reached: r.bits(), uncertain: r.bits(), bounded: r.bits()}
+	w := walk{seen: map[*Value]bool{}}
+	w.from(v)
+	for x := range w.seen {
+		t.reached.add(r.touched[x])
+	}
+	t.uncertain.add(r.uncertain)
+	t.bounded.add(r.bounded)
+	if w.unknown || w.bounded {
+		t.uncertain.add(r.active)
+	}
+	if w.bounded {
+		t.bounded.add(r.active)
+	}
+	for i := range t.reached { // a certain answer counts over an open one
+		t.uncertain[i] &^= t.reached[i]
+		t.bounded[i] &^= t.reached[i]
+	}
+	return t
+}
+
+// Of returns what is known of one unknown: whether it touched the value, and if
+// not, whether that is uncertain, and whether the bound is the reason.
+func (t Touch) Of(i int) (reached, uncertain, bounded bool) {
+	return t.reached.has(i), t.uncertain.has(i), t.bounded.has(i)
+}
+
+// Any returns the same for all unknowns together.
+func (t Touch) Any() (reached, uncertain bool) {
+	reached = t.reached.any()
+	return reached, !reached && t.uncertain.any()
+}
+
+// walk collects the values that a value comes from.
+type walk struct {
+	seen             map[*Value]bool
+	skip             func(*Value) bool
+	unknown, bounded bool
+}
+
+func (w *walk) from(v *Value) {
+	if v == nil || w.seen[v] || w.skip != nil && w.skip(v) {
+		return
+	}
+	if len(w.seen) >= maxReach {
+		w.bounded = true
+		return
+	}
+	w.seen[v] = true
+	w.unknown = w.unknown || v.Unknown
+	for _, d := range v.Deps {
+		w.from(d)
+	}
+}
+
+// ReachesDetail reports whether a call or variable unknown u may have touched v,
+// distinguishing definite reach, inconclusive uncertainty (an unknown value in
+// either backward walk), and the bound of a walk. Shared immutable literals never
+// link unrelated values.
+func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
+	return NewReach([]*Unknown{u}).At(v).Of(0)
+}
+
+// Reaches is ReachesDetail without the bound.
+func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
+	reached, uncertain, _ = u.ReachesDetail(v)
+	return reached, uncertain
+}
+
+// ReachedState reports whether any call or variable unknown definitely reaches
+// v, or whether that is uncertain.
+func (t *Test) ReachedState(v *Value) (reached, uncertain bool) {
+	return NewReach(t.Unknowns).At(v).Any()
 }

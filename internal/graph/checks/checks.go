@@ -79,6 +79,7 @@ type Returned struct {
 	Is    string // the values of the field returns of a row
 	Step  int    // or -1 if it is a member of what the caller holds
 	Chain Chain  // what a later link on the value continues
+	Sets  string // for a member that is only read: what a double is told by writing it
 }
 
 // Chain is how far a chain has been read. A caller keeps it with the value and
