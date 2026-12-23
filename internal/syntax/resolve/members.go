@@ -68,7 +68,7 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 			return other
 		}
 	}
-	if id.names() {
+	if id.names() && !q.stays(id) {
 		id = id.rewritten(slices.DeleteFunc(q.rewrites(n, object, of, name), func(at syntax.Node) bool { return at == id.Decl || q.gave(at, id) }))
 	}
 	return id

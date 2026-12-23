@@ -43,6 +43,7 @@ rules:
   name.calls: "yes"
   name.case: []
   name.replaces: "no"
+  name.assigned: "yes"
   name.suffix: ""
   element.host: none
   pattern.name: binds

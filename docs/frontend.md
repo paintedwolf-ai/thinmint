@@ -846,6 +846,7 @@ give the true answer or unknown.
 | `name.calls` | yes, no | Is a bare name that is no local a call? |
 | `name.case` | exact, or the spaces that ignore case | Do `Foo` and `foo` name one thing? |
 | `name.replaces` | yes, no | Can an annotation put something else in place of the function or class it marks? What a call of it gives is then known only if the annotation is. |
+| `name.assigned` | yes, no | Can an assignment to the name of a declared function or type put something else in its place, as in `shop.run = fake`? If not, an assignment to that name means something else, such as a field, and is not asked. Ruby says yes for its classes, which are constants that can be given another value. |
 | `name.suffix` | a suffix for annotations, or none | Which other name does `[Foo]` try? |
 | `element.host` | lower, none | Which element names never refer to a local name? `lower`: a simple one that starts with a lower-case letter or has a hyphen. |
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |

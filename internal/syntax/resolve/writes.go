@@ -61,6 +61,17 @@ func (q *naming) rewrites(n, object syntax.Node, of Identity, name string) []syn
 	return out
 }
 
+// stays reports whether nothing can give a name another value, because it is the
+// declaration of a function or type and no variable. A variable that holds the
+// function has a place of its own.
+func (p *Program) stays(id Identity) bool {
+	if id.Outcome != Definite || id.Decl.Kind() != syntax.Function && id.Decl.Kind() != syntax.Class {
+		return false
+	}
+	f := p.fileOf(id.Decl)
+	return f.rules.NameAssigned == language.No && f.homeOf(id.Decl) == id.Binding.Scope && id.Decl.Name() == id.Binding.Name
+}
+
 // source is the first of the variables that hold one object because each got it
 // from the one before, and nothing else ever.
 func (q *naming) source(n syntax.Node) Binding {
