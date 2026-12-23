@@ -401,3 +401,24 @@ test("plain", () => {
 		}
 	}
 }
+
+// A value whose source could not be read is none, so no check on it is known to
+// hold. The controls have the same check on a value that was read.
+func TestLostValueIsNoConstant(t *testing.T) {
+	const use = "package p\n\nimport \"testing\"\n\nfunc TestLimit(t *testing.T) {\n\tif limit != 3 {\n\t\tt.Fatal(limit)\n\t}\n}\n"
+	for name, c := range map[string]struct {
+		shared string
+		holds  bool
+	}{
+		"read":              {"package p\n\nconst limit = 3\n", true},
+		"lost":              {"package p\n\nconst limit = new(int64(3))\n", false},
+		"lost in a package": {"package p\n\nvar limit = new(int64(3))\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := lossScan(t, nil, map[string]string{"shared.go": c.shared, "use_test.go": use})
+			if got := rulesFor(r, "TestLimit"); slices.Contains(got, "T405") != c.holds {
+				t.Errorf("rules %v, want T405: %v", got, c.holds)
+			}
+		})
+	}
+}
