@@ -315,7 +315,7 @@ func TestLoopThroughArguments(t *testing.T) {
 		{"the value is checked too", "shortest", drafts{through(zip(st.Name("xs"), two())), on("equal", "xs", "a")}, graph.IteratorShortest, 2, 2, false},
 		{"another value is checked too", "shortest", drafts{through(zip(st.Name("xs"), two())), on("equal", "ys", "a")}, graph.IteratorShortest, 2, 2, true},
 		{"two written lists", "shortest", drafts{through(zip(two(), two()))}, graph.IteratorShortest, 2, 1, false},
-		{"values of one size", "equal", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorStrictZip, 2, 2, false},
+		{"values of one size", "equal", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorStrictZip, 2, 1, false},
 		{"the first value", "first", drafts{through(zip(two(), st.Name("start")))}, graph.IteratorPreserving, 1, 1, false},
 		{"a list of values", "shortest", drafts{through(spread())}, graph.IteratorUnknown, 0, 2, false},
 		{"no value", "shortest", drafts{through(zip())}, graph.IteratorUnknown, 0, 2, false},

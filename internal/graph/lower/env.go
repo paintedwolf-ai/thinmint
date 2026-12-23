@@ -188,6 +188,7 @@ type about struct {
 	literal  *syntax.LiteralValue
 	written  bool          // the literal stands where the value is used, and no name leads to it
 	sides    []syntax.Node // the two operands of a comparison
+	outside  bool          // of a variable that is written outside the test
 	runs     *closure
 	class    syntax.Node
 	instance *resolve.Identity   // the type it has in this activation
