@@ -403,19 +403,26 @@ func (w places) pointerTo(at syntax.Node, s *slot, v *graph.Value) *graph.Value 
 }
 
 // pointsTo makes the result of a call a pointer to a copy of its argument, if that
-// is a value and no type.
+// is a value and no type. In new(a) only what a name stands for tells which.
 func (w places) pointsTo(at syntax.Node, v *graph.Value) {
-	n := at.All(syntax.PartArguments)[0].One(syntax.PartValue)
-	if n.Kind() == syntax.Type {
-		return
+	n, of := at.All(syntax.PartArguments)[0].One(syntax.PartValue), v.Origin.Arguments[0]
+	named := n.Kind() == syntax.Type && n.Attr(syntax.AttrForm) == "named" && n.One(syntax.PartName).Valid()
+	if named {
+		n = n.One(syntax.PartName)
 	}
-	if n.Kind() == syntax.Name || n.Kind() == syntax.Member {
+	switch n.Kind() {
+	case syntax.Type:
+		return
+	case syntax.Name, syntax.Member:
 		if id := w.Identity(n); id.Outcome != resolve.Definite || id.Decl.Kind() == syntax.Class || id.Decl.Kind() == syntax.Module {
 			return
 		}
 	}
+	if named {
+		of = w.value(n)
+	}
 	s := w.memberSlot(v, "*")
-	w.put(w.now.env, s, v.Origin.Arguments[0])
+	w.put(w.now.env, s, of)
 	known := w.about[v]
 	known.address = s
 	w.about[v] = known
