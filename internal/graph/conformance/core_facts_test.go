@@ -344,36 +344,50 @@ func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 	}
 }
 
-// An unfollowed handle-passing call records DeclarationExtent with MayCheck and
-// MayExit at the call site so post-call paths include an early-exit branch,
-// whereas a fully followed call keeps VariableExtent and leaves post-call checks
-// unconditionally reached, both standalone and inside a subtest.
+// An unfollowed handle-passing call records DeclarationExtent with MayCheck,
+// MayExit, and typed Call/Reach at the call site so queries over the
+// continuation stay unknown, whereas a fully followed quiet helper keeps
+// VariableExtent with no MayCheck/MayExit so queries over the continuation
+// still settle, both standalone and inside a subtest.
 func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
+	plan := *pairPlan(t)
 	const handle = "what a call does with the handle of the test is not known"
 	for name, tc := range map[string]struct {
 		body       string
 		wantExtent graph.Extent
 		wantFlags  bool
-		wantExit   bool
+		wantT702   string
 	}{
-		"followed handle call": {
-			body:       "defer func() { recover() }()\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+		"followed quiet helper": {
+			body:       "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
 			wantExtent: graph.VariableExtent,
 			wantFlags:  false,
-			wantExit:   false,
+			wantT702:   "clear",
 		},
-		"unresolved handle call": {
-			body:       "defer func() { recover() }()\n\tr := load()\n\tr.run(t)\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+		"followed quiet helper without post-call check": {
+			body:       "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}",
+			wantExtent: graph.VariableExtent,
+			wantFlags:  false,
+			wantT702:   "match",
+		},
+		"unresolved handle callback": {
+			body:       "total(1)\n\tunknownHelper(t)",
 			wantExtent: graph.DeclarationExtent,
 			wantFlags:  true,
-			wantExit:   true,
+			wantT702:   "unknown",
+		},
+		"unresolved handle callback before check": {
+			body:       "total(1)\n\tunknownHelper(t)\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantFlags:  true,
+			wantT702:   "clear",
 		},
 	} {
 		for target, body := range map[string]string{
 			"TestTotal":     tc.body,
 			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + tc.body + "\n\t})",
 		} {
-			files := golang("import \"testing\"\n\ntype row struct{ run func(*testing.T) }\n\nfunc quiet(t *testing.T) { t.Log(1) }\n\nfunc load() row { return row{run: quiet} }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
+			files := golang("import \"testing\"\n\ntype row struct{ run func(*testing.T) }\n\nfunc quiet(t *testing.T) { t.Log(1) }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
 			files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
 			all := members(t, files)
 			x := all[target]
@@ -398,18 +412,9 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 				t.Errorf("%s, %s: handle gap got call=%v reach=%d, want typed call/reach=%v",
 					name, target, found.Call != nil, len(found.Reach), tc.wantFlags)
 			}
-			if len(x.Checks) == 0 {
-				t.Fatalf("%s, %s: expected post-call check", name, target)
-			}
-			postCheck := x.Checks[len(x.Checks)-1]
-			exitedBeforeCheck := false
-			for _, p := range x.Paths {
-				if !slices.Contains(p.Checks, postCheck) && slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return e.Kind == "throw" }) {
-					exitedBeforeCheck = true
-				}
-			}
-			if exitedBeforeCheck != tc.wantExit {
-				t.Errorf("%s, %s: exitedBeforeCheck=%v, want %v (paths=%d)", name, target, exitedBeforeCheck, tc.wantExit, len(x.Paths))
+			got, detail, r := answer(plan, pair{Surface: "go", Rule: "T702", Target: "shop_test.go::" + target}, &pairCase{Expect: []string{tc.wantT702}, files: files})
+			if got != tc.wantT702 {
+				t.Errorf("%s, %s: T702 got %q, want %q: %s [%s]", name, target, got, tc.wantT702, detail, r.reasons())
 			}
 		}
 	}
