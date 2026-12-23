@@ -588,6 +588,7 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 				continue
 			}
 			over = w.value(c.One(syntax.PartOver))
+			spread{&w.state}.wentThrough(over)
 			if t := c.One(syntax.PartTarget); t.Valid() {
 				w.bind(t, w.derived(c, "member", over))
 			}

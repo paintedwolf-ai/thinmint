@@ -335,6 +335,9 @@ func (w *knowledge) madeOf(n syntax.Node) *resolve.Identity {
 // renew gives every place that holds a literal collection another value. It
 // returns that value, or the same one if there is nothing to replace.
 func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
+	if goesOnce(v) {
+		return w.stale(v, by, nothing, nil, nil)
+	}
 	if v.Kind != collectionKind && w.about[v].sized == nil {
 		if kept != elements {
 			w.forget(v)
@@ -345,6 +348,22 @@ func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 		return v
 	}
 	return w.stale(v, by, kept, nil, nil)
+}
+
+// goesOnce says that a value gives each element only once: what zip and enumerate
+// return is empty when code has gone through it.
+func goesOnce(v *graph.Value) bool { return v.IterKind != graph.IteratorNone }
+
+// wentThrough notes that code goes through a value. How much of it is left after
+// that is not known.
+func (w spread) wentThrough(v *graph.Value) {
+	if v == nil || !goesOnce(v) {
+		return
+	}
+	for _, of := range v.IterSources {
+		w.wentThrough(of)
+	}
+	w.stale(v, v, nothing, nil, nil)
 }
 
 // forget drops what the paths know of the truth of an object, if that depends on

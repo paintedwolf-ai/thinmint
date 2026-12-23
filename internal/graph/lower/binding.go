@@ -349,6 +349,7 @@ func (b binder) unpack(at syntax.Node, targets []syntax.Node, v *graph.Value) {
 		v.Unknown = true
 	}
 	items := b.items(v)
+	spread{&b.state}.wentThrough(v)
 	if len(items) != len(targets) {
 		b.fails("unpack", at)
 		if b.now.live() && slices.Contains(b.rules.FailureOperations, "unpack") && !b.production(at) {

@@ -241,6 +241,14 @@ var changes = []change{
 		changed: "try:\n    away() / 0\nexcept Exception:\n    return", now: maybe,
 		control: "try:\n    1 / 0\nexcept Exception:\n    return", still: always},
 
+	// What zip and enumerate give is empty after it was gone through.
+	{name: "iterator that was used", surface: "py",
+		changed: "p = enumerate(['a'])\nfor x in p:\n    pass\nfor x in p:\n    return", now: maybe,
+		control: "p = enumerate(['a'])\nfor x in p:\n    return", still: always},
+	{name: "iterator over a list that is used twice", surface: "py",
+		changed: "p = zip([1], [2])\nlist(p)\nfor x in p:\n    return", now: maybe,
+		control: "p = ['a']\nfor x in enumerate(p):\n    pass\nfor x in enumerate(p):\n    return", still: always},
+
 	// A function changes what it is given, or does not.
 	{name: "method that writes", surface: "go", rest: goCounter,
 		changed: "c := &C{n: 1}\nc.Inc()\nif c.n == 1 { return }", now: maybe,

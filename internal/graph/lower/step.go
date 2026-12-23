@@ -267,6 +267,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 // both, if it goes through every element of one value.
 func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []*graph.Value) {
 	v.Type = "bool"
+	spread{&r.state}.wentThrough(subject)
 	over, condition := subject, (*graph.Value)(nil)
 	switch n := s.Subject.Node; {
 	case len(operands) == 1:
