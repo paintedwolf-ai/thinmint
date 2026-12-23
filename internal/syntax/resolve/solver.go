@@ -4,8 +4,6 @@ import (
 	"math"
 	"slices"
 	"sync"
-
-	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // solver answers one question and those it leads to. A question that leads back
@@ -26,20 +24,6 @@ type solver struct {
 	spent       bool // there were too many
 
 	low int // the outermost open question that the current answer relies on
-}
-
-type ask struct {
-	node syntax.Node
-	typ  bool
-}
-
-// visit asks what a file or a module gives for a name, or for a wildcard import.
-type visit struct {
-	file *file
-	node syntax.Node // a module inside the file, or the import
-	name string
-	role role
-	at   syntax.Node // the place that asks, where that can change the answer
 }
 
 // answered is an answer that relies on a question that is still open.
@@ -81,18 +65,6 @@ func (q *solver) rely(at int) { q.low = min(q.low, at) }
 
 // closed reports whether nothing that is still open can change the answer.
 func (q *solver) closed() bool { return q.low == nobody }
-
-// once answers a question about one node.
-func (q *asker) once(a ask, answer func(syntax.Node) Identity) Identity {
-	if !a.node.Valid() {
-		return unknown("nothing is written here")
-	}
-	id := q.answer(a, unknown(itsOwn), func() Identity { return q.placed(answer(a.node)) })
-	if len(q.runs) == 0 && id.Outcome != Unknown {
-		q.relied = also(q.relied, id.Assumed)
-	}
-	return id
-}
 
 // answer takes a question that is open already to give first, and tries again
 // with what came out until that is no news. So a value that several places give

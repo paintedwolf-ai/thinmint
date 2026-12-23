@@ -118,11 +118,6 @@ func (f *file) baseOf(n syntax.Node) syntax.Node {
 	return f.enclosingClass(n)
 }
 
-func (q *asker) memberOf(of Identity, name string, r role, at syntax.Node) Identity {
-	of = q.placed(of)
-	return q.placed(q.to.memberIn(of, name, r, at)).through(of, name).assuming(of.Assumed)
-}
-
 func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Identity {
 	switch {
 	case of.dir != "":
