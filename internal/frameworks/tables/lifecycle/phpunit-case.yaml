@@ -9,6 +9,6 @@ names:
   setUpBeforeClass: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
   setUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test}
   assertPreConditions: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test}
-  assertPostConditions: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, first: true}
-  tearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, first: true}
-  tearDownAfterClass: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope, first: true}
+  assertPostConditions: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: first}
+  tearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: first}
+  tearDownAfterClass: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope, order: first}

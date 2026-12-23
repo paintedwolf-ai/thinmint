@@ -4,6 +4,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -22,7 +23,7 @@ func (r *markReads) add(o markReads) {
 
 // ownMark reads an annotation as a mark that only the project gives a meaning,
 // if a row says so for the name it is a member of.
-func (e *engine) ownMark(value syntax.Node, id resolve.Identity) (role, bool) {
+func (e *reader) ownMark(value syntax.Node, id resolve.Identity) (role, bool) {
 	if id.Outcome != resolve.External || len(id.Members) < 2 {
 		return role{}, false
 	}
@@ -45,31 +46,50 @@ func (e *engine) ownMark(value syntax.Node, id resolve.Identity) (role, bool) {
 	return r, true
 }
 
-// markReads looks through the file, the files that the row names and the
-// configuration, from the directory of the file outward.
-func (e *engine) markReads(t *syntax.Tree, by *frameworks.Marks) markReads {
+// around returns the files with this name from the directory of t to the root.
+func (e *reader) around(t *syntax.Tree, name string) []*syntax.Tree {
+	var out []*syntax.Tree
+	for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
+		if other, ok := e.Tree(path.Join(dir, name)); ok && other != t {
+			out = append(out, other)
+		}
+		if dir == "." || dir == "/" {
+			return out
+		}
+	}
+}
+
+// markReads looks through every module of the project, since any can be loaded
+// as a plugin, and through the configuration from the directory of the file
+// outward.
+func (e *reader) markReads(t *syntax.Tree, by *frameworks.Marks) markReads {
 	if out, ok := e.marks[by]; ok {
 		return out
 	}
 	out := e.readsIn(t.Root(), by.ReadBy)
-	for _, name := range by.Files {
-		for _, s := range e.outward(t, name) {
-			out.add(e.readsIn(s.node, by.ReadBy))
+	for _, name := range e.Dependencies(t.Path()) {
+		if other, ok := e.Tree(name); ok {
+			source := other.Source(other.Root().Span())
+			if slices.ContainsFunc(by.ReadBy, func(member string) bool { return strings.Contains(source, member) }) {
+				out.add(e.readsIn(other.Root(), by.ReadBy))
+			}
 		}
 	}
-	for dir := path.Dir(t.Path()); by.Option != ""; dir = path.Dir(dir) {
-		for _, name := range by.Configured {
-			out.add(selected(string(e.support[path.Join(dir, name)]), by.Option))
-		}
-		if dir == "." || dir == "/" {
-			break
+	for option, files := range by.Configured {
+		for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
+			for _, name := range files {
+				out.add(selected(string(e.support[path.Join(dir, name)]), option))
+			}
+			if dir == "." || dir == "/" {
+				break
+			}
 		}
 	}
 	e.marks[by] = out
 	return out
 }
 
-func (e *engine) readsIn(n syntax.Node, by []string) markReads {
+func (e *reader) readsIn(n syntax.Node, by []string) markReads {
 	var out markReads
 	if n.Kind() == syntax.Member && slices.Contains(by, n.One(syntax.PartName).Name()) {
 		if name, ok := e.markRead(n); ok {
@@ -86,7 +106,7 @@ func (e *engine) readsIn(n syntax.Node, by []string) markReads {
 
 // markRead is the mark that one use reads: the first argument of a call, or
 // what is looked up as in "slow" in item.keywords.
-func (e *engine) markRead(n syntax.Node) (string, bool) {
+func (e *reader) markRead(n syntax.Node) (string, bool) {
 	up := n.Parent()
 	switch up.Kind() {
 	case syntax.Call:

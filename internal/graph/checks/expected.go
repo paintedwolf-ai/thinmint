@@ -18,7 +18,7 @@ func (s *Step) has(role frameworks.Role) bool {
 // what another expectation accepts rejects only the calls it describes.
 func (s Step) Others() string {
 	for _, o := range s.Operands {
-		if o.Role == frameworks.AsArguments && o.Row.Others != "" && !(s.Negated && o.Row.Others == "expected") {
+		if o.Row.Others != "" && !(s.Negated && o.Row.Others == "expected") {
 			return o.Row.Others
 		}
 	}

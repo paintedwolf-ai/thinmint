@@ -275,9 +275,9 @@ surfaces: [js, py]
 bind: [{import: plugin}]
 names:
   Suite: {registers: suite, by: base}
-  early: {registers: hook, by: annotation, when: before, each: test, first: true}
+  early: {registers: hook, by: annotation, when: before, each: test, order: first}
   late: {registers: hook, by: annotation, when: before, each: test}
-  leave: {registers: hook, by: annotation, when: after, each: test, first: true}
+  leave: {registers: hook, by: annotation, when: after, each: test, order: first}
   close: {registers: hook, by: annotation, when: after, each: test}
   only: {registers: hook, by: annotation, when: before, each: test, modifiers: [static]}
 `

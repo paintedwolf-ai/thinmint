@@ -268,10 +268,10 @@ func TestPHPUnitDoubles(t *testing.T) {
 		"call expected once":          {mock + `->expects($this->once())->method('save')->with(3)`, "check interaction(call count:1 call:save item:3)"},
 		"never":                       {mock + `->expects(self::never())->method('save')`, "check interaction(call count:0 call:save)"},
 		"number given":                {mock + `->expects($this->exactly(2))->method('save')`, "check interaction(call count:2 call:save)"},
-		"at most":                     {mock + `->expects($this->atMost(2))->method('save')`, "check interaction(call count:2 call:save)"},
+		"at most":                     {mock + `->expects($this->atMost(2))->method('save')`, "check interaction(call count most:2 call:save)"},
 		"method that is not constant": {mock + `->expects($this->once())->method($x)`, "check interaction(call count:1 call:$x)?"},
 		"no method":                   {mock + `->expects($this->once())`, "check interaction(call count:1)?"},
-		"rule in a variable":          {mock + `->expects($x)->method('save')`, "check (call call:save)?"},
+		"rule in a variable":          {mock + `->expects($x)->method('save')`, "check interaction(call call:save)?"},
 		"argument by a constraint":    {mock + `->expects($this->once())->method('save')->with($this->greaterThan(3))`, "check interaction(call count:1 call:save item:{gt(- bound:3)})"},
 		"any argument":                {mock + `->expects($this->once())->method('save')->with($this->anything())`, "check interaction(call count:1 call:save item:{})"},
 		"arguments of each call":      {mock + `->expects($this->once())->method('save')->withConsecutive([3])`, "check interaction(call count:1 call:save)?; ?"},
@@ -296,10 +296,10 @@ func TestMockery(t *testing.T) {
 	t.Parallel()
 	const spy = `\Mockery::spy(Shop::class)`
 	readsSource(t, "php", phpunitCase, phpNames{}, nil, map[string]reading{
-		"call made":               {spy + `->shouldHaveReceived('save')`, "interaction(call call:save count:1)"},
+		"call made":               {spy + `->shouldHaveReceived('save')`, "interaction(call call:save count least:1)"},
 		"with an argument":        {spy + `->shouldHaveReceived('save')->with(3)->once()`, "interaction(call call:save item:3 count:1)"},
-		"with a matcher":          {spy + `->shouldHaveReceived('save')->with(\Mockery::any())`, "interaction(call call:save count:1 item:{})"},
-		"at least a number":       {spy + `->shouldHaveReceived('save')->atLeast()->twice()`, "interaction(call call:save count:1)?; ?"},
+		"with a matcher":          {spy + `->shouldHaveReceived('save')->with(\Mockery::any())`, "interaction(call call:save count least:1 item:{})"},
+		"at least a number":       {spy + `->shouldHaveReceived('save')->atLeast()->twice()`, "interaction(call call:save count least:1)?; ?"},
 		"no call":                 {spy + `->shouldNotHaveReceived('save')`, "interaction(call call:save count:0)"},
 		"expected of later calls": {spy + `->shouldReceive('save')->once()`, "?"},
 		"expected once":           {spy + `->expects('save')`, "?"},

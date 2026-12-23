@@ -17,6 +17,8 @@ names:
   callsFake: {effect: double, sets: implementation, operands: [{result: 0}]}
   callThrough: {effect: double, original: called}
   resetHistory: {effect: step, clears: true}
+  resetBehavior: {effect: step, sets: implementation}
+  reset: {effect: step, clears: true, sets: implementation}
   restore: {effect: double, ends: this, returns: nothing}
   called: {effect: comparison, kind: interaction, returns: passed}
   notCalled: {effect: comparison, kind: interaction, negates: next, returns: passed}

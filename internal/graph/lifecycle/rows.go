@@ -11,7 +11,7 @@ const maxRows = 256
 
 // addRows reads every source of rows of a test. If one cannot be read the
 // inputs are unknown, and the test has no rows but a gap.
-func (e *engine) addRows(t *Test, f *found) {
+func (e *reader) addRows(t *Test, f *found) {
 	var listed []Row
 	var products [][]Row
 	for _, loop := range f.loops {
@@ -115,7 +115,7 @@ func rowTargets(rows []Row) []syntax.Node {
 }
 
 // loopRows gives the loop variable each element of a list that is written out.
-func (e *engine) loopRows(loop syntax.Node) ([]Row, bool) {
+func (e *reader) loopRows(loop syntax.Node) ([]Row, bool) {
 	over, target := loop.One(syntax.PartOver), loop.One(syntax.PartTarget)
 	if loop.Kind() == syntax.Call {
 		over, target = eachOf(loop)
@@ -150,7 +150,7 @@ func eachOf(call syntax.Node) (over, target syntax.Node) {
 }
 
 // sourceRows reads the rows that one annotation or link supplies.
-func (e *engine) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool) {
+func (e *reader) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool) {
 	from := r.row.Rows
 	if from == nil || r.unknownField("rows") {
 		return nil, false
@@ -174,7 +174,7 @@ func (e *engine) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 }
 
 // restRows reads a call whose arguments are one row, or one row each.
-func (e *engine) restRows(r role, params []syntax.Node) ([]Row, bool) {
+func (e *reader) restRows(r role, params []syntax.Node) ([]Row, bool) {
 	args, ok := e.rest(r.at, r.row.Rows.At[0])
 	if !ok {
 		return nil, false
@@ -186,7 +186,7 @@ func (e *engine) restRows(r role, params []syntax.Node) ([]Row, bool) {
 	return []Row{row}, ok
 }
 
-func (e *engine) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]Row, bool) {
+func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]Row, bool) {
 	targets, ok := e.targets(r, params)
 	if !ok || len(targets) == 0 || len(items) > maxRows {
 		return nil, false
@@ -215,7 +215,7 @@ func (e *engine) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 }
 
 // targets lists the parameters that a row fills, in its order.
-func (e *engine) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
+func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	if r.row.Rows.Reach != "names" {
 		return params, true
 	}
@@ -260,7 +260,7 @@ func cells(at syntax.Node, values, targets []syntax.Node) (Row, bool) {
 }
 
 // textRows cuts a table written as text into cells.
-func (e *engine) textRows(r role, params []syntax.Node) ([]Row, bool) {
+func (e *reader) textRows(r role, params []syntax.Node) ([]Row, bool) {
 	at, _ := e.first(r.at, r.row.Rows.At)
 	if !at.Valid() || r.row.Rows.Separator == "" {
 		return nil, false

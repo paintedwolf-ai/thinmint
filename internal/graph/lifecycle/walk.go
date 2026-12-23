@@ -56,6 +56,7 @@ func (e *engine) walkBranch(n syntax.Node, p place) {
 
 func (e *engine) walkClass(n syntax.Node, p place) {
 	s := e.class(n, p.scope)
+	e.mayRegister(n, e.roles(n, s))
 	inside := place{scope: s, mark: p.mark, parent: p.parent, direct: true}
 	for _, c := range s.family() {
 		inside.mark = inside.mark.and(c.mark)
@@ -95,7 +96,7 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	roles := e.roles(n, p.scope)
 	i := slices.IndexFunc(roles, func(r role) bool { return r.registers("test") || r.registers("factory") })
 	if i < 0 {
-		if !e.supposed(n, p.scope) {
+		if !e.mayRegister(n, roles) && !e.supposed(n, p.scope) {
 			e.unexplained(n, roles)
 		}
 		p.mark.unsure, p.direct = true, false
@@ -105,6 +106,16 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	}
 	others := slices.Delete(slices.Clone(roles), i, i+1)
 	e.register(&found{role: roles[i], decl: n, body: callableOf(n), others: others, place: p})
+}
+
+// mayRegister keeps a declaration or call for which the rows of a name do not
+// agree on what it registers.
+func (e *engine) mayRegister(n syntax.Node, roles []role) bool {
+	i := slices.IndexFunc(roles, func(r role) bool { return r.unknownField("registers") || r.unknownField("by") })
+	if i >= 0 {
+		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: roles[i].at, Missing: roles[i].id})
+	}
+	return i >= 0
 }
 
 // unexplained keeps a declaration whose annotations may make it a test.
