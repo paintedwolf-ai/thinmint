@@ -1,0 +1,72 @@
+obligation: "A check in a helper is not dead if another test runs it."
+pairs:
+- surface: py
+  rule: T409
+  target: "test_shop.py::test_loose"
+  positive:
+    expect: [match]
+    note: "no test asks for the strict check"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    note: "whether test_other asks for it is not known"
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import shop
+
+
+def check(x, strict):
+    assert x == 2
+    if strict:
+        assert shop.price(x) == 4
+
+
+def test_loose():
+    check(shop.price(1), False)
+
+
+def test_other():
+    check(shop.price(1), False)
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+def check(x, strict):
+    assert x == 2
+    if strict:
+        assert shop.price(x) == 4
+
+
+def test_loose():
+    check(shop.price(1), False)
+
+
+def test_other():
+    check(shop.price(1), True)
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import vendor
+
+import shop
+
+
+def check(x, strict):
+    assert x == 2
+    if strict:
+        assert shop.price(x) == 4
+
+
+def test_loose():
+    check(shop.price(1), False)
+
+
+def test_other():
+    check(shop.price(1), vendor.strict())
