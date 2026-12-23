@@ -4603,7 +4603,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    witness_value: "0 checks executed, assuming parse at line 4 returns"
     files:
       prod.py: |
         def parse(text):
@@ -4640,7 +4640,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "branch flag = false, 0 checks executed, assuming parse at line 5 returns"
+    witness_value: "branch ready() = false, 0 checks executed, assuming parse at line 6 returns"
     files:
       prod.py: |
         import sys

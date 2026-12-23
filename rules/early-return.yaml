@@ -73,9 +73,9 @@ rules:
     expect: unknown
     files:
       prod.py: |
-        import os
+        from vendorlib import offset
         def compute(x):
-            return x + 1 - len(os.environ)
+            return x + offset()
       test_early.py: |
         from prod import compute
         def test_guard_returns():
@@ -231,10 +231,8 @@ rules:
         }
       prod.go: |
         package p
-        import "os"
-        func compute(x int) int {
-            return x + 1 - len(os.Environ())
-        }
+        import "example.com/vendorlib"
+        func compute(x int) int { return x + vendorlib.Offset() }
   - name: go_no_return_control
     surface: go
     expect: clear

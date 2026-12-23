@@ -52,161 +52,99 @@ rules:
     surface: py
     expect: match
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return [len(arg) for arg in sys.argv[1:]]
       test_loop.py: |
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert item == 1
   - name: py_contains_match
     surface: py
     expect: match
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return sys.argv[1:]
       test_loop.py: |
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert "a" in item
   - name: py_suffix_match
     surface: py
     expect: match
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return sys.argv[1:]
       test_loop.py: |
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert item.endswith("a")
   - name: py_at_least_match
     surface: py
     expect: match
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return [len(arg) for arg in sys.argv[1:]]
       test_loop.py: |
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert item >= 1
   - name: py_below_match
     surface: py
     expect: match
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return [len(arg) for arg in sys.argv[1:]]
       test_loop.py: |
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert item < 1
   - name: py_at_most_match
     surface: py
     expect: match
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return [len(arg) for arg in sys.argv[1:]]
       test_loop.py: |
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert item <= 1
   - name: py_type_match
     surface: py
     expect: match
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return [len(arg) for arg in sys.argv[1:]]
       test_loop.py: |
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert isinstance(item, int)
   - name: py_pattern_match
     surface: py
     expect: match
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return sys.argv[1:]
       test_loop.py: |
         import re
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert re.search("a", item)
   - name: py_call_match
     surface: py
     expect: match
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return sys.argv[1:]
       test_loop.py: |
-        from prod import fetch
-        from unittest.mock import Mock
         def test_items():
-            rows = [Mock() for name in fetch()]
             for item in rows:
                 item.assert_called_once()
   - name: py_none_control
     surface: py
     expect: clear
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return [len(arg) for arg in sys.argv[1:]]
       test_loop.py: |
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert item is None
   - name: py_not_equal_control
     surface: py
     expect: clear
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return [len(arg) for arg in sys.argv[1:]]
       test_loop.py: |
-        from prod import fetch
         def test_items():
-            for item in fetch():
+            for item in rows:
                 assert item != 2
   - name: py_other_value_control
     surface: py
     expect: clear
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return [len(arg) for arg in sys.argv[1:]]
       test_loop.py: |
-        from prod import fetch
         def test_items():
             count = 1
-            for item in fetch():
+            for item in rows:
                 assert count == 1
   - name: py_no_loop_control
     surface: py
@@ -262,10 +200,6 @@ rules:
     surface: go
     expect: match
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []int { return make([]int, len(os.Args)-1) }
       case_test.go: |
         package p
         import "testing"
@@ -281,10 +215,6 @@ rules:
     surface: go
     expect: match
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []string { return make([]string, len(os.Args)-1) }
       case_test.go: |
         package p
         import (
@@ -303,10 +233,6 @@ rules:
     surface: go
     expect: match
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []string { return make([]string, len(os.Args)-1) }
       case_test.go: |
         package p
         import (
@@ -325,10 +251,6 @@ rules:
     surface: go
     expect: match
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []int { return make([]int, len(os.Args)-1) }
       case_test.go: |
         package p
         import "testing"
@@ -344,10 +266,6 @@ rules:
     surface: go
     expect: match
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []int { return make([]int, len(os.Args)-1) }
       case_test.go: |
         package p
         import "testing"
@@ -363,10 +281,6 @@ rules:
     surface: go
     expect: match
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []int { return make([]int, len(os.Args)-1) }
       case_test.go: |
         package p
         import "testing"
@@ -382,10 +296,6 @@ rules:
     surface: go
     expect: clear
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []*int { return make([]*int, len(os.Args)-1) }
       case_test.go: |
         package p
         import "testing"
@@ -401,10 +311,6 @@ rules:
     surface: go
     expect: clear
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []int { return make([]int, len(os.Args)-1) }
       case_test.go: |
         package p
         import "testing"
@@ -420,10 +326,6 @@ rules:
     surface: go
     expect: clear
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []int { return make([]int, len(os.Args)-1) }
       case_test.go: |
         package p
         import "testing"
@@ -810,16 +712,11 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_univ.py:4
+    span: test_univ.py:3
     witness_type: "paired_slice"
     witness_value: "not any(row < 1 for row in rows)"
     files:
-      prod.py: |
-        import sys
-        def fetch():
-            return [len(arg) for arg in sys.argv[1:]]
       test_univ.py: |
-        from prod import fetch
         def test_all_pos():
             rows = fetch()
             assert not any(row < 1 for row in rows)
@@ -891,10 +788,6 @@ rules:
     witness_type: "paired_slice"
     witness_value: "slices.ContainsFunc(rows, func(row int) bool { return row < 1 })"
     files:
-      prod.go: |
-        package p
-        import "os"
-        func fetch() []int { return make([]int, len(os.Args)-1) }
       every_test.go: |
         package p
         import (

@@ -154,10 +154,6 @@ rules:
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
-      prod.go: |
-        package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -168,10 +164,6 @@ rules:
             }
         }
     files:
-      prod.go: |
-        package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -185,10 +177,6 @@ rules:
     surface: go
     expect: clear
     before:
-      prod.go: |
-        package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -199,10 +187,6 @@ rules:
             }
         }
     files:
-      prod.go: |
-        package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
