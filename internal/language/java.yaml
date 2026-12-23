@@ -1,0 +1,249 @@
+surface: java
+display: Java
+extensions: [.java]
+unresolved: answers for Java are not reviewed
+rules:
+  scope.locals: block
+  scope.assignment: assigns
+  scope.defaults: inside
+  scope.receiver: refers
+  scope.redeclares: none
+  scope.closure: reads
+  scope.nested: reads
+  scope.hoists: {module: [functions, types], class: [functions, types, bindings, constants]}
+  scope.members: bare
+  scope.files: package
+  scope.spaces: [function, type]
+  scope.implicit: []
+  import.path: {by: declared, suffixes: [.java, .kt]}
+  import.binds: last
+  import.conflict: {value: error, function: overloads, type: error, macro: error}
+  import.calls: {}
+  import.anchors: {}
+  import.exports: {}
+  import.fallback: []
+  import.implicit:
+    modules: [java.lang]
+    conflicts: true
+    ambient: [AbstractMethodError, Appendable, ArithmeticException, ArrayIndexOutOfBoundsException, ArrayStoreException, AssertionError,
+      AutoCloseable, Boolean, BootstrapMethodError, Byte, CharSequence, Character, Class, ClassCastException, ClassCircularityError, ClassFormatError,
+      ClassLoader, ClassNotFoundException, ClassValue, CloneNotSupportedException, Cloneable, Comparable, Deprecated, Double, Enum,
+      EnumConstantNotPresentException, Error, Exception, ExceptionInInitializerError, Float, FunctionalInterface, IllegalAccessError,
+      IllegalAccessException, IllegalArgumentException, IllegalCallerException, IllegalMonitorStateException, IllegalStateException,
+      IllegalThreadStateException, IncompatibleClassChangeError, IndexOutOfBoundsException, InheritableThreadLocal, InstantiationError,
+      InstantiationException, Integer, InternalError, InterruptedException, Iterable, LayerInstantiationException, LinkageError, Long, MatchException,
+      Math, Module, ModuleLayer, NegativeArraySizeException, NoClassDefFoundError, NoSuchFieldError, NoSuchFieldException, NoSuchMethodError,
+      NoSuchMethodException, NullPointerException, Number, NumberFormatException, Object, OutOfMemoryError, Override, Package, Process,
+      ProcessBuilder, ProcessHandle, Readable, Record, ReflectiveOperationException, Runnable, Runtime, RuntimeException, RuntimePermission,
+      SafeVarargs, ScopedValue, SecurityException, SecurityManager, Short, StackOverflowError, StackTraceElement, StackWalker, StrictMath, String,
+      StringBuffer, StringBuilder, StringIndexOutOfBoundsException, StringTemplate, SuppressWarnings, System, Thread, ThreadDeath, ThreadGroup,
+      ThreadLocal, Throwable, TypeNotPresentException, UnknownError, UnsatisfiedLinkError, UnsupportedClassVersionError,
+      UnsupportedOperationException, VerifyError, VirtualMachineError, Void, WrongThreadException]
+  member.self: {names: [this], base: [super]}
+  member.open: "no"
+  member.dynamic: []
+  member.enter: ""
+  member.private: ""
+  member.accessor: none
+  member.promotes: none
+  name.path: {separator: "."}
+  name.calls: "no"
+  name.case: []
+  name.replaces: "no"
+  name.suffix: ""
+  pattern.name: constant
+  element.host: none
+  construct.by: {by: keyword, constructor: <init>}
+  value.falsy: []
+  value.eq: primitive
+  value.types:
+    boolean: bool
+    byte: integer
+    short: integer
+    int: integer
+    long: integer
+    char: integer
+    float: float
+    double: float
+    java.lang.Boolean: bool
+    java.lang.Byte: integer
+    java.lang.Short: integer
+    java.lang.Integer: integer
+    java.lang.Long: integer
+    java.lang.Character: integer
+    java.lang.Float: float
+    java.lang.Double: float
+    java.lang.Number: [integer, float]
+    java.math.BigInteger: integer
+    java.lang.String: text
+    java.lang.CharSequence: text
+    java.util.Collection: [list, set]
+    java.util.SequencedCollection: [list, set]
+    java.util.List: list
+    java.util.ArrayList: list
+    java.util.LinkedList: list
+    java.util.Vector: list
+    java.util.concurrent.CopyOnWriteArrayList: list
+    java.util.Set: set
+    java.util.SequencedSet: set
+    java.util.SortedSet: set
+    java.util.NavigableSet: set
+    java.util.HashSet: set
+    java.util.LinkedHashSet: set
+    java.util.TreeSet: set
+    java.util.concurrent.CopyOnWriteArraySet: set
+    java.util.Map: map
+    java.util.SequencedMap: map
+    java.util.SortedMap: map
+    java.util.NavigableMap: map
+    java.util.HashMap: map
+    java.util.LinkedHashMap: map
+    java.util.TreeMap: map
+    java.util.concurrent.ConcurrentMap: map
+    java.util.concurrent.ConcurrentHashMap: map
+  value.copies: []
+  operator.user: [text, iterate]
+  call.order: left
+  call.async: none
+  loop.single: item
+  binding.success: []
+  return.last: none
+  failure.types:
+    root: java.lang.Throwable
+    assertion: java.lang.AssertionError
+    parents:
+      java.lang.Error: java.lang.Throwable
+      java.lang.Exception: java.lang.Throwable
+      java.lang.AssertionError: java.lang.Error
+      java.lang.CloneNotSupportedException: java.lang.Exception
+      java.lang.InterruptedException: java.lang.Exception
+      java.lang.LinkageError: java.lang.Error
+      java.lang.ReflectiveOperationException: java.lang.Exception
+      java.lang.RuntimeException: java.lang.Exception
+      java.lang.ThreadDeath: java.lang.Error
+      java.lang.VirtualMachineError: java.lang.Error
+      java.lang.ArithmeticException: java.lang.RuntimeException
+      java.lang.ArrayStoreException: java.lang.RuntimeException
+      java.lang.BootstrapMethodError: java.lang.LinkageError
+      java.lang.ClassCastException: java.lang.RuntimeException
+      java.lang.ClassCircularityError: java.lang.LinkageError
+      java.lang.ClassFormatError: java.lang.LinkageError
+      java.lang.ClassNotFoundException: java.lang.ReflectiveOperationException
+      java.lang.EnumConstantNotPresentException: java.lang.RuntimeException
+      java.lang.ExceptionInInitializerError: java.lang.LinkageError
+      java.lang.IllegalAccessException: java.lang.ReflectiveOperationException
+      java.lang.IllegalArgumentException: java.lang.RuntimeException
+      java.lang.IllegalCallerException: java.lang.RuntimeException
+      java.lang.IllegalMonitorStateException: java.lang.RuntimeException
+      java.lang.IllegalStateException: java.lang.RuntimeException
+      java.lang.IncompatibleClassChangeError: java.lang.LinkageError
+      java.lang.IndexOutOfBoundsException: java.lang.RuntimeException
+      java.lang.InstantiationException: java.lang.ReflectiveOperationException
+      java.lang.InternalError: java.lang.VirtualMachineError
+      java.lang.LayerInstantiationException: java.lang.RuntimeException
+      java.lang.MatchException: java.lang.RuntimeException
+      java.lang.NegativeArraySizeException: java.lang.RuntimeException
+      java.lang.NoClassDefFoundError: java.lang.LinkageError
+      java.lang.NoSuchFieldException: java.lang.ReflectiveOperationException
+      java.lang.NoSuchMethodException: java.lang.ReflectiveOperationException
+      java.lang.NullPointerException: java.lang.RuntimeException
+      java.lang.OutOfMemoryError: java.lang.VirtualMachineError
+      java.lang.SecurityException: java.lang.RuntimeException
+      java.lang.StackOverflowError: java.lang.VirtualMachineError
+      java.lang.TypeNotPresentException: java.lang.RuntimeException
+      java.lang.UnknownError: java.lang.VirtualMachineError
+      java.lang.UnsatisfiedLinkError: java.lang.LinkageError
+      java.lang.UnsupportedOperationException: java.lang.RuntimeException
+      java.lang.VerifyError: java.lang.LinkageError
+      java.lang.WrongThreadException: java.lang.RuntimeException
+      java.lang.AbstractMethodError: java.lang.IncompatibleClassChangeError
+      java.lang.ArrayIndexOutOfBoundsException: java.lang.IndexOutOfBoundsException
+      java.lang.IllegalAccessError: java.lang.IncompatibleClassChangeError
+      java.lang.IllegalThreadStateException: java.lang.IllegalArgumentException
+      java.lang.InstantiationError: java.lang.IncompatibleClassChangeError
+      java.lang.NoSuchFieldError: java.lang.IncompatibleClassChangeError
+      java.lang.NoSuchMethodError: java.lang.IncompatibleClassChangeError
+      java.lang.NumberFormatException: java.lang.IllegalArgumentException
+      java.lang.StringIndexOutOfBoundsException: java.lang.IndexOutOfBoundsException
+      java.lang.UnsupportedClassVersionError: java.lang.ClassFormatError
+      java.io.IOError: java.lang.Error
+      java.io.IOException: java.lang.Exception
+      java.io.CharConversionException: java.io.IOException
+      java.io.EOFException: java.io.IOException
+      java.io.FileNotFoundException: java.io.IOException
+      java.io.InterruptedIOException: java.io.IOException
+      java.io.ObjectStreamException: java.io.IOException
+      java.io.SyncFailedException: java.io.IOException
+      java.io.UTFDataFormatException: java.io.IOException
+      java.io.UncheckedIOException: java.lang.RuntimeException
+      java.io.UnsupportedEncodingException: java.io.IOException
+      java.io.InvalidClassException: java.io.ObjectStreamException
+      java.io.InvalidObjectException: java.io.ObjectStreamException
+      java.io.NotActiveException: java.io.ObjectStreamException
+      java.io.NotSerializableException: java.io.ObjectStreamException
+      java.io.OptionalDataException: java.io.ObjectStreamException
+      java.io.StreamCorruptedException: java.io.ObjectStreamException
+      java.io.WriteAbortedException: java.io.ObjectStreamException
+      java.net.URISyntaxException: java.lang.Exception
+      java.net.HttpRetryException: java.io.IOException
+      java.net.MalformedURLException: java.io.IOException
+      java.net.ProtocolException: java.io.IOException
+      java.net.SocketException: java.io.IOException
+      java.net.UnknownHostException: java.io.IOException
+      java.net.UnknownServiceException: java.io.IOException
+      java.net.BindException: java.net.SocketException
+      java.net.ConnectException: java.net.SocketException
+      java.net.NoRouteToHostException: java.net.SocketException
+      java.net.PortUnreachableException: java.net.SocketException
+      java.net.SocketTimeoutException: java.io.InterruptedIOException
+      java.nio.file.FileSystemAlreadyExistsException: java.lang.RuntimeException
+      java.nio.file.FileSystemException: java.io.IOException
+      java.nio.file.FileSystemNotFoundException: java.lang.RuntimeException
+      java.nio.file.ProviderNotFoundException: java.lang.RuntimeException
+      java.nio.file.AccessDeniedException: java.nio.file.FileSystemException
+      java.nio.file.AtomicMoveNotSupportedException: java.nio.file.FileSystemException
+      java.nio.file.ClosedDirectoryStreamException: java.lang.IllegalStateException
+      java.nio.file.ClosedFileSystemException: java.lang.IllegalStateException
+      java.nio.file.ClosedWatchServiceException: java.lang.IllegalStateException
+      java.nio.file.DirectoryIteratorException: java.util.ConcurrentModificationException
+      java.nio.file.DirectoryNotEmptyException: java.nio.file.FileSystemException
+      java.nio.file.FileAlreadyExistsException: java.nio.file.FileSystemException
+      java.nio.file.FileSystemLoopException: java.nio.file.FileSystemException
+      java.nio.file.InvalidPathException: java.lang.IllegalArgumentException
+      java.nio.file.NoSuchFileException: java.nio.file.FileSystemException
+      java.nio.file.NotDirectoryException: java.nio.file.FileSystemException
+      java.nio.file.NotLinkException: java.nio.file.FileSystemException
+      java.nio.file.ProviderMismatchException: java.lang.IllegalArgumentException
+      java.nio.file.ReadOnlyFileSystemException: java.lang.UnsupportedOperationException
+      java.time.DateTimeException: java.lang.RuntimeException
+      java.util.ServiceConfigurationError: java.lang.Error
+      java.util.TooManyListenersException: java.lang.Exception
+      java.util.ConcurrentModificationException: java.lang.RuntimeException
+      java.util.EmptyStackException: java.lang.RuntimeException
+      java.util.IllformedLocaleException: java.lang.RuntimeException
+      java.util.InvalidPropertiesFormatException: java.io.IOException
+      java.util.MissingResourceException: java.lang.RuntimeException
+      java.util.NoSuchElementException: java.lang.RuntimeException
+      java.util.FormatterClosedException: java.lang.IllegalStateException
+      java.util.IllegalFormatException: java.lang.IllegalArgumentException
+      java.util.InputMismatchException: java.util.NoSuchElementException
+      java.util.DuplicateFormatFlagsException: java.util.IllegalFormatException
+      java.util.FormatFlagsConversionMismatchException: java.util.IllegalFormatException
+      java.util.IllegalFormatCodePointException: java.util.IllegalFormatException
+      java.util.IllegalFormatConversionException: java.util.IllegalFormatException
+      java.util.IllegalFormatFlagsException: java.util.IllegalFormatException
+      java.util.IllegalFormatPrecisionException: java.util.IllegalFormatException
+      java.util.IllegalFormatWidthException: java.util.IllegalFormatException
+      java.util.MissingFormatArgumentException: java.util.IllegalFormatException
+      java.util.MissingFormatWidthException: java.util.IllegalFormatException
+      java.util.UnknownFormatConversionException: java.util.IllegalFormatException
+      java.util.UnknownFormatFlagsException: java.util.IllegalFormatException
+      java.util.concurrent.BrokenBarrierException: java.lang.Exception
+      java.util.concurrent.ExecutionException: java.lang.Exception
+      java.util.concurrent.TimeoutException: java.lang.Exception
+      java.util.concurrent.CompletionException: java.lang.RuntimeException
+      java.util.concurrent.RejectedExecutionException: java.lang.RuntimeException
+      java.util.concurrent.CancellationException: java.lang.IllegalStateException
+  failure.operations: [null_member, index, divide, convert, iterate, match]
+  failure.effect: throw
+  build.names: {}

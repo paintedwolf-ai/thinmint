@@ -1,0 +1,72 @@
+// Package checks reads a call or a chain as the checks it makes.
+package checks
+
+import (
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// Expression is the meaning of a whole chain or call.
+type Expression struct {
+	Steps []Step // in the order they are evaluated
+	Value Returned
+	Gaps  []Gap
+}
+
+// Step is one link of a chain, or the call itself.
+type Step struct {
+	At       syntax.Node
+	Row      *frameworks.CheckRow
+	Kind     frameworks.Kind // for a check, after negation
+	Compares []frameworks.Comparison
+	Negated  bool // the kind has no opposite, so the check rejects what it accepts
+	Subject  Subject
+	Operands []Operand
+	Joined   Join
+	Assumed  []resolve.Assumption
+}
+
+// Subject is what a check looks at.
+type Subject struct {
+	Source  frameworks.Source
+	Node    syntax.Node   // not Valid for a source that is no node
+	Applied []syntax.Node // the arguments passed to a callable subject
+	View    string
+	Use     string
+}
+
+// Operand is a value that a check compares with or is limited by.
+type Operand struct {
+	Role    string
+	Node    syntax.Node
+	Label   string
+	Value   string      // what the name itself states, as the true in toBeTrue
+	Matcher *Expression // when the operand is a matcher
+}
+
+// Join says how a step combines with the check before it.
+type Join string
+
+const (
+	JoinAnd Join = "and"
+	JoinOr  Join = "or"
+)
+
+// Returned is what an expression evaluates to, and which step gives it.
+type Returned struct {
+	Is   string // the values of the field returns of a row
+	Step int
+}
+
+// Gap is a link or operand without a meaning.
+type Gap struct {
+	At     syntax.Node
+	Reason string
+}
+
+// Read gives the meaning of a whole chain or call. It is false if no part of it
+// has a row.
+func Read(p *resolve.Program, set *frameworks.Set, call syntax.Node) (Expression, bool) {
+	panic("checks are not read yet")
+}

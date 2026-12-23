@@ -1,0 +1,102 @@
+surface: php
+display: PHP
+extensions: [.php]
+unresolved: names of the root and of namespaces are not joined yet
+rules:
+  scope.locals: function
+  scope.assignment: declares
+  scope.closure: listed
+  scope.nested: none
+  scope.hoists: {module: [functions, types], class: [functions, types, bindings, constants], later: [functions, types, constants]}
+  scope.members: qualified
+  scope.files: loaded
+  scope.spaces: [function, type]
+  scope.implicit: []
+  scope.defaults: inside
+  scope.receiver: refers
+  scope.redeclares: reuses
+  import.path: {by: declared}
+  import.binds: last
+  import.conflict: {value: error, function: error, type: error, macro: error}
+  import.calls: {}
+  import.anchors: {self: namespace}
+  import.exports: {}
+  import.fallback: [function, constant]
+  import.implicit: {modules: ['\']}
+  member.self: {names: [$this], base: [parent], type: [self, static]}
+  member.open: "no"
+  member.dynamic: [__call, __callStatic, __get]
+  member.enter: ""
+  member.private: ""
+  member.accessor: declared
+  member.promotes: none
+  name.path: {separator: '\', root: '\'}
+  name.calls: "no"
+  name.case: [function, class, method]
+  name.replaces: "no"
+  name.suffix: ""
+  element.host: none
+  pattern.name: constant
+  construct.by: {by: keyword, constructor: __construct}
+  value.falsy: ["null", zero, empty_text, zero_text, empty_collection]
+  value.eq: coerces
+  value.types: {array: [list, map], bool: bool, "false": bool, float: float, int: integer, iterable: [list, map, object], "null": "null", object: object, string: text, "true": bool}
+  value.copies: [collection]
+  operator.user: [text, iterate, index]
+  call.order: left
+  call.async: none
+  loop.single: item
+  binding.success: []
+  return.last: none
+  failure.types:
+    root: \Throwable
+    assertion: \AssertionError
+    parents:
+      \Error: \Throwable
+      \ArithmeticError: \Error
+      \DivisionByZeroError: \ArithmeticError
+      \AssertionError: \Error
+      \CompileError: \Error
+      \ParseError: \CompileError
+      \DateError: \Error
+      \DateObjectError: \DateError
+      \DateRangeError: \DateError
+      \Random\RandomError: \Error
+      \Random\BrokenRandomEngineError: \Random\RandomError
+      \TypeError: \Error
+      \ArgumentCountError: \TypeError
+      \UnhandledMatchError: \Error
+      \ValueError: \Error
+      \Exception: \Throwable
+      \DateException: \Exception
+      \DateInvalidOperationException: \DateException
+      \DateInvalidTimeZoneException: \DateException
+      \DateMalformedIntervalStringException: \DateException
+      \DateMalformedPeriodStringException: \DateException
+      \DateMalformedStringException: \DateException
+      \DOMException: \Exception
+      \ErrorException: \Exception
+      \IntlException: \Exception
+      \JsonException: \Exception
+      \LogicException: \Exception
+      \BadFunctionCallException: \LogicException
+      \BadMethodCallException: \BadFunctionCallException
+      \DomainException: \LogicException
+      \InvalidArgumentException: \LogicException
+      \LengthException: \LogicException
+      \OutOfRangeException: \LogicException
+      \PharException: \Exception
+      \Random\RandomException: \Exception
+      \ReflectionException: \Exception
+      \RequestParseBodyException: \Exception
+      \RuntimeException: \Exception
+      \OutOfBoundsException: \RuntimeException
+      \OverflowException: \RuntimeException
+      \PDOException: \RuntimeException
+      \RangeException: \RuntimeException
+      \UnderflowException: \RuntimeException
+      \UnexpectedValueException: \RuntimeException
+      \mysqli_sql_exception: \RuntimeException
+  failure.operations: [null_member, member, index, key, divide, convert, unpack, match, operand_type, not_callable]
+  failure.effect: throw
+  build.names: {}

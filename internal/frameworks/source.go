@@ -1,0 +1,164 @@
+package frameworks
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// Source says where a call holds something. In a table it is a word, such as
+// block, or a place with its value, such as {argument: 1}.
+type Source struct {
+	From     string // argument, rest, type_argument, link, value or one of sourceWords
+	Position int    // for argument, rest and type_argument
+	Label    string // for argument and link, instead of a position
+	Value    string // for value
+	Applied  bool   // the arguments after this one are passed to it
+}
+
+var sourceWords = []string{"receiver", "block", "rest", "none", "stream"}
+
+// DecodeDoc reads a source from a table.
+func (s *Source) DecodeDoc(n *docload.Node) error {
+	if word, ok := n.Text(); ok {
+		if !slices.Contains(sourceWords, word) {
+			return n.Errorf("%q is not one of %s", word, strings.Join(sourceWords, ", "))
+		}
+		s.From = word
+		return nil
+	}
+	if !n.IsObject() {
+		return n.Errorf("expected a source")
+	}
+	for _, key := range n.Keys() {
+		v := n.Object[key]
+		if key == "applied" {
+			if err := docload.Into(v, &s.Applied); err != nil {
+				return err
+			}
+			continue
+		}
+		if s.From != "" {
+			return v.Errorf("a source is one place, and this has %q and %q", s.From, key)
+		}
+		if err := s.place(key, v); err != nil {
+			return err
+		}
+	}
+	if s.From == "" || s.Applied && s.From != "argument" {
+		return n.Errorf("only an argument can be applied")
+	}
+	return nil
+}
+
+func (s *Source) place(key string, v *docload.Node) error {
+	s.From = key
+	label, labeled := v.Text()
+	position, counted := v.Count()
+	switch {
+	case labeled && (key == "argument" || key == "link"):
+		s.Label = label
+	case counted && (key == "argument" || key == "rest" || key == "type_argument"):
+		s.Position = position
+	case labeled && key == "value":
+		s.Value = label
+	default:
+		return v.Errorf("%q does not name a place in a call this way", key)
+	}
+	return nil
+}
+
+// Operand is an input of a row with its role. A number or label alone is an
+// argument: {expected: 0}.
+type Operand struct {
+	Role     string
+	At       []Source // the first one present is used
+	Type     ArgumentType
+	Pattern  bool   // the same source read as a pattern
+	Refers   bool   // a text that names a declaration
+	Group    string // of a matcher: the group of matchers it can be
+	Included *bool  // of a bound: whether the bound itself is inside
+	Unit     string // of a tolerance: absolute, relative, places or ulps
+	Default  string // the documented value when the argument is left out
+	Format   string // the codec that reads the names inside a format text
+}
+
+var operandRoles = []string{"expected", "tolerance", "message", "failure", "bound", "condition", "handler", "matcher", "operator", "predicate", "arguments", "call"}
+
+// DecodeDoc reads an operand from a table.
+func (o *Operand) DecodeDoc(n *docload.Node) error {
+	if !n.IsObject() {
+		return n.Errorf("expected a role and a source")
+	}
+	for _, key := range n.Keys() {
+		v := n.Object[key]
+		var err error
+		switch {
+		case key == "type":
+			err = docload.Into(v, &o.Type)
+		case key == "pattern":
+			err = docload.Into(v, &o.Pattern)
+		case key == "group":
+			err = docload.Into(v, &o.Group)
+		case key == "included":
+			o.Included = new(bool)
+			err = docload.Into(v, o.Included)
+		case key == "unit":
+			if o.Unit, _ = v.Text(); !slices.Contains([]string{"absolute", "relative", "places", "ulps"}, o.Unit) {
+				err = v.Errorf("a unit is absolute, relative, places or ulps")
+			}
+		case key == "default":
+			err = docload.Into(v, (*Constant)(&o.Default))
+		case key == "refers":
+			word, _ := v.Text()
+			if o.Refers = word == "declaration"; !o.Refers {
+				err = v.Errorf("a text can only refer to a declaration")
+			}
+		case key == "format":
+			if err = docload.Into(v, &o.Format); err == nil && !syntax.IsCodec(o.Format) {
+				err = v.Errorf("there is no codec %q", o.Format)
+			}
+		case !slices.Contains(operandRoles, key):
+			err = v.Errorf("%q is not one of %s", key, strings.Join(operandRoles, ", "))
+		case o.Role != "":
+			err = v.Errorf("an operand has one role, and this has %q and %q", o.Role, key)
+		default:
+			o.Role = key
+			err = o.source(v)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	switch {
+	case o.Role == "":
+		return n.Errorf("an operand needs a role")
+	case o.Role != "matcher" && o.Group != "", o.Role != "bound" && o.Included != nil, o.Role != "tolerance" && o.Unit != "":
+		return n.Errorf("group belongs to a matcher, included to a bound and unit to a tolerance")
+	}
+	return nil
+}
+
+func (o *Operand) source(v *docload.Node) error {
+	places := []*docload.Node{v}
+	if v.IsList() {
+		places = v.List
+	}
+	for _, v := range places {
+		var at Source
+		var err error
+		word, text := v.Text()
+		if _, counted := v.Count(); counted || text && !slices.Contains(sourceWords, word) {
+			err = at.place("argument", v)
+		} else {
+			err = at.DecodeDoc(v)
+		}
+		if err != nil {
+			return err
+		}
+		o.At = append(o.At, at)
+	}
+	return nil
+}

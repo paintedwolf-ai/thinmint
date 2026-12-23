@@ -1,0 +1,131 @@
+surface: py
+display: Python
+extensions: [.py]
+rules:
+  scope.locals: function
+  scope.assignment: declares
+  scope.closure: reads
+  scope.nested: reads
+  scope.hoists: {later: [functions, types, bindings, constants, imports]}
+  scope.members: qualified
+  scope.files: file
+  scope.spaces: []
+  scope.implicit: []
+  scope.defaults: around
+  scope.receiver: refers
+  scope.redeclares: reuses
+  import.path:
+    by: package
+    suffixes: [.py, /__init__.py]
+    # The public names of sys.stdlib_module_names.
+    library:
+      version: "3.14"
+      modules: [abc, annotationlib, antigravity, argparse, array, ast, asyncio, atexit, base64, bdb, binascii, bisect, builtins, bz2, cProfile, calendar, cmath, cmd, code, codecs, codeop, collections, colorsys, compileall, compression, concurrent, configparser, contextlib, contextvars, copy, copyreg, csv, ctypes, curses, dataclasses, datetime, dbm, decimal, difflib, dis, doctest, email, encodings, ensurepip, enum, errno, faulthandler, fcntl, filecmp, fileinput, fnmatch, fractions, ftplib, functools, gc, genericpath, getopt, getpass, gettext, glob, graphlib, grp, gzip, hashlib, heapq, hmac, html, http, idlelib, imaplib, importlib, inspect, io, ipaddress, itertools, json, keyword, linecache, locale, logging, lzma, mailbox, marshal, math, mimetypes, mmap, modulefinder, msvcrt, multiprocessing, netrc, nt, ntpath, nturl2path, numbers, opcode, operator, optparse, os, pathlib, pdb, pickle, pickletools, pkgutil, platform, plistlib, poplib, posix, posixpath, pprint, profile, pstats, pty, pwd, py_compile, pyclbr, pydoc, pydoc_data, pyexpat, queue, quopri, random, re, readline, reprlib, resource, rlcompleter, runpy, sched, secrets, select, selectors, shelve, shlex, shutil, signal, site, smtplib, socket, socketserver, sqlite3, sre_compile, sre_constants, sre_parse, ssl, stat, statistics, string, stringprep, struct, subprocess, symtable, sys, sysconfig, syslog, tabnanny, tarfile, tempfile, termios, textwrap, this, threading, time, timeit, tkinter, token, tokenize, tomllib, trace, traceback, tracemalloc, tty, turtle, turtledemo, types, typing, unicodedata, unittest, urllib, uuid, venv, warnings, wave, weakref, webbrowser, winreg, winsound, wsgiref, xml, xmlrpc, zipapp, zipfile, zipimport, zlib, zoneinfo]
+  import.binds: first
+  import.conflict: {value: last, function: last, type: last, macro: last}
+  import.calls: {}
+  import.anchors: {}
+  import.exports: {list: __all__, hidden: _}
+  import.fallback: []
+  import.implicit:
+    modules: [builtins]
+    ambient: [ArithmeticError, AssertionError, AttributeError, BaseException, BaseExceptionGroup, BlockingIOError, BrokenPipeError, BufferError, BytesWarning, ChildProcessError, ConnectionAbortedError, ConnectionError, ConnectionRefusedError, ConnectionResetError, DeprecationWarning, EOFError, Ellipsis, EncodingWarning, EnvironmentError, Exception, ExceptionGroup, FileExistsError, FileNotFoundError, FloatingPointError, FutureWarning, GeneratorExit, IOError, ImportError, ImportWarning, IndentationError, IndexError, InterruptedError, IsADirectoryError, KeyError, KeyboardInterrupt, LookupError, MemoryError, ModuleNotFoundError, NameError, NotADirectoryError, NotImplemented, NotImplementedError, OSError, OverflowError, PendingDeprecationWarning, PermissionError, ProcessLookupError, PythonFinalizationError, RecursionError, ReferenceError, ResourceWarning, RuntimeError, RuntimeWarning, StopAsyncIteration, StopIteration, SyntaxError, SyntaxWarning, SystemError, SystemExit, TabError, TimeoutError, TypeError, UnboundLocalError, UnicodeDecodeError, UnicodeEncodeError, UnicodeError, UnicodeTranslateError, UnicodeWarning, UserWarning, ValueError, Warning, ZeroDivisionError, __debug__, __file__, __import__, __name__, abs, aiter, all, anext, any, ascii, bin, bool, breakpoint, bytearray, bytes, callable, chr, classmethod, compile, complex, delattr, dict, dir, divmod, enumerate, eval, exec, filter, float, format, frozenset, getattr, globals, hasattr, hash, help, hex, id, input, int, isinstance, issubclass, iter, len, list, locals, map, max, memoryview, min, next, object, oct, open, ord, pow, print, property, range, repr, reversed, round, set, setattr, slice, sorted, staticmethod, str, sum, super, tuple, type, vars, zip]
+  member.self: {first_parameter: true, base: [super], static: [builtins.staticmethod]}
+  member.open: "yes"
+  member.dynamic: [__getattr__, __getattribute__]
+  member.enter: "__enter__"
+  member.private: "__"
+  member.accessor: declared
+  member.promotes: none
+  name.path: {separator: "."}
+  name.calls: "no"
+  name.case: []
+  name.replaces: "yes"
+  name.suffix: ""
+  element.host: none
+  pattern.name: binds
+  construct.by: {by: call, constructor: __init__, allocator: __new__, meta: metaclass, maker: __call__}
+  value.falsy: ["null", zero, empty_text, empty_collection]
+  value.eq: value
+  value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: [float, integer, bool], builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}
+  value.copies: []
+  operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, matmul, div, floor_div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, truth, text, iterate, index]
+  call.order: left
+  call.async: deferred
+  loop.single: item
+  binding.success: []
+  return.last: none
+  failure.types:
+    root: builtins.BaseException
+    assertion: builtins.AssertionError
+    parents:
+      builtins.BaseExceptionGroup: builtins.BaseException
+      builtins.GeneratorExit: builtins.BaseException
+      builtins.KeyboardInterrupt: builtins.BaseException
+      builtins.SystemExit: builtins.BaseException
+      builtins.Exception: builtins.BaseException
+      builtins.ArithmeticError: builtins.Exception
+      builtins.FloatingPointError: builtins.ArithmeticError
+      builtins.OverflowError: builtins.ArithmeticError
+      builtins.ZeroDivisionError: builtins.ArithmeticError
+      builtins.AssertionError: builtins.Exception
+      builtins.AttributeError: builtins.Exception
+      builtins.BufferError: builtins.Exception
+      builtins.EOFError: builtins.Exception
+      builtins.ExceptionGroup: [builtins.BaseExceptionGroup, builtins.Exception]
+      builtins.ImportError: builtins.Exception
+      builtins.ModuleNotFoundError: builtins.ImportError
+      builtins.LookupError: builtins.Exception
+      builtins.IndexError: builtins.LookupError
+      builtins.KeyError: builtins.LookupError
+      builtins.MemoryError: builtins.Exception
+      builtins.NameError: builtins.Exception
+      builtins.UnboundLocalError: builtins.NameError
+      builtins.OSError: builtins.Exception
+      builtins.BlockingIOError: builtins.OSError
+      builtins.ChildProcessError: builtins.OSError
+      builtins.ConnectionError: builtins.OSError
+      builtins.BrokenPipeError: builtins.ConnectionError
+      builtins.ConnectionAbortedError: builtins.ConnectionError
+      builtins.ConnectionRefusedError: builtins.ConnectionError
+      builtins.ConnectionResetError: builtins.ConnectionError
+      builtins.FileExistsError: builtins.OSError
+      builtins.FileNotFoundError: builtins.OSError
+      builtins.InterruptedError: builtins.OSError
+      builtins.IsADirectoryError: builtins.OSError
+      builtins.NotADirectoryError: builtins.OSError
+      builtins.PermissionError: builtins.OSError
+      builtins.ProcessLookupError: builtins.OSError
+      builtins.TimeoutError: builtins.OSError
+      builtins.ReferenceError: builtins.Exception
+      builtins.RuntimeError: builtins.Exception
+      builtins.NotImplementedError: builtins.RuntimeError
+      builtins.PythonFinalizationError: builtins.RuntimeError
+      builtins.RecursionError: builtins.RuntimeError
+      builtins.StopAsyncIteration: builtins.Exception
+      builtins.StopIteration: builtins.Exception
+      builtins.SyntaxError: builtins.Exception
+      builtins.IndentationError: builtins.SyntaxError
+      builtins.TabError: builtins.IndentationError
+      builtins.SystemError: builtins.Exception
+      builtins.TypeError: builtins.Exception
+      builtins.ValueError: builtins.Exception
+      builtins.UnicodeError: builtins.ValueError
+      builtins.UnicodeDecodeError: builtins.UnicodeError
+      builtins.UnicodeEncodeError: builtins.UnicodeError
+      builtins.UnicodeTranslateError: builtins.UnicodeError
+      builtins.Warning: builtins.Exception
+      builtins.BytesWarning: builtins.Warning
+      builtins.DeprecationWarning: builtins.Warning
+      builtins.EncodingWarning: builtins.Warning
+      builtins.FutureWarning: builtins.Warning
+      builtins.ImportWarning: builtins.Warning
+      builtins.PendingDeprecationWarning: builtins.Warning
+      builtins.ResourceWarning: builtins.Warning
+      builtins.RuntimeWarning: builtins.Warning
+      builtins.SyntaxWarning: builtins.Warning
+      builtins.UnicodeWarning: builtins.Warning
+      builtins.UserWarning: builtins.Warning
+  failure.operations: [null_member, member, index, key, divide, convert, overflow, iterate, unpack, unbound, membership, type_test, operand_type, not_callable]
+  failure.effect: throw
+  build.names: {}

@@ -1,0 +1,121 @@
+package frameworks
+
+import (
+	"io/fs"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func tables(files map[string]string) fstest.MapFS {
+	out := fstest.MapFS{"checks": {Mode: fs.ModeDir | 0o755}, "lifecycle": {Mode: fs.ModeDir | 0o755}}
+	for name, text := range files {
+		if text != "" {
+			out[name] = &fstest.MapFile{Data: []byte(text)}
+		}
+	}
+	return out
+}
+
+func TestLoad(t *testing.T) {
+	t.Parallel()
+	const head = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nnames:\n"
+	for _, c := range []struct{ name, checks, lifecycle, err string }{
+		{"rows", head + "  eq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, type: real}]}", head + "  T: {registers: test, by: call}", ""},
+		{"matcher without a kind", head + "  that: {effect: check, operands: [{matcher: 1}]}", "", ""},
+		{"check without meaning", head + "  eq: {effect: check}", "", "a check needs a kind"},
+		{"unknown kind", head + "  eq: {effect: check, kind: equals}", "", `"equals" is not one of equal`},
+		{"lifecycle field in a check table", head + "  eq: {effect: check, kind: equal, registers: test}", "", `unknown key "registers"`},
+		{"two roles", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, message: 1}]}", "", "an operand has one role"},
+		{"how operands are read", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, pattern: true}, {handler: 1, refers: declaration}, {message: 2, format: go_string}]}", "", ""},
+		{"range", head + "  in: {effect: check, kind: within, operands: [{bound: 1, included: true}, {bound: 2, included: false}]}", "", ""},
+		{"range without its ends", head + "  in: {effect: check, kind: within, operands: [{bound: 1}, {bound: 2}]}", "", "take two bounds"},
+		{"tolerance", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: [2, delta], unit: places, default: 7}]}", "", ""},
+		{"unit of something else", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, unit: ulps}]}", "", "unit to a tolerance"},
+		{"syntax of an equality", head + "  eq: {effect: check, kind: equal, syntax: regex}", "", "belong to kind: pattern"},
+		{"alternatives without a choice", head + "  eq: [{effect: check, kind: equal}, {effect: check, kind: equal}]", "", "an alternative needs takes"},
+		{"option that breaks the row", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {kind: equals}}]}", "", `"equals" is not one of`},
+		{"option in an option", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {options: []}}]}", "", "cannot change options"},
+		{"macros", strings.Replace(head, "{import: m}", "{import: m, space: macro}", 1) + "  eq: {effect: check, kind: equal}", "", ""},
+		{"space alone", strings.Replace(head, "{import: m}", "{space: macro}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
+		{"order of a test", "", head + "  T: {registers: test, by: call, order: written}", "only a hook has an order"},
+		{"provider that runs after", "", head + "  T: {registers: provider, by: call, when: after}", "only a provider that runs unasked"},
+		{"thrown without a throw", head + "  eq: {effect: check, kind: equal, failure: record, throws: m.E}", "", "throws belongs to failure: throw"},
+		{"holder", head + "  raises: {effect: check, use: must_fail, returns: holder, yields: info}", "", ""},
+		{"holder of nothing", head + "  raises: {effect: check, use: must_fail, returns: holder}", "", "holder needs yields"},
+		{"equality without matchers", strings.Replace(head, "{import: m}", "{import: m, equality: true}", 1) + "  eq: {effect: check, kind: equal}", "", "equality belongs to a matcher"},
+		{"unknown codec", head + "  eq: {effect: check, kind: equal, operands: [{message: 2, format: printf}]}", "", `no codec "printf"`},
+		{"applied rest", head + "  eq: {effect: check, use: must_fail, subject: {rest: 1, applied: true}}", "", "only an argument can be applied"},
+		{"two bindings", strings.Replace(head, "{import: m}", "{import: m, chain: c}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
+		{"unknown surface", strings.Replace(head, "[go]", "[cobol]", 1) + "  eq: {effect: check, kind: equal}", "", `there is no surface "cobol"`},
+		{"hook without a time", "", head + "  Setup: {registers: hook, by: call}", "a hook needs when"},
+		{"convention without parts", "", head + "  T: {registers: test, by: convention}", "by: convention needs a convention"},
+		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no table before this one describes "b"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := load(tables(map[string]string{"checks/a.yaml": c.checks, "lifecycle/a.yaml": c.lifecycle}), ".")
+			if c.err == "" && err != nil || c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)) {
+				t.Fatalf("got error %v, want %q", err, c.err)
+			}
+		})
+	}
+}
+
+func TestLikeRestatesOnlyWhatDiffers(t *testing.T) {
+	t.Parallel()
+	s, err := load(tables(map[string]string{
+		"checks/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{import: a}]\nnames:\n  snap: {effect: check, kind: snapshot, failure: record}\n  eq: {effect: check, kind: equal}\n",
+		"checks/b.yaml": "framework: b\nsurfaces: [go]\nbind: [{import: b}]\nlike: a\nnames:\n  snap: {failure: throw}\n",
+	}), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := s.Tables()[0].Checks, s.Tables()[1].Checks
+	if a["snap"][0].Failure != "record" || b["snap"][0].Failure != "throw" || b["snap"][0].Kind != Snapshot || b["eq"][0].Kind != Equal {
+		t.Fatalf("got %+v and %+v", a["snap"], b["snap"])
+	}
+}
+
+func TestNegateIsItsOwnInverse(t *testing.T) {
+	t.Parallel()
+	for _, name := range Kind("").Values() {
+		k := Kind(name)
+		if opposite, ok := k.Negate(); ok {
+			if back, _ := opposite.Negate(); back != k || opposite == k {
+				t.Errorf("%s negates to %s and back to %s", k, opposite, back)
+			}
+		}
+	}
+}
+
+func TestNamesForTheResolver(t *testing.T) {
+	set, err := load(tables(map[string]string{
+		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {import: h, space: macro}]\nnames:\n  eq: {effect: check, kind: equal}\n",
+		"lifecycle/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{ambient: true}]\nnames:\n  it: {registers: test, by: call}\n  Fact: {registers: test, by: annotation}\n",
+	}), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		surface, module, member string
+		found, macro            bool
+	}{
+		{"go", "m", "eq", true, false},
+		{"go", "n", "eq", false, false},
+		{"go", "m", "it", false, false},
+		{"py", "m", "eq", false, false},
+		{"go", "h", "eq", true, true},
+		{"go", "m.Case", "eq", true, false},
+	} {
+		if found, macro := set.Supplies(c.surface, c.module, c.member); found != c.found || macro != c.macro {
+			t.Errorf("%+v: got %v, %v", c, found, macro)
+		}
+	}
+	if !set.Ambient("go", "it") || set.Ambient("go", "eq") {
+		t.Error("Ambient does not follow the ambient binding")
+	}
+	if r := set.Registrations("go"); len(r) != 1 || r[0].From[0].Name != "Fact" {
+		t.Errorf("got %d registrations", len(r))
+	}
+}

@@ -1,0 +1,160 @@
+package syntax
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
+)
+
+func TestMappingsLoad(t *testing.T) {
+	for name, load := range mappings {
+		if _, err := load(); err != nil {
+			t.Error(name, err)
+		}
+	}
+}
+
+// Each edit makes the Go mapping wrong in one way.
+func TestMappingErrors(t *testing.T) {
+	src, err := readMapping("go.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole := string(src.Data)
+	load := func(files map[string]string) error {
+		_, err := loadMapping("x.yaml", func(name string) (docload.Source, error) {
+			text, ok := files[name]
+			if !ok {
+				return docload.Source{}, errors.New("no file " + name)
+			}
+			return docload.Source{Name: name, Data: []byte(text)}, nil
+		})
+		return err
+	}
+	if err := load(map[string]string{"x.yaml": whole}); err != nil {
+		t.Fatal(err) // the edits below prove nothing
+	}
+	const deferred = "  defer_statement: {is: defer, set: {until: function}, parts: {body: {child: [_expression]}}}\n"
+	for name, c := range map[string]struct{ old, new string }{
+		"unknown grammar":          {"grammar: go\n", "grammar: gone\n"},
+		"no entry":                 {deferred, ""},
+		"no such kind":             {deferred, strings.Replace(deferred, "defer_statement", "defer_expression", 1)},
+		"unknown key":              {deferred, strings.Replace(deferred, "is:", "makes:", 1)},
+		"unknown node":             {deferred, strings.Replace(deferred, "is: defer", "is: later", 1)},
+		"unknown part":             {deferred, strings.Replace(deferred, "body:", "arms:", 1)},
+		"required part":            {deferred, strings.Replace(deferred, ", parts: {body: {child: [_expression]}}", "", 1)},
+		"unknown value":            {deferred, strings.Replace(deferred, "function", "module", 1)},
+		"unknown field":            {deferred, strings.Replace(deferred, "child: [_expression]", "field: bodies", 1)},
+		"unknown child":            {deferred, strings.Replace(deferred, "_expression", "_expressions", 1)},
+		"two selectors":            {deferred, strings.Replace(deferred, "{child:", "{self: true, child:", 1)},
+		"item without every":       {deferred, strings.Replace(deferred, "{child: [_expression]}", "{item: true}", 1)},
+		"reason left out":          {deferred, "  defer_statement: {is: defer, parts: {body: {child: [_expression]}}, ignores: {\"'defer'\": \"\"}}\n"},
+		"condition on last case":   {deferred, "  defer_statement: {cases: [{when: [{has: {child: [_expression]}}], transparent: true}]}\n"},
+		"kinds given to no escape": {deferred, strings.Replace(deferred, "is:", "given: {a: [block]}, is:", 1)},
+		"unknown kind given":       {"        escape: go_build_line\n", "        escape: go_build_line\n        given: {a: [blocks]}\n"},
+		"word as a separator":      {"separators: [\",\"", "separators: [goto, \",\""},
+		"unreserved word":          {"reserved: [\"_\", nil]", "reserved: [\"_\"]"},
+		"kind twice in a group":    {"    - binary_expression\n", "    - binary_expression\n    - binary_expression\n"},
+		"group in itself":          {"  _type: [_simple_type,", "  _type: [_simple_type, _type,"},
+	} {
+		if strings.Count(whole, c.old) != 1 {
+			t.Fatalf("%s: the text to replace occurs %d times", name, strings.Count(whole, c.old))
+		}
+		if err := load(map[string]string{"x.yaml": strings.Replace(whole, c.old, c.new, 1)}); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	own := "grammar: go\nlike: go\nkinds:\n" + deferred
+	if err := load(map[string]string{"x.yaml": own, "go.yaml": whole}); err != nil {
+		t.Error("like:", err)
+	}
+	if err := load(map[string]string{"x.yaml": own, "go.yaml": strings.Replace(whole, "grammar: go\n", "grammar: go\nlike: base\n", 1)}); err == nil {
+		t.Error("like: a mapping that is itself like another is accepted")
+	}
+	if err := load(map[string]string{"x.yaml": own + "  macro: {transparent: true}\n", "go.yaml": whole}); err == nil {
+		t.Error("like: an own entry for a kind the grammar lacks is accepted")
+	}
+	if err := load(map[string]string{"x.yaml": own, "go.yaml": whole + "  macro: {transparent: true}\n"}); err != nil {
+		t.Error("like: an inherited entry for a kind the grammar lacks is not dropped:", err)
+	}
+}
+
+// Each entry has a key that means nothing where it stands, or is empty where
+// something is needed. The control beside it loads.
+func TestKeysWithoutAMeaning(t *testing.T) {
+	load := func(entry string) error {
+		_, err := loadMapping("x.yaml", func(name string) (docload.Source, error) {
+			if name == "go.yaml" {
+				return readMapping(name)
+			}
+			return docload.Source{Name: name, Data: []byte("grammar: go\nlike: go\ngroups: {_few: [block]}\nkinds:\n" + entry + "\n")}, nil
+		})
+		return err
+	}
+	const (
+		when = "when: [{has: {child: [_expression]}}]"
+		rest = "is: defer, set: {until: function}, parts: {body: {child: [_expression]}}"
+		last = ", {" + rest + "}]}"
+	)
+	body := func(s string) string { return "{is: defer, set: {until: function}, parts: {body: " + s + "}}" }
+	file := func(c string) string { return "{cases: [{" + when + ", " + c + "}" + last }
+	for name, c := range map[string]struct{ bad, good string }{
+		"when on an entry":              {"{" + when + ", " + rest + "}", file(rest)},
+		"when on a selector":            {body("{child: [_expression], " + when + "}"), body("{child: [_expression], where: [{has: {child: [_expression]}}]}")},
+		"opaque on a selector":          {body("{child: [_expression], opaque: a}"), "{opaque: a}"},
+		"transparent on a selector":     {body("{child: [_expression], transparent: none}"), "{transparent: none}"},
+		"cases on a selector":           {body("{child: [_expression], cases: [{child: [_expression]}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
+		"escape on a selector":          {body("{child: [_expression], escape: no_such_escape, jumps: true}"), file("escape: go_build_line")},
+		"given that is not used":        {file("escape: grouping, given: {kind: [block]}"), file("escape: grouping, given: {kinds: [block]}")},
+		"given to a simple escape":      {file("escape: go_build_line, given: {chain: [block]}"), file("escape: go_build_line")},
+		"given nothing":                 {file("escape: grouping, given: {kinds: []}"), file("escape: grouping, given: {kinds: [block]}")},
+		"where beside is":               {"{" + rest + ", where: [{has: {child: [_expression]}}]}", "{" + rest + "}"},
+		"at beside is":                  {"{" + rest + ", at: first}", "{" + rest + "}"},
+		"before beside is":              {"{" + rest + ", before: block}", "{" + rest + "}"},
+		"where beside all":              {body("{all: [{child: [_expression]}], where: [{kind: [block]}]}"), body("{all: [{child: [_expression], where: [{kind: [block]}]}]}")},
+		"at beside all":                 {body("{all: [{child: [_expression]}], at: first}"), body("{in: [{all: [{child: [_expression]}], at: first}]}")},
+		"after beside all":              {body("{all: [{child: [_expression]}], after: \"'defer'\"}"), body("{all: [{child: [_expression], after: \"'defer'\"}]}")},
+		"where beside any":              {body("{any: [{child: [_expression]}], where: [{kind: [block]}]}"), body("{any: [{child: [_expression], where: [{kind: [block]}]}]}")},
+		"at beside any":                 {body("{any: [{child: [_expression]}], at: first}"), body("{any: [{child: [_expression], at: first}]}")},
+		"after beside item":             {body("{every: {child: [_expression]}, cases: [{item: true, after: block}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
+		"at beside every":               {body("{every: {child: [_expression]}, at: first, cases: [{item: true}]}"), body("{every: {child: [_expression], at: first}, cases: [{item: true}]}")},
+		"set beside cases":              {"{set: {until: function}, cases: [{" + when + ", " + rest + "}" + last, file(rest)},
+		"parts beside cases":            {"{parts: {body: {child: [_expression]}}, cases: [{" + when + ", " + rest + "}" + last, file(rest)},
+		"ignores all of a node":         {"{transparent: true, ignores: {any: \"a reason\"}}", "{transparent: none, ignores: {any: \"a reason\"}}"},
+		"ignores in a condition":        {"{cases: [{when: [{has: {child: [_expression], ignores: {block: \"a reason\"}}}], transparent: true}" + last, file("transparent: true")},
+		"opaque without a reason":       {body("{is: opaque}"), body("{is: opaque, set: {reason: a}}")},
+		"codec of another grammar":      {"{decode: rust_text}", "{decode: go_string}"},
+		"set beside opaque":             {"{opaque: a, set: {until: function}}", "{opaque: a, jumps: true}"},
+		"parts beside opaque":           {"{opaque: a, parts: {body: {child: [_expression]}}}", "{opaque: a}"},
+		"as beside opaque":              {"{opaque: a, as: block}", "{opaque: a}"},
+		"is beside every with cases":    {body("{every: {child: [_expression]}, is: nonsense, cases: [{item: true}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
+		"parts beside every with cases": {body("{every: {child: [_expression]}, parts: {body: {item: true}}, cases: [{item: true}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
+		"unknown set beside every":      {body("{every: {child: [_expression]}, set: {nonsense: a}, cases: [{item: true}]}"), body("{every: {child: [_expression]}, set: {optional: true}, cases: [{item: true}]}")},
+		"set beside fold":               {body("{is: member, set: {optional: true}, fold: {child: [_expression]}}"), body("{is: member, fold: {child: [_expression]}}")},
+		"empty test":                    {"{cases: [{when: [{}], transparent: true}" + last, file("transparent: true")},
+		"empty when":                    {"{cases: [{when: [], transparent: true}" + last, file("transparent: true")},
+		"empty cases":                   {"{cases: []}", "{" + rest + "}"},
+		"empty in":                      {body("{in: []}"), body("{in: [{child: [_expression]}]}")},
+		"empty child":                   {body("{child: []}"), body("{child: [_expression]}")},
+		"empty values":                  {body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {}}}}"), body("{child: [_expression], set: {name: {from: {child: [identifier]}}}}")},
+		"false":                         {body("{child: [_expression], self: false}"), body("{child: [_expression]}")},
+		"in that stays at the node":     {body("{in: [{self: true}]}"), body("{in: [{self: true}, {child: [_expression]}]}")},
+		"any that stays at the node":    {body("{in: [{any: [{child: [block]}, {self: true}]}]}"), body("{in: [{any: [{child: [block]}, {child: [_expression]}]}]}")},
+		"every that stays at the node":  {body("{every: {self: true}, cases: [{item: true}]}"), body("{every: {self: true}, cases: [{in: [{item: true}, {child: [_expression]}]}]}")},
+		"count of the node itself":      {"{cases: [{when: [{count: 1}], transparent: true}" + last, "{cases: [{when: [{of: {child: [_expression]}, count: 1}], transparent: true}" + last},
+		"any case of nothing":           {body("{child: [_expression], set: {name: {from: {child: [identifier]}, any_case: true}}}"), body("{child: [_expression], set: {name: {from: {child: [identifier]}}}}")},
+		"any case without a letter":     {body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {_: a}, any_case: true}}}"), body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {_a: a}, any_case: true}}}")},
+		"one word in two cases":         {body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {a: b, A: c}, any_case: true}}}"), body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {a: b, A: c}}}}")},
+		"value that is never found": {"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function, dfeer: block}}}, parts: {body: {child: [_expression]}}}",
+			"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function}}}, parts: {body: {child: [_expression]}}}"},
+	} {
+		if err := load("  defer_statement: " + c.good); err != nil {
+			t.Errorf("%s: the control does not load: %v", name, err)
+		}
+		if err := load("  defer_statement: " + c.bad); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}

@@ -210,6 +210,16 @@ type Test struct {
 		snibtest.Expect(t, res, snibtest.Violates, 3)
 	})
 
+	t.Run("a type of another package below the model passes", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/lifecycle/test.go": "package lifecycle\n\ntype Test struct{ Hooks []string }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
 	t.Run("reintroducing superseded path flags on Path fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
