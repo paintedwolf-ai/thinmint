@@ -276,9 +276,9 @@ var changes = []change{
 		changed: "b = Box()\na = b.n\nif a == b.n:\n    return", now: maybe,
 		control: "b = Box()\na = b.n\nif a == b.n:\n    return", still: maybe},
 	{name: "annotation with a row", surface: "py",
-		rest:    "import dataclasses\nimport make",
-		changed: "global n\nn = 1\n@make.dataclass\nclass A:\n    n: int = 0\nif n == 1:\n    return", now: maybe,
-		control: "global n\nn = 1\n@dataclasses.dataclass\nclass A:\n    n: int = 0\nif n == 1:\n    return", still: always},
+		rest:    "import typing\nimport make",
+		changed: "global n\nn = 1\n@make.final\nclass A:\n    n: int = 0\nif n == 1:\n    return", now: maybe,
+		control: "global n\nn = 1\n@typing.final\nclass A:\n    n: int = 0\nif n == 1:\n    return", still: always},
 
 	// What stands on a function or class, and in the head of a class, is code.
 	{name: "class that stands on a function", surface: "py",
