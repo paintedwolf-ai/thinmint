@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -22,15 +21,15 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 	}()
 	rule.Examples = []query.Example{ex}
 	plan.Rules = []query.Rule{rule}
-	var last *reading
-	rep, err := engine.TestRuleExamples(&plan, engine.Options{Front: func(files map[string]string) (map[string][]*graph.Test, error) {
-		r, err := readCore(files)
-		if err != nil {
-			return nil, err
-		}
-		last = r
-		return r.tests, nil
-	}})
+	files := map[string]string{}
+	for path, text := range ex.Files {
+		files[query.NormalizeExamplePath(path)] = text
+	}
+	last, err := readCore(files)
+	if err != nil {
+		return "error", err.Error()
+	}
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{})
 	switch {
 	case err != nil:
 		return "error", err.Error()

@@ -63,7 +63,7 @@ func readCore(files map[string]string) (*reading, error) {
 }
 
 // answer is the outcome of one case and what the facts give as unknown.
-func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, r *reading) {
+func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, out *reading) {
 	defer func() {
 		if at := recover(); at != nil {
 			got, detail = "panic", fmt.Sprint(at, "\n", string(debug.Stack()))
@@ -83,13 +83,11 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, r *readin
 			plan.Rules[i].Examples = []query.Example{ex}
 		}
 	}
-	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}, Front: func(files map[string]string) (map[string][]*graph.Test, error) {
-		var err error
-		if r, err = readCore(files); err != nil {
-			return nil, err
-		}
-		return r.tests, nil
-	}})
+	r, err := readCore(c.files)
+	if err != nil {
+		return "error", err.Error(), r
+	}
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}})
 	if err != nil {
 		return "error", err.Error(), r
 	}
