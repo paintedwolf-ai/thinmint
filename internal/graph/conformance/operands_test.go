@@ -265,14 +265,15 @@ func TestAllOfACollection(t *testing.T) {
 }
 
 // A loop may run no round at all, unless the test writes out what it goes through.
-// What a call outside the tree gives may be empty.
+// Whoever starts the program may give it no argument. What a call outside the tree
+// gives is not known.
 func TestLoopWithoutARound(t *testing.T) {
 	const yes, no, open = "yes", "no", "unknown"
 	py := func(source string) map[string]string {
-		return python("rows = [1, 2]\n\ndef test_rows():\n    for item in " + source + ":\n        assert item\n")
+		return python("import sys\n\nrows = [1, 2]\n\ndef test_rows():\n    for item in " + source + ":\n        assert item\n")
 	}
 	of := func(source string) map[string]string {
-		return golang("import \"testing\"\n\nfunc TestRows(t *testing.T) { for n := range " + source + " { if n < 0 { t.Fatal(n) } } }\n")
+		return golang("import (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestRows(t *testing.T) { for n := range " + source + " { if n < 0 { t.Fatal(n) } } }\n")
 	}
 	for name, c := range map[string]struct {
 		files map[string]string
@@ -287,16 +288,20 @@ func TestLoopWithoutARound(t *testing.T) {
 		"py numbered":              {py("enumerate([1, 2])"), no},
 		"py in pairs":              {py("zip([1, 2], [3, 4])"), no},
 		"py in pairs with nothing": {py("zip([1, 2], [])"), yes},
-		"py in pairs with a call":  {py("zip(fetch(), [1, 2])"), yes},
+		"py in pairs with a call":  {py("zip(fetch(), [1, 2])"), open},
 		"py only another list":     {py("[*other]"), open},
-		"py call":                  {py("fetch()"), yes},
+		"py call":                  {py("fetch()"), open},
+		"py arguments":             {py("sys.argv[1:]"), yes},
+		"py arguments and name":    {py("sys.argv[:1]"), open},
+		"py some arguments":        {py("[len(a) for a in sys.argv[1:]]"), yes},
 		"go no number":             {of("0"), yes},
 		"go number":                {of("150"), no},
 		"go empty slice":           {of("[]int{}"), yes},
 		"go slice":                 {of("[]int{3}"), no},
 		"go empty map":             {of("map[int]int{}"), yes},
 		"go map":                   {of("map[int]int{1: 1}"), no},
-		"go call":                  {of("fetch()"), yes},
+		"go call":                  {of("fetch()"), open},
+		"go arguments":             {of("os.Args[1:]"), yes},
 	} {
 		x := lowered(t, c.files)
 		if len(x.Loops) != 1 {

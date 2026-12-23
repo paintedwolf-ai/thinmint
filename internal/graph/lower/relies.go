@@ -55,6 +55,12 @@ func (r relying) Constant(n syntax.Node) (resolve.Constant, bool) {
 	return c, ok
 }
 
+func (r relying) Kept(field syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) {
+	calls, kept, assumed := r.meanings.Kept(field)
+	r.add(assumed...)
+	return calls, kept, assumed
+}
+
 func (r relying) Touches(n syntax.Node) resolve.Touch {
 	t := r.meanings.Touches(n)
 	r.add(t.Assumed...)

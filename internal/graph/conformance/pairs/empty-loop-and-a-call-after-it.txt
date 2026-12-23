@@ -17,25 +17,58 @@ pairs:
     expect: [clear]
   unknown:
     expect: [unknown]
+-- py/positive/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
 -- py/positive/test_a.py --
+from prod import fetch
+
+
 def test_a():
     rows = fetch()
     for row in rows:
-        assert row.valid()
+        assert row == "a"
     close()
+-- py/control/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
 -- py/control/test_a.py --
+from prod import fetch
+
+
 def test_a():
     rows = fetch()
     for row in rows:
-        assert row.valid()
+        assert row == "a"
     else:
         assert done() == 1
+-- py/unknown/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
 -- py/unknown/test_a.py --
+from prod import fetch
+
+
 def test_a():
     rows = fetch()
     for row in rows:
-        assert row.valid()
+        assert row == "a"
     verify(rows)
+-- go/positive/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
 -- go/positive/a_test.go --
 package a
 
@@ -44,12 +77,18 @@ import "testing"
 func TestA(t *testing.T) {
 	rows := fetch()
 	for _, row := range rows {
-		if !row.valid() {
+		if row != "a" {
 			t.Fatal()
 		}
 	}
 	shut()
 }
+-- go/control/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
 -- go/control/a_test.go --
 package a
 
@@ -58,7 +97,7 @@ import "testing"
 func TestA(t *testing.T) {
 	rows := fetch()
 	for _, row := range rows {
-		if !row.valid() {
+		if row != "a" {
 			t.Fatal()
 		}
 	}
@@ -66,6 +105,12 @@ func TestA(t *testing.T) {
 		t.Fatal()
 	}
 }
+-- go/unknown/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
 -- go/unknown/a_test.go --
 package a
 
@@ -74,7 +119,7 @@ import "testing"
 func TestA(t *testing.T) {
 	rows := fetch()
 	for _, row := range rows {
-		if !row.valid() {
+		if row != "a" {
 			t.Fatal()
 		}
 	}

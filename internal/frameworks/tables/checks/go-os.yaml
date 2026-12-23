@@ -7,3 +7,5 @@ names:
   Exit: {effect: failure, operands: [{arguments: 0}], failure: end_process}
   # https://pkg.go.dev/os#Getenv
   Getenv: {effect: ambient, operands: [{arguments: 0}]}
+  # https://pkg.go.dev/os#pkg-variables. The first is the name of the program, and any number can follow it.
+  Args: {effect: ambient}

@@ -15,8 +15,8 @@ type verdictOf struct {
 	step       checks.Step
 	subject    *graph.Value
 	operands   []*graph.Value
-	difference bool         // the value is empty exactly if the comparison held
-	check      *graph.Check // the comparison was a check already
+	difference bool           // the value is empty exactly if the comparison held
+	checks     []*graph.Check // the comparison was a check already, or several
 }
 
 // verdict finds the comparison that decides a condition. held is what the
@@ -83,8 +83,12 @@ func (r *reading) compares(s checks.Step, subject *graph.Value, operands []*grap
 // passed is the value of a check that says whether it held.
 func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 	v := r.made(n, "call")
-	if all := r.test.Checks; len(all) > 0 && all[len(all)-1].Span == r.span(s.At) {
-		r.about[v] = about{verdict: &verdictOf{check: all[len(all)-1]}}
+	made := r.parts[s.At]
+	if all := r.test.Checks; len(made) == 0 && len(all) > 0 && all[len(all)-1].Span == r.span(s.At) {
+		made = all[len(all)-1:]
+	}
+	if len(made) > 0 {
+		r.about[v] = about{verdict: &verdictOf{checks: made}}
 	}
 	return v
 }
