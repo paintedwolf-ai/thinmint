@@ -92,8 +92,7 @@ func (w functions) nested(n syntax.Node) *graph.Value {
 
 // annotated evaluates what stands on a function or class. The result passes a
 // value to each of them, the nearest first, where the language lets it put
-// something else in its place. What the language itself provides runs nothing of
-// the project, nor does what a row describes so.
+// something else in its place.
 func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 	var by []call
 	for _, a := range w.replacing(w.rules, n) {
@@ -119,7 +118,8 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 }
 
 // replacing lists the annotations of a declaration that can put something else in
-// its place.
+// its place. Those that say how a class gives the member, and those that a row
+// describes as harmless, cannot.
 func (l *Lowerer) replacing(rules *language.Rules, n syntax.Node) (out []syntax.Node) {
 	if rules.NameReplaces != language.Yes {
 		return nil
@@ -130,7 +130,7 @@ func (l *Lowerer) replacing(rules *language.Rules, n syntax.Node) (out []syntax.
 			out = append(out, a) // an argument of a class
 			continue
 		}
-		if id := l.Identity(value); id.Outcome == resolve.External && slices.Contains(rules.ImportImplicit.Modules, id.Module) {
+		if id := l.Identity(value); id.Outcome == resolve.External && slices.Contains(slices.Concat(rules.MemberSelf.Static, rules.MemberSelf.Getters), id.FullName()) {
 			continue
 		}
 		if of := value.One(syntax.PartObject); value.Kind() == syntax.Member && of.Kind() == syntax.Name && of.Name() == n.Name() {

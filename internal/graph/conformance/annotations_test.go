@@ -7,6 +7,23 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
+// settled says that a value is known, and so is all that it comes from.
+func settled(v *graph.Value) bool {
+	seen := map[*graph.Value]bool{}
+	var known func(v *graph.Value) bool
+	known = func(v *graph.Value) bool {
+		if v == nil || seen[v] {
+			return true
+		}
+		seen[v] = true
+		if v.Unknown || v.Origin != nil && v.Origin.Unknown || !known(v.Receiver) {
+			return false
+		}
+		return !slices.ContainsFunc(slices.Concat(v.Args, v.Deps), func(d *graph.Value) bool { return !known(d) })
+	}
+	return known(v)
+}
+
 // TestAnnotationOfTheLibrary asks what a call of a function means under an
 // annotation of Python's library. Each one that leaves something certain stands
 // beside one that does not.
@@ -39,8 +56,8 @@ func TestAnnotationOfTheLibrary(t *testing.T) {
 			t.Errorf("%s: %d checks", name, len(x.Checks))
 			continue
 		}
-		if v := x.Checks[0].Operands[0]; v.Unknown == c.known {
-			t.Errorf("%s: %s is known: %t, want %t", name, c.read, !v.Unknown, c.known)
+		if known := settled(x.Checks[0].Operands[0]); known != c.known {
+			t.Errorf("%s: %s is known: %t, want %t", name, c.read, known, c.known)
 		}
 	}
 }
@@ -89,8 +106,8 @@ func TestMembersThatADataclassGets(t *testing.T) {
 		if len(x.Checks) == 1 {
 			v = x.Checks[0].Operands[0]
 		}
-		if v == nil || c.known == v.Unknown && v.Raw != "2" {
-			t.Errorf("%s: b[0] is %+v, want known %t", name, v, c.known)
+		if v == nil || c.known != settled(v) && v.Raw != "2" {
+			t.Errorf("%s: b[0] is %v, want known %t", name, v != nil && settled(v), c.known)
 		}
 	}
 }
@@ -110,8 +127,8 @@ func TestFunctionThatManagesABlock(t *testing.T) {
 			t.Errorf("%s: %d checks", name, len(x.Checks))
 			continue
 		}
-		if v := x.Checks[0].Operands[0]; v.Unknown == c.known {
-			t.Errorf("%s: c[0] is known: %t, want %t", name, !v.Unknown, c.known)
+		if known := settled(x.Checks[0].Operands[0]); known != c.known {
+			t.Errorf("%s: c[0] is known: %t, want %t", name, known, c.known)
 		}
 	}
 }
@@ -134,7 +151,7 @@ func TestAbstractClassThatIsMade(t *testing.T) {
 	if len(x.Checks) != 1 {
 		t.Fatalf("%d checks", len(x.Checks))
 	}
-	if x.Checks[0].Operands[0].Unknown {
+	if !settled(x.Checks[0].Operands[0]) {
 		t.Error("a class that writes the method is made as usual, but what it gives is unknown")
 	}
 }

@@ -371,7 +371,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 }
 
 func (c call) construct(class syntax.Node) *graph.Value {
-	v := c.operation()
+	v := c.newObject(class)
 	v.AlwaysTruthy = !c.rules.OperatorUser.Has("truth") // or its class may say something else
 	id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
@@ -379,6 +379,24 @@ func (c call) construct(class syntax.Node) *graph.Value {
 	if made.Outcome == resolve.Definite && made.Decl.Kind() == syntax.Function {
 		c.apply(&closure{node: made.Decl, up: c.globals, self: v})
 	}
+	return v
+}
+
+// newObject is an object of a class as it is before its constructor runs. What
+// stands on the class can give it members that run code when an object is made.
+func (c call) newObject(class syntax.Node) *graph.Value {
+	stands := slices.ContainsFunc(c.replacing(c.rules, class), func(a syntax.Node) bool { return a.Kind() == syntax.Annotation })
+	switch {
+	case !stands:
+		return c.operation()
+	case !c.production(class):
+		return c.unresolved("what stands on a class can run code when an object is made")
+	}
+	v := c.operation()
+	v.Origin.Unknown = true
+	c.mayRunIn(c.values())
+	c.reachable(v, c.values())
+	c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
 	return v
 }
 
