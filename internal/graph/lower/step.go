@@ -92,6 +92,9 @@ func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
 	}
 	v := c.operation()
 	v.Origin.Unknown = true
+	if on := r.heldBy(n); on != nil && on.DoubleAutoMembers {
+		r.perhapsAnother(v)
+	}
 	r.unknown(unknown{reason: "a link without a meaning", at: e.Gaps[0].At, extent: graph.CallExtent, call: v.Origin, reach: append(reach, c.values()...), mayCheck: true, mayExit: true, replaces: true})
 	return v
 }
