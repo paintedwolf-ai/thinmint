@@ -205,7 +205,7 @@ func (r *CheckRow) chainFaults() []fault {
 func (r *CheckRow) effectFaults() []fault {
 	double := r.Replaces != nil || r.During != "" || r.Ends != "" || r.Original != "" || r.Sets != "" || r.Clears
 	return []fault{
-		{r.Failure != "" && r.isNot("check", "failure"), "only a check or a failure fails"},
+		{r.Failure != "" && r.isNot("check", "failure", "skip"), "only a check or a failure fails, and a skip leaves in the same ways"},
 		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},

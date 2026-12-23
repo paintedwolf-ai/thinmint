@@ -195,6 +195,39 @@ names:
 	}
 }
 
+// A constant that an option names has no other type. A constant that none names may.
+func TestOptionsByNameAndType(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [kt]
+bind: [{import: m}]
+names:
+  rows:
+    effect: check
+    kind: equal
+    options:
+    - {at: {argument: 1}, is: [{name: m.Kind.Field}], then: {kind: contains}}
+    - {at: {argument: 1}, type: class, then: {kind: prefix}}
+`, "")
+	m, _ := s.Row("kt", external("m", "rows"))
+	for name, c := range map[string]struct {
+		x       Value
+		kind    Kind
+		unknown []string
+	}{
+		"named":                 {Value{Present: true, Name: "m.Kind.Field"}, Contains, nil},
+		"another of its type":   {Value{Present: true, Name: "m.Kind.Method"}, "", []string{"kind"}},
+		"a class":               {Value{Present: true, Name: "m.Kind", Type: "class"}, "", []string{"kind"}},
+		"a value of other type": {Value{Present: true, Known: true, Type: "integer", Constant: Constant{"number", "3"}}, "", []string{"kind"}},
+		"absent":                {Value{Known: true}, Equal, nil},
+	} {
+		r, unknown := m.Check(Call{Value: func(Source) Value { return c.x }})
+		if r.Kind != c.kind || !slices.Equal(unknown, c.unknown) {
+			t.Errorf("%s: got kind %q unknown %v", name, r.Kind, unknown)
+		}
+	}
+}
+
 func TestAlternatives(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a
