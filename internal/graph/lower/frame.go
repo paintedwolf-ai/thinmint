@@ -177,7 +177,10 @@ func (w *knowledge) ending(fn syntax.Node, v *graph.Value) *graph.Value {
 // enter runs a function at a call. Its checks and exits belong to the test.
 func (c call) enter(fn *closure) *graph.Value {
 	f := c.frameOf(fn)
-	if reason := c.refuses(f); reason != "" {
+	if reason, limited := c.refuses(f); reason != "" {
+		if limited && c.now.live() {
+			c.atLimit(reason)
+		}
 		return c.unresolved(reason)
 	}
 	fn.called = true
@@ -193,7 +196,7 @@ func (c call) enter(fn *closure) *graph.Value {
 	if fn.node == c.at {
 		run() // it is written where it runs, so nothing is called
 	} else {
-		c.in("helper", c.at, false, run)
+		c.in("helper", c.at, false, func() { c.entered(run) })
 	}
 	return v
 }
@@ -225,7 +228,8 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 		known := c.about[all[i]]
 		known.stands = all[i]
 		c.about[v] = known
-		v.Deps, v.Unknown, v.AlwaysTruthy = append(v.Deps, all[i]), all[i].Unknown, all[i].AlwaysTruthy
+		c.addDeps(v, all[i])
+		v.Unknown, v.AlwaysTruthy = all[i].Unknown, all[i].AlwaysTruthy
 		if v.Type == "" {
 			v.Type = all[i].Type
 		}
@@ -233,21 +237,21 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 	return op.Results[0]
 }
 
-func (w *ways) refuses(f *frame) string {
+func (w *ways) refuses(f *frame) (reason string, limited bool) {
 	for up := f.caller; up != nil; up = up.caller {
 		if up.function == f.function {
-			return "recursion"
+			return "recursion", false
 		}
 	}
 	switch {
 	case f.depth > maxDepth:
-		return "helper depth limit"
+		return "helper depth limit", true
 	case w.frames >= maxFrames:
-		return "helper call limit"
+		return "helper call limit", true
 	case !f.function.One(syntax.PartBody).Valid():
-		return "a function without a body"
+		return "a function without a body", false
 	}
-	return ""
+	return "", false
 }
 
 // yields counts the places where the code of a function hands over.

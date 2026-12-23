@@ -34,7 +34,7 @@ func (w spread) lose(s *slot, by *graph.Value) {
 	v := w.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: s.title(), Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by}})
 	if before != nil {
 		v.Type = before.Type
-		v.Deps = append(v.Deps, before)
+		w.addDeps(v, before)
 	}
 	v.Was = before
 	w.set(s, v)
