@@ -131,11 +131,14 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 // ChecksNothingOn reports whether no check runs on p. It is unknown where the
 // path makes an unknown call that gets a value a check could be about.
 func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
-	if t == nil || p == nil || t.Widest() > VariableExtent || p.Unknown {
+	if t == nil || p == nil || t.Widest() > VariableExtent {
 		return false, false
 	}
 	if len(p.Checks) > 0 {
-		return false, true
+		return false, true // also if the path may not be possible
+	}
+	if p.Unknown {
+		return false, false
 	}
 	for _, u := range t.Unknowns {
 		if u.Call != nil && !p.Merged && !slices.Contains(p.Operations, u.Call) {
