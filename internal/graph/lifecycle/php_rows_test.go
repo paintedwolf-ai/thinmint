@@ -191,3 +191,38 @@ func TestPestTests(t *testing.T) {
 		}
 	}
 }
+
+// TestPlacesOfAnOperandInOrder reads a class that a call can give, and that is
+// fixed if it gives none.
+func TestPlacesOfAnOperandInOrder(t *testing.T) {
+	t.Parallel()
+	row := &frameworks.CheckRow{Operands: []frameworks.Operand{{Role: frameworks.AsFailure, At: []frameworks.Source{
+		{From: "argument"}, {From: "value", Value: frameworks.Constant{Form: "text", Text: "Exception"}},
+	}}}}
+	for source, want := range map[string]string{
+		"f($x)":    "given",
+		"f()":      "Exception",
+		"f(...$x)": "not known",
+	} {
+		tree, err := syntax.Parse("a.php", st.Surface(t, "php"), []byte("<?php\n"+source+";"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		call := tree.Root()
+		for call.Kind() != syntax.Call {
+			call = call.Children()[0]
+		}
+		e, got := &engine{reader: &reader{program: &double{}, Set: frameworks.Builtin()}}, ""
+		switch step := e.expects([]role{{at: call, check: row}})[0]; {
+		case len(step.Gaps) == 1 && len(step.Operands) == 0:
+			got = "not known"
+		case len(step.Operands) == 1 && step.Operands[0].Node.Valid():
+			got = "given"
+		case len(step.Operands) == 1:
+			got = step.Operands[0].Value.Text
+		}
+		if got != want {
+			t.Errorf("%s: got %q, want %q", source, got, want)
+		}
+	}
+}

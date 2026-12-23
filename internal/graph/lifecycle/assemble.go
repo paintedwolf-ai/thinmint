@@ -22,11 +22,15 @@ func (e *engine) assemble(f *found) *Test {
 		Runs:        e.narrowed(f.mark).verdict(),
 		Expects:     e.expects(f.mark.expects),
 		Prints:      f.prints,
-		Result:      Result(f.row.Result),
+		Result:      f.result(),
 		Gaps:        f.gaps,
 	}
 	if t.Name == "" {
 		t.Name = f.origin.Name // a registration that gives no title
+	}
+	t.Gaps = append(t.Gaps, f.role.open("through", "matched", "provides")...)
+	for _, r := range f.others {
+		t.Gaps = append(t.Gaps, r.open()...)
 	}
 	if f.mark.lenient != nil {
 		v := f.mark.lenient.verdict()
@@ -70,6 +74,25 @@ func (e *engine) assemble(f *found) *Test {
 	return t
 }
 
+// result says how what the body returns is judged, by the registration or by a
+// mark on it.
+func (f *found) result() Result {
+	var out Result
+	for _, r := range append([]role{f.role}, f.others...) {
+		if r.unknownField("result") {
+			return ResultUnknown
+		}
+		if r.row == nil || r.row.Result == "" {
+			continue
+		}
+		if out != "" && out != Result(r.row.Result) {
+			return ResultUnknown
+		}
+		out = Result(r.row.Result)
+	}
+	return out
+}
+
 // assume keeps what the names of some roles rely on.
 func (t *Test) assume(roles ...role) {
 	for _, r := range roles {
@@ -104,18 +127,34 @@ func (e *engine) expects(roles []role) []checks.Step {
 		step := checks.Step{At: r.at, Row: r.check, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
 		if r.check != nil {
 			for _, o := range r.check.Operands {
-				if i := slices.IndexFunc(o.At, func(at frameworks.Source) bool { return at.From == "value" }); i >= 0 {
-					step.Operands = append(step.Operands, checks.Operand{Role: o.Role, Row: o, Value: o.At[i].Value})
-					continue
-				}
-				if n, _ := e.first(r.at, o.At); n.Valid() {
-					step.Operands = append(step.Operands, checks.Operand{Role: o.Role, Node: n})
+				if found, open := e.stated(r.at, o); open {
+					step.Gaps = append(step.Gaps, checks.Gap{At: r.at, Reason: "which " + string(o.Role) + " is expected is not known"})
+				} else if found != nil {
+					step.Operands = append(step.Operands, *found)
 				}
 			}
 		}
 		out = append(out, step)
 	}
 	return out
+}
+
+// stated reads the first of the places of an operand that the call has. After an
+// open one, any later place would be a guess.
+func (e *engine) stated(at syntax.Node, o frameworks.Operand) (found *checks.Operand, open bool) {
+	for _, place := range o.At {
+		if place.From == "value" {
+			return &checks.Operand{Role: o.Role, Row: o, Value: place.Value}, false
+		}
+		n, open := e.first(at, []frameworks.Source{place})
+		if open {
+			return nil, true
+		}
+		if n.Valid() {
+			return &checks.Operand{Role: o.Role, Row: o, Node: n}, false
+		}
+	}
+	return nil, false
 }
 
 // candidates lists the frameworks that the test can belong to: those that its

@@ -1,5 +1,5 @@
-# What Jest and Vitest let a double be told, and what it has recorded. mockReset has no
-# row: Jest then returns undefined, and Vitest runs what the double was made with.
+# What Jest and Vitest let a double be told, and what it has recorded. What
+# runs after mockReset is unknown: nothing in Jest, and in Vitest what the double was made with.
 framework: jest-doubles
 surfaces: [js, ts, tsx]
 bind:
@@ -17,5 +17,6 @@ names:
   mockRejectedValueOnce: {effect: double, sets: value, once: true, operands: [{result: 0}], settles: failure}
   mockName: {effect: step, operands: [{arguments: 0}]}
   mockClear: {effect: step, clears: true}
+  mockReset: {effect: step, clears: true, sets: implementation}
   mockRestore: {effect: double, ends: this, clears: true, returns: nothing}
   mock: {effect: step, returns: record}

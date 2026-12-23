@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"path"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -149,7 +148,7 @@ func (e *engine) readBase(s *scope, base resolve.Base) {
 }
 
 // members lists what a class declares in its body and elsewhere.
-func (e *engine) members(class syntax.Node) []syntax.Node {
+func (e *reader) members(class syntax.Node) []syntax.Node {
 	out := class.All(syntax.PartMembers)
 	for _, m := range e.Declares(class) {
 		if !slices.Contains(out, m) {
@@ -180,6 +179,9 @@ func (e *engine) declare(n syntax.Node, s *scope, m mark) {
 		if r.row == nil {
 			continue
 		}
+		if r.unknownField("registers") {
+			s.gaps = append(s.gaps, Gap{At: r.at, Reason: "whether a declaration runs around the tests is not known"})
+		}
 		if c := r.row.Convention; c != nil && c.Kind == "field" {
 			listed := e.listed(n)
 			missing, unsure := openGaps(listed)
@@ -198,7 +200,7 @@ func (s *scope) add(d declared) {
 	if d.registers("provider") {
 		s.providers = append(s.providers, d)
 	}
-	if d.registers("hook") || d.registers("provider") && d.row.When != "" {
+	if d.registers("hook") || d.registers("provider") && (d.row.When != "" || d.unknownField("when")) {
 		s.hooks = append(s.hooks, d)
 	}
 }
@@ -210,6 +212,7 @@ func (s *scope) annotate(e *engine, r role) {
 	}
 	m := e.markOf(r)
 	s.gaps, s.mark = append(s.gaps, unsureGap(m, r)...), s.mark.and(m)
+	s.gaps = append(s.gaps, r.open()...)
 	if r.row.Rows != nil || r.unknownField("rows") {
 		s.rows = append(s.rows, r)
 	}
@@ -242,12 +245,8 @@ func (e *engine) listed(n syntax.Node) []role {
 // of t to the root.
 func (e *engine) outward(t *syntax.Tree, name string) []*scope {
 	var out []*scope
-	for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
-		if other, ok := e.Tree(path.Join(dir, name)); ok && other != t {
-			out = append(out, e.file(other))
-		}
-		if dir == "." || dir == "/" {
-			return out
-		}
+	for _, other := range e.around(t, name) {
+		out = append(out, e.file(other))
 	}
+	return out
 }

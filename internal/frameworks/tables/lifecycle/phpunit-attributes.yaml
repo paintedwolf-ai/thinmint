@@ -6,10 +6,10 @@ surfaces: [php]
 bind: [{import: \PHPUnit\Framework\Attributes}]
 names:
   Test: {registers: test, by: annotation, modifiers: [public], instance: test, result: ignored}
-  BeforeClass: {registers: hook, by: annotation, modifiers: [static], when: before, each: scope, first: true}
-  Before: {registers: hook, by: annotation, when: before, each: test, first: true}
+  BeforeClass: {registers: hook, by: annotation, modifiers: [static], when: before, each: scope, order: first}
+  Before: {registers: hook, by: annotation, when: before, each: test, order: first}
   PreCondition: {registers: hook, by: annotation, when: before, each: test}
-  PostCondition: {registers: hook, by: annotation, when: after, each: test, first: true}
+  PostCondition: {registers: hook, by: annotation, when: after, each: test, order: first}
   After: {registers: hook, by: annotation, when: after, each: test}
   AfterClass: {registers: hook, by: annotation, modifiers: [static], when: after, each: scope}
   DataProvider: {by: annotation, modifies: [rows], rows: {source: member, at: {argument: 0}, reach: position}}
