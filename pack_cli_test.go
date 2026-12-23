@@ -65,6 +65,7 @@ func packManifest(modules ...string) string {
 // A pack means the same thing in either syntax, reads only what it declares,
 // and is named in the run record.
 func TestPackSelection(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	mixed := writeTree(t, map[string]string{
 		"pack.yaml": packManifest("lib/predicates.yaml", "rules.json"), "lib/predicates.yaml": packPredicateYAML, "rules.json": packRuleJSON,
@@ -133,6 +134,7 @@ func TestPackSelection(t *testing.T) {
 }
 
 func TestPackRejections(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	outside := filepath.Join(writeTree(t, map[string]string{"rules.yaml": packRuleYAML, "sub/rules.yaml": packRuleYAML}), "rules.yaml")
 	manifest := func(modules ...string) map[string]string {

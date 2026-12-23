@@ -22,7 +22,7 @@ lists:
     seal sentinel side_effect start stop wait_until_any_call_with wait_until_called wrapper
   without:
     no double, or one without a common meaning: >-
-      DEFAULT FILTER_DIR ThreadingMock call mock_open patch.multiple seal sentinel
+      DEFAULT FILTER_DIR ThreadingMock mock_open patch.multiple seal sentinel
     used by the library: >-
       args call_list checksig copy create_mock decorate_async_callable decorate_callable
       decorate_class decoration_helper get_original kwargs method reset_data wrapper

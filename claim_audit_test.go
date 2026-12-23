@@ -9,10 +9,7 @@ import (
 )
 
 func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	byID := map[string]string{}
 	witnessByID := map[string]string{}
 	for _, r := range plan.Rules {
@@ -46,10 +43,7 @@ func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
 func scanAllRules(t *testing.T, files map[string]string) *engine.Report {
 	t.Helper()
 	scanRevisions(t, files, files)
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	r, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
