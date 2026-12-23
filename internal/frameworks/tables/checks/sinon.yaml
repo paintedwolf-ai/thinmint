@@ -23,6 +23,8 @@ names:
   fake.rejects: {effect: double, original: not_called, sets: value, operands: [{result: 0}], settles: failure, yields: sinon-double}
   restore: {effect: double, ends: all}
   resetHistory: {effect: double, clears: true}
+  resetBehavior: {effect: double, sets: implementation}
+  reset: {effect: double, clears: true, sets: implementation}
   # It returns the replacement.
   replace: {effect: double, replaces: {object: 0, member: 1}, during: open, original: not_called, sets: binding, operands: [{result: 2}], gives: sinon-double, returns: given}
   mock:
