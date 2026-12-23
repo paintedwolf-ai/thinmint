@@ -1,11 +1,13 @@
 package lower
 
+import "github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+
 // state is where the walk of one test is and what holds there. It reads no
 // source.
 type state struct {
 	*Lowerer
 	*maker
-	relies *reliance
+	relies *resolve.Assumptions
 	*family
 	*memory
 	knowledge

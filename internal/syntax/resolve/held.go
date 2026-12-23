@@ -62,7 +62,7 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 	c, ok := q.shown(value)
 	if d := f.declares(field); ok && d != nil {
 		if !changes(c) {
-			return nil, true, q.relied
+			return nil, true, q.relied.Items()
 		}
 		h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
 		kept = h.name(d.binding(f.rules), d.node, []Constant{c}) && (d.from.Kind() != syntax.Binding || h.use(d.from, []Constant{c}))
@@ -70,7 +70,7 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 			calls = append(calls, got...)
 		}
 	}
-	return calls, kept, q.relied
+	return calls, kept, q.relied.Items()
 }
 
 // shown is a literal, a function, a type, or a list of such values.
