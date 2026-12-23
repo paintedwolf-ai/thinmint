@@ -20,6 +20,7 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 		var region *graph.Region
 		out := r.watch(s.At, func() { region = r.in("expected_failure", s.At, false, run) })
 		region.Variant = "block"
+		gather(region, r.test.Regions)
 		return r.expected(s, base, out, operands, region)
 	case "must_not_fail":
 		out := r.watch(s.At, run)
@@ -37,6 +38,37 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 	c.Fatal = failing(s.Row)
 	r.record(c)
 	return nil
+}
+
+// answersFor says that a check asks how each call in a region ends: the region is
+// a block that expects a failure, a branch or a loop in it, or the function that
+// is written in its place.
+func answersFor(in *graph.Region) bool {
+	for in != nil && partOf(in) {
+		in = in.Parent
+	}
+	return in != nil && in.Kind == "expected_failure"
+}
+
+// partOf says that code in a region belongs to the region around it. A helper
+// that is entered from a block has left a call there.
+func partOf(in *graph.Region) bool {
+	return in.Kind == "branch" || in.Kind == "loop" || in.Kind == "helper" && in.Parent != nil && in.Parent.Kind == "expected_failure" && len(in.Parent.Operations) == 0
+}
+
+// gather gives a block the calls of the regions that belong to it.
+func gather(block *graph.Region, regions []*graph.Region) {
+	own := map[*graph.Region]bool{block: true}
+	for _, in := range regions {
+		if own[in.Parent] && partOf(in) {
+			own[in] = true
+		}
+	}
+	for _, in := range regions {
+		if own[in] && in != block {
+			block.Operations = append(block.Operations, in.Operations...)
+		}
+	}
 }
 
 // subject runs the code that a check is about, and returns its result.
