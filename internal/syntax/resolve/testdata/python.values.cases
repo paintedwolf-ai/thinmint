@@ -1436,3 +1436,47 @@ os.__dict__["LIMIT"] = 5
 print(shop.LIMIT) #? shop.LIMIT
 --- shop.py
 LIMIT = 3
+
+=== list that changes through globals
+constant: varies
+--- t.py
+XS = [1]
+globals()["XS"].append(2)
+print(XS) #? XS
+
+=== list when another changes through globals
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+globals()["YS"].append(2)
+print(XS) #? XS
+
+=== list that is copied through globals
+constant: [1]
+--- t.py
+XS = [1]
+ys = globals()["XS"].copy()
+ys.append(2)
+print(XS) #? XS
+
+=== list whose item is set through globals
+constant: varies
+--- t.py
+XS = [1]
+globals()["XS"][0] = 2
+print(XS) #? XS
+
+=== list whose item is read through globals
+constant: [1]
+--- t.py
+XS = [1]
+assert globals()["XS"][0] == 1
+print(XS) #? XS
+
+=== number that is used through globals
+constant: 3
+--- t.py
+LIMIT = 3
+n = globals()["LIMIT"].bit_length()
+print(LIMIT) #? LIMIT
