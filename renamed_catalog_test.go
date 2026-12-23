@@ -24,11 +24,23 @@ func TestRenamedCatalogPreservesReports(t *testing.T) {
 	renamed, original := renameRules(t, plan)
 
 	base, working := map[string]string{"README": "fixture\n"}, map[string]string{}
+	var exercised []string
 	for _, rule := range plan.Rules {
-		i := slices.IndexFunc(rule.Examples, func(e query.Example) bool { return e.Expect == "match" })
-		if i < 0 {
+		var surfaces []string
+		for _, e := range rule.Examples {
+			if e.Expect == "match" && rule.Unsupported[e.Surface] == "" && !slices.Contains(surfaces, e.Surface) {
+				surfaces = append(surfaces, e.Surface)
+			}
+		}
+		if len(surfaces) == 0 {
 			t.Fatalf("%s has no match example", rule.ID)
 		}
+		surfaces = surfacesOn(t, surfaces...)
+		if len(surfaces) == 0 {
+			continue
+		}
+		exercised = append(exercised, rule.ID)
+		i := slices.IndexFunc(rule.Examples, func(e query.Example) bool { return e.Expect == "match" && slices.Contains(surfaces, e.Surface) })
 		for name, body := range rule.Examples[i].Before {
 			base[path.Join(rule.ID, name)] = body
 		}
@@ -63,9 +75,12 @@ func TestRenamedCatalogPreservesReports(t *testing.T) {
 			}
 		}
 	}
-	for _, rule := range plan.Rules {
-		if !seen[rule.ID] {
-			t.Errorf("no finding exercises %s", rule.ID)
+	if len(exercised) == 0 {
+		t.Fatal("no rule has a match example of a language that is on")
+	}
+	for _, id := range exercised {
+		if !seen[id] {
+			t.Errorf("no finding exercises %s", id)
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -186,6 +187,9 @@ it('expected failure with not()', function (): void {
 		"test_callable.py":    pySrc,
 		"tests/NotTest.php":   phpSrc,
 	}
+	ruby := whereOn(t, "spec/truthy_spec.rb", "bare zero-arg method", "called zero-arg method", "bare zero-arg receiver method")
+	pest := whereOn(t, "tests/NotTest.php", "pest not() toBeTrue", "pest not property toBeTrue", "pest not() toBeFalse", "expected failure with not()")
+	files = supported(t, files)
 	idx := index.New(nil, nil)
 	for rel, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, rel), []byte(content), 0o644); err != nil {
@@ -221,7 +225,7 @@ it('expected failure with not()', function (): void {
 	}
 
 	// Direct graph assertions for Ruby bare zero-arg methods vs Python callable reference.
-	for _, name := range []string{"bare zero-arg method", "called zero-arg method", "bare zero-arg receiver method", "test_py_called_ref"} {
+	for _, name := range append([]string{"test_py_called_ref"}, ruby...) {
 		gt := byName[name]
 		if gt == nil {
 			t.Fatalf("expected test %q not discovered", name)
@@ -248,7 +252,8 @@ it('expected failure with not()', function (): void {
 		"pest not() toBeFalse":        "truthy",
 		"expected failure with not()": "falsy",
 	}
-	for name, wantKind := range wantPestKinds {
+	for _, name := range pest {
+		wantKind := wantPestKinds[name]
 		gt := byName[name]
 		if gt == nil {
 			t.Fatalf("expected Pest test %q not discovered", name)
@@ -266,7 +271,7 @@ it('expected failure with not()', function (): void {
 			t.Errorf("%q: did not lower to check kind %q (checks=%+v)", name, wantKind, gt.Checks)
 		}
 	}
-	if ef := byName["expected failure with not()"]; len(ef.Unknowns) != 0 {
+	if ef := byName["expected failure with not()"]; ef != nil && len(ef.Unknowns) != 0 {
 		t.Errorf("expected failure with not(): unexpected unknowns %+v", ef.Unknowns)
 	}
 
@@ -280,17 +285,7 @@ it('expected failure with not()', function (): void {
 		{"test_py_true_literal", "test_callable.py", 11},
 		{"test_py_not_false_literal", "test_callable.py", 14},
 	}
-	controls := []string{
-		"bare zero-arg method",
-		"called zero-arg method",
-		"bare zero-arg receiver method",
-		"test_py_called_ref",
-		"test_py_false_literal",
-		"pest not() toBeTrue",
-		"pest not property toBeTrue",
-		"pest not() toBeFalse",
-		"expected failure with not()",
-	}
+	controls := slices.Concat([]string{"test_py_called_ref", "test_py_false_literal"}, ruby, pest)
 	wantTotal := len(positives) + len(controls)
 	if rep.Run.Tests != wantTotal {
 		t.Fatalf("discovered %d tests, want %d", rep.Run.Tests, wantTotal)

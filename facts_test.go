@@ -1747,24 +1747,23 @@ rules:
 			t.Fatalf("unexpected boundary/skipped results: %+v", brep)
 		}
 
-		// Retain the intentional pytest.skip suppression control:
-		// production Scan discovers the test, marks it skipped, and reports nothing
-		// (1 test, 1 skipped, 0 findings), while TestRuleExamples rejects an all-skipped
-		// test as an expect:clear control (no_evaluated_targets).
-		skipSrc := "import os\nimport pytest\ndef test_env_skip():\n    if os.environ.get(\"CI\"):\n        pytest.skip(\"ci\")\n    assert compute() == 1\n"
-		initFactTestRepo(t, map[string]string{
-			"test_env.py": skipSrc,
-		})
-		skipRep, err := engine.Scan(bundled, engine.Options{
-			Severity:   "low",
-			Frameworks: frameworks.Builtin(),
-			Paths:      []string{"test_env.py"},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if skipRep.Run.Tests != 1 || skipRep.Run.Skipped != 1 || len(skipRep.Groups) != 0 {
-			t.Fatalf("expected pytest.skip ambient control to be discovered, skipped, and suppressed (1 test, 1 skipped, 0 groups), got tests=%d skipped=%d groups=%d", skipRep.Run.Tests, skipRep.Run.Skipped, len(skipRep.Groups))
+		// A test that always skips itself is counted as skipped and nothing is
+		// reported of it. One that skips itself on some machines runs on the others.
+		for body, skipped := range map[string]int{
+			"    pytest.skip(\"later\")\n":                                  1,
+			"    if os.environ.get(\"CI\"):\n        pytest.skip(\"ci\")\n": 0,
+		} {
+			initFactTestRepo(t, map[string]string{
+				"prod.py":     "def compute():\n    return 1\n",
+				"test_env.py": "import os\nimport pytest\nfrom prod import compute\ndef test_env_skip():\n" + body + "    assert compute() == 1\n",
+			})
+			rep, err := engine.Scan(bundled, engine.Options{Severity: "low", Frameworks: frameworks.Builtin(), Paths: []string{"test_env.py"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rep.Run.Tests != 1 || rep.Run.Skipped != skipped || len(rep.Groups) != 0 {
+				t.Errorf("%q: %d tests, %d skipped, %d groups, want 1, %d, 0", body, rep.Run.Tests, rep.Run.Skipped, len(rep.Groups), skipped)
+			}
 		}
 	})
 
@@ -1941,65 +1940,60 @@ rules:
 			t.Fatalf("expected query.Rule JSON round-trip to preserve 2 examples, err=%v got=%d", err, len(roundTripped.Examples))
 		}
 
-		// (c) Bundled-catalog per-rule supported-surface obligation (RequireSurfaces: true):
-		// the snapshot variant supports [js, ts, tsx]. SnapFull covers js, ts, tsx; SnapMissingTsx
-		// covers only js, ts. Bundled qualification MUST fail SnapMissingTsx on tsx even though
-		// SnapFull covers tsx in the same bundle!
-		mkPositiveSnapRule := func(id string, includeTSX bool) string {
-			ex := `      - name: js_match
-        surface: js
+		// (c) Each rule of a catalog shows a match and a control on every language
+		// that is on, whatever another rule of it covers.
+		constantRule := func(id string, withGo bool) string {
+			ex := `      - name: py_match
+        surface: py
         expect: match
         files:
-          ui.test.js: |
-            test('snap', () => {
-              expect(render()).toMatchSnapshot();
-            });
-      - name: js_control
-        surface: js
+          test_x.py: |
+            def test_x():
+                assert True
+      - name: py_control
+        surface: py
         expect: clear
         files:
-          ui.test.js: |
-            test('snap', () => {
-              expect(render()).toBe("ok");
-            });
-      - name: ts_match
-        surface: ts
-        expect: match
-        files:
-          ui.test.ts: |
-            test('snap', () => {
-              expect(render()).toMatchSnapshot();
-            });
-      - name: ts_control
-        surface: ts
-        expect: clear
-        files:
-          ui.test.ts: |
-            test('snap', () => {
-              expect(render()).toBe("ok");
-            });
+          prod.py: |
+            def compute():
+                return 1
+          test_x.py: |
+            from prod import compute
+            def test_x():
+                assert compute() == 1
 `
-			if includeTSX {
-				ex += `      - name: tsx_match
-        surface: tsx
+			if withGo {
+				ex += `      - name: go_match
+        surface: go
         expect: match
         files:
-          ui.test.tsx: |
-            test('snap', () => {
-              expect(render()).toMatchSnapshot();
-            });
-      - name: tsx_control
-        surface: tsx
+          x_test.go: |
+            package x
+            import "testing"
+            func TestX(t *testing.T) {
+                if 1 != 1 {
+                    t.Fatal()
+                }
+            }
+      - name: go_control
+        surface: go
         expect: clear
         files:
-          ui.test.tsx: |
-            test('snap', () => {
-              expect(render()).toBe("ok");
-            });
+          x.go: |
+            package x
+            func compute() int { return 1 }
+          x_test.go: |
+            package x
+            import "testing"
+            func TestX(t *testing.T) {
+                if compute() != 1 {
+                    t.Fatal()
+                }
+            }
 `
 			}
 			return `  - id: ` + id + `
-    title: Snapshot check
+    title: Constant check
     scope: test
     severity: low
     claim: cannot_fail
@@ -2007,22 +2001,19 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [check_variant, item, snapshot]
+        fact: [check_operator, item, constant]
     witness: source_span
     risk: Risk.
     advice: Advice.
     examples:
 ` + ex
 		}
-
-		// Complete bundled-style rule covering all supported surfaces (js, ts, tsx) passes RequireSurfaces.
-		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveSnapRule("SnapFull", true)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 0 {
-			t.Fatalf("expected complete bundle to pass RequireSurfaces, err=%v rep=%+v", err, rep)
+		required := engine.Options{RequireExamples: true, RequireSurfaces: true}
+		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+constantRule("Full", true)), required); err != nil || len(rep.Failures) != 0 {
+			t.Fatalf("a rule with examples on every language must pass, err=%v rep=%+v", err, rep)
 		}
-
-		// Bundle where SnapFull covers tsx but SnapMissingTsx lacks tsx MUST FAIL SnapMissingTsx on tsx!
-		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveSnapRule("SnapFull", true)+mkPositiveSnapRule("SnapMissingTsx", false)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "SnapMissingTsx" || rep.Failures[0].Surface != "tsx" || rep.Failures[0].Got != "missing_surface" {
-			t.Fatalf("expected RequireSurfaces to fail SnapMissingTsx on tsx with missing_surface, err=%v rep=%+v", err, rep)
+		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+constantRule("Full", true)+constantRule("MissingGo", false)), required); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "MissingGo" || rep.Failures[0].Surface != "go" || rep.Failures[0].Got != "missing_surface" {
+			t.Fatalf("a rule without examples on go must fail there, err=%v rep=%+v", err, rep)
 		}
 
 		// (d) Removing a condition from a rule breaks its control and names the failing control via CLI!
