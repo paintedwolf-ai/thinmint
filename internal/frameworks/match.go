@@ -116,25 +116,33 @@ func (s *Set) Handle(surface, provided string) bool {
 	})
 }
 
-// Receiver returns the full name of the type whose members have bare names in the
-// block of a call. It is false if no row says so, or if the rows disagree.
-func (s *Set) Receiver(surface string, id resolve.Identity, runners ...string) (string, bool) {
+// Receiver returns what the block of a call runs on, for a call with this many
+// arguments beside the block. It is false if no row says anything of it. If the
+// rows that can apply disagree, there may be a receiver and it is empty, so
+// nothing is known of a bare name in the block.
+func (s *Set) Receiver(surface string, id resolve.Identity, arguments int, runners ...string) (Receiver, bool) {
 	m, _ := s.Row(surface, id, runners...)
-	var said []string
-	for _, rows := range m.checks {
+	said := append(receivers[CheckRow](m.checks, arguments), receivers[LifecycleRow](m.lifecycle, arguments)...)
+	switch said = slices.Compact(said); {
+	case len(said) > 1:
+		return Receiver{}, true
+	case len(said) == 0:
+		return Receiver{}, false
+	}
+	return said[0], said[0] != Receiver{}
+}
+
+// receivers returns what each row that takes this many arguments says.
+func receivers[R any, P rowType[R]](origins [][]*R, arguments int) []Receiver {
+	var out []Receiver
+	for _, rows := range origins {
 		for _, r := range rows {
-			said = append(said, r.Receiver)
+			if t := P(r).takes(); t == nil || t.Count == nil || arguments < 0 || slices.Contains(t.Count, arguments) {
+				out = append(out, P(r).receiver())
+			}
 		}
 	}
-	for _, rows := range m.lifecycle {
-		for _, r := range rows {
-			said = append(said, r.Receiver)
-		}
-	}
-	if said = slices.Compact(said); len(said) != 1 || said[0] == "" {
-		return "", false
-	}
-	return said[0], true
+	return out
 }
 
 // Bases returns the direct bases of a failure type, or of the type of a receiver,
@@ -178,7 +186,9 @@ func (s *Set) Registrations(surface string) []Match {
 // says what a module lacks.
 func (s *Set) Supplies(surface, module, member string) (found, macro bool) {
 	m, found := s.match(surface, lastPart(member), func(t *Table, name string) bool {
-		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return module != "" && (b.Import == module || b.Base == module || b.Provided == module) })
+		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool {
+			return module != "" && (b.Import == module || b.Base == module || b.Provided == module)
+		})
 	})
 	return found, slices.ContainsFunc(m.From, func(o Origin) bool {
 		return slices.ContainsFunc(o.Bind, func(b Binding) bool { return b.Import == module && b.Space == "macro" })

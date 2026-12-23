@@ -87,6 +87,29 @@ func (s *Source) place(key string, v *docload.Node) error {
 	return nil
 }
 
+// Receiver is what a block runs on, so that its members have bare names there: a
+// value of a type that the row names, or what stands at a place of the call.
+type Receiver struct {
+	Type string // a full name
+	At   Source
+}
+
+// DecodeDoc reads the full name of a type, the word receiver or a place.
+func (r *Receiver) DecodeDoc(n *docload.Node) error {
+	word, isText := n.Text()
+	if isText && !slices.Contains(sourceWords, word) {
+		r.Type = word
+		return nil
+	}
+	if err := r.At.DecodeDoc(n); err != nil {
+		return err
+	}
+	if !slices.Contains([]string{"receiver", "argument", "type_argument"}, r.At.From) || r.At.Applied || r.At.Called {
+		return n.Errorf("a block runs on the receiver of the call, an argument or a type argument")
+	}
+	return nil
+}
+
 // Operand is an input of a row with its role. A number or label alone is an
 // argument: {expected: 0}.
 type Operand struct {

@@ -490,50 +490,68 @@ func TestReceiver(t *testing.T) {
   same: verify
   plain: {effect: check, kind: unknown}
   both: [{takes: {count: [0]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {count: [1]}, effect: check, kind: unknown, receiver: m.Scope}]
-  differ: [{takes: {count: [0]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {count: [1]}, effect: check, kind: unknown, receiver: m.Other}]
-  some: [{takes: {count: [0]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {count: [1]}, effect: check, kind: unknown}]
+  differ: [{takes: {types: [text]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {types: [any]}, effect: check, kind: unknown, receiver: m.Other}]
+  some: [{takes: {count: [0]}, effect: check, kind: unknown}, {takes: {count: [1]}, effect: check, kind: unknown, receiver: {argument: 0}}]
+  upon: {effect: check, kind: unknown, receiver: receiver}
+  made: {effect: check, kind: unknown, receiver: {type_argument: 0}}
   test: {effect: check, kind: unknown, receiver: m.Scope}
 `, head+`  spec: {registers: test, by: call, receiver: m.Spec}
   test: {registers: test, by: call, receiver: m.Spec}
 `)
-	for _, c := range []struct{ surface, module, name, want string }{
-		{"kt", "m", "verify", "m.Scope"},
-		{"kt", "m", "same", "m.Scope"},
-		{"kt", "m", "both", "m.Scope"},
-		{"kt", "m", "spec", "m.Spec"},
-		{"kt", "m", "plain", ""},
-		{"kt", "m", "differ", ""},
-		{"kt", "m", "some", ""},
-		{"kt", "m", "test", ""}, // two tables that disagree
-		{"kt", "m", "missing", ""},
-		{"kt", "n", "verify", ""},
-		{"java", "m", "verify", ""},
+	scope, open := Receiver{Type: "m.Scope"}, Receiver{}
+	for _, c := range []struct {
+		surface, module, name string
+		arguments             int
+		want                  Receiver
+		said                  bool
+	}{
+		{"kt", "m", "verify", 0, scope, true},
+		{"kt", "m", "same", 0, scope, true},
+		{"kt", "m", "both", -1, scope, true},
+		{"kt", "m", "spec", 1, Receiver{Type: "m.Spec"}, true},
+		{"kt", "m", "plain", 0, open, false},
+		{"kt", "m", "differ", 1, open, true},
+		{"kt", "m", "some", 0, open, false},
+		{"kt", "m", "some", 1, Receiver{At: Source{From: "argument"}}, true},
+		{"kt", "m", "some", -1, open, true}, // a spread can hold any number
+		{"kt", "m", "upon", 0, Receiver{At: Source{From: "receiver"}}, true},
+		{"kt", "m", "made", 0, Receiver{At: Source{From: "type_argument"}}, true},
+		{"kt", "m", "test", 0, open, true}, // two tables that disagree
+		{"kt", "m", "missing", 0, open, false},
+		{"kt", "n", "verify", 0, open, false},
+		{"java", "m", "verify", 0, open, false},
 	} {
 		id := resolve.Identity{Outcome: resolve.External, Module: c.module, Members: []string{c.name}}
-		if got, ok := s.Receiver(c.surface, id); got != c.want || ok != (c.want != "") {
-			t.Errorf("%+v: got %q, %v", c, got, ok)
+		if got, said := s.Receiver(c.surface, id, c.arguments); got != c.want || said != c.said {
+			t.Errorf("%+v: got %+v, %v", c, got, said)
 		}
 	}
 }
 
-func TestReceiverOfMockK(t *testing.T) {
+func TestReceiversOfKotlin(t *testing.T) {
 	t.Parallel()
 	s := Builtin()
-	in, ok := s.Receiver("kt", resolve.Identity{Outcome: resolve.External, Module: "io.mockk", Members: []string{"verify"}})
-	if !ok {
-		t.Fatal("the block of verify has a receiver")
+	of := func(module, name string, arguments int) (Receiver, bool) {
+		return s.Receiver("kt", resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{name}}, arguments)
 	}
-	if found, _ := s.Supplies("kt", in, "withArg"); !found {
-		t.Errorf("%s has withArg itself", in)
+	verify, _ := of("io.mockk", "verify", 1)
+	if found, _ := s.Supplies("kt", verify.Type, "withArg"); !found {
+		t.Errorf("%+v has withArg itself", verify)
 	}
-	if found, _ := s.Supplies("kt", in, "any"); found {
-		t.Errorf("%s has any from its base", in)
+	if found, _ := s.Supplies("kt", verify.Type, "any"); found {
+		t.Errorf("%+v has any from its base", verify)
 	}
-	bases, _ := s.Bases("kt", in)
+	bases, _ := s.Bases("kt", verify.Type)
 	if len(bases) != 1 {
 		t.Fatalf("got bases %v", bases)
 	}
 	if found, _ := s.Supplies("kt", bases[0], "any"); !found {
 		t.Errorf("%s has any", bases[0])
+	}
+	if r, said := of("io.kotest.assertions", "assertSoftly", 0); said {
+		t.Errorf("assertSoftly { } runs on nothing, got %+v", r)
+	}
+	if r, _ := of("io.kotest.assertions", "assertSoftly", 1); r.At.From != "argument" {
+		t.Errorf("assertSoftly(x) { } runs on x, got %+v", r)
 	}
 }

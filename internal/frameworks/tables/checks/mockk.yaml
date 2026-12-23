@@ -10,12 +10,13 @@ names:
     takes: {names: [name, relaxed, moreInterfaces, relaxUnitFun, mockValidator, block]}
     effect: double
     original: not_called
+    receiver: {type_argument: 0}
     operands: [{message: 0}]
     options:
     - {at: {argument: 1}, is: [true, false], then: {original: not_called}}
     - {at: {argument: 3}, is: [true, false], then: {original: not_called}}
   spyk:
-  - {takes: {count: [0]}, effect: double, sets: original}
+  - {takes: {count: [0]}, effect: double, sets: original, receiver: {type_argument: 0}}
   - {takes: {count: [1, 2], types: [text]}, effect: double, sets: original, operands: [{message: 0}]}
   - {takes: {count: [1, 2], types: [any]}, effect: double, sets: original, operands: [{result: 0}, {message: 1}]}
   every: {effect: double, operands: [{call: [block, 0], group: mockk}], yields: mockk-stub, receiver: io.mockk.MockKMatcherScope}
