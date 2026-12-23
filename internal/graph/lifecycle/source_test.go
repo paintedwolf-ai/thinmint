@@ -250,6 +250,31 @@ func TestUsefixtures(t *testing.T) {
 	}
 }
 
+// The fixtures of pytest-mock differ in how long they live. One of the project with
+// the same name goes before them.
+func TestTheFixturesOfPytestMock(t *testing.T) {
+	t.Parallel()
+	const own = "import pytest\n\n@pytest.fixture\ndef mocker():\n    return 3\n\n"
+	for name, c := range map[string]struct {
+		source, provided string
+		shared           bool
+	}{
+		"for a test":         {"def test_a(mocker):\n    pass\n", "pytest_mock.MockerFixture", false},
+		"for a class":        {"def test_a(class_mocker):\n    pass\n", "pytest_mock.MockerFixture", true},
+		"for the run":        {"def test_a(session_mocker):\n    pass\n", "pytest_mock.MockerFixture", true},
+		"one of the project": {own + "def test_a(mocker):\n    pass\n", "", false},
+	} {
+		tests := read(t, map[string]string{"test_a.py": c.source})
+		if len(tests) != 1 || len(tests[0].Inputs) != 1 {
+			t.Errorf("%s: got %q", name, under(tests))
+			continue
+		}
+		if in := tests[0].Inputs[0]; in.Provided != c.provided || in.Shared != c.shared || len(tests[0].Gaps) > 0 {
+			t.Errorf("%s: got %q, shared %v, gaps %q", name, in.Provided, in.Shared, gaps(tests[0]))
+		}
+	}
+}
+
 // What a hook registers through the object of the test is part of that hook, and
 // says nothing by itself about the other tests of the class.
 func TestACleanupInAHook(t *testing.T) {
