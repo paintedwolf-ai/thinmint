@@ -47,6 +47,19 @@ rules:
         def test_render():
             value = render(1)
             assert value == "ab"
+  - name: py_membership_control
+    surface: py
+    expect: clear
+    before:
+      test_render.py: |
+        def test_case():
+            v = render(1)
+            assert "a" in v
+    files:
+      test_render.py: |
+        def test_case():
+            v = render(1)
+            assert v is not None
   - name: py_unknown
     surface: py
     expect: unknown
