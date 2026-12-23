@@ -762,7 +762,7 @@ give the true answer or unknown.
 | `import.path` | relative, package, declared, directory, root, include, module | How does an import path name a file? See [paths](#paths). |
 | `import.binds` | last, first, path, members, none | What local name does a whole import create? |
 | `import.conflict` | error, overloads, last, for each of value, function, type, macro | What happens when two wildcards supply one name? |
-| `import.implicit` | list of modules | What is imported without being written, and which names are ambient? With `conflicts`, a written wildcard that supplies such a name is an error, as in Java. Otherwise it wins. |
+| `import.implicit` | list of modules | What is imported without being written, and which names are ambient? With `conflicts`, a written wildcard that supplies such a name is an error, as in Java. Otherwise it wins. With `types`, modules hold only types, so neither these names nor a wildcard that is not `static` supply a variable or a function. |
 | `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
 | `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. |

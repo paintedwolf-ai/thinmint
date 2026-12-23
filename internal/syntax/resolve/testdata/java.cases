@@ -770,7 +770,6 @@ class A {
 
 === class of the package before a wildcard import
 is: shop/Tool.java:4 function
-today: wrong (the object of a member can be a type)
 --- lib/Tool.java
 package lib;
 
@@ -821,7 +820,6 @@ class A {
 
 === class of the package before java.lang
 is: shop/Record.java:3 class
-today: wrong (the object of a member can be a type)
 --- shop/Record.java
 package shop;
 
@@ -1357,5 +1355,51 @@ class A {
         void f() {
             run(); //? run
         }
+    }
+}
+
+=== variable before a class of its name
+is: shop/Limit.java:4 field
+--- shop/Limit.java
+package shop;
+
+class Limit {
+    int size = 1;
+}
+--- shop/Tool.java
+package shop;
+
+class Tool {
+    static int size = 2;
+}
+--- shop/A.java
+package shop;
+
+import lib.*;
+
+class A {
+    Limit Tool = new Limit();
+
+    int f() {
+        return Tool.size; //? Tool.size
+    }
+}
+
+=== static wildcard import of a type outside the tree
+is: shop/Tool.java:4 function
+--- shop/Tool.java
+package shop;
+
+class Tool {
+    static void run() {}
+}
+--- shop/A.java
+package shop;
+
+import static org.lib.Names.*;
+
+class A {
+    void f() {
+        Tool.run(); //? Tool.run
     }
 }

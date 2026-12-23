@@ -24,6 +24,7 @@ rules:
   import.implicit:
     modules: [java.lang]
     conflicts: true
+    types: true
     ambient: [AbstractMethodError, Appendable, ArithmeticException, ArrayIndexOutOfBoundsException, ArrayStoreException, AssertionError,
       AutoCloseable, Boolean, BootstrapMethodError, Byte, CharSequence, Character, Class, ClassCastException, ClassCircularityError, ClassFormatError,
       ClassLoader, ClassNotFoundException, ClassValue, CloneNotSupportedException, Cloneable, Comparable, Deprecated, Double, Enum,
