@@ -177,6 +177,7 @@ def test_unresolved_preserves_local_tautology():
 `
 
 func TestFindingBehavior(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	t.Run("renaming-and-formatting-preserve-findings", func(t *testing.T) {
 		scan := binaryScanner(t, bin)

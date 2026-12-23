@@ -33,10 +33,7 @@ def test_not_edge():
  it("checked",()=>{assert.ok(/required/.test(value))})`
 	}
 	counts := map[string]int{}
-	builtin, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	builtin := bundledPlanForTests(t)
 	scanRevisions(t, files, files)
 	r, err := engine.Scan(builtin, engine.Options{Rules: []string{"T307"}, Severity: "low"})
 	if err != nil {
