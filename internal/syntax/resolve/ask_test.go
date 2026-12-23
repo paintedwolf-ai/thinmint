@@ -72,24 +72,22 @@ func TestTooManyQuestionsAreAskedOnce(t *testing.T) {
 	t.Parallel()
 	const many = 3 * deepest
 	var b strings.Builder
-	b.WriteString("def f0(): return 1\n")
+	b.WriteString("def f0(): pass\n")
 	for i := range many {
-		fmt.Fprintf(&b, "def f%d(): return f%d()\n", i+1, i)
+		fmt.Fprintf(&b, "f%d = f%d\n", i+1, i)
 	}
 	fmt.Fprintf(&b, "f%d()  #1\nf3()  #2\n", many)
 	p := project(t, nil, map[string]string{"t.py": b.String()})
-	call := at(t, p, "t.py", "#1", fmt.Sprintf("f%d", many)).Parent()
+	last := at(t, p, "t.py", "#1", fmt.Sprintf("f%d", many))
 	first := p.query()
-	if id := first.typ(call); id.Reason != tooMuch {
+	if id := first.identity(last); id.Reason != tooMuch {
 		t.Fatalf("got %s (%s)", said(id), id.Reason)
 	}
 	again := p.query()
-	if id := again.typ(call); id.Reason != tooMuch || again.tries != 0 {
+	if id := again.identity(last); id.Reason != tooMuch || again.tries != 0 {
 		t.Errorf("got %s (%s) after %d more questions", said(id), id.Reason, again.tries)
 	}
-	if id := p.Type(at(t, p, "t.py", "#2", "f3").Parent()); id.Reason == tooMuch {
-		t.Error("a short way counts as too long")
-	}
+	expect(t, p, "t.py", []want{{"#2", "f3", "t.py:1 function"}})
 }
 
 // What was asked before, and by how many at once, does not change an answer.
