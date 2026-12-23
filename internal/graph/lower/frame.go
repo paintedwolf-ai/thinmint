@@ -181,12 +181,19 @@ func (c call) enter(fn *closure) *graph.Value {
 		return c.unresolved(reason)
 	}
 	fn.called = true
+	self, alias := c.receives(fn)
+	f.self = self
 	c.depends(fn.node)
 	c.frames++
 	var v *graph.Value
 	run := func() {
 		v = c.activate(f, func() *graph.Value {
-			c.pass(fn)
+			c.pass(fn, self)
+			if r := fn.node.One(syntax.PartReceiver); alias && r.Valid() {
+				if s := c.placeAt(r.One(syntax.PartTarget)); s != nil {
+					s.alias = true
+				}
+			}
 			return c.bodyOf(fn.node)
 		})
 	}
@@ -225,6 +232,7 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 		known := c.about[all[i]]
 		known.stands = all[i]
 		c.about[v] = known
+		c.standIns[all[i]] = append(c.standIns[all[i]], v)
 		v.Deps, v.Unknown, v.AlwaysTruthy = append(v.Deps, all[i]), all[i].Unknown, all[i].AlwaysTruthy
 		if v.Type == "" {
 			v.Type = all[i].Type
@@ -292,7 +300,7 @@ func (w *walker) aside(c *closure, end flow, mayBe string) {
 			w.region.MayBe = mayBe
 			f := &frame{function: c.node, up: c.up, caller: w.globals, self: c.self}
 			w.activate(f, func() *graph.Value {
-				call{walker: w, at: c.node}.pass(c)
+				call{walker: w, at: c.node}.pass(c, c.self)
 				return w.bodyOf(c.node)
 			})
 		})

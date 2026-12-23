@@ -143,7 +143,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 		f.target = &target{node: f.function, frame: f}
 		w.ends = f.target
 		w.activate(f, func() *graph.Value {
-			call{walker: w, at: s.at, arguments: []argument{{value: s.handle(row)}}}.pass(s.fn)
+			call{walker: w, at: s.at, arguments: []argument{{value: s.handle(row)}}}.pass(s.fn, s.fn.self)
 			return w.bodyOf(s.fn.node)
 		})
 	})
