@@ -83,7 +83,7 @@ func admitsAny(s checks.Step) bool {
 // reached the double.
 func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.made(at, "member")
-	v.Receiver = of
+	v.Receiver, v.Records = of, "calls"
 	var within []*graph.Value
 	placed := false
 	for x := of; x != nil && len(within) < 32; {

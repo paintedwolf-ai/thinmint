@@ -17,10 +17,10 @@ names:
   calledAfter: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
   calledImmediatelyBefore: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
   calledImmediatelyAfter: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
-  args: {effect: step, returns: record}
-  thisValue: args
-  returnValue: args
-  exception: args
+  args: {effect: step, returns: arguments}
+  thisValue: {effect: step, returns: record}
+  returnValue: thisValue
+  exception: thisValue
   firstArg: args
   lastArg: args
   callback: args

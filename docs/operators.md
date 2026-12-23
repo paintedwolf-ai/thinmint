@@ -6,6 +6,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 - `change`  after Test, before Test, change Change
 - `family`  families []Family, family Family
+- `records(Value, RecordKind)` — Value is what a test double recorded of its calls: the arguments that it got, or only whether and how often it was called. (unknown when: no table says which of them the member holds) [surfaces: py, js, ts, tsx, java, kt, rb, php]
 - `table`  tables []Family
 - `test`  test Test
 
@@ -29,7 +30,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Test`  arguments []Value, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, flows []FlowEdge, loops []Loop, operations []Operation, patches []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
 - `Unknown`  call Operation, reach []Value
-- `Value`  arguments []Value, dependencies []Value, iterable Value, origin Operation
+- `Value`  arguments []Value, dependencies []Value, double Value, iterable Value, origin Operation
 
 ## Operand choices
 
@@ -112,7 +113,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `number(Value)` — Value has statically established numeric type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `observes_call_arguments(Check, Value)` — Check looks at the arguments that a double got, where the value is what the double recorded of its calls. A check of the number of calls does not. (unknown when: the check computes with the record in a way that is not followed) [surfaces: py, js, ts, tsx, java, kt, rb, php]
 - `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `on_modeled_path(Test, Check)` — Check executes on at least one modeled control-flow path before any construct unknown. (unknown when: body control flow is incomplete, no paths are modeled, or an unknown path precedes the check) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `possibly_empty_iterable(Value)` — Iterable value can be empty at runtime according to static iteration bounds. (unknown when: iterable cardinality is unmodeled) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

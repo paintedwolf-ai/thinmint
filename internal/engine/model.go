@@ -83,6 +83,9 @@ func (a *arena) wrap(x any) *node {
 		if v.Kind == "quantifier" && len(v.Args) == 2 {
 			a.field(n, "iterable", v.Args[0])
 		}
+		if v.Records != "" {
+			a.field(n, "double", v.Receiver)
+		}
 		if v.Unknown {
 			incomplete(n, "dependencies", "arguments")
 		}
