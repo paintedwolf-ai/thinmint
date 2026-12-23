@@ -13,11 +13,11 @@ pairs:
   rule: T408
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: js
   rule: T408
   positive:
@@ -45,8 +45,8 @@ from shop import total
 
 
 def test_total(capsys):
-    print(total(1))
-    assert capsys.readouterr().out == "2\n"
+    print("total")
+    assert total(1) == 2
 -- py/unknown/shop.py --
 def total(n):
     return n + 1

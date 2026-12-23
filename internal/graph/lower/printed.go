@@ -21,7 +21,7 @@ func (w chooser) onlyOutput(arm syntax.Node) string {
 		if !i.Valid() || i.Kind() != syntax.Call {
 			return ""
 		}
-		switch w.unseen(i) {
+		switch w.onlyWrites(i) {
 		case no:
 			return ""
 		case perhaps:
@@ -35,14 +35,21 @@ func (w chooser) onlyOutput(arm syntax.Node) string {
 	return variant
 }
 
-// unseen says that a call only writes something, and that nothing in the test
+// onlyWrites says that a call only writes something, and that nothing in the test
 // compares what it writes.
-func (w chooser) unseen(call syntax.Node) verdict {
-	row := w.output(call)
+func (w chooser) onlyWrites(call syntax.Node) verdict {
+	if row := w.output(call); row != nil {
+		return w.unseen(row, call)
+	}
+	return no
+}
+
+// unseen says that nothing in the test compares what code writes.
+func (w chooser) unseen(row *frameworks.CheckRow, at syntax.Node) verdict {
 	switch {
-	case row == nil || row.Stream == "stdout" && w.outer.Prints != nil:
+	case row.Stream == "stdout" && w.outer.Prints != nil:
 		return no
-	case row.Stream == "given" || w.captures(row, call):
+	case row.Stream == "given" || w.captures(row, at):
 		return perhaps
 	}
 	return yes
@@ -57,12 +64,12 @@ func (w chooser) output(call syntax.Node) *frameworks.CheckRow {
 	return nil
 }
 
-// captures says that code of the test can get what a call writes.
-func (w chooser) captures(row *frameworks.CheckRow, call syntax.Node) bool {
+// captures says that code of the test can get what code writes.
+func (w chooser) captures(row *frameworks.CheckRow, at syntax.Node) bool {
 	if len(row.SeenBy) == 0 {
 		return false
 	}
-	trees := []*syntax.Tree{call.Tree(), w.outer.Declaration.Tree()}
+	trees := []*syntax.Tree{at.Tree(), w.outer.Declaration.Tree()}
 	inputs := slices.Clone(w.outer.Inputs)
 	for _, h := range slices.Concat(w.outer.Before, w.outer.After) {
 		if h.Body.Valid() {

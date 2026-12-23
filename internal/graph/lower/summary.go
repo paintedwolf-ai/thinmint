@@ -22,13 +22,21 @@ type summary struct {
 	others    bool    // something besides its own statements may throw, or it may not end
 	defers    bool    // it holds code that runs when it ends
 	generates bool
-	writes    []resolve.Binding // variables outside it
-	changes   []changing        // what is in other values
-	open      bool              // it makes a call that is not resolved
-	hides     bool              // it may change more than what is listed
-	prints    bool              // it writes something that a test can capture
+	writes    []resolve.Binding      // variables outside it
+	changes   []changing             // what is in other values
+	open      bool                   // it makes a call that is not resolved
+	hides     bool                   // it may change more than what is listed
+	prints    []*frameworks.CheckRow // what it writes to a stream
 	thrown    []thrown
 	relies    reliance
+}
+
+func (s *summary) print(rows ...*frameworks.CheckRow) {
+	for _, r := range rows {
+		if !slices.Contains(s.prints, r) {
+			s.prints = append(s.prints, r)
+		}
+	}
 }
 
 // changing is a value that code changes something in.
@@ -148,7 +156,7 @@ func (b *summarizer) include(s *summary) {
 	b.out.acts, b.out.others = max(b.out.acts, s.acts), b.out.others || !s.total
 	b.out.callsBack, b.out.hides = b.out.callsBack || s.callsBack, b.out.hides || s.hides
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
-	b.out.prints = b.out.prints || s.prints
+	b.out.print(s.prints...)
 	b.out.relies.add(s.relies.on...)
 }
 
@@ -267,7 +275,9 @@ func (b *summarizer) row(e checks.Expression) {
 			b.out.throws = true // what production code throws is no failure that a test states
 			continue
 		}
-		b.out.prints = b.out.prints || s.Row.Effect == "output"
+		if s.Row.Effect == "output" {
+			b.out.print(s.Row)
+		}
 		if !harmless(s.Row) {
 			b.out.acts, b.out.others = yes, true
 		}

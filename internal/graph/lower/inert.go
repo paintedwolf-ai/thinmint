@@ -52,7 +52,7 @@ func (w chooser) onlyChooses(n syntax.Node) (first syntax.Node, only verdict) {
 // neither checks nor throws.
 func (w chooser) harmlessCall(n syntax.Node) verdict {
 	if _, ok := w.asRow(n); ok {
-		return w.unseen(n)
+		return w.onlyWrites(n)
 	}
 	fns, complete, _ := w.Functions(n.One(syntax.PartCallee))
 	if !complete || len(fns) == 0 {
@@ -72,10 +72,14 @@ func (w chooser) harmless(fn syntax.Node) verdict {
 	switch {
 	case s.acts == yes || s.throws || s.generates || fn.Has(syntax.IsAsync):
 		return no
-	case s.acts == perhaps || s.prints || s.hides || len(s.writes)+len(s.changes) > 0:
+	case s.acts == perhaps || s.hides || len(s.writes)+len(s.changes) > 0:
 		return perhaps // the test may look at what it leaves behind
 	}
-	return yes
+	out := yes
+	for _, row := range s.prints {
+		out = min(out, w.unseen(row, fn))
+	}
+	return out
 }
 
 // inert records a comparison that cannot fail the test, if it is of some variant.
