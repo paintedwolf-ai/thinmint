@@ -21,6 +21,7 @@ type slot struct {
 
 	first    *graph.Value // what it holds on a path that has not written it
 	written  int          // the point of the walk of its first write, or 0
+	alias    bool         // a pointer that holds the object itself, since its place is not known
 	stood    int          // the point from which a double can stand in it, or 0
 	declared bool         // the first write is its declaration, and nothing reads it before
 
@@ -130,6 +131,7 @@ type memory struct {
 	byFrame    map[*frame][]*slot
 	byObject   map[*graph.Value][]*slot
 	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
+	standIns   map[*graph.Value][]*graph.Value // the results that stand for a value
 	someOf     map[*graph.Value]*graph.Value   // the object that a value is an unknown element of
 	losses     map[*graph.Value]*slot          // where the last loss of an object is
 	outside    *slot                           // where the last loss of what is outside the functions is
@@ -159,6 +161,8 @@ type about struct {
 	bound    int           // how often a name was given it
 	read     bool          // a name that holds it was read
 	record   bool          // a literal of a structure
+	typ      syntax.Node   // the type that the source gives for it
+	pinned   bool          // a pointer leads to a part of it
 	sized    *extents      // how many elements it has, though they may have changed
 	results  []syntax.Node // the types that the function declares for each result
 	ordered  bool          // every two values of its type have an order
@@ -184,7 +188,7 @@ type about struct {
 func newMemory() *memory {
 	return &memory{
 		history: newHistory(), choices: numbers{},
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, standIns: map[*graph.Value][]*graph.Value{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},

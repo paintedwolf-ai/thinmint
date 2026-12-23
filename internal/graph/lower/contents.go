@@ -257,26 +257,27 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	return v.Args
 }
 
-// copied says that code which is given a value gets one of its own.
-func (w *knowledge) copied(v *graph.Value) bool {
-	kind := language.Collection
-	if w.about[v].record {
-		kind = language.Record
-	}
-	return v.Kind == collectionKind && slices.Contains(w.rules.ValueCopies, kind)
-}
-
-// isRecord says that a literal makes a structure whose fields are a part of it.
-func (w *knowledge) isRecord(n syntax.Node) bool {
+// isRecord says that a literal makes a structure, or an array of a fixed length,
+// whose parts are a part of it.
+func (w *state) isRecord(n syntax.Node) bool {
 	if n.Attr(syntax.AttrForm) == "record" {
 		return true
 	}
-	t := n.One(syntax.PartType)
-	if n.Attr(syntax.AttrForm) != "" || !t.Valid() || !t.One(syntax.PartName).Valid() {
+	t := w.unnamed(w.typeOfLiteral(n))
+	if !t.Valid() {
 		return false
 	}
-	id := w.names.Identity(t.One(syntax.PartName))
-	return id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
+	switch t.Attr(syntax.AttrForm) {
+	case "record", "array":
+		return true
+	case "", "named":
+		if t.Kind() != syntax.Type || !t.One(syntax.PartName).Valid() {
+			return false
+		}
+		id := w.scope.names.Identity(t.One(syntax.PartName))
+		return id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
+	}
+	return false
 }
 
 // madeOf is the class that a literal states, if it is in the tree.
@@ -352,7 +353,7 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 	}
 	places, known := w.placed(v, by), w.about[v]
 	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by, v}})
-	next := about{instance: known.instance, failure: known.failure, from: known.from}
+	next := about{instance: known.instance, failure: known.failure, from: known.from, record: known.record, typ: known.typ}
 	if kept == elements {
 		least, most := w.size(v)
 		next.sized = &extents{least, most}

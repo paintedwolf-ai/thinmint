@@ -95,6 +95,7 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 		v.Type = "number"
 	}
 	w.about[v] = known
+	w.stated(v, t)
 	w.typeTells(v, t)
 }
 

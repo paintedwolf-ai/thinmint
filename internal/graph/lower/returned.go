@@ -106,11 +106,12 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 		return nil
 	}
 	c.frames++
+	self, _ := c.receives(fn)
 	now, out, region, where, watched, replaced := c.now, c.out, c.region, c.place, c.watched, c.replaced
 	operations, unknowns := len(c.test.Operations), len(c.test.Unknowns)
 	c.now = flow{slices.Clone(now.paths), now.env.push()}
 	c.out, c.region, c.place, c.watched = nil, &graph.Region{}, place{frame: f}, 0
-	c.pass(fn)
+	c.pass(fn, self)
 	if body := fn.node.One(syntax.PartBody); body.Kind() == syntax.Block {
 		items := body.All(syntax.PartItems)
 		for _, i := range items[:len(items)-1] {
