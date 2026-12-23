@@ -247,17 +247,41 @@ func (l *Lowerer) Test(t *lifecycle.Test) *graph.Test
 ```go
 package index
 
-type Index struct{ Frameworks *frameworks.Set } // nil means the built-in tables
+// New returns an index for a revision with these paths. A nil set means the
+// built-in tables.
+func New(tracked map[string]bool, set *frameworks.Set) *Index
 
 func (x *Index) Add(path string, data []byte) error
 func (x *Index) Reuse(from *Index, path string) bool
 func (x *Index) HasParseError(path string) bool
-func (x *Index) DirectDeps(path string, tracked map[string]bool) []string
-func (x *Index) Lowerer(tracked map[string]bool) func(path string) []*graph.Test
+func (x *Index) DirectDeps(path string) []string
+func (x *Index) Affected(changed map[string]bool) map[string]bool
+func (x *Index) Lowerer() func(path string) []*graph.Test
 ```
 
-The engine calls `index` and reads `graph`. The first call of `Lowerer` builds
-the `Program`, and no file can be added after it.
+The engine calls `index` and reads `graph`. It adds every support file, such as
+`go.mod`, whatever else it leaves out, because they say what import paths mean. A
+`Lowerer` answers from the files that the index has when it is made.
+
+### Reuse between revisions
+
+A tree says only what its own file says, so a delta takes the tree of a file
+with the same content from the other revision. No other answer is taken along.
+
+`Affected` says which files must be lowered again, and lists too many rather than
+too few. It starts at the changed paths and follows these links until nothing is
+added:
+
+- A file depends on what `DirectDeps` lists: the files that its imports can
+  mean, those that share its names, and those that a framework reads without an
+  import, such as `conftest.py`.
+- A file can change what it depends on. After `price.rate = 3` in one file, every
+  reader of `price` gets another answer.
+- A support file affects all files.
+- A tracked source file without a tree can depend on anything.
+
+A name that was looked for and not found needs no entry of its own. The index of
+the revision that has the file knows the link, so the engine asks both.
 
 ## Common tree
 
