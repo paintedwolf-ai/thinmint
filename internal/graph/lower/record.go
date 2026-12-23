@@ -52,12 +52,29 @@ func (w *state) compared(c *graph.Check, condition *graph.Value) {
 			return
 		}
 		c.Kind = string(kinds[at])
+		excludesNull(c)
 	} else if condition.Name == symbol(syntax.OpIn) {
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Contains, frameworks.Excludes}[at]), []*graph.Value{right, left}
 		slices.Reverse(c.Original)
 	} else if condition.Name == symbol(syntax.OpNotIn) {
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Excludes, frameworks.Contains}[at]), []*graph.Value{right, left}
 		slices.Reverse(c.Original)
+	}
+}
+
+// excludesNull reads a check that a value differs from null as what it states:
+// that there is a value.
+func excludesNull(c *graph.Check) {
+	if c.Kind != string(frameworks.NotEqual) && c.Kind != string(frameworks.Nonidentity) || len(c.Operands) != 2 {
+		return
+	}
+	at := slices.IndexFunc(c.Operands, func(v *graph.Value) bool { return v.Kind == "null" })
+	if at < 0 {
+		return
+	}
+	c.Kind, c.Operands = string(frameworks.Present), []*graph.Value{c.Operands[1-at]}
+	if len(c.Original) == 2 {
+		c.Original = []string{c.Original[1-at]}
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
@@ -139,6 +140,14 @@ func TestEveryRole(t *testing.T) {
 			t.Errorf("%s is neither followed nor unknown", name)
 		}
 	}
+}
+
+func TestDifferenceFromNull(t *testing.T) {
+	null := func() draft { return st.Lit("null", "") }
+	x := func() draft { return st.Name("x") }
+	expect(t, test(func() drafts { return drafts{st.Call(st.Name("check"), op(syntax.OpNe, x(), null()))} }), "present x")
+	expect(t, test(func() drafts { return drafts{st.Call(st.Name("check"), op(syntax.OpNe, null(), x()))} }), "present x")
+	expect(t, test(func() drafts { return drafts{st.Call(st.Name("check"), op(syntax.OpEq, x(), null()))} }), "equal x,")
 }
 
 func TestHowValuesCompare(t *testing.T) {
