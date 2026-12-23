@@ -747,9 +747,11 @@ states a value for every rule. The resolver and the lowering read them through
 surface. A surface has it until its cases in `internal/syntax/resolve/testdata`
 give the true answer or unknown.
 
-`unsupported` states, for a user, why a surface is not analyzed. `thinmint
-languages` and the report of a scan show it. A surface has it until every one of
-its [conformance pairs](#conformance-pairs) holds.
+`unsupported.yaml` lists the languages that are known and not analyzed yet, with their
+extensions and a reason in words for a user. `thinmint languages` and the
+report of a scan show it, so a file of such a language is named and never
+counted as a file without tests. A language is listed until every one of its
+[conformance pairs](#conformance-pairs) holds, whether or not it has a file of rules yet.
 
 | Rule | Values | Question |
 |---|---|---|
