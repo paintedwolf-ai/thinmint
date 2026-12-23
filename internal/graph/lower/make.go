@@ -13,7 +13,9 @@ type maker struct {
 	about map[*graph.Value]about
 }
 
-func (m maker) span(n syntax.Node) graph.Span {
+func (m maker) span(n syntax.Node) graph.Span { return spanOf(n) }
+
+func spanOf(n syntax.Node) graph.Span {
 	s := n.Span()
 	return graph.Span{Path: n.Tree().Path(), Line: s.Line, Column: s.Column, Start: s.Start, End: s.End}
 }

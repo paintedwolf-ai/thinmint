@@ -22,7 +22,8 @@ func passed(p *graph.Path) []graph.Assumption {
 
 // assumed is everything that a finding about data relies on without evidence in
 // the source: the calls that its path, and each path that its proof rests on,
-// has to pass, and what the reading of its tests takes for granted. A claim about
+// has to pass, what the reading of its tests takes for
+// granted, and that nothing in the project replaces code for longer than a test. A claim about
 // several declarations names them as cases. Any other claim is about the tests
 // of the arena.
 func (a *arena) assumed(data any, proof []query.Step, cases []*graph.Test) []graph.Assumption {
@@ -48,6 +49,7 @@ func (a *arena) assumed(data any, proof []query.Step, cases []*graph.Test) []gra
 	}
 	for _, t := range cases {
 		out = append(out, t.Assumed...)
+		out = append(out, a.outlasting[t.Lang]...)
 	}
 	slices.SortFunc(out, func(a, b graph.Assumption) int {
 		return cmp.Or(cmp.Compare(a.Span.Path, b.Span.Path), cmp.Compare(a.Span.Start, b.Span.Start), cmp.Compare(a.Reason, b.Reason), cmp.Compare(a.Name, b.Name))

@@ -135,6 +135,25 @@ func (s *Set) Handle(surface, provided string) bool {
 	})
 }
 
+// EndWithProvider lists the provided types through which something is replaced
+// until the value itself ends.
+func (s *Set) EndWithProvider(surface string) []string {
+	var out []string
+	for _, t := range s.on(surface) {
+		for _, rows := range t.Checks {
+			if !slices.ContainsFunc(rows, func(r *CheckRow) bool { return r.During == "provider" }) {
+				continue
+			}
+			for _, b := range t.Bind {
+				if b.Provided != "" && !slices.Contains(out, b.Provided) {
+					out = append(out, b.Provided)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // Receiver returns what the block of a call runs on, for a call with this many
 // arguments beside the block. It is false if no row says anything of it. If the
 // rows that can apply disagree, there may be a receiver and it is empty, so

@@ -96,15 +96,20 @@ func (r relying) steps(e checks.Expression) {
 	}
 }
 
+// Assumption writes one assumption as a fact.
+func Assumption(a resolve.Assumption) graph.Assumption {
+	out := graph.Assumption{Reason: string(a.Reason), Name: a.Name}
+	if a.At.Valid() {
+		out.Span = spanOf(a.At)
+	}
+	return out
+}
+
 // assumed writes the assumptions into the facts of the test.
 func (w *walker) assumed(from ...resolve.Assumption) {
 	w.relies.add(from...)
 	for _, a := range w.relies.on {
-		out := graph.Assumption{Reason: string(a.Reason), Name: a.Name}
-		if a.At.Valid() {
-			out.Span = w.span(a.At)
-		}
-		w.test.Assumed = append(w.test.Assumed, out)
+		w.test.Assumed = append(w.test.Assumed, Assumption(a))
 	}
 	slices.SortFunc(w.test.Assumed, func(a, b graph.Assumption) int {
 		return cmp.Or(cmp.Compare(a.Span.Path, b.Span.Path), cmp.Compare(a.Span.Start, b.Span.Start), cmp.Compare(a.Reason, b.Reason), cmp.Compare(a.Name, b.Name))
