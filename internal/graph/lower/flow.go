@@ -112,7 +112,10 @@ func (e *event) or(o *event) *event {
 
 // caught marks an earlier exit of the path as stopped by a handler, or replaced
 // by an exit of the cleanup it ran.
-type caught struct{ exit *graph.Exit }
+type caught struct {
+	exit   *graph.Exit
+	goesOn *graph.Region // the region of the handler that stopped it
+}
 
 // doubted marks a check reached on a path only through a doubtful handler or
 // possible implicit throw.
