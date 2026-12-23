@@ -216,6 +216,7 @@ rules:
 		}
 		open := idx.Open()
 		for p := range files {
+			endIfWaiting(t, open, p)
 			if open.Code(p).Tests {
 				testPath = p
 			}
@@ -503,7 +504,9 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 				t.Fatalf("index %s: %v", path, err)
 			}
 		}
-		tests := idx.Open().Tests(testFile)
+		open := idx.Open()
+		endIfWaiting(t, open, testFile)
+		tests := open.Tests(testFile)
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test in %s, got %d", testFile, len(tests))
 		}

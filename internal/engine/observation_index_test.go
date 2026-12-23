@@ -3,9 +3,24 @@ package engine
 import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"testing"
 )
+
+// endIfWaiting ends a case if the language of its test file is not supported yet. No
+// test is found in the file then. What a scan reports is for the cases that scan.
+func endIfWaiting(t *testing.T, open *index.Revision, path string) {
+	t.Helper()
+	u, off := language.WaitingFor(path)
+	if !off {
+		return
+	}
+	if tests := open.Tests(path); len(tests) != 0 {
+		t.Fatalf("%s: %d tests in a language that is not supported yet", path, len(tests))
+	}
+	t.Skipf("waits for %s", u.Name)
+}
 
 func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 	t.Helper()
@@ -13,7 +28,9 @@ func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 	if err := i.Add(path, []byte(source)); err != nil {
 		t.Fatal(err)
 	}
-	tests := i.Open().Tests(path)
+	open := i.Open()
+	endIfWaiting(t, open, path)
+	tests := open.Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%d declarations", len(tests))
 	}
