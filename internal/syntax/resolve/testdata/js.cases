@@ -2171,6 +2171,7 @@ new Item()
 
 === function given the same value again
 is: a.js:1 function
+today: unknown
 --- a.js
 function price() {}
 price = price
