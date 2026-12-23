@@ -3,6 +3,7 @@ package lower
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -23,6 +24,7 @@ type failure struct {
 	types   []resolve.Identity
 	names   []string
 	unknown bool
+	value   *graph.Value // what was thrown, if that is one value
 }
 
 // raised is the failure of a check whose row names the type, if it does.
@@ -34,7 +36,11 @@ func raised(name string) failure {
 }
 
 func (f failure) or(g failure) failure {
-	return failure{slices.Concat(f.types, g.types), slices.Concat(f.names, g.names), f.unknown || g.unknown}
+	out := failure{types: slices.Concat(f.types, g.types), names: slices.Concat(f.names, g.names), unknown: f.unknown || g.unknown}
+	if f.value == g.value {
+		out.value = f.value
+	}
+	return out
 }
 
 // kinds judges which failures a handler takes.
@@ -52,7 +58,7 @@ func (k kinds) accepts(types []syntax.Node, f failure) verdict {
 	}
 	best := no
 	for _, t := range types {
-		best = max(best, k.takes(typed(k.names.Identity(t)), f))
+		best = max(best, k.takes(k.names.Identity(t), f))
 	}
 	return best
 }
@@ -71,18 +77,23 @@ func (k kinds) acceptsNamed(names []string, types []syntax.Node, f failure) verd
 	return best
 }
 
-// typed is an identity as the type of a failure. A variable or function that
-// gives one does not say which it is.
+// isType says that an identity is a type, as far as that can be seen. A name can
+// also stand for a value or a function.
+func isType(id resolve.Identity) bool {
+	return id.Outcome == resolve.External || id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class
+}
+
+// typed is an identity as the type of a failure, or none.
 func typed(id resolve.Identity) resolve.Identity {
-	if id.Outcome == resolve.Definite && id.Decl.Kind() != syntax.Class {
-		return resolve.Identity{}
+	if isType(id) {
+		return id
 	}
-	return id
+	return resolve.Identity{}
 }
 
 func (k kinds) takes(handler resolve.Identity, f failure) verdict {
 	name := handler.FullName()
-	if handler.Outcome == resolve.Unknown {
+	if !isType(handler) {
 		return perhaps
 	}
 	return k.each(f, name != "" && name == k.rules.FailureTypes.Root,
