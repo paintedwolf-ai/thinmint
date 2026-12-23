@@ -4,11 +4,13 @@ pairs:
   rule: T409
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
     waits: "recovers has its full meaning after the switch"
   unknown:
     expect: [unknown]
+    fails: LC07
 -- go/positive/prod.go --
 package p
 
