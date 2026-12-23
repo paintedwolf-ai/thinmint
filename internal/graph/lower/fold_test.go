@@ -310,6 +310,37 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 		if len(budgetExhausted.Paths) != 2 {
 			t.Errorf("budget-exhausted nested guards: got %d paths, want 2 (conservative unknown)", len(budgetExhausted.Paths))
 		}
+
+		// Cache soundness: evaluating (x == 1) outside any assumption produces
+		// unknown, and evaluating it inside bothArmsAgree proves true on a=true
+		// and false on a=false. Neither branch-specific answer may leak into the
+		// shared/outer cache (so `(x == 1) or (x == 1)` stays open with 2 paths),
+		// and an outer cached unknown must not suppress proving `x == y` under
+		// active assumptions.
+		cacheSound := lowerPython(t, map[string]string{
+			"test_a.py": `def test_a():
+    a = flag()
+    x = 1 if a else 2
+    y = 1 if a else 2
+    if (x == 1) or (x == 1):
+        if x == 2:
+            assert False
+        assert True
+    if x != y:
+        assert False
+`,
+		})["test_a"]
+		if len(cacheSound.Paths) != 2 {
+			t.Errorf("cache soundness: expected 2 paths for (x == 1) or (x == 1), got %d", len(cacheSound.Paths))
+		}
+		for _, c := range cacheSound.Checks {
+			if c.Span.Line == 7 || c.Span.Line == 10 {
+				onPath, known := cacheSound.OnModeledPath(c)
+				if onPath || !known {
+					t.Errorf("cache soundness: unreachable assert False at line %d reported onPath=%v known=%v", c.Span.Line, onPath, known)
+				}
+			}
+		}
 	})
 }
 
