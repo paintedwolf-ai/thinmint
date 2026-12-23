@@ -574,3 +574,36 @@ func TestWhatACallWrites(t *testing.T) {
 		}
 	}
 }
+
+// Subtests that share a result are read together. What an unknown reaches has to
+// stay as it was found.
+func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
+	r, err := readCore(map[string]string{
+		"prod.go":   "package a\n\nfunc total(n int) int { return n + 1 }\n",
+		"a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tgot := total(1)\n\tt.Run(\"one\", func(t *testing.T) {\n\t\tother := total(2)\n\t\tregister(got, other)\n\t})\n\tt.Run(\"two\", func(t *testing.T) {\n\t\tif got != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t})\n}\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, x := range r.all() {
+		for _, u := range x.Unknowns {
+			var reach []string
+			for _, v := range u.Reach {
+				if v == nil {
+					t.Fatalf("%s: %s reaches a value that is missing", x.Name, u.Reason)
+				}
+				reach = append(reach, v.Raw)
+			}
+			if u.Reason == "unresolved call" {
+				found = true
+				if got := strings.Join(reach, " "); got != "total(1) total(2)" {
+					t.Errorf("%s: the call reaches %q", x.Name, got)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("no unresolved call was found")
+	}
+}
