@@ -334,7 +334,7 @@ func (r *reader) yamlNode(n *yaml.Node, depth int) *Node {
 				}
 				switch strings.ToLower(n.Value) {
 				case "yes", "no", "y", "n", "on", "off":
-					s.fail("quote ambiguous text")
+					s.fail("%q is a boolean in some versions of YAML, put it in quotes", n.Value)
 				}
 			}
 			s.text(n.Value)

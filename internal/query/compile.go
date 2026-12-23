@@ -116,6 +116,7 @@ type compiler struct {
 	signatures map[string][]string
 	defs       map[string]*syntax
 	hidden     map[universalKey][]universal
+	variables  int // variables numbered so far
 }
 
 func (c *compiler) attempt(path string, fn func()) {
@@ -481,10 +482,15 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 		}
 	case "complete":
 		target, typ := b.ref(v)
-		if typ != "Test" {
-			v.fail("complete requires Test, got %s", typ)
+		switch {
+		case typ == "Test":
+			return b.completeness(s, "checks", target)
+		case typ != "Value":
+			v.fail("complete requires Test or Value, got %s", typ)
+		case b.root["test"] != "Test":
+			v.fail("complete with a Value requires a rule with test: Test")
 		}
-		return b.completeness(s, "checks", target)
+		return b.completeness(s, "result", target)
 	case "fact", "call":
 		a := v.items()
 		e.name = a[0].str()
