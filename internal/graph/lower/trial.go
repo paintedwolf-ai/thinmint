@@ -61,6 +61,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	if !body.Valid() {
 		body = t.Declaration
 	}
+	w.unfollowed(t)
 	closing{w}.closes(body)
 	w.test.Cost.Work, w.test.Cost.Entered = w.cost.Work, w.cost.Entered
 	share(w.members, w.perhaps)
@@ -89,7 +90,7 @@ func (w *walker) leftOpen(t *lifecycle.Test) {
 		if reason == "" {
 			reason = "something around the test is outside the tree"
 		}
-		if g.Aside {
+		if g.Values || g.Call {
 			w.unknown(unknown{reason: reason, at: g.At, extent: graph.VariableExtent})
 			continue
 		}
@@ -99,6 +100,25 @@ func (w *walker) leftOpen(t *lifecycle.Test) {
 		w.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
 	}
 	w.relies.Add(t.Assumed...)
+}
+
+// unfollowed widens what the test left open about its calls. The walk that knew
+// what a call does has no unknown there. One that did not know has given the
+// call a handle, so it may check anything and end the test.
+func (w *walker) unfollowed(t *lifecycle.Test) {
+	for _, g := range t.Gaps {
+		if !g.Call {
+			continue
+		}
+		at := w.span(g.At)
+		here := func(own bool) func(*graph.Unknown) bool {
+			return func(u *graph.Unknown) bool { return u.Site == at && (u.Reason == g.Reason) == own }
+		}
+		if i := slices.IndexFunc(w.test.Unknowns, here(true)); i >= 0 && slices.ContainsFunc(w.test.Unknowns, here(false)) {
+			u := w.test.Unknowns[i]
+			u.Extent, u.MayCheck, u.MayExit = graph.DeclarationExtent, true, true
+		}
+	}
 }
 
 func (t *trial) run() {
