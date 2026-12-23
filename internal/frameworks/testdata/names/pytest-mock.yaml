@@ -14,8 +14,9 @@ lists:
     patch.dict patch.multiple patch.object resetall seal sentinel spy stop stopall stub
   without:
     rows in the tables of unittest.mock: >-
-      ANY AsyncMock MagicMock Mock NonCallableMagicMock NonCallableMock PropertyMock create_autospec
+      ANY AsyncMock MagicMock Mock NonCallableMagicMock NonCallableMock PropertyMock call
+      create_autospec
     no double, or one without a common meaning: >-
-      DEFAULT async_stub call mock_module mock_open patch.context_manager patch.multiple seal sentinel
+      DEFAULT async_stub mock_module mock_open patch.context_manager patch.multiple seal sentinel
     it ends or clears some of the doubles, which has no form for a double that is an argument: >-
       resetall stop

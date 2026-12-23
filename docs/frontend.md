@@ -228,18 +228,32 @@ type Step struct {
 ```go
 package lifecycle
 
-func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) []*Test
+// New prepares a scan, which reads each file once.
+func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Scan
+
+// Discover also returns the declarations that may be tests. With an error the
+// file was not read, and a report has to name it.
+func (s *Scan) Discover(t *syntax.Tree) ([]*Test, []Unclassified, error)
+
+// TestCode reports whether a place belongs to the tests and not to what they test.
+func (s *Scan) TestCode(n syntax.Node) (is, known bool)
+
+// Settings lists the options in configuration files that change which
+// declarations are tests. The scan does not follow them, so tests can be missing.
+func (s *Scan) Settings() []Setting
 
 type Test struct {
 	Name, Framework string
 	Declaration     syntax.Node
 	Body            syntax.Node // not Valid when it is outside the tree
 	Parent          *Test       // for a subtest
+	Via             []syntax.Node // the calls from the parent to the function that registers it
 	Runs            Verdict     // runs, never, or a condition node
 	Before, After   []Hook      // body, scope and certainty of order, as they run
-	Inputs          []Input     // target, through, provider, shared
+	Inputs          []Input     // target, through, provider, shared, and the annotation that passes it
 	Rows            []Row       // values for each input; one frame each
 	Expects         []checks.Step // a failure expected of the whole body
+	Prints          *Printed      // the output that the test must have
 	Result          Result
 	Gaps            []Gap // what is outside the tree: node, missing identity
 }
@@ -726,8 +740,14 @@ which answers become unknown:
 **A path states what runs if the calls and operations before it complete.** Almost
 any call could raise, so this condition holds for every path. The report states
 it once, and it is not an unknown on each check. That a call does not resolve is
-therefore no reason to doubt that a later check is reached. A failed check, a
-written exit and a loop that may run no times are part of the path itself.
+therefore no reason to doubt that a later check is reached. A written exit and a
+loop that may run no times are part of the path itself.
+
+**A path also assumes that a check passes if the source does not settle its result.**
+When it fails the test has failed, and a rule asks what a test that passes has
+done. A check that is sure to fail and ends the test ends the path. Where something can
+see the failure, as a handler, an expected failure or cleanup, there is a path on which
+the check fails as well.
 
 Every other answer stays. A node that no feasible path reaches has no effect. If
 reaching it is unknown, its effect applies. When the node is in a called
@@ -793,7 +813,7 @@ give the true answer or unknown.
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
 | `import.exports` | the name of a list, a hidden prefix, and an object | What does a wildcard supply, or a file that is loaded? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. `object` is what a file without stated exports puts them on, as in `exports.price = f`, and `whole` is the member that can put another value in its place, as `module.exports` does. |
 | `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
-| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. |
+| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. `getter` is the member of a value in a class body that gives what reading its name gives, as `__get__` does, and `getters` lists the types of the standard library that have it. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
@@ -809,7 +829,7 @@ give the true answer or unknown.
 | `name.suffix` | a suffix for annotations, or none | Which other name does `[Foo]` try? |
 | `element.host` | lower, none | Which element names never refer to a local name? `lower`: a simple one that starts with a lower-case letter or has a hyphen. |
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |
-| `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. |
+| `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. `values` lists the types whose classes make an object of themselves of each value that their body names, as an enumeration does. |
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
@@ -1143,7 +1163,7 @@ Each has `takes`: a `count` of arguments, `types` by position, and `block` for w
 the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
 members, `list` for a list or a tuple, `matcher` for a value with a row in the group that the operand at its place names,
-or one that holds such a value, and `any`. An object or a map that is
+or one that holds such a value, `none` for a parameter without an argument, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
 may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
@@ -1714,11 +1734,18 @@ body, an `init` block or an argument to a base constructor. `by: base` makes a
 class a suite when a base resolves to the bound identity.
 
 `by: convention` states a documented rule of the runner, and all parts it lists
-must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files`,
-`parameter` type, enclosing `base`. With `kind: field` the documented name
+must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files` and
+`parameter` type. An enclosing base is stated by the table's `bind: base`. With `kind: field` the documented name
 is that of a variable or member whose value has the meaning, as with pytest's
 `pytestmark`. A convention is evidence that the runner calls the
 declaration. It says nothing about what the declaration means or tests.
+
+`modifiers` lists what a declaration must also be, by annotation or convention:
+`[public]` where a runner passes over any other method. Without them it registers
+nothing.
+
+`escape` on a convention names a [lifecycle escape](#named-escapes) that must hold
+too, and that can state the output a test must have.
 
 Whether a test runs is `runs`, `never` or a condition. Skip marks, focus on
 another test, class and suite flags, a `decided: build` branch around the
@@ -1734,8 +1761,42 @@ that code can use.
 annotation that has it. If that one is declared outside the tree, its effect is
 unknown. `title` takes places, and each one present is a name of the test. Any
 other key that takes places uses the first one present, since one argument can
-be passed by position or by label. `within` names the class around the test.
+be passed by position or by label. An argument of a registering call that no row reads
+changes nothing. That rests on the assumption that nothing chooses tests by it, which
+the test records, as for a tag of RSpec. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
+
+`marks` on an annotation row says that a member of its name without a row is a mark
+that only the project gives a meaning, as with pytest's `mark`. By itself it changes
+nothing, and the test runs on the assumption that no installed plugin acts on it.
+`read_by` lists the members that read marks. Any module of the project can be loaded as
+a plugin, so each is searched for them. `configured` lists the options of the runner that
+select tests by marks. A mark that one of these reads leaves unknown whether the test
+runs. So does any mark if a name there is not constant.
+
+`declared` on `marks` says how a project declares a mark as its own, which needs no
+assumption: `option` names the option of the runner that lists them, one to a line, in
+the settings of any directory around the test. `by` is a member that code calls with
+that option and a line, and `in` lists the names of the files around the test that can
+do so. The name ends at the first `:` or `(`. A line that is not constant declares
+nothing. What the project's own code does with the mark stays as unknown as before.
+
+A table can state once for its framework the `settings`: the files that the runner reads
+its configuration from. They stand in the order in which it looks for them in one
+directory, each with the `sections` that hold its options. With `needed: true` a file
+without such a section does not count. The files are read as data.
+
+`given` on `marks` lists options that put the mark on every async test, each with the
+value that does. The first file that counts in the nearest directory around the test
+decides, and no other. The mark is there only if this file sets exactly that value as a
+constant. An option that starts with a dash stands in the text of the others and wins
+over them. A file that cannot be read, or a value that is not constant, leaves unknown
+whether the mark is there. A test that is not async gets nothing from it. If a file
+further out says something else, the test records the assumption that the tests are
+started at the nearest one.
+
+`configured` on a `convention` lists the options that replace a part of it. They are not
+followed. The scan lists each one that the project sets, since tests can be missing then.
 
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
@@ -1752,8 +1813,9 @@ A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
 one. After-hooks run in reverse, on every exit. An override replaces the base's
 hook of the same name. In a scope, `order` is `written` or `reversed` when the
-framework documents it. Otherwise it is unknown and matters only if the hooks
-touch the same state. Whether a hook skips the test follows from its body. The
+framework documents it, or `first` when the hooks of a row run before the scope's others
+with the same `when` and `each`, wherever they stand. Without it the order is unknown,
+which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
 body of an `around` hook is split at its `yield` or at the call of its
 parameter.
 
@@ -1775,7 +1837,9 @@ of its own, as `unittest.mock.MagicMock` does, the value is what a call of that 
 same way. A row's `searched` lists where providers are looked for: the class, the
 file, or files of a given name in each directory outward. A cycle or two equal
 providers is unknown. A provider with `when: before` also runs for tests that do not
-ask for it.
+ask for it. `asks` on an annotation holds the names of providers that the test needs
+without a parameter for them, as pytest's `usefixtures` does. They are looked for in the
+same way. If a name is not constant, the setup is unknown.
 
 State that outlives one test is marked `shared`. This covers scope-level hooks,
 static fields, module variables that are written, and providers with a wider
@@ -1802,10 +1866,17 @@ one, gives a single test with unknown inputs.
 
 `result` says how the framework judges what the body returns: `ignored`, `truth`
 (a property must return true), `failure` (a `Result`, an error or a process
-status can fail the test) or `settles` (a returned promise that rejects fails
-it). A callback such as `done(reason)` is a `provided` value whose call has the
+status can fail the test), `settles` (a returned promise that rejects fails it)
+or `unknown` (the value is judged, and the row cannot say how, as with
+`ExpectedResult` of NUnit). Rows on one test that disagree give `unknown` too.
+From it nothing definite follows, neither that nothing is checked nor that a
+returned value passes. A callback such as `done(reason)` is a `provided` value whose call has the
 effect `failure` when its operand is present. With any value but `ignored`, a
 test without a written check can still fail.
+
+Where a call only prepares an async body (`call.async: deferred`), the body of an
+async test runs only if something waits for it. If no row on the test or around it
+has a `result` other than `ignored`, whether the test runs is unknown.
 
 ### When something is missing
 

@@ -4,6 +4,7 @@ framework: testing
 surfaces: [go]
 bind:
 - ambient: true
+# A benchmark is not here, since it has no reason to check anything.
 names:
   Test:
     registers: test
@@ -12,13 +13,15 @@ names:
     through: parameter
     matched: position
     provides: testing.T
-  Benchmark:
-    registers: test
+  TestMain:
+    registers: hook
     by: convention
-    convention: {pattern: '^Benchmark(\P{Ll}.*)?$', kind: function, files: ["*_test.go"], parameter: testing.B}
+    convention: {kind: function, files: ["*_test.go"], parameter: testing.M}
+    when: around
+    each: scope
     through: parameter
     matched: position
-    provides: testing.B
+    provides: testing.M
   Fuzz:
     registers: test
     by: convention
@@ -26,3 +29,4 @@ names:
     through: parameter
     matched: position
     provides: testing.F
+  Example: {registers: test, by: convention, convention: {pattern: '^Example(\P{Ll}.*)?$', kind: function, files: ["*_test.go"], escape: go_example_output}}

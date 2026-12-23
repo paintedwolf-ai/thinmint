@@ -25,7 +25,9 @@ type arrival struct {
 	maybe bool
 }
 
-// arrivals gives what a file loads. A file runs only the first time.
+// arrivals gives what a file loads. A file runs only the first time. It is
+// remembered even where it relied on a question that is still open, so in a
+// circle of files that load each other by names it can depend on the order.
 func (q *importing) arrivals(f *file) map[*file]arrival {
 	if got, ok := q.loads.Load(f); ok {
 		return got.(map[*file]arrival)

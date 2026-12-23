@@ -35,7 +35,7 @@ lists:
       Session Stash StashKey SubtestReport TempPathFactory TempdirFactory TerminalReporter
       TestReport TestShortLogReport Testdir UsageError WarningsRecorder __version__ version_tuple
     a check that no row can say: >-
-      RaisesExc RaisesGroup Subtests deprecated_call
+      RaisesExc RaisesGroup Subtests
     no check: >-
       cmdline console_main freeze_includes hookimpl hookspec main register_assert_rewrite set_trace
     it ends the run: >-

@@ -41,6 +41,24 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 	return choose[LifecycleRow](m.lifecycle, c)
 }
 
+// Chosen lists the places whose value the options of a lifecycle row explain:
+// one that chooses an option or may, and one that switches it off. It is true if
+// an option holds or may hold.
+func (m Match) Chosen(c Call) (places []Source, any bool) {
+	for _, rows := range m.lifecycle {
+		for _, r := range rows {
+			for _, o := range r.Options {
+				holds := o.holds(c) != no
+				if holds || o.Not != nil {
+					places = append(places, o.At...)
+				}
+				any = any || holds
+			}
+		}
+	}
+	return places, any
+}
+
 // Row returns the rows of a resolved name. The members of a provided value have
 // the name of that value as their module. runners are the frameworks that may run
 // the code, or none if that is not known. Only their ambient names count.
