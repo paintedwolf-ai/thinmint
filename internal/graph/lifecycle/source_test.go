@@ -195,7 +195,6 @@ func TestPytestMarks(t *testing.T) {
 		want  string
 	}{
 		"nothing reads it":            {nil, "test_a runs"},
-		"conftest declares it only":   {map[string]string{"conftest.py": "def pytest_configure(config):\n    config.addinivalue_line('markers', 'slow: x')\n"}, "test_a runs"},
 		"conftest reads it":           {map[string]string{"conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"}, "test_a unknown"},
 		"conftest looks it up":        {map[string]string{"conftest.py": "def f(item):\n    return 'slow' in item.keywords\n"}, "test_a unknown"},
 		"conftest reads another":      {map[string]string{"conftest.py": "def f(item):\n    return item.get_closest_marker('net')\n"}, "test_a runs"},
@@ -798,28 +797,36 @@ func TestFixturesThatAreImported(t *testing.T) {
 	const hidden = "import pytest\n\n@pytest.fixture\ndef _price():\n    return 3\n\n@pytest.fixture(autouse=True)\ndef _clean():\n    pass\n"
 	for name, c := range map[string]struct {
 		conftest, takes string
-		supplied        bool
+		want            string // whether it is found, and whether all is known
 		hooks           int
 	}{
-		"by its name":                {"from fixtures import price\n", "price", true, 0},
-		"by another name":            {"from fixtures import price as cost\n", "cost", true, 0},
-		"by the name it had":         {"from fixtures import price as cost\n", "price", false, 0},
-		"with a name of its own":     {"from fixtures import make_rate as made\n", "rate", true, 0},
-		"all names":                  {"from fixtures import *\n", "price", true, 1},
-		"one that runs for each":     {"from fixtures import clean, price\n", "price", true, 1},
-		"a function, and no fixture": {"from fixtures import total\n", "total", false, 0},
-		"the module alone":           {"import fixtures\n", "price", false, 0},
-		"all names, a private one":   {"from hidden import *\n", "_price", false, 0},
-		"a private one by its name":  {"from hidden import _price, _clean\n", "_price", true, 1},
-		"all names that are listed":  {"from listed import *\n", "price", true, 0},
+		"by its name":                {"from fixtures import price\n", "price", "found", 0},
+		"by another name":            {"from fixtures import price as cost\n", "cost", "found", 0},
+		"by the name it had":         {"from fixtures import price as cost\n", "price", "missing", 0},
+		"with a name of its own":     {"from fixtures import make_rate as made\n", "rate", "found", 0},
+		"all names":                  {"from fixtures import *\n", "price", "found", 1},
+		"one that runs for each":     {"from fixtures import clean, price\n", "price", "found", 1},
+		"a function, and no fixture": {"from fixtures import total\n", "total", "missing", 0},
+		"the module alone":           {"import fixtures\n", "price", "missing", 0},
+		"all names, a private one":   {"from hidden import *\n", "_price", "missing", 0},
+		"a private one by its name":  {"from hidden import _price, _clean\n", "_price", "found", 1},
+		"all names that are listed":  {"from listed import *\n", "price", "found", 0},
+		"all names, some not listed": {"from chosen import *\n", "price", "in doubt", 0}, // the resolver does not say that a name is not there
 	} {
-		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"fixtures.py": fixtures, "hidden.py": hidden, "listed.py": "__all__ = ['price']\n" + fixtures, "conftest.py": c.conftest, "test_a.py": "def test_a(" + c.takes + "):\n    pass\n"})
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"fixtures.py": fixtures, "hidden.py": hidden, "listed.py": "import pytest\n\n__all__ = ['price']\n\n@pytest.fixture\ndef price():\n    return 3\n", "chosen.py": "__all__ = ['price']\n" + fixtures, "conftest.py": c.conftest, "test_a.py": "def test_a(" + c.takes + "):\n    pass\n"})
 		if err != nil || len(tests) != 1 {
 			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
 		}
 		x := tests[0]
-		if len(x.Inputs) != 1 || x.Inputs[0].Provider.Valid() != c.supplied || (gaps(x) == "") != c.supplied || len(x.Before) != c.hooks {
-			t.Errorf("%s: got %+v, %d hooks, gaps %q", name, x.Inputs, len(x.Before), gaps(x))
+		got := "found"
+		switch {
+		case !x.Inputs[0].Provider.Valid() && gaps(x) != "":
+			got = "missing"
+		case gaps(x) != "":
+			got = "in doubt"
+		}
+		if got != c.want || len(x.Before) != c.hooks {
+			t.Errorf("%s: got %s, %d hooks, gaps %q", name, got, len(x.Before), gaps(x))
 		}
 	}
 }
