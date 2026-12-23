@@ -1,0 +1,38 @@
+obligation: "A key or a part of a map is not one of its values."
+pairs:
+- surface: php
+  rule: kind_excludes
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- php/positive/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertNotContains("ab", $got);
+  }
+}
+-- php/control/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertArrayNotHasKey("ab", $got);
+  }
+}
+-- php/unknown/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->$check("ab", $got);
+  }
+}

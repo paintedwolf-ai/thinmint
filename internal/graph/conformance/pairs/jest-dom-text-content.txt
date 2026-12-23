@@ -1,0 +1,32 @@
+obligation: "The check reads the text of an element with its white space collapsed."
+pairs:
+- surface: js
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import { expect, test } from "@jest/globals";
+test("x", () => {
+  const got = f(1);
+  expect(got.textContent).toBe("a  b");
+  expect(got).toHaveTextContent("a b");
+})
+-- js/control/x.test.js --
+import { expect, test } from "@jest/globals";
+test("x", () => {
+  const got = f(1);
+  expect(got.textContent).toBe("a  b");
+  expect(got.textContent).toBe("a b");
+})
+-- js/unknown/x.test.js --
+import { expect, test } from "@jest/globals";
+test("x", () => {
+  const got = f(1);
+  expect(got.textContent).toBe("a  b");
+  expect(got).toHaveTextContent(g());
+})
