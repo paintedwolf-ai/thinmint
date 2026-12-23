@@ -13,7 +13,8 @@ type call struct {
 	*reader
 	link
 	receiver   syntax.Node
-	later      []link // the links after it that can belong to it
+	replaced   syntax.Node // the member that the double of the chain replaces
+	later      []link      // the links after it that can belong to it
 	claimed    map[syntax.Node]bool
 	matchers   map[syntax.Node]bool // the operands that are matchers, or can be
 	asked      []string             // the later links that the row asks for
@@ -76,6 +77,8 @@ func (c *call) at(s frameworks.Source) found {
 		}
 	case "receiver":
 		return holds(c.receiver)
+	case "replaced":
+		return holds(c.replaced)
 	case "block":
 		return holds(block(c.node), c.node.One(syntax.PartBlock))
 	case "link":

@@ -1292,8 +1292,14 @@ are:
   as with Mockery. Without the key it is ignored, as with Jest. A count of zero changes
   neither of them: the calls that `never()` describes fail, and so do the others. Negation
   does: with `expected`, a negated check rejects only the calls it describes, as RSpec's
-  `not_to receive(:save).with(3)` does. With `fail` it rejects the others as well. A framework whose source
+  `not_to receive(:save).with(3)` does. With `fail` it rejects the others as well,
+  and whether a call with further arguments is one of the others is unknown: PHPUnit's
+  `with(3)` accepts `save(3, 4)`. A framework whose source
   has not been read for this gets no row for these arguments.
+  A double can say it for all its members: `others: expected`, `fail` or `ignored` on the
+  row that makes it, or on a step that changes it, goes before what the expected call says.
+  A strict mock of Moq rejects what no setup accepts, and a spy of Mockery lets it through.
+  If the double leaves it open, a check that covers later calls is unknown.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
@@ -1335,6 +1341,7 @@ unknown.
 | `run` | The check happens when control reaches it. This is the default. |
 | `compile` | The compiler or type checker makes the check. |
 | `end` | The check is made when the test ends, and covers the calls after its statement. |
+| `verified` | As `end`, but only if a `verify` runs. |
 
 A compile-time check protects the build. It holds wherever it is written, so it
 has no region, no path and no order among the other checks, and an exit before it
@@ -1349,9 +1356,20 @@ or keeps it from being made, a row says so, and without that row the check is un
 In the chain that such a check yields, or any check of one `call`, each link belongs to
 the one expected call: a step with `call`, `arguments` or `count` limits which calls
 count, and one with `sets` says what they give. A `count` in a link takes the place of
-one that the row states as a `value`. A `call` with `refers: declaration` is the name of
-the member, as in `method("save")`. A name that is not constant, no name, two numbers that are not a range, or a
+one that the row states as a `value`. `call: replaced` is the member that the double of the
+chain replaces, for a number that follows it as in `shouldReceive("save")->once()`. The
+links between the two belong to the expected call as well. A `call` with `refers: declaration` is the name of
+the member, as in `method("save")`. A name that is not constant, no name, two numbers that are
+not a range, or a
 link without a row leave the whole check unknown.
+
+**`effect: verify`** makes the checks with `evaluated: verified`. Its subject is one
+double, as with `mock.verify()`, or `none` for every double of the framework, as with
+`Mockery::close()`. On a type it holds for each test of a class that has the type as
+a base or takes it in as a trait. A check for which no `verify` is known to run is unknown:
+it is neither a check that passes nor one that is missing. Some frameworks fail at the
+call itself if there are too many. A row does not say so, and such a check is unknown too.
+A project that expects calls and never verifies them is a candidate for a rule.
 
 ### Links
 
@@ -1398,7 +1416,7 @@ A step with its own `subject` replaces the chain's subject. Pest's `and($y)` has
 `passed`, or the `difference`. A branch on that value which fails the test is a check
 with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }`.
 
-`failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
+`verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
 `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
 `quantifier`, `reversible`, `nullable`, `pure`, `completes` and `waits` use the
 same bindings and operand sources.
