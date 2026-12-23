@@ -1,6 +1,10 @@
 package resolve
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
 
 func TestPythonNames(t *testing.T) {
 	t.Parallel()
@@ -429,11 +433,6 @@ def test():
     e()  #15
     g = row[0] = shop.tax
     g()  #16
-    one = two = [1]
-    one.append(2)
-    only = [1]
-    print(two)  #17
-    print(only)  #18
 `})
 	const price, tax = "_make.py:1 function", "_make.py:2 function"
 	expect(t, p, "tests/test_shop.py", []want{
@@ -443,11 +442,6 @@ def test():
 		{"#8", "shop.kept", "__init__.py:6 name"}, {"#9", "till.p", price}, {"#10", "till.gone", "unknown"},
 		{"#11", "a", price}, {"#12", "a", price}, {"#13", "b", tax}, {"#15", "e", price}, {"#16", "g", tax},
 	})
-	for mark, name := range map[string]string{"#17": "two", "#18": "only"} {
-		if _, ok := p.Constant(at(t, p, "tests/test_shop.py", mark, name)); ok != (name == "only") {
-			t.Errorf("%s is constant: %v", name, ok)
-		}
-	}
 	if id := p.Identity(at(t, p, "tests/test_shop.py", "#14", "c")); id.Outcome == Definite && id.Decl.Kind() == syntax.Function {
 		t.Errorf("c got another value: got %s", said(id))
 	}

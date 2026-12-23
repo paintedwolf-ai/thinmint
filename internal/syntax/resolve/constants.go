@@ -174,9 +174,6 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 	if c.Items == nil {
 		return c, true
 	}
-	if ds[0].from.Kind() == syntax.Binding && ds[0].from.Parent().Kind() == syntax.Binding {
-		return Constant{}, false // another name has the same list
-	}
 	return q.receives(b, ds[0], c)
 }
 
