@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"slices"
+
 	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -155,15 +157,42 @@ func (b binder) bindName(t syntax.Node, v *graph.Value) {
 		return
 	}
 	s := b.slotOf(id.Binding)
-	if old := b.now.env.get(s); old != nil && old != v && len(b.controls) == 0 && b.about[old].bound == 1 && !b.about[old].read {
+	if old := b.now.env.get(s); old != nil && old != v && b.about[old].bound == 1 && !b.about[old].read && b.once() && !b.seenInside(id.Binding) {
 		old.Killed = true
 	}
 	if v != nil {
 		known := b.about[v]
 		known.bound++
+		if !b.once() {
+			known.bound++ // another round can read what this one gives
+		}
 		b.about[v] = known
 	}
 	b.set(s, v)
+}
+
+// once says that every run of the test comes here, and one time.
+func (w *state) once() bool {
+	for r := w.region; r != nil; r = r.Parent {
+		if r.Kind == "loop" {
+			return false
+		}
+	}
+	return !w.conditional && len(w.controls) == 0
+}
+
+// seenInside says that a function inside the one that declares a variable
+// mentions it, and can read it whenever it runs.
+func (w *state) seenInside(b resolve.Binding) bool {
+	var seen func(syntax.Node) bool
+	seen = func(n syntax.Node) bool {
+		if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+			t := w.Touches(n)
+			return !t.Complete || slices.Contains(t.Reads, b) || slices.Contains(t.Captures, b)
+		}
+		return slices.ContainsFunc(n.Children(), seen)
+	}
+	return !b.Scope.Valid() || slices.ContainsFunc(b.Scope.Children(), seen)
 }
 
 // store writes an element. With a key that is not a literal it may be any.
