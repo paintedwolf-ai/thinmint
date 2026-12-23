@@ -22,23 +22,32 @@ func ofInstance(bind []frameworks.Binding) bool {
 	return len(bind) > 0 && !slices.ContainsFunc(bind, func(b frameworks.Binding) bool { return b.Provided == "" && b.Base == "" })
 }
 
-// follow walks a function that a test calls with its handle. What that function
-// registers belongs to the test.
+// follow walks a function that a test calls with its handle, or on the object of
+// its class. What that function registers belongs to the test.
 func (e *engine) follow(n syntax.Node, p place) {
-	if p.parent == nil || n.Kind() != syntax.Call || len(n.All(syntax.PartArguments)) == 0 {
+	if p.parent == nil || n.Kind() != syntax.Call {
 		return
 	}
 	id := e.Identity(n.One(syntax.PartCallee))
 	if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Function || slices.Contains(p.calls, id.Decl) || len(p.calls) == maxFollowed {
 		return
 	}
-	if !slices.ContainsFunc(id.Decl.All(syntax.PartParameters), func(q syntax.Node) bool { return e.isHandle(parameterType(q), p.parent) }) {
+	given := len(n.All(syntax.PartArguments)) > 0 && slices.ContainsFunc(id.Decl.All(syntax.PartParameters), func(q syntax.Node) bool { return e.isHandle(parameterType(q), p.parent) })
+	if !given && !e.ofClass(id.Decl, p.scope) {
 		return
 	}
 	p.calls, p.direct = append(slices.Clip(p.calls), id.Decl), false
 	if body := id.Decl.One(syntax.PartBody); body.Valid() { // a method of an interface has none
 		e.walk(body, p)
 	}
+}
+
+// ofClass reports whether a class around a place, or a base of it, declares a
+// method.
+func (e *engine) ofClass(method syntax.Node, s *scope) bool {
+	return slices.ContainsFunc(s.chain(), func(s *scope) bool {
+		return s.kind == inClass && slices.ContainsFunc(s.family(), func(c *scope) bool { return slices.Contains(e.members(c.node), method) })
+	})
 }
 
 // isHandle reports whether a type is what a test or one around it was given.
