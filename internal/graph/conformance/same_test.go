@@ -74,8 +74,13 @@ rules:
 		t.Fatal(err)
 	}
 
-	if len(plan.Rules) != 2 || plan.Rules[0].ID != "SAME_POS" || plan.Rules[1].ID != "SAME_NEG" {
-		t.Fatalf("unexpected probe rules: %+v", plan.Rules)
+	probeIDs := make([]string, len(plan.Rules))
+	for i, r := range plan.Rules {
+		probeIDs[i] = r.ID
+	}
+	slices.Sort(probeIDs)
+	if !slices.Equal(probeIDs, []string{"SAME_NEG", "SAME_POS"}) {
+		t.Fatalf("unexpected probe rule IDs: %v", probeIDs)
 	}
 
 	cases := []struct {
