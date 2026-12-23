@@ -18,12 +18,18 @@ type project struct {
 	*frameworks.Set
 	scan     *Scan
 	text     func(syntax.Node) (string, bool) // the constant text of an expression
-	reads    map[*frameworks.MarkReaders]markReads
+	reads    map[reading]markReads
 	declared map[declaring][]string
 }
 
+// reading is a directory whose tests share what the runner's settings select.
+type reading struct {
+	by  *frameworks.MarkReaders
+	dir string
+}
+
 func newProject(s *Scan, text func(syntax.Node) (string, bool)) *project {
-	return &project{program: s.program, Set: s.set, scan: s, text: text, reads: map[*frameworks.MarkReaders]markReads{}, declared: map[declaring][]string{}}
+	return &project{program: s.program, Set: s.set, scan: s, text: text, reads: map[reading]markReads{}, declared: map[declaring][]string{}}
 }
 
 // markReads is what the project reads of its own marks.
@@ -160,21 +166,14 @@ func around(p program, t *syntax.Tree, name string) []*syntax.Tree {
 // outward.
 func (p *project) markReads(t *syntax.Tree, framework string) markReads {
 	by := p.Marks(framework)
-	if out, ok := p.reads[by]; ok {
+	key := reading{by, path.Dir(t.Path())}
+	if out, ok := p.reads[key]; ok {
 		return out
 	}
 	var out markReads
-	sight := p.scan.sight(t)
-	out.add(sight.marksReadBy(by, func() markReads {
-		var out markReads
-		c := newCarriers(p, by, t.Surface().Name, sight.trees)
-		for _, one := range sight.trees {
-			out.add(c.readsIn(one.Root()))
-		}
-		return out
-	}))
+	out.add(p.scan.sight(t).marksReadBy(by))
 	for _, option := range by.Configured {
-		for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
+		for dir := key.dir; ; dir = path.Dir(dir) {
 			for _, f := range p.Settings(framework) {
 				out.add(selected(string(p.scan.support[path.Join(dir, f.File)]), option))
 			}
@@ -183,7 +182,7 @@ func (p *project) markReads(t *syntax.Tree, framework string) markReads {
 			}
 		}
 	}
-	p.reads[by] = out
+	p.reads[key] = out
 	return out
 }
 

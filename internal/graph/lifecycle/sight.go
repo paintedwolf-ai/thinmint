@@ -12,30 +12,24 @@ import (
 // sight is what the files that a surface can name say together. It is the same
 // for each of them, so a scan reads it once.
 type sight struct {
+	scan     *Scan
+	surface  string
 	trees    []*syntax.Tree
-	beside   map[string][]*syntax.Tree                      // by directory
-	launches answered[map[syntax.Node][]resolve.Assumption] // the classes that a call runs as a suite, with what finding that relies on
+	beside   map[string][]*syntax.Tree // by directory
+	launches func() map[syntax.Node][]resolve.Assumption
 
 	mu    sync.Mutex
-	marks map[*frameworks.MarkReaders]*answered[markReads]
+	marks map[*frameworks.MarkReaders]func() markReads
 }
 
-// answered is what the first who asks finds.
-type answered[T any] struct {
-	once   sync.Once
-	answer T
-	failed any
-}
-
-func (s *answered[T]) get(find func() T) T {
-	s.once.Do(func() {
-		defer func() { s.failed = recover() }()
-		s.answer = find()
-	})
-	if s.failed != nil {
-		panic(s.failed) // no file may take what was not read for an answer
+func (s *Scan) newReader() *reader {
+	return &reader{
+		program:  s.program,
+		Set:      s.set,
+		byName:   map[string][]provision{},
+		searches: map[string][]string{},
+		calls:    map[string]map[string]bool{},
 	}
-	return s.answer
 }
 
 // sight returns what the files say that a tree can name.
@@ -45,10 +39,21 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 	name := t.Surface().Name
 	out := s.sights[name]
 	if out == nil {
-		out = &sight{trees: s.program.Visible(name), beside: map[string][]*syntax.Tree{}, marks: map[*frameworks.MarkReaders]*answered[markReads]{}}
-		for _, one := range out.trees {
+		trees := s.program.Visible(name)
+		beside := map[string][]*syntax.Tree{}
+		for _, one := range trees {
 			dir := path.Dir(one.Path())
-			out.beside[dir] = append(out.beside[dir], one)
+			beside[dir] = append(beside[dir], one)
+		}
+		out = &sight{
+			scan:    s,
+			surface: name,
+			trees:   trees,
+			beside:  beside,
+			launches: sync.OnceValue(func() map[syntax.Node][]resolve.Assumption {
+				return s.newReader().launchesIn(trees)
+			}),
+			marks: map[*frameworks.MarkReaders]func() markReads{},
 		}
 		s.sights[name] = out
 	}
@@ -56,13 +61,22 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 }
 
 // marksReadBy lists the marks that the code looks at.
-func (s *sight) marksReadBy(by *frameworks.MarkReaders, find func() markReads) markReads {
+func (s *sight) marksReadBy(by *frameworks.MarkReaders) markReads {
 	s.mu.Lock()
-	one := s.marks[by]
-	if one == nil {
-		one = &answered[markReads]{}
-		s.marks[by] = one
+	read := s.marks[by]
+	if read == nil {
+		read = sync.OnceValue(func() markReads {
+			r := s.scan.newReader()
+			p := newProject(s.scan, r.constantText)
+			var out markReads
+			c := newCarriers(p, by, s.surface, s.trees)
+			for _, one := range s.trees {
+				out.add(c.readsIn(one.Root()))
+			}
+			return out
+		})
+		s.marks[by] = read
 	}
 	s.mu.Unlock()
-	return one.get(find)
+	return read()
 }

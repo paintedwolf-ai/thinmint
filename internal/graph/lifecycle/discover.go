@@ -84,7 +84,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		}
 	}()
 	e := &engine{
-		reader: &reader{program: s.program, Set: s.set, byName: map[string][]provision{}, searches: map[string][]string{}, calls: map[string]map[string]bool{}},
+		reader: s.newReader(),
 		scopes: map[syntax.Node]*scope{},
 		scan:   s,
 	}

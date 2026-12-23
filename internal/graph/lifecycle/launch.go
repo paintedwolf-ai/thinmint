@@ -116,16 +116,26 @@ func (e *engine) launched(s *scope) bool {
 	if !needed {
 		return true
 	}
-	sight := e.scan.sight(s.node.Tree())
-	on, ok := sight.launches.get(func() map[syntax.Node][]resolve.Assumption {
-		starters, out := e.starters(surface(s.node)), map[syntax.Node][]resolve.Assumption{}
-		for _, t := range sight.trees {
-			e.findLaunches(t.Root(), starters, out)
-		}
-		return out
-	})[s.node]
+	on, ok := e.scan.sight(s.node.Tree()).launches()[s.node]
 	s.assumed = slices.Concat(s.assumed, on)
 	return ok
+}
+
+// launchesIn finds the classes that calls in trees run as suites, filtering
+// member names by each scanned tree's own surface.
+func (e *reader) launchesIn(trees []*syntax.Tree) map[syntax.Node][]resolve.Assumption {
+	bySurface := map[string][]string{}
+	out := map[syntax.Node][]resolve.Assumption{}
+	for _, t := range trees {
+		surf := t.Surface().Name
+		starters, ok := bySurface[surf]
+		if !ok {
+			starters = e.starters(surf)
+			bySurface[surf] = starters
+		}
+		e.findLaunches(t.Root(), starters, out)
+	}
+	return out
 }
 
 func runsClass(r *frameworks.LifecycleRow) bool {
