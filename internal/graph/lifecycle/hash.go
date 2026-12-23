@@ -1,18 +1,17 @@
-package index
+package lifecycle
 
 import (
 	"crypto/sha256"
 	"fmt"
 	"hash"
 
-	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// declarationHash identifies what the source of a test says. Layout and the place
+// SourceHash identifies what the source of a test says. Layout and the place
 // in the file have no part in it, and neither has a comment, unless it states
 // something: the output of an example, or when the test is built.
-func declarationHash(t *lifecycle.Test) [32]byte {
+func (t *Test) SourceHash() [32]byte {
 	h := sha256.New()
 	digest(h, t.Declaration)
 	if t.Body.Valid() && !inside(t.Body, t.Declaration) {

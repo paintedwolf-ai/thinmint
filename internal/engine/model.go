@@ -246,7 +246,11 @@ func (a *arena) wrap(x any) *node {
 		index := a.insights(v)
 		var links []*node
 		for _, op := range v.Operations {
-			links = append(links, many(a, index[op].observations)...)
+			for _, o := range index[op].observations {
+				if !slices.Contains(v.Elsewhere, o.check) {
+					links = append(links, a.wrap(o))
+				}
+			}
 			if !index[op].complete {
 				incomplete(n, "constraints")
 			}
@@ -301,7 +305,7 @@ func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
 	seenOp := map[*node]bool{}
 	checkedIncomplete := !v.ChecksClosed() || v.Widest() > graph.VariableExtent
 	if checks, ok := n.Fields["checks"].([]*node); ok {
-		for _, cn := range checks {
+		for _, cn := range slices.Concat(checks, many(a, v.Elsewhere)) {
 			sl, ok := cn.Fields["slice"].(*node)
 			if !ok || sl == nil {
 				checkedIncomplete = true

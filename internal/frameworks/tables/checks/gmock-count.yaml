@@ -1,0 +1,10 @@
+# GoogleMock 1.17, gmock-cardinalities.h.
+framework: gmock
+surfaces: [cpp]
+bind: [{matcher: gmock-count}, {import: "::testing"}]
+names:
+  Exactly: {effect: step, operands: [{count: 0}]}
+  AtLeast: {effect: step, operands: [{count: 0, counts: least}]}
+  AtMost: {effect: step, operands: [{count: 0, counts: most}]}
+  Between: {effect: step, operands: [{count: 0, counts: least}, {count: 1, counts: most}]}
+  AnyNumber: {effect: step, operands: [{count: {value: 0}, counts: least}]}

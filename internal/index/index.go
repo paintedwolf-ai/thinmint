@@ -124,7 +124,8 @@ func (x *Index) Open() *Revision {
 		}
 	}
 	p := resolve.New(slices.Collect(maps.Values(trees)), support, x.set, unread)
-	return &Revision{trees: trees, scan: lifecycle.New(p, x.set, support), lower: lower.New(p, x.set)}
+	scan := lifecycle.New(p, x.set, support)
+	return &Revision{trees: trees, scan: scan, lower: lower.New(p, x.set, scan)}
 }
 
 // Code says whether a file holds test code.
@@ -164,20 +165,13 @@ func (r *Revision) Code(path string) Code {
 	return c
 }
 
-// Tests lowers the tests of a file. Code says when they could not be found.
+// Tests lowers the tests of a file. Code says when they could not be found, and
+// a test that could not be read is there with an unknown.
 func (r *Revision) Tests(path string) []*graph.Test {
 	t := r.trees[path]
 	if t == nil {
 		return nil
 	}
-	found, _, _ := r.scan.Discover(t)
-	var out []*graph.Test
-	for _, test := range found {
-		hash := declarationHash(test)
-		for _, facts := range r.lower.Tests(test) {
-			facts.DeclarationHash = hash
-			out = append(out, facts)
-		}
-	}
-	return out
+	tests, _, _ := r.lower.File(t)
+	return tests
 }

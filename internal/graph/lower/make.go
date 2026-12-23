@@ -56,6 +56,7 @@ func (m maker) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
 	switch l.Form {
 	case "text":
 		v.Raw = `"` + l.Value + `"`
+		v.Text = &l.Value
 	case "null":
 		v.Raw = "null"
 	}

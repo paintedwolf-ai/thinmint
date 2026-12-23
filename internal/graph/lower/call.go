@@ -150,6 +150,9 @@ func (c call) perform() *graph.Value {
 		c.about[v] = about{failure: &failure{types: []resolve.Identity{id}}}
 		return v
 	}
+	if c.registers() {
+		return nil
+	}
 	return c.unresolved("unresolved call")
 }
 
@@ -158,10 +161,10 @@ func (c call) perform() *graph.Value {
 func (c call) apply(fn *closure) *graph.Value {
 	s := c.summary(fn.node)
 	if s.generates || fn.node.Has(syntax.IsAsync) && c.rules.CallAsync == language.Deferred {
-		return c.postponed(fn)
+		return c.postpone(fn)
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
-	inTest := !production(fn.node)
+	inTest := !c.production(fn.node)
 	if s.acts == yes || written || s.throws && inTest || s.callsBack && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
 		return c.enter(fn)
 	}
@@ -200,11 +203,16 @@ func (w *state) active(v *graph.Value) bool {
 	return v != nil && (v.TestingHandle || w.about[v].runs != nil || w.about[v].instance != nil)
 }
 
-// postponed is a call whose body runs only when its value is used.
-func (c call) postponed(fn *closure) *graph.Value {
+// postpone reads a call whose body runs only when its value is used.
+func (c call) postpone(fn *closure) *graph.Value {
 	v := c.operation()
 	fn.called = true
-	c.about[v] = about{later: func() *graph.Value { return c.enter(fn) }}
+	p := &postponed{fn: fn, op: v.Origin, at: c.at, test: c.test}
+	c.postponed = append(c.postponed, p)
+	c.about[v] = about{later: func() *graph.Value {
+		p.ran = true
+		return c.enter(fn)
+	}}
 	return v
 }
 

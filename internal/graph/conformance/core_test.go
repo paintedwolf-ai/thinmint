@@ -47,23 +47,23 @@ func readCore(files map[string]string) (*reading, error) {
 	}
 	set := frameworks.Builtin()
 	program := resolve.New(trees, support, set, nil)
-	l, scan := lower.New(program, set), lifecycle.New(program, set, support)
+	l := lower.New(program, set, lifecycle.New(program, set, support))
 	out := &reading{tests: map[string][]*graph.Test{}}
 	for _, tree := range trees {
-		tests, open, err := scan.Discover(tree)
+		tests, open, err := l.File(tree)
 		if err != nil {
 			return nil, err
 		}
 		out.unclassified += len(open)
-		for _, t := range tests {
-			out.tests[tree.Path()] = append(out.tests[tree.Path()], l.Tests(t)...)
+		if len(tests) > 0 {
+			out.tests[tree.Path()] = tests
 		}
 	}
 	return out, nil
 }
 
 // answer is the outcome of one case and what the facts give as unknown.
-func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, out *reading) {
+func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, r *reading) {
 	defer func() {
 		if at := recover(); at != nil {
 			got, detail = "panic", fmt.Sprint(at, "\n", string(debug.Stack()))
@@ -83,11 +83,13 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, out *read
 			plan.Rules[i].Examples = []query.Example{ex}
 		}
 	}
-	r, err := readCore(c.files)
-	if err != nil {
-		return "error", err.Error(), r
-	}
-	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}})
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}, Front: func(files map[string]string) (map[string][]*graph.Test, error) {
+		var err error
+		if r, err = readCore(files); err != nil {
+			return nil, err
+		}
+		return r.tests, nil
+	}})
 	if err != nil {
 		return "error", err.Error(), r
 	}

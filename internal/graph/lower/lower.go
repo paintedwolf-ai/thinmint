@@ -4,6 +4,8 @@
 package lower
 
 import (
+	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -35,20 +37,26 @@ type meanings interface {
 	Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool)
 	Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool)
 	Bases(surface, failure string) ([]string, bool)
+	Registers(surface string, call resolve.Identity) (row *frameworks.LifecycleRow, argument int)
 	Handle(surface, provided string) bool // whether a provided value can fail the test
 	Row(syntax.Node) *frameworks.CheckRow // of a type or a name that is not called
+	TestCode(syntax.Node) (is, known bool)
 }
 
 // Lowerer lowers the tests of one scan. It is safe for concurrent use.
 type Lowerer struct {
 	meanings
-	summaries sync.Map // summarized to *summary
+	summaries *sync.Map // summarized to *summary
+	scan      *lifecycle.Scan
 }
 
 type program struct {
 	*resolve.Program
-	set *frameworks.Set
+	set  *frameworks.Set
+	scan *lifecycle.Scan
 }
+
+func (p program) TestCode(n syntax.Node) (is, known bool) { return p.scan.TestCode(n) }
 
 func (p program) Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool) {
 	return checks.Read(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, call)
@@ -70,19 +78,126 @@ func (p program) Row(n syntax.Node) *frameworks.CheckRow {
 	return row
 }
 
-// New prepares to lower the tests of a program.
-func New(p *resolve.Program, set *frameworks.Set) *Lowerer {
-	return &Lowerer{meanings: program{p, set}}
+// New prepares to lower the tests that a scan finds in a program.
+func New(p *resolve.Program, set *frameworks.Set, scan *lifecycle.Scan) *Lowerer {
+	l := with(program{p, set, scan})
+	l.scan = scan
+	return l
 }
 
-// Tests lowers one registered test, once for each row of inputs.
-func (l *Lowerer) Tests(t *lifecycle.Test) []*graph.Test {
+func with(m meanings) *Lowerer { return &Lowerer{meanings: m, summaries: &sync.Map{}} }
+
+// noting is the same with a record of what the answers rely on.
+func (l *Lowerer) noting(on *reliance) *Lowerer {
+	from := l.meanings
+	if r, ok := from.(relying); ok {
+		from = r.meanings
+	}
+	return &Lowerer{relying{from, on}, l.summaries, l.scan}
+}
+
+// File lowers the tests of one file. An error names the file and what in it was
+// not read. A test that could not be read is there and says so.
+func (l *Lowerer) File(t *syntax.Tree) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
+	found, open, err := l.scan.Discover(t)
+	if err != nil {
+		return nil, nil, err
+	}
+	tests, err = l.tests(found, t.Path())
+	return tests, open, err
+}
+
+// tests lowers each test with those that it starts. A defect in the reading of
+// one leaves the others as they are.
+func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Test, err error) {
+	index, parents := map[*lifecycle.Test]int{}, map[*lifecycle.Test]bool{}
+	started := map[*lifecycle.Test]map[syntax.Node]*lifecycle.Test{} // by the outermost test and the body
+	for i, t := range found {
+		index[t], parents[t.Parent] = i, true
+		if r := outermost(t); r != t && t.Body.Valid() {
+			if started[r] == nil {
+				started[r] = map[syntax.Node]*lifecycle.Test{}
+			}
+			started[r][t.Body] = t
+		}
+	}
+	lowered := make([][]*graph.Test, len(found))
+	for _, inner := range []bool{false, true} {
+		for i, t := range found {
+			if (t.Parent != nil) != inner || len(lowered[i]) > 0 {
+				continue
+			}
+			own, ran, failed := l.guarded(t, started[t])
+			if failed != nil {
+				err = errors.Join(err, fmt.Errorf("%s: reading the test %s failed: %w", path, fullName(t), failed))
+			}
+			lowered[i] = own
+			for body, all := range ran {
+				lowered[index[started[t][body]]] = all
+			}
+		}
+	}
+	for i, t := range found {
+		for _, r := range lowered[i] {
+			r.HasSubtests = parents[t]
+		}
+		tests = append(tests, lowered[i]...)
+	}
+	return tests, err
+}
+
+// guarded lowers a test. If a defect stops the reading, the test is lost, and a
+// test that it would have started is read by itself.
+func (l *Lowerer) guarded(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Test) (own []*graph.Test, ran map[syntax.Node][]*graph.Test, err error) {
+	defer func() {
+		if at := recover(); at != nil {
+			own, ran, err = []*graph.Test{lost(t)}, nil, fmt.Errorf("%v", at)
+		}
+	}()
+	own, ran = l.runs(t, started)
+	return own, ran, nil
+}
+
+// lost is a test that was found and could not be read.
+func lost(t *lifecycle.Test) *graph.Test {
+	w := &state{maker: maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name}}}
+	w.describes(t, nil, 0)
+	w.test.Lose()
+	w.test.Unresolvable("reading the test failed")
+	return w.test
+}
+
+// fullName is the name of a test after those of the tests that start it.
+func fullName(t *lifecycle.Test) string {
+	if t.Parent == nil {
+		return t.Name
+	}
+	return fullName(t.Parent) + "/" + t.Name
+}
+
+func outermost(t *lifecycle.Test) *lifecycle.Test {
+	for t.Parent != nil {
+		t = t.Parent
+	}
+	return t
+}
+
+// runs lowers one registered test, once for each row of inputs. It also returns
+// the tests that it started, by body.
+func (l *Lowerer) runs(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Test) (own []*graph.Test, ran map[syntax.Node][]*graph.Test) {
+	ran = map[syntax.Node][]*graph.Test{}
+	one := func(row *lifecycle.Row, index int) {
+		w := l.walk(t, row, index, started)
+		for body, all := range w.ran {
+			ran[body] = append(ran[body], all...)
+		}
+		own = append(own, w.test)
+	}
 	if len(t.Rows) == 0 {
-		return []*graph.Test{l.walk(t, nil, 0).test}
+		one(nil, 0)
 	}
-	var out []*graph.Test
 	for i := range t.Rows {
-		out = append(out, l.walk(t, &t.Rows[i], i).test)
+		one(&t.Rows[i], i)
 	}
-	return out
+	return own, ran
 }

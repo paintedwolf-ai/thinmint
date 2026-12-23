@@ -446,6 +446,9 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 				}
 				fmt.Fprintf(w, "    assumes returns: %s\n", strings.Join(parts, ", "))
 			}
+			for _, a := range f.Assumed {
+				fmt.Fprintf(w, "    assumes: %s: %s (%s:%d)\n", terminal(a.Reason), terminal(a.Name), terminal(a.Span.Path), a.Span.Line)
+			}
 			if f.Witness != nil && f.Witness.Assumptions != "" {
 				if f.Witness.Assumptions == "Scope limited to the matched graph relations." && f.Rule.Risk != "" {
 					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk))

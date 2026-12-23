@@ -30,8 +30,10 @@ type Test struct {
 	Skipped, HasSubtests  bool
 	MaySkip               bool // some path skips it, or may
 	Unknowns              []*Unknown
+	Assumed               []Assumption
 	Reasons, Dependencies []string
 	Checks                []*Check
+	Elsewhere             []*Check // of a result of this test, in its parent or in a subtest
 	Values                []*Value
 	Operations            []*Operation
 	Loops                 []*Loop
@@ -339,6 +341,8 @@ const (
 type ValueSemantics struct {
 	ShapeKind  ShapeKind
 	SizeKind   SizeKind
+	SizeOf     *Value  // whose size this is
+	Text       *string // of a literal that is known in full
 	StdKind    StdKind
 	ApproxKind ApproxKind
 }
@@ -409,7 +413,7 @@ type Operation struct {
 	standardContains bool
 	cannotThrow      bool
 	Discarded        bool
-	goResults        []string
+	ResultTypes      []string // of each result: slice, pointer, the full name of a type outside the tree, or empty
 	Membership       *Membership
 	Summary          *Summary
 	Returned         *Value
@@ -424,6 +428,7 @@ type Operation struct {
 	FailureTypes                                []string
 	AlwaysThrows                                bool
 	Production, Pure, Total, MockSetup, Unknown bool
+	MayBeProduction                             bool // it is not known whether it is part of the tests
 }
 
 type Effect struct {
@@ -436,6 +441,14 @@ type Effect struct {
 // Replacement lists the calls that a double answered in the place of what they
 // name, and those that it may have answered.
 type Replacement struct{ Answered, Possible []*Operation }
+
+// Assumption is what the reading of a test takes for granted without evidence
+// in the source.
+type Assumption struct {
+	Reason string `json:"reason"`
+	Name   string `json:"name,omitempty"`
+	Span   Span   `json:"span"`
+}
 
 type Path struct {
 	// Guard identifies the sole dynamic branch when a path has just one.
@@ -628,6 +641,9 @@ func (t *Test) SetOrder(c *Check, order int) {
 // not lowered and is never paired across revisions.
 func (t *Test) ParseLoss() bool { return t.lost }
 
+// Lose marks a declaration that contains or reads parse loss.
+func (t *Test) Lose() { t.lost = true }
+
 // Incomplete reports any unknown of any extent.
 func (t *Test) Incomplete() bool { return len(t.Unknowns) > 0 }
 
@@ -643,7 +659,8 @@ func (t *Test) Widest() Extent {
 // Unresolvable records a declaration unknown found outside lowering.
 func (t *Test) Unresolvable(reason string) { t.declarationUnknown(reason, t.Span) }
 
-func (t *Test) record(u *Unknown) {
+// Record adds what is not known, and keeps where each reason was first met.
+func (t *Test) Record(u *Unknown) {
 	t.Unknowns = append(t.Unknowns, u)
 	if !slices.Contains(t.Reasons, u.Reason) {
 		t.Reasons = append(t.Reasons, u.Reason)
@@ -700,15 +717,15 @@ func (t *Test) truncateUnknowns(n int) {
 }
 
 func (t *Test) declarationUnknown(reason string, site Span) {
-	t.record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
+	t.Record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
 }
 
 func (t *Test) constructUnknown(reason string, site Span) {
-	t.record(&Unknown{Reason: reason, Site: site, Extent: ConstructExtent})
+	t.Record(&Unknown{Reason: reason, Site: site, Extent: ConstructExtent})
 }
 
 func (t *Test) variableUnknown(reason string, site Span, value *Value) {
-	t.record(&Unknown{Reason: reason, Site: site, Extent: VariableExtent, Reach: []*Value{value}})
+	t.Record(&Unknown{Reason: reason, Site: site, Extent: VariableExtent, Reach: []*Value{value}})
 }
 
 // callUnknown records a call under the default call model. Immutable
@@ -724,7 +741,7 @@ func (t *Test) callUnknownWithShape(reason string, site Span, op *Operation, inp
 			u.Reach = append(u.Reach, v)
 		}
 	}
-	t.record(u)
+	t.Record(u)
 }
 
 // ReachesDetail reports whether a call or variable unknown u may have touched v,
@@ -864,6 +881,9 @@ func literal(v *Value) bool {
 }
 
 func (v *Value) StringValue() (string, bool) {
+	if v != nil && v.Text != nil {
+		return *v.Text, true
+	}
 	if v == nil || v.Kind != "text" || len(v.Raw) < 2 {
 		return "", false
 	}
