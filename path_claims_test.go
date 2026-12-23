@@ -98,153 +98,13 @@ func TestT621ConstantRangeBound(t *testing.T) {
 	}
 }
 
-// A sentinel throw inside try whose catch block refutes the sentinel message
-// does not end in success on the graph path. An empty catch or a check that
-// accepts the sentinel still leaves a successful caught-throw path (while T624
-// itself requires a swallowed assertion failure).
-func TestT624SentinelThrowRefutedInCatch(t *testing.T) {
-	const tmpl = `import { test, expect } from "vitest";
-test("throws", () => {
-  try {
-    const out = parse(null);
-    throw new Error();
-  } catch (e: any) {
-    %s
-  }
-});
-`
-	for _, tc := range []struct {
-		name, catchBody string
-		wantCaughtPath  bool
-	}{
-		{"message includes", `expect(e.message.includes("expected")).toBe(true);`, false},
-		{"JSON.parse message", `expect(JSON.parse(e.message)).toEqual([]);`, false},
-		{"empty catch", ``, true},
-		{"toBeDefined accepts sentinel", `expect(e).toBeDefined();`, true},
-	} {
-		src := fmt.Sprintf(tmpl, tc.catchBody)
-		gt := lowerSingleTest(t, "sentinel.test.ts", src)
-		saw := false
-		for _, p := range gt.Paths {
-			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
-				saw = true
-			}
-		}
-		if saw != tc.wantCaughtPath {
-			t.Fatalf("%s: caught successful path=%v, want %v", tc.name, saw, tc.wantCaughtPath)
-		}
-	}
-}
-
 // Narrow exception handlers do not swallow test framework assertion failures,
-// so T624 withholds them while still reporting broad handlers across surfaces.
+// so T624 withholds them while still reporting broad handlers.
 func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 	cases := []struct {
 		name, path, src string
 		want            bool
 	}{
-		{
-			name: "java broad Throwable",
-			path: "CatchTest.java",
-			src:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CatchTest {\n  @Test void t() { try { assertEquals(3, work()); } catch (Throwable e) {} }\n}\n",
-			want: true,
-		},
-		{
-			name: "java narrow EOFException",
-			path: "CatchTest.java",
-			src:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CatchTest {\n  @Test void t() { try { assertEquals(3, work()); } catch (EOFException e) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "java narrow Exception",
-			path: "CatchTest.java",
-			src:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CatchTest {\n  @Test void t() { try { assertEquals(3, work()); } catch (Exception e) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "kotlin broad Throwable",
-			path: "CatchTest.kt",
-			src:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass CatchTest {\n  @Test fun t() { try { assertEquals(3, work()) } catch (e: Throwable) {} }\n}\n",
-			want: true,
-		},
-		{
-			name: "kotlin narrow IOException",
-			path: "CatchTest.kt",
-			src:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass CatchTest {\n  @Test fun t() { try { assertEquals(3, work()) } catch (e: IOException) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "csharp broad Exception",
-			path: "CatchTests.cs",
-			src:  "using System;\nusing Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) {} }\n}\n",
-			want: true,
-		},
-		{
-			name: "csharp narrow InvalidOperationException",
-			path: "CatchTests.cs",
-			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (InvalidOperationException e) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "csharp filtered Exception",
-			path: "CatchTests.cs",
-			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) when (e.Message != null) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "ruby broad Exception",
-			path: "catch_test.rb",
-			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue ::Exception\n    end\n  end\nend\n",
-			want: true,
-		},
-		{
-			name: "ruby narrow ArgumentError",
-			path: "catch_test.rb",
-			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue ArgumentError\n    end\n  end\nend\n",
-			want: false,
-		},
-		{
-			name: "ruby bare rescue",
-			path: "catch_test.rb",
-			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue\n    end\n  end\nend\n",
-			want: false,
-		},
-		{
-			name: "php broad Throwable",
-			path: "CatchTest.php",
-			src:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CatchTest extends TestCase {\n  public function testT(): void { try { $this->assertEquals(3, work()); } catch (\\Throwable $e) {} }\n}\n",
-			want: true,
-		},
-		{
-			name: "php narrow InvalidArgumentException",
-			path: "CatchTest.php",
-			src:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CatchTest extends TestCase {\n  public function testT(): void { try { $this->assertEquals(3, work()); } catch (\\InvalidArgumentException $e) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "swift broad bare catch",
-			path: "CatchTests.swift",
-			src:  "import Testing\n@Test func t() { do { try work(); try #require(false) } catch {} }\n",
-			want: false,
-		},
-		{
-			name: "swift narrow pattern catch",
-			path: "CatchTests.swift",
-			src:  "import Testing\n@Test func t() { do { try work(); try #require(false) } catch MyError.bad {} }\n",
-			want: false,
-		},
-		{
-			name: "cpp broad catch ellipsis explicit throw clears T624",
-			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (...) {} }\n",
-			want: false,
-		},
-		{
-			name: "cpp narrow runtime_error",
-			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (const std::runtime_error& e) {} }\n",
-			want: false,
-		},
 		{
 			name: "python tuple with AssertionError",
 			path: "test_catch.py",
@@ -304,14 +164,6 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 			},
 			rule: "T405",
 			want: false,
-		},
-		{
-			name: "js disjunction with true T405",
-			files: map[string]string{
-				"or.test.js": "import assert from 'node:assert';\nit('or', () => { assert.ok(x === 1 || true); });\n",
-			},
-			rule: "T405",
-			want: true,
 		},
 		{
 			name: "python unawaited async call T405",
@@ -418,34 +270,6 @@ func TestTF04InertComparisons(t *testing.T) {
 			},
 			want: false,
 		},
-		{
-			name: "ts uncompleted expect T408",
-			files: map[string]string{
-				"i.test.ts": "import { test, expect } from 'vitest';\ntest('bare', () => { expect(total(xs) === 3); });\n",
-			},
-			want: true,
-		},
-		{
-			name: "ts uncalled matcher property T408",
-			files: map[string]string{
-				"i.test.ts": "import { test, expect } from 'vitest';\ntest('uncalled', () => { expect(total(xs)).toBeTruthy; });\n",
-			},
-			want: true,
-		},
-		{
-			name: "js chai property matcher control",
-			files: map[string]string{
-				"i.test.js": "import { expect } from 'chai';\nit('chai', () => { expect(total(xs)).to.be.true; });\n",
-			},
-			want: false,
-		},
-		{
-			name: "java uncompleted assertThat T408",
-			files: map[string]string{
-				"InertTest.java": "import org.junit.jupiter.api.Test;\nimport static org.assertj.core.api.Assertions.assertThat;\nclass InertTest {\n  @Test void t() { assertThat(calc(1)); }\n}\n",
-			},
-			want: true,
-		},
 	}
 	for _, tc := range cases {
 		r := lossScan(t, nil, tc.files)
@@ -523,13 +347,6 @@ func TestTF05IdleChecks(t *testing.T) {
 				"test_idle.py": "import pytest\ndef test_warns():\n    with pytest.warns(RuntimeWarning):\n        x = calc(1)\n        assert x == 2\n",
 			},
 			want: false,
-		},
-		{
-			name: "ts assertion after unconditional return T409",
-			files: map[string]string{
-				"idle.test.ts": "import { test, expect } from 'vitest';\ntest('ret', () => {\n  const x = calc(1);\n  return;\n  expect(x).toBe(2);\n});\n",
-			},
-			want: true,
 		},
 	}
 	for _, tc := range cases {

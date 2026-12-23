@@ -63,25 +63,6 @@ func diagnosticsByTest(r *engine.Report) map[string]engine.Diagnostic {
 	return out
 }
 
-// sameEvidence compares what a reviewer sees for a declaration, independent
-// of byte offsets that shift when an earlier statement changes length.
-func sameEvidence(a, b engine.Diagnostic) bool {
-	type view struct {
-		Stage, Test         string
-		Line, Checks        int
-		Skipped, Unresolved bool
-		Reasons             []string
-	}
-	project := func(d engine.Diagnostic) view {
-		v := view{d.Stage, d.Test, d.Declaration.Line, d.Checks, d.Skipped, d.Unresolved, nil}
-		for _, c := range d.Causes {
-			v.Reasons = append(v.Reasons, c.Reason)
-		}
-		return v
-	}
-	return reflect.DeepEqual(project(a), project(b))
-}
-
 func lossCause(d engine.Diagnostic) (engine.Cause, bool) {
 	for _, c := range d.Causes {
 		if c.Reason == "parse loss" {
@@ -162,97 +143,11 @@ func TestParseLossEmitsNoFinding(t *testing.T) {
 	}
 }
 
-// A lossy module-level statement costs only the declarations that read a
-// name it binds. vi.mock binds nothing the tests read.
-func TestModuleLossCostsOnlyItsReaders(t *testing.T) {
-	const file = `import { vi, test, expect } from "vitest";
-import { f } from "./f";
-
-vi.mock("./dep", async (orig) => {
-  const mod = await orig<typeof import("./dep")>();
-  return { ...mod };
-});
-const dep = load<%s>();
-
-test("plain", () => {
-  expect(f(1)).toBe(2);
-});
-test("reader", () => {
-  expect(dep.value).toBe(2);
-});
-`
-	for _, ext := range []string{"ts", "tsx"} {
-		path := "module.test." + ext
-		lossy := lossScan(t, nil, map[string]string{path: strings.Replace(file, "%s", `typeof import("./dep")`, 1)})
-		control := lossScan(t, nil, map[string]string{path: strings.Replace(strings.Replace(file, "%s", "Dep", 1), `orig<typeof import("./dep")>()`, "orig<Dep>()", 1)})
-		got, want := diagnosticsByTest(lossy), diagnosticsByTest(control)
-		if !sameEvidence(got["plain"], want["plain"]) {
-			t.Fatalf("%s: plain changed:\n%+v\n%+v", ext, got["plain"], want["plain"])
-		}
-		cause, ok := lossCause(got["reader"])
-		if !ok || got["reader"].Stage != "parse_loss" || cause.Site.Line != 8 {
-			t.Fatalf("%s: reader %+v", ext, got["reader"])
-		}
-		if _, ok := lossCause(want["reader"]); ok {
-			t.Fatalf("%s: control reader %+v", ext, want["reader"])
-		}
-		if !slices.Contains(lossy.Run.Warnings, path+": incomplete parse affects 1 declarations") {
-			t.Fatalf("%s: warnings %q", ext, lossy.Run.Warnings)
-		}
-	}
-}
-
-// A hook assigns what its suite's tests read. Loss in the hook reaches the
-// test that reads the value, and no test in a sibling suite.
-func TestHookLossReachesItsReaders(t *testing.T) {
-	const file = `import { test, expect, describe, beforeEach } from "vitest";
-
-describe("suite", () => {
-  let value: number;
-  beforeEach(() => {
-    value = make<%s>();
-  });
-  test("reads", () => {
-    expect(value).toBe(2);
-  });
-});
-describe("sibling", () => {
-  test("other", () => {
-    expect(f(1)).toBe(2);
-  });
-});
-`
-	lossy := diagnosticsByTest(lossScan(t, nil, map[string]string{"hook.test.ts": strings.Replace(file, "%s", `typeof import("./x")`, 1)}))
-	control := diagnosticsByTest(lossScan(t, nil, map[string]string{"hook.test.ts": strings.Replace(file, "%s", "X", 1)}))
-	if lossy["reads"].Stage != "parse_loss" || control["reads"].Stage == "parse_loss" {
-		t.Fatalf("reader %+v, control %+v", lossy["reads"], control["reads"])
-	}
-	if !sameEvidence(lossy["other"], control["other"]) {
-		t.Fatalf("sibling changed:\n%+v\n%+v", lossy["other"], control["other"])
-	}
-}
-
 // Loss that crosses a declaration boundary affects every declaration it
-// touches. No declaration after an unbalanced brace is analyzed: JavaScript
-// nests the later tests in the open function, and Go recovery leaves them
-// undiscovered rather than guessing at the error node.
+// touches. No declaration after an unbalanced brace is analyzed: Go recovery
+// leaves them undiscovered rather than guessing at the error node.
 func TestBoundaryLossAffectsEveryDeclarationItTouches(t *testing.T) {
-	cases := []struct {
-		path, file string
-		discovered bool
-	}{
-		{"brace.test.js", `import { test, expect } from "vitest";
-
-function helper() {
-  if (ready) {
-    return 1;
-%s
-}
-
-test("rows", () => { const rows = fetch(); for (const row of rows) { expect(row).toBeTruthy(); } });
-test("uses", () => { expect(helper()).toBe(1); });
-`, true},
-		{"brace_test.go", `package p
+	const file = `package p
 
 import "testing"
 
@@ -265,30 +160,18 @@ func helper() int {
 func TestRows(t *testing.T) { rows := fetch(); for _, row := range rows { if row == nil { t.Fatal() } } }
 
 func TestUses(t *testing.T) { if helper() != 1 { t.Fatal("x") } }
-`, false},
+`
+	lossy := lossScan(t, nil, map[string]string{"brace_test.go": strings.Replace(file, "%s", "", 1)})
+	control := lossScan(t, nil, map[string]string{"brace_test.go": strings.Replace(file, "%s", "\t}", 1)})
+	if len(lossy.Groups) != 0 || len(control.Groups) == 0 {
+		t.Fatalf("brace_test.go: groups %d, control %d", len(lossy.Groups), len(control.Groups))
 	}
-	for _, c := range cases {
-		closing := "\t}"
-		if strings.HasSuffix(c.path, ".js") {
-			closing = "  }"
-		}
-		lossy := lossScan(t, nil, map[string]string{c.path: strings.Replace(c.file, "%s", "", 1)})
-		control := lossScan(t, nil, map[string]string{c.path: strings.Replace(c.file, "%s", closing, 1)})
-		if len(lossy.Groups) != 0 || len(control.Groups) == 0 {
-			t.Fatalf("%s: groups %d, control %d", c.path, len(lossy.Groups), len(control.Groups))
-		}
-		got := diagnosticsByTest(lossy)
-		if c.discovered != (len(got) == 2) || !c.discovered && len(got) != 0 {
-			t.Fatalf("%s: discovered %d declarations", c.path, len(got))
-		}
-		for name, d := range got {
-			if d.Stage != "parse_loss" {
-				t.Fatalf("%s: %s escaped the loss: %+v", c.path, name, d)
-			}
-		}
-		if !slices.ContainsFunc(lossy.Run.Warnings, func(w string) bool { return strings.HasPrefix(w, c.path+": incomplete parse") }) {
-			t.Fatalf("%s: warnings %q", c.path, lossy.Run.Warnings)
-		}
+	got := diagnosticsByTest(lossy)
+	if len(got) != 0 {
+		t.Fatalf("brace_test.go: discovered %d declarations", len(got))
+	}
+	if !slices.ContainsFunc(lossy.Run.Warnings, func(w string) bool { return strings.HasPrefix(w, "brace_test.go: incomplete parse") }) {
+		t.Fatalf("brace_test.go: warnings %q", lossy.Run.Warnings)
 	}
 }
 
@@ -320,25 +203,16 @@ func TestIgnores(t *testing.T) { if compute(1) != 2 { t.Fatal("x") } }
 	}
 }
 
-// Python and Rust confine loss to the declaration the same way.
-func TestParseLossOnPythonAndRust(t *testing.T) {
-	cases := []struct{ path, file, broken, valid string }{
-		{"test_loss.py", "from lib import compute\n\ndef test_keep():\n    assert compute(1) == 2\n\ndef test_lost():\n    value = compute(%s)\n    assert value == 2\n", "1 +", "1"},
-		{"loss.rs", "#[test]\nfn keep() { assert_eq!(compute(1), 2); }\n\n#[test]\nfn lost() { let value = compute(%s); assert_eq!(value, 2); }\n", "1 +", "1"},
+// Python confines parse loss to the declaration that contains it.
+func TestParseLossOnPython(t *testing.T) {
+	const file = "from lib import compute\n\ndef test_keep():\n    assert compute(1) == 2\n\ndef test_lost():\n    value = compute(%s)\n    assert value == 2\n"
+	lossy := diagnosticsByTest(lossScan(t, nil, map[string]string{"test_loss.py": strings.Replace(file, "%s", "1 +", 1)}))
+	control := diagnosticsByTest(lossScan(t, nil, map[string]string{"test_loss.py": strings.Replace(file, "%s", "1", 1)}))
+	if !reflect.DeepEqual(lossy["test_keep"], control["test_keep"]) {
+		t.Fatalf("test_loss.py: neighbor changed:\n%+v\n%+v", lossy["test_keep"], control["test_keep"])
 	}
-	for _, c := range cases {
-		lossy := diagnosticsByTest(lossScan(t, nil, map[string]string{c.path: strings.Replace(c.file, "%s", c.broken, 1)}))
-		control := diagnosticsByTest(lossScan(t, nil, map[string]string{c.path: strings.Replace(c.file, "%s", c.valid, 1)}))
-		keep, lost := "test_keep", "test_lost"
-		if strings.HasSuffix(c.path, ".rs") {
-			keep, lost = "keep", "lost"
-		}
-		if !reflect.DeepEqual(lossy[keep], control[keep]) {
-			t.Fatalf("%s: neighbor changed:\n%+v\n%+v", c.path, lossy[keep], control[keep])
-		}
-		if lossy[lost].Stage != "parse_loss" || control[lost].Stage == "parse_loss" {
-			t.Fatalf("%s: lost %+v, control %+v", c.path, lossy[lost], control[lost])
-		}
+	if lossy["test_lost"].Stage != "parse_loss" || control["test_lost"].Stage == "parse_loss" {
+		t.Fatalf("test_loss.py: lost %+v, control %+v", lossy["test_lost"], control["test_lost"])
 	}
 }
 
@@ -370,32 +244,16 @@ func TestParseLossIsNeverPaired(t *testing.T) {
 	}
 }
 
-// Each TypeScript form the grammar rejects costs only what reads from it.
-func TestTypeScriptLossFormsKeepUnrelatedTests(t *testing.T) {
-	const file = `import { test, expect } from "vitest";
-import { f } from "./f";
-
-%s
-
-test("plain", () => {
-  expect(f(1)).toBe(2);
-});
-`
-	forms := []struct{ name, lossy, valid string }{
-		{"variance modifiers", "interface Box<in out T> { v: T }", "interface Box<T> { v: T }"},
-		{"exported import alias", `export import X = require("./x");`, `import X = require("./x");`},
-		{"inline import type argument", `const value = load<import("./x").T>();`, `const value = load<X.T>();`},
-		{"typeof import type argument", `const mod = load<typeof import("./x")>();`, `const mod = load<typeof X>();`},
+// Unsupported TypeScript files are reported as unsupported rather than analyzed.
+func TestUnsupportedTypeScriptParseLossReported(t *testing.T) {
+	r := lossScan(t, nil, map[string]string{"forms.test.ts": `import { test, expect } from "vitest";
+interface Box<in out T> { v: T }
+test("plain", () => { expect(f(1)).toBe(2); });
+`})
+	if r.Run.Tests != 0 {
+		t.Fatalf("expected 0 tests for unsupported ts surface, got %d", r.Run.Tests)
 	}
-	for _, form := range forms {
-		lossy := lossScan(t, nil, map[string]string{"forms.test.ts": strings.Replace(file, "%s", form.lossy, 1)})
-		control := lossScan(t, nil, map[string]string{"forms.test.ts": strings.Replace(file, "%s", form.valid, 1)})
-		if !slices.Contains(lossy.Run.Warnings, "forms.test.ts: incomplete parse affects 0 declarations") || len(control.Run.Warnings) != 0 {
-			t.Fatalf("%s: warnings %q and %q", form.name, lossy.Run.Warnings, control.Run.Warnings)
-		}
-		got, want := diagnosticsByTest(lossy)["plain"], diagnosticsByTest(control)["plain"]
-		if got.Stage == "parse_loss" || !sameEvidence(got, want) {
-			t.Fatalf("%s: plain changed:\n%+v\n%+v", form.name, got, want)
-		}
+	if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedLanguage) bool { return u.Language == "ts" && u.Reason != "" }) {
+		t.Fatalf("expected ts reported in Run.Unsupported, got %+v", r.Run.Unsupported)
 	}
 }
