@@ -244,13 +244,15 @@ func (w walker) visit(n syntax.Node, at place) {
 }
 
 // table notes a call that gives the names around it as a table, unless it is only
-// read there. Names that are written into it can be any.
+// read there, or that runs a text. The names that they add can be any.
 func (w walker) table(n syntax.Node, at place) {
-	of := at.function
-	switch w.rules.ScopeTable[lastName(n.One(syntax.PartCallee))] {
-	case language.File:
+	of, rule := at.function, w.rules.ScopeTable
+	name, given := lastName(n.One(syntax.PartCallee)), len(n.All(syntax.PartArguments))
+	switch {
+	case slices.Contains(rule.File, name) && given == 0:
 		of = w.root
-	case language.Around:
+	case slices.Contains(rule.Around, name) && given == 0:
+	case slices.Contains(rule.Runs, name) && given == 1:
 	default:
 		return
 	}

@@ -309,6 +309,12 @@ keeper.kept = Box(stored)
 other = [free]
 number = count(counted)
 view(passed)
+whole = {}
+part = whole["b"]
+second_part = part
+class Bag: items = Keeper()
+bag = Bag()
+bag_items = bag.items
 
 def writes_listed(): listed["a"] = 1
 def writes_boxed(): boxed["a"] = 1
@@ -320,6 +326,9 @@ def writes_stored(): stored["a"] = 1
 def writes_named(): named["a"] = 1
 def writes_counted(): counted["a"] = 1
 def writes_passed(): passed["a"] = 1
+def writes_a_part(): whole["b"]["a"] = 1
+def writes_an_item(): whole["b"] = 1
+def writes_a_member(): bag.items.x = 1
 `,
 		"held.go": `package shop
 
@@ -349,6 +358,9 @@ func writesSized()  { sized["a"] = 1 }
 		{"held.py", "writes_named", "r:named w:named"},
 		{"held.py", "writes_counted", "r:counted w:counted"},
 		{"held.py", "writes_passed", "r:passed w:passed"},
+		{"held.py", "writes_a_part", "r:whole w:part,second_part,whole incomplete"},
+		{"held.py", "writes_an_item", "r:whole w:whole"},
+		{"held.py", "writes_a_member", "r:bag,items w:bag,bag_items,items incomplete"},
 		{"held.go", "writesInBox", "r:inBox w:inBox,literal"},
 		{"held.go", "writesInCall", "r:inCall w:called,inCall"},
 		{"held.go", "writesSized", "r:sized w:sized"},
