@@ -19,6 +19,7 @@ type Index struct {
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
 	mu         sync.Mutex
+	raw        map[string][]byte // kept for NewFront only
 	settle     sync.Once
 	files      map[string]module
 }
@@ -44,10 +45,39 @@ type module struct {
 	losses      []lossSetup
 }
 
+// NewFront, when set, reads the files of the surfaces that Fronted names in
+// the place of the adapters. It is a measuring aid of this branch only.
+var NewFront func(files map[string][]byte) func(path string) []*Test
+
+// Seen, when set, gets the files of each index that tests are read from.
+var Seen func(files map[string][]byte)
+
+// Fronted reports whether NewFront reads the file at path.
+func Fronted(path string) bool {
+	lang := Language(path)
+	return NewFront != nil && (lang == "go" || lang == "py")
+}
+
+// MarkLost states that a test contains parse loss.
+func (t *Test) MarkLost() { t.lost = true }
+
+func (idx *Index) keep(path string, data []byte) {
+	if NewFront == nil && Seen == nil || data == nil {
+		return
+	}
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	if idx.raw == nil {
+		idx.raw = map[string][]byte{}
+	}
+	idx.raw[path] = slices.Clone(data)
+}
+
 func (idx *Index) Add(path string, data []byte) error {
 	if len(data) > 4<<20 {
 		return fmt.Errorf("file exceeds 4 MiB")
 	}
+	idx.keep(path, data)
 	if filepath.Base(path) == "go.mod" {
 		idx.store(path, module{modulePath: modulePath(data)})
 		return nil
@@ -116,10 +146,12 @@ func (idx *Index) Reuse(from *Index, path string) bool {
 	}
 	from.mu.Lock()
 	m, ok := from.files[path]
+	data := from.raw[path]
 	from.mu.Unlock()
 	if !ok {
 		return false
 	}
+	idx.keep(path, data)
 	m.defs = slices.Clone(m.defs)
 	idx.store(path, m)
 	return true
@@ -412,6 +444,9 @@ func (idx *Index) Tests(tracked map[string]bool, visit func(*Test)) {
 
 // Lowerer shares the frozen definition index across independent file analyses.
 func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
+	if Seen != nil {
+		Seen(idx.raw)
+	}
 	idx.settleLoss()
 	conventions := idx.Frameworks
 	if conventions == nil {
@@ -459,7 +494,15 @@ func (idx *Index) Lowerer(tracked map[string]bool) func(string) []*Test {
 		}
 	}
 	p.buildMethodIndex()
+	fronted := sync.OnceValue(func() func(string) []*Test { return NewFront(idx.raw) })
 	return func(path string) []*Test {
+		if Fronted(path) {
+			out := fronted()(path)
+			for _, t := range out {
+				t.ContextHash = p.files[path].contextHash
+			}
+			return out
+		}
 		var tests []*Test
 		visit := func(t *Test) { tests = append(tests, t) }
 		m := p.files[path]
