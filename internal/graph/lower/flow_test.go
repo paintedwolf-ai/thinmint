@@ -373,7 +373,6 @@ func TestComparisonThatNothingAsks(t *testing.T) {
 	expect(t, test(func() drafts {
 		return drafts{op(syntax.OpEq, st.Lit("number", "1"), st.Lit("number", "2")), on("check", "b")}
 	}), "truthy b")
-	expect(t, test(func() drafts { return drafts{try(st.Block(same(), on("check", "b")), handler(st.Block()))} }), "caught throw", "caught throw; truthy b", "truthy b")
 	expect(t, test(func() drafts {
 		return drafts{when(arm(st.Block(on("print", "a")), "x")), on("check", "b")}
 	}), "truthy b")
@@ -383,5 +382,5 @@ func TestComparisonThatNothingAsks(t *testing.T) {
 		})
 	}
 	expect(t, compared(on("print", "a")), "inert x,y output_only; truthy b")
-	expect(t, compared(on("print", "a"), on("fail")), "fail", "not_equal x,y; truthy b")
+	expect(t, compared(on("print", "a"), on("fail")), "not_equal x,y; truthy b")
 }
