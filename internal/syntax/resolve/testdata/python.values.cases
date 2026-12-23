@@ -886,3 +886,366 @@ class A:
 def grow(o): o.xs.append(2)
 grow(A())
 print(A.xs) #? A.xs
+
+=== list grown by a method that has a name
+constant: varies
+--- t.py
+xs = [1, 2]
+add = xs.append
+add(3)
+print(xs) #? xs
+
+=== list whose counting method has a name
+constant: [1 2]
+today: unknown
+--- t.py
+xs = [1, 2]
+n = xs.count
+n(1)
+print(xs) #? xs
+
+=== list that a method counts
+constant: [1 2]
+today: unknown
+--- t.py
+xs = [1, 2]
+n = xs.count(1)
+print(xs) #? xs
+
+=== list whose item has a name
+constant: [1 2]
+--- t.py
+xs = [1, 2]
+n = xs[0]
+n += 1
+print(xs) #? xs
+
+=== list grown by a method that a call gets
+constant: varies
+--- t.py
+xs = [1, 2]
+def f(g): g(3)
+f(xs.append)
+print(xs) #? xs
+
+=== list grown by a method that a library runs
+constant: varies
+--- t.py
+xs = [1, 2]
+list(map(xs.append, [3]))
+print(xs) #? xs
+
+=== list grown by a method found by its name
+constant: varies
+--- t.py
+xs = [1, 2]
+getattr(xs, "append")(3)
+print(xs) #? xs
+
+=== list grown by a method of its class
+constant: varies
+--- t.py
+xs = [1, 2]
+list.append(xs, 3)
+print(xs) #? xs
+
+=== list grown by a method in a list
+constant: varies
+--- t.py
+xs = [1, 2]
+for g in [xs.append]: g(3)
+print(xs) #? xs
+
+=== list grown by a method that a choice gives
+constant: varies
+--- t.py
+import sys
+xs = [1, 2]
+(xs.append if sys else print)(3)
+print(xs) #? xs
+
+=== list grown by a method that a function gives
+constant: varies
+--- t.py
+xs = [1, 2]
+def f(): return xs.append
+f()(3)
+print(xs) #? xs
+
+=== list grown by a method that is a decorator
+constant: varies
+--- t.py
+xs = [1, 2]
+@xs.append
+def f(): pass
+xs[2] = 3
+print(xs) #? xs
+
+=== list grown by a method that is a default
+constant: varies
+--- t.py
+xs = [1, 2]
+def f(g=xs.append): g(3)
+f()
+print(xs) #? xs
+
+=== list grown by a method that an object holds
+constant: varies
+--- t.py
+class A: pass
+xs = [1, 2]
+a = A()
+a.add = xs.append
+a.add(3)
+print(xs) #? xs
+
+=== list inside a list grown by a method that has a name
+constant: varies
+--- t.py
+xs = [[1]]
+add = xs[0].append
+add(3)
+print(xs) #? xs
+
+=== record grown by a method that has a name
+constant: varies
+--- t.py
+d = {"a": 1}
+put = d.update
+put(b=2)
+print(d) #? d
+
+=== list passed to a call in a loop
+constant: varies
+--- t.py
+def grow(v): print(v); v.append(2)
+xs = [1]
+for _ in range(2):
+    grow(xs) #? xs
+
+=== list passed to a call that runs once
+constant: [1]
+--- t.py
+def grow(v): print(v); v.append(2)
+xs = [1]
+grow(xs) #? xs
+
+=== list made in the loop that passes it on
+constant: [1]
+--- t.py
+def grow(v): print(v); v.append(2)
+for _ in range(2):
+    xs = [1]
+    grow(xs) #? xs
+
+=== list passed to a call in a while loop
+constant: varies
+--- t.py
+def grow(v): print(v); v.append(2)
+xs = [1]
+n = 0
+while n < 2:
+    n += 1
+    grow(xs) #? xs
+
+=== list passed to a call in a comprehension
+constant: varies
+--- t.py
+def grow(v): print(v); v.append(2)
+xs = [1]
+[grow(xs) for _ in range(2)] #? xs
+
+=== list passed to a call in a function that runs twice
+constant: varies
+--- t.py
+def grow(v): print(v); v.append(2)
+xs = [1]
+def f():
+    grow(xs) #? xs
+f()
+f()
+
+=== list made in a function that runs twice
+constant: [1]
+--- t.py
+def grow(v): print(v); v.append(2)
+def f():
+    xs = [1]
+    grow(xs) #? xs
+f()
+f()
+
+=== list grown in a loop after the place
+constant: varies
+--- t.py
+xs = [1]
+for _ in range(2):
+    print(xs) #? xs
+    xs.append(2)
+
+=== member of a module set by its name
+constant: varies
+--- t.py
+import shop
+setattr(shop, "LIMIT", 5)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+def limit(): return LIMIT
+
+=== member of a module when another is set by its name
+constant: 3
+--- t.py
+import shop
+setattr(shop, "OTHER", 5)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+def limit(): return LIMIT
+
+=== member of a module set by a name in a variable
+constant: varies
+--- t.py
+import shop
+for name in ["LIMIT"]: setattr(shop, name, 5)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+def limit(): return LIMIT
+
+=== name imported before the member is set
+constant: 3
+today: unknown
+--- t.py
+import shop
+from shop import LIMIT
+setattr(shop, "LIMIT", 5)
+print(LIMIT) #? LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+def limit(): return LIMIT
+
+=== member of a module set through its dictionary
+constant: varies
+--- t.py
+import shop
+vars(shop)["LIMIT"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+def limit(): return LIMIT
+
+=== attribute of a class set by its name
+constant: varies
+--- t.py
+class A:
+    n = 3
+setattr(A, "n", 5)
+print(A.n) #? A.n
+
+=== attribute of an object set by its name
+constant: varies
+--- t.py
+class A:
+    n = 3
+a = A()
+setattr(a, "n", 5)
+print(a.n) #? a.n
+
+=== member of a module that a function sets by its name
+constant: varies
+--- t.py
+import shop
+def put(m): setattr(m, "LIMIT", 5)
+put(shop)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module when a function sets another by its name
+constant: 3
+--- t.py
+import shop
+def put(m): setattr(m, "OTHER", 5)
+put(shop)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module that a function assigns
+constant: varies
+--- t.py
+import shop
+def put(m): m.LIMIT = 5
+put(shop)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module when a function assigns another
+constant: 3
+--- t.py
+import shop
+def put(m): m.OTHER = 5
+put(shop)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module set by a name in a list of arguments
+constant: varies
+--- t.py
+import shop
+rest = ("LIMIT", 5)
+setattr(shop, *rest)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== variable of a function beside a setattr that states nothing
+constant: 3
+--- t.py
+def f(*pair):
+    n = 3
+    setattr(*pair)
+    print(n) #? n
+class A: pass
+f(A, "n", 5)
+
+=== member of a module set through its own dictionary
+constant: varies
+--- t.py
+import shop
+shop.__dict__["LIMIT"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+
+=== member of a module when the dictionary of another is used
+constant: 3
+--- t.py
+import shop, other
+vars(other)["LIMIT"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+--- other.py
+LIMIT = 4
+
+=== variable set through the dictionary of the file
+constant: varies
+today: wrong (dictionary of the file)
+--- t.py
+LIMIT = 3
+globals()["LIMIT"] = 5
+print(LIMIT) #? LIMIT
