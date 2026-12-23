@@ -91,7 +91,7 @@ func (w *walker) throw(n syntax.Node, value *graph.Value, made int) {
 		}
 	case of != nil && w.about[of].failure != nil:
 		l.failure = *w.about[of].failure
-		if w.handling != nil && w.handling.value != nil && of == w.handling.value {
+		if w.handling != nil && w.about[of].failure == w.handling {
 			l.rethrow = true
 		}
 	default:

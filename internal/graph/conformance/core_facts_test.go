@@ -1346,7 +1346,9 @@ func TestAPathAlwaysTakenAndHandlerThrows(t *testing.T) {
 	withMerged := &graph.Test{Paths: []*graph.Path{p1, merged}}
 	unknownPath := &graph.Path{Unknown: true}
 	withUnknown := &graph.Test{Paths: []*graph.Path{unknownPath}}
-	incompleteBody := &graph.Test{Paths: []*graph.Path{p1}, Unknowns: []graph.Unknown{{Extent: graph.ConstructExtent}}}
+	constructPath := &graph.Path{Construct: true}
+	withConstruct := &graph.Test{Paths: []*graph.Path{constructPath}}
+	incompleteBody := &graph.Test{Paths: []*graph.Path{p1}, Unknowns: []*graph.Unknown{{Extent: graph.DeclarationExtent}}}
 	passAndFail := &graph.Test{Paths: []*graph.Path{p1, {Exits: []*graph.Exit{{Kind: "throw"}}}}}
 	sole := &graph.Test{Paths: []*graph.Path{p1}}
 	if !sole.AlwaysTaken(p1) {
@@ -1356,37 +1358,66 @@ func TestAPathAlwaysTakenAndHandlerThrows(t *testing.T) {
 		t.Errorf("passAndFail must not report AlwaysTaken when a failing alternative exists")
 	}
 	if empty.AlwaysTaken(foreign) || skipped.AlwaysTaken(p1) || maySkip.AlwaysTaken(p1) ||
-		withMerged.AlwaysTaken(p1) || withUnknown.AlwaysTaken(unknownPath) || incompleteBody.AlwaysTaken(p1) {
-		t.Errorf("AlwaysTaken must reject foreign, skipped, may-skip, merged, unknown, and incomplete-body paths")
+		withMerged.AlwaysTaken(p1) || withUnknown.AlwaysTaken(unknownPath) ||
+		withConstruct.AlwaysTaken(constructPath) || incompleteBody.AlwaysTaken(p1) {
+		t.Errorf("AlwaysTaken must reject foreign, skipped, may-skip, merged, unknown, construct, and incomplete-body paths")
 	}
 
-	// Handler throw soundness: bare rethrow and named rethrow stay failing exit
+	// Handler throw soundness: bare, named, and aliased rethrows stay failing exit
 	// paths without fabricating an assertion check; an independent guard throwing
-	// a new assertion failure preserves both the independent check and the failing exit path.
+	// a new assertion failure (or a distinct exception in a nested handler)
+	// preserves both the independent check identity and the failing exit path.
 	for name, tc := range map[string]struct {
-		handler    string
-		wantChecks int
+		handler        string
+		wantGuardCheck bool
 	}{
-		"bare rethrow":                {"if os.environ.get('STRICT'):\n            raise", 1},
-		"named rethrow":               {"if os.environ.get('STRICT'):\n            raise failure", 1},
-		"new assertion failure guard": {"if os.environ.get('STRICT'):\n            raise AssertionError('new')", 2},
+		"bare rethrow":                {"if os.environ.get('STRICT'):\n            raise", false},
+		"named rethrow":               {"if os.environ.get('STRICT'):\n            raise failure", false},
+		"aliased named rethrow":       {"alias = failure\n        if os.environ.get('STRICT'):\n            raise alias", false},
+		"new assertion failure guard": {"if os.environ.get('STRICT'):\n            raise AssertionError('new')", true},
+		"nested handler distinct outer exception": {
+			"try:\n            raise ValueError('inner')\n        except ValueError:\n            if os.environ.get('STRICT'):\n                raise failure",
+			true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			src := "import os\n\ndef test_h():\n    try:\n        assert False\n    except AssertionError as failure:\n        " + tc.handler + "\n"
 			x := lowered(t, python(src))
-			if len(x.Checks) != tc.wantChecks {
-				t.Errorf("%s: got %d checks, want %d", name, len(x.Checks), tc.wantChecks)
-			}
-			hasFail, hasPass := false, false
-			for _, p := range x.Paths {
-				if p.IsSuccessful() {
-					hasPass = true
+			var assertCheck, guardCheck *graph.Check
+			for _, k := range x.Checks {
+				if k.Line == 5 {
+					assertCheck = k
 				} else {
-					hasFail = true
+					guardCheck = k
 				}
 			}
-			if !hasFail || !hasPass {
-				t.Errorf("%s: want both failing and passing paths from guarded handler throw, got fail=%v pass=%v (paths=%d)", name, hasFail, hasPass, len(x.Paths))
+			if assertCheck == nil {
+				t.Fatalf("%s: missing caught assert False check on line 5", name)
+			}
+			if tc.wantGuardCheck && guardCheck == nil {
+				t.Errorf("%s: expected independent guard check inside handler, got only %+v", name, x.Checks)
+			}
+			if !tc.wantGuardCheck && guardCheck != nil {
+				t.Errorf("%s: rethrow must not fabricate a guard check, got %+v", name, guardCheck)
+			}
+			hasCaughtFail, hasCaughtPass := false, false
+			for _, p := range x.Paths {
+				caughtAssert := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+					return ex != nil && ex.Kind == "throw" && ex.Caught && ex.Check == assertCheck
+				})
+				if !caughtAssert {
+					continue
+				}
+				if p.IsSuccessful() {
+					hasCaughtPass = true
+				} else if slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+					return ex != nil && ex.Kind == "throw" && !ex.Caught
+				}) {
+					hasCaughtFail = true
+				}
+			}
+			if !hasCaughtFail || !hasCaughtPass {
+				t.Errorf("%s: want both caught-failing (uncaught throw exit) and caught-passing paths, got fail=%v pass=%v", name, hasCaughtFail, hasCaughtPass)
 			}
 		})
 	}
