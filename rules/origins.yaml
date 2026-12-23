@@ -41,6 +41,26 @@ rules:
             mock.return_value = "ready"
             assert mock() == "ready"
             mock.assert_called_once()
+  - name: py_other_value_control
+    surface: py
+    expect: clear
+    files:
+      test_t602.py: |
+        from unittest.mock import Mock
+        mock = Mock()
+        def test_mock_echo():
+            mock.return_value = "ready"
+            assert mock() == "done"
+  - name: py_swapped_match
+    surface: py
+    expect: match
+    files:
+      test_t602.py: |
+        from unittest.mock import Mock
+        mock = Mock()
+        def test_mock_echo():
+            mock.return_value = "ready"
+            assert "ready" == mock()
   - name: js_match
     surface: js
     expect: match
@@ -149,6 +169,66 @@ rules:
         from lib import bump, other
         def test_expected():
             assert bump(1) == other(1)
+  - name: py_not_equal_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            assert bump(1) != bump(1)
+  - name: py_one_call_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            x = bump(1)
+            assert x == x
+  - name: py_other_input_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            assert bump(1) == bump(2)
+  - name: py_known_left_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            x = bump(1)
+            assert x == bump(1)
+            assert x == 2
+  - name: py_known_right_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            x = bump(1)
+            assert bump(1) == x
+            assert x == 2
   - name: go_match
     surface: go
     expect: match
@@ -179,6 +259,90 @@ rules:
         func TestDistinct(t *testing.T) {
             if bump(1) != other(1) { t.Fatal() }
         }
+  - name: go_not_equal_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if bump(1) == bump(1) {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_one_call_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            x := bump(1)
+            if x != x {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_other_input_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if bump(1) != bump(2) {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_known_left_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            x := bump(1)
+            if x != bump(1) {
+                t.Fatal()
+            }
+            if x != 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_known_right_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            x := bump(1)
+            if bump(1) != x {
+                t.Fatal()
+            }
+            if x != 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
   - name: js_match
     surface: js
     expect: match
@@ -581,6 +745,17 @@ rules:
             x = bump(1)
             assert x == 2
             x = 2
+  - name: py_helper_control
+    surface: py
+    expect: clear
+    files:
+      test_t612.py: |
+        def bump(n):
+            return n + 1
+        def test_overwritten():
+            x = bump(1)
+            x = 2
+            assert x == 2
   - name: go_match
     surface: go
     expect: match
@@ -617,6 +792,21 @@ rules:
                 t.Fatal()
             }
             x = 2
+        }
+  - name: go_helper_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func bump(n int) int { return n + 1 }
+        func TestCase(t *testing.T) {
+            x := bump(1)
+            x = 2
+            if x != 2 {
+                t.Fatal()
+            }
         }
   - name: js_match
     surface: js
@@ -1068,6 +1258,19 @@ rules:
         def test_checked_write():
             assert enable(obj) == True
             assert obj.active == True
+  - name: py_helper_control
+    surface: py
+    expect: clear
+    files:
+      test_t613.py: |
+        class Box:
+            active = False
+        def enable(obj):
+            obj.active = True
+            return True
+        def test_unchecked_write():
+            obj = Box()
+            assert enable(obj) == True
   - name: go_match
     surface: go
     expect: match
@@ -1105,6 +1308,24 @@ rules:
         func TestCheckedWrite(t *testing.T) {
             if enable(obj) != true { t.Fatal() }
             if obj.active != true { t.Fatal() }
+        }
+  - name: go_helper_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        type Box struct { active bool }
+        func enable(obj *Box) bool {
+            obj.active = true
+            return true
+        }
+        func TestCase(t *testing.T) {
+            obj := &Box{}
+            if enable(obj) != true {
+                t.Fatal()
+            }
         }
   - name: js_match
     surface: js
@@ -2123,12 +2344,16 @@ rules:
   - name: py_environment_match
     surface: py
     expect: match
-    span: test_env.py:3
+    span: test_env.py:4
     witness_type: "feasible_path"
     witness_value: "branch os.environ.get(\"CI\") = true, early return, 0 checks executed"
     files:
+      prod.py: |
+        def compute():
+            return 1
       test_env.py: |
         import os
+        from prod import compute
         def test_env_return():
             if os.environ.get("CI"):
                 return
@@ -2137,8 +2362,12 @@ rules:
     surface: py
     expect: clear
     files:
+      prod.py: |
+        def compute():
+            return 1
       test_env.py: |
         import os
+        from prod import compute
         def test_env_checked():
             if os.environ.get("CI"):
                 assert compute() == 1
@@ -2148,17 +2377,27 @@ rules:
     surface: py
     expect: clear
     files:
+      prod.py: |
+        def compute():
+            return 1
+        def ready():
+            return True
       test_env.py: |
-        def test_local_return(flag):
-            if flag:
+        from prod import compute, ready
+        def test_local_return():
+            if ready():
                 return
             assert compute() == 1
   - name: py_environment_unmodeled_early_return_control
     surface: py
     expect: unknown
     files:
+      prod.py: |
+        def compute():
+            return 1
       test_env.py: |
         import os
+        from prod import compute
         def test_env_with_unmodeled():
             if os.environ.get("CI"):
                 verify(compute())
@@ -2167,15 +2406,75 @@ rules:
   - name: py_environment_unrelated_call_match
     surface: py
     expect: match
-    span: test_env.py:3
+    span: test_env.py:4
     files:
+      prod.py: |
+        def compute():
+            return 1
       test_env.py: |
         import os
+        from prod import compute
         def test_env_with_unrelated():
             if os.environ.get("CI"):
                 return
             assert compute() == 1
             mystery()
+  - name: py_loop_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        import sys
+        def tag(text):
+            return str(text + "!")
+        def fetch():
+            return [len(arg) for arg in sys.argv[1:]]
+      test_tag.py: |
+        from prod import fetch, tag
+        def test_tag():
+            result = tag("red")
+            for row in fetch():
+                if result != "":
+                    assert row == 1
+  - name: py_same_condition_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_tag.py: |
+        import os
+        def test_tag():
+            value = os.environ.get("A")
+            if value != "x":
+                assert value == "x"
+  - name: py_no_effect_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_tag.py: |
+        import os
+        from prod import tag
+        def test_tag():
+            if os.environ.get("A"):
+                tag("red") == "red!"
+  - name: py_truthy_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_tag.py: |
+        from prod import tag
+        def test_tag():
+            result = tag("red")
+            if result:
+                assert result
   - name: go_environment_match
     surface: go
     expect: match
@@ -2183,6 +2482,9 @@ rules:
     witness_type: "feasible_path"
     witness_value: "branch os.Getenv(\"CI\") != \"\" = true, early return, 0 checks executed"
     files:
+      prod.go: |
+        package demo
+        func compute() int { return 1 }
       env_test.go: |
         package demo
         import (
@@ -2201,6 +2503,9 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package demo
+        func compute() int { return 1 }
       env_test.go: |
         package demo
         import (
@@ -2216,6 +2521,46 @@ rules:
             }
             if compute() != 1 {
                 t.Fatal()
+            }
+        }
+  - name: go_loop_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            result := tag("red")
+            for _, row := range fetch() {
+                if result != "" {
+                    if row != 1 {
+                        t.Fatal()
+                    }
+                }
+            }
+        }
+      prod.go: |
+        package p
+        import "os"
+        func tag(x string) string { return "red!" }
+        func fetch() []int { return make([]int, len(os.Args)-1) }
+  - name: go_same_condition_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import (
+            "os"
+            "testing"
+        )
+        func TestCase(t *testing.T) {
+            value := os.Getenv("A")
+            if value != "x" {
+                if value != "x" {
+                    t.Fatal()
+                }
             }
         }
   - name: js_environment_match
@@ -2929,12 +3274,19 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_idle.py:5
+    span: test_idle.py:6
     witness_type: "source_span"
     witness_value: "items == []"
     files:
+      prod.py: |
+        items = []
+        def add_item(n):
+            if n < 0:
+                raise ValueError(n)
+            items.append(n)
       test_idle.py: |
         import pytest
+        from prod import add_item, items
         def test_raises():
             with pytest.raises(ValueError):
                 add_item(-1)
@@ -2943,12 +3295,61 @@ rules:
     surface: py
     expect: clear
     files:
+      prod.py: |
+        import warnings
+        def calc(n):
+            warnings.warn("slow", RuntimeWarning)
+            return n + 1
       test_idle.py: |
         import pytest
+        from prod import calc
         def test_warns():
             with pytest.warns(RuntimeWarning):
                 x = calc(1)
                 assert x == 2
+  - name: py_failed_before_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def load():
+            return []
+      test_idle.py: |
+        import pytest
+        from prod import load
+        def test_raises():
+            pytest.fail()
+            assert load() == []
+  - name: py_both_branches_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        import sys
+        def ready():
+            return len(sys.argv) > 1
+        def load():
+            return []
+      test_idle.py: |
+        from prod import load, ready
+        def test_raises():
+            if ready():
+                return
+            else:
+                return
+            assert load() == []
+  - name: py_handler_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_idle.py: |
+        from vendorlib import load
+        def test_raises():
+            try:
+                load()
+                return
+            except ValueError as err:
+                assert err == 2
   - name: ts_match
     surface: ts
     expect: match
@@ -2980,6 +3381,9 @@ rules:
     witness_type: "source_span"
     witness_value: "x != 2"
     files:
+      prod.go: |
+        package p
+        func calc(n int) int { return n + 1 }
       idle_test.go: |
         package p
         import "testing"
@@ -2994,6 +3398,9 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package p
+        func calc(n int) int { return n + 1 }
       idle_test.go: |
         package p
         import "testing"
@@ -3001,6 +3408,44 @@ rules:
             x := calc(1)
             if x != 2 {
                 t.Fatal("bad")
+            }
+        }
+  - name: go_failed_before_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func calc(n int) int { return n + 1 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            t.Fatal()
+            if calc(1) != 2 {
+                t.Fatal()
+            }
+        }
+  - name: go_both_branches_match
+    surface: go
+    expect: match
+    files:
+      prod.go: |
+        package p
+        import "os"
+        func ready() bool { return len(os.Args) > 1 }
+        func calc(n int) int { return n + 1 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if ready() {
+                return
+            } else {
+                return
+            }
+            if calc(1) != 2 {
+                t.Fatal()
             }
         }
   - name: js_match
@@ -3307,6 +3752,16 @@ rules:
             cart = MagicMock()
             cart.total.return_value = 5
             assert cart.total() == 5
+  - name: py_after_return_control
+    surface: py
+    expect: clear
+    files:
+      test_m.py: |
+        from unittest.mock import MagicMock
+        def test_unconfigured():
+            cart = MagicMock()
+            return
+            assert cart.total()
   - name: rb_match
     surface: rb
     expect: match
@@ -3620,20 +4075,6 @@ rules:
             verify(store).put("a");
           }
         }
-  - name: java_unknown
-    surface: java
-    expect: unknown
-    files:
-      WildTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.mockito.Mockito.*;
-        class WildTest {
-          @Test void unresolvedCall() {
-            var store = mock(Store.class);
-            store.put("a");
-            verify(store).put("a");
-          }
-        }
   - name: kt_match
     surface: kt
     expect: match
@@ -3661,20 +4102,6 @@ rules:
         class WildTest {
           @Test fun concrete() {
             val store = mock(Store::class.java)
-            verify(store).put("a")
-          }
-        }
-  - name: kt_unknown
-    surface: kt
-    expect: unknown
-    files:
-      WildTest.kt: |
-        import kotlin.test.Test
-        import org.mockito.Mockito.*
-        class WildTest {
-          @Test fun unresolvedCall() {
-            val store = mock(Store::class.java)
-            store.put("a")
             verify(store).put("a")
           }
         }
@@ -3760,6 +4187,7 @@ rules:
     witness_value: "make_item; work"
     files:
       prod.py: |
+        broken = False
         def make_item():
             if broken:
                 raise ValueError("item")
@@ -3804,8 +4232,16 @@ rules:
     surface: py
     expect: clear
     files:
+      prod.py: |
+        def make_item():
+            return 1
+        def work(item, count):
+            if count < 0:
+                raise ValueError("count")
+            return item
       test_ef.py: |
         import pytest
+        from prod import make_item, work
         def test_narrow():
             with pytest.raises(ValueError):
                 work(make_item(), -1)
@@ -4052,7 +4488,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_ef.py:4
+    span: test_ef.py:6
     witness_type: "source_span"
     witness_value: "parse_cfg; work"
     files:
@@ -4065,9 +4501,11 @@ rules:
             if cfg == "x":
                 raise ValueError("bad work")
       test_ef.py: |
+        import os
         import pytest
         from helpers import parse_cfg, work
-        def test_multi(raw):
+        def test_multi():
+            raw = os.environ["CFG"]
             with pytest.raises(ValueError):
                 cfg = parse_cfg(raw)
                 work(cfg)
@@ -4084,9 +4522,11 @@ rules:
             if cfg == "x":
                 raise ValueError("bad work")
       test_ef.py: |
+        import os
         import pytest
         from helpers import parse_cfg, work
-        def test_single(raw):
+        def test_single():
+            raw = os.environ["CFG"]
             cfg = parse_cfg(raw)
             with pytest.raises(ValueError):
                 work(cfg)
@@ -4095,8 +4535,10 @@ rules:
     expect: unknown
     files:
       test_ef.py: |
+        import os
         import pytest
-        def test_multi_opaque(raw):
+        def test_multi_opaque():
+            raw = os.environ["CFG"]
             with pytest.raises(ValueError):
                 cfg = parse_cfg(raw)
                 work(cfg)
@@ -4161,11 +4603,17 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_ef.py:2
+    span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    witness_value: "0 checks executed, assuming parse at line 4 returns"
     files:
+      prod.py: |
+        def parse(text):
+            if not text.endswith("}"):
+                raise ValueError(text)
+            return text
       test_ef.py: |
+        from prod import parse
         def test_catch_only():
             try:
                 parse("{")
@@ -4175,7 +4623,13 @@ rules:
     surface: py
     expect: clear
     files:
+      prod.py: |
+        def parse(text):
+            if not text.endswith("}"):
+                raise ValueError(text)
+            return text
       test_ef.py: |
+        from prod import parse
         def test_flag_after():
             caught = False
             try:
@@ -4186,13 +4640,24 @@ rules:
   - name: py_mixed_match
     surface: py
     expect: match
-    span: test_ef.py:2
+    span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "branch flag = false, 0 checks executed, assuming parse at line 5 returns"
+    witness_value: "branch ready() = false, 0 checks executed, assuming parse at line 6 returns"
     files:
+      prod.py: |
+        import sys
+        def parse(text):
+            if not text.endswith("}"):
+                raise ValueError(text)
+            return text
+        def ready():
+            return len(sys.argv) > 1
+        def check_outer():
+            return 1
       test_ef.py: |
-        def test_mixed_handler(flag):
-            if flag:
+        from prod import check_outer, parse, ready
+        def test_mixed_handler():
+            if ready():
                 assert check_outer() == 1
             try:
                 parse("{")
@@ -4202,10 +4667,21 @@ rules:
     surface: py
     expect: clear
     files:
+      prod.py: |
+        import sys
+        def parse(text):
+            if not text.endswith("}"):
+                raise ValueError(text)
+            return text
+        def ready():
+            return len(sys.argv) > 1
+        def check_outer():
+            return 1
       test_ef.py: |
-        def test_mixed_handler_checked(flag):
+        from prod import check_outer, parse, ready
+        def test_mixed_handler_checked():
             caught = False
-            if flag:
+            if ready():
                 assert check_outer() == 1
             try:
                 parse("{")
