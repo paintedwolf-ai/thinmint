@@ -29,7 +29,7 @@ func (w spread) lose(s *slot, by *graph.Value) {
 		v.Type = before.Type
 		v.Deps = append(v.Deps, before)
 	}
-	w.about[v] = about{stands: true, was: before}
+	w.about[v] = about{was: before}
 	w.set(s, v)
 }
 
