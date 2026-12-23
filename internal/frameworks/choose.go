@@ -473,7 +473,7 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 		if !o.Then.IsObject() {
 			return nil, o.Then.Errorf("then holds the fields that the option changes")
 		}
-		for _, key := range []string{"options", "takes", "receiver"} {
+		for _, key := range []string{"options", "takes", "receiver", "result_type"} {
 			if v, ok := o.Then.Field(key); ok {
 				return nil, v.Errorf("an option cannot change %s", key)
 			}
