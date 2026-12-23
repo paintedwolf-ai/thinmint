@@ -111,9 +111,9 @@ type subtest struct {
 // run gives the test its facts and returns what the variables hold after it.
 func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	w := s.walker
-	outer := w.state
+	outer, test, hooked := w.state, w.test, w.hooked
 	block := s.fn.node.One(syntax.PartBody)
-	w.test = &graph.Test{Name: outer.test.Name + "/" + s.Name, Framework: s.Framework, Lang: outer.test.Lang, Skipped: s.Runs.Never}
+	w.test = &graph.Test{Name: test.Name + "/" + s.Name, Framework: s.Framework, Lang: test.Lang, Skipped: s.Runs.Never}
 	w.describes(s.Test, s.row, s.index)
 	w.perhaps[w.test] = !start.live() || outer.conditional && !(s.row != nil && outer.region.Kind == "loop" && outer.region.Parent.Kind == "body")
 	w.region, w.controls = w.newRegion("body", s.Declaration, nil), nil
@@ -154,8 +154,8 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	}
 	w.ran[block] = append(w.ran[block], w.test)
 	reached, relied := w.reached, w.relies.on[before:]
-	w.test, w.region, w.controls, w.ends, w.bounds = outer.test, outer.region, outer.controls, outer.ends, outer.bounds
-	w.conditional, w.level, w.handling, w.hooked, w.out = outer.conditional, outer.level, outer.handling, outer.hooked, outer.out
+	w.test, w.region, w.controls, w.ends, w.bounds = test, outer.region, outer.controls, outer.ends, outer.bounds
+	w.conditional, w.level, w.handling, w.hooked, w.out = outer.conditional, outer.level, outer.handling, hooked, outer.out
 	w.relies.on = w.relies.on[:before:before]
 	if len(w.Touches(s.fn.node).Writes) > 0 {
 		w.relies.add(relied...) // the parent reads what was written
@@ -168,7 +168,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 
 // stopped is what holds after a test that never reaches its end: what a skip
 // leaves, or a failure if there is no skip.
-func (w *state) stopped(base *env) flow {
+func (w *ways) stopped(base *env) flow {
 	var skipped, failed []flow
 	for _, l := range w.out {
 		if l.by == bySkip {

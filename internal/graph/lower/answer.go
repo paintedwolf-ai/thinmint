@@ -156,7 +156,7 @@ func (c call) answering() (*graph.Value, bool) {
 }
 
 // settled is the one value that a value is on every path here.
-func (w *state) settled(v *graph.Value) (*graph.Value, bool) {
+func (w *ways) settled(v *graph.Value) (*graph.Value, bool) {
 	var one *graph.Value
 	for i := range w.now.paths {
 		is := w.now.paths[i].on(v)
@@ -341,7 +341,7 @@ func (c call) fail(value *graph.Value) {
 }
 
 // everywhere says on how many of the paths here something happened.
-func (w *state) everywhere(what any) verdict {
+func (w *ways) everywhere(what any) verdict {
 	if !w.now.live() {
 		return perhaps
 	}

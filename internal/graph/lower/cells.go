@@ -54,7 +54,7 @@ func (e *env) get(s *slot) *graph.Value {
 	}
 	v = by.value(s, v, at)
 	e.set(s, v, by.at)
-	by.state.hold(holder{s, v}, v, 0)
+	by.ways.hold(holder{s, v}, v, 0)
 	return v
 }
 

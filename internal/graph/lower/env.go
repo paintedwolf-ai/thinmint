@@ -61,7 +61,7 @@ func (m *memory) put(e *env, s *slot, v *graph.Value) {
 
 // discover gives a slot the value of its first read. It had that value before
 // every branch, unless code may have changed the object.
-func (w *state) discover(s *slot, v *graph.Value) {
+func (w *ways) discover(s *slot, v *graph.Value) {
 	if s.object != nil && s.object.Mutated {
 		w.put(w.now.env, s, v)
 		return
@@ -70,7 +70,7 @@ func (w *state) discover(s *slot, v *graph.Value) {
 	w.hold(holder{s, v}, v, 0)
 }
 
-func (w *state) set(s *slot, v *graph.Value) {
+func (w *ways) set(s *slot, v *graph.Value) {
 	s.written = true
 	w.put(w.now.env, s, v)
 	w.changed(s)
@@ -174,8 +174,8 @@ type about struct {
 	perTest  bool                // the framework makes it anew for each test
 }
 
-func newMemory() memory {
-	return memory{
+func newMemory() *memory {
+	return &memory{
 		history: newHistory(), choices: numbers{},
 		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},

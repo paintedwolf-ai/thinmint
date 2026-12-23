@@ -21,7 +21,7 @@ type more struct{}
 
 // mix adds the current point to the way out that is already there, if the same
 // checks and exits came before both.
-func (w *state) mix() bool {
+func (w *ways) mix() bool {
 	m := w.mixing
 	if m == nil || m.at >= len(w.out) || w.out[m.at].exit != m.exit || !slices.EqualFunc(m.last.paths, w.now.paths, alike) {
 		return false
@@ -46,7 +46,7 @@ func (w *state) mix() bool {
 }
 
 // mixIn lets a slot also hold what it holds now.
-func (w *state) mixIn(m *wayOut, into *env, s *slot) {
+func (w *ways) mixIn(m *wayOut, into *env, s *slot) {
 	if s.ofLoss {
 		w.joinLoss(into, s, into, w.now.env)
 		return
