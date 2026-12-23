@@ -219,7 +219,7 @@ func (b binder) bindName(t syntax.Node, v *graph.Value) {
 }
 
 // once says that every run of the test comes here, and one time.
-func (w *state) once() bool {
+func (w *ways) once() bool {
 	for r := w.region; r != nil; r = r.Parent {
 		if r.Kind == "loop" {
 			return false

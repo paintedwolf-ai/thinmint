@@ -15,7 +15,7 @@ type loss struct {
 	by     *graph.Value
 	before []*loss // on other paths there can be several
 	values map[lostValue]*graph.Value
-	state  *state
+	ways   *ways
 }
 
 type lostValue struct {
@@ -39,7 +39,7 @@ func (w *state) loseAll(object, by *graph.Value) {
 		return
 	}
 	s := w.lossOf(object)
-	l := &loss{at: w.tick(), by: by, values: map[lostValue]*graph.Value{}, state: w}
+	l := &loss{at: w.tick(), by: by, values: map[lostValue]*graph.Value{}, ways: &w.ways}
 	if last := w.now.env.cell(s).loss; last != nil {
 		l.before = []*loss{last}
 	}
@@ -62,8 +62,8 @@ func (l *loss) value(s *slot, was *graph.Value, from int) *graph.Value {
 	}
 	writers := l.writers(from)
 	v := &graph.Value{Span: writers[0].Span, Kind: "id", Raw: s.title(), Type: was.Type, Unknown: true, PossibleWriter: writers[0].Origin, Deps: append(writers, was)}
-	l.values[key] = l.state.keep(v)
-	l.state.about[v] = about{was: was}
+	l.values[key] = l.ways.keep(v)
+	l.ways.about[v] = about{was: was}
 	return v
 }
 
@@ -100,7 +100,7 @@ func (l *loss) writers(from int) []*graph.Value {
 
 // joinLoss gives a flow the losses of all that become one. What was lost on one
 // path is not known on any.
-func (w *state) joinLoss(into *env, s *slot, from ...*env) {
+func (w *ways) joinLoss(into *env, s *slot, from ...*env) {
 	var all []*loss
 	for _, e := range from {
 		if l := e.cell(s).loss; l != nil && !slices.Contains(all, l) {
@@ -110,12 +110,12 @@ func (w *state) joinLoss(into *env, s *slot, from ...*env) {
 	if len(all) == 0 || len(all) == 1 && into.cell(s).loss == all[0] {
 		return
 	}
-	into.lose(s, &loss{at: w.tick(), before: all, values: map[lostValue]*graph.Value{}, state: w})
+	into.lose(s, &loss{at: w.tick(), before: all, values: map[lostValue]*graph.Value{}, ways: w})
 }
 
 // widest is the one of several values that says all of them, if each of the
 // others is what it was before code may have changed it.
-func (w *state) widest(values ...*graph.Value) *graph.Value {
+func (w *ways) widest(values ...*graph.Value) *graph.Value {
 	for _, v := range values {
 		if v == nil || w.about[v].was == nil {
 			continue
