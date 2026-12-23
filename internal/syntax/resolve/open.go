@@ -51,7 +51,7 @@ func (a around) identity() Identity {
 	case !a.class.Valid():
 		return unknown(mainObject)
 	}
-	return Identity{Outcome: Definite, Decl: a.class, from: current, itself: a.static, Assumed: a.assume}
+	return Identity{Outcome: Definite, Decl: a.class, from: current, flags: itselfFlag(a.static), Assumed: a.assume}
 }
 
 func (q *reopening) around(f *file, n syntax.Node) around {
