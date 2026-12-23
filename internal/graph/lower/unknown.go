@@ -98,10 +98,13 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		}
 	}
 	for _, x := range reach {
+		for _, d := range c.among(x) {
+			c.doubted(d, by)
+		}
 		c.loseMembers(x, by, map[*graph.Value]bool{})
 	}
 	for _, s := range slices.Clone(c.byFrame[c.globals]) {
-		if s.written && c.now.env.get(s) != nil {
+		if s.written && c.now.env.get(s) != nil && len(c.standing.in[s]) == 0 {
 			c.lose(s, by)
 		}
 	}

@@ -30,6 +30,9 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 			s.Unknown = append(slices.Clone(s.Unknown), "chain")
 		}
 		made[i] = r.step(s)
+		if made[i] != nil && s.At != n {
+			r.values[s.At] = made[i]
+		}
 	}
 	if len(e.Gaps) > 0 {
 		return r.brokenChain(n, e)
@@ -38,6 +41,13 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 		return nil
 	}
 	s := e.Steps[e.Value.Step]
+	if v := made[e.Value.Step]; v != nil && (r.about[v].double != nil || r.about[v].answers) {
+		if known := r.about[v]; started(e.Value.Chain) {
+			known.chain = e.Value.Chain
+			r.about[v] = known
+		}
+		return v
+	}
 	if started(e.Value.Chain) {
 		v := r.made(n, "chain")
 		r.about[v] = about{chain: e.Value.Chain, subject: r.values[s.Subject.Node]}
@@ -106,6 +116,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	operands := r.operands(s.At, s.Operands)
 	for _, g := range s.Gaps {
 		r.valueOf(g.At)
+	}
+	if ofDouble(s) {
+		return doubles{r}.step(s, operands)
 	}
 	if subject != nil && s.Subject.View == "size" {
 		subject = r.size(s.At, subject)

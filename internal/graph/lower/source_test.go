@@ -108,6 +108,14 @@ func (written) Constant(n syntax.Node) (resolve.Constant, bool) {
 	return resolve.Constant{At: n, Literal: n.Literal()}, true
 }
 
+func (w written) Path(at syntax.Node, text string) resolve.Identity {
+	d, ok := w.scopeOf(w.file)[text]
+	if !ok {
+		return resolve.Identity{}
+	}
+	return resolve.Identity{Outcome: resolve.Definite, Decl: d, Binding: resolve.Binding{Scope: w.file, Name: text}}
+}
+
 func (w written) Touches(n syntax.Node) resolve.Touch {
 	out := resolve.Touch{Complete: true}
 	var visit func(syntax.Node, bool)
@@ -189,8 +197,14 @@ func (w written) Matcher(_ []string, _ checks.Known, n syntax.Node) (checks.Expr
 
 func (w written) Read(_ []string, _ checks.Known, call syntax.Node) (checks.Expression, bool) {
 	callee := call.One(syntax.PartCallee)
+	if callee.Valid() && callee.Kind() == syntax.Member {
+		return readDouble(call, callee.One(syntax.PartName).Name())
+	}
 	if !callee.Valid() || callee.Kind() != syntax.Name || w.Identity(callee).Decl.Valid() {
 		return checks.Expression{}, false
+	}
+	if e, ok := readDouble(call, callee.Name()); ok {
+		return e, true
 	}
 	row, ok := rows[callee.Name()]
 	if !ok {

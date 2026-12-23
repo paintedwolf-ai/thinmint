@@ -414,6 +414,7 @@ type Operation struct {
 	Summary          *Summary
 	Returned         *Value
 	Configuration    *Operation
+	Replacement      *Replacement // of a call that puts a double in the place of a function
 	AsyncResponse    bool
 	Span
 	Name, Target, StableTarget, PatchTarget     string
@@ -431,6 +432,11 @@ type Effect struct {
 	Subject *Value
 	Escapes bool
 }
+
+// Replacement lists the calls that a double answered in the place of what they
+// name, and those that it may have answered.
+type Replacement struct{ Answered, Possible []*Operation }
+
 type Path struct {
 	// Guard identifies the sole dynamic branch when a path has just one.
 	Guard *Value

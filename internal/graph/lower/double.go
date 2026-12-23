@@ -1,0 +1,291 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// double is something that a test puts in the place of something else. While it
+// stands there, whoever reads the binding gets its value.
+type double struct {
+	made   *graph.Operation // the call that made it
+	at     *slot            // the binding, or nil for a double that replaces nothing
+	value  *graph.Value     // what stands there
+	first  *graph.Value     // what stood there when it was made
+	before *graph.Value     // what stood there when it began
+	by     *graph.Value     // the object it was made through, which can end it
+	during string
+	scope  bool      // it replaces nothing and ends what was made through it
+	within []*double // those
+}
+
+// standing knows the doubles of a test and the bindings they were put in.
+type standing struct {
+	in    map[*slot][]*double
+	begun []*double
+}
+
+// doubles does what the rows of doubles say.
+type doubles struct{ *reading }
+
+// ofDouble says that a step is about a double, not a check or an ordinary call.
+func ofDouble(s checks.Step) bool {
+	return s.Row.Effect == "double" || s.Row.Sets != "" || slices.Contains(s.Unknown, "sets") || s.Row.Effect == "scoped_state" && started(s.Gives)
+}
+
+func leftOpen(s checks.Step, keys ...string) bool {
+	return slices.ContainsFunc(keys, func(k string) bool { return slices.Contains(s.Unknown, k) })
+}
+
+func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
+	on := r.receiver(s.At)
+	known := r.about[on]
+	switch {
+	case leftOpen(s, "replaces", "during", "ends", "clears"):
+		return r.opened(s, on, operands)
+	case s.Row.Ends != "":
+		return r.ends(s, on, operands)
+	case s.Row.Replaces != nil:
+		return r.replaces(s, on, operands)
+	case s.Row.Effect == "scoped_state":
+		return r.holder(s, operands)
+	case s.Row.During == "open" && known.double != nil && known.double.at != nil:
+		r.begin(known.double)
+		r.effect(s, nil, operands)
+		return known.double.value
+	case (s.Row.Sets != "" || s.Row.Original != "") && on != nil && s.Row.Yields == "" && known.runs == nil:
+		var first *graph.Value
+		if known.double != nil {
+			first = known.double.first
+		}
+		r.configure(on, s, first)
+		return on
+	case s.Row.Effect == "double" && s.Row.During == "":
+		v := r.effect(s, nil, operands)
+		v.Origin.Total = true
+		r.about[v] = about{answers: true}
+		r.configure(v, s, nil)
+		return v
+	}
+	return r.opened(s, on, operands)
+}
+
+// receiver is the value that a link was reached through.
+func (r *reading) receiver(at syntax.Node) *graph.Value {
+	if at.Kind() == syntax.Call {
+		at = at.One(syntax.PartCallee)
+	}
+	if !at.Valid() || at.Kind() != syntax.Member {
+		return nil
+	}
+	return r.valueOf(at.One(syntax.PartObject))
+}
+
+// holder makes something through which a test makes doubles that end with it.
+func (r doubles) holder(s checks.Step, operands []*graph.Value) *graph.Value {
+	v := r.effect(s, nil, operands)
+	v.Origin.Total = true
+	d := &double{made: v.Origin, value: r.made(s.At, "id"), during: s.Row.During, scope: true}
+	r.about[d.value] = about{chain: s.Gives, double: d}
+	r.about[v] = about{double: d}
+	return v
+}
+
+// replaces makes a double for a binding. It stands there at once, unless a
+// block or a later call begins it.
+func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Value) *graph.Value {
+	at, original := r.place(s.Replaces)
+	if at == nil {
+		s.Unknown = append(slices.Clone(s.Unknown), "replaces")
+		return r.opened(s, by, operands)
+	}
+	v := r.effect(s, nil, operands)
+	v.Origin.Total, v.Origin.Replacement = true, &graph.Replacement{}
+	d := &double{made: v.Origin, at: at, value: v, first: original, by: by, during: s.Row.During}
+	r.about[v] = about{double: d}
+	switch {
+	case s.Row.Sets == "binding" && !leftOpen(s, "sets"):
+		if d.value = r.result(s); d.value == nil {
+			d.value = r.uncertain(s.At)
+		}
+	case started(s.Gives):
+		d.value = r.made(s.At, "id")
+		r.about[d.value] = about{answers: true, chain: s.Gives}
+		r.configure(d.value, s, original)
+	default:
+		r.about[v] = about{answers: true, double: d}
+		r.configure(v, s, original)
+	}
+	within := r.about[by].double
+	if within != nil && within.scope {
+		within.within = append(within.within, d)
+	}
+	if d.during != "block" || within != nil && within.scope {
+		r.begin(d)
+	}
+	return v
+}
+
+func (w *state) uncertain(at syntax.Node) *graph.Value {
+	v := w.made(at, "id")
+	v.Unknown = true
+	return v
+}
+
+// place finds the binding that a path or an object and a member name, and what
+// stands there. It is nil if that is not known.
+func (r doubles) place(at checks.Replaced) (*slot, *graph.Value) {
+	if at.Path.Valid() {
+		name := r.text(at.Path)
+		id := r.Path(at.Path, name)
+		if name == "" || id.Outcome == resolve.Unknown || id.Binding == (resolve.Binding{}) {
+			return nil, nil
+		}
+		s := r.slotOf(id.Binding)
+		return s, r.stands(s, at.Path, id)
+	}
+	if !at.Object.Valid() || r.text(at.Member) == "" {
+		return nil, nil
+	}
+	object := r.valueOf(at.Object)
+	if object == nil {
+		return nil, nil
+	}
+	s, id := r.placeOf(at.Object, object, r.text(at.Member))
+	return s, r.stands(s, at.Object, id)
+}
+
+// text is what a constant text says, or empty.
+func (r doubles) text(n syntax.Node) string {
+	if !n.Valid() {
+		return ""
+	}
+	if c, ok := r.Constant(n); ok && c.Literal.Complete && c.Literal.Form == "text" {
+		return c.Literal.Value
+	}
+	return ""
+}
+
+// stands is what a place holds now, or its declaration if nothing wrote it.
+func (r doubles) stands(s *slot, at syntax.Node, id resolve.Identity) *graph.Value {
+	if v := r.now.env.get(s); v != nil {
+		return v
+	}
+	v := r.made(at, "id")
+	r.declared(v, id, nil)
+	r.discover(s, v)
+	return v
+}
+
+// placeOf is where a member is kept. That of a module or a class is kept by its
+// binding, since many names can lead to it.
+func (w *state) placeOf(object syntax.Node, held *graph.Value, name string) (*slot, resolve.Identity) {
+	if object.Valid() && w.about[held].instance == nil {
+		of := w.Identity(object)
+		if of.Outcome == resolve.External || of.Outcome == resolve.Definite && (of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class) {
+			if id := w.Named(of, name); id.Binding != (resolve.Binding{}) {
+				return w.slotOf(id.Binding), id
+			}
+		}
+	}
+	return w.memberSlot(held, name), resolve.Identity{}
+}
+
+func (w *state) begin(d *double) {
+	if d.scope {
+		return
+	}
+	d.before = w.now.env.get(d.at)
+	if !slices.Contains(w.standing.in[d.at], d) {
+		w.standing.in[d.at] = append(w.standing.in[d.at], d)
+		w.standing.begun = append(w.standing.begun, d)
+	}
+	w.set(d.at, d.value)
+}
+
+// end puts back what stood there before. On a path where the double never
+// began, that is what stands there already.
+func (w *state) end(d *double) {
+	for _, x := range slices.Backward(d.within) {
+		w.end(x)
+	}
+	if d.before != nil {
+		w.set(d.at, d.before)
+	}
+}
+
+// ends does what a call that ends one double or all of them says.
+func (r doubles) ends(s checks.Step, on *graph.Value, operands []*graph.Value) *graph.Value {
+	d := r.about[on].double
+	switch {
+	case s.Row.Ends == "all":
+		for _, x := range slices.Backward(r.standing.begun) {
+			if x.by == on || !r.own(on) && !r.own(x.by) {
+				r.end(x)
+			}
+		}
+	case d == nil:
+		return r.opened(s, on, operands)
+	default:
+		r.end(d)
+	}
+	v := r.effect(s, nil, operands)
+	v.Origin.Total = true
+	return v
+}
+
+// own says that an object keeps the doubles made through it apart from others.
+func (w *state) own(v *graph.Value) bool {
+	return w.about[v].instance != nil || started(w.about[v].chain)
+}
+
+// around keeps doubles in place while code runs, whatever way it is left.
+func (w *walker) around(n syntax.Node, made []*double, run func()) {
+	base := w.fork()
+	out := w.watch(n, func() {
+		for _, d := range made {
+			w.begin(d)
+		}
+		run()
+	})
+	w.cleanup(base, out, func() {
+		for _, d := range slices.Backward(made) {
+			w.end(d)
+		}
+	})
+}
+
+// among lists the doubles that a value may be.
+func (w *state) among(v *graph.Value) []*double {
+	if v == nil {
+		return nil
+	}
+	if d := w.about[v].double; d != nil {
+		return []*double{d}
+	}
+	var out []*double
+	if v.Kind == joinKind {
+		for _, x := range v.Deps {
+			out = append(out, w.among(x)...)
+		}
+	}
+	return out
+}
+
+// doubted says that other code may have begun or ended a double.
+func (w *state) doubted(d *double, by *graph.Value) {
+	if d.at == nil {
+		for _, x := range d.within {
+			w.doubted(x, by)
+		}
+		return
+	}
+	if !slices.Contains(w.standing.in[d.at], d) {
+		w.standing.in[d.at] = append(w.standing.in[d.at], d)
+	}
+	w.lose(d.at, by)
+}

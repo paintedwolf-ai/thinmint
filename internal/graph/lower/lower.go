@@ -27,6 +27,7 @@ type meanings interface {
 	Identity(syntax.Node) resolve.Identity
 	Functions(syntax.Node) ([]syntax.Node, bool)
 	Constant(syntax.Node) (resolve.Constant, bool)
+	Path(at syntax.Node, text string) resolve.Identity
 	Touches(syntax.Node) resolve.Touch
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
 	Named(of resolve.Identity, name string) resolve.Identity
