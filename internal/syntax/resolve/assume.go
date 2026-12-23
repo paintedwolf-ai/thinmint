@@ -57,7 +57,7 @@ func (id Identity) assumes(reason Assumes) bool {
 
 // aside answers a question whose answer is remembered for others. What it
 // relies on is a part of that answer, and not of the one that led to it.
-func aside[T any](q *query, answer func() T) T {
+func aside[T any](q *asker, answer func() T) T {
 	before := q.relied
 	out := answer()
 	q.relied = before

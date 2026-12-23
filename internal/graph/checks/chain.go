@@ -15,6 +15,9 @@ type Names interface {
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
 	Kinds(syntax.Node) (names []string, assumed []resolve.Assumption)
 	Functions(syntax.Node) (fns []syntax.Node, complete bool, assumed []resolve.Assumption)
+	Type(syntax.Node) resolve.Identity
+	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
+	Declares(class syntax.Node) []syntax.Node
 	Constant(syntax.Node) (resolve.Constant, bool)
 	Spelling(syntax.Node) (string, bool)
 }
@@ -25,6 +28,7 @@ type reader struct {
 	runners []string
 	known   Known
 	surface string
+	relied  []resolve.Assumption // what the answers used for the step being read assume
 }
 
 // find gives the rows of a name that starts an expression.
