@@ -29,14 +29,18 @@ predicates:
         from: op.observations
         as: link
         where:
-          fact: [direct_observation, link]
+          any:
+          - fact: [direct_observation, link]
+          - fact: [weak_part, link]
     - every:
         from: op.observations
         as: link
         where:
-          all:
-          - fact: [direct_observation, link]
-          - any:
-            - fact: [establishes, link, presence]
-            - fact: [establishes, link, type]
-            - fact: [establishes, link, cardinality]
+          any:
+          - fact: [weak_part, link]
+          - all:
+            - fact: [direct_observation, link]
+            - any:
+              - fact: [establishes, link, presence]
+              - fact: [establishes, link, type]
+              - fact: [establishes, link, cardinality]

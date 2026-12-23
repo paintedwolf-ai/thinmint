@@ -1,12 +1,12 @@
-obligation: "A failure behind a condition that is always false cannot happen."
+obligation: "A failure behind a condition that is always false cannot happen. It states a check that always holds."
 pairs:
 - surface: py
   rule: cannot_fail
   positive:
     expect: [clear]
   control:
+    rule: T405
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
     fails: LC07

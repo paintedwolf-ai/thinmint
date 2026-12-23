@@ -2,8 +2,8 @@ obligation: "A method that gives back what Called returns gives the value the te
 pairs:
 - surface: go
   rule: T602
-  positive: {expect: [match], fails: LC07}
-  control: {expect: [clear], fails: LC07}
+  positive: {expect: [match], fails: LC07, waits: "after the switch: the expected calls of testify"}
+  control: {expect: [clear], fails: LC07, waits: "after the switch: the expected calls of testify"}
   unknown: {expect: [unknown]}
 -- go/positive/shop.go --
 package shop
