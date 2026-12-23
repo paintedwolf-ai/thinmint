@@ -49,6 +49,7 @@ rules:
   operator.user: [eq, ne, lt, le, gt, ge, compare, matches, not_matches, add, sub, mul, div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, text, iterate, index]
   call.async: none
   loop.single: item
+  binding.success: []
   return.last: body
   failure.types:
     root: "::Exception"
