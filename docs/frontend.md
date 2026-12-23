@@ -1619,9 +1619,9 @@ are unknown. An option cannot change it.
 
 **`iterates`** says how a value that a `pure` call returns goes through the arguments:
 `first`, through the first one as it is, as `enumerate` does, `shortest`, through all of
-them side by side until one ends, as `zip` does, or `equal`, side by side and failing if one ends
-before the others, as `zip(…, strict=True)` does. What is not known is how the
-value iterates, not the call.
+them side by side until one ends, as `zip` does, `equal`, side by side and failing if one ends
+before the others, as `zip(…, strict=True)` does, or `numbers`, through the whole numbers that
+they bound, as `range` does. What is not known is how the value iterates, not the call.
 
 **`holds`** belongs to `quantifier` and says of how many elements a condition must
 hold: `all` or `any`. The subject is a comprehension with the condition as its entry, or the
