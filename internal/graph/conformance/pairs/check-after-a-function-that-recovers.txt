@@ -7,7 +7,7 @@ pairs:
     fails: LC07
   control:
     expect: [clear]
-    waits: "recovers has its full meaning after the switch"
+    waits: "after the switch: the full meaning of recover"
   unknown:
     expect: [unknown]
     fails: LC07
