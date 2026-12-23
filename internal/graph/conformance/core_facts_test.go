@@ -875,3 +875,54 @@ func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
 		t.Error("no unresolved call was found")
 	}
 }
+
+// A call that nothing describes may check a result where it finds it, also if
+// the test never looks there again.
+func TestUnknownCallReachesWhatAnObjectHolds(t *testing.T) {
+	py := func(body string) map[string]string {
+		return map[string]string{
+			"shop.py":   "def compute(x):\n    return x + 1\n",
+			"test_a.py": "from vendorlib import look\nfrom shop import compute\n\n\nclass Box:\n    pass\n\n\nbox = Box()\n\n\ndef test_a():\n    local, other = Box(), Box()\n    " + body + "\n",
+		}
+	}
+	gosrc := func(body string) map[string]string {
+		return map[string]string{
+			"go.mod":    "module example.test/shop\n\ngo 1.24\n",
+			"shop.go":   "package shop\n\nfunc compute(x int) int { return x + 1 }\n",
+			"a_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/vendorlib\"\n)\n\ntype box struct{ seen int }\n\nvar shared = &box{}\n\nfunc TestA(t *testing.T) {\n\tlocal, other := &box{}, &box{}\n\t" + body + "\n\t_, _ = local, other\n}\n",
+		}
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  bool
+	}{
+		"py member of a global":           {py("box.seen = compute(1)\n    look()"), true},
+		"py member of an argument":        {py("local.seen = compute(1)\n    look(local)"), true},
+		"py member of what is not given":  {py("local.seen = compute(1)\n    look(other)"), false},
+		"py member that is written after": {py("look(local)\n    local.seen = compute(1)"), false},
+		"go member of a global":           {gosrc("shared.seen = compute(1)\n\tvendorlib.Look()"), true},
+		"go member of an argument":        {gosrc("local.seen = compute(1)\n\tvendorlib.Look(local)"), true},
+		"go member of what is not given":  {gosrc("local.seen = compute(1)\n\tvendorlib.Look(other)"), false},
+		"go member that is written after": {gosrc("vendorlib.Look(local)\n\tlocal.seen = compute(1)"), false},
+	} {
+		x := lowered(t, c.files)
+		var result *graph.Value
+		for _, op := range x.Operations {
+			if op.Name == "compute" {
+				result = op.Results[0]
+			}
+		}
+		if result == nil {
+			t.Errorf("%s: no call of compute", name)
+			continue
+		}
+		reached := false
+		for _, u := range x.Unknowns {
+			is, _, _ := u.ReachesDetail(result)
+			reached = reached || is
+		}
+		if reached != c.want {
+			t.Errorf("%s: the unknown call reaches the result: %v, want %v", name, reached, c.want)
+		}
+	}
+}

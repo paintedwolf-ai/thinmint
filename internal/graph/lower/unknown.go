@@ -94,6 +94,11 @@ func (c call) unresolved(reason string) *graph.Value {
 func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	w, arguments := spread{&c.state}, c.values()
 	reach := slices.DeleteFunc(slices.Clone(given), func(v *graph.Value) bool { return v == nil })
+	from := slices.Clone(reach)
+	for _, s := range w.shared() {
+		from = append(from, w.now.env.kept(s))
+	}
+	sees := w.results(from)
 	for _, x := range slices.Clone(reach) {
 		reach = append(reach, w.escape(x, by, map[*graph.Value]bool{})...)
 	}
@@ -111,7 +116,46 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 			w.loseMembers(x, by, map[*graph.Value]bool{})
 		}
 	}
-	return reach
+	return append(reach, sees...)
+}
+
+// shared lists the places that the test wrote and that all code can see: the
+// variables outside functions, and the members of what those hold.
+func (w *state) shared() (out []*slot) {
+	for _, s := range w.byFrame[w.globals] {
+		switch {
+		case len(w.standing.in[s]) > 0:
+		case s.written:
+			out = append(out, s)
+		default:
+			for _, m := range w.byObject[w.now.env.kept(s)] {
+				if m.written && len(w.standing.in[m]) == 0 {
+					out = append(out, m)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// results lists what code can come to from some values and that was worked out,
+// such as the result of a call that a member holds. Code that nothing describes
+// may check it there, whether or not the test looks at it again.
+func (w *state) results(from []*graph.Value) (out []*graph.Value) {
+	seen := map[*graph.Value]bool{nil: true}
+	for todo := from; len(todo) > 0; {
+		v := todo[0]
+		todo = todo[1:]
+		if seen[v] {
+			continue
+		}
+		seen[v] = true
+		if !holds(v) && w.about[v].was == nil && (v.Origin != nil || len(v.Deps) > 0) {
+			out = append(out, v)
+		}
+		todo = append(slices.Clip(todo), w.heldBy(v)...)
+	}
+	return out
 }
 
 // elsewhere loses what other code can change without being given it: what the
@@ -123,8 +167,8 @@ func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
 			sees = append(sees, w.runsLater(fn, by)...)
 		}
 	}
-	for _, s := range slices.Clone(w.byFrame[w.globals]) {
-		if s.written && w.now.env.get(s) != nil && len(w.standing.in[s]) == 0 {
+	for _, s := range w.shared() {
+		if w.now.env.get(s) != nil {
 			w.lose(s, by)
 		}
 	}
