@@ -1,0 +1,54 @@
+obligation: "A constant of the code under test stays one where the test copies it, and a constant of a test module is none."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    note: "helpers is a module of the tests"
+  unknown:
+    expect: [unknown]
+    fails: LC07
+    note: "no source shows shop.limits"
+-- py/positive/shop/__init__.py --
+-- py/positive/shop/prices.py --
+LIMIT = 3
+-- py/positive/tests/__init__.py --
+-- py/positive/tests/test_shop.py --
+from shop.prices import LIMIT
+
+
+def test_price():
+    known = [LIMIT]
+    assert LIMIT > 0
+    4 in known
+-- py/control/shop/__init__.py --
+-- py/control/shop/prices.py --
+LIMIT = 3
+-- py/control/tests/__init__.py --
+-- py/control/tests/helpers.py --
+OWN = 3
+-- py/control/tests/test_shop.py --
+from shop.prices import LIMIT
+from tests.helpers import OWN
+
+
+def test_price():
+    known = [OWN]
+    assert LIMIT > 0
+    4 in known
+-- py/unknown/shop/__init__.py --
+-- py/unknown/shop/prices.py --
+LIMIT = 3
+-- py/unknown/tests/__init__.py --
+-- py/unknown/tests/test_shop.py --
+from shop.prices import LIMIT
+from shop.limits import LEAST
+
+
+def test_price():
+    known = [LEAST]
+    assert LIMIT > 0
+    4 in known

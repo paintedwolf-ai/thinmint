@@ -22,6 +22,9 @@ def label(x) -> str:
     return "%s" % x
 
 
+TOP = 3
+
+
 def title(x) -> str | None:
     if x > 9:
         return None
@@ -231,6 +234,9 @@ var claims = []claim{
 	{"or fails", "py", "T408", "clear", "shop.price(60) == 120 or pytest.fail('wrong')"},
 	{"or throws", "py", "T408", "clear", "shop.price(60) == 120 or shop.refuse('wrong')"},
 	{"or something that is not known", "py", "T408", "unknown", "shop.price(60) == 120 or other('wrong')"},
+	{"a constant of production", "py", "T408", "match", "assert shop.price(1) == 2\n    shop.TOP == 3"},
+	{"a constant of production, used later", "py", "T408", "clear", "ok = shop.TOP == 3\n    assert ok"},
+	{"two written constants", "py", "T408", "clear", "assert shop.price(1) == 2\n    3 == 3"},
 
 	// A function that reads the value of a check later.
 	{"nothing reads it", "py", "T307", "match", "out = other('alpha')\n    assert 'alpha' in out"},
