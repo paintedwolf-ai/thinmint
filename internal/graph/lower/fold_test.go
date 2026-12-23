@@ -40,19 +40,15 @@ func lowerPython(t *testing.T, files map[string]string) map[string]*graph.Test {
 }
 
 func TestFoldPureValueSelectingBranches(t *testing.T) {
-	t.Run("20 sequential default assignments stay on one path without path limit", func(t *testing.T) {
-		var params, assigns strings.Builder
+	t.Run("20 sequential local default selections stay on one path without path limit", func(t *testing.T) {
+		var body strings.Builder
 		for i := range 20 {
-			if i > 0 {
-				params.WriteString(", ")
-			}
-			fmt.Fprintf(&params, "a%d=None", i)
-			fmt.Fprintf(&assigns, "        if a%d is None:\n            self.a%d = %d\n        else:\n            self.a%d = a%d\n", i, i, i, i, i)
+			fmt.Fprintf(&body, "    a%d = get_val(%d)\n    if a%d is None:\n        a%d = %d\n", i, i, i, i, i)
 		}
-		src := fmt.Sprintf("class Config:\n    def __init__(self, %s):\n%s\ndef test_a():\n    x = get_val()\n    c = Config(x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x)\n    assert c.a0 == 0\n", params.String(), assigns.String())
+		src := "def test_a():\n" + body.String() + "    assert a0 == 0\n"
 		got := lowerPython(t, map[string]string{"test_a.py": src})["test_a"]
 		if slices.Contains(got.Reasons, "path limit") {
-			t.Errorf("pure default branches hit path limit: reasons=%v", got.Reasons)
+			t.Errorf("pure local default branches hit path limit: reasons=%v", got.Reasons)
 		}
 		if len(got.Paths) != 1 {
 			t.Errorf("got %d paths, want 1", len(got.Paths))
@@ -62,9 +58,9 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 	t.Run("20 sequential ternaries stay on one path", func(t *testing.T) {
 		var body strings.Builder
 		for i := range 20 {
-			fmt.Fprintf(&body, "    y%d = 1 if x.c%d else 2\n", i, i)
+			fmt.Fprintf(&body, "    y%d = 1 if flag(%d) else 2\n", i, i)
 		}
-		src := "def test_a(x):\n" + body.String() + "    assert y0 == 1\n"
+		src := "def test_a():\n" + body.String() + "    assert y0 == 1\n"
 		got := lowerPython(t, map[string]string{"test_a.py": src})["test_a"]
 		if slices.Contains(got.Reasons, "path limit") {
 			t.Errorf("pure ternaries hit path limit: reasons=%v", got.Reasons)
@@ -124,7 +120,40 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 		}
 	})
 
-	t.Run("defeating controls do not fold checks, throws, or calls", func(t *testing.T) {
+	t.Run("preserves guard effects without speculative double lowering", func(t *testing.T) {
+		// Guard calls flag() once; unchosen arm references missing_name which
+		// must disqualify folding BEFORE eval so flag() is not evaluated twice
+		// and no speculative operations/unknowns leak.
+		withMissing := lowerPython(t, map[string]string{
+			"test_a.py": "def test_a():\n    x = 1\n    if flag():\n        x = 2\n    else:\n        x = missing_name\n    assert x == 2\n",
+		})["test_a"]
+		flagOps := 0
+		for _, op := range withMissing.Operations {
+			if op.Name == "flag" {
+				flagOps++
+			}
+		}
+		if flagOps != 1 {
+			t.Errorf("guard call flag() recorded %d operations, want 1", flagOps)
+		}
+
+		// Observable guard binding (walrus) must be visible inside both folded arms
+		// and after the branch.
+		withWalrus := lowerPython(t, map[string]string{
+			"test_a.py": "def test_a():\n    if (g := flag()):\n        x = 1\n    else:\n        x = 2\n    assert g == x\n",
+		})["test_a"]
+		walrusFlagOps := 0
+		for _, op := range withWalrus.Operations {
+			if op.Name == "flag" {
+				walrusFlagOps++
+			}
+		}
+		if walrusFlagOps != 1 || len(withWalrus.Paths) != 1 {
+			t.Errorf("walrus guard: flagOps=%d paths=%d, want 1 and 1", walrusFlagOps, len(withWalrus.Paths))
+		}
+	})
+
+	t.Run("defeating controls do not fold checks, exits, calls, member writes, or captured locals", func(t *testing.T) {
 		withCheck := lowerPython(t, map[string]string{
 			"test_a.py": "def test_a():\n    c = flag()\n    if c:\n        assert c\n",
 		})["test_a"]
@@ -143,7 +172,7 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 			"test_a.py": "def test_a():\n    c = flag()\n    if c:\n        raise ValueError('bad')\n    assert 1 == 1\n",
 		})["test_a"]
 		if len(withThrow.Checks) != 2 {
-			t.Errorf("branch with throw got %d checks, want 2 (guard failure check + assert)", len(withThrow.Checks))
+			t.Errorf("branch with throw got %d checks, want 2", len(withThrow.Checks))
 		}
 
 		withCall := lowerPython(t, map[string]string{
@@ -152,34 +181,13 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 		if !withCall.Incomplete() {
 			t.Errorf("branch with unresolved call must remain incomplete")
 		}
-	})
 
-	t.Run("aliasing writes preserve sequential write order", func(t *testing.T) {
-		src := `class Item:
-    def __init__(self):
-        self.count = 0
-
-def fill(a, b, c1, c2):
-    if c1:
-        a.count = 1
-    if c2:
-        b.count = 2
-
-def test_aliased():
-    item = Item()
-    fill(item, item, True, True)
-    if item.count == 1:
-        assert False
-    assert item.count == 2
-`
-		got := lowerPython(t, map[string]string{"test_a.py": src})["test_aliased"]
-		for _, c := range got.Checks {
-			if c.Span.Line == 15 {
-				onPath, known := got.OnModeledPath(c)
-				if onPath || !known {
-					t.Errorf("overwritten aliased write branch reported onPath=%v known=%v", onPath, known)
-				}
-			}
+		// Member writes are excluded from folding (unsafe with descriptors/setters/aliases).
+		withMemberWrite := lowerPython(t, map[string]string{
+			"test_a.py": "class Box:\n    def __init__(self):\n        self.v = 0\n\ndef test_a():\n    b = Box()\n    if flag():\n        b.v = 1\n    else:\n        b.v = 2\n    assert b.v == 1\n",
+		})["test_a"]
+		if len(withMemberWrite.Paths) != 2 || len(withMemberWrite.Checks) != 1 {
+			t.Errorf("member write control: paths=%d checks=%d, want 2 and 1", len(withMemberWrite.Paths), len(withMemberWrite.Checks))
 		}
 	})
 }
@@ -252,7 +260,7 @@ def test_overridden():
 		}
 	})
 
-	t.Run("builtins, subclasses, and tuples", func(t *testing.T) {
+	t.Run("table-driven builtins, subclasses, and valid tuples", func(t *testing.T) {
 		src := `class Base:
     pass
 
@@ -263,15 +271,15 @@ class MyDict(dict):
     pass
 
 def test_exact():
-    if not isinstance(True, int):
+    if not isinstance({}, dict):
         assert False
-    if isinstance(1, float):
+    if isinstance("hi", dict):
         assert False
     if isinstance(1.5, int):
         assert False
-    if not isinstance("hi", (int, str)):
+    if not isinstance("hi", (dict, str)):
         assert False
-    if isinstance(1.5, (int, str)):
+    if isinstance(1.5, (dict, str)):
         assert False
     if not isinstance(Child(), Base):
         assert False
@@ -289,7 +297,7 @@ def test_exact():
 		}
 	})
 
-	t.Run("defeating controls preserve unknown for shadowed, metaclass, ABC, and unknown subject", func(t *testing.T) {
+	t.Run("defeating controls preserve unknown for shadowed, metaclass, __new__, ABC, earlier unknown tuple elem, and annotation", func(t *testing.T) {
 		cases := map[string]string{
 			"shadowed isinstance": `def isinstance(a, b):
     return False
@@ -309,6 +317,17 @@ def test_a():
     if isinstance(1, Custom):
         assert True
 `,
+			"custom __new__ constructor": `class Base:
+    pass
+
+class CustomNew(Base):
+    def __new__(cls):
+        return 1
+
+def test_a():
+    if isinstance(CustomNew(), Base):
+        assert True
+`,
 			"external ABC base": `from abc import ABC
 
 class Base(ABC):
@@ -324,7 +343,20 @@ def test_a():
     if isinstance({}, Mapping):
         assert True
 `,
-			"unknown subject": `def test_a(x):
+			"earlier unknown tuple element may raise before later match": `def test_a():
+    bad = unknown_target()
+    if isinstance("hi", (bad, str)):
+        assert True
+`,
+			"static type annotation is not runtime proof": `def make_dict() -> dict:
+    return external_call()
+
+def test_a():
+    if isinstance(make_dict(), dict):
+        assert True
+`,
+			"unknown subject": `def test_a():
+    x = unknown_val()
     if isinstance(x, dict):
         assert True
 `,

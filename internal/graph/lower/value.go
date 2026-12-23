@@ -308,32 +308,14 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 		}
 		if binding.Valid() && binding.Kind() == syntax.Binding && len(binding.All(syntax.PartTargets)) == 1 {
 			if vals := binding.All(syntax.PartValues); len(vals) == 1 && vals[0].Kind() == syntax.Collection {
-				if typ, ok := w.collectionType(vals[0].Attr(syntax.AttrForm)); ok {
-					known.declared = &typ
+				if form := vals[0].Attr(syntax.AttrForm); form != "" {
+					known.literalForm = form
 				}
 			}
 		}
 	}
 	w.about[v] = known
 	return v
-}
-
-func (w *knowledge) collectionType(form string) (resolve.Identity, bool) {
-	if form == "" {
-		return resolve.Identity{}, false
-	}
-	var out resolve.Identity
-	for name, kinds := range w.rules.ValueTypes {
-		module, member, inside := strings.Cut(name, ".")
-		if !inside || !slices.Equal(kinds, []string{form}) || !slices.Contains(w.rules.ImportImplicit.Modules, module) {
-			continue
-		}
-		if out.Module != "" {
-			return resolve.Identity{}, false
-		}
-		out = resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{member}}
-	}
-	return out, out.Module != ""
 }
 
 // importedLate says that code imports a name while it runs, after a double has

@@ -16,11 +16,41 @@ type guarded struct {
 	elseVal *graph.Value
 }
 
+// isDoubleValue reports whether v is, represents, or joins a test double.
+func (w *state) isDoubleValue(v *graph.Value) bool {
+	return w.hasDouble(v, 0)
+}
+
+func (w *state) hasDouble(v *graph.Value, depth int) bool {
+	if v == nil {
+		return false
+	}
+	if depth > 8 {
+		return true
+	}
+	if v.Double || w.about[v].answers || w.about[v].double != nil {
+		return true
+	}
+	if v.Kind == joinKind {
+		for _, d := range v.Deps {
+			if w.hasDouble(d, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // canFoldArms reports whether arms is a simple 1- or 2-way branch whose bodies
-// only select and assign values without calls, checks, exits, loops, closures,
-// or observable effects.
+// only select and assign proven-safe local values without calls, checks, exits,
+// loops, closures, member writes/reads, globals, doubles, or observable effects.
+// This check is completely side-effect-free and must run after evaluating the
+// branch condition so it observes the post-guard environment.
 func (b *branching) canFoldArms(arms []syntax.Node) bool {
 	if !b.now.live() || b.subject != nil || b.n.Has(syntax.IsBreakable) || b.n.Label() != "" {
+		return false
+	}
+	if b.frame == nil || b.frame == b.globals || b.frame.shared || !b.frame.function.Valid() {
 		return false
 	}
 	if len(arms) == 0 || len(arms) > 2 {
@@ -36,21 +66,21 @@ func (b *branching) canFoldArms(arms []syntax.Node) bool {
 		}
 	}
 	for _, arm := range arms {
-		if !b.canFoldBody(arm.One(syntax.PartBody)) {
+		if !b.canFoldBody(arm.One(syntax.PartBody), map[string]bool{}) {
 			return false
 		}
 	}
 	return true
 }
 
-func (b *branching) canFoldBody(n syntax.Node) bool {
+func (b *branching) canFoldBody(n syntax.Node, assigned map[string]bool) bool {
 	if !n.Valid() {
 		return true
 	}
 	switch n.Kind() {
 	case syntax.Block:
 		for _, item := range n.All(syntax.PartItems) {
-			if !b.canFoldBody(item) {
+			if !b.canFoldBody(item, assigned) {
 				return false
 			}
 		}
@@ -59,17 +89,21 @@ func (b *branching) canFoldBody(n syntax.Node) bool {
 		if n.Attr(syntax.AttrForm) != "" || len(n.Ops()) > 0 {
 			return false
 		}
+		for _, val := range n.All(syntax.PartValues) {
+			if !b.canFoldExpr(val, assigned) {
+				return false
+			}
+		}
+		if !b.canFoldExpr(n.One(syntax.PartValue), assigned) {
+			return false
+		}
 		for _, t := range n.All(syntax.PartTargets) {
 			if !b.canFoldTarget(t) {
 				return false
 			}
+			assigned[t.Name()] = true
 		}
-		for _, val := range n.All(syntax.PartValues) {
-			if !b.canFoldExpr(val) {
-				return false
-			}
-		}
-		return b.canFoldExpr(n.One(syntax.PartValue))
+		return true
 	case syntax.Branch:
 		if n.One(syntax.PartSubject).Valid() || n.Has(syntax.IsBreakable) || n.Label() != "" {
 			return false
@@ -84,7 +118,7 @@ func (b *branching) canFoldBody(n syntax.Node) bool {
 		if arms[0].Has(syntax.IsFalls) || !arms[0].One(syntax.PartTest).Valid() || len(arms[0].All(syntax.PartPatterns)) > 0 {
 			return false
 		}
-		if !b.canFoldExpr(arms[0].One(syntax.PartTest)) {
+		if !b.canFoldExpr(arms[0].One(syntax.PartTest), assigned) {
 			return false
 		}
 		if len(arms) == 2 {
@@ -94,47 +128,44 @@ func (b *branching) canFoldBody(n syntax.Node) bool {
 			}
 		}
 		for _, arm := range arms {
-			if !b.canFoldBody(arm.One(syntax.PartBody)) {
+			armAssigned := map[string]bool{}
+			for k := range assigned {
+				armAssigned[k] = true
+			}
+			if !b.canFoldBody(arm.One(syntax.PartBody), armAssigned) {
 				return false
 			}
 		}
 		return true
 	default:
-		return b.canFoldExpr(n)
+		return b.canFoldExpr(n, assigned)
 	}
 }
 
+// canFoldTarget permits only proven-safe local variables of the current
+// unshared activation (no member writes, no globals/captures, no doubles, no
+// address-taken or loss-tracked storage).
 func (b *branching) canFoldTarget(t syntax.Node) bool {
-	switch t.Kind() {
-	case syntax.Name:
-		id := b.Identity(t)
-		if !id.Binding.Scope.Valid() || id.Binding.Scope != b.frame.function {
-			return false
-		}
-		return true
-	case syntax.Member:
-		obj := t.One(syntax.PartObject)
-		if obj.Kind() != syntax.Name {
-			return false
-		}
-		id := b.Identity(obj)
-		if !id.Binding.Scope.Valid() {
-			return false
-		}
-		v := b.now.env.get(b.slotOf(id.Binding))
-		if v == nil || v.Kind == joinKind || v.Double || b.about[v].answers {
-			return false
-		}
-		if b.watched > 0 && !v.AlwaysTruthy {
-			return false
-		}
-		return v == b.frame.self || !v.Unknown
-	default:
+	if t.Kind() != syntax.Name {
 		return false
 	}
+	id := b.Identity(t)
+	if !id.Binding.Scope.Valid() || id.Binding.Scope != b.frame.function {
+		return false
+	}
+	s := b.slotOf(id.Binding)
+	if s.ofLoss || s.losses != nil {
+		return false
+	}
+	if cur := b.now.env.get(s); cur != nil {
+		if b.isDoubleValue(cur) || b.about[cur].address != nil {
+			return false
+		}
+	}
+	return true
 }
 
-func (b *branching) canFoldExpr(n syntax.Node) bool {
+func (b *branching) canFoldExpr(n syntax.Node, assigned map[string]bool) bool {
 	if !n.Valid() {
 		return true
 	}
@@ -145,46 +176,38 @@ func (b *branching) canFoldExpr(n syntax.Node) bool {
 		if _, lazy := b.lazy[n.Name()]; lazy {
 			return false
 		}
-		return !b.replaced
+		id := b.Identity(n)
+		if !id.Binding.Scope.Valid() || id.Binding.Scope != b.frame.function {
+			return false
+		}
+		if assigned[n.Name()] {
+			return true
+		}
+		s := b.slotOf(id.Binding)
+		if s.ofLoss || s.losses != nil {
+			return false
+		}
+		v := b.now.env.get(s)
+		// Reject unbound/missing local names and doubles.
+		if v == nil || b.isDoubleValue(v) || b.about[v].address != nil {
+			return false
+		}
+		return true
 	case syntax.Collection:
 		for _, e := range n.All(syntax.PartEntries) {
 			if e.Attr(syntax.AttrSpread) != "" {
 				return false
 			}
 			if e.Kind() == syntax.Entry {
-				if key := e.One(syntax.PartKey); key.Valid() && !b.canFoldExpr(key) {
+				if key := e.One(syntax.PartKey); key.Valid() && !b.canFoldExpr(key, assigned) {
 					return false
 				}
-				if !b.canFoldExpr(e.One(syntax.PartValue)) {
+				if !b.canFoldExpr(e.One(syntax.PartValue), assigned) {
 					return false
 				}
-			} else if !b.canFoldExpr(e) {
+			} else if !b.canFoldExpr(e, assigned) {
 				return false
 			}
-		}
-		return true
-	case syntax.Member:
-		obj := n.One(syntax.PartObject)
-		if !b.canFoldExpr(obj) {
-			return false
-		}
-		if obj.Kind() == syntax.Name {
-			if id := b.Identity(obj); id.Binding.Scope.Valid() {
-				if v := b.now.env.get(b.slotOf(id.Binding)); v != nil {
-					if v.Double || b.about[v].answers {
-						return false
-					}
-					if b.watched > 0 && !v.AlwaysTruthy {
-						return false
-					}
-				}
-			}
-		} else if b.watched > 0 {
-			return false
-		}
-		// Reject properties/descriptors that may run a getter.
-		if fns, complete, _ := b.Functions(n); !complete || len(fns) > 0 {
-			return false
 		}
 		return true
 	case syntax.OperatorNode:
@@ -193,13 +216,13 @@ func (b *branching) canFoldExpr(n syntax.Node) bool {
 			return false
 		}
 		op := opList[0]
-		if op == syntax.OpDiv || op == syntax.OpMod || op == syntax.OpAnd || op == syntax.OpOr {
+		if op == syntax.OpDiv || op == syntax.OpMod || op == syntax.OpAnd || op == syntax.OpOr || op == syntax.OpAddress {
 			return false
 		}
 		ops := n.All(syntax.PartOperands)
 		userOp := slices.Contains(b.rules.OperatorUser, string(op))
 		for _, operand := range ops {
-			if !b.canFoldExpr(operand) {
+			if !b.canFoldExpr(operand, assigned) {
 				return false
 			}
 			if userOp && operand.Kind() != syntax.Literal {
@@ -208,15 +231,15 @@ func (b *branching) canFoldExpr(n syntax.Node) bool {
 		}
 		return true
 	case syntax.Branch:
-		return b.canFoldBody(n)
+		return b.canFoldBody(n, assigned)
 	default:
 		return false
 	}
 }
 
-// tryFold lowers a pure value-selecting branch without splitting paths,
-// binding each differing slot to a guarded value keyed by guard. Returns false
-// when guard is already decided on every path or cannot safely be folded.
+// tryFold lowers a proven-safe pure value-selecting branch once without
+// splitting paths or speculative rollback. All eligibility checks run before
+// either arm is evaluated, and lowering starts from the post-guard environment.
 func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 	if !b.now.live() || guard == nil || b.dependsOnEnd(guard) {
 		return false
@@ -225,6 +248,9 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 		return false
 	}
 	if len(arms) == 1 && (chooser{b.walker}).onlyOutput(arms[0]) {
+		return false
+	}
+	if !b.canFoldArms(arms) {
 		return false
 	}
 	// Only fold when guard is actually undecided on at least one live path;
@@ -240,15 +266,14 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 		return false
 	}
 
+	// Start both arms from the post-guard environment so any effects or bindings
+	// produced while evaluating guard are preserved.
+	afterGuard := b.now.env
 	savedPaths := b.now.paths
-	savedEnv := b.now.env
-	checksBefore, outBefore := len(b.test.Checks), len(b.out)
-	opsBefore, unknownsBefore := len(b.test.Operations), len(b.test.Unknowns)
-	exitsBefore, loopsBefore, closuresBefore := len(b.test.Exits), len(b.test.Loops), len(b.closures)
 
-	// Lower then-arm on a fresh child env without multiplying paths.
-	// Run inside sometimes() so assignments do not mark prior values Killed.
-	b.now = flow{paths: slices.Clone(savedPaths), env: b.base.push()}
+	// Lower then-arm inside sometimes() so conditional writes do not mark prior
+	// values Killed.
+	b.now = flow{paths: slices.Clone(savedPaths), env: afterGuard.push()}
 	b.sometimes(func() {
 		if thenVal := b.eval(arms[0].One(syntax.PartBody)); thenVal != nil {
 			b.set(b.result, thenVal)
@@ -256,8 +281,8 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 	})
 	thenFlow := b.now
 
-	// Lower else-arm (or keep base env when there is no else).
-	elseFlow := flow{paths: slices.Clone(savedPaths), env: b.base.push()}
+	// Lower else-arm (or keep post-guard env when there is no else).
+	elseFlow := flow{paths: slices.Clone(savedPaths), env: afterGuard.push()}
 	if len(arms) == 2 {
 		b.now = elseFlow
 		b.sometimes(func() {
@@ -268,32 +293,10 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 		elseFlow = b.now
 	}
 
-	// Verify no observable effects, checks, exits, operations, unknowns, loops,
-	// closures, or path changes occurred during either arm.
-	if len(b.test.Checks) != checksBefore || len(b.out) != outBefore ||
-		len(b.test.Operations) != opsBefore || len(b.test.Unknowns) != unknownsBefore ||
-		len(b.test.Exits) != exitsBefore || len(b.test.Loops) != loopsBefore ||
-		len(b.closures) != closuresBefore ||
-		len(thenFlow.paths) != len(savedPaths) || len(elseFlow.paths) != len(savedPaths) {
-		b.now = flow{paths: savedPaths, env: savedEnv}
-		return false
-	}
-
-	outEnv := b.base.push()
-	isDouble := func(v *graph.Value) bool {
-		return v != nil && (v.Double || b.about[v].answers || b.about[v].double != nil)
-	}
-	for _, s := range changedSlots(b.base, []flow{thenFlow, elseFlow}) {
-		if s.ofLoss {
-			b.now = flow{paths: savedPaths, env: savedEnv}
-			return false
-		}
+	outEnv := afterGuard.push()
+	for _, s := range changedSlots(afterGuard, []flow{thenFlow, elseFlow}) {
 		v0, u0 := thenFlow.env.get(s), thenFlow.env.unset(s)
 		v1, u1 := elseFlow.env.get(s), elseFlow.env.unset(s)
-		if isDouble(v0) || isDouble(v1) {
-			b.now = flow{paths: savedPaths, env: savedEnv}
-			return false
-		}
 		switch {
 		case u0 && u1:
 		case u0:
@@ -301,7 +304,7 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 		case u1:
 			b.put(outEnv, s, v0)
 		case v0 == v1:
-			if v0 != b.base.get(s) || s.losses != nil {
+			if v0 != afterGuard.get(s) || s.losses != nil {
 				b.put(outEnv, s, v0)
 			}
 		default:

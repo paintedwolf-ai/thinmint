@@ -172,36 +172,37 @@ type memory struct {
 
 // about is what the walk knows of a value and the facts do not say.
 type about struct {
-	stands   *graph.Value // what it stands for, as the result of a call that was entered
-	guarded  *guarded     // value selected by a pure branch condition
-	literal  *syntax.LiteralValue
-	written  bool          // the literal stands where the value is used, and no name leads to it
-	handed   bool          // a collection of literals, written as an argument: only the call has it
-	sides    []syntax.Node // the two operands of a comparison
-	outside  bool          // of a variable that is written outside the test
-	bound    int           // how often a name was given it
-	read     bool          // a name that holds it was read
-	record   bool          // a literal of a structure
-	sized    *extents      // how many elements it has, though they may have changed
-	results  []syntax.Node // the types that the function declares for each result
-	ordered  bool          // every two values of its type have an order
-	runs     *closure
-	class    syntax.Node
-	above    *graph.Value        // the object that this names as one of a class above its own
-	declared *resolve.Identity   // the type outside the project that a function states for it
-	instance *resolve.Identity   // the type it has in this activation
-	address  *slot               // where a pointer leads
-	failure  *failure            // of a value that was thrown or can be
-	later    func() *graph.Value // the call that runs when it is awaited
-	chain    checks.Chain        // what a check on it continues
-	subject  *graph.Value        // what that chain is about
-	verdict  *verdictOf          // how a comparison ended
-	matcher  *verdictOf          // what an equality asks of the other side
-	from     syntax.Node         // the call or member that gave it
-	double   *double             // it puts something in the place of something else
-	answers  bool                // it is a double, and answers when it is called
-	given    *response           // it says what a double gives
-	perTest  bool                // the framework makes it anew for each test
+	stands      *graph.Value // what it stands for, as the result of a call that was entered
+	guarded     *guarded     // value selected by a pure branch condition
+	literalForm string       // exact runtime collection form of an unrewritten constant binding
+	literal     *syntax.LiteralValue
+	written     bool          // the literal stands where the value is used, and no name leads to it
+	handed      bool          // a collection of literals, written as an argument: only the call has it
+	sides       []syntax.Node // the two operands of a comparison
+	outside     bool          // of a variable that is written outside the test
+	bound       int           // how often a name was given it
+	read        bool          // a name that holds it was read
+	record      bool          // a literal of a structure
+	sized       *extents      // how many elements it has, though they may have changed
+	results     []syntax.Node // the types that the function declares for each result
+	ordered     bool          // every two values of its type have an order
+	runs        *closure
+	class       syntax.Node
+	above       *graph.Value        // the object that this names as one of a class above its own
+	declared    *resolve.Identity   // the type outside the project that a function states for it
+	instance    *resolve.Identity   // the type it has in this activation
+	address     *slot               // where a pointer leads
+	failure     *failure            // of a value that was thrown or can be
+	later       func() *graph.Value // the call that runs when it is awaited
+	chain       checks.Chain        // what a check on it continues
+	subject     *graph.Value        // what that chain is about
+	verdict     *verdictOf          // how a comparison ended
+	matcher     *verdictOf          // what an equality asks of the other side
+	from        syntax.Node         // the call or member that gave it
+	double      *double             // it puts something in the place of something else
+	answers     bool                // it is a double, and answers when it is called
+	given       *response           // it says what a double gives
+	perTest     bool                // the framework makes it anew for each test
 }
 
 func newMemory() *memory {

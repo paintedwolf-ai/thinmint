@@ -10,9 +10,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// instanceOf evaluates a resolved type-check comparison (such as Python
+// instanceOf evaluates a resolved subtype type-check comparison (such as
 // builtins.isinstance) when both the subject's runtime type and the target
-// class(es) have definite, unshadowed, non-overridden semantics.
+// class(es) have definite, unshadowed, non-overridden semantics derived from
+// language rules and resolved project class lineages.
 func (t truths) instanceOf(p *path, of *verdictOf) (is, known bool) {
 	if t.replaced || of == nil || of.step.Kind != frameworks.Type {
 		return false, false
@@ -27,7 +28,7 @@ func (t truths) instanceOf(p *path, of *verdictOf) (is, known bool) {
 		return false, false
 	}
 	subj := t.on(p, of.subject)
-	if subj == nil || subj.Double || t.about[subj].answers {
+	if subj == nil || t.isDoubleValue(subj) {
 		return false, false
 	}
 	v := t.matchesTarget(p, subj, of.operands[0], of.step.Operands[0].Node)
@@ -40,8 +41,9 @@ func (t truths) instanceOf(p *path, of *verdictOf) (is, known bool) {
 	return false, false
 }
 
-// matchesTarget evaluates whether subj is an instance of target (which may be a
-// single class or a tuple of classes).
+// matchesTarget evaluates whether subj is an instance of target (a single class
+// or a tuple of classes). In a tuple, an earlier unknown target stops evaluation
+// with perhaps because an invalid earlier target can raise before a later match.
 func (t truths) matchesTarget(p *path, subj, targetVal *graph.Value, targetNode syntax.Node) verdict {
 	targetVal = t.on(p, targetVal)
 	if targetVal != nil && targetVal.Kind == collectionKind && targetVal.Name == "tuple" && !targetVal.Unknown {
@@ -52,7 +54,6 @@ func (t truths) matchesTarget(p *path, subj, targetVal *graph.Value, targetNode 
 		if len(entries) != len(targetVal.Args) {
 			return perhaps
 		}
-		best := no
 		for i, entry := range entries {
 			if entry.Attr(syntax.AttrSpread) != "" {
 				return perhaps
@@ -62,12 +63,14 @@ func (t truths) matchesTarget(p *path, subj, targetVal *graph.Value, targetNode 
 				item = entry.One(syntax.PartValue)
 			}
 			v := t.matchesTarget(p, subj, targetVal.Args[i], item)
+			if v == perhaps {
+				return perhaps
+			}
 			if v == yes {
 				return yes
 			}
-			best = max(best, v)
 		}
-		return best
+		return no
 	}
 	targetID, ok := t.targetClass(targetVal, targetNode)
 	if !ok {
@@ -97,17 +100,31 @@ func (t truths) targetClass(val *graph.Value, node syntax.Node) (resolve.Identit
 	return resolve.Identity{}, false
 }
 
-// isInstance checks whether subj is an instance of targetID, preserving
-// uncertainty for unknown values, ABCs/protocols, and classes with custom
-// metaclasses or decorators that may override __instancecheck__.
+// hasCustomClassBehavior reports whether any class in classes has decorators,
+// a metaclass annotation, or a custom __new__ constructor that can alter the
+// runtime instance type or __instancecheck__.
+func hasCustomClassBehavior(classes []syntax.Node) bool {
+	for _, c := range classes {
+		if len(c.All(syntax.PartAnnotations)) > 0 {
+			return true
+		}
+		for _, m := range c.All(syntax.PartMembers) {
+			if m.Kind() == syntax.Function && m.Name() == "__new__" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isInstance checks whether subj is an instance of targetID using resolved
+// project class lineages and language value.types tables.
 func (t truths) isInstance(subj *graph.Value, targetID resolve.Identity) verdict {
 	// Guard against custom __instancecheck__ / ABC virtual subclass registration
 	// on user classes that have decorators/metaclasses or external/unknown bases.
 	if targetID.Outcome == resolve.Definite {
 		classes, outside, _ := t.Lineage(targetID.Decl)
-		if len(outside) > 0 || slices.ContainsFunc(classes, func(c syntax.Node) bool {
-			return len(c.All(syntax.PartAnnotations)) > 0
-		}) {
+		if len(outside) > 0 || hasCustomClassBehavior(classes) {
 			return perhaps
 		}
 	}
@@ -115,6 +132,9 @@ func (t truths) isInstance(subj *graph.Value, targetID resolve.Identity) verdict
 	// 1. Concrete project class instance.
 	if inst := t.about[subj].instance; inst != nil && inst.Outcome == resolve.Definite {
 		classes, outside, _ := t.Lineage(inst.Decl)
+		if hasCustomClassBehavior(classes) {
+			return perhaps
+		}
 		switch targetID.Outcome {
 		case resolve.Definite:
 			if slices.Contains(classes, targetID.Decl) {
@@ -126,17 +146,14 @@ func (t truths) isInstance(subj *graph.Value, targetID resolve.Identity) verdict
 			return no
 		case resolve.External:
 			targetName := targetID.FullName()
-			if targetName == "builtins.object" {
-				return yes
-			}
-			if !concretePythonBuiltin[targetName] {
+			if _, ok := t.rules.ValueTypes[targetName]; !ok {
 				return perhaps
 			}
 			for _, b := range outside {
 				if b.Outcome == resolve.Unknown {
 					return perhaps
 				}
-				if b.FullName() == targetName || builtinSubtype(b.FullName(), targetName) {
+				if b.FullName() == targetName {
 					return yes
 				}
 			}
@@ -148,91 +165,74 @@ func (t truths) isInstance(subj *graph.Value, targetID resolve.Identity) verdict
 		return perhaps
 	}
 
-	// 2. Known built-in literal or collection value.
-	subjType, ok := t.exactBuiltinType(subj)
+	// 2. Proven runtime built-in literal or collection value (never from a
+	// static type annotation alone).
+	subjForm, ok := t.runtimeValueForm(subj)
 	if !ok {
 		return perhaps
 	}
 	switch targetID.Outcome {
 	case resolve.Definite:
 		// Plain user class (checked above: no metaclass/decorators/external bases)
-		// cannot have a built-in literal/collection as an instance.
+		// cannot have a runtime literal/collection as an instance.
 		return no
 	case resolve.External:
 		targetName := targetID.FullName()
-		if targetName == "builtins.object" {
-			return yes
-		}
-		if !concretePythonBuiltin[targetName] {
+		kinds, ok := t.rules.ValueTypes[targetName]
+		if !ok {
 			return perhaps
 		}
-		if subjType == targetName || builtinSubtype(subjType, targetName) {
+		if !slices.Contains(kinds, subjForm) {
+			return no
+		}
+		// Match positively only when targetName uniquely owns subjForm as an
+		// exact single-form entry in language rules.
+		if len(kinds) == 1 && kinds[0] == subjForm && t.uniqueValueTypeForm(subjForm) {
 			return yes
 		}
-		return no
+		return perhaps
 	}
 	return perhaps
 }
 
-var concretePythonBuiltin = map[string]bool{
-	"builtins.bool":  true,
-	"builtins.bytes": true,
-	"builtins.dict":  true,
-	"builtins.float": true,
-	"builtins.int":   true,
-	"builtins.list":  true,
-	"builtins.set":   true,
-	"builtins.str":   true,
-	"builtins.tuple": true,
-	"types.NoneType": true,
+// uniqueValueTypeForm reports whether exactly one language value.types entry
+// maps exclusively to form.
+func (t truths) uniqueValueTypeForm(form string) bool {
+	count := 0
+	for _, kinds := range t.rules.ValueTypes {
+		if len(kinds) == 1 && kinds[0] == form {
+			count++
+		}
+	}
+	return count == 1
 }
 
-func builtinSubtype(sub, sup string) bool {
-	return sub == "builtins.bool" && sup == "builtins.int"
-}
-
-func (t truths) exactBuiltinType(v *graph.Value) (string, bool) {
+// runtimeValueForm returns the exact syntax value form of a proven runtime
+// literal, collection literal, or unrewritten module-level collection literal.
+func (t truths) runtimeValueForm(v *graph.Value) (string, bool) {
 	if v == nil || v.Unknown {
 		return "", false
 	}
-	if dec := t.about[v].declared; dec != nil && concretePythonBuiltin[dec.FullName()] {
-		return dec.FullName(), true
+	if form := t.about[v].literalForm; form != "" {
+		return form, true
 	}
 	if lit := t.about[v].literal; lit != nil {
 		switch lit.Form {
-		case "bool":
-			return "builtins.bool", true
-		case "text":
-			return "builtins.str", true
-		case "bytes":
-			return "builtins.bytes", true
-		case "null":
-			return "types.NoneType", true
+		case "bool", "text", "bytes", "null":
+			return lit.Form, true
 		case "number":
-			if !lit.Complete {
+			if !lit.Complete || strings.ContainsAny(lit.Value, "jJ") {
 				return "", false
 			}
-			if strings.ContainsAny(lit.Value, ".eEjJ") {
-				if strings.ContainsAny(lit.Value, "jJ") {
-					return "", false
-				}
-				return "builtins.float", true
+			if strings.ContainsAny(lit.Value, ".eE") {
+				return "float", true
 			}
-			return "builtins.int", true
+			return "integer", true
 		}
 		return "", false
 	}
-	if v.Kind == collectionKind {
-		switch v.Name {
-		case "map":
-			return "builtins.dict", true
-		case "list":
-			return "builtins.list", true
-		case "tuple":
-			return "builtins.tuple", true
-		case "set":
-			return "builtins.set", true
-		}
+	if v.Kind == collectionKind && v.Name != "" {
+		return v.Name, true
 	}
 	return "", false
 }

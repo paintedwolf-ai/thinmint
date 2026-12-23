@@ -119,7 +119,7 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 // bothArmsAgree reports whether expr evaluates to the same known truth value
 // regardless of whether cond is true or false.
 func (t truths) bothArmsAgree(p *path, expr, cond *graph.Value) (is, known bool) {
-	if _, already := t.known[cond]; already {
+	if ans, already := t.known[cond]; already && ans.known {
 		return false, false
 	}
 	tTrue, kTrue := (truths{t.state, p, map[*graph.Value]answered{cond: {true, true}}}).of(expr)
@@ -150,7 +150,7 @@ func (t truths) sameIdentity(a, b *graph.Value, eq bool) (is, known bool) {
 		if lit := t.about[v].literal; lit != nil && lit.Form != "null" {
 			return true
 		}
-		if dec := t.about[v].declared; dec != nil && dec.FullName() != "types.NoneType" {
+		if form := t.about[v].literalForm; form != "" && form != "null" {
 			return true
 		}
 		return v.AlwaysTruthy || v.Kind == collectionKind || t.about[v].instance != nil
