@@ -228,19 +228,19 @@ func TestNoQuestionIsAnsweredTwice(t *testing.T) {
 	}
 }
 
-// Functions that call each other in layers, as those of a parser do. The work
-// grows with their number, and not with the number of ways through them.
+// Bindings that refer to each other in layers. The work grows with their
+// number, and not with the number of ways through them.
 func TestNoQuestionOfASourceIsAnsweredTwice(t *testing.T) {
 	t.Parallel()
 	const layers = 16
 	for name, c := range map[string]struct{ layer, last string }{
 		"one circle around all": {
-			"def f%[1]d(n):\n    if n: return g%[1]d(n)\n    return h%[1]d(n)\ndef g%[1]d(n): return f%[2]d(n)\ndef h%[1]d(n): return f%[2]d(n)\n",
-			"def f%d(n):\n    if n: return f0(n)\n    return Tax()\n",
+			"if n:\n    f%[1]d = g%[1]d\nelse:\n    f%[1]d = h%[1]d\ng%[1]d = f%[2]d\nh%[1]d = f%[2]d\n",
+			"if n:\n    f%[1]d = f0\nelse:\n    f%[1]d = Tax()\n",
 		},
 		"a circle in each layer": {
-			"def f%[1]d(n):\n    if n: return g%[1]d(n)\n    return f%[2]d(n)\ndef g%[1]d(n):\n    if n: return f%[1]d(n)\n    return f%[2]d(n)\n",
-			"def f%d(n): return Tax()\n",
+			"if n:\n    f%[1]d = g%[1]d\nelse:\n    f%[1]d = f%[2]d\nif n:\n    g%[1]d = f%[1]d\nelse:\n    g%[1]d = f%[2]d\n",
+			"f%d = Tax()\n",
 		},
 	} {
 		var b strings.Builder
@@ -249,10 +249,10 @@ func TestNoQuestionOfASourceIsAnsweredTwice(t *testing.T) {
 			fmt.Fprintf(&b, c.layer, i, i+1)
 		}
 		fmt.Fprintf(&b, c.last, layers)
-		b.WriteString("f0(1).same()  #1\n")
+		b.WriteString("f0.same()  #1\n")
 		p := project(t, nil, map[string]string{"t.py": b.String()})
 		q := p.query()
-		id := q.identity(at(t, p, "t.py", "#1", "f0(1).same"))
+		id := q.identity(at(t, p, "t.py", "#1", "f0.same"))
 		if said(id) != "t.py:2 function" || q.tries > 60*layers {
 			t.Errorf("%s: got %s (%s) after %d questions", name, said(id), id.Reason, q.tries)
 		}
