@@ -17,8 +17,6 @@ func unknown(reason string, candidates ...syntax.Node) Identity {
 // resolves too.
 func (p *Program) Identity(n syntax.Node) Identity { return p.query().identity(n) }
 
-func (q *asker) identity(n syntax.Node) Identity { return q.once(ask{n, false}, q.to.resolve) }
-
 func (q *query) resolve(n syntax.Node) Identity {
 	f := q.fileOf(n)
 	if f == nil {
