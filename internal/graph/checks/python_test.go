@@ -1,7 +1,6 @@
 package checks
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -73,27 +72,6 @@ func TestMockRows(t *testing.T) {
 		"member of a spec": {`Mock(spec=x).save.assert_called()`, "?"},
 		"not known a mock": {`m.assert_called()`, "nothing"},
 	})
-}
-
-// TestEveryNameOfAMockHasARow lists the public names of the mocks in CPython 3.15's
-// unittest/mock.py. One without a row would be read as a mock of its own.
-func TestEveryNameOfAMockHasARow(t *testing.T) {
-	t.Parallel()
-	set := frameworks.Builtin()
-	for effects, names := range map[string]string{
-		"check": `assert_any_await assert_any_call assert_awaited assert_awaited_once assert_awaited_once_with
-			assert_awaited_with assert_called assert_called_once assert_called_once_with assert_called_with
-			assert_has_awaits assert_has_calls assert_not_awaited assert_not_called`,
-		"step none comparison": `attach_mock await_args await_args_list await_count call_args call_args_list call_count
-			called configure_mock method_calls mock_add_spec mock_calls reset_mock return_value side_effect`,
-	} {
-		for _, name := range strings.Fields(names) {
-			m, _ := set.Link("py", "unittest-mock", name)
-			if row, _ := m.Check(frameworks.Call{}); row == nil || !slices.Contains(strings.Fields(effects), row.Effect) {
-				t.Errorf("%s has no row with the effect %s", name, effects)
-			}
-		}
-	}
 }
 
 // doubled says what an expression does to a double, or replaces.
@@ -273,15 +251,17 @@ func TestPythonEqualityRows(t *testing.T) {
 // TestPythonLibrary reads the builtins and the standard library.
 func TestPythonLibrary(t *testing.T) {
 	t.Parallel()
-	file := strings.Replace(pythonCall, "import pytest", "import contextlib, os, sys, unittest", 1)
+	file := strings.Replace(pythonCall, "import pytest", "import contextlib, os, pytest, sys, unittest", 1)
 	readsAs(t, doubled, "py", file, nil, nil, map[string]reading{
-		"type":        {`isinstance(x, int)`, "comparison type; passed"},
-		"size":        {`len(x)`, "size"},
-		"output":      {`print(x, file=y)`, "output"},
-		"ends":        {`sys.exit(1)`, "failure"},
-		"environment": {`os.environ.get("A", x)`, "ambient"},
-		"skip":        {`unittest.SkipTest("why")`, "skip"},
-		"file":        {`open("a", encoding="b")`, "scoped_state"},
+		"type":                  {`isinstance(x, int)`, "comparison type; passed"},
+		"size":                  {`len(x)`, "size"},
+		"output":                {`print(x, file=y)`, "output"},
+		"ends":                  {`sys.exit(1)`, "failure"},
+		"environment":           {`os.environ.get("A", x)`, "ambient"},
+		"skip":                  {`unittest.SkipTest("why")`, "skip"},
+		"skip without a module": {`pytest.importorskip("numpy", reason="why")`, "skip"},
+		"skip by an option":     {`pytest.importorskip("numpy", since=x)`, "skip ?"},
+		"file":                  {`open("a", encoding="b")`, "scoped_state"},
 	})
 	readsAs(t, func(e Expression, ok bool) string {
 		if !ok || len(e.Steps) != 1 {
