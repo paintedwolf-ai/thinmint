@@ -203,7 +203,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		for _, c := range of.checks {
 			c.Fatal = c.Fatal || fatal
 		}
-		if w.watched == 0 {
+		if w.watched == 0 && w.handling == nil {
 			w.out, w.now = w.out[:from], flow{env: w.now.env.push()}
 		}
 		return nil

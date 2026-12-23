@@ -8,9 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // all lists the tests of each file in the order of the paths.
@@ -1338,34 +1336,7 @@ func TestCheckOfAFailureRuns(t *testing.T) {
 	}
 }
 
-func TestAPathAlwaysTakenAndHandlerThrows(t *testing.T) {
-	foreign := &graph.Path{}
-	empty := &graph.Test{}
-	p1 := &graph.Path{}
-	skipped := &graph.Test{Skipped: true, Paths: []*graph.Path{p1}}
-	maySkip := &graph.Test{MaySkip: true, Paths: []*graph.Path{p1}}
-	merged := &graph.Path{Merged: true}
-	withMerged := &graph.Test{Paths: []*graph.Path{p1, merged}}
-	unknownPath := &graph.Path{Unknown: true}
-	withUnknown := &graph.Test{Paths: []*graph.Path{unknownPath}}
-	constructPath := &graph.Path{Construct: true}
-	withConstruct := &graph.Test{Paths: []*graph.Path{constructPath}}
-	incompleteBody := &graph.Test{Paths: []*graph.Path{p1}, Unknowns: []*graph.Unknown{{Extent: graph.DeclarationExtent}}}
-	passAndFail := &graph.Test{Paths: []*graph.Path{p1, {Exits: []*graph.Exit{{Kind: "throw"}}}}}
-	passAndBypass := &graph.Test{Paths: []*graph.Path{p1, {}}}
-	sole := &graph.Test{Paths: []*graph.Path{p1}}
-	if !sole.AlwaysTaken(p1) {
-		t.Errorf("sole path test should report AlwaysTaken")
-	}
-	if passAndFail.AlwaysTaken(p1) || passAndBypass.AlwaysTaken(p1) {
-		t.Errorf("AlwaysTaken must be false when any failing or passing/bypass alternative exists")
-	}
-	if empty.AlwaysTaken(foreign) || skipped.AlwaysTaken(p1) || maySkip.AlwaysTaken(p1) ||
-		withMerged.AlwaysTaken(p1) || withUnknown.AlwaysTaken(unknownPath) ||
-		withConstruct.AlwaysTaken(constructPath) || incompleteBody.AlwaysTaken(p1) {
-		t.Errorf("AlwaysTaken must reject foreign, skipped, may-skip, merged, unknown, construct, and incomplete-body paths")
-	}
-
+func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 	// Handler throw soundness: bare, named, and aliased rethrows stay failing exit
 	// paths without fabricating an assertion check; an independent guard throwing
 	// a new assertion failure (or a distinct exception in a nested handler)
@@ -1424,133 +1395,37 @@ func TestAPathAlwaysTakenAndHandlerThrows(t *testing.T) {
 			}
 		})
 	}
-}
 
-// TestStagedT624EveryWayOnThroughCommonTree qualifies the switch-staged T624
-// rule (using always_taken and per-check caught-exit association) directly
-// against the common tree on positive, defeating, and unresolved controls.
-func TestStagedT624EveryWayOnThroughCommonTree(t *testing.T) {
-	plan, err := query.Compile([]query.Source{{
-		Name: "staged_t624.yaml",
-		Data: []byte(`schema: thinmint.rules/v1
-predicates:
-- name: path.catches_check
-  params: [{route: Path}, {c: Check}]
-  where:
-    exists:
-      from: route.exits
-      as: ex
-      where:
-        all:
-        - fact: [exit_kind, ex, throw]
-        - fact: [exit_caught, ex]
-        - fact: [exit_check, ex, c]
-- name: path.successful
-  params: [{t: Test}, {route: Path}]
-  where:
-    all:
-    - not:
-        fact: [skipped, t]
-    - not:
-        exists:
-          from: route.exits
-          as: ex
-          where:
-            any:
-            - fact: [exit_kind, ex, fail]
-            - all:
-              - fact: [exit_kind, ex, throw]
-              - not:
-                  fact: [exit_caught, ex]
-rules:
-- id: T624_STAGED
-  title: Caught failure ends in success (every way on)
-  scope: test
-  severity: high
-  claim: admits
-  select:
-    from: test.paths
-    as: item
-    where:
-      all:
-      - call: [path.successful, test, item]
-      - exists:
-          from: item.checks
-          as: c
-          where:
-            all:
-            - call: [path.catches_check, item, c]
-            - any:
-              - fact: [always_taken, test, item]
-              - every:
-                  from: test.paths
-                  as: other
-                  where:
-                    any:
-                    - not:
-                        call: [path.catches_check, other, c]
-                    - call: [path.successful, test, other]
-  witness: feasible_path
-  risk: A caught failure can end in success.
-  advice: Verify expected failures or rethrow the exception.
-`),
-	}}, engine.Registry())
-	if err != nil {
-		t.Fatalf("compile staged T624: %v", err)
-	}
-	rule := plan.Rules[0]
-	for name, tc := range map[string]struct {
-		files  map[string]string
-		expect string
-	}{
-		"helper only writes": {
-			files: map[string]string{
-				"shop.py":      "def price(x):\n    return x * 2\n",
-				"test_shop.py": "import shop\ndef again(failure):\n    print(failure)\ndef test_price():\n    try:\n        assert shop.price(1) == 2\n    except AssertionError as failure:\n        again(failure)\n",
-			},
-			expect: "match",
-		},
-		"helper raises": {
-			files: map[string]string{
-				"shop.py":      "def price(x):\n    return x * 2\n",
-				"test_shop.py": "import shop\ndef again(failure):\n    raise failure\ndef test_price():\n    try:\n        assert shop.price(1) == 2\n    except AssertionError as failure:\n        again(failure)\n",
-			},
-			expect: "clear",
-		},
-		"helper conditionally raises on unresolved guard": {
-			files: map[string]string{
-				"shop.py":      "def price(x):\n    return x * 2\n",
-				"test_shop.py": "from vendor import strict\nimport shop\ndef again(failure):\n    if strict():\n        raise failure\ndef test_price():\n    try:\n        assert shop.price(1) == 2\n    except AssertionError as failure:\n        again(failure)\n",
-			},
-			expect: "unknown",
-		},
-		"certain failure swallowed on both branches": {
-			files: map[string]string{
-				"test_certain.py": "import os\ndef test_certain():\n    try:\n        assert False\n    except AssertionError as failure:\n        if os.environ.get('STRICT'):\n            print(failure)\n",
-			},
-			expect: "match",
-		},
-		"certain failure always re-raised on settled guard": {
-			files: map[string]string{
-				"test_certain.py": "def test_certain():\n    try:\n        assert False\n    except AssertionError as failure:\n        if True:\n            raise\n",
-			},
-			expect: "clear",
-		},
-		"certain failure with unresolved guard re-raise stays unknown": {
-			files: map[string]string{
-				"test_certain.py": "import os\ndef test_certain():\n    try:\n        assert False\n    except AssertionError as failure:\n        if os.environ.get('STRICT'):\n            raise\n",
-			},
-			expect: "unknown",
-		},
-		"nested inner swallow outer rethrow matches": {
-			files: map[string]string{
-				"test_nested.py": "def test_nested():\n    try:\n        try:\n            assert False\n        except AssertionError:\n            pass\n    except Exception:\n        raise\n",
-			},
-			expect: "match",
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			runSingleExample(t, plan, rule, "py", name, tc.expect, tc.files)
-		})
-	}
+	// Failed verdict guard inside a handler (hitting assertion's earlier
+	// of != nil && !held arm under w.watched == 0) must still preserve the
+	// failing exit path instead of truncating w.out.
+	t.Run("failed verdict check inside handler preserves failing exit", func(t *testing.T) {
+		src := `import os
+import unittest
+
+def test_verdict_in_handler():
+    tc = unittest.TestCase()
+    try:
+        assert False
+    except AssertionError:
+        ok = tc.assertEqual(os.environ.get('MODE'), 'strict')
+        if not ok:
+            raise AssertionError('unexpected mode')
+`
+		x := lowered(t, python(src))
+		hasCaughtFail := false
+		for _, p := range x.Paths {
+			caughtAssert := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+				return ex != nil && ex.Kind == "throw" && ex.Caught && ex.Check != nil && ex.Check.Line == 7
+			})
+			if caughtAssert && !p.IsSuccessful() && slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+				return ex != nil && ex.Kind == "throw" && !ex.Caught
+			}) {
+				hasCaughtFail = true
+			}
+		}
+		if !hasCaughtFail {
+			t.Errorf("failed verdict guard inside handler truncated failing exit path: paths=%+v", x.Paths)
+		}
+	})
 }
