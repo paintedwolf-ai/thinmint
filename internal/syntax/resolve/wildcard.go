@@ -8,14 +8,19 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// supply is what one wildcard import says about a name.
+// supply is what one wildcard import says about a name. Without has, id is what
+// it gives if it gives the name, or unknown.
 type supply struct {
 	from *decl
 	id   Identity
 	has  bool
 }
 
-const mayComeLater = "a later wildcard import may supply it too"
+const (
+	mayComeLater = "a later wildcard import may supply it too"
+	maySupply    = "a wildcard import whose names are not known may supply it"
+	mustSupply   = "a wildcard import whose names are not known supplies it"
+)
 
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
@@ -26,15 +31,45 @@ func (c *climb) wildcards() (Identity, bool) {
 	}
 	id, ok = c.implicit(c.file, c.name)
 	switch {
+	case ok && c.file.rules.ImportImplicit.Conflicts:
+		return id, true
+	case ok && slices.ContainsFunc(open, func(s supply) bool { return s.id.Outcome == Definite }):
+		return unknown(maySupply), true
 	case ok:
 		for _, s := range open {
 			id.Assumed = append(id.Assumed, s.assumption(c.name))
 		}
 		return id, true
 	case len(open) > 0:
-		return unknown("a wildcard import whose names are not known may supply it"), false
+		id = c.only(c.file, open, c.name, c.at)
+		return id, id.Outcome != Unknown
 	}
 	return unknown(undeclared), false
+}
+
+// only settles a name that nothing but these imports can supply. If none does,
+// the program fails there, so what all of them would give is the answer.
+func (p *Program) only(f *file, open []supply, name string, at syntax.Node) Identity {
+	if f.rules.ImportConflict.Value != language.Last || f.dynamic(f.root) || len(f.tree.Losses()) > 0 {
+		return unknown(maySupply)
+	}
+	id, ok := would(open)
+	if !ok || id.Outcome == Unknown {
+		return unknown(maySupply, id.Candidates...)
+	}
+	return id.assuming([]Assumption{{Reason: mustSupply, Name: name, At: at}})
+}
+
+// would is what imports give if they give a name at all. ok is false if that is
+// not known for one of them.
+func would(open []supply, more ...Identity) (id Identity, ok bool) {
+	for _, s := range open {
+		if s.id.Outcome == Unknown {
+			return Identity{}, false
+		}
+		more = append(more, s.id)
+	}
+	return agree(more, mayComeLater), true
 }
 
 func (s supply) assumption(name string) Assumption {
@@ -55,11 +90,11 @@ func (q *query) supplied(f *file, wilds []*decl, name string, r role, at syntax.
 			}
 			continue
 		}
-		if last && len(open) > 0 {
-			return unknown(mayComeLater), nil, true
-		}
 		ids = append(ids, s.id)
 		if last && !w.conditional(at) {
+			if len(open) > 0 {
+				return later(open, ids), nil, true
+			}
 			return agree(ids, "several imports supply it"), nil, true
 		}
 		macro = macro || s.id.Outcome == Definite && s.id.Decl.Attr(syntax.AttrSpace) == "macro"
@@ -68,7 +103,7 @@ func (q *query) supplied(f *file, wilds []*decl, name string, r role, at syntax.
 	case len(ids) == 0:
 		return Identity{}, open, false
 	case last && len(open) > 0:
-		return unknown(mayComeLater), nil, true
+		return later(open, ids), nil, true
 	case last: // only imports that may not run supply it
 		if other, ok := q.implicit(f, name); ok {
 			ids = append(ids, other)
@@ -81,6 +116,14 @@ func (q *query) supplied(f *file, wilds []*decl, name string, r role, at syntax.
 		}
 	}
 	return id, nil, true
+}
+
+// later settles a name that some imports supply and that others may supply too.
+func later(open []supply, ids []Identity) Identity {
+	if id, ok := would(open, ids...); ok {
+		return id
+	}
+	return unknown(mayComeLater)
 }
 
 func (f *file) conflict(r role, macro bool) language.Choice {
@@ -103,7 +146,9 @@ func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bo
 	s = supply{from: w}
 	switch of.Outcome {
 	case External:
-		s.id, s.has = q.listed(f, of, name)
+		if s.id, s.has = q.listed(f, of, name); !s.has {
+			s.id = of.member(name)
+		}
 		return s, s.has
 	case Unknown:
 		return s, false
@@ -111,7 +156,8 @@ func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bo
 	if other := q.fileOf(of.Decl); of.Decl.Kind() == syntax.Module && of.space == nil && other != nil {
 		names, constant := other.exportList()
 		if !constant {
-			return s, false
+			s.id = q.memberOf(of, name, r, w.node)
+			return s, s.id.Reason == absent
 		}
 		hidden := f.rules.ImportExports.Hidden
 		if names != nil && !slices.Contains(names, name) || names == nil && hidden != "" && strings.HasPrefix(name, hidden) {

@@ -1,6 +1,7 @@
 surface: cpp
 display: C++
 extensions: [.cc, .cpp, .cxx, .c++, .h, .hh, .hpp, .hxx]
+unresolved: includes are not followed yet
 rules:
   scope.locals: block
   scope.assignment: assigns
@@ -8,6 +9,8 @@ rules:
   scope.nested: none
   scope.hoists: {class: [functions, types, bindings, constants]}
   scope.redeclares: none
+  scope.defaults: inside
+  scope.receiver: refers
   scope.members: bare
   scope.defaults: inside
   scope.receiver: refers
@@ -24,6 +27,8 @@ rules:
   import.implicit: {}
   member.self: {names: [this]}
   member.open: "no"
+  member.enter: ""
+  member.private: ""
   member.dynamic: []
   member.enter: ""
   member.private: ""
@@ -32,6 +37,7 @@ rules:
   name.replaces: "no"
   name.path: {separator: "::", root: "::"}
   name.calls: "no"
+  name.replaces: "no"
   name.case: []
   name.suffix: ""
   element.host: none

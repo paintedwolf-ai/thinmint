@@ -1,6 +1,7 @@
 surface: rb
 display: Ruby
 extensions: [.rb]
+unresolved: what a file loads is not followed yet
 rules:
   scope.locals: function
   scope.assignment: declares

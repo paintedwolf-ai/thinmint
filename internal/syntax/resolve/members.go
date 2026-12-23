@@ -41,6 +41,9 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 	if imp, entry := f.importAround(n); imp.Valid() {
 		return q.inImport(f, imp, entry, n)
 	}
+	if id, ok := q.packaged(f, n); ok {
+		return id
+	}
 	object, name := n.One(syntax.PartObject), n.One(syntax.PartName).Name()
 	if !object.Valid() {
 		return q.absolute(f, n, name)
@@ -53,6 +56,11 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 	}
 	of := q.holder(object)
 	id := q.memberOf(of, name, memberRole(n), n)
+	if id.Outcome != Definite && f.rules.ImportPath.By == language.Declared && !q.identity(object).names() {
+		if other := q.extension(f, of, name, n); other.Outcome != Unknown {
+			return other
+		}
+	}
 	if id.names() {
 		id = id.rewritten(q.rewrites(n, object, of, name))
 	}
@@ -122,8 +130,11 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 	switch of.Decl.Kind() {
 	case syntax.Module:
 		other := q.fileOf(of.Decl)
-		if other.rules.ImportPath.By == language.Directory {
+		switch other.rules.ImportPath.By {
+		case language.Directory:
 			return q.inSpace(q.folder(other), asking{file: other, name: name, at: at, role: r})
+		case language.Relative:
+			return q.provides(other, name, r, at)
 		}
 		return q.attribute(other, name, q.exported(other, name, r, at), at)
 	case syntax.Class:
@@ -217,7 +228,12 @@ func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity 
 	switch {
 	case ok:
 		return id
-	case len(open) > 0, len(f.tree.Losses()) > 0, f.dynamic(f.root):
+	case len(open) > 0:
+		if id = q.only(f, open, name, at); id.Outcome != Unknown {
+			return id
+		}
+		return unknown(unsure, id.Candidates...)
+	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
 		return unknown(unsure)
 	}
 	return unknown(absent)
@@ -343,6 +359,11 @@ func (q *query) own(parts []part, name string, r role, to *file) []*decl {
 		for _, d := range p.file.named(p.node, name, r) {
 			if d.kind != typeParameter {
 				out = append(out, d)
+			}
+		}
+		for _, c := range p.node.All(syntax.PartMembers) { // an object that lends its members to the class
+			if c.Kind() == syntax.Class && c.Attr(syntax.AttrForm) == "object" && c.Has(syntax.IsStatic) && len(out) == 0 {
+				out = append(out, p.file.named(c, name, r)...)
 			}
 		}
 		out = append(out, q.assignedTo(p, name)...)

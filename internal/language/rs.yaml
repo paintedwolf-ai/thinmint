@@ -1,6 +1,7 @@
 surface: rs
 display: Rust
 extensions: [.rs]
+unresolved: the tree of modules is not built yet
 rules:
   scope.locals: block
   scope.assignment: assigns

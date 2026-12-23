@@ -71,8 +71,8 @@ func (q *query) resolve(n syntax.Node) Identity {
 	if f == nil {
 		return unknown("the file is not part of the scan")
 	}
-	if by := f.rules.ImportPath.By; by != language.Package && by != language.Directory {
-		return unknown("names are not resolved yet where import paths work this way")
+	if why := f.tree.Surface().Unresolved; why != "" {
+		return unknown("names of this language are not resolved: " + why)
 	}
 	switch n.Kind() {
 	case syntax.Name:
