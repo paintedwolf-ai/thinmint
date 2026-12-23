@@ -82,23 +82,23 @@ func (q *naming) settings(rules *language.Rules) map[string][]setting {
 	names := rules.MemberNames
 	list(rules.MemberSetters, func(n syntax.Node, _ string) (setting, bool) { return bySetter(n) })
 	list(names.Module, func(n syntax.Node, _ string) (setting, bool) {
-		s, ok := setThrough(n.Parent(), names, false)
+		s, ok := lists.givenOut(n.Parent(), names)
 		s.scope = q.fileOf(n).root
 		return s, ok
 	})
 	list(names.Scope, func(n syntax.Node, _ string) (setting, bool) {
-		s, ok := setThrough(n.Parent(), names, false)
+		s, ok := lists.givenOut(n.Parent(), names)
 		args, spread := argumentsOf(n)
 		s.scope = scopeAround(n)
 		return s, ok && len(args) == 0 && !spread && s.scope.Valid()
 	})
 	list(names.Object, func(n syntax.Node, name string) (setting, bool) {
 		if isMember(name) {
-			s, ok := setThrough(n, names, false)
+			s, ok := lists.givenOut(n, names)
 			s.object = n.One(syntax.PartObject)
 			return s, ok
 		}
-		s, ok := setThrough(n.Parent(), names, false)
+		s, ok := lists.givenOut(n.Parent(), names)
 		args, spread := argumentsOf(n)
 		if len(args) > 0 {
 			s.object = args[0]
@@ -144,6 +144,19 @@ func bySetter(n syntax.Node) (s setting, ok bool) {
 		s.name = wordOf(args[1])
 	}
 	return s, len(args) > 1 || spread
+}
+
+// givenOut is setThrough for the map itself. A function that takes only the
+// names from it changes nothing.
+func (q *naming) givenOut(names syntax.Node, rules language.Names) (setting, bool) {
+	if up := names.Parent(); up.Kind() == syntax.Argument && up.Label() == "" && up.Attr(syntax.AttrSpread) == "" && up.Parent().Kind() == syntax.Call {
+		if callee := up.Parent().One(syntax.PartCallee); callee.Valid() {
+			if id := q.identity(callee); id.Outcome == External && slices.Contains(rules.Lists, id.FullName()) {
+				return setting{}, false
+			}
+		}
+	}
+	return setThrough(names, rules, false)
 }
 
 // setThrough reads what is done with a map of names, or with what was read out

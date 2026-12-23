@@ -287,6 +287,7 @@ type Names struct {
 	Object []string `doc:"object"` // of the object that the call is given, or whose member it is
 	Reads  []string `doc:"reads"`  // the members of the map that change nothing
 	Values []string `doc:"values"` // those that give out what it holds, which can change there
+	Lists  []string `doc:"lists"`  // the functions that take only the names from a map they are given
 }
 
 // Self names the current object, its base and its type.
