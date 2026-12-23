@@ -970,17 +970,7 @@ func TestHandlerOfSomethingUnknown(t *testing.T) {
 			"shop.py":   "def bad():\n    return ValueError('bad')\n",
 			"test_a.py": fmt.Sprintf(made, c.thrown, c.handler),
 		})
-		got := notTaken
-		for _, p := range x.Paths {
-			for _, e := range p.Exits {
-				if e.Caught && !e.Implicit {
-					got = max(got, taken)
-					if p.Unknown {
-						got = perhapsTaken
-					}
-				}
-			}
-		}
+		got := handled(x)
 		if got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
@@ -1001,6 +991,23 @@ const (
 	perhapsTaken
 )
 
+// handled says whether a handler stops what a test throws by itself.
+func handled(x *graph.Test) verdictOfHandler {
+	got := notTaken
+	for _, p := range x.Paths {
+		for _, e := range p.Exits {
+			switch {
+			case !e.Caught || e.Implicit:
+			case p.Unknown:
+				return perhapsTaken
+			default:
+				got = taken
+			}
+		}
+	}
+	return got
+}
+
 // An arm that takes whatever is left is the default, however it is written.
 func TestLastPatternTakesAll(t *testing.T) {
 	const test = "from shop import total\n\n\ndef test_a():\n    n = total(1)\n    match n:\n        case 2:\n            pass\n        case %s:\n            raise AssertionError(n)\n"
@@ -1014,6 +1021,73 @@ func TestLastPatternTakesAll(t *testing.T) {
 		}
 		if len(x.Checks) != 1 || x.Checks[0].Kind != want {
 			t.Errorf("case %s: %d checks, want one that is %s", last, len(x.Checks), want)
+		}
+	}
+}
+
+// Some constructors choose a type below their own by the arguments they get.
+func TestTypeThatAConstructorChooses(t *testing.T) {
+	const test = "class Own(OSError):\n    pass\n\n\ndef test_a():\n    parts = read()\n    try:\n        raise %s\n    except %s:\n        pass\n"
+	for name, c := range map[string]struct {
+		thrown, handler string
+		want            verdictOfHandler
+	}{
+		"below, two arguments":            {"OSError(2, 'x')", "FileNotFoundError", perhapsTaken},
+		"below, one argument":             {"OSError('x')", "FileNotFoundError", notTaken},
+		"below, no argument":              {"OSError()", "FileNotFoundError", notTaken},
+		"below, without a call":           {"OSError", "FileNotFoundError", notTaken},
+		"below, any number":               {"OSError(*parts)", "FileNotFoundError", perhapsTaken},
+		"the type itself":                 {"OSError(2, 'x')", "OSError", taken},
+		"above":                           {"OSError(2, 'x')", "Exception", taken},
+		"beside":                          {"OSError(2, 'x')", "ValueError", notTaken},
+		"a class of the project":          {"Own(2, 'x')", "FileNotFoundError", notTaken},
+		"a class of the project, by it":   {"Own(2, 'x')", "Own", taken},
+		"by a class of the project":       {"OSError(2, 'x')", "Own", notTaken},
+		"another type with two arguments": {"LookupError(2, 'x')", "KeyError", notTaken},
+		"a group, by its other parent":    {"BaseExceptionGroup('x', [ValueError()])", "Exception", perhapsTaken},
+		"a group, by what is above both":  {"BaseExceptionGroup('x', [ValueError()])", "BaseException", taken},
+	} {
+		if got := handled(lowered(t, map[string]string{"test_a.py": fmt.Sprintf(test, c.thrown, c.handler)})); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// Above the limit, exits that lead to the same place are one path. What only
+// some of them did is then not known of it.
+func TestExitsThatBecomeOnePath(t *testing.T) {
+	many := func(n int, first, last string) *graph.Test {
+		return lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tn := 0\n\tdefer func() {\n\t\tif n != 1 {\n\t\t\tt.Error(n)\n\t\t}\n\t}()\n"+first+strings.Repeat("\tif flag() {\n\t\treturn\n\t}\n\tif total(1) != 2 {\n\t\tt.Error()\n\t}\n", n)+last+"}\n"))
+	}
+	for name, c := range map[string]struct {
+		first, last string
+		known       bool // the check in the deferred function reads one value on every path
+	}{
+		"set before all": {"\tn = 1\n", "", true},
+		"set after all":  {"", "\tn = 1\n", false},
+	} {
+		x := many(300, c.first, c.last)
+		if len(x.Paths) != 1 {
+			t.Fatalf("%s: %d paths, want the case to be above the limit", name, len(x.Paths))
+		}
+		var deferred *graph.Check
+		for _, k := range x.Checks {
+			if len(k.Operands) == 2 && k.Operands[1].Raw == "1" {
+				deferred = k
+			}
+		}
+		if deferred == nil {
+			t.Fatalf("%s: the deferred check is missing", name)
+		}
+		if got := !deferred.Operands[0].Unknown; got != c.known {
+			t.Errorf("%s: the value in the deferred check is known: %t, want %t", name, got, c.known)
+		}
+		p := x.Paths[0]
+		if !p.Unknown || x.IsPathSuccessful(p) {
+			t.Errorf("%s: the path stands for others that ran other checks, and is not unknown", name)
+		}
+		if n := len(p.Checks); n > 1 {
+			t.Errorf("%s: %d checks are certain on the one path, though some paths left before them", name, n)
 		}
 	}
 }

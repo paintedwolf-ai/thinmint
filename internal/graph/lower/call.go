@@ -145,9 +145,9 @@ func (c call) perform() *graph.Value {
 		return c.construct(known.class)
 	}
 	if id := c.Identity(c.at.One(syntax.PartCallee)); c.isFailureType(id) {
-		v := c.operation()
+		v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))
 		v.Origin.Total = true
-		c.about[v] = about{failure: &failure{types: []resolve.Identity{id}}}
+		c.about[v] = about{failure: &made}
 		return v
 	}
 	if c.registers() {
@@ -175,18 +175,26 @@ func (c call) apply(fn *closure) *graph.Value {
 	if s.acts == perhaps && !inTest {
 		// What production code leaves open is about the call, not the test.
 		v := c.operation()
-		c.leaves(v, fn.node, s)
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
 		given := append(c.values(), c.receiver)
-		c.reachable(v, given)
+		if s.hides {
+			c.reachable(v, given)
+		} else {
+			// The calls that are not resolved got no more than what is listed.
+			spread{&c.state}.elsewhere(v)
+			for _, x := range given {
+				spread{&c.state}.escape(x, v, map[*graph.Value]bool{})
+			}
+		}
+		c.leaves(v, fn.node, s, s.hides)
 		c.mayRunIn(given)
 		c.gaveUp(s)
 		return v
 	}
 	if s.acts == perhaps {
 		v := c.unresolved("a call that is not fully resolved")
-		c.leaves(v, fn.node, s)
+		c.leaves(v, fn.node, s, true)
 		c.describe(v.Origin, fn.node, s)
 		return v
 	}
@@ -196,7 +204,7 @@ func (c call) apply(fn *closure) *graph.Value {
 		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
 	}
 	c.returns(v, fn, s)
-	c.leaves(v, fn.node, s)
+	c.leaves(v, fn.node, s, false)
 	if !s.total {
 		c.gaveUp(s)
 	}
@@ -204,14 +212,15 @@ func (c call) apply(fn *closure) *graph.Value {
 }
 
 // leaves loses what a function that was not entered writes: variables around it,
-// and what is in the values that it can reach.
-func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary) {
+// and what is in the values that it can reach. lost says that what the call was
+// given is lost already.
+func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
 	for _, b := range s.writes {
 		spread{&c.state}.lose(c.slotOf(b), by)
 	}
 	spread{&c.state}.done(s.changes, by, func(of changing) []*graph.Value {
-		if of.of != aVariable && s.acts == perhaps {
-			return nil // a call that is not resolved lost them already
+		if of.of != aVariable && lost {
+			return nil
 		}
 		values, _ := c.changedBy(of, fn)
 		return values

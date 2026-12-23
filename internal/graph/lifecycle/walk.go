@@ -222,7 +222,7 @@ func (e *engine) await(f *found) {
 				if r.Marks == nil || r.Marks.Given == nil || Result(r.Result) != ResultSettles {
 					continue
 				}
-				switch is, alone := e.given(f.decl.Tree().Path(), t.Framework, r.Marks.Given); is {
+				switch is, alone := e.project.given(f.decl.Tree().Path(), t.Framework, r.Marks.Given); is {
 				case yes:
 					f.mark.settles = true
 					if !alone {
