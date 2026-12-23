@@ -264,6 +264,13 @@ func (p *Program) submodule(f *file, name string) Identity {
 	return unknown(absent)
 }
 
+// holdsAny reports whether a name without an object can have a value that no
+// declaration in the file gives it. A function that computes the members of a
+// module answers m.name, and not the name inside the module.
+func (f *file) holdsAny() bool {
+	return f.tables[f.root] || f.rules.ScopeMembers != language.Qualified && f.dynamic(f.root)
+}
+
 // dynamic reports whether a file or class can have names that nobody declared.
 func (f *file) dynamic(n syntax.Node) bool {
 	return f.tables[n] || slices.ContainsFunc(f.rules.MemberDynamic, func(name string) bool { return len(f.named(n, name, anySpace)) > 0 })
