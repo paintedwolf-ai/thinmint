@@ -170,7 +170,7 @@ func (f flow) live() bool { return len(f.paths) > 0 }
 type history struct {
 	next map[[2]int]int
 	ids  map[any]int
-	made []sequel     // by number, from 1
+	made []sequel     // by number, from 1, once index has run
 	bare map[int]bare // by number
 }
 
@@ -196,9 +196,23 @@ func (h *history) after(seen int, what any) int {
 	if !ok {
 		n = len(h.next) + 1
 		h.next[key] = n
-		h.made = append(h.made, sequel{seen, what})
 	}
 	return n
+}
+
+// index lists what made each sequence. Few tests need it, so it is not kept.
+func (h *history) index() {
+	if len(h.made) == len(h.next) {
+		return
+	}
+	what := make([]any, len(h.ids)+1)
+	for w, id := range h.ids {
+		what[id] = w
+	}
+	h.made = make([]sequel, len(h.next))
+	for key, n := range h.next {
+		h.made[n-1] = sequel{key[0], what[key[1]]}
+	}
 }
 
 // bare is a sequence without the failures of calls that a handler took. open has
@@ -360,6 +374,7 @@ func (w merging) withoutFailures(paths []path) []path {
 		k.seen, k.handled = w.history.plain(p.seen), false
 		return k
 	}
+	w.history.index()
 	at := map[likeness]int{}
 	for i, p := range paths {
 		if p.seen == w.history.plain(p.seen) {
