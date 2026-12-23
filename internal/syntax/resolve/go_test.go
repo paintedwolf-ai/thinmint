@@ -204,12 +204,18 @@ func F(i int) {
 	each[T](T{}) //4
 	both[int, T](1, T{}) //5
 	list[i](1) //6
+	list[0](1) //7
+	table[first](1) //8
 }
+
+const first = "a"
+
+var table = map[string]func(int){}
 `,
 	})
 	for _, w := range []want{
 		{"//1", "each", "a.go:5 function"}, {"//2", "each", "a.go:5 function"}, {"//3", "each", "a.go:5 function"},
-		{"//4", "each", "a.go:5 function"}, {"//5", "both", "a.go:6 function"}, {"//6", "list", "unknown"},
+		{"//4", "each", "a.go:5 function"}, {"//5", "both", "a.go:6 function"}, {"//6", "list", "unknown"}, {"//7", "list", "unknown"}, {"//8", "table", "unknown"},
 	} {
 		n := at(t, p, "a.go", w.mark, w.text)
 		for n.Kind() != syntax.Call && n.Parent().Valid() {

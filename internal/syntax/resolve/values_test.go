@@ -330,6 +330,20 @@ def writes_a_part(): whole["b"]["a"] = 1
 def writes_an_item(): whole["b"] = 1
 def writes_a_member(): bag.items.x = 1
 `,
+		"one.py": `def one():
+    local = {}
+    kept_in_one = [local]
+    def writes_one(): local["a"] = 1
+    def other():
+        local = {}
+        kept_in_other = [local]
+        def writes_other(): local["a"] = 1
+`,
+		"two.py": `def two():
+    local = {}
+    kept_in_two = [local]
+    def writes_two(): local["a"] = 1
+`,
 		"held.go": `package shop
 
 type box struct{ of map[string]int }
@@ -361,6 +375,8 @@ func writesSized()  { sized["a"] = 1 }
 		{"held.py", "writes_a_part", "r:whole w:part,second_part,whole incomplete"},
 		{"held.py", "writes_an_item", "r:whole w:whole"},
 		{"held.py", "writes_a_member", "r:bag,items w:bag,bag_items,items incomplete"},
+		{"one.py", "writes_one", "r:local w:kept_in_one,local"}, {"one.py", "writes_other", "r:local w:kept_in_other,local"},
+		{"two.py", "writes_two", "r:local w:kept_in_two,local"},
 		{"held.go", "writesInBox", "r:inBox w:inBox,literal"},
 		{"held.go", "writesInCall", "r:inCall w:called,inCall"},
 		{"held.go", "writesSized", "r:sized w:sized"},
