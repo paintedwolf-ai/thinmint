@@ -51,8 +51,4 @@ from prod import compute
 def test_subject():
     r = compute(1)
     n = flag_elsewhere()
-    match n:
-        case "ok":
-            pass
-        case _:
-            raise AssertionError(n)
+    check_elsewhere(n)
