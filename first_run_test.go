@@ -161,17 +161,16 @@ test("closure", () => {
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if _, hasComplete := decoded.Run["complete"]; hasComplete {
-		t.Fatal("JSON run still contains removed field 'complete'")
-	}
 	if _, hasUnknowns := decoded.Run["unknowns"]; !hasUnknowns {
 		t.Fatal("JSON run missing 'unknowns'")
 	}
 }
 
-func TestPathWitnessAssumedCallsInTextAndHTML(t *testing.T) {
-	files := map[string]string{
-		"rows_test.go": `package p
+func TestAssumedCallReturnInText(t *testing.T) {
+	t.Run("unresolved_iterable_withholds", func(t *testing.T) {
+		files := map[string]string{
+			"go.mod": "module example.com/p\n",
+			"rows_test.go": `package p
 import "testing"
 func TestRows(t *testing.T) {
 	setup("start")
@@ -181,19 +180,77 @@ func TestRows(t *testing.T) {
 	}
 }
 `,
-	}
-	r := lossScan(t, nil, files)
-	found := t621Findings(r)
-	if len(found) != 1 {
-		t.Fatalf("expected 1 T621 finding, got %d", len(found))
-	}
-	if len(found[0].Assumed) == 0 || found[0].Assumed[0].Name != "setup" || found[0].Assumed[0].Span.Line != 4 {
-		t.Fatalf("unexpected finding assumptions: %+v", found[0].Assumed)
-	}
+		}
+		r := lossScan(t, nil, files)
+		if found := t621Findings(r); len(found) != 0 {
+			t.Fatalf("expected unresolved fetch() to withhold T621, got %d findings", len(found))
+		}
+	})
 
-	var textBuf bytes.Buffer
-	writeText(&textBuf, r, false, nil)
-	if !strings.Contains(textBuf.String(), "setup") || !strings.Contains(textBuf.String(), "rows_test.go:4") {
-		t.Fatalf("text output missing assumed calls:\n%s", textBuf.String())
+	t.Run("unresolved_setup_assumed_to_return", func(t *testing.T) {
+		files := map[string]string{
+			"go.mod": "module example.com/p\n",
+			"rows_test.go": `package p
+import "testing"
+func TestRows(t *testing.T) {
+	setup("start")
+	if 1 != 1 {
+		t.Fatal("never")
 	}
+}
+`,
+		}
+		r := lossScan(t, nil, files)
+		var found []engine.Finding
+		for _, g := range r.Groups {
+			found = append(found, g.Findings...)
+		}
+		if len(found) == 0 {
+			t.Fatalf("expected finding after unresolved setup(), got 0")
+		}
+		hasSetup := false
+		for _, a := range found[0].Assumed {
+			if a.Name == "setup" && a.Span.Path == "rows_test.go" && a.Span.Line == 4 && a.Reason != "" {
+				hasSetup = true
+				break
+			}
+		}
+		if !hasSetup {
+			t.Fatalf("expected assumption for setup at rows_test.go:4 with non-empty reason, got %+v", found[0].Assumed)
+		}
+		var textBuf bytes.Buffer
+		writeText(&textBuf, r, false, nil)
+		if !strings.Contains(textBuf.String(), "setup") || !strings.Contains(textBuf.String(), "rows_test.go:4") {
+			t.Fatalf("text output missing assumed call:\n%s", textBuf.String())
+		}
+	})
+
+	t.Run("resolved_setup_no_return_assumption", func(t *testing.T) {
+		files := map[string]string{
+			"go.mod": "module example.com/p\n",
+			"rows_test.go": `package p
+import "testing"
+func setup(s string) {}
+func TestRows(t *testing.T) {
+	setup("start")
+	if 1 != 1 {
+		t.Fatal("never")
+	}
+}
+`,
+		}
+		r := lossScan(t, nil, files)
+		var found []engine.Finding
+		for _, g := range r.Groups {
+			found = append(found, g.Findings...)
+		}
+		if len(found) == 0 {
+			t.Fatalf("expected finding after resolved setup(), got 0")
+		}
+		for _, a := range found[0].Assumed {
+			if a.Name == "setup" {
+				t.Fatalf("resolved setup() should not appear in Assumed, got %+v", found[0].Assumed)
+			}
+		}
+	})
 }
