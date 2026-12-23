@@ -372,8 +372,20 @@ func (q *naming) nameOf(v syntax.Node) (Identity, bool) {
 		return id, id.names() && !gives(q.fileOf(v), v, id)
 	case syntax.Call:
 		return q.importing.loaded(q.fileOf(v), v)
+	case syntax.Binding:
+		return q.nameOf(passedOn(v))
 	}
 	return Identity{}, false
+}
+
+// passedOn is the value that an assignment gives to the one around it, as f in
+// a = b = f.
+func passedOn(assignment syntax.Node) syntax.Node {
+	values := assignment.All(syntax.PartValues)
+	if len(values) != 1 || assignment.Attr(syntax.AttrOp) != "" {
+		return syntax.Node{}
+	}
+	return values[0]
 }
 
 // names reports whether an identity is a thing with a name of its own, and not
