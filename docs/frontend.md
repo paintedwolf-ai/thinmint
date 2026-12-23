@@ -1605,7 +1605,9 @@ which other code can get what is written, such as `os.Stdout` or
 cannot fail the test. If the runner compares the standard output, as for a Go example
 with an output comment, it can. If a file that the test is written in uses one of the
 names otherwise than to write, or the test gets a value of such a type, that is unknown.
-What another file of the package replaces is not seen.
+So it is if a file that runs with the test, such as another of its package, a
+`conftest.py` or a module that it imports, gives one of the names another value. If a file
+that may run with it does, or one was not read, the finding relies on an assumption.
 
 **`skip`** ends the test without a verdict. `skip_when: true`, `false` or
 `unknown` says which value of the operand with the role `condition` skips.

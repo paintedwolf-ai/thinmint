@@ -1,0 +1,160 @@
+obligation: "A comparison that only decides what is printed can fail a test if a file that runs with it replaces the output, and not if that file only reads it."
+pairs:
+- surface: go
+  rule: T408
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- go/positive/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+-- go/positive/main_test.go --
+package shop
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	if _, err := os.Stdout.Stat(); err != nil {
+		os.Exit(1)
+	}
+	os.Exit(m.Run())
+}
+-- go/positive/shop_test.go --
+package shop
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestTotal(t *testing.T) {
+	if Total(1) != 2 {
+		fmt.Println("wrong")
+	}
+}
+-- go/control/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+-- go/control/main_test.go --
+package shop
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	out, err := os.Create(os.Args[1])
+	if err != nil {
+		os.Exit(1)
+	}
+	os.Stdout = out
+	os.Exit(m.Run())
+}
+-- go/control/shop_test.go --
+package shop
+
+import (
+	"testing"
+)
+
+func TestTotal(t *testing.T) {
+	if Total(1) != 2 {
+		t.Fatal("wrong")
+	}
+}
+-- go/unknown/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+-- go/unknown/main_test.go --
+package shop
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	out, err := os.Create(os.Args[1])
+	if err != nil {
+		os.Exit(1)
+	}
+	os.Stdout = out
+	os.Exit(m.Run())
+}
+-- go/unknown/shop_test.go --
+package shop
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestTotal(t *testing.T) {
+	if Total(1) != 2 {
+		fmt.Println("wrong")
+	}
+}
+-- py/positive/shop.py --
+def total(n):
+    return n + 1
+-- py/positive/conftest.py --
+import sys
+
+ENCODING = sys.stdout.encoding
+-- py/positive/test_shop.py --
+from shop import total
+
+
+def test_total():
+    if total(1) != 2:
+        print("wrong")
+-- py/control/shop.py --
+def total(n):
+    return n + 1
+-- py/control/conftest.py --
+import io
+import sys
+
+sys.stdout = io.StringIO()
+-- py/control/test_shop.py --
+from shop import total
+
+
+def test_total():
+    if total(1) != 2:
+        raise AssertionError("wrong")
+-- py/unknown/shop.py --
+def total(n):
+    return n + 1
+-- py/unknown/conftest.py --
+import io
+import sys
+
+sys.stdout = io.StringIO()
+-- py/unknown/test_shop.py --
+from shop import total
+
+
+def test_total():
+    if total(1) != 2:
+        print("wrong")

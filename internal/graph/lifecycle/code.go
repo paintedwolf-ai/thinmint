@@ -54,6 +54,17 @@ func (s *Scan) TestCode(n syntax.Node) (is, known bool) {
 	return false, !open && len(t.Losses()) == 0
 }
 
+// Around lists the files that a runner reads by their name for the tests of a file.
+func (s *Scan) Around(t *syntax.Tree) []string {
+	var out []string
+	for _, name := range searchedFiles(s.set, t.Surface().Name) {
+		for _, other := range around(s.program, t, name) {
+			out = append(out, other.Path())
+		}
+	}
+	return out
+}
+
 func within(n, outer syntax.Node) bool {
 	for ; n.Valid(); n = n.Parent() {
 		if n == outer {
