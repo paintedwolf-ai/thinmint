@@ -101,12 +101,21 @@ func (w *ways) limit(reason string) {
 	}
 }
 
+// overBudget reports whether the test has exceeded its work budget and records
+// the named work limit once.
+func (w *ways) overBudget() bool {
+	if w.cost.Work > w.budget {
+		w.limit(workLimit)
+		return true
+	}
+	return false
+}
+
 // exhausted counts the nodes that were read. After a bound nothing is read.
 func (w *ways) exhausted() bool {
 	w.nodes++
 	switch {
-	case w.cost.Work > w.budget:
-		w.limit(workLimit)
+	case w.overBudget():
 	case w.nodes > maxNodes:
 		w.limit("size limit")
 	default:

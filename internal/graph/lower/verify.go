@@ -100,8 +100,7 @@ func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 		}
 		if placed && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) }) {
 			r.addDeps(v, op.Results...)
-			if r.cost.Work > r.budget {
-				r.limit(workLimit)
+			if r.overBudget() {
 				break
 			}
 		}

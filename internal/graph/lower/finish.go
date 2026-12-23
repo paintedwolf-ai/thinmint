@@ -37,9 +37,7 @@ func (w *state) finish() {
 			p.Unknown, p.Merged = true, true
 		}
 	}
-	if w.cost.Work > w.budget {
-		w.limit(workLimit)
-	}
+	w.overBudget()
 	w.test.MarkTruncatingLoops()
 	is := w.skipped()
 	w.test.Skipped = w.test.Skipped || is == yes
