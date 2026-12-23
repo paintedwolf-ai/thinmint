@@ -121,9 +121,6 @@ func (b *summarizer) read() {
 			b.mark(changing{of: itself})
 		}
 	}
-	if !touch.Complete {
-		b.unclear()
-	}
 }
 
 func (b *summarizer) unclear() { b.out.acts, b.out.total = max(b.out.acts, perhaps), false }
