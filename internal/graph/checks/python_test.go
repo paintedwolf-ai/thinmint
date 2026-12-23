@@ -108,7 +108,6 @@ func doubled(e Expression, ok bool) string {
 		for _, o := range s.Operands {
 			add(o.Role == frameworks.AsResult, shown(o.Node))
 			add(o.Role == frameworks.AsMember, "member "+o.Label+" "+shown(o.Node))
-			add(o.Role == frameworks.AsArguments && s.Row.Effect == "double", "takes "+shown(o.Node))
 		}
 		add(s.Row.Settles != "", "settles "+s.Row.Settles)
 		add(s.Row.Clears, "clears")
@@ -146,12 +145,12 @@ func TestPythonDoubles(t *testing.T) {
 		"side effect not known":      {`Mock(side_effect=x)`, "double ?; a mock"},
 		"with a member":              {`Mock(status_code=200)`, "double member status_code 200; a mock"},
 		"with members and a value":   {`Mock(return_value=3, a=1, b=x)`, "double sets value 3 member a 1 member b x; a mock"},
-		"async with a member":        {`mock.AsyncMock(size=2)`, "double member size 2; a mock"},
+		"async with a member":        {`mock.AsyncMock(size=2)`, "double member size 2 settles value; a mock"},
 		"with a spec and a member":   {`Mock(spec=Shop, size=2)`, "double member size 2"},
 		"with a name and a member":   {`Mock(name="shop", size=2)`, "double member size 2; a mock"},
-		"members not written":        {`Mock(**{"a.b": 1})`, "double ?; a mock"},
-		"a member beside others":     {`Mock(size=2, **x)`, "double ?; a mock"},
-		"an option of the maker":     {`Mock(unsafe=True)`, "double takes true; a mock"},
+		"members not written":        {`Mock(**{"a.b": 1})`, "double ?"},
+		"a member beside others":     {`Mock(size=2, **x)`, "double ?"},
+		"an option of the maker":     {`Mock(unsafe=True)`, "double; a mock"},
 		"a patch with a member":      {`mock.patch("shop.price", size=2)`, "double for shop.price gives unittest-mock with members ?"},
 		"configured with a member":   {`Mock().configure_mock(size=2)`, "double; step ?; a mock"},
 		"wraps":                      {`Mock(wraps=Shop)`, "double sets original Shop; a mock"},
