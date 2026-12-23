@@ -43,7 +43,18 @@ type Test struct {
 	Exits                 []*Exit
 	Flows                 []*FlowEdge
 	Parameters            []*Value
+	Cost                  Cost
 	checkOrder            map[*Check]int
+}
+
+// Cost is what it took to read a test. Work counts values and their inputs,
+// events on paths, and compared choices. A test that another one starts has
+// none of its own, since the two are read together.
+type Cost struct {
+	Work    int
+	Entered int      // the part of it in functions that the test calls
+	Limits  []string // the bounds that the test reached, in order of their names
+	Unread  bool     // a row that was left out, since rows before it reached a bound
 }
 
 // Region is a lexical or dynamic scope inside a test declaration.

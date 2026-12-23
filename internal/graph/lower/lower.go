@@ -26,7 +26,13 @@ const (
 	maxDepth  = 16  // helpers inside helpers
 	maxFrames = 512 // helper calls
 	maxNodes  = 100_000
+	maxWork   = 8_000_000 // with the tests that it starts
+	maxRows   = 3         // that reach maxWork, of one test
+
+	valueCost = 8 // of a value, beside a step on one path
 )
+
+const workLimit = "work limit"
 
 // meanings is what the walk asks about the source.
 type meanings interface {
@@ -52,6 +58,7 @@ type Lowerer struct {
 	meanings
 	summaries *sync.Map // summarized to *summary
 	scan      *lifecycle.Scan
+	budget    int // the work for one row of a test
 }
 
 type program struct {
@@ -91,7 +98,7 @@ func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Lo
 	return l
 }
 
-func with(m meanings) *Lowerer { return &Lowerer{meanings: m, summaries: &sync.Map{}} }
+func with(m meanings) *Lowerer { return &Lowerer{meanings: m, summaries: &sync.Map{}, budget: maxWork} }
 
 // noting is the same with a record of what the answers rely on.
 func (l *Lowerer) noting(on *reliance) *Lowerer {
@@ -99,7 +106,7 @@ func (l *Lowerer) noting(on *reliance) *Lowerer {
 	if r, ok := from.(relying); ok {
 		from = r.meanings
 	}
-	return &Lowerer{relying{from, on}, l.summaries, l.scan}
+	return &Lowerer{relying{from, on}, l.summaries, l.scan, l.budget}
 }
 
 // File lowers the tests of one file. An error names the file and what in it was
@@ -198,6 +205,17 @@ func lost(t *lifecycle.Test, why any) *graph.Test {
 	return w.test
 }
 
+// unread is a row that is not read, since the same code reached the bound with
+// the rows before it.
+func unread(t *lifecycle.Test, row *lifecycle.Row, index int) *graph.Test {
+	test := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name, Skipped: t.Runs.Never}}
+	w := &state{maker: test, scope: scope{ways: ways{maker: test}}}
+	w.describes(t, row, index)
+	w.test.Cost.Unread = true
+	w.test.Unresolvable(w.atLimit(workLimit))
+	return w.test
+}
+
 // fullName is the name of a test after those of the tests that start it.
 func fullName(t *lifecycle.Test) string {
 	if t.Parent == nil {
@@ -217,8 +235,16 @@ func outermost(t *lifecycle.Test) *lifecycle.Test {
 // the tests that it started, by body.
 func (l *Lowerer) runs(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Test) (own []*graph.Test, ran map[syntax.Node][]*graph.Test) {
 	ran = map[syntax.Node][]*graph.Test{}
+	full := 0
 	one := func(row *lifecycle.Row, index int) {
+		if full == maxRows {
+			own = append(own, unread(t, row, index))
+			return
+		}
 		w := l.walk(t, row, index, started)
+		if slices.Contains(w.test.Cost.Limits, workLimit) {
+			full++
+		}
 		for body, all := range w.ran {
 			ran[body] = append(ran[body], all...)
 		}
