@@ -30,7 +30,7 @@ func (q *query) arrivals(f *file) map[*file]arrival {
 	if got, ok := q.loads.Load(f); ok {
 		return got.(map[*file]arrival)
 	}
-	out := aside(q, func() map[*file]arrival { return q.running(f) })
+	out := aside(q.asker, func() map[*file]arrival { return q.running(f) })
 	q.loads.Store(f, out)
 	return out
 }

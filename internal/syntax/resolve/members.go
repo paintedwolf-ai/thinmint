@@ -118,9 +118,9 @@ func (f *file) baseOf(n syntax.Node) syntax.Node {
 	return f.enclosingClass(n)
 }
 
-func (q *query) memberOf(of Identity, name string, r role, at syntax.Node) Identity {
+func (q *asker) memberOf(of Identity, name string, r role, at syntax.Node) Identity {
 	of = q.placed(of)
-	return q.placed(q.memberIn(of, name, r, at)).through(of, name).assuming(of.Assumed)
+	return q.placed(q.to.memberIn(of, name, r, at)).through(of, name).assuming(of.Assumed)
 }
 
 func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Identity {

@@ -284,7 +284,7 @@ func (q *query) recordType(n syntax.Node) syntax.Node {
 		if entry.Kind() != syntax.Entry || entry.Parent().Kind() != syntax.Collection || entry.One(syntax.PartKey) == n {
 			return syntax.Node{}
 		}
-		if around := (typing{q}).shape(entry.Parent()); around.Valid() {
+		if around := q.shape(entry.Parent()); around.Valid() {
 			if args := around.All(syntax.PartArguments); len(args) > 0 {
 				t = args[len(args)-1]
 			}
@@ -293,7 +293,7 @@ func (q *query) recordType(n syntax.Node) syntax.Node {
 	if !t.Valid() || t.Attr(syntax.AttrForm) == "pointer" {
 		return syntax.Node{}
 	}
-	switch t = (typing{q}).underlying(t); t.Attr(syntax.AttrForm) {
+	switch t = q.underlying(t); t.Attr(syntax.AttrForm) {
 	case "record":
 		return t
 	case "named":
