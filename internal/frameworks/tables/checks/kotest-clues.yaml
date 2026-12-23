@@ -1,0 +1,8 @@
+# Kotest's asClue: the value is named in the message of what fails inside.
+framework: kotest
+surfaces: [kt]
+bind: [{extension: io.kotest.assertions}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  asClue: {effect: check, use: holds_checks, subject: block, returns: result}

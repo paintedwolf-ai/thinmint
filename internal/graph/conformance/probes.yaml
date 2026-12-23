@@ -210,3 +210,45 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
+- id: equal_to_production
+  title: An equality constrains what a call of production code returns
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      all:
+      - fact: [check_operator, c, equal]
+      - exists:
+          from: test.operations
+          as: op
+          where:
+            all:
+            - fact: [production, op]
+            - fact: [independently_constrains, c, op]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: accepts_equal
+  title: A check accepts the value that another check asks to be equal
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      exists:
+        from: test.checks
+        as: d
+        where:
+          all:
+          - not:
+              fact: [same, c, d]
+          - fact: [check_operator, d, equal]
+          - fact: [accepts_literal, c, d.expected]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.

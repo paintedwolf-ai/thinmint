@@ -1,0 +1,7 @@
+# The assert statement, a call to a name that the language reserves.
+framework: python
+surfaces: [py]
+bind: [{ambient: true}]
+throws: builtins.AssertionError
+names:
+  assert: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}], failure: throw}

@@ -1,0 +1,62 @@
+# In src.
+framework: pytest
+version: "9.2"
+source: https://github.com/pytest-dev/pytest
+lists:
+- tables: [pytest, pytest-approx]
+  command: |-
+    sed -n '/^__all__/,/]/p' pytest/__init__.py | grep -oE '\w+",' | tr -d '",' | sort -u
+  names: >-
+    Approx Cache CallInfo CaptureFixture Class CollectReport Collector Config Dir Directory
+    DoctestItem ExceptionInfo ExitCode File FixtureDef FixtureLookupError FixtureRequest Function
+    HIDDEN_PARAM HookRecorder Item LineMatcher LogCaptureFixture Mark MarkDecorator MarkGenerator
+    Metafunc Module MonkeyPatch OptionGroup Package ParameterSet Parser
+    PytestApproxDecimalToleranceWarning PytestAssertRewriteWarning PytestCacheWarning
+    PytestCollectionWarning PytestConfigWarning PytestDeprecationWarning
+    PytestExperimentalApiWarning PytestFDWarning PytestPluginManager PytestRemovedIn10Warning
+    PytestReturnNotNoneWarning PytestUnhandledThreadExceptionWarning PytestUnknownMarkWarning
+    PytestUnraisableExceptionWarning PytestWarning Pytester RaisesExc RaisesGroup RecordedHookCall
+    RunResult ScopeName Session Stash StashKey SubtestReport Subtests TempPathFactory TempdirFactory
+    TerminalReporter TestReport TestShortLogReport Testdir UsageError WarningsRecorder __version__
+    approx cmdline console_main deprecated_call exit fail fixture freeze_includes hookimpl hookspec
+    importorskip main mark param raises register_assert_rewrite register_fixture set_trace skip
+    version_tuple warns xfail yield_fixture
+  without:
+    a class or a warning of pytest itself: >-
+      Approx Cache CallInfo CaptureFixture Class CollectReport Collector Config Dir Directory
+      DoctestItem ExceptionInfo ExitCode File FixtureDef FixtureLookupError FixtureRequest Function
+      HIDDEN_PARAM HookRecorder Item LineMatcher LogCaptureFixture Mark MarkDecorator MarkGenerator
+      Metafunc Module MonkeyPatch OptionGroup Package ParameterSet Parser
+      PytestApproxDecimalToleranceWarning PytestAssertRewriteWarning PytestCacheWarning
+      PytestCollectionWarning PytestConfigWarning PytestDeprecationWarning
+      PytestExperimentalApiWarning PytestFDWarning PytestPluginManager PytestRemovedIn10Warning
+      PytestReturnNotNoneWarning PytestUnhandledThreadExceptionWarning PytestUnknownMarkWarning
+      PytestUnraisableExceptionWarning PytestWarning Pytester RecordedHookCall RunResult ScopeName
+      Session Stash StashKey SubtestReport TempPathFactory TempdirFactory TerminalReporter
+      TestReport TestShortLogReport Testdir UsageError WarningsRecorder __version__ version_tuple
+    a check that no row can say: >-
+      RaisesExc RaisesGroup Subtests
+    no check: >-
+      cmdline console_main freeze_includes hookimpl hookspec main register_assert_rewrite set_trace
+    it ends the run: >-
+      exit
+    about tests and their setup, in the tables of the lifecycle: >-
+      fixture mark param register_fixture yield_fixture
+- tables: [pytest-raises]
+  command: |-
+    awk '/^class ExceptionInfo[(]/ {on = 1; next} /^[^ #)]/ {on = 0} on' _pytest/_code/code.py | grep -oE '^    def [a-z]\w+' | awk '{print $2}' | sort -u
+  names: >-
+    errisinstance exconly fill_unfilled for_later from_current from_exc_info from_exception getrepr
+    group_contains match tb traceback type typename value
+  without:
+    another view of the failure, or one part of it: >-
+      errisinstance exconly fill_unfilled for_later from_current from_exc_info from_exception
+      getrepr group_contains tb traceback type typename
+- tables: [pytest-monkeypatch]
+  command: |-
+    awk '/^class MonkeyPatch[(:]/ {on = 1; next} /^[^ #)]/ {on = 0} on' _pytest/monkeypatch.py | grep -oE '^    def [a-z]\w+' | awk '{print $2}' | sort -u
+  names: >-
+    chdir context delattr delenv delitem setattr setenv setitem syspath_prepend undo
+  without:
+    it takes a member away, for which a double has no word: >-
+      delattr

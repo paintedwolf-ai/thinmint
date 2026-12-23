@@ -1,7 +1,7 @@
 grammar: go
 # Names the grammar reads as identifiers. The blank identifier binds nothing. In a
-# type switch, nil stands where a type does.
-reserved: ["_", nil]
+# type switch, nil stands where a type does, and in new(true) a value does.
+reserved: ["_", nil, "false", "true"]
 separators: [",", ";"]
 groups:
   _expression:
@@ -73,6 +73,7 @@ kinds:
   # File
   source_file:
     cases:
+      - {when: [{kind: [ERROR, source_file]}], escape: go_new_value}
       # The name of the file is a condition too, so every file goes there.
       - when: [{has: {child: [package_clause]}}]
         escape: go_build_line
@@ -288,6 +289,10 @@ kinds:
       - when: [{word: [nil]}, {parent: [type_case]}]
         is: literal
         set: {form: "null"}
+      # The first argument of new or make is always read as a type.
+      - when: [{word: ["false", "true"]}, {parent: [argument_list]}]
+        is: literal
+        set: {form: bool, value: {from: {self: true}}}
       - is: type
         set: {form: named}
         parts: {name: {is: name, set: {text: {from: {self: true}}}}}

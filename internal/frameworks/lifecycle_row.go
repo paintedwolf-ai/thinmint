@@ -15,6 +15,7 @@ type LifecycleRow struct {
 	Title     []Source `doc:"title"` // each one present is a name
 	Body      []Source `doc:"body"`
 	Within    []Source `doc:"within"`   // names the class around the test
+	Receiver  Receiver `doc:"receiver"` // whose members have bare names in the body
 	Composed  bool     `doc:"composed"` // it also works through another annotation that has it
 	Yields    string   `doc:"yields"`   // the chain that continues here
 	Runs      string   `doc:"runs" oneof:"all one"`
@@ -22,22 +23,26 @@ type LifecycleRow struct {
 	SkipWhen  string   `doc:"skip_when" oneof:"true false unknown"`
 	Condition []Source `doc:"condition"`
 
-	Convention *Convention `doc:"convention"` // for by: convention
+	Convention *Convention `doc:"convention"`                      // for by: convention
+	Modifiers  []string    `doc:"modifiers" oneof:"public static"` // the runner takes only a declaration with all of them
 
 	When     string `doc:"when" oneof:"before after around"`
 	Each     string `doc:"each" oneof:"test scope"`
-	Order    string `doc:"order" oneof:"written reversed"` // among the hooks of one scope
+	Order    string `doc:"order" oneof:"written reversed first"` // among the hooks of one scope. first: before the others with the same when and each
 	Instance string `doc:"instance" oneof:"test scope"`
 
 	Through  string   `doc:"through" oneof:"field parameter lazy context"`
 	Matched  string   `doc:"matched" oneof:"name type position"`
+	Asks     []Source `doc:"asks"`     // the names of providers that the test needs without a parameter
 	Searched []string `doc:"searched"` // class, file, or a file name to look for in each directory outward
 	Shared   bool     `doc:"shared"`
 	Provides string   `doc:"provides"` // the provided value, whose members have rows
 
+	Marks   *Marks                 `doc:"marks"`
 	Rows    *Rows                  `doc:"rows"`
+	Takes   *Takes                 `doc:"takes"`   // for one of several alternatives
 	Options []Option[LifecycleRow] `doc:"options"` // what other arguments change
-	Result  string                 `doc:"result" oneof:"ignored truth failure settles"`
+	Result  string                 `doc:"result" oneof:"ignored truth failure settles unknown"`
 }
 
 // Convention is a documented rule of a runner. Every part it states must hold.
@@ -48,8 +53,28 @@ type Convention struct {
 	Kind      string   `doc:"kind" oneof:"function class member field"`
 	Files     []string `doc:"files"`
 	Parameter string   `doc:"parameter"`
-	Base      string   `doc:"base"`
+	Escape    string   `doc:"escape"`  // what the runner also asks of the declaration, read by a lifecycle escape
 	Without   []string `doc:"without"` // members that rule the declaration out
+
+	Configured []string `doc:"configured"` // the options of the runner that replace a part of the convention
+}
+
+// Marks says that the annotation, or a member of it without a row of its own, is a
+// mark that the project can read, and by what. A member name
+// is enough for that, since a mark that is read is only unknown.
+type Marks struct {
+	ReadBy     []string          `doc:"read_by,required"` // members, with the name of the mark as the first argument
+	Configured []string          `doc:"configured"`       // the options of the runner that select tests by their marks
+	Given      map[string]string `doc:"given"`            // the options that put the mark on every async test, each with the value that does
+	Declared   *Declared         `doc:"declared"`
+}
+
+// Declared says how a project declares a mark as its own: in an option of the
+// runner with one mark to a line, or by a call that adds such a line to it.
+type Declared struct {
+	Option string   `doc:"option,required"`
+	By     string   `doc:"by"` // a member that is called with the option and the line
+	In     []string `doc:"in"` // the names of the files around a test that can call it
 }
 
 // Rows says where the rows of a test come from and how they reach it.
@@ -61,38 +86,66 @@ type Rows struct {
 	Names     []Source `doc:"names"`
 }
 
-func (r *LifecycleRow) takes() *Takes                   { return nil }
+// By keeps the rows that apply to an annotation, or those that apply to a call.
+// One name can be both, as the tag @test of PHPUnit and the function test of
+// Pest. A row that does not say how it applies is kept.
+func (m Match) By(way string) (Match, bool) {
+	var out Match
+	for i, from := range m.From {
+		rows := slices.DeleteFunc(slices.Clone(m.lifecycle[i]), func(r *LifecycleRow) bool {
+			return (r.By == "annotation") != (way == "annotation") && r.By != ""
+		})
+		if len(rows)+len(m.checks[i]) > 0 {
+			out.From, out.checks, out.lifecycle = append(out.From, from), append(out.checks, m.checks[i]), append(out.lifecycle, rows)
+		}
+	}
+	return out, out.From != nil
+}
+
+func (r *LifecycleRow) takes() *Takes                   { return r.Takes }
 func (r *LifecycleRow) options() []Option[LifecycleRow] { return r.Options }
+func (r *LifecycleRow) receiver() Receiver              { return r.Receiver }
 
 func (r *LifecycleRow) validate(n *docload.Node) error {
-	switch {
-	case r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "":
-		return n.Errorf("a lifecycle row registers, modifies or provides something")
-	case (r.By == "convention") != (r.Convention != nil):
-		return n.Errorf("by: convention needs a convention, and nothing else takes one")
-	case r.Registers == "hook" && r.When == "", r.When != "" && r.Registers != "hook" && (r.Registers != "provider" || r.When != "before"):
-		return n.Errorf("a hook needs when, and only a provider that runs unasked has when: before")
-	case r.Order != "" && r.Registers != "hook":
-		return n.Errorf("only a hook has an order")
-	case r.Composed && r.By != "annotation":
-		return n.Errorf("only an annotation can be composed")
+	unasked := r.Registers == "provider" && r.When == "before"
+	for _, f := range []fault{
+		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "" && r.Asks == nil && r.Marks == nil, "a lifecycle row registers, modifies, provides or asks for something"},
+		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
+		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
+		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
+		{r.Modifiers != nil && r.By != "annotation" && r.By != "convention", "modifiers belong to a declaration, by: annotation or convention"},
+		{r.Composed && r.By != "annotation", "only an annotation can be composed"},
+		{r.Registers == "rows" && r.Rows == nil, "registers: rows needs rows"},
+		{r.Registers == "" && (r.Title != nil || r.Body != nil || r.Within != nil), "title, body and within belong to what is registered"},
+		{(r.SkipWhen == "true" || r.SkipWhen == "false") && r.Condition == nil, "skip_when: true and false need a condition"},
+		{(r.SkipWhen != "" || r.Condition != nil) && r.Registers != "skip" && r.Modifies == nil, "skip_when and condition belong to a skip, or to what a row modifies"},
+		{(r.Matched != "" || r.Provides != "") && r.Through == "", "matched and provides need through"},
+		{r.Searched != nil && r.Matched != "name" && r.Asks == nil, "searched needs matched: name, or asks"},
+		{(r.Asks != nil || r.Marks != nil) && r.By != "annotation", "asks and marks belong to an annotation"},
+		{r.Shared && r.Registers != "provider", "only a provider is shared"},
+	} {
+		if f.found {
+			return n.Errorf("%s", f.says)
+		}
 	}
 	return nil
 }
 
 // Binding says how code reaches the names of a table. One field is set, and
-// beside it Space if the names are not values, or Equality if the matchers take
-// part in the equality of the language, as unittest.mock.ANY does.
+// beside it Space if the names are not values, From if only some runners supply
+// them, or Equality if the matchers take part in the equality of the language, as
+// unittest.mock.ANY does.
 type Binding struct {
-	Import    string `doc:"import"`
-	Ambient   bool   `doc:"ambient"`
-	Extension string `doc:"extension"`
-	Base      string `doc:"base"`
-	Provided  string `doc:"provided"`
-	Chain     string `doc:"chain"`
-	Matcher   string `doc:"matcher"`
-	Equality  bool   `doc:"equality"`
-	Space     string `doc:"space" oneof:"macro"`
+	Import    string   `doc:"import"`
+	Ambient   bool     `doc:"ambient"`
+	From      []string `doc:"from"` // the runners that supply the ambient names
+	Extension string   `doc:"extension"`
+	Base      string   `doc:"base"`
+	Provided  string   `doc:"provided"`
+	Chain     string   `doc:"chain"`
+	Matcher   string   `doc:"matcher"`
+	Equality  bool     `doc:"equality"`
+	Space     string   `doc:"space" oneof:"macro"`
 }
 
 // DecodeDoc reads a binding from a table.
@@ -101,11 +154,17 @@ func (b *Binding) DecodeDoc(n *docload.Node) error {
 	if err := docload.Into(n, (*fields)(b)); err != nil {
 		return err
 	}
+	if n.Object["ambient"] != nil && !b.Ambient {
+		return n.Errorf("a binding that is not ambient does not say so")
+	}
 	if b.Equality && b.Matcher == "" {
 		return n.Errorf("equality belongs to a matcher")
 	}
+	if b.From != nil && !b.Ambient {
+		return n.Errorf("from belongs to ambient")
+	}
 	ways := n.Keys()
-	ways = slices.DeleteFunc(ways, func(key string) bool { return key == "space" || key == "equality" })
+	ways = slices.DeleteFunc(ways, func(key string) bool { return key == "space" || key == "equality" || key == "from" })
 	if len(ways) != 1 {
 		return n.Errorf("a binding is one way to reach the table")
 	}

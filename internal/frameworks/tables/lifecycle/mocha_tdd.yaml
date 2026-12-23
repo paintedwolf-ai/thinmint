@@ -1,0 +1,15 @@
+# https://mochajs.org/interfaces/tdd
+# A hook can have a title before its function. Hooks run in the order they are
+# written, those after the test as well.
+framework: mocha
+surfaces: [js, ts, tsx]
+bind:
+- import: mocha
+- ambient: true
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: DoneCallback, yields: web-test}
+  suite: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, yields: web-suite}
+  suiteSetup: {registers: hook, by: call, when: before, each: scope, order: written, body: {argument: 0}, options: [{at: {argument: 1}, not: [], then: {body: {argument: 1}}}], through: parameter, matched: position, provides: DoneCallback}
+  setup: {registers: hook, by: call, when: before, each: test, order: written, body: {argument: 0}, options: [{at: {argument: 1}, not: [], then: {body: {argument: 1}}}], through: parameter, matched: position, provides: DoneCallback}
+  teardown: {registers: hook, by: call, when: after, each: test, order: written, body: {argument: 0}, options: [{at: {argument: 1}, not: [], then: {body: {argument: 1}}}], through: parameter, matched: position, provides: DoneCallback}
+  suiteTeardown: {registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 0}, options: [{at: {argument: 1}, not: [], then: {body: {argument: 1}}}], through: parameter, matched: position, provides: DoneCallback}

@@ -913,10 +913,7 @@ def test_t408_ctrl():
 
 	// Run production engine.Scan with the bundled catalog to prove every named rule
 	// actually fires on its positive test and clears on its control test.
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatalf("compile bundled rules: %v", err)
-	}
+	plan := bundledPlanForTests(t)
 	scanRep, err := engine.Scan(plan, engine.Options{
 		Severity:   "low",
 		Frameworks: frameworks.Builtin(),
@@ -1072,10 +1069,7 @@ def test_cross_file_helper():
 `,
 	})
 
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 
 	// Unresolved helper: why-not explains silence on T703 and lists declaration unknowns.
 	whyUnres, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_explain.py::test_unresolved")
@@ -1142,10 +1136,7 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	}
 
 	// Derive example obligations from the live catalog and capability matrix.
-	bundled, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundled := bundledPlanForTests(t)
 	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{RequireExamples: true})
 	if err != nil {
 		t.Fatal(err)
@@ -2200,10 +2191,7 @@ def test_t405_match():
 		"test_many.py": manyAssertions.String(),
 	})
 
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 
 	// 1. Per-binding blocking helper attribution: verify(got) is attributed to the
 	// affected T703 binding, while unrelated_log() stays ONLY in declaration unknowns.

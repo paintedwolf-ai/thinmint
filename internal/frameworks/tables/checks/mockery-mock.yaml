@@ -1,0 +1,24 @@
+# Mockery's library/Mockery/Mock.php. What is expected of later calls is checked by Mockery::close().
+# After a statement $m->shouldIgnoreMissing() the name $m still means a double that lets no other call through.
+framework: mockery
+surfaces: [php]
+bind:
+- chain: mockery-mock
+- base: \Mockery\MockInterface
+- base: \Mockery\LegacyMockInterface
+failure: throw
+throws: \Mockery\Exception\InvalidCountException
+names:
+  shouldReceive:
+  - {takes: {count: [1], types: [text]}, effect: double, replaces: {object: receiver, member: 0}, during: test, original: not_called, yields: mockery-expectation}
+  allows: shouldReceive
+  expects:
+  - {takes: {count: [1], types: [text]}, effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: 0, refers: declaration}, {count: {value: 1}}], yields: mockery-expected}
+  shouldNotReceive:
+  - {takes: {count: [1], types: [text]}, effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: 0, refers: declaration}, {count: {value: 0}}], yields: mockery-expected}
+  shouldIgnoreMissing: {effect: step, others: ignored}
+  shouldAllowMockingProtectedMethods: {effect: step}
+  makePartial: {effect: step, original: called, others: ignored}
+  shouldHaveReceived: {effect: check, kind: interaction, operands: [{call: 0, refers: declaration}, {count: {value: 1}, counts: least}], yields: mockery-received}
+  shouldNotHaveReceived: {effect: check, kind: interaction, operands: [{call: 0, refers: declaration}, {count: {value: 0}}]}
+  mockery_verify: {effect: verify, subject: receiver}

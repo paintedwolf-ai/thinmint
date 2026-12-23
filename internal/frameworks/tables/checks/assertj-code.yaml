@@ -1,0 +1,13 @@
+# What follows assertThatCode. The other checks see the failure, or null if there
+# was none, which no row can say.
+framework: assertj
+surfaces: [java, kt]
+bind: [{chain: assertj-code}]
+failure: throw
+throws: java.lang.AssertionError
+names:
+  as: {effect: step, operands: [{message: {rest: 0}}]}
+  describedAs: as
+  withFailMessage: as
+  overridingErrorMessage: as
+  doesNotThrowAnyException: {effect: check, use: must_not_fail, returns: nothing}

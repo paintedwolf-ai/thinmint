@@ -1,0 +1,37 @@
+# https://docs.python.org/3/library/unittest.mock.html#the-patchers. A patch makes
+# the double and passes it to the test, unless the call gives what to put there.
+# It is an AsyncMock instead where the patched object is an async function. A double
+# with the members of something else has the name of patch, which has no rows.
+framework: unittest
+surfaces: [py]
+bind:
+- import: unittest.mock
+- import: mock
+# new_callable and spec are taken as given whatever stands there. None would leave the
+# default, and then less is known than could be.
+names:
+  patch:
+    by: annotation
+    modifies: [tag]
+    through: parameter
+    matched: position
+    provides: unittest.mock.MagicMock
+    options:
+    - {at: [{argument: 1}, {argument: new}], not: [], then: {through: context}}
+    - {at: {argument: new_callable}, not: [], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec}, not: [], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec_set}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+    - {at: {argument: autospec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+  patch.object:
+    by: annotation
+    modifies: [tag]
+    through: parameter
+    matched: position
+    provides: unittest.mock.MagicMock
+    options:
+    - {at: [{argument: 2}, {argument: new}], not: [], then: {through: context}}
+    - {at: {argument: new_callable}, not: [], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec}, not: [], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec_set}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+    - {at: {argument: autospec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+  patch.dict: {by: annotation, modifies: [tag]}

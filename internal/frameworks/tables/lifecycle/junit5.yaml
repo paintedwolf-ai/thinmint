@@ -1,0 +1,30 @@
+framework: junit5
+surfaces: [java, kt]
+bind:
+- import: org.junit.jupiter.api
+names:
+  Test: {registers: test, by: annotation, composed: true, instance: test, result: ignored}
+  RepeatedTest: {registers: test, by: annotation, composed: true, instance: test, result: ignored}
+  TestTemplate: {registers: test, by: annotation, composed: true, instance: test, result: ignored, rows: {source: generated}}
+  TestFactory: {registers: factory, by: annotation, composed: true, instance: test}
+  Nested: {registers: suite, by: annotation, instance: test}
+  TestInstance:
+    registers: suite
+    by: annotation
+    instance: scope
+    options:
+    - {at: {argument: 0}, is: [PER_METHOD], then: {instance: test}}
+  BeforeEach: {registers: hook, by: annotation, composed: true, when: before, each: test}
+  AfterEach: {registers: hook, by: annotation, composed: true, when: after, each: test}
+  BeforeAll: {registers: hook, by: annotation, composed: true, when: before, each: scope}
+  AfterAll: {registers: hook, by: annotation, composed: true, when: after, each: scope}
+  Disabled: {by: annotation, composed: true, modifies: [skip]}
+  DisplayName: {by: annotation, modifies: [tag]}
+  DisplayNameGeneration: {by: annotation, modifies: [tag]}
+  Order: {by: annotation, modifies: [tag]}
+  Tag: {by: annotation, modifies: [tag]}
+  Tags: Tag
+  TestMethodOrder: {by: annotation, modifies: [tag]}
+  Timeout: {by: annotation, modifies: [tag]}
+  DynamicTest.dynamicTest: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: ignored}
+  DynamicContainer.dynamicContainer: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}

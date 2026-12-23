@@ -1,0 +1,19 @@
+framework: junit5
+surfaces: [java, kt]
+bind:
+- import: org.junit.jupiter.api.condition
+names:
+  DisabledForJreRange: {by: annotation, composed: true, modifies: [skip], skip_when: unknown}
+  DisabledIf: DisabledForJreRange
+  DisabledIfEnvironmentVariable: DisabledForJreRange
+  DisabledIfSystemProperty: DisabledForJreRange
+  DisabledInNativeImage: DisabledForJreRange
+  DisabledOnJre: DisabledForJreRange
+  DisabledOnOs: DisabledForJreRange
+  EnabledForJreRange: DisabledForJreRange
+  EnabledIf: DisabledForJreRange
+  EnabledIfEnvironmentVariable: DisabledForJreRange
+  EnabledIfSystemProperty: DisabledForJreRange
+  EnabledInNativeImage: DisabledForJreRange
+  EnabledOnJre: DisabledForJreRange
+  EnabledOnOs: DisabledForJreRange

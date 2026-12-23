@@ -36,10 +36,7 @@ func TestWrite(t *testing.T){
  if !strings.Contains(data,"beta"){t.Fatal()}
 }`
 	scanRevisions(t, files, files)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	r307, err := engine.Scan(p, engine.Options{Workers: 2, Severity: "low", Rules: []string{"T307"}})
 	if err != nil {
 		t.Fatal(err)

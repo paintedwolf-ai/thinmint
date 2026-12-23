@@ -62,10 +62,7 @@ def test_mock():
  it("other",()=>{const x=inc(3);if (x===0) return;expect(inc(3)).toBe(4)})`
 	}
 	scanRevisions(t, files, files)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	r, err := engine.Scan(p, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)

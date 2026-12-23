@@ -1,0 +1,9 @@
+# Nothing waits for an async method here, so its body never runs.
+framework: unittest
+surfaces: [py]
+bind:
+- base: unittest.TestCase
+names:
+  test: {registers: test, by: convention, convention: {prefix: test, kind: member}, result: ignored}
+  # It is the test of a class that has no other.
+  runTest: {registers: test, by: convention, convention: {kind: member}, modifies: [skip], skip_when: unknown, result: ignored}

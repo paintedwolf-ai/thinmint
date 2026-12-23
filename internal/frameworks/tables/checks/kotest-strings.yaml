@@ -1,0 +1,33 @@
+# Kotest's checks of texts. Null fails each of them, the negated ones too.
+framework: kotest
+surfaces: [kt]
+bind: [{extension: io.kotest.matchers.string}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  # A pattern can match any part here, and has to match the whole text in the next one.
+  shouldContain:
+  - {takes: {types: [text]}, effect: check, kind: contains, subject: receiver, operands: [{expected: 0}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, subject: receiver, operands: [{expected: 0}]}
+  shouldMatch: {effect: check, kind: pattern, syntax: regex, whole: true, subject: receiver, operands: [{expected: 0}]}
+  shouldInclude: {effect: check, kind: contains, subject: receiver, operands: [{expected: 0}]}
+  shouldContainIgnoringCase: {effect: check, kind: contains, compares: [ignores_case], subject: receiver, operands: [{expected: 0}]}
+  shouldBeEqualIgnoringCase: {effect: check, kind: equal, compares: [ignores_case], subject: receiver, operands: [{expected: 0}]}
+  shouldStartWith: {takes: {types: [text]}, effect: check, kind: prefix, subject: receiver, operands: [{expected: 0}]}
+  shouldEndWith: {takes: {types: [text]}, effect: check, kind: suffix, subject: receiver, operands: [{expected: 0}]}
+  shouldBeEmpty: {effect: check, kind: empty, subject: receiver}
+  shouldHaveLength: {effect: check, kind: equal, view: size, subject: receiver, operands: [{expected: 0}]}
+  shouldHaveMinLength: {effect: check, kind: ge, view: size, subject: receiver, operands: [{bound: 0}]}
+  shouldHaveMaxLength: {effect: check, kind: le, view: size, subject: receiver, operands: [{bound: 0}]}
+  shouldHaveLengthBetween: {takes: {count: [2]}, effect: check, kind: within, view: size, subject: receiver, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}
+  shouldNotContain:
+  - {takes: {types: [text]}, effect: check, kind: excludes, subject: receiver, operands: [{expected: 0}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, negates: next, subject: receiver, operands: [{expected: 0}]}
+  shouldNotMatch: {effect: check, kind: pattern, syntax: regex, whole: true, negates: next, subject: receiver, operands: [{expected: 0}]}
+  shouldNotInclude: {effect: check, kind: excludes, subject: receiver, operands: [{expected: 0}]}
+  shouldNotContainIgnoringCase: {effect: check, kind: excludes, compares: [ignores_case], subject: receiver, operands: [{expected: 0}]}
+  shouldNotBeEqualIgnoringCase: {effect: check, kind: not_equal, compares: [ignores_case], subject: receiver, operands: [{expected: 0}]}
+  shouldNotStartWith: {effect: check, kind: prefix, negates: next, subject: receiver, operands: [{expected: 0}]}
+  shouldNotEndWith: {effect: check, kind: suffix, negates: next, subject: receiver, operands: [{expected: 0}]}
+  shouldNotBeEmpty: {effect: check, kind: nonempty, subject: receiver}
+  shouldNotHaveLength: {effect: check, kind: not_equal, view: size, subject: receiver, operands: [{expected: 0}]}
