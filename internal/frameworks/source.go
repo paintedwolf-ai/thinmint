@@ -112,6 +112,7 @@ type Operand struct {
 	Default  Constant // the documented value when the argument is left out
 	Format   string   // the codec that reads the names inside a format text
 	Counts   string   // of a count: least, most or unknown, or exactly if empty
+	Others   string   // of an expected call or its arguments: what a call with other arguments does, fail or expected, or nothing if empty
 	Path     bool     // of a key: a text that names a key inside a key, with dots
 }
 
@@ -163,6 +164,10 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			if o.Counts, _ = v.Text(); !slices.Contains([]string{"exactly", "least", "most", "unknown"}, o.Counts) {
 				err = v.Errorf("a count is exactly, least, most or unknown")
 			}
+		case key == "others":
+			if o.Others, _ = v.Text(); !slices.Contains([]string{"fail", "expected"}, o.Others) {
+				err = v.Errorf("others is fail or expected")
+			}
 		case key == "path":
 			err = docload.Into(v, &o.Path)
 		case key == "group":
@@ -212,6 +217,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("counts belongs to a count")
 	case (o.Counts == "unknown") != (o.Role == AsCount && slices.Equal(o.At, []Source{{From: "none"}})):
 		return n.Errorf("an unknown count is in no place, and no other count is")
+	case o.Role != AsArguments && o.Role != AsCall && o.Others != "":
+		return n.Errorf("others belongs to an expected call or its arguments")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
 	case !slices.Contains([]Role{AsMatcher, AsArguments, AsCall, AsCount, AsTolerance, AsResult}, o.Role) && o.Group != "", o.Role != AsBound && o.Role != AsTolerance && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
