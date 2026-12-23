@@ -1148,3 +1148,24 @@ func TestCheckThatIsSureToFail(t *testing.T) {
 		}
 	}
 }
+
+// Production code that calls a function of the test is followed only if the
+// function does something that the test could notice.
+func TestFunctionThatDoesNothingForTheTest(t *testing.T) {
+	const prod = "def run(app, n):\n    if n > 1:\n        app(n)\n    return n\n"
+	for name, c := range map[string]struct {
+		body    string
+		entered bool
+	}{
+		"it does nothing": {"pass", false},
+		"it checks":       {"assert n == 2", true},
+		"it writes":       {"seen.append(n)", true},
+		"it throws":       {"raise ValueError(n)", true},
+	} {
+		x := lowered(t, map[string]string{"prod.py": prod, "test_a.py": "from prod import run\nfrom vendor import size\n\nseen = []\n\n\ndef test_a():\n    def app(n):\n        " + c.body + "\n\n    assert run(app, size()) == 2\n    assert seen == []\n"})
+		entered := slices.ContainsFunc(x.Operations, func(o *graph.Operation) bool { return o.Name == "run" && o.Returned != nil })
+		if entered != c.entered {
+			t.Errorf("%s: the code under test is entered: %t, want %t", name, entered, c.entered)
+		}
+	}
+}
