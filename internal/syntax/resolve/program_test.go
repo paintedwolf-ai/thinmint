@@ -2,6 +2,8 @@ package resolve
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,6 +91,55 @@ func TestWildcardsInTwoCircles(t *testing.T) {
 	})
 	expect(t, p, "t.py", []want{{"#1", "g", "d.py:1 function"}})
 	expect(t, p, "c.py", nil)
+}
+
+// A runner puts the directory of a test on the search path. One further up is
+// searched only if something says so.
+func TestDirectoryAroundTheFile(t *testing.T) {
+	t.Parallel()
+	const helper = "def helper(): pass\n"
+	for name, c := range map[string]struct {
+		files   map[string]string
+		at      string
+		assumed bool
+	}{
+		"nothing says so":              {nil, "tests/t.py", true},
+		"further down":                 {nil, "tests/unit/t.py", true},
+		"beside the package":           {nil, "t.py", false},
+		"in the package":               {map[string]string{"pkg/tests/__init__.py": ""}, "pkg/tests/t.py", false},
+		"tests that are a package":     {map[string]string{"tests/__init__.py": ""}, "tests/t.py", false},
+		"a manifest of the project":    {map[string]string{"pyproject.toml": "[project]\nname = \"pkg\"\n"}, "tests/t.py", false},
+		"a manifest that builds":       {map[string]string{"pyproject.toml": "[build-system]  # how\n"}, "tests/t.py", false},
+		"a manifest for tools only":    {map[string]string{"pyproject.toml": "# [project]\n[tool.ruff]\n"}, "tests/t.py", true},
+		"an older manifest":            {map[string]string{"setup.cfg": "[metadata]\nname = pkg\n"}, "tests/t.py", false},
+		"an older one for tools only":  {map[string]string{"setup.cfg": "[flake8]\n"}, "tests/t.py", true},
+		"a script that installs":       {map[string]string{"setup.py": "import setuptools\n"}, "tests/t.py", false},
+		"a manifest of something else": {map[string]string{"tools/pyproject.toml": "[project]\n"}, "tests/t.py", true},
+	} {
+		for _, start := range []string{"__init__.py", ""} { // a directory without one is a package too
+			for _, source := range []string{"from pkg.util import helper\nhelper()  #1\n", "from pkg import util\nutil.helper()  #1\n"} {
+				files := map[string]string{"pkg/util.py": helper, c.at: source}
+				if start != "" {
+					files["pkg/"+start] = ""
+				} else if name == "in the package" {
+					continue
+				}
+				maps.Copy(files, c.files)
+				p := project(t, nil, files)
+				text := "helper"
+				if strings.HasPrefix(source, "from pkg import") {
+					text = "util.helper"
+				}
+				id := p.Identity(at(t, p, c.at, "#1", text))
+				if got := strings.TrimSuffix(said(id), " assumed"); got != "util.py:1 function" {
+					t.Errorf("%s: %q is %s (%s)", name, source, got, id.Reason)
+				}
+				if got := slices.ContainsFunc(id.Assumed, func(a Assumption) bool { return a.Reason == DirectorySearched }); got != c.assumed {
+					t.Errorf("%s: %q with a start %q: assumed %v, want %v", name, source, start, got, c.assumed)
+				}
+			}
+		}
+	}
 }
 
 // What an answer assumes stays with everything that is built on it.

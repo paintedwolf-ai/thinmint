@@ -8,8 +8,8 @@ pairs:
     fails: LC07
   control:
     expect: [match]
-    value: ""
     fails: LC07
+    value: ""
   unknown:
     expect: [unknown]
 -- py/positive/prod.py --

@@ -1,0 +1,397 @@
+package lower
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// A literal collection says what it holds. When code changes it, each place that
+// holds it gets another value instead, so that nothing which reads a literal has
+// to ask whether it still holds.
+
+// extents bound a number of elements. most is -1 if there is no known limit.
+type extents struct{ least, most int }
+
+// keptBy says how much of a collection a change leaves as it was.
+type keptBy int
+
+const (
+	nothing  keptBy = iota
+	entries         // the ones that are not written, but not how many there are
+	elements        // all of them, though one may have changed inside
+)
+
+// part is an element of a literal collection. Without a known key it can be any.
+type part struct {
+	key   string
+	known bool
+	value *graph.Value
+}
+
+// itemKey names the slot of an element. Where the elements of a map are its
+// members, both ways to write one lead to the same slot.
+func (w *knowledge) itemKey(form, value string) string {
+	if form == "text" && w.rules.MemberKeys == language.Yes {
+		return value
+	}
+	return "[" + form + " " + value + "]"
+}
+
+// parts lists what a literal collection holds, and whether the source writes the
+// keys.
+func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
+	at, placed := 0, true
+	for _, a := range v.Args {
+		p := part{value: a}
+		switch {
+		case a.Kind == spreadKind:
+			placed = false
+		case a.Kind == pairKind:
+			keyed = true
+			p.value = a.Args[len(a.Args)-1]
+			if len(a.Args) == 1 {
+				p.key, p.known = a.Name, true
+				break
+			}
+			l := w.about[a.Args[0]].literal
+			if p.known = l != nil && l.Complete; !p.known {
+				placed = false
+				break
+			}
+			p.key = w.itemKey(l.Form, l.Value)
+			if n, err := strconv.Atoi(l.Value); err == nil && l.Form == "number" {
+				at, placed = n+1, true
+			}
+		case placed:
+			p.key, p.known = w.itemKey("number", strconv.Itoa(at)), true
+			at++
+		}
+		out = append(out, p)
+	}
+	return out, keyed
+}
+
+// entryOf finds the element with a key in a literal collection. Of several with
+// one key the last counts. A name as a key can be a constant if the source does
+// not say that it names a field.
+func (w *knowledge) entryOf(v *graph.Value, key string) *graph.Value {
+	if v.Kind != collectionKind || v.Name == "set" {
+		return nil
+	}
+	parts, keyed := w.parts(v)
+	if keyed {
+		slices.Reverse(parts)
+	}
+	for _, p := range parts {
+		if !p.known || v.Name == "" && strings.HasPrefix(key, "[") != strings.HasPrefix(p.key, "[") {
+			return nil
+		}
+		if p.key == key {
+			return p.value
+		}
+	}
+	return nil
+}
+
+// size bounds how many elements a value has.
+func (w *knowledge) size(v *graph.Value) (least, most int) {
+	return sizes{w, map[*graph.Value]extents{}}.of(v)
+}
+
+// sizes reads sizes that depend on each other, each of them once.
+type sizes struct {
+	*knowledge
+	known map[*graph.Value]extents
+}
+
+func (w sizes) of(v *graph.Value) (least, most int) {
+	s, ok := w.known[v]
+	if !ok {
+		s.least, s.most = w.read(v)
+		w.known[v] = s
+	}
+	return s.least, s.most
+}
+
+func (w sizes) read(v *graph.Value) (least, most int) {
+	if v == nil {
+		return 0, -1
+	}
+	if x := w.about[v].stands; x != nil {
+		return w.of(x)
+	}
+	if s := w.about[v].sized; s != nil {
+		return s.least, s.most
+	}
+	switch {
+	case v.IterKind == graph.IteratorStrictZip:
+		// It fails if the sizes differ, so what is known of one holds for all.
+		most = -1
+		for _, of := range v.IterSources {
+			l, m := w.of(of)
+			least = max(least, l)
+			if m >= 0 {
+				most = m
+			}
+		}
+		return least, most
+	case v.IterKind != graph.IteratorNone && v.IterKind != graph.IteratorUnknown:
+		return w.shortest(v.IterSources)
+	case v.Text != nil && *v.Text == "":
+		return 0, 0
+	case v.Text != nil:
+		return 1, -1
+	}
+	if v.Kind != collectionKind {
+		return 0, -1
+	}
+	n := len(v.Args)
+	if slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return a.Kind == spreadKind }) {
+		return min(1, n-1), -1
+	}
+	parts, keyed := w.parts(v)
+	if !keyed && v.Name != "set" {
+		return n, n
+	}
+	different, plain := map[string]bool{}, true
+	for _, p := range parts {
+		if v.Name == "set" {
+			l := w.about[p.value].literal
+			if p.known = l != nil && l.Complete; p.known {
+				p.key = w.itemKey(l.Form, l.Value)
+			}
+		}
+		plain = plain && p.known
+		different[p.key] = true
+	}
+	switch {
+	case n < 2 && v.Name == "set", keyed && n < 2 && v.Name == "map":
+		return n, n
+	case keyed && v.Name != "map" && v.Name != "record":
+		return min(1, n), -1 // places that are left out count too
+	case plain:
+		return len(different), len(different)
+	}
+	return min(1, n), n
+}
+
+// counts notes that a value goes through n numbers.
+func (w *knowledge) counts(v *graph.Value, n int) {
+	known := w.about[v]
+	known.sized = &extents{n, n}
+	w.about[v] = known
+	v.Iterates(n, n)
+}
+
+// whole is the number that a literal writes out, if it has no fraction.
+func (w *knowledge) whole(v *graph.Value) (int, bool) {
+	l := w.about[v].literal
+	if l == nil || !l.Complete || l.Form != "number" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(l.Value)
+	return n, err == nil
+}
+
+// between is how many whole numbers lie from a first one, or 0, up to an end that
+// is not among them, in steps of a third, or 1.
+func (w *knowledge) between(bounds []*graph.Value) (int, bool) {
+	from, step := 0, 1
+	var n []int
+	for _, b := range bounds {
+		x, ok := w.whole(b)
+		if !ok {
+			return 0, false
+		}
+		n = append(n, x)
+	}
+	switch len(n) {
+	case 1:
+		return max(0, n[0]), true
+	case 3:
+		step = n[2]
+		fallthrough
+	case 2:
+		from = n[0]
+	default:
+		return 0, false
+	}
+	if step < 1 {
+		return 0, false
+	}
+	return max(0, (n[1]-from+step-1)/step), true
+}
+
+// shortest is the size of values that are gone through side by side.
+func (w sizes) shortest(values []*graph.Value) (least, most int) {
+	most = -1
+	for i, v := range values {
+		l, m := w.of(v)
+		if i == 0 || l < least {
+			least = l
+		}
+		if m >= 0 && (most < 0 || m < most) {
+			most = m
+		}
+	}
+	return least, most
+}
+
+// items are the elements of a value in order, if it is known what they are.
+func (w *knowledge) items(v *graph.Value) []*graph.Value {
+	for v != nil && w.about[v].stands != nil {
+		v = w.about[v].stands
+	}
+	if v == nil || v.Kind != collectionKind {
+		return nil
+	}
+	if least, most := w.size(v); least != most || most != len(v.Args) {
+		return nil
+	}
+	return v.Args
+}
+
+// copied says that code which is given a value gets one of its own.
+func (w *knowledge) copied(v *graph.Value) bool {
+	kind := language.Collection
+	if w.about[v].record {
+		kind = language.Record
+	}
+	return v.Kind == collectionKind && slices.Contains(w.rules.ValueCopies, kind)
+}
+
+// isRecord says that a literal makes a structure whose fields are a part of it.
+func (w *knowledge) isRecord(n syntax.Node) bool {
+	if n.Attr(syntax.AttrForm) == "record" {
+		return true
+	}
+	t := n.One(syntax.PartType)
+	if n.Attr(syntax.AttrForm) != "" || !t.Valid() || !t.One(syntax.PartName).Valid() {
+		return false
+	}
+	id := w.names.Identity(t.One(syntax.PartName))
+	return id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
+}
+
+// madeOf is the class that a literal states, if it is in the tree.
+func (w *knowledge) madeOf(n syntax.Node) *resolve.Identity {
+	t := n.One(syntax.PartType)
+	if !t.Valid() || !t.One(syntax.PartName).Valid() {
+		return nil
+	}
+	id := w.names.Identity(t.One(syntax.PartName))
+	if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Class {
+		return nil
+	}
+	return &id
+}
+
+// renew gives every place that holds a literal collection another value. It
+// returns that value, or the same one if there is nothing to replace.
+func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
+	if v.Kind != collectionKind && w.about[v].sized == nil {
+		if kept != elements {
+			w.forget(v)
+		}
+		return v
+	}
+	if v.Name == "tuple" && kept != elements {
+		return v
+	}
+	return w.stale(v, by, kept, nil, nil)
+}
+
+// forget drops what the paths know of the truth of an object, if that depends on
+// what is in it.
+func (w spread) forget(v *graph.Value) {
+	if !slices.Contains(w.rules.ValueFalsy, "empty_collection") && !slices.Contains(w.rules.OperatorUser, "truth") {
+		return
+	}
+	for i := range w.now.paths {
+		p := &w.now.paths[i]
+		for c := p.choiceOf(v); c != nil && c.is == nil; c = p.choiceOf(v) {
+			p.known = w.without(p.known, c)
+		}
+	}
+}
+
+// placed lists the slots that hold a value here. A slot that may hold it is lost.
+func (w spread) placed(v, by *graph.Value) (out []*slot) {
+	for _, h := range slices.Clone(w.holders[v]) {
+		if w.now.env.kept(h.slot) != h.root || slices.Contains(out, h.slot) {
+			continue
+		}
+		if h.root == v {
+			out = append(out, h.slot)
+		} else if h.root.Kind == joinKind {
+			w.lose(h.slot, by)
+		}
+	}
+	return out
+}
+
+// isHeld says that something here leads to a literal.
+func (w *ways) isHeld(v *graph.Value, seen map[*graph.Value]bool) bool {
+	if seen[v] {
+		return false
+	}
+	seen[v] = true
+	return w.held(w.now.env, v) || slices.ContainsFunc(w.containers[v], func(c *graph.Value) bool { return w.isHeld(c, seen) })
+}
+
+// stale does the work of renew. An element that was inside became another.
+func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Value) *graph.Value {
+	if !w.isHeld(v, map[*graph.Value]bool{}) {
+		return v
+	}
+	places, known := w.placed(v, by), w.about[v]
+	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by, v}})
+	next := about{instance: known.instance, failure: known.failure, from: known.from}
+	if kept == elements {
+		least, most := w.size(v)
+		next.sized = &extents{least, most}
+		out.Iterates(least, most)
+	} else {
+		out.Iterates(0, -1)
+	}
+	w.about[out] = next
+	if kept != nothing {
+		w.carries(v, out, inside, became)
+	}
+	for _, s := range places {
+		w.set(s, out)
+	}
+	for _, c := range w.containers[v] {
+		w.stale(c, by, elements, v, out)
+	}
+	return out
+}
+
+// carries gives a value the members and elements of another.
+func (w spread) carries(from, to, inside, became *graph.Value) {
+	put := func(member string, held *graph.Value) {
+		if held == inside {
+			held = became
+		}
+		if held != nil {
+			w.set(w.memberSlot(to, member), held)
+		}
+	}
+	if from.Kind == collectionKind {
+		parts, _ := w.parts(from)
+		for _, p := range parts {
+			if p.known {
+				put(p.key, w.entryOf(from, p.key))
+			}
+		}
+	}
+	for _, s := range slices.Clone(w.byObject[from]) {
+		put(s.member, w.now.env.get(s))
+	}
+}

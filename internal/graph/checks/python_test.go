@@ -111,6 +111,7 @@ func doubled(e Expression, ok bool) string {
 		add(s.Row.Sets != "", "sets "+s.Row.Sets)
 		for _, o := range s.Operands {
 			add(o.Role == frameworks.AsResult, shown(o.Node))
+			add(o.Role == frameworks.AsMember, "member "+o.Label+" "+shown(o.Node))
 		}
 		add(s.Row.Settles != "", "settles "+s.Row.Settles)
 		add(s.Row.Clears, "clears")
@@ -146,7 +147,16 @@ func TestPythonDoubles(t *testing.T) {
 		"makes a class":              {`Mock(side_effect=Shop)`, "double ?; a mock"},
 		"runs a function":            {`Mock(side_effect=lambda: 3)`, "double sets implementation lambda; a mock"},
 		"side effect not known":      {`Mock(side_effect=x)`, "double ?; a mock"},
-		"option not known":           {`Mock(unsafe=True)`, "double ?; a mock"},
+		"with a member":              {`Mock(status_code=200)`, "double member status_code 200; a mock"},
+		"with members and a value":   {`Mock(return_value=3, a=1, b=x)`, "double sets value 3 member a 1 member b x; a mock"},
+		"async with a member":        {`mock.AsyncMock(size=2)`, "double member size 2 settles value; a mock"},
+		"with a spec and a member":   {`Mock(spec=Shop, size=2)`, "double member size 2"},
+		"with a name and a member":   {`Mock(name="shop", size=2)`, "double member size 2; a mock"},
+		"members not written":        {`Mock(**{"a.b": 1})`, "double ?"},
+		"a member beside others":     {`Mock(size=2, **x)`, "double ?"},
+		"an option of the maker":     {`Mock(unsafe=True)`, "double; a mock"},
+		"a patch with a member":      {`mock.patch("shop.price", size=2)`, "double for shop.price gives unittest-mock with members ?"},
+		"configured with a member":   {`Mock().configure_mock(size=2)`, "double; step ?; a mock"},
 		"wraps":                      {`Mock(wraps=Shop)`, "double sets original Shop; a mock"},
 		"wraps something or nothing": {`Mock(wraps=f)`, "double ?; a mock"},
 		"wraps nothing":              {`Mock(wraps=None)`, "double; a mock"},
@@ -341,7 +351,12 @@ func TestPythonEqualityRows(t *testing.T) {
 		"approx with rel, and None for abs":         {`self.assertEqual(x, pytest.approx(3, rel=2, abs=None))`, "equal close(x expected:3 tolerance:2 tolerance:0.000000000001)"},
 		"approx with None twice":                    {`self.assertEqual(x, pytest.approx(3, None, None))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)"},
 		"approx with a rel, by place":               {`self.assertEqual(x, pytest.approx(3, 2, 1))`, "equal close(x expected:3 tolerance:2 tolerance:1)"},
-		"approx with two values of rel":             {`self.assertEqual(x, pytest.approx(3, 1, rel=2))`, "equal close(x expected:3 tolerance:2 tolerance:0.000000000001)?"},
+		"approx with two values of rel":             {`self.assertEqual(x, pytest.approx(3, 1, rel=2))`, "equal close(x)?"},
+		"approx with None and a value of rel":       {`self.assertEqual(x, pytest.approx(3, None, rel=2))`, "equal close(x)?"},
+		"approx with a value and None of rel":       {`self.assertEqual(x, pytest.approx(3, 2, rel=None))`, "equal close(x)?"},
+		"approx with None twice for rel":            {`self.assertEqual(x, pytest.approx(3, None, rel=None))`, "equal close(x)?"},
+		"a parameter twice":                         {`self.assertEqual(x, 3, second=4)`, "equal(x)?"},
+		"a parameter once":                          {`self.assertEqual(x, second=4)`, "equal(x expected:4)"},
 		"approx and NaN":                            {`self.assertEqual(x, pytest.approx(3, nan_ok=True))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001 arguments:true)"},
 		"approx and no NaN":                         {`self.assertEqual(x, pytest.approx(3, abs=1, nan_ok=False))`, "equal close(x expected:3 tolerance:0 tolerance:1)"},
 		"approx and perhaps NaN":                    {`self.assertEqual(x, pytest.approx(3, nan_ok=y))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)?"},
