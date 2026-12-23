@@ -14,6 +14,7 @@ import (
 type program interface {
 	checks.Names
 	Tree(path string) (*syntax.Tree, bool)
+	Trees() []*syntax.Tree
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
 	Declares(class syntax.Node) []syntax.Node
 	Type(n syntax.Node) resolve.Identity
@@ -32,6 +33,8 @@ type Scan struct {
 	mu    sync.Mutex
 	files map[*syntax.Tree]*file
 	calls map[*syntax.Tree]*launching
+
+	patches map[string]func() []Patch // by surface
 }
 
 // New prepares a scan. support has the files that are not source, with nil for
@@ -42,18 +45,18 @@ func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Sc
 }
 
 func newScan(p program, set *frameworks.Set, support map[string][]byte) *Scan {
-	return &Scan{program: p, set: set, support: support, files: map[*syntax.Tree]*file{}, calls: map[*syntax.Tree]*launching{}}
+	return &Scan{program: p, set: set, support: support, files: map[*syntax.Tree]*file{}, calls: map[*syntax.Tree]*launching{}, patches: map[string]func() []Patch{}}
 }
 
 // file is what the walk of one file found.
 type file struct {
-	once       sync.Once
-	tests      []*Test
-	open       []Unclassified
-	prepares   []syntax.Node // its hooks and providers
-	named      bool          // its path is one that a runner reads
-	outlasting []resolve.Assumption
-	err        error
+	once     sync.Once
+	tests    []*Test
+	open     []Unclassified
+	prepares []syntax.Node // its hooks and providers
+	named    bool          // its path is one that a runner reads
+	patches  []Patch       // that last longer than a test
+	err      error
 }
 
 // Discover returns the tests of a file in source order, and the declarations
@@ -101,7 +104,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		made[one] = out[i]
 	}
 	f.tests, f.open, f.prepares, f.named = out, e.unclassified, e.prepares(t), e.namedForTests(t)
-	f.outlasting = e.outlasting(t, out)
+	f.patches = e.outlasting(t, out)
 }
 
 // reader says what the rows make of a place in the source. It knows no tests.

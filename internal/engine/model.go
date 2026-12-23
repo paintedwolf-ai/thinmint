@@ -19,7 +19,6 @@ type arena struct {
 	domains          map[string][]domain
 	fileTests        []*graph.Test
 	tracked          map[string]bool
-	outlasting       map[string][]graph.Assumption
 	flowClosure
 	nodes      map[any]*node
 	byID       map[string]*node

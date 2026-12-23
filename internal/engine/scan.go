@@ -465,7 +465,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				a := newArena()
 				a.domains = domains
 				a.fileTests = tests
-				a.tracked, a.outlasting = current.tracked, current.outlasting
+				a.tracked = current.tracked
 				root := a.wrap(t)
 				r.collect(g, a, ownRules(p, g, fields{"test": root}, a))
 				if o.Diagnostics {

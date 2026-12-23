@@ -5,7 +5,7 @@ pairs:
   target: "shape_test.go::TestSubject"
   positive:
     expect: [clear]
-    fails: LC07
+    waits: "after the switch: a check in a subtest of a result of its parent"
   control:
     expect: [match]
     value: "aa"

@@ -83,6 +83,7 @@ func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 }
 
 func (t *trial) run() {
+	t.left()
 	for _, g := range t.Gaps {
 		reason := g.Reason
 		if reason == "" {
