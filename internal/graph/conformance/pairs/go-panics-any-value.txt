@@ -1,0 +1,72 @@
+obligation: "A check that a function panics accepts a panic of any call inside it."
+pairs:
+- surface: go
+  rule: T626
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown], fails: LC07}
+-- go/positive/shop.go --
+package shop
+
+func MakeItem() int {
+	if stopped {
+		panic("stopped")
+	}
+	return 1
+}
+
+func Work(item, count int) int {
+	if count < 0 {
+		panic("count")
+	}
+	return item
+}
+-- go/positive/shop_test.go --
+package shop
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestBroad(t *testing.T) {
+	assert.Panics(t, func() { Work(MakeItem(), -1) })
+}
+-- go/control/shop.go --
+package shop
+
+func MakeItem() int {
+	return 1
+}
+
+func Work(item, count int) int {
+	if count < 0 {
+		panic("count")
+	}
+	return item
+}
+-- go/control/shop_test.go --
+package shop
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestBroad(t *testing.T) {
+	assert.Panics(t, func() { Work(MakeItem(), -1) })
+}
+-- go/unknown/shop_test.go --
+package shop
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestBroad(t *testing.T) {
+	assert.Panics(t, func() { Work(MakeItem(), -1) })
+}
