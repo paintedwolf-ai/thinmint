@@ -69,6 +69,7 @@ var allowedPathFields = map[string]bool{
 	"Assumptions": true,
 	"Construct":   true,
 	"Merged":      true,
+	"MayCatch":    true,
 	"TookThen":    true,
 	"Checks":      true,
 	"Visits":      true,

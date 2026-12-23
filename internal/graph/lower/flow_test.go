@@ -251,6 +251,51 @@ func TestPathLimit(t *testing.T) {
 	}
 }
 
+// At the limit, paths that differ only in failures of calls that a handler took
+// become one, unless the handler does something that a rule can ask for.
+func TestPathLimitOfCaughtFailures(t *testing.T) {
+	for _, surface := range []string{"js", "py"} {
+		for name, c := range map[string]struct {
+			handles func() []draft
+			cut     bool
+		}{
+			"nothing":  {func() []draft { return nil }, false},
+			"a check":  {func() []draft { return []draft{on("check", "x")} }, true},
+			"a return": {func() []draft { return []draft{returns()} }, false}, // these paths end, so no more than one is added for each block
+		} {
+			w := lowered(t, surface, test(func() drafts {
+				items := drafts{on("check", "first")}
+				for range 10 {
+					items = append(items, try(st.Block(on("other")), handler(st.Block(c.handles()...))))
+				}
+				return append(items, on("check", "last"))
+			})()...)
+			if cut := slices.Contains(w.test.Reasons, "path limit"); cut != c.cut {
+				t.Errorf("%s, %s: cut is %v, want %v", surface, name, cut, c.cut)
+			}
+			if name != "nothing" {
+				continue
+			}
+			first, last := w.test.Checks[0], w.test.Checks[1]
+			for _, p := range w.test.Paths {
+				if p.Unknown || !slices.Contains(p.Checks, first) || !slices.Contains(p.Checks, last) {
+					t.Errorf("%s: a path lost a check, or is unknown", surface)
+				}
+			}
+			// The path that stands for the others does not claim to be free of failures.
+			if !slices.ContainsFunc(w.test.Paths, func(p *graph.Path) bool { return p.MayCatch && p.HasCaughtFailure() }) {
+				t.Errorf("%s: no path says that it stands for others", surface)
+			}
+			if on, known := w.test.OnModeledPath(last); !on || !known {
+				t.Errorf("%s: a path without a failure gets to the last check", surface)
+			}
+			if _, known := w.test.AllPathsExitBefore(last); known {
+				t.Errorf("%s: it is certain what comes before the last check", surface)
+			}
+		}
+	}
+}
+
 func TestPathsThatBecomeOne(t *testing.T) {
 	// Branches that nothing can tell apart are one path again. It is certain
 	// only of what every one of them did.
