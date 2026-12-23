@@ -1,0 +1,43 @@
+obligation: "A list comprehension gives a list, whatever its items are."
+pairs:
+- surface: py
+  rule: T703
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def lower(xs):
+    return [x.lower() for x in xs]
+-- py/positive/test_a.py --
+from prod import lower
+
+
+def test_a():
+    out = lower(['B', 'a'])
+    assert len(out) == 2
+-- py/control/prod.py --
+def lower(xs):
+    return [x.lower() for x in xs]
+-- py/control/test_a.py --
+from prod import lower
+
+
+def test_a():
+    out = lower(['B', 'a'])
+    assert out == ['b', 'a']
+-- py/unknown/prod.py --
+from vendorlib import build
+
+
+def lower(xs):
+    return build(xs)
+-- py/unknown/test_a.py --
+from prod import lower
+
+
+def test_a():
+    out = lower(['B', 'a'])
+    assert len(out) == 2

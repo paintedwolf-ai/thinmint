@@ -1,0 +1,126 @@
+obligation: "A function with two ways out returns a text if both ways do, and an empty text lacks everything."
+pairs:
+- surface: py
+  rule: T306
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T306
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def tag(s):
+    if s == "ok":
+        return "status: ok"
+    return "status: err"
+-- py/positive/test_a.py --
+from prod import tag
+
+
+def test_a():
+    out = tag("ok")
+    assert "err" not in out
+-- py/control/prod.py --
+def tag(s):
+    if s == "ok":
+        return "status: ok"
+    return "status: err"
+-- py/control/test_a.py --
+from prod import tag
+
+
+def test_a():
+    out = tag("ok")
+    assert out == "status: ok"
+-- py/unknown/prod.py --
+from vendorlib import build
+
+
+def tag(s):
+    if s == "ok":
+        return "status: ok"
+    return build(s)
+-- py/unknown/test_a.py --
+from prod import tag
+
+
+def test_a():
+    out = tag("ok")
+    assert "err" not in out
+-- go/positive/prod.go --
+package p
+
+func tag(s string) string {
+	if s == "ok" {
+		return "status: ok"
+	}
+	return "status: err"
+}
+-- go/positive/a_test.go --
+package p
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	out := tag("ok")
+	if strings.Contains(out, "err") {
+		t.Fatal(out)
+	}
+}
+-- go/control/prod.go --
+package p
+
+func tag(s string) string {
+	if s == "ok" {
+		return "status: ok"
+	}
+	return "status: err"
+}
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	out := tag("ok")
+	if out != "status: ok" {
+		t.Fatal(out)
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func tag(s string) string {
+	if s == "ok" {
+		return "status: ok"
+	}
+	return "status: err"
+}
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"strings"
+	"testing"
+
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	out := tag("ok")
+	vendorlib.Check(t, out)
+	if strings.Contains(out, "err") {
+		t.Fatal(out)
+	}
+}

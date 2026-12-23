@@ -1,0 +1,119 @@
+obligation: "A function with two ways out returns a list if both ways do."
+pairs:
+- surface: py
+  rule: T703
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def totals(n):
+    if n > 0:
+        return [1, 2]
+    return [3, 4]
+-- py/positive/test_a.py --
+from prod import totals
+
+
+def test_a():
+    out = totals(1)
+    assert len(out) == 2
+-- py/control/prod.py --
+def totals(n):
+    if n > 0:
+        return [1, 2]
+    return [3, 4]
+-- py/control/test_a.py --
+from prod import totals
+
+
+def test_a():
+    out = totals(1)
+    assert out == [1, 2]
+-- py/unknown/prod.py --
+from vendorlib import build
+
+
+def totals(n):
+    if n > 0:
+        return [1, 2]
+    return build(n)
+-- py/unknown/test_a.py --
+from prod import totals
+
+
+def test_a():
+    out = totals(1)
+    assert len(out) == 2
+-- go/positive/prod.go --
+package p
+
+func totals(n int) []int {
+	if n > 0 {
+		return []int{1, 2}
+	}
+	return []int{3, 4}
+}
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	out := totals(1)
+	if len(out) != 2 {
+		t.Fatal(out)
+	}
+}
+-- go/control/prod.go --
+package p
+
+func totals(n int) []int {
+	if n > 0 {
+		return []int{1, 2}
+	}
+	return []int{3, 4}
+}
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	out := totals(1)
+	if out[0] != 1 || out[1] != 2 {
+		t.Fatal(out)
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+import "example.com/vendorlib"
+
+func totals(n int) []int {
+	if n > 0 {
+		return []int{1, 2}
+	}
+	return vendorlib.Build(n)
+}
+-- go/unknown/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	out := totals(1)
+	if len(out) != 2 {
+		t.Fatal(out)
+	}
+}
