@@ -95,9 +95,23 @@ func (s supply) assumption(name string) Assumption {
 	return Assumption{Reason: ImportLacks, Name: name, At: s.from.node}
 }
 
-// supplied asks each wildcard for a name and settles a conflict by the rule of
-// the language.
+// supplied is what the wildcards of a file give for a name. If the file also
+// writes the table of its names, and the name in a text, it may replace that.
 func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) brought {
+	got := q.settled(f, wilds, name, r, at)
+	if got.ok && f.tables[f.root] && f.spelled().has(name) {
+		may := got.id.Candidates
+		if got.id.Decl.Valid() {
+			may = []syntax.Node{got.id.Decl}
+		}
+		got.id = unknown(unsure, may...)
+	}
+	return got
+}
+
+// settled asks each wildcard for a name and settles a conflict by the rule of
+// the language.
+func (q *importing) settled(f *file, wilds []*decl, name string, r role, at syntax.Node) brought {
 	var open []supply
 	var ids []Identity
 	macro := r == macroSpace
