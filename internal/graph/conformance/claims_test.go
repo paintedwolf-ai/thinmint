@@ -24,6 +24,12 @@ def load(x):
     return x
 
 
+def both(x):
+    if x < 0:
+        raise ValueError(x)
+    raise KeyError(x)
+
+
 def label(x) -> str:
     return "%s" % x
 
@@ -155,6 +161,9 @@ var claims = []claim{
 	{"unresolved failure type with competing calls and unresolved call", "py", "T626", "unknown", "with pytest.raises(other.Exception):\n        prep()\n        work(1)\n        other()"},
 	{"broad failure with inner doubtful handler", "py", "T626", "match", "with pytest.raises(Exception):\n        try:\n            raise ValueError('x')\n        except other.Error:\n            pass\n        prep()\n        work(1)"},
 	{"broad failure behind earlier doubtful handler", "py", "T626", "unknown", "try:\n        raise ValueError('x')\n    except other.Error:\n        pass\n    with pytest.raises(Exception):\n        prep()\n        work(1)"},
+	{"single call with two failure exits", "py", "T626", "match", "with pytest.raises(Exception):\n        shop.both(1)"},
+	{"single call with two failure exits and unresolved call", "py", "T626", "match", "with pytest.raises(Exception):\n        shop.both(1)\n        other()"},
+	{"single call with two failure exits, narrow type", "py", "T626", "clear", "with pytest.raises(ValueError):\n        shop.both(1)"},
 
 	// A result of the code under test decides whether it is checked.
 	{"returns on a result", "go", "T623", "match", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
