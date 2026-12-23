@@ -65,6 +65,9 @@ func (p *Program) Replaces(n syntax.Node, names []string) bool {
 	case syntax.Literal:
 		return slices.Contains(names, n.Literal().Value)
 	case syntax.Name, syntax.Member:
+		if n.Kind() == syntax.Name && (q.fileOf(n).said[n] != nil || q.identity(n).Binding.Scope.Valid()) {
+			return false // a variable of the tree, whatever it holds
+		}
 		by, _ := target(n)
 		return (by.Valid() || pointed(n)) && in(n, false)
 	case syntax.Call:

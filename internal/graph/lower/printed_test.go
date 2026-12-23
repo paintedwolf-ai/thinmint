@@ -11,21 +11,21 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// A runner of JavaScript can load a setup file that no test names. If such a file
-// replaces the console, that is an assumption, and else there is none.
-func TestOutputThatAnUnnamedFileMayReplace(t *testing.T) {
-	for setup, want := range map[string]string{
-		"console.log = () => {};\n":    "setup.js",
-		"const was = console.log;\n":   "",
-		"console.log(\"starting\");\n": "",
-		"other.log = () => {};\n":      "",
+// A test that loads what it is told to can load any file. If one of the project
+// replaces the output, that is an assumption, and else there is none.
+func TestOutputThatAnotherFileMayReplace(t *testing.T) {
+	for other, want := range map[string]string{
+		"import sys\nsys.stdout = None\n":       "other.py",
+		"import sys\nwas = sys.stdout\n":        "",
+		"import sys\nsys.stdout.write(\"x\")\n": "",
+		"print(\"starting\")\n":                "",
 	} {
 		sources := map[string]string{
-			"setup.js":     setup,
-			"shop.test.js": "import { test } from \"vitest\";\nimport { total } from \"shop\";\n\ntest(\"total\", () => {\n  if (total(1) !== 2) {\n    console.log(\"wrong\");\n  }\n});\n",
+			"other.py":     other,
+			"test_shop.py": "import importlib\nfrom shop import total\n\nimportlib.import_module(NAME)\n\n\ndef test_total():\n    if total(1) != 2:\n        print(\"wrong\")\n",
 		}
 		var trees []*syntax.Tree
-		for _, path := range []string{"setup.js", "shop.test.js"} {
+		for _, path := range []string{"other.py", "test_shop.py"} {
 			surface, _ := language.ForPath(path)
 			tree, err := syntax.Parse(path, surface, []byte(sources[path]))
 			if err != nil {
@@ -44,7 +44,7 @@ func TestOutputThatAnUnnamedFileMayReplace(t *testing.T) {
 		}
 		inert := slices.ContainsFunc(tests[0].Checks, func(c *graph.Check) bool { return c.Kind == "inert" && c.Variant == "output_only" })
 		if got != want || !inert {
-			t.Errorf("%q: relies on %q, want %q; the comparison only decides what is written: %v", setup, got, want, inert)
+			t.Errorf("%q: relies on %q, want %q; the comparison only decides what is written: %v", other, got, want, inert)
 		}
 	}
 }

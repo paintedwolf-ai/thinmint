@@ -62,11 +62,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	out, err := os.Create(os.Args[1])
-	if err != nil {
-		os.Exit(1)
-	}
-	os.Stdout = out
+	os.Stdout = nil
 	os.Exit(m.Run())
 }
 -- go/control/shop_test.go --
@@ -94,11 +90,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	out, err := os.Create(os.Args[1])
-	if err != nil {
-		os.Exit(1)
-	}
-	os.Stdout = out
+	os.Stdout = nil
 	os.Exit(m.Run())
 }
 -- go/unknown/shop_test.go --
