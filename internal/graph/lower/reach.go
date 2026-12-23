@@ -52,13 +52,20 @@ func (b *summarizer) target(t, in syntax.Node) {
 			b.target(c, in)
 		}
 	case syntax.Name:
-		if scope := b.Identity(t).Binding.Scope; scope.Valid() && scope.Kind() == syntax.Class {
+		name := b.Identity(t).Binding
+		switch {
+		case name == (resolve.Binding{}):
+			b.unclear() // it writes something, and nothing says what
+		case name.Scope.Valid() && name.Scope.Kind() == syntax.Class:
 			b.mark(changing{of: itself}) // a member that is named without its object
 			return
 		}
 		if op := in.Attr(syntax.AttrOp); op != "" && slices.Contains(b.rules.OperatorUser, op) {
 			b.roots(t, false) // the type can change the object in place
 		}
+	case syntax.Type, syntax.Literal:
+	default:
+		b.roots(t, false)
 	}
 }
 
