@@ -343,6 +343,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return predicate.eval(candidate)
 		case "complementary":
 			return complementary(v, other.(*graph.Value))
+		case "observes_call_arguments":
+			return observesCallArguments(v, other.(*graph.Value))
 		case "direct_operands":
 			if len(v.Original) == 0 || len(v.Operands) != len(v.Original) {
 				return query.Unknown
@@ -761,4 +763,47 @@ func madeByOpenCall(v *graph.Value) bool {
 		next = append(next, v.Deps...)
 	}
 	return false
+}
+
+// observesCallArguments tells whether c looks at the arguments that a double got.
+// calls is what the double has recorded, as an interaction check reads it. A check
+// of how often it was called looks at none of them.
+func observesCallArguments(c *graph.Check, calls *graph.Value) query.Truth {
+	if c.Kind == "inert" || c.Variant == "negated" || calls.Receiver == nil {
+		return query.False
+	}
+	records := func(v *graph.Value) bool {
+		return v != nil && v.Kind == "member" && v.Receiver == calls.Receiver && len(v.Args) == 0
+	}
+	compared := func(v *graph.Value) bool { // with something that can be a call
+		return !records(v) && !v.Wildcard && v.Kind != "null" && v.Kind != "number" && v.Type != "number"
+	}
+	out := query.False
+	seen := map[*graph.Value]bool{}
+	var look func(v *graph.Value, inside bool)
+	look = func(v *graph.Value, inside bool) {
+		if v == nil || seen[v] || graph.SizeOf(v) != nil {
+			return
+		}
+		if records(v) {
+			if inside && out == query.False {
+				out = query.Unknown
+			}
+			return
+		}
+		seen[v] = true
+		for _, d := range v.Args {
+			if records(d) && (v.Kind == "member" || v.Kind == "index") {
+				out = query.True
+			}
+			look(d, true)
+		}
+	}
+	for _, v := range c.Operands {
+		if records(v) && slices.Contains([]string{"interaction", "equal", "contains"}, c.Kind) && slices.ContainsFunc(c.Operands, compared) {
+			return query.True
+		}
+		look(v, false)
+	}
+	return out
 }
