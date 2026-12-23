@@ -24,20 +24,20 @@ func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
 	if op.Production {
 		op.Membership = c.looksUp(fn)
 	}
+	if types := declaredResults(fn); len(types) > 0 && !fn.Has(syntax.IsAsync) {
+		v := op.Results[0]
+		known := c.about[v]
+		known.results = types
+		c.about[v] = known
+		c.typed(v, types[0])
+	}
 	c.throwsAt(op, s)
 	c.depends(fn)
 }
 
 // resultTypes classifies the results that a function declares.
 func (c call) resultTypes(fn syntax.Node) []string {
-	result := fn.One(syntax.PartResult)
-	if !result.Valid() {
-		return nil
-	}
-	types := []syntax.Node{result}
-	if result.Attr(syntax.AttrForm) == "tuple" {
-		types = result.All(syntax.PartArguments)
-	}
+	types := declaredResults(fn)
 	out := make([]string, len(types))
 	for i, t := range types {
 		switch t.Attr(syntax.AttrForm) {
@@ -55,6 +55,63 @@ func (c call) resultTypes(fn syntax.Node) []string {
 		}
 	}
 	return out
+}
+
+// declaredResults lists the types of the results, one for each.
+func declaredResults(fn syntax.Node) []syntax.Node {
+	result := fn.One(syntax.PartResult)
+	switch {
+	case !result.Valid():
+		return nil
+	case result.Attr(syntax.AttrForm) == "tuple":
+		return result.All(syntax.PartArguments)
+	}
+	return []syntax.Node{result}
+}
+
+// typed notes the declared type of a value if it is built into the language, or
+// a type of the project over one that is. A float has no total order, since NaN
+// is on neither side of anything.
+func (w *walker) typed(v *graph.Value, t syntax.Node) {
+	kinds := w.builtIn(t, 0)
+	among := func(words ...string) bool {
+		return len(kinds) > 0 && !slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(words, k) })
+	}
+	known := w.about[v]
+	switch {
+	case among("text"):
+		v.Type, known.ordered = "text", true
+	case among("bool"):
+		v.Type = "bool"
+	case among("integer", "bool"): // a truth value is a number in some languages
+		v.Type, known.ordered = "number", true
+	case among("integer", "float", "number", "bool"):
+		v.Type = "number"
+	}
+	w.about[v] = known
+}
+
+// builtIn is what the values of a named type are, in the words of the language
+// rules.
+func (l *Lowerer) builtIn(t syntax.Node, depth int) []string {
+	if !t.Valid() || depth > maxDepth || t.Has(syntax.IsNullable) {
+		return nil
+	}
+	if form := t.Attr(syntax.AttrForm); t.Kind() == syntax.Type && form != "" && form != "named" {
+		return nil
+	}
+	name := t
+	if t.Kind() == syntax.Type {
+		name = t.One(syntax.PartName)
+	}
+	if !name.Valid() {
+		return nil
+	}
+	id := l.Identity(name)
+	if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class {
+		return l.builtIn(id.Decl.One(syntax.PartUnderlying), depth+1)
+	}
+	return name.Tree().Surface().Rules.ValueTypes[id.FullName()]
 }
 
 // depends notes the file that a test reads code from.

@@ -75,10 +75,10 @@ func (w *walker) results(at syntax.Node, op *graph.Operation, n int) []*graph.Va
 	for i := len(op.Results); i < n; i++ {
 		v := w.derived(at, "slot", op.Results[0].Args...)
 		v.Origin, v.Unknown = op, op.Unknown
-		if i < len(op.ResultTypes) {
-			v.Type = op.ResultTypes[i]
-		}
 		op.Results = append(op.Results, v)
+		if known := w.about[op.Results[0]].results; i < len(known) {
+			w.typed(v, known[i])
+		}
 	}
 	return op.Results[:n]
 }
