@@ -22,7 +22,11 @@ names:
   fake.resolves: {effect: double, original: not_called, sets: value, operands: [{result: 0}], settles: value, yields: sinon-double}
   fake.rejects: {effect: double, original: not_called, sets: value, operands: [{result: 0}], settles: failure, yields: sinon-double}
   restore: {effect: double, ends: all}
-  resetHistory: {effect: none}
+  resetHistory: {effect: double, clears: true}
+  resetBehavior: {effect: double, sets: implementation}
+  reset: {effect: double, clears: true, sets: implementation}
+  # It returns the replacement.
+  replace: {effect: double, replaces: {object: 0, member: 1}, during: open, original: not_called, sets: binding, operands: [{result: 2}], gives: sinon-double, returns: given}
   mock:
   - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-expectation}
   - {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: sinon-mock}

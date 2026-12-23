@@ -6,6 +6,6 @@ bind:
 throws: expect.JestAssertionError
 failure: throw
 names:
-  expect: {effect: step, subject: {argument: 0}, yields: jest}
+  expect: {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: jest}
   expect.assertions: {effect: check, constrains: count, operands: [{count: 0}]}
   expect.hasAssertions: {effect: check, constrains: some}

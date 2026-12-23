@@ -5,7 +5,9 @@ bind:
 throws: chai.AssertionError
 failure: throw
 names:
-  expect: {effect: step, subject: {argument: 0}, operands: [{message: 1}], yields: vitest}
+  expect:
+  - {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: vitest}
+  - {takes: {count: [2]}, effect: step, subject: {argument: 0}, operands: [{message: 1}], yields: vitest}
   expect.soft: {effect: step, subject: {argument: 0}, operands: [{message: 1}], yields: vitest-soft}
   expect.assertions: {effect: check, constrains: count, operands: [{count: 0}]}
   expect.hasAssertions: {effect: check, constrains: some}
