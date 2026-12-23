@@ -459,7 +459,7 @@ func (c *checker) attributes(r *rule, s *shape) error {
 		}
 		given := []string{w.constant}
 		for _, t := range sortedKeys(w.Values) {
-			if from := w.From; from != nil && !from.named(c.groups) && !c.fixed(from, t) {
+			if from := w.From; from != nil && !from.named(c.groups) && !c.fixed(from, t) && !slices.Contains(c.reserved, t) {
 				return r.at.Errorf("%s has a value for %q, which its selector does not find", name, t)
 			}
 			given = append(given, w.Values[t])
