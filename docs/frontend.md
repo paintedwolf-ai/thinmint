@@ -1470,6 +1470,23 @@ before. A configured value wins over the original. A function that a double runs
 calls the original only if it reaches it, through any binding, including one that
 was read before the replacement began.
 
+The checks of what a double received are `interaction` checks. Their subject is the
+record of the calls, which is a new value at each read and depends on every call that
+may have reached the double. Their other operands are the described arguments, and a
+matcher that accepts everything is a wildcard. The facts hold no number of calls and no
+position, since no rule reads them. A check that accepts any number of calls, and one
+whose row says that other calls make it fail, is unknown.
+
+An expected call with `evaluated: verified` is a check where a `verify` of its double
+runs. If the double may expect it on some paths only, that check is unknown. Where a
+test can end without a `verify`, the expected call leaves it unknown whether the test
+checks anything.
+
+A member of a double with `members: same` and the result of a call that the double was
+told nothing about are doubles like it. Both reads of one member give the same double.
+A result is unknown if a member was read before, since that member may stand for it, as
+`return_value` does.
+
 ### Failure
 
 `failure` says what a failed check, or a call with the effect `failure`, does:

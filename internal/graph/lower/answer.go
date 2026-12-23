@@ -192,7 +192,10 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 	switch {
 	case g.how == "":
 		c.unset(is, v)
-	case g.settles != "":
+	case g.settles == "failure":
+	case g.settles == "value":
+		v.Origin.Configuration, v.Origin.AsyncResponse = g.set, true
+		c.about[v] = about{later: func() *graph.Value { v.Origin.AsyncResponse = false; return v }}
 	case g.how == "value" && c.about[g.value].answers:
 		return yes, g.value
 	default:

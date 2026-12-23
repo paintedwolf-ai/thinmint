@@ -31,6 +31,16 @@ func (r *reading) received(s checks.Step, of *graph.Value) (checks.Step, *graph.
 	return s, r.calls(s.At, of), described
 }
 
+// message is what a check says when it fails.
+func (r *reading) message(s checks.Step) *graph.Value {
+	for _, o := range s.Operands {
+		if o.Role == frameworks.AsMessage && o.Node.Valid() {
+			return r.valueOf(o.Node)
+		}
+	}
+	return nil
+}
+
 // describes is an argument of an expected call, or what stands for it.
 func (r *reading) describes(at syntax.Node, o checks.Operand) *graph.Value {
 	if o.Node.Valid() {
