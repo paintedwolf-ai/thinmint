@@ -280,13 +280,15 @@ kinds:
       - when: [{has: {field: declaration, after: "'default'"}}]
         all:
           - {field: declaration}
-          - is: import
+          - every: {child: ["'export'"]} # its place is the word, since the names stand in the declaration
+            is: import
             set: {form: named, reexport: true}
             parts: {names: {every: {in: [{field: declaration}, {field: name}]}, is: entry, parts: {key: {is: name, set: {text: {from: {item: true}}}}, value: {is: name, set: {text: default}}}}}
       - when: [{has: {field: declaration}}]
         all:
           - {field: declaration}
-          - is: import
+          - every: {child: ["'export'"]} # its place is the word, since the names stand in the declaration
+            is: import
             set: {form: named, reexport: true}
             parts: {names: {every: {use: exported}, is: entry, parts: {value: {is: name, set: {text: {from: {item: true}}}}}}}
       - when: [{has: {child: ["'='"]}}]
