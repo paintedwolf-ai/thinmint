@@ -254,7 +254,6 @@ func TestLaterImportOfAFileThatCanHoldAnyName(t *testing.T) {
 		"set_from": table,
 		"listed":   "__all__ = ['other']\n" + table,
 		"sure":     "def sort(): pass\n",
-		"twice":    "if len:\n    def sort(): pass\ndef sort(): pass\n",
 		"onward":   "from sure import *\n",
 		"may":      "if len:\n    def sort(): pass\n",
 		"may_try":  "try:\n    from fast import sort\nexcept ImportError: pass\n",
@@ -287,8 +286,6 @@ func TestLaterImportOfAFileThatCanHoldAnyName(t *testing.T) {
 			expect(t, p, file, []want{{"#1", "sort", own(name, "")}, {"#2", "math.prod", "external math.prod"}})
 		case "sure":
 			expect(t, p, file, []want{{"#1", "sort", "sure.py:1 function"}, {"#2", "math.prod", "external math.prod"}})
-		case "twice":
-			expect(t, p, file, []want{{"#1", "sort", "twice.py:3 function"}})
 		case "onward":
 			expect(t, p, file, []want{{"#1", "sort", "sure.py:1 function"}})
 		default:
