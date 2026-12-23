@@ -412,6 +412,7 @@ func (f *frame) call(v *Value) {
 		v.iterationBound = opaque
 		if len(child.ret) == 1 && plan.guard < 0 && !valueMayDependOnAny(child.ret[0], v.Args, 0) {
 			v.iterationBound = iterations(child.ret[0])
+			v.startedWith = child.ret[0].startedWith || startsWith(child.ret[0])
 		}
 	} else {
 		body = target.instructions()
