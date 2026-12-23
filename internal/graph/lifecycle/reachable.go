@@ -23,6 +23,7 @@ type carriers struct {
 	values []string // the names under which the runner supplies one
 	loads  map[*syntax.Tree]bool
 	uses   map[string][]syntax.Node
+	places *places
 }
 
 func newCarriers(p *project, by *frameworks.MarkReaders, surface string, trees []*syntax.Tree) *carriers {
@@ -45,7 +46,7 @@ func (c *carriers) carries(n syntax.Node) bool {
 		return is
 	}
 	seen := map[any]bool{}
-	return c.reached(n, seen) || c.kept(n, seen)
+	return c.reached(n, seen) || c.kept(n, seen) || c.setBy().any
 }
 
 // hands reports whether a value that code passes on can be a test or hold one.
@@ -210,12 +211,53 @@ func (c *carriers) keeps(name string, seen map[any]bool) bool {
 	if len(seen) > farthest {
 		return true
 	}
-	return slices.ContainsFunc(c.named(name), func(use syntax.Node) bool {
+	return slices.Contains(c.setBy().names, name) || slices.ContainsFunc(c.named(name), func(use syntax.Node) bool {
 		if fn := functionOf(use); use.Kind() == syntax.Name && fn.Valid() && parameterNamed(fn.All(syntax.PartParameters), name).Valid() {
 			return false
 		}
 		return slices.ContainsFunc(putInto(use), func(v syntax.Node) bool { return c.hands(argumentValue(v), seen) })
 	})
+}
+
+// places are the members that the runner's code gives something that can be a test
+// by a function that is told the name.
+type places struct {
+	names []string
+	any   bool // a name that is not constant can be any member
+}
+
+func (c *carriers) setBy() *places {
+	if c.places != nil {
+		return c.places
+	}
+	c.places = &places{}
+	var find func(syntax.Node)
+	find = func(n syntax.Node) {
+		if n.Kind() == syntax.Call && c.sets(n) {
+			args := n.All(syntax.PartArguments)
+			if len(args) != 3 {
+				c.places.any = true
+			} else if c.hands(argumentValue(args[2]), map[any]bool{}) {
+				name, constant := c.text(argumentValue(args[1]))
+				c.places.names, c.places.any = append(c.places.names, name), c.places.any || !constant
+			}
+		}
+		for _, child := range n.Children() {
+			find(child)
+		}
+	}
+	for _, t := range c.trees {
+		if c.loaded(t) {
+			find(t.Root())
+		}
+	}
+	return c.places
+}
+
+// sets reports whether a call sets the member that it is told the name of.
+func (c *carriers) sets(call syntax.Node) bool {
+	id := c.Identity(call.One(syntax.PartCallee))
+	return id.Outcome == resolve.External && slices.Contains(call.Tree().Surface().Rules.MemberSetters, id.FullName())
 }
 
 // putInto lists the values that a statement puts into a place, or that a call gets
