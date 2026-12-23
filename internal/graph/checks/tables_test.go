@@ -127,7 +127,7 @@ func TestJavaSource(t *testing.T) {
 		{`assertEquals(3, x, "m")`, "equal method(x expected:3 message:m)"},
 		{`assertEquals(3, x, () -> "m")`, "equal method(x expected:3 message:lambda)"},
 		{"assertEquals(3.0, x, 0.1)", "equal close(x expected:3 tolerance:0.1)"},
-		{"assertEquals(3, x, p)", "equal(x)?"},
+		{"assertEquals(3, x, p)", "equal(x expected:3)?"},
 		{`assertEquals(3, x, 1, "m", "n")`, "?"},
 		{"assertNotSame(p, x)", "nonidentity(x expected:p)"},
 		{"assertTrue(p)", "truthy(p) assumed"},
