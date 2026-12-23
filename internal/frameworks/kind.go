@@ -106,9 +106,12 @@ const (
 	// MatcherType is a value with a row in the group that the operand at its place
 	// names, or one that holds such a value.
 	MatcherType ArgumentType = "matcher"
+	// NoArgument is a parameter without an argument. Only an alternative asks for
+	// it.
+	NoArgument ArgumentType = "none"
 )
 
 // Values lists every argument type.
 func (ArgumentType) Values() []string {
-	return []string{"text", "integer", "real", "callable", "pattern", "class", "object", "list", "bool", "matcher", "failure", "any"}
+	return []string{"text", "integer", "real", "callable", "pattern", "class", "object", "list", "bool", "matcher", "failure", "any", "none"}
 }
