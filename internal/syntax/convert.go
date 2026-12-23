@@ -128,7 +128,7 @@ func (c *converter) run(r *rule, kids []kid, i int) (before, after []kid) {
 }
 
 // between holds for what can stand between siblings without parting them.
-func between(n *node) bool { return n.IsExtra() || n.Kind() == ";" }
+func between(n *node) bool { return n.IsExtra() || n.symbol.name == "';'" }
 
 // broken reports whether the parser did not understand all of n.
 func broken(n *node) bool { return n.HasError() || n.IsError() || n.IsMissing() }
@@ -194,7 +194,7 @@ func (c *converter) convert(it item) []*Draft {
 	var out []*Draft
 	switch {
 	case r.Transparent == "none":
-		return c.losses(it)
+		return c.dropped(it, r)
 	case r.Escape != "":
 		out = escapeNamed(r.Escape)(c, it, r.Given, rest)
 	default:
@@ -268,20 +268,35 @@ func (c *converter) unread(it item, ignored map[string]bool) []*Draft {
 	for _, k := range it.kids {
 		n := k.node
 		r := c.kinds[kindName(n)]
+		if r != nil && n.IsNamed() {
+			r = c.resolve(c.open(n), r)
+		}
 		switch {
 		case n.read:
 		case n.depth > maxDepth:
 			out = append(out, c.convert(item{node: n})...)
 		case n.passed:
 			out = append(out, c.unread(c.open(n), ignored)...)
-		case ignored[k.field] || ignored[kindName(n)] || r == nil || r.Transparent == "none" || !n.IsNamed():
+		case ignored[k.field] || ignored[kindName(n)] || r == nil || !n.IsNamed():
 			out = append(out, c.losses(item{kids: []kid{k}})...)
+		case r.Transparent == "none":
+			out = append(out, c.dropped(c.open(n), r)...)
 		default:
 			it := c.open(n)
-			out = append(out, c.opaque(it, "unread "+n.Kind(), c.convert(it)))
+			out = append(out, c.opaque(it, "unread "+n.symbol.kind, c.convert(it)))
 		}
 	}
 	return append(out, hidden(it)...)
+}
+
+// dropped reads a node that has no meaning by r. What it holds is unread, unless
+// r says why that has no meaning either.
+func (c *converter) dropped(it item, r *rule) []*Draft {
+	ignored := c.ignored(r)
+	if ignored["any"] {
+		return c.losses(it)
+	}
+	return c.unread(it, ignored)
 }
 
 // hidden returns a loss for an error in it that no child shows, such as a
@@ -545,12 +560,15 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			if x.node == nil {
 				from = x // a group is read like a node
 			}
-			var made []*Draft
+			one := r
 			if r.Cases != nil {
-				i := slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(from, k.When) })
-				made = c.make(from, r.Cases[i])
+				one = r.Cases[slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(from, k.When) })]
+			}
+			var made []*Draft
+			if one == r || one.Is != "" && one.Decode == "" {
+				made = []*Draft{c.build(from, spanOf(x), one)} // its place is that of the item
 			} else {
-				made = []*Draft{c.build(from, spanOf(x), r)}
+				made = c.make(from, one)
 			}
 			if x.node == nil {
 				made = keep(made, c.unread(x, c.ignored(r)))
@@ -581,7 +599,7 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			found = c.find(it, r)
 		}
 		for _, x := range found {
-			out = append(out, c.decode(x, r)...)
+			out = append(out, c.decode(codecs[r.Decode], x, r)...)
 		}
 	case r.Is != "":
 		out = append(out, c.build(it, spanOf(it), r))
@@ -737,6 +755,9 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 		if w.Decode != "" {
 			pieces, ok := codecs[w.Decode].decode(literal{text: text, node: x.node, source: c.source})
 			if !ok || len(pieces) > 1 || len(pieces) == 1 && pieces[0].hole {
+				if x.node != nil && x.node != it.node && x.node.NamedChildCount() > 0 {
+					x.node.read = false // it can hold values
+				}
 				return "", "undecoded text"
 			}
 			text = ""
@@ -780,15 +801,16 @@ func (c *converter) fold(it item, r *rule) *Draft {
 
 // decode reads a literal's text. One with a hole is a template, and one without
 // pieces is nothing.
-func (c *converter) decode(it item, r *rule) []*Draft {
+func (c *converter) decode(codec codec, it item, r *rule) []*Draft {
 	span := spanOf(it)
-	codec := codecs[r.Decode]
 	pieces, ok := codec.decode(literal{text: c.text(it), node: it.node, source: c.source})
 	for _, k := range it.kids {
-		if !broken(k.node) {
-			k.node.read = true // the codec has read its text
+		carried := ok || k.node.NamedChildCount() == 0 || slices.ContainsFunc(pieces, func(p piece) bool { return p.node == k.node })
+		if carried && !broken(k.node) && codec.knowsAll([]kid{k}) {
+			k.node.read = true
 		}
 	}
+	ok = codec.knowsAll(it.kids) && ok
 	if ok && len(pieces) == 0 {
 		return nil
 	}

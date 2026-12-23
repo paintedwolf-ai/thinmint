@@ -269,7 +269,8 @@ immutable.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a Java call, has the span of the text
-that states it. Text is available for two purposes: the decoded value of a
+that states it, as each parameter of a list has its own. An entry that makes several
+nodes from one, such as the two arms of `a ? b : c`, can give them the span of all. Text is available for two purposes: the decoded value of a
 `name` or `literal`, and showing source to a reader. No stage decides anything
 from the text of any other node.
 
@@ -529,7 +530,7 @@ kinds:
 |---|---|
 | `is` with `parts` and `set` | A common node. `set` gives attributes fixed values. |
 | `transparent: true` | The node's mapped children take its place. |
-| `transparent: none` | Trivia. It has no meaning and no children to keep. |
+| `transparent: none` | Trivia. It has no meaning. If its kind can hold named children, `ignores` says why each has none either, or another entry reads them. A child that neither covers is `unread`. |
 | `opaque: <reason>` | An `opaque` node. Its mapped descendants are kept in `inside`. `jumps: true` says that the construct itself moves control. |
 | `cases` | A list of the entries above, each with `when`. The first that holds is used. The last has no `when`. |
 | `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. If the `when` of the entry for a whole file names the kind `ERROR` beside its own, the escape also reads a file whose root is an error. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
@@ -584,7 +585,8 @@ splits it out. A literal with a hole is a `template`, and its parts keep their
 order. A codec can take a hole or a body from the nodes inside the literal or later
 in its statement, as for a Ruby heredoc, and never makes up a node. A literal
 without any piece makes no node. Text a codec
-cannot read is not `complete`.
+cannot read is not `complete`. A codec lists the kinds that it reads inside a
+literal. A child of another kind is `unread`, and the literal is not `complete`.
 
 **Numbers.** `value` is the exact value the program has, in decimal digits without
 an exponent, a suffix or a base, so `0x10`, `1_6` and `16` read the same. A number
@@ -644,7 +646,14 @@ entry must then read or list in `ignores` with a reason. A `:` that only comes w
 type is no such token, because the type shows it. `separators` lists the signs between
 things, which never matter in the language. It cannot hold a word.
 
-Conversion never fails. A required part that is absent makes the node `opaque`
+The mapping also does not load if a codec or an escape names a kind, a field or a
+group that the grammar or the mapping lacks. Go code can name one only in a way that
+this check sees. A test compares the kinds that each codec lists with those that the
+grammar allows, so a new version of a grammar shows what is new in a literal.
+
+Conversion never fails. A source that breaks a codec gives a literal that is not
+`complete`. Any other fault of the scanner is an error that names the file, and the
+other files are still read. A required part that is absent makes the node `opaque`
 with the reason `missing <part>`. Every child of a grammar node is accounted for
 once: a selector took it, a `set` read it, the mapping lists it under `ignores`
 with a reason, also for children of a node that a selector went through, or it

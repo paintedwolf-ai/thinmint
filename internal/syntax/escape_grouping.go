@@ -128,6 +128,9 @@ type link struct {
 	right       bool
 }
 
+// linked has the part that link reads from each kind.
+var linked = map[Kind]Part{Await: PartValue, Conversion: PartValue, Index: PartObject}
+
 func (t tight) link(d *Draft) (l link, ok bool) {
 	l = link{node: d, starts: []*Draft{d}, ends: []*Draft{d}}
 	only := func(from *Draft, p Part) *Draft {
@@ -155,6 +158,10 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		return strings.Trim(strings.ReplaceAll(before, "try", ""), "( \t\r\n") != ""
 	}
 
+	// Incomplete source leaves out what a node needs.
+	if need := linked[d.Kind]; need != "" && len(d.Parts[need]) == 0 {
+		return l, false
+	}
 	form, parts := d.Attrs[AttrForm], d.Parts[PartParts]
 	switch d.Kind {
 	case OperatorNode:
@@ -194,7 +201,7 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 			l.first = &value[0]
 		case form == "present" && !after(&value[0]):
 			l.rank, l.first = rankSuffix, &value[0]
-		case form == "present" && value[0].Kind == OperatorNode && value[0].Attrs[AttrOps] == string(OpAttempt): // try! x
+		case form == "present" && value[0].Kind == OperatorNode && value[0].Attrs[AttrOps] == string(OpAttempt) && only(value[0], PartOperands) != nil: // try! x
 			prefix("try")
 			l.ends, l.last = append(l.ends, value[0]), &value[0].Parts[PartOperands][0]
 		}
@@ -208,7 +215,7 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 	case Member:
 		if only(d, PartObject) != nil {
 			l.rank, l.first = rankSuffix, &d.Parts[PartObject][0]
-		} else {
+		} else if only(d, PartName) != nil {
 			l.rank, l.last = rankName, &d.Parts[PartName][0]
 		}
 	case Index:
@@ -220,13 +227,14 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		case len(arguments) == 1 && only(arguments[0], PartValue) != nil && callee.Attrs[AttrSpace] == "keyword" && slices.Contains(t.words, callee.Attrs[AttrText]): // typeof x
 			l.rank, l.last = rankPrefix, &arguments[0].Parts[PartValue][0]
 			l.ends = append(l.ends, arguments[0])
-		case len(arguments) == 1 && callee.Kind == Member && only(callee, PartObject) != nil && t.apart(callee): // a to b
+		case len(arguments) == 1 && callee.Kind == Member && only(callee, PartObject) != nil && only(callee, PartName) != nil && t.apart(callee) && only(arguments[0], PartValue) != nil: // a to b
 			infix("infix_expression")
 			l.starts, l.first = append(l.starts, callee), &callee.Parts[PartObject][0]
 			l.ends, l.last = append(l.ends, arguments[0]), &arguments[0].Parts[PartValue][0]
 		case !after(&d.Parts[PartCallee][0]):
 			l.rank, l.first = rankSuffix, &d.Parts[PartCallee][0]
-		case len(arguments) == 2 && arguments[0].Span.Start < callee.Span.Start && callee.Span.Start < arguments[1].Span.Start: // a +++ b
+		case len(arguments) == 2 && arguments[0].Span.Start < callee.Span.Start && callee.Span.Start < arguments[1].Span.Start &&
+			only(arguments[0], PartValue) != nil && only(arguments[1], PartValue) != nil: // a +++ b
 			infix("custom_operator")
 			l.starts, l.first = append(l.starts, arguments[0]), &arguments[0].Parts[PartValue][0]
 			l.ends, l.last = append(l.ends, arguments[1]), &arguments[1].Parts[PartValue][0]
@@ -241,7 +249,7 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		}
 	case Branch: // a ? b : c
 		arms := d.Parts[PartArms]
-		if len(arms) == 2 && only(arms[0], PartTest) != nil && only(arms[1], PartTest) == nil && !after(&arms[0].Parts[PartTest][0]) {
+		if len(arms) == 2 && only(arms[0], PartTest) != nil && only(arms[1], PartTest) == nil && only(arms[1], PartBody) != nil && !after(&arms[0].Parts[PartTest][0]) {
 			infix("?")
 			l.starts, l.first = append(l.starts, arms[0]), &arms[0].Parts[PartTest][0]
 			l.ends, l.last = append(l.ends, arms[1]), &arms[1].Parts[PartBody][0]
@@ -268,7 +276,7 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		is := t.ranks["is"]
 		switch {
 		case is == 0:
-		case form == "not":
+		case form == "not" && len(parts) == 1:
 			l.rank, l.last = is+3, &parts[0]
 		case form == "all" && len(parts) == 2:
 			l.rank, l.first, l.last = is+2, &parts[0], &parts[1]

@@ -333,7 +333,7 @@ kinds:
       - {when: [{parent: [tuple_type]}, {of: {field: name}, kind: [rest_pattern]}], opaque: a type for any number of elements}
       - {when: [{parent: [tuple_type]}], field: type, ignores: {name: a label with no meaning}}
       # It types the receiver and takes no argument.
-      - {when: [{of: {field: pattern}, kind: [this]}], transparent: none}
+      - {when: [{of: {field: pattern}, kind: [this]}], transparent: none, ignores: {any: it types the receiver and takes no argument}}
       - when: [{of: {field: pattern}, kind: [rest_pattern]}]
         is: parameter
         set: {variadic: list}
@@ -808,7 +808,7 @@ kinds:
     set: {form: element}
     parts: {callee: {field: name}, type_arguments: {field: type_arguments}, arguments: {field: attribute, as: argument}}
   jsx_opening_element: {transparent: true}
-  jsx_closing_element: {transparent: none}
+  jsx_closing_element: {transparent: none, ignores: {name: the opening element has it}}
   # No value means true.
   jsx_attribute:
     is: argument

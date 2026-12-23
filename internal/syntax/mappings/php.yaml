@@ -55,7 +55,7 @@ kinds:
   namespace_definition:
     cases:
     - {when: [{has: {field: body}}], is: class, set: {form: namespace, name: {from: {field: name}}}, parts: {members: {in: [{field: body}, {child: [statement]}]}}}
-    - {transparent: none}
+    - {transparent: none, ignores: {name: the module has it}}
   namespace_name: {fold: {child: [name]}, is: member}
   # `use function` and `use const` say which names they mean. A plain `use` names a
   # class and a namespace.
@@ -105,7 +105,7 @@ kinds:
     cases:
     - {when: [{has: {child: [statement]}}], is: block, parts: {items: {child: [statement]}}, ignores: {declare_directive: how PHP compiles the file}}
     - {transparent: none}
-  declare_directive: {transparent: none}
+  declare_directive: {transparent: none, ignores: {literal: how PHP compiles the file}}
   goto_statement: {opaque: goes on elsewhere in the function, jumps: true}
   named_label_statement: {opaque: a goto can arrive here}
   return_statement: {is: exit, set: {form: return}, parts: {value: {child: [expression]}}}
@@ -421,7 +421,7 @@ kinds:
   shell_command_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: "`", space: keyword}}, arguments: {is: argument, parts: {value: {self: true, decode: php_string}}}}}
   string_content: {transparent: none, ignores: {any: the text around it is read whole}}
   escape_sequence: {transparent: none, ignores: {any: the text around it is read whole}}
-  heredoc_body: {opaque: the string reads it}
+  heredoc_body: {transparent: none}
   heredoc_start: {transparent: none}
   heredoc_end: {transparent: none}
   nowdoc_body: {opaque: the string reads it}

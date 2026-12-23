@@ -217,7 +217,10 @@ kinds:
     - {is: annotation, parts: {value: {use: annotation_name}}}
   # Which part of the property has the annotation.
   use_site_target: {transparent: none, ignores: {any: which part of a property carries the annotation}}
-  modifiers: {transparent: none}
+  modifiers:
+    cases:
+    - {when: [{parent: [primary_constructor]}], transparent: none, ignores: {annotation: about how the constructor is called from outside and no value}}
+    - {transparent: none}
   # The declarations read the modifiers that change something.
   class_modifier: {transparent: none, ignores: {"'annotation'": its use shows it, "'inner'": its use has an object, "'sealed'": the compiler alone checks it}}
   function_modifier: {transparent: none, ignores: {"'external'": the missing body shows it, "'infix'": its use shows it, "'operator'": its use shows it, "'inline'": how the call is compiled, "'tailrec'": how the call is compiled}}
@@ -229,8 +232,8 @@ kinds:
   visibility_modifier: {transparent: none, ignores: {"'public'": it is the default}}
   variance_modifier: {transparent: none, ignores: {any: the compiler alone checks it}}
   reification_modifier: {transparent: none}
-  type_modifiers: {transparent: none}
-  type_parameter_modifiers: {transparent: none}
+  type_modifiers: {transparent: none, ignores: {annotation: about the type and no value}}
+  type_parameter_modifiers: {transparent: none, ignores: {annotation: about the type and no value}}
 
   # ---- statements
   assignment:
@@ -443,7 +446,7 @@ kinds:
   type_parameters: {transparent: true}
   type_parameter: {is: parameter, parts: {target: {child: [identifier]}, type: {child: [_type]}}}
   type_constraints: {transparent: none}
-  type_constraint: {transparent: none}
+  type_constraint: {transparent: none, ignores: {any: a bound changes no value}}
   type_arguments: {transparent: true}
   type_projection: {child: [_type]}
   user_type: {is: type, set: {form: named}, parts: {name: {is: member, fold: {child: [identifier]}}, arguments: {in: [{child: [type_arguments]}, {child: [type_projection]}]}}}
