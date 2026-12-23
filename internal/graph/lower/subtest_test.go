@@ -24,7 +24,10 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 		"something":               {func(x *lifecycle.Test) { x.Gaps = []lifecycle.Gap{{At: x.Body, Reason: "a hook"}} }, "a hook", everything, 0},
 		"something without words": {func(x *lifecycle.Test) { x.Gaps = []lifecycle.Gap{{At: x.Body}} }, "something around the test is outside the tree", everything, 0},
 		"values alone":            {func(x *lifecycle.Test) { x.Gaps = []lifecycle.Gap{{At: x.Body, Reason: "rows", Values: true}} }, "rows", graph.Unknown{Extent: graph.VariableExtent}, 0},
-		"a call that is followed": {func(x *lifecycle.Test) { x.Gaps = []lifecycle.Gap{{At: x.Body, Reason: "the handle", Call: true}} }, "the handle", graph.Unknown{Extent: graph.VariableExtent}, 0},
+		"a call that is followed": {func(x *lifecycle.Test) {
+			x.Gaps = []lifecycle.Gap{{At: x.Body.All(syntax.PartItems)[0], Reason: "the handle", Call: true}}
+		}, "the handle", graph.Unknown{Extent: graph.VariableExtent}, 0},
+		"a call never followed":   {func(x *lifecycle.Test) { x.Gaps = []lifecycle.Gap{{At: x.Body, Reason: "the handle", Call: true}} }, "the handle", everything, 0},
 		"a failure may not count": {func(x *lifecycle.Test) { x.Lenient = &lifecycle.Verdict{Runs: true} }, "a failure may be tolerated", graph.Unknown{Extent: graph.DeclarationExtent}, 0},
 		"every failure counts":    {func(x *lifecycle.Test) { x.Lenient = &lifecycle.Verdict{Never: true} }, "", graph.Unknown{}, 0},
 		"an assumption":           {func(x *lifecycle.Test) { x.Assumed = []resolve.Assumption{{Reason: "a plugin", At: x.Body}} }, "", graph.Unknown{}, 1},
@@ -74,10 +77,10 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 					t.Errorf("%s, %s, %s: %s has no facts", name, surface, way, open)
 				}
 			}
-			see("inside", with(written{tree.Root()}).walk(outer, nil, 0, started), "outer/one")
+			see("inside", with(written{tree.Root()}).walk(outer, nil, 0, started, maxWork), "outer/one")
 			alone := *one
 			alone.Parent = nil
-			see("alone", with(written{tree.Root()}).walk(&alone, nil, 0, nil), "one")
+			see("alone", with(written{tree.Root()}).walk(&alone, nil, 0, nil, maxWork), "one")
 		}
 	}
 }

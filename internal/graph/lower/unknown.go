@@ -87,6 +87,7 @@ func (c call) unresolved(reason string) *graph.Value {
 	reach = c.reachable(v, reach)
 	c.mayBeAnswered(v.Origin, reach)
 	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
+	c.callGapUnfollowed(c.at, v.Origin, reach)
 	return v
 }
 
