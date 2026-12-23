@@ -117,7 +117,7 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 	ds := k.declarations(b)
 	if slices.ContainsFunc(ds, func(d *decl) bool { return !d.typ.Valid() && !d.keeps() }) {
 		others, known := k.replacements(n, b)
-		if !known {
+		if !known || k.setByName(b) {
 			return nil
 		}
 		ds = append(slices.Clone(ds), others...)

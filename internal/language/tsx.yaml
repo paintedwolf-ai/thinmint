@@ -33,6 +33,7 @@ rules:
   member.self: {names: [this], base: [super], shares: prototype}
   member.open: "yes"
   member.dynamic: []
+  member.setters: []
   member.enter: ""
   member.private: "#"
   member.accessor: declared
