@@ -5,7 +5,7 @@ pairs:
   positive:
     expect: [match]
   control:
-    expect: [clear, unknown]
+    expect: [clear]
   unknown:
     expect: [unknown]
 - surface: go
@@ -13,7 +13,7 @@ pairs:
   positive:
     expect: [match]
   control:
-    expect: [clear, unknown]
+    expect: [clear]
   unknown:
     expect: [unknown]
 -- py/positive/test_a.py --

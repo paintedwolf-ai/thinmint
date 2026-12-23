@@ -1,0 +1,84 @@
+obligation: "A check before a failure in a branch says why the test fails. It is behind an exit only if every successful path leaves its block before it."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "Both the exit and the check are written in the source."
+- surface: go
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "Both the exit and the check are written in the source."
+-- py/positive/prod.py --
+def load(n):
+    return n + 1
+-- py/positive/test_a.py --
+from prod import load
+
+
+def test_a():
+    got = load(1)
+    if got == 2:
+        return
+        assert got == 2
+    assert got > 0
+-- py/control/prod.py --
+def load(n):
+    return n + 1
+-- py/control/test_a.py --
+import pytest
+
+from prod import load
+
+
+def test_a():
+    got = load(1)
+    if got != 2:
+        assert got > 0
+        pytest.fail("wrong")
+-- go/positive/prod.go --
+package a
+
+func load(n int) int { return n + 1 }
+-- go/positive/a_test.go --
+package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestA(t *testing.T) {
+	got := load(1)
+	if got == 2 {
+		return
+		assert.Equal(t, 2, got)
+	}
+	assert.Greater(t, got, 0)
+}
+-- go/control/prod.go --
+package a
+
+func load(n int) int { return n + 1 }
+-- go/control/a_test.go --
+package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestA(t *testing.T) {
+	got := load(1)
+	if got != 2 {
+		assert.Greater(t, got, 0)
+		t.Fatal(got)
+	}
+}

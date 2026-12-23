@@ -165,7 +165,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
-	if s.acts == yes || written || s.throws && inTest || s.callsBack && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
+	if s.acts == yes || written || s.throws && inTest || s.callsBack && c.runsWhatItGets(s, inTest) {
 		return c.enter(fn)
 	}
 	fn.called = true
@@ -253,6 +253,15 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 		}
 	}
 	return out
+}
+
+// runsWhatItGets says that a function which calls or hands on what it is given
+// has to be entered. Where production code leaves something open, what it does
+// with a function of the test is left open as well.
+func (c call) runsWhatItGets(s *summary, inTest bool) bool {
+	return slices.ContainsFunc(append(c.values(), c.receiver), func(v *graph.Value) bool {
+		return c.active(v) && (inTest || s.acts != perhaps || v.TestingHandle)
+	})
 }
 
 // active says that a value can act for the test when code receives it: a

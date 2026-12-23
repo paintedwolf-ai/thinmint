@@ -157,6 +157,12 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 		b.bind(t.One(syntax.PartValue), v)
 	case syntax.OperatorNode:
 		b.bindThrough(t, v)
+	case syntax.Field:
+		if b.frame.self != nil {
+			b.set(b.memberSlot(b.frame.self, t.Name()), v)
+		} else {
+			b.bindName(t, v)
+		}
 	default:
 		b.opaque(t)
 	}

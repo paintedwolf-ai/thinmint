@@ -196,15 +196,19 @@ func (w *walker) nested(n syntax.Node) *graph.Value {
 	return v
 }
 
-// class reads a class that is declared inside a function. Who calls its members
-// is not followed, so a check in it leaves the test open.
+// class reads a class that is declared inside a function. A static field gets
+// its value there. Who calls the other members is not followed, so a check in one
+// leaves the test open.
 func (w *walker) class(n syntax.Node) *graph.Value {
 	u := unknown{reason: "a class in the test", at: n, extent: graph.CallExtent}
 	for _, m := range n.All(syntax.PartMembers) {
 		may := false
-		if m.Kind() == syntax.Function {
+		switch {
+		case m.Kind() == syntax.Function:
 			may = w.summary(m).acts != no
-		} else {
+		case m.Kind() == syntax.Field && m.Has(syntax.IsStatic):
+			w.eval(m.One(syntax.PartValue))
+		default:
 			may = contents(m).mayCheck
 		}
 		u.mayCheck, u.mayExit = u.mayCheck || may, u.mayExit || may
