@@ -52,6 +52,9 @@ func (c *call) matches(n syntax.Node, group string) frameworks.Settled {
 		return frameworks.Is
 	case c.plain(from, group):
 		return frameworks.Not
+	case c.simple(from):
+		c.rely([]resolve.Assumption{taken(n, NoMatcher)})
+		return frameworks.Not
 	}
 	return frameworks.Open
 }
