@@ -388,8 +388,8 @@ func TestPythonLibrary(t *testing.T) {
 		"directory":             {`tempfile.TemporaryDirectory(prefix="a")`, "resource"},
 		"warnings":              {`warnings.catch_warnings(record=True)`, "scoped_state"},
 	})
-	file = strings.Replace(pythonCall, "import pytest", "import hypothesis, pytest", 1)
-	readsAs(t, doubled, "py", file, nil, nil, map[string]reading{
+	property := strings.Replace(pythonCall, "import pytest", "import hypothesis, pytest", 1)
+	readsAs(t, doubled, "py", property, nil, nil, map[string]reading{
 		"assumption":      {`hypothesis.assume(x > 0)`, "skip"},
 		"rejected":        {`hypothesis.reject()`, "skip"},
 		"note":            {`hypothesis.note("why")`, "output"},
