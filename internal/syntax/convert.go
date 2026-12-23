@@ -354,7 +354,7 @@ func (c *converter) text(it item) string {
 func (c *converter) find(it item, r *rule) []item {
 	it.kids = c.limit(it.kids, r)
 	var out []item
-	free := func(k kid) bool { return k.node.claimed == nil }
+	free := func(k kid) bool { return k.node.claimed == nil || !k.node.IsNamed() } // a sibling only passes over a token
 	switch {
 	case r.Self:
 		out = []item{it}
@@ -503,13 +503,22 @@ func (c *converter) test(it item, t *test) bool {
 	case t.Has != nil && len(c.find(x, t.Has)) == 0,
 		t.Lacks != nil && len(c.find(x, t.Lacks)) > 0,
 		t.Kind != nil && (x.node == nil || !c.is(x.node, t.Kind)),
-		t.Word != nil && !slices.Contains(t.Word, c.text(x)),
+		t.Word != nil && listed(t.Word, c.text(x), t.AnyCase) == "",
 		t.Parent != nil && (x.node == nil || x.node.Parent() == nil || !c.is(x.node.Parent(), t.Parent)),
 		t.Nearest != nil && (x.node == nil || !c.nearest(x.node, t.Nearest)),
 		t.Touches != nil && (x.node == nil || !c.touches(x.node, t.Touches)):
 		return false
 	}
 	return true
+}
+
+// listed returns the word as the mapping writes it, or nothing.
+func listed(words []string, text string, anyCase bool) string {
+	i := slices.IndexFunc(words, func(w string) bool { return w == text || anyCase && lower(w) == lower(text) })
+	if i < 0 {
+		return ""
+	}
+	return words[i]
 }
 
 func (c *converter) nearest(n *node, want *nearest) bool {
@@ -734,6 +743,9 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 		}
 		text := c.text(x)
 		if w.Values != nil {
+			if w.AnyCase {
+				text = listed(sortedKeys(w.Values), text, true)
+			}
 			v, ok := w.Values[text]
 			if !ok {
 				return "", "token " + text

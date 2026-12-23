@@ -117,7 +117,6 @@ func (p *Program) Type(n syntax.Node) Identity // established type of an express
 func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool)
 func (p *Program) Constant(n syntax.Node) (Constant, bool)
 func (p *Program) Touches(n syntax.Node) Touch // reads, writes and captures inside n
-func (p *Program) Uses(b Binding) []syntax.Node
 func (p *Program) Dependencies(path string) []string
 
 type Identity struct {
@@ -588,7 +587,8 @@ binding and a branch.
 - a constant
 - `from: s`, the text of what a selector finds, decoded if `decode` names a codec
 - `from: s` with `values`, a table from the grammar's tokens to values. A token the
-  table does not list makes the node `opaque`.
+  table does not list makes the node `opaque`. `any_case: true` finds the token
+  whatever the case of its ASCII letters, as PHP reads its own words.
 - `has: s` or `lacks: s`, for an attribute that is true or false
 
 On a selector without `is`, `set` adds to the node that was found.
@@ -624,7 +624,8 @@ is one of `is`. `touches` names tokens, one of which ends right where the node
 starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following`
 see every sibling, whichever node takes it. The one test on text is `word`. It
 accepts only words listed in the file's `reserved` list, each a word of the language
-that the grammar parses as an identifier, such as Kotlin's `null` and `break`. A
+that the grammar parses as an identifier, such as Kotlin's `null` and `break`.
+With `any_case: true` the case of their ASCII letters does not matter. A
 condition cannot name a function, a framework or a user's identifier.
 
 ### Checks on a mapping
@@ -784,6 +785,7 @@ give the true answer or unknown.
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
+| `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package, module, loaded | Which other files share top-level names? |
 | `scope.spaces` | set of function, method, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. With `method`, that holds for the members of a type and not for other names, as in Rust. |

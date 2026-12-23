@@ -11,6 +11,7 @@ rules:
   scope.files: file
   scope.spaces: []
   scope.implicit: []
+  scope.table: {file: [globals], around: [locals, vars], runs: [exec]}
   scope.defaults: around
   scope.receiver: refers
   scope.redeclares: reuses
