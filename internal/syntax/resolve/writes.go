@@ -38,14 +38,13 @@ func (p *Program) Rewritten(b Binding) bool {
 		if !w.elsewhere() || !on.Valid() || b.Scope.Valid() && b.Scope.Kind() != syntax.Module {
 			return false
 		}
-		id := q.identity(on)
-		switch id.Outcome {
-		case External:
+		switch id := q.identity(on); {
+		case id.Outcome == External:
 			return !b.Scope.Valid() && id.FullName() == b.Module
-		case Unknown:
-			return q.typ(on).Outcome == Unknown
+		case id.names():
+			return false // one that names the module is among the declarations
 		}
-		return false // one that names the module is among the declarations
+		return q.typ(on).Outcome == Unknown
 	})
 }
 
