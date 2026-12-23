@@ -15,7 +15,7 @@ import (
 func (e *reader) source(call syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
 	switch call.Kind() {
 	case syntax.Call:
-		return checks.At(e.context(), call, s)
+		return checks.At(e.context(), call, nil, s)
 	case syntax.Template:
 		return nil, true // a tag takes the text apart in its own way
 	}

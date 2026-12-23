@@ -22,6 +22,7 @@ type summary struct {
 	generates bool
 	writes    []resolve.Binding // variables outside it
 	thrown    []thrown
+	relies    reliance
 }
 
 // summarized is a function under the framework that runs the test, which can
@@ -35,8 +36,10 @@ func (w *walker) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
 		return &summary{acts: perhaps}
 	}
-	s := &summarizer{Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
-	return s.summarize(fn)
+	s := &summarizer{partial: map[syntax.Node]*summary{}, Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
+	out := s.summarize(fn)
+	w.relies.add(out.relies.on...)
+	return out
 }
 
 // summarizer makes the summary of one function.
@@ -48,6 +51,7 @@ type summarizer struct {
 	within  *summarizer // the function whose call led here
 	depth   int
 	cyclic  bool
+	partial map[syntax.Node]*summary // functions read inside a cycle, for one question
 	out     *summary
 }
 
@@ -62,13 +66,18 @@ func (b *summarizer) summarize(fn syntax.Node) *summary {
 			return &summary{acts: perhaps, callsBack: true} // the calls may not end
 		}
 	}
-	in := &summarizer{Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{total: true, generates: fn.Has(syntax.IsGenerator)}}
+	if s, ok := b.partial[fn]; ok {
+		b.cyclic = true
+		return s
+	}
+	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{total: true, generates: fn.Has(syntax.IsGenerator)}}
+	in.Lowerer = b.noting(&in.out.relies)
 	in.read()
 	// Inside a cycle the answer depends on where it was entered.
 	if !in.cyclic || b.fn == (syntax.Node{}) {
 		b.summaries.Store(key, in.out)
 	} else {
-		b.cyclic = true
+		b.cyclic, b.partial[fn] = true, in.out
 	}
 	return in.out
 }
@@ -102,6 +111,7 @@ func (b *summarizer) include(s *summary) {
 	b.out.acts, b.out.total = max(b.out.acts, s.acts), b.out.total && s.total
 	b.out.callsBack = b.out.callsBack || s.callsBack
 	b.out.throws = b.out.throws || s.throws
+	b.out.relies.add(s.relies.on...)
 }
 
 func (b *summarizer) visit(n syntax.Node) {
@@ -110,6 +120,11 @@ func (b *summarizer) visit(n syntax.Node) {
 		b.include(b.summarize(n))
 		return
 	case syntax.Class:
+		for _, m := range n.All(syntax.PartMembers) {
+			if m.Kind() == syntax.Function && b.summarize(m).acts != no {
+				b.unclear() // who calls it is not followed
+			}
+		}
 		return
 	case syntax.Call:
 		b.call(n)
@@ -185,6 +200,10 @@ func (b *summarizer) row(e checks.Expression) {
 		b.unclear()
 	}
 	for _, s := range e.Steps {
+		if s.Row.Effect == "failure" && s.Row.Failure == "throw" && production(b.fn) {
+			b.out.total, b.out.throws = false, true // what production code throws is no failure that a test states
+			continue
+		}
 		if !harmless(s.Row) {
 			b.out.acts, b.out.total = yes, false
 		}

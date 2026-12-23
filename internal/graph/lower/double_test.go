@@ -121,6 +121,9 @@ func TestWhatADoubleAnswers(t *testing.T) {
 	expectAnswers(t, "unknown", replaced("run", named("elsewhere")))
 	expectAnswers(t, "original", replaced("run", named("price")))
 	expectAnswers(t, "original", replaced("watch"))
+	// One that does not say what it replaces may answer any call after it.
+	expectAnswers(t, "unknown", func() []draft { return drafts{on("begin"), price()} })
+	expectAnswers(t, "original unknown", func() []draft { return drafts{price(), on("begin"), price()} })
 }
 
 func TestHowLongADoubleStands(t *testing.T) {

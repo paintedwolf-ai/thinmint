@@ -76,6 +76,11 @@ func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
 	for _, a := range n.All(syntax.PartArguments) {
 		c.arguments = append(c.arguments, argument{value: r.valueOf(a.One(syntax.PartValue))})
 	}
+	if len(e.Steps) == 0 {
+		if v := r.started(c); v != nil {
+			return v
+		}
+	}
 	v := c.operation()
 	v.Origin.Unknown = true
 	r.unknown(unknown{reason: "a link without a meaning", at: e.Gaps[0].At, extent: graph.CallExtent, call: v.Origin, reach: append(reach, c.values()...), mayCheck: true, mayExit: true, replaces: true})

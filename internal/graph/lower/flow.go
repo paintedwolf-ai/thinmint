@@ -222,16 +222,25 @@ func (w merging) collapse(paths []path) []path {
 
 // shared keeps the choices that two paths have in common.
 func shared(a, b *choice) *choice {
-	if a == nil || a == b {
-		return a
+	type kind struct {
+		of, is *graph.Value
+		truth  bool
 	}
-	rest := shared(a.before, b)
+	same, on := map[*choice]bool{}, map[kind]bool{}
 	for c := b; c != nil; c = c.before {
-		if c.of == a.of && c.is == a.is && c.truth == a.truth {
-			return &choice{rest, a.of, a.is, a.truth}
+		same[c], on[kind{c.of, c.is, c.truth}] = true, true
+	}
+	var kept []*choice
+	c := a
+	for ; c != nil && !same[c]; c = c.before {
+		if on[kind{c.of, c.is, c.truth}] {
+			kept = append(kept, c)
 		}
 	}
-	return rest
+	for _, k := range slices.Backward(kept) {
+		c = &choice{c, k.of, k.is, k.truth}
+	}
+	return c
 }
 
 // settle makes one path of two that differ only in the truth of one condition.

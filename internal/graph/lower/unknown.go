@@ -9,6 +9,9 @@ import (
 
 // opaque reads source that has no model, by the names and calls inside it.
 func (w *walker) opaque(n syntax.Node) *graph.Value {
+	if n.Kind() == syntax.Loss {
+		w.test.Lose()
+	}
 	return w.unread(n, n.Attr(syntax.AttrReason))
 }
 

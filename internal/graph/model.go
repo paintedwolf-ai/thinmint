@@ -30,6 +30,7 @@ type Test struct {
 	Skipped, HasSubtests  bool
 	MaySkip               bool // some path skips it, or may
 	Unknowns              []*Unknown
+	Assumed               []Assumption
 	Reasons, Dependencies []string
 	Checks                []*Check
 	Values                []*Value
@@ -437,6 +438,14 @@ type Effect struct {
 // name, and those that it may have answered.
 type Replacement struct{ Answered, Possible []*Operation }
 
+// Assumption is what the reading of a test takes for granted without evidence
+// in the source.
+type Assumption struct {
+	Reason string `json:"reason"`
+	Name   string `json:"name,omitempty"`
+	Span   Span   `json:"span"`
+}
+
 type Path struct {
 	// Guard identifies the sole dynamic branch when a path has just one.
 	Guard *Value
@@ -628,6 +637,9 @@ func (t *Test) SetOrder(c *Check, order int) {
 // not lowered and is never paired across revisions.
 func (t *Test) ParseLoss() bool { return t.lost }
 
+// Lose marks a declaration that contains or reads parse loss.
+func (t *Test) Lose() { t.lost = true }
+
 // Incomplete reports any unknown of any extent.
 func (t *Test) Incomplete() bool { return len(t.Unknowns) > 0 }
 
@@ -643,7 +655,8 @@ func (t *Test) Widest() Extent {
 // Unresolvable records a declaration unknown found outside lowering.
 func (t *Test) Unresolvable(reason string) { t.declarationUnknown(reason, t.Span) }
 
-func (t *Test) record(u *Unknown) {
+// Record adds what is not known, and keeps where each reason was first met.
+func (t *Test) Record(u *Unknown) {
 	t.Unknowns = append(t.Unknowns, u)
 	if !slices.Contains(t.Reasons, u.Reason) {
 		t.Reasons = append(t.Reasons, u.Reason)
@@ -700,15 +713,15 @@ func (t *Test) truncateUnknowns(n int) {
 }
 
 func (t *Test) declarationUnknown(reason string, site Span) {
-	t.record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
+	t.Record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
 }
 
 func (t *Test) constructUnknown(reason string, site Span) {
-	t.record(&Unknown{Reason: reason, Site: site, Extent: ConstructExtent})
+	t.Record(&Unknown{Reason: reason, Site: site, Extent: ConstructExtent})
 }
 
 func (t *Test) variableUnknown(reason string, site Span, value *Value) {
-	t.record(&Unknown{Reason: reason, Site: site, Extent: VariableExtent, Reach: []*Value{value}})
+	t.Record(&Unknown{Reason: reason, Site: site, Extent: VariableExtent, Reach: []*Value{value}})
 }
 
 // callUnknown records a call under the default call model. Immutable
@@ -724,7 +737,7 @@ func (t *Test) callUnknownWithShape(reason string, site Span, op *Operation, inp
 			u.Reach = append(u.Reach, v)
 		}
 	}
-	t.record(u)
+	t.Record(u)
 }
 
 // ReachesDetail reports whether a call or variable unknown u may have touched v,

@@ -4,6 +4,8 @@
 package lower
 
 import (
+	"fmt"
+	"maps"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -35,6 +37,7 @@ type meanings interface {
 	Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool)
 	Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool)
 	Bases(surface, failure string) ([]string, bool)
+	Registers(surface string, call resolve.Identity) (row *frameworks.LifecycleRow, argument int)
 	Handle(surface, provided string) bool // whether a provided value can fail the test
 	Row(syntax.Node) *frameworks.CheckRow // of a type or a name that is not called
 }
@@ -42,7 +45,7 @@ type meanings interface {
 // Lowerer lowers the tests of one scan. It is safe for concurrent use.
 type Lowerer struct {
 	meanings
-	summaries sync.Map // summarized to *summary
+	summaries *sync.Map // summarized to *summary
 }
 
 type program struct {
@@ -72,17 +75,75 @@ func (p program) Row(n syntax.Node) *frameworks.CheckRow {
 
 // New prepares to lower the tests of a program.
 func New(p *resolve.Program, set *frameworks.Set) *Lowerer {
-	return &Lowerer{meanings: program{p, set}}
+	return with(program{p, set})
 }
 
-// Tests lowers one registered test, once for each row of inputs.
-func (l *Lowerer) Tests(t *lifecycle.Test) []*graph.Test {
-	if len(t.Rows) == 0 {
-		return []*graph.Test{l.walk(t, nil, 0).test}
+func with(m meanings) *Lowerer { return &Lowerer{m, &sync.Map{}} }
+
+// noting is the same with a record of what the answers rely on.
+func (l *Lowerer) noting(on *reliance) *Lowerer {
+	from := l.meanings
+	if r, ok := from.(relying); ok {
+		from = r.meanings
 	}
-	var out []*graph.Test
+	return &Lowerer{relying{from, on}, l.summaries}
+}
+
+// File lowers the tests of one file. support holds the files that are not
+// source. An error names the file and means that it was not read. It does not
+// mean that the file has no tests.
+func (l *Lowerer) File(p *resolve.Program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
+	found, open, err := lifecycle.Discover(p, set, support, t)
+	if err != nil {
+		return nil, nil, err
+	}
+	tests, err = l.tests(found, t.Path())
+	if err != nil {
+		return nil, nil, err
+	}
+	return tests, open, nil
+}
+
+func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Test, err error) {
+	defer func() {
+		if at := recover(); at != nil {
+			tests, err = nil, fmt.Errorf("%s: reading a test failed: %v", path, at)
+		}
+	}()
+	inner, parents := map[syntax.Node]bool{}, map[syntax.Node]bool{}
+	lowered := make([][]*graph.Test, len(found))
+	for _, nested := range []bool{false, true} {
+		for i, t := range found {
+			if (t.Parent != nil) != nested || inner[t.Body] {
+				continue
+			}
+			if nested {
+				parents[t.Parent.Declaration] = true
+			}
+			lowered[i] = l.runs(t, inner)
+		}
+	}
+	for i, runs := range lowered {
+		for _, r := range runs {
+			r.HasSubtests = parents[found[i].Declaration]
+		}
+		tests = append(tests, runs...)
+	}
+	return tests, nil
+}
+
+// runs lowers one registered test, once for each row of inputs.
+func (l *Lowerer) runs(t *lifecycle.Test, inner map[syntax.Node]bool) (out []*graph.Test) {
+	one := func(row *lifecycle.Row, index int) {
+		w := l.walk(t, row, index)
+		maps.Copy(inner, w.inner)
+		out = append(out, w.test)
+	}
+	if len(t.Rows) == 0 {
+		one(nil, 0)
+	}
 	for i := range t.Rows {
-		out = append(out, l.walk(t, &t.Rows[i], i).test)
+		one(&t.Rows[i], i)
 	}
 	return out
 }
