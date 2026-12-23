@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -35,5 +37,56 @@ func TestNegatedComparison(t *testing.T) {
 	never := a.wrap(&graph.Check{Kind: "interaction", Variant: "negated", Operands: []*graph.Value{x}})
 	if got := a.fact("check_operator", []any{never, "interaction"}); got != query.True {
 		t.Errorf("a call that must not happen is %v as an interaction", got)
+	}
+}
+
+// A test that fails when x < 1 holds requires x >= 1 only where every two values
+// have an order. A float may be NaN, and an unknown type may be a float.
+func TestOrderOfComparisons(t *testing.T) {
+	const (
+		goTest = "package p\n\nimport \"testing\"\n\nfunc value() %s { return 2 }\n\nfunc TestValue(t *testing.T) {\n\tx := value()\n\tif x %s 1 {\n\t\tt.Fatal(x)\n\t}\n}\n"
+		goOpen = "package p\n\nimport \"testing\"\n\nfunc TestValue(t *testing.T) {\n\tx := value()\n\tif x %s 1 {\n\t\tt.Fatal(x)\n\t}\n}\n"
+		pyTest = "def test_value():\n    x = value()\n    assert %sx %s 1\n"
+	)
+	for written, kind := range map[string]string{"<": "lt", "<=": "le", ">": "gt", ">=": "ge"} {
+		for name, tc := range map[string]struct {
+			path, text  string
+			fails, open bool // the test fails when the comparison holds, and its opposite is not known
+		}{
+			"integer":           {"p_test.go", fmt.Sprintf(goTest, "int", written), true, false},
+			"float":             {"p_test.go", fmt.Sprintf(goTest, "float64", written), true, true},
+			"unknown":           {"p_test.go", fmt.Sprintf(goOpen, written), true, true},
+			"unknown in Python": {"test_p.py", fmt.Sprintf(pyTest, "not ", written), true, true},
+			"not negated":       {"test_p.py", fmt.Sprintf(pyTest, "", written), false, false},
+		} {
+			t.Run(name+" "+written, func(t *testing.T) {
+				x := index.New(nil, nil)
+				if err := x.Add(tc.path, []byte(tc.text)); err != nil {
+					t.Fatal(err)
+				}
+				tests := x.Open().Tests(tc.path)
+				if len(tests) != 1 || len(tests[0].Checks) != 1 {
+					t.Fatalf("want one test with one check, got %d tests", len(tests))
+				}
+				c := tests[0].Checks[0]
+				same, other := query.True, query.False
+				switch {
+				case tc.open:
+					same, other = query.False, query.Unknown
+				case tc.fails:
+					same, other = query.False, query.True
+				}
+				a := newArena()
+				n := a.wrap(c)
+				for op, want := range map[string]query.Truth{kind: same, opposites[kind]: other} {
+					if got := a.fact("check_operator", []any{n, op}); got != want {
+						t.Errorf("%s is %v, want %v (%s %s)", op, got, want, c.Kind, c.Variant)
+					}
+				}
+				if _, _, ok := lower(c); ok == tc.open {
+					t.Errorf("the check constrains the value: %v", ok)
+				}
+			})
+		}
 	}
 }
