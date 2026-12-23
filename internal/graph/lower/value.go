@@ -288,16 +288,28 @@ func (w *state) importedLate(id resolve.Identity) bool {
 	})
 }
 
-// declared notes that a value is a function or class of the project.
+// declared notes that a value is a function or class of the project. What it is
+// stays open if a place that the walk has not seen may give the name another one.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
 	if id.Outcome != resolve.Definite {
 		return
 	}
+	open := len(id.Writes) > 0
 	switch id.Decl.Kind() {
 	case syntax.Function:
+		fn := &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}
+		if open {
+			v.Unknown = true
+			w.about[v] = about{names: fn}
+			return
+		}
 		v.AlwaysTruthy = len(id.Decl.All(syntax.PartAnnotations)) == 0 // one can make a property of it
-		w.about[v] = about{runs: &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}}
+		w.about[v] = about{runs: fn}
 	case syntax.Class:
+		if open {
+			v.Unknown = true
+			return
+		}
 		v.AlwaysTruthy = true
 		w.about[v] = about{class: id.Decl}
 	}

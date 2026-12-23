@@ -1,0 +1,70 @@
+obligation: "A call runs the function that its name stands for, unless another place puts something else there."
+pairs:
+- surface: py
+  rule: T605
+  positive:
+    expect: [match]
+    note: "the fixture replaces another function of the module"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    note: "the fixture replaces the function, and the walk does not follow setattr"
+    fails: LC07
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x + 1
+-- py/positive/test_shop.py --
+import pytest
+import shop
+
+
+@pytest.fixture
+def replaced():
+    setattr(shop, "tax", lambda x: 10)
+
+
+def test_price(replaced):
+    assert shop.price(5) == shop.price(5)
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x + 1
+-- py/control/test_shop.py --
+import pytest
+import shop
+
+
+@pytest.fixture
+def replaced():
+    setattr(shop, "tax", lambda x: 10)
+
+
+def test_price(replaced):
+    assert shop.price(5) == shop.price(6)
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x + 1
+-- py/unknown/test_shop.py --
+import pytest
+import shop
+
+
+@pytest.fixture
+def replaced():
+    setattr(shop, "price", lambda x: 10)
+
+
+def test_price(replaced):
+    assert shop.price(5) == shop.price(5)
