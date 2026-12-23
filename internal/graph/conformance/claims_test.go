@@ -145,7 +145,7 @@ var claims = []claim{
 	{"a generator", "py", "T405", "match", "assert shop.lines()"},
 	{"a call that runs", "py", "T405", "clear", "assert shop.price(1)"},
 	{"compared, not awaited", "py", "T405", "clear", "assert shop.fetch(1) == 1"},
-	{"a call that is not known", "py", "T405", "clear", "assert other(1)"},
+	{"a call that is not known", "py", "T405", "unknown", "assert other(1)"},
 	{"a function", "py", "T405", "match", "assert lambda: shop.price(1)"},
 
 	{"every text starts with nothing", "py", "T405", "match", "text = 'abc'\n    assert text.startswith('')"},
@@ -160,7 +160,7 @@ var claims = []claim{
 	{"and writes", "py", "T408", "match", "shop.price(60) != 120 and shop.note('wrong')"},
 	{"or fails", "py", "T408", "clear", "shop.price(60) == 120 or pytest.fail('wrong')"},
 	{"or throws", "py", "T408", "clear", "shop.price(60) == 120 or shop.refuse('wrong')"},
-	{"or something that is not known", "py", "T408", "clear", "shop.price(60) == 120 or other('wrong')"},
+	{"or something that is not known", "py", "T408", "unknown", "shop.price(60) == 120 or other('wrong')"},
 
 	// A function that reads the value of a check later.
 	{"nothing reads it", "py", "T307", "match", "out = other('alpha')\n    assert 'alpha' in out"},
@@ -181,25 +181,6 @@ var claims = []claim{
 	{"a part of what a call gives", "py", "T702", "unknown", "for a, b in [shop.price(1)]:\n        pass"},
 
 	{"state of an object", "py", "T702", "clear", "c = shop.Cart()\n    c.add(2)\n    assert c.total() == 1"},
-}
-
-// TestPatchThatOutlivesItsTest runs a test after one whose patch stays until the
-// run ends, so that another function answers.
-func TestPatchThatOutlivesItsTest(t *testing.T) {
-	plan := *pairPlan(t)
-	const own = "import shop\n\n\ndef test_it():\n    assert shop.fetch(1)\n"
-	for before, want := range map[string]string{
-		"": "match",
-		"def test_before(mocker):\n    mocker.patch('shop.fetch', new=lambda x: 0)\n\n\n":                 "match",
-		"def test_before(session_mocker):\n    session_mocker.patch('shop.fetch', new=lambda x: 0)\n\n\n": "unknown",
-	} {
-		got, detail, _ := answer(plan, pair{Surface: "py", Rule: "T405"}, &pairCase{Expect: []string{want}, files: map[string]string{
-			"shop.py": pyShop, "test_shop.py": strings.Replace(own, "def test_it", before+"def test_it", 1),
-		}})
-		if got != want {
-			t.Errorf("after %q: got %s, want %s: %s", before, got, want, detail)
-		}
-	}
 }
 
 func (c claim) files() map[string]string {

@@ -222,7 +222,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What a check compares
 	doc("check_kind", qCheck, "checks", "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
-	doc("check_operator", qCheck, "checks", "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition (except inert, which is false on real checks)")
+	doc("check_operator", qCheck, "checks", "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition (except inert, which is false on real checks), or code that is not known may fail the test for the comparison")
 	doc("check_variant", qCheck, "checks", "Check carries the named static variant (always_true, negated, pattern_message, snapshot).", "never")
 	doc("single_operand", qCheck, "checks", "Check has exactly one modeled operand.", "never")
 	doc("binary_operands", qCheck, "checks", "Check has exactly two modeled operands.", "never")

@@ -89,11 +89,11 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 		v.Type = "number"
 	}
 	w.about[v] = known
-	w.states(v, t)
+	w.typeTells(v, t)
 }
 
-// states notes the type outside the project that a function declares for v.
-func (w *walker) states(v *graph.Value, t syntax.Node) {
+// typeTells notes the type outside the project that a function declares for v.
+func (w *walker) typeTells(v *graph.Value, t syntax.Node) {
 	if t.Valid() && t.Kind() == syntax.Type {
 		if form := t.Attr(syntax.AttrForm); form != "" && form != "named" || t.Has(syntax.IsNullable) {
 			return

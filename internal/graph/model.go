@@ -345,6 +345,10 @@ type Check struct {
 	Original            []string
 }
 
+// PerhapsInert is the variant of an inert check where code that is not known may
+// still fail the test for it.
+const PerhapsInert = "perhaps"
+
 // SizeKind classifies whether an expression has proven standard size semantics.
 type SizeKind uint8
 
