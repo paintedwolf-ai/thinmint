@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -24,6 +25,9 @@ type unknown struct {
 func (w *state) unknown(u unknown) {
 	if !w.now.live() {
 		return
+	}
+	if u.reason == "" {
+		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", u.at.Tree().Path(), u.at.Kind())) // the test is then lost, with this message
 	}
 	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces}
 	for _, v := range u.reach {

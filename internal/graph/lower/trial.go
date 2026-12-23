@@ -391,7 +391,7 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 
 func (t *trial) provider(in lifecycle.Input, next func(*graph.Value) *graph.Value) {
 	f := &frame{function: in.Provider, up: t.globals, caller: t.globals, self: t.self}
-	if in.Provider.Has(syntax.IsGenerator) {
+	if t.summary(in.Provider).generates {
 		f.inside = &inside{run: next}
 	}
 	v := t.activate(f, func() (v *graph.Value) {

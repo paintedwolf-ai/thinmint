@@ -177,7 +177,7 @@ type heirs struct {
 
 // alone reports whether no class inherits from a class. While the heirs are
 // being listed nobody knows, and what follows from that is not remembered.
-func (q *query) alone(class syntax.Node) bool {
+func (q *kinship) alone(class syntax.Node) bool {
 	if q.listing {
 		q.rely(-1)
 		return false

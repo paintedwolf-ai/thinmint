@@ -1,0 +1,74 @@
+obligation: "An assertion that only fails can mark a missing panic. A check behind an expected panic never runs."
+pairs:
+- surface: go
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear, unknown]
+  unknown:
+    expect: [unknown]
+-- go/positive/prod.go --
+package a
+
+func add(n int) int {
+	if n < 0 {
+		panic(n)
+	}
+	return n + 1
+}
+-- go/positive/a_test.go --
+package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestA(t *testing.T) {
+	assert.Panics(t, func() {
+		panic("closed")
+		assert.Equal(t, 2, add(1))
+	})
+}
+-- go/control/prod.go --
+package a
+
+func add(n int) int {
+	if n < 0 {
+		panic(n)
+	}
+	return n + 1
+}
+-- go/control/a_test.go --
+package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+)
+
+func TestA(t *testing.T) {
+	defer func() { recover() }()
+	add(-1)
+	assert.Fail(t, "expected a panic")
+}
+-- go/unknown/a_test.go --
+package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"example.com/vendor"
+)
+
+func TestA(t *testing.T) {
+	defer func() { recover() }()
+	vendor.Add(-1)
+	assert.Fail(t, "expected a panic")
+}
