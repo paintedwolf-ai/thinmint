@@ -17,7 +17,7 @@ names:
   SetupSequence: {effect: double, operands: [{call: 0, group: moq}], yields: moq-sequence}
   # Without a call it is for the setups that Verifiable() marks.
   Verify:
-  - {takes: {count: [0]}, effect: check, kind: unknown, subject: receiver}
+  - {takes: {count: [0]}, effect: verify, subject: receiver}
   - {takes: {count: [1]}, effect: check, kind: interaction, subject: receiver, operands: [{call: 0, group: moq}, {count: {value: 1}, counts: least}]}
   - {takes: {count: [2], types: [any, text]}, effect: check, kind: interaction, subject: receiver, operands: [{call: 0, group: moq}, {count: {value: 1}, counts: least}, {message: 1}]}
   - {takes: {count: [2]}, effect: check, kind: interaction, subject: receiver, operands: [{call: 0, group: moq}, {count: 1, group: moq-times}]}

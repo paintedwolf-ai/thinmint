@@ -15,7 +15,11 @@ names:
   ThrowsAsync: {takes: {count: [1]}, effect: step, sets: failure, settles: failure, operands: [{result: 0}]}
   CallBase: {effect: step, sets: original}
   # It is checked where Verify() without a call stands.
-  Verifiable: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  Verifiable:
+  - {takes: {count: [0]}, effect: check, kind: interaction, evaluated: verified, operands: [{call: replaced}, {count: {value: 1}, counts: least}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: interaction, evaluated: verified, operands: [{call: replaced}, {count: {value: 1}, counts: least}, {message: 0}]}
+  - {takes: {count: [1]}, effect: check, kind: interaction, evaluated: verified, operands: [{call: replaced}, {count: 0, group: moq-times}]}
+  - {takes: {count: [2]}, effect: check, kind: interaction, evaluated: verified, operands: [{call: replaced}, {count: 0, group: moq-times}, {message: 1}]}
   # A call too many fails where it is made.
   AtMostOnce: {effect: check, kind: unknown}
   AtMost: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}

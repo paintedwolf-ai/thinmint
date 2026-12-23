@@ -448,9 +448,12 @@ func TestNSubstituteRows(t *testing.T) {
 
 func TestMoqRows(t *testing.T) {
 	t.Parallel()
-	names := csharpNames{types: []string{"Moq.Mock", "Moq.Times", "Moq.It"}, extends: []string{"Moq"}}
+	names := csharpNames{types: []string{"Moq.Mock", "Moq.Times", "Moq.It", "Moq.MockBehavior", "Moq.MockRepository"}, extends: []string{"Moq"}}
 	readsAll(t, "cs", csharpFile, "", names, []reading{
 		{`new Mock<IShop>()`, "double"},
+		{`new Mock<IShop>(MockBehavior.Strict)`, "double others expected"},
+		{`new MockRepository(MockBehavior.Strict).Create<IShop>()`, "?"},
+		{`new MockRepository(MockBehavior.Loose).Create<IShop>()`, "double"},
 		{`Mock.Of<IShop>()`, "double"},
 		{`new Mock<IShop>().Setup(s => s.Price(1)).Returns(3)`, "double"},
 		{`Mock.Get(x).Setup(s => s.Price(It.IsAny<int>())).Returns(3)`, "double"},
@@ -460,6 +463,9 @@ func TestMoqRows(t *testing.T) {
 		{`Mock.Get(x).Verify(s => s.Price(1), Times.Once)`, "interaction"},
 		{`Mock.Get(x).Verify(s => s.Price(1), Times.Never(), "why")`, "interaction"},
 		{`Mock.Get(x).Verify(s => s.Price(1), Times.Between(1, 3, Moq.Range.Inclusive))`, "interaction"},
+		{`Mock.Get(x).Setup(s => s.Price(1)).Returns(3).Verifiable()`, "double; step; interaction"},
+		{`Mock.Get(x).Setup(s => s.Price(1)).Verifiable(Times.Never())`, "double; interaction"},
+		{`Mock.Get(x).Verify()`, "verify"},
 		{`Mock.Get(x).VerifyAll()`, "(x)?"},
 		{`Mock.Get(x).VerifyNoOtherCalls()`, "(x)?"},
 	})
