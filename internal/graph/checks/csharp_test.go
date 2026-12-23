@@ -349,6 +349,7 @@ func TestShouldlyRows(t *testing.T) {
 		{`x.ShouldBe(y, ignoreOrder: true)`, "equal deep method ignores_order(x expected:y)"},
 		{`x.ShouldBe("a", StringCompareShould.IgnoreCase)`, "equal ignores_case(x expected:a)"},
 		{`x.ShouldBe("a", y)`, "(x)?"},
+		{`x.ShouldBe("a", Ours.Option)`, "(x)?"},
 		{`x.ShouldBe("a", "why", StringCompareShould.IgnoreCase)`, "(x)?"},
 		{`x.ShouldNotBe(3)`, "not_equal deep method(x expected:3)"},
 		{`x.ShouldBeSameAs(y)`, "identity(x expected:y)"},
