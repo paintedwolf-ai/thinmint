@@ -64,7 +64,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 			c.expects = len(c.Steps)
 		}
 	}
-	c.Value = Returned{returned(row, c.name), len(c.Steps) - 1, c.Chain}
+	c.Value = Returned{Is: returned(row, c.name), Step: len(c.Steps) - 1, Chain: c.Chain}
 	return 1 + len(in.later)
 }
 
