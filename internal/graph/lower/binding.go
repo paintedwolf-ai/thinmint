@@ -150,9 +150,20 @@ func (b binder) bindThrough(t syntax.Node, v *graph.Value) {
 }
 
 func (b binder) bindName(t syntax.Node, v *graph.Value) {
-	if id := b.Identity(t); id.Binding != (resolve.Binding{}) {
-		b.set(b.slotOf(id.Binding), v)
+	id := b.Identity(t)
+	if id.Binding == (resolve.Binding{}) {
+		return
 	}
+	s := b.slotOf(id.Binding)
+	if old := b.now.env.get(s); old != nil && old != v && len(b.controls) == 0 && b.about[old].bound == 1 && !b.about[old].read {
+		old.Killed = true
+	}
+	if v != nil {
+		known := b.about[v]
+		known.bound++
+		b.about[v] = known
+	}
+	b.set(s, v)
 }
 
 // store writes an element. With a key that is not a literal it may be any.
@@ -196,7 +207,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 // write stores a member. What is read from the object as a whole is no longer
 // what it was.
 func (b binder) write(object *graph.Value, name string, v *graph.Value) {
-	object.Killed = true
+	object.Mutated = true
 	b.test.HasWrites = true
 	b.set(b.memberSlot(object, name), v)
 }

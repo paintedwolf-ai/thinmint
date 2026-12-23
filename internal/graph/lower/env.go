@@ -115,7 +115,7 @@ func (m *memory) put(e *env, s *slot, v *graph.Value) {
 // discover gives a slot the value of its first read. It had that value before
 // every branch, unless code may have changed the object.
 func (w *state) discover(s *slot, v *graph.Value) {
-	if s.object != nil && s.object.Killed {
+	if s.object != nil && s.object.Mutated {
 		w.put(w.now.env, s, v)
 		return
 	}
@@ -189,6 +189,8 @@ type about struct {
 	written  bool          // the literal stands where the value is used, and no name leads to it
 	sides    []syntax.Node // the two operands of a comparison
 	outside  bool          // of a variable that is written outside the test
+	bound    int           // how often a name was given it
+	read     bool          // a name that holds it was read
 	runs     *closure
 	class    syntax.Node
 	instance *resolve.Identity   // the type it has in this activation
