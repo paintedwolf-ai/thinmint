@@ -300,7 +300,7 @@ func (w *ways) recordOn(p *path, what any) {
 
 // on returns what a value is on this path.
 func (p *path) on(v *graph.Value) *graph.Value {
-	for v != nil && v.Kind == joinKind {
+	for v != nil && v.Kind == graph.JoinKind {
 		c := p.choiceOf(v)
 		if c == nil || c.is == nil {
 			return v
@@ -502,7 +502,7 @@ next:
 	return out
 }
 
-func (c *choice) join() bool { return c.of != nil && c.of.Kind == joinKind }
+func (c *choice) join() bool { return c.of != nil && c.of.Kind == graph.JoinKind }
 
 func (m *memory) without(c, drop *choice) *choice {
 	if c == drop {
@@ -605,11 +605,8 @@ func (w *ways) join(base *env, flows ...flow) flow {
 	return merging{w}.merge(out)
 }
 
-// joinKind is the kind of a value that differs between paths.
-const joinKind = graph.JoinKind
-
 func (w *ways) joined(values []*graph.Value) *graph.Value {
-	v := &graph.Value{Kind: joinKind, Unknown: true}
+	v := &graph.Value{Kind: graph.JoinKind, Unknown: true}
 	for _, x := range values {
 		if x == nil {
 			continue

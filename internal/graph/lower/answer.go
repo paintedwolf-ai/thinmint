@@ -166,7 +166,7 @@ func (w *ways) settled(v *graph.Value) (*graph.Value, bool) {
 		}
 		one = is
 	}
-	return one, one != nil && one.Kind != joinKind
+	return one, one != nil && one.Kind != graph.JoinKind
 }
 
 // answer does what the value that stands there does when it is called. It says
