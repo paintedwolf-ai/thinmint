@@ -145,50 +145,15 @@ func (p *Program) found(f *file, text string, at found) Identity {
 	return id
 }
 
-// packageIn is the namespace that the files of a directory make for others. A
-// file that is only built with the tests makes none.
-func (p *Program) packageIn(dir string) Identity {
-	var id Identity
-	for _, s := range p.byDir[dir] {
-		i := slices.IndexFunc(s.parts, func(p part) bool { return !p.file.excluded && !p.file.tests() })
-		if i < 0 {
-			continue
-		}
-		if id.space != nil {
-			return unknown("the directory holds several packages")
-		}
-		id = Identity{Outcome: Definite, Decl: s.parts[i].node, space: s}
-	}
-	if id.space == nil {
-		return unknown(unloaded)
-	}
-	return id
-}
-
 // dotted resolves a path whose parts files declare.
 func (q *query) dotted(f *file, parts []string, at syntax.Node) Identity {
 	switch f.rules.ImportPath.By {
 	case language.Declared:
+		return q.stated(f, parts, at)
 	case language.Module:
 		return unknown("paths in a tree of modules are not resolved yet")
-	default:
-		return q.path(f, path.Join(parts...))
 	}
-	for i := len(parts); i > 0; i-- {
-		s := q.top.find(parts[:i])
-		if s == nil || len(s.parts) == 0 {
-			continue
-		}
-		id := s.identity()
-		for _, name := range parts[i:] {
-			id = q.memberOf(id, name, anySpace, at)
-		}
-		return id
-	}
-	if q.unreadFor(f, parts) {
-		return unknown(unloaded)
-	}
-	return f.outside(parts)
+	return q.path(f, path.Join(parts...))
 }
 
 // Path resolves a dotted path, such as the text in patch("shop.price"), as an
