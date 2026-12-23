@@ -26,7 +26,8 @@ names:
   throwsUnless: {modifies: [must_fail], skip_when: "false", condition: {argument: 0}}
   # Several arguments, or several links, are combined.
   with:
-  - {takes: {count: [1]}, modifies: [rows], rows: {source: values, at: {argument: 0}, reach: position}}
+  - {takes: {count: [1], types: [list]}, modifies: [rows], rows: {source: values, at: {argument: 0}, reach: position}}
+  - {takes: {count: [1], types: [any]}, modifies: [rows], rows: {source: generated}}
   - {takes: {count: [2, 3, 4]}, modifies: [rows], rows: {source: generated}}
   depends: {modifies: [rows], rows: {source: generated}}
   group: {modifies: [tag]}

@@ -170,7 +170,11 @@ func (e *engine) supplied(member syntax.Node) ([]syntax.Node, bool) {
 		if item.Kind() != syntax.Yield || item.Attr(syntax.AttrForm) == "each" || !item.One(syntax.PartValue).Valid() {
 			return nil, false
 		}
-		out = append(out, item.One(syntax.PartValue))
+		value := item.One(syntax.PartValue)
+		if value.Kind() == syntax.Entry { // a row with a key, as in yield 'one' => [1]
+			value = value.One(syntax.PartValue)
+		}
+		out = append(out, value)
 	}
 	return out, len(out) > 0
 }
