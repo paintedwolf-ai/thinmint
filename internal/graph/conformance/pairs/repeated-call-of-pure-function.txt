@@ -20,12 +20,14 @@ def test_a():
 -- py/control/prod.py --
 def bump(n):
     return n + 1
+def other(n):
+    return n + 2
 -- py/control/test_a.py --
-from prod import bump
+from prod import bump, other
 
 
 def test_a():
-    assert bump(1) == 2
+    assert bump(1) == other(1)
 -- py/unknown/prod.py --
 from vendorlib import add
 
