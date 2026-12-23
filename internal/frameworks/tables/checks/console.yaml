@@ -4,9 +4,9 @@ surfaces: [js, ts, tsx]
 bind:
 - import: console
 names:
-  log: {effect: output, operands: [{message: {rest: 0}}]}
-  info: {effect: output, operands: [{message: {rest: 0}}]}
-  warn: {effect: output, operands: [{message: {rest: 0}}]}
-  error: {effect: output, operands: [{message: {rest: 0}}]}
-  debug: {effect: output, operands: [{message: {rest: 0}}]}
-  trace: {effect: output, operands: [{message: {rest: 0}}]}
+  log: {effect: output, stream: stdout, seen_by: [console, process.stdout, process.stderr], operands: [{message: {rest: 0}}]}
+  info: {effect: output, stream: stdout, seen_by: [console, process.stdout, process.stderr], operands: [{message: {rest: 0}}]}
+  warn: {effect: output, stream: stderr, seen_by: [console, process.stdout, process.stderr], operands: [{message: {rest: 0}}]}
+  error: {effect: output, stream: stderr, seen_by: [console, process.stdout, process.stderr], operands: [{message: {rest: 0}}]}
+  debug: {effect: output, stream: stdout, seen_by: [console, process.stdout, process.stderr], operands: [{message: {rest: 0}}]}
+  trace: {effect: output, stream: stderr, seen_by: [console, process.stdout, process.stderr], operands: [{message: {rest: 0}}]}

@@ -1,0 +1,76 @@
+obligation: "What an example prints to the standard output is compared with its output comment, and what it logs is not."
+pairs:
+- surface: go
+  rule: T408
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- go/positive/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+
+func Save(name string) error { return nil }
+-- go/positive/shop_test.go --
+package shop
+
+import (
+	"fmt"
+	"log"
+)
+
+func ExampleTotal() {
+	if err := Save("total"); err != nil {
+		log.Print(err)
+	}
+	fmt.Println(Total(1))
+	// Output: 2
+}
+-- go/control/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+
+func Save(name string) error { return nil }
+-- go/control/shop_test.go --
+package shop
+
+import (
+	"fmt"
+)
+
+func ExampleTotal() {
+	if err := Save("total"); err != nil {
+		fmt.Println(err)
+	}
+	fmt.Println(Total(1))
+	// Output: 2
+}
+-- go/unknown/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+
+func Save(name string) error { return nil }
+-- go/unknown/shop_test.go --
+package shop
+
+import (
+	"fmt"
+	"log"
+	"os"
+)
+
+func ExampleTotal() {
+	log.SetOutput(os.Stdout)
+	if err := Save("total"); err != nil {
+		log.Print(err)
+	}
+	fmt.Println(Total(1))
+	// Output: 2
+}
