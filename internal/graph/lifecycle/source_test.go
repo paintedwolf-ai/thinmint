@@ -764,6 +764,35 @@ func TestAssumptionsOfAProvider(t *testing.T) {
 	}
 }
 
+const pickingRows = `framework: one
+surfaces: [js, py]
+bind: [{ambient: true}]
+names:
+  pick:
+    - {takes: {types: [text, any]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
+    - {takes: {types: [integer, any]}, registers: suite, by: call, body: {argument: 1}}
+`
+
+// A test relies on what the choice of its row does, and on nothing if the
+// source itself settles the choice.
+func TestAssumptionsOfTheChoice(t *testing.T) {
+	t.Parallel()
+	guess := []resolve.Assumption{{Reason: resolve.PathNamesPackage, Name: "plugin"}}
+	for _, surface := range []string{"py", "js"} {
+		for name, c := range map[string]struct {
+			title *syntax.Draft
+			want  int
+		}{"a name": {st.Name("title"), 1}, "a text": {text("a"), 0}} {
+			tree := st.File(t, st.Surface(t, surface), "a", st.Call(st.Name("pick"), c.title, st.N(syntax.Lambda, st.P(syntax.PartBody, st.Block()))))
+			d := &double{ambient: []string{"pick"}, kinds: map[string]string{"title": "text"}, assumed: guess, trees: map[string]*syntax.Tree{"a": tree}}
+			tests, _ := discover(d, chainTables(t, pickingRows), nil, tree)
+			if len(tests) != 1 || len(tests[0].Assumed) != c.want {
+				t.Errorf("%s in %s: got %q, %+v", name, surface, summary(tests), tests)
+			}
+		}
+	}
+}
+
 // A test that gives its handle to code that is not known may have subtests that
 // are not found.
 func TestWhereTheHandleGoes(t *testing.T) {
