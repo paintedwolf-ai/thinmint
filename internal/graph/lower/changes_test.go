@@ -210,13 +210,18 @@ func TestLoopUncertaintyPathOrder(t *testing.T) {
 // earlier operand is unknown, and preserves post-check reachability in all cases.
 func TestNonFatalConjunctShortCircuit(t *testing.T) {
 	const rest = "import \"github.com/stretchr/testify/assert\""
+	hasOpOnPath := func(x *graph.Test, name string) bool {
+		return slices.ContainsFunc(x.Paths, func(p *graph.Path) bool {
+			return slices.ContainsFunc(p.Operations, func(op *graph.Operation) bool { return op.Name == name })
+		})
+	}
 	// 1. Short-circuit control: false && right() bypasses right(), post-check still reached.
 	short := testOf(t, "go", "assert.True(t, false && right())\nassert.True(t, after())", rest)
 	if len(short.Checks) != 2 {
 		t.Fatalf("short-circuit: got %d checks, want 2 (false and after)", len(short.Checks))
 	}
-	if slices.ContainsFunc(short.Operations, func(op *graph.Operation) bool { return op.Name == "right" }) {
-		t.Error("short-circuit: right() should not be evaluated")
+	if hasOpOnPath(short, "right") {
+		t.Error("short-circuit: right() should not run on any path")
 	}
 	if on, known := short.OnModeledPath(short.Checks[1]); !on || !known {
 		t.Errorf("short-circuit: post-check OnModeledPath = (%v, %v), want (true, true)", on, known)
@@ -227,8 +232,8 @@ func TestNonFatalConjunctShortCircuit(t *testing.T) {
 	if len(cont.Checks) != 3 {
 		t.Fatalf("continuing: got %d checks, want 3 (true, right(), after)", len(cont.Checks))
 	}
-	if !slices.ContainsFunc(cont.Operations, func(op *graph.Operation) bool { return op.Name == "right" }) {
-		t.Error("continuing: right() should be evaluated")
+	if !hasOpOnPath(cont, "right") {
+		t.Error("continuing: right() should run on a modeled path")
 	}
 	if on, known := cont.OnModeledPath(cont.Checks[2]); !on || !known {
 		t.Errorf("continuing: post-check OnModeledPath = (%v, %v), want (true, true)", on, known)
