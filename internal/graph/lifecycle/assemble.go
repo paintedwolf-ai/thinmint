@@ -61,12 +61,13 @@ func (e *engine) assemble(f *found) *Test {
 	t.Inputs = append(t.Inputs, in.of(f.body, f.role, f.decl, supplied)...)
 	in.noRows = false
 	e.addHooks(t, f, scopes, in)
-	t.assume(append([]role{f.role}, f.others...)...)
+	for one := f; one != nil; one = one.parent { // a subtest runs only if its parent does
+		t.assume(append([]role{one.role}, one.others...)...)
+	}
 	for _, s := range scopes {
 		for _, c := range s.family() {
 			t.assume(c.suite)
-			t.assume(c.rows...)
-			t.assume(c.gives...)
+			t.assume(c.marks...)
 			for _, d := range c.hooks {
 				t.assume(d.role)
 			}
@@ -95,17 +96,6 @@ func (f *found) result() Result {
 		return ResultSettles
 	}
 	return out
-}
-
-// assume keeps what the names of some roles rely on.
-func (t *Test) assume(roles ...role) {
-	for _, r := range roles {
-		for _, a := range r.id.Assumed {
-			if !slices.Contains(t.Assumed, a) {
-				t.Assumed = append(t.Assumed, a)
-			}
-		}
-	}
 }
 
 // within finds the class that an argument puts around the test.
