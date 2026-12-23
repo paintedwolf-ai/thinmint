@@ -259,7 +259,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("quantifier_kind", qValue, "universal_quantifiers", "Value is a universal or existential quantifier expression (all or any).", "value is unknown")
 	doc("boolean", qValue, "value_flow", "Value has statically established boolean type.", "never")
 	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
-	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
+	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "a call that is not resolved gives the value")
 	doc("double_derived", qValue, "auto_member_doubles", "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
 	doc("ambient", qValue, "ambient_reads", "Value reads an ambient environment variable or platform flag.", "an unresolved call gave the value")
 	doc("testing_handle", qValue, "declarations", "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")

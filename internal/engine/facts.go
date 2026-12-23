@@ -669,6 +669,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "number":
 		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
 	case "wildcard":
+		if !v.Wildcard && v.Origin != nil && v.Origin.Unknown {
+			return query.Unknown // the call may give a matcher
+		}
 		return truth(v.Wildcard)
 	case "double_derived":
 		if !v.Double || !v.DoubleAutoMembers || v.DoubleConfigured {
