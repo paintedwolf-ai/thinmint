@@ -116,6 +116,7 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 			in.double = &c.Steps[i]
 		}
 	}
+	in.optional = m.Optional()
 	row, unknown := m.Check(in.facts())
 	if row == nil {
 		return in, nil, nil
@@ -140,6 +141,15 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 		in.parameters = nil
 		row, unknown = m.Check(in.facts())
 		in.named(row)
+	}
+	if _, _, twice := in.placed(); twice && row != nil {
+		bare := *row
+		bare.Operands = nil
+		unknown = append(slices.Clone(unknown), "operands")
+		if len(row.Subject) > 0 {
+			unknown = append(unknown, "subject")
+		}
+		return in, &bare, unknown
 	}
 	return in, row, unknown
 }

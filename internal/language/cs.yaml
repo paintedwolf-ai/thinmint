@@ -8,6 +8,7 @@ rules:
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: none
+  scope.types: declaration
   scope.closure: shares
   scope.nested: shares
   scope.hoists: {module: [functions, types], class: [functions, types, bindings, constants], block: [functions]}
@@ -27,6 +28,8 @@ rules:
   member.self: {names: [this], base: [base]}
   member.open: "yes"
   member.dynamic: [TryGetMember, TryInvokeMember]
+  member.setters: []
+  member.names: {}
   member.enter: ""
   member.private: ""
   member.accessor: declared
