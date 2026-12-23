@@ -9,7 +9,9 @@ bind:
 throws: expect.JestAssertionError
 failure: throw
 names:
-  not: {effect: step, negates: next}
+  # One matcher ends the chain, so rest says no more than next would. It is written as in
+  # Vitest and Chai, which share web-expect.
+  not: {effect: step, negates: rest}
   resolves: {effect: step, settles: value}
   rejects: {effect: step, settles: failure}
   toBe: {effect: check, kind: identity, operands: [{expected: 0}]}
@@ -52,9 +54,26 @@ names:
   - {takes: {types: [text]}, effect: check, kind: snapshot, operands: [{expected: 0}], failure: record}
   toThrowErrorMatchingSnapshot: {effect: check, kind: snapshot, operands: [{message: 0}], use: must_fail, view: message, failure: record}
   toThrowErrorMatchingInlineSnapshot: {effect: check, kind: snapshot, operands: [{expected: 0}], use: must_fail, view: message, failure: record}
-  # Checks of what a mock returned have no row.
   toHaveBeenCalled: {effect: check, kind: interaction}
   toHaveBeenCalledTimes: {effect: check, kind: interaction, operands: [{count: 0}]}
   toHaveBeenCalledWith: {effect: check, kind: interaction, operands: [{matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}], compares: [deep, ignores_absent]}
   toHaveBeenLastCalledWith: {effect: check, kind: interaction, operands: [{position: {value: last}}, {matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}], compares: [deep, ignores_absent]}
   toHaveBeenNthCalledWith: {effect: check, kind: interaction, operands: [{position: 0}, {matcher: {rest: 1}, group: jest}, {arguments: {rest: 1}}], compares: [deep, ignores_absent]}
+  # Names from before Jest 30.
+  toBeCalled: toHaveBeenCalled
+  toBeCalledTimes: toHaveBeenCalledTimes
+  toBeCalledWith: toHaveBeenCalledWith
+  lastCalledWith: toHaveBeenLastCalledWith
+  nthCalledWith: toHaveBeenNthCalledWith
+  toThrowError: toThrow
+  # What a mock returned.
+  toHaveReturned: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  toHaveReturnedTimes: toHaveReturned
+  toHaveReturnedWith: toHaveReturned
+  toHaveLastReturnedWith: toHaveReturned
+  toHaveNthReturnedWith: toHaveReturned
+  toReturn: toHaveReturned
+  toReturnTimes: toHaveReturned
+  toReturnWith: toHaveReturned
+  lastReturnedWith: toHaveReturned
+  nthReturnedWith: toHaveReturned

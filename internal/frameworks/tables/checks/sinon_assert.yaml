@@ -3,37 +3,35 @@
 framework: sinon-assert
 surfaces: [js, ts, tsx]
 bind:
-- import: sinon
-- import: sinon.default
-- chain: sinon-sandbox
+- import: sinon.assert
+- import: sinon.default.assert
+- chain: sinon-assert
 failure: throw
 names:
-  assert.called: {effect: check, kind: interaction, subject: {argument: 0}}
-  assert.notCalled: {effect: check, kind: interaction, subject: {argument: 0}, negates: next}
-  assert.calledOnce: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 1}}]}
-  assert.calledTwice: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 2}}]}
-  assert.calledThrice: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 3}}]}
-  assert.callCount: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: 1}]}
-  assert.calledWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
-  assert.calledOnceWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 1}}, {matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
-  assert.match: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.calledOn: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.alwaysCalledOn: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.calledWithNew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.alwaysCalledWithNew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.calledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.alwaysCalledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.calledOnceWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.neverCalledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.calledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.alwaysCalledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.calledOnceWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.neverCalledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.alwaysCalledWithExactly: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.threw: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.alwaysThrew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
-  assert.callOrder: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
-  assert.pass: {effect: none}
-  assert.fail: {effect: failure, operands: [{message: 0}]}
-  verify: {effect: check, kind: unknown}
-  verifyAndRestore: verify
+  called: {effect: check, kind: interaction, subject: {argument: 0}}
+  notCalled: {effect: check, kind: interaction, subject: {argument: 0}, negates: next}
+  calledOnce: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 1}}]}
+  calledTwice: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 2}}]}
+  calledThrice: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 3}}]}
+  callCount: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: 1}]}
+  calledWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
+  calledOnceWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 1}}, {matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
+  match: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledOn: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledOn: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledWithNew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledWithNew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledOnceWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  neverCalledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledOnceWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  neverCalledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledWithExactly: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  threw: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysThrew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  callOrder: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  pass: {effect: none}
+  fail: {effect: failure, operands: [{message: 0}]}
