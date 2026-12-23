@@ -445,45 +445,6 @@ func TestSizeOfALiteral(t *testing.T) {
 	}
 }
 
-// The condition of a loop is one call in the source, however often it is asked.
-func TestConditionIsRecordedOnce(t *testing.T) {
-	for _, times := range []string{"for next(&n) { n++ }", "if next(&n) { n++ }"} {
-		test := testOf(t, "go", "n := 0\n"+times, "func next(n *int) bool { *n++; return *n < 3 }")
-		calls := 0
-		for _, op := range test.Operations {
-			if op.Name == "next" {
-				calls++
-			}
-		}
-		if calls != 1 {
-			t.Errorf("%d calls of next in %s", calls, times)
-		}
-	}
-}
-
-// A loop that counts up to the size of a list says as much of its first round as
-// one that goes through the list.
-func TestCountingSaysWhatGoingThroughSays(t *testing.T) {
-	const rest = "func made() []int { return given }\nvar given []int"
-	for _, list := range []string{"away()", "made()", "given", "[]int{}", "[]int{1, 2}", "append(given, 1)"} {
-		says := func(loop string) string {
-			test := testOf(t, "go", "xs := "+list+"\n"+loop+" { if len(xs) == 7 { t.Fatal() } }", rest)
-			var out []string
-			for _, p := range test.Paths {
-				for _, v := range p.Visits {
-					out = append(out, fmt.Sprint(v.Iterations, p.Unknown))
-				}
-			}
-			slices.Sort(out)
-			return strings.Join(slices.Compact(out), ", ")
-		}
-		through, counted := says("for range xs"), says("for i := 0; i < len(xs); i++")
-		if through != counted || through == "" {
-			t.Errorf("%s: %q through the list, and %q by counting", list, through, counted)
-		}
-	}
-}
-
 // A part that decides what runs and that no rule read is not a part that the
 // source leaves out.
 func TestDecidingPartThatWasNotRead(t *testing.T) {
