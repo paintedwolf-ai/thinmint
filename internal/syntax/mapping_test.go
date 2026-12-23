@@ -150,11 +150,14 @@ func TestKeysWithoutAMeaning(t *testing.T) {
 		"value that is never found": {"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function, dfeer: block}}}, parts: {body: {child: [_expression]}}}",
 			"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function}}}, parts: {body: {child: [_expression]}}}"},
 	} {
-		if err := load("  defer_statement: " + c.good); err != nil {
-			t.Errorf("%s: the control does not load: %v", name, err)
-		}
-		if err := load("  defer_statement: " + c.bad); err == nil {
-			t.Errorf("%s: no error", name)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if err := load("  defer_statement: " + c.good); err != nil {
+				t.Errorf("the control does not load: %v", err)
+			}
+			if err := load("  defer_statement: " + c.bad); err == nil {
+				t.Error("no error")
+			}
+		})
 	}
 }
