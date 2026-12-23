@@ -19,13 +19,17 @@ func (w spread) mutated(object *graph.Value) {
 // lose makes what a slot holds unknown. It depends on what it was and on what
 // may have written it.
 func (w spread) lose(s *slot, by *graph.Value) {
+	if s.ofLoss {
+		w.loseAll(s.object, by)
+		return
+	}
 	before := w.now.env.get(s)
 	v := w.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: s.title(), Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by}})
 	if before != nil {
 		v.Type = before.Type
 		v.Deps = append(v.Deps, before)
 	}
-	w.about[v] = about{stands: true}
+	w.about[v] = about{stands: true, was: before}
 	w.set(s, v)
 }
 
@@ -53,11 +57,7 @@ func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool)
 		return
 	}
 	w.loseInside(object, by, seen)
-	for _, s := range slices.Clone(w.byObject[object]) {
-		if w.now.env.get(s) != nil {
-			w.lose(s, by)
-		}
-	}
+	w.loseAll(object, by)
 	if s := w.about[object].address; s != nil && s.object != object {
 		w.lose(s, by)
 	}
@@ -90,7 +90,9 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 		out = append(out, w.now.env.get(s))
 	}
 	for _, s := range w.byObject[v] {
-		out = append(out, w.now.env.get(s))
+		if x := w.now.env.kept(s); x != nil {
+			out = append(out, x)
+		}
 	}
 	return out
 }

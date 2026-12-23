@@ -27,10 +27,13 @@ type cells struct {
 	values *[cellsPer]cell
 }
 
-// cell is a slot that was set and what it holds.
+// cell is a slot that was set, what it holds and since which point of the walk.
+// The slot for the losses of an object has the last of them.
 type cell struct {
 	slot  *slot
 	value *graph.Value
+	at    int
+	loss  *loss
 }
 
 // push returns a copy that can change on its own.
@@ -42,11 +45,39 @@ func (e *env) push() *env {
 // covers says that the tree has a place for a slot of this number.
 func (e *env) covers(at int) bool { return at>>(cellBits*(e.levels+1)) == 0 }
 
+// get is what a slot holds. If code may have changed that, it now is an unknown
+// value.
 func (e *env) get(s *slot) *graph.Value {
-	if c := e.cell(s); c.slot != nil {
-		return c.value
+	v, at, by := e.last(s)
+	if v == nil || by == nil {
+		return v
 	}
-	return s.first
+	v = by.value(s, v, at)
+	e.set(s, v, by.at)
+	by.state.hold(holder{s, v}, v, 0)
+	return v
+}
+
+// kept is what a slot holds if no code may have changed it, and nil otherwise.
+func (e *env) kept(s *slot) *graph.Value {
+	if v, _, by := e.last(s); by == nil {
+		return v
+	}
+	return nil
+}
+
+// last is what a slot held last, since when, and what may have changed it after.
+func (e *env) last(s *slot) (v *graph.Value, at int, by *loss) {
+	v, at = s.first, s.since
+	if c := e.cell(s); c.slot != nil {
+		v, at = c.value, c.at
+	}
+	if s.losses != nil {
+		if l := e.cell(s.losses).loss; l != nil && l.at > at {
+			return v, at, l
+		}
+	}
+	return v, at, nil
 }
 
 // unset says that a variable is not declared yet at this point. Nothing on such
@@ -69,38 +100,44 @@ func (e *env) cell(s *slot) cell {
 	return n.values[s.at%cellsPer]
 }
 
-func (e *env) set(s *slot, v *graph.Value) {
+func (e *env) set(s *slot, v *graph.Value, at int) { e.write(cell{slot: s, value: v, at: at}) }
+
+func (e *env) lose(s *slot, l *loss) { e.write(cell{slot: s, at: l.at, loss: l}) }
+
+func (e *env) write(c cell) {
+	s := c.slot
 	for !e.covers(s.at) {
 		if e.root != nil {
 			e.root = &cells{below: [cellsPer]*cells{e.root}}
 		}
 		e.levels++
 	}
-	e.root = e.root.with(s, v, e.levels)
+	e.root = e.root.with(c, e.levels)
 }
 
-// with returns a copy in which a slot holds a value.
-func (n *cells) with(s *slot, v *graph.Value, level int) *cells {
+// with returns a copy with one more cell.
+func (n *cells) with(c cell, level int) *cells {
 	var out cells
 	if n != nil {
 		out = *n
 	}
 	if level > 0 {
-		i := s.at >> (cellBits * level) % cellsPer
-		out.below[i] = out.below[i].with(s, v, level-1)
+		i := c.slot.at >> (cellBits * level) % cellsPer
+		out.below[i] = out.below[i].with(c, level-1)
 		return &out
 	}
 	values := [cellsPer]cell{}
 	if out.values != nil {
 		values = *out.values
 	}
-	values[s.at%cellsPer] = cell{s, v}
+	values[c.slot.at%cellsPer] = c
 	out.values = &values
 	return &out
 }
 
 // changedSlots lists the slots that hold something else in a flow than in base,
-// and that something can still read, in the order of first use.
+// and that something can still read, in the order of first use. What objects lost
+// comes first, since what is set after it is known again.
 func changedSlots(base *env, flows []flow) []*slot {
 	seen := map[*slot]bool{}
 	var out []*slot
@@ -119,7 +156,15 @@ func changedSlots(base *env, flows []flow) []*slot {
 			}
 		})
 	}
-	slices.SortFunc(out, func(a, b *slot) int { return cmp.Compare(a.at, b.at) })
+	slices.SortFunc(out, func(a, b *slot) int {
+		if a.ofLoss != b.ofLoss {
+			if a.ofLoss {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.at, b.at)
+	})
 	return out
 }
 

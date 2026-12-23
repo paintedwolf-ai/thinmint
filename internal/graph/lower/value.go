@@ -34,7 +34,7 @@ func (w *walker) run(n syntax.Node) *graph.Value {
 	w.statement = n
 	v := w.eval(n)
 	for _, s := range w.temps[before:] {
-		w.now.env.set(s, nil)
+		w.now.env.set(s, nil, 0)
 	}
 	w.temps = w.temps[:before]
 	return v
@@ -172,7 +172,7 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 				w.record(w.span(i))
 			}
 			last = w.run(i)
-			if at < len(items)-1 || !w.gives(n) {
+			if at < len(items)-1 || !w.givesValue(n) {
 				w.dropped(i, last)
 			}
 		}
@@ -340,9 +340,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name, v.ShapeKind = collectionKind, form, shapeOf(n)
 	v.Iterates(w.size(v))
-	if w.isRecord(n) {
-		w.about[v] = about{record: true}
-	}
+	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n)}
 	all, _ := w.parts(v)
 	for _, p := range all {
 		if p.value != nil && w.about[p.value].literal == nil { // what cannot change needs no note
