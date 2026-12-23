@@ -140,7 +140,7 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Literal:
 		return w.literal(n, n.Literal())
 	case syntax.Template:
-		return w.derived(n, "template", w.all(n.All(syntax.PartParts))...)
+		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
 	case syntax.Collection:
 		return w.collection(n)
 	case syntax.Member:
@@ -257,8 +257,15 @@ func (w *walker) supply(name string) *graph.Value {
 
 // first is the value of a variable that nothing on these paths has written.
 func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
+	if w.importedLate(id) {
+		v := w.made(n, "id")
+		v.Unknown = true
+		return v
+	}
 	if c, ok := w.Constant(n); ok && c.Literal.Complete {
-		return w.literal(n, c.Literal)
+		v := w.literal(n, c.Literal)
+		v.Unknown = v.Unknown || w.replaced && id.Decl.Valid() && !id.Decl.Has(syntax.IsConstant)
+		return v
 	}
 	v := w.made(n, "id")
 	w.declared(v, id, nil)
@@ -267,6 +274,18 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	known.outside = id.Decl.Valid()
 	w.about[v] = known
 	return v
+}
+
+// importedLate says that code imports a name while it runs, after a double has
+// stood in its place. What it then has depends on when that was.
+func (w *state) importedLate(id resolve.Identity) bool {
+	if id.Outcome != resolve.Definite || !id.Binding.Scope.Valid() || id.Binding.Scope.Kind() == syntax.Module {
+		return false
+	}
+	return slices.ContainsFunc(w.standing.begun, func(d *double) bool {
+		at := d.at.name
+		return at.Scope.Valid() && at.Scope != id.Binding.Scope && at.Name == id.Decl.Name() && id.Decl.Tree() == at.Scope.Tree() && !functionAround(id.Decl.Parent()).Valid()
+	})
 }
 
 // declared notes that a value is a function or class of the project.
