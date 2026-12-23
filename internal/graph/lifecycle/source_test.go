@@ -729,7 +729,7 @@ func TestWhereAssumptionsReach(t *testing.T) {
 	}
 }
 
-const givingRows = `framework: one
+const providerRows = `framework: one
 surfaces: [js, py]
 bind: [{import: plugin}]
 names:
@@ -756,7 +756,7 @@ func TestAssumptionsOfAProvider(t *testing.T) {
 			test := with(st.Func("test_a"), takes(c.takes...))
 			tree := st.File(t, st.Surface(t, surface), "a", fixture, test)
 			d := &double{imports: map[string]string{"plugin": "plugin"}, assumed: guess, trees: map[string]*syntax.Tree{"a": tree}}
-			tests, _ := discover(d, chainTables(t, givingRows, takingRows), nil, tree)
+			tests, _ := discover(d, chainTables(t, providerRows, takingRows), nil, tree)
 			if len(tests) != 1 || len(tests[0].Assumed) != c.want {
 				t.Errorf("%s in %s: got %+v", name, surface, tests)
 			}
