@@ -16,6 +16,7 @@ func TestFurtherNamesOfAFunctionWhereTheNamesAreRead(t *testing.T) {
 		"sorted(set(globals()))":          true,
 		"[name for name in list(vars())]": true,
 		"len(globals())":                  true,
+		"__import__('lib', globals())":    true,
 		"fill(globals())":                 false,
 		"dict(globals())":                 false,
 		"sorted(names, key=globals())":    false,
