@@ -57,6 +57,10 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			continue
 		}
 		guards[i] = b.condition(arm)
+		if i == len(arms)-1 && last < 0 && b.takesAll(arm, guards[i]) {
+			last, guards[i] = i, nil
+			continue
+		}
 		if len(arms) == 1 && b.onlyOutput(arm) {
 			b.inert(arm.One(syntax.PartTest), "output_only", guards[i])
 		}
@@ -98,6 +102,12 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		}
 	}
 	b.now = b.join(b.base, append(ended, falling)...)
+}
+
+// takesAll says that an arm with a pattern is taken by whatever comes to it.
+func (b *branching) takesAll(arm syntax.Node, guard *graph.Value) bool {
+	l := b.about[guard].literal
+	return l != nil && !arm.One(syntax.PartTest).Valid() && l.Form == "bool" && l.Value == "true"
 }
 
 // leftOut says that a part which a node lacks is not in the source either, and
