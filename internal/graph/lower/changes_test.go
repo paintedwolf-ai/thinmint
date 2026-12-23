@@ -186,11 +186,20 @@ func TestLoopUncertaintyPathOrder(t *testing.T) {
 	}{
 		{"check before uncertain loop", "py", "assert first()\nfor x in unknown():\n    return", "", 0, true, true},
 		{"check in uncertain loop body", "py", "for x in unknown():\n    assert x", "", 0, false, false},
+		{"check in finite slice loop body", "go", "for _, x := range rows {\n    if x != 1 {\n        t.Fatal(x)\n    }\n}", "var rows []int", 0, false, false},
+		{"check after finite slice loop", "go", "for range rows {\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, true, true},
+		{"check after finite slice loop with unresolved call", "go", "for range rows {\n    work()\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, false, false},
+		{"check after named finite slice type loop", "go", "for range namedRows() {\n}\nif got() != 1 {\n    t.Fatal()\n}", "type Rows []int\nfunc namedRows() Rows { return nil }", 0, true, true},
 		{"check in nil channel loop body", "go", "for x := range nilChan() {\n    if x != 1 {\n        t.Fatal(x)\n    }\n}", "func nilChan() chan int { return nil }", 0, false, false},
 		{"check after nil channel empty loop", "go", "for range nilChan() {\n}\nif got() != 1 {\n    t.Fatal()\n}", "func nilChan() chan int { return nil }", 0, false, false},
+		{"check after inferred channel helper loop", "go", "ch := makeChan()\nfor range ch {\n}\nif got() != 1 {\n    t.Fatal()\n}", "func makeChan() chan int { return make(chan int) }", 0, false, false},
+		{"check after named channel type loop", "go", "for range namedChan() {\n}\nif got() != 1 {\n    t.Fatal()\n}", "type Ch chan int\nfunc namedChan() Ch { return nil }", 0, false, false},
+		{"check after unresolved iterable loop", "py", "for x in unknown():\n    pass\nassert after()", "", 0, false, false},
+		{"check after finite slice body that exits", "go", "for range rows {\n    return\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, false, false},
 		{"check after body that exits", "py", "for x in unknown():\n    return\nassert after()", "", 0, false, false},
 		{"check after finite argv loop", "py", "import sys\nfor x in sys.argv[1:]:\n    pass\nassert after()", "", 0, true, true},
 		{"nested body doubt preserved when loop must run", "py", "for x in [1]:\n    try:\n        other()\n        return\n    except Exception:\n        pass\nassert after()", "", 0, false, false},
+		{"nested body doubt preserved inside finite slice loop", "go", "for range rows {\n    if cond() {\n        return\n    }\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			x := testOf(t, c.surface, c.body, c.rest)
@@ -203,6 +212,57 @@ func TestLoopUncertaintyPathOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Independent check-free setup loops and repeated diamonds before a loop
+// reconverge without hitting the path limit, preserving post-loop check
+// reachability and zero/nonzero visit evidence.
+func TestLoopVisitScalingAndReconvergence(t *testing.T) {
+	t.Run("sequence of independent setup loops before unconditional check", func(t *testing.T) {
+		var body strings.Builder
+		body.WriteString("import sys\n")
+		for i := range 12 {
+			fmt.Fprintf(&body, "for x%d in sys.argv[1:]:\n    setup(x%d)\n", i, i)
+		}
+		body.WriteString("assert after()\n")
+		x := testOf(t, "py", body.String(), "")
+		if slices.Contains(x.Reasons, "path limit") {
+			t.Fatalf("setup loops hit path limit: reasons=%v paths=%d", x.Reasons, len(x.Paths))
+		}
+		if len(x.Checks) != 1 {
+			t.Fatalf("got %d checks, want 1", len(x.Checks))
+		}
+		if on, known := x.OnModeledPath(x.Checks[0]); !on || !known {
+			t.Errorf("OnModeledPath = (%v, %v), want (true, true)", on, known)
+		}
+	})
+
+	t.Run("repeated diamonds before a loop reconverge with shared zero visit", func(t *testing.T) {
+		var body strings.Builder
+		body.WriteString("import sys\n")
+		for i := range 10 {
+			fmt.Fprintf(&body, "if cond%d():\n    step%d()\n", i, i)
+		}
+		body.WriteString("for row in sys.argv[1:]:\n    assert row\n")
+		x := testOf(t, "py", body.String(), "")
+		if slices.Contains(x.Reasons, "path limit") {
+			t.Fatalf("diamonds before loop hit path limit: reasons=%v paths=%d", x.Reasons, len(x.Paths))
+		}
+		var sawZero, sawOne bool
+		for _, p := range x.Paths {
+			for _, v := range p.Visits {
+				if v.Iterations == 0 && !p.Unknown && len(p.Checks) == 0 {
+					sawZero = true
+				}
+				if v.Iterations == 1 && len(p.Checks) == 1 {
+					sawOne = true
+				}
+			}
+		}
+		if !sawZero || !sawOne {
+			t.Errorf("sawZero=%v sawOne=%v, want both true (paths=%d)", sawZero, sawOne, len(x.Paths))
+		}
+	})
 }
 
 // A non-fatal conjunctive check short-circuits when an earlier operand is false,

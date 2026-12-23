@@ -121,17 +121,21 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	}
 	base := l.fork()
 	none := flow{env: base.push()}
+	var zero *graph.Visit
 	if least == 0 {
+		zero = &graph.Visit{Loop: l.facts}
 		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
 			none.paths[i].unknown = none.paths[i].unknown || unsure
 			none.paths[i].doubted = none.paths[i].doubted || unsure
-			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
+			l.recordOn(&none.paths[i], zero)
 		}
 	}
+	does := l.codeOf(l.n)
+	finite := unsure && l.finite(guard, map[*graph.Value]bool{}) && !does.others && !does.throws && !does.open && len(does.changes) == 0
 	if most == 0 {
 		l.now = flow{env: base.push()}
-	} else if unsure {
+	} else if unsure && !finite {
 		l.now.paths = slices.Clone(l.now.paths)
 		for i := range l.now.paths {
 			l.now.paths[i].doubted = true
@@ -150,8 +154,21 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 			l.facts.Element = items[0].Args[len(items[0].Args)-1]
 		}
 	}
-	l.record(&graph.Visit{Loop: l.facts, Iterations: 1})
+	one := &graph.Visit{Loop: l.facts, Iterations: 1}
+	l.record(one)
+	exitsBefore := len(l.out)
+	if finite {
+		l.inDoubtLoop++
+	}
 	broken := l.iteration(base, body)
+	if finite {
+		l.inDoubtLoop--
+		if len(l.out) > exitsBefore {
+			l.now = l.now.doubted()
+			broken = broken.doubted()
+		}
+	}
+	l.keepVisits(zero, one, &none, &l.now, &broken)
 	ended := l.join(base, none, l.now)
 	l.now = broken
 	return ended
@@ -177,11 +194,12 @@ func (l *looping) while() flow {
 		l.now = yes
 		return no
 	}
+	var zero *graph.Visit
 	if first {
 		counter := l.counter(test)
 		ended = decide()
 		if counter != nil {
-			ended = l.withoutRound(ended, test)
+			ended, zero = l.withoutRound(ended, test)
 		}
 		l.carried()
 		if counter != nil {
@@ -193,13 +211,15 @@ func (l *looping) while() flow {
 	} else {
 		l.carried()
 	}
-	l.record(&graph.Visit{Loop: l.facts, Iterations: 1})
+	one := &graph.Visit{Loop: l.facts, Iterations: 1}
+	l.record(one)
 	broken := l.iteration(base, func() {
 		l.eval(l.n.One(syntax.PartBody))
 	})
 	for _, s := range l.n.All(syntax.PartStep) {
 		l.run(s)
 	}
+	l.keepVisits(zero, one, &ended, &l.now, &broken)
 	switch {
 	case !first:
 		ended = l.join(base, ended, decide())
@@ -242,13 +262,13 @@ func (l *looping) counter(test syntax.Node) *slot {
 // withoutRound is the way on which a loop that counts never runs its body. Where
 // the first value does not decide the condition, the bound answers as a list
 // would that is gone through.
-func (l *looping) withoutRound(none flow, test syntax.Node) flow {
+func (l *looping) withoutRound(none flow, test syntax.Node) (flow, *graph.Visit) {
 	none.paths = slices.Clone(none.paths)
 	if none.live() && l.now.live() {
 		least, most, bound := l.upTo(l.facts.Guard)
 		switch {
 		case least > 0:
-			return flow{env: none.env}
+			return flow{env: none.env}, nil
 		case most == 0:
 			l.now = flow{env: l.now.env}
 		case !l.mayBeEmpty(bound, map[*graph.Value]bool{}):
@@ -256,10 +276,32 @@ func (l *looping) withoutRound(none flow, test syntax.Node) flow {
 			l.tell(unknown{reason: "whether a condition holds in the first round", at: test, extent: graph.VariableExtent, ofPath: true})
 		}
 	}
+	zero := &graph.Visit{Loop: l.facts}
 	for i := range none.paths {
-		l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
+		l.recordOn(&none.paths[i], zero)
 	}
-	return none
+	return none, zero
+}
+
+// keepVisits distinguishes 0-iteration and >=1-iteration paths in history when
+// the loop body contains checks, avoiding exponential path splitting on
+// check-free setup loops while preserving shared visit identity.
+func (l *looping) keepVisits(zero, one *graph.Visit, none, body, broken *flow) {
+	if len(l.facts.Checks) == 0 {
+		return
+	}
+	mark := func(f *flow, v *graph.Visit) {
+		if v == nil || !f.live() {
+			return
+		}
+		f.paths = slices.Clone(f.paths)
+		for i := range f.paths {
+			f.paths[i].seen = l.history.after(f.paths[i].seen, v)
+		}
+	}
+	mark(none, zero)
+	mark(body, one)
+	mark(broken, one)
 }
 
 // upTo is how often a loop runs that counts from zero up to a bound, and what the
@@ -373,4 +415,37 @@ func (w *knowledge) mayBeEmpty(v *graph.Value, seen map[*graph.Value]bool) bool 
 		})
 	}
 	return w.about[v].anySize
+}
+
+// finite reports whether v is positively known to iterate finitely (a bounded
+// size, known finite collection/string/comprehension, or declared finite
+// collection type). Absence of a channel type never proves finiteness.
+func (w *knowledge) finite(v *graph.Value, seen map[*graph.Value]bool) bool {
+	if v == nil || seen[v] {
+		return false
+	}
+	seen[v] = true
+	defer delete(seen, v)
+	if w.about[v].stands != nil {
+		return w.finite(w.about[v].stands, seen)
+	}
+	if s := w.about[v].sized; s != nil && s.most >= 0 {
+		return true
+	}
+	if w.about[v].finite || w.about[v].anySize || v.Text != nil || v.Type == "text" {
+		return true
+	}
+	switch {
+	case v.Kind == collectionKind:
+		return !slices.ContainsFunc(v.Args, func(a *graph.Value) bool {
+			return a.Kind == spreadKind && (len(a.Args) == 0 || !w.finite(a.Args[0], seen))
+		})
+	case v.Kind == "comprehension" && len(v.Args) > 0:
+		return w.finite(v.Args[0], seen)
+	case v.Origin != nil && v.Origin.Returned != nil:
+		return w.finite(v.Origin.Returned, seen)
+	case v.IterKind != graph.IteratorNone && v.IterKind != graph.IteratorUnknown && len(v.IterSources) > 0:
+		return !slices.ContainsFunc(v.IterSources, func(of *graph.Value) bool { return !w.finite(of, seen) })
+	}
+	return false
 }
