@@ -38,13 +38,14 @@ var said = map[string]string{
 	"kind unknown":      "the kind says so itself, and a rule gets unknown from it",
 	"kind ends_process": "the kind is what the check states about the process, and nothing after it changes",
 
-	"syntax regex":  "how a pattern is written matters to the replay in the engine, not to what runs",
-	"nulls null":    "how a null is compared matters to the replay in the engine, not to what runs",
-	"accepts_type":  "which types a check accepts matters only to a replay, and no rule replays a check of a type",
-	"boxes":         "how a type is boxed matters only to a replay, and no rule replays a check of a type",
-	"skip_when":     "it differs only for a skip: TestSkip",
-	"never_accepts": "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
-	"accepts":       "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
+	"syntax regex":   "how a pattern is written matters to the replay in the engine, not to what runs",
+	"nulls null":     "how a null is compared matters to the replay in the engine, not to what runs",
+	"returns holder": "it needs yields, and then the value has the chain that yields names",
+	"accepts_type":   "which types a check accepts matters only to a replay, and no rule replays a check of a type",
+	"boxes":          "how a type is boxed matters only to a replay, and no rule replays a check of a type",
+	"skip_when":      "it differs only for a skip: TestSkip",
+	"never_accepts":  "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
+	"accepts":        "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
 }
 
 // read are the keys that the reader follows. The steps say what came of them.

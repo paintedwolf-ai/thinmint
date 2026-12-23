@@ -31,6 +31,9 @@ rules:
   member.accessor: declared
   member.promotes: none
   member.keys: "no"
+  member.static: shared
+  member.calls: {}
+  member.rebinds: []
   name.path: {separator: '\', root: '\'}
   name.calls: "no"
   name.case: [function, class, method]
@@ -40,14 +43,11 @@ rules:
   pattern.name: constant
   construct.by: {by: keyword, constructor: __construct}
   value.falsy: ["null", zero, empty_text, zero_text, empty_collection]
-  value.eq: coerces
   value.types: {array: [list, map], bool: bool, "false": bool, float: float, int: integer, iterable: [list, map, object], "null": "null", object: object, string: text, "true": bool}
   value.copies: [collection]
   operator.user: [text, iterate, index]
-  call.order: left
   call.async: none
   loop.single: item
-  binding.success: []
   return.last: none
   failure.types:
     root: \Throwable

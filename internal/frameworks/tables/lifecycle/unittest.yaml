@@ -8,4 +8,5 @@ names:
   skip: {by: annotation, modifies: [skip]}
   skipIf: {by: annotation, modifies: [skip], skip_when: "true", condition: [{argument: 0}, {argument: condition}]}
   skipUnless: {by: annotation, modifies: [skip], skip_when: "false", condition: [{argument: 0}, {argument: condition}]}
+  addModuleCleanup: {registers: hook, by: call, when: after, each: scope, order: reversed, body: {argument: 0}}
   expectedFailure: {by: annotation, modifies: [must_fail]}

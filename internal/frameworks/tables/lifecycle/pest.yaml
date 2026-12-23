@@ -1,0 +1,14 @@
+# Pest 5.5, src/Functions.php. What tests/Pest.php gives to other files, a base class or hooks, has no
+# row here, and neither has a dataset with a name.
+framework: pest
+surfaces: [php]
+bind: [{ambient: true}]
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: ignored, yields: pest-test}
+  it: test
+  todo: {registers: test, by: call, title: {argument: 0}, modifies: [skip], yields: pest-test}
+  describe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, yields: pest-suite}
+  beforeAll: {registers: hook, by: call, when: before, each: scope, body: {argument: 0}}
+  beforeEach: {registers: hook, by: call, when: before, each: test, order: written, body: {argument: 0}}
+  afterEach: {registers: hook, by: call, when: after, each: test, body: {argument: 0}}
+  afterAll: {registers: hook, by: call, when: after, each: scope, body: {argument: 0}}

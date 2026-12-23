@@ -14,10 +14,12 @@ import (
 type program interface {
 	checks.Names
 	Tree(path string) (*syntax.Tree, bool)
-	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base)
+	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
 	Declares(class syntax.Node) []syntax.Node
 	Type(n syntax.Node) resolve.Identity
 	Dependencies(path string) []string
+	Named(of resolve.Identity, name string) resolve.Identity
+	Path(at syntax.Node, text string) resolve.Identity
 }
 
 // Scan finds the tests of a program. It reads each file once and is safe for use
@@ -85,7 +87,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		scopes: map[syntax.Node]*scope{},
 	}
 	top := e.file(t)
-	e.walk(t.Root(), place{scope: top, mark: top.mark})
+	e.walk(t.Root(), place{scope: top, mark: top.mark.and(top.flag)})
 	out := make([]*Test, len(e.found))
 	made := map[*found]*Test{}
 	for i, one := range e.found {
@@ -104,6 +106,7 @@ type reader struct {
 	marks   map[*frameworks.Marks]markReads
 	byName  map[string][]provision     // by surface
 	calls   map[string]map[string]bool // by surface, the names that register when called
+	relied  []resolve.Assumption       // what the constants read since gather started rely on
 }
 
 // engine collects the tests of a file with their scopes.
@@ -113,7 +116,7 @@ type engine struct {
 	found        []*found
 	unclassified []Unclassified
 	focused      []*focus
-	launches     map[syntax.Node]bool // the classes that a call runs as a suite, nil until one is asked for
+	launches     map[syntax.Node][]resolve.Assumption // the classes that a call runs as a suite, with what finding that relies on, nil until one is asked for
 }
 
 // found is a registered test before its surroundings are known in full.
@@ -135,6 +138,7 @@ type place struct {
 	loops  []syntax.Node // the loops around it since the last suite or test
 	parent *found
 	calls  []syntax.Node // the functions of the tree that the test called to get here
+	via    []syntax.Node // the calls of them
 	direct bool          // an item of a suite's own body
 	inBody bool          // inside the body of a test, and not of a suite in it
 }

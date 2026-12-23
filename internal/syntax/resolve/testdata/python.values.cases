@@ -85,7 +85,6 @@ print(n) #? n
 
 === class attribute that a subclass sets
 constant: varies
-today: wrong (17 constants)
 --- t.py
 class A:
     rate = 3
@@ -97,7 +96,6 @@ B().f()
 
 === class attribute set on the object
 constant: varies
-today: wrong (17 constants)
 --- t.py
 class A:
     rate = 3
@@ -107,7 +105,6 @@ print(a.rate) #? a.rate
 
 === class attribute set on the class
 constant: varies
-today: wrong (17 constants)
 --- t.py
 class A:
     rate = 3
@@ -221,7 +218,6 @@ print(xs) #? xs
 
 === list inside a list that a method grows
 constant: varies
-today: wrong (17 constants)
 --- t.py
 xs = [[1]]
 xs[0].append(2)
@@ -229,7 +225,6 @@ print(xs) #? xs
 
 === list inside a list that a loop changes
 constant: varies
-today: wrong (17 constants)
 --- t.py
 xs = [[1]]
 for x in xs: x.append(2)
@@ -237,7 +232,6 @@ print(xs) #? xs
 
 === list grown through a choice
 constant: varies
-today: wrong (17 constants)
 --- t.py
 xs = [1]
 (xs or []).append(2)
@@ -245,7 +239,6 @@ print(xs) #? xs
 
 === list that a target of a loop writes
 constant: varies
-today: wrong (17 constants)
 --- t.py
 xs = [1]
 for xs[0] in [5]: pass
@@ -253,7 +246,6 @@ print(xs) #? xs
 
 === list whose item is given again among several
 constant: varies
-today: wrong (17 constants)
 --- t.py
 xs = [1]
 xs[0], y = 2, 3
@@ -261,7 +253,6 @@ print(xs) #? xs
 
 === list inside a list passed to a call
 constant: varies
-today: wrong (17 constants)
 --- t.py
 def f(v): v.append(2)
 xs = [[1]]
@@ -270,7 +261,6 @@ print(xs) #? xs
 
 === list grown through another file
 constant: varies
-today: wrong (17 constants)
 --- m.py
 xs = [1]
 --- n.py
@@ -298,7 +288,6 @@ print(xs) #? xs
 
 === list that a lambda gives out
 constant: varies
-today: wrong (17 constants)
 --- t.py
 xs = [1]
 f = lambda: xs
@@ -321,7 +310,6 @@ print(d) #? d
 
 === record with a key twice
 constant: [a:2]
-today: wrong (17 constants)
 --- t.py
 d = {"a": 1, "a": 2}
 print(d) #? d
@@ -349,7 +337,7 @@ print(n) #? n
 
 === kind of what a decorated function gives
 kinds: text
-today: wrong (18 kinds)
+today: unknown
 --- t.py
 def wrap(f): return lambda: "a"
 @wrap
@@ -359,7 +347,6 @@ print(n) #? n
 
 === kind of an attribute that a subclass sets
 kinds: text
-today: wrong (18 kinds)
 --- t.py
 class A:
     rate = 3
@@ -371,7 +358,6 @@ B().f()
 
 === kind of an attribute set on the object
 kinds: text
-today: wrong (18 kinds)
 --- t.py
 class A:
     rate = 3
@@ -467,7 +453,6 @@ def f(): #? f
 
 === writes that an import makes
 writes: n
-today: wrong (19 touches)
 --- m.py
 n = 1
 --- t.py
@@ -478,7 +463,6 @@ def f(): #? f
 
 === writes that a def makes
 writes: n
-today: wrong (19 touches)
 --- t.py
 n = 0
 def f(): #? f
@@ -541,7 +525,6 @@ def f(): #? f
 
 === writes to an item in a list of targets
 writes: xs
-today: wrong (19 touches)
 --- t.py
 xs = [0]
 def f(): #? f
@@ -558,7 +541,7 @@ def f(): #? f
 
 === writes to an item that a call finds
 writes: xs
-today: wrong (19 touches)
+today: unknown
 --- t.py
 xs = [0]
 def get(): return xs
@@ -567,9 +550,339 @@ def f(): #? f
 
 === writes through another name
 writes: xs
-today: wrong (19 touches)
 --- t.py
 xs = [0]
 def f(): #? f
     ys = xs
     ys[0] = 1
+
+=== class attribute that another class sets on itself
+constant: 3
+--- t.py
+class A:
+    rate = 3
+class B:
+    rate = 5
+    def f(self):
+        self.rate = 4
+b = B()
+b.rate = 6
+B.rate = 7
+print(A().rate) #? A().rate
+
+=== class attribute whose object gets its own
+constant: 3
+--- t.py
+class A:
+    rate = 3
+a = A()
+a.rate = 4
+print(A.rate) #? A.rate
+
+=== class attribute read on the class that a subclass sets
+constant: 3
+--- t.py
+class A:
+    rate = 3
+class B(A):
+    rate = 4
+print(A.rate) #? A.rate
+
+=== class attribute that a subclass sets, on an object made here
+constant: 3
+--- t.py
+class A:
+    rate = 3
+class B(A):
+    rate = 4
+a = A()
+print(a.rate) #? a.rate
+
+=== class attribute set in the subclass from outside
+constant: varies
+--- t.py
+class A:
+    rate = 3
+    def f(self):
+        print(self.rate) #? self.rate
+class B(A):
+    pass
+B.rate = 4
+B().f()
+
+=== class attribute that a method of the base sets
+constant: varies
+--- t.py
+class Base:
+    def start(self):
+        self.rate = 4
+class A(Base):
+    rate = 3
+a = A()
+a.start()
+print(a.rate) #? a.rate
+
+=== class attribute set on the object by a function
+constant: varies
+--- m.py
+class A:
+    rate = 3
+--- n.py
+def change(x):
+    x.rate = 4
+--- t.py
+from m import A
+from n import change
+a = A()
+change(a)
+print(a.rate) #? a.rate
+
+=== class attribute set through a name for the class
+constant: varies
+--- t.py
+class A:
+    rate = 3
+K = A
+K.rate = 4
+print(A.rate) #? A.rate
+
+=== list that a loop only reads
+constant: [1 2]
+--- t.py
+xs = [1, 2]
+for x in xs: print(x)
+print(xs) #? xs
+
+=== lists that a loop only reads
+constant: [[1] [2]]
+--- t.py
+xs = [[1], [2]]
+for x in xs:
+    assert x == [1] or x[0] == 2
+print(xs) #? xs
+
+=== list that a loop with two targets changes
+constant: varies
+--- t.py
+xs = [["a", [1]]]
+for name, x in xs: x.append(2)
+print(xs) #? xs
+
+=== list changed after a loop passes it on
+constant: varies
+--- t.py
+xs = [[1]]
+for x in xs:
+    y = x
+    y.append(2)
+print(xs) #? xs
+
+=== list with another name that only reads
+constant: [1]
+--- t.py
+xs = [1]
+ys = xs
+print(ys[0])
+print(xs) #? xs
+
+=== list with another name that is given again
+constant: [1]
+--- t.py
+xs = [1]
+ys = xs
+ys = [2]
+print(xs) #? xs
+
+=== list with another name whose item is given again
+constant: varies
+--- t.py
+xs = [1]
+ys = xs
+ys[0] = 2
+print(xs) #? xs
+
+=== list with another name in another file
+constant: varies
+--- m.py
+xs = [1]
+--- n.py
+from m import xs as ys
+ys[0] = 2
+--- t.py
+import m, n
+print(m.xs) #? m.xs
+
+=== item of a list passed to a call
+constant: [1 [2]]
+--- t.py
+def f(v): pass
+xs = [1, [2]]
+f(xs[0])
+print(xs) #? xs
+
+=== tuple passed to a call
+constant: [1 2]
+--- t.py
+def f(v): pass
+xs = (1, 2)
+f(xs)
+print(xs) #? xs
+
+=== list in a tuple passed to a call
+constant: varies
+--- t.py
+def f(v): v[0].append(2)
+xs = ([1],)
+f(xs)
+print(xs) #? xs
+
+=== list in a choice by a condition
+constant: varies
+--- t.py
+xs = [1]
+c = True
+(xs if c else []).append(2)
+print(xs) #? xs
+
+=== list that a comprehension gives out
+constant: varies
+--- t.py
+xs = [[1]]
+ys = [x for x in xs]
+ys[0].append(2)
+print(xs) #? xs
+
+=== list that a comprehension only reads
+constant: [1 2]
+--- t.py
+xs = [1, 2]
+ys = [x for x in xs]
+ys.append(3)
+print(xs) #? xs
+
+=== list that a match gives another name
+constant: varies
+--- t.py
+xs = [1]
+match xs:
+    case ys: ys.append(2)
+print(xs) #? xs
+
+=== list that a yield gives out
+constant: varies
+--- t.py
+xs = [1]
+def f(): yield xs
+next(f()).append(2)
+print(xs) #? xs
+
+=== list grown by a slice that shares its items
+constant: varies
+--- t.py
+xs = [[1]]
+(xs + [])[0].append(2)
+print(xs) #? xs
+
+=== record with keys that are equal but written differently
+constant: [1:b]
+today: unknown
+--- t.py
+d = {1: "a", True: "b"}
+print(d) #? d
+
+=== kind of a call to a function that a known decorator marks
+kinds: integer
+--- t.py
+class A:
+    @staticmethod
+    def total() -> int: return 1
+n = A.total()
+print(n) #? n
+
+=== writes to a new list
+writes: nothing
+--- t.py
+def f(): #? f
+    xs = [0]
+    xs[0] = 1
+
+=== writes to a new object
+writes: nothing
+--- t.py
+class A: pass
+def f(): #? f
+    a = A()
+    a[0] = 1
+
+=== writes to what the caller gives
+writes: unknown
+--- t.py
+def f(xs): #? f
+    xs[0] = 1
+
+=== writes to an item of a part
+writes: unknown
+--- t.py
+b = [0]
+a = [b]
+def f(): #? f
+    a[0][0] = 1
+
+=== writes through a name that a loop gives
+writes: xs
+--- t.py
+xs = [[0]]
+def f(): #? f
+    for x in xs:
+        x[0] = 1
+
+=== writes through a choice
+writes: xs ys
+--- t.py
+xs = [0]
+ys = [1]
+def f(): #? f
+    (xs or ys)[0] = 1
+
+=== writes to a list that another variable names too
+writes: xs ys
+--- t.py
+xs = [0]
+ys = xs
+def f(): #? f
+    xs[0] = 1
+
+=== writes to an item of what is compared in a match
+writes: nothing
+--- t.py
+import m
+def f(): #? f
+    match 1:
+        case m.n: pass
+
+=== writes that a class makes
+writes: n
+--- t.py
+n = 0
+def f(): #? f
+    global n
+    class n: pass
+
+=== writes that a whole import makes
+writes: m
+--- m.py
+n = 1
+--- t.py
+m = 0
+def f(): #? f
+    global m
+    import m
+
+=== list of a class that a function grows on any object
+constant: varies
+--- t.py
+class A:
+    xs = [1]
+def grow(o): o.xs.append(2)
+grow(A())
+print(A.xs) #? A.xs

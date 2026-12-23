@@ -277,7 +277,7 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 	id := w.memberIdentity(n, object)
 	if w.about[object].instance == nil && id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function {
-		fns, complete := w.Functions(n)
+		fns, complete, _ := w.Functions(n)
 		if !complete || len(fns) != 1 {
 			return
 		}

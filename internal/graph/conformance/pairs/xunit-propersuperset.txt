@@ -1,0 +1,39 @@
+obligation: "A proper superset is not an equal set."
+pairs:
+- surface: cs
+  rule: accepts_equal
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- cs/positive/XTests.cs --
+using Xunit;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    Assert.Equal(new HashSet<int> { 1 }, got);
+    Assert.Superset(new HashSet<int> { 1 }, got);
+  }
+}
+-- cs/control/XTests.cs --
+using Xunit;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    Assert.Equal(new HashSet<int> { 1 }, got);
+    Assert.ProperSuperset(new HashSet<int> { 1 }, got);
+  }
+}
+-- cs/unknown/XTests.cs --
+using Xunit;
+public class XTests {
+  [Fact] public void X() {
+    var got = f(1);
+    Assert.Equal(new HashSet<int> { 1 }, got);
+    Assert.Superset(g(), got);
+  }
+}

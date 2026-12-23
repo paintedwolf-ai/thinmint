@@ -37,10 +37,13 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 	if len(e.Gaps) > 0 {
 		return r.brokenChain(n, e)
 	}
-	if len(e.Steps) == 0 || e.Value.Is == "nothing" {
+	if len(e.Steps) == 0 {
 		return nil
 	}
 	s := e.Steps[e.Value.Step]
+	if e.Value.Is == "nothing" && (s.Row.Returns == "nothing" || !valued(s.Row)) {
+		return nil
+	}
 	if v := made[e.Value.Step]; v != nil && (r.about[v].double != nil || r.about[v].answers) {
 		if known := r.about[v]; started(e.Value.Chain) {
 			known.chain = e.Value.Chain
@@ -63,6 +66,12 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 		return r.passed(n, s)
 	}
 	return made[e.Value.Step]
+}
+
+// valued says that a call has a value even if its row says nothing of it. What
+// checks the test, ends it or writes something has none.
+func valued(r *frameworks.CheckRow) bool {
+	return !slices.Contains([]string{"check", "step", "verify", "failure", "skip", "output"}, r.Effect)
 }
 
 // brokenChain is a chain with a link that has no row. What came before holds.

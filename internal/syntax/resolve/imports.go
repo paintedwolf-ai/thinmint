@@ -63,13 +63,16 @@ func (q *query) imported(f *file, d *decl) Identity {
 			}
 		}
 		id := q.imports(f, imp)
-		if f.rules.ImportPath.By == language.Directory && id.Outcome == External {
-			return id.assuming([]Assumption{{Reason: "the package has the name that its path ends with", Name: d.name, At: imp}})
+		if f.namedByPath(d, id) && q.packages[id.Module] != d.name {
+			return id.assuming([]Assumption{{Reason: PathNamesPackage, Name: d.name, At: imp}})
 		}
 		return id
 	}
 	if imp.Attr(syntax.AttrForm) == "whole" {
-		return q.whole(f, imp)
+		return q.handed(q.whole(f, imp))
+	}
+	if !imp.One(syntax.PartPath).Valid() {
+		return q.local(f, d)
 	}
 	of := q.imports(f, imp)
 	name := d.name
@@ -102,7 +105,7 @@ func (q *query) loaded(f *file, call syntax.Node) (Identity, bool) {
 		return Identity{}, false // or a function of the project that has this name
 	}
 	text := at.Literal().Value
-	return q.found(f, text, q.paths.find(f.rules.ImportCalls[callee.Name()], f.rules.ImportPath, f.path, text)), true
+	return q.handed(q.found(f, text, q.paths.find(f.rules.ImportCalls[callee.Name()], f.rules.ImportPath, f.path, text))), true
 }
 
 // path resolves the text of an import path.
@@ -140,7 +143,7 @@ func (p *Program) found(f *file, text string, at found) Identity {
 	}
 	id := Identity{Outcome: Definite, Decl: other.root}
 	if at.assumed != "" {
-		id.Assumed = []Assumption{{Reason: "imports are searched in the directory", Name: at.assumed, At: other.root}}
+		id.Assumed = []Assumption{{Reason: DirectorySearched, Name: at.assumed, At: other.root}}
 	}
 	return id
 }
@@ -151,7 +154,7 @@ func (q *query) dotted(f *file, parts []string, at syntax.Node) Identity {
 	case language.Declared:
 		return q.stated(f, parts, at)
 	case language.Module:
-		return unknown("paths in a tree of modules are not resolved yet")
+		return q.along(f, parts, at)
 	}
 	return q.path(f, path.Join(parts...))
 }

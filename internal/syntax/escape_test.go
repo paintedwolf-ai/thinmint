@@ -69,6 +69,11 @@ func TestPublicFollowsTheLanguage(t *testing.T) {
 		"kt.yaml class A { public fun f() {} }":                true,
 		"kt.yaml class A { internal fun f() {} }":              false,
 		"kt.yaml class A { protected fun f() {} }":             false,
+		"cs.yaml class A { public void F() {} }":               true,
+		"cs.yaml class A { void F() {} }":                      false,
+		"cs.yaml class A { internal void F() {} }":             false,
+		"cs.yaml interface A { void F(); }":                    true,
+		"cs.yaml interface A { private void F() {} }":          false,
 		"php.yaml <?php class A { function f() {} }":           true,
 		"php.yaml <?php class A { public function f() {} }":    true,
 		"php.yaml <?php class A { protected function f() {} }": false,
@@ -98,6 +103,9 @@ func TestRecordsHaveEqualMembers(t *testing.T) {
 		"java.yaml class P { int x; }":                 false,
 		"kt.yaml data class P(val x: Int)":             true,
 		"kt.yaml @JvmInline value class P(val x: Int)": true,
+		"cs.yaml record P(int X);":                     true,
+		"cs.yaml struct P { int X; }":                  true,
+		"cs.yaml class P { int X; }":                   false,
 		"kt.yaml open class P(val x: Int)":             false,
 	} {
 		file, text, _ := strings.Cut(source, " ")
