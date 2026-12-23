@@ -272,8 +272,10 @@ func iterations(v *Value) cardinality {
 	if v.iterationBound != dynamic {
 		return v.iterationBound
 	}
+	// A program can be started without an argument. The text of the source is enough
+	// here only because this file goes with the old front end.
 	if v.Raw == "sys.argv[1:]" || v.Raw == "os.Args[1:]" {
-		return dynamic // a program can be started without an argument
+		return dynamic
 	}
 	ad := adapterForPath(v.Path)
 	switch v.Kind {
