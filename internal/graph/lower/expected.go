@@ -80,6 +80,9 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 		c.Caught = caught // the test can look at it
 	}
 	r.record(c)
+	if len(asked(s)) > 0 && failing(s.Row) && r.now.live() {
+		r.mayFail(s, c)
+	}
 	return caught
 }
 
@@ -118,19 +121,36 @@ func asked(s checks.Step) []checks.Operand {
 }
 
 // fits says whether a failure is what an expectation asks for besides its type.
+// What cannot be compared is left to the check, as the result of any other check
+// is. It is unknown only where the source states both sides.
 func (r *reading) fits(s checks.Step, f failure) verdict {
 	more := asked(s)
-	if len(more) == 0 {
+	if len(more) == 0 || !r.constant(f.value) {
 		return yes
 	}
-	if len(more) > 1 || more[0].Matcher != nil || s.Negated || len(s.Compares) > 0 || s.Subject.View != "" || f.value == nil {
+	if len(more) > 1 || more[0].Matcher != nil || s.Negated || len(s.Compares) > 0 || s.Subject.View != "" {
 		return perhaps
 	}
 	want, got := r.about[r.valueOf(more[0].Node)].literal, r.about[f.value].literal
-	if want == nil || got == nil {
+	switch {
+	case want == nil:
+		return yes
+	case got == nil:
 		return perhaps
 	}
 	return holdsFor(s.Kind, *got, *want)
+}
+
+// constant says that the source shows all of a value that is thrown: a constant,
+// or a new failure made of constants.
+func (r *reading) constant(v *graph.Value) bool {
+	if v == nil {
+		return false
+	}
+	if r.about[v].failure == nil || v.Origin == nil {
+		return r.about[v].literal != nil
+	}
+	return !slices.ContainsFunc(v.Args, func(x *graph.Value) bool { return r.about[x].literal == nil })
 }
 
 // holdsFor compares a constant with what is asked of it. It is unknown where
