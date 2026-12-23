@@ -1,0 +1,11 @@
+# https://pkg.go.dev/strings and https://pkg.go.dev/bytes
+framework: go-strings
+surfaces: [go]
+bind:
+- import: strings
+- import: bytes
+names:
+  Contains: {effect: comparison, kind: contains, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
+  HasPrefix: {effect: comparison, kind: prefix, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
+  HasSuffix: {effect: comparison, kind: suffix, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
+  EqualFold: {effect: comparison, kind: equal, subject: {argument: 0}, operands: [{expected: 1}], compares: [ignores_case], returns: passed}

@@ -1,0 +1,14 @@
+# The members of `test`, and what the call after each(table) registers.
+framework: jest
+surfaces: [js, ts, tsx]
+bind:
+- chain: jest-test
+- chain: web-test
+names:
+  only: {modifies: [focus]}
+  skip: {modifies: [skip]}
+  todo: {modifies: [skip]}
+  failing: {modifies: [must_fail]}
+  concurrent: {modifies: [tag]}
+  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
+  (): {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: DoneCallback}

@@ -1,0 +1,63 @@
+# What a double can be told and asked. A stub for some arguments, or for one call, has no
+# row.
+framework: sinon-double
+surfaces: [js, ts, tsx]
+bind:
+- chain: sinon-double
+- chain: sinon-expectation
+names:
+  returns: {effect: double, sets: value, operands: [{result: 0}]}
+  throws:
+  - {takes: {count: [0]}, effect: double, sets: failure}
+  - {takes: {count: [1]}, effect: double, sets: failure, operands: [{result: 0}]}
+  resolves:
+  - {takes: {count: [1]}, effect: double, sets: value, operands: [{result: 0}], settles: value}
+  rejects:
+  - {takes: {count: [1]}, effect: double, sets: value, operands: [{result: 0}], settles: failure}
+  callsFake: {effect: double, sets: implementation, operands: [{result: 0}]}
+  callThrough: {effect: double, original: called}
+  resetHistory: {effect: step, clears: true}
+  resetBehavior: {effect: step, sets: implementation}
+  reset: {effect: step, clears: true, sets: implementation}
+  restore: {effect: double, ends: this, returns: nothing}
+  called: {effect: comparison, kind: interaction, returns: passed}
+  notCalled: {effect: comparison, kind: interaction, negates: next, returns: passed}
+  calledOnce: {effect: comparison, kind: interaction, operands: [{count: {value: 1}}], returns: passed}
+  calledTwice: {effect: comparison, kind: interaction, operands: [{count: {value: 2}}], returns: passed}
+  calledThrice: {effect: comparison, kind: interaction, operands: [{count: {value: 3}}], returns: passed}
+  calledWithExactly: {effect: comparison, kind: interaction, operands: [{matcher: {rest: 0}, group: sinon}, {arguments: {rest: 0}}], compares: [deep], returns: passed}
+  calledOnceWithExactly: {effect: comparison, kind: interaction, operands: [{count: {value: 1}}, {matcher: {rest: 0}, group: sinon}, {arguments: {rest: 0}}], compares: [deep], returns: passed}
+  calledOn: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  returned: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  threw: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledWithNew: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledBefore: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledAfter: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledImmediatelyBefore: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledImmediatelyAfter: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledOn: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledWithExactly: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysReturned: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysThrew: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  alwaysCalledWithNew: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledOnceWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  calledOnceWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  neverCalledWith: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  neverCalledWithMatch: {effect: comparison, kind: unknown, operands: [{arguments: {rest: 0}}], returns: passed}
+  getCall: {effect: step, operands: [{arguments: {rest: 0}}], yields: sinon-call}
+  firstCall: {effect: step, yields: sinon-call}
+  secondCall: {effect: step, yields: sinon-call}
+  thirdCall: {effect: step, yields: sinon-call}
+  lastCall: {effect: step, yields: sinon-call}
+  callCount: {effect: step, returns: record}
+  args: callCount
+  returnValues: callCount
+  thisValues: callCount
+  exceptions: callCount
+  firstArg: callCount
+  lastArg: callCount
+  getCalls: callCount
