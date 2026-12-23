@@ -1,0 +1,821 @@
+Answers of the C# 14 compiler (.NET SDK 10.0.405). A parameter of a record is named as the source has it.
+
+=== local function before a member
+is: A.cs:5 function
+--- A.cs
+class A {
+    static void Run() {}
+    static void F() {
+        Run(); //? Run
+        static void Run() {}
+    }
+}
+
+=== local variable before a field
+is: A.cs:4 variable
+--- A.cs
+class A {
+    int rate = 1;
+    int F() {
+        var rate = 2;
+        return rate; //? rate
+    }
+}
+
+=== this reaches the field behind a parameter
+is: A.cs:2 field
+--- A.cs
+class A {
+    int rate = 1;
+    int F(int rate) => this.rate; //? this.rate
+}
+
+=== parameter of an outer function in a lambda
+is: A.cs:4 parameter
+--- A.cs
+using System;
+class A {
+    int rate = 1;
+    Func<int> F(int rate) =>
+        () => rate; //? rate
+}
+
+=== lambda parameter hides nothing outside
+is: A.cs:3 field
+--- A.cs
+using System;
+class A {
+    int rate = 1;
+    int F() {
+        Func<int, int> g = rate => rate;
+        return g(rate); //? rate
+    }
+}
+
+=== member of the enclosing type
+is: A.cs:2 function
+--- A.cs
+class A {
+    static void Run() {}
+    class B {
+        void F() => Run(); //? Run
+    }
+}
+
+=== member of the nested type before the enclosing one
+is: A.cs:4 function
+--- A.cs
+class A {
+    static void Run() {}
+    class B {
+        static void Run() {}
+        void F() => Run(); //? Run
+    }
+}
+
+=== inherited member before the enclosing type
+is: A.cs:1 function
+--- A.cs
+class Base { protected static void Run() {} }
+class A {
+    static void Run() {}
+    class B : Base {
+        void F() => Run(); //? Run
+    }
+}
+
+=== inherited overload that fits does not beat one of the derived class that also fits
+is: A.cs:3 function
+--- A.cs
+class Base { public void Run(int a) {} }
+class A : Base {
+    public void Run(object a) {}
+    void F() => Run(1); //? Run
+}
+
+=== overload in the base class when the derived one does not take the arguments
+is: A.cs:1 function
+--- A.cs
+class Base { public void Run(int a, int b) {} }
+class A : Base {
+    public void Run(int a) {}
+    void F() => Run(1, 2); //? Run
+}
+
+=== the enclosing type is not asked when an overload is inside
+none: CS1501
+--- A.cs
+class A {
+    static void Run(int a) {}
+    class B {
+        static void Run() {}
+        void F() => Run(1); //? Run
+    }
+}
+
+=== overload by count
+is: A.cs:3 function
+--- A.cs
+class A {
+    static void Run() {}
+    static void Run(int a) {}
+    void F() => Run(1); //? Run
+}
+
+=== overload by type
+is: A.cs:3 function
+--- A.cs
+class A {
+    static void Run(int a) {}
+    static void Run(string a) {}
+    void F() => Run("a"); //? Run
+}
+
+=== overload by a label
+is: A.cs:2 function
+--- A.cs
+class A {
+    static void Run(int first = 0, int second = 0) {}
+    static void Run(string third) {}
+    void F() => Run(second: 1); //? Run
+}
+
+=== overload without optional parameters is better
+is: A.cs:3 function
+--- A.cs
+class A {
+    static void Run(int a, int b = 0) {}
+    static void Run(int a) {}
+    void F() => Run(1); //? Run
+}
+
+=== params is worse than the normal form
+is: A.cs:3 function
+--- A.cs
+class A {
+    static void Run(params int[] a) {}
+    static void Run(int a) {}
+    void F() => Run(1); //? Run
+}
+
+=== generic method by the number of type arguments
+is: A.cs:2 function
+--- A.cs
+class A {
+    static void Run<T>() {}
+    static void Run() {}
+    void F() => Run<int>(); //? Run
+}
+
+=== generic method is worse than an exact one
+is: A.cs:3 function
+--- A.cs
+class A {
+    static void Run<T>(T a) {}
+    static void Run(int a) {}
+    void F() => Run(1); //? Run
+}
+
+=== partial class in two files
+is: B.cs:2 function
+--- A.cs
+partial class A {
+    void F() => Run(); //? Run
+}
+--- B.cs
+partial class A {
+    static void Run() {}
+}
+
+=== base class stated on the other part
+is: B.cs:1 function
+--- A.cs
+partial class A {
+    void F() => Run(); //? Run
+}
+--- B.cs
+class Base { protected void Run() {} }
+partial class A : Base {}
+
+=== partial method runs its implementation
+is: A.cs:2 function
+runs: B.cs:2 function
+--- A.cs
+partial class A {
+    partial void Run();
+    void F() => Run(); //? Run
+}
+--- B.cs
+partial class A {
+    partial void Run() {}
+}
+
+=== same class name in two namespaces is not partial
+none: CS0103
+--- A.cs
+namespace One {
+    partial class A {
+        void F() => Run(); //? Run
+    }
+}
+--- B.cs
+namespace Two {
+    partial class A {
+        static void Run() {}
+    }
+}
+
+=== type of the enclosing namespace before a using outside
+is: B.cs:1 class
+--- A.cs
+using Tax;
+namespace Shop {
+    class A {
+        void F() => Rate.Run(); //? Rate
+    }
+}
+--- B.cs
+namespace Shop { static class Rate { public static void Run() {} } }
+--- C.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== using inside the namespace before the outer namespace
+is: C.cs:1 class
+--- A.cs
+namespace Shop.Cart {
+    using Tax;
+    class A {
+        void F() => Rate.Run(); //? Rate
+    }
+}
+--- B.cs
+namespace Shop { static class Rate { public static void Run() {} } }
+--- C.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== type of the parent namespace
+is: B.cs:1 class
+--- A.cs
+namespace Shop.Cart {
+    class A {
+        void F() => Rate.Run(); //? Rate
+    }
+}
+--- B.cs
+namespace Shop { static class Rate { public static void Run() {} } }
+
+=== file scoped namespace
+is: B.cs:2 class
+--- A.cs
+namespace Shop.Cart;
+class A {
+    void F() => Rate.Run(); //? Rate
+}
+--- B.cs
+namespace Shop;
+static class Rate { public static void Run() {} }
+
+=== child namespace is not searched
+none: CS0103
+--- A.cs
+namespace Shop {
+    class A {
+        void F() => Rate.Run(); //? Rate
+    }
+}
+--- B.cs
+namespace Shop.Cart { static class Rate { public static void Run() {} } }
+
+=== using does not bring in nested namespaces
+none: CS0103
+--- A.cs
+using Tax;
+class A {
+    void F() => Rates.Rate.Run(); //? Rates
+}
+--- B.cs
+namespace Tax { class Other {} }
+namespace Tax.Rates { static class Rate { public static void Run() {} } }
+
+=== partly qualified name from the enclosing namespace
+is: B.cs:1 class
+--- A.cs
+namespace Shop {
+    class A {
+        void F() => Cart.Rate.Run(); //? Cart.Rate
+    }
+}
+--- B.cs
+namespace Shop.Cart { static class Rate { public static void Run() {} } }
+
+=== two usings give the same name
+none: CS0104
+--- A.cs
+using One;
+using Two;
+class A {
+    void F() => Rate.Run(); //? Rate
+}
+--- B.cs
+namespace One { static class Rate { public static void Run() {} } }
+--- C.cs
+namespace Two { static class Rate { public static void Run() {} } }
+
+=== alias of a type
+is: B.cs:1 function
+--- A.cs
+using R = Tax.Rate;
+class A {
+    void F() => R.Run(); //? R.Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== alias of a namespace
+is: B.cs:1 function
+--- A.cs
+using T = Tax;
+class A {
+    void F() => T.Rate.Run(); //? T.Rate.Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== alias before a using
+is: B.cs:1 function
+--- A.cs
+using Two;
+using Rate = One.Rate;
+class A {
+    void F() => Rate.Run(); //? Rate.Run
+}
+--- B.cs
+namespace One { static class Rate { public static void Run() {} } }
+--- C.cs
+namespace Two { static class Rate { public static void Run() {} } }
+
+=== alias and a type of the same namespace
+none: CS0576
+--- A.cs
+namespace Shop {
+    using Rate = One.Rate;
+    class A {
+        void F() => Rate.Run(); //? Rate
+    }
+}
+--- B.cs
+namespace One { static class Rate { public static void Run() {} } }
+namespace Shop { static class Rate { public static void Run() {} } }
+
+=== using static brings in a method
+is: B.cs:1 function
+--- A.cs
+using static Tax.Rate;
+class A {
+    void F() => Run(); //? Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== own member before using static
+is: A.cs:3 function
+--- A.cs
+using static Tax.Rate;
+class A {
+    void Run() {}
+    void F() => Run(); //? Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== own member that does not fit hides using static
+none: CS1501
+--- A.cs
+using static Tax.Rate;
+class A {
+    void Run() {}
+    void F() => Run(1); //? Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run(int a) {} } }
+
+=== using static of two classes joins the overloads
+is: C.cs:1 function
+--- A.cs
+using static One.Rate;
+using static Two.Rate;
+class A {
+    void F() => Run(1); //? Run
+}
+--- B.cs
+namespace One { static class Rate { public static void Run() {} } }
+--- C.cs
+namespace Two { static class Rate { public static void Run(int a) {} } }
+
+=== using static does not bring in inherited statics of the base
+none: CS0103
+--- A.cs
+using static Tax.Rate;
+class A {
+    void F() => Run(); //? Run
+}
+--- B.cs
+namespace Tax { class Base { public static void Run() {} } class Rate : Base {} }
+
+=== using static brings in nested types
+is: B.cs:1 function
+--- A.cs
+using static Tax.Rate;
+class A {
+    void F() => Inner.Run(); //? Inner.Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static class Inner { public static void Run() {} } } }
+
+=== global using in another file
+is: B.cs:1 function
+--- A.cs
+class A {
+    void F() => Rate.Run(); //? Rate.Run
+}
+--- G.cs
+global using Tax;
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== global using static in another file
+is: B.cs:1 function
+--- A.cs
+class A {
+    void F() => Run(); //? Run
+}
+--- G.cs
+global using static Tax.Rate;
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== global alias in another file
+is: B.cs:1 function
+--- A.cs
+class A {
+    void F() => R.Run(); //? R.Run
+}
+--- G.cs
+global using R = Tax.Rate;
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== plain using in another file does not count
+none: CS0103
+--- A.cs
+class A {
+    void F() => Rate.Run(); //? Rate
+}
+--- G.cs
+using Tax;
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== global using from the project file
+is: B.cs:1 function
+--- A.cs
+class A {
+    void F() => Rate.Run(); //? Rate.Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+--- a.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup><Using Include="Tax" /></ItemGroup>
+</Project>
+
+=== extension method
+is: B.cs:1 function
+--- A.cs
+using Tax;
+class A {
+    void F(string s) => s.Run(); //? s.Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run(this string s) {} } }
+
+=== member before an extension method
+is: A.cs:2 function
+--- A.cs
+using Tax;
+class B { public void Run() {} }
+class A {
+    void F(B b) => b.Run(); //? b.Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run(this B b) {} } }
+
+=== extension when the member does not take the arguments
+is: B.cs:1 function
+--- A.cs
+using Tax;
+class B { public void Run() {} }
+class A {
+    void F(B b) => b.Run(1); //? b.Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run(this B b, int a) {} } }
+
+=== extension of the enclosing namespace before one from a using
+is: A.cs:6 function
+--- A.cs
+using Tax;
+namespace Shop {
+    class A {
+        void F(string s) => s.Run(); //? s.Run
+    }
+    static class Near { public static void Run(this string s) {} }
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run(this string s) {} } }
+
+=== extension on the nearer type
+is: B.cs:3 function
+--- A.cs
+using Tax;
+class A {
+    void F(string s) => s.Run(); //? s.Run
+}
+--- B.cs
+namespace Tax { static class Rate {
+    public static void Run(this object s) {}
+    public static void Run(this string s) {}
+} }
+
+=== extension without its using
+none: CS1061
+--- A.cs
+class A {
+    void F(string s) => s.Run(); //? s.Run
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run(this string s) {} } }
+
+=== override runs the derived body
+is: A.cs:1 function
+runs: A.cs:3 function
+--- A.cs
+class Base { public virtual void Run() {} }
+class A : Base {
+    public override void Run() {}
+}
+class T {
+    void F() {
+        Base b = new A();
+        b.Run(); //? b.Run
+    }
+}
+
+=== new does not override
+is: A.cs:1 function
+--- A.cs
+class Base { public virtual void Run() {} }
+class A : Base {
+    public new void Run() {}
+}
+class T {
+    void F() {
+        Base b = new A();
+        b.Run(); //? b.Run
+    }
+}
+
+=== new through the derived type
+is: A.cs:3 function
+--- A.cs
+class Base { public void Run() {} }
+class A : Base {
+    public new void Run() {}
+}
+class T {
+    void F() => new A().Run(); //? Run
+}
+
+=== base call is not virtual
+is: A.cs:1 function
+--- A.cs
+class Base { public virtual void Run() {} }
+class A : Base {
+    public override void Run() => base.Run(); //? base.Run
+}
+
+=== explicit interface member needs the interface
+is: A.cs:1 function
+runs: A.cs:3 function
+--- A.cs
+interface IRun { void Run(); }
+class A : IRun {
+    void IRun.Run() {}
+    public void Run() {}
+}
+class T {
+    void F() {
+        IRun r = new A();
+        r.Run(); //? r.Run
+    }
+}
+
+=== explicit interface member is not a member of the class
+none: CS1061
+--- A.cs
+interface IRun { void Run(); }
+class A : IRun {
+    void IRun.Run() {}
+}
+class T {
+    void F() => new A().Run(); //? Run
+}
+
+=== default member of an interface
+none: CS1061
+--- A.cs
+interface IRun { void Run() {} }
+class A : IRun {}
+class T {
+    void F() => new A().Run(); //? Run
+}
+
+=== record parameter is a property
+is: A.cs:1 parameter
+--- A.cs
+record Cart(int Rate);
+class A {
+    int F(Cart c) => c.Rate; //? c.Rate
+}
+
+=== property of a record in place of its parameter
+is: A.cs:2 property
+--- A.cs
+record Cart(int Rate) {
+    public int Rate { get; init; } = Rate;
+}
+class A {
+    int F(Cart c) => c.Rate; //? c.Rate
+}
+
+=== primary constructor parameter of a class
+is: A.cs:1 parameter
+--- A.cs
+class Cart(int rate) {
+    int F() => rate; //? rate
+}
+
+=== primary constructor parameter is no member
+none: CS1061
+--- A.cs
+class Cart(int rate) {
+    public int F() => 1;
+}
+class A {
+    int F(Cart c) => c.rate; //? c.rate
+}
+
+=== method group is one method
+is: A.cs:3 function
+--- A.cs
+using System;
+class A {
+    static int Run() => 1;
+    Func<int> F() => Run; //? Run
+}
+
+=== nameof is not a call
+is: A.cs:2 function
+--- A.cs
+class A {
+    static void Run() {}
+    string F() => nameof(Run); //? Run
+}
+
+=== pattern variable
+is: A.cs:3 variable
+--- A.cs
+class A {
+    int rate = 1;
+    int F(object o) => o is int rate ?
+        rate : 0; //? rate
+}
+
+=== out variable stays in scope after the call
+is: A.cs:4 variable
+--- A.cs
+class A {
+    int rate = 1;
+    int F(string s) {
+        int.TryParse(s, out var rate);
+        return rate; //? rate
+    }
+}
+
+=== variable of a for loop ends with it
+is: A.cs:2 field
+--- A.cs
+class A {
+    int i = 1;
+    int F() {
+        for (var i = 0; i < 3; i++) {}
+        return i; //? i
+    }
+}
+
+=== type and property of the same name
+is: A.cs:1 function
+--- A.cs
+class Color { public static void Run() {} }
+class A {
+    Color Color { get; set; }
+    void F() => Color.Run(); //? Color.Run
+}
+
+=== type name in an expression with a local of the same name
+none: CS1061
+--- A.cs
+class Rate { public static void Run() {} }
+class A {
+    void F() {
+        var Rate = 1;
+        Rate.Run(); //? Rate.Run
+    }
+}
+
+=== attribute without its suffix
+is: A.cs:1 class
+--- A.cs
+class CheckAttribute : System.Attribute {}
+class A {
+    [Check] void F() {} //? Check
+}
+
+=== generic type by its number of parameters
+is: A.cs:2 function
+--- A.cs
+class Box { public static void Run() {} }
+class Box<T> { public static void Run() {} }
+class A {
+    void F() => Box<int>.Run(); //? Box<int>.Run
+}
+
+=== global qualifier skips the nearer namespace
+is: B.cs:1 function
+--- A.cs
+namespace Shop.Tax { static class Rate { public static void Run() {} } }
+namespace Shop {
+    class A {
+        void F() => global::Tax.Rate.Run(); //? global::Tax.Rate.Run
+    }
+}
+--- B.cs
+namespace Tax { static class Rate { public static void Run() {} } }
+
+=== private member of another class
+none: CS0122
+--- A.cs
+class B { static void Run() {} }
+class A {
+    void F() => B.Run(); //? B.Run
+}
+
+=== private overload is not seen from outside
+is: A.cs:3 function
+--- A.cs
+class B {
+    static void Run(int a) {}
+    public static void Run(object a) {}
+}
+class A {
+    void F() => B.Run(1); //? B.Run
+}
+
+=== file local type
+is: A.cs:1 function
+--- A.cs
+file static class Rate { public static void Run() {} }
+class A {
+    void F() => Rate.Run(); //? Rate.Run
+}
+--- B.cs
+file static class Rate { public static void Run() {} }
+
+=== top level local function
+is: Program.cs:2 function
+--- Program.cs
+Run(); //? Run
+static void Run() {}
+
+=== preprocessor branch that is not compiled
+is: A.cs:5 function
+--- A.cs
+class A {
+#if NEVER
+    static void Run() {}
+#else
+    static void Run() {}
+#endif
+    void F() => Run(); //? Run
+}
