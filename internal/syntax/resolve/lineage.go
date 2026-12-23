@@ -327,3 +327,69 @@ func (q *kinship) ownFields(steps []step, name string, r role, to *file) []*decl
 	}
 	return nil
 }
+
+// asWritten reports whether a name of a class body means what the body gives
+// it. The type of the class can make another object of a value, as that of an
+// enumeration does. A base from outside the language can bring such a type.
+func (q *kinship) asWritten(b Binding, d *decl) (assumed []Assumption, ok bool) {
+	if b.Scope.Kind() != syntax.Class || d.said.Kind() == syntax.Member {
+		return nil, true
+	}
+	f, stated := q.fileOf(b.Scope), d.typ.Valid()
+	by := f.rules.Construct
+	if by.Meta == "" {
+		return nil, true
+	}
+	steps := q.lineage(b.Scope)
+	if !stated && len(options(steps, by.Meta)) > 0 {
+		return nil, false
+	}
+	for _, s := range steps {
+		name := s.base.FullName()
+		switch {
+		case len(s.parts) > 0:
+		case slices.Contains(by.Values, name):
+			return nil, false
+		case stated || inLibrary(f.rules, name):
+		case s.base.Outcome == Unknown:
+			return nil, false
+		default:
+			assumed = append(assumed, Assumption{Reason: BaseKeepsValues, Name: name, At: s.at})
+		}
+	}
+	return assumed, true
+}
+
+// asItself reports whether reading a name that a class body gives an object of
+// a type gives this object, and not what a method of the object returns then.
+func (q *kinship) asItself(of Identity) (assumed []Assumption, ok bool) {
+	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class {
+		return nil, true
+	}
+	f := q.fileOf(of.Decl)
+	rule := f.rules.MemberSelf
+	if rule.Getter == "" {
+		return nil, true
+	}
+	ds, open := q.search(q.lineage(of.Decl), rule.Getter, anySpace, f)
+	if len(ds) > 0 {
+		return nil, false
+	}
+	for _, base := range open {
+		name := base.FullName()
+		switch {
+		case base.Outcome != External, slices.Contains(rule.Getters, name):
+			return nil, false
+		case !inLibrary(f.rules, name):
+			assumed = append(assumed, Assumption{Reason: BaseLacks, Name: rule.Getter, At: base.At})
+		}
+	}
+	return assumed, true
+}
+
+// inLibrary reports whether a full name belongs to a module of the standard
+// library.
+func inLibrary(rules *language.Rules, name string) bool {
+	top, _, _ := strings.Cut(name, rules.NamePath.Separator)
+	return slices.Contains(rules.ImportPath.Library.Modules, top)
+}
