@@ -201,6 +201,62 @@ func TestMemberOfWhatACallerPasses(t *testing.T) {
 	}
 }
 
+// A table can state the type that a function outside the tree gives. What the
+// tree declares comes first.
+func TestResultOfACallOutsideTheTree(t *testing.T) {
+	t.Parallel()
+	p := project(t, rows{
+		"x.org/suite.Suite": {"T", "Name"},
+		"testing.T":         {"Fatal"},
+		"gives":             {"x.org/suite.Suite.T testing.T"},
+	}, map[string]string{
+		"go.mod": "module ex.com/m\n",
+		"a.go": `package m
+
+import "x.org/suite"
+
+type Shop struct{ suite.Suite }
+
+type Own struct{ suite.Suite }
+
+func (o Own) T() Log { return Log{} }
+
+type Log struct{}
+
+func (l Log) Fatal() {}
+
+func (s Shop) Test(o Own) {
+	s.T().Fatal() //1
+	h := s.T()
+	h.Fatal() //2
+	o.T().Fatal() //3
+	s.Name().Fatal() //4
+	a, b := s.T()
+	a.Fatal() //5
+}
+`,
+	})
+	for _, c := range []struct{ mark, text, want string }{
+		{"//1", "s.T().Fatal", "testing.T.Fatal"},
+		{"//2", "h.Fatal", "testing.T.Fatal"},
+		{"//3", "o.T().Fatal", "function"},
+		{"//4", "s.Name().Fatal", ""},
+		{"//5", "a.Fatal", ""},
+	} {
+		id := p.Identity(at(t, p, "a.go", c.mark, c.text))
+		got := ""
+		switch id.Outcome {
+		case External:
+			got = id.FullName()
+		case Definite:
+			got = string(id.Decl.Kind())
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q (%s), want %q", c.text, got, id.Reason, c.want)
+		}
+	}
+}
+
 // The shortest way to an embedded type decides, also if a longer one leads to
 // it as well.
 func TestGoTypeEmbeddedOnTwoWays(t *testing.T) {

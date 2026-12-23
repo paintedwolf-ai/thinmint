@@ -9,7 +9,7 @@ lists:
   names: >-
     Assert Require Run SetS SetT T
   without:
-    It gives or sets the testing handle.: >-
-      T SetT SetS
+    It sets the testing handle or the suite.: >-
+      SetT SetS
     It registers a test, and has a row in the lifecycle tables.: >-
       Run
