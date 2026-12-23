@@ -68,7 +68,7 @@ func (w *walker) summary(fn syntax.Node) *summary {
 	}
 	s := &summarizer{partial: map[syntax.Node]*summary{}, Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
 	out := s.summarize(fn)
-	w.relies.add(out.relies.on...)
+	w.relies.add(out.relies.Items()...)
 	return out
 }
 
@@ -147,7 +147,7 @@ func (b *summarizer) include(s *summary) {
 	b.out.acts, b.out.others = max(b.out.acts, s.acts), b.out.others || !s.total
 	b.out.callsBack, b.out.hides = b.out.callsBack || s.callsBack, b.out.hides || s.hides
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
-	b.out.relies.add(s.relies.on...)
+	b.out.relies.add(s.relies.Items()...)
 }
 
 func (b *summarizer) visit(n syntax.Node) {

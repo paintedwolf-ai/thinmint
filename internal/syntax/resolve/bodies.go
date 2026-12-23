@@ -14,7 +14,7 @@ import (
 func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool, assumed []Assumption) {
 	q := p.query()
 	fns, complete = q.functions(n, map[syntax.Node]bool{})
-	return fns, complete, q.relied
+	return fns, complete, q.relied.Items()
 }
 
 func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []syntax.Node, complete bool) {
@@ -140,7 +140,7 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 	for _, class := range append([]syntax.Node{of.Decl}, h.of[of.Decl]...) {
 		steps := q.sided(class, of.itself)
 		for _, s := range steps {
-			q.note(s.assumed)
+			q.relied.Add(s.assumed...)
 		}
 		if super {
 			steps = steps[1+slices.IndexFunc(steps, func(s step) bool { return s.has(of.Decl) }):]

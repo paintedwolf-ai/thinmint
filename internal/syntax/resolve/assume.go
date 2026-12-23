@@ -39,6 +39,62 @@ type Assumption struct {
 
 const linearDedupLimit = 16
 
+// Assumptions is an owned, deduplicated list of assumptions in first-seen order.
+type Assumptions struct {
+	list []Assumption
+	seen map[Assumption]struct{}
+}
+
+// Add records each assumption not already present, preserving first-seen order.
+func (s *Assumptions) Add(more ...Assumption) {
+	if len(more) == 0 {
+		return
+	}
+	if s.seen == nil && len(s.list)+len(more) > linearDedupLimit {
+		s.seen = make(map[Assumption]struct{}, len(s.list)+len(more))
+		for _, a := range s.list {
+			s.seen[a] = struct{}{}
+		}
+	}
+	if s.seen != nil {
+		for _, a := range more {
+			if _, ok := s.seen[a]; !ok {
+				s.seen[a] = struct{}{}
+				s.list = append(s.list, a)
+			}
+		}
+		return
+	}
+	for _, a := range more {
+		if !slices.Contains(s.list, a) {
+			s.list = append(s.list, a)
+		}
+	}
+}
+
+// Items returns the recorded assumptions in first-seen order.
+func (s *Assumptions) Items() []Assumption { return s.list }
+
+// Len reports how many distinct assumptions are recorded.
+func (s *Assumptions) Len() int { return len(s.list) }
+
+// Truncate discards assumptions from index n onward and returns an independent
+// copy of the removed suffix.
+func (s *Assumptions) Truncate(n int) []Assumption {
+	if n >= len(s.list) {
+		return nil
+	}
+	suffix := slices.Clone(s.list[n:])
+	if s.seen != nil {
+		for _, a := range suffix {
+			delete(s.seen, a)
+		}
+	}
+	s.list = s.list[:n]
+	return suffix
+}
+
+// also merges two immutable assumption slices without mutating list's backing array.
 func also(list, more []Assumption) []Assumption {
 	if len(more) == 0 {
 		return list
@@ -91,9 +147,9 @@ func (id Identity) assumes(reason Assumes) bool {
 // aside answers a question whose answer is remembered for others. What it
 // relies on is a part of that answer, and not of the one that led to it.
 func aside[T any](q *asker, answer func() T) T {
-	before, beforeSeen := q.relied, q.reliedSeen
-	q.relied, q.reliedSeen = nil, nil
+	before := q.relied
+	q.relied = Assumptions{}
 	out := answer()
-	q.relied, q.reliedSeen = before, beforeSeen
+	q.relied = before
 	return out
 }

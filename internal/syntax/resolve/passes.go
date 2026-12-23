@@ -36,14 +36,14 @@ func remember[T any](q *asker, in *sync.Map, key any, answer func() T) T {
 	}
 	got, ok := in.Load(key)
 	if !ok {
-		before, beforeSeen := q.relied, q.reliedSeen
-		q.relied, q.reliedSeen = nil, nil
+		before := q.relied
+		q.relied = Assumptions{}
 		value := answer()
-		got, _ = in.LoadOrStore(key, remembered[T]{value, q.relied})
-		q.relied, q.reliedSeen = before, beforeSeen
+		got, _ = in.LoadOrStore(key, remembered[T]{value, q.relied.Items()})
+		q.relied = before
 	}
 	r := got.(remembered[T])
-	q.note(r.relied)
+	q.relied.Add(r.relied...)
 	return r.value
 }
 
@@ -56,7 +56,7 @@ func (t *touching) passes(b Binding) []passed {
 	} else {
 		got = remember(t.asker, &t.uses, spelled(b.Name), func() map[Binding]remembered[[]passed] { return t.passing(b) })[b]
 	}
-	t.note(got.relied)
+	t.relied.Add(got.relied...)
 	return got.value
 }
 
@@ -69,19 +69,19 @@ func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
 		}
-		before, beforeSeen := t.relied, t.reliedSeen
-		t.relied, t.reliedSeen = nil, nil
+		before := t.relied
+		t.relied = Assumptions{}
 		of := t.bound(n)
 		if of == (Binding{}) {
-			t.relied, t.reliedSeen = before, beforeSeen
+			t.relied = before
 			continue
 		}
 		uses := out[of]
-		t.relied, t.reliedSeen = also(uses.relied, t.relied), nil
+		t.relied = Assumptions{list: also(uses.relied, t.relied.Items())}
 		if p := t.passedBy(n); len(p.whole)+len(p.parts) > 0 {
 			uses.value = append(uses.value, p)
 		}
-		uses.relied, t.relied, t.reliedSeen = t.relied, before, beforeSeen
+		uses.relied, t.relied = t.relied.Items(), before
 		if len(uses.value)+len(uses.relied) > 0 {
 			out[of] = uses
 		}
