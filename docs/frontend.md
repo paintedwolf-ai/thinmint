@@ -1556,7 +1556,7 @@ A row on a chain can be a check, a step, or both.
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to. `failure` beside `use: must_fail` and `yields`: the links after the check are about what was thrown. |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, or `record`: what a double has recorded of its calls, whose content is not known |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, `record`: what a double has recorded of its calls, whose content is not known, or `pointer`, for a `pure` call: a pointer to a copy of its argument, unless that is a type |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.

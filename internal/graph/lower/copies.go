@@ -398,6 +398,25 @@ func (w *walker) pointerTo(at syntax.Node, s *slot, v *graph.Value) *graph.Value
 	return out
 }
 
+// pointsTo makes the result of a call a pointer to a copy of its argument, if that
+// is a value and no type.
+func (w *walker) pointsTo(at syntax.Node, v *graph.Value) {
+	n := at.All(syntax.PartArguments)[0].One(syntax.PartValue)
+	if n.Kind() == syntax.Type {
+		return
+	}
+	if n.Kind() == syntax.Name || n.Kind() == syntax.Member {
+		if id := w.Identity(n); id.Outcome != resolve.Definite || id.Decl.Kind() == syntax.Class || id.Decl.Kind() == syntax.Module {
+			return
+		}
+	}
+	s := w.memberSlot(v, "*")
+	w.put(w.now.env, s, v.Origin.Arguments[0])
+	known := w.about[v]
+	known.address = s
+	w.about[v] = known
+}
+
 // partFor is the place of a part of an object, for a pointer that leads there.
 // From then on the object has to stay the same one.
 func (w *walker) partFor(n syntax.Node, v *graph.Value) *slot {
