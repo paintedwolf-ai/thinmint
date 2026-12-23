@@ -42,7 +42,7 @@ names:
   configure_mock:
     effect: step
     options:
-    - {at: {argument: return_value}, then: {sets: value, operands: [{result: return_value}]}}
+    - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{result: return_value}]}}
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{result: side_effect}]}}
     - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{result: side_effect}]}}

@@ -43,6 +43,7 @@ type Value struct {
 	Constant Constant
 	Name     string       // the full name of a constant that no table and no source gives a value
 	Type     ArgumentType // empty if it is not established
+	Made     bool         // the expression makes a text, a list, a function or a class, and so never null or a boolean
 	Failure  Settled      // whether it is a failure or a class of failures
 }
 
@@ -58,7 +59,8 @@ const (
 // Option changes fields of a row when a call holds something.
 type Option[R any] struct {
 	At   []Source     `doc:"at,required"`
-	Is   []Constant   `doc:"is"`   // the values that select it. Without them, a type or a pattern, being present does.
+	Is   []Constant   `doc:"is"`   // the values that select it
+	Not  []Constant   `doc:"not"`  // the values that switch it off, where any other selects it
 	Type ArgumentType `doc:"type"` // the type that selects it
 	// Matches selects by a part of a text. It is only for a rule that a runner
 	// documents, such as DISABLED_ before the name of a test.
@@ -203,7 +205,11 @@ func (o Option[R]) holds(c Call) answer {
 	case v.Present && o.Type != "":
 		return v.has(o.Type)
 	case v.Present && o.Is == nil && o.pattern == nil:
-		return yes
+		on := yes
+		for _, off := range o.Not {
+			on = min(on, yes-off.selects(v))
+		}
+		return on
 	case !v.Present:
 		return maybe
 	case o.pattern != nil && !v.Known:
@@ -418,6 +424,13 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 	for i, o := range options {
 		if o.Is != nil && o.Type != "" || o.Matches != "" && (o.Is != nil || o.Type != "") || o.Type == AnyType || o.Type == MatcherType {
 			return nil, o.Then.Errorf("an option asks for values, for one type or for a pattern")
+		}
+		asks := o.Is != nil || o.Type != "" || o.Matches != ""
+		if o.Not != nil && asks {
+			return nil, o.Then.Errorf("not belongs to an option that any other value selects")
+		}
+		if o.Not == nil && !asks && slices.ContainsFunc(o.At, func(at Source) bool { return at.From == "argument" }) {
+			return nil, o.Then.Errorf("an option on an argument lists under not the values that switch it off")
 		}
 		if o.Matches != "" {
 			pattern, err := regexp.Compile(o.Matches)
