@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -59,11 +60,50 @@ func (c call) passSelf(fn *closure) []syntax.Node {
 	parameters := fn.node.All(syntax.PartParameters)
 	if r := fn.node.One(syntax.PartReceiver); r.Valid() {
 		c.bind(r, fn.self)
-	} else if fn.self != nil && c.rules.MemberSelf.FirstParameter && len(parameters) > 0 && !fn.node.Has(syntax.IsStatic) {
+	} else if fn.self != nil && c.takesSelf(c.rules, fn.node) {
 		c.bind(parameters[0], fn.self)
 		return parameters[1:]
 	}
 	return parameters
+}
+
+// takesSelf says that the first parameter of a method is its object.
+func (l *Lowerer) takesSelf(rules *language.Rules, fn syntax.Node) bool {
+	return rules.MemberSelf.FirstParameter && len(fn.All(syntax.PartParameters)) > 0 && !fn.One(syntax.PartReceiver).Valid() &&
+		fn.Parent().Valid() && fn.Parent().Kind() == syntax.Class && !fn.Has(syntax.IsStatic) &&
+		!slices.ContainsFunc(fn.All(syntax.PartAnnotations), func(a syntax.Node) bool {
+			return slices.Contains(rules.MemberSelf.Static, l.Identity(a).FullName())
+		})
+}
+
+// passed is how a call writes an argument.
+type passed struct {
+	label  string
+	spread bool
+}
+
+// taken says which argument a parameter takes, or -1 if the call
+// leaves it out. It is not known where a spread stands or a parameter takes
+// several, nor for a method, which can be called with its object as an argument.
+func taken(fn syntax.Node, param int, given []passed, method bool) (argument int, known bool) {
+	if !fn.Valid() || param == 0 || method || slices.ContainsFunc(given, func(g passed) bool { return g.spread }) {
+		return 0, false
+	}
+	parameters := fn.All(syntax.PartParameters)[:param]
+	if slices.ContainsFunc(parameters, func(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) != "" }) {
+		return 0, false
+	}
+	name := parameterName(parameters[param-1])
+	if i := slices.IndexFunc(given, func(g passed) bool { return g.label != "" && g.label == name }); i >= 0 {
+		return i, true
+	}
+	if param <= len(given) && !slices.ContainsFunc(given[:param], func(g passed) bool { return g.label != "" }) {
+		return param - 1, true
+	}
+	if slices.ContainsFunc(given, func(g passed) bool { return g.label != "" }) {
+		return 0, false
+	}
+	return -1, true
 }
 
 func parameterName(p syntax.Node) string {

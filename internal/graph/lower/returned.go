@@ -12,14 +12,19 @@ import (
 // returns once, at its end.
 func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 	op := v.Origin
-	if !op.Pure || s.throws || s.defers || s.generates {
+	if s.acts != no || s.throws || s.defers || s.generates {
 		return
 	}
-	last, ok := straight(fn.node)
+	last, ok := straight(fn.node, !op.Pure)
 	if !ok {
 		return
 	}
-	value := c.aside(fn, last)
+	var value *graph.Value
+	if op.Pure {
+		value = c.aside(fn, last)
+	} else if last.Kind() == syntax.Literal {
+		value = c.eval(last) // whatever the function wrote before
+	}
 	if value == nil {
 		return
 	}
@@ -36,6 +41,7 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		known.sized = &extents{least, most}
 		c.about[v] = known
 	}
+	op.Summary.Outputs = []*graph.Output{c.output(v, value)}
 	v.Deps = append(v.Deps, value)
 	if v.Type == "" && !value.Unknown {
 		v.Type = value.Type
@@ -43,9 +49,25 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 	op.Total = op.Total || c.computes(value)
 }
 
+// output says which arguments a result depends on, and whether it is one of
+// them.
+func (c call) output(v, value *graph.Value) *graph.Output {
+	out := &graph.Output{Span: value.Span, Result: v, Complete: !value.Unknown}
+	for _, a := range c.values() {
+		if a == value {
+			out.Identity = a
+		}
+		if a == value || slices.Contains(sources(value), a) {
+			out.Inputs = append(out.Inputs, a)
+		}
+	}
+	return out
+}
+
 // straight gives the expression that a function returns if no other way leads
-// through it.
-func straight(fn syntax.Node) (last syntax.Node, ok bool) {
+// through it. Before that it only sets variables, or also what is in a value if
+// it writes.
+func straight(fn syntax.Node, writes bool) (last syntax.Node, ok bool) {
 	body := fn.One(syntax.PartBody)
 	if !body.Valid() || body.Kind() == syntax.Block && (body.Label() != "" || len(body.All(syntax.PartItems)) == 0) {
 		return last, false
@@ -59,7 +81,7 @@ func straight(fn syntax.Node) (last syntax.Node, ok bool) {
 		last = last.One(syntax.PartValue)
 	}
 	for _, i := range items[:len(items)-1] {
-		if i.Kind() != syntax.Binding || slices.ContainsFunc(i.All(syntax.PartTargets), func(t syntax.Node) bool { return t.Kind() != syntax.Name }) || !plain(i) {
+		if i.Kind() != syntax.Binding || !writes && slices.ContainsFunc(i.All(syntax.PartTargets), func(t syntax.Node) bool { return t.Kind() != syntax.Name }) || !plain(i) {
 			return last, false
 		}
 	}
