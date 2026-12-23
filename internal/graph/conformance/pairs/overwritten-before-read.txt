@@ -6,12 +6,16 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
+  unknown:
+    expect: [unknown]
 - surface: go
   rule: T612
   positive:
     expect: [match]
   control:
     expect: [clear]
+  unknown:
+    expect: [unknown]
 -- py/positive/prod.py --
 def bump(n):
     return n + 1
@@ -38,6 +42,17 @@ def test_a():
     box = make()
     box.size = 2
     assert box.size == 2
+-- py/unknown/prod.py --
+def bump(n):
+    return other(n)
+-- py/unknown/test_a.py --
+from prod import bump
+
+
+def test_a():
+    got = bump(1)
+    got = 2
+    assert got == 2
 -- go/positive/prod.go --
 package a
 
@@ -70,5 +85,21 @@ func TestA(t *testing.T) {
 	b.size = 2
 	if b.size != 2 {
 		t.Fatal(b.size)
+	}
+}
+-- go/unknown/prod.go --
+package a
+
+func bump(n int) int { return other(n) }
+-- go/unknown/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	got := bump(1)
+	got = 2
+	if got != 2 {
+		t.Fatal(got)
 	}
 }

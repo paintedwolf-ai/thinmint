@@ -9,7 +9,7 @@ import (
 )
 
 func TestDebugDump(t *testing.T) {
-	want := strings.Fields(`returned-size/py/positive returned-size/go/positive returned-size/go/control returned-type/py/positive returned-expression/py/positive iteration-stops-at-shortest/py/positive constant-check/py/unknown repeated-call-of-pure-function/py/positive discarded-comparison/go/positive condition-on-every-element/py/positive`)
+	want := strings.Fields(`returned-size/go/positive`)
 	for _, o := range loadPairs(t) {
 		for _, w := range want {
 			p := strings.Split(w, "/")
@@ -21,6 +21,25 @@ func TestDebugDump(t *testing.T) {
 					r, err := readCore(q.cases()[p[2]].files)
 					fmt.Println("######", w, err)
 					for _, ts := range r.tests {
+						for _, x := range ts {
+							dump(x)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestDebugExamples(t *testing.T) {
+	want := strings.Fields(`T622/go_environment_match T703/go_match T308/go_match T309/go_match T309/py_match T409/py_match T307/py_unknown T623/go_match T638/py_literal_sequences_control T613/go_match`)
+	for _, r := range pairPlan(t).Rules {
+		for _, ex := range r.Examples {
+			for _, w := range want {
+				if w == r.ID+"/"+ex.Name {
+					got, err := readCore(ex.Files)
+					fmt.Println("######", w, err)
+					for _, ts := range got.tests {
 						for _, x := range ts {
 							dump(x)
 						}
@@ -72,7 +91,15 @@ func dump(x *graph.Test) {
 		fmt.Printf(" c%d %s/%s ops=%v orig=%q controls=%d idle=%v\n", i, c.Kind, c.Variant, ids(c.Operands), c.Original, len(c.Controls), x.IsIdle(c))
 	}
 	for i, p := range x.Paths {
-		fmt.Printf(" p%d unk=%v checks=%d exits=%d ok=%v\n", i, p.Unknown, len(p.Checks), len(p.Exits), x.IsPathSuccessful(p))
+		guard := "-"
+		if p.Guard != nil {
+			guard = fmt.Sprintf("%q=%v ambient=%v", p.Guard.Raw, p.TookThen, p.Guard.Ambient)
+		}
+		var exits []string
+		for _, e := range p.Exits {
+			exits = append(exits, fmt.Sprintf("%s implicit=%v caught=%v", e.Kind, e.Implicit, e.Caught))
+		}
+		fmt.Printf(" p%d unk=%v merged=%v checks=%d exits=%v ok=%v guard=%s visits=%d\n", i, p.Unknown, p.Merged, len(p.Checks), exits, x.IsPathSuccessful(p), guard, len(p.Visits))
 	}
 	for i, l := range x.Loops {
 		fmt.Printf(" l%d trunc=%v guard=%v\n", i, l.Truncating, ids([]*graph.Value{l.Guard}))
