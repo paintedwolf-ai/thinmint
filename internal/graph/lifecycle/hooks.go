@@ -101,7 +101,7 @@ func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned 
 				continue
 			}
 			h := e.hook(d, s, in, gaps)
-			h.Ordered = d.row.Order != "" || alone(c.hooks, d)
+			h.Ordered = (d.row.Order != "" || alone(c.hooks, d)) && !d.unknownField("first")
 			out = append(out, planned{d, h})
 		}
 	}
@@ -194,6 +194,8 @@ func doubt(d declared, f *found) string {
 		return "a hook is registered under a condition"
 	case d.unknownField("when") || d.unknownField("each") || d.unknownField("shared"):
 		return "when a hook runs is not known"
+	case d.unproven || d.unfit || d.open() != nil:
+		return "whether and how the framework runs a hook is not known"
 	case foreign(d, f):
 		return "a hook belongs to another framework than the test"
 	}

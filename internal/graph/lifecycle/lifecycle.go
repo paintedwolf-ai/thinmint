@@ -69,6 +69,7 @@ type Input struct {
 	Through  string      // the values of the field through of a row
 	Provider syntax.Node // a callable or a value, not Valid when it is outside the tree
 	Provided string      // the provided value whose members have rows
+	Filled   syntax.Node // the annotation that passes the value, if one does
 	Shared   bool
 	Eager    bool    // made before the test even if nothing reads it
 	Inputs   []Input // what the provider takes
@@ -96,6 +97,7 @@ const (
 	ResultTruth   Result = "truth"
 	ResultFailure Result = "failure"
 	ResultSettles Result = "settles"
+	ResultUnknown Result = "unknown" // it is judged, and how is not known
 )
 
 // Gap is something that is not known and could affect the test.
