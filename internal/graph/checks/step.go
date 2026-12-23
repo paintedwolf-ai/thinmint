@@ -299,7 +299,7 @@ var goesWithout = []string{"argument", "rest", "labeled", "link"}
 // needs reports whether a check means something else without an operand.
 func (s *Step) needs(o frameworks.Operand) bool {
 	switch o.Role {
-	case frameworks.AsTolerance, frameworks.AsLimit, frameworks.AsFailure, frameworks.AsArguments, frameworks.AsCount:
+	case frameworks.AsTolerance, frameworks.AsLimit, frameworks.AsFailure, frameworks.AsArguments, frameworks.AsCount, frameworks.AsMember:
 		return false
 	case frameworks.AsExpected:
 		return s.Row.Kind != ""
