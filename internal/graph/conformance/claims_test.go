@@ -189,6 +189,7 @@ var claims = []claim{
 	{"a constant in a class of production, asserted", "py", "T408", "clear", "assert shop.price(1) == 2\n    assert shop.Cart.LIMIT == 4"},
 	{"a constant in a class of the test", "py", "T408", "clear", "assert shop.price(1) == 2\n    Own.LIMIT == 4"},
 	{"a constant in a class that no source shows", "py", "T408", "unknown", "assert shop.price(1) == 2\n    other.LIMIT == 4"},
+	{"a constant that comes with the language", "py", "T408", "clear", "import math\n    assert shop.price(1) == 2\n    math.pi == 3"},
 	{"an enum of production", "py", "T408", "match", "assert shop.price(1) == 2\n    shop.Color.RED == 1"},
 	{"a field of a variable of production", "go", "T408", "match", "if Defaults.Size != 4 {\n\t\tt.Log(\"wrong\")\n\t}"},
 	{"a field of a variable of production, checked", "go", "T408", "clear", "if Defaults.Size != 4 {\n\t\tt.Error(\"wrong\")\n\t}"},
