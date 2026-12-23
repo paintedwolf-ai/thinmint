@@ -52,6 +52,9 @@ func TestLoad(t *testing.T) {
 		{"providers by name", "", head + "  T: {by: annotation, asks: rest, searched: [file]}", ""},
 		{"providers of a call", "", head + "  T: {registers: test, by: call, asks: rest}", "belong to an annotation"},
 		{"marks", "", set + "  T: {by: annotation, marks: {read_by: [get], configured: [-m], given: {mode: auto}}}", ""},
+		{"marks that a project declares", "", set + "  T: {by: annotation, marks: {read_by: [get], declared: {option: marks, by: add, in: [a.py]}}}", ""},
+		{"marks declared without an option", "", set + "  T: {by: annotation, marks: {read_by: [get], declared: {by: add}}}", "option"},
+		{"marks declared without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], declared: {option: marks}}}", "no table states the settings of a"},
 		{"marks that nothing reads", "", set + "  T: {by: annotation, marks: {configured: [-m]}}", "read_by"},
 		{"option without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], configured: [-m]}}", "no table states the settings of a"},
 		{"mark that an option gives, without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], given: {mode: auto}}}", "no table states the settings of a"},
@@ -340,5 +343,15 @@ func TestEveryFileReportsItsError(t *testing.T) {
 	}), ".")
 	if err == nil || !strings.Contains(err.Error(), "checks/a.yaml") || !strings.Contains(err.Error(), "lifecycle/c.yaml") || strings.Contains(err.Error(), "checks/b.yaml") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// Who reads a project asks which files the runners read their settings from.
+func TestConfigures(t *testing.T) {
+	t.Parallel()
+	for file, want := range map[string]bool{"pytest.ini": true, "shop/pyproject.toml": true, "pytest.ini/a.txt": false, "README.md": false} {
+		if got := Builtin().Configures(file); got != want {
+			t.Errorf("%s: got %t", file, got)
+		}
 	}
 }
