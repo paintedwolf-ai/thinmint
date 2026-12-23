@@ -1,6 +1,7 @@
 package frontend_test
 
 import (
+	"path"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
@@ -69,6 +70,43 @@ func TestTableLinksAreNotInterpreted(t *testing.T) {
 			}
 			snibtest.Expect(t, res, tc.want, 1)
 			snibtest.ExpectSite(t, res.Violations, "internal/graph/link.go", 7, "internal/graph")
+		})
+	}
+}
+
+func TestAssumptionsAreListed(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, frontend.Family, "assumptions-are-listed"))
+	const (
+		use      = "import \"example.com/fixture/internal/syntax/resolve\"\n\n"
+		listed   = "const Mark resolve.Assumes = \"no plugin acts on it\"\n\n"
+		returned = "func Why() resolve.Assumes { return "
+	)
+	for name, tc := range map[string]struct {
+		pkg, body string
+		n         int
+	}{
+		"listed":                      {"internal/graph/lifecycle", use + listed + returned + "Mark }\n", 0},
+		"text where it is made":       {"internal/graph/lifecycle", use + returned + "\"no plugin acts on it\" }\n", 1},
+		"second list":                 {"internal/graph/lifecycle", use + listed + "const Other resolve.Assumes = \"other\"\n", 1},
+		"package that may not assume": {"internal/graph/checks", use + listed, 1},
+		"conversion":                  {"internal/graph/checks", use + "func Why(s string) resolve.Assumes { return resolve.Assumes(s) }\n", 1},
+		"reason that is passed on":    {"internal/graph/checks", use + returned + "resolve.CodeRan }\n", 0},
+		"no reason":                   {"internal/graph/checks", use + "func None(a resolve.Assumes) bool { return a == \"\" }\n", 0},
+		"text of its own":             {"internal/graph/checks", "const Mark = \"no plugin acts on it\"\n", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(tree, map[string]string{
+				"internal/syntax/resolve/assume.go": "package resolve\n\ntype Assumes string\n\nconst CodeRan Assumes = \"the code ran\"\n",
+				tc.pkg + "/why.go":                  "package " + path.Base(tc.pkg) + "\n\n" + tc.body,
+			}))
+			defer c.Close()
+			want := snibtest.Passes
+			if tc.n > 0 {
+				want = snibtest.Violates
+			}
+			snibtest.Expect(t, invariants.Evaluate(c, rule), want, tc.n)
 		})
 	}
 }
