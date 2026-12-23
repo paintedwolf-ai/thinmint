@@ -220,6 +220,7 @@ func (r *reading) besides(s checks.Step, handle, subject *graph.Value, operands 
 		v = r.effect(s, subject, operands)
 	}
 	if r.about[handle].apart {
+		v.Origin.Total = true
 		found := r.memberSlot(handle, "failed")
 		if before := r.now.env.get(found); before != nil {
 			v.Deps = append(v.Deps, before)

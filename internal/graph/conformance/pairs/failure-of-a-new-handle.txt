@@ -4,6 +4,7 @@ pairs:
   rule: T703
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
   unknown:
