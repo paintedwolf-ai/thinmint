@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -29,7 +30,7 @@ func (f *file) ordered() bool {
 // reaching lists the declarations that may have given a name its meaning at a
 // place. In straight code that is the last one. Code that runs later sees what
 // is left in the end. A place that is not valid means the end of the scope.
-func reaching(ds []*decl, use, home syntax.Node, later bool) sight {
+func (f *file) reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 	var straight, other []*decl
 	sure := false
 	for _, d := range ds {
@@ -49,7 +50,7 @@ func reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 			straight = append(straight, d)
 			continue
 		}
-		if later && use.Valid() && len(straight) > 0 && callsBetween(straight[len(straight)-1], d) {
+		if later && use.Valid() && len(straight) > 0 && d.after(use, home) && f.callsBetween(straight[len(straight)-1], d) {
 			straight, sure = append(straight, d), true
 			continue
 		}
@@ -62,32 +63,74 @@ func reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 	return out
 }
 
-// callsBetween reports whether the code between two declarations of one file
+// after reports whether a function that holds a place may exist before a
+// declaration has taken effect.
+func (d *decl) after(use, home syntax.Node) bool {
+	fn := use
+	for n := use; n.Valid() && n != home; n = n.Parent() {
+		if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+			fn = n
+		}
+	}
+	return fn.Span().Start < d.ends() || shareLoop(d.from, fn, home)
+}
+
+// callsBetween reports whether the code between two declarations of one scope
 // calls something. A function that runs then still sees the first of them.
-func callsBetween(a, b *decl) bool {
+func (f *file) callsBetween(a, b *decl) bool {
 	if a.from.Tree() != b.from.Tree() {
 		return false
 	}
-	rules := &a.from.Tree().Surface().Rules
-	from, to := a.ends(), b.ends()
-	var calls func(syntax.Node) bool
-	calls = func(n syntax.Node) bool {
+	calls := f.calls()[functionAround(b.from)]
+	i, _ := slices.BinarySearchFunc(calls, a.ends(), func(c call, from int) int { return cmp.Compare(c.start, from) })
+	return i < len(calls) && calls[i].least <= b.ends()
+}
+
+// call is where a call starts, and the first place where it or one that starts
+// later ends.
+type call struct{ start, least int }
+
+func functionAround(n syntax.Node) syntax.Node {
+	for up := n.Parent(); up.Valid(); n, up = up, up.Parent() {
+		if up.Kind() == syntax.Function || up.Kind() == syntax.Lambda {
+			return up
+		}
+	}
+	return n
+}
+
+// listCalls lists the calls that run in each function, or in the file outside
+// of all, by where they start.
+func (f *file) listCalls() map[syntax.Node][]call {
+	out := map[syntax.Node][]call{}
+	var walk func(n, in syntax.Node)
+	walk = func(n, in syntax.Node) {
 		span := n.Span()
-		if span.End <= from || span.Start >= to || n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
-			return false
-		}
-		if rules.NameCalls == language.Yes && span.Start >= from && (n.Kind() == syntax.Member || n.Kind() == syntax.Name && n.Parent().Kind() != syntax.Call && !capital(n.Name()) && rules.MemberCalls[n.Name()] == "") {
-			return true
-		}
-		if n.Kind() == syntax.Call && span.Start >= from && span.End <= to {
+		switch n.Kind() {
+		case syntax.Function, syntax.Lambda:
+			in = n
+		case syntax.Call:
 			name := lastName(n.One(syntax.PartCallee))
-			if rules.MemberCalls[name] == "" && rules.ImportCalls[name] == "" {
-				return true
+			if f.rules.MemberCalls[name] == "" && f.rules.ImportCalls[name] == "" {
+				out[in] = append(out[in], call{span.Start, span.End})
+			}
+		case syntax.Name, syntax.Member:
+			if f.rules.NameCalls == language.Yes && (n.Kind() == syntax.Member || n.Parent().Kind() != syntax.Call && !capital(n.Name()) && f.rules.MemberCalls[n.Name()] == "") {
+				out[in] = append(out[in], call{span.Start, span.Start + 1})
 			}
 		}
-		return slices.ContainsFunc(n.Children(), calls)
+		for _, c := range n.Children() {
+			walk(c, in)
+		}
 	}
-	return calls(a.from.Tree().Root())
+	walk(f.root, f.root)
+	for _, calls := range out {
+		slices.SortFunc(calls, func(a, b call) int { return cmp.Compare(a.start, b.start) })
+		for i := len(calls) - 2; i >= 0; i-- {
+			calls[i].least = min(calls[i].least, calls[i+1].least)
+		}
+	}
+	return out
 }
 
 // ranBefore reports whether a declaration stands before a place, and not in an
@@ -220,7 +263,7 @@ func (f *file) final(n syntax.Node, name string, r role) sight {
 	if len(ds) == 0 || !f.ordered() {
 		return sight{ds: ds}
 	}
-	return reaching(ds, syntax.Node{}, n, true)
+	return f.reaching(ds, syntax.Node{}, n, true)
 }
 
 // overtaken settles a name that a scope declares and a later wildcard import

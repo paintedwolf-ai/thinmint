@@ -1,6 +1,6 @@
 module github.com/paintedwolf-ai/thinmint
 
-go 1.23.0
+go 1.26.12
 
 require (
 	github.com/paintedwolf-ai/snib v0.3.0

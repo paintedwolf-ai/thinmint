@@ -51,7 +51,18 @@ func (q *query) resolve(n syntax.Node) Identity {
 		}
 		return unknown("a type without a name")
 	case syntax.Call:
-		return q.identity(n.One(syntax.PartCallee))
+		callee := n.One(syntax.PartCallee)
+		id := q.identity(callee)
+		if types := n.All(syntax.PartTypeArguments); len(types) > 0 && id.Outcome == Definite && !id.names() && q.holdsItems(callee, types) {
+			return unknown(anItem)
+		}
+		return id
+	case syntax.Index:
+		id, keys := q.identity(n.One(syntax.PartObject)), n.All(syntax.PartKeys)
+		if id.Outcome == Definite && id.Decl.Kind() == syntax.Function && len(id.Decl.All(syntax.PartTypeParameters)) > 0 && !slices.ContainsFunc(keys, q.isValue) {
+			return id // with its type arguments, as in each[int]
+		}
+		return unknown(anItem)
 	case syntax.Annotation, syntax.Argument, syntax.Entry:
 		return q.identity(n.One(syntax.PartValue))
 	case syntax.Function, syntax.Class, syntax.Field:
@@ -64,6 +75,34 @@ func (q *query) resolve(n syntax.Node) Identity {
 		return q.imports(f, n)
 	}
 	return unknown("an expression that names no declaration")
+}
+
+const anItem = "an item of a value"
+
+// holdsItems reports whether what a grammar reads as type arguments are the keys
+// of an item, as in handlers[i](t).
+func (q *query) holdsItems(of syntax.Node, types []syntax.Node) bool {
+	holds := kinds{q, map[syntax.Node]bool{}}.of(of)
+	return slices.Contains(holds, "list") || slices.Contains(holds, "map") || slices.ContainsFunc(types, q.isValue)
+}
+
+// isValue reports whether an expression in brackets is known to be no type.
+func (q *query) isValue(n syntax.Node) bool {
+	switch n.Kind() {
+	case syntax.Literal:
+		return true
+	case syntax.Type:
+		name := n.One(syntax.PartName)
+		return name.Valid() && q.isValue(name)
+	case syntax.Name, syntax.Member:
+		id := q.identity(n)
+		if id.Outcome != Definite || id.Decl.Kind() == syntax.Class {
+			return false
+		}
+		up := id.Decl.Parent()
+		return !up.Valid() || up.Kind() != syntax.Type && !slices.Contains(up.All(syntax.PartTypeParameters), id.Decl)
+	}
+	return false
 }
 
 // homeOf is the node that owns the name of a function, class or field.

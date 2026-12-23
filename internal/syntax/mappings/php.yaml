@@ -1,9 +1,9 @@
 # PHP, tree-sitter-php v0.25.2, grammar `php`. php.md holds the reasons and the results.
 grammar: php
-# Words that the grammar reads as names: `isset(…)` and the like, the hooks of a
-# property, the constants whose value depends on where they stand, and the
-# variables that every function sees.
-reserved: [class, CLASS, isset, empty, die, exit, eval, get, set, __CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__, $GLOBALS, $_COOKIE, $_ENV, $_FILES, $_GET, $_POST, $_REQUEST, $_SERVER, $_SESSION]
+# Words that the grammar reads as names: `isset(…)` and the like, types in upper
+# case, the hooks of a property, the constants whose value depends on where they
+# stand, and the variables that every function sees.
+reserved: [class, isset, empty, die, exit, eval, unset, get, set, array, bool, float, int, "null", object, static, string, __CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__, $GLOBALS, $_COOKIE, $_ENV, $_FILES, $_GET, $_POST, $_REQUEST, $_SERVER, $_SESSION]
 # Words that only introduce a construct whose entry says what it is.
 separators: [",", ";"]
 groups:
@@ -210,12 +210,12 @@ kinds:
       annotations: {use: annotations}
       type: {field: type}
       value: {in: [{item: true}, {field: default_value}]}
-      getter: {in: [{child: [property_hook_list]}, {child: [property_hook], where: [{of: {child: [name]}, word: [get]}]}]}
-      setter: {in: [{child: [property_hook_list]}, {child: [property_hook], where: [{of: {child: [name]}, word: [set]}]}]}
+      getter: {in: [{child: [property_hook_list]}, {child: [property_hook], where: [{of: {child: [name]}, word: [get], any_case: true}]}]}
+      setter: {in: [{child: [property_hook_list]}, {child: [property_hook], where: [{of: {child: [name]}, word: [set], any_case: true}]}]}
     ignores: {final_modifier: no value depends on it, readonly_modifier: no value depends on it, var_modifier: no value depends on it, visibility_modifier: only private is kept}
   property_element: {opaque: the declaration reads it}
   property_hook_list: {opaque: the property reads its hooks}
-  property_hook: {is: function, set: {name: {from: {child: [name]}}}, parts: {annotations: {use: annotations}, parameters: {use: parameters}, body: {field: body, as: block}}, ignores: {final: no value depends on it, reference_modifier: the caller must ask for the reference too}}
+  property_hook: {is: function, set: {name: {from: {child: [name]}, values: {get: get, set: set}, any_case: true}}, parts: {annotations: {use: annotations}, parameters: {use: parameters}, body: {field: body, as: block}}, ignores: {final: no value depends on it, reference_modifier: the caller must ask for the reference too}}
   attribute_list: {opaque: the declaration reads it}
   attribute_group: {opaque: the declaration reads it}
   attribute:
@@ -232,14 +232,18 @@ kinds:
   operation: {transparent: none}
 
   # Types
-  named_type: {is: type, parts: {name: {child: [_name]}}}
-  primitive_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}}}}}}
+  named_type:
+    cases:
+    # The grammar knows these words only in lower case.
+    - {when: [{of: {child: [name]}, word: [array, bool, float, int, "null", object, static, string], any_case: true}], is: type, parts: {name: {is: name, set: {text: {from: {child: [name]}, values: {array: array, bool: bool, float: float, int: int, "null": "null", object: object, static: static, string: string}, any_case: true}}}}}
+    - {is: type, parts: {name: {child: [_name]}}}
+  primitive_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}, values: {array: array, bool: bool, callable: callable, "false": "false", float: float, int: int, iterable: iterable, mixed: mixed, "null": "null", object: object, string: string, "true": "true", void: void}, any_case: true}}}}}
   bottom_type: {is: type, parts: {name: {is: name, set: {text: never}}}}
   optional_type: {child: [named_type, primitive_type], set: {nullable: true}}
   union_type: {is: type, set: {form: union}, parts: {arguments: {child: [named_type, optional_type, primitive_type]}}}
   intersection_type: {is: type, set: {form: intersection}, parts: {arguments: {child: [named_type, optional_type, primitive_type]}}}
   disjunctive_normal_form_type: {is: type, set: {form: union}, parts: {arguments: {child: [intersection_type, named_type, optional_type, primitive_type]}}}
-  cast_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}, values: {array: array, binary: string, bool: bool, boolean: bool, double: float, float: float, int: int, integer: int, object: object, real: float, string: string, unset: "null"}}}}}}
+  cast_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}, values: {array: array, binary: string, bool: bool, boolean: bool, double: float, float: float, int: int, integer: int, object: object, real: float, string: string, unset: "null"}, any_case: true}}}}}
 
   # Functions as values. `static` keeps `$this` out of them.
   anonymous_function: {is: lambda, set: {returns: self, value: explicit, static: {has: {field: static_modifier}}}, parts: {captures: {in: [{child: [anonymous_function_use_clause]}, {child: [by_ref, variable_name]}], as: entry}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}, ignores: {attributes: about the function and no value, reference_modifier: the caller must ask for the reference too}}
@@ -285,7 +289,7 @@ kinds:
   name:
     cases:
     - {when: [{has: {child: [expression]}}], opaque: a value names the constant}
-    - {when: [{of: {self: true}, word: [__CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__]}], is: name, set: {text: {from: {self: true}}, space: keyword}}
+    - {when: [{of: {self: true}, word: [__CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__], any_case: true}], is: name, set: {text: {from: {self: true}, values: {__CLASS__: __CLASS__, __DIR__: __DIR__, __FILE__: __FILE__, __FUNCTION__: __FUNCTION__, __LINE__: __LINE__, __METHOD__: __METHOD__, __NAMESPACE__: __NAMESPACE__, __PROPERTY__: __PROPERTY__, __TRAIT__: __TRAIT__}, any_case: true}, space: keyword}}
     - {is: name, set: {text: {from: {self: true}}}}
   # A full name such as `\A\B` is the identity itself. A shorter one starts at an
   # import or in the namespace of the file.
@@ -295,7 +299,7 @@ kinds:
     - {is: member, parts: {object: {field: prefix}, name: {child: [name]}}}
   # So is `namespace\A`, which starts at the namespace of the file.
   relative_name: {is: name, set: {text: {from: {self: true}}}, ignores: {name: the text has it, prefix: the text has it}}
-  relative_scope: {is: name, set: {text: {from: {self: true}}}}
+  relative_scope: {is: name, set: {text: {from: {self: true}, values: {parent: parent, self: self, static: static}, any_case: true}}}
   variable_name:
     cases:
     - {when: [{of: {self: true}, word: [$GLOBALS, $_COOKIE, $_ENV, $_FILES, $_GET, $_POST, $_REQUEST, $_SERVER, $_SESSION]}], is: name, set: {text: {from: {self: true}}, space: global}, ignores: {name: the text has it}}
@@ -307,7 +311,7 @@ kinds:
   class_constant_access_expression:
     cases:
     # E::class is the type. $x::class is the class that $x has when it runs.
-    - {when: [{of: {child: [name], after: "'::'"}, word: [class, CLASS]}, {of: {child: [expression, relative_scope], at: 1}, kind: [name, qualified_name, relative_name, relative_scope]}], is: type, parts: {name: {child: [expression, relative_scope], at: 1}}, ignores: {name: the kind says it}}
+    - {when: [{of: {child: [name], after: "'::'"}, word: [class], any_case: true}, {of: {child: [expression, relative_scope], at: 1}, kind: [name, qualified_name, relative_name, relative_scope]}], is: type, parts: {name: {child: [expression, relative_scope], at: 1}}, ignores: {name: the kind says it}}
     - {is: member, set: {static: true}, parts: {object: {child: [expression, relative_scope], at: 1}, name: {child: [expression], after: "'::'"}}}
   subscript_expression:
     cases:
@@ -316,7 +320,9 @@ kinds:
     - {is: index, parts: {object: {child: [expression], at: 1}, keys: {child: [expression], at: 2}}}
   function_call_expression:
     cases:
-    - {when: [{of: {field: function}, kind: [name]}, {of: {field: function}, word: [isset, empty, die, exit, eval]}], is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: {from: {field: function}}, space: keyword}}, arguments: {use: arguments}}}
+    # The grammar knows unset only in lower case.
+    - {when: [{of: {field: function}, kind: [name]}, {of: {field: function}, word: [unset], any_case: true}], is: binding, set: {removes: true}, parts: {targets: {in: [{field: arguments}, {child: [argument]}, {child: [expression]}]}}, ignores: {name: the kind says it}}
+    - {when: [{of: {field: function}, kind: [name]}, {of: {field: function}, word: [isset, empty, die, exit, eval], any_case: true}], is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: {from: {field: function}, values: {isset: isset, empty: empty, die: die, exit: exit, eval: eval}, any_case: true}, space: keyword}}, arguments: {use: arguments}}}
     - {when: [{has: {in: [{field: arguments}, {child: [argument]}, {child: [argument_placeholder]}]}}], opaque: gives some arguments now and the others later}
     # `f(...)` makes a function that passes on what it is given.
     - {when: [{has: {in: [{field: arguments}, {child: [variadic_placeholder]}]}}], is: lambda, set: {returns: self, value: last}, parts: {parameters: {is: parameter, set: {variadic: list}, parts: {target: {is: name, set: {text: "..."}}}}, body: {is: block, parts: {items: {is: call, set: {form: plain}, parts: {callee: {field: function}, arguments: {is: argument, set: {spread: list}, parts: {value: {is: name, set: {text: "..."}}}}}}}}}, ignores: {arguments: the parameter stands for them}}
@@ -386,7 +392,7 @@ kinds:
     - {when: [{of: {field: operator}, kind: ["'instanceof'"]}], opaque: a value names the class}
     # `a xor b` compares the truth of both.
     - {when: [{of: {field: operator}, kind: ["'xor'"]}], is: operator, set: {ops: not_same}, parts: {operands: {every: {all: [{field: left}, {field: right}]}, is: operator, set: {ops: not}, parts: {operands: {item: true}}}}}
-    - {is: operator, set: {ops: {from: {field: operator}, values: {"!=": loose_ne, "!==": not_same, "%": mod, "&": bit_and, "&&": and, "*": mul, "**": pow, "+": add, "-": sub, ".": concat, "/": div, "<": lt, "<<": shl, "<=": le, "<=>": compare, "<>": loose_ne, "==": loose_eq, "===": same, ">": gt, ">=": ge, ">>": shr, "??": coalesce, "^": bit_xor, and: and, or: or, "|": bit_or, "|>": pipe, "||": or}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+    - {is: operator, set: {ops: {from: {field: operator}, values: {"!=": loose_ne, "!==": not_same, "%": mod, "&": bit_and, "&&": and, "*": mul, "**": pow, "+": add, "-": sub, ".": concat, "/": div, "<": lt, "<<": shl, "<=": le, "<=>": compare, "<>": loose_ne, "==": loose_eq, "===": same, ">": gt, ">=": ge, ">>": shr, "??": coalesce, "^": bit_xor, and: and, or: or, "|": bit_or, "|>": pipe, "||": or}, any_case: true}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   unary_op_expression: {is: operator, set: {ops: {from: {any: [{field: operator}, {child: ["'-'"]}]}, values: {"!": not, "+": pos, "-": neg, "~": bit_not}}}, parts: {operands: {any: [{field: argument}, {child: [integer]}]}}}
   cast_expression: {is: conversion, set: {form: cast}, parts: {value: {field: value}, type: {field: type}}}
   # `@a` hides the warnings of a and gives its value.
@@ -405,7 +411,7 @@ kinds:
   # Literals
   integer: {decode: php_number}
   float: {decode: php_number}
-  boolean: {is: literal, set: {form: bool, value: {from: {self: true}, values: {"true": "true", "True": "true", "TRUE": "true", "false": "false", "False": "false", "FALSE": "false"}}}}
+  boolean: {is: literal, set: {form: bool, value: {from: {self: true}, values: {"true": "true", "false": "false"}, any_case: true}}}
   "null": {is: literal, set: {form: "null"}}
   string: {decode: php_string}
   encapsed_string: {decode: php_string}

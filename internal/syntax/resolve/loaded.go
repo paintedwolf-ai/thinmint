@@ -97,7 +97,7 @@ func (q *query) arrive(f *file, ds []*decl, at syntax.Node) (kept []*decl, assum
 			if until && slices.Compare(e.at, now) > 0 {
 				break
 			}
-			if !e.maybe && (last.decl == nil || !callsBetween(last.decl, e.decl)) {
+			if !e.maybe && (last.decl == nil || !q.fileOf(e.node).callsBetween(last.decl, e.decl)) {
 				out = out[:0:0]
 			}
 			if e.kind != removal {
