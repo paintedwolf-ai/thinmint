@@ -6,8 +6,11 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
+// spread carries what other code may do to a value to all that it can reach.
+type spread struct{ *state }
+
 // mutated says that code may have changed any member of an object.
-func (w *state) mutated(object *graph.Value) {
+func (w spread) mutated(object *graph.Value) {
 	object.Killed = true
 	w.test.HasWrites = true
 	w.loseMembers(object, object, map[*graph.Value]bool{})
@@ -15,7 +18,7 @@ func (w *state) mutated(object *graph.Value) {
 
 // lose makes what a slot holds unknown. It depends on what it was and on what
 // may have written it.
-func (w *state) lose(s *slot, by *graph.Value) {
+func (w spread) lose(s *slot, by *graph.Value) {
 	before := w.now.env.get(s)
 	v := w.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: s.title(), Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by}})
 	if before != nil {
@@ -34,7 +37,7 @@ func (s *slot) title() string {
 
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds.
-func (w *state) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
+func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
 	if object == nil || seen[object] {
 		return
 	}
@@ -59,7 +62,7 @@ func holds(v *graph.Value) bool {
 
 // escape notes that other code received a value and may run the functions in
 // it. It returns what those functions see, and loses what they write.
-func (w *state) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.Value {
+func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.Value {
 	if v == nil || seen[v] {
 		return nil
 	}
@@ -82,7 +85,7 @@ func (w *state) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.
 
 // runsLater loses what a function writes that other code may run at any time,
 // and returns what it sees.
-func (w *state) runsLater(fn *closure, by *graph.Value) []*graph.Value {
+func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
 	var out []*graph.Value
 	touch := w.Touches(fn.node)
 	for _, b := range slices.Concat(touch.Captures, touch.Reads) {

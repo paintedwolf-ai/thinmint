@@ -150,7 +150,7 @@ func (t *trial) replaced(run func()) {
 		} else if a.Kind() != syntax.Name {
 			continue
 		}
-		for _, d := range t.among(t.eval(a)) {
+		for _, d := range (stage{&t.state}).among(t.eval(a)) {
 			made = append(made, d)
 			t.filled[a] = d.value
 		}

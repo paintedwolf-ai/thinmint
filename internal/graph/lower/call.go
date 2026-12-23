@@ -18,6 +18,7 @@ type call struct {
 	callee    *graph.Value
 	receiver  *graph.Value
 	arguments []argument
+	from      *slot // the callee was read from there, if it is a member
 }
 
 func (c call) values() []*graph.Value {
@@ -86,13 +87,14 @@ func (w *state) memberIdentity(n syntax.Node, object *graph.Value) resolve.Ident
 func (w *walker) prepare(n syntax.Node) call {
 	c := call{walker: w, at: n}
 	if callee := n.One(syntax.PartCallee); callee.Valid() {
-		c.callee = w.eval(callee)
+		w.readFrom = nil
+		c.callee, c.from = w.eval(callee), w.readFrom
 		if c.callee != nil && callee.Kind() == syntax.Member && len(c.callee.Args) > 0 {
 			c.receiver = c.callee.Args[0]
 		}
 	}
 	if c.callee != nil {
-		w.skipsNull(n, c.callee)
+		operators{w}.skipsNull(n, c.callee)
 	}
 	for _, a := range n.All(syntax.PartArguments) {
 		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", w.eval(a)})
@@ -184,7 +186,7 @@ func (c call) apply(fn *closure) *graph.Value {
 		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
 	}
 	for _, b := range s.writes {
-		c.lose(c.slotOf(b), v)
+		spread{&c.state}.lose(c.slotOf(b), v)
 	}
 	if !s.total {
 		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)

@@ -16,15 +16,15 @@ import (
 // those that replace something is its name, the last is what stands there or
 // what it gives.
 var doubling = map[string]frameworks.CheckRow{
-	"put":     {Effect: "double", During: "test", Sets: "binding", Original: "not_called"},
-	"answer":  {Effect: "double", During: "test", Sets: "value", Original: "not_called"},
-	"run":     {Effect: "double", During: "test", Sets: "implementation", Original: "not_called"},
-	"breaks":  {Effect: "double", During: "test", Sets: "failure", Original: "not_called"},
-	"watch":   {Effect: "double", During: "test", Original: "called"},
-	"prepare": {Effect: "double", During: "block", Sets: "value", Original: "not_called"},
-	"begin":   {Effect: "double", During: "open"},
-	"back":    {Effect: "double", Ends: "this"},
-	"allback": {Effect: "double", Ends: "all"},
+	"put":     {Effect: "double", Doubling: frameworks.Doubling{During: "test", Sets: "binding", Original: "not_called"}},
+	"answer":  {Effect: "double", Doubling: frameworks.Doubling{During: "test", Sets: "value", Original: "not_called"}},
+	"run":     {Effect: "double", Doubling: frameworks.Doubling{During: "test", Sets: "implementation", Original: "not_called"}},
+	"breaks":  {Effect: "double", Doubling: frameworks.Doubling{During: "test", Sets: "failure", Original: "not_called"}},
+	"watch":   {Effect: "double", Doubling: frameworks.Doubling{During: "test", Original: "called"}},
+	"prepare": {Effect: "double", Doubling: frameworks.Doubling{During: "block", Sets: "value", Original: "not_called"}},
+	"begin":   {Effect: "double", Doubling: frameworks.Doubling{During: "open"}},
+	"back":    {Effect: "double", Doubling: frameworks.Doubling{Ends: "this"}},
+	"allback": {Effect: "double", Doubling: frameworks.Doubling{Ends: "all"}},
 }
 
 func readDouble(call syntax.Node, name string) (checks.Expression, bool) {
@@ -39,7 +39,7 @@ func readDouble(call syntax.Node, name string) (checks.Expression, bool) {
 	}
 	if len(values) > 0 {
 		s.Replaces = checks.Replaced{Path: values[0]}
-		row.Replaces = &frameworks.Replaces{}
+		row.Replaces = &frameworks.Target{}
 	}
 	if len(values) > 1 {
 		s.Operands = []checks.Operand{{Role: frameworks.AsResult, Node: values[1]}}
@@ -55,7 +55,10 @@ func answers(w *walker) string {
 		if op.Name != "price" {
 			continue
 		}
-		is := "original"
+		is := ""
+		if strings.HasSuffix(op.StableTarget, "#price/0") {
+			is = "original"
+		}
 		for _, by := range w.test.Operations {
 			switch r := by.Replacement; {
 			case r == nil:
@@ -65,7 +68,7 @@ func answers(w *walker) string {
 				is = "double"
 			}
 		}
-		if !slices.Contains(out, is) || is != "unknown" {
+		if is != "" && (!slices.Contains(out, is) || is != "unknown") {
 			out = append(out, is)
 		}
 	}
@@ -116,8 +119,8 @@ func TestWhatADoubleAnswers(t *testing.T) {
 	// A double can run the original itself.
 	expectAnswers(t, "double", replaced("run", named("tax")))
 	expectAnswers(t, "unknown", replaced("run", named("elsewhere")))
-	expectAnswers(t, "original original", replaced("run", named("price")))
-	expectAnswers(t, "original original", replaced("watch"))
+	expectAnswers(t, "original", replaced("run", named("price")))
+	expectAnswers(t, "original", replaced("watch"))
 }
 
 func TestHowLongADoubleStands(t *testing.T) {
