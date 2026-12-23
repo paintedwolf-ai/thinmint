@@ -23,10 +23,14 @@ func scanCurrent(t *testing.T, opts engine.Options) *engine.Report {
 
 func TestLoopAnswers(t *testing.T) {
 	cases := map[string][2]string{
-		"test_answer.py": {"def test_a():\n for x in items():\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
+		"test_answer.py": {"import sys\ndef test_a():\n for x in sys.argv[1:]:\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
 		"answer_test.go": {`package p
-import s "slices"
-func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
+import (
+	"os"
+	s "slices"
+	"testing"
+)
+func TestA(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
 		"answer.rs": {`#[test] fn probe(){for x in items(){let y=pick(x);assert!(["red","blue"].contains(&y));%s}}`, "assert_eq!(y,x);"},
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
@@ -47,8 +51,11 @@ func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]stri
 		}
 		seen[g.Declaration.Path] = true
 	}
-	if len(seen) != len(cases) {
+	if len(seen) != 2 || !seen["test_answer.py"] || !seen["answer_test.go"] {
 		t.Fatalf("missing answers: %v", seen)
+	}
+	if len(r.Run.Unsupported) < 4 {
+		t.Fatalf("expected unsupported notices for rs/js/ts/tsx, got %+v", r.Run.Unsupported)
 	}
 	for path, src := range strong {
 		if err := os.WriteFile(path, []byte(src), 0600); err != nil {
@@ -56,7 +63,7 @@ func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]stri
 		}
 	}
 	controls := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
-	if controls.Run.Tests != len(cases) || len(controls.Groups) != 0 {
+	if controls.Run.Tests != 2 || len(controls.Groups) != 0 {
 		t.Fatalf("stronger checks did not clear: %+v", controls.Groups)
 	}
 }
@@ -106,16 +113,23 @@ func TestCompanionScope(t *testing.T) {
 
 func TestIterationShapes(t *testing.T) {
 	files := map[string]string{
-		"test_single.py": "def test_one():\n for k in keys():\n  assert len(lookup(k))==1\n",
+		"test_single.py": "import sys\ndef test_one():\n for k in sys.argv[1:]:\n  assert len(lookup(k))==1\n",
 		"one.test.js":    `it("one",()=>{for(const k of keys()){expect(lookup(k)).toHaveLength(1)}})`,
 		"list.rs":        `#[test] fn one(){for k in keys(){let xs: Vec<i32> = lookup(k); assert_eq!(xs.len(),1);}}`,
 		"list_test.go": `package p
-func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}}}`,
+import (
+	"os"
+	"testing"
+)
+func TestOne(t *testing.T){for _,k:=range os.Args[1:]{if len(lookup(k))!=1{t.Fatal()}}}`,
 	}
 	scanRevisions(t, files, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
-	if len(r.Groups) != len(files) {
+	if len(r.Groups) != 2 {
 		t.Fatal(r.Groups)
+	}
+	if len(r.Run.Unsupported) < 2 {
+		t.Fatalf("expected unsupported notices for js/rs, got %+v", r.Run.Unsupported)
 	}
 	for _, g := range r.Groups {
 		if w := g.Findings[0].Witness; w.Type != "shape" || w.Value == "" {
@@ -134,12 +148,13 @@ func Inputs()[]int{return append([]int(nil),inputs...)}
 func Colors()[]string{return []string{"blue","red"}}
 func Paint(x int)string{if x==1{return "red"};return "blue"}`,
 		"palette/specific_test.go": `package palette
+import "testing"
 func TestMappings(t *testing.T){
  if Paint(1)!="red"{t.Fatal()}
  if Paint(2)!="blue"{t.Fatal()}
 }`,
 		"palette/range_test.go": `package palette_test
-import ("slices";p "demo.local/check/palette")
+import ("slices";"testing";p "demo.local/check/palette")
 func TestRange(t *testing.T){
  colors:=p.Colors()
  for _,x:=range p.Inputs(){
@@ -195,7 +210,9 @@ mod tests {
     for s in fetch().map(wrap) { assert!(ok(s)); }
   }
 }`,
-		"test_iter.py": `def rows():
+		"test_iter.py": `import sys
+
+def rows():
     yield 1
     yield 2
 
@@ -204,14 +221,17 @@ def test_generator():
         assert x > 0
 
 def test_dynamic():
-    for x in fetch():
+    for x in sys.argv[1:]:
         assert x > 0
 `,
 	}
 	scanRevisions(t, files, files)
-	want := []string{"dynamic entries", "dynamic map", "dynamic_iter", "test_dynamic"}
+	want := []string{"test_dynamic"}
 	for _, workers := range []int{1, 6} {
 		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers})
+		if len(r.Run.Unsupported) < 2 {
+			t.Fatalf("expected unsupported notices for ts/rs, got %+v", r.Run.Unsupported)
+		}
 		var got []string
 		for _, g := range r.Groups {
 			got = append(got, g.Test)

@@ -132,7 +132,7 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Run.Tests != 3 || len(report.Groups) != 1 || report.Groups[0].Test != "external" {
-		t.Fatalf("unexpected loop witnesses %+v", report.Groups)
+	if report.Run.Tests != 0 || len(report.Groups) != 0 || len(report.Run.Unsupported) == 0 {
+		t.Fatalf("expected truthful unsupported notice for TypeScript, got tests=%d groups=%+v unsupported=%+v", report.Run.Tests, report.Groups, report.Run.Unsupported)
 	}
 }

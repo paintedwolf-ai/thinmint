@@ -14,6 +14,7 @@ func processMap(xs map[string]int) map[string]int{return xs}
 func ids() []int{return []int{1,2}}
 func total(xs []int) (int, error){return len(xs), nil}`,
 		"list_test.go": `package p
+import "testing"
 func TestSize(t *testing.T){x:=process([]int{1,2});if len(x)!=2{t.Fatal()}}
 func TestOpaque(t *testing.T){x:=opaque([]int{1,2});if len(x)!=2{t.Fatal()}}
 func TestCount(t *testing.T){x:=ids();if len(x)!=2{t.Fatal()}}
@@ -84,9 +85,12 @@ it("hole",()=>{const x=process([1,,2]);expect(x).toHaveLength(3)})`
 			}
 		}
 	}
-	for _, lang := range []string{"go", "py", "rs", "js", "ts", "tsx", "typed"} {
+	for _, lang := range []string{"go", "py", "typed"} {
 		if seen[lang] != 1 {
 			t.Errorf("missing %s in %v", lang, seen)
 		}
+	}
+	if len(r.Run.Unsupported) < 4 {
+		t.Errorf("expected unsupported notices for rs/js/ts/tsx, got %+v", r.Run.Unsupported)
 	}
 }

@@ -14,8 +14,17 @@ func TestResultSliceBoundaries(t *testing.T) {
 		"guard/check.go": `package guard
 import "testing"
 func OK(tb testing.TB, e error) {tb.Helper(); if e!=nil {tb.Fatal(e)}}`,
+		"text.go": `package demo
+func format(s string) (string, error) { return s + "!", nil }
+func validate() error { return nil }
+func items() []int { return []int{1} }`,
 		"text_test.go": `package demo
-import "example.test/demo/guard"
+import (
+	"strings"
+	"testing"
+
+	"example.test/demo/guard"
+)
 func TestFragments(t *testing.T) {
  text,err:=format("red")
  guard.OK(t,err)
