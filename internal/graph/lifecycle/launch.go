@@ -51,9 +51,9 @@ func (e *engine) follow(n syntax.Node, p place) {
 		outermost = outermost.parent
 	}
 	if outermost.helpers++; outermost.helpers > maxHelpers {
-		if !p.parent.cut {
-			p.parent.cut = true
-			p.parent.gaps = append(p.parent.gaps, Gap{At: n, Missing: id, Reason: "the test calls more functions than are followed"})
+		for f := p.parent; f != nil && !f.cut; f = f.parent { // the ones around it are cut short too
+			f.cut = true
+			f.gaps = append(f.gaps, Gap{At: n, Missing: id, Reason: "the test calls more functions than are followed"})
 		}
 		return
 	}
