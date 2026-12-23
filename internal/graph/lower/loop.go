@@ -417,9 +417,9 @@ func (w *knowledge) mayBeEmpty(v *graph.Value, seen map[*graph.Value]bool) bool 
 	return w.about[v].anySize
 }
 
-// finite reports whether v is positively known to iterate finitely (a bounded
-// size, known finite collection/string/comprehension, or declared finite
-// collection type). Absence of a channel type never proves finiteness.
+// finite reports whether v is positively known to iterate finitely (bounded
+// size, literal string/collection, finite comprehension, or known finite source
+// such as program arguments). Absence of a channel type never proves finiteness.
 func (w *knowledge) finite(v *graph.Value, seen map[*graph.Value]bool) bool {
 	if v == nil || seen[v] {
 		return false
@@ -432,7 +432,7 @@ func (w *knowledge) finite(v *graph.Value, seen map[*graph.Value]bool) bool {
 	if s := w.about[v].sized; s != nil && s.most >= 0 {
 		return true
 	}
-	if w.about[v].finite || w.about[v].anySize || v.Text != nil || v.Type == "text" {
+	if w.about[v].anySize || v.Text != nil {
 		return true
 	}
 	switch {

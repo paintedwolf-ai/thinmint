@@ -326,14 +326,6 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 	case syntax.Class:
 		v.AlwaysTruthy = true
 		w.about[v] = about{class: id.Decl}
-	default:
-		if t := id.Decl.One(syntax.PartType); t.Valid() {
-			w.typed(v, t)
-		} else if p := id.Decl.Parent(); p.Valid() && (p.Kind() == syntax.Binding || p.Kind() == syntax.Parameter) {
-			if t := p.One(syntax.PartType); t.Valid() {
-				w.typed(v, t)
-			}
-		}
 	}
 }
 
