@@ -10,7 +10,7 @@ import (
 
 // thrown is a statement of a function that throws out of it.
 type thrown struct {
-	at syntax.Node
+	at     syntax.Node
 	is     resolve.Identity // what it throws, if the source names it
 	chosen bool             // it may be a type below that one
 }

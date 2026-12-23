@@ -25,7 +25,7 @@ type failure struct {
 	types   []resolve.Identity
 	names   []string
 	unknown bool
-	chosen  bool // each of the types may be one that the language lists below it
+	chosen  bool         // each of the types may be one that the language lists below it
 	value   *graph.Value // what was thrown, if that is one value
 }
 
