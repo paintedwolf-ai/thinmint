@@ -12,7 +12,7 @@ import (
 func (w *walker) branch(n syntax.Node) *graph.Value {
 	b := &branching{walker: w, n: n, base: w.fork(), result: w.temporary()}
 	if s := n.One(syntax.PartSubject); s.Valid() {
-		b.subject = w.eval(s)
+		b.subject = w.value(s)
 	}
 	arms := b.arms()
 	if n.Has(syntax.IsBreakable) || n.Label() != "" {
@@ -52,7 +52,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	certain := make([]bool, len(arms)) // no path goes on without the arm
 	last := -1
 	for i, arm := range arms {
-		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 {
+		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 && stated(arm) {
 			last = i
 			continue
 		}
@@ -92,6 +92,10 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	}
 	b.now = b.join(b.base, append(ended, falling)...)
 }
+
+// stated says that a part which a node lacks is not in the source either, and
+// was not merely left unread.
+func stated(n syntax.Node) bool { return len(n.All(syntax.PartUnread)) == 0 }
 
 // otherwise is true where none of the conditions is.
 func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.Value {
