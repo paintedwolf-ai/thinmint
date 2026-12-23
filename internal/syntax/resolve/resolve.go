@@ -8,6 +8,9 @@ import "github.com/paintedwolf-ai/thinmint/internal/syntax"
 type Names interface {
 	Supplies(surface, module, member string) (found, macro bool)
 	Ambient(surface, name string) bool
+	// Result is the full name of the type that a call of something outside the
+	// tree gives.
+	Result(surface string, callee Identity) (name string, ok bool)
 }
 
 // Touch is what a part of the source does to bindings outside it.
