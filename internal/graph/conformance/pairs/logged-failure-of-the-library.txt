@@ -4,6 +4,7 @@ pairs:
   rule: T408
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
     fails: LC07
@@ -14,12 +15,13 @@ pairs:
   rule: T408
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
-    fails: LC07
     note: "No fact says yet that a call is of the library of the language."
   unknown:
     expect: [unknown]
+    fails: LC07
 -- go/positive/shop.go --
 package shop
 
@@ -47,6 +49,9 @@ func request() *http.Request {
 	err := Export(&buf)
 	if err != nil {
 		log.Printf("no request: %v", err)
+	}
+	if req == nil {
+		panic("no request")
 	}
 	return req
 }
@@ -85,6 +90,9 @@ func request() *http.Request {
 	if err != nil {
 		log.Printf("no request: %v", err)
 	}
+	if req == nil {
+		panic("no request")
+	}
 	return req
 }
 
@@ -117,6 +125,9 @@ func request() *http.Request {
 	if err != nil {
 		log.Printf("no request: %v", err)
 	}
+	if req == nil {
+		panic("no request")
+	}
 	return req
 }
 
@@ -143,6 +154,8 @@ def prepare():
     status = export("total")
     if status != 0:
         print("not ready", status)
+    if status is None:
+        raise RuntimeError("no status")
 
 
 def test_total():
@@ -165,6 +178,8 @@ def prepare():
     status = os.system("total")
     if status != 0:
         print("not ready", status)
+    if status is None:
+        raise RuntimeError("no status")
 
 
 def test_total():
@@ -183,6 +198,8 @@ def prepare():
     status = wire.export("total")
     if status != 0:
         print("not ready", status)
+    if status is None:
+        raise RuntimeError("no status")
 
 
 def test_total():
