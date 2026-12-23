@@ -1,11 +1,11 @@
 package frameworks
 
 import (
-	"iter"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
@@ -302,7 +302,8 @@ func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 	if moved {
 		open["subject"], open["operands"] = true, true
 	}
-	for key, at := range fields[R]() {
+	for _, f := range fields[R]() {
+		key, at := f.key, f.at
 		f := reflect.ValueOf(&out).Elem().FieldByIndex(at)
 		differs := slices.ContainsFunc(fit, func(r *R) bool {
 			return !reflect.DeepEqual(f.Interface(), reflect.ValueOf(r).Elem().FieldByIndex(at).Interface())
@@ -340,7 +341,8 @@ func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 	out := *r
 	var unknown []string
-	for key, at := range fields[R]() {
+	for _, f := range fields[R]() {
+		key, at := f.key, f.at
 		field := func(r *R) reflect.Value { return reflect.ValueOf(r).Elem().FieldByIndex(at) }
 		var set *R
 		var others []reflect.Value
@@ -410,16 +412,28 @@ func untyped[R any](options []Option[R], c Call) bool {
 	return false
 }
 
-// fields gives the key and the place of each field of a row, in order.
-func fields[R any]() iter.Seq2[string, []int] {
-	return func(yield func(string, []int) bool) {
-		for _, f := range reflect.VisibleFields(reflect.TypeFor[R]()) {
-			key, _, _ := strings.Cut(f.Tag.Get("doc"), ",")
-			if key != "" && !yield(key, f.Index) {
-				return
-			}
+// rowField is the key and the place of a field of a row.
+type rowField struct {
+	key string
+	at  []int
+}
+
+var rowFields sync.Map // of each type of row, since every row that is chosen needs them
+
+// fields lists the fields of a row in order.
+func fields[R any]() []rowField {
+	t := reflect.TypeFor[R]()
+	if known, ok := rowFields.Load(t); ok {
+		return known.([]rowField)
+	}
+	var out []rowField
+	for _, f := range reflect.VisibleFields(t) {
+		if key, _, _ := strings.Cut(f.Tag.Get("doc"), ","); key != "" {
+			out = append(out, rowField{key, f.Index})
 		}
 	}
+	rowFields.Store(t, out)
+	return out
 }
 
 // decodeRow reads a row and the row that each of its options gives.
