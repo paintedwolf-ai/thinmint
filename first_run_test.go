@@ -167,6 +167,18 @@ test("closure", () => {
 }
 
 func TestAssumedCallReturnInText(t *testing.T) {
+	findingsByRule := func(r *engine.Report, ruleID string) []engine.Finding {
+		var out []engine.Finding
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == ruleID {
+					out = append(out, f)
+				}
+			}
+		}
+		return out
+	}
+
 	t.Run("unresolved_iterable_withholds", func(t *testing.T) {
 		files := map[string]string{
 			"go.mod": "module example.com/p\n",
@@ -182,6 +194,12 @@ func TestRows(t *testing.T) {
 `,
 		}
 		r := lossScan(t, nil, files)
+		if r.Run.Tests != 1 {
+			t.Fatalf("expected TestRows to be discovered (Tests=1), got %d", r.Run.Tests)
+		}
+		if r.Run.Unknown == 0 {
+			t.Fatalf("expected unresolved fetch() to record unknown, got Unknown=0")
+		}
 		if found := t621Findings(r); len(found) != 0 {
 			t.Fatalf("expected unresolved fetch() to withhold T621, got %d findings", len(found))
 		}
@@ -201,12 +219,9 @@ func TestRows(t *testing.T) {
 `,
 		}
 		r := lossScan(t, nil, files)
-		var found []engine.Finding
-		for _, g := range r.Groups {
-			found = append(found, g.Findings...)
-		}
-		if len(found) == 0 {
-			t.Fatalf("expected finding after unresolved setup(), got 0")
+		found := findingsByRule(r, "T101")
+		if len(found) != 1 {
+			t.Fatalf("expected 1 T101 finding after unresolved setup(), got %d (groups=%+v)", len(found), r.Groups)
 		}
 		hasSetup := false
 		for _, a := range found[0].Assumed {
@@ -240,12 +255,9 @@ func TestRows(t *testing.T) {
 `,
 		}
 		r := lossScan(t, nil, files)
-		var found []engine.Finding
-		for _, g := range r.Groups {
-			found = append(found, g.Findings...)
-		}
-		if len(found) == 0 {
-			t.Fatalf("expected finding after resolved setup(), got 0")
+		found := findingsByRule(r, "T101")
+		if len(found) != 1 {
+			t.Fatalf("expected 1 T101 finding after resolved setup(), got %d (groups=%+v)", len(found), r.Groups)
 		}
 		for _, a := range found[0].Assumed {
 			if a.Name == "setup" {

@@ -177,7 +177,7 @@ func standsWithoutGate(t *testing.T, r, whole *Report, stopped ...int) {
 			}
 		}
 	}
-	for _, f := range r.GateFindings(false) {
+	for _, f := range r.GateFindings(r.Run.Base != "") {
 		gated = append(gated, f.Span.Line)
 	}
 	slices.Sort(gated)

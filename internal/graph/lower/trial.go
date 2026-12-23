@@ -80,6 +80,7 @@ func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 		w.test.Container = append(w.test.Container, s.Name)
 	}
 	w.test.Span = w.span(t.Declaration)
+	w.test.DeclarationHash = t.SourceHash()
 }
 
 func (t *trial) run() {
