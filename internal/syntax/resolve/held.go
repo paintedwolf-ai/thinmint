@@ -23,6 +23,10 @@ func (q evaluation) receives(b Binding, d *decl, c Constant) (Constant, bool) {
 	if !h.name(b, d.node, []Constant{c}) {
 		return Constant{}, false
 	}
+	// An assignment can be a value itself, as in a = b = [] and f(b := []).
+	if d.from.Kind() == syntax.Binding && !h.use(d.from, []Constant{c}) {
+		return Constant{}, false
+	}
 	return h.shared(c), true
 }
 
