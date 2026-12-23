@@ -180,7 +180,7 @@ func (q *naming) declared(f *file, d *decl) Identity {
 		if len(q.assignments(f, d)) > 0 {
 			return Identity{Reason: reworked, Binding: own.Binding, Candidates: []syntax.Node{d.node}}
 		}
-		if d.home.Kind() == syntax.Module {
+		if d.home.Kind() == syntax.Module && !q.stays(own) {
 			own = own.rewritten(saidBy(q.outsideWrites(d.home, d.name)))
 		}
 		return q.marked(f, d, own)
