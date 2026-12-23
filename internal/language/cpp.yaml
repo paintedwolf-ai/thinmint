@@ -15,8 +15,33 @@ rules:
   scope.files: file
   scope.spaces: [macro]
   scope.implicit: []
-  import.path: {by: include, suffixes: [""]}
-  import.binds: members
+  import.path:
+    by: include
+    suffixes: [""]
+    # The headers of [headers] and [support.c.headers], with those that C++17 to C++23 removed
+    # or left to C.
+    library:
+      version: "23"
+      modules: [
+        algorithm, any, array, atomic, barrier, bit, bitset, cassert, cctype, cerrno,
+        cfenv, cfloat, charconv, chrono, cinttypes, climits, clocale, cmath, codecvt,
+        compare, complex, concepts, condition_variable, coroutine, csetjmp, csignal,
+        cstdarg, cstddef, cstdint, cstdio, cstdlib, cstring, ctime, cuchar, cwchar,
+        cwctype, deque, exception, execution, expected, filesystem, flat_map, flat_set,
+        format, forward_list, fstream, functional, future, generator, initializer_list,
+        iomanip, ios, iosfwd, iostream, istream, iterator, latch, limits, list, locale,
+        map, mdspan, memory, memory_resource, mutex, new, numbers, numeric, optional,
+        ostream, print, queue, random, ranges, ratio, regex, scoped_allocator,
+        semaphore, set, shared_mutex, source_location, span, spanstream, sstream, stack,
+        stacktrace, stdexcept, stdfloat, stop_token, streambuf, string, string_view,
+        strstream, syncstream, system_error, thread, tuple, type_traits, typeindex,
+        typeinfo, unordered_map, unordered_set, utility, valarray, variant, vector,
+        version, assert.h, complex.h, ctype.h, errno.h, fenv.h, float.h, inttypes.h,
+        iso646.h, limits.h, locale.h, math.h, setjmp.h, signal.h, stdalign.h, stdarg.h,
+        stdatomic.h, stdbool.h, stddef.h, stdint.h, stdio.h, stdlib.h, stdnoreturn.h,
+        string.h, tgmath.h, threads.h, time.h, uchar.h, wchar.h, wctype.h
+      ]
+  import.binds: last
   import.conflict: {value: error, function: overloads, type: error, macro: error}
   import.calls: {}
   import.anchors: {}

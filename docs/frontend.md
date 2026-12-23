@@ -860,6 +860,30 @@ one name to a declaration and to a module inside it, and loading the module bind
 name again. The answer is the later of the two. It is unknown if the package does not
 load the module and neither does the file that asks.
 
+An include puts the text of a file in its place, so what a name means depends on what
+stands above it:
+
+- A path in quotes is the file beside the including one, if there is one. Otherwise the
+  path can end the path of any file in the tree, since the build says which directories
+  are searched. Two such files are unknown.
+- A name is seen if its declaration stands above it, in the file or in one it includes, in
+  the order of the text. `#pragma once`, and an `#ifndef` around the whole file, make a
+  second include empty.
+- A macro is what the last `#define` or `#undef` above it says. In a header it can also
+  come from above the include, so each file that includes the header is asked, and the
+  answer is unknown unless all of them agree.
+- In an arm that the build decides, a `#define`, an include or a declaration may be
+  absent. What it changes is unknown, unless the use stands in the same arm.
+- A declaration and its definition are one function or variable. If the tree has exactly
+  one definition, that is the declaration that `Identity` gives, wherever the use stands.
+  With several, it gives what the use sees, and does not say which body runs.
+- A header outside the tree supplies the names that a table lists for its path, and those
+  a table lists for a namespace. For a function of the tree it could hold another
+  overload, which the identity records as an assumption.
+
+`Program.Spelling` gives what a name in a macro's argument stands for: the name, or what
+one plain `#define` puts in its place. It is unknown if the build decides that.
+
 ### Operations that can fail
 
 A call or operation may throw unless it is proven total. An operation is total

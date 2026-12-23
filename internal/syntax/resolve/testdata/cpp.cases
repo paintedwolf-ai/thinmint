@@ -1,0 +1,1041 @@
+=== function of a header
+is: price.h:2 function
+--- price.h
+#pragma once
+inline int price(int n) { return n * 2; }
+--- a.cc
+#include "price.h"
+int f() { return price(3); } //? price()
+
+=== function of a header that another header includes
+is: base.h:2 function
+--- base.h
+#pragma once
+inline int price() { return 1; }
+--- shop.h
+#pragma once
+#include "base.h"
+--- a.cc
+#include "shop.h"
+int f() { return price(); } //? price()
+
+=== header with an include guard
+is: price.h:3 function
+--- price.h
+#ifndef PRICE_H
+#define PRICE_H
+inline int price() { return 1; }
+#endif
+--- shop.h
+#include "price.h"
+--- a.cc
+#include "price.h"
+#include "shop.h"
+int f() { return price(); } //? price()
+
+=== headers that include each other
+is: b.h:4 function
+--- a.h
+#pragma once
+#include "b.h"
+inline int one() { return 1; }
+--- b.h
+#pragma once
+#include "a.h"
+int one();
+inline int two() { return 2; }
+--- a.cc
+#include "a.h"
+int f() { return two(); } //? two()
+
+=== function that no include brings
+none: undeclared, though another program in the tree has one
+--- other.cc
+int price() { return 1; }
+--- a.cc
+int f() { return price(); } //? price()
+
+=== include that stands below
+none: undeclared where it is used
+--- price.h
+#pragma once
+inline int price() { return 1; }
+--- a.cc
+int f() { return price(); } //? price()
+#include "price.h"
+
+=== name of a header that is not in the tree
+none: only the header can say
+--- a.cc
+#include <vendor/price.h>
+int f() { return price(); } //? price()
+
+=== function of the tree beside a header that is not in it
+is: a.cc:2 function
+--- a.cc
+#include <cstdio>
+int price() { return 1; }
+int f() { return price(); } //? price()
+
+=== two headers of one name
+none: the search path of the build decides
+--- old/price.h
+inline int price() { return 1; }
+--- new/price.h
+inline int price() { return 2; }
+--- a.cc
+#include <price.h>
+int f() { return price(); } //? price()
+
+=== header beside the file and one elsewhere
+is: src/price.h:1 function
+--- src/price.h
+inline int price() { return 1; }
+--- old/price.h
+inline int price() { return 2; }
+--- src/a.cc
+#include "price.h"
+int f() { return price(); } //? price()
+
+=== header in angle brackets beside the file and one elsewhere
+none: the search path of the build decides
+--- src/price.h
+inline int price() { return 1; }
+--- old/price.h
+inline int price() { return 2; }
+--- src/a.cc
+#include <price.h>
+int f() { return price(); } //? price()
+
+=== include in an arm of the build
+none: the build decides which header it is
+--- fast.h
+inline int price() { return 1; }
+--- slow.h
+inline int price() { return 2; }
+--- a.cc
+#ifdef FAST
+#include "fast.h"
+#else
+#include "slow.h"
+#endif
+int f() { return price(); } //? price()
+
+=== include in one arm of the build
+is: price.h:1 function
+--- price.h
+inline int price() { return 1; }
+--- a.cc
+#if __cplusplus > 1
+#include "price.h"
+#endif
+int f() { return price(); } //? price()
+
+=== function in two arms of the build
+none: the build decides which one it is
+--- a.cc
+#ifdef FAST
+int price() { return 1; }
+#else
+int price() { return 2; }
+#endif
+int f() { return price(); } //? price()
+
+=== inner function in one arm of the build
+none: without the inner one it is the outer one
+--- a.cc
+int price() { return 1; }
+namespace shop {
+#ifdef FAST
+int price() { return 2; }
+#endif
+int f() { return price(); } //? price()
+}
+
+=== macro
+is: a.cc:1 function
+--- a.cc
+#define PRICE(n) ((n) * 2)
+int f() { return PRICE(3); } //? PRICE()
+
+=== macro of a header
+is: price.h:2 function
+--- price.h
+#pragma once
+#define PRICE(n) ((n) * 2)
+--- a.cc
+#include "price.h"
+int f() { return PRICE(3); } //? PRICE()
+
+=== macro over a function
+is: a.cc:2 function
+--- a.cc
+int price(int n) { return n; }
+#define price(n) ((n) * 2)
+int f() { return price(3); } //? price()
+
+=== macro with parameters and a name without a call
+is: a.cc:1 function
+--- a.cc
+int price(int n) { return n; }
+#define price(n) ((n) * 2)
+int (*f())(int) { return price; } //? price
+
+=== macro over a local
+is: a.cc:1 function
+--- a.cc
+#define limit() 3
+int f() {
+  auto limit = [] { return 4; };
+  return limit(); //? limit()
+}
+
+=== macro defined after the function that uses the name
+is: a.cc:1 function
+--- a.cc
+int price(int n) { return n; }
+int f() { return price(3); } //? price()
+#define price(n) ((n) * 2)
+
+=== macro that ends
+is: a.cc:1 function
+--- a.cc
+int price(int n) { return n; }
+#define price(n) ((n) * 2)
+#undef price
+int f() { return price(3); } //? price()
+
+=== macro defined twice
+is: a.cc:3 function
+--- a.cc
+#define PRICE(n) ((n) * 2)
+#undef PRICE
+#define PRICE(n) ((n) * 3)
+int f() { return PRICE(3); } //? PRICE()
+
+=== macro defined twice by the build
+none: the build decides which one it is
+--- a.cc
+#ifdef FAST
+#define PRICE(n) ((n) * 2)
+#else
+#define PRICE(n) ((n) * 3)
+#endif
+int f() { return PRICE(3); } //? PRICE()
+
+=== macro that the build may define over a function
+none: the build decides whether it is the macro
+--- a.cc
+int price(int n) { return n; }
+#ifdef FAST
+#define price(n) ((n) * 2)
+#endif
+int f() { return price(3); } //? price()
+
+=== macro unless one is given
+none: the build can give another one
+--- a.cc
+#ifndef PRICE
+#define PRICE(n) ((n) * 2)
+#endif
+int f() { return PRICE(3); } //? PRICE()
+
+=== macro before the include that uses it
+is: price.h:1 function
+today: unknown
+--- price.h
+inline int NAME() { return 1; }
+--- a.cc
+#define NAME price
+#include "price.h"
+int f() { return price(); } //? price()
+
+=== macro of the file that includes the header
+is: a.cc:1 function
+--- check.h
+inline int twice() { return CHECK(1); } //? CHECK()
+--- a.cc
+#define CHECK(n) ((n) * 2)
+#include "check.h"
+
+=== macro that two files define before they include the header
+none: each file has its own
+--- check.h
+inline int twice() { return CHECK(1); } //? CHECK()
+--- a.cc
+#define CHECK(n) ((n) * 2)
+#include "check.h"
+--- b.cc
+#define CHECK(n) ((n) * 3)
+#include "check.h"
+
+=== function of the file that includes the header
+is: a.cc:1 function
+--- check.h
+inline int twice() { return price(); } //? price()
+--- a.cc
+inline int price() { return 1; }
+#include "check.h"
+
+=== macro in the arguments of a macro
+is: a.cc:1 function
+--- a.cc
+int price() { return 1; }
+#define TWICE(x) ((x) * 2)
+int f() { return TWICE(price()); } //? price()
+
+=== namespace
+is: shop.h:1 function
+--- shop.h
+namespace shop { inline int price() { return 1; } }
+--- a.cc
+#include "shop.h"
+int f() { return shop::price(); } //? shop::price()
+
+=== namespace of two files
+is: tax.h:1 function
+--- shop.h
+namespace shop { inline int price() { return 1; } }
+--- tax.h
+namespace shop { inline int tax() { return 1; } }
+--- a.cc
+#include "shop.h"
+#include "tax.h"
+int f() { return shop::tax(); } //? shop::tax()
+
+=== namespace that goes on in another file
+is: shop.h:1 function
+--- shop.h
+namespace shop { inline int price() { return 1; } }
+--- a.cc
+#include "shop.h"
+int price() { return 2; }
+namespace shop {
+int f() { return price(); } //? price()
+}
+
+=== namespace of a file that is not included
+none: undeclared, since only another program has it
+--- other.cc
+namespace shop { int price() { return 1; } }
+--- a.cc
+namespace shop {
+int f() { return price(); } //? price()
+}
+
+=== nested namespace
+is: a.cc:1 function
+--- a.cc
+namespace shop { int price() { return 1; } }
+namespace shop::tax {
+int f() { return price(); } //? price()
+}
+
+=== nested namespace that hides
+is: a.cc:2 function
+--- a.cc
+namespace shop { int price() { return 1; } }
+namespace shop::tax { int price() { return 2; } }
+namespace shop { namespace tax {
+int f() { return price(); } //? price()
+} }
+
+=== full name from the root
+is: a.cc:1 function
+--- a.cc
+int price() { return 1; }
+namespace shop {
+int price() { return 2; }
+int f() { return ::price(); } //? ::price()
+}
+
+=== full name of a namespace from the root
+is: a.cc:1 function
+--- a.cc
+namespace tax { int rate() { return 1; } }
+namespace shop {
+namespace tax { int rate() { return 2; } }
+int f() { return ::tax::rate(); } //? ::tax::rate()
+}
+
+=== inner namespace of the same name
+is: a.cc:3 function
+--- a.cc
+namespace tax { int rate() { return 1; } }
+namespace shop {
+namespace tax { int rate() { return 2; } }
+int f() { return tax::rate(); } //? tax::rate()
+}
+
+=== inline namespace
+is: a.cc:1 function
+--- a.cc
+namespace shop { inline namespace v2 { int price() { return 1; } } }
+int f() { return shop::price(); } //? shop::price()
+
+=== namespace without a name
+is: a.cc:1 function
+--- a.cc
+namespace { int price() { return 1; } }
+int f() { return price(); } //? price()
+
+=== alias of a namespace
+is: a.cc:1 function
+--- a.cc
+namespace shop::tax { int rate() { return 1; } }
+namespace st = shop::tax;
+int f() { return st::rate(); } //? st::rate()
+
+=== using a namespace
+is: a.cc:1 function
+--- a.cc
+namespace shop { int price() { return 1; } }
+using namespace shop;
+int f() { return price(); } //? price()
+
+=== using a namespace against a function of the file
+is: a.cc:2 function
+--- a.cc
+namespace shop { int price(int) { return 1; } }
+int price() { return 2; }
+using namespace shop;
+int f() { return price(); } //? price()
+
+=== using a namespace inside another one
+is: a.cc:4 function
+--- a.cc
+namespace shop { int price() { return 1; } }
+namespace test {
+using namespace shop;
+int price() { return 2; }
+int f() { return price(); } //? price()
+}
+
+=== using a namespace in a function
+is: a.cc:1 function
+--- a.cc
+namespace shop { int price() { return 1; } }
+int f() {
+  using namespace shop;
+  return price(); //? price()
+}
+
+=== using a namespace in a function of a namespace that has the name
+is: a.cc:3 function
+--- a.cc
+namespace shop { int price() { return 1; } }
+namespace test {
+int price() { return 2; }
+int f() {
+  using namespace shop;
+  return price(); //? price()
+}
+}
+
+=== using a namespace that a header names
+is: shop.h:1 function
+--- shop.h
+namespace shop { inline int price() { return 1; } }
+using namespace shop;
+--- a.cc
+#include "shop.h"
+int f() { return price(); } //? price()
+
+=== using a namespace that is not in the tree
+none: the namespace can have the name
+--- a.cc
+#include <vendor/shop.h>
+using namespace vendor;
+int f() { return price(); } //? price()
+
+=== using one name
+is: a.cc:1 function
+--- a.cc
+namespace shop { int price() { return 1; } }
+using shop::price;
+int f() { return price(); } //? price()
+
+=== using one name hides
+is: a.cc:1 function
+--- a.cc
+namespace shop { int price() { return 1; } }
+int price() { return 2; }
+int f() {
+  using shop::price;
+  return price(); //? price()
+}
+
+=== name through a namespace that uses another
+is: a.cc:1 function
+--- a.cc
+namespace impl { int price() { return 1; } }
+namespace shop { using namespace impl; }
+int f() { return shop::price(); } //? shop::price()
+
+=== name through a using in a namespace
+is: a.cc:1 function
+--- a.cc
+namespace impl { int price() { return 1; } }
+namespace shop { using impl::price; }
+int f() { return shop::price(); } //? shop::price()
+
+=== argument that brings its namespace
+is: a.cc:1 function
+today: unknown
+--- a.cc
+namespace shop { struct Item {}; int price(Item) { return 1; } }
+int f(shop::Item i) { return price(i); } //? price()
+
+=== argument that brings a better function
+is: a.cc:1 function
+today: unknown
+--- a.cc
+namespace shop { struct Item {}; int price(const Item&) { return 1; } }
+template <typename T> int price(T&&, ...) { return 2; }
+int f(const shop::Item i) { return price(i); } //? price()
+
+=== name in brackets asks for no namespace of an argument
+is: a.cc:2 function
+today: unknown
+--- a.cc
+namespace shop { struct Item { operator int() const { return 1; } }; int price(const Item&) { return 1; } }
+int price(int) { return 2; }
+int f(const shop::Item i) { return (price)(i); } //? price
+
+=== number of arguments
+is: a.cc:2 function
+--- a.cc
+int price(int a) { return a; }
+int price(int a, int b) { return a + b; }
+int f() { return price(1, 2); } //? price()
+
+=== types of arguments
+is: a.cc:2 function
+today: unknown
+--- a.cc
+int price(int a) { return a; }
+int price(const char*) { return 0; }
+int f() { return price("x"); } //? price()
+
+=== number of arguments with a default in the declaration
+is: a.cc:1 function
+--- a.cc
+int price(int a, int b = 1);
+int price(const char*, int, int);
+int f() { return price(1); } //? price()
+
+=== default that a second declaration gives
+is: a.cc:1 function
+--- a.cc
+int price(int a, int b);
+int price(int a, int b = 1);
+int f() { return price(1); } //? price()
+
+=== declaration and its definition below
+is: a.cc:3 function
+--- a.cc
+int price();
+int f() { return price(); } //? price()
+int price() { return 1; }
+
+=== declaration in a header and its definition elsewhere
+is: price.cc:2 function
+--- price.h
+int price();
+--- price.cc
+#include "price.h"
+int price() { return 1; }
+--- a.cc
+#include "price.h"
+int f() { return price(); } //? price()
+
+=== declaration with a definition in each of two programs
+is: price.h:1 function
+runs: unknown
+--- price.h
+int price();
+--- one.cc
+#include "price.h"
+int price() { return 1; }
+--- two.cc
+#include "price.h"
+int price() { return 2; }
+--- a.cc
+#include "price.h"
+int f() { return price(); } //? price()
+
+=== declaration in a block
+is: a.cc:3 function
+--- a.cc
+namespace shop { int f() {
+  int price();
+  return price(); } int price() { return 1; } } //? price()
+
+=== method of a header with its definition elsewhere
+is: shop.cc:2 function
+--- shop.h
+struct Shop { int price(); };
+--- shop.cc
+#include "shop.h"
+int Shop::price() { return 1; }
+--- a.cc
+#include "shop.h"
+int f() { Shop s; return s.price(); } //? s.price()
+
+=== name in a method defined outside its class
+is: shop.h:1 function
+--- shop.h
+struct Shop { int tax() { return 1; } int price(); };
+--- shop.cc
+#include "shop.h"
+int tax() { return 2; }
+int Shop::price() { return tax(); } //? tax()
+
+=== name in a method defined outside its class and namespace
+is: a.cc:1 function
+--- a.cc
+namespace shop { int tax() { return 1; } struct Shop { int price(); }; }
+int tax() { return 2; }
+int shop::Shop::price() { return tax(); } //? tax()
+
+=== function defined by its full name
+is: a.cc:1 function
+--- a.cc
+namespace shop { int tax() { return 1; } int price(); }
+int tax() { return 2; }
+int shop::price() { return tax(); } //? tax()
+
+=== default of a method defined outside its class
+is: a.cc:2 field
+--- a.cc
+int limit = 1;
+struct Shop { static const int limit = 2; int price(int n); };
+int Shop::price(int n = limit) { return n; } //? limit
+
+=== name in a method before the member
+is: a.cc:4 function
+--- a.cc
+int tax() { return 2; }
+struct Shop {
+  int price() { return tax(); } //? tax()
+  int tax() { return 1; }
+};
+
+=== member of a base
+is: a.cc:2 function
+--- a.cc
+int tax() { return 2; }
+struct Base { int tax() { return 1; } };
+struct Shop : Base { int price() { return tax(); } }; //? tax()
+
+=== base that is a parameter of the template
+is: a.cc:1 function
+--- a.cc
+int tax() { return 2; }
+template <typename T> struct Shop : T { int price() { return tax(); } }; //? tax()
+
+=== base that depends on a parameter of the template
+is: a.cc:1 function
+--- a.cc
+int tax() { return 2; }
+template <typename T> struct Base { int tax() { return 1; } };
+template <typename T> struct Shop : Base<T> { int price() { return tax(); } }; //? tax()
+
+=== name of an argument that depends on the template
+none: each use of the template can bring another one
+--- a.cc
+int tax(int) { return 2; }
+template <typename T> int price(T t) { return tax(t); } //? tax()
+namespace shop { struct Item {}; int tax(Item) { return 1; } }
+int f() { return price(shop::Item{}); }
+
+=== member of a value that depends on the template
+none: each use of the template has its own type
+--- a.cc
+struct Shop { int price() { return 1; } };
+template <typename T> int price(T t) { return t.price(); } //? t.price()
+int f() { return price(Shop{}); }
+
+=== member of a template
+is: a.cc:1 function
+--- a.cc
+template <typename T> struct Shop { int price() { return 1; } };
+int f() { Shop<int> s; return s.price(); } //? s.price()
+
+=== member of a specialized template
+is: a.cc:2 function
+today: unknown
+--- a.cc
+template <typename T> struct Shop { int price() { return 1; } };
+template <> struct Shop<int> { int price() { return 2; } };
+int f() { Shop<int> s; return s.price(); } //? s.price()
+
+=== specialized function
+is: a.cc:1 function
+runs: a.cc:2 function
+today: unknown
+--- a.cc
+template <typename T> int price(T) { return 1; }
+template <> int price<int>(int) { return 2; }
+int f() { return price(3); } //? price()
+
+=== virtual method through a pointer
+is: a.cc:1 function
+runs: a.cc:2 function
+--- a.cc
+struct Shop { virtual int price() { return 1; } virtual ~Shop() {} };
+struct Sale : Shop { int price() override { return 2; } };
+int ask(Shop* s) { return s->price(); } //? s->price()
+int f() { Sale s; return ask(&s); }
+
+=== virtual method of an object that is no pointer
+is: a.cc:1 function
+runs: a.cc:1 function
+--- a.cc
+struct Shop { virtual int price() { return 1; } virtual ~Shop() {} };
+struct Sale : Shop { int price() override { return 2; } };
+int f() { Shop s = Sale(); return s.price(); } //? s.price()
+
+=== method that is not virtual, through a pointer
+is: a.cc:1 function
+runs: a.cc:1 function
+--- a.cc
+struct Shop { int price() { return 1; } };
+struct Sale : Shop { int price() { return 2; } };
+int ask(Shop* s) { return s->price(); } //? s->price()
+int f() { Sale s; return ask(&s); }
+
+=== type that auto takes
+is: a.cc:1 function
+--- a.cc
+struct Shop { int price() { return 1; } };
+int f() {
+  auto s = Shop();
+  return s.price(); //? s.price()
+}
+
+=== type that auto takes from a function
+is: a.cc:1 function
+--- a.cc
+struct Shop { int price() { return 1; } };
+Shop make() { return Shop(); }
+int f() {
+  auto s = make();
+  return s.price(); //? s.price()
+}
+
+=== type that auto takes from new
+is: a.cc:1 function
+--- a.cc
+struct Shop { int price() { return 1; } };
+int f() {
+  auto s = new Shop();
+  return s->price(); //? s->price()
+}
+
+=== member through an operator that the class has
+is: a.cc:1 function
+today: unknown
+--- a.cc
+struct Shop { int price() { return 1; } };
+struct Holder { Shop s; int price() { return 2; } Shop* operator->() { return &s; } };
+int f() { Holder h; return h->price(); } //? h->price()
+
+=== member of the current object
+is: a.cc:2 function
+--- a.cc
+int tax() { return 2; }
+struct Shop { int tax() { return 1; } int price() { return this->tax(); } }; //? this->tax()
+
+=== base named in full
+is: a.cc:1 function
+runs: a.cc:1 function
+--- a.cc
+struct Base { virtual int tax() { return 1; } };
+struct Shop : Base { int tax() override { return Base::tax() + 1; } }; //? Base::tax()
+
+=== local hides a function
+is: a.cc:3 name
+--- a.cc
+int price() { return 1; }
+int f() {
+  int price = 3;
+  return price; //? price
+}
+
+=== local in its own value
+is: a.cc:3 name
+today: wrong (name visible in its own value)
+--- a.cc
+int price = 1;
+int f() {
+  int price = sizeof(price); //? price
+  return price;
+}
+
+=== local below
+is: a.cc:1 name
+--- a.cc
+int price = 1;
+int f() {
+  int n = price; //? price
+  int price = 3;
+  return n + price;
+}
+
+=== variable of a condition
+is: a.cc:3 name
+--- a.cc
+int price = 1;
+int f() {
+  if (int price = 3; price > 2) return price; //? price
+  return 0;
+}
+
+=== variable of a loop after it
+is: a.cc:1 name
+--- a.cc
+int i = 1;
+int f() {
+  for (int i = 0; i < 3; ++i) {}
+  return i; //? i
+}
+
+=== later parameter
+is: a.cc:1 name
+today: wrong (later parameter)
+--- a.cc
+int a;
+void f(int b = sizeof(a), //? a
+       int a = 0);
+
+=== earlier parameter in a default
+is: a.cc:2 parameter
+--- a.cc
+int a;
+void f(int a, int b = sizeof(a)); //? a
+
+=== parameter in the result
+is: a.cc:2 parameter
+--- a.cc
+int a;
+auto f(int a) -> decltype(a); //? a
+
+=== capture of a lambda
+is: a.cc:2 name
+--- a.cc
+int f() {
+  int n = 1;
+  auto g = [n] { return n; }; //? n
+  return g();
+}
+
+=== capture with a value
+is: a.cc:4 name
+--- a.cc
+int price() { return 1; }
+int f() {
+  int n = 1;
+  auto g = [n = price()] { return n; }; //? n
+  return g() + n;
+}
+
+=== function and class of one name
+is: a.cc:2 function
+--- a.cc
+struct price { int n; };
+int price() { return 1; }
+int f() { return price(); } //? price()
+
+=== constant of an enum
+is: a.cc:1 field
+--- a.cc
+enum Color { RED, BLUE };
+int f() { return RED; } //? RED
+
+=== constant of an enum with its own scope
+is: a.cc:2 field
+--- a.cc
+enum Color { RED, BLUE };
+enum class Light { RED };
+Light f() { return Light::RED; } //? Light::RED
+
+=== constant of an enum in a class
+is: a.cc:2 field
+--- a.cc
+int RED = 3;
+struct Lamp { enum Color { RED, BLUE }; int f() { return RED; } }; //? RED
+
+=== member of a union without a name
+is: a.cc:2 field
+--- a.cc
+int total = 3;
+struct Shop { union { int total; float share; }; int f() { return total; } }; //? total
+
+=== name of a type
+is: a.cc:1 class
+--- a.cc
+struct Shop {};
+Shop f(); //? Shop
+
+=== declared type before its class
+is: a.cc:3 class
+--- a.cc
+struct Shop;
+Shop* f(); //? Shop
+struct Shop { int n; };
+
+=== name of a typedef
+is: a.cc:1 class
+--- a.cc
+struct Shop { int price() { return 1; } };
+typedef Shop Store;
+Store f(); //? Store
+
+=== member through a typedef
+is: a.cc:1 function
+--- a.cc
+struct Shop { int price() { return 1; } };
+using Store = Shop;
+int f(Store& s) { return s.price(); } //? s.price()
+
+=== friend that only an argument finds
+none: undeclared, since no argument leads to it
+--- a.cc
+struct Shop { friend int price() { return 1; } };
+int f() { return price(); } //? price()
+
+=== pointer to a function
+is: a.cc:3 function
+today: unknown
+--- a.cc
+int one() { return 1; }
+int f(bool b) {
+  int (*g)() = one;
+  return g(); //? g()
+}
+
+=== function with C linkage
+is: c.h:2 function
+--- c.h
+extern "C" {
+int c_price(int);
+}
+--- a.cc
+#include "c.h"
+int f() { return c_price(1); } //? c_price()
+
+=== variable declared elsewhere
+is: shop.cc:2 name
+--- shop.h
+extern int total;
+--- shop.cc
+#include "shop.h"
+int total = 3;
+--- a.cc
+#include "shop.h"
+int f() { return total; } //? total
+
+=== static function of another file
+none: undeclared, since a static function belongs to its file
+--- other.cc
+static int price() { return 1; }
+--- a.cc
+int f() { return price(); } //? price()
+=== header with the name of one of the library
+none: the search path of the build decides which one it is
+--- src/string.h
+int price();
+--- test/a.cc
+#include <string.h>
+int a() { return price(); } //? price()
+=== header with the name of one of the library beside the file
+is: src/string.h:1 function
+--- src/string.h
+int price();
+--- src/a.cc
+#include "string.h"
+int a() { return price(); } //? price()
+
+=== functions whose types differ only in the namespace
+is: a.cc:3 function
+today: unknown
+--- a.cc
+namespace a { struct T {}; }
+namespace b { struct T {}; }
+int price(a::T);
+int price(b::T t) { return 1; }
+int f() { return price(a::T()); } //? price()
+
+=== type that one place writes in full
+is: shop.cc:2 function
+--- shop.h
+namespace shop { struct T {}; int price(T t); }
+--- shop.cc
+#include "shop.h"
+int shop::price(shop::T t) { return 1; }
+--- a.cc
+#include "shop.h"
+int f(shop::T t) { return shop::price(t); } //? shop::price()
+
+=== base that a constructor starts
+is: a.cc:1 class
+--- a.cc
+struct Base { Base(int); };
+struct Shop : Base {
+  Shop() : Base(1) {}
+  static int price(const void* p) { return static_cast<const Base*>(p) != 0; } //? Base
+};
+
+=== argument that a registration macro takes as a word
+none: the macro makes a name of it, and calls nothing
+--- a.cc
+#include <kit/check.h>
+int price() { return 1; }
+TEST(shop, price) { } //? price
+
+=== class that a registration macro takes
+is: a.cc:2 class
+--- a.cc
+#include <kit/check.h>
+struct ShopTest { int one = 1; };
+TEST_F(ShopTest, price) { } //? ShopTest
+
+=== name with type arguments in a namespace
+is: a.cc:2 function
+--- a.cc
+template <class T> int price() { return 1; }
+namespace shop { template <class T> int price() { return 2; } }
+int a() { return shop::price<int>(); } //? price
+
+=== namespace that the text of a macro opens
+none: no declaration of the tree opens it, and the header outside does not either
+--- fmt.h
+#include <kit/config.h>
+#define SHOP_DECLARE namespace shop { int price(); }
+SHOP_DECLARE;
+--- a.cc
+#include "fmt.h"
+int a() { return shop::price(); } //? shop::price()
+
+=== variable that two builds define, in one of them
+is: a.cc:5 name
+--- a.cc
+#if defined(ONE)
+static const int prices[] = {1, 2};
+#endif
+#if defined(TWO)
+static const int prices[] = {3, 4};
+int a() { return prices[0]; } //? prices
+#endif
+
+=== variable that two builds define
+none: the build decides which
+--- a.cc
+#if defined(ONE)
+static const int prices[] = {1, 2};
+#endif
+#if defined(TWO)
+static const int prices[] = {3, 4};
+#endif
+int a() { return prices[0]; } //? prices
