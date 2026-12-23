@@ -1,0 +1,76 @@
+obligation: "Nothing after a call that always panics runs. A function that stops its own panic returns, so what follows its call runs."
+pairs:
+- surface: go
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+    note: "recovers has its full meaning after the switch, and until then the answer is unknown"
+  unknown:
+    expect: [unknown]
+-- go/positive/prod.go --
+package p
+
+func act(n int) {
+	panic(n)
+}
+
+func total(n int) int { return n + 1 }
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	defer func() { recover() }()
+	act(1)
+	if total(1) != 2 {
+		t.Fatal()
+	}
+}
+-- go/control/prod.go --
+package p
+
+func act(n int) {
+	defer func() { recover() }()
+	panic(n)
+}
+
+func total(n int) int { return n + 1 }
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	act(1)
+	if total(1) != 2 {
+		t.Fatal()
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func act(n int) {
+	defer func() {
+		if quiet() {
+			recover()
+		}
+	}()
+	panic(n)
+}
+
+func total(n int) int { return n + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	act(1)
+	if total(1) != 2 {
+		t.Fatal()
+	}
+}
