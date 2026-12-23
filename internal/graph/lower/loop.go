@@ -214,6 +214,7 @@ func (l *looping) carried() {
 	}
 	by := l.made(l.n, "id")
 	by.Unknown = true
+	l.about[by] = about{stands: true}
 	w := spread{&l.state}
 	w.done(does.changes, by, func(c changing) []*graph.Value {
 		switch c.of {
