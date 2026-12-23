@@ -3,24 +3,50 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+// built is the program as the tests run it. It is the same for all of them, so it
+// is built when the first asks for it.
+var built struct {
+	once sync.Once
+	dir  string
+	err  error
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if built.dir != "" {
+		if err := os.RemoveAll(built.dir); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	}
+	os.Exit(code)
+}
+
 func buildThinmintBinary(t *testing.T) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "thinmint")
-	cmd := exec.Command("go", "build", "-o", bin, ".")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("go build thinmint binary: %v\n%s", err, out)
+	built.once.Do(func() {
+		if built.dir, built.err = os.MkdirTemp("", "thinmint-test-"); built.err != nil {
+			return
+		}
+		if out, err := exec.Command("go", "build", "-o", filepath.Join(built.dir, "thinmint"), ".").CombinedOutput(); err != nil {
+			built.err = fmt.Errorf("%w\n%s", err, out)
+		}
+	})
+	if built.err != nil {
+		t.Fatalf("go build thinmint binary: %v", built.err)
 	}
-	return bin
+	return filepath.Join(built.dir, "thinmint")
 }
 
 func runBinary(t *testing.T, bin, dir string, args ...string) (int, string, string) {
@@ -42,6 +68,7 @@ func runBinary(t *testing.T, bin, dir string, args ...string) (int, string, stri
 }
 
 func TestBinaryGateExitCodesAndDisplayFilterInvariance(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 
 	rulesYAML := `schema: thinmint.rules/v1
@@ -215,6 +242,7 @@ rules:
 }
 
 func TestIncompleteDeclarationWithholdsAdviceAndGateAcrossFormats(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 
 	const ruleAdvice = "UNIQUE_ADVICE_SENTINEL_FOR_INCOMPLETE_CHECK"
@@ -310,6 +338,7 @@ rules:
 }
 
 func TestAcknowledgementsCoverageAndBasePathNormalization(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 
 	rulesYAML := `schema: thinmint.rules/v1
@@ -496,6 +525,7 @@ rules:
 }
 
 func TestRulesTestWB05CLIValidationAndPerSurfacePairs(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	dir := t.TempDir()
 

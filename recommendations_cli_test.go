@@ -527,11 +527,8 @@ func TestMarkdownEscapesUntrustedText(t *testing.T) {
 }
 
 func TestBinaryExitCodes012(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "thinmint")
-	build := exec.Command("go", "build", "-o", bin, ".")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, string(out))
-	}
+	t.Parallel()
+	bin := buildThinmintBinary(t)
 
 	gatingRules := `schema: thinmint.rules/v1
 rules:
