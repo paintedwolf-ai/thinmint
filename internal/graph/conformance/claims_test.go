@@ -1,6 +1,7 @@
 package conformance_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -53,7 +54,8 @@ class Cart:
     def total(self):
         return len(self.items)
 `
-	pyHead = `from unittest.mock import patch
+	pyHead = `import os
+from unittest.mock import patch
 
 import pytest
 import shop
@@ -70,6 +72,19 @@ def work(x):
     if x < 0:
         raise ValueError("work")
     return x
+
+
+def late():
+    if os.environ.get("LATE"):
+        raise ValueError("late")
+    return os.environ.get("NAME")
+
+
+def quiet():
+    try:
+        return late()
+    except Exception:
+        return None
 
 
 def plain(x):
@@ -103,9 +118,17 @@ func Check(x string) error {
 	goHead = `package shop
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
+
+func late() string {
+	if os.Getenv("LATE") != "" {
+		panic("late")
+	}
+	return os.Getenv("NAME")
+}
 
 func TestIt(t *testing.T) {
 	`
@@ -130,6 +153,51 @@ var claims = []claim{
 	{"one call in a function that is given", "py", "T626", "clear", "pytest.raises(Exception, lambda: work(1))"},
 	{"a type that is not known", "py", "T626", "unknown", "with pytest.raises(other.Exception):\n        prep()\n        work(1)"},
 	{"a narrow type of the language", "py", "T626", "clear", "with pytest.raises(ValueError):\n        prep()\n        work(1)"},
+	{"a type that nothing declares", "py", "T626", "unknown", "with pytest.raises(CustomError):\n        prep()\n        work(1)"},
+	{"a known and an unknown type", "py", "T626", "unknown", "with pytest.raises((ValueError, other.Error)):\n        prep()\n        work(1)"},
+	{"the widest and an unknown type", "py", "T626", "match", "with pytest.raises((Exception, other.Error)):\n        prep()\n        work(1)"},
+	{"two narrow types", "py", "T626", "clear", "with pytest.raises((ValueError, KeyError)):\n        prep()\n        work(1)"},
+
+	// A check behind the call that has to fail. Its own failure is no ValueError,
+	// but an unknown type may take it.
+	{"behind a narrow type", "py", "T409", "match", "with pytest.raises(ValueError):\n        x = late()\n        assert x == 1"},
+	{"behind two narrow types", "py", "T409", "match", "with pytest.raises((ValueError, KeyError)):\n        x = late()\n        assert x == 1"},
+	{"behind the widest type", "py", "T409", "clear", "with pytest.raises(Exception):\n        x = late()\n        assert x == 1"},
+	{"behind an outside type", "py", "T409", "unknown", "with pytest.raises(other.Exception):\n        x = late()\n        assert x == 1"},
+	{"behind a type that nothing declares", "py", "T409", "unknown", "with pytest.raises(CustomError):\n        x = late()\n        assert x == 1"},
+	{"behind a known and an unknown type", "py", "T409", "unknown", "with pytest.raises((ValueError, other.Error)):\n        x = late()\n        assert x == 1"},
+	{"behind a call that fails for its argument", "py", "T409", "match", "with pytest.raises(ValueError):\n        x = work(shop.price(-1))\n        assert x == 1"},
+	{"behind a call that fails for its argument and an unknown type", "py", "T409", "unknown", "with pytest.raises(other.Exception):\n        x = work(shop.price(-1))\n        assert x == 1"},
+	{"behind a call that stands before the block", "py", "T409", "clear", "x = late()\n    with pytest.raises(ValueError):\n        assert x is None"},
+	{"behind a call that takes its own failure", "py", "T409", "clear", "with pytest.raises(ValueError):\n        x = quiet()\n        assert x is None"},
+	{"before another call that fails", "py", "T409", "clear", "x = late()\n    assert x == 1\n    with pytest.raises(ValueError):\n        late()"},
+	{"in a branch behind a block that fails", "py", "T409", "clear", "with pytest.raises(ValueError):\n        late()\n    if shop.price(1) == 2:\n        assert os.environ.get('X') == 'y'\n        pytest.fail()"},
+	{"in the second of two blocks", "py", "T409", "clear", "with pytest.raises(ValueError):\n        late()\n    with pytest.raises(AssertionError):\n        assert shop.price(1) == 1"},
+	{"behind the call in the second of two blocks", "py", "T409", "match", "with pytest.raises(ValueError):\n        late()\n    with pytest.raises(ValueError):\n        x = late()\n        assert x == 1"},
+	{"in a block around the one that fails", "py", "T409", "clear", "with pytest.raises(KeyError):\n        with pytest.raises(ValueError):\n            late()\n        assert shop.price(1) == 2\n        raise KeyError()"},
+	{"in a block that may pass", "py", "T409", "clear", "try:\n        x = late()\n        assert x == 1\n    except ValueError:\n        pass"},
+	{"in a block that fails at its end", "py", "T409", "match", "try:\n        x = late()\n        assert x == 1\n        pytest.fail()\n    except ValueError:\n        pass"},
+	{"in a block that fails at its end, an unknown type", "py", "T409", "unknown", "try:\n        x = late()\n        assert x == 1\n        pytest.fail()\n    except other.Exception:\n        pass"},
+	{"in a block that fails at its end, a call that takes its own failure", "py", "T409", "clear", "try:\n        x = quiet()\n        assert x is None\n        pytest.fail()\n    except ValueError:\n        pass"},
+	{"behind a call that never fails", "py", "T409", "clear", "with pytest.raises(ValueError):\n        x = work(1)\n        assert x == 1"},
+
+	{"behind a call that panics", "go", "T409", "match", "defer func() {\n\t\tif recover() == nil {\n\t\t\tt.Error()\n\t\t}\n\t}()\n\tif late() != \"a\" {\n\t\tt.Error()\n\t}"},
+	{"beside a call that panics", "go", "T409", "clear", "if late() != \"a\" {\n\t\tt.Error()\n\t}"},
+
+	// A handler that may take the failure of a check.
+	{"takes every exception", "py", "T624", "match", "try:\n        assert shop.price(1) == 2\n    except Exception:\n        pass"},
+	{"takes a narrow type", "py", "T624", "clear", "try:\n        assert shop.price(1) == 2\n    except ValueError:\n        pass"},
+	{"takes two narrow types", "py", "T624", "clear", "try:\n        assert shop.price(1) == 2\n    except (ValueError, KeyError):\n        pass"},
+	{"takes the failure and an unknown type", "py", "T624", "match", "try:\n        assert shop.price(1) == 2\n    except (AssertionError, other.Error):\n        pass"},
+	{"takes an outside type", "py", "T624", "unknown", "try:\n        assert shop.price(1) == 2\n    except other.Exception:\n        pass"},
+	{"takes a type that nothing declares", "py", "T624", "unknown", "try:\n        assert shop.price(1) == 2\n    except CustomError:\n        pass"},
+	{"takes a known and an unknown type", "py", "T624", "unknown", "try:\n        assert shop.price(1) == 2\n    except (ValueError, other.Error):\n        pass"},
+
+	// The expected failure comes after many checks.
+	{"late, any of two calls", "py", "T626", "match", "x = shop.price(1)\n    " + strings.Repeat("if other:\n        assert x == 2\n    ", 60) + "with pytest.raises(Exception):\n        prep()\n        work(1)"},
+	{"late, one call", "py", "T626", "clear", "x = shop.price(1)\n    " + strings.Repeat("if other:\n        assert x == 2\n    ", 60) + "with pytest.raises(Exception):\n        prep()"},
+	{"late, a narrow type", "py", "T626", "clear", "x = shop.price(1)\n    " + strings.Repeat("if other:\n        assert x == 2\n    ", 60) + "with pytest.raises(ValueError):\n        prep()\n        work(1)"},
+	{"late, a type that is not known", "py", "T626", "unknown", "x = shop.price(1)\n    " + strings.Repeat("if other:\n        assert x == 2\n    ", 60) + "with pytest.raises(other.Exception):\n        prep()\n        work(1)"},
 
 	// A result of the code under test decides whether it is checked.
 	{"returns on a result", "go", "T623", "match", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
@@ -197,9 +265,9 @@ func TestClaimsThroughCommonTree(t *testing.T) {
 	for _, c := range claims {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
 			want := strings.Fields(c.want)
-			if got, detail, r := answer(plan, pair{Surface: c.surface, Rule: c.rule}, &pairCase{Expect: want, files: c.files()}); !slices.Contains(want, got) {
-				t.Errorf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source)
-			}
+			got, detail, r := answer(plan, pair{Surface: c.surface, Rule: c.rule}, &pairCase{Expect: want, files: c.files()})
+			settle(t, c.surface+"/"+c.rule+"/"+c.name, slices.Contains(want, got), got == "unknown",
+				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
 	}
 }

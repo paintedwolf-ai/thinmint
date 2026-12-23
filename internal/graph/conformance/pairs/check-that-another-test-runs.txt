@@ -1,0 +1,99 @@
+obligation: "A check in a helper is not dead if another test runs it."
+pairs:
+- surface: py
+  rule: T409
+  target: "test_shop.py::test_loose"
+  positive:
+    expect: [match]
+    note: "every price fails, so the check never runs"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    note: "whether test_other gets to the check depends on vendor.Error"
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import shop
+
+
+def price_of(x):
+    if x < 0:
+        raise ValueError('negative')
+    return shop.price(x)
+
+
+def check(x):
+    try:
+        y = price_of(x)
+        assert y == 4
+    except ValueError:
+        pass
+
+
+def test_loose():
+    check(-1)
+
+
+def test_other():
+    check(-2)
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+def price_of(x):
+    if x < 0:
+        raise ValueError('negative')
+    return shop.price(x)
+
+
+def check(x):
+    try:
+        y = price_of(x)
+        assert y == 4
+    except ValueError:
+        pass
+
+
+def test_loose():
+    check(-1)
+
+
+def test_other():
+    check(2)
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import pytest
+import vendor
+
+import shop
+
+
+def price_of(x):
+    if x < 0:
+        raise ValueError('negative')
+    return shop.price(x)
+
+
+def check(x):
+    try:
+        y = price_of(x)
+        assert y == 4
+    except ValueError:
+        pass
+
+
+def test_loose():
+    check(-1)
+
+
+def test_other():
+    with pytest.raises(vendor.Error):
+        raise ValueError('x')
+    check(2)
