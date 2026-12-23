@@ -5,7 +5,6 @@ pairs:
   positive:
     expect: [match]
     fails: LC07
-    waits: "after the switch: whether the result of a function can be empty"
   control:
     expect: [clear]
     fails: LC07
@@ -35,13 +34,15 @@ pairs:
     expect: [unknown]
 -- py/positive/prod.py --
 def totals(rows):
-    return [r + 1 for r in rows]
+    return [len(r) for r in rows]
 -- py/positive/test_a.py --
+import sys
+
 from prod import totals
 
 
-def test_a(rows):
-    for item in totals(rows):
+def test_a():
+    for item in totals(sys.argv[1:]):
         assert item > 0
 -- py/control/prod.py --
 def totals(rows):

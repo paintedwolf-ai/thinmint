@@ -43,6 +43,8 @@ func (c call) resultTypes(fn syntax.Node) []string {
 		switch t.Attr(syntax.AttrForm) {
 		case "list":
 			out[i] = "slice"
+		case "map":
+			out[i] = "map"
 		case "pointer":
 			out[i] = "pointer"
 		case "named":

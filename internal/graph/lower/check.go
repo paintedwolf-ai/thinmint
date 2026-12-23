@@ -14,6 +14,9 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	if s.Row.Each {
 		return r.every(s, subject, operands)
 	}
+	if parts := r.partsOf(s, subject); len(parts) > 1 {
+		return r.each(s, parts)
+	}
 	c := r.newCheck(s.At, string(s.Kind))
 	c.Fatal = failing(s.Row)
 	c.Message = r.message(s)
@@ -35,13 +38,50 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 		r.compared(c, condition)
 	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
 		condition = r.asExpression(s, subject, operands)
-	case of != nil && of.check == nil:
+	case of != nil && len(of.checks) == 0:
 		r.states(c, of.step, of.subject, of.operands, !held)
 	default:
 		r.compared(c, condition)
 	}
 	r.decide(s, c, condition)
 	return c.Caught
+}
+
+// partsOf gives the conditions that a check of a truth asks for.
+func (r *reading) partsOf(s checks.Step, subject *graph.Value) []conjunct {
+	if s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy || s.Negated || len(s.Unknown) > 0 || len(s.Gaps) > 0 {
+		return nil
+	}
+	return r.conjuncts(s.At, subject, s.Kind == frameworks.Truthy)
+}
+
+// each makes a check of each condition that must hold, as if one stood after the
+// other. For non-fatal checks, paths where an earlier conjunct does not hold
+// short-circuit and bypass later conjuncts.
+func (r *reading) each(s checks.Step, parts []conjunct) *graph.Value {
+	s.Kind, s.Subject.Node = frameworks.Truthy, syntax.Node{}
+	base := r.fork()
+	var bypassed []flow
+	for i, p := range parts {
+		if !r.now.live() {
+			break
+		}
+		from := len(r.test.Checks)
+		r.check(s, p.holds, nil)
+		p.places(r.test.Checks[from], s.At, r.state)
+		r.parts[s.At] = append(r.parts[s.At], r.test.Checks[from])
+		if !failing(s.Row) && i+1 < len(parts) && r.now.live() {
+			yes, no := r.split(p.holds)
+			if no.live() {
+				bypassed = append(bypassed, no)
+			}
+			r.now = yes
+		}
+	}
+	if len(bypassed) > 0 {
+		r.now = r.join(base, append(bypassed, r.now)...)
+	}
+	return nil
 }
 
 // every makes a check of each element. Without an element nothing is checked.
@@ -136,9 +176,9 @@ func (r *reading) mayFail(s checks.Step, c *graph.Check) {
 	r.mayLeave(l, s.At, c)
 }
 
-// assertion reads an arm that only fails the test as a check of the condition
-// that avoids it. from is where the exits of the arm start.
-func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorded bool) *graph.Check {
+// assertion reads an arm that only fails the test as checks of the conditions
+// that avoid it. from is where the exits of the arm start.
+func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorded bool) []*graph.Check {
 	if !recorded && (w.now.live() || from == len(w.out)) {
 		return nil
 	}
@@ -155,25 +195,31 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		return nil // production code that throws states nothing about the test
 	}
 	of, held := w.verdict(guard)
-	if of != nil && of.check != nil && !held {
+	if of != nil && len(of.checks) > 0 && !held {
 		// The check has failed on every path that comes here.
-		of.check.Fatal = of.check.Fatal || fatal
+		for _, c := range of.checks {
+			c.Fatal = c.Fatal || fatal
+		}
 		if w.watched == 0 {
 			w.out, w.now = w.out[:from], flow{env: w.now.env.push()}
 		}
 		return nil
 	}
-	c := w.newCheck(arm, string(frameworks.Falsy), guard)
-	c.Controls = slices.DeleteFunc(c.Controls, func(v *graph.Value) bool { return v == guard })
-	c.Fatal = fatal
-	if of != nil && of.check == nil {
-		w.states(c, of.step, of.subject, of.operands, held)
-	} else {
-		avoids := w.expression(arm, "!", guard)
-		if guard.Kind == expressionKind && guard.Name == "!" {
-			avoids = guard.Args[0]
+	var made []*graph.Check
+	parts := w.conjuncts(arm, guard, false)
+	for _, p := range parts {
+		c := w.newCheck(arm, string(frameworks.Falsy), guard)
+		c.Controls = slices.DeleteFunc(c.Controls, func(v *graph.Value) bool { return v == guard })
+		c.Fatal = fatal
+		if of, held := w.verdict(p.holds); of != nil && len(of.checks) == 0 {
+			w.states(c, of.step, of.subject, of.operands, !held)
+		} else {
+			w.compared(c, p.holds)
 		}
-		w.compared(c, avoids)
+		if len(parts) > 1 {
+			p.places(c, arm, *w)
+		}
+		made = append(made, c)
 	}
 	if w.watched == 0 {
 		// The failure of a check is not a path of its own, unless something
@@ -181,5 +227,5 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		w.out = w.out[:from]
 		w.now = flow{env: w.now.env.push()}
 	}
-	return c
+	return made
 }

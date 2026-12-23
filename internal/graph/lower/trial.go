@@ -359,7 +359,40 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		})
 		return
 	}
-	next(t.supplied(in))
+	v := t.supplied(in)
+	if in.Shared && in.Provider.Valid() && in.Through == "field" && t.mayChange(in.Target) {
+		v = t.usedBefore(v, in.Provider)
+	}
+	next(v)
+}
+
+// mayChange says that something in the project may change what a field of a class
+// holds. A call that gets it does, unless its row says that it only reads.
+func (t *trial) mayChange(field syntax.Node) bool {
+	calls, kept, _ := t.Kept(field)
+	return !kept || slices.ContainsFunc(calls, func(call syntax.Node) bool {
+		e, ok := t.asRow(call)
+		return !ok || len(e.Gaps) > 0 || slices.ContainsFunc(e.Steps, func(s checks.Step) bool {
+			return open(s) || !slices.Contains(reads, s.Row.Effect)
+		})
+	})
+}
+
+// reads are the effects of a row that leave alone what a call is given.
+var reads = []string{"check", "comparison", "size", "text", "message", "pure", "quantifier"}
+
+// usedBefore is a value that is made once for several tests. Any test before this
+// one can have changed what is in it, but not which object it is.
+func (t *trial) usedBefore(v *graph.Value, at syntax.Node) *graph.Value {
+	if v == nil {
+		return nil
+	}
+	by := t.made(at, "id")
+	by.Unknown = true
+	s := t.temporary()
+	t.set(s, v)
+	spread{&t.state}.loseMembers(v, by, map[*graph.Value]bool{})
+	return t.now.env.get(s)
 }
 
 // supplied is the value of an input that no function of the project makes.

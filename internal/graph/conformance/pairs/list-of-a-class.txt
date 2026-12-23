@@ -1,0 +1,64 @@
+obligation: "What a class writes in a list is there for each test, unless a test puts something in it. The next test then finds it changed."
+pairs:
+- surface: py
+  rule: T409
+  target: test_a.py::test_a
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+class TestRows:
+    rows = ["a"]
+
+    def test_first(self):
+        assert len(self.rows) == 1
+
+    def test_a(self):
+        for row in self.rows:
+            return
+        assert compute(1) == 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+class TestRows:
+    rows = []
+
+    def test_first(self):
+        assert len(self.rows) == 0
+
+    def test_a(self):
+        for row in self.rows:
+            return
+        assert compute(1) == 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+
+
+class TestRows:
+    rows = []
+
+    def test_first(self):
+        self.rows.append("a")
+
+    def test_a(self):
+        for row in self.rows:
+            return
+        assert compute(1) == 2
