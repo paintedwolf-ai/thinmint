@@ -14,13 +14,13 @@ import (
 type reading struct {
 	*walker
 	values map[syntax.Node]*graph.Value
-	parts  map[syntax.Node][]checked // of a check that states several things
-	result *graph.Value              // of the function that the row runs
-	unsure bool                      // a link before did something that is not followed
+	parts  map[syntax.Node][]verdictCheck // of a check that states several things
+	result *graph.Value                   // of the function that the row runs
+	unsure bool                           // a link before did something that is not followed
 }
 
 func (w *walker) reading() *reading {
-	return &reading{walker: w, values: map[syntax.Node]*graph.Value{}, parts: map[syntax.Node][]checked{}}
+	return &reading{walker: w, values: map[syntax.Node]*graph.Value{}, parts: map[syntax.Node][]verdictCheck{}}
 }
 
 // steps does each step in the order of evaluation.

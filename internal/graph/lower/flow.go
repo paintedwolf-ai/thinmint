@@ -711,7 +711,7 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 
 // failedOn notes on each path of a flow where c ran and did not hold that c
 // failed and the test went on.
-func (w *state) failedOn(f *flow, c checked) {
+func (w *state) failedOn(f *flow, c verdictCheck) {
 	if !f.live() || c.check.Fatal {
 		return
 	}

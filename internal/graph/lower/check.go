@@ -69,7 +69,7 @@ func (r *reading) each(s checks.Step, parts []conjunct) *graph.Value {
 		from := len(r.test.Checks)
 		r.check(s, p.holds, nil)
 		p.places(r.test.Checks[from], s.At, r.state)
-		r.parts[s.At] = append(r.parts[s.At], checked{check: r.test.Checks[from], condition: p.holds})
+		r.parts[s.At] = append(r.parts[s.At], verdictCheck{check: r.test.Checks[from], condition: p.holds})
 		if !failing(s.Row) && i+1 < len(parts) && r.now.live() {
 			yes, no := r.split(p.holds)
 			if no.live() {
