@@ -16,6 +16,7 @@ rules:
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: reuses
+  scope.types: value
   import.path:
     by: relative
     suffixes: ["", .js, .jsx, .json, .ts, .tsx, /index.js, /index.jsx, /index.json, /index.ts, /index.tsx]
@@ -33,6 +34,8 @@ rules:
   member.self: {names: [this], base: [super], shares: prototype}
   member.open: "yes"
   member.dynamic: []
+  member.setters: []
+  member.names: {}
   member.enter: ""
   member.private: "#"
   member.accessor: declared

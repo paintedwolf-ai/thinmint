@@ -55,6 +55,19 @@ func TestManyWritesThatReadTheirVariable(t *testing.T) {
 	}
 }
 
+// Where the declaration fixes the type, what is written later is not asked.
+func TestManyWritesOfAVariableWithOneType(t *testing.T) {
+	t.Parallel()
+	const head = "package m\n\ntype L struct{}\n\nfunc (l L) A() L { return l }\nfunc (l L) End() {}\nfunc F(on bool) {\n\tx := L{}\n"
+	for how, write := range map[string]string{"in a row": "\tx = x.A()\n", "conditional": "\tif on {\n\t\tx = x.A()\n\t}\n"} {
+		p := project(t, nil, map[string]string{"go.mod": "module ex.com/m\n", "a.go": head + strings.Repeat(write, 2000) + "\tx.End() //1\n}\n"})
+		q := p.query()
+		if id := q.identity(at(t, p, "a.go", "//1", "x.End")); said(id) != "a.go:6 function" || q.tries > 100 {
+			t.Errorf("%s: got %s (%s) after %d questions", how, said(id), id.Reason, q.tries)
+		}
+	}
+}
+
 // written lists the names and members of a tree.
 func written(n syntax.Node) (out []syntax.Node) {
 	if n.Kind() == syntax.Name || n.Kind() == syntax.Member {
