@@ -253,3 +253,28 @@ cost()  #8
 		{"#7", "price", "t.py:2 function"}, {"#8", "cost", "t.py:3 function"},
 	})
 }
+
+// A literal has the built-in type for its kind, if there is only one.
+func TestPythonTypeOfALiteral(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{"t.py": `def run(on):
+    text = "abc"
+    text.startswith("")  #1
+    "abc".startswith("")  #2
+    number = 7
+    number.bit_length()  #3
+    raw = b"abc"
+    raw.startswith(b"")  #4
+    either = "abc"
+    if on: either = 7
+    either.real  #5
+    maybe = None
+    if on: maybe = "abc"
+    maybe.startswith("")  #6
+`})
+	expect(t, p, "t.py", []want{
+		{"#1", "text.startswith", "external builtins.str.startswith"}, {"#2", `"abc".startswith`, "external builtins.str.startswith"},
+		{"#3", "number.bit_length", "external builtins.int.bit_length"}, {"#4", "raw.startswith", "unknown"},
+		{"#5", "either.real", "unknown"}, {"#6", "maybe.startswith", "external builtins.str.startswith"},
+	})
+}
