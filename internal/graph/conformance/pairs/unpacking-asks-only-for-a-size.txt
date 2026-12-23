@@ -1,0 +1,47 @@
+obligation: "Unpacking a value in a loop can fail for its size alone. That leaves its contents open."
+pairs:
+- surface: py
+  rule: T703
+  target: "test_shape.py::test_subject"
+  positive:
+    expect: [match]
+    waits: "after the switch: the type of a part in a replay"
+    value: ""
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return "ok"
+-- py/positive/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    for a, b in [r]:
+        pass
+-- py/control/prod.py --
+def compute(x):
+    return "ok"
+-- py/control/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    for a, b in [r]:
+        assert a == "o"
+-- py/unknown/prod.py --
+def compute(x):
+    return "ok"
+-- py/unknown/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    for a, b in [pick_elsewhere(r)]:
+        pass

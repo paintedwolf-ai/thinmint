@@ -1,0 +1,40 @@
+obligation: "What a list holds is known until something changes the list. An element that was written before and one that a call gave are then no longer told apart."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def total(n):
+    return n + 1
+-- py/positive/test_a.py --
+from prod import total
+
+
+def test_a():
+    got = [total(1)]
+    assert [1]
+-- py/control/prod.py --
+def total(n):
+    return n + 1
+-- py/control/test_a.py --
+from prod import total
+
+
+def test_a():
+    got = [1]
+    got[0] = total(1)
+    assert got[0]
+-- py/unknown/test_a.py --
+from vendor import fill
+
+
+def test_a():
+    got = [1]
+    fill(got)
+    assert True

@@ -5,9 +5,11 @@ pairs:
   positive:
     expect: [match]
     fails: LC07
+    waits: "after the switch: the type of a part in a replay"
   control:
     expect: [clear]
     fails: LC07
+    waits: "after the switch: the type of a part in a replay"
   unknown:
     expect: [unknown]
 - surface: ts
@@ -24,6 +26,7 @@ pairs:
   positive:
     expect: [match]
     fails: LC07
+    waits: "after the switch: the type of a part in a replay"
   control:
     expect: [clear]
   unknown:

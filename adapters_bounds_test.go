@@ -734,16 +734,16 @@ def test_similar_spelling():
 			return nil
 		}
 		realOp := findOp("test_real_os_getenv", ".getenv")
-		if !strings.HasPrefix(realOp.Target, "ambient:") || !realOp.Total || !realOp.Pure {
+		if !realOp.Results[0].Ambient || !realOp.Total || !realOp.Pure {
 			t.Errorf("real os.getenv with literal key must be ambient+pure+total, got %+v", realOp)
 		}
 		unresOp := findOp("test_unresolved_key_not_total", ".get")
-		if !strings.HasPrefix(unresOp.Target, "ambient:") || !unresOp.Pure || unresOp.Total {
+		if !unresOp.Results[0].Ambient || !unresOp.Pure || unresOp.Total {
 			t.Errorf("os.environ.get(unresolved_key) must be ambient+pure but NOT total, got %+v", unresOp)
 		}
 		for _, nonAmbient := range []string{"test_shadowed_os", "test_similar_spelling"} {
 			op := findOp(nonAmbient, ".getenv")
-			if strings.HasPrefix(op.Target, "ambient:") || op.Total {
+			if len(op.Results) == 0 || op.Results[0].Ambient || op.Total {
 				t.Errorf("%s must NOT be classified as ambient, got %+v", nonAmbient, op)
 			}
 		}
@@ -758,7 +758,7 @@ def test_similar_spelling():
 			t.Fatalf("expected 1 test, got %d", len(noImpTests))
 		}
 		for _, op := range noImpTests[0].Operations {
-			if strings.HasPrefix(op.Target, "ambient:") {
+			if len(op.Results) == 0 || op.Results[0].Ambient {
 				t.Errorf("missing import os must NOT default to ambient: %+v", op)
 			}
 		}

@@ -1,0 +1,289 @@
+package lower
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// summary is what calling a function can do, whatever it is given. It is made
+// once for each function and used at every call.
+type summary struct {
+	acts      verdict // it checks, or ends or skips the test
+	callsBack bool    // it calls or hands on a parameter
+	total     bool    // it always completes
+	throws    bool    // a statement of it throws
+	never     bool    // it never completes, since a statement of it throws at its end
+	others    bool    // something besides its own statements may throw, or it may not end
+	defers    bool    // it holds code that runs when it ends
+	generates bool
+	writes    []resolve.Binding // variables outside it
+	changes   []changing        // what is in other values
+	open      bool              // it makes a call that is not resolved
+	hides     bool              // it may change more than what is listed
+	thrown    []thrown
+	relies    reliance
+}
+
+// changing is a value that code changes something in.
+type changing struct {
+	of     holderOf
+	name   resolve.Binding // of a variable
+	inside bool            // only what the value holds has changed, not which values it holds
+	param  int             // of an argument: which parameter takes it, from 1, or 0 for any
+
+	at    syntax.Node // the first place that does it
+	maybe bool        // it may not be this value, or nothing may change
+}
+
+// same says that two changes are of the same thing.
+func (c changing) same(o changing) bool {
+	return c.of == o.of && c.name == o.name && c.inside == o.inside && c.param == o.param
+}
+
+// holderOf says what has the value.
+type holderOf int
+
+const (
+	aVariable  holderOf = iota // outside the code
+	itself                     // the object that a method belongs to
+	anArgument                 // any of them
+)
+
+// summarized is a function under the framework that runs the test, which can
+// decide what a name means.
+type summarized struct {
+	fn     syntax.Node
+	runner string
+}
+
+func (w *walker) summary(fn syntax.Node) *summary {
+	if !fn.Valid() {
+		return &summary{acts: perhaps, hides: true}
+	}
+	s := &summarizer{partial: map[syntax.Node]*summary{}, Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
+	out := s.summarize(fn)
+	w.relies.add(out.relies.on...)
+	return out
+}
+
+// summarizer makes the summary of one function.
+type summarizer struct {
+	*Lowerer
+	rules   *language.Rules
+	runners []string
+	fn      syntax.Node // the function, or other code that is read like one
+	sources map[resolve.Binding][]origin
+	within  *summarizer // the function whose call led here
+	depth   int
+	cyclic  bool
+	partial map[syntax.Node]*summary // functions read inside a cycle, for one question
+	at      syntax.Node              // what is being read
+	unsure  bool                     // whether what is marked changes
+	out     *summary
+}
+
+func (b *summarizer) summarize(fn syntax.Node) *summary {
+	key := summarized{fn, strings.Join(b.runners, " ")}
+	if s, ok := b.summaries.Load(key); ok {
+		return s.(*summary)
+	}
+	for up := b; up != nil; up = up.within {
+		if up.fn == fn || up.depth > maxDepth {
+			b.cyclic = true
+			return &summary{acts: perhaps, callsBack: true, hides: true} // the calls may not end
+		}
+	}
+	if s, ok := b.partial[fn]; ok {
+		b.cyclic = true
+		return s
+	}
+	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{generates: fn.Has(syntax.IsGenerator)}}
+	in.Lowerer = b.noting(&in.out.relies)
+	in.read()
+	in.out.total = !in.out.others && !in.out.throws
+	// Inside a cycle the answer depends on where it was entered.
+	if !in.cyclic || b.fn == (syntax.Node{}) {
+		b.summaries.Store(key, in.out)
+	} else {
+		b.cyclic, b.partial[fn] = true, in.out
+	}
+	return in.out
+}
+
+func (b *summarizer) read() {
+	body := b.fn.One(syntax.PartBody)
+	if !body.Valid() {
+		b.unclear()
+		return
+	}
+	for _, p := range b.fn.All(syntax.PartParameters) {
+		b.visit(p)
+	}
+	b.visit(body)
+	thrown, leaves := b.throwing(body)
+	b.out.thrown, b.out.never = thrown, leaves && ends(body)
+	// What is written in a member or an item is noted with the value that has it.
+	for _, w := range b.Touches(b.fn).Writes {
+		if !within(w.Scope, b.fn) {
+			b.out.writes = append(b.out.writes, w)
+		}
+	}
+}
+
+// unclear leaves open what the code does and what it changes.
+func (b *summarizer) unclear() { b.undecided(); b.out.hides = true }
+
+// undecided leaves open whether the code checks something or completes.
+func (b *summarizer) undecided() { b.out.acts, b.out.others = max(b.out.acts, perhaps), true }
+
+// include adds what another function does when it may run inside this one.
+func (b *summarizer) include(s *summary) {
+	b.out.acts, b.out.others = max(b.out.acts, s.acts), b.out.others || !s.total
+	b.out.callsBack, b.out.hides = b.out.callsBack || s.callsBack, b.out.hides || s.hides
+	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
+	b.out.relies.add(s.relies.on...)
+}
+
+func (b *summarizer) visit(n syntax.Node) {
+	switch n.Kind() {
+	case syntax.Lambda, syntax.Function:
+		s := b.summarize(n)
+		b.include(s)
+		b.at = n
+		b.possibly(func() { b.handed(s, n, syntax.Node{}, nil) }) // nothing says that it is called
+		return
+	case syntax.Binding:
+		b.at = n
+		for _, t := range n.All(syntax.PartTargets) {
+			b.target(t, n)
+		}
+	case syntax.Class:
+		for _, m := range n.All(syntax.PartMembers) {
+			if m.Kind() == syntax.Function && b.summarize(m).acts != no {
+				b.unclear() // who calls it is not followed
+			}
+		}
+		return
+	case syntax.Call:
+		b.call(n)
+	case syntax.Opaque, syntax.Loss:
+		if u := contents(n); u.mayCheck || u.jumps {
+			b.unclear()
+		}
+		b.out.others = true
+	case syntax.Defer:
+		b.out.defers, b.out.others = true, true
+	case syntax.Yield:
+		b.out.generates = true
+	case syntax.Exit:
+		if n.Attr(syntax.AttrForm) == byThrow {
+			b.out.throws = true
+		}
+	case syntax.Loop:
+		b.out.others = b.out.others || !n.One(syntax.PartOver).Valid()
+	default:
+		b.out.others = b.out.others || b.mayFail(n)
+	}
+	for _, c := range n.Children() {
+		b.visit(c)
+	}
+}
+
+// mayFail lists the operations of the language that a node stands for.
+func (b *summarizer) mayFail(n syntax.Node) bool {
+	var operations []string
+	switch n.Kind() {
+	case syntax.Member:
+		operations = []string{"null_member", "member"}
+	case syntax.Index:
+		operations = []string{"index", "key"}
+	case syntax.Conversion:
+		operations = []string{"convert", "present"}
+	case syntax.OperatorNode:
+		if len(b.rules.OperatorUser) > 0 {
+			return true
+		}
+		operations = []string{"divide", "overflow", "null_member"}
+	case syntax.Pattern:
+		operations = []string{"unpack", "match"}
+	}
+	return slices.ContainsFunc(operations, func(o string) bool { return slices.Contains(b.rules.FailureOperations, o) })
+}
+
+func (b *summarizer) call(n syntax.Node) {
+	if namesBase(b.rules, n) {
+		return
+	}
+	if e, ok := b.Read(b.runners, nil, n); ok {
+		b.row(e)
+		return
+	}
+	callee := n.One(syntax.PartCallee)
+	if !callee.Valid() {
+		b.unclear()
+		return
+	}
+	if (kinds{names: b, rules: b.rules}).isFailureType(b.Identity(callee)) {
+		return
+	}
+	fns, complete, _ := b.Functions(callee)
+	for _, fn := range fns {
+		s := b.summarize(fn)
+		b.at = n
+		b.include(s)
+		b.out.writes = append(b.out.writes, s.writes...)
+		if len(fns) > 1 || !complete {
+			b.possibly(func() { b.handed(s, fn, callee, n.All(syntax.PartArguments)) })
+		} else {
+			b.handed(s, fn, callee, n.All(syntax.PartArguments))
+		}
+	}
+	b.at = n
+	if !complete || b.passesChanger(n) {
+		b.possibly(func() { b.given(n) })
+	}
+	if !complete {
+		b.undecided()
+		b.out.open = true
+		b.out.callsBack = b.out.callsBack || b.usesParameter(n)
+	}
+}
+
+// row takes over what the tables say of a call.
+func (b *summarizer) row(e checks.Expression) {
+	if len(e.Gaps) > 0 {
+		b.unclear()
+	}
+	for _, s := range e.Steps {
+		if s.Row.Effect == "failure" && s.Row.Failure == "throw" && b.production(b.fn) {
+			b.out.throws = true // what production code throws is no failure that a test states
+			continue
+		}
+		if !harmless(s.Row) {
+			b.out.acts, b.out.others = yes, true
+		}
+	}
+}
+
+// harmless says that a row describes an effect that no test fails or ends by.
+func harmless(r *frameworks.CheckRow) bool {
+	switch r.Effect {
+	case "none", "size", "text", "message", "quantifier", "reversible", "nullable", "pure", "output", "ambient", "wildcard", "comparison":
+		return true
+	}
+	return false
+}
+
+// usesParameter says that a parameter of the function is called, or handed on.
+func (b *summarizer) usesParameter(n syntax.Node) bool {
+	if n.Kind() == syntax.Name {
+		return b.Identity(n).Binding.Scope == b.fn
+	}
+	return slices.ContainsFunc(n.Children(), b.usesParameter)
+}

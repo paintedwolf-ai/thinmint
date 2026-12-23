@@ -1,0 +1,81 @@
+obligation: "A fake that is passed as an interface is the one that the call reaches, so a test that never looks at it checks nothing."
+pairs:
+- surface: go
+  rule: T702
+  target: "a_test.go::TestRuns"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+    waits: "after the switch: a method that is called through an interface"
+  unknown:
+    expect: [unknown]
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+type kept struct{ last int }
+
+func (k *kept) Save(n int) error { k.last = n; return nil }
+
+func TestRuns(t *testing.T) {
+	k := &kept{}
+	run(k)
+	if k.last != 3 {
+		t.Fatal(k.last)
+	}
+}
+-- go/positive/prod.go --
+package p
+
+type Store interface{ Save(n int) error }
+
+func run(s Store) error { return s.Save(3) }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+type kept struct{ last int }
+
+func (k *kept) Save(n int) error { k.last = n; return nil }
+
+func TestRuns(t *testing.T) {
+	k := &kept{}
+	run(k)
+}
+-- go/control/prod.go --
+package p
+
+type Store interface{ Save(n int) error }
+
+func run(s Store) error { return s.Save(3) }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/other"
+)
+
+type kept struct{ last int }
+
+func (k *kept) Save(n int) error { k.last = n; return nil }
+
+func TestRuns(t *testing.T) {
+	k := &kept{}
+	run(k)
+	other.Verify(t, k)
+}
+-- go/unknown/prod.go --
+package p
+
+type Store interface{ Save(n int) error }
+
+func run(s Store) error { return s.Save(3) }

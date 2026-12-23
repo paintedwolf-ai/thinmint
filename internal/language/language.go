@@ -178,6 +178,7 @@ type NameRules struct {
 	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
 	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`
+	MemberKeys     Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
 	MemberStatic   Choice   `doc:"member.static,required" oneof:"shared apart"`
 	// MemberCalls has the functions that change the members of the class around the call.
 	MemberCalls   map[string]Choice `doc:"member.calls,required" oneof:"after before class reader writer accessor alias removes hides both refines uses keeps"`
@@ -209,6 +210,7 @@ type ValueRules struct {
 type RunRules struct {
 	CallAsync         Choice          `doc:"call.async,required" oneof:"eager inline deferred none"`
 	LoopSingle        Choice          `doc:"loop.single,required" oneof:"item key"`
+	BindingSuccess    []string        `doc:"binding.success,required" oneof:"index conversion receive"`
 	ReturnLast        Choice          `doc:"return.last,required" oneof:"none lambda single body"`
 	FailureTypes      FailureTypes    `doc:"failure.types,required"`
 	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test operand_type not_callable"`
@@ -320,6 +322,7 @@ type FailureTypes struct {
 	Root      string              `doc:"root,required"`
 	Assertion string              `doc:"assertion"` // empty when a failed assertion has no type
 	Parents   map[string][]string `doc:"parents"`
+	Chosen    []string            `doc:"chosen"` // types whose constructor gives one of the types below them if it gets two arguments or more
 }
 
 //go:embed *.yaml

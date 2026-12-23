@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -296,23 +295,9 @@ func (e *reader) evidence(n syntax.Node, s *scope, r provision, bases []string) 
 // conforms reports whether a declaration meets every part of a convention.
 func (e *reader) conforms(n syntax.Node, s *scope, r provision, bases []string) bool {
 	c := r.row.Convention
-	return named(n, r.origin.Name, c) && standsAs(n, s, r, bases) && inFiles(n.Tree().Path(), c.Files) &&
+	return c.Fits(r.origin.Name, declaredName(n)) && standsAs(n, s, r, bases) && inFiles(n.Tree().Path(), c.Files) &&
 		(c.Parameter == "" || e.takesOnly(n, c.Parameter)) &&
 		!slices.ContainsFunc(n.All(syntax.PartMembers), func(m syntax.Node) bool { return slices.Contains(c.Without, m.Name()) })
-}
-
-func named(n syntax.Node, row string, c *frameworks.Convention) bool {
-	name := declaredName(n)
-	switch {
-	case name == "":
-		return false
-	case c.Pattern != "":
-		ok, err := regexp.MatchString(c.Pattern, name)
-		return err == nil && ok
-	case c.Prefix != "":
-		return strings.HasPrefix(name, c.Prefix)
-	}
-	return name == row
 }
 
 func declaredName(n syntax.Node) string {

@@ -1,0 +1,56 @@
+obligation: "A check behind a require runs whenever the test passes, whether the table lists the require function or not. Behind a return it can be left out."
+pairs:
+- surface: go
+  rule: always_reached
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- go/positive/x_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestX(t *testing.T) {
+	got := f(1)
+	require.IsIncreasing(t, got)
+	assert.Equal(t, 3, len(got))
+}
+-- go/control/x_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestX(t *testing.T) {
+	got := f(1)
+	if len(got) == 0 {
+		return
+	}
+	assert.Equal(t, 3, len(got))
+}
+-- go/unknown/x_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"example.com/vendor"
+)
+
+func TestX(t *testing.T) {
+	got := f(1)
+	vendor.Check(t, got)
+	assert.Equal(t, 3, len(got))
+}

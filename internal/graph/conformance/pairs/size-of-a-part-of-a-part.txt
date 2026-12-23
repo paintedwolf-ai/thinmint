@@ -1,0 +1,85 @@
+obligation: "The sizes of two parts of a result say no more of the result than its own size. The value of one part does."
+pairs:
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+    fails: LC07
+    waits: "after the switch: the type of a part in a replay"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- go/positive/prod.go --
+package p
+
+type Row struct {
+	Name string
+	Tags []string
+}
+
+type Cart struct{ Rows []Row }
+
+func load(tags []string) Cart { return Cart{Rows: []Row{{Name: "a", Tags: tags}}} }
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	cart := load([]string{"x", "y"})
+	if len(cart.Rows) != 1 {
+		t.Fatal()
+	}
+	if len(cart.Rows[0].Tags) != 2 {
+		t.Fatal()
+	}
+}
+-- go/control/prod.go --
+package p
+
+type Row struct {
+	Name string
+	Tags []string
+}
+
+type Cart struct{ Rows []Row }
+
+func load(tags []string) Cart { return Cart{Rows: []Row{{Name: "a", Tags: tags}}} }
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	cart := load([]string{"x", "y"})
+	if len(cart.Rows) != 1 {
+		t.Fatal()
+	}
+	if cart.Rows[0].Name != "a" {
+		t.Fatal()
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+type Row struct {
+	Name string
+	Tags []string
+}
+
+type Cart struct{ Rows []Row }
+
+func load(tags []string) Cart { return Cart{Rows: []Row{{Name: "a", Tags: tags}}} }
+-- go/unknown/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	cart := load([]string{"x", "y"})
+	if len(cart.Rows) != 1 {
+		t.Fatal()
+	}
+	verify(cart)
+}

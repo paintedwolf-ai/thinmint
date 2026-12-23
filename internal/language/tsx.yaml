@@ -40,6 +40,7 @@ rules:
   member.private: "#"
   member.accessor: declared
   member.promotes: none
+  member.keys: "yes"
   member.static: apart
   member.calls: {}
   member.rebinds: []
@@ -69,6 +70,7 @@ rules:
   operator.user: [loose_eq, loose_ne, lt, le, gt, ge, add, sub, mul, div, mod, pow, shl, shr, ushr, bit_and, bit_or, bit_xor, bit_not, neg, pos, text, iterate]
   call.async: eager
   loop.single: item
+  binding.success: []
   return.last: none
   failure.types:
     root: unknown

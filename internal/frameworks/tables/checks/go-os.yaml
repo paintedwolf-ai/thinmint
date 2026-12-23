@@ -5,3 +5,5 @@ bind:
 - import: os
 names:
   Exit: {effect: failure, operands: [{arguments: 0}], failure: end_process}
+  # https://pkg.go.dev/os#Getenv
+  Getenv: {effect: ambient, operands: [{arguments: 0}]}

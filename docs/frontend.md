@@ -725,8 +725,8 @@ A node that is not `complete` could contain anything that is legal there. It has
 all three effects, and it reads and may write every binding visible to it. An invoked
 closure is a call and a body, so its checks count.
 
-`graph.Unknown` carries `Reach`, `MayCheck`, `MayExit` and `Jumps`. They decide
-which answers become unknown:
+`graph.Unknown` carries `Reach`, `MayCheck`, `MayExit`, `Jumps` and `MayReplace`.
+They decide which answers become unknown:
 
 | Answer | Unknown when |
 |---|---|
@@ -736,6 +736,7 @@ which answers become unknown:
 | The value of the node, and of a binding in `writes` after it | always. It depends on everything the node read. Before the node, the binding keeps its value. |
 | A handler or the extent of an expected failure is entered or left, a replacement started or ended, or cleanup ran | the node `may_exit` and leaving there would change the answer |
 | Later code runs | the node `jumps` |
+| A call runs the function it names | a row before it says `replaces`, `during` or `ends` in a way that is not followed, or a link of its chain has no row |
 
 **A path states what runs if the calls and operations before it complete.** Almost
 any call could raise, so this condition holds for every path. The report states
@@ -776,6 +777,22 @@ it reaches, which is:
   captured by a closure that was stored, or passed to an unresolved call
 
 A local value that never escaped is not reached.
+
+A function that is resolved but not entered changes what its summary says: the
+variables that it writes, and what is in its receiver, its arguments and the
+variables around it. The summary follows local names and the calls inside. A loop
+starts where any iteration before it may have ended, so what its body and the
+calls in it change is unknown at its start. What a detached region writes is
+unknown to the code beside it.
+
+**A literal collection says what it holds until something changes it.** Then
+every variable, member and collection that holds it gets another value, which is
+unknown. It keeps the elements that cannot have changed, and how many there are
+if only something inside an element did. A structure or collection that the
+language copies changes only in what it leads to when it is given to a call.
+
+**A part without a value is an unknown in its place,** such as the result of a
+call that returns nothing as an element or an operand. It is never left out.
 
 A construct that a language does not have produces nothing. It needs no entry
 and no unsupported marker.
@@ -839,9 +856,11 @@ give the true answer or unknown.
 | `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
+| `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
-| `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents | Which failures does a handler accept? |
+| `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
+| `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
 | `failure.effect` | throw, abort | Does such a failure unwind through handlers and `finally`, or end the process? |
@@ -1185,7 +1204,8 @@ assertEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, 
 ```
 
 An argument with a label then stands at the position of its name, so operands give only
-the position. A label that is not in the list rules the row out. A function that takes any label,
+the position. A label that is not in the list rules the row out. A call that gives one parameter
+twice, by place and by name, cannot be made, so its operands are unknown, whatever stands there. A function that takes any label,
 such as one with `**kwargs`, has no `names`, and its rows give each place in full:
 `[{argument: 0}, {argument: spec}]`.
 
@@ -1390,7 +1410,7 @@ not leave it.
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
 `message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`,
 `predicate`, `arguments`, `call`, `handle`, `key`, `count`, `position`,
-`limit` and `result`. The sources
+`limit`, `result` and `member`. The sources
 are:
 
 | Source | Example |
@@ -1419,6 +1439,9 @@ are:
   the effect.
 - A `key` is compared for its presence, beside an `expected` value for what it holds.
   With `path: true` it is a text that names a key inside a key.
+- `{member: labeled}` belongs to what makes a double. Each argument with a label that
+  nothing else takes sets the member of that name, and the other members are what
+  `members` says.
 - A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
@@ -1576,8 +1599,13 @@ with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }
 
 `verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
 `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
-`quantifier`, `reversible`, `nullable`, `pure`, `completes` and `waits` use the
+`quantifier`, `reversible`, `nullable`, `pure`, `completes`, `waits` and `recovers` use the
 same bindings and operand sources.
+
+**`recovers`** says that what a call gives depends on how the code before it ended,
+as Go's `recover` does. The value is unknown. Neither side of a condition on it is
+certain to be possible, and either may be the handler of a panic. A path that a panic
+was leaving is unknown after the call.
 
 **`skip`** ends the test without a verdict. `skip_when: true`, `false` or
 `unknown` says which value of the operand with the role `condition` skips.
@@ -1620,6 +1648,17 @@ other name is looked up further out, on the [assumption](#assumptions) that the 
 not have it. Lifecycle rows have the field too. If the alternatives that take the call's
 number of arguments state different receivers, or some of them none, the names in the block
 are unknown. An option cannot change it.
+
+**`iterates`** says how a value that a `pure` call returns goes through the arguments:
+`first`, through the first one as it is, as `enumerate` does, `shortest`, through all of
+them side by side until one ends, as `zip` does, `equal`, side by side and failing if one ends
+before the others, as `zip(…, strict=True)` does, or `numbers`, through the whole numbers that
+they bound, as `range` does. What is not known is how the value iterates, not the call.
+
+**`holds`** belongs to `quantifier` and says of how many elements a condition must
+hold: `all` or `any`. The subject is a comprehension with the condition as its entry, or the
+elements, with the function that decides as an operand `arguments`. If neither is there, only
+the call is known.
 
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
@@ -1664,6 +1703,23 @@ value. What is set with `once` covers one call, and the calls after it use what 
 before. A configured value wins over the original. A function that a double runs
 calls the original only if it reaches it, through any binding, including one that
 was read before the replacement began.
+
+The checks of what a double received are `interaction` checks. Their subject is the
+record of the calls, which is a new value at each read and depends on every call that
+may have reached the double. Their other operands are the described arguments, and a
+matcher that accepts everything is a wildcard. The facts hold no number of calls and no
+position, since no rule reads them. A check that accepts any number of calls, and one
+whose row says that other calls make it fail, is unknown.
+
+An expected call with `evaluated: verified` is a check where a `verify` of its double
+runs. If the double may expect it on some paths only, that check is unknown. Where a
+test can end without a `verify`, the expected call leaves it unknown whether the test
+checks anything.
+
+A member of a double with `members: same` and the result of a call that the double was
+told nothing about are doubles like it. Two reads of one member give the same double, as
+do two calls. A member whose row says what is `set` by writing it gives, when it is read,
+what a call of the double gives.
 
 ### Failure
 
@@ -1943,7 +1999,9 @@ pairs:
 
 A match can also give the witness `value` it must report. `fails` names the card
 that makes a wrong outcome right. A case that holds may not carry it, and it
-never covers a project that does not parse or a test that is not found. If the
+never covers a project that does not parse or a test that is not found. `waits`
+gives the reason why the common tree leaves a case open or finds nothing yet. It
+never covers a match that is not there, and a case that holds may not carry it. If the
 language always settles the meaning, `settled` gives the reason and takes the
 place of `unknown`.
 

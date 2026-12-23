@@ -31,6 +31,8 @@ type Options struct {
 	BaseAcknowledgements map[string]string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
+	// Front reads the files of an example. Nil means the adapters.
+	Front func(files map[string]string) (map[string][]*graph.Test, error)
 }
 
 func digest(parts ...string) string {

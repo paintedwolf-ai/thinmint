@@ -3,7 +3,6 @@ rules:
 - id: T621
   title: Checks depend on a nonempty iteration
   scope: test
-  about: checks
   severity: medium
   claim: admits
   select:
@@ -22,8 +21,6 @@ rules:
               - visit.iterations
               - 0
             - call: [loop.checks_element, visit.loop]
-            - not:
-                call: [test.reached, test, visit.loop.element]
   witness: feasible_path
   risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.
@@ -163,15 +160,14 @@ rules:
   - name: go_match
     surface: go
     expect: match
-    span: rows_test.go:5
+    span: rows_test.go:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
     files:
       rows_test.go: |
         package p
         import "testing"
         func TestRows(t *testing.T) {
-            rows := fetch()
             for _, row := range rows {
                 if row == nil {
                     t.Fatal()

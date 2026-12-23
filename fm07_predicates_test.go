@@ -151,7 +151,7 @@ rules:
 			"test_cond.py": `import unittest
 class T(unittest.TestCase):
     def test_unmodeled(self):
-        self.assertCustomDomainInvariant(f(1))
+        self.assertIsSubclass(f(1), int)
 `,
 		}
 		initFactTestRepo(t, files)
@@ -204,7 +204,7 @@ def test_real_check():
 
 class UnmodeledSuite(unittest.TestCase):
     def test_unmodeled_condition(self):
-        self.assertCustomDomainInvariant(f(1))
+        self.assertIsSubclass(f(1), int)
 `,
 		}
 		initFactTestRepo(t, files)

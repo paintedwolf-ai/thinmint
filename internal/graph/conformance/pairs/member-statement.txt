@@ -12,6 +12,18 @@ pairs:
   unknown:
     expect: [unknown]
     fails: LC07
+- surface: ts
+  rule: T703
+  target: "shape.test.ts::subject"
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    value: ""
+  unknown:
+    expect: [unknown]
+    fails: LC07
 -- js/positive/prod.js --
 export function compute(x) { return "ok"; }
 -- js/positive/shape.test.js --
@@ -36,6 +48,37 @@ test("subject", () => {
 -- js/unknown/prod.js --
 export function compute(x) { return "ok"; }
 -- js/unknown/shape.test.js --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  expect(typeof r).toBe("string");
+  pick_elsewhere(r)[0].length;
+});
+-- ts/positive/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- ts/positive/shape.test.ts --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  expect(typeof r).toBe("string");
+  r[0].length;
+});
+-- ts/control/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- ts/control/shape.test.ts --
+import { compute } from "./prod";
+
+test("subject", () => {
+  const r = compute(1);
+  expect(typeof r).toBe("string");
+  const s = "ok";
+  s[0].length;
+});
+-- ts/unknown/prod.ts --
+export function compute(x: number): string { return "ok"; }
+-- ts/unknown/shape.test.ts --
 import { compute } from "./prod";
 
 test("subject", () => {

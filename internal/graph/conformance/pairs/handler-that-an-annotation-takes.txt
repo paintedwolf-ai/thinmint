@@ -1,0 +1,64 @@
+obligation: "A function that is given to an annotation of a class can run when the class is made. One that nothing gets does not run."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def total(n):
+    return n + 1
+-- py/positive/test_a.py --
+from prod import total
+
+
+def test_a():
+    def hook(fields):
+        assert fields == [1]
+
+    class Box:
+        size = 1
+
+    assert total(1) == 2
+-- py/control/prod.py --
+def total(n):
+    return n + 1
+-- py/control/test_a.py --
+from prod import total
+
+
+def test_a():
+    def hook(fields):
+        assert fields == [1]
+        return fields
+
+    hook([1])
+
+    class Box:
+        size = 1
+
+    assert total(1) == 2
+-- py/unknown/prod.py --
+def total(n):
+    return n + 1
+-- py/unknown/test_a.py --
+from vendor import record
+
+from prod import total
+
+
+def test_a():
+    def hook(fields):
+        assert fields == [1]
+        return fields
+
+    @record(transform=hook)
+    class Box:
+        size = 1
+
+    assert total(1) == 2
