@@ -51,6 +51,10 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 	for _, w := range writes {
 		add(q.functions(w.value, seen))
 	}
+	for _, w := range id.Writes {
+		add(q.functions(q.written(w), seen))
+		complete = false
+	}
 	return fns, complete
 }
 
