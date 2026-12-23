@@ -4,7 +4,7 @@ pairs:
   rule: T701
   positive: {expect: [match], fails: LC07}
   control: {expect: [clear]}
-  unknown: {expect: [unknown], fails: LC07}
+  unknown: {expect: [unknown]}
 -- py/positive/shop.py --
 def read():
     return {"name": "Lee"}

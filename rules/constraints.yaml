@@ -53,21 +53,6 @@ rules:
         from prod import tag
         def test_transformed():
             assert "ed!" in tag("red")
-  - name: py_unknown
-    surface: py
-    expect: unknown
-    files:
-      prod.py: |
-        def tag(text):
-            return str(text + "!")
-      test_t307.py: |
-        from prod import tag
-        def test_exact_value_read_through_a_function():
-            def read_result():
-                return result
-            result = tag("red")
-            assert "red" in result
-            assert read_result() == "red!"
   - name: go_match
     surface: go
     expect: match
@@ -493,18 +478,26 @@ rules:
   - name: py_boundary_match
     surface: py
     expect: match
-    span: test_edge.py:2
+    span: test_edge.py:3
     witness_type: "text"
     witness_value: "old a"
     files:
+      prod.py: |
+        def normalize(text):
+            return text.strip()
       test_edge.py: |
+        from prod import normalize
         def test_x():
             assert normalize("old a").startswith("old")
   - name: py_boundary_control
     surface: py
     expect: clear
     files:
+      prod.py: |
+        def normalize(text):
+            return text.strip()
       test_edge.py: |
+        from prod import normalize
         def test_x():
             assert normalize("old a").startswith("new")
   - name: go_boundary_match
@@ -514,6 +507,10 @@ rules:
     witness_type: "text"
     witness_value: "old a"
     files:
+      prod.go: |
+        package demo
+        import "strings"
+        func normalize(text string) string { return strings.TrimSpace(text) }
       edge_test.go: |
         package demo
         import (
@@ -527,6 +524,10 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package demo
+        import "strings"
+        func normalize(text string) string { return strings.TrimSpace(text) }
       edge_test.go: |
         package demo
         import (
@@ -753,6 +754,8 @@ rules:
             x = bump(1)
             assert x > 1
             assert x == 2
+  # Only 2 passes both bounds, so clear would be right. The fact `alternatives` searches
+  # for a second constant and does not prove that there is none, so the rule cannot say it.
   - name: py_exact_bounds_unknown
     surface: py
     expect: unknown
@@ -804,6 +807,8 @@ rules:
                 t.Fatal()
             }
         }
+  # Only 2 passes both bounds, so clear would be right. The fact `alternatives` searches
+  # for a second constant and does not prove that there is none, so the rule cannot say it.
   - name: go_exact_bounds_unknown
     surface: go
     expect: unknown

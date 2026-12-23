@@ -8,6 +8,8 @@ pairs:
 -- go/positive/shop.go --
 package shop
 
+var stopped bool
+
 func MakeItem() int {
 	if stopped {
 		panic("stopped")

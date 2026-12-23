@@ -399,7 +399,7 @@ rules:
     files:
       prod.py: |
         def load():
-            return [2, 3]
+            return iter([2, 3])
       test_items.py: |
         from prod import load
         def test_items():
@@ -619,6 +619,8 @@ rules:
                 assert.Contains(t, expected, key)
             }
         }
+  # The rule reads only a collection that the test writes. This membership check cannot
+  # fail either, so a match would be right too.
   - name: go_unknown_source_control
     surface: go
     expect: clear

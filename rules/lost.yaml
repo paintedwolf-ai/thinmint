@@ -21,16 +21,24 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_render.py:3
+    span: test_render.py:4
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
+      prod.py: |
+        def render(n):
+            return "ab" * n
       test_render.py: |
+        from prod import render
         def test_render():
             old = render(1)
             assert old == "ab"
     files:
+      prod.py: |
+        def render(n):
+            return "ab" * n
       test_render.py: |
+        from prod import render
         def test_render():
             value = render(1)
             assert len(value) == 2
@@ -38,12 +46,20 @@ rules:
     surface: py
     expect: clear
     before:
+      prod.py: |
+        def render(n):
+            return "ab" * n
       test_render.py: |
+        from prod import render
         def test_render():
             old = render(1)
             assert len(old) == 2
     files:
+      prod.py: |
+        def render(n):
+            return "ab" * n
       test_render.py: |
+        from prod import render
         def test_render():
             value = render(1)
             assert value == "ab"
@@ -51,12 +67,20 @@ rules:
     surface: py
     expect: clear
     before:
+      prod.py: |
+        def render(n):
+            return "ab" * n
       test_render.py: |
+        from prod import render
         def test_case():
             v = render(1)
             assert "a" in v
     files:
+      prod.py: |
+        def render(n):
+            return "ab" * n
       test_render.py: |
+        from prod import render
         def test_case():
             v = render(1)
             assert v is not None
@@ -64,12 +88,20 @@ rules:
     surface: py
     expect: unknown
     before:
+      prod.py: |
+        def render(n):
+            return "ab" * n
       test_render.py: |
+        from prod import render
         def test_render():
             old = render(1)
             assert old == "ab"
     files:
+      prod.py: |
+        def render(n):
+            return "ab" * n
       test_render.py: |
+        from prod import render
         def test_render():
             value = render(2)
             assert len(value) == 2
@@ -77,12 +109,20 @@ rules:
     surface: py
     expect: match
     before:
+      prod.py: |
+        def render(n):
+            return [n, n + 1]
       test_render.py: |
+        from prod import render
         def test_render():
             old = render(1)
             assert old == [1, 2]
     files:
+      prod.py: |
+        def render(n):
+            return [n, n + 1]
       test_render.py: |
+        from prod import render
         def test_render():
             value = render(1)
             assert 1 in value
@@ -90,12 +130,20 @@ rules:
     surface: py
     expect: match
     before:
+      prod.py: |
+        def render(n):
+            return [n, n + 1]
       test_render.py: |
+        from prod import render
         def test_render():
             old = render(1)
             assert old == [1, 2]
     files:
+      prod.py: |
+        def render(n):
+            return [n, n + 1]
       test_render.py: |
+        from prod import render
         def test_render():
             value = render(1)
             assert value is not None
@@ -106,6 +154,10 @@ rules:
     witness_type: "revision_pair"
     witness_value: "\"xb\""
     before:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -116,6 +168,10 @@ rules:
             }
         }
     files:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -129,6 +185,10 @@ rules:
     surface: go
     expect: clear
     before:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -139,6 +199,10 @@ rules:
             }
         }
     files:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -152,6 +216,10 @@ rules:
     surface: go
     expect: unknown
     before:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"
@@ -162,6 +230,10 @@ rules:
             }
         }
     files:
+      prod.go: |
+        package demo
+        import "strings"
+        func render(n int) string { return strings.Repeat("ab", n) }
       render_test.go: |
         package demo
         import "testing"

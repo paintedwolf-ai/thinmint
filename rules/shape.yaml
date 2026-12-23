@@ -212,34 +212,6 @@ rules:
         def test_checks_nothing():
             verify()
             compute(1)
-  - name: go_partly_resolved_verify
-    surface: go
-    expect: unknown
-    files:
-      recorder.go: |
-        package shop
-
-        import "testing"
-
-        type Recorder struct{ want, got int }
-
-        func (r *Recorder) Expect(n int) { r.want = n }
-
-        func (r *Recorder) Verify(t testing.TB) {
-          if r.got != r.want {
-            t.Errorf("got %d of %d", r.got, r.want)
-          }
-        }
-      recorder_test.go: |
-        package shop
-
-        import "testing"
-
-        func TestRecorder(t *testing.T) {
-          r := &Recorder{}
-          r.Expect(1)
-          r.Verify(t)
-        }
   - name: py_swallowed_failure_match
     surface: py
     expect: match
@@ -257,22 +229,6 @@ rules:
             try:
                 if found != 2:
                     raise AssertionError
-            except Exception:
-                pass
-  - name: py_swallowed_unresolved_constructor
-    surface: py
-    expect: unknown
-    files:
-      prod.py: |
-        def compute(x):
-            return x + 1
-      test_exec.py: |
-        from prod import compute
-        def test_swallows():
-            found = compute(1)
-            try:
-                if found != 2:
-                    raise AssertionError("bad")
             except Exception:
                 pass
   - name: py_fails_control

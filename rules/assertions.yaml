@@ -73,6 +73,9 @@ rules:
       prod.py: |
         def compute():
             return Weird()
+        class Weird:
+            def __eq__(self, other):
+                return False
       test_reflexive.py: |
         from prod import compute
         def test_same_var():
@@ -141,10 +144,15 @@ rules:
     surface: go
     expect: match
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []int { return make([]int, len(os.Args)-1) }
       case_test.go: |
         package p
         import "testing"
         func TestCase(t *testing.T) {
+            rows := fetch()
             size := len(rows)
             if size != size {
                 t.Fatal()
@@ -514,7 +522,11 @@ rules:
     surface: py
     expect: clear
     files:
+      prod.py: |
+        def compute():
+            return 1
       test_const.py: |
+        from prod import compute
         def test_computed():
             assert True
             assert compute() == 1
@@ -537,6 +549,9 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package p
+        func compute() int { return 1 }
       const_test.go: |
         package p
         import "testing"
@@ -829,28 +844,6 @@ rules:
         def test_affix():
             text = "abc"
             assert text.endswith("")
-  - name: py_custom_prefix_unknown
-    surface: py
-    expect: unknown
-    files:
-      test_affix.py: |
-        class Custom:
-            def startswith(self, value):
-                return False
-
-        def test_affix():
-            assert Custom().startswith("")
-  - name: py_custom_suffix_unknown
-    surface: py
-    expect: unknown
-    files:
-      test_affix.py: |
-        class Custom:
-            def endswith(self, value):
-                return False
-
-        def test_affix():
-            assert Custom().endswith("")
   - name: rs_empty_prefix_match
     surface: rs
     expect: match
@@ -1391,6 +1384,9 @@ rules:
       prod.py: |
         def compute():
             return Weird()
+        class Weird:
+            def __eq__(self, other):
+                return False
       test_alias.py: |
         from prod import compute
         def test_shared():

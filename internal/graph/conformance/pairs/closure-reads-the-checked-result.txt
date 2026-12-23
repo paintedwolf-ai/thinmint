@@ -1,0 +1,47 @@
+obligation: "A nested function that gives back a value of the test gives that value, so a check of the call is a check of the value."
+pairs:
+- surface: py
+  rule: T307
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear], fails: LC07}
+  unknown: {expect: [unknown]}
+-- py/positive/prod.py --
+def tag(text):
+    return str(text + "!")
+-- py/positive/test_tag.py --
+from prod import tag
+
+
+def test_tag():
+    def read_result():
+        return result
+    result = tag("red")
+    assert "red" in result
+    read_result()
+-- py/control/prod.py --
+def tag(text):
+    return str(text + "!")
+-- py/control/test_tag.py --
+from prod import tag
+
+
+def test_tag():
+    def read_result():
+        return result
+    result = tag("red")
+    assert "red" in result
+    assert read_result() == "red!"
+-- py/unknown/prod.py --
+def tag(text):
+    return str(text + "!")
+-- py/unknown/test_tag.py --
+from vendorlib import verify
+from prod import tag
+
+
+def test_tag():
+    def read_result():
+        return result
+    result = tag("red")
+    assert "red" in result
+    verify(read_result())

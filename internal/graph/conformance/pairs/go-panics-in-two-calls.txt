@@ -8,6 +8,8 @@ pairs:
 -- go/positive/shop.go --
 package shop
 
+var stopped bool
+
 func MakeItem() int {
 	if stopped {
 		panic("count")
@@ -38,6 +40,8 @@ func TestMulti(t *testing.T) {
 }
 -- go/control/shop.go --
 package shop
+
+var stopped bool
 
 func MakeItem() int {
 	if stopped {

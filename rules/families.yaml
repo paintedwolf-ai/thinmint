@@ -787,11 +787,18 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_answer.py:2
+    span: test_answer.py:3
     witness_type: "text"
     witness_value: "red"
     files:
+      prod.py: |
+        COLORS = {"a": "red", "b": "blue"}
+        def items():
+            return ["a", "b"]
+        def pick(name):
+            return COLORS[name]
       test_answer.py: |
+        from prod import items, pick
         def test_a():
             for x in items():
                 y = pick(x)
@@ -800,7 +807,11 @@ rules:
     surface: py
     expect: clear
     files:
+      prod.py: |
+        def pick(name):
+            return name.upper()
       test_answer.py: |
+        from prod import pick
         def test_a():
             assert pick("a") == "A"
             assert pick("b") == "B"
@@ -829,6 +840,11 @@ rules:
     witness_type: "text"
     witness_value: "red"
     files:
+      prod.go: |
+        package demo
+        var colors = map[string]string{"a": "red", "b": "blue"}
+        func items() []string { return []string{"a", "b"} }
+        func pick(name string) string { return colors[name] }
       answer_test.go: |
         package demo
         import (
@@ -845,6 +861,10 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package demo
+        import "strings"
+        func pick(name string) string { return strings.ToUpper(name) }
       answer_test.go: |
         package demo
         import "testing"
