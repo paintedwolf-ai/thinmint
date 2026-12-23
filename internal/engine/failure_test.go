@@ -50,7 +50,12 @@ func revision(hash byte, broken string) []*graph.Test {
 
 func analyzed(t *testing.T, tests, previous []*graph.Test) *Report {
 	t.Helper()
-	plan, err := query.Compile([]query.Source{{Name: "calls.yaml", Data: []byte(callsRule)}}, Registry())
+	return analyzedWith(t, Registry(), callsRule, tests, previous)
+}
+
+func analyzedWith(t *testing.T, registry query.Registry, rules string, tests, previous []*graph.Test) *Report {
+	t.Helper()
+	plan, err := query.Compile([]query.Source{{Name: "calls.yaml", Data: []byte(rules)}}, registry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,22 +152,91 @@ func TestFindingBeforeADefectStandsButCannotGate(t *testing.T) {
 			if found(r) != "test_a test_b test_c" {
 				t.Fatalf("found %q, want all three", found(r))
 			}
-			for i, g := range r.Groups {
-				for j, f := range g.Findings {
-					want := whole.Groups[i].Findings[j]
-					if f.ID != want.ID || f.Span != want.Span || f.Evidence != want.Evidence || !reflect.DeepEqual(f.Witness, want.Witness) || !reflect.DeepEqual(f.Proof, want.Proof) {
-						t.Errorf("%s: %+v, want %+v", g.Test, f, want)
-					}
-				}
-			}
-			want := 3
+			var stopped []int
 			if broken != "" {
-				want = 2
+				stopped = []int{20}
 			}
-			gated := r.GateFindings(false)
-			if len(gated) != want || slices.ContainsFunc(gated, func(f Finding) bool { return broken != "" && f.Span.Line == 20 }) {
-				t.Errorf("%d findings fail the gate, want %d without test_b: %+v", len(gated), want, gated)
+			standsWithoutGate(t, r, whole, stopped...)
+		})
+	}
+}
+
+// standsWithoutGate compares what was found with a run without a defect. The
+// tests at these lines were stopped, and only the others may fail the gate.
+func standsWithoutGate(t *testing.T, r, whole *Report, stopped ...int) {
+	t.Helper()
+	var gated, want []int
+	for i, g := range r.Groups {
+		for j, f := range g.Findings {
+			w := whole.Groups[i].Findings[j]
+			if f.ID != w.ID || f.Span != w.Span || f.Evidence != w.Evidence || !reflect.DeepEqual(f.Witness, w.Witness) || !reflect.DeepEqual(f.Proof, w.Proof) {
+				t.Errorf("%s: %+v, want %+v", g.Test, f, w)
 			}
+			if !slices.Contains(stopped, f.Span.Line) {
+				want = append(want, f.Span.Line)
+			}
+		}
+	}
+	for _, f := range r.GateFindings(false) {
+		gated = append(gated, f.Span.Line)
+	}
+	slices.Sort(gated)
+	slices.Sort(want)
+	if len(want) == 0 || !slices.Equal(gated, want) {
+		t.Errorf("findings at lines %v fail the gate, want %v", gated, want)
+	}
+}
+
+// Tests of one function and rows of one table are compared after their own rules
+// have run. A fact that lacks a parameter stands for a defect in that step.
+func TestDefectInAComparisonOfTestsCannotGate(t *testing.T) {
+	const together = `  - id: XTogether
+    title: Compares tests
+    scope: %s
+    severity: low
+    claim: admits
+    select:
+      from: %s
+      as: group
+      where:
+        fact: [%s]
+    witness: case_matrix
+    risk: Test risk.
+    advice: Test advice.
+`
+	sound, broken := Registry(), Registry()
+	broken.Facts["accepts_family"] = []string{"Family"}
+	for scope, c := range map[string]struct {
+		from  string
+		join  func(b, c *graph.Test)
+		lines []int
+	}{
+		"family": {"families", func(b, c *graph.Test) {
+			for _, x := range []*graph.Test{b, c} {
+				x.Checks = []*graph.Check{{Span: x.Span, Kind: "equal", Operands: []*graph.Value{{Kind: "call", Name: "load"}, {Kind: "number", Raw: "1"}}}}
+			}
+		}, []int{20, 30}},
+		"table": {"tables", func(b, c *graph.Test) {
+			b.Parameters, c.Parameters = []*graph.Value{{Kind: "number", Raw: "1"}}, []*graph.Value{{Kind: "number", Raw: "2"}}
+			b.Name, c.Name, c.Span = "test_b[1]", "test_b[2]", b.Span
+			c.Operations[0].Span = b.Span
+		}, []int{20}},
+	} {
+		t.Run(scope, func(t *testing.T) {
+			tests := func() []*graph.Test {
+				out := revision(1, "")
+				c.join(out[1], out[2])
+				return out
+			}
+			whole := analyzedWith(t, sound, callsRule+fmt.Sprintf(together, scope, c.from, "accepts_family, group, argument"), tests(), nil)
+			if len(whole.Run.Errors) != 0 || len(whole.GateFindings(false)) != 3 {
+				t.Fatalf("without a defect: errors %v, gate %v", whole.Run.Errors, whole.GateFindings(false))
+			}
+			r := analyzedWith(t, broken, callsRule+fmt.Sprintf(together, scope, c.from, "accepts_family, group"), tests(), nil)
+			if len(r.Run.Errors) != 1 || !strings.Contains(r.Run.Errors[0].Reason, "comparing the ") || found(r) != found(whole) {
+				t.Fatalf("errors %v, found %q, want one error of the comparison and %q", r.Run.Errors, found(r), found(whole))
+			}
+			standsWithoutGate(t, r, whole, c.lines...)
 		})
 	}
 }
