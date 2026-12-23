@@ -110,6 +110,16 @@ func (k kinds) each(f failure, all bool, is func(resolve.Identity) verdict, name
 	return perhaps
 }
 
+// broad says that a type takes what any code throws: it is the root, or one that
+// also takes a failed assertion with other failures.
+func (k kinds) broad(id resolve.Identity) bool {
+	name, tree := id.FullName(), k.rules.FailureTypes
+	if id.Outcome != resolve.External || name == "" {
+		return false
+	}
+	return name == tree.Root || tree.Assertion != "" && name != tree.Assertion && k.below(tree.Assertion, name) == yes
+}
+
 // below says whether a failure type is the other one or something under it. A
 // type that the rules do not list may be either.
 func (k kinds) below(name, above string) verdict {
