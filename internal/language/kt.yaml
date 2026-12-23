@@ -1,10 +1,12 @@
 surface: kt
 display: Kotlin
 extensions: [.kt, .kts]
+unresolved: answers for Kotlin are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
   scope.defaults: inside
+  scope.receiver: refers
   scope.redeclares: none
   scope.closure: shares
   scope.nested: shares

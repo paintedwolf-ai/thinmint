@@ -1,10 +1,12 @@
 surface: java
 display: Java
 extensions: [.java]
+unresolved: answers for Java are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
   scope.defaults: inside
+  scope.receiver: refers
   scope.redeclares: none
   scope.closure: reads
   scope.nested: reads
@@ -22,6 +24,7 @@ rules:
   import.fallback: []
   import.implicit:
     modules: [java.lang]
+    conflicts: true
     ambient: [AbstractMethodError, Appendable, ArithmeticException, ArrayIndexOutOfBoundsException, ArrayStoreException, AssertionError,
       AutoCloseable, Boolean, BootstrapMethodError, Byte, CharSequence, Character, Class, ClassCastException, ClassCircularityError, ClassFormatError,
       ClassLoader, ClassNotFoundException, ClassValue, CloneNotSupportedException, Cloneable, Comparable, Deprecated, Double, Enum,

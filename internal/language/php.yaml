@@ -1,6 +1,7 @@
 surface: php
 display: PHP
 extensions: [.php]
+unresolved: names of the root and of namespaces are not joined yet
 rules:
   scope.locals: function
   scope.assignment: declares
@@ -12,6 +13,7 @@ rules:
   scope.spaces: [function, type]
   scope.implicit: []
   scope.defaults: inside
+  scope.receiver: refers
   scope.redeclares: reuses
   import.path: {by: declared}
   import.binds: last

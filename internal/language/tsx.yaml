@@ -1,6 +1,7 @@
 surface: tsx
 display: TSX
 extensions: [.tsx]
+unresolved: what a module exports is not read yet
 rules:
   scope.locals: block
   scope.assignment: assigns
@@ -12,6 +13,7 @@ rules:
   scope.spaces: [type]
   scope.implicit: []
   scope.defaults: inside
+  scope.receiver: refers
   scope.redeclares: reuses
   import.path:
     by: relative

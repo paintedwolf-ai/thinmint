@@ -1,6 +1,7 @@
 surface: js
 display: JavaScript
 extensions: [.js, .jsx, .mjs, .cjs]
+unresolved: what a module exports is not read yet
 rules:
   scope.locals: block
   scope.assignment: assigns
@@ -12,6 +13,7 @@ rules:
   scope.spaces: []
   scope.implicit: []
   scope.defaults: inside
+  scope.receiver: refers
   scope.redeclares: reuses
   import.path:
     by: relative

@@ -1,6 +1,7 @@
 surface: rb
 display: Ruby
 extensions: [.rb]
+unresolved: what a file loads is not followed yet
 rules:
   scope.locals: function
   scope.assignment: declares
@@ -12,6 +13,7 @@ rules:
   scope.spaces: [function, instance]
   scope.implicit: [it, _1, _2, _3, _4, _5, _6, _7, _8, _9]
   scope.defaults: inside
+  scope.receiver: refers
   scope.redeclares: reuses
   import.path: {by: root, suffixes: [.rb]}
   import.binds: members

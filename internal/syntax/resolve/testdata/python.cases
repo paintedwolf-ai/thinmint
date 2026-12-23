@@ -96,7 +96,6 @@ run()  #? run
 
 === conditional class attribute over a global
 none: t.py:5 or t.py:2
-today: wrong (3 conditional writes)
 --- t.py
 import sys
 rate = 1
@@ -322,7 +321,6 @@ with a as x:
 
 === member of with as
 is: t.py:6 function
-today: unknown
 --- t.py
 class C:
     def __enter__(self): return D()
@@ -353,7 +351,6 @@ h()  #? h
 
 === star with a submodule that nobody imported
 is: external builtins.input
-today: wrong (7 star imports)
 --- p/__init__.py
 --- p/input.py
 x = 1
@@ -363,7 +360,6 @@ input()  #? input
 
 === optional star
 none: m.py:1 or n.py:1
-today: wrong (3 conditional writes)
 --- m.py
 def h(): pass
 --- n.py
@@ -398,6 +394,152 @@ def h(): pass
 --- t.py
 from m import *
 from n import *
+h()  #? h
+
+=== star with __all__ that a function extends
+is: m.py:6 function
+--- m.py
+__all__ = ['g']
+def extend(names):
+    for n in names: __all__.append(n)
+extend(['h'])
+def g(): pass
+def h(): pass
+--- t.py
+from m import *
+h()  #? h
+
+=== package that takes a name from a star with __all__ that is extended
+is: p/a.py:3 function
+--- p/__init__.py
+from .a import *
+--- p/a.py
+__all__ = []
+__all__ += ['h']
+def h(): pass
+--- t.py
+import p
+p.h()  #? p.h
+
+=== star with __all__ that is extended, over a builtin
+is: m.py:3 function
+today: unknown
+--- m.py
+__all__ = []
+__all__ += ['sum']
+def sum(): pass
+--- t.py
+from m import *
+sum()  #? sum
+
+=== star with __all__ that is extended by another name, over a builtin
+is: external builtins.sum
+today: unknown
+--- m.py
+__all__ = []
+__all__ += ['g']
+def g(): pass
+def sum(): pass
+--- t.py
+from m import *
+sum([])  #? sum
+
+=== star with __all__ that is extended, over a builtin that the module lacks
+is: external builtins.sum
+--- m.py
+__all__ = []
+__all__ += ['g']
+def g(): pass
+--- t.py
+from m import *
+sum([])  #? sum
+
+=== star of a hidden name without __all__
+none: NameError
+--- m.py
+def _h(): pass
+--- t.py
+from m import *
+_h()  #? _h
+
+=== package that answers for a name its star may give
+none: what __getattr__ gives
+--- p/__init__.py
+from .a import *
+def __getattr__(name): return print
+--- p/a.py
+__all__ = []
+__all__ += ['g']
+def g(): pass
+def h(): pass
+--- t.py
+import p
+p.h()  #? p.h
+
+=== star with __all__ that is extended, of a name bound again
+is: m.py:4 function
+today: unknown
+--- m.py
+__all__ = []
+__all__ += ['h']
+def h(): pass
+def k(): pass
+h = k
+--- t.py
+from m import *
+h()  #? h
+
+=== two stars that lead to one function, the later with __all__ that is extended
+is: n.py:1 function
+--- m.py
+from n import *
+__all__ = []
+__all__ += ['g']
+def g(): pass
+--- n.py
+def h(): pass
+--- t.py
+from n import *
+from m import *
+h()  #? h
+
+=== star with __all__ that is extended, then a definition that may run
+none: m.py:3 or t.py:4
+--- m.py
+__all__ = []
+__all__ += ['h']
+def h(): pass
+--- t.py
+import sys
+from m import *
+if sys.argv[1:]:
+    def h(): pass
+h()  #? h
+
+=== definition, then a star with __all__ that is extended by another name
+is: t.py:1 function
+today: unknown
+--- m.py
+__all__ = []
+__all__ += ['g']
+def g(): pass
+def h(): pass
+--- t.py
+def h(): pass
+from m import *
+h()  #? h
+
+=== star of a module outside the tree
+is: external lib.h
+--- t.py
+from lib import *
+h()  #? h
+
+=== two stars of modules outside the tree
+none: lib.h or other.h
+--- t.py
+from lib import *
+from other import *
 h()  #? h
 
 === star passes on an import
@@ -474,7 +616,6 @@ json.loads('')  #? json.loads
 === module attribute replaced
 is: m.py:1 function
 written: t.py:2
-today: wrong (9 replaced members)
 --- m.py
 def h(): pass
 --- t.py
@@ -485,7 +626,6 @@ m.h()  #? m.h
 === class attribute replaced
 is: t.py:2 function
 written: t.py:3
-today: wrong (9 replaced members)
 --- t.py
 class C:
     def go(self): pass
@@ -495,7 +635,6 @@ C().go()  #? C().go
 === object attribute replaced
 is: t.py:2 function
 written: t.py:5
-today: wrong (9 replaced members)
 --- t.py
 class C:
     def go(self): pass
@@ -507,7 +646,6 @@ def t():
 === attribute of a field replaced
 is: t.py:2 function
 written: t.py:6
-today: wrong (9 replaced members)
 --- t.py
 class C:
     def go(self): pass
@@ -520,7 +658,6 @@ class T:
 
 === instance attribute hides a method
 is: t.py:1 function
-today: unknown
 --- t.py
 def fake(): pass
 class C:
@@ -533,7 +670,6 @@ class C:
 === attribute set in another method
 is: t.py:5 function
 written: t.py:4
-today: unknown
 --- t.py
 def fake(): pass
 class C:
@@ -545,7 +681,6 @@ class C:
 
 === instance attribute of a base hides a method
 is: t.py:1 function
-today: wrong (9 replaced members)
 --- t.py
 def fake(): pass
 class B:
@@ -558,7 +693,6 @@ C().go()  #? C().go
 === override through self
 is: t.py:4 function
 runs: t.py:6 function
-today: wrong (10 types at run time)
 --- t.py
 class B:
     def check(self):
@@ -571,7 +705,6 @@ T().check()
 === override through a stated result
 is: t.py:2 function
 runs: t.py:4 function
-today: wrong (10 types at run time)
 --- t.py
 class B:
     def go(self): pass
@@ -583,7 +716,6 @@ make().go()  #? make().go
 === super with a sibling
 is: t.py:2 function
 runs: t.py:7 function
-today: wrong (10 types at run time)
 --- t.py
 class A:
     def go(self): pass
@@ -625,7 +757,6 @@ C().go()  #? C().go
 
 === decorator replaces the class
 is: t.py:3 function
-today: wrong (10 types at run time)
 --- t.py
 def swap(c): return Other
 class Other:
@@ -792,7 +923,6 @@ class C(B):
 
 === private name of a base
 none: AttributeError
-today: wrong (10 types at run time)
 --- t.py
 class B:
     def __go(self): pass
@@ -814,7 +944,6 @@ C().d.go()  #? C().d.go
 
 === new gives another class
 is: t.py:2 function
-today: wrong (10 types at run time)
 --- t.py
 class D:
     def go(self): pass
@@ -879,7 +1008,6 @@ class C:
 
 === decorated function replaced
 is: t.py:2 function
-today: wrong (10 types at run time)
 --- t.py
 def swap(f): return other
 def other(): pass
@@ -932,7 +1060,6 @@ x()  #? x
 === attribute of an import replaced
 is: external json.loads
 written: t.py:2
-today: wrong (9 replaced members)
 --- t.py
 import json
 json.loads = lambda s: 1
@@ -1161,7 +1288,6 @@ C.make() #? C.make
 
 === metaclass makes another object
 is: t.py:2 function
-today: wrong (10 types at run time)
 --- t.py
 class D:
     def go(self): pass
@@ -1173,7 +1299,6 @@ C().go() #? C().go
 
 === metaclass of a base makes another object
 is: t.py:2 function
-today: wrong (10 types at run time)
 --- t.py
 class D:
     def go(self): pass

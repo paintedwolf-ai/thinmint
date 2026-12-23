@@ -1,6 +1,7 @@
 surface: rs
 display: Rust
 extensions: [.rs]
+unresolved: the tree of modules is not built yet
 rules:
   scope.locals: block
   scope.assignment: assigns
@@ -8,6 +9,7 @@ rules:
   scope.nested: none
   scope.hoists: {module: [functions, types, bindings, constants, imports], class: [functions, types, bindings, constants], block: [functions, types, constants, imports]}
   scope.defaults: inside
+  scope.receiver: refers
   scope.redeclares: new
   scope.members: qualified
   scope.files: file
