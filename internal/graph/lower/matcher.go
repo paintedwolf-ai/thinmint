@@ -50,7 +50,7 @@ func (w operators) asks(n syntax.Node, v *graph.Value) *graph.Value {
 // other one.
 func (w operators) equality(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
 	a, b := w.about[left].matcher, w.about[right].matcher
-	inside := w.hasMatcher(left, map[*graph.Value]bool{}) || w.hasMatcher(right, map[*graph.Value]bool{})
+	inside := w.hasMatcher(left) || w.hasMatcher(right)
 	if a == nil && b == nil && !inside {
 		return w.expression(n, symbol(op), left, right)
 	}
@@ -72,13 +72,12 @@ func (w operators) equality(n syntax.Node, op syntax.Operator, left, right *grap
 }
 
 // hasMatcher says that a value holds a matcher somewhere inside.
-func (w *knowledge) hasMatcher(v *graph.Value, seen map[*graph.Value]bool) bool {
-	if v == nil || seen[v] {
-		return false
-	}
-	seen[v] = true
-	return holds(v) && slices.ContainsFunc(v.Args, func(a *graph.Value) bool {
-		return a != nil && (w.about[a].matcher != nil || a.Wildcard || w.hasMatcher(a, seen))
+func (w *knowledge) hasMatcher(v *graph.Value) bool {
+	return leads(v, func(a *graph.Value) bool { return a != v && (w.about[a].matcher != nil || a.Wildcard) }, func(v *graph.Value) []*graph.Value {
+		if !holds(v) {
+			return nil
+		}
+		return v.Args
 	})
 }
 

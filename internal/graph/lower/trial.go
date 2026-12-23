@@ -171,7 +171,7 @@ func (t *trial) replaced(run func()) {
 		} else if a.Kind() != syntax.Name {
 			continue
 		}
-		for _, d := range (stage{&t.state}).among(t.eval(a), map[*graph.Value]bool{}) {
+		for _, d := range (stage{&t.state}).among(t.eval(a)) {
 			if !slices.Contains(made, d) {
 				made = append(made, d)
 			}

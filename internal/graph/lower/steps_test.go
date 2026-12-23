@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -51,5 +52,24 @@ func TestValuesThatManyWaysLeadTo(t *testing.T) {
 		if asked > 20000 {
 			t.Errorf("%s: more than 20000 names looked up", name)
 		}
+	}
+}
+
+// An iterator can stand twice among the sources of the next one. The memory shows how
+// often each is asked about: it doubles with the size, and not with each step.
+func TestIteratorsThatManyWaysLeadTo(t *testing.T) {
+	cost := func(n int) float64 {
+		source := "def test_a():\n    p = zip(['a'], ['b'])\n" + strings.Repeat("    p = zip(p, p)\n", n) + "    for x in p:\n        pass\n    assert p\n"
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		change{surface: "py"}.returns(t, strings.TrimPrefix(source, "def test_a():\n"), "")
+		runtime.ReadMemStats(&after)
+		return float64(after.TotalAlloc - before.TotalAlloc)
+	}
+	cost(4) // what is made once
+	small, large := cost(10), cost(20)
+	t.Logf("10: %.0f bytes, 20: %.0f bytes", small, large)
+	if large > 3*small {
+		t.Errorf("twice the size takes %.1f times the memory", large/small)
 	}
 }

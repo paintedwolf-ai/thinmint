@@ -135,17 +135,11 @@ func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.
 
 // inside lists what is held by one of the values, at any depth.
 func (w spread) inside(values []*graph.Value) (out []*graph.Value) {
-	seen := map[*graph.Value]bool{}
-	for next := slices.Clone(values); len(next) > 0; {
-		v := next[0]
-		next = next[1:]
-		if v == nil || seen[v] {
-			continue
-		}
-		seen[v] = true
+	walk(func(v *graph.Value) ([]*graph.Value, bool) {
 		held := w.heldBy(v)
-		out, next = append(out, held...), append(next, held...)
-	}
+		out = append(out, held...)
+		return held, true
+	}, values...)
 	return out
 }
 

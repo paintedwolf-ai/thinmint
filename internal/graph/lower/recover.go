@@ -36,20 +36,7 @@ func (m *memory) dependsOnEnd(guard *graph.Value) bool {
 	if len(m.depends) == 0 {
 		return false
 	}
-	seen := map[*graph.Value]bool{nil: true}
-	for next := []*graph.Value{guard}; len(next) > 0; {
-		v := next[len(next)-1]
-		next = next[:len(next)-1]
-		if seen[v] {
-			continue
-		}
-		seen[v] = true
-		if m.depends[v] {
-			return true
-		}
-		next = append(next, v.Deps...)
-	}
-	return false
+	return leads(guard, func(v *graph.Value) bool { return m.depends[v] }, func(v *graph.Value) []*graph.Value { return v.Deps })
 }
 
 // failing is the nearest exit that waits and that a handler could stop.

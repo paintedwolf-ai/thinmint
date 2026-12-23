@@ -322,25 +322,20 @@ func (w *walker) around(n syntax.Node, made []*double, run func()) {
 	})
 }
 
-// among lists the doubles that a value may be, each of them once.
-func (w stage) among(v *graph.Value, seen map[*graph.Value]bool) []*double {
-	if v == nil || seen[v] {
-		return nil
-	}
-	seen[v] = true
-	if d := w.about[v].double; d != nil {
-		return []*double{d}
-	}
-	var out []*double
-	if v.Kind == joinKind {
-		for _, x := range v.Deps {
-			for _, d := range w.among(x, seen) {
-				if !slices.Contains(out, d) {
-					out = append(out, d)
-				}
+// among lists the doubles that some values may be, each of them once.
+func (w stage) among(values ...*graph.Value) (out []*double) {
+	walk(func(v *graph.Value) ([]*graph.Value, bool) {
+		if d := w.about[v].double; d != nil {
+			if !slices.Contains(out, d) {
+				out = append(out, d)
 			}
+			return nil, true
 		}
-	}
+		if v.Kind != joinKind {
+			return nil, true
+		}
+		return v.Deps, true
+	}, values...)
 	return out
 }
 

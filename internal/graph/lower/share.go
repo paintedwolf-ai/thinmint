@@ -65,19 +65,11 @@ func (s *sharing) runs(c *graph.Check) verdict {
 }
 
 // sources lists the values that some values come from, themselves included.
-func sources(from ...*graph.Value) []*graph.Value {
-	seen := map[*graph.Value]bool{nil: true}
-	var out []*graph.Value
-	for todo := slices.Clone(from); len(todo) > 0; {
-		v := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if seen[v] {
-			continue
-		}
-		seen[v] = true
+func sources(from ...*graph.Value) (out []*graph.Value) {
+	walk(func(v *graph.Value) ([]*graph.Value, bool) {
 		out = append(out, v)
-		todo = append(append(append(todo, v.Receiver), v.Deps...), v.Args...)
-	}
+		return append(append([]*graph.Value{v.Receiver}, v.Deps...), v.Args...), true
+	}, from...)
 	return out
 }
 

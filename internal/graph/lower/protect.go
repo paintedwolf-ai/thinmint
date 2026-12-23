@@ -105,7 +105,7 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 		return w.now.env.get(result)
 	}
 	v := w.run(items[0])
-	if made := (stage{&w.state}).among(v, map[*graph.Value]bool{}); len(made) > 0 {
+	if made := (stage{&w.state}).among(v); len(made) > 0 {
 		if one := w.about[v].double; one != nil {
 			binder{w}.bindTo(items[0], one.value)
 		}

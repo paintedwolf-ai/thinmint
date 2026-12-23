@@ -356,14 +356,20 @@ func goesOnce(v *graph.Value) bool { return v.IterKind != graph.IteratorNone }
 
 // wentThrough notes that code goes through a value. How much of it is left after
 // that is not known. It returns what is left.
-func (w spread) wentThrough(v *graph.Value) *graph.Value {
-	if v == nil || !goesOnce(v) {
-		return v
+func (w spread) wentThrough(v *graph.Value) (left *graph.Value) {
+	var through []*graph.Value
+	walk(func(v *graph.Value) ([]*graph.Value, bool) {
+		if !goesOnce(v) {
+			return nil, true
+		}
+		through = append(through, v)
+		return v.IterSources, true
+	}, v)
+	left = v
+	for _, x := range slices.Backward(through) { // v is the first
+		left = w.stale(x, x, nothing, nil, nil)
 	}
-	for _, of := range v.IterSources {
-		w.wentThrough(of)
-	}
-	return w.stale(v, v, nothing, nil, nil)
+	return left
 }
 
 // usedUp notes that nothing is left of a value that can be gone through once.
@@ -406,17 +412,13 @@ func (w spread) placed(v, by *graph.Value) (out []*slot) {
 }
 
 // isHeld says that something here leads to a literal.
-func (w *ways) isHeld(v *graph.Value, seen map[*graph.Value]bool) bool {
-	if seen[v] {
-		return false
-	}
-	seen[v] = true
-	return w.held(w.now.env, v) || slices.ContainsFunc(w.containers[v], func(c *graph.Value) bool { return w.isHeld(c, seen) })
+func (w *ways) isHeld(v *graph.Value) bool {
+	return leads(v, func(v *graph.Value) bool { return w.held(w.now.env, v) }, func(v *graph.Value) []*graph.Value { return w.containers[v] })
 }
 
 // stale does the work of renew. An element that was inside became another.
 func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Value) *graph.Value {
-	if !w.isHeld(v, map[*graph.Value]bool{}) {
+	if !w.isHeld(v) {
 		return v
 	}
 	places, known := w.placed(v, by), w.about[v]

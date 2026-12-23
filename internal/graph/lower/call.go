@@ -288,7 +288,7 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 // with a function of the test is left open as well.
 func (c call) runsWhatItGets(s *summary, inTest bool) bool {
 	return slices.ContainsFunc(append(c.values(), c.receiver), func(v *graph.Value) bool {
-		return c.acts(v, inTest, map[*graph.Value]bool{nil: true}) && (inTest || s.acts != perhaps || v.TestingHandle)
+		return c.acts(v, inTest) && (inTest || s.acts != perhaps || v.TestingHandle)
 	})
 }
 
@@ -325,20 +325,16 @@ func (w *walker) mayRunIn(given []*graph.Value) {
 // acts says that a value can act for the test when code receives it: a function
 // or an object of a class of the test, a handle, a double, or what holds one of
 // these. Code of the test is followed with any function and any object.
-func (w *state) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool {
-	if seen[v] {
-		return false
-	}
-	seen[v] = true
+func (w *state) acts(v *graph.Value, inTest bool) bool {
 	ofTest := func(n syntax.Node) bool { return inTest || !w.production(n) }
-	known := w.about[v]
-	if v.TestingHandle || known.runs != nil && ofTest(known.runs.node) {
-		return true
-	}
-	if of := known.instance; of != nil && (of.Decl.Valid() && !w.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double)) {
-		return true
-	}
-	return slices.ContainsFunc(w.heldBy(v), func(x *graph.Value) bool { return w.acts(x, inTest, seen) })
+	return leads(v, func(v *graph.Value) bool {
+		known := w.about[v]
+		if v.TestingHandle || known.runs != nil && ofTest(known.runs.node) {
+			return true
+		}
+		of := known.instance
+		return of != nil && (of.Decl.Valid() && !w.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double))
+	}, w.heldBy)
 }
 
 // postpone reads a call whose body runs only when its value is used.

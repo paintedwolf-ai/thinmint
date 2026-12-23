@@ -25,7 +25,7 @@ func (w *state) copies(v *graph.Value) verdict {
 		return no
 	}
 	found, all := false, perhaps
-	walk(v, func(v *graph.Value) (leadsTo []*graph.Value, more bool) {
+	walk(func(v *graph.Value) (leadsTo []*graph.Value, more bool) {
 		is, from := w.copiesOne(v)
 		if len(from) > 0 {
 			return from, true
@@ -36,7 +36,7 @@ func (w *state) copies(v *graph.Value) verdict {
 			all = perhaps
 		}
 		return nil, all != perhaps
-	})
+	}, v)
 	return all
 }
 
@@ -64,26 +64,6 @@ func (w *state) copiesOne(v *graph.Value) (is verdict, from []*graph.Value) {
 		return perhaps, []*graph.Value{known.was}
 	}
 	return perhaps, nil
-}
-
-// walk visits a value and those that it leads to, each of them once, however many
-// ways lead there. It ends early if a visit wants no more.
-func walk(from *graph.Value, visit func(*graph.Value) (leadsTo []*graph.Value, more bool)) {
-	seen := map[*graph.Value]bool{from: true}
-	for todo := []*graph.Value{from}; len(todo) > 0; {
-		v := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		next, more := visit(v)
-		if !more {
-			return
-		}
-		for _, x := range next {
-			if !seen[x] {
-				seen[x] = true
-				todo = append(todo, x)
-			}
-		}
-	}
 }
 
 func certainly(is bool) verdict {
@@ -366,7 +346,7 @@ func (w places) hasOther(object *graph.Value, s *slot) bool {
 		return true // the collection that it was read from has it too
 	}
 	return len(w.others(object, s)) > 0 || slices.ContainsFunc(w.containers[object], func(c *graph.Value) bool {
-		return (s == nil || s.object != c) && w.isHeld(c, map[*graph.Value]bool{})
+		return (s == nil || s.object != c) && w.isHeld(c)
 	})
 }
 
@@ -393,7 +373,7 @@ func (w places) separate(object *graph.Value, s *slot) (own *graph.Value, shared
 		w.keeps(s, own)
 		return own, false
 	}
-	if s.object == nil && w.someOf[object] != nil || slices.ContainsFunc(w.containers[object], func(c *graph.Value) bool { return s.object != c && w.isHeld(c, map[*graph.Value]bool{}) }) {
+	if s.object == nil && w.someOf[object] != nil || slices.ContainsFunc(w.containers[object], func(c *graph.Value) bool { return s.object != c && w.isHeld(c) }) {
 		return object, true
 	}
 	other := w.copyOf(object)
