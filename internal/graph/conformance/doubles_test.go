@@ -61,7 +61,8 @@ var doubled = []struct {
 	{"one argument of an expected call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	{"a call that may come", "go", "T610", "clear", "m.On(\"Get\", mock.Anything).Return(5).Maybe()\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	{"an expected call that nothing verifies", "go", "T610", "clear", "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)"},
-	{"any argument of a call", "go", "T610", "match", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", mock.Anything)"},
+	// The double itself panics for a call that it does not expect.
+	{"any argument of a call", "go", "T610", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", mock.Anything)"},
 	{"one argument of a call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
 	{"one argument of a call that nothing described", "go", "T610", "clear", "Price(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
 	{"never with any argument", "go", "T610", "clear", "Price(nil)\n\tm.AssertNotCalled(t, \"Get\", mock.Anything)"},

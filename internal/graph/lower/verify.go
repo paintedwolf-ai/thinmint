@@ -106,6 +106,11 @@ func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 	return v
 }
 
+// recorded says that a row returns something that a double keeps of its calls.
+func recorded(returns string) bool {
+	return returns == "record" || returns == "arguments" || returns == "count"
+}
+
 // reaches says that a call was given a value, or was a call of it.
 func reaches(op *graph.Operation, x *graph.Value) bool {
 	return slices.ContainsFunc(op.Arguments, func(a *graph.Value) bool { return graph.ValueDependsOn(a, x) }) ||

@@ -57,7 +57,7 @@ func lacks(s checks.Step) []string {
 		if s.Row.Gives != "" {
 			out = append(out, "gives")
 		}
-		if s.Row.Returns == "given" || s.Row.Returns == "record" && s.Row.Effect != "step" {
+		if s.Row.Returns == "given" || recorded(s.Row.Returns) && s.Row.Effect != "step" {
 			out = append(out, "returns")
 		}
 	} else {

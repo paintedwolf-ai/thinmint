@@ -168,7 +168,7 @@ func TestPythonDoubles(t *testing.T) {
 		"assigned in a tuple":        {`Mock().return_value, x = 3, 4`, "double; step sets value ?; a mock"},
 		"value read":                 {`Mock().return_value.save`, "double; .return_value.save; a mock"},
 		"called":                     {`Mock().called`, "double; comparison interaction; passed"},
-		"call count":                 {`Mock().call_count`, "double; step; record"},
+		"call count":                 {`Mock().call_count`, "double; step; count"},
 		"part of the record":         {`Mock().call_args.args`, "nothing"},
 		"reset":                      {`Mock().reset_mock()`, "double; step clears; a mock"},
 		"reset with its value":       {`Mock().reset_mock(return_value=True)`, "double; step sets value clears ?; a mock"},

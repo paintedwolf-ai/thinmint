@@ -722,6 +722,9 @@ func (f *frame) run(events []event) {
 			if (callConfinement{f}).confineReceiverStateChange(e, v) {
 				continue
 			}
+			if on, _, ok := strings.Cut(v.Name, "."); ok && f.vars[on] != nil && f.vars[on].Double {
+				continue // a double runs no code that could check
+			}
 			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
 				reason := "unresolved call"
 				if strings.HasSuffix(v.Name, "!") {
