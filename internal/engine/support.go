@@ -26,7 +26,8 @@ type LanguageSupport struct {
 
 type RuleSupport struct {
 	ID, Title string
-	Reasons   map[string]string // by language, why the rule does not work there; no entry if it does
+	Reasons   map[string]string   // by language, why the rule does not work there; no entry if it does
+	Gaps      map[string][]string // by language, what a rule that works there does not find yet
 }
 
 // MeasureSupport runs the examples of every rule in p.
@@ -72,7 +73,7 @@ func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
 		titles[r.ID] = r.Title
 	}
 	for _, c := range rep.Coverage {
-		r := RuleSupport{ID: c.RuleID, Title: titles[c.RuleID], Reasons: c.Unsupported}
+		r := RuleSupport{ID: c.RuleID, Title: titles[c.RuleID], Reasons: c.Unsupported, Gaps: c.Gaps}
 		for _, surface := range c.Missing {
 			r.Reasons[surface] = "its examples do not show it"
 		}
@@ -121,6 +122,8 @@ func (s *Support) Text() string {
 		for _, r := range s.Rules {
 			if reason := r.Reasons[l.Name]; reason != "" {
 				fmt.Fprintf(&b, "    %s does not work: %s\n", r.ID, reason)
+			} else if gaps := r.Gaps[l.Name]; len(gaps) > 0 {
+				fmt.Fprintf(&b, "    %s works, with known gaps: %s\n", r.ID, strings.Join(gaps, " "))
 			}
 		}
 	}
@@ -165,6 +168,8 @@ func (s *Support) Markdown() string {
 		for _, l := range measured {
 			if reason := r.Reasons[l.Name]; reason != "" {
 				cells = append(cells, "no: "+reason)
+			} else if gaps := r.Gaps[l.Name]; len(gaps) > 0 {
+				cells = append(cells, "yes, with known gaps: "+strings.Join(gaps, " "))
 			} else {
 				cells = append(cells, "yes")
 			}

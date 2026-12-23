@@ -20,8 +20,6 @@ rules:
   witness: paired_slice
   risk: The stub dictates the checked value.
   advice: Verify the routing decision or arguments.
-  unsupported:
-    go: A value that Return of testify configures is not recognized in a check yet.
   examples:
   - name: py_match
     surface: py
@@ -4108,8 +4106,6 @@ rules:
   witness: paired_slice
   risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
   advice: Match at least one concrete argument passed to the collaborator.
-  unsupported:
-    go: A check of a call that testify recorded is not recognized yet.
   examples:
   - name: py_match
     surface: py
@@ -4764,8 +4760,6 @@ rules:
   witness: paired_slice
   risk: More than one operation with a compatible modeled failure exit shares this expected-failure block, so the block does not isolate which operation failed.
   advice: Keep only the single call expected to fail inside the expected-failure block.
-  unsupported:
-    go: It is not recognized yet that two calls can panic with the expected value.
   examples:
   - name: py_match
     surface: py
@@ -4926,8 +4920,6 @@ rules:
   witness: feasible_path
   risk: The identified non-handler path can complete without running a check, while another path includes a failure handler and a check.
   advice: Ensure every normal completion path runs an intended check, or use the framework's expected-failure assertion.
-  unsupported:
-    go: A check that runs only after a recovered panic is not recognized yet.
   examples:
   - name: ts_match
     surface: ts

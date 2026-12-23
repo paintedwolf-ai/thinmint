@@ -315,7 +315,7 @@ func (c *compiler) define(s *syntax, kind string) {
 			}
 			seenEx := map[string]bool{}
 			for _, item := range exNode.list {
-				item.keys("name surface expect before files target span witness_type witness_value")
+				item.keys("name surface expect before files target span witness_type witness_value waits")
 				ex := Example{
 					Name:    item.get("name").str(),
 					Surface: item.get("surface").str(),
@@ -348,6 +348,15 @@ func (c *compiler) define(s *syntax, kind string) {
 						wv.fail("example witness_value must be a string")
 					}
 					ex.WitnessValue = &v
+				}
+				if w := item.object["waits"]; w != nil {
+					ex.Waits = w.str()
+					if strings.TrimSpace(ex.Waits) == "" {
+						w.fail("waits needs a reason")
+					}
+					if ex.Expect == "unknown" {
+						w.fail("an example that expects unknown has nothing to wait for")
+					}
 				}
 				r.Examples = append(r.Examples, ex)
 			}

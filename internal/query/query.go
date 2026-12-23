@@ -33,6 +33,7 @@ type Example struct {
 	Span         string            `json:"span,omitempty"`
 	WitnessType  string            `json:"witness_type,omitempty"`
 	WitnessValue *string           `json:"witness_value,omitempty"`
+	Waits        string            `json:"waits,omitempty"` // why the answer is still unknown instead of Expect
 }
 
 type Node struct {
@@ -64,7 +65,7 @@ type Rule struct {
 	Risk           string            `json:"risk"`
 	Advice         string            `json:"advice"`
 	AdviceVariants map[string]string `json:"advice_variants,omitempty"`
-	Unsupported    map[string]string `json:"unsupported,omitempty"` // why the rule does not work on a surface
+	Unsupported    map[string]string `json:"unsupported,omitempty"` // why the rule has no example that expects a match on a surface
 	Witness        string            `json:"witness"`
 	Examples       []Example         `json:"examples,omitempty"`
 	Span           Span              `json:"span"`

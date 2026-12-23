@@ -17,7 +17,6 @@ rules:
   advice: If the operation should preserve or transform data, check the resulting values against the input.
   unsupported:
     go: No check of a type is modeled for Go.
-    py: A check of the type of an item is not recognized yet.
   examples:
   - name: js_match
     surface: js

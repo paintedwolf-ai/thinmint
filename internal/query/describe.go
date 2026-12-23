@@ -302,6 +302,7 @@ func (r Registry) Schema() []byte {
 		"span":          ref("text"),
 		"witness_type":  ref("text"),
 		"witness_value": obj{"type": "string"},
+		"waits":         ref("text"),
 	}, "name", "surface", "expect", "files")
 	rule := mapping(obj{
 		"id": pattern(ruleID.String()), "title": ref("text"), "scope": enum(slices.Sorted(maps.Keys(r.Scopes))...),
