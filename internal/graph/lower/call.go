@@ -371,7 +371,7 @@ func (w *walker) spawn(n syntax.Node) *graph.Value {
 func (w *walker) changedBeside(base *env, n syntax.Node) (out []*slot) {
 	visible := func(s *slot) bool {
 		if s.frame == nil {
-			return s.object != nil && base.get(s) != nil
+			return s.ofLoss || s.object != nil && base.get(s) != nil
 		}
 		for f := w.frame; f != nil; f = f.up {
 			if f == s.frame {
@@ -381,7 +381,7 @@ func (w *walker) changedBeside(base *env, n syntax.Node) (out []*slot) {
 		return s.frame == w.globals
 	}
 	for _, s := range changedSlots(base, []flow{w.now}) {
-		if w.now.env.get(s) != base.get(s) && visible(s) {
+		if (s.ofLoss || w.now.env.get(s) != base.get(s)) && visible(s) {
 			out = append(out, s)
 		}
 	}

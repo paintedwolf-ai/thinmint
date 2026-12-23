@@ -34,7 +34,7 @@ func (w *walker) run(n syntax.Node) *graph.Value {
 	w.statement = n
 	v := w.eval(n)
 	for _, s := range w.temps[before:] {
-		w.now.env.set(s, nil)
+		w.now.env.set(s, nil, 0)
 	}
 	w.temps = w.temps[:before]
 	return v

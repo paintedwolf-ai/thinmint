@@ -46,16 +46,26 @@ func (w *state) mix() bool {
 
 // mixIn lets a slot also hold what it holds now.
 func (w *state) mixIn(m *wayOut, into *env, s *slot) {
+	if s.ofLoss {
+		w.joinLoss(into, s, into, w.now.env)
+		return
+	}
 	old, v := into.get(s), w.now.env.get(s)
+	widest := w.widest(old, v)
 	switch {
 	case old == v || w.now.env.unset(s):
 	case into.unset(s):
 		w.put(into, s, v)
+	case widest != nil:
+		w.put(into, s, widest)
 	case old == nil || old != m.cells[s]:
 		m.cells[s] = w.joined([]*graph.Value{old, v})
 		w.put(into, s, m.cells[s])
 	case v != nil && !slices.Contains(old.Deps, v):
 		old.Deps = append(old.Deps, v)
+		if s.object != nil {
+			w.put(into, s, old) // it is known again after what the object lost
+		}
 		if old.Type != v.Type {
 			old.Type = ""
 		}
