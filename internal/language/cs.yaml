@@ -15,6 +15,7 @@ rules:
   scope.files: package
   scope.spaces: [type]
   scope.implicit: []
+  scope.table: {}
   import.path: {by: declared, suffixes: [.cs]}
   import.binds: none
   import.conflict: {value: error, function: overloads, type: error, macro: error}

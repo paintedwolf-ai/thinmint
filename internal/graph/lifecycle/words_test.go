@@ -202,13 +202,14 @@ var parts = []struct {
 	{wordBases["rows"], "rows", values{"source": "loop"}, values{"source": "values", "at": argument(3)}},
 	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"read_by": []string{"marked"}}},
 	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"configured": []string{"-m"}}},
+	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"declared": values{"option": "marks"}}},
 	{values{"by": "annotation", "modifies": []string{"tag"}, "result": "settles"}, "marks", values{"read_by": []string{"asked"}}, values{"given": values{"mode": "on"}}},
 }
 
 // wordFiles stand beside wordSource.
 var wordFiles = map[string]string{
 	"conftest.py": "def f(item):\n    return item.marked('slow')\n",
-	"setup.cfg":   "[tool]\nopts = -m slow\nmode = on\n",
+	"setup.cfg":   "[tool]\nopts = -m slow\nmode = on\nmarks =\n  slow(why): takes long\n",
 }
 
 // said are words that say what holds without them too.
@@ -441,6 +442,9 @@ func facts(x *Test) []string {
 		when = append(when, fmt.Sprint(written(c.At), " is ", c.Is))
 	}
 	out := []string{fmt.Sprint(summary([]*Test{x}), when, " ", x.Framework, " ", written(x.Body), " result ", x.Result, " expects ", len(x.Expects), " prints ", x.Prints != nil)}
+	for _, a := range x.Assumed {
+		out = append(out, "assumes "+string(a.Reason))
+	}
 	if x.Lenient != nil {
 		out = append(out, "lenient "+state(*x.Lenient))
 	}

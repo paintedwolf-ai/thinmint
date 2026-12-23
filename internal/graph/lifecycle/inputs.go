@@ -12,8 +12,8 @@ const maxProviders = 32 // providers that take providers
 // inputs finds what supplies the parameters, fields and names of one test.
 type inputs struct {
 	*engine
-	scopes []*scope // around the test, outermost first
-	active []syntax.Node
+	scopes []*scope                // around the test, outermost first
+	active []declared              // the providers being made, outermost first
 	ran    map[syntax.Node]bool    // the providers that run without being asked for
 	taken  map[syntax.Node][]Input // what each provider takes, which is the same wherever the test asks for it
 	test   *Test                   // which relies on what its providers rely on
@@ -27,6 +27,15 @@ func (in *inputs) within(s *scope) *inputs {
 	if i := slices.Index(in.scopes, s); i >= 0 {
 		out.scopes = in.scopes[:i+1]
 	}
+	return &out
+}
+
+// making looks for what a provider takes. That is from the test and not from the
+// place of the provider, so what replaces a provider for the test also does for
+// the others that take it.
+func (in *inputs) making(d declared) *inputs {
+	out := *in
+	out.active, out.noRows = append(slices.Clip(in.active), d), false
 	return &out
 }
 
@@ -85,7 +94,7 @@ func (in *inputs) lazy() []Input {
 // of lists the inputs of the parameters of a function that the framework calls.
 // supplied holds those that a row of values fills. They come before a value that
 // the framework provides by position.
-func (in *inputs) of(c callable, r role, decl syntax.Node, supplied []syntax.Node) []Input {
+func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 	var out []Input
 	matched := ""
 	if r.row != nil && r.row.Through == "parameter" {
@@ -110,7 +119,7 @@ func (in *inputs) of(c callable, r role, decl syntax.Node, supplied []syntax.Nod
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
 		case p.One(syntax.PartDefault).Valid():
 		case matched == "name" && !in.noRows:
-			out = append(out, in.named(p, r, decl))
+			out = append(out, in.named(p, r))
 		case matched == "type" && !in.noRows:
 			out = append(out, in.typed(p))
 		default:
@@ -121,9 +130,9 @@ func (in *inputs) of(c callable, r role, decl syntax.Node, supplied []syntax.Nod
 }
 
 // named finds the provider with the name of a parameter.
-func (in *inputs) named(p syntax.Node, r role, asking syntax.Node) Input {
+func (in *inputs) named(p syntax.Node, r role) Input {
 	input := Input{Target: p, Name: parameterName(p), Through: "parameter"}
-	d, reason := in.provider(input.Name, r.row.Searched, asking)
+	d, reason := in.provider(input.Name, r.row.Searched)
 	if reason != "" {
 		in.gap(p, reason)
 		return input
@@ -141,29 +150,34 @@ func (in *inputs) named(p syntax.Node, r role, asking syntax.Node) Input {
 		in.gap(p, "a provider supplies more than one value")
 	}
 	input.Provider = d.body.node
-	if slices.Contains(in.active, d.decl) || len(in.active) > maxProviders {
-		in.gap(p, "providers take each other")
+	if len(in.active) > maxProviders {
+		in.gap(p, "too many providers take each other")
 		return input
 	}
 	takes, ok := in.taken[d.decl]
 	if !ok {
-		inner := in.within(d.scope)
-		inner.active, inner.noRows = append(slices.Clip(in.active), d.decl), false
-		takes = inner.of(d.body, d.role, d.decl, nil)
+		takes = in.making(d).of(d.body, d.role, nil)
 		in.taken[d.decl] = takes
 	}
 	input.Inputs = takes
 	return input
 }
 
-// provider looks for a name in the places that a row lists, the nearest first.
-// A provider never supplies itself, so it can extend one further out.
-func (in *inputs) provider(name string, searched []string, asking syntax.Node) (declared, string) {
+// provider looks for a name in the places that a row lists, the nearest to the
+// test first. A provider that is being made is passed over, so one that takes its
+// own name, itself or through others, gets the next one further out.
+func (in *inputs) provider(name string, searched []string) (declared, string) {
+	making := 0
+	for _, d := range in.active {
+		if slices.Contains(d.names, name) {
+			making++
+		}
+	}
 	for _, where := range searched {
-		for _, s := range in.places(where) {
+		for _, at := range in.places(where) {
 			var match []declared
-			for _, d := range s.providers {
-				if d.decl != asking && slices.Contains(d.names, name) {
+			for _, d := range at.providers {
+				if slices.Contains(d.names, name) && !in.hidden(d, at.derived) {
 					match = append(match, d)
 				}
 			}
@@ -172,6 +186,9 @@ func (in *inputs) provider(name string, searched []string, asking syntax.Node) (
 				continue
 			case len(match) > 1 || match[0].mark.unsure || len(match[0].mark.when) > 0:
 				return declared{}, "more than one declaration may supply this parameter"
+			case making > 0:
+				making--
+				continue
 			}
 			return match[0], ""
 		}
@@ -184,24 +201,38 @@ func (in *inputs) provider(name string, searched []string, asking syntax.Node) (
 	return declared{}, unsupplied
 }
 
+// offering is a scope that can hold providers, with the classes derived from it.
+type offering struct {
+	*scope
+	derived []*scope
+}
+
 // places lists the scopes that a word or file name in a row stands for.
-func (in *inputs) places(where string) []*scope {
+func (in *inputs) places(where string) []offering {
+	var out []offering
 	if where != inFile && where != inClass {
-		return in.outward(in.scopes[0].node.Tree(), where)
+		for _, s := range in.outward(in.scopes[0].node.Tree(), where) {
+			out = append(out, offering{scope: s})
+		}
+		return out
 	}
-	var out []*scope
 	for _, s := range slices.Backward(in.scopes) {
 		if s.kind == where {
-			out = slices.AppendSeq(out, func(yield func(*scope) bool) {
-				for _, c := range slices.Backward(s.family()) {
-					if !yield(c) {
-						return
-					}
-				}
-			})
+			family := s.family()
+			for i, c := range slices.Backward(family) {
+				out = append(out, offering{c, family[i+1:]})
+			}
 		}
 	}
 	return out
+}
+
+// hidden reports whether a derived class has another member with the name of a
+// provider. The class then does not have the provider at all.
+func (e *engine) hidden(d declared, derived []*scope) bool {
+	return slices.ContainsFunc(derived, func(s *scope) bool {
+		return slices.ContainsFunc(e.members(s.node), func(m syntax.Node) bool { return declaredName(m) != "" && declaredName(m) == declaredName(d.decl) })
+	})
 }
 
 // typed finds a provider whose row names the type of a parameter.
