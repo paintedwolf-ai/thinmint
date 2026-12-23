@@ -88,3 +88,23 @@ func TestResourceBoundsAndSymlinks(t *testing.T) {
 		t.Fatalf("expected symlink error, got %v", err)
 	}
 }
+
+func TestWordThatIsABooleanElsewhereNeedsQuotes(t *testing.T) {
+	for _, word := range []string{"y", "N", "Yes", "no", "on", "OFF"} {
+		_, err := Decode(Source{Name: "rule.yaml", Data: []byte("from: a\nas: " + word + "\n")})
+		if err == nil || !strings.Contains(err.Error(), "rule.yaml:2:5") || !strings.Contains(err.Error(), "\""+word+"\" is a boolean") {
+			t.Errorf("%s: got %v, want an error at the word that names it", word, err)
+		}
+		node, err := Decode(Source{Name: "rule.yaml", Data: []byte("from: a\nas: \"" + word + "\"\n")})
+		if err != nil {
+			t.Errorf("%s in quotes: %v", word, err)
+			continue
+		}
+		if as, _ := node.Field("as"); as == nil || as.Scalar != word {
+			t.Errorf("%s in quotes: got %+v", word, as)
+		}
+	}
+	if _, err := Decode(Source{Name: "rule.yaml", Data: []byte("as: yet\n")}); err != nil {
+		t.Errorf("a longer word: %v", err)
+	}
+}
