@@ -19,7 +19,8 @@ type Span struct {
 type Test struct {
 	DeclarationHash [32]byte
 	HasWrites       bool
-	MayNotFit       bool // it takes a value apart that may have another number of parts, and then fails
+	MayNotFit       bool    // it takes a value apart that may have another number of parts, and then fails
+	Writes          []Write // to elements
 	lost, failed    bool
 	Framework       string
 	ReasonSites     map[string]Span
@@ -785,6 +786,9 @@ type Unknown struct {
 type Membership struct {
 	Collection, Lookup Span
 }
+
+// Write stores or removes an element. Without a key it is not known which.
+type Write struct{ Object, Key *Value }
 
 // SetOrder places a check among the others of the test, as they run.
 func (t *Test) SetOrder(c *Check, order int) {
