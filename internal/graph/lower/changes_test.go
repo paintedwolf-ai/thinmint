@@ -24,7 +24,7 @@ const (
 var surrounding = map[string]struct{ path, source, indent string }{
 	"go": {"a_test.go", "package a\n\nimport \"testing\"\n\nREST\n\nfunc TestA(t *testing.T) {\nBODY\n}\n", "\t"},
 	"py": {"test_a.py", "REST\n\n\ndef test_a():\nBODY\n", "    "},
-	"js": {"a.test.js", "REST\n\ntest('a', () => {\nBODY\n});\n", "  "},
+	"js": {"a.test.js", "import { test } from 'vitest';\n\nREST\n\ntest('a', () => {\nBODY\n});\n", "  "},
 }
 
 // change is a body in which something may have changed a value, and one that is
@@ -143,7 +143,7 @@ var changes = []change{
 		control: "xs = [1, 2]\nys = [1, 2]\nys[0] = 5\nif xs[0] == 1:\n    return", still: always},
 	{name: "on one path only", surface: "py",
 		changed: "xs = []\nif flag():\n    xs.append(1)\nfor x in xs:\n    return", now: maybe,
-		control: "xs = []\nif flag():\n    xs = []\nfor x in xs:\n    return", still: never},
+		control: "xs = []\nys = []\nif flag():\n    ys.append(1)\nfor x in xs:\n    return", still: never},
 	{name: "list inside a list", surface: "py",
 		changed: "inner = [1]\nouter = [inner]\ninner[0] = 2\nif outer[0][0] == 1:\n    return", now: never,
 		control: "inner = [1]\nouter = [inner]\ninner = [2]\nif outer[0][0] == 1:\n    return", still: always},
@@ -151,8 +151,8 @@ var changes = []change{
 		changed: "xs = [[1], [1]]\nxs[place()].clear()\nif xs[0][0] == 1:\n    return", now: maybe,
 		control: "xs = [[1], [1]]\nys = [[1], [1]]\nys[place()].clear()\nif xs[0][0] == 1:\n    return", still: always},
 	{name: "truth of an object that changed", surface: "py",
-		changed: "xs = given()\nif not xs:\n    xs.append(1)\n    if xs:\n        return", now: maybe,
-		control: "xs = given()\nys = given()\nif not xs:\n    ys.append(1)\n    if xs:\n        return", still: never},
+		changed: "xs = given()\nif xs:\n    pass\nelse:\n    xs.append(1)\n    if xs:\n        return", now: maybe,
+		control: "xs = given()\nys = []\nif xs:\n    pass\nelse:\n    ys.append(1)\n    if xs:\n        return", still: never},
 	{name: "removed element", surface: "py",
 		changed: "d = {'a': 1}\ndel d['a']\nfor k in d:\n    return", now: maybe,
 		control: "d = {'a': 1}\ne = {'a': 1}\ndel e['a']\nfor k in d:\n    return", still: always},
