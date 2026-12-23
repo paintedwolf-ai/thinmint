@@ -324,6 +324,83 @@ func TestFunctionThatNothingCalls(t *testing.T) {
 	}
 }
 
+// A check that fails when a comparison holds states its opposite only where every
+// two values have an order.
+func TestOppositeOfAnOrder(t *testing.T) {
+	for name, c := range map[string]struct{ result, compares, want string }{
+		"int":                     {"int", "x <= 1", "gt "},
+		"int on the right":        {"int", "1 >= x", "lt "},
+		"text":                    {"string", `x <= "a"`, "gt "},
+		"float":                   {"float64", "x <= 1", "le negated"},
+		"the size":                {"[]int", "len(x) < 1", "ge "},
+		"a type over int":         {"count", "x <= 1", "gt "},
+		"a type over float":       {"price", "x <= 1", "le negated"},
+		"a type from elsewhere":   {"other.Count", "x <= 1", "le negated"},
+		"beside an unknown value": {"int", "x <= rest()", "le negated"},
+	} {
+		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tx := total(1)\n\tif " + c.compares + " {\n\t\tt.Fatal(x)\n\t}\n}\n")
+		files["shop.go"] = "package shop\n\nimport \"example.com/other\"\n\ntype price float64\n\ntype count int\n\nvar _ other.Count\n\nfunc total(n int) " + c.result + " { return value }\n"
+		x := lowered(t, files)
+		if len(x.Checks) != 1 || x.Checks[0].Kind+" "+x.Checks[0].Variant != c.want {
+			t.Errorf("%s: got %d checks, want %q: %+v", name, len(x.Checks), c.want, x.Checks)
+		}
+	}
+	for name, c := range map[string]struct{ result, want string }{"int": {" -> int", "gt "}, "float": {" -> float", "le negated"}, "nothing said": {"", "le negated"}} {
+		x := lowered(t, map[string]string{"shop.py": "def total(n)" + c.result + ":\n    return value\n", "test_shop.py": "from shop import total\n\ndef test_total():\n    assert not total(1) <= 1\n"})
+		if len(x.Checks) != 1 || x.Checks[0].Kind+" "+x.Checks[0].Variant != c.want {
+			t.Errorf("py, %s: got %+v, want %q", name, x.Checks, c.want)
+		}
+	}
+}
+
+// A handler that takes the failure of a check hides it, and the path says so.
+func TestCaughtFailureOfACheck(t *testing.T) {
+	for name, c := range map[string]struct {
+		fails, handler string
+		check, caught  bool
+	}{
+		"its type":               {"assert False", "except AssertionError", true, true},
+		"a type above it":        {"assert False", "except Exception", true, true},
+		"any":                    {"assert False", "except", true, true},
+		"another type":           {"assert False", "except ValueError", true, false},
+		"fail and Exception":     {"pytest.fail()", "except Exception", false, false},
+		"fail and BaseException": {"pytest.fail()", "except BaseException", false, true},
+		"fail and any":           {"pytest.fail()", "except", false, true},
+	} {
+		x := lowered(t, map[string]string{"test_shop.py": "import pytest\n\ndef test_total():\n    try:\n        " + c.fails + "\n    " + c.handler + ":\n        pass\n"})
+		caught, check := false, false
+		for _, p := range x.Paths {
+			for _, e := range p.Exits {
+				caught, check = caught || e.Caught, check || e.Check != nil
+			}
+			if x.IsPathSuccessful(p) != c.caught {
+				t.Errorf("%s: a path succeeds: %v", name, !c.caught)
+			}
+		}
+		if caught != c.caught || check != c.check || len(x.Paths) == 0 {
+			t.Errorf("%s: caught %v, of a check %v, on %d paths", name, caught, check, len(x.Paths))
+		}
+	}
+}
+
+// An expected failure that the test names or uses may be checked further.
+func TestCaughtFailureThatTheTestLooksAt(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want bool
+	}{
+		"no name":          {"with pytest.raises(ValueError):\n        total(1)", false},
+		"a name":           {"with pytest.raises(ValueError) as e:\n        total(1)", true},
+		"a call":           {"pytest.raises(ValueError, total, 1)", false},
+		"a call with name": {"e = pytest.raises(ValueError, total, 1)", true},
+	} {
+		x := lowered(t, map[string]string{"test_shop.py": "import pytest\nfrom shop import total\n\ndef test_total():\n    " + c.body + "\n", "shop.py": "def total(n):\n    raise ValueError(n)\n"})
+		if len(x.Checks) != 1 || (x.Checks[0].Caught != nil) != c.want {
+			t.Errorf("%s: %d checks, want that the failure can be looked at: %v", name, len(x.Checks), c.want)
+		}
+	}
+}
+
 // checked says that a check of the test runs on a path.
 func checked(x *graph.Test) bool {
 	return slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return len(p.Checks) > 0 })
