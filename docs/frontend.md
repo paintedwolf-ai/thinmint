@@ -761,6 +761,22 @@ it reaches, which is:
 
 A local value that never escaped is not reached.
 
+A function that is resolved but not entered changes what its summary says: the
+variables that it writes, and what is in its receiver, its arguments and the
+variables around it. The summary follows local names and the calls inside. A loop
+starts where any iteration before it may have ended, so what its body and the
+calls in it change is unknown at its start. What a detached region writes is
+unknown to the code beside it.
+
+**A literal collection says what it holds until something changes it.** Then
+every variable, member and collection that holds it gets another value, which is
+unknown. It keeps the elements that cannot have changed, and how many there are
+if only something inside an element did. A structure or collection that the
+language copies changes only in what it leads to when it is given to a call.
+
+**A part without a value is an unknown in its place,** such as the result of a
+call that returns nothing as an element or an operand. It is never left out.
+
 A construct that a language does not have produces nothing. It needs no entry
 and no unsupported marker.
 
