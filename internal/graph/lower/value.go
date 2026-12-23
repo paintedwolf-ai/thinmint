@@ -315,7 +315,15 @@ func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 		}
 		id.Decl = fns[0]
 	}
-	w.declared(v, id, object)
+	w.declared(v, id, w.itself(object))
+}
+
+// itself is the object that a method gets which is called on a value.
+func (w *state) itself(v *graph.Value) *graph.Value {
+	if of := w.about[v].above; of != nil {
+		return of
+	}
+	return v
 }
 
 // shapeOf says whether a collection is written as a sequence that can grow or as

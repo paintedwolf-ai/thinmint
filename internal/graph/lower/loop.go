@@ -48,6 +48,9 @@ type looping struct {
 // end and leaves the flow of a break in now.
 func (l *looping) each(over syntax.Node) flow {
 	guard := l.value(over)
+	if n, ok := l.whole(guard); ok {
+		l.counts(guard, max(0, n)) // a loop over a number counts up to it
+	}
 	l.facts.Collection = l.collectionAt(over)
 	l.fails("iterate", over)
 	return l.repeat(guard, func() {

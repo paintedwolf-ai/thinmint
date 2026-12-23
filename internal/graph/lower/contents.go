@@ -162,6 +162,53 @@ func (w *state) size(v *graph.Value) (least, most int) {
 	return min(1, n), n
 }
 
+// counts notes that a value goes through n numbers.
+func (w *state) counts(v *graph.Value, n int) {
+	known := w.about[v]
+	known.sized = &extents{n, n}
+	w.about[v] = known
+	v.Iterates(n, n)
+}
+
+// whole is the number that a literal writes out, if it has no fraction.
+func (w *state) whole(v *graph.Value) (int, bool) {
+	l := w.about[v].literal
+	if l == nil || !l.Complete || l.Form != "number" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(l.Value)
+	return n, err == nil
+}
+
+// between is how many whole numbers lie from a first one, or 0, up to an end that
+// is not among them, in steps of a third, or 1.
+func (w *state) between(bounds []*graph.Value) (int, bool) {
+	from, step := 0, 1
+	var n []int
+	for _, b := range bounds {
+		x, ok := w.whole(b)
+		if !ok {
+			return 0, false
+		}
+		n = append(n, x)
+	}
+	switch len(n) {
+	case 1:
+		return max(0, n[0]), true
+	case 3:
+		step = n[2]
+		fallthrough
+	case 2:
+		from = n[0]
+	default:
+		return 0, false
+	}
+	if step < 1 {
+		return 0, false
+	}
+	return max(0, (n[1]-from+step-1)/step), true
+}
+
 // shortest is the size of values that are gone through side by side.
 func (w *state) shortest(values []*graph.Value) (least, most int) {
 	most = -1

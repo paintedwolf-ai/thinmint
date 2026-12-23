@@ -33,8 +33,8 @@ type CheckRow struct {
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
 	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
-	Iterates   string   `doc:"iterates" oneof:"first shortest equal"` // how the result goes through the arguments
-	Holds      string   `doc:"holds" oneof:"all any"`                 // for quantifier: of how many elements the condition must hold
+	Iterates   string   `doc:"iterates" oneof:"first shortest equal numbers"` // how the result goes through the arguments
+	Holds      string   `doc:"holds" oneof:"all any"`                         // for quantifier: of how many elements the condition must hold
 
 	Doubling
 

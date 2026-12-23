@@ -222,6 +222,9 @@ func (b *summarizer) mayFail(n syntax.Node) bool {
 }
 
 func (b *summarizer) call(n syntax.Node) {
+	if namesBase(b.rules, n) {
+		return
+	}
 	if e, ok := b.Read(b.runners, nil, n); ok {
 		b.row(e)
 		return

@@ -6,6 +6,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
+    waits: "recovers has its full meaning after the switch"
   unknown:
     expect: [unknown]
 -- go/positive/prod.go --

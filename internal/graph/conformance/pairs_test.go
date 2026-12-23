@@ -44,6 +44,7 @@ type pairCase struct {
 	Value  *string  `json:"value"`  // the wrong value that a match says the check accepts
 	Note   string   `json:"note"`
 	Fails  string   `json:"fails"` // the card that makes a wrong case right
+	Waits  string   `json:"waits"` // why the common tree does not give this answer yet
 	files  map[string]string
 }
 
@@ -174,6 +175,23 @@ func (c *pairCase) judge(got, detail string) string {
 	return ""
 }
 
+// judgeWaiting is judge for the common tree. A case that waits may be left open or
+// not found. It never excuses a match that is not there, and it ends when the case holds.
+func (c *pairCase) judgeWaiting(got, detail string) string {
+	plain := *c
+	plain.Fails = "" // an exemption is for the adapters
+	msg := plain.judge(got, detail)
+	switch {
+	case c.Waits == "":
+		return msg
+	case msg == "":
+		return "holds now, so remove what it waits for: " + c.Waits
+	case got == "unknown" || got == "clear":
+		return ""
+	}
+	return msg
+}
+
 func loadPairs(t *testing.T) []*obligation {
 	t.Helper()
 	entries, err := os.ReadDir("pairs")
@@ -299,6 +317,30 @@ func TestPairExemptions(t *testing.T) {
 	} {
 		if msg := tc.c.judge(tc.got, tc.detail); (msg == "") != tc.ok {
 			t.Errorf("%s: judge = %q", tc.name, msg)
+		}
+	}
+}
+
+func TestPairThatWaits(t *testing.T) {
+	missing := &pairCase{Expect: []string{"match"}, Fails: "LC07", Waits: "a reason"}
+	control := &pairCase{Expect: []string{"clear"}, Waits: "a reason"}
+	for _, tc := range []struct {
+		name string
+		c    *pairCase
+		got  string
+		ok   bool
+	}{
+		{"left open", missing, "unknown", true},
+		{"not found", missing, "clear", true},
+		{"found now", missing, "match", false},
+		{"control left open", control, "unknown", true},
+		{"control that is reported", control, "match", false},
+		{"control that holds now", control, "clear", false},
+		{"broken fixture", control, "parse_error", false},
+		{"open without a reason", &pairCase{Expect: []string{"clear"}}, "unknown", false},
+	} {
+		if msg := tc.c.judgeWaiting(tc.got, ""); (msg == "") != tc.ok {
+			t.Errorf("%s: %q", tc.name, msg)
 		}
 	}
 }

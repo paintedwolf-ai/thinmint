@@ -286,6 +286,12 @@ func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []
 
 // iterates says how a value goes through the arguments of the call that made it.
 func (r *reading) iterates(s checks.Step, v *graph.Value) {
+	if s.Row.Iterates == "numbers" {
+		if n, ok := r.between(v.Origin.Arguments); ok && !slices.ContainsFunc(s.At.All(syntax.PartArguments), func(a syntax.Node) bool { return a.Attr(syntax.AttrSpread) != "" }) {
+			r.counts(v, n)
+		}
+		return
+	}
 	v.IterKind = map[string]graph.IteratorKind{"first": graph.IteratorPreserving, "shortest": graph.IteratorShortest, "equal": graph.IteratorStrictZip}[s.Row.Iterates]
 	for _, a := range s.At.All(syntax.PartArguments) {
 		if a.Attr(syntax.AttrSpread) != "" || slices.Contains(s.Unknown, "iterates") {
