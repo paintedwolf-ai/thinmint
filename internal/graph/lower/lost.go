@@ -123,11 +123,11 @@ func (w *state) loseOutside(by *graph.Value) {
 	places, changes := false, false
 	for _, s := range w.byFrame[w.globals] {
 		v, _, lost := w.now.env.last(s)
-		if v == nil || s.written == 0 || s.stood > 0 {
+		if v == nil || s.stood > 0 || !w.canChange(s) {
 			continue
 		}
 		places, changes = true, changes || !w.unwatched(s)
-		if lost == nil && (w.about[v].was == nil || !v.Unknown) {
+		if lost == nil && (v.Was == nil || !v.Unknown) {
 			known = append(known, s)
 		}
 	}
@@ -143,14 +143,27 @@ func (w *state) loseOutside(by *graph.Value) {
 	}
 }
 
+// canChange says that code which the walk does not see can write a variable
+// outside the functions, because the test or the project does.
+func (w *state) canChange(s *slot) bool {
+	if s.written == 0 && s.changes == notAsked {
+		s.changes = unwritten
+		if w.Rewritten(s.name) {
+			s.changes = mayChange
+		}
+	}
+	return s.written > 0 || s.changes == mayChange
+}
+
 // losable gives the points between which a loss of a slot is one for a place that
 // was known from some point on. Where code that nothing describes ran, a variable
-// that nothing has written, or in which a double can stand, keeps what it has.
+// that nothing in the test or the project writes, or in which a double can stand,
+// keeps what it has.
 func (of *slot) losable(s *slot, from int) (after, before int) {
 	switch {
 	case s.object != nil || of.wrote != nil:
 		return from, math.MaxInt
-	case s.written == 0:
+	case s.written == 0 && s.changes != mayChange:
 		return 0, 0
 	case s.stood > 0:
 		return max(from, s.written), s.stood
@@ -217,7 +230,7 @@ func value(lost []pending, s *slot, was *graph.Value, from int) *graph.Value {
 		l.values = map[lostValue]*graph.Value{}
 	}
 	l.values[key] = l.ways.keep(v)
-	l.ways.about[v] = about{was: was}
+	v.Was = was
 	return v
 }
 
@@ -246,11 +259,11 @@ func (w *ways) joinLoss(into *env, s *slot, from ...*env) {
 // others is what it was before code may have changed it.
 func (w *ways) widest(values ...*graph.Value) *graph.Value {
 	for _, v := range values {
-		if v == nil || w.about[v].was == nil {
+		if v == nil || v.Was == nil {
 			continue
 		}
 		earlier := map[*graph.Value]bool{}
-		for x := v; x != nil && !earlier[x]; x = w.about[x].was {
+		for x := v; x != nil && !earlier[x]; x = x.Was {
 			earlier[x] = true
 		}
 		if !slices.ContainsFunc(values, func(o *graph.Value) bool { return !earlier[o] }) {

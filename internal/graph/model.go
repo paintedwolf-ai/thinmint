@@ -436,8 +436,10 @@ type Value struct {
 	// PossibleWriter links a later unknown load to a call that received
 	// its address. The call need not have written to the storage.
 	PossibleWriter *Operation
-	addressed      *Value
-	TestingHandle  bool
+	// Was is what the same place held before code that may have changed it.
+	Was           *Value
+	addressed     *Value
+	TestingHandle bool
 	ValueSemantics
 	MemberCall     bool
 	textView       bool
@@ -458,6 +460,23 @@ type Value struct {
 	// OfProduction: a module of the code under test holds it. Perhaps, where no
 	// source shows what the name stands for.
 	OfProduction, MayBeOfProduction bool
+}
+
+// MayStillBe says that one of two values is what the other's place held before
+// code that may have changed it. They are the same if it did not.
+func (v *Value) MayStillBe(o *Value) bool {
+	return v.follows(o) || o.follows(v)
+}
+
+func (v *Value) follows(earlier *Value) bool {
+	seen := map[*Value]bool{}
+	for x := v.Was; x != nil && !seen[x]; x = x.Was {
+		if x == earlier {
+			return true
+		}
+		seen[x] = true
+	}
+	return false
 }
 
 // Summary binds a definition's transfer to one invocation. Positive facts
