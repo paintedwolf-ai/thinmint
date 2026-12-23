@@ -53,7 +53,7 @@ func (r *reading) subject(s checks.Subject) *graph.Value {
 	v := r.valueOf(s.Node)
 	fn := r.about[v].runs
 	if fn == nil {
-		if fns, complete := r.Functions(s.Node); complete && len(fns) == 1 {
+		if fns, complete, _ := r.Functions(s.Node); complete && len(fns) == 1 {
 			fn = &closure{node: fns[0], up: r.frameAround(fns[0])}
 		}
 	}
