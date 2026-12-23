@@ -6,6 +6,7 @@ package lower
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -139,8 +140,16 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 			}
 		}
 	}
+	var losses []syntax.Node
+	if len(found) > 0 {
+		losses = found[0].Declaration.Tree().Losses()
+	}
 	for i, t := range found {
+		loss := slices.ContainsFunc(losses, func(n syntax.Node) bool { return within(n, t.Declaration) })
 		for _, r := range lowered[i] {
+			if loss {
+				r.Lose()
+			}
 			r.HasSubtests = parents[t]
 		}
 		tests = append(tests, lowered[i]...)
@@ -153,7 +162,7 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 func (l *Lowerer) guarded(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Test) (own []*graph.Test, ran map[syntax.Node][]*graph.Test, err error) {
 	defer func() {
 		if at := recover(); at != nil {
-			own, ran, err = []*graph.Test{lost(t)}, nil, fmt.Errorf("%v", at)
+			own, ran, err = []*graph.Test{lost(t, at)}, nil, fmt.Errorf("%v", at)
 		}
 	}()
 	own, ran = l.runs(t, started)
@@ -161,11 +170,11 @@ func (l *Lowerer) guarded(t *lifecycle.Test, started map[syntax.Node]*lifecycle.
 }
 
 // lost is a test that was found and could not be read.
-func lost(t *lifecycle.Test) *graph.Test {
+func lost(t *lifecycle.Test, why any) *graph.Test {
 	w := &state{maker: maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name}}}
 	w.describes(t, nil, 0)
 	w.test.Lose()
-	w.test.Unresolvable("reading the test failed")
+	w.test.Unresolvable(fmt.Sprintf("reading the test failed: %v", why))
 	return w.test
 }
 

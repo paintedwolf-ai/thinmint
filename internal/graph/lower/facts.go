@@ -3,6 +3,7 @@ package lower
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -43,6 +44,9 @@ func (c call) resultTypes(fn syntax.Node) []string {
 		case "named":
 			if id := c.Identity(t.One(syntax.PartName)); id.Outcome == resolve.External {
 				out[i] = id.FullName()
+				if slices.Contains(c.rules.ImportImplicit.Modules, id.Module) {
+					out[i] = strings.Join(id.Members, ".") // as every file writes it
+				}
 			}
 		}
 	}
