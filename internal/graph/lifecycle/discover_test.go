@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -13,11 +12,11 @@ import (
 func summary(tests []*Test) string {
 	var out []string
 	for _, t := range tests {
-		name := t.Name
-		for _, s := range slices.Backward(t.Scopes) {
-			name = s.Name + "/" + name
+		var names []string
+		for _, s := range t.Scopes {
+			names = append(names, s.Name)
 		}
-		out = append(out, name+" "+state(t.Runs))
+		out = append(out, strings.Join(append(names, t.Name), "/")+" "+state(t.Runs))
 	}
 	return strings.Join(out, ", ")
 }

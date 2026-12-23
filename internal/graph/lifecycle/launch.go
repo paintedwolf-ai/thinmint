@@ -25,7 +25,7 @@ func ofInstance(bind []frameworks.Binding) bool {
 // follow walks a function that a test calls with its handle, or on the object of
 // its class. What that function registers belongs to the test.
 func (e *engine) follow(n syntax.Node, p place) {
-	if p.parent == nil || n.Kind() != syntax.Call {
+	if p.parent == nil || n.Kind() != syntax.Call || !n.One(syntax.PartCallee).Valid() {
 		return
 	}
 	id := e.Identity(n.One(syntax.PartCallee))
