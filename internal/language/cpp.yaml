@@ -1,16 +1,16 @@
 surface: cpp
 display: C++
 extensions: [.cc, .cpp, .cxx, .c++, .h, .hh, .hpp, .hxx]
-unresolved: includes are not followed yet
+unresolved: answers for C++ are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
+  scope.defaults: inside
+  scope.receiver: refers
   scope.closure: listed
   scope.nested: none
   scope.hoists: {class: [functions, types, bindings, constants], itself: true}
   scope.redeclares: none
-  scope.defaults: inside
-  scope.receiver: refers
   scope.members: bare
   scope.files: file
   scope.spaces: [macro]

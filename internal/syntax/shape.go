@@ -31,7 +31,7 @@ const modifiers = " async generator static abstract override open private public
 // kind k. An attribute without values is a flag, and =text takes any text.
 var shapes = parseShapes(map[Kind][2]string{
 	Module:     {"items*", "name=text"},
-	Import:     {"path names*:entry", "reexport form=named|whole|wildcard|static"},
+	Import:     {"path names*:entry", "reexport everywhere form=named|whole|wildcard|static"},
 	Function:   {"annotations*:annotation receiver:parameter type_parameters*:parameter parameters*:parameter result body", "name=text space=macro own_self" + modifiers},
 	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text form=class|interface|enum|object|alias|namespace|extension unscoped copied equal_members" + modifiers},
 	Field:      {"annotations*:annotation type value getter setter", "name=text delegated" + modifiers},

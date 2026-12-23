@@ -1,0 +1,51 @@
+obligation: "A test outside the crate reaches production through the crate's name."
+pairs:
+- surface: rs
+  rule: production
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [clear, unknown]
+-- rs/positive/Cargo.toml --
+[package]
+name = "shop"
+version = "0.1.0"
+edition = "2021"
+-- rs/positive/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+-- rs/positive/tests/a_test.rs --
+use shop::compute;
+#[test]
+fn a() {
+    compute(1);
+}
+-- rs/control/Cargo.toml --
+[package]
+name = "shop"
+version = "0.1.0"
+edition = "2021"
+-- rs/control/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+-- rs/control/tests/a_test.rs --
+fn compute(x: i32) -> i32 { x }
+#[test]
+fn a() {
+    compute(1);
+}
+-- rs/unknown/Cargo.toml --
+[package]
+name = "shop"
+version = "0.1.0"
+edition = "2021"
+-- rs/unknown/src/lib.rs --
+pub fn compute(x: i32) -> i32 { x + 1 }
+-- rs/unknown/tests/a_test.rs --
+use vendorlib::compute;
+#[test]
+fn a() {
+    compute(1);
+}
