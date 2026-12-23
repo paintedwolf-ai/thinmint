@@ -10,21 +10,68 @@
 ## Supported surfaces
 
 <!-- BEGIN GENERATED: thinmint languages --format markdown -->
-| Surface | Extensions | Frameworks | Declarations | Checks | Fatality | Setup scope | Declared rows | Branches and loops | Regions and exits | Value flow | Unknowns | Interactions | Receiver methods | Expected failures | Settlement | Snapshots | Tolerances | Ambient reads | Size projections | Auto-member doubles | Target patching | Universal quantifiers | Membership probes | Text boundaries |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Go (`go`) | `.go` | `go-testing`, `testify`, `testify-suite` | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no built-in Go mock framework table | supported | unsupported: root failure types not lowered on go | supported | unsupported: no snapshot conventions in go-testing, testify, testify-suite | supported | supported | supported | unsupported: no auto-member double conventions in go-testing, testify, testify-suite | unsupported: no target patching conventions on go | supported | supported | supported |
-| Python (`py`) | `.py` | `numpy`, `numpy-testing`, `pytest`, `pytest-fixtures`, `python-builtins`, `python-mock-patch`, `python-tempfile`, `python-warnings`, `unittest`, `unittest-mock` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no detached execution conventions in numpy, numpy-testing, pytest, pytest-fixtures, python-builtins, python-mock-patch, python-tempfile, python-warnings, unittest, unittest-mock | unsupported: no snapshot conventions in numpy, numpy-testing, pytest, pytest-fixtures, python-builtins, python-mock-patch, python-tempfile, python-warnings, unittest, unittest-mock | supported | supported | supported | supported | supported | supported | supported | supported |
-| JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no auto-member double conventions in chai-assert, chai-expect, console, expect, expect-type, node-assert, tape, testing-library, unittest-mock, web-runners | supported | supported | supported | supported |
-| TypeScript (`ts`) | `.ts`, `.mts`, `.cts` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no auto-member double conventions in chai-assert, chai-expect, console, expect, expect-type, node-assert, tape, testing-library, unittest-mock, web-runners | supported | supported | supported | supported |
-| TSX (`tsx`) | `.tsx` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no auto-member double conventions in chai-assert, chai-expect, console, expect, expect-type, node-assert, tape, testing-library, unittest-mock, web-runners | supported | supported | supported | supported |
-| Rust (`rs`) | `.rs` | `assert-matches`, `pretty-assertions`, `quickcheck`, `rust-assert`, `similar-asserts`, `unittest-mock` | supported | supported | supported | unsupported: standard #[test] functions have no built-in setup hook | unsupported: standard #[test] functions have no built-in parametrized row attribute | supported | supported | supported | supported | unsupported: no built-in Rust mock double setup | supported | supported | unsupported: no detached execution conventions in assert-matches, pretty-assertions, quickcheck, rust-assert, similar-asserts, unittest-mock | unsupported: no snapshot conventions in assert-matches, pretty-assertions, quickcheck, rust-assert, similar-asserts, unittest-mock | unsupported: no tolerance conventions in assert-matches, pretty-assertions, quickcheck, rust-assert, similar-asserts, unittest-mock | supported | supported | unsupported: no auto-member double conventions in assert-matches, pretty-assertions, quickcheck, rust-assert, similar-asserts, unittest-mock | unsupported: no target patching conventions on rs | supported | supported | supported |
-| Java (`java`) | `.java` | `assertj`, `hamcrest`, `junit4`, `junit5`, `mockito`, `testng`, `truth` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on java | unsupported: no detached execution conventions in assertj, hamcrest, junit4, junit5, mockito, testng, truth | unsupported: no snapshot conventions in assertj, hamcrest, junit4, junit5, mockito, testng, truth | supported | supported | supported | unsupported: no auto-member double conventions in assertj, hamcrest, junit4, junit5, mockito, testng, truth | unsupported: no target patching conventions on java | unsupported: no universal quantifier hook registered on java | unsupported: no membership probe hook registered on java | unsupported: no text boundary hook registered on java |
-| Kotlin (`kt`) | `.kt` | `assertj`, `hamcrest`, `junit4`, `junit5`, `kotest`, `kotlin-test`, `mockito`, `truth` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on kt | unsupported: no detached execution conventions in assertj, hamcrest, junit4, junit5, kotest, kotlin-test, mockito, truth | unsupported: no snapshot conventions in assertj, hamcrest, junit4, junit5, kotest, kotlin-test, mockito, truth | supported | supported | supported | unsupported: no auto-member double conventions in assertj, hamcrest, junit4, junit5, kotest, kotlin-test, mockito, truth | unsupported: no target patching conventions on kt | unsupported: no universal quantifier hook registered on kt | unsupported: no membership probe hook registered on kt | unsupported: no text boundary hook registered on kt |
-| C# (`cs`) | `.cs` | `fluentassertions`, `moq`, `mstest`, `nunit`, `shouldly`, `xunit` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on cs | unsupported: no detached execution conventions in fluentassertions, moq, mstest, nunit, shouldly, xunit | unsupported: no snapshot conventions in fluentassertions, moq, mstest, nunit, shouldly, xunit | supported | supported | supported | unsupported: no auto-member double conventions in fluentassertions, moq, mstest, nunit, shouldly, xunit | unsupported: no target patching conventions on cs | unsupported: no universal quantifier hook registered on cs | unsupported: no membership probe hook registered on cs | unsupported: no text boundary hook registered on cs |
-| Ruby (`rb`) | `.rb` | `minitest`, `minitest-spec`, `rspec` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on rb | unsupported: no detached execution conventions in minitest, minitest-spec, rspec | unsupported: no snapshot conventions in minitest, minitest-spec, rspec | supported | supported | supported | supported | unsupported: no target patching conventions on rb | unsupported: no universal quantifier hook registered on rb | unsupported: no membership probe hook registered on rb | unsupported: no text boundary hook registered on rb |
-| PHP (`php`) | `.php` | `pest`, `phpunit` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on php | unsupported: no detached execution conventions in pest, phpunit | unsupported: pest snapshot layout (.pest/snapshots/) not modeled | supported | supported | supported | unsupported: no auto-member double conventions in pest, phpunit | unsupported: no target patching conventions on php | unsupported: no universal quantifier hook registered on php | unsupported: no membership probe hook registered on php | unsupported: no text boundary hook registered on php |
-| Swift (`swift`) | `.swift` | `swift-testing`, `xctest` | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no built-in Swift mock framework table | supported | unsupported: root failure types not lowered on swift | unsupported: no detached execution conventions in swift-testing, xctest | unsupported: no snapshot conventions in swift-testing, xctest | supported | unsupported: no ambient read convention registered on swift | supported | unsupported: no auto-member double conventions in swift-testing, xctest | unsupported: no target patching conventions on swift | unsupported: no universal quantifier hook registered on swift | unsupported: no membership probe hook registered on swift | unsupported: no text boundary hook registered on swift |
-| C++ (`cpp`) | `.cc`, `.cpp`, `.cxx`, `.h`, `.hpp`, `.hxx`, `.hh` | `catch2`, `doctest`, `gmock`, `gtest` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on cpp | unsupported: no detached execution conventions in catch2, doctest, gmock, gtest | unsupported: no snapshot conventions in catch2, doctest, gmock, gtest | supported | supported | supported | unsupported: no auto-member double conventions in catch2, doctest, gmock, gtest | unsupported: no target patching conventions on cpp | unsupported: no universal quantifier hook registered on cpp | unsupported: no membership probe hook registered on cpp | unsupported: no text boundary hook registered on cpp |
+| Language | Extensions | Frameworks | Status |
+| --- | --- | --- | --- |
+| Go (`go`) | `.go` | `go-builtin`, `go-bytes`, `go-cmp`, `go-error`, `go-errors`, `go-fmt`, `go-log`, `go-os`, `go-reflect`, `go-slices`, `go-strings`, `testify`, `testify-methods`, `testify-methods-require`, `testify-mock`, `testify-mock-values`, `testify-require`, `testify-suite`, `testing` | supported |
+| Python (`py`) | `.py` | `django`, `numpy`, `numpy-testing`, `pytest`, `pytest-mock`, `python`, `unittest`, `unittest-mock` | supported |
+| C# (`cs`) | `.cs` |  | not supported yet: names that come from other files are not resolved yet |
+| C++ (`cpp`) | `.cc`, `.cpp`, `.cxx`, `.c++`, `.h`, `.hh`, `.hpp`, `.hxx` |  | not supported yet: names that come from other files are not resolved yet |
+| Java (`java`) | `.java` |  | not supported yet: names that come from other files are not resolved yet |
+| JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` |  | not supported yet: names that come from other modules are not resolved yet |
+| Kotlin (`kt`) | `.kt`, `.kts` |  | not supported yet: names that come from other files are not resolved yet |
+| PHP (`php`) | `.php` |  | not supported yet: names that come from other files are not resolved yet |
+| Ruby (`rb`) | `.rb` |  | not supported yet: names that come from other files are not resolved yet |
+| Rust (`rs`) | `.rs` |  | not supported yet: names that come from other modules are not resolved yet |
+| Swift (`swift`) | `.swift` |  | not supported yet: its syntax is not read yet |
+| TSX (`tsx`) | `.tsx` |  | not supported yet: names that come from other modules are not resolved yet |
+| TypeScript (`ts`) | `.ts`, `.mts`, `.cts` |  | not supported yet: names that come from other modules are not resolved yet |
+
+| Rule | Go | Python |
+| --- | --- | --- |
+| T306 Empty output passes | yes | yes |
+| T307 Unchanged argument | yes | no: its examples do not show it |
+| T308 One response across cases | yes | yes |
+| T309 One answer across iterations | yes | yes |
+| T404 Reflexive equality | yes | yes |
+| T405 True constant | yes | no: its examples do not show it |
+| T406 Identical alias comparison | yes | yes |
+| T408 Comparison cannot fail the test | yes | yes |
+| T409 Check runs on no successful path | yes | yes |
+| T501 A weaker assertion | yes | yes |
+| T502 Checks disappeared | yes | yes |
+| T503 New skip | yes | yes |
+| T504 Some checks disappeared | yes | yes |
+| T602 Mock echo | no: its examples do not show it | yes |
+| T605 Copied oracle | yes | yes |
+| T606 Mirrored computation | yes | yes |
+| T608 Checked value comes from an unconfigured double | no: testify gives no value for a call that was not configured. It panics. | yes |
+| T609 Subject is replaced by a double | no: Go replaces a function only by assigning to a variable, which is not modeled. | yes |
+| T610 Interaction accepts any arguments | no: its examples do not show it | yes |
+| T612 Overwritten result | yes | yes |
+| T613 Unchecked write | yes | yes |
+| T614 Only the input is asserted | yes | yes |
+| T621 Checks depend on a nonempty iteration | no: It is not known yet whether the result of a called function can be empty. | no: It is not known yet whether the result of a called function can be empty. |
+| T622 Conditional bypass | yes | yes |
+| T623 A result can bypass its own equality check | yes | yes |
+| T624 Caught failure | no: A failed check marks the test as failed at once, so nothing can catch the failure. | yes |
+| T625 Universal predicates accept an empty input | no: It is not known yet whether the result of a called function can be empty. | no: It is not known yet whether the result of a called function can be empty. |
+| T626 Any failure satisfies the expectation | no: its examples do not show it | yes |
+| T627 Expected failure does not say which call fails | no: its examples do not show it | yes |
+| T628 A successful path skips every check | no: its examples do not show it | yes |
+| T633 Degenerate result | yes | yes |
+| T635 Tolerance admits a different answer | yes | yes |
+| T638 Iteration can stop before the expected items | no: Go has no loop over two sequences at once. | yes |
+| T648 Same argument passes every case | yes | yes |
+| T651 Expected result loses independence | yes | yes |
+| T652 New successful bypass | yes | yes |
+| T653 Lost distinction | yes | yes |
+| T654 Lost exact result | yes | yes |
+| T660 Lookup supplies its own positive cases | yes | yes |
+| T661 Membership in the iterated collection | yes | yes |
+| T681 Repeating one element satisfies the checks | yes | yes |
+| T701 Result and fields checked only by type | no: No check of a type is modeled for Go. | no: its examples do not show it |
+| T702 Only execution is checked | yes | yes |
+| T703 Strongest check is presence, type or size | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
 A rule works in a language if its examples there show it: one that must match, one that must be clear, and each with the outcome it expects. An example that comes out unknown shows nothing, since a rule that is always unknown would never report. Where a rule does not work, the reason is under `unsupported` in its file. `thinmint rules test` fails for a pair of rule and language with neither, and for a reason that no longer holds. A language that is not supported yet is not measured.

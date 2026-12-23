@@ -143,10 +143,10 @@ func (s *Support) Markdown() string {
 		}
 		return strings.Join(quoted, ", ")
 	}
-	row("Language", "Extensions", "Frameworks", "Rules that work")
+	row("Language", "Extensions", "Frameworks", "Status")
 	row("---", "---", "---", "---")
 	for _, l := range s.Languages {
-		names, status := code(l.Frameworks), fmt.Sprintf("%d of %d", s.works(l.Name), len(s.Rules))
+		names, status := code(l.Frameworks), "supported"
 		if l.Unsupported != "" {
 			names, status = "", "not supported yet: "+l.Unsupported
 		}
