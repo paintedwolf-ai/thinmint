@@ -1,0 +1,6 @@
+framework: playwright-matchers-soft
+surfaces: [js, ts, tsx]
+like: playwright-matchers
+bind:
+- chain: playwright-soft
+failure: record

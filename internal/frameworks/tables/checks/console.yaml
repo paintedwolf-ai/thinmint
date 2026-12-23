@@ -1,0 +1,12 @@
+# https://console.spec.whatwg.org
+framework: console
+surfaces: [js, ts, tsx]
+bind:
+- import: console
+names:
+  log: {effect: output, operands: [{message: {rest: 0}}]}
+  info: {effect: output, operands: [{message: {rest: 0}}]}
+  warn: {effect: output, operands: [{message: {rest: 0}}]}
+  error: {effect: output, operands: [{message: {rest: 0}}]}
+  debug: {effect: output, operands: [{message: {rest: 0}}]}
+  trace: {effect: output, operands: [{message: {rest: 0}}]}
