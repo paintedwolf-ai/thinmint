@@ -29,6 +29,7 @@ rules:
   member.open: "yes"
   member.dynamic: []
   member.enter: ""
+  member.exit: ""
   member.private: ""
   member.accessor: none
   member.promotes: embedded

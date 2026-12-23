@@ -834,6 +834,7 @@ give the true answer or unknown.
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
+| `member.exit` | a member, or none | Can a resource keep a failure from leaving its block? With `__exit__`, it does if that member returns a true value. Otherwise every failure leaves the block. |
 | `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
 | `member.static` | shared, apart | Does an object also have the static members of its class? `apart`: neither side has those of the other, as in JavaScript and Ruby. |
 | `member.calls` | function names, each with after, before, class, reader, writer, accessor, alias, removes, hides, both, refines, uses or keeps | Which functions change the members of the class around the call? `after` and `before`: the members of another type join behind or in front of its own. `class`: they join those of the class itself. `both`: a function also belongs to the class itself. `hides`: the name is gone in the bases too. `refines` and `uses`: members that only some files see. `keeps`: the call changes no member. |

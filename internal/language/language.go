@@ -171,6 +171,7 @@ type NameRules struct {
 	MemberOpen     Choice   `doc:"member.open,required" oneof:"yes no"`
 	MemberDynamic  []string `doc:"member.dynamic,required"`
 	MemberEnter    string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
+	MemberExit     string   `doc:"member.exit,required"`    // the member whose true result keeps a failure from leaving a resource, if there is one
 	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
 	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`

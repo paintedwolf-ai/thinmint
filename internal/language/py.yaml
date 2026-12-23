@@ -37,6 +37,7 @@ rules:
   member.open: "yes"
   member.dynamic: [__getattr__, __getattribute__]
   member.enter: "__enter__"
+  member.exit: "__exit__"
   member.private: "__"
   member.accessor: declared
   member.promotes: none
