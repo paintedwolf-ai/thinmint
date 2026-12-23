@@ -10,8 +10,6 @@ import (
 // Type is the established type of an expression.
 func (p *Program) Type(n syntax.Node) Identity { return p.query().typ(n) }
 
-func (q *query) typ(n syntax.Node) Identity { return q.once(ask{n, true}, typing{q}.established) }
-
 // typing answers what type an expression has.
 type typing struct{ *query }
 
@@ -127,13 +125,13 @@ func (q typing) typeOfBinding(b Binding) Identity {
 }
 
 // declarations lists what declares and assigns a variable or member.
-func (q *query) declarations(b Binding) []*decl {
+func (q *naming) declarations(b Binding) []*decl {
 	if !b.Scope.Valid() {
 		return nil
 	}
 	f := q.fileOf(b.Scope)
 	if b.Scope.Kind() == syntax.Class {
-		return q.own(q.partsOf(b.Scope), b.Name, anySpace, f)
+		return q.kinship.own(q.partsOf(b.Scope), b.Name, anySpace, f)
 	}
 	declares := func(d *decl) bool { return d.home == b.Scope || d.from == b.Scope }
 	for home := b.Scope; home.Valid(); home = home.Parent() {
