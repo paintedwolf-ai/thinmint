@@ -527,6 +527,56 @@ func TestProviderNeededTwiceRunsOnce(t *testing.T) {
 	}
 }
 
+// Calls that may fail are one way out into a cleanup. What one of them did before
+// it is then open there, and not certain.
+func TestCleanupAfterOneOfManyCalls(t *testing.T) {
+	body := func(guarded, finally string) *graph.Test {
+		return lowered(t, python("from unittest.mock import Mock\nfrom shop import first, second\n\ndef test_total():\n    m = Mock()\n    a = None\n    try:\n"+guarded+"    finally:\n"+finally+"\n"))
+	}
+	// The value of the first call reaches the cleanup if the second one failed.
+	x := body("        a = first()\n        b = second()\n", "        a.close()")
+	from := func(v *graph.Value) bool { return v.Origin != nil && v.Origin.Name == "first" }
+	found := false
+	for _, op := range x.Operations {
+		if op.Name != "close" {
+			continue
+		}
+		for _, d := range op.Results[0].Deps {
+			found = found || from(d) || slices.ContainsFunc(d.Deps, from)
+		}
+	}
+	if !found {
+		t.Error("the cleanup does not see the value of the first call")
+	}
+	// A check in the cleanup of a double that some ways out have not called.
+	for name, guarded := range map[string]string{
+		"called between":   "        first()\n        m(1)\n        second()\n",
+		"called before it": "        m(1)\n        first()\n        second()\n",
+	} {
+		x := body(guarded, "        m.assert_called_once_with(1)")
+		if len(x.Checks) != 1 {
+			t.Errorf("%s: %d checks", name, len(x.Checks))
+		}
+		if slices.ContainsFunc(x.Exits, func(e *graph.Exit) bool { return e.Check != nil && e.Certain }) {
+			t.Errorf("%s: the check is sure to fail on a path", name)
+		}
+	}
+	// A deferred function reads a variable that only some ways out have set.
+	deferred := "n := 0\n\tdefer func() {\n\t\tif n != 1 {\n\t\t\tt.Error(n)\n\t\t}\n\t}()\n\t"
+	for name, c := range map[string]struct {
+		rest  string
+		fails bool
+	}{
+		"set on some": {"if bad() {\n\t\treturn\n\t}\n\tn = 1", true},
+		"set on all":  {"n = 1\n\tif bad() {\n\t\treturn\n\t}", false},
+	} {
+		x := lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t"+deferred+c.rest+"\n}\n"))
+		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return !x.IsPathSuccessful(p) }); got != c.fails {
+			t.Errorf("%s: the deferred check fails on a path: %v, want %v", name, got, c.fails)
+		}
+	}
+}
+
 // A variable that is declared before a branch has a value on both sides of it.
 func TestVariableDeclaredBeforeABranch(t *testing.T) {
 	for name, c := range map[string]struct {

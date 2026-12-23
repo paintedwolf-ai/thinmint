@@ -112,20 +112,21 @@ func (m *memory) nextSlot() int {
 
 // memory is what the walk keeps about slots and values.
 type memory struct {
-	readFrom         *slot // where the last member was read
-	history, choices *history
-	slots            map[slot]*slot
-	byFrame          map[*frame][]*slot
-	byObject         map[*graph.Value][]*slot
-	used             int     // the number of slots made
-	temps            []*slot // the temporary ones of the current statement
-	holders          map[*graph.Value][]holder
-	globals          *frame
-	closures         []*closure
-	postponed        []*postponed
-	lazy             map[string]*lifecycle.Input // values that are made when they are first read
-	standing         standing
-	hooked           bool // the code of the test registered something for its end
+	readFrom  *slot // where the last member was read
+	history   *history
+	choices   numbers
+	slots     map[slot]*slot
+	byFrame   map[*frame][]*slot
+	byObject  map[*graph.Value][]*slot
+	used      int     // the number of slots made
+	temps     []*slot // the temporary ones of the current statement
+	holders   map[*graph.Value][]holder
+	globals   *frame
+	closures  []*closure
+	postponed []*postponed
+	lazy      map[string]*lifecycle.Input // values that are made when they are first read
+	standing  standing
+	hooked    bool // the code of the test registered something for its end
 }
 
 // about is what the walk knows of a value and the facts do not say.
@@ -151,7 +152,7 @@ type about struct {
 
 func newMemory() memory {
 	return memory{
-		history: newHistory(), choices: newHistory(),
+		history: newHistory(), choices: numbers{},
 		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}},

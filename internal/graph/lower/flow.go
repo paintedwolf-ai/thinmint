@@ -62,8 +62,43 @@ type caught struct{ exit *graph.Exit }
 // value a joined value is.
 type choice struct {
 	before *choice
+	number int // the same for equal lists of choices
 	of, is *graph.Value
 	truth  bool
+}
+
+// more puts a choice after the others.
+func (m *memory) more(c *choice, of, is *graph.Value, truth bool) *choice {
+	out := &choice{before: c, of: of, is: is, truth: truth}
+	out.number = m.choices.of(c.id(), out)
+	return out
+}
+
+func (c *choice) id() int {
+	if c == nil {
+		return 0
+	}
+	return c.number
+}
+
+// numbers gives equal lists of choices the same number. A list is known by the
+// number of the rest of it and by one more choice.
+type numbers map[listed]int
+
+type listed struct {
+	rest   int
+	of, is *graph.Value
+	truth  bool
+}
+
+func (n numbers) of(rest int, c *choice) int {
+	key := listed{rest, c.of, c.is, c.truth}
+	id, ok := n[key]
+	if !ok {
+		id = len(n) + 1
+		n[key] = id
+	}
+	return id
 }
 
 // flow is every path that is at one point, with the values they share. Without
@@ -114,11 +149,6 @@ func (w *state) recordOn(p *path, what any) {
 		p.seen = w.history.after(p.seen, what)
 		w.changed(nil)
 	}
-}
-
-func (p *path) choose(c choice) {
-	c.before = p.known
-	p.known = &c
 }
 
 // on returns what a value is on this path.
@@ -177,7 +207,7 @@ func (w merging) merge(f flow) flow {
 	out := f.paths[:0:0]
 	for _, p := range f.paths {
 		p.known = w.relevant(f.env, p.known)
-		k := w.likeness(p, w.numberOf(p.known, nil))
+		k := w.likeness(p, p.known.id())
 		if i, ok := at[k]; ok {
 			out[i].last = out[i].last.or(p.last)
 			continue
@@ -222,7 +252,7 @@ func (w merging) collapse(paths []path) []path {
 			o.unknown = true
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
 		}
-		o.last, o.known = o.last.or(p.last), shared(o.known, p.known)
+		o.last, o.known = o.last.or(p.last), w.shared(o.known, p.known)
 		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
 		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
 	}
@@ -230,7 +260,7 @@ func (w merging) collapse(paths []path) []path {
 }
 
 // shared keeps the choices that two paths have in common.
-func shared(a, b *choice) *choice {
+func (m *memory) shared(a, b *choice) *choice {
 	type kind struct {
 		of, is *graph.Value
 		truth  bool
@@ -247,7 +277,7 @@ func shared(a, b *choice) *choice {
 		}
 	}
 	for _, k := range slices.Backward(kept) {
-		c = &choice{c, k.of, k.is, k.truth}
+		c = m.more(c, k.of, k.is, k.truth)
 	}
 	return c
 }
@@ -255,19 +285,30 @@ func shared(a, b *choice) *choice {
 // settle makes one path of two that differ only in the truth of one condition.
 // Together they say nothing about it.
 func (w merging) settle(paths []path) []path {
-	at := map[likeness]int{}
+	// apart is a path with one condition left open: the choices before it and
+	// those after it.
+	type apart struct {
+		like  likeness
+		of    *graph.Value
+		after int
+	}
+	at := map[apart]int{}
+	after := numbers{}
 	out := paths[:0:0]
 next:
 	for _, p := range paths {
-		keys := []likeness{}
+		var keys []apart
+		rest := 0
 		for c := p.known; c != nil; c = c.before {
 			if c.is != nil || c.join() {
+				rest = after.of(rest, c)
 				continue
 			}
-			k := w.likeness(p, w.numberOf(p.known, c))
+			k := apart{w.likeness(p, c.before.id()), c.of, rest}
+			rest = after.of(rest, c)
 			if i, ok := at[k]; ok {
 				if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
-					out[i].known = without(out[i].known, o)
+					out[i].known = w.without(out[i].known, o)
 					out[i].last = out[i].last.or(p.last)
 					continue next
 				}
@@ -284,11 +325,11 @@ next:
 
 func (c *choice) join() bool { return c.of != nil && c.of.Kind == joinKind }
 
-func without(c, drop *choice) *choice {
+func (m *memory) without(c, drop *choice) *choice {
 	if c == drop {
 		return c.before
 	}
-	return &choice{without(c.before, drop), c.of, c.is, c.truth}
+	return m.more(m.without(c.before, drop), c.of, c.is, c.truth)
 }
 
 // relevant drops the choices about values that nothing holds any more.
@@ -307,27 +348,9 @@ func (m *memory) relevant(e *env, c *choice) *choice {
 	}
 	var out *choice
 	for _, x := range slices.Backward(kept) {
-		out = &choice{out, x.of, x.is, x.truth}
+		out = m.more(out, x.of, x.is, x.truth)
 	}
 	return out
-}
-
-// numberOf gives equal lists of choices the same number. The truth of open is
-// left out.
-func (m *memory) numberOf(c, open *choice) int {
-	n := 0
-	var list []*choice
-	for ; c != nil; c = c.before {
-		list = append(list, c)
-	}
-	for _, x := range slices.Backward(list) {
-		if x == open {
-			n = m.choices.after(n, x.of)
-		} else {
-			n = m.choices.after(n, [3]any{x.of, x.is, x.truth})
-		}
-	}
-	return n
 }
 
 // join brings flows back together. A binding that differs becomes a joined
@@ -354,13 +377,13 @@ func (w *state) join(base *env, flows ...flow) flow {
 	values := make([]*graph.Value, len(live))
 	apart := len(out.paths) <= maxPaths // otherwise the paths become one, which knows no choice
 	for _, s := range changedSlots(base, live) {
-		one, same := (*graph.Value)(nil), true
+		one, set, same := (*graph.Value)(nil), false, true
 		for i, f := range live {
 			if values[i] = f.env.get(s); f.env.unset(s) {
 				continue
 			}
-			if one == nil {
-				one = values[i]
+			if !set {
+				one, set = values[i], true
 			}
 			same = same && values[i] == one
 		}
@@ -381,7 +404,8 @@ func (w *state) join(base *env, flows ...flow) flow {
 				end = first[i+1]
 			}
 			for j := first[i]; j < end; j++ {
-				out.paths[j].choose(choice{of: v, is: is})
+				p := &out.paths[j]
+				p.known = w.more(p.known, v, is, false)
 			}
 		}
 	}
@@ -422,8 +446,8 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 		is, known := w.truth(&p, guard)
 		if !known {
 			a, b := p, p
-			a.choose(choice{of: guard, truth: true})
-			b.choose(choice{of: guard})
+			a.known = w.more(a.known, guard, nil, true)
+			b.known = w.more(b.known, guard, nil, false)
 			yes.paths, no.paths = append(yes.paths, a), append(no.paths, b)
 		} else if is {
 			yes.paths = append(yes.paths, p)
