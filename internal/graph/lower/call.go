@@ -58,8 +58,7 @@ func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
 // holds says what a variable has in this activation.
 func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 	if n.Kind() == syntax.Call {
-		id, ok := willGive(w, n)
-		return checks.Held{Identity: id}, ok
+		return checks.Held{}, mayDiffer(w, n)
 	}
 	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
 		return checks.Held{}, false

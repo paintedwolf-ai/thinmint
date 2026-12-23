@@ -116,19 +116,21 @@ func outside(l *Lowerer, t syntax.Node) (resolve.Identity, bool) {
 	return id, id.Outcome == resolve.External
 }
 
-// willGive is the type that the language has of what a call gives, by what the
-// function declares. A double may stand in the place of the function.
-func willGive(w *state, n syntax.Node) (resolve.Identity, bool) {
-	fns, complete, _ := w.Functions(n.One(syntax.PartCallee))
-	if !complete || len(fns) != 1 || w.replaced || len(w.standing.begun) > 0 || fns[0].Has(syntax.IsAsync) {
-		return resolve.Identity{}, false
+// mayDiffer says that a double may answer a call of a function of the project,
+// so that what the function declares does not hold for what the call gives.
+func mayDiffer(w *state, n syntax.Node) bool {
+	callee := n.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
 	}
-	types := declaredResults(fns[0])
-	if len(types) != 1 {
-		return resolve.Identity{}, false
+	if b := w.Identity(callee).Binding; b != (resolve.Binding{}) && len(w.standing.in[w.slotOf(b)]) > 0 {
+		return true
 	}
-	id, ok := outside(w.Lowerer, types[0])
-	return id, ok && slices.Contains(w.rules.ImportImplicit.Modules, id.Module)
+	if !w.replaced {
+		return false
+	}
+	fns, _, _ := w.Functions(callee)
+	return len(fns) > 0
 }
 
 // ofLanguage is the type of a value that the language itself has, whose methods
