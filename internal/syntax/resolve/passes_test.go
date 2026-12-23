@@ -94,14 +94,16 @@ func TestTableReadInManyPlaces(t *testing.T) {
 }
 
 // Assumptions gathered while resolving unrelated bindings with the same spelling
-// (including wildcard imports) do not contaminate Touch.Assumed on cold or warm
-// lookups, while a binding's own assumptions are preserved.
+// (such as DirectorySearched or wildcard ImportSupplies) do not contaminate
+// Touch.Assumed on cold or warm lookups, while a binding's own assumptions
+// gathered through the cached passing() path are preserved.
 func TestPassesIsolatesAssumptionsByBinding(t *testing.T) {
 	t.Parallel()
 	source := map[string]string{
-		"a.py": "table = [1]\ndef touch_a():\n    table[0] = 2\n",
-		"b.py": "from ext import *\ntable = [1]\ndef touch_b():\n    table[0] = 2\n",
-		"c.py": "from ext import *\nother = table\n",
+		"a.py":                        "table = [1]\ndef touch_a():\n    table[0] = 2\n",
+		"third_party/kit/__init__.py": "table = [1]\ndef touch_kit():\n    table[0] = 2\n",
+		"b.py":                        "import kit\nalias = kit.table\n",
+		"c.py":                        "from ext import *\nother = table\n",
 	}
 	fnNamed := func(p *Program, file, name string) syntax.Node {
 		tree, ok := p.Tree(file)
@@ -119,10 +121,10 @@ func TestPassesIsolatesAssumptionsByBinding(t *testing.T) {
 		return slices.ContainsFunc(list, func(a Assumption) bool { return a.Reason == reason })
 	}
 
-	for _, order := range [][]string{{"a", "b", "a", "b"}, {"b", "a", "b", "a"}} {
+	for _, order := range [][]string{{"a", "kit", "a", "kit"}, {"kit", "a", "kit", "a"}} {
 		p := project(t, nil, source)
 		fnA := fnNamed(p, "a.py", "touch_a")
-		fnB := fnNamed(p, "b.py", "touch_b")
+		fnKit := fnNamed(p, "third_party/kit/__init__.py", "touch_kit")
 		for step, which := range order {
 			if which == "a" {
 				got := p.Touches(fnA)
@@ -133,15 +135,16 @@ func TestPassesIsolatesAssumptionsByBinding(t *testing.T) {
 					t.Errorf("order %v step %d (a): unexpected assumptions %v", order, step, got.Assumed)
 				}
 			} else {
-				got := p.Touches(fnB)
-				if len(got.Writes) != 1 || got.Writes[0].Name != "table" {
-					t.Errorf("order %v step %d (b): writes=%v", order, step, got.Writes)
+				got := p.Touches(fnKit)
+				if !slices.ContainsFunc(got.Writes, func(b Binding) bool { return b.Name == "table" }) ||
+					!slices.ContainsFunc(got.Writes, func(b Binding) bool { return b.Name == "alias" }) {
+					t.Errorf("order %v step %d (kit): expected table and alias in writes=%v", order, step, got.Writes)
 				}
-				if !hasReason(got.Assumed, NoImportSupplies) {
-					t.Errorf("order %v step %d (b): expected NoImportSupplies in %v", order, step, got.Assumed)
+				if !hasReason(got.Assumed, DirectorySearched) {
+					t.Errorf("order %v step %d (kit): expected DirectorySearched in %v", order, step, got.Assumed)
 				}
 				if hasReason(got.Assumed, ImportSupplies) {
-					t.Errorf("order %v step %d (b): contaminated with ImportSupplies in %v", order, step, got.Assumed)
+					t.Errorf("order %v step %d (kit): contaminated with ImportSupplies in %v", order, step, got.Assumed)
 				}
 			}
 		}
