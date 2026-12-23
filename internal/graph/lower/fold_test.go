@@ -314,9 +314,10 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 		// Cache soundness: evaluating (x == 1) outside any assumption produces
 		// unknown, and evaluating it inside bothArmsAgree proves true on a=true
 		// and false on a=false. Neither branch-specific answer may leak into the
-		// shared/outer cache (so `(x == 1) or (x == 1)` stays open with 2 paths),
-		// and an outer cached unknown must not suppress proving `x == y` under
-		// active assumptions.
+		// shared/outer cache (so `(x == 1) or (x == 1)` stays open with 2 paths:
+		// one running the true-arm check at line 8 and the other running the
+		// distinct else-arm control at line 10), and an outer cached unknown
+		// must not suppress proving `x != y` false under active assumptions.
 		cacheSound := lowerPython(t, map[string]string{
 			"test_a.py": `def test_a():
     a = flag()
@@ -325,7 +326,9 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
     if (x == 1) or (x == 1):
         if x == 2:
             assert False
-        assert True
+        assert x == 1
+    else:
+        assert x == 2
     if x != y:
         assert False
 `,
@@ -333,8 +336,26 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 		if len(cacheSound.Paths) != 2 {
 			t.Errorf("cache soundness: expected 2 paths for (x == 1) or (x == 1), got %d", len(cacheSound.Paths))
 		}
+		trueArmPaths, elseArmPaths := 0, 0
+		for i, p := range cacheSound.Paths {
+			var lines []int
+			for _, c := range p.Checks {
+				lines = append(lines, c.Span.Line)
+			}
+			switch {
+			case slices.Equal(lines, []int{8}):
+				trueArmPaths++
+			case slices.Equal(lines, []int{10}):
+				elseArmPaths++
+			default:
+				t.Errorf("cache soundness: path %d ran check lines %v, want [8] or [10]", i, lines)
+			}
+		}
+		if trueArmPaths != 1 || elseArmPaths != 1 {
+			t.Errorf("cache soundness: got %d true-arm paths and %d else-arm paths, want 1 and 1", trueArmPaths, elseArmPaths)
+		}
 		for _, c := range cacheSound.Checks {
-			if c.Span.Line == 7 || c.Span.Line == 10 {
+			if c.Span.Line == 7 || c.Span.Line == 12 {
 				onPath, known := cacheSound.OnModeledPath(c)
 				if onPath || !known {
 					t.Errorf("cache soundness: unreachable assert False at line %d reported onPath=%v known=%v", c.Span.Line, onPath, known)
