@@ -1195,3 +1195,42 @@ func TestReasonOfAPath(t *testing.T) {
 		}
 	}
 }
+
+// Whether another test runs a check that this one leaves out.
+func TestRunsInAnotherTest(t *testing.T) {
+	py := func(own, other string) map[string]string {
+		return python("import vendor\nfrom shop import total\n\ndef check(x, strict):\n    if strict:\n        assert total(x) == 4\n\ndef test_total():\n    " + own + "\n\ndef test_other():\n    " + other + "\n")
+	}
+	helper := "func check(t *testing.T, strict bool) {\n\tif strict {\n\t\trequire.Equal(t, 2, total(1))\n\t}\n}\n\n"
+	gone := func(own, other string) map[string]string {
+		return golang("import (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/require\"\n)\n\n" + helper + "func TestTotal(t *testing.T) {\n\t" + own + "\n}\n\nfunc TestOther(t *testing.T) {\n\t" + other + "\n}\n")
+	}
+	for name, c := range map[string]struct {
+		files       map[string]string
+		runs, known bool
+	}{
+		"another runs it":               {py("check(1, False)", "check(1, True)"), true, true},
+		"none runs it":                  {py("check(1, False)", "check(2, False)"), false, true},
+		"another gives it away":         {py("check(1, False)", "vendor.run(check)"), false, false},
+		"this one gives it away":        {py("check(1, False)\n    vendor.run(check)", "check(2, False)"), false, false},
+		"given away, and run":           {py("check(1, False)\n    vendor.run(check)", "check(1, True)"), true, true},
+		"another gives something away":  {py("check(1, False)", "vendor.run(total)"), false, true},
+		"go, another runs it":           {gone("check(t, false)", "check(t, true)"), true, true},
+		"go, another file may call it":  {gone("check(t, false)", "check(t, false)"), false, false},
+		"go, a check in the test alone": {gone("if false {\n\t\trequire.Equal(t, 2, total(1))\n\t}", "total(1)"), false, true},
+	} {
+		r, err := readCore(c.files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tests := r.all()
+		if len(tests) != 2 || len(tests[0].Checks) == 0 {
+			t.Errorf("%s: %d tests, or the check is not in the facts", name, len(tests))
+			continue
+		}
+		x := tests[0]
+		if runs, known := x.RunsInAnother(x.Checks[0], tests); runs != c.runs || known != c.known {
+			t.Errorf("%s: runs %v, known %v, want %v and %v", name, runs, known, c.runs, c.known)
+		}
+	}
+}

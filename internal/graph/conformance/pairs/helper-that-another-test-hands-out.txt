@@ -13,6 +13,8 @@ pairs:
     note: "vendor may call check"
 -- py/positive/shop.py --
 def price(x):
+    if x < 0:
+        raise ValueError('negative')
     return x * 2
 -- py/positive/test_shop.py --
 import vendor
@@ -20,21 +22,24 @@ import vendor
 import shop
 
 
-def check(x, strict=True):
-    assert x == 2
-    if not strict:
-        return
-    assert shop.price(x) == 4
+def check(x):
+    try:
+        y = shop.price(x)
+        assert y == 4
+    except ValueError:
+        pass
 
 
 def test_loose():
-    check(shop.price(1), False)
+    check(-1)
 
 
 def test_other():
     vendor.run(shop.price)
 -- py/control/shop.py --
 def price(x):
+    if x < 0:
+        raise ValueError('negative')
     return x * 2
 -- py/control/test_shop.py --
 import vendor
@@ -42,21 +47,24 @@ import vendor
 import shop
 
 
-def check(x, strict=True):
-    assert x == 2
-    if not strict:
-        return
-    assert shop.price(x) == 4
+def check(x):
+    try:
+        y = shop.price(x)
+        assert y == 4
+    except ValueError:
+        pass
 
 
 def test_loose():
-    check(shop.price(1), False)
+    check(-1)
 
 
 def test_other():
-    check(shop.price(1), True)
+    check(2)
 -- py/unknown/shop.py --
 def price(x):
+    if x < 0:
+        raise ValueError('negative')
     return x * 2
 -- py/unknown/test_shop.py --
 import vendor
@@ -64,15 +72,16 @@ import vendor
 import shop
 
 
-def check(x, strict=True):
-    assert x == 2
-    if not strict:
-        return
-    assert shop.price(x) == 4
+def check(x):
+    try:
+        y = shop.price(x)
+        assert y == 4
+    except ValueError:
+        pass
 
 
 def test_loose():
-    check(shop.price(1), False)
+    check(-1)
 
 
 def test_other():
