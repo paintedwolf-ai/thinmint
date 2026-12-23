@@ -30,6 +30,12 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		"py attempts": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def test_a():\n    out = []\n" + repeat(n, "    try:\n        out = make(#)\n    except ValueError:\n        out = None\n") + "    assert out\n"}
 		},
+		"py cleanup": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    try:\n" + repeat(n, "        a# = make(#)\n        a#.size = 1\n") + "        assert a0\n    finally:\n        clean()\n"}
+		},
+		"py cleanup and checks": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    try:\n" + repeat(n, "        a# = make(#)\n        assert a#.size\n") + "    finally:\n        clean()\n"}
+		},
 		"py helper calls": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def same(a, b):\n    left = a.value\n    right = b.value\n    assert left == right\n\ndef test_a():\n" + repeat(n, "    same(make(#), make(0))\n")}
 		},
