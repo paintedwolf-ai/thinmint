@@ -99,21 +99,28 @@ func (c *Convention) Fits(row, name string) bool {
 }
 
 // Marks says that the annotation, or a member of it without a row of its own, is a
-// mark that the project can read, and by what. A member name
-// is enough for that, since a mark that is read is only unknown.
+// mark that the project can read. A member name is enough for that, since a mark
+// that is read is only unknown.
 type Marks struct {
-	ReadBy     []string          `doc:"read_by,required"` // members, with the name of the mark as the first argument
-	Configured []string          `doc:"configured"`       // the options of the runner that select tests by their marks
-	Given      map[string]string `doc:"given"`            // the options that put the mark on every async test, each with the value that does
-	Declared   *Declared         `doc:"declared"`
+	Given    map[string]string `doc:"given"` // the options that put the mark on every async test, each with the value that does
+	Declared *Declared         `doc:"declared"`
+}
+
+// MarkReaders says how the marks of a framework are read, by the code of a project
+// and by the options of the runner.
+type MarkReaders struct {
+	ReadBy     []string `doc:"read_by,required"` // members, with the name of the mark as the first argument
+	Objects    []string `doc:"objects,required"` // the types that have these members, or lead to an object that has
+	Files      []string `doc:"files"`            // the names of the files that the runner loads as its own code
+	Hooks      string   `doc:"hooks"`            // how the names of the functions begin that the runner calls
+	Configured []string `doc:"configured"`       // the options that select tests by their marks
 }
 
 // Declared says how a project declares a mark as its own: in an option of the
 // runner with one mark to a line, or by a call that adds such a line to it.
 type Declared struct {
-	Option string   `doc:"option,required"`
-	By     string   `doc:"by"` // a member that is called with the option and the line
-	In     []string `doc:"in"` // the names of the files around a test that can call it
+	Option string `doc:"option,required"`
+	By     string `doc:"by"` // a member that is called with the option and the line
 }
 
 // Rows says where the rows of a test come from and how they reach it.
