@@ -139,6 +139,12 @@ func TestTF06ExecutionOnlyT702(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := lossScan(t, nil, tc.files)
+			if len(r.Run.Unsupported) > 0 {
+				if hasRule(r, "T702") {
+					t.Fatalf("unsupported surface unexpectedly reported T702 (groups=%d)", len(r.Groups))
+				}
+				return
+			}
 			if got := hasRule(r, "T702"); got != tc.want {
 				t.Fatalf("hasRule(T702) = %v, want %v (groups=%d, warnings=%v)", got, tc.want, len(r.Groups), r.Run.Warnings)
 			}

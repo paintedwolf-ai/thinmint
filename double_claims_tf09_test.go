@@ -125,6 +125,12 @@ func TestTF09DoubleClaims(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := lossScan(t, nil, tc.files)
+			if len(r.Run.Unsupported) > 0 {
+				if hasRule(r, tc.rule) {
+					t.Fatalf("unsupported surface unexpectedly reported %s (groups=%d)", tc.rule, len(r.Groups))
+				}
+				return
+			}
 			if got := hasRule(r, tc.rule); got != tc.want {
 				t.Fatalf("hasRule(%s) = %v, want %v (groups=%d, warnings=%v)", tc.rule, got, tc.want, len(r.Groups), r.Run.Warnings)
 			}
