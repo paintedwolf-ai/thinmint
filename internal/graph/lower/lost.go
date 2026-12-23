@@ -200,10 +200,12 @@ func value(lost []pending, s *slot, was *graph.Value, from int) *graph.Value {
 		by = append(by, p.between(p.of.losable(s, from))...)
 	}
 	lastFirst(by)
-	for x := l; len(by) == 0; x = x.before[0] { // known again on one path, and lost before that on another
-		if x.by != nil {
-			by = []writer{{x.by, x.by, x.at}}
+	if len(by) == 0 { // known again on one path, and lost before that on another
+		x := l
+		for x.by == nil {
+			x = x.before[0]
 		}
+		by = []writer{{x.by, x.by, x.at}}
 	}
 	last := by[0].last
 	v := &graph.Value{Span: last.Span, Kind: "id", Raw: s.title(), Type: was.Type, Unknown: true, PossibleWriter: last.Origin}
