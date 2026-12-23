@@ -357,11 +357,12 @@ func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
 	if n.Has(syntax.IsCallable) || n.Kind() == syntax.Lambda {
 		return "callable"
 	}
-	if fns, complete := r.names.Functions(n); complete && len(fns) > 0 {
+	if fns, complete, _ := r.names.Functions(n); complete && len(fns) > 0 {
 		return "callable"
 	}
 	out := frameworks.ArgumentType("")
-	for i, k := range r.names.Kinds(n) {
+	kinds, _ := r.names.Kinds(n)
+	for i, k := range kinds {
 		t := frameworks.ArgumentType(k)
 		if known, ok := argumentTypes[k]; ok {
 			t = known

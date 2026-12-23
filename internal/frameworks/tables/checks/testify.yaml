@@ -43,8 +43,9 @@ names:
   IsNonDecreasing: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
   InDelta: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: absolute}, {message: {rest: 4}}], compares: [close], returns: passed}
   WithinDuration: InDelta
-  InDeltaSlice: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: absolute}, {message: {rest: 4}}], compares: [close, deep], returns: passed}
-  InDeltaMapValues: InDeltaSlice
+  # It compares only as many items as the actual slice has, so a shorter one passes.
+  InDeltaSlice: {effect: check, kind: unknown, subject: {argument: 2}, operands: [{handle: 0}, {arguments: 1}, {arguments: 3}, {message: {rest: 4}}], returns: passed}
+  InDeltaMapValues: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: absolute}, {message: {rest: 4}}], compares: [close, deep], returns: passed}
   InEpsilon: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: relative}, {message: {rest: 4}}], compares: [close], returns: passed}
   InEpsilonSlice: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: relative}, {message: {rest: 4}}], compares: [close, deep], returns: passed}
   WithinRange: {effect: check, kind: within, subject: {argument: 1}, operands: [{handle: 0}, {bound: 2, included: true}, {bound: 3, included: true}, {message: {rest: 4}}], returns: passed}
@@ -107,7 +108,7 @@ names:
   InDeltaf: InDelta
   WithinDurationf: InDelta
   InDeltaSlicef: InDeltaSlice
-  InDeltaMapValuesf: InDeltaSlice
+  InDeltaMapValuesf: InDeltaMapValues
   InEpsilonf: InEpsilon
   InEpsilonSlicef: InEpsilonSlice
   WithinRangef: WithinRange
