@@ -1,0 +1,175 @@
+# https://www.chaijs.com/api/assert. The checks of keys, of own members and of changes have
+# no row. include with an object means either an element or, if the first value is an
+# object too, its members.
+framework: chai-assert
+surfaces: [js, ts, tsx]
+bind:
+- import: chai.assert
+- import: vitest.assert
+throws: chai.AssertionError
+failure: throw
+names:
+  isOk: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}
+  ok: isOk
+  isNotOk: {effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: 1}]}
+  notOk: isNotOk
+  # This is ==, unlike the equal of expect.
+  equal: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [loose]}
+  notEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [loose]}
+  strictEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  notStrictEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  deepEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, same_type]}
+  notDeepEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, same_type]}
+  deepStrictEqual: deepEqual
+  isAbove: {effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: 1}, {message: 2}]}
+  isAtLeast: {effect: check, kind: ge, subject: {argument: 0}, operands: [{bound: 1}, {message: 2}]}
+  isBelow: {effect: check, kind: lt, subject: {argument: 0}, operands: [{bound: 1}, {message: 2}]}
+  isAtMost: {effect: check, kind: le, subject: {argument: 0}, operands: [{bound: 1}, {message: 2}]}
+  isTrue: {effect: check, kind: identity, subject: {argument: 0}, operands: [{expected: {value: true}}, {message: 1}]}
+  isNotTrue: {effect: check, kind: nonidentity, subject: {argument: 0}, operands: [{expected: {value: true}}, {message: 1}]}
+  isFalse: {effect: check, kind: identity, subject: {argument: 0}, operands: [{expected: {value: false}}, {message: 1}]}
+  isNotFalse: {effect: check, kind: nonidentity, subject: {argument: 0}, operands: [{expected: {value: false}}, {message: 1}]}
+  isNull: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}], nulls: ["null"]}
+  isNotNull: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}], nulls: ["null"]}
+  isUndefined: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}], nulls: [undefined]}
+  isDefined: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}], nulls: [undefined]}
+  notExists: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}], nulls: ["null", undefined]}
+  exists: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}], nulls: ["null", undefined]}
+  isNaN: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  isNotNaN: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], negates: next}
+  isCallable: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  isNotCallable: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], negates: next}
+  isNumeric: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  isNotNumeric: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], negates: next}
+  isExtensible: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  isNotExtensible: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], negates: next}
+  isSealed: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  isNotSealed: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], negates: next}
+  isFrozen: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  isNotFrozen: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], negates: next}
+  isFinite: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  isIterable: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  isEmpty: {effect: check, kind: empty, subject: {argument: 0}, operands: [{message: 1}]}
+  isNotEmpty: {effect: check, kind: nonempty, subject: {argument: 0}, operands: [{message: 1}]}
+  isFunction: isCallable
+  isNotFunction: isNotCallable
+  empty: isEmpty
+  notEmpty: isNotEmpty
+  extensible: isExtensible
+  notExtensible: isNotExtensible
+  sealed: isSealed
+  notSealed: isNotSealed
+  frozen: isFrozen
+  notFrozen: isNotFrozen
+  isObject: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: object}}, {message: 1}], view: type}
+  isNotObject: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: object}}, {message: 1}], view: type}
+  isArray: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: array}}, {message: 1}], view: type}
+  isNotArray: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: array}}, {message: 1}], view: type}
+  isString: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: string}}, {message: 1}], view: type}
+  isNotString: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: string}}, {message: 1}], view: type}
+  isNumber: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: number}}, {message: 1}], view: type}
+  isNotNumber: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: number}}, {message: 1}], view: type}
+  isBoolean: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: boolean}}, {message: 1}], view: type}
+  isNotBoolean: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: boolean}}, {message: 1}], view: type}
+  typeOf: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], view: type}
+  notTypeOf: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], view: type}
+  instanceOf: {effect: check, kind: type, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], accepts_type: subtype}
+  notInstanceOf: {effect: check, kind: type, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], accepts_type: subtype, negates: next}
+  include:
+  - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, real]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, object]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  notInclude:
+  - {takes: {types: [any, text]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, real]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, object]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], negates: next}
+  deepInclude:
+  - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, real]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, object]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  notDeepInclude:
+  - {takes: {types: [any, text]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, real]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, object]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep], negates: next}
+  match: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex}
+  notMatch: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex, negates: next}
+  property: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1}, {message: 2}]}
+  notProperty: {effect: check, kind: lacks_key, subject: {argument: 0}, operands: [{key: 1}, {message: 2}]}
+  propertyVal: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1}, {expected: 2}, {message: 3}]}
+  notPropertyVal: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1}, {expected: 2}, {message: 3}], negates: next}
+  deepPropertyVal: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1}, {expected: 2}, {message: 3}], compares: [deep]}
+  notDeepPropertyVal: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1}, {expected: 2}, {message: 3}], compares: [deep], negates: next}
+  nestedProperty: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1, path: true}, {message: 2}]}
+  notNestedProperty: {effect: check, kind: lacks_key, subject: {argument: 0}, operands: [{key: 1, path: true}, {message: 2}]}
+  nestedPropertyVal: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1, path: true}, {expected: 2}, {message: 3}]}
+  notNestedPropertyVal: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1, path: true}, {expected: 2}, {message: 3}], negates: next}
+  deepNestedPropertyVal: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1, path: true}, {expected: 2}, {message: 3}], compares: [deep]}
+  notDeepNestedPropertyVal: {effect: check, kind: has_key, subject: {argument: 0}, operands: [{key: 1, path: true}, {expected: 2}, {message: 3}], compares: [deep], negates: next}
+  lengthOf: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], view: size}
+  closeTo: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute}, {message: 3}], compares: [close]}
+  approximately: closeTo
+  sameMembers: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [ignores_order]}
+  notSameMembers: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [ignores_order]}
+  sameDeepMembers: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, ignores_order]}
+  notSameDeepMembers: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, ignores_order]}
+  sameOrderedMembers: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [in_order]}
+  notSameOrderedMembers: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [in_order]}
+  sameDeepOrderedMembers: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, in_order]}
+  notSameDeepOrderedMembers: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, in_order]}
+  includeMembers: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  notIncludeMembers: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], negates: next}
+  includeDeepMembers: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  notIncludeDeepMembers: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep], negates: next}
+  containsSubset: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, partial]}
+  doesNotContainSubset: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, partial], negates: next}
+  containSubset: containsSubset
+  oneOf: {effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  ifError: {effect: check, kind: falsy, subject: {argument: 0}}
+  throws:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_fail, returns: failure}
+  - {takes: {count: [2], types: [any, class]}, effect: check, subject: {argument: 0}, operands: [{failure: 1}, {message: 3}], use: must_fail, returns: failure}
+  - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 3}], use: must_fail, view: message, returns: failure}
+  - {takes: {types: [any, pattern]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 3}], use: must_fail, syntax: regex, view: message, returns: failure}
+  - {takes: {types: [any, class, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{failure: 1}, {expected: 2}, {message: 3}], use: must_fail, view: message, returns: failure}
+  - {takes: {types: [any, class, pattern]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{failure: 1}, {expected: 2}, {message: 3}], use: must_fail, syntax: regex, view: message, returns: failure}
+  throw: throws
+  Throw: throws
+  doesNotThrow:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_not_fail}
+  fail:
+  - {takes: {count: [0, 1]}, effect: failure, operands: [{message: 0}]}
+  - {takes: {count: [2, 3, 4]}, effect: failure, operands: [{arguments: 0}, {expected: 1}, {message: 2}, {operator: 3}]}
+  # These look at own or nested members, at a set of keys, or at the order of a part.
+  operator: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  ownInclude: operator
+  notOwnInclude: operator
+  deepOwnInclude: operator
+  notDeepOwnInclude: operator
+  nestedInclude: operator
+  notNestedInclude: operator
+  deepNestedInclude: operator
+  notDeepNestedInclude: operator
+  ownProperty: operator
+  notOwnProperty: operator
+  ownPropertyVal: operator
+  notOwnPropertyVal: operator
+  deepOwnPropertyVal: operator
+  notDeepOwnPropertyVal: operator
+  hasAnyKeys: operator
+  hasAllKeys: operator
+  containsAllKeys: operator
+  doesNotHaveAnyKeys: operator
+  doesNotHaveAllKeys: operator
+  hasAnyDeepKeys: operator
+  hasAllDeepKeys: operator
+  containsAllDeepKeys: operator
+  doesNotHaveAnyDeepKeys: operator
+  doesNotHaveAllDeepKeys: operator
+  includeOrderedMembers: operator
+  notIncludeOrderedMembers: operator
+  includeDeepOrderedMembers: operator
+  notIncludeDeepOrderedMembers: operator

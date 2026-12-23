@@ -1,0 +1,34 @@
+# https://sinonjs.org. A stub does not run the original, and a spy does. An object as the
+# only argument replaces all of its methods, which has no row.
+framework: sinon
+surfaces: [js, ts, tsx]
+bind:
+- import: sinon
+- import: sinon.default
+- chain: sinon-sandbox
+names:
+  spy:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-double}
+  - {takes: {count: [1], types: [callable]}, effect: double, original: not_called, sets: implementation, operands: [{result: 0}], yields: sinon-double}
+  - {takes: {count: [2]}, effect: double, replaces: {object: 0, member: 1}, during: open, original: called, yields: sinon-double}
+  stub:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-double}
+  - {takes: {count: [2]}, effect: double, replaces: {object: 0, member: 1}, during: open, original: not_called, yields: sinon-double}
+  fake:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-double}
+  - {takes: {count: [1], types: [callable]}, effect: double, original: not_called, sets: implementation, operands: [{result: 0}], yields: sinon-double}
+  fake.returns: {effect: double, original: not_called, sets: value, operands: [{result: 0}], yields: sinon-double}
+  fake.throws: {effect: double, original: not_called, sets: failure, operands: [{result: 0}], yields: sinon-double}
+  fake.resolves: {effect: double, original: not_called, sets: value, operands: [{result: 0}], settles: value, yields: sinon-double}
+  fake.rejects: {effect: double, original: not_called, sets: value, operands: [{result: 0}], settles: failure, yields: sinon-double}
+  restore: {effect: double, ends: all}
+  resetHistory: {effect: double, clears: true}
+  resetBehavior: {effect: double, sets: implementation}
+  reset: {effect: double, clears: true, sets: implementation}
+  # It returns the replacement.
+  replace: {effect: double, replaces: {object: 0, member: 1}, during: open, original: not_called, sets: binding, operands: [{result: 2}], gives: sinon-double, returns: given}
+  mock:
+  - {takes: {count: [0]}, effect: double, original: not_called, yields: sinon-expectation}
+  - {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: sinon-mock}
+  createSandbox:
+  - {takes: {count: [0]}, effect: none, yields: sinon-sandbox}

@@ -1,0 +1,10 @@
+framework: jest
+surfaces: [js, ts, tsx]
+bind:
+- chain: jest-suite
+- chain: web-suite
+names:
+  only: {modifies: [focus]}
+  skip: {modifies: [skip]}
+  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
+  (): {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}

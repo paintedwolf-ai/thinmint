@@ -1,0 +1,37 @@
+# https://sinonjs.org/concepts/assertions/ and src/sinon/assert.js. The checks of
+# unknown kind compare several calls, or accept a call with more arguments.
+framework: sinon-assert
+surfaces: [js, ts, tsx]
+bind:
+- import: sinon.assert
+- import: sinon.default.assert
+- chain: sinon-assert
+failure: throw
+names:
+  called: {effect: check, kind: interaction, subject: {argument: 0}}
+  notCalled: {effect: check, kind: interaction, subject: {argument: 0}, negates: next}
+  calledOnce: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 1}}]}
+  calledTwice: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 2}}]}
+  calledThrice: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 3}}]}
+  callCount: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: 1}]}
+  calledWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
+  calledOnceWithExactly: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{count: {value: 1}}, {matcher: {rest: 1}, group: sinon}, {arguments: {rest: 1}}], compares: [deep]}
+  match: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledOn: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledOn: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledWithNew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledWithNew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledOnceWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  neverCalledWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  calledOnceWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  neverCalledWithMatch: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysCalledWithExactly: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  threw: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  alwaysThrew: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}]}
+  callOrder: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  pass: {effect: none}
+  fail: {effect: failure, operands: [{message: 0}]}
