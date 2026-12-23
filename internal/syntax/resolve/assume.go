@@ -26,6 +26,7 @@ const (
 	FileLoaded        Assumes = "the file is loaded"
 	FileNotLoaded     Assumes = "the file that declares it too is not loaded"
 	LibraryNamed      Assumes = "the package of this name is the one in the tree"
+	StreamKept        Assumes = "code that may not run with the test, or was not read, does not replace what the output goes to"
 	AnnotationKeeps   Assumes = "the annotation gives back what it marks"
 	SetsElsewhere     Assumes = "a call that sets a member whose name or object is not known does not set this one"
 )

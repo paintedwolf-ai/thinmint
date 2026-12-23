@@ -52,10 +52,7 @@ func (w chooser) onlyChooses(n syntax.Node) (first syntax.Node, only verdict) {
 // neither checks nor throws.
 func (w chooser) harmlessCall(n syntax.Node) verdict {
 	if _, ok := w.asRow(n); ok {
-		if w.writes(n) {
-			return yes
-		}
-		return no
+		return w.onlyWrites(n)
 	}
 	fns, complete, _ := w.Functions(n.One(syntax.PartCallee))
 	if !complete || len(fns) == 0 {
@@ -75,22 +72,20 @@ func (w chooser) harmless(fn syntax.Node) verdict {
 	switch {
 	case s.acts == yes || s.throws || s.generates || fn.Has(syntax.IsAsync):
 		return no
-	case s.acts == perhaps:
-		return perhaps
+	case s.acts == perhaps || s.hides || len(s.writes)+len(s.changes) > 0:
+		return perhaps // the test may look at what it leaves behind
 	}
-	return yes
+	out := yes
+	for _, row := range s.prints {
+		out = min(out, w.unseen(row, fn))
+	}
+	return out
 }
 
-// writes says that a table describes a call as output.
-func (w chooser) writes(n syntax.Node) bool {
-	e, ok := w.Read(w.runners, w.holds, n)
-	return ok && len(e.Gaps) == 0 && len(e.Steps) == 1 && e.Steps[0].Row != nil && e.Steps[0].Row.Effect == "output"
-}
-
-// inert records a comparison that cannot fail the test. Where something looks
-// at a failure, the comparison may be there to raise it.
+// inert records a comparison that cannot fail the test, if it is of some variant.
+// Where something looks at a failure, the comparison may be there to raise it.
 func (w *walker) inert(n syntax.Node, variant string, v *graph.Value) {
-	if v == nil || !w.now.live() || w.expecting() {
+	if variant == "" || v == nil || !w.now.live() || w.expecting() {
 		return
 	}
 	if is, known := w.TestCode(functionAround(n)); !known || !is {
@@ -138,15 +133,4 @@ func (w *knowledge) valued(block syntax.Node) bool {
 	}
 	fn := functionAround(block)
 	return !fn.Valid() || w.ending(fn, &graph.Value{}) != nil
-}
-
-// onlyOutput says that an arm does nothing but write something.
-func (w chooser) onlyOutput(arm syntax.Node) bool {
-	items := []syntax.Node{arm.One(syntax.PartBody)}
-	if items[0].Valid() && items[0].Kind() == syntax.Block {
-		items = items[0].All(syntax.PartItems)
-	}
-	return len(items) > 0 && !slices.ContainsFunc(items, func(i syntax.Node) bool {
-		return !i.Valid() || i.Kind() != syntax.Call || !w.writes(i)
-	})
 }

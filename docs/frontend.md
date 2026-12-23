@@ -1641,6 +1641,17 @@ as Go's `recover` does. The value is unknown. Neither side of a condition on it 
 certain to be possible, and either may be the handler of a panic. A path that a panic
 was leaving is unknown after the call.
 
+**`output`** writes something and has no other effect. `stream` says where: `stdout`,
+`stderr` or `given`, for a writer that the call gets. `seen_by` lists the full names by
+which other code can get what is written, such as `os.Stdout` or
+`contextlib.redirect_stdout`. A comparison that only decides whether something is written
+cannot fail the test. If the runner compares the standard output, as for a Go example
+with an output comment, it can. If a file that the test is written in uses one of the
+names otherwise than to write, or the test gets a value of such a type, that is unknown.
+So it is if a file that runs with the test, such as another of its package, a
+`conftest.py` or a module that it imports, gives one of the names another value. If a file
+that may run with it does, or one was not read, the finding relies on an assumption.
+
 **`skip`** ends the test without a verdict. `skip_when: true`, `false` or
 `unknown` says which value of the operand with the role `condition` skips.
 Without the field the call always skips. The operand is found by its role, since a

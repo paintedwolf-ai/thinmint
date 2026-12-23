@@ -19,7 +19,7 @@ names:
   unreachable: panic
   todo: panic
   unimplemented: panic
-  print: {effect: output, operands: [{message: {rest: 0}}]}
+  print: {effect: output, stream: stdout, operands: [{message: {rest: 0}}]}
   println: print
-  eprint: print
-  eprintln: print
+  eprint: {effect: output, stream: stderr, operands: [{message: {rest: 0}}]}
+  eprintln: eprint
