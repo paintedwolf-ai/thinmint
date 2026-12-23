@@ -1,0 +1,15 @@
+obligation: "A tuple with a comparison and a message is not empty, so a check of it cannot fail."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "The entries of a written tuple are always there to read."
+-- py/positive/test_a.py --
+def test_a():
+    assert (compute() == 1, "message")
+-- py/control/test_a.py --
+def test_a():
+    assert compute() == 1, "message"

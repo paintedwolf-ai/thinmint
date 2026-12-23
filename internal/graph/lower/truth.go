@@ -1,0 +1,193 @@
+package lower
+
+import (
+	"cmp"
+	"math"
+	"slices"
+	"strconv"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// symbols gives each operator the name that the facts use for it.
+var symbols = map[syntax.Operator]string{
+	syntax.OpEq: "==", syntax.OpNe: "!=", syntax.OpSame: "===", syntax.OpNotSame: "!==",
+	syntax.OpLooseEq: "~=", syntax.OpLooseNe: "!~=", syntax.OpLt: "<", syntax.OpLe: "<=", syntax.OpGt: ">", syntax.OpGe: ">=",
+	syntax.OpNot: "!", syntax.OpIn: "in", syntax.OpNotIn: "not in",
+	syntax.OpAdd: "+", syntax.OpSub: "-", syntax.OpMul: "*", syntax.OpDiv: "/", syntax.OpMod: "%", syntax.OpAddress: "&",
+}
+
+func symbol(op syntax.Operator) string {
+	if s, ok := symbols[op]; ok {
+		return s
+	}
+	return string(op)
+}
+
+// truth says whether a value is true in a condition on this path.
+func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
+	return truths{w, p, map[*graph.Value]answered{}}.of(v)
+}
+
+// truths reads conditions that share parts on one path, each part once.
+type truths struct {
+	*state
+	path  *path
+	known map[*graph.Value]answered
+}
+
+type answered struct{ is, known bool }
+
+func (t truths) of(v *graph.Value) (is, known bool) {
+	a, ok := t.known[v]
+	if !ok {
+		a.is, a.known = t.read(t.path, v)
+		t.known[v] = a
+	}
+	return a.is, a.known
+}
+
+func (t truths) read(p *path, v *graph.Value) (is, known bool) {
+	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
+		return c.truth, true
+	}
+	v = t.on(p, v)
+	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
+		return c.truth, true
+	}
+	if lit := t.about[v].literal; lit != nil {
+		return truthOf(*lit, t.rules.ValueFalsy)
+	}
+	if v.Kind != expressionKind {
+		return v.AlwaysTruthy, v.AlwaysTruthy
+	}
+	switch {
+	case v.Name == "!" && len(v.Args) == 1:
+		is, known = t.of(v.Args[0])
+		return !is, known
+	case composed(v):
+		// The right part decides only where the left one does not.
+		or := v.Name == symbol(syntax.OpOr)
+		if is, known = t.of(v.Args[0]); known && is == or {
+			return is, true
+		}
+		right, sure := t.of(v.Args[1])
+		return right, sure && (known || right == or)
+	case len(v.Args) == 2:
+		a, b := t.on(p, v.Args[0]), t.on(p, v.Args[1])
+		x, y := t.about[a].literal, t.about[b].literal
+		if x != nil && y != nil {
+			return compare(v.Name, *x, *y)
+		}
+	}
+	return false, false
+}
+
+// on is what a value is on a path. The result of a call that was entered is what
+// the function had.
+func (w *state) on(p *path, v *graph.Value) *graph.Value {
+	for v = p.on(v); w.about[v].stands != nil; {
+		v = p.on(w.about[v].stands)
+	}
+	return v
+}
+
+// composed says that a value is a condition made of two others.
+func composed(v *graph.Value) bool {
+	return v.Kind == expressionKind && len(v.Args) == 2 && (v.Name == symbol(syntax.OpAnd) || v.Name == symbol(syntax.OpOr))
+}
+
+// truthOf applies the rule value.falsy to a literal.
+func truthOf(l syntax.LiteralValue, falsy []string) (is, known bool) {
+	if !l.Complete {
+		return false, false
+	}
+	is = true
+	switch l.Form {
+	case "bool":
+		return l.Value == "true", true
+	case "null":
+		return false, true
+	case "text", "bytes":
+		is = !(l.Value == "" && slices.Contains(falsy, "empty_text") || l.Value == "0" && slices.Contains(falsy, "zero_text"))
+	case "number":
+		n, err := strconv.ParseFloat(l.Value, 64)
+		if err != nil {
+			return false, false
+		}
+		is = n != 0 || !slices.Contains(falsy, "zero")
+	default:
+		return false, false
+	}
+	return is, true
+}
+
+// compare decides a comparison of two literals of one form.
+func compare(op string, x, y syntax.LiteralValue) (is, known bool) {
+	if !x.Complete || !y.Complete {
+		return false, false
+	}
+	var order int
+	switch {
+	case x.Form != y.Form:
+		return false, false
+	case x.Form == "number":
+		a, err := strconv.ParseFloat(x.Value, 64)
+		b, err2 := strconv.ParseFloat(y.Value, 64)
+		if err != nil || err2 != nil {
+			return false, false
+		}
+		if order = cmp.Compare(a, b); order == 0 && x.Value != y.Value && math.Abs(a) >= 1<<53 {
+			return false, false // more digits than the comparison sees
+		}
+	case x.Form == "text" || x.Form == "bool" || x.Form == "null":
+		order = cmp.Compare(x.Value, y.Value)
+	default:
+		return false, false
+	}
+	switch op {
+	case "==":
+		return order == 0, true
+	case "!=":
+		return order != 0, true
+	}
+	if x.Form != "number" {
+		return false, false
+	}
+	switch op {
+	case "<":
+		return order < 0, true
+	case "<=":
+		return order <= 0, true
+	case ">":
+		return order > 0, true
+	case ">=":
+		return order >= 0, true
+	}
+	return false, false
+}
+
+// mayRunUserCode says that an operator can be defined by the type of an
+// operand. It may then throw.
+func (w *state) mayRunUserCode(n syntax.Node, op syntax.Operator, operands ...*graph.Value) {
+	if !slices.Contains(w.rules.OperatorUser, string(op)) {
+		return
+	}
+	if slices.ContainsFunc(operands, func(v *graph.Value) bool { return w.about[v].literal == nil }) {
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, n, nil)
+	}
+}
+
+// fails says that an operation of the language may not complete.
+func (w *state) fails(operation string, at syntax.Node) {
+	if !slices.Contains(w.rules.FailureOperations, operation) {
+		return
+	}
+	by := byThrow
+	if w.rules.FailureEffect == language.Abort {
+		by = byEnd
+	}
+	w.mayLeave(leaving{by: by, failure: failure{unknown: true}}, at, nil)
+}

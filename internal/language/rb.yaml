@@ -35,6 +35,7 @@ rules:
   member.private: ""
   member.accessor: any
   member.promotes: none
+  member.keys: "no"
   member.static: apart
   member.calls: {include: after, prepend: before, extend: class, attr: reader, attr_reader: reader, attr_writer: writer, attr_accessor: accessor, alias: alias, alias_method: alias, remove_method: removes, undef: hides, undef_method: hides, module_function: both, refine: refines, using: uses, private: keeps, public: keeps, protected: keeps, private_class_method: keeps, public_class_method: keeps, private_constant: keeps}
   member.rebinds: [instance_eval, instance_exec, class_eval, class_exec, module_eval, module_exec, define_method, define_singleton_method, refine]
@@ -52,6 +53,7 @@ rules:
   operator.user: [eq, ne, lt, le, gt, ge, compare, matches, not_matches, add, sub, mul, div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, text, iterate, index]
   call.async: none
   loop.single: item
+  binding.success: []
   return.last: body
   failure.types:
     root: "::Exception"

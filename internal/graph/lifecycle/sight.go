@@ -14,7 +14,7 @@ import (
 type sight struct {
 	trees    []*syntax.Tree
 	beside   map[string][]*syntax.Tree // by directory
-	launches answered[map[syntax.Node][]resolve.Assumption]
+	launches answered[map[syntax.Node][]resolve.Assumption] // the classes that a call runs as a suite, with what finding that relies on
 
 	mu    sync.Mutex
 	marks map[*frameworks.Marks]*answered[markReads]
@@ -53,18 +53,6 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 		s.sights[name] = out
 	}
 	return out
-}
-
-// launchedBy lists the classes that a call runs as a suite, with what finding
-// that relies on.
-func (s *sight) launchedBy(find func(syntax.Node, map[syntax.Node][]resolve.Assumption)) map[syntax.Node][]resolve.Assumption {
-	return s.launches.get(func() map[syntax.Node][]resolve.Assumption {
-		out := map[syntax.Node][]resolve.Assumption{}
-		for _, t := range s.trees {
-			find(t.Root(), out)
-		}
-		return out
-	})
 }
 
 // marksReadBy lists the marks that the code looks at.

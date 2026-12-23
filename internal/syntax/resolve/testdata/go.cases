@@ -2257,3 +2257,20 @@ func F() {
 }
 --- go.mod
 module ex.com/m
+
+=== directory with a module of its own
+none: the module has no package guard, since the directory is another module
+--- a_test.go
+package m
+
+import "ex.com/m/guard"
+
+func F() { guard.Verify() } //? guard.Verify
+--- guard/guard.go
+package guard
+
+func Verify() {}
+--- guard/go.mod
+module other.com/guard
+--- go.mod
+module ex.com/m

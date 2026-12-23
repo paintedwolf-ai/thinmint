@@ -1,0 +1,58 @@
+obligation: "A function that is handed on inside a coroutine can run when something runs the coroutine. A coroutine that nothing uses runs nothing."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+class Runner:
+    def __init__(self, app):
+        self.app = app
+-- py/positive/test_a.py --
+from prod import Runner
+
+
+def test_a():
+    async def app(message):
+        assert message == "start"
+
+    async def main():
+        Runner(3)
+
+    assert main is not None
+-- py/control/prod.py --
+class Runner:
+    def __init__(self, app):
+        self.app = app
+-- py/control/test_a.py --
+def test_a():
+    def app(message):
+        assert message == "start"
+
+    def main():
+        app("start")
+
+    main()
+-- py/unknown/prod.py --
+class Runner:
+    def __init__(self, app):
+        self.app = app
+-- py/unknown/test_a.py --
+from launch import start
+
+from prod import Runner
+
+
+def test_a():
+    async def app(message):
+        assert message == "start"
+
+    async def main():
+        Runner(app)
+
+    start(main)

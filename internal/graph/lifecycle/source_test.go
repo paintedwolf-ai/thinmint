@@ -673,6 +673,33 @@ func TestAsyncTests(t *testing.T) {
 	}
 }
 
+// The call that runs a suite can be written as a member or as a name alone, and
+// in another file of the package.
+func TestCallsThatRunASuite(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		imports, call string
+		runs          bool
+	}{
+		"a member":       {"\"github.com/stretchr/testify/suite\"", "suite.Run(t, new(ShopSuite))", true},
+		"a name alone":   {". \"github.com/stretchr/testify/suite\"", "Run(t, new(ShopSuite))", true},
+		"a function":     {"\"github.com/stretchr/testify/suite\"", "run := suite.Run\n\trun(t, new(ShopSuite))", true},
+		"another member": {"\"example.com/other\"", "other.Run(t, new(ShopSuite))", false},
+	} {
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "shop_test.go", map[string]string{
+			"go.mod":       "module example.com/shop\n",
+			"shop_test.go": "package shop\n\nimport \"github.com/stretchr/testify/suite\"\n\ntype ShopSuite struct{ suite.Suite }\n\nfunc (s *ShopSuite) TestA() {}\n",
+			"run_test.go":  "package shop\n\nimport (\n\t\"testing\"\n\n\t" + c.imports + "\n)\n\nfunc TestShop(t *testing.T) {\n\t" + c.call + "\n}\n",
+		})
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		if found := !strings.Contains(gaps(tests[0]), "nothing found in the tree runs this suite"); found != c.runs {
+			t.Errorf("%s: got %q, gaps %q", name, summary(tests), gaps(tests[0]))
+		}
+	}
+}
+
 // Each call of a function that registers a subtest gives one of its own.
 func TestSubtestsOfOneHelper(t *testing.T) {
 	t.Parallel()
