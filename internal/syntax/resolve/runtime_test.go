@@ -1,0 +1,237 @@
+package resolve
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+type runs struct {
+	mark, text string
+	fns        string
+	complete   bool
+}
+
+func expectRuns(t *testing.T, p *Program, file string, wants []runs) {
+	t.Helper()
+	for _, w := range wants {
+		fns, complete := p.Functions(at(t, p, file, w.mark, w.text))
+		var got []string
+		for _, fn := range fns {
+			got = append(got, said(Identity{Outcome: Definite, Decl: fn}))
+		}
+		if strings.Join(got, ", ") != w.fns || complete != w.complete {
+			t.Errorf("%s %s %s runs %q, complete %v; want %q, %v", file, w.mark, w.text, got, complete, w.fns, w.complete)
+		}
+	}
+}
+
+// The class that an object is known to have decides which methods can run.
+func TestFunctionsByTheClassOfAnObject(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"t.py": `from other import Outer
+class A:
+    def go(self): pass
+    def stay(self): pass
+    def t(self):
+        self.go()  #1
+        self.stay()  #2
+class B(A):
+    def go(self): pass
+class C(Outer):
+    def go(self): pass
+def f(a: A):
+    a.go()  #3
+    made = A()
+    made.go()  #4
+    C().go()  #5
+    A.go(made)  #6
+`,
+		"a.go": `package m
+
+type S interface{ Get() }
+type M struct{}
+func (M) Get() {}
+type E struct{ M }
+func F(s S, m M, e E) {
+	s.Get() //1
+	m.Get() //2
+	e.Get() //3
+}
+`,
+		"go.mod": "module ex.com/m\n",
+	})
+	expectRuns(t, p, "t.py", []runs{
+		{"#1", "self.go", "t.py:3 function, t.py:9 function", true},
+		{"#2", "self.stay", "t.py:4 function", true},
+		{"#3", "a.go", "t.py:3 function, t.py:9 function", false},
+		{"#4", "made.go", "t.py:3 function", true},
+		{"#6", "A.go", "t.py:3 function", true},
+	})
+	expectRuns(t, p, "a.go", []runs{
+		{"//1", "s.Get", "", false},
+		{"//2", "m.Get", "a.go:5 function", true},
+		{"//3", "e.Get", "a.go:5 function", true},
+	})
+}
+
+// What an annotation in the tree returns is read. One outside is assumed to
+// give back what it marks, unless a table lists it.
+func TestAnnotationsCanReplace(t *testing.T) {
+	t.Parallel()
+	p := project(t, rows{"pytest": {"fixture"}}, map[string]string{"t.py": `import pytest
+import tools
+def other(): pass
+def same(f):
+    f.seen = True
+    return f
+def swap(f): return other
+def wrap(f):
+    def inner(): return f()
+    return inner
+@same
+def a(): pass
+@swap
+def b(): pass
+@wrap
+def c(): pass
+@tools.cached
+def d(): pass
+@pytest.fixture
+def e(): pass
+class P:
+    @staticmethod
+    def s(): pass
+    @property
+    def v(self): pass
+    @v.setter
+    def v(self, x): pass
+a()  #1
+b()  #2
+c()  #3
+d()  #4
+e()  #5
+P.s()  #6
+`})
+	expect(t, p, "t.py", []want{
+		{"#1", "a", "t.py:12 function"},
+		{"#2", "b", "t.py:3 function"},
+		{"#3", "c", "t.py:16 function assumed"},
+		{"#4", "d", "t.py:18 function assumed"},
+		{"#5", "e", "t.py:20 function"},
+		{"#6", "P.s", "t.py:23 function"},
+	})
+	expectRuns(t, p, "t.py", []runs{
+		{"#1", "a", "t.py:12 function", true},
+		{"#3", "c", "t.py:16 function", false},
+		{"#5", "e", "t.py:20 function", true},
+	})
+}
+
+func TestTypesOfMadeObjects(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"t.py": `class C:
+    def __new__(cls):
+        return super().__new__(cls)
+    def __enter__(self): return self
+    def go(self): pass
+class N:
+    def go(self): pass
+class D(C):
+    def go(self): pass
+class Odd:
+    def __enter__(self): return make()
+with C() as c: c  #1
+with D() as d: d  #2
+with N() as n: n  #3
+with Odd() as o: o  #4
+C()
+`,
+		"a.go": `package m
+
+type Shop struct{}
+type Other struct{}
+func F() {
+	a := new(Shop)
+	b := &Shop{}
+	_ = a //1
+	_ = b //2
+	{
+		new := func(s *Shop) *Other { return nil }
+		c := new(a)
+		_ = c //3
+	}
+}
+`,
+		"b.go":   "package m\nfunc G() {\n\td := make([]int, 1)\n\t_ = d //1\n}\n",
+		"go.mod": "module ex.com/m\n",
+	})
+	for _, c := range []struct{ file, mark, text, is string }{
+		{"t.py", "#1", "c", "t.py:1 class"},
+		{"t.py", "#2", "d", "t.py:8 class"},
+		{"t.py", "#3", "n", "unknown"},
+		{"t.py", "#4", "o", "unknown"},
+		{"a.go", "//1", "a", "a.go:3 class"},
+		{"a.go", "//2", "b", "a.go:3 class"},
+		{"a.go", "//3", "c", "unknown"},
+		{"b.go", "//1", "d", "unknown"},
+	} {
+		if got := said(p.Type(at(t, p, c.file, c.mark, c.text))); got != c.is {
+			t.Errorf("%s %s: the type of %s is %s, want %s", c.file, c.mark, c.text, got, c.is)
+		}
+	}
+}
+
+// A name that only code which may not run declares is that declaration if it
+// is anything. The answer says what it relies on.
+func TestDeclaredOnlyIfTheCodeRan(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{"t.py": `import sys
+if sys.argv:
+    def h(): pass
+def k(): pass
+h()  #1
+k()  #2
+`})
+	expect(t, p, "t.py", []want{
+		{"#1", "h", "t.py:3 function assumed"},
+		{"#2", "k", "t.py:4 function"},
+	})
+	if id := p.Identity(at(t, p, "t.py", "#1", "h")); len(id.Assumed) != 1 || id.Assumed[0].Reason != notRun || id.Assumed[0].At.Kind() != syntax.Function {
+		t.Errorf("the assumption is %v", id.Assumed)
+	}
+}
+
+func TestKeysOfLiterals(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"a.go": `package m
+
+import "net/http"
+
+var limit, one = 3, 1
+type C struct{ limit int }
+type M map[string]int
+type L []C
+var a = map[int]C{one: {limit: 1}} //1
+var b = map[C]int{{limit: 1}: one} //2
+var c = [4]int{limit: 2} //3
+var d = L{{limit: 1}} //4
+var e = http.Client{Timeout: 1} //5
+var f = http.Header{limit: nil} //6
+var g = struct{ limit int }{limit: 1} //7
+`, "go.mod": "module ex.com/m\n"})
+	expect(t, p, "a.go", []want{
+		{"//1", "one", "a.go:5 name"},
+		{"//1", "limit", "a.go:6 field"},
+		{"//2", "limit", "a.go:6 field"},
+		{"//3", "limit", "a.go:5 name"},
+		{"//4", "limit", "a.go:6 field"},
+		{"//5", "Timeout", "external net/http.Client.Timeout assumed"},
+		{"//6", "limit", "unknown"},
+		{"//7", "limit", "a.go:15 field"},
+	})
+}

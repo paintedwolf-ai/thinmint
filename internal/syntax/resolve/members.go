@@ -1,0 +1,423 @@
+package resolve
+
+import (
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+const (
+	absent    = "what it belongs to does not declare it"
+	unsure    = "what it belongs to may declare it in a way that is not known"
+	fromBase  = "a base that is not known in full may declare it"
+	noType    = "the type of its object is not established"
+	noMembers = "a value whose members are not known"
+)
+
+// Member resolves a member node whose object is known to hold an instance of a
+// type, or to be a module, class or object, that Type or Identity gave. It is
+// how a caller that knows what a receiver holds asks about t.Errorf.
+// Identity(member) is Member of what the source says of the object.
+func (p *Program) Member(of Identity, member syntax.Node) Identity {
+	return p.query().memberOf(of, member.One(syntax.PartName).Name(), memberRole(member), member)
+}
+
+// Named is Member for a name that no node states, such as a constructor.
+func (p *Program) Named(of Identity, name string) Identity {
+	return p.query().memberOf(of, name, anySpace, of.Decl)
+}
+
+func memberRole(n syntax.Node) role {
+	if up := n.Parent(); up.Valid() && up.Kind() == syntax.Call && up.One(syntax.PartCallee) == n && up.Attr(syntax.AttrForm) != "construct" {
+		return functionSpace
+	}
+	return anySpace
+}
+
+func (q *query) memberNode(f *file, n syntax.Node) Identity {
+	if imp, entry := f.importAround(n); imp.Valid() {
+		return q.inImport(f, imp, entry, n)
+	}
+	if id, ok := q.packaged(f, n); ok {
+		return id
+	}
+	object, name := n.One(syntax.PartObject), n.One(syntax.PartName).Name()
+	if !object.Valid() {
+		return q.absolute(f, n, name)
+	}
+	if class := f.baseOf(object); class.Valid() {
+		if steps := q.lineage(class); len(steps) > 1 {
+			return q.among(steps[1:], name, memberRole(n), n, false)
+		}
+		return unknown(absent)
+	}
+	of := q.holder(object)
+	id := q.memberOf(of, name, memberRole(n), n)
+	if id.Outcome != Definite && f.rules.ImportPath.By == language.Declared && !q.identity(object).names() {
+		if other := q.extension(f, of, name, n); other.Outcome != Unknown {
+			return other
+		}
+	}
+	if id.names() {
+		id = id.rewritten(q.rewrites(n, object, of, name))
+	}
+	return id
+}
+
+// holder is the module or class that an expression names, or else its type.
+func (q *query) holder(object syntax.Node) Identity {
+	switch object.Kind() {
+	case syntax.Name, syntax.Member, syntax.Type:
+		if id := q.identity(object); id.names() {
+			id.itself = true
+			return id
+		}
+	case syntax.Call:
+		if id, ok := q.loaded(q.fileOf(object), object); ok {
+			return id
+		}
+	}
+	if t := q.typ(object); t.Outcome != Unknown {
+		return t
+	}
+	return unknown(noType)
+}
+
+// absolute resolves a name that is written with the root in front.
+func (q *query) absolute(f *file, n syntax.Node, name string) Identity {
+	if f.rules.NamePath.Root == "" {
+		return unknown("the object is not written")
+	}
+	return q.dotted(f, f.splitName(name), n)
+}
+
+// baseOf is the class around an expression that stands for its base, or not Valid.
+func (f *file) baseOf(n syntax.Node) syntax.Node {
+	if n.Kind() == syntax.Call {
+		n = n.One(syntax.PartCallee)
+	}
+	if !n.Valid() || n.Kind() != syntax.Name || !slices.Contains(f.rules.MemberSelf.Base, n.Name()) {
+		return syntax.Node{}
+	}
+	return f.enclosingClass(n)
+}
+
+func (q *query) memberOf(of Identity, name string, r role, at syntax.Node) Identity {
+	of = q.placed(of)
+	return q.placed(q.memberIn(of, name, r, at)).through(of, name).assuming(of.Assumed)
+}
+
+func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Identity {
+	switch {
+	case of.dir != "":
+		f := q.fileOf(at)
+		if got := q.paths.under(f.rules.ImportPath, of.dir, name); !got.none() {
+			return q.found(f, name, got)
+		}
+		return unknown(absent)
+	case of.Outcome == External:
+		id := of.member(name)
+		id.Assumed = nil
+		return id
+	case of.Outcome == Unknown:
+		return unknown("what it belongs to is not known")
+	case of.space != nil:
+		return q.inSpace(of.space, asking{file: q.fileOf(at), name: name, at: at, role: r})
+	}
+	switch of.Decl.Kind() {
+	case syntax.Module:
+		other := q.fileOf(of.Decl)
+		switch other.rules.ImportPath.By {
+		case language.Directory:
+			return q.inSpace(q.folder(other), asking{file: other, name: name, at: at, role: r})
+		case language.Relative:
+			return q.provides(other, name, r, at)
+		}
+		return q.attribute(other, name, q.exported(other, name, r, at), at)
+	case syntax.Class:
+		steps := q.lineage(of.Decl)
+		if f := q.fileOf(at); f.private(name) {
+			class := f.enclosingClass(at)
+			steps = slices.DeleteFunc(slices.Clone(steps), func(s step) bool { return !s.has(class) })
+			if len(steps) == 0 {
+				return unknown(absent)
+			}
+		}
+		return q.among(steps, name, r, at, !of.itself)
+	}
+	return unknown(noMembers)
+}
+
+func (q *query) inSpace(s *space, a asking) Identity {
+	var ds []*decl
+	for _, p := range s.parts {
+		for _, d := range p.file.named(p.node, a.name, a.role) {
+			if p.file.shows(d, q.fileOf(a.at)) {
+				ds = append(ds, d)
+			}
+		}
+	}
+	if len(ds) > 0 {
+		return q.pick(ds, a)
+	}
+	if child := s.children[a.name]; child != nil && len(child.parts) > 0 {
+		return child.identity()
+	}
+	if len(s.parts) > 0 && q.lacks(s.parts[0].file) {
+		return unknown(unloaded)
+	}
+	return unknown(absent)
+}
+
+// lacks reports whether a file of the directory of f was not read.
+func (p *Program) lacks(f *file) bool {
+	return f.rules.ImportPath.By == language.Directory && slices.ContainsFunc(p.unread, func(name string) bool {
+		return path.Dir(name) == path.Dir(f.path) && slices.Contains(f.tree.Surface().Extensions, path.Ext(name))
+	})
+}
+
+// unreadFor reports whether a file that was not read lies where the names of
+// a path would lead, or has one of them as its own name.
+func (p *Program) unreadFor(f *file, parts []string) bool {
+	return len(parts) > 0 && slices.ContainsFunc(p.unread, func(name string) bool {
+		if !slices.Contains(f.tree.Surface().Extensions, path.Ext(name)) && !suffixed(f.rules.ImportPath, name) {
+			return false
+		}
+		dir := path.Join(parts[:len(parts)-1]...)
+		return slices.Contains(parts, strings.TrimSuffix(path.Base(name), path.Ext(name))) || dir != "" && strings.HasSuffix("/"+path.Dir(name), "/"+dir)
+	})
+}
+
+type visit struct {
+	file *file
+	name string
+}
+
+// exported is what a file gives to those that import it.
+func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity {
+	key := visit{f, name}
+	if level, ok := q.visits[key]; ok {
+		q.cycle = min(q.cycle, level-1)
+		return q.submodule(f, name) // from . import tax in the package that holds tax
+	}
+	q.visits[key] = len(q.active)
+	defer delete(q.visits, key)
+
+	var wilds, ds []*decl
+	if own := f.scopes[f.root]; own != nil {
+		for _, d := range own.of(f, name) {
+			if f.holds(d, r) {
+				ds = append(ds, d)
+			}
+		}
+		wilds = append(wilds, own.wilds...)
+	}
+	if len(ds) > 0 {
+		return q.pick(ds, asking{file: f, name: name, at: at, role: r})
+	}
+	if d := f.exports[name]; d != nil {
+		return q.declared(f, d)
+	}
+	if id := q.submodule(f, name); id.Reason != absent {
+		return id
+	}
+	id, open, ok := q.supplied(f, append(wilds, f.passes...), name, r, syntax.Node{})
+	switch {
+	case ok:
+		return id
+	case len(open) > 0, len(f.tree.Losses()) > 0, f.dynamic(f.root):
+		return unknown(unsure)
+	}
+	return unknown(absent)
+}
+
+// submodule is a file or directory inside a package, if f is the file that
+// stands for the package.
+func (p *Program) submodule(f *file, name string) Identity {
+	rule := f.rules.ImportPath
+	if rule.By == language.Package && slices.Contains(rule.Suffixes, "/"+path.Base(f.path)) {
+		if got := p.paths.under(rule, path.Dir(f.path), name); !got.none() {
+			return p.found(f, name, got)
+		}
+	}
+	return unknown(absent)
+}
+
+// dynamic reports whether a file or class declares a member that answers for
+// names nobody declared.
+func (f *file) dynamic(n syntax.Node) bool {
+	return slices.ContainsFunc(f.rules.MemberDynamic, func(name string) bool { return len(f.named(n, name, anySpace)) > 0 })
+}
+
+// private reports whether only the class around a name can use it.
+func (f *file) private(name string) bool {
+	mark := f.rules.MemberPrivate
+	return mark != "" && strings.HasPrefix(name, mark) && !strings.HasSuffix(name, mark)
+}
+
+// among finds a member along the lineage of a class. An object can also hold
+// one that a method assigns.
+func (q *query) among(steps []step, name string, r role, at syntax.Node, object bool) Identity {
+	f := q.fileOf(at)
+	ds, open := q.search(steps, name, r, f)
+	switch {
+	case len(open) == 0 && len(ds) > 0:
+		ds, writes := q.settled(steps, ds, name, object)
+		return q.pick(ds, asking{file: f, name: name, at: at, role: r}).rewritten(writes)
+	case len(open) == 0:
+		for _, s := range steps {
+			if slices.ContainsFunc(s.parts, func(p part) bool { return p.file.dynamic(p.node) }) {
+				return unknown(unsure)
+			}
+		}
+		return unknown(absent)
+	}
+	f = q.fileOf(steps[0].at)
+	if id, ok := q.listed(f, open[0].Identity, name); ok {
+		return id
+	}
+	if f.rules.MemberPromotes == language.Embedded && len(open) == 1 && len(ds) == 0 && open[0].Outcome == External {
+		return open[0].member(name)
+	}
+	id := unknown(fromBase)
+	for _, d := range ds {
+		id.Candidates = append(id.Candidates, d.node)
+	}
+	return id
+}
+
+// settled separates what a class declares from what methods assign to their
+// object. An object gets the value that the constructor always gives it. Any
+// other assignment may have replaced what the class declares.
+func (q *query) settled(steps []step, ds []*decl, name string, object bool) (kept []*decl, writes []syntax.Node) {
+	var body []*decl
+	for _, d := range ds {
+		if !d.said.Valid() || d.said.Kind() != syntax.Member {
+			body = append(body, d)
+		}
+	}
+	if len(body) == 0 || slices.ContainsFunc(body, func(d *decl) bool { return d.holdsValue() || d.kind == field }) {
+		return ds, nil
+	}
+	var set []*decl
+	for _, s := range steps {
+		for _, p := range s.parts {
+			set = append(set, q.assignedTo(p, name)...)
+		}
+	}
+	if object && slices.ContainsFunc(set, func(d *decl) bool { return !d.conditional(syntax.Node{}) }) &&
+		all(set, func(d *decl) bool { return q.constructs(steps, d.said) }) &&
+		all(body, func(d *decl) bool { return len(d.node.All(syntax.PartAnnotations)) == 0 }) {
+		return set, nil
+	}
+	return body, saidBy(set)
+}
+
+// constructs reports whether a node is in the constructor that runs for a class.
+func (q *query) constructs(steps []step, n syntax.Node) bool {
+	for n = n.Parent(); n.Valid() && n.Kind() != syntax.Function && n.Kind() != syntax.Lambda; {
+		n = n.Parent()
+	}
+	by := q.fileOf(steps[0].at).rules.Construct.Constructor
+	if !n.Valid() || by == "" || n.Name() != by {
+		return false
+	}
+	ds, open := q.search(steps, by, functionSpace, q.fileOf(n))
+	return len(open) == 0 && len(ds) == 1 && ds[0].node == n
+}
+
+// assignedTo lists the assignments to a member of the object of a class.
+func (q *query) assignedTo(p part, name string) []*decl {
+	var out []*decl
+	for _, d := range p.file.members[name] {
+		if d.said.Kind() == syntax.Member && q.selfClass(p.file, d.said.One(syntax.PartObject)) == p.node {
+			out = append(out, d.at(p.node))
+		}
+	}
+	return out
+}
+
+func (d *decl) at(home syntax.Node) *decl {
+	one := *d
+	one.home = home
+	return &one
+}
+
+// own lists what a class itself declares for a name and a file can see: in its
+// body, in another declaration that adds to it, or by an assignment to its object.
+func (q *query) own(parts []part, name string, r role, to *file) []*decl {
+	var out []*decl
+	for _, p := range parts {
+		for _, d := range p.file.named(p.node, name, r) {
+			if d.kind != typeParameter {
+				out = append(out, d)
+			}
+		}
+		for _, c := range p.node.All(syntax.PartMembers) { // an object that lends its members to the class
+			if c.Kind() == syntax.Class && c.Attr(syntax.AttrForm) == "object" && c.Has(syntax.IsStatic) && len(out) == 0 {
+				out = append(out, p.file.named(c, name, r)...)
+			}
+		}
+		out = append(out, q.assignedTo(p, name)...)
+	}
+	for _, a := range q.added(parts) {
+		if a.kind == class {
+			out = append(out, a.file.named(a.node, name, r)...)
+		} else if a.name == name && a.file.holds(a.decl, r) {
+			out = append(out, a.decl.at(parts[0].node))
+		}
+	}
+	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) })
+}
+
+// added lists the declarations elsewhere that add members to a class.
+func (q *query) added(parts []part) []*added {
+	if len(parts) == 0 {
+		return nil
+	}
+	name := parts[0].file.splitName(parts[0].node.Name())
+	if len(name) == 0 {
+		return nil
+	}
+	var out []*added
+	for _, a := range q.extends[name[len(name)-1]] {
+		if id := q.identity(a.typ); slices.ContainsFunc(parts, func(p part) bool { return p.node == id.Decl }) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// selfClass is the class whose object a name stands for inside a method, or
+// not Valid.
+func (q *query) selfClass(f *file, n syntax.Node) syntax.Node {
+	if !n.Valid() || n.Kind() != syntax.Name {
+		return syntax.Node{}
+	}
+	if f.isSelf(n) {
+		return f.enclosingClass(n)
+	}
+	if !f.rules.MemberSelf.FirstParameter {
+		return syntax.Node{}
+	}
+	ds := inSight(f, n.Name(), n)
+	if len(ds) != 1 || ds[0].kind != parameter {
+		return syntax.Node{} // or it was given another value
+	}
+	fn := ds[0].home
+	if class := f.homeOf(fn); fn.Kind() == syntax.Function && class.Kind() == syntax.Class && !q.static(f, fn) &&
+		first(fn.All(syntax.PartParameters)) == ds[0].from {
+		return class
+	}
+	return syntax.Node{}
+}
+
+// static reports whether a function in a class body gets no object.
+func (q *query) static(f *file, fn syntax.Node) bool {
+	return fn.Has(syntax.IsStatic) || slices.ContainsFunc(fn.All(syntax.PartAnnotations), func(a syntax.Node) bool {
+		return slices.Contains(f.rules.MemberSelf.Static, q.identity(a).FullName())
+	})
+}

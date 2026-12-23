@@ -1,0 +1,14 @@
+framework: testing
+surfaces: [go]
+bind:
+- provided: testing.T
+names:
+  Error: {effect: failure, failure: record, operands: [{message: {rest: 0}}]}
+  Errorf: {effect: failure, failure: record, operands: [{message: {rest: 0}}]}
+  Fail: {effect: failure, failure: record}
+  FailNow: {effect: failure, failure: end_test}
+  Fatal: {effect: failure, failure: end_test, operands: [{message: {rest: 0}}]}
+  Fatalf: {effect: failure, failure: end_test, operands: [{message: {rest: 0}}]}
+  Skip: {effect: skip, operands: [{message: {rest: 0}}]}
+  SkipNow: {effect: skip}
+  Skipf: {effect: skip, operands: [{message: {rest: 0}}]}

@@ -1,0 +1,300 @@
+package resolve
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// shown writes a constant, or what a name is if it is none.
+func shown(c Constant, ok bool) string {
+	switch {
+	case !ok:
+		return "unknown"
+	case c.Items == nil:
+		return c.Literal.Value
+	}
+	var parts []string
+	for i, item := range c.Items {
+		s := shown(item, true)
+		if i < len(c.Keys) {
+			s = shown(c.Keys[i], true) + ":" + s
+		}
+		parts = append(parts, s)
+	}
+	out := "[" + strings.Join(parts, " ") + "]"
+	if len(c.Shared) > 0 {
+		out += " shared"
+	}
+	return out
+}
+
+func expectConstants(t *testing.T, p *Program, file string, wants []want) {
+	t.Helper()
+	for _, w := range wants {
+		if got := shown(p.Constant(at(t, p, file, w.mark, w.text))); got != w.is {
+			t.Errorf("%s %s %s: got %s, want %s", file, w.mark, w.text, got, w.is)
+		}
+	}
+}
+
+func expectKinds(t *testing.T, p *Program, file string, wants []want) {
+	t.Helper()
+	for _, w := range wants {
+		if got := strings.Join(p.Kinds(at(t, p, file, w.mark, w.text)), " "); got != w.is {
+			t.Errorf("%s %s %s: got %q, want %q", file, w.mark, w.text, got, w.is)
+		}
+	}
+}
+
+func TestPythonConstants(t *testing.T) {
+	p := project(t, rows{}, map[string]string{
+		"rates.py": "LOW = -5\nNAMES = ['a', 'b']\nTWICE = 1\nTWICE = 2\nGROWS = ['a']\nGROWS[0] = 'z'\n",
+		"test_rates.py": `from rates import LOW, NAMES, TWICE, GROWS
+
+def test_values(given):
+    use(LOW)  #1
+    use(TWICE)  #2
+    use(GROWS)  #3
+    joined = "a" + "b"
+    use(joined)  #4
+    mixed = "a" + given
+    use(mixed)  #5
+    again = 1
+    again += 1
+    use(again)  #6
+    rows = {"x": 1, "y": [2, 3]}
+    print(rows["x"])
+    assert rows == 1  #7
+    kept = [1, 2]
+    fill(kept)
+    assert kept == 1  #8
+    alias = [1, 2]
+    other = alias
+    other.append(3)
+    assert alias == 1  #9
+    spread = [1, *given]
+    use(spread)  #10
+    for each in [1, 2]:
+        use(each)  #11
+    first, second = 1, 2
+    use(second)  #12
+    use(given)  #13
+`,
+	})
+	expectConstants(t, p, "test_rates.py", []want{
+		{"#1", "LOW", "-5"}, {"#2", "TWICE", "unknown"}, {"#3", "GROWS", "unknown"},
+		{"#4", "joined", "ab"}, {"#5", "mixed", "unknown"}, {"#6", "again", "unknown"},
+		{"#7", "rows", "[x:1 y:[2 3]]"}, {"#8", "kept", "[1 2] shared"}, {"#9", "alias", "unknown"},
+		{"#10", "spread", "unknown"}, {"#11", "each", "unknown"}, {"#13", "given", "unknown"},
+	})
+}
+
+func TestGoConstants(t *testing.T) {
+	p := project(t, rows{}, map[string]string{
+		"go.mod": "module example.com/shop\n",
+		"a.go": `package shop
+
+const Low = -5
+const (
+	First = iota
+	Second
+)
+
+func use(int) {}
+
+func run(given int) {
+	use(Low) //1
+	use(Second) //2
+	once := 3
+	use(once) //3
+	twice := 3
+	twice = given
+	use(twice) //4
+	moved := 3
+	moved++
+	use(moved) //5
+	held := 3
+	fill(&held)
+	use(held) //6
+	other := 3
+	{
+		other := 4
+		fill(&other)
+	}
+	use(other) //7
+}
+`,
+	})
+	expectConstants(t, p, "a.go", []want{
+		{"//1", "Low", "-5"}, {"//2", "Second", "unknown"}, {"//3", "once", "3"},
+		{"//4", "twice", "unknown"}, {"//5", "moved", "unknown"}, {"//6", "held", "unknown"}, {"//7", "other", "3"},
+	})
+}
+
+func TestPythonKinds(t *testing.T) {
+	p := project(t, rows{}, map[string]string{
+		"test_kinds.py": `from typing import Optional
+
+class Money:
+    pass
+
+def total() -> int:
+    return 1
+
+async def later() -> int:
+    return 1
+
+def test_kinds(given, n: int, s: str = None, u: int | str = 1, m: Money = None):
+    use(given)  #1
+    use(n)  #2
+    use(s)  #3
+    use(u)  #4
+    use(m)  #5
+    half = 1.5
+    use(half)  #6
+    both = 1
+    both = "a"
+    use(both)  #7
+    mixed = 1
+    mixed = given
+    use(mixed)  #8
+    called = total()
+    use(called)  #9
+    waits = later()
+    use(waits)  #10
+    made = dict()
+    use(made)  #11
+    asks = given == 1
+    use(asks)  #12
+    known = half == 1
+    use(known)  #13
+
+def shadowed(int):
+    made = int("1")
+    use(made)  #14
+`,
+	})
+	expectKinds(t, p, "test_kinds.py", []want{
+		{"#1", "given", ""}, {"#2", "n", "bool integer"}, {"#3", "s", "null text"}, {"#4", "u", "bool integer text"},
+		{"#5", "m", ""}, {"#6", "half", "float"}, {"#7", "both", "integer text"}, {"#8", "mixed", ""},
+		{"#9", "called", "bool integer"}, {"#10", "waits", ""}, {"#11", "made", "map"},
+		{"#12", "asks", ""}, {"#13", "known", "bool"}, {"#14", "made", ""},
+	})
+}
+
+func TestGoKinds(t *testing.T) {
+	p := project(t, rows{}, map[string]string{
+		"go.mod": "module example.com/shop\n",
+		"a.go": `package shop
+
+type Cents int
+type Item struct{ Price Cents; Tags []string }
+
+func pair() (int, error) { return 1, nil }
+
+func run(given interface{}, i Item, f float64) {
+	use(given) //1
+	use(i.Price) //2
+	use(i.Tags) //3
+	use(f) //4
+	n, err := pair()
+	use(n) //5
+	use(err) //6
+	same := given == nil
+	use(same) //7
+	switch v := given.(type) {
+	case string:
+		use(v) //8
+	default:
+		use(v) //9
+	}
+	use(i) //10
+}
+`,
+	})
+	expectKinds(t, p, "a.go", []want{
+		{"//1", "given", ""}, {"//2", "i.Price", "integer"}, {"//3", "i.Tags", "list"}, {"//4", "f", "float"},
+		{"//5", "n", "integer"}, {"//6", "err", ""}, {"//7", "same", "bool"}, {"//8", "v", "text"},
+		{"//9", "v", ""},
+	})
+}
+
+// touched writes what the function of a name does to bindings around it.
+func touched(t *testing.T, p *Program, file, function string) string {
+	t.Helper()
+	tree, _ := p.Tree(file)
+	var fn syntax.Node
+	var walk func(syntax.Node)
+	walk = func(n syntax.Node) {
+		if n.Kind() == syntax.Function && n.Name() == function {
+			fn = n
+		}
+		for _, c := range n.Children() {
+			walk(c)
+		}
+	}
+	walk(tree.Root())
+	got := p.Touches(fn)
+	names := func(bs []Binding) string {
+		var out []string
+		for _, b := range bs {
+			out = append(out, b.Name)
+		}
+		slices.Sort(out)
+		return strings.Join(slices.Compact(out), ",")
+	}
+	out := "r:" + names(got.Reads) + " w:" + names(got.Writes)
+	if !got.Complete {
+		out += " incomplete"
+	}
+	return out
+}
+
+func TestTouches(t *testing.T) {
+	p := project(t, rows{}, map[string]string{
+		"go.mod": "module example.com/shop\n",
+		"a.go": `package shop
+
+var count int
+var table map[string]int
+
+func reads() int { return count }
+func sets() { count = 1 }
+func adds() { count += 1 }
+func item() { table["a"] = 1 }
+func local() { count := 0; count = 1; _ = count }
+`,
+		"a.py": `count = 0
+table = {}
+
+def reads():
+    return count
+
+def local():
+    count = 1
+
+def sets():
+    global count
+    count = 1
+
+def item():
+    table["a"] = 1
+
+def unclear(thing):
+    missing.x = 1
+`,
+	})
+	for _, w := range []want{
+		{"a.go", "reads", "r:count w:"}, {"a.go", "sets", "r: w:count"}, {"a.go", "adds", "r:count w:count"},
+		{"a.go", "item", "r:table w:table"}, {"a.go", "local", "r: w:"},
+		{"a.py", "reads", "r:count w:"}, {"a.py", "local", "r: w:"}, {"a.py", "sets", "r: w:count"},
+		{"a.py", "item", "r:table w:table"}, {"a.py", "unclear", "r: w: incomplete"},
+	} {
+		if got := touched(t, p, w.mark, w.text); got != w.is {
+			t.Errorf("%s %s: got %s, want %s", w.mark, w.text, got, w.is)
+		}
+	}
+}

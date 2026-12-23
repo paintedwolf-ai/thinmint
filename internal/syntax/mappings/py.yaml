@@ -1,0 +1,337 @@
+# Python, tree-sitter-python v0.25.0. py.md holds the reasons and the results.
+grammar: python
+reserved: [_]
+# Words that only introduce a construct whose entry says what it is.
+separators: [",", ";"]
+groups:
+  _simple: [assert_statement, break_statement, continue_statement, delete_statement, exec_statement, expression_statement, future_import_statement, global_statement, import_from_statement, import_statement, nonlocal_statement, pass_statement, print_statement, raise_statement, return_statement, type_alias_statement]
+  _compound: [class_definition, decorated_definition, for_statement, function_definition, if_statement, match_statement, try_statement, while_statement, with_statement]
+  _statement: [_simple, _compound]
+  _primary: [attribute, await, binary_operator, call, concatenated_string, dictionary, dictionary_comprehension, ellipsis, "false", float, generator_expression, identifier, integer, list, list_comprehension, list_splat, none, parenthesized_expression, set, set_comprehension, string, subscript, "true", tuple, unary_operator]
+  _expression: [as_pattern, boolean_operator, comparison_operator, conditional_expression, lambda, named_expression, not_operator, _primary]
+  _parameter: [default_parameter, dictionary_splat_pattern, identifier, keyword_separator, list_splat_pattern, positional_separator, tuple_pattern, typed_default_parameter, typed_parameter]
+  _type: [_expression, constrained_type, generic_type, member_type, splat_type, union_type]
+  _parameter_list: [parameters, lambda_parameters]
+  _value_pattern: [complex_pattern, concatenated_string, "false", float, integer, none, string, "true"]
+  _closed_pattern: [class_pattern, dict_pattern, dotted_name, list_pattern, splat_pattern, tuple_pattern, union_pattern, "'_'", _value_pattern]
+shared:
+  elements: {child: [_expression, list_splat, parenthesized_list_splat, yield], as: entry}
+  names: {every: {field: name}, cases: [{when: [{of: {item: true}, kind: [aliased_import]}], is: entry, parts: {key: {in: [{item: true}, {field: name}, {child: [identifier]}]}, value: {in: [{item: true}, {field: alias}]}}}, {is: entry, parts: {value: {in: [{item: true}, {child: [identifier]}]}}}]}
+  negative: {is: pattern, set: {form: value}, parts: {value: {is: operator, set: {ops: neg}, parts: {operands: {child: [integer, float]}}}}}
+  type_parameters:
+    every: {in: [{field: type_parameters}, {child: [type]}]}
+    is: parameter
+    parts: {target: {any: [{in: [{item: true}, {child: [constrained_type]}, {child: [type], at: first}, {child: [identifier]}]}, {in: [{item: true}, {child: [splat_type]}, {child: [identifier]}]}, {in: [{item: true}, {child: [identifier]}]}]}, type: {in: [{item: true}, {child: [constrained_type]}, {child: [type], at: 2}]}}
+    set: {variadic: {from: {in: [{item: true}, {child: [splat_type]}, {child: ["'*'", "'**'"]}]}, values: {"*": list, "**": map}}}
+kinds:
+  module: {is: module, parts: {items: {child: [_statement]}}}
+
+  # Statements
+  expression_statement:
+    cases:
+    # `a, b` and `a,` without parentheses build a tuple.
+    - {when: [{has: {child: ["','"]}}], is: collection, set: {form: tuple}, parts: {entries: {child: [_expression], as: entry}}}
+    - {child: [_expression, assignment, augmented_assignment, yield]}
+  import_statement: {every: {field: name}, is: import, set: {form: whole}, parts: {path: {any: [{in: [{item: true}, {field: name}]}, {item: true}]}, names: {every: {in: [{item: true}, {field: alias}]}, is: entry, parts: {value: {item: true}}}}}
+  import_from_statement:
+    ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}
+    cases:
+    - {when: [{has: {child: [wildcard_import]}}], is: import, set: {form: wildcard}, parts: {path: {field: module_name}}, ignores: {wildcard_import: the form says it}}
+    - is: import
+      set: {form: named}
+      parts:
+        path: {field: module_name}
+        names: {use: names}
+  future_import_statement: {is: import, set: {form: named}, parts: {path: {is: literal, set: {form: text, value: __future__}}, names: {use: names}}, ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}}
+  aliased_import: {opaque: an import reads its parts}
+  relative_import: {is: literal, set: {form: text, value: {from: {self: true}}}, ignores: {dotted_name: the value has it, import_prefix: the value has it}}
+  import_prefix: {transparent: none}
+  wildcard_import: {transparent: none}
+  dotted_name:
+    cases:
+    - {when: [{parent: [import_statement, import_from_statement, future_import_statement, aliased_import, relative_import]}], is: literal, set: {form: text, value: {from: {self: true}}}, ignores: {identifier: the value has it}}
+    # In a pattern one name binds and a dotted name compares.
+    - {when: [{parent: [class_pattern, dict_pattern]}], fold: {child: [identifier]}, is: member}
+    - {when: [{of: {child: [identifier]}, count: 1}, {of: {child: [identifier]}, word: [_]}], is: pattern, set: {form: any}, ignores: {identifier: the wildcard}}
+    - {when: [{of: {child: [identifier]}, count: 1}], is: pattern, set: {form: bind, name: {from: {child: [identifier]}}}}
+    - {is: pattern, set: {form: value}, parts: {value: {fold: {child: [identifier]}, is: member}}}
+  assert_statement: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: assert, space: keyword}}, arguments: {child: [_expression], as: argument}}}
+  print_statement: {opaque: Python 2 only}
+  chevron: {transparent: true}
+  exec_statement: {opaque: Python 2 only}
+  delete_statement: {is: binding, set: {removes: true}, parts: {targets: {any: [{in: [{child: [expression_list]}, {child: [_expression]}]}, {in: [{child: [tuple, list]}, {child: [_expression]}]}, {child: [_expression]}]}}}
+  return_statement: {is: exit, set: {form: return}, parts: {value: {child: [_expression, expression_list]}}}
+  raise_statement: {is: exit, set: {form: throw}, parts: {value: {child: [_expression, expression_list]}, cause: {field: cause}}}
+  pass_statement: {transparent: none}
+  break_statement: {is: exit, set: {form: break}}
+  continue_statement: {is: exit, set: {form: continue}}
+  global_statement: {is: binding, set: {scope: module}, parts: {targets: {child: [identifier]}}}
+  nonlocal_statement: {is: binding, set: {scope: enclosing}, parts: {targets: {child: [identifier]}}}
+  type_alias_statement:
+    is: class
+    set: {form: alias, name: {from: {any: [{in: [{field: left}, {child: [generic_type]}, {child: [identifier]}]}, {field: left}]}}}
+    parts:
+      type_parameters: {every: {in: [{field: left}, {child: [generic_type]}, {child: [type_parameter]}, {child: [type]}]}, is: parameter, parts: {target: {any: [{in: [{item: true}, {child: [constrained_type]}, {child: [type], at: first}, {child: [identifier]}]}, {in: [{item: true}, {child: [splat_type]}, {child: [identifier]}]}, {in: [{item: true}, {child: [identifier]}]}]}, type: {in: [{item: true}, {child: [constrained_type]}, {child: [type], at: 2}]}}, set: {variadic: {from: {in: [{item: true}, {child: [splat_type]}, {child: ["'*'", "'**'"]}]}, values: {"*": list, "**": map}}}}
+      bases: {field: right}
+
+  # Compound statements
+  block:
+    cases:
+    - {when: [{parent: [match_statement]}], field: alternative}
+    - {is: block, parts: {items: {child: [_statement]}}}
+  if_statement:
+    is: branch
+    parts:
+      arms:
+        all:
+        - {is: arm, parts: {test: {field: condition}, body: {field: consequence}}}
+        - {field: alternative}
+  elif_clause: {is: arm, parts: {test: {field: condition}, body: {field: consequence}}}
+  else_clause:
+    cases:
+    - {when: [{parent: [if_statement]}], is: arm, parts: {body: {field: body}}}
+    - {field: body}
+  conditional_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {child: [_expression], at: 2}, body: {child: [_expression], at: 1, as: block}}}, {is: arm, parts: {body: {child: [_expression], at: 3, as: block}}}]}}}
+  while_statement: {is: loop, set: {form: while, tests: before}, parts: {test: {field: condition}, body: {field: body}, otherwise: {field: alternative}}}
+  for_statement: {is: loop, set: {form: each, async: {has: {child: ["'async'"]}}}, parts: {target: {field: left}, over: {field: right}, body: {field: body}, otherwise: {field: alternative}}}
+  with_statement: {is: resource, set: {async: {has: {child: ["'async'"]}}}, parts: {items: {child: [with_clause]}, body: {field: body}}}
+  with_clause:
+    ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}
+    transparent: true
+  with_item:
+    cases:
+    # `with (a, b):` has two items. The grammar can read them as one tuple.
+    - {when: [{of: {field: value}, kind: [tuple]}, {has: {in: [{field: value}, {child: [_expression]}]}}], in: [{field: value}, {child: [_expression]}]}
+    - {field: value}
+  as_pattern:
+    cases:
+    - {when: [{parent: [case_pattern]}], is: pattern, set: {form: bind, name: {from: {child: [identifier]}}}, parts: {parts: {child: [case_pattern]}}}
+    - {is: binding, parts: {values: {child: [_expression]}, targets: {field: alias}}}
+  try_statement: {is: try, parts: {body: {field: body}, handlers: {child: [except_clause]}, otherwise: {child: [else_clause]}, finally: {child: [finally_clause]}}}
+  except_clause:
+    cases:
+    - {when: [{has: {child: ["'*'"]}}], opaque: "`except*` runs for a part of an exception group"}
+    - when: [{of: {field: value}, kind: [as_pattern]}]
+      is: handler
+      parts:
+        types: {any: [{in: [{field: value}, {child: [tuple]}, {child: [_expression]}]}, {in: [{field: value}, {child: [_expression]}]}]}
+        target: {in: [{field: value}, {field: alias}]}
+        body: {child: [block]}
+    - {is: handler, parts: {types: {any: [{in: [{field: value, where: [{kind: [tuple]}]}, {child: [_expression, list_splat]}]}, {field: value}]}, target: {field: alias}, body: {child: [block]}}}
+  finally_clause: {child: [block]}
+  match_statement:
+    cases:
+    - {when: [{has: {child: ["','"]}}], is: branch, parts: {subject: {is: collection, set: {form: tuple}, parts: {entries: {field: subject, as: entry}}}, arms: {field: body}}}
+    - {is: branch, parts: {subject: {field: subject}, arms: {field: body}}}
+  case_clause:
+    cases:
+    # `case a, b:` is one sequence pattern.
+    - {when: [{has: {child: ["','"]}}], is: arm, parts: {patterns: {is: pattern, set: {form: list}, parts: {parts: {child: [case_pattern]}}}, test: {field: guard}, body: {field: consequence}}}
+    - {is: arm, parts: {patterns: {child: [case_pattern]}, test: {field: guard}, body: {field: consequence}}}
+  if_clause: {child: [_expression]}
+
+  # Patterns of match
+  case_pattern:
+    cases:
+    - {when: [{has: {child: ["'-'"]}}], use: negative}
+    - {child: [as_pattern, keyword_pattern, _closed_pattern], as: pattern}
+  "'_'": {is: pattern, set: {form: any}}
+  class_pattern: {is: pattern, set: {form: type}, parts: {type: {is: type, parts: {name: {child: [dotted_name]}}}, parts: {child: [case_pattern]}}}
+  keyword_pattern: {is: entry, parts: {key: {child: [identifier]}, value: {every: {self: true, after: "'='"}, cases: [{when: [{has: {child: ["'-'"]}}], use: negative}, {child: [_closed_pattern], as: pattern}]}}}
+  union_pattern: {is: pattern, set: {form: alternatives}, parts: {parts: {every: {split: "'|'"}, cases: [{when: [{has: {child: ["'-'"]}}], use: negative}, {child: [_closed_pattern], as: pattern}]}}}
+  list_pattern: {is: pattern, set: {form: list}, parts: {parts: {child: [case_pattern, attribute, identifier, list_pattern, list_splat_pattern, subscript, tuple_pattern]}}}
+  tuple_pattern:
+    cases:
+    # `case (a):` groups and `case (a,):` is a sequence.
+    - {when: [{of: {child: [case_pattern]}, count: 1}, {lacks: {child: ["','"]}}], child: [case_pattern]}
+    - {is: pattern, set: {form: list}, parts: {parts: {child: [case_pattern, attribute, identifier, list_pattern, list_splat_pattern, subscript, tuple_pattern]}}}
+  splat_pattern:
+    cases:
+    - {when: [{has: {child: ["'_'"]}}], is: entry, set: {spread: {from: {child: ["'*'", "'**'"]}, values: {"*": list, "**": map}}}, parts: {value: {child: ["'_'"]}}}
+    - {is: entry, set: {spread: {from: {child: ["'*'", "'**'"]}, values: {"*": list, "**": map}}}, parts: {value: {is: pattern, set: {form: bind, name: {from: {child: [identifier]}}}}}}
+  dict_pattern:
+    is: pattern
+    set: {form: record}
+    parts:
+      parts:
+        all:
+        - {every: {split: "','"}, cases: [{when: [{has: {child: [splat_pattern]}}], child: [splat_pattern]}, {when: [{has: {field: key, after: "'-'"}}], is: entry, parts: {key: {is: operator, set: {ops: neg}, parts: {operands: {field: key, after: "'-'"}}}, value: {field: value}}}, {is: entry, parts: {key: {field: key}, value: {field: value}}}]}
+  complex_pattern: {opaque: a complex number}
+
+  # Declarations
+  decorated_definition: {field: definition, ignores: {decorator: the definition takes it}}
+  decorator: {is: annotation, parts: {value: {child: [_expression]}}}
+  function_definition:
+    is: function
+    set: {name: {from: {field: name}}, async: {has: {child: ["'async'"]}}}
+    parts:
+      annotations: {leading: [decorator]}
+      type_parameters: {use: type_parameters}
+      parameters: {in: [{field: parameters}, {child: [_parameter]}]}
+      result: {field: return_type}
+      body: {field: body}
+  class_definition:
+    is: class
+    set: {form: class, name: {from: {field: name}}}
+    parts:
+      annotations:
+        all:
+        - {leading: [decorator]}
+        # `metaclass=M` runs code over the class, as a decorator does.
+        - {every: {in: [{field: superclasses}, {child: [keyword_argument, dictionary_splat]}]}, is: opaque, set: {reason: a class argument can change the class}, parts: {inside: {is: argument, set: {label: {from: {in: [{item: true}, {field: name}]}}}, parts: {value: {any: [{in: [{item: true}, {field: value}]}, {in: [{item: true}, {child: [_expression]}]}]}}}}}
+      type_parameters: {use: type_parameters}
+      bases:
+        every: {in: [{field: superclasses}, {child: [_expression, list_splat]}]}
+        cases:
+        - {when: [{of: {item: true}, kind: [call]}], item: true}
+        - {when: [{of: {item: true}, kind: [list_splat]}], is: opaque, set: {reason: the bases are not written here}, parts: {inside: {in: [{item: true}, {child: [_expression]}]}}}
+        - {when: [{of: {item: true}, kind: [subscript]}], is: type, parts: {name: {in: [{item: true}, {field: value}]}, arguments: {every: {in: [{item: true}, {field: subscript}]}, is: type, parts: {name: {item: true}}}}}
+        - {is: type, parts: {name: {item: true}}}
+      members: {in: [{field: body}, {child: [_statement]}]}
+  parameters: {opaque: a function reads its parameters}
+  lambda_parameters: {opaque: a lambda reads its parameters}
+  typed_parameter:
+    cases:
+    - {when: [{has: {child: [identifier]}}], is: parameter, parts: {target: {child: [identifier]}, type: {field: type}}}
+    - {is: parameter, set: {variadic: {from: {any: [{in: [{child: [list_splat_pattern]}, {child: ["'*'"]}]}, {in: [{child: [dictionary_splat_pattern]}, {child: ["'**'"]}]}]}, values: {"*": list, "**": map}}}, parts: {target: {in: [{child: [list_splat_pattern, dictionary_splat_pattern]}, {child: [identifier]}]}, type: {field: type}}}
+  default_parameter: {is: parameter, parts: {target: {field: name}, default: {field: value}}}
+  typed_default_parameter: {is: parameter, parts: {target: {field: name}, type: {field: type}, default: {field: value}}}
+  keyword_separator: {transparent: none}
+  positional_separator: {transparent: none}
+  list_splat_pattern:
+    cases:
+    - {when: [{parent: [_parameter_list]}], is: parameter, set: {variadic: list}, parts: {target: {child: [identifier]}}, ignores: {"'*'": the attribute says it}}
+    - {is: entry, set: {spread: list}, parts: {value: {child: [attribute, identifier, subscript]}}, ignores: {"'*'": the attribute says it}}
+  dictionary_splat_pattern: {is: parameter, set: {variadic: map}, parts: {target: {child: [identifier, attribute, subscript]}}, ignores: {"'**'": the attribute says it}}
+
+  # Bindings
+  # `scope.assignment` says that an assignment creates the name.
+  assignment:
+    cases:
+    - {when: [{nearest: {of: [class_definition, function_definition, lambda], is: [class_definition]}}, {parent: [expression_statement]}, {of: {field: left}, kind: [identifier]}, {lacks: {field: right, where: [{kind: [assignment, augmented_assignment]}]}}], is: field, set: {name: {from: {field: left}}, static: true}, parts: {type: {field: type}, value: {field: right}}}
+    - {is: binding, parts: {targets: {field: left}, type: {field: type}, values: {field: right}}}
+  augmented_assignment: {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "//=": floor_div, "%=": mod, "**=": pow, "@=": matmul, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "<<=": shl, ">>=": shr}}}, parts: {targets: {field: left}, values: {field: right}}}
+  named_expression: {is: binding, parts: {targets: {field: name}, values: {field: value}}}
+  pattern_list: {is: pattern, set: {form: list}, parts: {parts: {child: [attribute, identifier, list_pattern, list_splat_pattern, subscript, tuple_pattern]}}}
+  as_pattern_target: {child: [_expression]}
+
+  # Expressions
+  expression_list: {is: collection, set: {form: tuple}, parts: {entries: {child: [_expression], as: entry}}}
+  parenthesized_expression: {transparent: true}
+  parenthesized_list_splat: {transparent: true}
+  identifier:
+    cases:
+    - {when: [{parent: [_parameter_list]}], is: parameter, parts: {target: {is: name, set: {text: {from: {self: true}}}}}}
+    - {is: name, set: {text: {from: {self: true}}}}
+  attribute: {is: member, parts: {object: {field: object}, name: {field: attribute}}}
+  subscript:
+    cases:
+    # `x[1, 2]` has one key, a tuple.
+    - {when: [{has: {child: ["','"]}}], is: index, parts: {object: {field: value}, keys: {is: collection, set: {form: tuple}, parts: {entries: {field: subscript, as: entry}}}}}
+    - {is: index, parts: {object: {field: value}, keys: {field: subscript}}}
+  slice: {is: range, parts: {from: {child: [_expression], before: "':'"}, to: {in: [{self: true, after: "':'"}, {child: [_expression], before: "':'"}]}, step: {in: [{self: true, after: "':'"}, {child: [_expression], after: "':'"}]}}}
+  call:
+    is: call
+    set: {form: plain}
+    parts:
+      callee: {field: function}
+      arguments: {all: [{in: [{field: arguments, where: [{kind: [argument_list]}]}, {child: [_expression, list_splat, dictionary_splat, keyword_argument]}], as: argument}, {field: arguments, where: [{kind: [generator_expression]}], as: argument}]}
+  argument_list: {opaque: a call reads its arguments}
+  keyword_argument: {is: argument, set: {label: {from: {field: name}}}, parts: {value: {field: value}}}
+  list_splat:
+    cases:
+    - {when: [{parent: [argument_list]}], is: argument, set: {spread: list}, parts: {value: {child: [_expression]}}, ignores: {"'*'": the attribute says it}}
+    - {is: entry, set: {spread: list}, parts: {value: {child: [_expression]}}, ignores: {"'*'": the attribute says it}}
+  dictionary_splat:
+    cases:
+    - {when: [{parent: [argument_list]}], is: argument, set: {spread: map}, parts: {value: {child: [_expression]}}, ignores: {"'**'": the attribute says it}}
+    - {is: entry, set: {spread: map}, parts: {value: {child: [_expression]}}, ignores: {"'**'": the attribute says it}}
+  lambda: {is: lambda, set: {returns: self, value: last}, parts: {parameters: {in: [{field: parameters}, {child: [_parameter]}]}, body: {field: body, as: block}}}
+  await:
+    cases:
+    # The grammar reads `await a ** b` as `await (a ** b)`. Python binds `await` tighter.
+    - {when: [{has: {child: [binary_operator]}}], opaque: the grammar binds await less tightly than the language}
+    - {is: await, parts: {value: {child: [_primary]}}}
+  yield:
+    cases:
+    - {when: [{has: {child: ["'from'"]}}], is: yield, set: {form: each}, parts: {value: {child: [_expression]}}}
+    - {is: yield, set: {form: one}, parts: {value: {child: [_expression, expression_list]}}}
+  boolean_operator: {is: operator, set: {ops: {from: {field: operator}, values: {and: and, or: or}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+  not_operator: {is: operator, set: {ops: not}, parts: {operands: {field: argument}}}
+  comparison_operator: {is: operator, set: {ops: {from: {field: operators}, values: {"==": eq, "!=": ne, "<>": ne, "<": lt, "<=": le, ">": gt, ">=": ge, is: same, "is not": not_same, in: in, "not in": not_in}}}, parts: {operands: {child: [_primary]}}}
+  binary_operator:
+    cases:
+    # The grammar binds `^` tighter than `&`, and Python the other way round. With
+    # parentheses in the source the operand would be a parenthesized_expression.
+    - {when: [{of: {field: operator}, kind: ["'&'"]}, {has: {in: [{any: [{field: left, where: [{kind: [binary_operator]}, {has: {field: operator, where: [{kind: ["'^'"]}]}}]}, {field: right, where: [{kind: [binary_operator]}, {has: {field: operator, where: [{kind: ["'^'"]}]}}]}]}]}}], opaque: the grammar groups & and ^ otherwise than the language}
+    - {is: operator, set: {ops: {from: {field: operator}, values: {"+": add, "-": sub, "*": mul, "/": div, "//": floor_div, "%": mod, "**": pow, "@": matmul, "&": bit_and, "|": bit_or, "^": bit_xor, "<<": shl, ">>": shr}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+  unary_operator: {is: operator, set: {ops: {from: {field: operator}, values: {"-": neg, "+": pos, "~": bit_not}}}, parts: {operands: {field: argument}}}
+  list:
+    cases:
+    - {when: [{nearest: {of: [as_pattern_target, call, subscript, attribute, with_statement, except_clause], is: [as_pattern_target]}}], is: pattern, set: {form: list}, parts: {parts: {child: [_expression, list_splat]}}}
+    - {is: collection, set: {form: list}, parts: {entries: {use: elements}}}
+  set: {is: collection, set: {form: set}, parts: {entries: {use: elements}}}
+  tuple:
+    cases:
+    - {when: [{nearest: {of: [as_pattern_target, call, subscript, attribute, with_statement, except_clause], is: [as_pattern_target]}}], is: pattern, set: {form: list}, parts: {parts: {child: [_expression, list_splat]}}}
+    - {is: collection, set: {form: tuple}, parts: {entries: {use: elements}}}
+  dictionary: {is: collection, set: {form: map}, parts: {entries: {child: [pair, dictionary_splat]}}}
+  pair: {is: entry, parts: {key: {field: key}, value: {field: value}}}
+  list_comprehension: {is: comprehension, set: {form: list}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
+  set_comprehension: {is: comprehension, set: {form: set}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
+  dictionary_comprehension: {is: comprehension, set: {form: map}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
+  generator_expression: {is: comprehension, set: {form: lazy}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
+  for_in_clause: {is: loop, set: {form: each, async: {has: {child: ["'async'"]}}}, parts: {target: {field: left}, over: {field: right}}}
+
+  # Literals
+  "true": {is: literal, set: {form: bool, value: "true"}}
+  "false": {is: literal, set: {form: bool, value: "false"}}
+  none: {is: literal, set: {form: "null"}}
+  ellipsis: {is: name, set: {text: "...", space: keyword}}
+  integer: {decode: python_number}
+  float: {decode: python_number}
+  string: {decode: python_string}
+  concatenated_string: {is: template, parts: {parts: {child: [string]}}}
+  string_start: {transparent: none}
+  string_content: {transparent: none, ignores: {any: the text around it is read whole}}
+  string_end: {transparent: none}
+  escape_sequence: {transparent: none}
+  escape_interpolation: {transparent: none}
+  interpolation:
+    cases:
+    - {when: [{has: {child: ["'='"]}}], opaque: the text holds the source of the expression}
+    - {when: [{has: {field: type_conversion}}, {has: {field: format_specifier}}], is: conversion, set: {form: format}, parts: {value: {field: expression}, spec: {is: template, parts: {parts: {all: [{field: type_conversion}, {field: format_specifier}]}}}}}
+    - {when: [{has: {any: [{field: type_conversion}, {field: format_specifier}]}}], is: conversion, set: {form: format}, parts: {value: {field: expression}, spec: {any: [{field: type_conversion}, {field: format_specifier}]}}}
+    - {field: expression}
+  format_expression:
+    cases:
+    - {when: [{has: {child: ["'='"]}}], opaque: the text holds the source of the expression}
+    - {when: [{has: {field: type_conversion}}, {has: {field: format_specifier}}], is: conversion, set: {form: format}, parts: {value: {field: expression}, spec: {is: template, parts: {parts: {all: [{field: type_conversion}, {field: format_specifier}]}}}}}
+    - {when: [{has: {any: [{field: type_conversion}, {field: format_specifier}]}}], is: conversion, set: {form: format}, parts: {value: {field: expression}, spec: {any: [{field: type_conversion}, {field: format_specifier}]}}}
+    - {field: expression}
+  format_specifier: {decode: python_spec}
+  type_conversion: {is: literal, set: {form: text, value: {from: {self: true}}}}
+
+  # Types
+  type:
+    cases:
+    # `*args: *tuple[int, str]`
+    - {when: [{has: {any: [{child: [list_splat]}, {in: [{child: [subscript]}, {field: value, where: [{kind: [list_splat]}]}]}]}}], opaque: an unpacked type}
+    - {when: [{has: {child: [generic_type, union_type, member_type, constrained_type, splat_type]}}], child: [generic_type, union_type, member_type, constrained_type, splat_type]}
+    # `X | None`
+    - when: [{of: {in: [{child: [binary_operator]}, {field: right}]}, kind: [none]}, {of: {in: [{child: [binary_operator]}, {field: left}]}, kind: [identifier, attribute, subscript, string]}]
+      is: type
+      set: {nullable: {has: {in: [{child: [binary_operator]}, {field: right}]}}}
+      parts: {name: {any: [{in: [{child: [binary_operator]}, {field: left, where: [{kind: [subscript]}]}, {field: value}]}, {in: [{child: [binary_operator]}, {field: left}]}]}, arguments: {every: {in: [{child: [binary_operator]}, {field: left, where: [{kind: [subscript]}]}, {field: subscript}]}, is: type, parts: {name: {item: true}}}}
+    - {when: [{of: {in: [{child: [binary_operator]}, {field: operator}]}, kind: ["'|'"]}], is: type, set: {form: union}, parts: {arguments: {every: {in: [{child: [binary_operator]}, {all: [{field: left}, {field: right}]}]}, is: type, parts: {name: {item: true}}}}}
+    - {when: [{of: {child: [_expression]}, kind: [subscript]}], is: type, parts: {name: {in: [{child: [subscript]}, {field: value}]}, arguments: {every: {in: [{child: [subscript]}, {field: subscript}]}, is: type, parts: {name: {item: true}}}}}
+    - {is: type, parts: {name: {child: [_expression]}}}
+  generic_type: {is: type, parts: {name: {child: [identifier]}, arguments: {in: [{child: [type_parameter]}, {child: [type]}]}}}
+  type_parameter: {transparent: true}
+  union_type: {is: type, set: {form: union}, parts: {arguments: {child: [type]}}}
+  member_type: {is: type, parts: {name: {is: member, parts: {object: {child: [type]}, name: {child: [identifier]}}}}}
+  constrained_type: {opaque: a bound of a type parameter}
+  splat_type: {opaque: an unpacked type parameter}
+
+  comment: {transparent: none}
+  line_continuation: {transparent: none}
