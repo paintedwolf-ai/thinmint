@@ -96,7 +96,7 @@ Total live registered facts: **99** (`77` primitive + `10` derivable + `12` repl
 | `possibly_empty_iterable` | `(Value)` | `unknown` if `Value.Unknown` or `graph.EmptyIteration` returns `known == false` |
 | `boolean` | `(Value)` | `unknown` if `Value.Unknown` |
 | `number` | `(Value)` | `unknown` if `Value.Unknown` |
-| `wildcard` | `(Value)` | `unknown` if `Value.Unknown` |
+| `wildcard` | `(Value)` | `unknown` if `Value.Unknown` or if a call that is not resolved gives `Value` |
 | `ambient` | `(Value)` | Never `unknown` (framework table ambient-read role) |
 | `testing_handle` | `(Value)` | Never `unknown` (resolved framework testing handle role, e.g., `*testing.T`) |
 | `double_derived` | `(Value)` | `unknown` if `Value.Unknown` or producing `Value.Origin.Unknown` (distinguishes missing `Origin == nil` from unresolved `Origin.Unknown`) |
