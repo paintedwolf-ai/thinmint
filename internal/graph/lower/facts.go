@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -80,12 +81,13 @@ func declaredResults(fn syntax.Node) []syntax.Node {
 // typed notes the declared type of a value if it is built into the language, or
 // a type of the project over one that is. A float has no total order, since NaN
 // is on neither side of anything.
-func (w *walker) typed(v *graph.Value, t syntax.Node) {
+func (w *state) typed(v *graph.Value, t syntax.Node) {
 	kinds := w.builtIn(t, 0)
 	among := func(words ...string) bool {
 		return len(kinds) > 0 && !slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(words, k) })
 	}
 	known := w.about[v]
+	known.finite = known.finite || w.finiteType(t, 0)
 	switch {
 	case among("text"):
 		v.Type, known.ordered = "text", true
@@ -190,6 +192,34 @@ func (l *Lowerer) builtIn(t syntax.Node, depth int) []string {
 		return l.builtIn(id.Decl.One(syntax.PartUnderlying), depth+1)
 	}
 	return name.Tree().Surface().Rules.ValueTypes[id.FullName()]
+}
+
+// finiteType reports whether a declared type positively guarantees finite
+// iteration on a surface whose built-in container types are statically enforced
+// and cannot be overridden or forged by annotations. Absence of a channel type
+// never proves finiteness.
+func (l *Lowerer) finiteType(t syntax.Node, depth int) bool {
+	if !t.Valid() || depth > maxDepth || t.Has(syntax.IsNullable) || t.Tree().Surface().Rules.ScopeTypes != language.Declaration {
+		return false
+	}
+	if t.Kind() == syntax.Type {
+		switch t.Attr(syntax.AttrForm) {
+		case "list", "array", "map":
+			return true
+		case "", "named":
+			t = t.One(syntax.PartName)
+		default:
+			return false
+		}
+	}
+	if !t.Valid() {
+		return false
+	}
+	id := l.Identity(t)
+	if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class {
+		return l.finiteType(id.Decl.One(syntax.PartUnderlying), depth+1)
+	}
+	return slices.Contains(t.Tree().Surface().Rules.ValueTypes[id.FullName()], "text")
 }
 
 // depends notes the file that a test reads code from.

@@ -312,12 +312,12 @@ func (w *ways) record(what any) {
 }
 
 func (w *ways) recordOn(p *path, what any) {
-	if c, ok := what.(*graph.Check); ok && p.doubted {
+	if c, ok := what.(*graph.Check); ok && (p.doubted || w.inDoubtLoop > 0) {
 		p.last = p.last.then(doubted{c})
 	}
 	p.last = p.last.then(what)
 	switch what.(type) {
-	case *graph.Check, *graph.Exit, caught, *graph.Visit:
+	case *graph.Check, *graph.Exit, caught:
 		p.seen = w.history.after(p.seen, what)
 		w.changed(nil)
 	}
@@ -404,27 +404,36 @@ func (w merging) merge(f flow) flow {
 // differ from it only in failures of calls that a handler took. It is only asked
 // where the paths are too many, since it forgets which calls these were.
 func (w merging) withoutFailures(paths []path) []path {
-	like := func(p path) likeness {
+	base := func(p path) likeness {
 		k := w.likeness(p, p.known.id())
 		k.seen, k.handled = w.history.plain(p.seen), false
-		// A non-unknown path is doubted only by caught implicit failures; an
-		// undoubted path with the same plain history already reaches this point.
-		if !p.unknown && p.seen != k.seen {
-			k.doubted = false
-		}
 		return k
 	}
 	w.history.index()
 	at := map[likeness]int{}
 	for i, p := range paths {
 		if p.seen == w.history.plain(p.seen) {
-			at[like(p)] = i
+			at[base(p)] = i
 		}
+	}
+	find := func(p path) (int, bool) {
+		k := base(p)
+		if of, ok := at[k]; ok {
+			return of, true
+		}
+		// A non-unknown path whose doubt came from caught implicit failures can
+		// also merge into an undoubted plain path with the same plain history.
+		if !p.unknown && p.seen != k.seen && k.doubted {
+			k.doubted = false
+			of, ok := at[k]
+			return of, ok
+		}
+		return 0, false
 	}
 	stands := map[int]*path{}
 	out := make([]path, 0, len(paths)) // the ones that stand for others do not move
 	for i, p := range paths {
-		if of, ok := at[like(p)]; !ok || of == i {
+		if of, ok := find(p); !ok || of == i {
 			out = append(out, p)
 			if ok {
 				stands[of] = &out[len(out)-1]
@@ -432,7 +441,7 @@ func (w merging) withoutFailures(paths []path) []path {
 		}
 	}
 	for i, p := range paths {
-		if of, ok := at[like(p)]; ok && of != i {
+		if of, ok := find(p); ok && of != i {
 			o := stands[of]
 			o.last, o.turned, o.mayCatch = o.last.or(p.last), o.turned.or(p.turned), true
 		}
