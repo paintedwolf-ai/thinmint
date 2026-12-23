@@ -62,6 +62,12 @@ func (k kinds) of(n syntax.Node) []string {
 			return k.ofType(t)
 		}
 		if id := k.identity(n); !id.names() && id.Binding.Name != "" {
+			known := k.declarations(id.Binding)
+			for _, w := range id.Writes {
+				if !slices.ContainsFunc(known, func(d *decl) bool { return d.said == w }) {
+					return nil
+				}
+			}
 			return k.ofBinding(id.Binding)
 		}
 	}
