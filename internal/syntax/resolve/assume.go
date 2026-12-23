@@ -72,7 +72,9 @@ func (s *Assumptions) Add(more ...Assumption) {
 	}
 }
 
-// Items returns the recorded assumptions in first-seen order.
+// Items returns a borrowed read-only view of the recorded assumptions in
+// first-seen order. Callers must not mutate the returned slice or its backing
+// storage, which would desynchronize the internal index.
 func (s *Assumptions) Items() []Assumption { return s.list }
 
 // Len reports how many distinct assumptions are recorded.

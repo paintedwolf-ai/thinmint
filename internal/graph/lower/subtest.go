@@ -156,7 +156,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	w.test, w.region, w.controls, w.ends, w.bounds = test, outer.region, outer.controls, outer.ends, outer.bounds
 	w.conditional, w.level, w.handling, w.hooked, w.out = outer.conditional, outer.level, outer.handling, hooked, outer.out
 	if len(w.Touches(s.fn.node).Writes) > 0 {
-		w.relies.add(relied...) // the parent reads what was written
+		w.relies.Add(relied...) // the parent reads what was written
 	}
 	for _, reason := range slices.Sorted(maps.Keys(reached)) {
 		w.limit(reason)

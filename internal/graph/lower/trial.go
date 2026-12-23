@@ -34,7 +34,7 @@ type inside struct {
 // walk reads a test, and the tests in started that it starts.
 func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started map[syntax.Node]*lifecycle.Test) *walker {
 	surface := t.Declaration.Tree().Surface()
-	relies := &reliance{}
+	relies := &resolve.Assumptions{}
 	l = l.noting(relies)
 	values := &maker{&graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}}
 	places := newMemory()
@@ -61,7 +61,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	if !body.Valid() {
 		body = t.Declaration
 	}
-	w.relies.add(t.Assumed...)
+	w.relies.Add(t.Assumed...)
 	closing{w}.closes(body)
 	share(w.members, w.perhaps)
 	for _, one := range w.members {
