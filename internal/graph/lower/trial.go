@@ -61,7 +61,6 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	if !body.Valid() {
 		body = t.Declaration
 	}
-	w.relies.Add(t.Assumed...)
 	closing{w}.closes(body)
 	w.test.Cost.Work, w.test.Cost.Entered = w.cost.Work, w.cost.Entered
 	share(w.members, w.perhaps)
@@ -82,17 +81,28 @@ func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 	w.test.Span = w.span(t.Declaration)
 }
 
-func (t *trial) run() {
+// leftOpen notes in the facts of a test what finding it did not settle, and what
+// that relied on.
+func (w *walker) leftOpen(t *lifecycle.Test) {
 	for _, g := range t.Gaps {
 		reason := g.Reason
 		if reason == "" {
 			reason = "something around the test is outside the tree"
 		}
-		t.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+		if g.Values {
+			w.unknown(unknown{reason: reason, at: g.At, extent: graph.VariableExtent})
+			continue
+		}
+		w.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
 	}
 	if t.Lenient != nil && !t.Lenient.Never {
-		t.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
+		w.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
 	}
+	w.relies.Add(t.Assumed...)
+}
+
+func (t *trial) run() {
+	t.leftOpen(t.Test)
 	t.fileCode()
 	t.annotations()
 	t.gate()
