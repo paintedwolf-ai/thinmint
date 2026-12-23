@@ -126,6 +126,22 @@ func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.
 	return out
 }
 
+// inside lists what is held by one of the values, at any depth.
+func (w spread) inside(values []*graph.Value) (out []*graph.Value) {
+	seen := map[*graph.Value]bool{}
+	for next := slices.Clone(values); len(next) > 0; {
+		v := next[0]
+		next = next[1:]
+		if v == nil || seen[v] {
+			continue
+		}
+		seen[v] = true
+		held := w.heldBy(v)
+		out, next = append(out, held...), append(next, held...)
+	}
+	return out
+}
+
 // runsLater loses what a function writes that other code may run at any time,
 // and returns what it sees.
 func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
