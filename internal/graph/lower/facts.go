@@ -96,6 +96,14 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 	case among("integer", "float", "number", "bool"):
 		v.Type = "number"
 	}
+	if t.Valid() && t.Kind() == syntax.Type && !t.Has(syntax.IsNullable) {
+		switch t.Attr(syntax.AttrForm) {
+		case "list", "array":
+			if args := t.All(syntax.PartArguments); len(args) > 0 {
+				known.element = args[0]
+			}
+		}
+	}
 	w.about[v] = known
 	w.typeTells(v, t)
 }

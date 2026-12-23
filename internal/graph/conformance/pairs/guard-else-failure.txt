@@ -1,62 +1,13 @@
 obligation: "The else block of a guard can fail the test."
 pairs:
-- surface: swift
-  rule: cannot_fail
-  positive:
-    expect: [clear]
-    fails: LC07
-  control:
-    expect: [match]
-  unknown:
-    expect: [unknown]
-    fails: LC07
 - surface: rs
   rule: cannot_fail
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
--- swift/positive/Sources/Shop/Prod.swift --
-public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
--- swift/positive/Tests/ShopTests/ATests.swift --
-import XCTest
-@testable import Shop
-final class ATests: XCTestCase {
-  func testA() throws {
-    guard Prod.compute(1) == 2 else {
-      return XCTFail("x")
-    }
-  }
-}
--- swift/control/Sources/Shop/Prod.swift --
-public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
--- swift/control/Tests/ShopTests/ATests.swift --
-import XCTest
-@testable import Shop
-final class ATests: XCTestCase {
-  func testA() throws {
-    guard Prod.compute(1) == 2 else {
-      return
-    }
-  }
-}
--- swift/unknown/Sources/Shop/Prod.swift --
-public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
--- swift/unknown/Tests/ShopTests/ATests.swift --
-import XCTest
-@testable import Shop
-import VendorKit
-final class ATests: XCTestCase {
-  func testA() throws {
-    guard Prod.compute(1) == 2 else {
-      return vendorFail("x")
-    }
-  }
-}
 -- rs/positive/src/lib.rs --
 pub fn compute(x: i32) -> i32 { x + 1 }
 

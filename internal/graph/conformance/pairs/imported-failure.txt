@@ -8,7 +8,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: js
   rule: cannot_fail
   positive:
@@ -17,7 +16,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: java
   rule: cannot_fail
   positive:
@@ -26,7 +24,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: php
   rule: cannot_fail
   positive:
@@ -35,7 +32,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

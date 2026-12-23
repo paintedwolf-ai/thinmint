@@ -8,11 +8,9 @@ pairs:
   control:
     expect: [clear]
     note: "Python writes negation as a word"
-    fails: LC07
   unknown:
     expect: [unknown]
     note: "Python writes negation as a word"
-    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2
