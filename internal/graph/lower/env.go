@@ -196,7 +196,7 @@ type about struct {
 	from     syntax.Node         // the call or member that gave it
 	double   *double             // it puts something in the place of something else
 	answers  bool                // it is a double, and answers when it is called
-	given    *response              // it says what a double gives
+	given    *response           // it says what a double gives
 }
 
 func newMemory() memory {

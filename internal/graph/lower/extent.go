@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"slices"
+
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
@@ -108,7 +110,14 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 	}
 	c.Fatal = failing(s.Row)
 	for _, t := range types {
-		c.ExpectedFailures = append(c.ExpectedFailures, r.typeName(t))
+		id := r.Identity(t)
+		if r.broad(id) {
+			c.Variant = "root_failure"
+		}
+		c.ExpectedFailures = append(c.ExpectedFailures, typeNamed(id, t))
+	}
+	if len(types) == 0 && !slices.Contains(s.Unknown, "operands") {
+		c.Variant = "any"
 	}
 	c.Caught = r.keep(&graph.Value{Span: c.Span, Kind: "exception"})
 	r.about[c.Caught] = about{failure: &what}
@@ -116,10 +125,11 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 	return c.Caught
 }
 
-func (r *reading) typeName(t syntax.Node) string {
-	id := r.Identity(t)
+// typeNamed is the full name of a type. One of the project is told apart by
+// where it stands.
+func typeNamed(id resolve.Identity, t syntax.Node) string {
 	if id.Outcome == resolve.Definite {
-		return id.Decl.Name()
+		return id.Decl.Tree().Path() + "#" + id.Decl.Name()
 	}
 	if name := id.FullName(); name != "" {
 		return name
