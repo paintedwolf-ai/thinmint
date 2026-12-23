@@ -3,8 +3,6 @@ package syntax
 import (
 	"slices"
 	"strings"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
 // A macro whose expansion supplies a declaration's head, NAME(args) { body }, is
@@ -413,29 +411,27 @@ type cppSource struct {
 	text, masked string // of the same length
 	toks         []cppToken
 	macros       []cppMacro
-	tree         *ts.Tree // nil when it takes too much work
+	tree         *node // nil when it takes too much work
 }
 
 // cppParse returns nil when the work that a file may take is spent.
-func (c *converter) cppParse(text string) *ts.Tree {
-	if !c.spend(len(text)) {
+func (c *converter) cppParse(text string) *node {
+	root, err := c.read([]byte(text))
+	if err != nil {
 		return nil
 	}
-	return c.parser.Parse([]byte(text), nil)
+	return root
 }
 
 // cppRead parses text without the macros that begin at or after from. A tree of
 // the text as it is may be known.
-func (c *converter) cppRead(text string, from int, root *ts.Node) *cppSource {
+func (c *converter) cppRead(text string, from int, root *node) *cppSource {
 	s := &cppSource{text: text, toks: cppScan(text)}
-	var own *ts.Tree
 	// Only some questions need the tree of the unmasked text, which is slow to
 	// parse when macros are nested in it.
-	asIs := func() *ts.Node {
+	asIs := func() *node {
 		if root == nil {
-			if own = c.cppParse(text); own != nil {
-				root = own.RootNode()
-			}
+			root = c.cppParse(text)
 		}
 		return root
 	}
@@ -455,31 +451,21 @@ func (c *converter) cppRead(text string, from int, root *ts.Node) *cppSource {
 			return missing[at]
 		},
 		declares: func(start, end int) bool {
-			t := c.cppParse("{" + text[start:end] + "}")
-			if t == nil {
-				return false
-			}
-			defer t.Close()
-			first := cppOnly(t.RootNode(), "compound_statement")
+			first := cppOnly(c.cppParse("{"+text[start:end]+"}"), "compound_statement")
 			return first != nil && first.NamedChildCount() > 0 && !strings.HasSuffix(first.NamedChild(0).Kind(), "_statement")
 		},
 	}))
-	if len(s.macros) == 0 && own != nil {
-		s.tree = own
-		return s
+	if s.tree = root; len(s.macros) > 0 || root == nil {
+		s.tree = c.cppParse(s.masked)
 	}
-	if own != nil {
-		own.Close()
-	}
-	s.tree = c.cppParse(s.masked)
 	return s
 }
 
 // cppBroken reports whether the grammar failed on the call there and reading its
 // arguments one by one does better.
-func (c *converter) cppBroken(s *cppSource, root *ts.Node, start, end int) bool {
-	n := root.DescendantForByteRange(uint(start), uint(end))
-	call := n != nil && n.Kind() == "call_expression" && int(n.StartByte()) == start && int(n.EndByte()) == end
+func (c *converter) cppBroken(s *cppSource, root *node, start, end int) bool {
+	n := root.around(uint32(start), uint32(end))
+	call := n.Kind() == "call_expression" && int(n.StartByte()) == start && int(n.EndByte()) == end
 	if call && !n.HasError() {
 		return false
 	}
@@ -487,27 +473,19 @@ func (c *converter) cppBroken(s *cppSource, root *ts.Node, start, end int) bool 
 	pieces := c.cppArguments(s, open, s.toks[open].match)
 	whole := !slices.ContainsFunc(pieces, func(p cppPiece) bool { return p.source == nil })
 	only := len(pieces) == 1 && pieces[0].form == "arguments"
-	for _, p := range pieces {
-		if p.source != nil {
-			p.source.tree.Close()
-		}
-	}
 	return !only && (whole || !call)
 }
 
-func cppMissing(n *ts.Node, out map[int]bool) {
-	if n.IsMissing() {
-		out[int(n.StartByte())] = true
-	}
-	for i := range n.ChildCount() {
-		if k := n.Child(i); k.HasError() || k.IsMissing() {
-			cppMissing(k, out)
+func cppMissing(root *node, out map[int]bool) {
+	for n := root; n != nil; n = n.after(root, n.HasError()) {
+		if n.IsMissing() {
+			out[int(n.start)] = true
 		}
 	}
 }
 
 // cppOnly returns n's only named child if it has that kind.
-func cppOnly(n *ts.Node, kind string) *ts.Node {
+func cppOnly(n *node, kind string) *node {
 	if n == nil || n.NamedChildCount() != 1 || n.NamedChild(0).Kind() != kind {
 		return nil
 	}
@@ -520,7 +498,7 @@ type cppPiece struct {
 	start, end int
 	source     *cppSource // nil for tokens that are no C++
 	prefix     int
-	held       *ts.Node // what the piece itself became
+	held       *node // what the piece itself became
 }
 
 // The ways to read an argument, with the text put around it.
@@ -538,7 +516,7 @@ func (c *converter) cppTry(text string, start, end int, form, before, after stri
 	if p.source.tree == nil {
 		return cppPiece{}, false
 	}
-	root := p.source.tree.RootNode()
+	root := p.source.tree
 	switch form {
 	case "arguments", "argument":
 		call := cppOnly(cppOnly(root, "expression_statement"), "call_expression")
@@ -561,7 +539,6 @@ func (c *converter) cppTry(text string, start, end int, form, before, after stri
 		p.held = cppOnly(root, "compound_statement")
 	}
 	if root.HasError() || p.held == nil {
-		p.source.tree.Close()
 		return cppPiece{}, false
 	}
 	return p, true
@@ -608,14 +585,20 @@ func (c *converter) cppArguments(s *cppSource, open, shut int) []cppPiece {
 
 // cppMacroBody reads a file, or the text that a #define gives a name.
 func cppMacroBody(c *converter, it item, _ groups, rest *rule) []*Draft {
-	for _, k := range it.kids {
-		c.read[k.node.Id()] = true // each is read again from the masked source
+	reread := func() {
+		for _, k := range it.kids {
+			k.node.read = true
+		}
 	}
 	if k := it.node.Kind(); k == "preproc_def" || k == "preproc_function_def" {
+		reread()
 		return c.cppDefine(it)
 	}
 	text := string(c.source)
 	s := c.cppRead(text, 0, it.node)
+	if s.tree != it.node {
+		reread() // from the masked source
+	}
 	out := c.cppDrafts(s, func(root item) []*Draft {
 		if root.node.IsError() {
 			loss := &Draft{Kind: Loss, Span: spanOf(root), Attrs: map[Attr]string{AttrForm: "error"}}
@@ -659,8 +642,7 @@ func (c *converter) cppDrafts(s *cppSource, pick func(root item) []*Draft) []*Dr
 	}
 	source, held := c.source, c.item
 	c.source = []byte(s.masked)
-	c.trees = append(c.trees, s.tree)
-	out := pick(c.open(s.tree.RootNode()))
+	out := pick(c.open(s.tree))
 	c.source, c.item = source, held
 	left := map[int]cppMacro{}
 	for _, m := range s.macros {
@@ -749,7 +731,7 @@ func (c *converter) cppCall(s *cppSource, m cppMacro) *Draft {
 		const before = "auto m=[]"
 		r := c.cppRead(before+s.text[from:to]+";", len(before), nil)
 		got := c.cppDrafts(r, func(root item) []*Draft {
-			if n := cppFirst(root.node, "lambda_expression"); n != nil && !root.node.HasError() {
+			if n := first(root.node, "lambda_expression"); n != nil && !root.node.HasError() {
 				return c.convert(c.open(n))
 			}
 			return nil
@@ -779,18 +761,6 @@ func (c *converter) cppCall(s *cppSource, m cppMacro) *Draft {
 	return d
 }
 
-func cppFirst(n *ts.Node, kind string) *ts.Node {
-	if n.Kind() == kind {
-		return n
-	}
-	for i := range n.NamedChildCount() {
-		if x := cppFirst(n.NamedChild(i), kind); x != nil {
-			return x
-		}
-	}
-	return nil
-}
-
 func (c *converter) cppArgument(p cppPiece) []*Draft {
 	if p.source == nil {
 		reason := "macro arguments that are no C++"
@@ -816,7 +786,7 @@ func (c *converter) cppDefine(it item) []*Draft {
 	if len(c.source) >= span.End && span.End > span.Start && c.source[span.End-1] == '\n' {
 		span.End--
 	}
-	label := &Draft{Kind: Name, Span: spanOf(item{node: name}), Attrs: map[Attr]string{AttrText: name.Utf8Text(c.source), AttrSpace: "macro"}}
+	label := &Draft{Kind: Name, Span: spanOf(item{node: name}), Attrs: map[Attr]string{AttrText: textOf(name, c.source), AttrSpace: "macro"}}
 	var body []*Draft
 	if value != nil {
 		body = c.cppValue(value)
@@ -833,7 +803,7 @@ func (c *converter) cppDefine(it item) []*Draft {
 		p := &Draft{Kind: Parameter, Span: spanOf(item{node: k}), Attrs: map[Attr]string{AttrBy: "name"}}
 		switch k.Kind() {
 		case "identifier":
-			p.put(PartTarget, []*Draft{{Kind: Name, Span: p.Span, Attrs: map[Attr]string{AttrText: k.Utf8Text(c.source)}}})
+			p.put(PartTarget, []*Draft{{Kind: Name, Span: p.Span, Attrs: map[Attr]string{AttrText: textOf(k, c.source)}}})
 		case "...":
 			p.Attrs[AttrVariadic] = "list"
 			p.put(PartTarget, []*Draft{{Kind: Name, Span: p.Span, Attrs: map[Attr]string{AttrText: "__VA_ARGS__"}}})
@@ -850,7 +820,7 @@ func (c *converter) cppDefine(it item) []*Draft {
 }
 
 // cppValue reads the text of a definition as an expression, a type or statements.
-func (c *converter) cppValue(n *ts.Node) []*Draft {
+func (c *converter) cppValue(n *node) []*Draft {
 	from, to := int(n.StartByte()), int(n.EndByte())
 	raw := []byte(string(c.source[from:to]))
 	for i := range raw {

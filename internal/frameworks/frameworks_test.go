@@ -52,6 +52,12 @@ func TestLoad(t *testing.T) {
 		{"path of names on a chain", strings.Replace(head, "{import: m}", "{chain: c}", 1) + "  a.eq: {effect: check, kind: equal}", "", "one name at a time"},
 		{"path of names", head + "  a.eq: {effect: check, kind: equal}", "", ""},
 		{"two bindings", strings.Replace(head, "{import: m}", "{import: m, chain: c}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
+		{"base of a provided type", strings.Replace(head, "{import: m}", "{provided: m.Scope}", 1) + "  eq: {effect: check, kind: equal}\nderives: {m.Inner: m.Scope}", "", ""},
+		{"base that is not provided", strings.Replace(head, "{import: m}", "{provided: m.Scope}", 1) + "  eq: {effect: check, kind: equal}\nderives: {m.Inner: m.Other}", "", "m.Inner does not lead to"},
+		{"receiver that is a value", head + "  eq: {effect: check, kind: equal, receiver: {argument: 0}}", "", ""},
+		{"receiver that is the block", head + "  eq: {effect: check, kind: equal, receiver: block}", "", "a block runs on"},
+		{"receiver of several values", head + "  eq: {effect: check, kind: equal, receiver: {rest: 0}}", "", "a block runs on"},
+		{"option for a receiver", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {receiver: m.Scope}}]}", "", "an option cannot change receiver"},
 		{"unknown surface", strings.Replace(head, "[go]", "[cobol]", 1) + "  eq: {effect: check, kind: equal}", "", `there is no surface "cobol"`},
 		{"hook without a time", "", head + "  Setup: {registers: hook, by: call}", "a hook needs when"},
 		{"convention without parts", "", head + "  T: {registers: test, by: convention}", "by: convention needs a convention"},
@@ -224,7 +230,7 @@ func TestNegateIsItsOwnInverse(t *testing.T) {
 
 func TestNamesForTheResolver(t *testing.T) {
 	set, err := load(tables(map[string]string{
-		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {import: h, space: macro}, {extension: x}]\nnames:\n  eq: {effect: check, kind: equal}\n",
+		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {provided: m.Scope}, {import: h, space: macro}, {extension: x}]\nnames:\n  eq: {effect: check, kind: equal}\n",
 		"lifecycle/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{ambient: true}]\nnames:\n  it: {registers: test, by: call}\n  Fact: {registers: test, by: annotation}\n",
 	}), ".")
 	if err != nil {
@@ -241,6 +247,8 @@ func TestNamesForTheResolver(t *testing.T) {
 		{"go", "h", "eq", true, true},
 		{"go", "m.Case", "eq", true, false},
 		{"go", "x", "eq", false, false},
+		{"go", "m.Scope", "eq", true, false},
+		{"go", "m.Other", "eq", false, false},
 	} {
 		if found, macro := set.Supplies(c.surface, c.module, c.member); found != c.found || macro != c.macro {
 			t.Errorf("%+v: got %v, %v", c, found, macro)

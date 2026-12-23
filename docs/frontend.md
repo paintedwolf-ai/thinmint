@@ -288,7 +288,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `module` | items* | `name`, where the source states one |
 | `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro |
-| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped` |
+| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
 | `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
@@ -348,7 +348,9 @@ Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
 `pipe`. What `eq` compares is a language rule.
 
 Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
-`override`, `open`, `private`, `lazy`, `test_only`, `const`.
+`override`, `open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or
+class is `public` if the language makes it so where the source writes nothing, as in
+PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
 
 ### What the constructs mean
 
@@ -392,7 +394,11 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
   that an extension adds to. A class without a name has `form: object`, and its
   base is the `call` that makes it. A `parameter` with `member` is also a field
   of the class. The members of an `unscoped` class are also visible around it,
-  as those of `enum E {A}` in C++ are.
+  as those of `enum E {A}` in C++ are. Two instances of a class with
+  `equal_members` are equal if their members are, as those of a Java record or a
+  Kotlin `data class`. An equality that the class declares wins. An instance of
+  a `copied` class is copied by assignment, by passing and by returning it, as a
+  C# struct is. The copy shares what its members refer to.
 - **An `import`** with `names` lists what it binds. An `entry` with only a value
   keeps the exported name. `import a.b.C` is `whole` with the full path. A
   static import has the type as its path, and without names it means every
@@ -498,7 +504,7 @@ entry for every named node kind the grammar can produce:
 ```yaml
 grammar: java
 reserved: []
-keywords: [new, synchronized]
+separators: [",", ";"]
 groups: {_type: [type_identifier, generic_type]}
 shared: {}
 kinds:
@@ -564,7 +570,7 @@ binding and a branch.
 - `from: s`, the text of what a selector finds, decoded if `decode` names a codec
 - `from: s` with `values`, a table from the grammar's tokens to values. A token the
   table does not list makes the node `opaque`.
-- `has: s`, for an attribute that is true or false
+- `has: s` or `lacks: s`, for an attribute that is true or false
 
 On a selector without `is`, `set` adds to the node that was found.
 
@@ -626,21 +632,24 @@ A test compares it with the list of fields and children that the grammar
 publishes, and fails for one that no rule reads. A grammar upgrade that adds a kind
 fails and names it.
 
-A token with no name can stand for a whole statement in some grammars. An unnamed
-token that is a word therefore needs an entry too, unless a selector, condition or
-value table names it. `keywords` lists the words that only introduce a construct.
-A word in none of these places fails.
+A token can be all that tells two nodes apart: `static` in a Java import, `constexpr`
+in a C++ `if`, or a word that is a whole statement. A second test asks the
+grammar's own rules whether two nodes of one kind can be equal in everything that the
+mapping reads and still differ in a token. It fails and names the token, which the
+entry must then read or list in `ignores` with a reason. A `:` that only comes with a
+type is no such token, because the type shows it. `separators` lists the signs between
+things, which never matter in the language. It cannot hold a word.
 
 Conversion never fails. A required part that is absent makes the node `opaque`
 with the reason `missing <part>`. Every child of a grammar node is accounted for
-once: a selector took it, a `set` read it, the mapping lists it
-under `ignores` with a reason, also for children of a node that a selector went
-through, or it is trivia or a token with no meaning of its
-own. A condition does not
-count as reading. A parse error becomes a `loss` in the place it was found, or in
-`unread`, whatever else is said about the source around it. An attribute whose text
-has an error is left out. A child that is none of these goes to `inside` of an
-`opaque` node in `unread`, with the reason `unread <kind>`.
+once: a selector took it, a `set` read it, the mapping lists it under `ignores`
+with a reason, also for children of a node that a selector went through, or it
+is trivia or a token that tells nothing. `any` in the `ignores` of a
+`transparent: none` stands for all of the node. A condition does not count as
+reading. A parse error becomes a `loss` in the place it was found, or in
+`unread`, whatever else is said about the source around it. An attribute whose
+text has an error is left out. A child that is none of these goes to `inside` of
+an `opaque` node in `unread`, with the reason `unread <kind>`.
 
 ## Opaque and loss
 
@@ -1469,6 +1478,21 @@ for the elements of the subject, or `when` the operand with the role `condition`
 holds. JUnit's `assumingThat` has `calls_back: when`, and the test goes on either
 way.
 
+**`receiver`** says what a block runs on: a type by its full name, or a place in the
+call, `receiver`, `{argument: 0}` or `{type_argument: 0}`. A bare name in the block is
+looked up among the members of that type or value before imports and before what is declared
+outside the block, and after what is declared inside it. MockK's
+`verify { x.save(any()) }` finds `any` this way, `with(x) { save() }` calls
+`x.save`, and a Ruby block that `x.instance_eval` runs calls the methods of `x`. If the
+call has nothing at that place, as in `run { }` beside `x.run { }`, the block has no
+receiver. If the type of the value is not known, neither is the name, and it is not looked up
+further out. For a type by its name, only a
+member that a table lists for the type, or for one of its bases, has that identity. Any
+other name is looked up further out, on the [assumption](#assumptions) that the type does
+not have it. Lifecycle rows have the field too. If the alternatives that take the call's
+number of arguments state different receivers, or some of them none, the names in the block
+are unknown. An option cannot change it.
+
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
 `expect.hasAssertions()`, Tape's `plan` and `end` and PHPUnit's
@@ -1531,7 +1555,9 @@ with the effect `skip` it says how that leaves:
 rows, and a row can have its own. Whether a handler catches the failure follows from
 the bases of that type, and without `throws` it is unknown. `derives` in the header gives
 the bases of the framework's own failure types, in the form of `failure.types`, up to
-ones that the language lists. A type without an entry stays unknown.
+ones that the language lists. A type without an entry stays unknown. It also gives the
+bases of the type of a [receiver](#effects-that-are-not-checks), up to a `provided` type
+that the table binds.
 
 `recorded: true` beside `throw` says that the test has failed before the throw, as with
 Catch2's `REQUIRE`. A handler that catches it lets the code go on, and does not save the

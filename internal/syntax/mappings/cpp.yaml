@@ -1,107 +1,7 @@
 grammar: cpp
 # Names that the grammar reads as identifiers, and the words of kinds that hold one token.
 reserved: [static_cast, const_cast, reinterpret_cast, dynamic_cast, const, constexpr, constinit, static, thread_local, override, this, void, "#undef"]
-keywords:
-  - "NULL"
-  - __leave
-  - override
-  - nullptr
-  - __forceinline
-  - __inline
-  - __inline__
-  - __thread
-  - __try
-  - __except
-  - __finally
-  - __based
-  - __declspec
-  - __attribute
-  - __attribute__
-  - __extension__
-  - __asm
-  - __asm__
-  - __volatile__
-  - __restrict__
-  - __unaligned
-  - _unaligned
-  - __cdecl
-  - __clrcall
-  - __fastcall
-  - __stdcall
-  - __thiscall
-  - __vectorcall
-  - _Alignas
-  - _Alignof
-  - _Atomic
-  - _Generic
-  - _Nonnull
-  - _Noreturn
-  - __alignof
-  - __alignof__
-  - _alignof
-  - alignas
-  - alignof
-  - asm
-  - break
-  - case
-  - catch
-  - class
-  - co_await
-  - co_return
-  - co_yield
-  - concept
-  - const
-  - consteval
-  - constexpr
-  - constinit
-  - continue
-  - decltype
-  - default
-  - defined
-  - delete
-  - do
-  - else
-  - enum
-  - explicit
-  - extern
-  - final
-  - for
-  - friend
-  - goto
-  - if
-  - inline
-  - long
-  - mutable
-  - new
-  - noexcept
-  - noreturn
-  - offsetof
-  - operator
-  - private
-  - protected
-  - public
-  - register
-  - requires
-  - restrict
-  - return
-  - short
-  - signed
-  - sizeof
-  - static
-  - static_assert
-  - struct
-  - switch
-  - template
-  - thread_local
-  - throw
-  - try
-  - typedef
-  - typename
-  - union
-  - unsigned
-  - using
-  - volatile
-  - while
+separators: [",", ";"]
 groups:
   _abstract_declarator: [abstract_array_declarator, abstract_function_declarator, abstract_parenthesized_declarator, abstract_pointer_declarator, abstract_reference_declarator]
   _declarator: [array_declarator, attributed_declarator, destructor_name, function_declarator, identifier, operator_name, parenthesized_declarator, pointer_declarator, qualified_identifier, reference_declarator, structured_binding_declarator, template_function]
@@ -189,7 +89,7 @@ kinds:
       - {when: [{has: {field: name}}], escape: cpp_macro_body}
       - {opaque: a macro}
   # The escape reads the parameters and the text.
-  preproc_params: {transparent: true}
+  preproc_params: {transparent: true, ignores: {"'...'": a parameter of a macro is a name for text}}
   preproc_arg: {transparent: none}
   preproc_directive: {transparent: none}
   # #pragma, #line, #error and #warning say nothing of what runs.
@@ -206,7 +106,7 @@ kinds:
   preproc_elif: {transparent: true}
   preproc_elifdef: {transparent: true}
   preproc_else: {transparent: true}
-  preproc_defined: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: defined, space: keyword}}, arguments: {child: [identifier], as: argument}}}
+  preproc_defined: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: defined, space: keyword}}, arguments: {child: [identifier], as: argument}}, ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}}
 
   # Names and scopes
   identifier: {is: name, set: {text: {from: {self: true}}}}
@@ -232,6 +132,7 @@ kinds:
   declaration_list: {transparent: true}
   namespace_alias_definition: {is: class, set: {form: alias, name: {from: {field: name}}}, parts: {bases: {child: [namespace_identifier, nested_namespace_specifier]}}}
   using_declaration:
+    ignores: {"'enum'": the name says what it is}
     cases:
       - {when: [{has: {child: ["'namespace'"]}}], is: import, set: {form: wildcard}, parts: {path: {child: [identifier, qualified_identifier]}}}
       - {is: import, set: {form: whole}, parts: {path: {child: [identifier, qualified_identifier]}}}
@@ -248,21 +149,21 @@ kinds:
         ignores: {template_parameter_list: "the class around it has them", requires_clause: a constraint chooses between overloads}
       - {child: [_item], ignores: {requires_clause: a constraint chooses between overloads}}
   template_parameter_list: {transparent: true}
-  type_parameter_declaration: {is: parameter, parts: {target: {any: [{every: {child: [type_identifier]}, is: name, set: {text: {from: {item: true}}, space: type}}, {is: pattern, set: {form: any}}]}}}
-  variadic_type_parameter_declaration: {is: parameter, set: {variadic: list}, parts: {target: {any: [{every: {child: [type_identifier]}, is: name, set: {text: {from: {item: true}}, space: type}}, {is: pattern, set: {form: any}}]}}}
-  optional_type_parameter_declaration: {is: parameter, parts: {target: {any: [{every: {field: name}, is: name, set: {text: {from: {item: true}}, space: type}}, {is: pattern, set: {form: any}}]}, default: {field: default_type}}}
+  type_parameter_declaration: {is: parameter, parts: {target: {any: [{every: {child: [type_identifier]}, is: name, set: {text: {from: {item: true}}, space: type}}, {is: pattern, set: {form: any}}]}}, ignores: {"'class'": both mean a type, "'typename'": both mean a type}}
+  variadic_type_parameter_declaration: {is: parameter, set: {variadic: list}, parts: {target: {any: [{every: {child: [type_identifier]}, is: name, set: {text: {from: {item: true}}, space: type}}, {is: pattern, set: {form: any}}]}}, ignores: {"'class'": both mean a type, "'typename'": both mean a type}}
+  optional_type_parameter_declaration: {is: parameter, parts: {target: {any: [{every: {field: name}, is: name, set: {text: {from: {item: true}}, space: type}}, {is: pattern, set: {form: any}}]}, default: {field: default_type}}, ignores: {"'class'": both mean a type, "'typename'": both mean a type}}
   template_template_parameter_declaration: {child: [optional_type_parameter_declaration, type_parameter_declaration, variadic_type_parameter_declaration], ignores: {parameters: they name nothing that a value has}}
   # It asks the compiler for code that the template already describes.
-  template_instantiation: {transparent: none}
+  template_instantiation: {transparent: none, ignores: {any: it asks for code that a use would make too}}
   concept_definition: {opaque: a condition on types}
   requires_clause: {opaque: a condition on types}
   requires_expression: {opaque: whether some source would compile}
   requirement_seq: {transparent: true}
   simple_requirement: {transparent: true}
-  compound_requirement: {transparent: true}
+  compound_requirement: {transparent: true, ignores: {"'noexcept'": a condition on types}}
   type_requirement: {transparent: true}
-  constraint_conjunction: {is: operator, set: {ops: and}, parts: {operands: {all: [{field: left}, {field: right}]}}}
-  constraint_disjunction: {is: operator, set: {ops: or}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+  constraint_conjunction: {is: operator, set: {ops: and}, parts: {operands: {all: [{field: left}, {field: right}]}}, ignores: {"'&&'": the kind says it, "'and'": the kind says it}}
+  constraint_disjunction: {is: operator, set: {ops: or}, parts: {operands: {all: [{field: left}, {field: right}]}}, ignores: {"'||'": the kind says it, "'or'": the kind says it}}
 
   function_definition:
     cases:
@@ -272,6 +173,7 @@ kinds:
   field_initializer_list: {transparent: true}
   # A name can be a field or, when a constructor calls another, a class.
   field_initializer:
+    ignores: {"'...'": the pack decides how many there are}
     cases:
       - when: [{has: {child: [field_identifier]}}]
         is: binding
@@ -339,6 +241,7 @@ kinds:
   init_declarator: {field: declarator, ignores: {value: the declaration around it reads it}}
   structured_binding_declarator: {is: pattern, set: {form: list}, parts: {parts: {child: [identifier]}}}
   type_definition:
+    ignores: {"'__extension__'": it only silences a warning}
     cases:
       - {when: [{of: {field: declarator}, count: 1}], all: [{field: type, where: [{has: {field: body}}, {has: {field: name}}]}, {is: class, set: {form: alias, name: {from: {nested: {any: [{field: declarator}, {in: [{self: true, where: [{kind: [abstract_parenthesized_declarator, abstract_reference_declarator, attributed_declarator, parenthesized_declarator, reference_declarator, variadic_declarator]}]}, {child: [_abstract_declarator, _declarator, _field_declarator, _type_declarator, variadic_declarator]}]}]}, where: [{kind: [type_identifier, primitive_type]}]}}}, parts: {bases: {use: own_type}}}]}
       - {all: [{field: type, where: [{has: {field: body}}, {has: {field: name}}]}, {every: {field: declarator}, is: class, set: {form: alias, name: {from: {all: [{item: true}, {in: [{item: true}, {nested: {any: [{field: declarator}, {in: [{self: true, where: [{kind: [abstract_parenthesized_declarator, abstract_reference_declarator, attributed_declarator, parenthesized_declarator, reference_declarator, variadic_declarator]}]}, {child: [_abstract_declarator, _declarator, _field_declarator, _type_declarator, variadic_declarator]}]}]}}]}], where: [{kind: [type_identifier, primitive_type]}]}}}, parts: {bases: {use: each_type}}}]}
@@ -353,16 +256,18 @@ kinds:
     cases: [{when: [{has: {field: body}}], is: class, set: {form: class, name: {from: {in: [{field: name}, {all: [{self: true}, {nested: {field: name}}], at: last}]}, decode: cpp_name}, unscoped: {has: {self: true, where: [{kind: [union_specifier]}, {lacks: {field: name}}, {has: {any: [{self: true, where: [{parent: [compound_statement, declaration_list, friend_declaration, preproc_elif, preproc_elifdef, preproc_else, preproc_if, preproc_ifdef, template_declaration, translation_unit]}]}, {self: true, where: [{parent: [field_declaration]}, {lacks: {following: [any]}}]}]}}]}}}, parts: {annotations: {every: {in: [{child: [attribute_declaration]}, {child: [attribute]}]}, is: annotation, parts: {value: {item: true}}}, type_parameters: {in: [{leading: [template_parameter_list, requires_clause], where: [{kind: [template_parameter_list]}]}, {child: [_template_parameter]}]}, bases: {use: bases}, members: {use: members}}, ignores: {virtual_specifier: "valid source does not inherit from it", template_argument_list: "a specialization has the name of its template", scope: "the class is a member of it"}}, {when: [{parent: [compound_statement, declaration_list, friend_declaration, preproc_elif, preproc_elifdef, preproc_else, preproc_if, preproc_ifdef, template_declaration, translation_unit]}], transparent: none}, {is: type, set: {form: named}, parts: {name: {is: name, set: {text: {from: {in: [{field: name}, {all: [{self: true}, {nested: {field: name}}], at: last}]}, decode: cpp_name}}}}}]
   union_specifier:
     cases: [{when: [{has: {field: body}}], is: class, set: {form: class, name: {from: {in: [{field: name}, {all: [{self: true}, {nested: {field: name}}], at: last}]}, decode: cpp_name}, unscoped: {has: {self: true, where: [{kind: [union_specifier]}, {lacks: {field: name}}, {has: {any: [{self: true, where: [{parent: [compound_statement, declaration_list, friend_declaration, preproc_elif, preproc_elifdef, preproc_else, preproc_if, preproc_ifdef, template_declaration, translation_unit]}]}, {self: true, where: [{parent: [field_declaration]}, {lacks: {following: [any]}}]}]}}]}}}, parts: {annotations: {every: {in: [{child: [attribute_declaration]}, {child: [attribute]}]}, is: annotation, parts: {value: {item: true}}}, type_parameters: {in: [{leading: [template_parameter_list, requires_clause], where: [{kind: [template_parameter_list]}]}, {child: [_template_parameter]}]}, bases: {use: bases}, members: {use: members}}, ignores: {virtual_specifier: "valid source does not inherit from it", template_argument_list: "a specialization has the name of its template", scope: "the class is a member of it"}}, {when: [{parent: [compound_statement, declaration_list, friend_declaration, preproc_elif, preproc_elifdef, preproc_else, preproc_if, preproc_ifdef, template_declaration, translation_unit]}], transparent: none}, {is: type, set: {form: named}, parts: {name: {is: name, set: {text: {from: {in: [{field: name}, {all: [{self: true}, {nested: {field: name}}], at: last}]}, decode: cpp_name}}}}}]
-  base_class_clause: {transparent: true}
+  base_class_clause: {transparent: true, ignores: {"'...'": the pack decides how many bases there are, "'virtual'": how often a shared base is stored}}
   field_declaration_list: {transparent: true}
   # Valid source uses only the members it may see.
-  access_specifier: {transparent: none}
+  access_specifier: {transparent: none, ignores: {any: a test that compiles uses only what it may see}}
   # A friend that is only named may see private members. One with a body is a function.
   friend_declaration:
+    ignores: {"'class'": a friend changes only what others may see, "'constexpr'": a friend changes only what others may see, "'struct'": a friend changes only what others may see, "'union'": a friend changes only what others may see}
     cases:
       - {when: [{has: {child: [function_definition]}}], child: [function_definition]}
       - {transparent: none}
   field_declaration:
+    ignores: {"'='": the value shows it}
     cases:
       - {when: [{lacks: {field: declarator}}, {of: {field: type}, has: {field: body}}], field: type}
       - {when: [{lacks: {field: declarator}}], transparent: none}
@@ -387,15 +292,18 @@ kinds:
   # Parameters. (void) takes none.
   parameter_list: {transparent: true}
   parameter_declaration:
+    ignores: {"'virtual'": not valid here}
     cases:
       - {when: [{lacks: {field: declarator}}, {of: {field: type}, word: [void]}], transparent: none}
       - {when: [{has: {use: is_reference}}], is: parameter, set: {by: reference}, parts: {target: {use: parameter_target}, type: {use: parameter_type}}}
       - {is: parameter, parts: {target: {use: parameter_target}, type: {use: parameter_type}}}
   optional_parameter_declaration:
+    ignores: {"'virtual'": not valid here}
     cases:
       - {when: [{has: {use: is_reference}}], is: parameter, set: {by: reference}, parts: {target: {use: parameter_target}, type: {use: parameter_type}, default: {field: default_value}}}
       - {is: parameter, parts: {target: {use: parameter_target}, type: {use: parameter_type}, default: {field: default_value}}}
   variadic_parameter_declaration:
+    ignores: {"'virtual'": not valid here}
     cases:
       - {when: [{has: {use: is_reference}}], is: parameter, set: {by: reference, variadic: list}, parts: {target: {use: parameter_target}, type: {use: parameter_type}}}
       - {is: parameter, set: {variadic: list}, parts: {target: {use: parameter_target}, type: {use: parameter_type}}}
@@ -423,24 +331,24 @@ kinds:
   explicit_function_specifier: {transparent: none}
   virtual_specifier: {transparent: none}
   ref_qualifier: {transparent: none}
-  noexcept: {transparent: none}
+  noexcept: {transparent: none, ignores: {any: an exception ends the program instead of the function}}
   throw_specifier: {transparent: none}
   bitfield_clause: {transparent: none}
-  alignas_qualifier: {transparent: none}
-  attribute_specifier: {transparent: none}
+  alignas_qualifier: {transparent: none, ignores: {any: how a value is placed in memory}}
+  attribute_specifier: {transparent: none, ignores: {any: a hint to the compiler}}
   attribute_declaration: {transparent: none}
   default_method_clause: {transparent: none}
   delete_method_clause: {transparent: none}
   pure_virtual_clause: {transparent: none}
   ms_based_modifier: {transparent: none}
-  ms_call_modifier: {transparent: none}
+  ms_call_modifier: {transparent: none, ignores: {any: the calling convention changes no value}}
   ms_declspec_modifier: {transparent: none}
   ms_pointer_modifier: {transparent: none}
   ms_restrict_modifier: {transparent: none}
   ms_signed_ptr_modifier: {transparent: none}
-  ms_unaligned_ptr_modifier: {transparent: none}
+  ms_unaligned_ptr_modifier: {transparent: none, ignores: {any: how a value is placed in memory}}
   ms_unsigned_ptr_modifier: {transparent: none}
-  gnu_asm_qualifier: {transparent: none}
+  gnu_asm_qualifier: {transparent: none, ignores: {any: about assembly}}
   # Functions and classes read it as an annotation.
   attribute:
     cases:
@@ -478,8 +386,8 @@ kinds:
   condition_clause: {transparent: true}
   if_statement:
     cases:
-      - {when: [{has: {in: [{field: condition}, {field: initializer}]}}], is: block, parts: {items: {all: [{in: [{field: condition}, {field: initializer}]}, {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {in: [{field: condition}, {field: value}]}, body: {any: [{field: consequence, where: [{kind: [compound_statement]}]}, {is: block, parts: {items: {field: consequence}}}]}}}, {every: {in: [{field: alternative}, {child: [statement]}]}, cases: [{when: [{of: {item: true}, kind: [compound_statement]}], is: arm, parts: {body: {item: true}}}, {is: arm, parts: {body: {is: block, parts: {items: {item: true}}}}}]}]}}}]}}}
-      - {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {in: [{field: condition}, {field: value}]}, body: {any: [{field: consequence, where: [{kind: [compound_statement]}]}, {is: block, parts: {items: {field: consequence}}}]}}}, {every: {in: [{field: alternative}, {child: [statement]}]}, cases: [{when: [{of: {item: true}, kind: [compound_statement]}], is: arm, parts: {body: {item: true}}}, {is: arm, parts: {body: {is: block, parts: {items: {item: true}}}}}]}]}}}
+      - {when: [{has: {in: [{field: condition}, {field: initializer}]}}], is: block, parts: {items: {all: [{in: [{field: condition}, {field: initializer}]}, {is: branch, set: {decided: {from: {child: ["'constexpr'"]}, values: {constexpr: build}}}, parts: {arms: {all: [{is: arm, parts: {test: {in: [{field: condition}, {field: value}]}, body: {any: [{field: consequence, where: [{kind: [compound_statement]}]}, {is: block, parts: {items: {field: consequence}}}]}}}, {every: {in: [{field: alternative}, {child: [statement]}]}, cases: [{when: [{of: {item: true}, kind: [compound_statement]}], is: arm, parts: {body: {item: true}}}, {is: arm, parts: {body: {is: block, parts: {items: {item: true}}}}}]}]}}}]}}}
+      - {is: branch, set: {decided: {from: {child: ["'constexpr'"]}, values: {constexpr: build}}}, parts: {arms: {all: [{is: arm, parts: {test: {in: [{field: condition}, {field: value}]}, body: {any: [{field: consequence, where: [{kind: [compound_statement]}]}, {is: block, parts: {items: {field: consequence}}}]}}}, {every: {in: [{field: alternative}, {child: [statement]}]}, cases: [{when: [{of: {item: true}, kind: [compound_statement]}], is: arm, parts: {body: {item: true}}}, {is: arm, parts: {body: {is: block, parts: {items: {item: true}}}}}]}]}}}
   else_clause: {transparent: true}
   switch_statement:
     cases:
@@ -494,6 +402,7 @@ kinds:
       - {when: [{has: {field: condition}}], is: loop, set: {form: while, tests: before}, parts: {init: {field: initializer}, test: {field: condition}, step: {field: update}, body: {use: body}}}
       - {is: loop, set: {form: forever}, parts: {init: {field: initializer}, step: {field: update}, body: {use: body}}}
   for_range_loop:
+    ignores: {"'virtual'": not valid here}
     cases:
       - {when: [{has: {field: initializer}}], is: block, parts: {items: {all: [{field: initializer}, {is: loop, set: {form: each}, parts: {over: {field: right}, target: {any: [{every: {in: [{self: true, where: [{lacks: {field: type, where: [{kind: [placeholder_type_specifier]}]}}]}, {nested: {any: [{field: declarator}, {in: [{self: true, where: [{kind: [abstract_parenthesized_declarator, abstract_reference_declarator, attributed_declarator, parenthesized_declarator, reference_declarator, variadic_declarator]}]}, {child: [_abstract_declarator, _declarator, _field_declarator, _type_declarator, variadic_declarator]}]}]}, where: [{kind: [identifier]}]}]}, is: pattern, set: {form: bind, name: {from: {item: true}}}, parts: {type: {use: own_type}}}, {nested: {any: [{field: declarator}, {in: [{self: true, where: [{kind: [abstract_parenthesized_declarator, abstract_reference_declarator, attributed_declarator, parenthesized_declarator, reference_declarator, variadic_declarator]}]}, {child: [_abstract_declarator, _declarator, _field_declarator, _type_declarator, variadic_declarator]}]}]}, where: [{kind: [identifier, structured_binding_declarator]}]}]}, body: {use: body}}}]}}}
       - {is: loop, set: {form: each}, parts: {over: {field: right}, target: {any: [{every: {in: [{self: true, where: [{lacks: {field: type, where: [{kind: [placeholder_type_specifier]}]}}]}, {nested: {any: [{field: declarator}, {in: [{self: true, where: [{kind: [abstract_parenthesized_declarator, abstract_reference_declarator, attributed_declarator, parenthesized_declarator, reference_declarator, variadic_declarator]}]}, {child: [_abstract_declarator, _declarator, _field_declarator, _type_declarator, variadic_declarator]}]}]}, where: [{kind: [identifier]}]}]}, is: pattern, set: {form: bind, name: {from: {item: true}}}, parts: {type: {use: own_type}}}, {nested: {any: [{field: declarator}, {in: [{self: true, where: [{kind: [abstract_parenthesized_declarator, abstract_reference_declarator, attributed_declarator, parenthesized_declarator, reference_declarator, variadic_declarator]}]}, {child: [_abstract_declarator, _declarator, _field_declarator, _type_declarator, variadic_declarator]}]}]}, where: [{kind: [identifier, structured_binding_declarator]}]}]}, body: {use: body}}}
@@ -591,15 +500,16 @@ kinds:
       - {opaque: a value that is its own condition}
   cast_expression: {is: conversion, set: {form: cast}, parts: {value: {field: value}, type: {field: type}}}
   new_expression:
+    ignores: {"'::'": which function gets the memory}
     cases:
       - {when: [{has: {field: placement}}], opaque: an object built in storage that the source names}
       - {when: [{has: {in: [{field: declarator}, {child: [new_declarator]}]}}], opaque: an array of arrays}
       - {when: [{has: {field: declarator}}], is: call, set: {form: construct}, parts: {callee: {is: type, set: {form: array}, parts: {arguments: {all: [{field: type}, {in: [{field: declarator}, {field: length}]}]}}}, arguments: {in: [{field: arguments}, {child: [_argument, initializer_pair]}], as: argument}}}
       - {is: call, set: {form: construct}, parts: {callee: {field: type}, arguments: {in: [{field: arguments}, {child: [_argument, initializer_pair]}], as: argument}}}
   new_declarator: {transparent: true}
-  delete_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: delete, space: keyword}}, arguments: {child: [expression], as: argument}}}
+  delete_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: delete, space: keyword}}, arguments: {child: [expression], as: argument}}, ignores: {"'::'": which function frees the memory, "'['": whether it frees one object or an array, "']'": whether it frees one object or an array}}
   sizeof_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: sizeof, space: keyword}}, arguments: {all: [{field: type, as: argument}, {field: value, as: argument}]}}}
-  alignof_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: alignof, space: keyword}}, arguments: {field: type, as: argument}}}
+  alignof_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: alignof, space: keyword}}, arguments: {field: type, as: argument}}, ignores: {"'_Alignof'": other spellings of alignof, "'__alignof'": other spellings of alignof, "'__alignof__'": other spellings of alignof, "'_alignof'": other spellings of alignof, "'alignof'": other spellings of alignof}}
   offsetof_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: offsetof, space: keyword}}, arguments: {all: [{field: type, as: argument}, {field: member, as: argument}]}}}
   generic_expression: {opaque: a value that the type of another one chooses}
   fold_expression: {opaque: an operator between all values of a pack}
@@ -617,16 +527,18 @@ kinds:
       captures:
         every: {in: [{field: captures}, {split: "','"}], where: [{lacks: {child: [lambda_default_capture]}}]}
         cases:
-          - {when: [{has: {child: [lambda_capture_initializer]}}, {has: {child: ["'&'"]}}], is: entry, set: {by: reference}, parts: {key: {in: [{child: [lambda_capture_initializer]}, {field: left}]}, value: {in: [{child: [lambda_capture_initializer]}, {field: right}]}}}
+          - {when: [{has: {in: [{child: [lambda_capture_initializer]}, {child: ["'&'"]}]}}], is: entry, set: {by: reference}, parts: {key: {in: [{child: [lambda_capture_initializer]}, {field: left}]}, value: {in: [{child: [lambda_capture_initializer]}, {field: right}]}}}
           - {when: [{has: {child: [lambda_capture_initializer]}}], is: entry, set: {by: copy}, parts: {key: {in: [{child: [lambda_capture_initializer]}, {field: left}]}, value: {in: [{child: [lambda_capture_initializer]}, {field: right}]}}}
           - {when: [{has: {child: ["'&'"]}}], is: entry, set: {by: reference}, parts: {value: {child: [identifier, parameter_pack_expansion, qualified_identifier, this]}}}
+          # `this` is a pointer, so what it points to is shared. `*this` is a copy of it.
+          - {when: [{has: {child: [this]}}, {lacks: {child: ["'*'"]}}], is: entry, set: {by: reference}, parts: {value: {child: [this]}}}
           - {is: entry, set: {by: copy}, parts: {value: {child: [identifier, parameter_pack_expansion, qualified_identifier, this]}}}
       parameters: {in: [{field: declarator}, {field: parameters}, {child: [optional_parameter_declaration, parameter_declaration, variadic_parameter_declaration]}]}
       result: {in: [{field: declarator}, {child: [trailing_return_type]}]}
       body: {field: body}
     ignores: {template_parameters: "the call finds their types", constraint: a constraint chooses between overloads}
   lambda_capture_specifier: {transparent: true}
-  lambda_capture_initializer: {transparent: true}
+  lambda_capture_initializer: {transparent: true, ignores: {"'...'": the pack decides how many there are}}
   lambda_default_capture: {transparent: none}
 
   # T{a, b} and a bare {a, b} build a list, a record or a class. The type says which.
@@ -655,4 +567,4 @@ kinds:
   literal_suffix: {transparent: none}
   "true": {is: literal, set: {form: bool, value: "true"}}
   "false": {is: literal, set: {form: bool, value: "false"}}
-  "null": {is: literal, set: {form: "null"}}
+  "null": {is: literal, set: {form: "null"}, ignores: {"'NULL'": the kind says it, "'nullptr'": the kind says it}}

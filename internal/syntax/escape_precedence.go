@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
 // precedence is for a node that comes after its operand, such as a member, a
@@ -57,7 +55,7 @@ const (
 	chainRank  = 101
 )
 
-func (r ranks) of(n *ts.Node) int {
+func (r ranks) of(n *node) int {
 	switch {
 	case n == nil:
 		return noRank
@@ -80,12 +78,9 @@ func (r ranks) of(n *ts.Node) int {
 
 // operand is where the operand starts of a node that follows n and has a rank,
 // if n is more than that operand.
-func (r ranks) operand(n *ts.Node, rank int) (start int, found bool) {
-	for r.of(n) >= rank || r.of(n) == chainRank {
-		if r.of(n) == prefixRank {
-			return 0, false
-		}
-		n = n.NamedChild(0)
+func (r ranks) operand(n *node, rank int) (start int, found bool) {
+	if n = r.skip(n, rank); r.of(n) >= rank {
+		return 0, false
 	}
 	for r.of(n) != noRank && r.of(n) < rank && !r.is(n, r.given["cast"]) {
 		n = n.Child(n.ChildCount() - 1)
@@ -95,6 +90,29 @@ func (r ranks) operand(n *ts.Node, rank int) (start int, found bool) {
 		start, found = int(n.StartByte()), true
 	}
 	return start, found
+}
+
+// skip goes from n to the start of a chain, past all that binds at least as
+// strong as rank, and stops at a prefix. The links keep the answer, because each
+// one of a chain asks for it.
+func (r ranks) skip(n *node, rank int) *node {
+	end := n
+	for of := r.of(end); of == chainRank || of >= rank && of != prefixRank; of = r.of(end) {
+		if end.operand != nil && int(end.operandRank) == rank {
+			end = end.operand
+			break
+		}
+		end = end.NamedChild(0)
+	}
+	for n != end {
+		next := n.NamedChild(0)
+		if n.operand != nil && int(n.operandRank) == rank {
+			next = end
+		}
+		n.operand, n.operandRank = end, int8(rank)
+		n = next
+	}
+	return end
 }
 
 // within finds the outermost child that starts a span, and says where it is

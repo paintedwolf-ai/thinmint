@@ -145,3 +145,32 @@ func TestCppFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestCppCapturesCopyOrShare(t *testing.T) {
+	t.Parallel()
+	for source, want := range map[string]string{
+		"x": "copy", "&x": "reference", "z = x": "copy", "&z = x": "reference", "this": "reference", "*this": "copy", "=, this": "reference", "=, *this": "copy",
+	} {
+		got := ""
+		walk(parseCpp(t, "auto f = ["+source+"]() {};").Root(), func(n syntax.Node) {
+			if n.Kind() == syntax.Entry {
+				got += n.Attr(syntax.AttrBy)
+			}
+		})
+		if got != want {
+			t.Errorf("[%s]: got %q", source, got)
+		}
+	}
+}
+
+// The compiler drops the arm that if constexpr does not take.
+func TestCppConstexprIfIsDecidedByTheBuild(t *testing.T) {
+	t.Parallel()
+	for source, want := range map[string]string{"if constexpr (N > 1) f(); else g();": "build", "if (N > 1) f(); else g();": ""} {
+		walk(parseCpp(t, "void t() { "+source+" }").Root(), func(n syntax.Node) {
+			if got := n.Attr(syntax.AttrDecided); n.Kind() == syntax.Branch && got != want {
+				t.Errorf("%s: got %q", source, got)
+			}
+		})
+	}
+}

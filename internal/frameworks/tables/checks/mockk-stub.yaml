@@ -1,0 +1,23 @@
+# What MockK's every { } gives, from the first call on. A link that adds a result for a
+# later call leaves open what each call gives.
+framework: mockk
+surfaces: [kt]
+bind: [{chain: mockk-stub}]
+names:
+  returns: {effect: step, sets: value, operands: [{result: 0}]}
+  returnsMany:
+  - {takes: {types: [list]}, effect: step, sets: results, operands: [{result: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: step, sets: results, operands: [{result: {rest: 0}}]}
+  throws: {effect: step, sets: failure, operands: [{result: 0}]}
+  throwsMany: {effect: step, sets: results, raises: true, operands: [{result: 0}]}
+  answers: {effect: step, sets: implementation, operands: [{result: [block, 0]}]}
+  coAnswers: answers
+  just: {effect: step, sets: implementation, options: [{at: {argument: 0}, is: [{name: io.mockk.Runs}, {name: io.mockk.runs}], then: {sets: value, operands: [{result: {value: kotlin.Unit}}]}}]}
+  returnsArgument: {effect: step, sets: implementation}
+  andThen: returnsArgument
+  andThenAnswer: returnsArgument
+  coAndThen: returnsArgument
+  andThenMany: returnsArgument
+  andThenThrows: returnsArgument
+  andThenThrowsMany: returnsArgument
+  andThenJust: returnsArgument
