@@ -140,7 +140,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `single_operand(Check)` — Check has exactly one modeled operand. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: size projection receiver or standard binding cannot be established) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `sole_passing_path(Test, Path)` — Each run on which the test passes takes the control-flow path. Never false. (unknown when: another path of the test can pass, or the path is unknown or merged) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

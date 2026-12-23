@@ -224,11 +224,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(nothing)
-		case "sole_passing_path":
-			if route, _ := other.(*graph.Path); v.SolePassingPath(route) {
-				return query.True
-			}
-			return query.Unknown
 		case "all_paths_exit_before":
 			chk, _ := other.(*graph.Check)
 			exited, known := v.AllPathsExitBefore(chk)

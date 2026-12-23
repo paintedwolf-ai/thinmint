@@ -6,8 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 // doubled are small files about doubles, with the rule that reads them and its
@@ -84,191 +83,60 @@ var doubled = []struct {
 	{"generated out of sight", "go", "T702", "unknown", "s := NewMockOther(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
 }
 
-// TestStagedT610DoubleArgumentsThroughCommonTree qualifies the switch-staged
-// T610 rule (using sole_passing_path, same_recording, records, and
-// complete: item.subject.double) directly against the common tree on positive,
-// defeating, and unresolved controls.
-func TestStagedT610DoubleArgumentsThroughCommonTree(t *testing.T) {
-	plan, err := query.Compile([]query.Source{{
-		Name: "staged_t610.yaml",
-		Data: []byte(`schema: thinmint.rules/v1
-predicates:
-- name: path.successful
-  params: [{t: Test}, {route: Path}]
-  where:
-    all:
-    - not:
-        fact: [skipped, t]
-    - not:
-        exists:
-          from: route.exits
-          as: ex
-          where:
-            any:
-            - fact: [exit_kind, ex, fail]
-            - all:
-              - fact: [exit_kind, ex, throw]
-              - not:
-                  fact: [exit_caught, ex]
-- name: check.presence
-  params: [{c: Check}]
-  where:
-    any:
-    - fact: [check_operator, c, present]
-    - fact: [check_operator, c, defined]
-- name: value.depends_on
-  params: [{a: Value}, {b: Value}]
-  where:
-    any:
-    - fact: [same, a, b]
-    - fact: [flows_to, b, a]
-- name: check.of_arguments
-  params: [{t: Test}, {c: Check}, {calls: Value}]
-  where:
-    any:
-    - all:
-      - fact: [check_operator, c, interaction]
-      - not:
-          fact: [check_variant, c, negated]
-      - fact: [same, c.subject.double, calls.double]
-      - fact: [same_recording, c.subject, calls]
-      - exists:
-          from: c.operands
-          as: arg
-          where:
-            all:
-            - not:
-                fact: [same, arg, c.subject]
-            - not:
-                fact: [wildcard, arg]
-    - all:
-      - not:
-          fact: [check_operator, c, inert]
-      - not:
-          fact: [check_operator, c, interaction]
-      - not:
-          call: [check.presence, c]
-      - exists:
-          from: t.values
-          as: held
-          where:
-            all:
-            - fact: [records, held, arguments]
-            - fact: [same, held.double, calls.double]
-            - fact: [same_recording, held, calls]
-            - exists:
-                from: c.operands
-                as: operand
-                where:
-                  all:
-                  - not:
-                      fact: [size, operand]
-                  - not:
-                      all:
-                      - fact: [same, operand, held]
-                      - any:
-                        - fact: [check_operator, c, truthy]
-                        - fact: [check_operator, c, falsy]
-                  - call: [value.depends_on, operand, held]
-rules:
-- id: T610_STAGED
-  title: Interaction accepts any arguments (common-tree staged)
-  scope: test
-  severity: low
-  claim: admits
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - fact: [check_operator, item, interaction]
-      - not:
-          fact: [check_variant, item, negated]
-      - exists:
-          from: item.operands
-          as: arg
-          where:
-            fact: [wildcard, arg]
-      - every:
-          from: item.operands
-          as: arg
-          where:
-            any:
-            - fact: [same, arg, item.subject]
-            - fact: [wildcard, arg]
-      - complete: item.subject.double
-      - exists:
-          from: test.paths
-          as: p
-          where:
-            all:
-            - fact: [contains, p.checks, item]
-            - call: [path.successful, test, p]
-            - none:
-                from: p.checks
-                as: other
-                where:
-                  call: [check.of_arguments, test, other, item.subject]
-            - any:
-              - fact: [sole_passing_path, test, p]
-              - every:
-                  from: test.paths
-                  as: route
-                  where:
-                    any:
-                    - not:
-                        fact: [contains, route.checks, item]
-                    - not:
-                        call: [path.successful, test, route]
-                    - none:
-                        from: route.checks
-                        as: other
-                        where:
-                          call: [check.of_arguments, test, other, item.subject]
-  witness: paired_slice
-  risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
-  advice: Match at least one concrete argument passed to the collaborator.
-`),
-	}}, engine.Registry())
-	if err != nil {
-		t.Fatalf("compile staged T610: %v", err)
-	}
-	rule := plan.Rules[0]
-	for _, c := range []struct {
-		name, want, source string
-	}{
-		{"a check of the argument under a condition that no source shows", "unknown", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    if f():\n        assert c.put.call_args.args[0] == 1"},
-		{"a check of the argument that never runs", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    if False:\n        assert c.put.call_args.args[0] == 1"},
-		{"a check of the argument that always runs", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    if True:\n        assert c.put.call_args.args[0] == 1"},
-		{"a condition without a check of the argument", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    if f():\n        shop.price(1)"},
-		{"presence of the record says nothing of the argument", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    assert c.put.call_args is not None"},
-		{"truthiness of the record says nothing of the argument", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)\n    assert c.put.call_args"},
-		{"a concrete check on another method of the same double", "match", "c = MagicMock()\n    c.put(1)\n    c.get(2)\n    c.put.assert_called_once_with(ANY)\n    c.get.assert_called_once_with(2)"},
-		{"a record check on a sibling member of the same double", "match", "c = MagicMock()\n    c.put(1)\n    c.get(2)\n    c.put.assert_called_once_with(ANY)\n    assert c.get.call_args.args[0] == 2"},
-		{"a direct call through an alias of the member double clears", "clear", "c = MagicMock()\n    alias = c.put\n    alias(1)\n    c.put.assert_called_once_with(ANY)\n    assert c.put.call_args.args[0] == 1"},
-		{"a child member call does not prove a direct parent double call", "unknown", "c = MagicMock()\n    c.other(1)\n    c.assert_called_once_with(ANY)\n    assert c.call_args.args[0] == 1"},
-		{"a parent double call does not prove a child member double call", "unknown", "c = MagicMock()\n    c(1)\n    c.put.assert_called_once_with(ANY)\n    assert c.put.call_args.args[0] == 1"},
-		{"a looped call at one source site leaves record association unknown", "unknown", "c = MagicMock()\n    for _ in range(2):\n        c.put(1)\n    c.put.assert_any_call(ANY)\n    assert c.put.call_args.args[0] == 1"},
-		{"a record checked before a later call of the same double", "unknown", "c = MagicMock()\n    c(1)\n    assert c.call_args.args[0] == 1\n    c(2)\n    c.assert_called_with(ANY)"},
-		{"a record checked after a later call cannot clear an earlier wildcard check", "unknown", "c = MagicMock()\n    c(1)\n    c.assert_called_with(ANY)\n    c(2)\n    assert c.call_args.args[0] == 2"},
-		{"a helper calling the double twice leaves record association unknown", "unknown", "def both(m):\n        m(1)\n        m(2)\n    c = MagicMock()\n    both(c)\n    c.assert_any_call(ANY)\n    assert c.call_args.args[0] == 2"},
-		{"missing call provenance leaves record association unknown", "unknown", "c = MagicMock()\n    c.assert_called_once_with(ANY)\n    assert c.call_args.args[0] == 1"},
-		{"multiple distinct calls leave record association unknown", "unknown", "c = MagicMock()\n    c(1)\n    c(2)\n    c.assert_any_call(ANY)\n    assert c.call_args.args[0] == 1"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			files := map[string]string{
-				"shop.py":      "def price(x):\n    return x * 2\n",
-				"test_shop.py": "import shop\nfrom other import f\nfrom unittest.mock import ANY, MagicMock\n\n\ndef test_it():\n    " + c.source + "\n",
-			}
-			runSingleExample(t, plan, rule, "py", c.name, c.want, files)
+// TestDoubleRecordingFactsThroughCommonTree verifies Operation.Callee,
+// Operation.InLoop, Value.Records, and call provenance lowered by the common
+// tree for direct calls, aliases, parent/child separation, and loops.
+func TestDoubleRecordingFactsThroughCommonTree(t *testing.T) {
+	run := func(t *testing.T, body string) *graph.Test {
+		t.Helper()
+		return lowered(t, map[string]string{
+			"test_rec.py": "from unittest.mock import ANY, MagicMock\n\ndef test_it():\n    " + body + "\n",
 		})
 	}
-	t.Run("go/any argument of a call", func(t *testing.T) {
-		files := map[string]string{
-			"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n",
-			"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\tm.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", mock.Anything)\n}\n",
+	t.Run("direct call through alias populates Callee and reaches recording", func(t *testing.T) {
+		x := run(t, "c = MagicMock()\n    alias = c.put\n    alias(1)\n    c.put.assert_called_once_with(ANY)\n    assert c.put.call_args.args[0] == 1")
+		var sawCallArgs bool
+		for _, v := range x.Values {
+			if v.Records == "arguments" && v.DoubleOf != nil {
+				sawCallArgs = true
+				hasDirectCallee := false
+				for _, d := range v.Deps {
+					if d != nil && d.Origin != nil && d.Origin.Callee == v.DoubleOf && !d.Origin.InLoop {
+						hasDirectCallee = true
+					}
+				}
+				if !hasDirectCallee {
+					t.Errorf("call_args recording missing direct alias Callee dependency on %+v", v)
+				}
+			}
 		}
-		runSingleExample(t, plan, rule, "go", "any argument of a call", "unknown", files)
+		if !sawCallArgs {
+			t.Fatalf("expected call_args value with Records=arguments")
+		}
+	})
+	t.Run("looped call sets Operation.InLoop", func(t *testing.T) {
+		x := run(t, "c = MagicMock()\n    for _ in range(2):\n        c.put(1)\n    c.put.assert_any_call(ANY)\n    assert c.put.call_args.args[0] == 1")
+		var sawLoopOp bool
+		for _, op := range x.Operations {
+			if op.InLoop && op.Callee != nil && op.Callee.Double {
+				sawLoopOp = true
+			}
+		}
+		if !sawLoopOp {
+			t.Errorf("expected looped double call to mark Operation.InLoop=true")
+		}
+	})
+	t.Run("parent and child calls keep distinct Callee identities", func(t *testing.T) {
+		x := run(t, "c = MagicMock()\n    c.other(1)\n    c.assert_called_once_with(ANY)\n    assert c.call_args.args[0] == 1")
+		for _, v := range x.Values {
+			if v.Records == "arguments" && v.DoubleOf != nil {
+				for _, d := range v.Deps {
+					if d != nil && d.Origin != nil && d.Origin.Callee == v.DoubleOf {
+						t.Errorf("child call c.other(1) must not have parent double as Callee")
+					}
+				}
+			}
+		}
 	})
 }
 
