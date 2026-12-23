@@ -97,11 +97,21 @@ func (w functions) nested(n syntax.Node) *graph.Value {
 func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 	var by []call
 	for _, a := range w.replacing(w.rules, n) {
-		by = append(by, call{walker: w.walker, at: a, callee: w.eval(a.One(syntax.PartValue))})
+		c := call{walker: w.walker, at: a}
+		if a.Kind() == syntax.Opaque {
+			c.arguments = w.given(a)
+		} else {
+			c.callee = w.eval(a.One(syntax.PartValue))
+		}
+		by = append(by, c)
 	}
 	return func(v *graph.Value) *graph.Value {
 		for _, c := range slices.Backward(by) {
-			c.arguments = []argument{{value: v}}
+			c.arguments = append([]argument{{value: v}}, c.arguments...)
+			if c.at.Kind() == syntax.Opaque {
+				v = c.unresolved(c.at.Attr(syntax.AttrReason))
+				continue
+			}
 			v = c.perform()
 		}
 		return v
@@ -116,6 +126,10 @@ func (l *Lowerer) replacing(rules *language.Rules, n syntax.Node) (out []syntax.
 	}
 	for _, a := range n.All(syntax.PartAnnotations) {
 		value := a.One(syntax.PartValue)
+		if !value.Valid() {
+			out = append(out, a) // an argument of a class
+			continue
+		}
 		if id := l.Identity(value); id.Outcome == resolve.External && slices.Contains(rules.ImportImplicit.Modules, id.Module) {
 			continue
 		}
@@ -129,6 +143,14 @@ func (l *Lowerer) replacing(rules *language.Rules, n syntax.Node) (out []syntax.
 		if r := l.Row(named); r == nil || r.Effect != "none" {
 			out = append(out, a)
 		}
+	}
+	return out
+}
+
+// given evaluates what a class hands to the code that makes it.
+func (w functions) given(a syntax.Node) (out []argument) {
+	for _, x := range a.All(syntax.PartInside) {
+		out = append(out, argument{x.Label(), x.Attr(syntax.AttrSpread) != "", w.value(x)})
 	}
 	return out
 }

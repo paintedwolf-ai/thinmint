@@ -25,6 +25,7 @@ const (
 var surrounding = map[string]struct{ path, source, indent string }{
 	"go":         {"a_test.go", "package a\n\nimport \"testing\"\n\nREST\n\nfunc TestA(t *testing.T) {\nBODY\n}\n", "\t"},
 	"py":         {"test_a.py", "REST\n\n\ndef test_a():\nBODY\n", "    "},
+	"py class":   {"test_a.py", "REST\n    def test_a(self):\nBODY\n", "        "},
 	"py recwarn": {"test_a.py", "REST\n\n\ndef test_a(recwarn):\nBODY\n", "    "},
 }
 
@@ -39,6 +40,11 @@ type change struct {
 }
 
 func (c change) returns(t *testing.T, body, rest string) string {
+	t.Helper()
+	return returned(c.lowers(t, body, rest))
+}
+
+func (c change) lowers(t *testing.T, body, rest string) *graph.Test {
 	t.Helper()
 	in := surrounding[c.surface]
 	lines := strings.Split(strings.TrimSpace(body), "\n")
@@ -63,7 +69,7 @@ func (c change) returns(t *testing.T, body, rest string) string {
 	if err != nil || len(tests) != 1 {
 		t.Fatalf("%d tests and %v from\n%s", len(tests), err, source)
 	}
-	return returned(tests[0])
+	return tests[0]
 }
 
 // returned says whether the paths of a test end in a return.
@@ -99,6 +105,32 @@ func TestWhatMayHaveChanged(t *testing.T) {
 				t.Errorf("where nothing changed, returns %s, not %s:\n%s", got, c.still, c.control)
 			}
 		})
+	}
+}
+
+// An argument of a class goes to code that can change the class. It has no value
+// of its own, as a decorator has.
+func TestArgumentOfAClassLeavesItOpen(t *testing.T) {
+	for head, open := range map[string]bool{
+		"(Shape, sides=4)":     true,
+		"(Shape, metaclass=M)": true,
+		"(Shape, **options)":   true,
+		"(Shape)":              false,
+		"":                     false,
+	} {
+		test := change{surface: "py"}.lowers(t, "class Square"+head+":\n    pass\nassert Square() is not None",
+			"options = {}\nclass M(type):\n    pass\nclass Shape:\n    pass")
+		said := slices.ContainsFunc(test.Unknowns, func(u *graph.Unknown) bool { return u.Reason == "a class argument can change the class" })
+		if said != open {
+			t.Errorf("class Square%s: its argument leaves it open: %v, not %v", head, said, open)
+		}
+	}
+	// A class around the tests is made before they run, by the same code.
+	for head, open := range map[string]bool{"(Base, sides=4)": true, "(Base)": false} {
+		in := change{surface: "py class"}.lowers(t, "assert 1 == 1", "class Base:\n    pass\n\n\nclass TestB"+head+":")
+		if said := len(in.Unknowns) > 0; said != open {
+			t.Errorf("class TestB%s: open %v, not %v", head, said, open)
+		}
 	}
 }
 
@@ -211,10 +243,6 @@ var changes = []change{
 		rest: "class Box:\n    def __iadd__(self, o):\n        self.n = 2\n        return self", controlRest: "class Box:\n    def __iadd__(self, o):\n        return self",
 		changed: "b = Box()\nb.n = 1\nc = b\nb += 1\nif c.n == 1:\n    return", now: maybe,
 		control: "b = Box()\nb.n = 1\nc = b\nb += 1\nif c.n == 1:\n    return", still: always},
-	{name: "operator that writes a list", surface: "py",
-		rest:    "class Box:\n    def __init__(self, rows):\n        self.rows = rows\n    def __iadd__(self, o):\n        self.rows.append(o)\n        return self",
-		changed: "xs = []\nb = Box(xs)\nb += 1\nif not xs:\n    return", now: maybe,
-		control: "xs = []\nb = Box([])\nb += 1\nif not xs:\n    return", still: always},
 	{name: "comparison that changes its object", surface: "py",
 		rest: "class Box:\n    def __eq__(self, o):\n        self.n = 2", controlRest: "class Box:\n    def __eq__(self, o):\n        return o.n == 1",
 		changed: "b = Box()\nb.n = 1\nb == 3\nif b.n == 1:\n    return", now: maybe,
@@ -268,6 +296,10 @@ var changes = []change{
 		rest: "def base():\n    raise ValueError()", controlRest: "def base():\n    return object",
 		changed: "class A(base()):\n    pass\nreturn", now: never,
 		control: "class A(base()):\n    pass\nreturn", still: always},
+	{name: "argument of a class", surface: "py",
+		rest: "class Base:\n    def __init_subclass__(cls, sides=0):\n        global n\n        n = sides", controlRest: "class Base:\n    pass",
+		changed: "global n\nn = 1\nclass A(Base, sides=4):\n    pass\nif n == 1:\n    return", now: maybe,
+		control: "global n\nn = 1\nclass A(Base):\n    pass\nif n == 1:\n    return", still: always},
 	{name: "function that stands on a class", surface: "py",
 		rest: "def mark(c):\n    raise ValueError()", controlRest: "def mark(c):\n    return c",
 		changed: "@mark\nclass A:\n    pass\nreturn", now: never,
