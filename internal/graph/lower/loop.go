@@ -54,13 +54,20 @@ func (l *looping) each(over syntax.Node) flow {
 	}
 	l.facts.Collection = l.collectionAt(over)
 	l.fails("iterate", over)
-	spread{&l.state}.wentThrough(guard)
-	return l.repeat(guard, func() {
+	left := spread{&l.state}.wentThrough(guard)
+	ended := l.repeat(guard, func() {
 		if t := l.n.One(syntax.PartTarget); t.Valid() {
 			l.place(t, guard)
 		}
 		l.eval(l.n.One(syntax.PartBody))
 	})
+	if left != guard {
+		broken := l.now
+		l.now = ended
+		spread{&l.state}.usedUp(left)
+		ended, l.now = l.now, broken
+	}
+	return ended
 }
 
 // place gives the targets of a loop the element, its key, or both.

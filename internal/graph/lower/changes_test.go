@@ -318,8 +318,11 @@ var changes = []change{
 
 	// What zip and enumerate give is empty after it was gone through.
 	{name: "iterator that was used", surface: "py",
-		changed: "p = enumerate(['a'])\nfor x in p:\n    pass\nfor x in p:\n    return", now: maybe,
+		changed: "p = enumerate(['a'])\nfor x in p:\n    pass\nfor x in p:\n    return", now: never,
 		control: "p = enumerate(['a'])\nfor x in p:\n    return", still: always},
+	{name: "iterator that a loop left", surface: "py",
+		changed: "p = enumerate(given())\nfor x in p:\n    break\nfor x in p:\n    return", now: maybe,
+		control: "p = enumerate(given())\nfor x in p:\n    pass\nfor x in p:\n    return", still: never},
 	{name: "iterator over a list that is used twice", surface: "py",
 		changed: "p = zip([1], [2])\nlist(p)\nfor x in p:\n    return", now: maybe,
 		control: "p = ['a']\nfor x in enumerate(p):\n    pass\nfor x in enumerate(p):\n    return", still: always},

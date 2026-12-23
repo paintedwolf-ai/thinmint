@@ -71,6 +71,7 @@ var allowedPathFields = map[string]bool{
 	"Merged":      true,
 	"TookThen":    true,
 	"Checks":      true,
+	"Doubted":     true,
 	"Visits":      true,
 	"Operations":  true,
 	"Regions":     true,
