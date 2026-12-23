@@ -92,8 +92,12 @@ func (p *Program) misses(f *file) bool {
 	return slices.ContainsFunc(p.unread, func(name string) bool { return slices.Contains(f.tree.Surface().Extensions, path.Ext(name)) })
 }
 
-// written is the value that an assignment gives to a member.
+// written is the value that an assignment gives to a member. It is not Valid for
+// a place that sets the member by its name.
 func (p *Program) written(member syntax.Node) syntax.Node {
+	if member.Kind() != syntax.Member {
+		return syntax.Node{}
+	}
 	for _, w := range p.members[member.One(syntax.PartName).Name()] {
 		if w.said == member {
 			return w.value

@@ -57,6 +57,7 @@ func (p *Program) settle() {
 	}
 	p.answers.Clear() // those that were given without the names
 	p.lines.Clear()
+	p.sets.Clear()
 }
 
 // importer reads one file. It is nil if the file has no such import, or a part

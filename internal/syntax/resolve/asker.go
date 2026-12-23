@@ -22,7 +22,7 @@ type asker struct {
 	*Program
 	*solver
 	to      answerer
-	listing bool         // the heirs of all classes are being listed
+	listing bool         // the heirs of all classes, or the places that set by name, are being listed
 	relied  []Assumption // what the outermost answers assume
 }
 

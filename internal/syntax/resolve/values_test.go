@@ -507,3 +507,34 @@ func TestSetElsewhereIsAssumed(t *testing.T) {
 		}
 	}
 }
+
+// A double of a framework is found by the table that names it. Here it takes
+// nothing away from what a function is.
+func TestPatchesLeaveFunctions(t *testing.T) {
+	for name, c := range map[string]struct {
+		source  string
+		sure    bool
+		assumed bool
+	}{
+		"monkeypatch":           {"def test(monkeypatch):\n    monkeypatch.setattr(shop, 'limit', fake)", true, false},
+		"monkeypatch by a path": {"def test(monkeypatch):\n    monkeypatch.setattr('shop.limit', fake)", true, false},
+		"patch":                 {"from unittest import mock\n@mock.patch('shop.limit')\ndef test(m): pass", true, false},
+		"patch.object":          {"from unittest.mock import patch\ndef test():\n    with patch.object(shop, 'limit', fake): pass", true, false},
+		"setattr":               {"setattr(shop, 'limit', fake)", false, false},
+		"setattr of anything":   {"setattr(*pair)", true, true},
+	} {
+		p := project(t, nil, map[string]string{
+			"shop.py": "def limit(): return 1\n",
+			"t.py":    "import shop\ndef fake(): return 2\n" + c.source + "\nshop.limit() #1\n",
+		})
+		n := at(t, p, "t.py", "#1", "shop.limit")
+		id := p.Identity(n)
+		fns, sure, assumed := p.Functions(n)
+		if id.Outcome != Definite || len(fns) == 0 || fns[0] != id.Decl || sure != c.sure || len(id.Writes) == 0 != c.sure {
+			t.Errorf("%s: got %s, functions %d, sure %v, writes %d", name, located(id), len(fns), sure, len(id.Writes))
+		}
+		if got := slices.ContainsFunc(assumed, func(a Assumption) bool { return a.Reason == SetsElsewhere }); got != c.assumed {
+			t.Errorf("%s: assumed %v", name, got)
+		}
+	}
+}

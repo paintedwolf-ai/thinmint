@@ -169,7 +169,7 @@ func (q *naming) declared(f *file, d *decl) Identity {
 	case imported:
 		id := q.importing.imported(f, d)
 		id.Binding = own.Binding
-		return id
+		return q.replaceable(f, id)
 	case removal:
 		return Identity{Reason: removed, Binding: own.Binding}
 	case alias:
@@ -180,10 +180,7 @@ func (q *naming) declared(f *file, d *decl) Identity {
 		if len(q.assignments(f, d)) > 0 {
 			return Identity{Reason: reworked, Binding: own.Binding, Candidates: []syntax.Node{d.node}}
 		}
-		if d.home.Kind() == syntax.Module {
-			own = own.rewritten(saidBy(q.outsideWrites(d.home, d.name)))
-		}
-		return q.marked(f, d, own)
+		return q.replaceable(f, q.marked(f, d, own))
 	case class:
 		if d.node.Attr(syntax.AttrForm) == "namespace" && f.rules.ImportPath.By == language.Module {
 			id := q.module(d.node)
@@ -196,7 +193,7 @@ func (q *naming) declared(f *file, d *decl) Identity {
 				return id
 			}
 		}
-		return q.marked(f, d, own)
+		return q.replaceable(f, q.marked(f, d, own))
 	case variable, constant, parameter:
 		if f.rules.ScopeRedeclares == language.New {
 			return q.variable(f, []*decl{d}, syntax.Node{})
@@ -251,7 +248,7 @@ func (q *naming) variable(f *file, ds []*decl, at syntax.Node) Identity {
 	case len(ids) == 0:
 		return own
 	case len(ids) == len(writes) && (first.kind == constant || !q.addressed(first)):
-		return agree(ids, reworked)
+		return q.unplaced(f, agree(ids, reworked))
 	}
 	return Identity{Reason: reworked, Binding: own.Binding, Candidates: []syntax.Node{own.Decl}}
 }
