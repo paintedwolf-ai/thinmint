@@ -13,4 +13,4 @@ names:
   # message, and is what the block runs on.
   assertSoftly:
   - {takes: {count: [0]}, effect: check, use: holds_checks, gathers: true, subject: block, returns: result}
-  - {takes: {count: [1]}, effect: check, use: holds_checks, gathers: true, subject: block, operands: [{message: 0}]}
+  - {takes: {count: [1]}, effect: check, use: holds_checks, gathers: true, subject: block, operands: [{message: 0}], receiver: {argument: 0}}

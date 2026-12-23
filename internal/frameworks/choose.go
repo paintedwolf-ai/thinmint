@@ -228,6 +228,7 @@ type rowType[R any] interface {
 	validate(*docload.Node) error
 	takes() *Takes
 	options() []Option[R]
+	receiver() Receiver
 }
 
 // fitting gives the alternatives of one name that a call can mean, and whether

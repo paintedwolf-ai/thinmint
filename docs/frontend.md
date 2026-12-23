@@ -1407,14 +1407,20 @@ for the elements of the subject, or `when` the operand with the role `condition`
 holds. JUnit's `assumingThat` has `calls_back: when`, and the test goes on either
 way.
 
-**`receiver`** is the full name of a type. In the block of the call, a bare name is looked up
-among the members of that type before imports and before what is declared outside
-the block, and after what is declared inside it. MockK's `verify { x.save(any()) }`
-finds `any` this way, and so does a Ruby block that `instance_eval` runs. Only a
+**`receiver`** says what a block runs on: a type by its full name, or a place in the
+call, `receiver`, `{argument: 0}` or `{type_argument: 0}`. A bare name in the block is
+looked up among the members of that type or value before imports and before what is declared
+outside the block, and after what is declared inside it. MockK's
+`verify { x.save(any()) }` finds `any` this way, `with(x) { save() }` calls
+`x.save`, and a Ruby block that `x.instance_eval` runs calls the methods of `x`. If the
+call has nothing at that place, as in `run { }` beside `x.run { }`, the block has no
+receiver. If the type of the value is not known, neither is the name, and it is not looked up
+further out. For a type by its name, only a
 member that a table lists for the type, or for one of its bases, has that identity. Any
 other name is looked up further out, on the [assumption](#assumptions) that the type does
-not have it. Lifecycle rows have the field too. All alternatives of a name must
-state the same type, or it is unknown. An option cannot change it.
+not have it. Lifecycle rows have the field too. If the alternatives that take the call's
+number of arguments state different receivers, or some of them none, the names in the block
+are unknown. An option cannot change it.
 
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
