@@ -778,7 +778,7 @@ func TestWhereTheHandleGoes(t *testing.T) {
 	}{
 		"a function":           {"check(t)", 2, false},
 		"a generic function":   {"each(t, 1)", 2, false},
-		"with its type stated": {"each[int](t, 1)", 1, true}, // the resolver does not name it yet
+		"with its type stated": {"each[int](t, 1)", 2, false},
 		"another module":       {"other.Check(t)", 1, false},
 		"a field":              {"for _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(t)\n\t}", 1, true},
 		"from a field":         {"h := holder{t}\n\tfor _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(h.t)\n\t}", 1, true},
@@ -956,5 +956,49 @@ func TestHelpersThatCallEachOther(t *testing.T) {
 		if len(tests) != 1 || strings.Contains(gaps(tests[0]), "than are followed") != cut {
 			t.Errorf("%d helpers: got %q, gaps %q", n, summary(tests), gaps(tests[0]))
 		}
+	}
+}
+
+// A mark that the project declares is its own, so no plugin acts on it.
+func TestMarksThatTheProjectDeclares(t *testing.T) {
+	t.Parallel()
+	const slow = "import pytest\n\n@pytest.mark.slow\ndef test_a():\n    pass\n"
+	const ini, toml = "[pytest]\nmarkers =\n", "[tool.pytest.ini_options]\nmarkers = [\n"
+	conftest := func(line string) string {
+		return "NAME = 'slow'\n\ndef pytest_configure(config):\n    config.addinivalue_line(" + line + ")\n"
+	}
+	for name, c := range map[string]struct {
+		file, source string
+		assumed      bool
+	}{
+		"nowhere":                     {"README.md", "slow", true},
+		"in the settings":             {"pytest.ini", ini + "    net: uses the network\n    slow: takes long\n", false},
+		"with arguments":              {"setup.cfg", "[tool:pytest]\nmarkers =\n    slow(reason): takes long\n", false},
+		"by its name alone":           {"tox.ini", ini + "    slow\n", false},
+		"on the line of the option":   {"pytest.ini", "[pytest]\nmarkers = slow: takes long\n", false},
+		"in a list":                   {"pyproject.toml", toml + "  'net: uses the network',\n  \"slow: takes long\",\n]\n", false},
+		"in a long text":              {"pyproject.toml", "[tool.pytest.ini_options]\nmarkers = \"\"\"\nslow: takes long\n\"\"\"\n", false},
+		"in a remark in a list":       {"pyproject.toml", toml + "  'net',\n  # \"slow: takes long\",\n]\n", true},
+		"another mark":                {"pytest.ini", ini + "    slower: takes long\n    net: slow\n", true},
+		"in another option":           {"pytest.ini", "[pytest]\ntestpaths =\n    slow\n", true},
+		"for another project":         {"other/pytest.ini", ini + "    slow: takes long\n", true},
+		"by a call":                   {"conftest.py", conftest("'markers', 'slow: takes long'"), false},
+		"by a call, with arguments":   {"conftest.py", conftest("\"markers\", \"slow(reason): takes long\""), false},
+		"by a call, a constant name":  {"conftest.py", conftest("'markers', NAME"), false},
+		"by a call, computed":         {"conftest.py", conftest("'markers', name()"), true},
+		"by a call for another":       {"conftest.py", conftest("'markers', 'net: slow'"), true},
+		"by a call, another option":   {"conftest.py", conftest("'testpaths', 'slow'"), true},
+		"by a call in another tree":   {"other/conftest.py", conftest("'markers', 'slow: takes long'"), true},
+		"by a call in any other file": {"shop/helpers.py", conftest("'markers', 'slow: takes long'"), true},
+	} {
+		x := read(t, map[string]string{"shop/test_a.py": slow, c.file: c.source})[0]
+		got := slices.ContainsFunc(x.Assumed, func(a resolve.Assumption) bool { return a.Reason == NoPluginActs })
+		if got != c.assumed || !x.Runs.Runs {
+			t.Errorf("%s: assumed is %t, runs is %t, gaps %q", name, got, x.Runs.Runs, gaps(x))
+		}
+	}
+	both := read(t, map[string]string{"test_a.py": slow, "pytest.ini": ini + "    slow\n", "conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"})[0]
+	if both.Runs.Runs || len(both.Assumed) != 0 {
+		t.Errorf("declared, and read by the project: runs is %t, assumed %v", both.Runs.Runs, both.Assumed)
 	}
 }
