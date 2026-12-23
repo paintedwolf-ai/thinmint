@@ -188,6 +188,7 @@ type NameRules struct {
 	NameCalls    Choice   `doc:"name.calls,required" oneof:"yes no"`
 	NameCase     []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case
 	NameReplaces Choice   `doc:"name.replaces,required" oneof:"yes no"`            // whether an annotation can put something else in place of what it marks
+	NameAssigned Choice   `doc:"name.assigned,required" oneof:"yes no"`            // whether an assignment to the name of a declared function or type can put something else in its place
 	NameSuffix   string   `doc:"name.suffix,required"`                             // empty when annotations have none
 	ElementHost  Choice   `doc:"element.host,required" oneof:"lower none"`         // which element names never refer to a local
 	PatternName  Choice   `doc:"pattern.name,required" oneof:"binds constant"`

@@ -42,6 +42,7 @@ rules:
   name.calls: "no"
   name.case: []
   name.replaces: "no"
+  name.assigned: "no"
   name.suffix: Attribute
   element.host: none
   pattern.name: constant

@@ -41,6 +41,7 @@ rules:
   name.path: {separator: "::", root: "::"}
   name.calls: "no"
   name.replaces: "no"
+  name.assigned: "no"
   name.case: []
   name.suffix: ""
   element.host: none

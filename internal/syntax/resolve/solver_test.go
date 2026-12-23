@@ -68,6 +68,34 @@ func TestManyWritesOfAVariableWithOneType(t *testing.T) {
 	}
 }
 
+// A field can have the name of a function or type. What is given to the field is
+// not asked for the function, however many places there are.
+func TestManyWritesOfAFieldWithTheNameOfAFunction(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"Run", "Config"} {
+		asked := map[int]int{}
+		for _, many := range []int{20, 200} {
+			files := map[string]string{
+				"go.mod":    "module ex.com/m\n",
+				"shop/a.go": "package shop\n\nfunc Run() {}\n\ntype Config struct{}\n\ntype Job struct{ Run func(); Config any }\n",
+				"m/a.go":    "package m\n\nimport \"ex.com/m/shop\"\n\nvar _ = shop." + name + " //1\n",
+			}
+			for i := range many {
+				files[fmt.Sprintf("m/w%d.go", i)] = fmt.Sprintf("package m\n\nimport \"ex.com/m/shop\"\n\nfunc f%d(j *shop.Job) { j.%s = nil }\n", i, name)
+			}
+			p := project(t, nil, files)
+			q := p.query()
+			if id := q.identity(at(t, p, "m/a.go", "//1", "shop."+name)); id.Outcome != Definite || len(id.Writes) > 0 {
+				t.Errorf("%s: got %s with %d writes", name, said(id), len(id.Writes))
+			}
+			asked[many] = q.tries
+		}
+		if asked[200] != asked[20] {
+			t.Errorf("%s: %d questions with 20 writes, %d with 200", name, asked[20], asked[200])
+		}
+	}
+}
+
 // written lists the names and members of a tree.
 func written(n syntax.Node) (out []syntax.Node) {
 	if n.Kind() == syntax.Name || n.Kind() == syntax.Member {
