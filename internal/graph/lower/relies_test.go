@@ -25,9 +25,9 @@ func TestSubtestRelianceOwnership(t *testing.T) {
 		fmt.Fprintf(&calls, "\t_ = p%02d.Work()\n", i)
 	}
 	files := map[string]string{
-		"alpha.go": "package demo\nimport \"example.com/ext/alpha\"\nfunc useAlpha() int { return alpha.Work() }\n",
-		"beta.go":  "package demo\nimport \"example.com/ext/beta\"\nfunc useBeta() int { return beta.Work() }\n",
-		"gamma.go": "package demo\nimport \"example.com/ext/gamma\"\nfunc useGamma() int { return gamma.Work() }\n",
+		"alpha_test.go": "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/alpha\"\n)\nfunc useAlpha(t *testing.T) { if alpha.Work() == 0 { t.Fatal() } }\n",
+		"beta_test.go":  "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/beta\"\n)\nfunc useBeta(t *testing.T) { if beta.Work() == 0 { t.Fatal() } }\n",
+		"gamma_test.go": "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/gamma\"\n)\nfunc useGamma(t *testing.T) { if gamma.Work() == 0 { t.Fatal() } }\n",
 		"demo_test.go": fmt.Sprintf(`package demo
 
 import (
@@ -36,20 +36,20 @@ import (
 
 func TestParent(t *testing.T) {
 %s	t.Run("no-write", func(t *testing.T) {
-		_ = useBeta()
+		useBeta(t)
 	})
 	x := 0
 	t.Run("with-write", func(t *testing.T) {
 		x = 1
-		_ = useGamma()
+		useGamma(t)
 	})
 	t.Run("outer", func(t *testing.T) {
 		t.Run("inner-no-write", func(t *testing.T) {
-			_ = useAlpha()
+			useAlpha(t)
 		})
 		_ = x
 	})
-	_ = useBeta()
+	useBeta(t)
 }
 `, imports.String(), calls.String()),
 	}
