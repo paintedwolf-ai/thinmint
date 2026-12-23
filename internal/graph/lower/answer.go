@@ -26,7 +26,7 @@ const (
 func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value) {
 	g := response{how: s.Row.Sets, value: r.result(s), settles: s.Row.Settles}
 	switch {
-	case leftOpen(s, "sets", "original", "settles", "raises", "once") || g.how != "" && g.how != "failure" && g.value == nil, s.Row.Original == "by":
+	case vague(s) || g.how != "" && g.how != "failure" && g.value == nil, s.Row.Original == "by":
 		g.how = "unknown"
 	case g.how == "" && s.Row.Original == "called":
 		g.how, g.value = "original", original
@@ -59,6 +59,14 @@ func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value
 	}
 	next.Args = append(next.Args, v)
 	r.set(at, next)
+}
+
+// vague says that a row leaves open what the double gives. The keys in the list
+// say nothing about that.
+func vague(s checks.Step) bool {
+	return slices.ContainsFunc(s.Unknown, func(key string) bool {
+		return !slices.Contains([]string{"operands", "members", "yields", "gives", "matcher"}, key)
+	})
 }
 
 // result is the value that a row says a double gives.
