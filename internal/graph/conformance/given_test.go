@@ -118,13 +118,13 @@ func (g *given) walk(v reflect.Value) {
 }
 
 // unsaid lists, for a surface, the words of the facts that lowering never says
-// there, each with the reason.
+// there, each with the reason. A rule may ask for one only where the language or
+// its libraries have no such thing.
 var unsaid = map[string]map[string]string{
 	"py": {
 		"CheckVariant expect_type":     "Python has no check that only a type checker makes",
 		"CheckVariant pattern_message": noRow,
 		"CheckVariant snapshot":        noRow,
-		"OperatorKind throws":          regionInstead,
 		"OperatorKind variant":         "Python has no variants",
 		"ValueType array":              listType,
 		"ValueType collection":         listType,
@@ -135,7 +135,6 @@ var unsaid = map[string]map[string]string{
 		"CheckVariant expect_type":     "Go has no check that only a type checker makes",
 		"CheckVariant pattern_message": noRow,
 		"CheckVariant snapshot":        noRow,
-		"OperatorKind throws":          regionInstead,
 		"OperatorKind variant":         "Go has no variants",
 		"ValueType array":              listType,
 		"ValueType bytes":              "Go has no literal of bytes",
@@ -147,9 +146,8 @@ var unsaid = map[string]map[string]string{
 }
 
 const (
-	noRow         = "no table has a row that says it, and no rule asks for it"
-	listType      = "lowering gives no type to a value of which only a list type is declared, and that reads as unknown"
-	regionInstead = "code that must fail is a region with the check that it failed"
+	noRow    = "no table has a row that says it"
+	listType = "lowering gives no type to a value of which only a list type is declared, and that reads as unknown"
 )
 
 // spoken are sources for words that the examples and pairs do not need.
@@ -238,7 +236,19 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 			}
 		}
 	}
+	ask := map[string]bool{}
+	for _, asks := range pairPlan(t).Words() {
+		fact, word, _ := strings.Cut(asks, " ")
+		for _, list := range engine.Registry().Facts[fact] {
+			ask[list+" "+word] = true
+		}
+	}
 	for surface := range surfaces {
+		for word, reason := range unsaid[surface] {
+			if ask[word] && (reason == noRow || reason == listType) {
+				t.Errorf("%s: a rule asks for %s, and the list says %q", surface, word, reason)
+			}
+		}
 		sources[surface] = append(sources[surface], spoken[surface]...)
 		said := words{said: map[string]bool{}, seen: map[any]bool{}}
 		for _, files := range sources[surface] {
