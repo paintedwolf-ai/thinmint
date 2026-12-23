@@ -321,13 +321,13 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 	for _, id := range []string{"gap", "other"} {
 		roots["test"].(*Node).Fields["unknowns"] = []*Node{completenessNode("Unknown", id, map[string]any{"reach": []*Node{}})}
 		r := slow.Eval("test", roots, absent)
-		if hidden := id != "gap"; (len(r.Limits) > 0) != hidden || (len(r.Diagnostics) > 0) != hidden || r.Unknown == 0 || len(r.Matches) != 0 {
+		if hidden := id != "gap"; (len(r.Cuts) > 0) != hidden || r.Unknown == 0 || len(r.Matches) != 0 {
 			t.Fatalf("unknown %s: %+v", id, r)
 		}
 	}
 	// A walk that cannot finish is reported, never taken as an answer.
 	roots["test"].(*Node).Fields["unknowns"] = manyUnknowns(maxVisits + 1)
-	if r, _ := plan.EvalRule("R", "test", roots, fact); len(r.Matches) != 0 || r.Unknown == 0 || len(r.Limits) == 0 || len(r.Diagnostics) == 0 {
+	if r, _ := plan.EvalRule("R", "test", roots, fact); len(r.Matches) != 0 || r.Unknown == 0 || len(r.Cuts) == 0 {
 		t.Fatalf("exhausted obligation gave %+v", r)
 	}
 }
