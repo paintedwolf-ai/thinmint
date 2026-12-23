@@ -78,6 +78,25 @@ func TestHandlerOfFailedCheck(t *testing.T) {
 	}), "fail")
 }
 
+func TestHandlerThatMayReport(t *testing.T) {
+	caught := func(handling, after func() draft) func() []draft {
+		return test(func() drafts {
+			return drafts{st.Let("ok", st.Lit("bool", "true")), try(st.Block(on("check", "a")), handler(st.Block(handling()))), after()}
+		})
+	}
+	quiet := func() draft { return on("size", "a") }
+	other := func(given ...string) func() draft { return func() draft { return on("other", given...) } }
+	note := func() draft {
+		return st.N(syntax.Binding, st.P(syntax.PartTargets, st.Name("ok")), st.P(syntax.PartValues, st.Lit("bool", "false")))
+	}
+	expect(t, caught(quiet, quiet), "truthy a", "caught throw; truthy a")
+	// What the handler calls may fail the test.
+	expect(t, caught(other(), quiet), "truthy a", "caught throw; truthy a; unknown")
+	// So may a later call that is told of the failure, but not one that is not.
+	expect(t, caught(note, other("ok")), "truthy a", "caught throw; truthy a; unknown")
+	expect(t, caught(quiet, other("a")), "truthy a", "caught throw; truthy a")
+}
+
 func TestCleanupReplacesExit(t *testing.T) {
 	expect(t, test(func() drafts {
 		return drafts{try(st.Block(throws("TypeError")), st.P(syntax.PartFinally, st.Block(returns()))), on("check", "b")}

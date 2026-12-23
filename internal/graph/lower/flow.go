@@ -9,13 +9,14 @@ import (
 // A path is one way through the test up to a point. Paths share the events they
 // have in common.
 type path struct {
-	last    *event
-	known   *choice
-	defers  *deferred
-	seen    int      // stands for the checks and exits so far, in order
-	pending *waiting // the exits that wait while cleanup runs
-	unknown bool     // the path may not be possible from some point on
-	failed  int      // the innermost arm in which a failure was recorded that lets the test go on
+	last      *event
+	known     *choice
+	defers    *deferred
+	seen      int      // stands for the checks and exits so far, in order
+	pending   *waiting // the exits that wait while cleanup runs
+	unknown   bool     // the path may not be possible from some point on
+	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
+	swallowed bool     // a handler took a failed check
 }
 
 // event is something that happened on a path: a *graph.Check, *graph.Operation,
@@ -146,15 +147,19 @@ type likeness struct {
 	pending     *waiting
 	unknown     bool
 	failed      int
+	swallowed   bool
 }
 
 func (m *memory) likeness(p path, known int) likeness {
-	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.failed}
+	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.failed, p.swallowed}
 }
+
+// merging makes one path of those that nothing later can tell apart.
+type merging struct{ *state }
 
 // merge keeps one of several paths that nothing can tell apart. Without room
 // for the rest, the paths become unknown.
-func (w *state) merge(f flow) flow {
+func (w merging) merge(f flow) flow {
 	if len(f.paths) < 2 {
 		return f
 	}
@@ -187,7 +192,7 @@ func (w *state) merge(f flow) flow {
 
 // collapse makes one path of all that can go on together. It holds what they
 // all did, and is unknown because each of them did more.
-func (w *state) collapse(paths []path) []path {
+func (w merging) collapse(paths []path) []path {
 	type group struct {
 		defers  *deferred
 		pending *waiting
@@ -209,6 +214,7 @@ func (w *state) collapse(paths []path) []path {
 		}
 		o.last, o.known = o.last.or(p.last), shared(o.known, p.known)
 		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
+		o.swallowed = o.swallowed && p.swallowed
 	}
 	return out
 }
@@ -229,7 +235,7 @@ func shared(a, b *choice) *choice {
 
 // settle makes one path of two that differ only in the truth of one condition.
 // Together they say nothing about it.
-func (w *state) settle(paths []path) []path {
+func (w merging) settle(paths []path) []path {
 	at := map[likeness]int{}
 	out := paths[:0:0]
 next:
@@ -316,7 +322,7 @@ func (w *state) join(base *env, flows ...flow) flow {
 		}
 		return flow{env: flows[0].env}
 	case 1:
-		return w.merge(live[0])
+		return merging{w}.merge(live[0])
 	}
 	out := flow{env: base.push()}
 	first := make([]int, len(live)) // where the paths of each flow start
@@ -349,7 +355,7 @@ func (w *state) join(base *env, flows ...flow) flow {
 			}
 		}
 	}
-	return w.merge(out)
+	return merging{w}.merge(out)
 }
 
 // joinKind is the kind of a value that differs between paths.

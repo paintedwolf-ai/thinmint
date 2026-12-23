@@ -48,7 +48,15 @@ var stating = keysOf(reflect.TypeFor[frameworks.Meaning](), "view", "joins", "op
 // that the source leaves open.
 func lacks(s checks.Step) []string {
 	out := unbuilt(reflect.ValueOf(s.Row).Elem(), slices.Clone(s.Unknown))
-	if ofDouble(s) {
+	if !ofDouble(s) {
+		out = named(reflect.ValueOf(s.Row.Doubling), out)
+		if s.Row.Gives != "" {
+			out = append(out, "gives")
+		}
+		if s.Row.Returns == "given" {
+			out = append(out, "returns")
+		}
+	} else {
 		out = slices.DeleteFunc(out, func(key string) bool {
 			return key == "settles" || key == "effect" && started(s.Gives)
 		})
@@ -82,6 +90,16 @@ func says(o frameworks.Operand) bool {
 		}
 	}
 	return false
+}
+
+// named lists the keys that a part of a row states.
+func named(row reflect.Value, out []string) []string {
+	for i := range row.NumField() {
+		if key, _, _ := strings.Cut(row.Type().Field(i).Tag.Get("doc"), ","); !row.Field(i).IsZero() && !slices.Contains(out, key) {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 func unbuilt(row reflect.Value, out []string) []string {

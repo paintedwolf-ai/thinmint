@@ -54,9 +54,9 @@ func (w *walker) compound(n, target syntax.Node) *graph.Value {
 	var after *graph.Value
 	switch op {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
-		after = w.shortCircuit(op, n, before, right)
+		after = operators{w}.shortCircuit(op, n, before, right)
 	default:
-		after = w.binary(n, op, before, right())
+		after = operators{w}.binary(n, op, before, right())
 	}
 	if after == nil {
 		return nil
@@ -77,7 +77,7 @@ func (w *walker) remove(t syntax.Node) {
 		return
 	}
 	w.all(t.All(syntax.PartKeys))
-	w.mutated(o)
+	spread{&w.state}.mutated(o)
 }
 
 // bind stores a value in a place, or its parts in the places of a pattern.
@@ -149,7 +149,7 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 		b.write(object, name, v)
 		return
 	}
-	b.mutated(object)
+	spread{&b.state}.mutated(object)
 }
 
 // assign writes a member, or tells a double what to do.
@@ -168,7 +168,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		}
 	}
 	name := t.One(syntax.PartName).Name()
-	if s, _ := b.placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
+	if s, _ := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
 		b.test.HasWrites = true
 		b.set(s, v)
 		return

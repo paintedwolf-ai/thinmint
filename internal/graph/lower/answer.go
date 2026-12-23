@@ -24,7 +24,7 @@ const (
 
 // configure says what a double does from here on.
 func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value) {
-	g := response{how: s.Row.Sets, value: r.result(s), settles: s.Row.Settles}
+	g := response{how: s.Row.Sets, value: r.givenBy(s), settles: s.Row.Settles}
 	switch {
 	case vague(s) || g.how != "" && g.how != "failure" && g.value == nil, s.Row.Original == "by":
 		g.how = "unknown"
@@ -69,8 +69,8 @@ func vague(s checks.Step) bool {
 	})
 }
 
-// result is the value that a row says a double gives.
-func (r *reading) result(s checks.Step) *graph.Value {
+// givenBy is the value that a row says a double gives.
+func (r *reading) givenBy(s checks.Step) *graph.Value {
 	for _, o := range s.Operands {
 		if o.Role != "result" {
 			continue
@@ -93,7 +93,11 @@ func (c call) answering() (*graph.Value, bool) {
 		return nil, false
 	}
 	is, sure := c.settled(c.callee)
-	in := c.standing.in[c.slotRead(callee)]
+	from := c.from
+	if callee.Kind() == syntax.Name {
+		from = c.slotOf(c.Identity(callee).Binding)
+	}
+	in := c.standing.in[from]
 	if len(in) == 0 {
 		if sure && c.about[is].answers {
 			v := c.operation()
@@ -112,14 +116,14 @@ func (c call) answering() (*graph.Value, bool) {
 	}
 	v.Origin.Total, v.Origin.Pure = false, false
 	replaced, inner := perhaps, (*graph.Value)(nil)
-	from := len(c.test.Operations)
+	start := len(c.test.Operations)
 	if sure {
 		replaced, inner = c.answer(is, v)
 	} else {
 		c.unclear(v, "a double may answer this call")
 	}
 	if replaced == yes {
-		replaced = c.reached(v.Origin, from)
+		replaced = c.reached(v.Origin, start)
 	}
 	made := slices.IndexFunc(in, func(d *double) bool { return d.value == is })
 	for i, d := range in {
@@ -138,18 +142,6 @@ func (c call) answering() (*graph.Value, bool) {
 		return inner, true
 	}
 	return v, true
-}
-
-// slotRead is where the value of a name or a member is kept.
-func (c call) slotRead(n syntax.Node) *slot {
-	switch {
-	case n.Kind() == syntax.Name:
-		return c.slotOf(c.Identity(n).Binding)
-	case n.Kind() == syntax.Member && c.receiver != nil:
-		s, _ := c.placeOf(n.One(syntax.PartObject), c.receiver, n.One(syntax.PartName).Name())
-		return s
-	}
-	return nil
 }
 
 // settled is the one value that a value is on every path here.

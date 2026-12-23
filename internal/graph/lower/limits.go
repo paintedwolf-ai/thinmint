@@ -37,6 +37,7 @@ func (w *state) unknown(u unknown) {
 	}
 	w.replaced = w.replaced || u.replaces
 	if u.mayExit {
+		w.reports(u)
 		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, u.at, nil)
 	}
 	if u.jumps {
@@ -45,6 +46,32 @@ func (w *state) unknown(u unknown) {
 			w.now.paths[i].unknown = true
 		}
 		w.changed(nil)
+	}
+}
+
+// reports leaves a path open on which a check failed and was caught, if code
+// that may fail the test runs for that reason: no other path comes here, or it
+// gets a value that no other path has.
+func (w *state) reports(u unknown) {
+	var others []path
+	for _, p := range w.now.paths {
+		if !p.swallowed {
+			others = append(others, p)
+		}
+	}
+	if len(others) == len(w.now.paths) {
+		return
+	}
+	w.now.paths = slices.Clone(w.now.paths)
+	for i := range w.now.paths {
+		p := &w.now.paths[i]
+		if !p.swallowed {
+			continue
+		}
+		own := func(v *graph.Value) bool {
+			return v != nil && !slices.ContainsFunc(others, func(o path) bool { return o.on(v) == p.on(v) })
+		}
+		p.unknown = p.unknown || len(others) == 0 || w.handling != nil || slices.ContainsFunc(u.reach, own)
 	}
 }
 

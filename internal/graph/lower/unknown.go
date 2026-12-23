@@ -34,11 +34,11 @@ func (w *walker) unread(n syntax.Node, reason string) *graph.Value {
 	v.Unknown = true
 	w.unknown(u)
 	for _, b := range touch.Writes {
-		w.lose(w.slotOf(b), v)
+		spread{&w.state}.lose(w.slotOf(b), v)
 	}
 	if !touch.Complete {
 		for _, s := range w.variables() {
-			w.lose(s, v)
+			spread{&w.state}.lose(s, v)
 		}
 	}
 	return v
@@ -90,22 +90,22 @@ func (c call) unresolved(reason string) *graph.Value {
 func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	reach := slices.DeleteFunc(slices.Clone(given), func(v *graph.Value) bool { return v == nil })
 	for _, x := range slices.Clone(reach) {
-		reach = append(reach, c.escape(x, by, map[*graph.Value]bool{})...)
+		reach = append(reach, spread{&c.state}.escape(x, by, map[*graph.Value]bool{})...)
 	}
 	for _, fn := range c.closures {
 		if fn.escaped {
-			reach = append(reach, c.runsLater(fn, by)...)
+			reach = append(reach, spread{&c.state}.runsLater(fn, by)...)
 		}
 	}
 	for _, x := range reach {
-		for _, d := range c.among(x) {
-			c.doubted(d, by)
+		for _, d := range (stage{&c.state}).among(x) {
+			stage{&c.state}.doubted(d, by)
 		}
-		c.loseMembers(x, by, map[*graph.Value]bool{})
+		spread{&c.state}.loseMembers(x, by, map[*graph.Value]bool{})
 	}
 	for _, s := range slices.Clone(c.byFrame[c.globals]) {
 		if s.written && c.now.env.get(s) != nil && len(c.standing.in[s]) == 0 {
-			c.lose(s, by)
+			spread{&c.state}.lose(s, by)
 		}
 	}
 	return reach

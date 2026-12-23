@@ -29,6 +29,9 @@ type standing struct {
 	begun []*double
 }
 
+// stage puts doubles in their places and takes them away.
+type stage struct{ *state }
+
 // doubles does what the rows of doubles say.
 type doubles struct{ *reading }
 
@@ -54,7 +57,7 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 	case s.Row.Effect == "scoped_state":
 		return r.holder(s, operands)
 	case s.Row.During == "open" && known.double != nil && known.double.at != nil:
-		r.begin(known.double)
+		stage{&r.state}.begin(known.double)
 		r.effect(s, nil, operands)
 		return known.double.value
 	case (s.Row.Sets != "" || s.Row.Original != "") && on != nil && s.Row.Yields == "" && known.runs == nil:
@@ -109,8 +112,8 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	r.about[v] = about{double: d}
 	switch {
 	case s.Row.Sets == "binding":
-		if d.value = r.result(s); d.value == nil || vague(s) {
-			d.value = r.uncertain(s.At)
+		if d.value = r.givenBy(s); d.value == nil || vague(s) {
+			d.value = stage{&r.state}.uncertain(s.At)
 		}
 	case started(s.Gives):
 		d.value = r.made(s.At, "id")
@@ -125,12 +128,12 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 		within.within = append(within.within, d)
 	}
 	if d.during != "block" || within != nil && within.scope {
-		r.begin(d)
+		stage{&r.state}.begin(d)
 	}
 	return v
 }
 
-func (w *state) uncertain(at syntax.Node) *graph.Value {
+func (w stage) uncertain(at syntax.Node) *graph.Value {
 	v := w.made(at, "id")
 	v.Unknown = true
 	return v
@@ -155,7 +158,7 @@ func (r doubles) place(at checks.Replaced) (*slot, *graph.Value) {
 	if object == nil {
 		return nil, nil
 	}
-	s, id := r.placeOf(at.Object, object, r.text(at.Member))
+	s, id := stage{&r.state}.placeOf(at.Object, object, r.text(at.Member))
 	return s, r.stands(s, at.Object, id)
 }
 
@@ -183,7 +186,7 @@ func (r doubles) stands(s *slot, at syntax.Node, id resolve.Identity) *graph.Val
 
 // placeOf is where a member is kept. That of a module or a class is kept by its
 // binding, since many names can lead to it.
-func (w *state) placeOf(object syntax.Node, held *graph.Value, name string) (*slot, resolve.Identity) {
+func (w stage) placeOf(object syntax.Node, held *graph.Value, name string) (*slot, resolve.Identity) {
 	if object.Valid() && w.about[held].instance == nil {
 		of := w.Identity(object)
 		if of.Outcome == resolve.External || of.Outcome == resolve.Definite && (of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class) {
@@ -195,7 +198,7 @@ func (w *state) placeOf(object syntax.Node, held *graph.Value, name string) (*sl
 	return w.memberSlot(held, name), resolve.Identity{}
 }
 
-func (w *state) begin(d *double) {
+func (w stage) begin(d *double) {
 	if d.scope {
 		return
 	}
@@ -209,7 +212,7 @@ func (w *state) begin(d *double) {
 
 // end puts back what stood there before. On a path where the double never
 // began, that is what stands there already.
-func (w *state) end(d *double) {
+func (w stage) end(d *double) {
 	for _, x := range slices.Backward(d.within) {
 		w.end(x)
 	}
@@ -224,14 +227,14 @@ func (r doubles) ends(s checks.Step, on *graph.Value, operands []*graph.Value) *
 	switch {
 	case s.Row.Ends == "all":
 		for _, x := range slices.Backward(r.standing.begun) {
-			if x.by == on || !r.own(on) && !r.own(x.by) {
-				r.end(x)
+			if x.by == on || !(stage{&r.state}).own(on) && !(stage{&r.state}).own(x.by) {
+				stage{&r.state}.end(x)
 			}
 		}
 	case d == nil:
 		return r.opened(s, on, operands)
 	default:
-		r.end(d)
+		stage{&r.state}.end(d)
 	}
 	v := r.effect(s, nil, operands)
 	v.Origin.Total = true
@@ -239,7 +242,7 @@ func (r doubles) ends(s checks.Step, on *graph.Value, operands []*graph.Value) *
 }
 
 // own says that an object keeps the doubles made through it apart from others.
-func (w *state) own(v *graph.Value) bool {
+func (w stage) own(v *graph.Value) bool {
 	return w.about[v].instance != nil || started(w.about[v].chain)
 }
 
@@ -248,19 +251,19 @@ func (w *walker) around(n syntax.Node, made []*double, run func()) {
 	base := w.fork()
 	out := w.watch(n, func() {
 		for _, d := range made {
-			w.begin(d)
+			stage{&w.state}.begin(d)
 		}
 		run()
 	})
 	w.cleanup(base, out, func() {
 		for _, d := range slices.Backward(made) {
-			w.end(d)
+			stage{&w.state}.end(d)
 		}
 	})
 }
 
 // among lists the doubles that a value may be.
-func (w *state) among(v *graph.Value) []*double {
+func (w stage) among(v *graph.Value) []*double {
 	if v == nil {
 		return nil
 	}
@@ -277,7 +280,7 @@ func (w *state) among(v *graph.Value) []*double {
 }
 
 // doubted says that other code may have begun or ended a double.
-func (w *state) doubted(d *double, by *graph.Value) {
+func (w stage) doubted(d *double, by *graph.Value) {
 	if d.at == nil {
 		for _, x := range d.within {
 			w.doubted(x, by)
@@ -287,5 +290,5 @@ func (w *state) doubted(d *double, by *graph.Value) {
 	if !slices.Contains(w.standing.in[d.at], d) {
 		w.standing.in[d.at] = append(w.standing.in[d.at], d)
 	}
-	w.lose(d.at, by)
+	spread{w.state}.lose(d.at, by)
 }

@@ -44,7 +44,7 @@ func (w *walker) eval(n syntax.Node) *graph.Value {
 	}
 	var v *graph.Value
 	if skipsSome(n) {
-		v = w.optionalChain(n, func() *graph.Value { return w.node(n) })
+		v = operators{w}.optionalChain(n, func() *graph.Value { return w.node(n) })
 	} else {
 		v = w.node(n)
 	}
@@ -114,7 +114,7 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Index:
 		return w.index(n)
 	case syntax.OperatorNode:
-		return w.operator(n)
+		return operators{w}.operator(n)
 	case syntax.Conversion:
 		return w.conversion(n)
 	case syntax.Range:
@@ -297,7 +297,7 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 	if o == nil {
 		return nil
 	}
-	w.skipsNull(n, o)
+	operators{w}.skipsNull(n, o)
 	return w.memberOf(n, o, n.One(syntax.PartName).Name())
 }
 
@@ -305,8 +305,9 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *graph.Value {
 	s := w.memberSlot(object, name)
 	if n.Kind() == syntax.Member {
-		s, _ = w.placeOf(n.One(syntax.PartObject), object, name)
+		s, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
 	}
+	w.readFrom = s
 	if v := w.now.env.get(s); v != nil {
 		return v
 	}
@@ -333,7 +334,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	if object == nil {
 		return nil
 	}
-	w.skipsNull(n, object)
+	operators{w}.skipsNull(n, object)
 	keys := w.all(n.All(syntax.PartKeys))
 	name, ok := w.keyName(keys)
 	if ok {

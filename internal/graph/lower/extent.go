@@ -152,7 +152,7 @@ func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Valu
 			r.out = append(r.out, l.unless(accepts))
 		}
 		if accepts != no {
-			ended = append(ended, r.catch(l, accepts))
+			ended = append(ended, r.swallow(l, accepts))
 		}
 	}
 	for _, o := range s.Operands {

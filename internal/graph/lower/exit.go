@@ -235,7 +235,7 @@ func (w *state) proceed(c *cleaning, inner []leaving) {
 
 // catch is the flow of a failure after it was caught.
 func (w *state) catch(l leaving, accepts verdict) flow {
-	f := flow{slices.Clone(l.flow.paths), l.flow.env}
+	f := flow{slices.Clone(l.flow.paths), l.flow.env.push()} // the code that went on still reads the other
 	for i := range f.paths {
 		w.recordOn(&f.paths[i], caught{l.exit})
 	}
@@ -243,6 +243,15 @@ func (w *state) catch(l leaving, accepts verdict) flow {
 	// of a call. It leaves nothing on the path unknown.
 	if accepts == perhaps && !l.exit.Implicit {
 		return f.doubtful()
+	}
+	return f
+}
+
+// swallow is catch for a handler that keeps a failed check from the test.
+func (w *state) swallow(l leaving, accepts verdict) flow {
+	f := w.catch(l, accepts)
+	for i := range f.paths {
+		f.paths[i].swallowed = f.paths[i].swallowed || l.exit.Check != nil
 	}
 	return f
 }
