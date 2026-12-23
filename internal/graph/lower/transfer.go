@@ -79,14 +79,18 @@ func (p place) labeled(i int) *target {
 // code that made the value starts at an index of the ways out.
 func (w *walker) throw(n syntax.Node, value *graph.Value, made int) {
 	l := leaving{by: byThrow, value: value, failure: failure{unknown: true}}
+	of := value // what a call gave is what its function made
+	for of != nil && of.Origin != nil && of.Origin.Returned != nil {
+		of = of.Origin.Returned
+	}
 	source := n.One(syntax.PartValue)
 	switch {
 	case !source.Valid():
 		if w.handling != nil {
 			l.failure = *w.handling
 		}
-	case value != nil && w.about[value].failure != nil:
-		l.failure = *w.about[value].failure
+	case of != nil && w.about[of].failure != nil:
+		l.failure = *w.about[of].failure
 	default:
 		if source.Kind() == syntax.Call {
 			source = source.One(syntax.PartCallee)
