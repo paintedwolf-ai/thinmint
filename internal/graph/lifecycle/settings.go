@@ -174,7 +174,7 @@ func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by map[st
 func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set options, sections []string, counts bool) {
 	for _, f := range files {
 		name := path.Join(dir, f.File)
-		data, ok := p.support[name]
+		data, ok := p.scan.support[name]
 		if !ok {
 			continue
 		}
