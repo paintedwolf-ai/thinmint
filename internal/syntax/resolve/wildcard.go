@@ -22,12 +22,12 @@ const (
 
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
-func (q *query) wildcards(c *climb) (Identity, bool) {
-	id, open, ok := q.supplied(c.file, c.wilds, c.name, c.role)
+func (c *climb) wildcards() (Identity, bool) {
+	id, open, ok := c.supplied(c.file, c.wilds, c.name, c.role, c.at)
 	if ok {
 		return id, true
 	}
-	id, ok = q.implicit(c.file, c.name)
+	id, ok = c.implicit(c.file, c.name)
 	switch {
 	case ok && c.file.rules.ImportImplicit.Conflicts:
 		return id, true
@@ -48,7 +48,7 @@ func (s supply) assumption(name string) Assumption {
 
 // supplied asks each wildcard for a name and settles a conflict by the rule of
 // the language. open lists those whose names are not known.
-func (q *query) supplied(f *file, wilds []*decl, name string, r role) (id Identity, open []supply, ok bool) {
+func (q *query) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) (id Identity, open []supply, ok bool) {
 	var ids []Identity
 	macro := r == macroSpace
 	last := f.conflict(r, macro) == language.Last
@@ -63,14 +63,21 @@ func (q *query) supplied(f *file, wilds []*decl, name string, r role) (id Identi
 		if last && len(open) > 0 {
 			return unknown(mayComeLater), nil, true
 		}
-		if last {
-			return s.id, nil, true
+		ids = append(ids, s.id)
+		if last && !w.conditional(at) {
+			return agree(ids, "several imports supply it"), nil, true
 		}
 		macro = macro || s.id.Outcome == Definite && s.id.Decl.Attr(syntax.AttrSpace) == "macro"
-		ids = append(ids, s.id)
 	}
-	if len(ids) == 0 {
+	switch {
+	case len(ids) == 0:
 		return Identity{}, open, false
+	case last && len(open) > 0:
+		return unknown(mayComeLater), nil, true
+	case last: // only imports that may not run supply it
+		if other, ok := q.implicit(f, name); ok {
+			ids = append(ids, other)
+		}
 	}
 	id = agree(ids, "several imports supply it")
 	if f.conflict(r, macro) == language.Overloads {
@@ -115,6 +122,9 @@ func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bo
 		if names != nil && !slices.Contains(names, name) || names == nil && hidden != "" && strings.HasPrefix(name, hidden) {
 			return s, true
 		}
+		if names == nil && len(other.final(other.root, name, r).ds) == 0 && q.submodule(other, name).Reason != absent {
+			return s, false // a package has a module inside it as a name once something imports that
+		}
 	}
 	s.id = q.memberOf(of, name, r, w.node)
 	s.has = s.id.Reason != absent && s.id.Reason != unsure
@@ -131,7 +141,7 @@ func (f *file) readExports() (names []string, constant bool) {
 	}
 	ds := own.names[list]
 	value := ds[0].value
-	if len(ds) > 1 || ds[0].conditional() || !value.Valid() || value.Kind() != syntax.Collection {
+	if len(ds) > 1 || ds[0].conditional(syntax.Node{}) || !value.Valid() || value.Kind() != syntax.Collection {
 		return nil, false
 	}
 	if changed(f.root, ds[0].said, list) {
@@ -158,7 +168,7 @@ func changed(n, said syntax.Node, list string) bool {
 }
 
 // implicit looks among the names that a file sees without an import.
-func (q *query) implicit(f *file, name string) (Identity, bool) {
+func (p *Program) implicit(f *file, name string) (Identity, bool) {
 	rule := f.rules.ImportImplicit
 	for _, full := range rule.Ambient {
 		parts := f.splitName(full)
@@ -172,18 +182,18 @@ func (q *query) implicit(f *file, name string) (Identity, bool) {
 		id.Binding = Binding{Module: id.Module, Name: name}
 		return id, true
 	}
-	if q.names != nil && q.names.Ambient(f.tree.Surface().Name, name) {
+	if p.names != nil && p.names.Ambient(f.tree.Surface().Name, name) {
 		return Identity{Outcome: External, Members: []string{name}, style: f.style(), Binding: Binding{Name: name}}, true
 	}
 	return Identity{}, false
 }
 
 // listed is a name that a table gives to a module or type outside the tree.
-func (q *query) listed(f *file, of Identity, name string) (Identity, bool) {
-	if of.Outcome != External || q.names == nil {
+func (p *Program) listed(f *file, of Identity, name string) (Identity, bool) {
+	if of.Outcome != External || p.names == nil {
 		return Identity{}, false
 	}
-	if found, _ := q.names.Supplies(f.tree.Surface().Name, of.FullName(), name); !found {
+	if found, _ := p.names.Supplies(f.tree.Surface().Name, of.FullName(), name); !found {
 		return Identity{}, false
 	}
 	return of.member(name), true

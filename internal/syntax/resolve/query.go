@@ -71,12 +71,12 @@ func (q *query) resolve(n syntax.Node) Identity {
 	if f == nil {
 		return unknown("the file is not part of the scan")
 	}
-	if by := f.rules.ImportPath.By; by != language.Package && by != language.Directory && (by != language.Declared || f.rules.NamePath.Root != "") {
-		return unknown("names are not resolved yet where import paths work this way")
+	if why := f.tree.Surface().Unresolved; why != "" {
+		return unknown("names of this language are not resolved: " + why)
 	}
 	switch n.Kind() {
 	case syntax.Name:
-		return q.name(f, n)
+		return q.bare(f, n)
 	case syntax.Pattern:
 		if d := f.said[n]; d != nil {
 			return q.declared(f, d)
@@ -117,8 +117,8 @@ func (f *file) homeOf(n syntax.Node) syntax.Node {
 	return f.root
 }
 
-// name resolves a name node by the place where it stands.
-func (q *query) name(f *file, n syntax.Node) Identity {
+// bare resolves a name node by the place where it stands.
+func (q *query) bare(f *file, n syntax.Node) Identity {
 	parent := n.Parent()
 	if parent.Valid() && parent.Kind() == syntax.Member && parent.One(syntax.PartName) == n {
 		return q.identity(parent)
@@ -141,6 +141,9 @@ func (q *query) name(f *file, n syntax.Node) Identity {
 	if imp, key := f.importAround(n); imp.Valid() {
 		return q.inImport(f, imp, key, n)
 	}
+	if id, ok := q.key(f, n); ok {
+		return id
+	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
 	id, ok := q.lookup(a)
 	if !ok && a.role != anySpace {
@@ -152,12 +155,12 @@ func (q *query) name(f *file, n syntax.Node) Identity {
 	return id
 }
 
-func (q *query) global(name string) Identity {
-	ds := q.globals[name]
+func (p *Program) global(name string) Identity {
+	ds := p.globals[name]
 	if len(ds) == 0 {
 		return unknown("nothing in the tree sets this global variable")
 	}
-	return Identity{Outcome: Definite, Decl: ds[0].node, Binding: Binding{Scope: q.order[0].root, Name: name}}
+	return Identity{Outcome: Definite, Decl: ds[0].node, Binding: Binding{Scope: p.order[0].root, Name: name}}
 }
 
 // enclosingClass is the class whose members the code around a node belongs to.
