@@ -4,12 +4,12 @@ pairs:
   rule: T409
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
     fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/shop.py --
 class Section:
     def __enter__(self):
