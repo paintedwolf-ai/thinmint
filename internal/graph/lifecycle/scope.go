@@ -200,7 +200,7 @@ func (s *scope) add(d declared) {
 	if d.registers("provider") {
 		s.providers = append(s.providers, d)
 	}
-	if d.registers("hook") || d.registers("provider") && d.row.When != "" {
+	if d.registers("hook") || d.registers("provider") && (d.row.When != "" || d.unknownField("when")) {
 		s.hooks = append(s.hooks, d)
 	}
 }

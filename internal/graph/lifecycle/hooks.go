@@ -45,7 +45,7 @@ func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 				before[at] = append(before[at], p.hook)
 			}
 			switch {
-			case p.row.When == "after" && p.row.First:
+			case p.row.When == "after" && p.first():
 				early[at] = append(early[at], p.hook)
 			case p.row.When == "after" && p.row.Order == "written":
 				last[at] = append(last[at], p.hook)
@@ -101,15 +101,15 @@ func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned 
 				continue
 			}
 			h := e.hook(d, s, in, gaps)
-			h.Ordered = (d.row.Order != "" || alone(c.hooks, d)) && !d.unknownField("first")
+			h.Ordered = !d.unknownField("order") && (d.row.Order != "" && !d.first() || alone(c.hooks, d))
 			out = append(out, planned{d, h})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b planned) int {
 		switch {
-		case a.row.First == b.row.First:
+		case a.first() == b.first():
 			return 0
-		case a.row.First:
+		case a.first():
 			return -1
 		}
 		return 1
@@ -169,6 +169,9 @@ func (e *engine) asked(t *Test, f *found, scopes []*scope, in *inputs) []planned
 	return out
 }
 
+// first reports whether a hook runs before the others of its scope.
+func (d declared) first() bool { return d.row.Order == "first" }
+
 // unasked reports whether a provider runs for every test in its reach.
 func (d declared) unasked() bool { return d.row.When != "" }
 
@@ -207,7 +210,7 @@ func doubt(d declared, f *found) string {
 func alone(all []declared, d declared) bool {
 	n := 0
 	for _, o := range all {
-		if o.row.When == d.row.When && o.row.Each == d.row.Each && o.row.First == d.row.First {
+		if o.row.When == d.row.When && o.row.Each == d.row.Each && o.first() == d.first() {
 			n++
 		}
 	}
