@@ -782,6 +782,11 @@ type Unknown struct {
 	place  int
 }
 
+// Membership connects a lookup in a callee to a declared collection.
+type Membership struct {
+	Collection, Lookup Span
+}
+
 // Write stores or removes an element. Without a key it is not known which.
 type Write struct{ Object, Key *Value }
 
