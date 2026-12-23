@@ -348,7 +348,7 @@ func TestEvalRuleNamesWhatIsOpen(t *testing.T) {
 	}{
 		{"all is known", false, []*Node{}, nil},
 		{"more checks may exist", true, []*Node{}, []string{"test.checks"}},
-		{"a construct is not modeled", false, []*Node{gap}, []string{"complete test"}},
+		{"a construct is not modeled", false, []*Node{gap}, []string{"complete checks"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			check := completenessNode("Check", "c", map[string]any{"operands": []*Node{}})
