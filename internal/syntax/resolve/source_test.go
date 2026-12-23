@@ -22,6 +22,16 @@ func (r rows) Supplies(_, module, member string) (found, macro bool) {
 
 func (r rows) Ambient(_, name string) bool { return slices.Contains(r[""], name) }
 
+// Result reads the rows of "gives", each a function and the type of its result.
+func (r rows) Result(_ string, callee Identity) (string, bool) {
+	for _, row := range r["gives"] {
+		if name, result, _ := strings.Cut(row, " "); name == callee.FullName() {
+			return result, true
+		}
+	}
+	return "", false
+}
+
 // project links real source. A file that no surface reads is a support file.
 func project(t *testing.T, tables rows, files map[string]string) *Program {
 	t.Helper()
