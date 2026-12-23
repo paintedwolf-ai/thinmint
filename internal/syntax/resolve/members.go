@@ -241,13 +241,13 @@ func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identi
 	switch {
 	case ok:
 		return id
+	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
+		return unknown(unsure)
 	case len(open) > 0:
 		if id = q.only(f, open, name); id.Outcome != Unknown {
 			return id
 		}
 		return unknown(unsure, id.Candidates...)
-	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
-		return unknown(unsure)
 	}
 	return unknown(absent)
 }
