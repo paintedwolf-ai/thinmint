@@ -3,7 +3,6 @@ rules:
 - id: T621
   title: Checks depend on a nonempty iteration
   scope: test
-  about: checks
   severity: medium
   claim: admits
   select:
@@ -163,7 +162,7 @@ rules:
     expect: match
     span: rows_test.go:5
     witness_type: "feasible_path"
-    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed, assuming fetch at line 4 returns"
     files:
       rows_test.go: |
         package p

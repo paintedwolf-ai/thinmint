@@ -194,9 +194,6 @@ func TestClaimsThroughCommonTree(t *testing.T) {
 			want := strings.Fields(c.want)
 			if got, detail, r := answer(plan, pair{Surface: c.surface, Rule: c.rule}, &pairCase{Expect: want, files: c.files()}); !slices.Contains(want, got) {
 				t.Errorf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source)
-				for _, x := range r.all() {
-					dump(x)
-				}
 			}
 		})
 	}

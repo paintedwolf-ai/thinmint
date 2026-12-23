@@ -16,6 +16,10 @@ import (
 	"testing"
 )
 
+func TestNothing(t *testing.T) {
+	t.Log("beside the example")
+}
+
 func ExampleCompute() {
 	t := &testing.T{}
 	t.Run("one", func(t *testing.T) {
@@ -37,6 +41,10 @@ import (
 	"fmt"
 	"testing"
 )
+
+func TestNothing(t *testing.T) {
+	t.Log("beside the example")
+}
 
 func ExampleCompute() {
 	t := &testing.T{}

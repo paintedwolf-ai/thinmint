@@ -132,6 +132,7 @@ type memory struct {
 	holders    map[*graph.Value][]holder
 	globals    *frame
 	closures   []*closure
+	handed     []*closure // those that other code may run
 	postponed  []*postponed
 	lazy       map[string]*lifecycle.Input // values that are made when they are first read
 	standing   standing
@@ -145,6 +146,7 @@ type about struct {
 	stands   *graph.Value // what it stands for, as the result of a call that was entered
 	literal  *syntax.LiteralValue
 	written  bool          // the literal stands where the value is used, and no name leads to it
+	handed   bool          // a collection of literals, written as an argument: only the call has it
 	sides    []syntax.Node // the two operands of a comparison
 	outside  bool          // of a variable that is written outside the test
 	bound    int           // how often a name was given it
