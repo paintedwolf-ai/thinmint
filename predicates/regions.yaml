@@ -141,9 +141,10 @@ predicates:
       as: reg
       where:
         fact: [region_kind, reg, handler]
-- name: path.caught_assertion
-  params:
-  - route: Path
+# path.catches_check(route, c): The path goes through a handler that took the
+# failure of c.
+- name: path.catches_check
+  params: [{route: Path}, {c: Check}]
   where:
     exists:
       from: route.exits
@@ -152,11 +153,7 @@ predicates:
         all:
         - fact: [exit_kind, ex, throw]
         - fact: [exit_caught, ex]
-        - exists:
-            from: route.checks
-            as: c
-            where:
-              fact: [exit_check, ex, c]
+        - fact: [exit_check, ex, c]
 - name: path.successful
   params:
   - t: Test
