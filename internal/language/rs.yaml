@@ -139,6 +139,7 @@ rules:
   member.open: "yes"
   member.dynamic: [deref]
   member.enter: ""
+  member.exit: ""
   member.private: ""
   member.accessor: none
   member.promotes: none

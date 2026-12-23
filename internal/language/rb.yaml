@@ -29,6 +29,7 @@ rules:
   member.open: "yes"
   member.dynamic: [const_missing, define_method, method_missing]
   member.enter: ""
+  member.exit: ""
   member.private: ""
   member.accessor: any
   member.promotes: none
