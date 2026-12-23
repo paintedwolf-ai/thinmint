@@ -48,7 +48,13 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 	on := r.receiver(s.At)
 	known := r.about[on]
 	switch {
-	case leftOpen(s, "replaces", "during", "ends", "clears"):
+	case leftOpen(s, "replaces", "during", "ends"):
+		return r.opened(s, on, operands)
+	case s.Row.Clears && s.Row.Sets == "" && s.Row.Ends == "":
+		r.effect(s, nil, operands)
+		return on
+	case s.Row.Clears:
+		s.Unknown = append(slices.Clone(s.Unknown), "clears") // what else it takes away depends on how the double was made
 		return r.opened(s, on, operands)
 	case s.Row.Ends != "":
 		return r.ends(s, on, operands)
@@ -71,6 +77,7 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 		v := r.effect(s, nil, operands)
 		v.Origin.Total = true
 		r.about[v] = about{answers: true}
+		automatic(v, s)
 		r.configure(v, s, nil)
 		return v
 	}
@@ -118,6 +125,7 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	case started(s.Gives):
 		d.value = r.made(s.At, "id")
 		r.about[d.value] = about{answers: true, chain: s.Gives}
+		automatic(d.value, s)
 		r.configure(d.value, s, original)
 	default:
 		r.about[v] = about{answers: true, double: d}

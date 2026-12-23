@@ -1,0 +1,67 @@
+package conformance_test
+
+import (
+	"slices"
+	"testing"
+)
+
+// doubled are small files about doubles, with the rule that reads them and its
+// answer. Each group has a control that differs in one place.
+var doubled = []struct {
+	name, surface, rule, want string
+	source                    string
+}{
+	{"unset member", "py", "T608", "match", "c = MagicMock()\n    assert c.total()"},
+	{"unset member of a member", "py", "T608", "match", "c = MagicMock()\n    assert c.items.total()"},
+	{"set member", "py", "T608", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5"},
+	{"member given to the maker", "py", "T608", "unknown", "c = MagicMock(total=f)\n    assert c.total()"},
+	{"set through the result", "py", "T608", "unknown", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read()"},
+	{"set on one path", "py", "T608", "unknown", "c = MagicMock()\n    if f():\n        c.total.return_value = 5\n    assert c.total()"},
+	{"count of calls", "py", "T608", "clear", "c = MagicMock()\n    c.total()\n    assert c.total.call_count == 1"},
+	{"whether called", "py", "T608", "clear", "c = MagicMock()\n    c.total()\n    assert c.total.called"},
+	{"patched", "py", "T608", "match", "with patch('shop.price') as p:\n        assert p.total()"},
+
+	{"echo", "py", "T602", "match", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5"},
+	{"echo of the maker", "py", "T602", "match", "c = MagicMock(return_value=5)\n    assert c() == 5"},
+	{"another value", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 6"},
+	{"echo beside a check of the call", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5\n    c.total.assert_called_once()"},
+	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
+
+	{"any argument", "py", "T610", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)"},
+	{"one argument", "py", "T610", "clear", "c = MagicMock()\n    c.put(1, 2)\n    c.put.assert_called_once_with(ANY, 2)"},
+	{"an argument with a label", "py", "T610", "clear", "c = MagicMock()\n    c.put(1, b=2)\n    c.put.assert_called_with(ANY, b=2)"},
+	{"any inside an argument", "py", "T610", "unknown", "c = MagicMock()\n    c.put([1])\n    c.put.assert_called_with([ANY])"},
+	{"another any", "py", "T610", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(OTHER)"},
+	{"several calls", "py", "T610", "unknown", "c = MagicMock()\n    c.put(1)\n    c.put.assert_has_calls([ANY])"},
+	{"no arguments", "py", "T610", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called()"},
+
+	{"any argument", "js", "T610", "match", "const c = vi.fn();\n  c(1);\n  expect(c).toHaveBeenCalledWith(expect.anything());"},
+	{"one argument", "js", "T610", "clear", "const c = vi.fn();\n  c(1, 2);\n  expect(c).toHaveBeenCalledWith(expect.anything(), 2);"},
+	{"never with any argument", "js", "T610", "clear", "const c = vi.fn();\n  expect(c).not.toHaveBeenCalledWith(expect.anything());"},
+	{"echo", "js", "T602", "match", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(5);"},
+	{"another value", "js", "T602", "clear", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(6);"},
+	{"echo beside a check of the call", "js", "T602", "clear", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(5);\n  expect(c).toHaveBeenCalledTimes(1);"},
+
+	{"check of a call", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
+	{"check of its record", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
+	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    c.put(1)"},
+}
+
+func TestDoublesThroughCommonTree(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, c := range doubled {
+		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
+			files := map[string]string{
+				"shop.py":      "def price(x):\n    return x * 2\n",
+				"test_shop.py": "import shop\nfrom other import OTHER, f\nfrom unittest.mock import ANY, MagicMock, patch\n\n\ndef test_it():\n    " + c.source + "\n",
+			}
+			if c.surface == "js" {
+				files = map[string]string{"shop.test.js": "import { expect, test, vi } from 'vitest';\ntest('it', () => {\n  " + c.source + "\n});\n"}
+			}
+			p := pair{Surface: c.surface, Rule: c.rule}
+			if got, detail, r := answer(plan, p, &pairCase{Expect: []string{c.want}, files: files}); !slices.Contains([]string{c.want}, got) {
+				t.Errorf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source)
+			}
+		})
+	}
+}

@@ -34,7 +34,7 @@ func (c call) values() []*graph.Value {
 // call reads a call by its row, then by the function of the project it runs.
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
-	if e, ok := w.asRow(n); ok {
+	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		return w.reading().steps(n, e)
 	}
 	if e, ok := w.asMatcher(n); ok {
@@ -112,7 +112,7 @@ func (w *walker) prepare(n syntax.Node) call {
 
 // prepared evaluates the parts of a deferred call now and makes the call later.
 func (w *walker) prepared(n syntax.Node) func() {
-	if e, ok := w.asRow(n); ok {
+	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		r := w.reading()
 		for _, s := range e.Steps {
 			r.valueOf(s.Subject.Node)
