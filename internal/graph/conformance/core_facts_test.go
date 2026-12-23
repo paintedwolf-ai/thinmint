@@ -1195,3 +1195,28 @@ func TestReasonOfAPath(t *testing.T) {
 		}
 	}
 }
+
+// TestBuiltinRunsAMethodOfItsArgument asks what is certain of a builtin that runs
+// a method of what it is given. The method can throw, and it can write.
+func TestBuiltinRunsAMethodOfItsArgument(t *testing.T) {
+	const shop = "class Basket:\n    def __init__(self, n):\n        self.n = n\n\n    def %s(self):\n        self.n += 1\n        raise ValueError(self.n)\n"
+	for _, c := range []struct{ call, method, plain string }{
+		{"len", "__len__", "[1, 2]"},
+		{"str", "__str__", "3"},
+		{"all", "__iter__", "[True, False]"},
+	} {
+		for argument, certain := range map[string]bool{c.plain: true, "Basket(1)": false, "given()": false} {
+			files := python("from elsewhere import given\nfrom shop import Basket\n\ndef test_it():\n    x = " + argument + "\n    y = " + c.call + "(x)\n    assert y\n")
+			files["shop.py"] = fmt.Sprintf(shop, c.method)
+			ops := lowered(t, files).Operations
+			i := slices.IndexFunc(ops, func(o *graph.Operation) bool { return o.Name == c.call })
+			if i < 0 {
+				t.Errorf("%s(%s): no operation", c.call, argument)
+				continue
+			}
+			if op := ops[i]; op.Total != certain || op.Pure != certain {
+				t.Errorf("%s(%s): total %t, pure %t, want %t for both", c.call, argument, op.Total, op.Pure, certain)
+			}
+		}
+	}
+}
