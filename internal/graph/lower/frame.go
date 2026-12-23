@@ -27,6 +27,7 @@ type closure struct {
 	up              *frame
 	self            *graph.Value
 	called, escaped bool
+	read            bool         // as one that nothing calls
 	value           *graph.Value // what the source holds of it
 }
 
@@ -243,9 +244,10 @@ func (w *walker) uncalled(body syntax.Node) {
 	passed := w.passedOn()
 	for i := 0; i < len(w.closures); i++ {
 		c := w.closures[i]
-		if c.called || c.escaped || !within(c.node, body) {
+		if c.called || c.escaped || c.read || !within(c.node, body) {
 			continue
 		}
+		c.read = true
 		if passed[c.value] {
 			w.mayRun(c)
 			continue
@@ -278,6 +280,28 @@ func (w *walker) mayRun(c *closure) {
 	w.unknown(u)
 }
 
+// postponed is a call whose body runs when its value is used.
+type postponed struct {
+	fn   *closure
+	op   *graph.Operation
+	at   syntax.Node
+	test *graph.Test
+	ran  bool
+}
+
+// unused leaves the test open where the body of a call that checks something
+// was not seen to run. A value that nothing takes never runs it.
+func (w *walker) unused() {
+	for _, p := range w.postponed {
+		if p.ran || p.test != w.test || p.op.Discarded {
+			continue
+		}
+		if w.summary(p.fn.node).acts != no {
+			w.unknown(unknown{reason: "a body that runs when its value is used", at: p.at, extent: graph.CallExtent, call: p.op, reach: slices.Clone(p.op.Arguments), mayCheck: true, mayExit: true})
+		}
+	}
+}
+
 // passedOn lists the values that are a part or an argument of something, and the
 // functions that one of those can call.
 func (w *walker) passedOn() map[*graph.Value]bool {
@@ -287,16 +311,18 @@ func (w *walker) passedOn() map[*graph.Value]bool {
 			out[v] = true
 		}
 	}
-	for _, v := range w.test.Values {
-		add(v.Args...)
-		add(v.Deps...)
-		add(v.Receiver)
-	}
-	for _, op := range w.test.Operations {
-		add(op.Arguments...)
-	}
-	for _, u := range w.test.Unknowns {
-		add(u.Reach...)
+	for _, t := range w.members {
+		for _, v := range t.Values {
+			add(v.Args...)
+			add(v.Deps...)
+			add(v.Receiver)
+		}
+		for _, op := range t.Operations {
+			add(op.Arguments...)
+		}
+		for _, u := range t.Unknowns {
+			add(u.Reach...)
+		}
 	}
 	for _, all := range w.byObject {
 		for _, s := range all {

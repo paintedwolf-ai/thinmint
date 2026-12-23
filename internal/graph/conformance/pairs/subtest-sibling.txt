@@ -2,7 +2,7 @@ obligation: "A sibling subtest checks the shared result"
 pairs:
 - surface: go
   rule: T703
-  target: "shape_test.go::TestSubject"
+  target: "shape_test.go::TestSubject/size"
   positive:
     expect: [clear]
     fails: LC07

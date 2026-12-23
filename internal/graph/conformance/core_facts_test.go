@@ -199,8 +199,8 @@ func TestFactsAboutTheWholeTest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(r.all()); n != 2 {
-		t.Errorf("%d tests, but the subtest is part of its parent", n)
+	if n := len(r.all()); n != 3 {
+		t.Errorf("%d tests, but the subtest is one of its own", n)
 	}
 	for _, x := range r.all() {
 		for _, reason := range x.Reasons {
@@ -220,26 +220,70 @@ func TestFactsAboutTheWholeTest(t *testing.T) {
 	}
 }
 
-func TestSubtestIsPartOfItsParent(t *testing.T) {
+// members lowers tests that belong together, by name.
+func members(t *testing.T, files map[string]string) map[string]*graph.Test {
+	t.Helper()
+	r, err := readCore(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]*graph.Test{}
+	for _, x := range r.all() {
+		out[x.Name] = x
+	}
+	return out
+}
+
+func TestSubtestIsATestOfItsOwn(t *testing.T) {
 	const in = "import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tr := total(1)\n\tt.Run(\"one\", func(t *testing.T) { %s })\n\tif r != 2 {\n\t\tt.Fatal(\"x\")\n\t}\n}\n"
-	for body, want := range map[string]int{
-		"if r != 1 { t.Fatal(1) }":              2,
-		"t.Skip()":                              1,
-		"t.Fatal(1)":                            1,
-		"t.Parallel(); if r != 1 { t.Error() }": 2,
+	for body, want := range map[string]struct {
+		checks, shared, elsewhere int
+		skipped                   bool
+	}{
+		"if r != 1 { t.Fatal(1) }":               {1, 1, 1, false},
+		"t.Skip()":                               {0, 0, 0, true},
+		"t.Fatal(1)":                             {0, 0, 0, false},
+		"t.Parallel(); if r != 1 { t.Error() }":  {1, 1, 1, false},
+		"r := total(2); if r != 1 { t.Error() }": {1, 1, 0, false},
 	} {
-		x := lowered(t, golang(fmt.Sprintf(in, body)))
-		most := 0
-		for _, p := range x.Paths {
-			most = max(most, len(p.Checks))
+		all := members(t, golang(fmt.Sprintf(in, body)))
+		x, y := all["TestTotal"], all["TestTotal/one"]
+		if x == nil || y == nil || len(all) != 2 {
+			t.Fatalf("%s: %d tests", body, len(all))
 		}
-		if len(x.Checks) != want || most != want || x.Skipped || x.MaySkip {
-			t.Errorf("%s: %d checks, %d on a path, skipped %v %v", body, len(x.Checks), most, x.Skipped, x.MaySkip)
+		if len(x.Checks) != 1 || x.Skipped || x.MaySkip || !x.HasSubtests || len(x.Elsewhere) != want.elsewhere {
+			t.Errorf("%s: parent has %d checks and %d elsewhere, skipped %v", body, len(x.Checks), len(x.Elsewhere), x.Skipped)
+		}
+		for _, p := range x.Paths {
+			if len(p.Checks) != 1 && !p.HasExit("fail") {
+				t.Errorf("%s: %d checks on a path of the parent", body, len(p.Checks))
+			}
+		}
+		if len(y.Checks) != want.checks || y.Skipped != want.skipped || y.HasSubtests || len(y.Elsewhere) != want.elsewhere {
+			t.Errorf("%s: subtest has %d checks and %d elsewhere, skipped %v", body, len(y.Checks), len(y.Elsewhere), y.Skipped)
+		}
+		if len(y.Checks) > 0 && len(y.Operations) == 0 {
+			t.Errorf("%s: the subtest does not see the call that made the result", body)
 		}
 	}
 	x := lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) { t.Run(\"one\", elsewhere()) }\n"))
 	if len(x.Unknowns) == 0 {
 		t.Error("a subtest whose body is not known disappears")
+	}
+}
+
+func TestRowsOfASubtest(t *testing.T) {
+	all := members(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tfor _, tc := range []struct{ in, want int }{{1, 2}, {2, 4}} {\n\t\tt.Run(\"row\", func(t *testing.T) {\n\t\t\tif total(tc.in) != tc.want { t.Error(tc) }\n\t\t})\n\t}\n}\n"))
+	if len(all) != 3 || all["TestTotal/row[0]"] == nil || all["TestTotal/row[1]"] == nil {
+		t.Fatalf("%d tests: %v", len(all), slices.Sorted(maps.Keys(all)))
+	}
+	for name, want := range map[string]string{"TestTotal/row[0]": "2", "TestTotal/row[1]": "4"} {
+		if c := all[name].Checks; len(c) != 1 || len(c[0].Operands) != 2 || c[0].Operands[1].Raw != want {
+			t.Errorf("%s: the check has not the value of its row", name)
+		}
+	}
+	if n := len(all["TestTotal"].Checks); n != 0 {
+		t.Errorf("the parent has %d checks", n)
 	}
 }
 
@@ -300,5 +344,55 @@ func TestResultsOfACall(t *testing.T) {
 	}
 	if a, b := kind(x.Checks[0].Operands[0]), kind(x.Checks[1].Operands[0]); a != "error" || b != "slice" {
 		t.Errorf("the checks are about %q and %q", a, b)
+	}
+}
+
+// What a test does in an unusual place is a check or an unknown, never nothing.
+func TestNothingIsLostInSilence(t *testing.T) {
+	const helper = "\n\ndef check(v):\n    assert v == 1\n    return v\n"
+	for name, c := range map[string]struct {
+		files map[string]string
+		quiet bool
+	}{
+		"py cause of a failure":       {files: python("def test_a():\n    raise ValueError() from check(total())" + helper)},
+		"py form of a text":           {files: python("def test_a():\n    f'{total():{check(total())}}'" + helper)},
+		"py generator that checks":    {files: python("def test_a():\n    for x in values():\n        pass\n\n\ndef values():\n    yield 1\n    assert total() == 1\n")},
+		"py generator without checks": {files: python("def test_a():\n    for x in values():\n        pass\n\n\ndef values():\n    yield 1\n"), quiet: true},
+		"go what a select waits for":  {files: golang("import \"testing\"\n\nfunc TestA(t *testing.T) {\n\tch := make(chan int, 1)\n\tselect {\n\tcase ch <- check(t):\n\tdefault:\n\t}\n}\n\nfunc check(t *testing.T) int {\n\tif total() != 1 {\n\t\tt.Fatal()\n\t}\n\treturn 1\n}\n")},
+	} {
+		x := lowered(t, c.files)
+		open := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool { return u.MayCheck })
+		if c.quiet && (open || len(x.Checks) > 0) {
+			t.Errorf("%s: %d checks, %v", name, len(x.Checks), x.Reasons)
+		}
+		if !c.quiet && !open && len(x.Checks) == 0 {
+			t.Errorf("%s: the check disappeared", name)
+		}
+	}
+}
+
+// A check in a sibling counts for a shared result only if it runs.
+func TestSubtestCheckThatMayNotRun(t *testing.T) {
+	const in = "import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tr := total(1)\n\t%s\n\tt.Run(\"size\", func(t *testing.T) { if len(r) != 2 { t.Fatal() } })\n}\n"
+	for name, c := range map[string]struct {
+		sibling   string
+		elsewhere int
+		open      bool
+	}{
+		"always":             {`t.Run("one", func(t *testing.T) { if r != "ok" { t.Fatal() } })`, 1, false},
+		"skipped":            {`t.Run("one", func(t *testing.T) { t.Skip(); if r != "ok" { t.Fatal() } })`, 0, false},
+		"skipped sometimes":  {`t.Run("one", func(t *testing.T) { if testing.Short() { t.Skip() }; if r != "ok" { t.Fatal() } })`, 0, true},
+		"started sometimes":  {`if testing.Short() { t.Run("one", func(t *testing.T) { if r != "ok" { t.Fatal() } }) }`, 0, true},
+		"under a condition":  {`t.Run("one", func(t *testing.T) { if testing.Short() { if r != "ok" { t.Fatal() } } })`, 0, true},
+		"for rows in a loop": {`for _, x := range []string{"ok", "no"} { t.Run("one", func(t *testing.T) { if r != x { t.Fatal() } }) }`, 2, false},
+	} {
+		x := members(t, golang(fmt.Sprintf(in, c.sibling)))["TestTotal/size"]
+		if x == nil {
+			t.Fatalf("%s: the subtest is missing", name)
+		}
+		open := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool { return u.MayCheck })
+		if len(x.Elsewhere) != c.elsewhere || open != c.open {
+			t.Errorf("%s: %d checks elsewhere and open %v, for %v", name, len(x.Elsewhere), open, x.Reasons)
+		}
 	}
 }

@@ -17,6 +17,7 @@ type place struct {
 // exit leaves the function, loop or handler that the source says.
 func (w *walker) exit(n syntax.Node) *graph.Value {
 	value := w.eval(n.One(syntax.PartValue))
+	w.eval(n.One(syntax.PartCause))
 	by := n.Attr(syntax.AttrForm)
 	switch by {
 	case byReturn:

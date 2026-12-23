@@ -159,7 +159,7 @@ func TestGoogleMockCalls(t *testing.T) {
 		if got := said(e, ok); got != c.want {
 			t.Errorf("%s\ngot  %s\nwant %s", c.source, got, c.want)
 		}
-		if got := given(e); got != c.gives {
+		if got := setsOf(e); got != c.gives {
 			t.Errorf("%s gives %s, want %s", c.source, got, c.gives)
 		}
 	}
@@ -210,7 +210,7 @@ func TestWrittenCode(t *testing.T) {
 }
 
 // given writes what the calls of a double give.
-func given(e Expression) string {
+func setsOf(e Expression) string {
 	var out []string
 	for _, s := range e.Steps {
 		for _, by := range append([]Step{s}, s.Sets...) {
