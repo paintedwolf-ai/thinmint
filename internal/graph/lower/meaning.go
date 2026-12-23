@@ -94,7 +94,7 @@ func (w *state) states(c *graph.Check, s checks.Step, subject *graph.Value, oper
 	kind, negated := s.Kind, s.Negated
 	if opposite {
 		other, ok := kind.Negate()
-		if ok && !negated && (!kind.Ordered() || total(subject)) {
+		if ok && !negated && (!kind.Ordered() || len(operands) > 0 && w.comparable(subject, operands[0])) {
 			kind = other
 		} else {
 			negated = !negated
@@ -121,8 +121,20 @@ func (w *state) states(c *graph.Check, s checks.Step, subject *graph.Value, oper
 	}
 }
 
-// total says that every two values like this one have an order.
-func total(v *graph.Value) bool { return v != nil && (v.Type == "integer" || v.Type == "text") }
+// comparable says that one of two values is less than the other or equal to it.
+func (w *state) comparable(a, b *graph.Value) bool {
+	return w.ordered(a) && w.ordered(b) && a.Type == b.Type
+}
+
+// ordered says that a value is on one side of every other such value, as NaN is
+// not.
+func (w *state) ordered(v *graph.Value) bool {
+	if v == nil {
+		return false
+	}
+	known := w.about[v]
+	return known.ordered || v.SizeOf != nil || known.literal != nil && known.literal.Complete && (known.literal.Form == "number" || known.literal.Form == "text")
+}
 
 // handled says whether a call that names the test's handle acts on this test. A
 // value that is certainly something else does not.

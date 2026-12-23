@@ -418,7 +418,7 @@ func (t *trial) judge(v *graph.Value) {
 	case lifecycle.ResultTruth:
 		c := t.newCheck(t.Body, "truthy", v)
 		c.Fatal = true
-		compared(c, v)
+		t.compared(c, v)
 		t.record(c)
 	case lifecycle.ResultFailure, lifecycle.ResultSettles, lifecycle.ResultUnknown:
 		if t.about[v].literal == nil {
