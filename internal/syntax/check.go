@@ -35,6 +35,9 @@ func (c *checker) check(f *mappingFile) error {
 			return err
 		}
 	}
+	if err := c.named(namedInCode[f.Grammar]); err != nil {
+		return err
+	}
 	for _, w := range f.Separators {
 		if !c.grammar.tokens[w] {
 			return c.doc.Object["separators"].Errorf("the grammar has no token %q", w)
@@ -277,6 +280,15 @@ func (c *checker) still(r *rule) bool {
 	return slices.ContainsFunc(slices.Concat(r.Any, r.All), c.still)
 }
 
+func (c *checker) unknownKind(x codec) string {
+	for _, k := range strings.Fields(x.knows) {
+		if k != holes && !c.grammar.has(k) {
+			return k
+		}
+	}
+	return ""
+}
+
 // selector checks a rule that finds or makes something.
 func (c *checker) selector(r *rule, u use) error {
 	if r.Start != nil {
@@ -303,6 +315,8 @@ func (c *checker) selector(r *rule, u use) error {
 		return r.at.Errorf("the grammar has no field %q", r.Field)
 	case r.Decode != "" && codecs[r.Decode].read == nil:
 		return r.at.Errorf("there is no codec %q", r.Decode)
+	case c.unknownKind(codecs[r.Decode]) != "":
+		return r.at.Errorf("the codec %s knows the kind %s, which the grammar lacks", r.Decode, c.unknownKind(codecs[r.Decode]))
 	case r.As != "" && wrappers[r.As] == "":
 		return r.at.Errorf("nothing can be wrapped as %s", r.As)
 	}
@@ -402,6 +416,9 @@ func (c *checker) node(r *rule) error {
 			return err
 		}
 	}
+	if w := r.Set[string(AttrReason)]; r.Is == Opaque && (w == nil || w.constant == "") {
+		return r.at.Errorf("an opaque node needs a reason")
+	}
 	for _, p := range s.parts {
 		if p.required && r.Parts[p.name] == nil {
 			return r.at.Errorf("%s needs %s", r.Is, p.name)
@@ -484,7 +501,7 @@ func (c *checker) tests(r *rule, tests []*test) error {
 				return r.at.Errorf("%q is not in reserved", w)
 			}
 		}
-		names := slices.Concat(t.Kind, t.Parent)
+		names := slices.Concat(t.Kind, t.Parent, t.Touches)
 		if t.Nearest != nil {
 			names = slices.Concat(names, t.Nearest.Of, t.Nearest.Is)
 		}

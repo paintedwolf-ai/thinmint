@@ -1,0 +1,18 @@
+# What On() expects of a call: the methods of mock.Call in testify's mock/mock.go. The method of the mock
+# decides what it does with the arguments of Return, so no row says which value it gives.
+# Run can check the arguments itself. It, WaitUntil, NotBefore and Unset have no row.
+framework: testify-mock
+surfaces: [go]
+bind:
+- chain: testify-expected
+failure: record
+names:
+  Return: {effect: step, sets: value}
+  Panic: {effect: step, sets: failure}
+  After: {effect: step, operands: [{limit: 0}]}
+  Once: {effect: step, operands: [{count: {value: 1}}]}
+  Twice: {effect: step, operands: [{count: {value: 2}}]}
+  # Repeatability is 0 without a number, so 0 asks for the usual one call or more.
+  Times: {effect: step, operands: [{count: 0}], options: [{at: {argument: 0}, is: [0], then: {operands: [{count: {value: 1}, counts: least}]}}]}
+  # checkExpectation still fails for a number that is not reached, so Maybe beside a number is unknown.
+  Maybe: {effect: step, operands: [{count: {value: 0}, counts: least}]}

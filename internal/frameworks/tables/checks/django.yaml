@@ -1,0 +1,12 @@
+# Settings and warnings that a test changes for its own time. Read in Django 5.2.20,
+# django/test/utils.py.
+framework: django
+surfaces: [py]
+bind:
+- import: django.test
+- import: django.test.utils
+names:
+  override_settings: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  modify_settings: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  override_system_checks: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  ignore_warnings: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
