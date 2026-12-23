@@ -58,6 +58,13 @@ const (
 	flagSilent                            // neither the file nor a file whose names it takes writes the name
 )
 
+func itselfFlag(on bool) identityFlags {
+	if on {
+		return flagItself
+	}
+	return 0
+}
+
 // Binding is one variable. It is comparable, and the same for every read and
 // write of the variable.
 //

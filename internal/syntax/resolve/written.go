@@ -20,7 +20,7 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 	if b.Scope.Kind() == syntax.Module {
 		return nil, f.rules.ImportPath.By != language.Package || len(q.setOnUnknown(b)) == 0 // a module is a value there
 	}
-	of := Identity{Outcome: Definite, Decl: b.Scope, itself: f.ordered()}
+	of := Identity{Outcome: Definite, Decl: b.Scope, flags: itselfFlag(f.ordered())}
 	if n.Kind() == syntax.Member {
 		if of = q.holder(n.One(syntax.PartObject)); of.Outcome != Definite || of.Decl.Kind() != syntax.Class {
 			of = Identity{Outcome: Definite, Decl: b.Scope}
