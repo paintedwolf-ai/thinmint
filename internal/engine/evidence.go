@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -494,13 +495,24 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		f.ID = digest(m.Rule.ID, owner, bindingKey(data, f, g.Declaration.Path))
 		f.key, f.cases = f.ID, cases
 		_, f.whole = data.(*[]*graph.Test)
-		for _, t := range cases {
+		about := cases
+		if len(about) == 0 { // the claim is about the tests of the arena
+			for x := range a.nodes {
+				if t, ok := x.(*graph.Test); ok && t != nil {
+					about = append(about, t)
+				}
+			}
+		}
+		for _, t := range about {
 			for _, as := range t.Assumed {
 				if !slices.Contains(f.Assumed, as) {
 					f.Assumed = append(f.Assumed, as)
 				}
 			}
 		}
+		slices.SortFunc(f.Assumed, func(a, b graph.Assumption) int {
+			return cmp.Or(cmp.Compare(a.Span.Path, b.Span.Path), cmp.Compare(a.Span.Start, b.Span.Start), cmp.Compare(a.Reason, b.Reason), cmp.Compare(a.Name, b.Name))
+		})
 		g.Findings = append(g.Findings, f)
 	}
 }

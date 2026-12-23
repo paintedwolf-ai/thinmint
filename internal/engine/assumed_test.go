@@ -16,7 +16,7 @@ import (
 // function belongs to production is certain if production imports it.
 func TestFindingOnAssumedProduction(t *testing.T) {
 	const pyTest = "from tests.helpers import total\n\n\ndef test_a():\n    total() == 3\n"
-	const goTest = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"m/helpers\"\n)\n\nfunc TestA(t *testing.T) {\n\t_ = helpers.Total() == 3\n}\n"
+	const goTest = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"m/helpers\"\n)\n\nfunc TestA(t *testing.T) {\n\tif helpers.Total() != 3 {\n\t\tt.Log(\"other\")\n\t}\n}\n"
 	py := map[string]string{"tests/__init__.py": "", "tests/helpers.py": "def total():\n    return 3\n", "tests/test_a.py": pyTest}
 	constant := map[string]string{
 		"tests/__init__.py": "", "tests/helpers.py": "OWN = 3\n", "shop/__init__.py": "", "shop/prices.py": "LIMIT = 3\n",

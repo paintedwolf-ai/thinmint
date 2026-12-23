@@ -60,7 +60,7 @@ func (s *Scan) helpers(trees []*syntax.Tree) map[string]resolve.Assumes {
 			continue
 		}
 		out[name] = ImportedByTests
-		if c.reached[name] == unsettled || slices.ContainsFunc(trees, func(by *syntax.Tree) bool { return by != t && c.is[by.Path()] == no && c.may(by, t) }) {
+		if c.reached[name] == unsettled || slices.ContainsFunc(trees, func(by *syntax.Tree) bool { return by != t && c.is[by.Path()] != yes && c.may(by, t) }) {
 			out[name] = ImportedByUnknown
 		}
 	}
