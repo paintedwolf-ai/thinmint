@@ -159,12 +159,14 @@ func (w *state) perhapsAnother(v *graph.Value) {
 	w.standing.loose[v] = true
 }
 
-// automatic notes that members and results of a double are doubles too.
+// automatic notes that members and results of a double are doubles too. Where a
+// type fixes the names, or a row leaves the members open, they only may be.
 func (w *state) automatic(v *graph.Value, s checks.Step) {
-	v.Double = true
-	v.DoubleAutoMembers = s.Row.Members == "same"
+	open := slices.Contains(s.Unknown, "members")
+	v.Double, v.Unknown = true, v.Unknown || open
+	v.DoubleAutoMembers = open || s.Row.Members != ""
 	v.DoubleConfigured = s.Row.Sets != ""
-	w.standing.loose[v] = len(s.Gaps) > 0 || len(s.Unknown) > 0
+	w.standing.loose[v] = s.Row.Members == "fixed" || len(s.Gaps) > 0 || len(s.Unknown) > 0
 }
 
 // unset is what a double gives that was told nothing of it: one double for all
