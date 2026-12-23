@@ -7,7 +7,6 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    waits: "after the switch: the value of an addition"
 -- go/positive/a.go --
 package a
 
@@ -25,8 +24,14 @@ func next(n *int) bool {
 func TestA(t *testing.T) {
 	n := compute(1)
 	for next(&n) {
-		if compute(n) != n+1 {
-			t.Fatal()
+		if n == 1 {
+			if compute(n) != 2 {
+				t.Fatal()
+			}
+		} else {
+			if compute(n) != 3 {
+				t.Fatal()
+			}
 		}
 	}
 }
@@ -47,8 +52,14 @@ func next(n *int) bool {
 func TestA(t *testing.T) {
 	n := 0
 	for next(&n) {
-		if compute(n) != n+1 {
-			t.Fatal()
+		if n == 1 {
+			if compute(n) != 2 {
+				t.Fatal()
+			}
+		} else {
+			if compute(n) != 3 {
+				t.Fatal()
+			}
 		}
 	}
 }
