@@ -22,8 +22,7 @@ type node struct {
 	read, passed, listed bool            // see converter
 	claimed              *node           // the sibling that takes this node
 	bodies               map[*node]*node // of a root: see heredocBody
-	operand              *node           // see ranks.skip
-	operandRank          int8
+	chained              bool            // see converter.chain
 }
 
 // kid is a child with the name of its field.
@@ -48,7 +47,6 @@ func newSymbol(kind string, named bool) symbol {
 	return symbol{kind, "'" + kind + "'", false}
 }
 
-func (n *node) Kind() string           { return n.symbol.kind }
 func (n *node) IsNamed() bool          { return n.symbol.named }
 func (n *node) IsExtra() bool          { return n.extra }
 func (n *node) IsError() bool          { return n.symbol.kind == errorKind }
@@ -129,9 +127,9 @@ func (n *node) around(start, end uint32) *node {
 	}
 }
 
-func (n *node) ChildByFieldName(field string) *node {
+func (n *node) ChildByFieldName(field fieldRef) *node {
 	for _, k := range n.kids {
-		if k.field == field {
+		if k.field == field.name {
 			return k.node
 		}
 	}
@@ -139,9 +137,9 @@ func (n *node) ChildByFieldName(field string) *node {
 }
 
 // first finds a named node by its kind, in source order.
-func first(root *node, kind string) *node {
+func first(root *node, kind kindRef) *node {
 	for n := root; n != nil; n = n.after(root, n.IsNamed()) {
-		if n.IsNamed() && n.Kind() == kind {
+		if n.is(kind) {
 			return n
 		}
 	}

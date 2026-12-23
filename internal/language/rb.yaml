@@ -1,7 +1,7 @@
 surface: rb
 display: Ruby
 extensions: [.rb]
-unresolved: what a file loads is not followed yet
+unresolved: answers for Ruby are not reviewed
 rules:
   scope.locals: function
   scope.assignment: declares
@@ -15,7 +15,7 @@ rules:
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: reuses
-  import.path: {by: root, suffixes: [.rb]}
+  import.path: {by: root, suffixes: [.rb], library: {version: "3.3", modules: [English, abbrev, base64, benchmark, bigdecimal, bundled_gems, bundler, cgi, continuation, coverage, csv, date, date_core, delegate, did_you_mean, digest, drb, enc, erb, error_highlight, etc, expect, fcntl, fiddle, fileutils, find, forwardable, getoptlong, io, ipaddr, irb, json, kconv, logger, mkmf, monitor, mutex_m, net, nkf, objspace, observer, open-uri, open3, openssl, optionparser, optparse, ostruct, pathname, pp, prettyprint, prism, pstore, psych, pty, random, rbconfig, rdoc, readline, reline, resolv, resolv-replace, rinda, ripper, ruby_vm, rubygems, securerandom, set, shellwords, singleton, socket, stringio, strscan, syntax_suggest, syslog, tempfile, time, timeout, tmpdir, tsort, un, unicode_normalize, uri, weakref, yaml, zlib]}}
   import.binds: members
   import.conflict: {value: last, function: last, type: last, macro: last}
   import.calls: {require: root, require_relative: relative, load: root}
@@ -31,6 +31,9 @@ rules:
   member.private: ""
   member.accessor: any
   member.promotes: none
+  member.static: apart
+  member.calls: {include: after, prepend: before, extend: class, attr: reader, attr_reader: reader, attr_writer: writer, attr_accessor: accessor, alias: alias, alias_method: alias, remove_method: removes, undef: hides, undef_method: hides, module_function: both, refine: refines, using: uses, private: keeps, public: keeps, protected: keeps, private_class_method: keeps, public_class_method: keeps, private_constant: keeps}
+  member.rebinds: [instance_eval, instance_exec, class_eval, class_exec, module_eval, module_exec, define_method, define_singleton_method, refine]
   name.path: {separator: "::", root: "::"}
   name.calls: "yes"
   name.case: []
@@ -38,16 +41,13 @@ rules:
   name.suffix: ""
   element.host: none
   pattern.name: binds
-  construct.by: {by: member, member: new, constructor: initialize}
+  construct.by: {by: member, member: new, constructor: initialize, classes: ["::Class", "::Module", "::Struct"]}
   value.falsy: ["null"]
-  value.eq: value
   value.types: {"::Array": list, "::FalseClass": bool, "::Float": float, "::Hash": map, "::Integer": integer, "::NilClass": "null", "::Numeric": number, "::Rational": number, "::Set": set, "::String": text, "::TrueClass": bool}
   value.copies: []
   operator.user: [eq, ne, lt, le, gt, ge, compare, matches, not_matches, add, sub, mul, div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, text, iterate, index]
-  call.order: left
   call.async: none
   loop.single: item
-  binding.success: []
   return.last: body
   failure.types:
     root: "::Exception"

@@ -1,7 +1,4 @@
-# https://pkg.go.dev/github.com/stretchr/testify/assert. The expected value comes first.
-# Some checks have no row, so what they accept is unknown: ErrorAs also sets its
-# target, IsType and Implements take a value for its type, and EqualExportedValues
-# leaves fields out.
+# https://pkg.go.dev/github.com/stretchr/testify/assert. Version 1.12.1. The expected value comes first.
 framework: testify
 surfaces: [go]
 bind:
@@ -40,14 +37,15 @@ names:
   LessOrEqual: {effect: check, kind: le, subject: {argument: 1}, operands: [{handle: 0}, {bound: 2}, {message: {rest: 3}}], returns: passed}
   Positive: {effect: check, kind: gt, subject: {argument: 1}, operands: [{handle: 0}, {bound: {value: 0}}, {message: {rest: 2}}], returns: passed}
   Negative: {effect: check, kind: lt, subject: {argument: 1}, operands: [{handle: 0}, {bound: {value: 0}}, {message: {rest: 2}}], returns: passed}
-  IsIncreasing: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
-  IsNonIncreasing: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
-  IsDecreasing: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
-  IsNonDecreasing: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
+  IsIncreasing: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
+  IsNonIncreasing: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
+  IsDecreasing: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
+  IsNonDecreasing: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
   InDelta: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: absolute}, {message: {rest: 4}}], compares: [close], returns: passed}
   WithinDuration: InDelta
-  InDeltaSlice: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: absolute}, {message: {rest: 4}}], compares: [close, deep], returns: passed}
-  InDeltaMapValues: InDeltaSlice
+  # It compares only as many items as the actual slice has, so a shorter one passes.
+  InDeltaSlice: {effect: check, kind: unknown, subject: {argument: 2}, operands: [{handle: 0}, {arguments: 1}, {arguments: 3}, {message: {rest: 4}}], returns: passed}
+  InDeltaMapValues: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: absolute}, {message: {rest: 4}}], compares: [close, deep], returns: passed}
   InEpsilon: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: relative}, {message: {rest: 4}}], compares: [close], returns: passed}
   InEpsilonSlice: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: relative}, {message: {rest: 4}}], compares: [close, deep], returns: passed}
   WithinRange: {effect: check, kind: within, subject: {argument: 1}, operands: [{handle: 0}, {bound: 2, included: true}, {bound: 3, included: true}, {message: {rest: 4}}], returns: passed}
@@ -110,7 +108,7 @@ names:
   InDeltaf: InDelta
   WithinDurationf: InDelta
   InDeltaSlicef: InDeltaSlice
-  InDeltaMapValuesf: InDeltaSlice
+  InDeltaMapValuesf: InDeltaMapValues
   InEpsilonf: InEpsilon
   InEpsilonSlicef: InEpsilonSlice
   WithinRangef: WithinRange
@@ -147,3 +145,24 @@ names:
   Implementsf: Implements
   NotImplements: {effect: check, kind: unknown, subject: {argument: 2}, operands: [{handle: 0}, {arguments: 1}, {message: {rest: 3}}], returns: passed}
   NotImplementsf: NotImplements
+  # It also sets its target.
+  ErrorAs: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {arguments: 2}, {message: {rest: 3}}], returns: passed}
+  ErrorAsf: ErrorAs
+  NotErrorAs: ErrorAs
+  NotErrorAsf: ErrorAs
+  # It runs the function again until its checks hold.
+  EventuallyWithT: {effect: check, use: holds_checks, gathers: true, subject: {argument: 1}, operands: [{handle: 0}, {limit: 2}, {limit: 3}, {message: {rest: 4}}], returns: passed}
+  EventuallyWithTf: EventuallyWithT
+  # These call the handler and look at what it answers.
+  HTTPSuccess: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {arguments: 2}, {arguments: 3}, {arguments: 4}, {message: {rest: 5}}], returns: passed}
+  HTTPSuccessf: HTTPSuccess
+  HTTPRedirect: HTTPSuccess
+  HTTPRedirectf: HTTPSuccess
+  HTTPError: HTTPSuccess
+  HTTPErrorf: HTTPSuccess
+  HTTPStatusCode: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {arguments: 2}, {arguments: 3}, {arguments: 4}, {arguments: 5}, {message: {rest: 6}}], returns: passed}
+  HTTPStatusCodef: HTTPStatusCode
+  HTTPBodyContains: HTTPStatusCode
+  HTTPBodyContainsf: HTTPStatusCode
+  HTTPBodyNotContains: HTTPStatusCode
+  HTTPBodyNotContainsf: HTTPStatusCode

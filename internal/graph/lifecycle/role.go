@@ -27,7 +27,8 @@ type role struct {
 	unfit      bool                // the row says only what its alternatives share
 	unproven   bool                // whether the runner takes the declaration is open
 	unknown    []string            // fields the source does not settle
-	chosen     []frameworks.Source // places whose value chose an option of the row
+	chosen     []frameworks.Source // places whose value the options of the row explain
+	changed    bool                // an option changes the row, or may
 	vague      []string            // fields of the check row that the source does not settle
 }
 
@@ -74,7 +75,7 @@ func (e *reader) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity)
 	}
 	r.row, r.unknown = m.Lifecycle(call)
 	r.check, r.vague = m.Check(call)
-	r.chosen = m.Chosen(call)
+	r.chosen, r.changed = m.Chosen(call)
 	if r.row == nil && r.check == nil {
 		// The arguments fit none of the alternatives, so which one runs is open.
 		r.row, r.unknown = m.Lifecycle(frameworks.Call{Count: -1})
@@ -92,6 +93,14 @@ func (e *reader) constantText(n syntax.Node) (string, bool) {
 		return "", false
 	}
 	return c.Literal.Value, true
+}
+
+// textAt is constantText for a place that a call can leave out.
+func (e *reader) textAt(n syntax.Node) (string, bool) {
+	if !n.Valid() {
+		return "", false
+	}
+	return e.constantText(n)
 }
 
 // provision is a row that applies by a convention, or by the name alone.
@@ -165,7 +174,7 @@ func (e *reader) annotation(value syntax.Node, depth int) []role {
 	id := e.Identity(name)
 	if m, ok := e.Row(surface(value), id); ok {
 		if m, ok = m.By("annotation"); ok {
-			return []role{e.roleOf(m, value, id)}
+			return []role{e.readMark(e.replacing(e.roleOf(m, value, id)))}
 		}
 	}
 	if r, ok := e.ownMark(value, id); ok {
@@ -207,7 +216,7 @@ func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
 	if id.Decl.Kind() != syntax.Class {
 		return role{}, false
 	}
-	_, outside := e.Lineage(id.Decl)
+	_, outside, assumed := e.Lineage(id.Decl)
 	for _, b := range outside {
 		m, ok := e.Row(surface(id.Decl), b.Identity)
 		if ok {
@@ -218,10 +227,42 @@ func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
 		}
 		if r := e.roleOf(m, id.Decl, id); r.registers("test") {
 			r.at, r.row, r.unproven = value, &frameworks.LifecycleRow{Registers: "test", By: "annotation", Result: string(ResultUnknown)}, true
-			return r, true
+			return r.assuming(assumed...), true
 		}
 	}
 	return role{}, false
+}
+
+// replacing reads what a mark puts a double in place of. The double of an async
+// function is another one than the row provides, unless the call says which.
+func (e *reader) replacing(r role) role {
+	if r.row == nil || r.row.Provides == "" || r.check == nil || r.check.Replaces == nil || r.at.Kind() != syntax.Call || r.changed {
+		return r
+	}
+	name, id := e.replaced(r)
+	switch {
+	case id.Outcome == resolve.Definite && (id.Decl.Kind() != syntax.Function || !id.Decl.Has(syntax.IsAsync)):
+		return r
+	case id.Outcome == resolve.External:
+		return r.assuming(resolve.Assumption{Reason: ReplacesNoAsync, Name: name, At: r.at})
+	}
+	row := *r.row
+	row.Provides = ""
+	r.row, r.unknown = &row, append(slices.Clone(r.unknown), "provides")
+	return r
+}
+
+// replaced finds what the target of a double names.
+func (e *reader) replaced(r role) (string, resolve.Identity) {
+	to := r.check.Replaces
+	path, object, member := e.only(r.at, r.check.Takes, to.Path), e.only(r.at, r.check.Takes, to.Object), e.only(r.at, r.check.Takes, to.Member)
+	if name, ok := e.textAt(path); ok {
+		return name, e.Path(r.at, name)
+	}
+	if name, ok := e.textAt(member); ok && object.Valid() {
+		return name, e.Named(e.Identity(object), name)
+	}
+	return "", resolve.Identity{}
 }
 
 // boundBases lists the bases whose members the rows of a table describe.

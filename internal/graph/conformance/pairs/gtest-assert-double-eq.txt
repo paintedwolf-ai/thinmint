@@ -1,0 +1,39 @@
+obligation: "The check accepts a number within 4 ULP."
+pairs:
+- surface: cpp
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- cpp/positive/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+  ASSERT_EQ(got, 3.0000000000000004);
+  ASSERT_DOUBLE_EQ(got, 3.0);
+}
+-- cpp/control/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+  ASSERT_EQ(got, 3.0000000000000004);
+  ASSERT_EQ(got, 3.0);
+}
+-- cpp/unknown/x_test.cc --
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+using namespace testing;
+TEST(Suite, X) {
+  auto got = f(1);
+  ASSERT_EQ(got, 3.0000000000000004);
+  ASSERT_DOUBLE_EQ(got, g());
+}

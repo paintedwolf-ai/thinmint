@@ -471,7 +471,7 @@ type Path struct {
 	// Merged marks paths that differ only in operations, regions and visits.
 	// Those that are listed happen on all of them, and others may on some.
 	Merged bool
-	Steps  []Span
+	Steps  []Span // of the statements that can lead another way
 }
 
 // HasCaughtFailure reports whether the path executed a throw exit that was

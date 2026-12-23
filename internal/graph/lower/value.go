@@ -157,7 +157,10 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 	items := n.All(syntax.PartItems)
 	run := func() {
 		for at, i := range items {
-			w.record(w.span(i))
+			switch i.Kind() {
+			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Exit:
+				w.record(w.span(i))
+			}
 			last = w.run(i)
 			if at < len(items)-1 || !w.gives(n) {
 				w.dropped(i, last)
@@ -276,7 +279,7 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 	id := w.memberIdentity(n, object)
 	if w.about[object].instance == nil && id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function {
-		fns, complete := w.Functions(n)
+		fns, complete, _ := w.Functions(n)
 		if !complete || len(fns) != 1 {
 			return
 		}

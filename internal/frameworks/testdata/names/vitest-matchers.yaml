@@ -1,0 +1,26 @@
+# In the sources of Vitest.
+framework: vitest-matchers
+version: "5.1.2"
+source: https://github.com/vitest-dev/vitest/tree/v5.1.2
+lists:
+- tables: [vitest-matchers]
+  command: |-
+    { grep -ohE "'(to|last|nth)[A-Z]\w*'" packages/expect/src/{jest-expect,chai-style-assertions}.ts packages/vitest/src/integrations/{snapshot,mock}/chai.ts
+          grep -ohE "Assertion.prototype, '\w+'" packages/expect/src/jest-expect.ts
+          grep -ohE '^  to\w+' packages/expect/src/custom-matchers.ts
+          grep -ohE '^## toMatchAria\w+' docs/api/expect.md
+          echo not
+        } | sed 's/.* //' | tr -d "'" | grep -v toHaveThrown | sort -u
+  names: >-
+    lastCalledWith lastReturnedWith not nthCalledWith nthReturnedWith rejects resolves toBe
+    toBeCalled toBeCalledTimes toBeCalledWith toBeCloseTo toBeDefined toBeFalsy toBeGreaterThan
+    toBeGreaterThanOrEqual toBeInstanceOf toBeLessThan toBeLessThanOrEqual toBeNaN toBeNull
+    toBeNullable toBeOneOf toBeTruthy toBeTypeOf toBeUndefined toContain toContainEqual toEqual
+    toHaveBeenCalled toHaveBeenCalledAfter toHaveBeenCalledBefore toHaveBeenCalledExactlyOnceWith
+    toHaveBeenCalledOnce toHaveBeenCalledTimes toHaveBeenCalledWith toHaveBeenExhausted
+    toHaveBeenLastCalledWith toHaveBeenNthCalledWith toHaveLastResolvedWith toHaveLastReturnedWith
+    toHaveLength toHaveNthResolvedWith toHaveNthReturnedWith toHaveProperty toHaveResolved
+    toHaveResolvedTimes toHaveResolvedWith toHaveReturned toHaveReturnedTimes toHaveReturnedWith
+    toMatch toMatchAriaInlineSnapshot toMatchAriaSnapshot toMatchFileSnapshot toMatchInlineSnapshot
+    toMatchObject toMatchSnapshot toReturn toReturnTimes toReturnWith toSatisfy toStrictEqual
+    toThrow toThrowError toThrowErrorMatchingInlineSnapshot toThrowErrorMatchingSnapshot

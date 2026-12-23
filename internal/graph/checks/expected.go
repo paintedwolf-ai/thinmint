@@ -58,10 +58,21 @@ func (s *Step) limit(by Step) {
 	}
 }
 
-// replacing finds the last step of the chain that replaces a member, or gives -1.
+// replaced is what a double replaces, as a call: the member that it names, or the
+// call that it describes, as in Setup(x => x.Save(1)).
+func (s *Step) replaced() Operand {
+	for _, o := range s.Operands {
+		if o.Role == frameworks.AsCall {
+			return o
+		}
+	}
+	return Operand{Role: frameworks.AsCall, Node: s.Replaces.Member}
+}
+
+// replacing finds the last double of the chain that replaces a call, or gives -1.
 func (c *chain) replacing() int {
 	for i := len(c.Steps) - 1; i >= 0; i-- {
-		if c.Steps[i].Replaces.Member.Valid() {
+		if s := &c.Steps[i]; s.Row.Effect == "double" && s.replaced().Node.Valid() {
 			return i
 		}
 	}
@@ -139,7 +150,7 @@ func (c *call) accepts(s *Step, o *Operand) {
 			return
 		}
 	}
-	if o.Row.Group == "" || c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0 {
+	if o.Row.Group == "" || c.typeOf(from) != "" || c.simple(from) {
 		return
 	}
 	if c.set.Near(c.surface, o.Row.Group, c.names.Identity(from)) {
