@@ -40,12 +40,19 @@ func (w functions) lambda(n syntax.Node) *graph.Value {
 // its value there. Who calls the other members is not followed, so a check in one
 // leaves the test open.
 func (w functions) class(n syntax.Node) *graph.Value {
+	put := w.annotated(n)
+	for _, p := range []syntax.Part{syntax.PartBases, syntax.PartExtends} {
+		w.all(n.All(p))
+	}
 	u := unknown{reason: "a class in the test", at: n, extent: graph.CallExtent}
 	for _, m := range n.All(syntax.PartMembers) {
 		may := false
 		switch {
 		case m.Kind() == syntax.Function:
 			may = w.summary(m).acts != no
+			if len(m.All(syntax.PartAnnotations)) > 0 {
+				w.annotated(m)(w.lambda(m))
+			}
 		case m.Kind() == syntax.Field && m.Has(syntax.IsStatic):
 			w.eval(m.One(syntax.PartValue))
 		default:
@@ -70,26 +77,65 @@ func (w functions) class(n syntax.Node) *graph.Value {
 			spread{&w.state}.lose(w.slotOf(b), v)
 		}
 	}
-	return v
+	return put(v)
 }
 
 // nested is a function declared inside another one.
 func (w functions) nested(n syntax.Node) *graph.Value {
+	put := w.annotated(n)
 	v := w.lambda(n)
 	w.about[v].runs.self = nil
-	for _, a := range slices.Backward(n.All(syntax.PartAnnotations)) {
-		v = w.annotated(a, v)
-	}
+	v = put(v)
 	binder{w.walker}.bindName(n, v)
 	return v
 }
 
-// annotated passes a function to its annotation, which may run or replace it. An
-// annotation that is a type of the project only marks it.
-func (w functions) annotated(a syntax.Node, v *graph.Value) *graph.Value {
-	value := a.One(syntax.PartValue)
-	if id := w.Identity(value); id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class {
+// annotated evaluates what stands on a function or class. The result passes a
+// value to each of them, the nearest first, where the language lets it put
+// something else in its place. What the language itself provides runs nothing of
+// the project, nor does what a row describes so.
+func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
+	var by []call
+	if w.rules.NameReplaces == language.Yes {
+		for _, a := range n.All(syntax.PartAnnotations) {
+			value := a.One(syntax.PartValue)
+			if !value.Valid() {
+				by = append(by, call{walker: w.walker, at: a, arguments: w.given(a)})
+				continue
+			}
+			if id := w.Identity(value); id.Outcome == resolve.External && slices.Contains(w.rules.ImportImplicit.Modules, id.Module) {
+				continue
+			}
+			if of := value.One(syntax.PartObject); value.Kind() == syntax.Member && of.Kind() == syntax.Name && of.Name() == n.Name() {
+				continue // another part of the same property
+			}
+			named := value
+			if value.Kind() == syntax.Call {
+				named = value.One(syntax.PartCallee)
+			}
+			if r := w.Row(named); r != nil && r.Effect == "none" {
+				continue
+			}
+			by = append(by, call{walker: w.walker, at: a, callee: w.eval(value)})
+		}
+	}
+	return func(v *graph.Value) *graph.Value {
+		for _, c := range slices.Backward(by) {
+			c.arguments = append([]argument{{value: v}}, c.arguments...)
+			if c.at.Kind() == syntax.Opaque {
+				v = c.unresolved(c.at.Attr(syntax.AttrReason))
+				continue
+			}
+			v = c.perform()
+		}
 		return v
 	}
-	return call{walker: w.walker, at: a, callee: w.eval(value), arguments: []argument{{value: v}}}.perform()
+}
+
+// given evaluates what a class hands to the code that makes it.
+func (w functions) given(a syntax.Node) (out []argument) {
+	for _, x := range a.All(syntax.PartInside) {
+		out = append(out, argument{x.Label(), x.Attr(syntax.AttrSpread) != "", w.value(x)})
+	}
+	return out
 }

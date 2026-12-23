@@ -373,7 +373,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 
 func (c call) construct(class syntax.Node) *graph.Value {
 	v := c.operation()
-	v.AlwaysTruthy = !slices.Contains(c.rules.OperatorUser, "truth") // or its class may say something else
+	v.AlwaysTruthy = !c.rules.OperatorUser.Has("truth") // or its class may say something else
 	id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
 	made := c.Named(id, c.rules.Construct.Constructor)

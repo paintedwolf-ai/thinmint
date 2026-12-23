@@ -1,0 +1,80 @@
+obligation: "A failure leaves a with block unless the object says that it is handled. If the object is not known, neither is what comes after the block."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/shop.py --
+class Section:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, trace):
+        self.closed = True
+
+
+def price(n):
+    return n * 2
+-- py/positive/test_a.py --
+from shop import Section, price
+
+
+def test_a():
+    try:
+        with Section():
+            raise ValueError("a")
+        assert price(1) == 2
+    except ValueError:
+        pass
+-- py/control/shop.py --
+class Section:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, trace):
+        self.closed = True
+        return True
+
+
+def price(n):
+    return n * 2
+-- py/control/test_a.py --
+from shop import Section, price
+
+
+def test_a():
+    try:
+        with Section():
+            raise ValueError("a")
+        assert price(1) == 2
+    except ValueError:
+        pass
+-- py/unknown/shop.py --
+class Section:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, trace):
+        self.closed = True
+
+
+def price(n):
+    return n * 2
+-- py/unknown/test_a.py --
+from shop import price
+from vendor import section
+
+
+def test_a():
+    try:
+        with section():
+            raise ValueError("a")
+        assert price(1) == 2
+    except ValueError:
+        pass

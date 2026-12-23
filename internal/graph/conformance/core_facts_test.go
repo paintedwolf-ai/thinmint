@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // all lists the tests of each file in the order of the paths.
@@ -190,6 +191,23 @@ func TestAssumptionsReachTheFacts(t *testing.T) {
 	}
 	if x := lowered(t, marked("")); len(x.Assumed) != 0 {
 		t.Errorf("nothing marks the test, yet it assumes %v", x.Assumed)
+	}
+}
+
+// What a base from outside does for an operator is not known. One in the tree is
+// read.
+func TestAnOperatorOfABaseFromOutsideIsAssumed(t *testing.T) {
+	of := func(base string) map[string]string {
+		return map[string]string{"test_a.py": "import vendor\n\n\nclass Near:\n    pass\n\n\nclass Box(" + base + "):\n    pass\n\n\ndef test_a():\n    assert Box() == 3\n"}
+	}
+	assumes := func(x *graph.Test) bool {
+		return slices.ContainsFunc(x.Assumed, func(a graph.Assumption) bool { return a.Reason == string(resolve.OperatorPlain) })
+	}
+	if x := lowered(t, of("vendor.Base")); !assumes(x) || len(x.Unknowns) != 0 {
+		t.Errorf("a base from outside: assumes %v, unknown %v", x.Assumed, x.Unknowns)
+	}
+	if x := lowered(t, of("Near")); assumes(x) {
+		t.Errorf("a base in the tree: assumes %v", x.Assumed)
 	}
 }
 
@@ -1218,5 +1236,66 @@ func TestResourceMayFail(t *testing.T) {
 		if op := test.Operations[0]; op.MockSetup != setup || op.Total || op.Pure || !op.Unknown {
 			t.Errorf("%s: setup %t, total %t, pure %t, unknown %t", call, op.MockSetup, op.Total, op.Pure, op.Unknown)
 		}
+	}
+}
+
+// A constant is known where it is read through the package or module that has it,
+// as long as nothing can have put another value there.
+func TestConstantOfAModule(t *testing.T) {
+	py := func(body string) map[string]string {
+		return map[string]string{"limits.py": "SIZE = 3\nopen_size = 3\n\ndef grow():\n    global open_size\n    open_size = 4\n", "test_a.py": "import limits\n\ndef test_a(monkeypatch):\n" + body}
+	}
+	golang := func(body string) map[string]string {
+		return map[string]string{"go.mod": "module example.com/shop\n", "limits/limits.go": "package limits\n\nconst Size = 3\n\nvar Open = 3\n\nfunc Grow() { Open = 4 }\n",
+			"a_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/shop/limits\"\n)\n\nfunc TestA(t *testing.T) {\n" + body + "}\n"}
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		value string // of the last operand, or nothing if it is not known
+	}{
+		"py":                          {py("    assert make() == limits.SIZE\n"), "3"},
+		"py, that a function writes":  {py("    assert make() == limits.open_size\n"), ""},
+		"py, after the test wrote it": {py("    got = make()\n    limits.SIZE = 5\n    assert got == limits.SIZE\n"), "5"},
+		"py, written and then a call": {py("    limits.SIZE = 5\n    assert make() == limits.SIZE\n"), ""}, // which can write it too
+		"py, replaced for the test":   {py("    monkeypatch.setattr(limits, 'SIZE', 5)\n    assert make() == limits.SIZE\n"), "5"},
+		"go":                          {golang("\tif got := make1(); got != limits.Size {\n\t\tt.Fatal()\n\t}\n"), "3"},
+		"go, that a function writes":  {golang("\tif got := make1(); got != limits.Open {\n\t\tt.Fatal()\n\t}\n"), ""},
+	} {
+		x := lowered(t, c.files)
+		if len(x.Checks) != 1 || len(x.Checks[0].Operands) != 2 {
+			t.Fatalf("%s: %d checks", name, len(x.Checks))
+		}
+		got := ""
+		if v := x.Checks[0].Operands[1]; v.Kind == "number" && !v.Unknown {
+			got = v.Raw
+		}
+		if got != c.value {
+			t.Errorf("%s: the constant is %q, want %q", name, got, c.value)
+		}
+	}
+}
+
+// TestResourcePostponedBinding verifies that opening a postponed (generator)
+// context manager binds the `as` target to an unknown opened value rather than
+// the always-truthy waiting generator object, while calling it without `with`
+// keeps the always-truthy generator object.
+func TestResourcePostponedBinding(t *testing.T) {
+	base := "from contextlib import contextmanager\n\n@contextmanager\ndef open_it():\n    yield 0\n\n"
+	opened := lowered(t, map[string]string{"test_a.py": base + "def test_a():\n    with open_it() as got:\n        assert got\n"})
+	if len(opened.Checks) != 1 || len(opened.Checks[0].Operands) != 1 {
+		t.Fatalf("with open_it(): got %d checks", len(opened.Checks))
+	}
+	v := opened.Checks[0].Operands[0]
+	if v.Kind != "opened" || !v.Unknown || v.AlwaysTruthy {
+		t.Errorf("with open_it() as got: kind=%q unknown=%t alwaysTruthy=%t, want kind=opened unknown=true alwaysTruthy=false", v.Kind, v.Unknown, v.AlwaysTruthy)
+	}
+
+	direct := lowered(t, map[string]string{"test_a.py": base + "def test_a():\n    got = open_it()\n    assert got\n"})
+	if len(direct.Checks) != 1 || len(direct.Checks[0].Operands) != 1 {
+		t.Fatalf("direct open_it(): got %d checks", len(direct.Checks))
+	}
+	d := direct.Checks[0].Operands[0]
+	if !d.AlwaysTruthy || d.Kind == "opened" {
+		t.Errorf("direct open_it(): kind=%q alwaysTruthy=%t, want alwaysTruthy=true and kind!=opened", d.Kind, d.AlwaysTruthy)
 	}
 }
