@@ -673,6 +673,8 @@ type Unknown struct {
 	MayCheck, MayExit, Jumps bool
 	// MayReplace says that it may put a double in the place of a function.
 	MayReplace bool
+	// OfPath says that it is only the reason why a path is unknown.
+	OfPath bool
 }
 
 // SetOrder places a check among the others of the test, as they run.
@@ -690,8 +692,11 @@ func (t *Test) ParseLoss() bool { return t.lost }
 // Lose marks a declaration that contains or reads parse loss.
 func (t *Test) Lose() { t.lost = true }
 
-// Incomplete reports any unknown of any extent.
-func (t *Test) Incomplete() bool { return len(t.Unknowns) > 0 }
+// Incomplete reports any unknown of any extent. What makes only a path unknown is
+// left to those who ask about the path.
+func (t *Test) Incomplete() bool {
+	return slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return !u.OfPath })
+}
 
 // Widest returns the widest extent among the unknowns, or zero.
 func (t *Test) Widest() Extent {
