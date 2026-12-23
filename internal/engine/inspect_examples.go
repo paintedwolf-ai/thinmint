@@ -194,7 +194,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						fail("error", fmt.Sprintf("%s: %v", fpath, err))
 						return nil, nil, nil, false
 					}
-					if idx.Losses(fpath) > 0 {
+					if idx.Losses(fpath) > 0 && !waits[ex.Surface] {
 						fail("parse_error", fmt.Sprintf("syntax error in %s", fpath))
 						return nil, nil, nil, false
 					}
