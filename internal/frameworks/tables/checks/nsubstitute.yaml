@@ -1,0 +1,16 @@
+# NSubstitute 5.3.0 and 6.2.0, https://github.com/nsubstitute/NSubstitute. What makes a double.
+# The arguments are those of the constructor of a class.
+framework: nsubstitute
+surfaces: [cs]
+bind: [{import: NSubstitute}]
+failure: throw
+throws: NSubstitute.Exceptions.ReceivedCallsException
+derives:
+  NSubstitute.Exceptions.ReceivedCallsException: NSubstitute.Exceptions.SubstituteException
+  NSubstitute.Exceptions.SubstituteException: System.Exception
+names:
+  Substitute.For: {effect: double, operands: [{arguments: {rest: 0}}]}
+  Substitute.ForPartsOf: {effect: double, sets: original, operands: [{arguments: {rest: 0}}]}
+  Substitute.ForTypeForwardingTo: Substitute.ForPartsOf
+  # The order of several calls, of one or more doubles.
+  Received.InOrder: {effect: check, kind: unknown, operands: [{arguments: 0}]}

@@ -1,0 +1,33 @@
+# How Moq compares an argument of a call that a row describes.
+framework: moq
+surfaces: [cs]
+bind: [{import: Moq.It}, {import: Moq}, {matcher: moq}]
+names:
+  IsAny: {effect: wildcard}
+  Ref.IsAny: IsAny
+  IsNotNull: {effect: check, kind: present}
+  Is:
+  - {takes: {count: [1]}, effect: check, kind: predicate, operands: [{predicate: 0}]}
+  - {takes: {count: [2]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: 1}]}
+  IsInRange:
+    takes: {names: [from, to, rangeKind]}
+    effect: check
+    kind: unknown
+    operands: [{bound: 0}, {bound: 1}]
+    options:
+    - {at: {argument: 2}, is: [{name: Moq.Range.Inclusive}], then: {kind: within, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}}
+    - {at: {argument: 2}, is: [{name: Moq.Range.Exclusive}], then: {kind: within, operands: [{bound: 0, included: false}, {bound: 1, included: false}]}}
+  # Several values, or one list. A comparer can stand after the list.
+  IsIn:
+  - {takes: {count: [1]}, effect: check, kind: one_of, compares: [method], operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  IsNotIn:
+  - {takes: {count: [1]}, effect: check, kind: none_of, compares: [method], operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  IsRegex: {takes: {count: [1]}, effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}]}
+  Match.Create:
+  - {takes: {count: [1]}, effect: check, kind: predicate, operands: [{predicate: 0}]}
+  - {takes: {count: [2]}, effect: check, kind: predicate, operands: [{predicate: 0}, {message: 1}]}
+  # Takes every argument, and what it keeps can be checked later.
+  Capture.In: {effect: check, kind: unknown}
+  Capture.With: Capture.In

@@ -1,0 +1,13 @@
+# How NSubstitute compares an argument of a call that a row describes.
+framework: nsubstitute
+surfaces: [cs]
+bind: [{import: NSubstitute.Arg}, {import: NSubstitute.Arg.Compat}, {matcher: nsubstitute}]
+names:
+  Any: {effect: wildcard}
+  Is: {takes: {count: [1]}, effect: check, kind: equal, compares: [method], operands: [{expected: 0}], options: [{at: {argument: 0}, type: callable, then: {kind: predicate, compares: [], operands: [{predicate: 0}]}}]}
+  # Version 6.
+  Same: {effect: check, kind: identity, operands: [{expected: 0}]}
+  # These take every argument and do something with it.
+  Do: {effect: check, kind: unknown}
+  Invoke: Do
+  InvokeDelegate: Do

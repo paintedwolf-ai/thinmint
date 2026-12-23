@@ -1,0 +1,9 @@
+# How many calls Received() takes, in NSubstitute.ReceivedExtensions.
+framework: nsubstitute
+surfaces: [cs]
+bind: [{import: NSubstitute.ReceivedExtensions.Quantity}, {matcher: nsubstitute-quantity}]
+names:
+  Exactly: {effect: step, operands: [{count: 0}]}
+  AtLeastOne: {effect: step, operands: [{count: {value: 1}, counts: least}]}
+  None: {effect: step, operands: [{count: {value: 0}}]}
+  Within: {effect: step, operands: [{count: 0, counts: least}, {count: 1, counts: most}]}

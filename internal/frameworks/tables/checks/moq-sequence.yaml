@@ -1,0 +1,12 @@
+# What each call of Moq's SetupSequence gives, in order.
+framework: moq
+surfaces: [cs]
+bind: [{chain: moq-sequence}]
+names:
+  Returns: {takes: {count: [1]}, effect: step, sets: value, once: true, operands: [{result: 0}], options: [{at: {argument: 0}, type: callable, then: {sets: implementation}}]}
+  ReturnsAsync: {takes: {count: [1]}, effect: step, sets: value, settles: value, once: true, operands: [{result: 0}], options: [{at: {argument: 0}, type: callable, then: {sets: implementation}}]}
+  Throws:
+  - {takes: {count: [0]}, effect: step, sets: failure, once: true, operands: [{result: {type_argument: 0}}]}
+  - {takes: {count: [1]}, effect: step, sets: failure, once: true, operands: [{result: 0}], options: [{at: {argument: 0}, type: callable, then: {sets: implementation}}]}
+  ThrowsAsync: {takes: {count: [1]}, effect: step, sets: failure, settles: failure, once: true, operands: [{result: 0}]}
+  CallBase: {effect: step, sets: original, once: true}

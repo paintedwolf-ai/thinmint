@@ -1,0 +1,11 @@
+# When(x => x.Save()).Throw(e) of NSubstitute. Do adds an action to what the call gives, and has
+# no row.
+framework: nsubstitute
+surfaces: [cs]
+bind: [{chain: nsubstitute-when}]
+names:
+  Throw:
+  - {takes: {count: [0]}, effect: step, sets: failure, operands: [{result: {type_argument: 0}}]}
+  - {takes: {count: [1]}, effect: step, sets: failure, operands: [{result: 0}], options: [{at: {argument: 0}, type: callable, then: {sets: implementation}}]}
+  Throws: Throw
+  CallBase: {effect: step, sets: original}

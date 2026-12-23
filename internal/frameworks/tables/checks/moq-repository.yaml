@@ -1,0 +1,12 @@
+# What makes several doubles of Moq and verifies them together.
+framework: moq
+surfaces: [cs]
+bind: [{chain: moq-repository}, {provided: Moq.MockRepository}, {provided: Moq.MockFactory}]
+failure: throw
+throws: Moq.MockException
+derives: {Moq.MockException: System.Exception}
+names:
+  Create: {effect: double, operands: [{arguments: {rest: 0}}], yields: moq-mock}
+  Verify: {effect: check, kind: unknown, subject: none}
+  VerifyAll: Verify
+  VerifyNoOtherCalls: Verify

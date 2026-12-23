@@ -1,0 +1,30 @@
+# What a call of a double gives: shop.Price("a").Returns(3). The call stands before the dot and
+# is not made. After the last of several results it gives the last one again. A name with
+# AnyArgs is for any arguments, which no row can say, so its result is not known.
+framework: nsubstitute
+surfaces: [cs]
+bind: [{extension: NSubstitute}, {extension: NSubstitute.ExceptionExtensions}, {extension: NSubstitute.ReturnsExtensions}]
+names:
+  Returns:
+  - {takes: {count: [1]}, effect: double, sets: value, operands: [{call: receiver, group: nsubstitute}, {result: 0}], options: [{at: {argument: 0}, type: callable, then: {sets: implementation, operands: [{call: receiver, group: nsubstitute}, {result: 0}]}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: double, sets: results, operands: [{call: receiver, group: nsubstitute}, {result: {rest: 0}}]}
+  ReturnsNull: {effect: double, sets: value, operands: [{call: receiver, group: nsubstitute}]}
+  Throws:
+  - {takes: {count: [0]}, effect: double, sets: failure, operands: [{call: receiver, group: nsubstitute}, {result: {type_argument: 0}}]}
+  - {takes: {count: [1]}, effect: double, sets: failure, operands: [{call: receiver, group: nsubstitute}, {result: 0}], options: [{at: {argument: 0}, type: callable, then: {sets: implementation, operands: [{call: receiver, group: nsubstitute}, {result: 0}]}}]}
+  # With a type and no argument, the type of the result can stand before it, and there is no
+  # row.
+  ThrowsAsync:
+    takes: {count: [1]}
+    effect: double
+    sets: failure
+    settles: failure
+    operands: [{call: receiver, group: nsubstitute}, {result: 0}]
+    options:
+    - {at: {argument: 0}, type: callable, then: {sets: implementation, operands: [{call: receiver, group: nsubstitute}, {result: 0}]}}
+  ReturnsForAnyArgs: {effect: double, sets: value, operands: [{call: receiver}]}
+  ReturnsNullForAnyArgs: ReturnsForAnyArgs
+  ThrowsForAnyArgs: ReturnsForAnyArgs
+  ThrowsAsyncForAnyArgs: ReturnsForAnyArgs
+  # Do, Throw and CallBase after it say what the call does.
+  When: {effect: double, operands: [{call: 0, group: nsubstitute}], yields: nsubstitute-when}

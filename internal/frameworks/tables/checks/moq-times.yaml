@@ -1,0 +1,14 @@
+# How many calls Verify() of Moq takes. Times.Once can stand there without being called.
+framework: moq
+surfaces: [cs]
+bind: [{import: Moq.Times}, {matcher: moq-times}]
+names:
+  Once: {effect: step, operands: [{count: {value: 1}}]}
+  Never: {effect: step, operands: [{count: {value: 0}}]}
+  Exactly: {effect: step, operands: [{count: 0}]}
+  AtLeastOnce: {effect: step, operands: [{count: {value: 1}, counts: least}]}
+  AtLeast: {effect: step, operands: [{count: 0, counts: least}]}
+  AtMostOnce: {effect: step, operands: [{count: {value: 1}, counts: most}]}
+  AtMost: {effect: step, operands: [{count: 0, counts: most}]}
+  # Range.Exclusive leaves out both numbers, which no row can say.
+  Between: {effect: step, options: [{at: {argument: 2}, is: [{name: Moq.Range.Inclusive}], then: {operands: [{count: 0, counts: least}, {count: 1, counts: most}]}}]}

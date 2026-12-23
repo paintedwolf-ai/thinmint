@@ -1,0 +1,23 @@
+# What NSubstitute adds to a double. Received() is followed by the call that it looks for, and
+# looks at once. An argument is compared by EqualityComparer. A name with AnyArgs takes the call
+# with any arguments, which no row can say.
+framework: nsubstitute
+surfaces: [cs]
+bind: [{extension: NSubstitute}, {extension: NSubstitute.ReceivedExtensions}, {extension: NSubstitute.ClearExtensions}, {extension: NSubstitute.Extensions}]
+failure: throw
+throws: NSubstitute.Exceptions.ReceivedCallsException
+derives:
+  NSubstitute.Exceptions.ReceivedCallsException: NSubstitute.Exceptions.SubstituteException
+  NSubstitute.Exceptions.SubstituteException: System.Exception
+names:
+  Received:
+  - {takes: {count: [0]}, effect: check, kind: interaction, subject: receiver, operands: [{call: {link: "*"}, group: nsubstitute}, {count: {value: 1}, counts: least}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: interaction, subject: receiver, operands: [{call: {link: "*"}, group: nsubstitute}, {count: 0}]}
+  - {takes: {count: [1]}, effect: check, kind: interaction, subject: receiver, operands: [{call: {link: "*"}, group: nsubstitute}, {count: 0, group: nsubstitute-quantity}]}
+  DidNotReceive: {effect: check, kind: interaction, subject: receiver, operands: [{call: {link: "*"}, group: nsubstitute}, {count: {value: 0}}]}
+  ReceivedWithAnyArgs: {effect: check, kind: unknown, subject: receiver, operands: [{arguments: {rest: 0}}, {call: {link: "*"}}]}
+  DidNotReceiveWithAnyArgs: ReceivedWithAnyArgs
+  ReceivedCalls: {effect: step, subject: receiver, returns: record}
+  ClearReceivedCalls: {effect: step, subject: receiver, clears: true}
+  # By default the results are gone as well.
+  ClearSubstitute: {takes: {count: [0]}, effect: step, subject: receiver, clears: true, sets: value}

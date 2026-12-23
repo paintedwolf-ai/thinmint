@@ -1,0 +1,18 @@
+# Moq 4.20.72 and 4.21.0, https://github.com/devlooped/moq. What makes a double. A member of a
+# class that is not virtual runs as it is, so what a call without a setup does is not stated.
+framework: moq
+surfaces: [cs]
+bind: [{import: Moq}]
+failure: throw
+throws: Moq.MockException
+derives: {Moq.MockException: System.Exception}
+names:
+  Mock: {effect: double, operands: [{arguments: {rest: 0}}], yields: moq-mock}
+  # The double itself, without its Mock. With a condition it is set up to meet that.
+  Mock.Of: {takes: {count: [0]}, effect: double}
+  Mock.Get: {effect: step, subject: {argument: 0}, yields: moq-mock}
+  # All that several doubles expect.
+  Mock.Verify: {effect: check, kind: unknown}
+  Mock.VerifyAll: Mock.Verify
+  MockRepository: {effect: step, operands: [{arguments: {rest: 0}}], yields: moq-repository}
+  MockFactory: MockRepository

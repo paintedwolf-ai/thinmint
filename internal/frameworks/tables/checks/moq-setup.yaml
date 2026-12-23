@@ -1,0 +1,21 @@
+# What a call of Moq's double gives. A setup that nothing follows gives the default of its type.
+# A callback runs beside the result, and has no row.
+framework: moq
+surfaces: [cs]
+bind: [{chain: moq-setup}]
+failure: throw
+throws: Moq.MockException
+derives: {Moq.MockException: System.Exception}
+names:
+  Returns: {takes: {count: [1]}, effect: step, sets: value, operands: [{result: 0}], options: [{at: {argument: 0}, type: callable, then: {sets: implementation}}]}
+  ReturnsAsync: {takes: {count: [1]}, effect: step, sets: value, settles: value, operands: [{result: 0}], options: [{at: {argument: 0}, type: callable, then: {sets: implementation}}]}
+  Throws:
+  - {takes: {count: [0]}, effect: step, sets: failure, operands: [{result: {type_argument: 0}}]}
+  - {takes: {count: [1]}, effect: step, sets: failure, operands: [{result: 0}], options: [{at: {argument: 0}, type: callable, then: {sets: implementation}}]}
+  ThrowsAsync: {takes: {count: [1]}, effect: step, sets: failure, settles: failure, operands: [{result: 0}]}
+  CallBase: {effect: step, sets: original}
+  # It is checked where Verify() without a call stands.
+  Verifiable: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  # A call too many fails where it is made.
+  AtMostOnce: {effect: check, kind: unknown}
+  AtMost: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}

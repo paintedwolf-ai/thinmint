@@ -1,0 +1,8 @@
+# What Moq adds to its own types.
+framework: moq
+surfaces: [cs]
+bind: [{extension: Moq}, {extension: Moq.Protected}]
+names:
+  Reset: {effect: step, subject: receiver, clears: true, sets: value}
+  # Members that only the name in a text says.
+  Protected: {effect: step, subject: receiver, yields: moq-protected}

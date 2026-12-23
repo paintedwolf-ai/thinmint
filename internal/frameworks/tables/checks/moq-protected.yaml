@@ -1,0 +1,12 @@
+# The members that mock.Protected() of Moq names in a text.
+framework: moq
+surfaces: [cs]
+bind: [{chain: moq-protected}]
+failure: throw
+throws: Moq.MockException
+derives: {Moq.MockException: System.Exception}
+names:
+  Verify: {effect: check, kind: unknown, subject: receiver, operands: [{arguments: {rest: 0}}]}
+  VerifyGet: Verify
+  VerifySet: Verify
+  Setup: {effect: double, operands: [{arguments: {rest: 0}}], yields: moq-setup}
