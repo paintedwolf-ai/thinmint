@@ -143,11 +143,18 @@ func (w written) Touches(n syntax.Node) resolve.Touch {
 	return out
 }
 
-func (written) Member(resolve.Identity, syntax.Node) resolve.Identity              { return resolve.Identity{} }
-func (written) Named(resolve.Identity, string) resolve.Identity                    { return resolve.Identity{} }
-func (written) TestCode(syntax.Node) (is, known bool)                              { return true, true }
-func (written) Registers(string, resolve.Identity) (*frameworks.LifecycleRow, int) { return nil, 0 }
-func (written) Handle(string, string) bool                                         { return true }
+func (written) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
+func (written) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
+func (written) TestCode(syntax.Node) (is, known bool)                 { return true, true }
+func (written) Handle(string, string) bool                            { return true }
+
+// Registers says that begin(function) starts a test inside the running one.
+func (written) Registers(_ string, id resolve.Identity) (*frameworks.LifecycleRow, int) {
+	if id.Binding.Name != "begin" {
+		return nil, 0
+	}
+	return &frameworks.LifecycleRow{Registers: "test"}, 0
+}
 
 // rootFailure is a type that covers the failure of the tool in these tests.
 var rootFailure = map[string]string{"py": "builtins.Exception", "js": "globalThis.Error"}
@@ -204,6 +211,9 @@ func (w written) Read(_ []string, _ checks.Known, call syntax.Node) (checks.Expr
 	}
 	if !callee.Valid() || callee.Kind() != syntax.Name || w.Identity(callee).Decl.Valid() {
 		return checks.Expression{}, false
+	}
+	if callee.Name() == "begin" {
+		return checks.Expression{Gaps: []checks.Gap{{At: callee, Reason: "no check"}}}, true
 	}
 	if e, ok := readDouble(call, callee.Name()); ok {
 		return e, true

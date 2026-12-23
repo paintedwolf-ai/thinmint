@@ -106,6 +106,7 @@ type Gap struct {
 	At      syntax.Node
 	Missing resolve.Identity
 	Reason  string
+	Values  bool // only values are open: nothing can hide a check or end the test
 }
 
 // Unclassified is a declaration that may be a test, because a name on it
