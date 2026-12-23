@@ -1,6 +1,10 @@
 package resolve
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
 
 func TestPythonNames(t *testing.T) {
 	t.Parallel()
@@ -376,5 +380,75 @@ Shop().own.go()  #19
 		if kinds, assumed := p.Kinds(n); ok != c.fixed || len(kinds) > 0 != c.fixed || len(assumed) != c.assumptions || ok && len(value.Assumed) != c.assumptions {
 			t.Errorf("%s: constant %v %v, kinds %v %v", c.text, ok, value.Assumed, kinds, assumed)
 		}
+	}
+}
+
+// A value that is assigned to several names in a row has each of them, also
+// where they are names of a package that computes those it does not have.
+func TestPythonAssignmentsInARow(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"src/shop/__init__.py": `from ._make import price, tax
+from ._next import rate
+p = cost = price
+t = shop = tax
+one = price
+kept = other = make()
+sums = 0
+sums += (added := 1)
+def _lazy(name): return lambda name: 1
+__getattr__ = _lazy(__name__)
+def __dir__(): return sorted(set(globals()))
+`,
+		"src/shop/_make.py":    "def price(default=None): pass\ndef tax(maybe=None): pass\n",
+		"src/shop/_next.py":    "def rate(maybe=None): pass\n",
+		"src/till/__init__.py": "from shop import price\np = cost = price\n",
+		"tests/test_shop.py": `import shop
+import till
+class Box:
+    def go(self): pass
+class Till:
+    def __init__(self): self.a = self.b = Box()
+    def run(self): self.a.go()  #1
+def test():
+    shop.p()  #2
+    shop.t()  #3
+    shop.cost()  #4
+    shop.one()  #5
+    shop.rate()  #6
+    shop.gone()  #7
+    shop.kept()  #8
+    till.p()  #9
+    till.gone()  #10
+    a = b = shop.price
+    a()  #11
+    b = shop.tax
+    a()  #12
+    b()  #13
+    c = d = shop.price
+    c += 1
+    c()  #14
+    box, row = Box(), [1]
+    e = box.kept = shop.price
+    e()  #15
+    g = row[0] = shop.tax
+    g()  #16
+`})
+	const price, tax = "_make.py:1 function", "_make.py:2 function"
+	expect(t, p, "tests/test_shop.py", []want{
+		{"#1", "self.a.go", "test_shop.py:4 function"},
+		{"#2", "shop.p", price}, {"#3", "shop.t", tax}, {"#4", "shop.cost", price}, {"#5", "shop.one", price},
+		{"#6", "shop.rate", "_next.py:1 function"}, {"#7", "shop.gone", "unknown"},
+		{"#8", "shop.kept", "__init__.py:6 name"}, {"#9", "till.p", price}, {"#10", "till.gone", "unknown"},
+		{"#11", "a", price}, {"#12", "a", price}, {"#13", "b", tax}, {"#15", "e", price}, {"#16", "g", tax},
+	})
+	if id := p.Identity(at(t, p, "tests/test_shop.py", "#14", "c")); id.Outcome == Definite && id.Decl.Kind() == syntax.Function {
+		t.Errorf("c got another value: got %s", said(id))
+	}
+	if id := p.Identity(at(t, p, "tests/test_shop.py", "#7", "shop.gone")); id.Reason != unsure {
+		t.Errorf("a package that computes names lacks one: got %q", id.Reason)
+	}
+	if id := p.Identity(at(t, p, "tests/test_shop.py", "#10", "till.gone")); id.Reason != absent {
+		t.Errorf("a package that has all its names: got %q", id.Reason)
 	}
 }
