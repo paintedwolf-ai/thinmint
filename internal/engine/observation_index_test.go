@@ -8,16 +8,16 @@ import (
 	"testing"
 )
 
-// endIfWaiting ends a case if the language of its test file is not supported yet. No
-// test is found in the file then. What a scan reports is for the cases that scan.
-func endIfWaiting(t *testing.T, open *index.Revision, path string) {
+// endIfWaiting ends a case if the language of its test file is not supported yet: a
+// scan must not read the file then. What it reports is for the cases that scan.
+func endIfWaiting(t *testing.T, path string) {
 	t.Helper()
 	u, off := language.WaitingFor(path)
 	if !off {
 		return
 	}
-	if tests := open.Tests(path); len(tests) != 0 {
-		t.Fatalf("%s: %d tests in a language that is not supported yet", path, len(tests))
+	if input(path, nil) {
+		t.Fatalf("a scan reads %s, whose language is not supported yet", path)
 	}
 	t.Skipf("waits for %s", u.Name)
 }
@@ -29,7 +29,7 @@ func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 		t.Fatal(err)
 	}
 	open := i.Open()
-	endIfWaiting(t, open, path)
+	endIfWaiting(t, path)
 	tests := open.Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%d declarations", len(tests))
