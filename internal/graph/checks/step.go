@@ -21,6 +21,9 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		return 1
 	}
 	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares}
+	if row.During == "provider" {
+		s.Row, s.Unknown = r.provided(row, rest[0].object, s.Unknown)
+	}
 	if s.Kind == frameworks.Unmodeled {
 		s.Kind = ""
 		s.Unknown = append(slices.Clone(s.Unknown), "kind")
@@ -82,6 +85,25 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	c.Value = Returned{Is: returned(row, c.name), Step: len(c.Steps) - 1, Chain: c.Chain}
 	return 1 + len(in.later)
+}
+
+// provided gives a row that holds as long as the value it is reached through the
+// end of that value: the test, if the caller knows it.
+func (r *reader) provided(row *frameworks.CheckRow, through syntax.Node, unknown []string) (*frameworks.CheckRow, []string) {
+	ends := *row
+	if ends.During = "test"; !r.perTest(through) {
+		ends.During, unknown = "", append(slices.Clone(unknown), "during")
+	}
+	return &ends, unknown
+}
+
+func (r *reader) perTest(n syntax.Node) bool {
+	for ; n.Valid(); n = n.One(syntax.PartObject) {
+		if v, ok := r.known(n); ok {
+			return v.PerTest
+		}
+	}
+	return false
 }
 
 // choose picks the row for a link. A row can ask for links after its own, which
