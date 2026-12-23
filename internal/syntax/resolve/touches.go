@@ -191,7 +191,7 @@ func (t *touching) others(b Binding, named bool) {
 // takers notes the variables that are given a value, or one that may hold it.
 // With part, a part of the value changed, and those that were given a part count.
 func (t *touching) takers(b Binding, named, part bool) {
-	for _, n := range t.words()[b.Name] {
+	for _, n := range t.words().that(b) {
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
 		}

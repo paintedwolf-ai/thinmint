@@ -136,19 +136,20 @@ func saidBy(ds []*decl) []syntax.Node {
 // addressed reports whether a pointer to a variable is taken, through which
 // anything could give it another value.
 func (q *query) addressed(d *decl) bool {
-	return slices.ContainsFunc(q.words()[d.name], func(n syntax.Node) bool {
-		at := n
-		for up := at.Parent(); up.Valid() && (up.Kind() == syntax.Member || up.Kind() == syntax.Index); up = up.Parent() {
-			at = up
-		}
-		up := at.Parent()
-		if !up.Valid() || up.Kind() != syntax.OperatorNode || !slices.Contains(up.Ops(), syntax.OpAddress) {
-			return false
-		}
+	return slices.ContainsFunc(q.words().taken[d.name], func(n syntax.Node) bool {
 		if member := n.Parent(); member.Kind() == syntax.Member && member.One(syntax.PartName) == n {
 			return d.home.Kind() == syntax.Module || d.home.Kind() == syntax.Class
 		}
 		f, own := q.fileOf(n), q.fileOf(d.node)
 		return (f == own || d.home.Kind() == syntax.Module && f.sees(own)) && finds(f, n, d)
 	})
+}
+
+// pointed reports whether the address of a name or of a part of it is taken.
+func pointed(n syntax.Node) bool {
+	up := n.Parent()
+	for up.Valid() && (up.Kind() == syntax.Member || up.Kind() == syntax.Index) {
+		up = up.Parent()
+	}
+	return up.Valid() && up.Kind() == syntax.OperatorNode && slices.Contains(up.Ops(), syntax.OpAddress)
 }
