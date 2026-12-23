@@ -6,7 +6,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 - `change`  after Test, before Test, change Change
 - `family`  families []Family, family Family
-- `records(Value, RecordKind)` — Value is what a test double recorded of its calls: the arguments that it got, or only whether and how often it was called. (unknown when: no table says which of them the member holds) [surfaces: py, js, ts, tsx, java, kt, rb, php]
 - `table`  tables []Family
 - `test`  test Test
 
@@ -120,6 +119,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `production(Operation)` — Operation calls production (non-test, non-helper) code. (unknown when: target identity is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `pure(Operation)` — Operation has no modeled observable side effects. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `quantifier_kind(Value, QuantifierKind)` — Value is a universal or existential quantifier expression (all or any). (unknown when: value is unknown) [surfaces: go, py, js, ts, tsx, rs]
+- `records(Value, RecordKind)` — Value is what a test double recorded of its calls: the arguments that it got, or only whether and how often it was called. (unknown when: no table says which of them the member holds) [surfaces: py, js, ts, tsx, java, kt, rb, php]
 - `region_encloses(Region, Check)` — Region directly contains or encloses the check without crossing a handler or cleanup boundary. (unknown when: check owner is missing) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: a branch on what a recovered failure gives may run without one, or nothing says whether a function runs) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `replaces(Operation, Operation)` — First operation patches or replaces the target of the second operation. (unknown when: target resolution is incomplete) [surfaces: py, js, ts, tsx]
