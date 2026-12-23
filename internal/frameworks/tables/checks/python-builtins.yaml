@@ -19,6 +19,3 @@ names:
   len: {effect: size, subject: {argument: 0}}
   open: {effect: resource, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   print: {effect: output, operands: [{message: {rest: 0}}, {message: labeled}]}
-  property: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
-  staticmethod: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
-  classmethod: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}

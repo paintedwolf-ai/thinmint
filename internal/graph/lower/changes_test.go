@@ -432,24 +432,36 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 
 	// 2. Same-named member decorators (@x.decorate on def x, or @p.setter) are
 	// not skipped by name; unmodeled decorators leave state uncertain without
-	// symbolically entering them, unlike @property.
+	// symbolically entering them, unlike an inert row (@typing.final).
 	fakeProp := testOf(t, "py", "global n\nn = 1\nx = Maker()\n@x.decorate\ndef x():\n    pass\nif n == 1:\n    return",
 		"n = 0\nclass Maker:\n    def decorate(self, fn):\n        global n\n        n = 2\n        return fn")
 	unmodeledSetter := testOf(t, "py", "global n\nn = 1\nclass A:\n    @property\n    def p(self):\n        return 1\n    @p.setter\n    def p(self, v):\n        pass\nif n == 1:\n    return",
 		"n = 0")
-	plainProp := testOf(t, "py", "global n\nn = 1\nclass A:\n    @property\n    def p(self):\n        return 1\nif n == 1:\n    return",
-		"n = 0")
-	if returned(fakeProp) != maybe || returned(unmodeledSetter) != maybe || returned(plainProp) != always {
-		t.Errorf("same-named decorator: fakeProp=%s (want %s), unmodeledSetter=%s (want %s), plainProp=%s (want %s)",
-			returned(fakeProp), maybe, returned(unmodeledSetter), maybe, returned(plainProp), always)
+	inertMethod := testOf(t, "py", "global n\nn = 1\nclass A:\n    @typing.final\n    def p(self):\n        return 1\nif n == 1:\n    return",
+		"import typing\nn = 0")
+	if returned(fakeProp) != maybe || returned(unmodeledSetter) != maybe || returned(inertMethod) != always {
+		t.Errorf("same-named decorator: fakeProp=%s (want %s), unmodeledSetter=%s (want %s), inertMethod=%s (want %s)",
+			returned(fakeProp), maybe, returned(unmodeledSetter), maybe, returned(inertMethod), always)
 	}
 
-	// 3. Builtins that are not modeled as inert decorators (e.g. @eval) are not
-	// silently skipped, unlike @staticmethod.
+	// 3. Builtin decorators that change access or argument binding (@property,
+	// @staticmethod, @classmethod) and non-inert builtins (@eval) are NOT treated
+	// as identity-preserving, unlike @typing.final.
 	nonInertBuiltin := testOf(t, "py", "@eval\ndef f():\n    pass", "")
-	inertBuiltin := testOf(t, "py", "class A:\n    @staticmethod\n    def f():\n        pass", "")
-	if len(nonInertBuiltin.Unknowns) == 0 || len(inertBuiltin.Unknowns) != 0 {
-		t.Errorf("builtin decorator: @eval unknowns=%d (want >0), @staticmethod unknowns=%d (want 0)", len(nonInertBuiltin.Unknowns), len(inertBuiltin.Unknowns))
+	inertDec := testOf(t, "py", "import typing\nclass A:\n    @typing.final\n    def f(self):\n        pass", "")
+	if len(nonInertBuiltin.Unknowns) == 0 || len(inertDec.Unknowns) != 0 {
+		t.Errorf("builtin decorator: @eval unknowns=%d (want >0), @typing.final unknowns=%d (want 0)", len(nonInertBuiltin.Unknowns), len(inertDec.Unknowns))
+	}
+
+	propGetter := testOf(t, "py", "b = Box()\nb.k = 0\n_ = b.n\nif b.k == 0:\n    return",
+		"class Box:\n    k = 0\n    @property\n    def n(self):\n        self.k += 1\n        return self.k")
+	staticCall := testOf(t, "py", "c = C()\nif c.f(1) == 1:\n    return",
+		"class C:\n    @staticmethod\n    def f(x):\n        return x")
+	classCall := testOf(t, "py", "c = C()\nif c.f() == 1:\n    return",
+		"class C:\n    v = 1\n    @classmethod\n    def f(cls):\n        return cls.v")
+	if returned(propGetter) != maybe || returned(staticCall) != maybe || returned(classCall) != maybe {
+		t.Errorf("binding-changing builtins: property=%s staticmethod=%s classmethod=%s (want all %s)",
+			returned(propGetter), returned(staticCall), returned(classCall), maybe)
 	}
 
 	// 4. An unmodeled class decorator that may replace __exit__ makes the class
@@ -656,8 +668,9 @@ var changes = []change{
 		changed: "global n\nn = 1\nclass A:\n    @mark\n    def go(self):\n        pass\nif n == 1:\n    return", now: maybe,
 		control: "global n\nn = 1\nclass A:\n    @typing.final\n    def go(self):\n        pass\nif n == 1:\n    return", still: always},
 	{name: "unknown function that stands on a method", surface: "py",
+		rest:    "import typing",
 		changed: "global n\nn = 1\nclass A:\n    @make\n    def p(self):\n        return 1\nif n == 1:\n    return", now: maybe,
-		control: "global n\nn = 1\nclass A:\n    @property\n    def p(self):\n        return 1\nif n == 1:\n    return", still: always},
+		control: "global n\nn = 1\nclass A:\n    @typing.final\n    def p(self):\n        return 1\nif n == 1:\n    return", still: always},
 
 	// What a resource does with a failure in its block, and what it gives.
 	{name: "resource whose method returns true", surface: "py",

@@ -102,11 +102,7 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 				by = append(by, call{walker: w.walker, at: a, arguments: w.given(a)})
 				continue
 			}
-			named := value
-			if value.Kind() == syntax.Call {
-				named = value.One(syntax.PartCallee)
-			}
-			if r := w.Row(named); r != nil && r.Effect == "none" {
+			if w.preservesIdentity(a) {
 				if value.Kind() == syntax.Call {
 					for _, arg := range value.All(syntax.PartArguments) {
 						w.value(arg)

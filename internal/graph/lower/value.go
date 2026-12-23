@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -326,28 +327,30 @@ func (w *state) importedLate(id resolve.Identity) bool {
 	})
 }
 
+// preservesIdentity reports whether annotation a is explicitly modeled as an
+// inert row that preserves the decorated declaration's identity and binding.
+func (w *state) preservesIdentity(a syntax.Node) bool {
+	value := a.One(syntax.PartValue)
+	if !value.Valid() {
+		return false
+	}
+	named := value
+	if value.Kind() == syntax.Call {
+		named = value.One(syntax.PartCallee)
+	}
+	r := w.Row(named)
+	return r != nil && r.Effect == "none"
+}
+
 // replacedByAnnotation reports whether n carries an annotation that can replace
-// it (where the language allows name replacement) and is not explicitly modeled
-// as an inert row.
+// it where the language allows name replacement.
 func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	if w.rules.NameReplaces != language.Yes {
 		return false
 	}
-	for _, a := range n.All(syntax.PartAnnotations) {
-		value := a.One(syntax.PartValue)
-		if !value.Valid() {
-			return true
-		}
-		named := value
-		if value.Kind() == syntax.Call {
-			named = value.One(syntax.PartCallee)
-		}
-		if r := w.Row(named); r != nil && r.Effect == "none" {
-			continue
-		}
-		return true
-	}
-	return false
+	return slices.ContainsFunc(n.All(syntax.PartAnnotations), func(a syntax.Node) bool {
+		return !w.preservesIdentity(a)
+	})
 }
 
 // declared notes that a value is a function or class of the project.
