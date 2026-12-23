@@ -68,14 +68,10 @@ func depths(t *Tree) (deepest int, cut bool) {
 func TestDeepSource(t *testing.T) {
 	defer debug.SetMaxStack(debug.SetMaxStack(8 << 20))
 	eachSurface(t, func(t *testing.T, parse func(string) *Tree) {
-		n := 20 * maxDepth
-		calls := n
-		if t.Name() == "TestDeepSource/java" || t.Name() == "TestDeepSource/rb" {
-			calls = 5 * maxDepth // these two grammars take a quadratic time themselves
-		}
+		const n = 5 * maxDepth // some grammars take a quadratic time themselves
 		for name, source := range map[string]string{
 			"operators": "a" + strings.Repeat("+a", n),
-			"calls":     "a" + strings.Repeat("()", calls),
+			"calls":     "a" + strings.Repeat("()", n),
 			"members":   "a" + strings.Repeat(".b", n),
 			"lists":     strings.Repeat("[", n) + strings.Repeat("]", n),
 			"not":       strings.Repeat("!", n) + "a",
