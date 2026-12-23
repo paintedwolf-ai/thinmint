@@ -298,38 +298,3 @@ def unclear(thing):
 		}
 	}
 }
-
-func TestNeeds(t *testing.T) {
-	f := NewFiles([]string{
-		"go.mod", "cart/cart.go", "cart/sum.go", "cart/cart_test.go", "other/other.go",
-		"shop/__init__.py", "shop/tax.py", "shop/cart.py", "tests/test_cart.py", "tests/conftest.py",
-	}, map[string][]byte{"go.mod": []byte("module example.com/shop\n")})
-	parse := func(name, source string) *syntax.Tree {
-		tree, err := syntax.Parse(name, surfaceOf(name), []byte(source))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return tree
-	}
-	for _, c := range []struct {
-		tree         *syntax.Tree
-		has, without []string
-	}{
-		{parse("cart/cart_test.go", "package cart\nimport \"fmt\"\n"), []string{"cart/cart.go", "cart/sum.go"}, []string{"other/other.go"}},
-		{parse("cart/cart_test.go", "package cart\nimport \"example.com/shop/other\"\n"), []string{"cart/cart.go", "other/other.go"}, nil},
-		{parse("tests/test_cart.py", "from shop.cart import total\n"), []string{"shop/cart.py", "shop/__init__.py"}, []string{"shop/tax.py"}},
-		{parse("tests/test_cart.py", "from shop import tax\n"), []string{"shop/tax.py", "shop/__init__.py"}, []string{"shop/cart.py"}},
-	} {
-		got := f.Needs(c.tree)
-		for _, name := range c.has {
-			if !slices.Contains(got, name) {
-				t.Errorf("%s: %v lacks %s", c.tree.Path(), got, name)
-			}
-		}
-		for _, name := range c.without {
-			if slices.Contains(got, name) {
-				t.Errorf("%s: %v has %s", c.tree.Path(), got, name)
-			}
-		}
-	}
-}

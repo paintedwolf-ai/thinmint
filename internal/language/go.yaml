@@ -7,17 +7,19 @@ rules:
   scope.closure: shares
   scope.nested: none
   scope.hoists: {module: [functions, types, bindings, constants], class: [functions, types, bindings, constants]}
+  scope.defaults: inside
+  scope.receiver: declares
   scope.redeclares: reuses
   scope.members: qualified
   scope.files: package
   scope.spaces: []
   scope.implicit: []
-  import.path: {by: directory, suffixes: [.go], bundled: [vendor]}
+  import.path: {by: directory, suffixes: [.go], bundled: [vendor], tests: [_test.go]}
   import.binds: last
   import.conflict: {value: error, function: error, type: error, macro: error}
   import.calls: {}
   import.anchors: {}
-  import.exports: {}
+  import.exports: {capital: true}
   import.fallback: []
   import.implicit:
     modules: [builtin]
@@ -25,15 +27,18 @@ rules:
   member.self: {}
   member.open: "yes"
   member.dynamic: []
+  member.enter: ""
+  member.private: ""
   member.accessor: none
   member.promotes: embedded
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
+  name.replaces: "no"
   name.suffix: ""
   element.host: none
   pattern.name: constant
-  construct.by: {by: literal}
+  construct.by: {by: literal, functions: [builtin.make, builtin.new]}
   value.falsy: []
   value.eq: value
   value.types: {builtin.bool: bool, builtin.byte: integer, builtin.float32: float, builtin.float64: float, builtin.int: integer, builtin.int16: integer, builtin.int32: integer, builtin.int64: integer, builtin.int8: integer, builtin.rune: integer, builtin.string: text, builtin.uint: integer, builtin.uint16: integer, builtin.uint32: integer, builtin.uint64: integer, builtin.uint8: integer, builtin.uintptr: integer}
@@ -47,4 +52,4 @@ rules:
   failure.types: {root: any}
   failure.operations: [null_member, index, divide, convert]
   failure.effect: throw
-  build.names: {}
+  build.names: {ignore: false}
