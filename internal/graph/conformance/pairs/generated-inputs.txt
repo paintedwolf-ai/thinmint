@@ -13,21 +13,21 @@ pairs:
 from hypothesis import given, strategies as st
 
 
-@given(st.booleans())
+@given(st.integers())
 def test_a(x):
     assert True
 -- py/control/test_a.py --
 from hypothesis import given, strategies as st
 
 
-@given(st.booleans())
+@given(st.integers())
 def test_a(x):
-    assert x
+    assert x > 0
 -- py/unknown/test_a.py --
 from hypothesis import Phase, given, settings, strategies as st
 
 
 @settings(phases=[Phase.explicit])
-@given(st.booleans())
+@given(st.integers())
 def test_a(x):
     assert True

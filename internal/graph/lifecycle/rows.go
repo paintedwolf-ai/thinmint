@@ -14,6 +14,8 @@ const maxRows = 256
 func (e *reader) addRows(t *Test, f *found) {
 	var listed []Row
 	var products [][]Row
+	var made []syntax.Node
+	seenGenerated := false
 	for _, loop := range f.loops {
 		rows, ok := e.loopRows(loop)
 		if !ok {
@@ -26,8 +28,18 @@ func (e *reader) addRows(t *Test, f *found) {
 		if r.row == nil || r.row.Rows == nil && !r.unknownField("rows") {
 			continue
 		}
-		if made, ok := generatedRows(e, r); ok {
-			f.made = append(f.made, made...)
+		if r.row.Rows != nil && r.row.Rows.Source == "generated" {
+			if seenGenerated {
+				f.unreadRows(t, r.at)
+				return
+			}
+			got, ok := generatedRows(e, r)
+			if !ok {
+				f.unreadRows(t, r.at)
+				return
+			}
+			seenGenerated = true
+			made = append(made, got...)
 			continue
 		}
 		rows, ok := e.sourceRows(r.role, r.params, f)
@@ -49,6 +61,15 @@ func (e *reader) addRows(t *Test, f *found) {
 		f.unreadRows(t, f.decl)
 		return
 	}
+	if len(made) > 0 && len(rows) > 0 {
+		for _, p := range rowTargets(rows) {
+			if slices.Contains(made, p) {
+				f.unreadRows(t, f.decl)
+				return
+			}
+		}
+	}
+	f.made = made
 	t.Rows = rows
 }
 
@@ -179,8 +200,10 @@ func (e *reader) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 }
 
 // generatedRows lists the parameters that the framework fills with values it makes.
-// It fails if fewer values than parameters, mixed positional/keyword strategies, or
-// variadic/defaulted parameters leave open which ones they fill.
+// Unmodeled binding shapes (such as right-aligned positional strategies, mixed
+// positional/keyword calls, defaulted/variadic parameters, or incompatible
+// positional-only/keyword-only separators) conservatively return false so rows
+// remain unknown.
 func generatedRows(e *reader, r sourced) ([]syntax.Node, bool) {
 	if r.around || r.unknownField("rows") || r.row.Rows.Source != "generated" || len(r.row.Rows.At) != 1 {
 		return nil, false
@@ -193,12 +216,16 @@ func generatedRows(e *reader, r sourced) ([]syntax.Node, bool) {
 	switch r.row.Rows.Reach {
 	case "position":
 		labeled := func(v syntax.Node) bool { return v.Parent().Kind() == syntax.Argument && v.Parent().Label() != "" }
-		return r.params, len(values) == len(r.params) && !slices.ContainsFunc(r.params, varies) && !slices.ContainsFunc(values, labeled)
+		restricted := func(p syntax.Node) bool {
+			by := p.Attr(syntax.AttrBy)
+			return varies(p) || by == "name" || by == "position"
+		}
+		return r.params, len(values) == len(r.params) && !slices.ContainsFunc(r.params, restricted) && !slices.ContainsFunc(values, labeled)
 	case "names":
 		var out []syntax.Node
 		for _, v := range values {
 			p := parameterNamed(r.params, v.Parent().Label())
-			if !p.Valid() || varies(p) {
+			if !p.Valid() || varies(p) || p.Attr(syntax.AttrBy) == "position" || slices.Contains(out, p) {
 				return nil, false
 			}
 			out = append(out, p)
