@@ -31,10 +31,7 @@ func (w *state) unknown(u unknown) {
 			out.Reach = append(out.Reach, v)
 		}
 	}
-	w.test.Unknowns = append(w.test.Unknowns, out)
-	if !slices.Contains(w.test.Reasons, u.reason) {
-		w.test.Reasons = append(w.test.Reasons, u.reason)
-	}
+	w.test.Record(out)
 	w.replaced = w.replaced || u.replaces
 	if u.mayExit {
 		w.reports(u)

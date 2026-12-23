@@ -275,8 +275,9 @@ func (w *state) everywhere(what any) verdict {
 		return perhaps
 	}
 	some, all := false, true
+	seen := map[*event]verdict{}
 	for _, p := range w.now.paths {
-		on := p.last.has(what)
+		on := p.last.has(what, seen)
 		some, all = some || on != no, all && on == yes
 	}
 	switch {
@@ -284,22 +285,6 @@ func (w *state) everywhere(what any) verdict {
 		return yes
 	case some:
 		return perhaps
-	}
-	return no
-}
-
-func (e *event) has(what any) verdict {
-	for ; e != nil; e = e.before {
-		if e.what == what {
-			return yes
-		}
-		if two, ok := e.what.(either); ok {
-			a, b := two[0].has(what), two[1].has(what)
-			if a == b {
-				return a
-			}
-			return perhaps
-		}
 	}
 	return no
 }

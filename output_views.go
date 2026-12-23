@@ -60,6 +60,9 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 		"ruleLocation": f.Rule.Span,
 		"span":         f.Span,
 	}
+	if len(f.Assumed) > 0 {
+		props["assumed"] = f.Assumed
+	}
 	if suppressionReason == "" && gated[f.ID] {
 		props["gated"] = true
 	}

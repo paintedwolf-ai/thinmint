@@ -183,6 +183,37 @@ func (w *walker) nested(n syntax.Node) *graph.Value {
 	return v
 }
 
+// class reads a class that is declared inside a function. Who calls its members
+// is not followed, so a check in it leaves the test open.
+func (w *walker) class(n syntax.Node) *graph.Value {
+	u := unknown{reason: "a class in the test", at: n, extent: graph.CallExtent}
+	for _, m := range n.All(syntax.PartMembers) {
+		may := false
+		if m.Kind() == syntax.Function {
+			may = w.summary(m).acts != no
+		} else {
+			may = contents(m).mayCheck
+		}
+		u.mayCheck, u.mayExit = u.mayCheck || may, u.mayExit || may
+	}
+	v := w.made(n, "type")
+	touch := w.Touches(n)
+	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
+		if x := w.now.env.get(w.slotOf(b)); x != nil {
+			u.reach = append(u.reach, x)
+		}
+	}
+	if u.mayCheck {
+		w.unknown(u)
+	}
+	for _, b := range touch.Writes {
+		if !within(b.Scope, n) {
+			spread{&w.state}.lose(w.slotOf(b), v)
+		}
+	}
+	return v
+}
+
 // annotated passes a function to its annotation, which may run or replace it. An
 // annotation that is a type of the project only marks it.
 func (w *walker) annotated(a syntax.Node, v *graph.Value) *graph.Value {

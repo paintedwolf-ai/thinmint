@@ -150,6 +150,9 @@ func (c call) perform() *graph.Value {
 		c.about[v] = about{failure: &failure{types: []resolve.Identity{id}}}
 		return v
 	}
+	if c.registers() {
+		return nil
+	}
 	return c.unresolved("unresolved call")
 }
 

@@ -84,6 +84,8 @@ func (w *walker) node(n syntax.Node) *graph.Value {
 		return w.lambda(n)
 	case syntax.Function:
 		return w.nested(n)
+	case syntax.Class:
+		return w.class(n)
 	case syntax.Call:
 		return w.call(n)
 	case syntax.Spawn:

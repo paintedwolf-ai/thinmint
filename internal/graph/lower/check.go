@@ -141,6 +141,9 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 			return nil
 		}
 	}
+	if fn := w.frame.function; !recorded && fn.Valid() && production(fn) && !slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.by == byFailure }) {
+		return nil // production code that throws states nothing about the test
+	}
 	of, held := w.verdict(guard)
 	if of != nil && of.check != nil && !held {
 		// The check has failed on every path that comes here.
@@ -156,7 +159,11 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 	if of != nil && of.check == nil {
 		w.states(c, of.step, of.subject, of.operands, held)
 	} else {
-		compared(c, w.expression(arm, "!", guard))
+		avoids := w.expression(arm, "!", guard)
+		if guard.Kind == expressionKind && guard.Name == "!" {
+			avoids = guard.Args[0]
+		}
+		compared(c, avoids)
 	}
 	if w.watched == 0 {
 		// The failure of a check is not a path of its own, unless something
