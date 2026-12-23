@@ -482,3 +482,58 @@ func TestBases(t *testing.T) {
 		}
 	}
 }
+
+func TestReceiver(t *testing.T) {
+	t.Parallel()
+	const head = "framework: a\nsurfaces: [kt]\nbind: [{import: m}]\nnames:\n"
+	s := set(t, head+`  verify: {effect: check, kind: unknown, receiver: m.Scope}
+  same: verify
+  plain: {effect: check, kind: unknown}
+  both: [{takes: {count: [0]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {count: [1]}, effect: check, kind: unknown, receiver: m.Scope}]
+  differ: [{takes: {count: [0]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {count: [1]}, effect: check, kind: unknown, receiver: m.Other}]
+  some: [{takes: {count: [0]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {count: [1]}, effect: check, kind: unknown}]
+  test: {effect: check, kind: unknown, receiver: m.Scope}
+`, head+`  spec: {registers: test, by: call, receiver: m.Spec}
+  test: {registers: test, by: call, receiver: m.Spec}
+`)
+	for _, c := range []struct{ surface, module, name, want string }{
+		{"kt", "m", "verify", "m.Scope"},
+		{"kt", "m", "same", "m.Scope"},
+		{"kt", "m", "both", "m.Scope"},
+		{"kt", "m", "spec", "m.Spec"},
+		{"kt", "m", "plain", ""},
+		{"kt", "m", "differ", ""},
+		{"kt", "m", "some", ""},
+		{"kt", "m", "test", ""}, // two tables that disagree
+		{"kt", "m", "missing", ""},
+		{"kt", "n", "verify", ""},
+		{"java", "m", "verify", ""},
+	} {
+		id := resolve.Identity{Outcome: resolve.External, Module: c.module, Members: []string{c.name}}
+		if got, ok := s.Receiver(c.surface, id); got != c.want || ok != (c.want != "") {
+			t.Errorf("%+v: got %q, %v", c, got, ok)
+		}
+	}
+}
+
+func TestReceiverOfMockK(t *testing.T) {
+	t.Parallel()
+	s := Builtin()
+	in, ok := s.Receiver("kt", resolve.Identity{Outcome: resolve.External, Module: "io.mockk", Members: []string{"verify"}})
+	if !ok {
+		t.Fatal("the block of verify has a receiver")
+	}
+	if found, _ := s.Supplies("kt", in, "withArg"); !found {
+		t.Errorf("%s has withArg itself", in)
+	}
+	if found, _ := s.Supplies("kt", in, "any"); found {
+		t.Errorf("%s has any from its base", in)
+	}
+	bases, _ := s.Bases("kt", in)
+	if len(bases) != 1 {
+		t.Fatalf("got bases %v", bases)
+	}
+	if found, _ := s.Supplies("kt", bases[0], "any"); !found {
+		t.Errorf("%s has any", bases[0])
+	}
+}

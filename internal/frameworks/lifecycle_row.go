@@ -15,6 +15,7 @@ type LifecycleRow struct {
 	Title     []Source `doc:"title"` // each one present is a name
 	Body      []Source `doc:"body"`
 	Within    []Source `doc:"within"`   // names the class around the test
+	Receiver  string   `doc:"receiver"` // the type whose members have bare names in the body
 	Composed  bool     `doc:"composed"` // it also works through another annotation that has it
 	Yields    string   `doc:"yields"`   // the chain that continues here
 	Runs      string   `doc:"runs" oneof:"all one"`

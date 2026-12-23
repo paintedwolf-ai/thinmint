@@ -116,11 +116,33 @@ func (s *Set) Handle(surface, provided string) bool {
 	})
 }
 
-// Bases returns the direct bases of a failure type that a table describes. It is
-// false if none does, and then nothing is known of them.
-func (s *Set) Bases(surface, failure string) ([]string, bool) {
+// Receiver returns the full name of the type whose members have bare names in the
+// block of a call. It is false if no row says so, or if the rows disagree.
+func (s *Set) Receiver(surface string, id resolve.Identity, runners ...string) (string, bool) {
+	m, _ := s.Row(surface, id, runners...)
+	var said []string
+	for _, rows := range m.checks {
+		for _, r := range rows {
+			said = append(said, r.Receiver)
+		}
+	}
+	for _, rows := range m.lifecycle {
+		for _, r := range rows {
+			said = append(said, r.Receiver)
+		}
+	}
+	if said = slices.Compact(said); len(said) != 1 || said[0] == "" {
+		return "", false
+	}
+	return said[0], true
+}
+
+// Bases returns the direct bases of a failure type, or of the type of a receiver,
+// that a table describes. It is false if none does, and then nothing is known of
+// them.
+func (s *Set) Bases(surface, name string) ([]string, bool) {
 	for _, t := range s.on(surface) {
-		if bases, ok := t.Derives[failure]; ok {
+		if bases, ok := t.Derives[name]; ok {
 			return bases, true
 		}
 	}
@@ -151,12 +173,12 @@ func (s *Set) Registrations(surface string) []Match {
 	return out
 }
 
-// Supplies reports whether a table lists the member for a module or a base
-// class, and whether that is a macro. If none does, nothing is known: no table
+// Supplies reports whether a table lists the member for a module, a base class or
+// a provided type, and whether that is a macro. If none does, nothing is known: no table
 // says what a module lacks.
 func (s *Set) Supplies(surface, module, member string) (found, macro bool) {
 	m, found := s.match(surface, lastPart(member), func(t *Table, name string) bool {
-		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return module != "" && (b.Import == module || b.Base == module) })
+		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return module != "" && (b.Import == module || b.Base == module || b.Provided == module) })
 	})
 	return found, slices.ContainsFunc(m.From, func(o Origin) bool {
 		return slices.ContainsFunc(o.Bind, func(b Binding) bool { return b.Import == module && b.Space == "macro" })

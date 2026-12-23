@@ -212,7 +212,7 @@ func TestKotlinNotYet(t *testing.T) {
 		{"x should beInstanceOf<String>()", "type(x expected:String)"},
 		{"x shouldNot beOfType<String>()", "not type(x expected:String)"},
 	})
-	mockk := extended("kt", "io.mockk", "io.mockk.MockKVerificationScope")
+	mockk := extended("kt", "io.mockk", "io.mockk.MockKVerificationScope", "io.mockk.MockKMatcherScope")
 	notYet(t, parser, doubled, mockk, []reading{
 		{"every { x.get(1) } returns mockk<Shop>()", "double; step sets value call"},
 	})
@@ -286,7 +286,7 @@ func expects(e Expression, ok bool) string {
 
 func TestMockKSource(t *testing.T) {
 	t.Parallel()
-	names := extended("kt", "io.mockk", "io.mockk.MockKVerificationScope")
+	names := extended("kt", "io.mockk", "io.mockk.MockKVerificationScope", "io.mockk.MockKMatcherScope")
 	readsAll(t, "kt", kotlinTest, "", names, []reading{
 		{"verifyOrder { x.save(1) }", "(-)?"},
 		{"confirmVerified(x)", "(-)?"},

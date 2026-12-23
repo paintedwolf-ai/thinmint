@@ -29,6 +29,7 @@ type CheckRow struct {
 	SkipWhen   string   `doc:"skip_when" oneof:"true false unknown"`
 	Accepts    []string `doc:"accepts"` // the failure types that protects handles
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
+	Receiver   string   `doc:"receiver"` // the type whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
 
 	Doubling
