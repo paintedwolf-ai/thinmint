@@ -47,11 +47,13 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 	completed := r.now
 	var held []flow
 	var what failure
+	open := false
 	for _, l := range out {
 		accepts := no
 		if l.thrown() {
 			accepts = min(r.accepts(types, l.failure), r.passes(s.Row.NeverAccepts, types, l.failure), r.fits(s, l.failure))
 		}
+		open = open || l.opens(accepts)
 		if accepts != no {
 			held = append(held, r.catch(l, accepts))
 			what = what.or(l.failure)
@@ -65,6 +67,9 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 		r.sometimesIf(len(held) > 0, func() { r.fail(s.At, s.Row, nil) })
 	}
 	r.now = r.join(base, append(held, r.now)...)
+	if open {
+		r.mayNotTake(s.At, true)
+	}
 	outer := r.region
 	r.region = region // the check is about what runs in it
 	c := r.newCheck(s.At, string(frameworks.Throws), operands...)
