@@ -233,6 +233,14 @@ var changes = []change{
 		changed: "for i := range [3]int{7} { if i == 0 { continue }; return }", now: maybe,
 		control: "for i := range []int{7} { if i == 0 { continue }; return }", still: never},
 
+	// Only whole numbers are certain not to divide by zero.
+	{name: "remainder that is a format", surface: "py",
+		changed: "try:\n    '%d' % 0\nexcept Exception:\n    return", now: maybe,
+		control: "try:\n    7 % 0\nexcept Exception:\n    return", still: always},
+	{name: "division by a type that is not known", surface: "py",
+		changed: "try:\n    away() / 0\nexcept Exception:\n    return", now: maybe,
+		control: "try:\n    1 / 0\nexcept Exception:\n    return", still: always},
+
 	// A function changes what it is given, or does not.
 	{name: "method that writes", surface: "go", rest: goCounter,
 		changed: "c := &C{n: 1}\nc.Inc()\nif c.n == 1 { return }", now: maybe,

@@ -1,0 +1,49 @@
+obligation: "A remainder by zero fails for a number. For a text it is a format, and for any other value it is what its type says."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear, unknown]
+  unknown:
+    expect: [clear, unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    try:
+        7 % 0
+    except Exception:
+        return
+    assert compute(1) == 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    try:
+        "%d" % 0
+    except Exception:
+        return
+    assert compute(1) == 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+
+
+def test_a():
+    try:
+        away() % 0
+    except Exception:
+        return
+    assert compute(1) == 2
