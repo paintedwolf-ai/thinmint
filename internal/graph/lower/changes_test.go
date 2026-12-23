@@ -244,6 +244,19 @@ var changes = []change{
 		changed: "global n\nn = 1\n@make.dataclass\nclass A:\n    n: int = 0\nif n == 1:\n    return", now: maybe,
 		control: "global n\nn = 1\n@dataclasses.dataclass\nclass A:\n    n: int = 0\nif n == 1:\n    return", still: always},
 
+	// What can fail though it is no call, or runs code of its argument.
+	{name: "deletion", surface: "py", changed: "d = make()\ntry:\n    del d['k']\n    return\nexcept Exception:\n    pass", now: maybe, control: "try:\n    x = 1\n    return\nexcept Exception:\n    pass", still: always},
+	{name: "import in a function", surface: "py", changed: "try:\n    import missing\n    return\nexcept Exception:\n    pass", now: maybe, control: "try:\n    x = 1\n    return\nexcept Exception:\n    pass", still: always},
+	{name: "function that something may replace", surface: "py",
+		rest: "import make\n@make.it\ndef go():\n    return 1", controlRest: "def go():\n    return 1",
+		changed: "try:\n    go()\n    return\nexcept Exception:\n    pass", now: maybe, control: "try:\n    go()\n    return\nexcept Exception:\n    pass", still: always},
+	{name: "size of an object", surface: "py", changed: "x = make()\ntry:\n    len(x)\n    return\nexcept Exception:\n    pass", now: maybe, control: "x = [1]\ntry:\n    len(x)\n    return\nexcept Exception:\n    pass", still: always},
+	{name: "size in a function", surface: "py",
+		rest: "def go(x):\n    return len(x)", controlRest: "def go(x):\n    return 1",
+		changed: "try:\n    go(1)\n    return\nexcept Exception:\n    pass", now: maybe, control: "try:\n    go(1)\n    return\nexcept Exception:\n    pass", still: always},
+	{name: "every element of a list", surface: "py", rest: "class Box:\n    def __bool__(self):\n        raise ValueError()",
+		changed: "x = [Box()]\ntry:\n    all(x)\n    return\nexcept Exception:\n    pass", now: maybe, control: "x = [True]\ntry:\n    all(x)\n    return\nexcept Exception:\n    pass", still: always},
+
 	// What stands on a function or class, and in the head of a class, is code.
 	{name: "class that stands on a function", surface: "py",
 		rest:    "class Q:\n    def __init__(self, f):\n        self.f = f\n    def __call__(self):\n        return 1",

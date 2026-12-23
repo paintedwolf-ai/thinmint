@@ -137,6 +137,12 @@ func (w binder) remove(t syntax.Node) {
 	}
 	o = w.pointee(o)
 	w.all(t.All(syntax.PartKeys))
+	if t.Kind() == syntax.Member {
+		w.fails("member", t)
+	} else {
+		w.fails("index", t)
+		w.fails("key", t)
+	}
 	spread{&w.state}.mutated(o)
 }
 

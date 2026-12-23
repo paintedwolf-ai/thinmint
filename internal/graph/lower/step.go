@@ -229,7 +229,15 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	v := c.operation()
 	op := v.Origin
 	op.Total = harmless(s.Row)
-	op.Pure = slices.Contains([]string{"ambient", "size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
+	own := !r.mayRunMethods(s, op.Arguments)
+	if !own {
+		op.Total = false
+		r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, s.At, nil)
+	}
+	op.Pure = own && slices.Contains([]string{"ambient", "size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
+	if op := methodsOf(s.Row); op != "" {
+		r.overloaded(s.At, op, v.Origin.Arguments...)
+	}
 	switch s.Row.Effect {
 	case "double", "scoped_state":
 		op.MockSetup = true
@@ -242,7 +250,6 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		r.quantifies(s, v, subject, operands)
 	case "text":
 		v.Type = "text"
-		r.overloaded(s.At, "text", op.Arguments...)
 	case "wildcard":
 		v.Wildcard = true
 	case "ambient":

@@ -854,7 +854,7 @@ give the true answer or unknown.
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
-| `operator.user` | operators, with truth, text, iterate and index, each with a list of methods | Which operators can a type define, and which of its methods may run for each? An empty list says that the names are not known. An operator on an object of a class of the project is then an unresolved call. |
+| `operator.user` | operators, with truth, text, size, iterate and index, each with a list of methods | Which operators can a type define, and which of its methods may run for each? An empty list says that the names are not known. An operator on an object of a class of the project is then an unresolved call. |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
@@ -862,7 +862,7 @@ give the true answer or unknown.
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does | Which failures does a handler accept? |
-| `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
+| `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable, import | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
 | `failure.effect` | throw, abort | Does such a failure unwind through handlers and `finally`, or end the process? |
 

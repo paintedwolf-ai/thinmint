@@ -212,6 +212,8 @@ func (b *summarizer) mayFail(n syntax.Node) bool {
 		operations = []string{"divide", "overflow", "null_member"}
 	case syntax.Pattern:
 		operations = []string{"unpack", "match"}
+	case syntax.Import:
+		operations = []string{"import"}
 	}
 	return slices.ContainsFunc(operations, func(o string) bool { return slices.Contains(b.rules.FailureOperations, o) })
 }
@@ -235,6 +237,9 @@ func (b *summarizer) call(n syntax.Node) {
 	fns, complete, _ := b.Functions(callee)
 	for _, fn := range fns {
 		s := b.summarize(fn)
+		if len(b.replacing(b.rules, fn)) > 0 {
+			s = replacedBy(s)
+		}
 		b.at = n
 		b.include(s)
 		b.out.writes = append(b.out.writes, s.writes...)
@@ -268,7 +273,16 @@ func (b *summarizer) row(e checks.Expression) {
 		if !harmless(s.Row) {
 			b.out.acts, b.out.others = yes, true
 		}
+		if len(b.rules.OperatorUser) > 0 && (methodsOf(s.Row) != "" || s.Row.Iterates != "") {
+			b.out.others = true // the arguments decide what it runs
+		}
 	}
+}
+
+// replacedBy is what a call of a function can do if something else may stand in its
+// place that calls it.
+func replacedBy(s *summary) *summary {
+	return &summary{acts: perhaps, others: true, open: true, hides: true, writes: s.writes, relies: s.relies}
 }
 
 // harmless says that a row describes an effect that no test fails or ends by.

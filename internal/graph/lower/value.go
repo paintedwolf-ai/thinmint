@@ -10,11 +10,12 @@ import (
 
 // The kinds of value that the walk itself looks at.
 const (
-	expressionKind = "expression"
-	collectionKind = "collection"
-	spreadKind     = "spread"
-	pairKind       = "pair"
-	functionKind   = "function"
+	expressionKind    = "expression"
+	collectionKind    = "collection"
+	comprehensionKind = "comprehension"
+	spreadKind        = "spread"
+	pairKind          = "pair"
+	functionKind      = "function"
 )
 
 // value is what a node gives where a value is needed. If it gives none, what
@@ -159,6 +160,8 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 		return w.comprehension(n)
 	case syntax.Type:
 		return w.made(n, "type")
+	case syntax.Import:
+		w.fails("import", n)
 	}
 	return nil // a declaration, which does nothing where it stands
 }
@@ -609,7 +612,7 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	})
 	each := w.now.env.get(result)
 	w.now = w.join(base, none, w.now)
-	return w.derived(n, "comprehension", over, each)
+	return w.derived(n, comprehensionKind, over, each)
 }
 
 func (w *walker) conversion(n syntax.Node) *graph.Value {

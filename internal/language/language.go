@@ -213,7 +213,7 @@ type RunRules struct {
 	BindingSuccess    []string        `doc:"binding.success,required" oneof:"index conversion receive"`
 	ReturnLast        Choice          `doc:"return.last,required" oneof:"none lambda single body"`
 	FailureTypes      FailureTypes    `doc:"failure.types,required"`
-	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test operand_type not_callable"`
+	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test operand_type not_callable import"`
 	FailureEffect     Choice          `doc:"failure.effect,required" oneof:"throw abort"`
 	BuildNames        map[string]bool `doc:"build.names,required"`
 }

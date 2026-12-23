@@ -17,7 +17,7 @@ var Overloadable = []string{
 	"compare", "in", "not_in", "has_key", "matches", "not_matches", "and", "or", "coalesce", "not",
 	"add", "sub", "mul", "div", "floor_div", "mod", "pow", "pos", "matmul", "ushr",
 	"neg", "bit_and", "bit_or", "bit_xor", "bit_not", "bit_clear", "shl", "shr", "concat", "address",
-	"dereference", "send", "receive", "propagate", "attempt", "pipe", "truth", "text", "iterate", "index",
+	"dereference", "send", "receive", "propagate", "attempt", "pipe", "truth", "text", "size", "iterate", "index",
 }
 
 // Has says whether a type can define an operator.

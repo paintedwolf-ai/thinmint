@@ -96,24 +96,8 @@ func (w functions) nested(n syntax.Node) *graph.Value {
 // the project, nor does what a row describes so.
 func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 	var by []call
-	if w.rules.NameReplaces == language.Yes {
-		for _, a := range n.All(syntax.PartAnnotations) {
-			value := a.One(syntax.PartValue)
-			if id := w.Identity(value); id.Outcome == resolve.External && slices.Contains(w.rules.ImportImplicit.Modules, id.Module) {
-				continue
-			}
-			if of := value.One(syntax.PartObject); value.Kind() == syntax.Member && of.Kind() == syntax.Name && of.Name() == n.Name() {
-				continue // another part of the same property
-			}
-			named := value
-			if value.Kind() == syntax.Call {
-				named = value.One(syntax.PartCallee)
-			}
-			if r := w.Row(named); r != nil && r.Effect == "none" {
-				continue
-			}
-			by = append(by, call{walker: w.walker, at: a, callee: w.eval(value)})
-		}
+	for _, a := range w.replacing(w.rules, n) {
+		by = append(by, call{walker: w.walker, at: a, callee: w.eval(a.One(syntax.PartValue))})
 	}
 	return func(v *graph.Value) *graph.Value {
 		for _, c := range slices.Backward(by) {
@@ -122,4 +106,29 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 		}
 		return v
 	}
+}
+
+// replacing lists the annotations of a declaration that can put something else in
+// its place.
+func (l *Lowerer) replacing(rules *language.Rules, n syntax.Node) (out []syntax.Node) {
+	if rules.NameReplaces != language.Yes {
+		return nil
+	}
+	for _, a := range n.All(syntax.PartAnnotations) {
+		value := a.One(syntax.PartValue)
+		if id := l.Identity(value); id.Outcome == resolve.External && slices.Contains(rules.ImportImplicit.Modules, id.Module) {
+			continue
+		}
+		if of := value.One(syntax.PartObject); value.Kind() == syntax.Member && of.Kind() == syntax.Name && of.Name() == n.Name() {
+			continue // another part of the same property
+		}
+		named := value
+		if value.Kind() == syntax.Call {
+			named = value.One(syntax.PartCallee)
+		}
+		if r := l.Row(named); r == nil || r.Effect != "none" {
+			out = append(out, a)
+		}
+	}
+	return out
 }

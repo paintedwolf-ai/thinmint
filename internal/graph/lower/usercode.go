@@ -3,7 +3,9 @@ package lower
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -100,4 +102,71 @@ func (w accessors) reads(n syntax.Node, object *graph.Value) *graph.Value {
 		return nil
 	}
 	return call{walker: w.walker, at: n, arguments: []argument{{value: object}}}.unresolved("a member that code of its class gives")
+}
+
+// methodsOf names what a call that a row describes runs on its arguments, as the
+// language rules name it, or nothing.
+func methodsOf(row *frameworks.CheckRow) string {
+	switch {
+	case row.Effect == "size", row.Effect == "text":
+		return row.Effect
+	case row.Effect == "quantifier", row.Iterates != "" && row.Iterates != "numbers":
+		return "iterate"
+	case row.Effect == "comparison" && row.Kind == "equal":
+		return "eq"
+	case row.Effect == "comparison" && row.Kind == "contains":
+		return "in"
+	}
+	return ""
+}
+
+// mayRunMethods says that a call that a row describes may run code of the
+// project: a type can define what it does, and one of the arguments is not known
+// to be of the language itself.
+func (r *reading) mayRunMethods(s checks.Step, arguments []*graph.Value) bool {
+	if len(r.rules.OperatorUser) == 0 && s.Row.Effect != "text" { // a text can come from a method in any language
+		return false
+	}
+	deep := s.Row.Effect == "text" || s.Row.Effect == "quantifier" || s.Row.Effect == "comparison"
+	fits := func(*graph.Value) bool { return true }
+	switch {
+	case s.Row.Iterates == "numbers":
+		fits = func(v *graph.Value) bool { return v.Type == "number" }
+	case methodsOf(s.Row) == "":
+		return false
+	case s.Row.Effect == "size":
+		fits = func(v *graph.Value) bool { return v.Type == "text" || v.Kind == collectionKind }
+	}
+	return slices.ContainsFunc(arguments, func(v *graph.Value) bool {
+		v = r.pointee(v)
+		return !fits(v) || !r.ofItself(v, deep, map[*graph.Value]bool{})
+	})
+}
+
+// ofItself says that a value has a type of the language itself, and if deep
+// also what it holds.
+func (w *state) ofItself(v *graph.Value, deep bool, seen map[*graph.Value]bool) bool {
+	if v == nil {
+		return false
+	}
+	if seen[v] {
+		return true // or the answer is no already
+	}
+	seen[v] = true
+	all := func(of []*graph.Value) bool {
+		return !slices.ContainsFunc(of, func(x *graph.Value) bool { return !w.ofItself(w.pointee(x), deep, seen) })
+	}
+	switch {
+	case w.about[v].literal != nil, slices.Contains([]string{"text", "number", "bool"}, v.Type):
+		return true
+	case v.Kind == joinKind:
+		return len(v.Deps) > 0 && all(v.Deps)
+	case v.Kind == comprehensionKind:
+		return len(v.Args) == 2 && v.Args[0] != nil && w.ofItself(w.pointee(v.Args[0]), false, seen) && (!deep || all(v.Args[1:]))
+	case v.Kind == collectionKind:
+		return !deep || !v.Unknown && all(v.Args)
+	case v.Kind == pairKind || v.Kind == spreadKind:
+		return all(v.Args)
+	}
+	return false
 }

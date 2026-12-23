@@ -178,6 +178,9 @@ func (c call) apply(fn *closure) *graph.Value {
 	if s.generates || fn.node.Has(syntax.IsAsync) && c.rules.CallAsync == language.Deferred {
 		return c.postpone(fn)
 	}
+	if fn.node != c.at && fn.node.Kind() == syntax.Function && !functionAround(fn.node.Parent()).Valid() && len(c.replacing(c.rules, fn.node)) > 0 {
+		s = replacedBy(s)
+	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
 	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
