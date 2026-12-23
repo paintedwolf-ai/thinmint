@@ -311,3 +311,32 @@ func TestLoopWithoutARound(t *testing.T) {
 		}
 	}
 }
+
+// Whether a call gives the size of its argument is known for the language and
+// for the functions of the project. Other code may give one.
+func TestSizeThatACallGives(t *testing.T) {
+	const of = "\n\n\ndef test_size():\n    xs = [1, 2]\n    assert "
+	words := map[graph.SizeKind]string{graph.SizeNone: "no size", graph.SizeStandard: "a size", graph.SizeUnknown: "unknown"}
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"len of the language":             {python("import pytest" + of + "len(xs) == 2\n"), "a size"},
+		"len of code outside":             {python("from vendorlib import len" + of + "len(xs) == 2\n"), "unknown"},
+		"function of a module outside":    {python("import vendorlib" + of + "vendorlib.count(xs) == 2\n"), "unknown"},
+		"name that nothing declares":      {python("import pytest" + of + "count(xs) == 2\n"), "unknown"},
+		"len that a caller gives":         {python("import pytest\n\n\n@pytest.fixture\ndef len():\n    import vendorlib\n    return vendorlib.count\n\n\ndef test_size(len):\n    xs = [1, 2]\n    assert len(xs) == 2\n"), "unknown"},
+		"function of the project":         {python("def first(xs):\n    return xs[0]" + of + "first(xs) == 1\n"), "no size"},
+		"len of Go":                       {golang("import \"testing\"\n\nfunc TestSize(t *testing.T) {\n\txs := []int{1, 2}\n\tif len(xs) != 2 {\n\t\tt.Fatal()\n\t}\n}\n"), "a size"},
+		"function of a Go module outside": {golang("import (\n\t\"testing\"\n\t\"example.com/other\"\n)\n\nfunc TestSize(t *testing.T) {\n\txs := []int{1, 2}\n\tif other.Count(xs) != 2 {\n\t\tt.Fatal()\n\t}\n}\n"), "unknown"},
+	} {
+		x := lowered(t, c.files)
+		if len(x.Checks) != 1 || len(x.Checks[0].Operands) == 0 {
+			t.Errorf("%s: checks %q, want one", name, stated(x))
+			continue
+		}
+		if got := words[x.Checks[0].Operands[0].SizeKind]; got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}

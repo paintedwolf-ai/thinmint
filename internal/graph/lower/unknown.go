@@ -77,6 +77,7 @@ func contents(n syntax.Node) (u unknown) {
 func (c call) unresolved(reason string) *graph.Value {
 	v := c.operation()
 	v.Origin.Unknown = true
+	v.SizeKind = graph.SizeUnknown
 	reach := c.values()
 	for r := c.receiver; r != nil; r = r.Receiver {
 		reach = append(reach, r)
@@ -126,10 +127,6 @@ func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
 			sees = append(sees, w.runsLater(fn, by)...)
 		}
 	}
-	for _, s := range slices.Clone(w.byFrame[w.globals]) {
-		if s.written && w.now.env.get(s) != nil && len(w.standing.in[s]) == 0 {
-			w.lose(s, by)
-		}
-	}
+	w.loseOutside(by)
 	return sees
 }

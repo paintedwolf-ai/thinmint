@@ -253,10 +253,18 @@ func (w stage) begin(d *double) {
 	}
 	d.before = w.now.env.get(d.at)
 	if !slices.Contains(w.standing.in[d.at], d) {
-		w.standing.in[d.at] = append(w.standing.in[d.at], d)
+		w.stands(d)
 		w.standing.begun = append(w.standing.begun, d)
 	}
 	w.set(d.at, d.value)
+}
+
+// stands notes that a double can be in a place from here on.
+func (w stage) stands(d *double) {
+	w.standing.in[d.at] = append(w.standing.in[d.at], d)
+	if d.at.stood == 0 {
+		d.at.stood = w.tick()
+	}
 }
 
 // end puts back what stood there before. On a path where the double never
@@ -345,7 +353,7 @@ func (w stage) doubted(d *double, by *graph.Value) {
 		return
 	}
 	if !slices.Contains(w.standing.in[d.at], d) {
-		w.standing.in[d.at] = append(w.standing.in[d.at], d)
+		w.stands(d)
 	}
 	spread{w.state}.lose(d.at, by)
 }

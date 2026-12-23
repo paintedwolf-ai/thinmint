@@ -110,7 +110,10 @@ func (e *event) or(o *event) *event {
 
 // caught marks an earlier exit of the path as stopped by a handler, or replaced
 // by an exit of the cleanup it ran.
-type caught struct{ exit *graph.Exit }
+type caught struct {
+	exit   *graph.Exit
+	goesOn *graph.Region // the region of the handler that stopped it
+}
 
 // choice is what holds on one path only: the truth of a condition, or which
 // value a joined value is.
@@ -445,7 +448,7 @@ func (w *ways) join(base *env, flows ...flow) flow {
 			same = same && values[i] == one
 		}
 		if same {
-			if one != base.get(s) || s.object != nil {
+			if one != base.get(s) || s.losses != nil {
 				w.put(out.env, s, one)
 			}
 			continue

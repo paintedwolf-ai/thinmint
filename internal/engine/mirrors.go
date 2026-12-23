@@ -81,6 +81,11 @@ func effectFree(op *graph.Operation) query.Truth {
 	return not(given("Operation.Effects", len(op.Effects) > 0))
 }
 
+// effectsOpen reports whether a call may change more than its effects say.
+func effectsOpen(op *graph.Operation) bool {
+	return !op.Pure && (len(op.Effects) == 0 && effectFree(op) != query.True || op.Summary != nil && !op.Summary.Complete)
+}
+
 // Match the bound response only. Invocation arguments are also dependencies
 // of the call and cannot establish what the stub returns.
 func configuredValue(op *graph.Operation, expected *graph.Value) query.Truth {

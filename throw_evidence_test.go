@@ -115,13 +115,13 @@ func TestExpectedFailureContracts(t *testing.T) {
 	}{
 		{"subclass", "pytest.raises(OSError)", "BrokenPipeError()", true, true},
 		{"alias", "pytest.raises(IOError)", "OSError()", true, true},
-		{"errno selects a subclass", "pytest.raises(FileNotFoundError)", "OSError(2, 'x')", false, false},
+		{"errno selects a subclass", "pytest.raises(FileNotFoundError)", "OSError(2, 'x')", true, true},
 		{"unrelated", "pytest.raises(ValueError)", "KeyError('x')", false, true},
 		{"tuple member", "pytest.raises((KeyError, ValueError))", "ValueError('x')", true, true},
 		{"tuple without member", "pytest.raises((KeyError, TypeError))", "ValueError('x')", false, true},
-		{"tuple with local type", "pytest.raises((KeyError, Local))", "ValueError('x')", false, false},
+		{"tuple with local type", "pytest.raises((KeyError, Local))", "ValueError('x')", false, true},
 		{"message filter", "pytest.raises(ValueError, match='y')", "ValueError('x')", false, false},
-		{"system exit under Exception", "pytest.raises(Exception)", "SystemExit()", false, false},
+		{"system exit under Exception", "pytest.raises(Exception)", "SystemExit()", false, true},
 		{"system exit by name", "pytest.raises(SystemExit)", "SystemExit()", true, true},
 		{"warning manager", "pytest.warns(UserWarning)", "ValueError('x')", false, true},
 	} {

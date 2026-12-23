@@ -71,6 +71,15 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		"go expected calls with links that have no row": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\nfunc TestA(t *testing.T) {\n\tm := new(mock.Mock)\n" + repeat(n/10, "\tm.On(\"Save\", #).Return(#).WaitUntil(after(#)).Run(note).Once()\n") + "\tm.AssertExpectations(t)\n}\n"}
 		},
+		"go variables outside the functions beside calls": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\n" + repeat(n, "var a# int\n") + "\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta# = #\n") + repeat(n, "\tsend(#)\n") + "\tif a0 != 0 {\n\t\tt.Fatal()\n\t}\n}\n"}
+		},
+		"go variable that is only declared, read between calls": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nvar limit, other int\n\nfunc TestA(t *testing.T) {\n\tother = 1\n" + repeat(n, "\tsend(#)\n\tif limit != 3 {\n\t\tt.Fatal()\n\t}\n") + "}\n"}
+		},
+		"py patched name, read between calls": func(n int) map[string]string {
+			return map[string]string{"shop.py": "LIMIT = 3\nother = 1\n", "test_a.py": "import shop\n\ncount = 0\n\ndef test_a(monkeypatch):\n    global count\n    count = 1\n    monkeypatch.setattr(shop, 'LIMIT', 5)\n" + repeat(n, "    send(#)\n    assert shop.LIMIT == 5\n")}
+		},
 		"go literals": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + repeat(n, "\tif got := total(func() int { return # }); got != # {\n\t\tt.Errorf(\"got %d\", got)\n\t}\n") + "}\n"}
 		},

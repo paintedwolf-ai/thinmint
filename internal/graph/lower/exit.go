@@ -117,10 +117,14 @@ func (w *ways) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 // changed notes that a handler could tell the next exit from the one before. A
 // variable that ends with the region a handler belongs to makes no difference.
 func (w *ways) changed(s *slot) {
-	if s != nil && s.frame != nil && w.watching.Valid() && s.name.Scope.Valid() && within(s.name.Scope, w.watching) {
-		return
+	if s == nil || !w.unwatched(s) {
+		w.version++
 	}
-	w.version++
+}
+
+// unwatched says that a variable ends with the code whose failures matter now.
+func (w *ways) unwatched(s *slot) bool {
+	return s.frame != nil && w.watching.Valid() && s.name.Scope.Valid() && within(s.name.Scope, w.watching)
 }
 
 // exits runs code and returns how it is left, apart from reaching its end.
@@ -243,7 +247,7 @@ func (w *ways) proceed(c *cleaning, inner []leaving) {
 		for i := range l.flow.paths {
 			p := &l.flow.paths[i]
 			if x := p.pending.exit; x != nil && !x.settled {
-				w.recordOn(p, caught{x.exit})
+				w.recordOn(p, caught{exit: x.exit})
 			}
 			p.pending = p.pending.before
 		}
@@ -272,7 +276,7 @@ func (w *ways) proceed(c *cleaning, inner []leaving) {
 func (w *ways) catch(l leaving, accepts verdict) flow {
 	f := flow{slices.Clone(l.flow.paths), l.flow.env.push()} // the code that went on still reads the other
 	for i := range f.paths {
-		w.recordOn(&f.paths[i], caught{l.exit})
+		w.recordOn(&f.paths[i], caught{l.exit, w.region})
 	}
 	// Whether a call throws what the handler takes is open like every failure
 	// of a call. It leaves nothing on the path unknown.

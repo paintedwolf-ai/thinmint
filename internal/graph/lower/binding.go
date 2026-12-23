@@ -80,7 +80,7 @@ func (w *walker) declares(targets []syntax.Node) {
 			continue
 		}
 		if b := w.Identity(t).Binding; b != (resolve.Binding{}) {
-			if s := w.slotOf(b); !s.written && s.first == nil {
+			if s := w.slotOf(b); s.written == 0 && s.first == nil {
 				s.declared = true
 			}
 		}

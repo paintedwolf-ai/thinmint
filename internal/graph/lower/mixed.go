@@ -54,6 +54,8 @@ func (w *ways) mixIn(m *wayOut, into *env, s *slot) {
 	old, v := into.get(s), w.now.env.get(s)
 	widest := w.widest(old, v)
 	switch {
+	case old == v && v != nil && s.frame != nil && s.losses != nil:
+		w.put(into, s, v) // it is known again after what is lost now
 	case old == v || w.now.env.unset(s):
 	case into.unset(s):
 		w.put(into, s, v)
@@ -64,7 +66,7 @@ func (w *ways) mixIn(m *wayOut, into *env, s *slot) {
 		w.put(into, s, m.cells[s])
 	case v != nil && !slices.Contains(old.Deps, v):
 		old.Deps = append(old.Deps, v)
-		if s.object != nil {
+		if s.losses != nil {
 			w.put(into, s, old) // it is known again after what the object lost
 		}
 		if old.Type != v.Type {

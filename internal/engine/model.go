@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // One arena per root. Pointer equality preserves aliases without equating
@@ -140,7 +139,7 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["arguments"] = many(a, v.Arguments)
 		n.Fields["results"] = many(a, v.Results)
 		n.Fields["effects"] = many(a, v.Effects)
-		if v.Unknown || len(v.Effects) == 0 && effectFree(v) != query.True {
+		if v.Unknown || effectsOpen(v) {
 			incomplete(n, "effects")
 		}
 	case *graph.Effect:
