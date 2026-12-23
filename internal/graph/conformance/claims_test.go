@@ -161,6 +161,25 @@ var claims = []claim{
 	{"state of an object", "py", "T702", "clear", "c = shop.Cart()\n    c.add(2)\n    assert c.total() == 1"},
 }
 
+// TestPatchThatOutlivesItsTest runs a test after one whose patch stays until the
+// run ends, so that another function answers.
+func TestPatchThatOutlivesItsTest(t *testing.T) {
+	plan := *pairPlan(t)
+	const own = "import shop\n\n\ndef test_it():\n    assert shop.fetch(1)\n"
+	for before, want := range map[string]string{
+		"": "match",
+		"def test_before(mocker):\n    mocker.patch('shop.fetch', new=lambda x: 0)\n\n\n":                 "match",
+		"def test_before(session_mocker):\n    session_mocker.patch('shop.fetch', new=lambda x: 0)\n\n\n": "unknown",
+	} {
+		got, detail, _ := answer(plan, pair{Surface: "py", Rule: "T405"}, &pairCase{Expect: []string{want}, files: map[string]string{
+			"shop.py": pyShop, "test_shop.py": strings.Replace(own, "def test_it", before+"def test_it", 1),
+		}})
+		if got != want {
+			t.Errorf("after %q: got %s, want %s: %s", before, got, want, detail)
+		}
+	}
+}
+
 func (c claim) files() map[string]string {
 	if c.surface == "go" {
 		return map[string]string{"shop.go": goShop, "shop_test.go": goHead + c.source + "\n}\n"}
