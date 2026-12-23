@@ -15,6 +15,7 @@ func escapeNamed(name string) escape {
 	return map[string]escape{
 		"cpp_macro_body":  cppMacroBody,
 		"go_build_line":   goBuildLine,
+		"go_new_value":    goNewValue,
 		"rust_token_tree": rustTokenTree,
 		"php_doc_tag":     phpDocTag,
 		"grouping":        group,
