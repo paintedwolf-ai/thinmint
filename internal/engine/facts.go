@@ -224,8 +224,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(nothing)
-		case "occurs":
-			if route, _ := other.(*graph.Path); v.Occurs(route) {
+		case "sole_passing_path":
+			if route, _ := other.(*graph.Path); v.SolePassingPath(route) {
 				return query.True
 			}
 			return query.Unknown

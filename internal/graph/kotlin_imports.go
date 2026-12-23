@@ -12,12 +12,11 @@ type kotlinImport struct {
 }
 
 type kotlinImportIndex struct {
-	pkg          string
-	imports      map[string]kotlinImport
-	wildcards    []string
-	localTypes   map[string]bool
-	localFuncs   map[string]bool
-	localMethods map[string]bool
+	pkg        string
+	imports    map[string]kotlinImport
+	wildcards  []string
+	localTypes map[string]bool
+	localFuncs map[string]bool
 }
 
 func kotlinUnwrapName(raw string) string {
@@ -26,10 +25,9 @@ func kotlinUnwrapName(raw string) string {
 
 func (s source) buildKotlinImports(root *node) *kotlinImportIndex {
 	idx := &kotlinImportIndex{
-		imports:      map[string]kotlinImport{},
-		localTypes:   map[string]bool{},
-		localFuncs:   map[string]bool{},
-		localMethods: map[string]bool{},
+		imports:    map[string]kotlinImport{},
+		localTypes: map[string]bool{},
+		localFuncs: map[string]bool{},
 	}
 	bindImport := func(localName, owner, member string) {
 		if localName == "" {
@@ -93,11 +91,6 @@ func (s source) buildKotlinImports(root *node) *kotlinImportIndex {
 		}
 	}
 
-	collectKotlinLocals(s, root, idx)
-	return idx
-}
-
-func collectKotlinLocals(s source, root *node, idx *kotlinImportIndex) {
 	traverse(root, func(n *node) bool {
 		switch kind(n) {
 		case "class_declaration", "object_declaration":
@@ -105,17 +98,17 @@ func collectKotlinLocals(s source, root *node, idx *kotlinImportIndex) {
 				idx.localTypes[name] = true
 			}
 		case "function_declaration":
-			// Top-level functions and class/object methods shadow imports.
-			if name := kotlinUnwrapName(s.text(field(n, "name"))); name != "" {
-				if kind(n.Parent()) == "source_file" {
+			// Top-level functions and extension/infix functions shadow imports.
+			if kind(n.Parent()) == "source_file" {
+				if name := kotlinUnwrapName(s.text(field(n, "name"))); name != "" {
 					idx.localFuncs[name] = true
-				} else {
-					idx.localMethods[name] = true
 				}
 			}
 		}
 		return true
 	})
+
+	return idx
 }
 
 // resolveType resolves a simple or qualified Kotlin type name to (owner, simpleName).
@@ -206,7 +199,7 @@ func (idx *kotlinImportIndex) resolveCall(s source, obj, method string) (*fw.Tab
 	}
 
 	if obj == "" {
-		if idx.localFuncs[method] || idx.localMethods[method] {
+		if idx.localFuncs[method] {
 			return nil, fw.Binding{}, fw.Entry{}, "", false
 		}
 		if imp, ok := idx.imports[method]; ok {
@@ -267,26 +260,6 @@ func (idx *kotlinImportIndex) resolveCall(s source, obj, method string) (*fw.Tab
 		return foundT, foundBind, foundE, foundRole, true
 	}
 	return nil, fw.Binding{}, fw.Entry{}, "", false
-}
-
-// hasUnboundWildcard reports whether any wildcard import names a package or
-// type outside the bound framework tables, which could ambiguously provide an
-// imported symbol.
-func (idx *kotlinImportIndex) hasUnboundWildcard(s source, obj string) bool {
-	if idx == nil {
-		return false
-	}
-	for _, pkg := range idx.wildcards {
-		if obj != "" {
-			if _, _, bound := s.fw.Bound(s.lang, fw.Import, pkg+"."+obj); bound {
-				continue
-			}
-		}
-		if _, _, bound := s.fw.Bound(s.lang, fw.Import, pkg); !bound {
-			return true
-		}
-	}
-	return false
 }
 
 func kotlinFrameworkLabels(s source, root *node, add func(string)) {

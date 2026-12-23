@@ -56,7 +56,7 @@ Total live registered facts: **101** (`78` primitive + `11` derivable + `12` rep
 | `on_modeled_path` | `(Test, Check)` | `true` if `Check` executes on a modeled path before any construct unknown; `unknown` if body control flow is incomplete, no paths are modeled, or whether a path gets to `Check` is not known |
 | `all_paths_exit_before` | `(Test, Check)` | `true` if every modeled path terminates via `return`/`fail`/`skip`/uncaught `throw` before `Check`; `unknown` if body control flow is incomplete, no paths are modeled, or any path is unknown, or a path gets to `Check` only if an unresolved call throws |
 | `checks_nothing_on` | `(Test, Path)` | `true` if no check runs on `Path`; `unknown` if the path is unknown, or an unknown call on it gets a value that a check could be about |
-| `occurs` | `(Test, Path)` | `true` if each run on which the test passes takes `Path`, since no other path can pass; `unknown` otherwise; never `false` |
+| `sole_passing_path` | `(Test, Path)` | `true` if each run on which the test passes takes `Path`, since no other path can pass; `unknown` otherwise; never `false` |
 | `modeled_check` | `(Check)` | `unknown` if `Check.Kind == "condition"` or `Check.Inert`; `true` otherwise |
 | `flow_kind` | `(FlowEdge, FlowKind)` | Never `unknown` (`def_use`, `arg_param`, `receiver_member`, `result_consumer`) |
 | `records` | `(Value, RecordKind)` | `true` if the row of a member says that a double keeps there the arguments of its calls (`arguments`), or only whether and how often it was called (`count`); `unknown` if the row does not say which; `Value.double` is the double |

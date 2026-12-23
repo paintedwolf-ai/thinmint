@@ -1150,22 +1150,6 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "occurs"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
                   "const": "on_modeled_path"
                 },
                 {
@@ -1556,6 +1540,22 @@
               "prefixItems": [
                 {
                   "const": "skipped"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "sole_passing_path"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"

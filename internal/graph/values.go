@@ -10,13 +10,12 @@ import (
 )
 
 type analysis struct {
-	p            *program
-	test         *Test
-	active       map[*unit]bool
-	plainDoubles map[*Value]bool
-	budget       int
-	targets      int
-	state        int
+	p       *program
+	test    *Test
+	active  map[*unit]bool
+	budget  int
+	targets int
+	state   int
 }
 
 type frame struct {
@@ -47,7 +46,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	if u.dynamicRows {
 		t.declarationUnknown("dynamic rows", t.Span)
 	}
-	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, plainDoubles: map[*Value]bool{}, budget: 20000}
+	a := &analysis{p: p, test: t, active: map[*unit]bool{u: true}, budget: 20000}
 	f := frame{analysis: a, u: u, vars: map[string]*Value{}, mocks: map[*Value]*Value{}, invalid: map[string]bool{}, reassigned: map[string]bool{}, configuredDoubles: map[string]bool{}, configuredMockOps: map[string]*Operation{}}
 	for i, arg := range row {
 		v := f.resolve(arg)

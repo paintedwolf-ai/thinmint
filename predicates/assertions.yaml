@@ -28,57 +28,6 @@ predicates:
       as: operand
       where:
         fact: [production_value, operand]
-# check.of_arguments(t, c, calls): c looks at the arguments that the double of
-# calls got: at a part of what it recorded, or by an interaction check that names
-# one. The length of a record, and that there is one, say nothing of them.
-- name: check.of_arguments
-  params: [{t: Test}, {c: Check}, {calls: Value}]
-  where:
-    any:
-    - all:
-      - fact: [check_operator, c, interaction]
-      - not:
-          fact: [check_variant, c, negated]
-      - fact: [same, c.subject.double, calls.double]
-      - fact: [same_recording, c.subject, calls]
-      - exists:
-          from: c.operands
-          as: arg
-          where:
-            all:
-            - not:
-                fact: [same, arg, c.subject]
-            - not:
-                fact: [wildcard, arg]
-    - all:
-      - not:
-          fact: [check_operator, c, inert]
-      - not:
-          fact: [check_operator, c, interaction]
-      - not:
-          call: [check.presence, c]
-      - exists:
-          from: t.values
-          as: held
-          where:
-            all:
-            - fact: [records, held, arguments]
-            - fact: [same, held.double, calls.double]
-            - fact: [same_recording, held, calls]
-            - exists:
-                from: c.operands
-                as: operand
-                where:
-                  all:
-                  - not:
-                      fact: [size, operand]
-                  - not:
-                      all:
-                      - fact: [same, operand, held]
-                      - any:
-                        - fact: [check_operator, c, truthy]
-                        - fact: [check_operator, c, falsy]
-                  - call: [value.depends_on, operand, held]
 # check.boundary(c): Check asserts a text prefix or suffix boundary.
 # Returns Unknown on unmodeled condition checks.
 # Applicable surfaces: go, py, js, ts, tsx, rs (textBoundary not lowered on

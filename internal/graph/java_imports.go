@@ -18,15 +18,13 @@ type javaImportIndex struct {
 	statics         map[string]javaStaticImport
 	staticWildcards []string
 	localTypes      map[string]bool
-	localMethods    map[string]bool
 }
 
 func (s source) buildJavaImports(root *node) *javaImportIndex {
 	idx := &javaImportIndex{
-		types:        map[string]string{},
-		statics:      map[string]javaStaticImport{},
-		localTypes:   map[string]bool{},
-		localMethods: map[string]bool{},
+		types:      map[string]string{},
+		statics:    map[string]javaStaticImport{},
+		localTypes: map[string]bool{},
 	}
 	bindType := func(simple, fqn string) {
 		if simple == "" {
@@ -100,24 +98,17 @@ func (s source) buildJavaImports(root *node) *javaImportIndex {
 		}
 	}
 
-	collectJavaLocals(s, root, idx)
-	return idx
-}
-
-func collectJavaLocals(s source, root *node, idx *javaImportIndex) {
 	traverse(root, func(n *node) bool {
 		switch kind(n) {
 		case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration":
 			if name := s.text(field(n, "name")); name != "" {
 				idx.localTypes[name] = true
 			}
-		case "method_declaration":
-			if name := s.text(field(n, "name")); name != "" {
-				idx.localMethods[name] = true
-			}
 		}
 		return true
 	})
+
+	return idx
 }
 
 // resolveType resolves a simple or qualified Java type name to its (owner/package, simpleName).
@@ -209,9 +200,6 @@ func (idx *javaImportIndex) resolveCall(s source, obj, method string) (*fw.Table
 	}
 
 	if obj == "" {
-		if idx.localMethods[method] {
-			return nil, fw.Binding{}, fw.Entry{}, "", false
-		}
 		if st, ok := idx.statics[method]; ok {
 			if st.owner == "" {
 				return nil, fw.Binding{}, fw.Entry{}, "", false
@@ -270,38 +258,6 @@ func (idx *javaImportIndex) resolveCall(s source, obj, method string) (*fw.Table
 		return foundT, foundBind, foundE, foundRole, true
 	}
 	return nil, fw.Binding{}, fw.Entry{}, "", false
-}
-
-// hasUnboundStaticWildcard reports whether any static wildcard import names a
-// type outside the bound framework tables, which could ambiguously provide a
-// statically imported method.
-func (idx *javaImportIndex) hasUnboundStaticWildcard(s source) bool {
-	if idx == nil {
-		return false
-	}
-	for _, owner := range idx.staticWildcards {
-		if _, _, bound := s.fw.Bound(s.lang, fw.Import, owner); !bound {
-			return true
-		}
-	}
-	return false
-}
-
-// hasUnboundTypeWildcard reports whether any type wildcard import besides the
-// matched framework package could shadow obj with an unknown local/user type.
-func (idx *javaImportIndex) hasUnboundTypeWildcard(s source, obj string) bool {
-	if idx == nil {
-		return false
-	}
-	for _, pkg := range idx.typeWildcards {
-		if _, _, bound := s.fw.Bound(s.lang, fw.Import, pkg+"."+obj); bound {
-			continue
-		}
-		if _, _, bound := s.fw.Bound(s.lang, fw.Import, pkg); !bound {
-			return true
-		}
-	}
-	return false
 }
 
 func javaFrameworkLabels(s source, root *node, add func(string)) {

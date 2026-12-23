@@ -101,7 +101,6 @@ func javaAdapter() *adapter {
 				imp := s.buildJavaImports(root)
 				m.pkg = imp.pkg
 				m.typeImports = imp.types
-				m.javaImports = imp
 			},
 			frameworkLabels: javaFrameworkLabels,
 			initBuilder: func(b *builder, root *node) {

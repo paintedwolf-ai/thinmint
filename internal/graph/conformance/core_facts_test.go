@@ -1221,7 +1221,7 @@ func TestResourceMayFail(t *testing.T) {
 	}
 }
 
-func TestAPathThatOccurs(t *testing.T) {
+func TestASolePassingPath(t *testing.T) {
 	for name, c := range map[string]struct {
 		body string
 		want []bool // of the paths on which the test passes
@@ -1239,43 +1239,56 @@ func TestAPathThatOccurs(t *testing.T) {
 		var got []bool
 		for _, p := range x.Paths {
 			if p.IsSuccessful() {
-				got = append(got, x.Occurs(p))
-			} else if x.Occurs(p) {
-				t.Errorf("%s: a path that does not pass occurs", name)
+				got = append(got, x.SolePassingPath(p))
+			} else if x.SolePassingPath(p) {
+				t.Errorf("%s: a path that does not pass is reported as sole passing path", name)
 			}
 		}
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %v, want %v", name, got, c.want)
 		}
 	}
-	// Edge cases: foreign path, skipped test, uncertain alternative, merged path.
+	// Edge cases: foreign, skipped, may-skip, unknown, construct, merged, bypass/passing alternative, incomplete body.
 	foreign := &graph.Path{}
 	empty := &graph.Test{}
-	if empty.Occurs(foreign) {
-		t.Errorf("empty test must not report Occurs for a foreign path")
+	if empty.SolePassingPath(foreign) {
+		t.Errorf("empty test must not report SolePassingPath for a foreign path")
 	}
 	p1 := &graph.Path{}
 	skipped := &graph.Test{Skipped: true, Paths: []*graph.Path{p1}}
-	if skipped.Occurs(p1) {
-		t.Errorf("skipped test must not report Occurs")
+	if skipped.SolePassingPath(p1) {
+		t.Errorf("skipped test must not report SolePassingPath")
 	}
 	maySkip := &graph.Test{MaySkip: true, Paths: []*graph.Path{p1}}
-	if maySkip.Occurs(p1) {
-		t.Errorf("may-skip test must not report Occurs")
+	if maySkip.SolePassingPath(p1) {
+		t.Errorf("may-skip test must not report SolePassingPath")
 	}
 	merged := &graph.Path{Merged: true}
 	withMerged := &graph.Test{Paths: []*graph.Path{p1, merged}}
-	if withMerged.Occurs(p1) || withMerged.Occurs(merged) {
-		t.Errorf("test with merged path must not report Occurs")
+	if withMerged.SolePassingPath(p1) || withMerged.SolePassingPath(merged) {
+		t.Errorf("test with merged path must not report SolePassingPath")
 	}
 	uncertain := &graph.Path{Unknown: true}
 	withUncertain := &graph.Test{Paths: []*graph.Path{p1, uncertain}}
-	if withUncertain.Occurs(p1) {
-		t.Errorf("test with uncertain alternative must not report Occurs")
+	if withUncertain.SolePassingPath(p1) || withUncertain.SolePassingPath(uncertain) {
+		t.Errorf("test with uncertain alternative must not report SolePassingPath")
+	}
+	constructPath := &graph.Path{Construct: true}
+	withConstruct := &graph.Test{Paths: []*graph.Path{constructPath}}
+	if withConstruct.SolePassingPath(constructPath) {
+		t.Errorf("construct path must not report SolePassingPath")
+	}
+	incompleteBody := &graph.Test{Paths: []*graph.Path{p1}, Unknowns: []*graph.Unknown{{Extent: graph.DeclarationExtent}}}
+	if incompleteBody.SolePassingPath(p1) {
+		t.Errorf("incomplete-body test must not report SolePassingPath")
+	}
+	withBypass := &graph.Test{Paths: []*graph.Path{p1, {}}}
+	if withBypass.SolePassingPath(p1) {
+		t.Errorf("test with another passing/bypass path must not report SolePassingPath")
 	}
 	failingOnly := &graph.Test{Paths: []*graph.Path{{Exits: []*graph.Exit{{Kind: "throw"}}}}}
-	if failingOnly.Occurs(foreign) {
-		t.Errorf("test with only failing paths must not report Occurs for a foreign path")
+	if failingOnly.SolePassingPath(foreign) {
+		t.Errorf("test with only failing paths must not report SolePassingPath for a foreign path")
 	}
 }
 

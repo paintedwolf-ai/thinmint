@@ -190,8 +190,26 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 			}
 		}
 	case "java", "kt":
-		if resolveJVMDoubleCall(f, mod, v, o) {
-			return true
+		if strings.Contains(mod.framework, "mockito") {
+			method := lastMemberSegment(v.Name)
+			if t, _, ok := f.p.fw.Bound(f.u.lang, fw.Import, "org.mockito.Mockito"); ok {
+				if e, listed := t.Names[method]; listed {
+					switch e.Effect {
+					case fw.Double:
+						v.Double = true
+						v.DoubleAutoMembers = e.AutoMembers
+						v.DoubleConfigured = len(v.Args) > 1
+						o.MockSetup = true
+						o.Target = "double:" + method
+						return true
+					case fw.Wildcard:
+						v.Wildcard = true
+						o.Pure = true
+						o.Target = "wildcard:" + method
+						return true
+					}
+				}
+			}
 		}
 	case "cs":
 		if strings.Contains(mod.framework, "moq") {
@@ -252,6 +270,7 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 					case fw.Double:
 						v.Double = true
 						v.DoubleAutoMembers = e.AutoMembers
+						v.DoubleConfigured = len(v.Args) > 1
 						o.MockSetup = true
 						o.Target = "double:" + method
 						return true
@@ -312,101 +331,6 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 				}
 			}
 		}
-	}
-	if recv := v.Receiver; recv != nil && f.plainDoubles[recv] && !recv.DoubleConfigured && !recv.Unknown {
-		base, _, _ := strings.Cut(v.Name, ".")
-		if !f.configuredDoubles[v.Name] && !f.configuredDoubles[base] {
-			o.Target = "double:" + v.Name
-			return true
-		}
-	}
-	return false
-}
-
-// resolveJVMDoubleCall resolves Java and Kotlin Mockito double and wildcard
-// calls through the file's import index rather than file-wide framework labels,
-// rejecting local shadows, receiver variables, and ambiguous wildcard imports.
-func resolveJVMDoubleCall(f *frame, mod module, v *Value, o *Operation) bool {
-	obj, method := "", stripGenerics(v.Name)
-	if dot := strings.LastIndexByte(v.Name, '.'); dot > 0 {
-		obj = v.Name[:dot]
-		method = stripGenerics(v.Name[dot+1:])
-	}
-	if method == "" {
-		return false
-	}
-	if obj == "" {
-		if f.vars[method] != nil {
-			return false
-		}
-	} else {
-		base, _, _ := strings.Cut(obj, ".")
-		if f.vars[base] != nil {
-			return false
-		}
-	}
-	src := source{lang: f.u.lang, fw: f.p.fw}
-	var (
-		t  *fw.Table
-		e  fw.Entry
-		ok bool
-	)
-	switch f.u.lang {
-	case "java":
-		idx := mod.javaImports
-		if idx == nil {
-			return false
-		}
-		t, _, e, _, ok = idx.resolveCall(src, obj, method)
-		if !ok || t == nil || t.Framework != "mockito" {
-			return false
-		}
-		if obj == "" {
-			if _, explicit := idx.statics[method]; !explicit && idx.hasUnboundStaticWildcard(src) {
-				return false
-			}
-		} else if !strings.Contains(obj, ".") {
-			if _, explicit := idx.types[obj]; !explicit && idx.hasUnboundTypeWildcard(src, obj) {
-				return false
-			}
-		}
-	case "kt":
-		idx := mod.kotlinImports
-		if idx == nil {
-			return false
-		}
-		t, _, e, _, ok = idx.resolveCall(src, obj, method)
-		if !ok || t == nil || t.Framework != "mockito" {
-			return false
-		}
-		if obj == "" {
-			if _, explicit := idx.imports[method]; !explicit && idx.hasUnboundWildcard(src, "") {
-				return false
-			}
-		} else if !strings.Contains(obj, ".") {
-			if _, explicit := idx.imports[obj]; !explicit && idx.hasUnboundWildcard(src, obj) {
-				return false
-			}
-		}
-	default:
-		return false
-	}
-	switch e.Effect {
-	case fw.Double:
-		v.Double = true
-		v.DoubleAutoMembers = e.AutoMembers
-		v.DoubleConfigured = len(v.Args) != 1
-		o.MockSetup = true
-		o.Target = "double:" + method
-		if !v.DoubleConfigured {
-			f.plainDoubles[v] = true
-		}
-		return true
-	case fw.Wildcard:
-		v.Wildcard = true
-		o.Pure = true
-		o.Target = "wildcard:" + method
-		return true
 	}
 	return false
 }

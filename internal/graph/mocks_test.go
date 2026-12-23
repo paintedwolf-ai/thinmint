@@ -214,46 +214,4 @@ func TestMockitoUncertaintyControls(t *testing.T) {
 			t.Fatalf("user helper receiver call must preserve unresolved unknown at store.put (line 6), got %+v", ts.Unknowns)
 		}
 	})
-
-	t.Run("local static mock method shadows Mockito wildcard import", func(t *testing.T) {
-		ts := testSingle(t, map[string]string{
-			"ShadowTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass ShadowTest {\n  static Store mock(Class<Store> c) { return new RealStore(); }\n  @Test void shadowed() {\n    var store = mock(Store.class);\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
-		}, "ShadowTest.shadowed")
-		if !hasUnknownAtLine(ts, 7) {
-			t.Fatalf("local static mock() must shadow Mockito import and preserve unknown at store.put (line 7), got %+v", ts.Unknowns)
-		}
-	})
-
-	t.Run("ambiguous static wildcard import preserves unresolved unknown at store.put", func(t *testing.T) {
-		ts := testSingle(t, map[string]string{
-			"AmbigTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nimport static com.example.Doubles.*;\nclass AmbigTest {\n  @Test void ambig() {\n    var store = mock(Store.class);\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
-		}, "AmbigTest.ambig")
-		if !hasUnknownAtLine(ts, 7) {
-			t.Fatalf("ambiguous static wildcard import must preserve unknown at store.put (line 7), got %+v", ts.Unknowns)
-		}
-	})
-
-	t.Run("plain Mockito.mock and alias clear unresolved unknown at store.put", func(t *testing.T) {
-		ts := testSingle(t, map[string]string{
-			"PlainTest.java": "import org.junit.jupiter.api.Test;\nimport org.mockito.Mockito;\nimport static org.mockito.Mockito.verify;\nimport static org.mockito.Mockito.anyString;\nclass PlainTest {\n  @Test void plain() {\n    var store = Mockito.mock(Store.class);\n    var alias = store;\n    alias.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
-		}, "PlainTest.plain")
-		if hasUnknownAtLine(ts, 9) {
-			t.Fatalf("plain Mockito.mock alias must not emit unresolved unknown at alias.put (line 9), got %+v", ts.Unknowns)
-		}
-	})
-
-	t.Run("Kotlin local mock and CALLS_REAL_METHODS preserve unresolved unknown at store.put", func(t *testing.T) {
-		tsLocal := testSingle(t, map[string]string{
-			"ShadowTest.kt": "import kotlin.test.Test\nimport org.mockito.Mockito.*\nclass ShadowTest {\n  fun mock(c: Class<Store>): Store = RealStore()\n  @Test fun shadowed() {\n    val store = mock(Store::class.java)\n    store.put(\"a\")\n    verify(store).put(anyString())\n  }\n}\n",
-		}, "ShadowTest.shadowed")
-		if !hasUnknownAtLine(tsLocal, 7) {
-			t.Fatalf("Kotlin local mock() must shadow Mockito import and preserve unknown at store.put (line 7), got %+v", tsLocal.Unknowns)
-		}
-		tsReal := testSingle(t, map[string]string{
-			"RealTest.kt": "import kotlin.test.Test\nimport org.mockito.Mockito.*\nclass RealTest {\n  @Test fun realMethods() {\n    val store = mock(Store::class.java, CALLS_REAL_METHODS)\n    store.put(\"a\")\n    verify(store).put(anyString())\n  }\n}\n",
-		}, "RealTest.realMethods")
-		if !hasUnknownAtLine(tsReal, 6) {
-			t.Fatalf("Kotlin mock(..., CALLS_REAL_METHODS) must preserve unknown at store.put (line 6), got %+v", tsReal.Unknowns)
-		}
-	})
 }

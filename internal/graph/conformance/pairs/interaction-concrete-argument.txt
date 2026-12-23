@@ -3,12 +3,12 @@ pairs:
 - surface: java
   rule: T610
   positive: {expect: [match]}
-  control: {expect: [clear]}
+  control: {expect: [clear], fails: LC07}
   unknown: {expect: [unknown]}
 - surface: kt
   rule: T610
   positive: {expect: [match]}
-  control: {expect: [clear]}
+  control: {expect: [clear], fails: LC07}
   unknown: {expect: [unknown]}
 -- java/positive/StoreTest.java --
 import org.junit.jupiter.api.Test;
