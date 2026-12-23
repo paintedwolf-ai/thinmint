@@ -48,10 +48,7 @@ func TestDeclarationChanges(t *testing.T) {
 			t.Error(g.Change)
 		}
 	}
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	opts.Base = ""
 	opts.Severity = "low"
 	if _, err := engine.Scan(p, opts); err == nil {

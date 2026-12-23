@@ -46,10 +46,7 @@ def test_in_loop_eq_still_fires():
         assert items == [1, 2]
 `
 	scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{"test_zip_eq.py": src})
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatalf("compile failed: %v", err)
-	}
+	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatalf("engine.Scan failed: %v", err)

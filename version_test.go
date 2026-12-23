@@ -57,10 +57,7 @@ func runVersion(t *testing.T) map[string][]string {
 }
 
 func TestVersionReportsBundledCatalogAndLinkedGrammars(t *testing.T) {
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		t.Skip("test binary carries no build information")
