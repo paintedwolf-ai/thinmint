@@ -250,6 +250,8 @@ func (w *walker) supply(name string) *graph.Value {
 	if v == nil {
 		v = w.made(in.Target, "id")
 		v.Unknown = true
+	} else if in.Shared {
+		v = w.usedBefore(v, in.Target)
 	}
 	w.put(w.now.env, s, v)
 	return v

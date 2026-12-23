@@ -220,7 +220,11 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 	inner := func() { t.body() }
 	for i, h := range before {
 		if !h.Around.Valid() {
+			start := t.fork()
 			t.hook(h, nil)
+			if h.Shared {
+				t.leftBefore(start, h.Body)
+			}
 			continue
 		}
 		at := slices.IndexFunc(after, func(a lifecycle.Hook) bool { return a.Around == h.Around })
@@ -230,7 +234,11 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 		}
 		after = outer
 		inner = func() {
+			start := t.fork()
 			in := &inside{at: h.Around, run: func(*graph.Value) *graph.Value {
+				if h.Shared {
+					t.leftBefore(start, h.Body)
+				}
 				t.level(before[i+1:], within)
 				return nil
 			}}
@@ -353,12 +361,45 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 			return
 		}
 		t.provider(in, func(v *graph.Value) *graph.Value {
+			if in.Shared {
+				v = t.usedBefore(v, in.Provider)
+			}
 			t.given[in.Provider] = v
 			return next(v)
 		})
 		return
 	}
-	next(t.supplied(in))
+	v := t.supplied(in)
+	if in.Shared && in.Provider.Valid() {
+		v = t.usedBefore(v, in.Provider)
+	}
+	next(v)
+}
+
+// usedBefore is a value that is made once for several tests. Any test before this
+// one can have changed what is in it, but not which object it is.
+func (w *walker) usedBefore(v *graph.Value, at syntax.Node) *graph.Value {
+	if v == nil {
+		return nil
+	}
+	by := w.made(at, "id")
+	by.Unknown = true
+	s := w.temporary()
+	w.set(s, v)
+	spread{&w.state}.loseMembers(v, by, map[*graph.Value]bool{})
+	return w.now.env.get(s)
+}
+
+// leftBefore says the same of all that code which ran once for several tests put
+// somewhere since a point.
+func (t *trial) leftBefore(start *env, at syntax.Node) {
+	by := t.made(at, "id")
+	by.Unknown = true
+	for _, s := range changedSlots(start, []flow{t.now}) {
+		if !s.ofLoss {
+			spread{&t.state}.loseMembers(t.now.env.get(s), by, map[*graph.Value]bool{})
+		}
+	}
 }
 
 // supplied is the value of an input that no function of the project makes.
