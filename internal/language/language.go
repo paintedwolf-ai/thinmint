@@ -215,6 +215,7 @@ type ImportPath struct {
 	Tests      []string            `doc:"tests"`      // ends of the names of files that are only built with the tests beside them
 	Ignored    []string            `doc:"ignored"`    // starts of the names of files that no build reads
 	Versioned  bool                `doc:"versioned"`  // a last part such as v2 is a version, and the part before it the name
+	Used       bool                `doc:"used"`       // an import that nothing in the file uses is an error
 	Stated     string              `doc:"stated"`     // the annotation that names the file of a module
 	Library    Library             `doc:"library"`
 }
