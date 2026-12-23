@@ -411,7 +411,7 @@ rules:
 			name:     "handle_alone",
 			file:     "handle_test.go",
 			testName: "TestHandleAlone",
-			src:      "package p\nimport \"testing\"\nfunc TestHandleAlone(t *testing.T) {\n\tgot := compute(1)\n\tnote(t, \"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			src:      "package p\nimport (\n\t\"testing\"\n\n\t\"example.com/away\"\n)\nfunc compute(n int) int { return n + 1 }\nfunc TestHandleAlone(t *testing.T) {\n\tgot := compute(1)\n\taway.Note(t, \"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			want:     query.True,
 		},
 		{

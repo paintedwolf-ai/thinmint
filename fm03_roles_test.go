@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1135,7 +1136,15 @@ def test_case():
 				if b.Truth != tc.wantTruth {
 					continue
 				}
-				if tc.wantDecisive == "" || (b.Decisive != nil && b.Decisive.Op == tc.wantDecisive && b.Decisive.Truth == tc.wantTruth) {
+				// What settles a no is the last step of it, and an earlier one says why.
+				steps := b.Steps
+				if tc.wantTruth == query.Unknown {
+					steps = nil
+					if b.Decisive != nil {
+						steps = append(steps, *b.Decisive)
+					}
+				}
+				if tc.wantDecisive == "" || slices.ContainsFunc(steps, func(s query.Step) bool { return s.Op == tc.wantDecisive && s.Truth == tc.wantTruth }) {
 					found = true
 					break
 				}

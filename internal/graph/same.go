@@ -73,6 +73,11 @@ var (
 	unknownType   = reflect.TypeFor[Unknown]()
 )
 
+// kept says that a field holds only answers that were asked before.
+func kept(owner reflect.Type, name string) bool {
+	return owner == unknownType && (name == "walked" || name == "place")
+}
+
 func (c *comparison) same(a, b reflect.Value) bool {
 	switch a.Kind() {
 	case reflect.Pointer:
@@ -98,7 +103,7 @@ func (c *comparison) same(a, b reflect.Value) bool {
 			name := a.Type().Field(i).Name
 			switch {
 			case a.Type() == testType && notFacts[name]:
-			case a.Type() == unknownType && (name == "walked" || name == "place"): // answers that were kept
+			case kept(a.Type(), name):
 			case a.Type() == operationType && (name == "Target" || name == "PatchTarget"):
 				if !c.target(a.Field(i).String(), b.Field(i).String()) {
 					return false

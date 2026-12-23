@@ -114,6 +114,12 @@ func TestLoss(t *testing.T) {
 	p := new(int64(3))
 	if *p != 3 { t.Fatal("bad") }
 }
+func TestCallAndJump(t *testing.T) {
+	away.Setup("start")
+	goto check
+check:
+	if f(1) != 2 { t.Fatal("bad") }
+}
 `,
 		"test_construct.py": `from away import opened
 
@@ -154,10 +160,8 @@ test("closure", () => {
 		t.Fatalf("1 vs 6 workers diverged:\n1: %+v\n6: %+v", r1.Run, r6.Run)
 	}
 	wantExtents := map[string]int{
-		"call":        1,
-		"variable":    1,
-		"construct":   2,
-		"declaration": 1,
+		"call":      3, // by itself, and what a block of an unknown function may do
+		"construct": 2, // the source that was not read, and the jump behind a call
 	}
 	if !reflect.DeepEqual(r1.Run.Unknowns.Extents, wantExtents) {
 		t.Fatalf("unknown extents = %+v, want %+v (causes=%+v)", r1.Run.Unknowns.Extents, wantExtents, r1.Run.Unknowns.Causes)
@@ -165,7 +169,7 @@ test("closure", () => {
 	if r1.Run.Unresolved != 5 {
 		t.Fatalf("unresolved = %d, want 5", r1.Run.Unresolved)
 	}
-	if r1.Run.Unknowns.Causes["parse loss"] != 1 || r1.Run.Unknowns.Causes["captured assignment"] != 1 {
+	if r1.Run.Unknowns.Causes["source that could not be read"] != 1 || r1.Run.Unknowns.Causes["unresolved call"] != 3 {
 		t.Fatalf("unexpected causes: %+v", r1.Run.Unknowns.Causes)
 	}
 

@@ -1161,7 +1161,7 @@ rules:
     expect: clear
     files:
       prod.py: |
-        def name():
+        def name() -> str:
             return "abc"
       test_const.py: |
         from prod import name

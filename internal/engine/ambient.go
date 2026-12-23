@@ -11,12 +11,15 @@ import (
 // such a value in the test. What production code returns is its answer, whatever
 // it reads.
 func (a *arena) ambient(v *graph.Value, seen map[*graph.Value]bool) query.Truth {
-	switch {
-	case v == nil || seen[v]:
+	if v == nil || seen[v] {
 		return query.False
-	case v.Ambient && a.mayBeSet(v.Origin):
+	}
+	// What is computed from a read is marked like it, and the read itself decides.
+	computed := slices.ContainsFunc(deps(v), func(d *graph.Value) bool { return d != nil && d.Ambient })
+	switch {
+	case v.Ambient && !computed && a.mayBeSet(v.Origin):
 		return query.Unknown
-	case v.Ambient:
+	case v.Ambient && !computed:
 		return query.True
 	case v.Origin != nil && v.Origin.Production:
 		return query.False
