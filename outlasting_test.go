@@ -50,7 +50,7 @@ func TestPatchesThatOutliveATestKeepFindingsOutOfTheGate(t *testing.T) {
 			found := false
 			for _, g := range decodeGateReport(t, out).Groups {
 				for _, f := range g.Findings {
-					if f.Rule != "T405" {
+					if f.Rule.ID != "T405" {
 						continue
 					}
 					found = true

@@ -23,7 +23,7 @@ func t621Findings(r *engine.Report) []engine.Finding {
 
 // An unknown call that reaches nothing the claim is about withholds
 // nothing, and the witness names it as assumed to return. Passing the
-// iterable, an alias, the element or a nonempty check defeats the claim.
+// iterable or an alias of it, or a nonempty check, defeats the claim.
 func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 	type surface struct {
 		path, file                       string
@@ -56,7 +56,7 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 			{"unrelated unknown call", build(s.opaque, noop, noop), true},
 			{"iterable passed", build(s.opaque, s.reachIterable, noop), false},
 			{"alias passed", build(s.opaque, s.alias, noop), false},
-			{"element passed", build(s.opaque, noop, s.reachElem), false},
+			{"element passed", build(s.opaque, noop, s.reachElem), true}, // without a round nothing gets it
 			{"nonempty check", build(s.opaque, s.guard, noop), false},
 		}
 		for _, c := range cases {
