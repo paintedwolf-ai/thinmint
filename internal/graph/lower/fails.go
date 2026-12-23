@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"slices"
+
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -49,6 +51,41 @@ func (b *summarizer) named(source syntax.Node) resolve.Identity {
 		source = source.One(syntax.PartCallee)
 	}
 	return typed(b.Identity(source))
+}
+
+// ends says that nothing in the code of a function leaves it but a statement
+// that throws.
+func ends(n syntax.Node) bool {
+	switch n.Kind() {
+	case syntax.Lambda, syntax.Function, syntax.Class:
+		return true
+	case syntax.Opaque, syntax.Loss, syntax.Yield, syntax.Defer:
+		return false
+	case syntax.Exit:
+		if n.Attr(syntax.AttrForm) != byThrow {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return !ends(c) })
+}
+
+// gaveUp is how a call of a function that is not entered ends without a result.
+// Nothing comes after one that always throws.
+func (c call) gaveUp(s *summary) {
+	if !s.never || c.replaced {
+		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		return
+	}
+	var what failure
+	for _, t := range s.thrown {
+		if t.is.Outcome == resolve.Unknown {
+			what.unknown = true
+		} else {
+			what.types = append(what.types, t.is)
+		}
+	}
+	what.unknown = what.unknown || s.others
+	c.leave(leaving{by: byThrow, failure: what}, c.at)
 }
 
 func (c call) throwsAt(op *graph.Operation, s *summary) {
