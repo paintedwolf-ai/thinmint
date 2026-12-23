@@ -370,7 +370,7 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		return
 	}
 	v := t.supplied(in)
-	if in.Shared && in.Provider.Valid() {
+	if in.Shared && in.Provider.Valid() && in.Through != "field" { // a field of a class is written like a constant
 		v = t.usedBefore(v, in.Provider)
 	}
 	next(v)

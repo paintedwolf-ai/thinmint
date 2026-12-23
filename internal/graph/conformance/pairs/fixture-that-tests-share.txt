@@ -5,6 +5,7 @@ pairs:
   target: "test_a.py::test_a"
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
   unknown:
