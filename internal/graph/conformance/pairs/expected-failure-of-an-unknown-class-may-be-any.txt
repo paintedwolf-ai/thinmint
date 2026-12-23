@@ -1,0 +1,44 @@
+obligation: "A test that expects a class from outside the project may expect any failure."
+pairs:
+- surface: py
+  rule: any_failure
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+-- py/positive/shop.py --
+def total(n):
+    if n < 0:
+        raise ValueError("n")
+    return n + 1
+-- py/positive/test_a.py --
+import pytest
+from shop import total
+
+def test_total():
+    with pytest.raises(Exception):
+        total(-1)
+-- py/control/shop.py --
+def total(n):
+    if n < 0:
+        raise ValueError("n")
+    return n + 1
+-- py/control/test_a.py --
+import pytest
+from shop import total
+
+def test_total():
+    with pytest.raises(ValueError):
+        total(-1)
+-- py/unknown/shop.py --
+def total(n):
+    if n < 0:
+        raise ValueError("n")
+    return n + 1
+-- py/unknown/test_a.py --
+import pytest
+from away import Failure
+from shop import total
+
+def test_total():
+    with pytest.raises(Failure):
+        total(-1)

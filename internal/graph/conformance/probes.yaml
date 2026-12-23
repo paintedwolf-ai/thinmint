@@ -293,3 +293,32 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
+- id: any_failure
+  title: A check expects any failure
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [root_failure, c]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: not_any_failure
+  title: A check of a failure does not expect just any
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      all:
+      - fact: [check_operator, c, throws]
+      - not:
+          fact: [root_failure, c]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
