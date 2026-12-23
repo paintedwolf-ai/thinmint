@@ -1,0 +1,24 @@
+# The public members that can follow each binding, taken from https://github.com/shouldly/shouldly.
+framework: shouldly
+surface: cs
+versions: [4.3.0]
+lists:
+- bind: {extension: Shouldly}
+  has: [
+    ShouldAllBe, ShouldBe, ShouldBeAssignableTo, ShouldBeDecoratedWith, ShouldBeEmpty,
+    ShouldBeEquivalentTo, ShouldBeFalse, ShouldBeGreaterThan, ShouldBeGreaterThanOrEqualTo,
+    ShouldBeInOrder, ShouldBeInRange, ShouldBeLessThan, ShouldBeLessThanOrEqualTo,
+    ShouldBeNegative, ShouldBeNull, ShouldBeNullOrEmpty, ShouldBeNullOrWhiteSpace,
+    ShouldBeOfType, ShouldBeOfTypes, ShouldBeOneOf, ShouldBePositive, ShouldBeSameAs,
+    ShouldBeSubsetOf, ShouldBeTrue, ShouldBeUnique, ShouldContain, ShouldContainKey,
+    ShouldContainKeyAndValue, ShouldContainWithoutWhitespace, ShouldEndWith, ShouldHaveFlag,
+    ShouldHaveSingleItem, ShouldMatch, ShouldMatchApproved, ShouldNotBe,
+    ShouldNotBeAssignableTo, ShouldNotBeEmpty, ShouldNotBeInRange, ShouldNotBeNull,
+    ShouldNotBeNullOrEmpty, ShouldNotBeNullOrWhiteSpace, ShouldNotBeOfType, ShouldNotBeOneOf,
+    ShouldNotBeSameAs, ShouldNotContain, ShouldNotContainKey, ShouldNotContainValueForKey,
+    ShouldNotEndWith, ShouldNotHaveFlag, ShouldNotMatch, ShouldNotStartWith, ShouldNotThrow,
+    ShouldNotThrowAsync, ShouldSatisfyAllConditions, ShouldStartWith, ShouldThrow,
+    ShouldThrowAsync]
+- bind: {import: Shouldly.Should}
+  has: [
+    CompleteIn, NotThrow, NotThrowAsync, Throw, ThrowAsync]

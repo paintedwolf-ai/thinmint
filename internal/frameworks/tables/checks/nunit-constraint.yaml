@@ -81,9 +81,8 @@ names:
   Contains: Contain
   Member: {effect: check, kind: contains, compares: [deep, method], operands: [{expected: 0}]}
   ContainKey: {effect: check, kind: has_key, operands: [{key: 0}], options: [{at: {link: WithValue}, then: {compares: [deep, method], operands: [{key: 0}, {expected: {link: WithValue}}]}}]}
-  Substring: {effect: check, kind: contains, compares: [culture], operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [culture, ignores_case]}}]}
-  ContainsSubstring: Substring
-  StringContaining: Substring
+  ContainsSubstring: {effect: check, kind: contains, compares: [culture], operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [culture, ignores_case]}}]}
+  StringContaining: ContainsSubstring
   StartWith: {effect: check, kind: prefix, compares: [culture], operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [culture, ignores_case]}}]}
   StartsWith: StartWith
   StringStarting: StartWith

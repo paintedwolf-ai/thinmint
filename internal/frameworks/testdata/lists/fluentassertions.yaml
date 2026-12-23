@@ -1,0 +1,82 @@
+# The public members that can follow each binding, taken from https://github.com/fluentassertions/fluentassertions.
+framework: fluentassertions
+surface: cs
+versions: [7.2.2, 8.12.1]
+lists:
+- bind: {chain: fluentassertions}
+  has: [
+    AllSatisfy, And, Be, BeAfter, BeApproximately, BeAssignableTo, BeBefore, BeCloseTo,
+    BeEmpty, BeEqualTo, BeEquivalentTo, BeFalse, BeGreaterOrEqualTo, BeGreaterThan,
+    BeGreaterThanOrEqualTo, BeInRange, BeLessOrEqualTo, BeLessThan, BeLessThanOrEqualTo,
+    BeNegative, BeNull, BeOfType, BeOnOrAfter, BeOnOrBefore, BeOneOf, BePositive,
+    BeProperSubsetOf, BeProperSupersetOf, BeSameAs, BeSubsetOf, BeSupersetOf, BeTrue,
+    CompleteWithinAsync, Contain, ContainEquivalentOf, ContainKey, ContainSingle, EndWith,
+    EndWithEquivalentOf, Equal, HaveCount, HaveCountGreaterOrEqualTo, HaveCountGreaterThan,
+    HaveCountGreaterThanOrEqualTo, HaveCountLessOrEqualTo, HaveCountLessThan,
+    HaveCountLessThanOrEqualTo, HaveLength, HaveValue, Match, MatchEquivalentOf, MatchRegex,
+    NotBe, NotBeAfter, NotBeApproximately, NotBeAssignableTo, NotBeBefore, NotBeCloseTo,
+    NotBeEmpty, NotBeEqualTo, NotBeEquivalentTo, NotBeInRange, NotBeNull, NotBeNullOrEmpty,
+    NotBeOfType, NotBeOnOrAfter, NotBeOnOrBefore, NotBeSameAs, NotContain,
+    NotContainEquivalentOf, NotContainKey, NotEndWith, NotEndWithEquivalentOf, NotEqual,
+    NotHaveCount, NotHaveValue, NotMatch, NotMatchEquivalentOf, NotMatchRegex, NotStartWith,
+    NotStartWithEquivalentOf, NotThrow, NotThrowAsync, OnlyContain, Satisfy,
+    SatisfyRespectively, StartWith, StartWithEquivalentOf, Subject, Throw, ThrowAsync,
+    ThrowExactly, ThrowExactlyAsync, ThrowWithinAsync, Which]
+  without:
+  - because: is no check
+    names: [
+      CurrentAssertionChain]
+  - because: no kind says what it accepts, so it is unknown
+    names: [
+      After, AllBe, AllBeAssignableTo, AllBeEquivalentTo, AllBeOfType, BeAbsolute, BeAbstract,
+      BeAnArray, BeAsync, BeAtLeast, BeBaseOf, BeBool, BeDecoratedWith,
+      BeDecoratedWithOrInherit, BeDefined, BeDerivedFrom, BeExactly, BeIn, BeInAscendingOrder,
+      BeInDescendingOrder, BeInNamespace, BeLocalDate, BeLowerCased, BeMoreThan,
+      BeNullOrEmpty, BeNullOrWhiteSpace, BeNumeric, BeOrderedBy, BeRankedEquallyTo,
+      BeReadOnly, BeReadable, BeRedirection, BeRelative, BeSameDateAs, BeSealed, BeSeekable,
+      BeSignedWithPublicKey, BeStatic, BeString, BeSuccessful, BeUnderNamespace, BeUnsigned,
+      BeUpperCased, BeUtcDate, BeVirtual, BeWithin, BeWritable, BeWriteOnly, Before,
+      ContainAll, ContainAny, ContainInConsecutiveOrder, ContainInOrder,
+      ContainItemsAssignableTo, ContainKeys, ContainLine, ContainMatch, ContainValue,
+      ContainValues, HaveAccessModifier, HaveAttribute, HaveAttributeWithNamespace,
+      HaveAttributeWithValue, HaveBufferSize, HaveClientError, HaveColumn, HaveColumns,
+      HaveConstructor, HaveDay, HaveDefaultConstructor, HaveElement, HaveElementAt,
+      HaveElementPreceding, HaveElementSucceeding, HaveElementWithNamespace,
+      HaveElementWithValue, HaveError, HaveExplicitConversionOperator, HaveExplicitMethod,
+      HaveExplicitProperty, HaveFlag, HaveFragment, HaveHost, HaveHour, HaveHours,
+      HaveImplicitConversionOperator, HaveIndexer, HaveInnerText, HaveLineCount, HaveMethod,
+      HaveMillisecond, HaveMilliseconds, HaveMinute, HaveMinutes, HaveMonth, HaveOffset,
+      HavePath, HavePort, HavePosition, HaveProperty, HaveQueryParameter, HaveRoot,
+      HaveRowCount, HaveSameCount, HaveSameNameAs, HaveSameValueAs, HaveScheme, HaveSecond,
+      HaveSeconds, HaveServerError, HaveStatusCode, HaveTable, HaveTableCount, HaveTables,
+      HaveYear, Implement, Imply, IntersectWith, Monitor, NotBeAbstract, NotBeAnArray,
+      NotBeAsync, NotBeBaseOf, NotBeBool, NotBeDecoratedWith, NotBeDecoratedWithOrInherit,
+      NotBeDefined, NotBeDerivedFrom, NotBeExactly, NotBeFalse, NotBeIn,
+      NotBeInAscendingOrder, NotBeInDescendingOrder, NotBeInNamespace, NotBeLocalDate,
+      NotBeLowerCased, NotBeNullOrWhiteSpace, NotBeNumeric, NotBeRankedEquallyTo,
+      NotBeReadOnly, NotBeReadable, NotBeSameDateAs, NotBeSealed, NotBeSeekable, NotBeStatic,
+      NotBeString, NotBeSubsetOf, NotBeTrue, NotBeUnderNamespace, NotBeUpperCased,
+      NotBeUtcDate, NotBeVirtual, NotBeWritable, NotBeWriteOnly, NotCompleteWithinAsync,
+      NotContainAll, NotContainAny, NotContainInConsecutiveOrder, NotContainInOrder,
+      NotContainItemsAssignableTo, NotContainKeys, NotContainLine, NotContainMatch,
+      NotContainNulls, NotContainValue, NotContainValues, NotHaveAccessModifier,
+      NotHaveAttribute, NotHaveAttributeWithValue, NotHaveBufferSize, NotHaveConstructor,
+      NotHaveDay, NotHaveDefaultConstructor, NotHaveElement, NotHaveElementWithValue,
+      NotHaveExplicitConversionOperator, NotHaveExplicitMethod, NotHaveExplicitProperty,
+      NotHaveFlag, NotHaveFragment, NotHaveHost, NotHaveHour, NotHaveHours,
+      NotHaveImplicitConversionOperator, NotHaveIndexer, NotHaveLength, NotHaveLineCount,
+      NotHaveMethod, NotHaveMillisecond, NotHaveMilliseconds, NotHaveMinute, NotHaveMinutes,
+      NotHaveMonth, NotHaveOffset, NotHavePath, NotHavePort, NotHavePosition, NotHaveProperty,
+      NotHaveQueryParameter, NotHaveSameCount, NotHaveSameNameAs, NotHaveSameValueAs,
+      NotHaveScheme, NotHaveSecond, NotHaveSeconds, NotHaveStatusCode, NotHaveYear,
+      NotImplement, NotIntersectWith, NotRaise, NotRaisePropertyChangeFor, NotReference,
+      NotReturn, NotReturnVoid, NotThrowAfter, NotThrowAfterAsync, OnlyHaveUniqueItems, Raise,
+      RaisePropertyChangeFor, Reference, Return, ReturnVoid, ThenBeInAscendingOrder,
+      ThenBeInDescendingOrder]
+- bind: {chain: fluentassertions-failure}
+  has: [
+    And, Where, Which, WithInnerException, WithInnerExceptionExactly, WithMessage,
+    WithParameterName, WithoutMessage]
+- bind: {import: FluentAssertions.FluentActions}
+  has: [
+    Awaiting, Enumerating, Invoking]

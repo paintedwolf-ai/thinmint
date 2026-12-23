@@ -58,6 +58,11 @@ names:
   BeOnOrAfter: {effect: check, kind: ge, operands: [{bound: 0}, {message: {rest: 1}}]}
   BeBefore: {effect: check, kind: lt, operands: [{bound: 0}, {message: {rest: 1}}]}
   BeOnOrBefore: {effect: check, kind: le, operands: [{bound: 0}, {message: {rest: 1}}]}
+  # Names of version 7.
+  BeGreaterOrEqualTo: BeGreaterThanOrEqualTo
+  BeLessOrEqualTo: BeLessThanOrEqualTo
+  HaveCountGreaterOrEqualTo: HaveCountGreaterThanOrEqualTo
+  HaveCountLessOrEqualTo: HaveCountLessThanOrEqualTo
   NotBeAfter: {effect: check, kind: le, operands: [{bound: 0}, {message: {rest: 1}}]}
   NotBeOnOrAfter: {effect: check, kind: lt, operands: [{bound: 0}, {message: {rest: 1}}]}
   NotBeBefore: {effect: check, kind: ge, operands: [{bound: 0}, {message: {rest: 1}}]}
@@ -182,6 +187,7 @@ names:
   NotContainKey: {effect: check, kind: lacks_key, operands: [{key: 0}, {message: {rest: 1}}]}
   BeEmpty: {effect: check, kind: empty, operands: [{message: {rest: 0}}]}
   NotBeEmpty: {effect: check, kind: nonempty, operands: [{message: {rest: 0}}]}
+  NotBeNullOrEmpty: NotBeEmpty
   HaveCount: {effect: check, kind: equal, view: size, operands: [{expected: 0}, {message: {rest: 1}}], options: [{at: {argument: 0}, type: callable, then: {kind: unknown}}]}
   NotHaveCount: {effect: check, kind: not_equal, view: size, operands: [{expected: 0}, {message: {rest: 1}}]}
   HaveLength: {effect: check, kind: equal, view: size, operands: [{expected: 0}, {message: {rest: 1}}]}
@@ -199,8 +205,12 @@ names:
   - {takes: {count: [1, 2, 3, 4, 5, 6, 7, 8], types: [text]}, effect: check, kind: equal, compares: [elements, method], operands: [{expected: {rest: 0}}]}
   - {takes: {types: [list]}, effect: check, kind: equal, compares: [elements, method], operands: [{expected: 0}, {message: {rest: 1}}]}
   NotEqual: {effect: check, kind: not_equal, compares: [elements, method], operands: [{expected: 0}, {message: {rest: 1}}]}
+  BeEqualTo: Equal
+  NotBeEqualTo: NotEqual
   BeSubsetOf: {effect: check, kind: subset, compares: [method], operands: [{expected: 0}, {message: {rest: 1}}]}
-  NotBeSubsetOf: {effect: check, kind: subset, compares: [method], operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  BeProperSubsetOf: {effect: check, kind: subset, compares: [method], proper: true, operands: [{expected: 0}, {message: {rest: 1}}]}
+  BeSupersetOf: {effect: check, kind: superset, compares: [method], operands: [{expected: 0}, {message: {rest: 1}}]}
+  BeProperSupersetOf: {effect: check, kind: superset, compares: [method], proper: true, operands: [{expected: 0}, {message: {rest: 1}}]}
   OnlyContain: {effect: check, kind: predicate, each: true, operands: [{predicate: 0}, {message: {rest: 1}}]}
   # The function holds checks of its own.
   AllSatisfy: {effect: check, use: holds_checks, subject: {argument: 0}, operands: [{message: {rest: 1}}], calls_back: each, gathers: true}

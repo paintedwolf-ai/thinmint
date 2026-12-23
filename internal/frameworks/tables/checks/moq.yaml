@@ -7,12 +7,15 @@ failure: throw
 throws: Moq.MockException
 derives: {Moq.MockException: System.Exception}
 names:
-  Mock: {effect: double, operands: [{arguments: {rest: 0}}], yields: moq-mock}
+  # A strict double fails at a call that no setup accepts.
+  Mock: {effect: double, operands: [{arguments: {rest: 0}}], yields: moq-mock, options: [{at: {argument: 0}, is: [{name: Moq.MockBehavior.Strict}], then: {others: expected}}]}
   # The double itself, without its Mock. With a condition it is set up to meet that.
   Mock.Of: {takes: {count: [0]}, effect: double}
   Mock.Get: {effect: step, subject: {argument: 0}, yields: moq-mock}
   # All that several doubles expect.
   Mock.Verify: {effect: check, kind: unknown}
   Mock.VerifyAll: Mock.Verify
-  MockRepository: {effect: step, operands: [{arguments: {rest: 0}}], yields: moq-repository}
+  # With another behavior than the loose one the doubles are strict, unless Create says
+  # something else, so they have no row.
+  MockRepository: {effect: step, operands: [{arguments: {rest: 0}}], yields: moq-strict, options: [{at: {argument: 0}, is: [{name: Moq.MockBehavior.Loose}, {name: Moq.MockBehavior.Default}], then: {yields: moq-repository}}]}
   MockFactory: MockRepository

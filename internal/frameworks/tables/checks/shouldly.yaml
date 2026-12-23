@@ -170,8 +170,8 @@ names:
   # This one accepts null as well.
   ShouldBeAssignableTo: {effect: check, kind: unknown, subject: receiver, operands: [{arguments: {rest: 0}}], returns: subject}
   # What each of these asks for has no kind.
+  ShouldNotBeNullOrEmpty: {effect: check, kind: nonempty, subject: receiver, operands: [{message: 0}]}
   ShouldBeNullOrEmpty: {effect: check, kind: unknown, subject: receiver, operands: [{arguments: {rest: 0}}]}
-  ShouldNotBeNullOrEmpty: ShouldBeNullOrEmpty
   ShouldBeNullOrWhiteSpace: ShouldBeNullOrEmpty
   ShouldNotBeNullOrWhiteSpace: ShouldBeNullOrEmpty
   ShouldContainWithoutWhitespace: ShouldBeNullOrEmpty

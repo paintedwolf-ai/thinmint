@@ -1103,6 +1103,10 @@ if it has a fraction.
 An argument that no operand, option or subject claims makes a check unknown. A
 flag such as `ignoreCase` is never overlooked.
 
+The names that a framework offers under a binding stand in
+`internal/frameworks/testdata/lists`, with the versions they were read from. Each has a row
+or a reason why not, and a test finds a row for a name that the framework lacks.
+
 A row states what a name means. It has no field for a rule, a priority or a
 claim of support. Support is shown by a
 [conformance pair](#conformance-pairs).

@@ -22,10 +22,6 @@ names:
   IsEmpty: {effect: check, kind: empty, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
   IsNotEmpty: {effect: check, kind: nonempty, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
   IsNaN: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
-  IsNullOrEmpty: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
-  IsNotNullNorEmpty: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
-  IsNullOrWhiteSpace: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
-  IsNotNullNorWhiteSpace: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
   Zero: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: 0}}, {message: {rest: 1}}]}
   NotZero: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: 0}}, {message: {rest: 1}}]}
   Positive: {effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: {value: 0}}, {message: {rest: 1}}]}

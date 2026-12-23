@@ -1,0 +1,12 @@
+# What makes several doubles of Moq that are strict by default. What Create gives is unknown,
+# since it can also have a behavior of its own.
+framework: moq
+surfaces: [cs]
+bind: [{chain: moq-strict}]
+failure: throw
+throws: Moq.MockException
+derives: {Moq.MockException: System.Exception}
+names:
+  Verify: {effect: check, kind: unknown, subject: none}
+  VerifyAll: Verify
+  VerifyNoOtherCalls: Verify
