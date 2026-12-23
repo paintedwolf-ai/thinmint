@@ -216,7 +216,7 @@ func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
 	if id.Decl.Kind() != syntax.Class {
 		return role{}, false
 	}
-	_, outside := e.Lineage(id.Decl)
+	_, outside, assumed := e.Lineage(id.Decl)
 	for _, b := range outside {
 		m, ok := e.Row(surface(id.Decl), b.Identity)
 		if ok {
@@ -227,7 +227,7 @@ func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
 		}
 		if r := e.roleOf(m, id.Decl, id); r.registers("test") {
 			r.at, r.row, r.unproven = value, &frameworks.LifecycleRow{Registers: "test", By: "annotation", Result: string(ResultUnknown)}, true
-			return r, true
+			return r.assuming(assumed...), true
 		}
 	}
 	return role{}, false

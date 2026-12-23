@@ -299,34 +299,37 @@ func TestEveryPart(t *testing.T) {
 func TestEveryUnknownWord(t *testing.T) {
 	t.Parallel()
 	plain := plainFacts(t)
-	eachWord(t, func(key string, word any) {
-		switch key {
-		case "convention", "options", "takes":
-			return // each row by convention applies by itself, and the others choose a row
-		case "order":
-			return // the first row has no settled order either
+	for name, base := range wordBases {
+		if base["by"] == "convention" {
+			continue // each row by convention applies by itself
 		}
-		for name, base := range wordBases {
-			row := maps.Clone(base)
-			row[key] = word
-			if base["by"] != row["by"] || base["by"] == "convention" {
-				continue
-			}
-			one := plain[name]
-			if other, wrong := wordFacts(t, row); wrong != nil || one == other {
-				continue
-			}
-			got, err := wordFacts(t, base, row)
-			if err != nil {
-				t.Fatalf("%s: %v", name, err)
-			}
-			if !slices.ContainsFunc(strings.Split(got, "\n"), func(line string) bool {
-				return !strings.Contains(one, line) && inDoubt.MatchString(line)
-			}) {
-				t.Errorf("%s with %s: %v leaves nothing in doubt", name, key, word)
-			}
-		}
-	})
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			eachWord(t, func(key string, word any) {
+				switch key {
+				case "by", "convention", "options", "takes":
+					return // these choose a row
+				case "order":
+					return // the first row has no settled order either
+				}
+				row := maps.Clone(base)
+				row[key] = word
+				one := plain[name]
+				if other, wrong := wordFacts(t, row); wrong != nil || one == other {
+					return
+				}
+				got, err := wordFacts(t, base, row)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.ContainsFunc(strings.Split(got, "\n"), func(line string) bool {
+					return !strings.Contains(one, line) && inDoubt.MatchString(line)
+				}) {
+					t.Errorf("%s: %v leaves nothing in doubt", key, word)
+				}
+			})
+		})
+	}
 }
 
 // inDoubt matches a line of facts that says that something is not known.
@@ -412,12 +415,13 @@ func wordFacts(t *testing.T, rows ...values) (string, error) {
 	}
 	files := maps.Clone(wordFiles)
 	files["a.py"] = wordSource
-	tests, open, err := discoverIn(t, set, "a.py", files)
+	scan, trees := scanOf(t, set, files)
+	at := slices.IndexFunc(trees, func(t *syntax.Tree) bool { return t.Path() == "a.py" })
+	tests, open, err := scan.Discover(trees[at])
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []string
-	scan, _ := scanOf(t, set, files)
 	for _, s := range scan.Settings() {
 		out = append(out, "setting "+s.Path+" "+s.Name)
 	}

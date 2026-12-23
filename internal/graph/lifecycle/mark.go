@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // answer is a condition as far as the source settles it.
@@ -23,7 +24,9 @@ type mark struct {
 	focus         []*focus // outermost first
 	lenient       *mark
 	expects       []role
-	settles       bool // the runner waits for what the test returns
+	settles       bool                 // the runner waits for what the test returns
+	maySettle     bool                 // it is not known whether it does
+	assumed       []resolve.Assumption // what this relies on
 }
 
 // focus is a mark that keeps the tests outside it from running.
@@ -36,6 +39,8 @@ func (m mark) and(o mark) mark {
 	m.never = m.never || o.never
 	m.unsure = m.unsure || o.unsure
 	m.settles = m.settles || o.settles
+	m.maySettle = m.maySettle || o.maySettle
+	m.assumed = slices.Concat(m.assumed, o.assumed)
 	m.when = slices.Concat(m.when, o.when)
 	m.expects = slices.Concat(m.expects, o.expects)
 	if len(o.focus) > 0 {
@@ -72,7 +77,9 @@ func (e *engine) narrowed(m mark) mark {
 
 // under adds a condition to a mark.
 func (e *reader) under(m mark, at syntax.Node, is bool) mark {
-	switch e.truth(at) {
+	var holds answer
+	m.assumed = slices.Concat(m.assumed, e.gather(func() { holds = e.truth(at) }))
+	switch holds {
 	case unsettled:
 		m.when = append(slices.Clip(m.when), Condition{At: at, Is: is})
 	case yes:
@@ -85,7 +92,7 @@ func (e *reader) under(m mark, at syntax.Node, is bool) mark {
 
 // markOf reads what a role says about running the test it is on.
 func (e *engine) markOf(r role) mark {
-	m := mark{settles: Result(r.row.Result) == ResultSettles}
+	m := mark{settles: Result(r.row.Result) == ResultSettles, maySettle: r.unknownField("result")}
 	for _, how := range r.row.Modifies {
 		switch how {
 		case "skip":

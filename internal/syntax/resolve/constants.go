@@ -1,8 +1,6 @@
 package resolve
 
 import (
-	"slices"
-
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -11,7 +9,12 @@ import (
 // list or record of constants, a negative number, joined text, or a name that
 // is given one such value and nothing else.
 func (p *Program) Constant(n syntax.Node) (Constant, bool) {
-	return evaluation{p.query()}.constant(n, map[syntax.Node]bool{})
+	q := evaluation{p.query()}
+	c, ok := q.constant(n, map[syntax.Node]bool{})
+	if ok {
+		c.Assumed = q.relied
+	}
+	return c, ok
 }
 
 // evaluation follows expressions to their values.
@@ -56,6 +59,18 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 			if !ok || len(out.Keys) < len(out.Items) {
 				return Constant{}, false
 			}
+			at, sure := slot(out.Keys, c)
+			if !sure {
+				return Constant{}, false
+			}
+			if at < len(out.Keys) { // the last value of a key counts
+				item, ok := q.constant(e.One(syntax.PartValue), busy)
+				if !ok {
+					return Constant{}, false
+				}
+				out.Items[at] = item
+				continue
+			}
 			out.Keys = append(out.Keys, c)
 		} else if len(out.Keys) > 0 {
 			return Constant{}, false
@@ -67,6 +82,25 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 		out.Items = append(out.Items, item)
 	}
 	return out, true
+}
+
+// slot is where a key stands among others, or their number if it is new. It is
+// not sure if two keys are written differently and may be equal, as 1 and true.
+func slot(keys []Constant, key Constant) (at int, sure bool) {
+	number := func(l syntax.LiteralValue) bool { return l.Form == "number" || l.Form == "bool" }
+	for i, k := range keys {
+		switch a, b := k.Literal, key.Literal; {
+		case k.Items != nil || key.Items != nil:
+			if k.Items != nil && key.Items != nil {
+				return 0, false
+			}
+		case a.Form == b.Form && a.Number == b.Number && a.Value == b.Value:
+			return i, true
+		case number(a) && number(b) && (a.Form != b.Form || a.Number != b.Number):
+			return 0, false
+		}
+	}
+	return len(keys), true
 }
 
 // constantOperator takes a sign in front of a number and joins text.
@@ -110,7 +144,7 @@ func (q evaluation) joined(n syntax.Node, parts []syntax.Node, busy map[syntax.N
 // change through a call that receives it.
 func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	id := q.identity(n)
-	if id.Outcome != Definite {
+	if id.Outcome != Definite || len(id.Writes) > 0 {
 		return Constant{}, false
 	}
 	b := id.Binding
@@ -127,12 +161,21 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 	if !ok || ds[0].kind != constant && q.addressed(ds[0]) {
 		return Constant{}, false
 	}
+	if !ds[0].keeps() {
+		if others, known := q.replacements(n, b); len(others) > 0 || !known {
+			return Constant{}, false
+		}
+	}
 	if c.Items == nil {
 		return c, true
 	}
-	shared, ok := q.receives(b, ds[0])
-	c.Shared = append(slices.Clone(c.Shared), shared...)
-	return c, ok
+	return q.receives(b, ds[0], c)
+}
+
+// keeps reports whether the language stops every later assignment, and no
+// object has a value of its own.
+func (d *decl) keeps() bool {
+	return d.kind == constant || d.node.Has(syntax.IsConst) && d.node.Has(syntax.IsStatic)
 }
 
 // fixed reports whether one declaration is all that ever gives a name its value.
@@ -146,52 +189,4 @@ func (d *decl) fixed(f *file) bool {
 		return d.node.Has(syntax.IsConst) || f.rules.ScopeAssignment == language.Declares
 	}
 	return false
-}
-
-// receives lists the calls that get a list through its name. It is false if a
-// part of it is assigned, or if another name comes to stand for it.
-func (q evaluation) receives(b Binding, d *decl) (calls []syntax.Node, ok bool) {
-	for _, n := range q.words()[b.Name] {
-		if n == d.said {
-			continue
-		}
-		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
-			n = up
-		}
-		if id := q.identity(n); id.Binding != b && id.Decl != d.node {
-			continue
-		}
-		up := n.Parent()
-		switch up.Kind() {
-		case syntax.Argument:
-			calls = append(calls, up.Parent())
-		case syntax.Member:
-			if call := up.Parent(); call.Kind() == syntax.Call && call.One(syntax.PartCallee) == up {
-				calls = append(calls, call)
-			} else if stored(up) {
-				return nil, false
-			}
-		case syntax.Index:
-			for up.Parent().Kind() == syntax.Index || up.Parent().Kind() == syntax.Member {
-				up = up.Parent()
-			}
-			if stored(up) {
-				return nil, false
-			}
-		case syntax.Loop, syntax.OperatorNode, syntax.Import, syntax.Block, syntax.Branch, syntax.Arm, syntax.Template:
-		case syntax.Entry:
-			if up.Parent().Kind() != syntax.Import {
-				return nil, false
-			}
-		default:
-			return nil, false
-		}
-	}
-	return calls, true
-}
-
-// stored reports whether an expression is given a new value.
-func stored(n syntax.Node) bool {
-	up := n.Parent()
-	return up.Kind() == syntax.Binding && slices.Contains(up.All(syntax.PartTargets), n)
 }
