@@ -294,8 +294,8 @@ func TestConformancePairs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Total != len(cases) {
-		t.Fatalf("evaluated %d of %d cases", rep.Total, len(cases))
+	if rep.Total != len(cases) || rep.Passed+len(rep.Failures) != rep.Total {
+		t.Fatalf("evaluated %d of %d cases: %d pass, %d fail", rep.Total, len(cases), rep.Passed, len(rep.Failures))
 	}
 	wrong := map[string]engine.ExampleFailure{}
 	for _, f := range rep.Failures {

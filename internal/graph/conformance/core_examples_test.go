@@ -33,8 +33,10 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 	switch {
 	case err != nil:
 		return "error", err.Error()
-	case len(rep.Failures) == 0:
+	case len(rep.Failures) == 0 && rep.Passed == 1:
 		return ex.Expect, ""
+	case len(rep.Failures) == 0:
+		return "not counted", "the example neither failed nor passed"
 	}
 	return rep.Failures[0].Got, rep.Failures[0].Detail + " [" + last.reasons() + "]"
 }
