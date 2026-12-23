@@ -1,0 +1,55 @@
+obligation: "A failure behind a call that must throw is the check of the test. It fails if the call does not throw. An ordinary check there never runs on a path that passes."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def add(n):
+    if n < 0:
+        raise ValueError(n)
+    return n + 1
+-- py/positive/test_a.py --
+from prod import add
+
+
+def test_a():
+    try:
+        add(-1)
+        assert add(1) == 2
+        raise RuntimeError("no error")
+    except ValueError:
+        pass
+-- py/control/prod.py --
+def add(n):
+    if n < 0:
+        raise ValueError(n)
+    return n + 1
+-- py/control/test_a.py --
+import pytest
+
+from prod import add
+
+
+def test_a():
+    try:
+        add(-1)
+        pytest.fail("should have raised")
+    except ValueError:
+        pass
+-- py/unknown/test_a.py --
+import pytest
+
+from vendor import add
+
+
+def test_a():
+    try:
+        add(-1)
+        pytest.fail("should have raised")
+    except ValueError:
+        pass

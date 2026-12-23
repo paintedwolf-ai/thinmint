@@ -62,13 +62,21 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		}
 		entered[i], b.now = b.split(guards[i])
 		certain[i] = entered[i].live() && !b.now.live()
+		if i == len(arms)-1 && last < 0 && certain[i] && b.takesAll(arm, guards[i]) {
+			last, guards[i] = i, nil
+		}
 	}
 	var ended []flow
 	var otherwise *graph.Value // the condition that leads to the default
 	if last >= 0 {
-		entered[last] = b.now
+		if !certain[last] {
+			entered[last] = b.now
+		}
 		otherwise = b.otherwise(arms[last], guards)
-		certain[last] = !slices.ContainsFunc(entered, func(f flow) bool { return f.live() && f.env != b.now.env })
+		certain[last] = true
+		for i := range arms {
+			certain[last] = certain[last] && (i == last || !entered[i].live())
+		}
 	} else {
 		b.in("branch", b.n, true, func() {})
 		ended = append(ended, b.now)
@@ -98,6 +106,13 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		}
 	}
 	b.now = b.join(b.base, append(ended, falling)...)
+}
+
+// takesAll says that a pattern takes whatever the arms before it leave, as a
+// default does.
+func (b *branching) takesAll(arm syntax.Node, guard *graph.Value) bool {
+	lit := b.about[guard].literal
+	return lit != nil && lit.Form == "bool" && lit.Value == "true" && !arm.One(syntax.PartTest).Valid()
 }
 
 // leftOut says that a part which a node lacks is not in the source either, and
@@ -271,6 +286,7 @@ func (w *state) either(a, b *graph.Value, at syntax.Node) *graph.Value {
 // shortCircuit evaluates the right operand only when the left one requires it.
 func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Value, right func() *graph.Value) *graph.Value {
 	base, result := w.fork(), w.temporary()
+	defer w.now.turnedBefore()()
 	guard := left
 	if op == syntax.OpCoalesce {
 		guard = w.expression(at, "!=", left, w.null(at))
