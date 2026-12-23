@@ -234,9 +234,11 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			continue
 		}
 		group := &Group{ID: g.ID, Test: g.Test, Language: prev.Lang, Declaration: prev.Span}
-		a := was.arena()
-		for _, roots := range was.roots(a, "test", prev) {
-			scratch.collect(group, a, p.Eval("test", roots, a.fact))
+		if g.Change != sibling {
+			a := was.arena()
+			for _, roots := range was.roots(a, "test", prev) {
+				scratch.collect(group, a, p.Eval("test", roots, a.fact))
+			}
 		}
 		was.groups[prev] = group
 		evaluated = append(evaluated, item)

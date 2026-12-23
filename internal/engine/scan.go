@@ -401,22 +401,9 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 			}
 			continue
 		}
-		r.Run.Tests++
-		r.Run.Languages[t.Lang]++
-		if t.Skipped {
-			r.Run.Skipped++
+		if reason != sibling {
+			r.count(t)
 		}
-		if t.Incomplete() {
-			r.Run.Unresolved++
-			r.Run.Unknowns.Extents[t.Widest().String()]++
-			for _, cause := range t.Reasons {
-				r.Run.Unknowns.Causes[cause]++
-			}
-		}
-		if len(t.Checks) == 0 && !t.Skipped {
-			r.Run.Unrecognized++
-		}
-		r.Run.Checks += len(t.Checks)
 		label := t.Name
 		if label == "" {
 			label = "anonymous"
@@ -431,6 +418,26 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 	return selected, groups, families
 }
 
+// count adds a test to the numbers of the run.
+func (r *Report) count(t *graph.Test) {
+	r.Run.Tests++
+	r.Run.Languages[t.Lang]++
+	if t.Skipped {
+		r.Run.Skipped++
+	}
+	if t.Incomplete() {
+		r.Run.Unresolved++
+		r.Run.Unknowns.Extents[t.Widest().String()]++
+		for _, cause := range t.Reasons {
+			r.Run.Unknowns.Causes[cause]++
+		}
+	}
+	if len(t.Checks) == 0 && !t.Skipped {
+		r.Run.Unrecognized++
+	}
+	r.Run.Checks += len(t.Checks)
+}
+
 func (r *Report) unpaired(t *graph.Test) {
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 }
@@ -439,6 +446,9 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 	domains := fileDomains(tests)
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
+		if g.Change == sibling {
+			continue
+		}
 		if !t.Skipped {
 			a := newArena()
 			a.domains = domains
@@ -653,6 +663,10 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	return ""
 }
 
+// sibling is the reason of a test that is the same, in a file where another one
+// is not. Only the rules that compare tests are asked about it.
+const sibling = "sibling"
+
 // changeReasons gives the reason for each test of a file. Some rules compare the
 // tests of a file with each other, so when one of them changed, appeared or went
 // away, the others can get another answer too.
@@ -668,7 +682,7 @@ func changeReasons(tests, previous []*graph.Test, paired map[*graph.Test]*graph.
 	touched = touched || slices.ContainsFunc(previous, func(t *graph.Test) bool { return !stay[t] })
 	for t, why := range out {
 		if touched && why == "" {
-			out[t] = "file-only"
+			out[t] = sibling
 		}
 	}
 	return out
