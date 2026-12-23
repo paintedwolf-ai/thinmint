@@ -6,3 +6,4 @@ bind:
 names:
   Assert: {effect: step, yields: testify}
   Require: {effect: step, yields: testify-require}
+  T: {effect: none, result_type: testing.T}
