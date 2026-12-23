@@ -1,0 +1,50 @@
+obligation: "A test whose rows are all skipped does not run."
+pairs:
+- surface: py
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+import pytest
+from vendorlib import rows
+@pytest.mark.parametrize('n', [pytest.param(1, marks=pytest.mark.skip)])
+def test_a(n):
+    assert compute(n) == 2
+-- py/positive/test_other.py --
+def test_other():
+    pass
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+import pytest
+from vendorlib import rows
+@pytest.mark.parametrize('n', [pytest.param(1, marks=pytest.mark.skip), 1])
+def test_a(n):
+    assert compute(n) == 2
+-- py/control/test_other.py --
+def test_other():
+    pass
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+import pytest
+from vendorlib import rows
+@pytest.mark.parametrize('n', rows)
+def test_a(n):
+    assert compute(n) == 2
+-- py/unknown/test_other.py --
+def test_other():
+    pass

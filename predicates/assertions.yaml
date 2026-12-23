@@ -68,6 +68,12 @@ predicates:
       - fact: [binary_operands, c]
       - fact: [text, c.expected]
       - fact: [empty_value, c.expected]
+    - call: [check.literal_boolean, c]
+# check.literal_boolean(c): Check asserts a boolean literal with its own value.
+- name: check.literal_boolean
+  params: [{c: Check}]
+  where:
+    any:
     - all:
       - fact: [check_operator, c, constant]
       - fact: [single_operand, c]
@@ -82,6 +88,13 @@ predicates:
       - not:
           fact: [true_literal, c.subject]
       - fact: [check_variant, c, negated]
+# check.placeholder(c): Check only states that a literal equals itself.
+- name: check.placeholder
+  params: [{c: Check}]
+  where:
+    any:
+    - call: [check.equal_constant, c]
+    - call: [check.literal_boolean, c]
 - name: check.positive
   params: [{c: Check}]
   where:
