@@ -198,6 +198,8 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	case "double", "scoped_state":
 		op.MockSetup = true
 		v.Double = s.Row.Effect == "double"
+	case "text":
+		v.Type = "text"
 	case "wildcard":
 		v.Wildcard = true
 	case "ambient":

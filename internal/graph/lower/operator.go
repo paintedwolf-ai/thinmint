@@ -107,7 +107,14 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	if op == syntax.OpEq || op == syntax.OpNe {
 		return w.equality(n, op, left, right)
 	}
-	return w.expression(n, symbol(op), left, right)
+	v := w.expression(n, symbol(op), left, right)
+	switch op {
+	case syntax.OpAdd, syntax.OpSub, syntax.OpMul, syntax.OpDiv, syntax.OpMod:
+		if left.Type == right.Type && (left.Type == "number" || op == syntax.OpAdd && left.Type == "text") {
+			v.Type = left.Type
+		}
+	}
+	return v
 }
 
 func zero(l *syntax.LiteralValue) (is, known bool) {
