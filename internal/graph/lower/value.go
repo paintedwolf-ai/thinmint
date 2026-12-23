@@ -252,6 +252,7 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	}
 	v := w.made(n, "id")
 	w.declared(v, id, nil)
+	w.dependsOnMachine(v, n)
 	known := w.about[v]
 	known.outside = id.Decl.Valid()
 	w.about[v] = known
@@ -382,6 +383,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	v.Name = name
 	if n.Kind() == syntax.Member {
 		w.method(v, n, object)
+		w.dependsOnMachine(v, n)
 	}
 	w.discover(s, v)
 	return v
@@ -492,4 +494,12 @@ func (w *walker) conversion(n syntax.Node) *graph.Value {
 		return value
 	}
 	return w.derived(n, "conversion", value)
+}
+
+// dependsOnMachine marks a name that is read, not called, whose value comes from
+// the machine that runs the test, as the platform does.
+func (w *state) dependsOnMachine(v *graph.Value, n syntax.Node) {
+	if row := w.Row(n); row != nil && row.Effect == "ambient" {
+		v.Ambient = true
+	}
 }
