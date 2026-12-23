@@ -255,7 +255,6 @@ func (x *Index) Add(path string, data []byte) error
 func (x *Index) Reuse(from *Index, path string) bool
 func (x *Index) HasParseError(path string) bool
 func (x *Index) DirectDeps(path string) []string
-func (x *Index) Affected(changed map[string]bool) map[string]bool
 func (x *Index) Lowerer() func(path string) []*graph.Test
 ```
 
@@ -266,22 +265,16 @@ The engine calls `index` and reads `graph`. It adds every support file, such as
 ### Reuse between revisions
 
 A tree says only what its own file says, so a delta takes the tree of a file
-with the same content from the other revision. No other answer is taken along.
+with the same bytes from the other revision. No other answer is taken along: both
+revisions are resolved and lowered in full. A list of the files that a test
+depends on could not decide this. After `price.rate = 3` in a file that nobody
+imports, every reader of `price` gets another answer.
 
-`Affected` says which files must be lowered again, and lists too many rather than
-too few. It starts at the changed paths and follows these links until nothing is
-added:
-
-- A file depends on what `DirectDeps` lists: the files that its imports can
-  mean, those that share its names, and those that a framework reads without an
-  import, such as `conftest.py`.
-- A file can change what it depends on. After `price.rate = 3` in one file, every
-  reader of `price` gets another answer.
-- A support file affects all files.
-- A tracked source file without a tree can depend on anything.
-
-A name that was looked for and not found needs no entry of its own. The index of
-the revision that has the file knows the link, so the engine asks both.
+An unchanged test counts as changed by a dependency if its facts differ.
+`graph.SameFacts` compares every field of a test, also one that is added later. It
+does not compare where the source stands, but the order of the places in a file
+counts, since rules ask whether one place is before another. The fields that it
+leaves out are listed beside it.
 
 ## Common tree
 
