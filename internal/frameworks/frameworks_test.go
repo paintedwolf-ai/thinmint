@@ -93,7 +93,7 @@ func TestLoad(t *testing.T) {
 		{"comparison", head + "  eq: {effect: comparison, kind: equal, returns: difference}", "", ""},
 		{"comparison that says nothing", head + "  eq: {effect: comparison, kind: equal}", "", "returns passed or difference"},
 		{"comparison without a kind", head + "  eq: {effect: comparison, returns: passed}", "", "a comparison needs a kind"},
-		{"comparison that fails", head + "  eq: {effect: comparison, kind: equal, returns: passed, failure: throw}", "", "only a check or a failure fails"},
+		{"comparison that fails", head + "  eq: {effect: comparison, kind: equal, returns: passed, failure: throw}", "", "only a check, a failure or a verify fails"},
 		{"check that returns whether it held", head + "  eq: {effect: check, kind: equal, returns: passed}", "", ""},
 		{"check that returns a difference", head + "  eq: {effect: check, kind: equal, returns: difference}", "", "returns a difference"},
 		{"partial equality", head + "  eq: {effect: check, kind: equal, compares: [partial]}", "", "partial belongs to"},
