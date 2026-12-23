@@ -3,6 +3,7 @@ package resolve
 import (
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -74,6 +75,9 @@ func (q *query) resolve(n syntax.Node) Identity {
 	if why := f.tree.Surface().Unresolved; why != "" {
 		return unknown("names of this language are not resolved: " + why)
 	}
+	if f.stands(n) {
+		return q.object(f, n)
+	}
 	switch n.Kind() {
 	case syntax.Name:
 		return q.bare(f, n)
@@ -117,11 +121,19 @@ func (f *file) homeOf(n syntax.Node) syntax.Node {
 	return f.root
 }
 
+// hosted reports whether an element of this name is one that the page has.
+func hosted(name string) bool {
+	return strings.Contains(name, "-") || name != "" && strings.ToLower(name[:1]) == name[:1] && strings.ToUpper(name[:1]) != name[:1]
+}
+
 // bare resolves a name node by the place where it stands.
 func (q *query) bare(f *file, n syntax.Node) Identity {
 	parent := n.Parent()
 	if parent.Valid() && parent.Kind() == syntax.Member && parent.One(syntax.PartName) == n {
 		return q.identity(parent)
+	}
+	if f.rules.ElementHost == language.Lower && parent.Kind() == syntax.Call && parent.Attr(syntax.AttrForm) == "element" && hosted(n.Name()) {
+		return unknown("an element that the page has")
 	}
 	if f.isSelf(n) {
 		return Identity{Reason: "the current object", Binding: Binding{Scope: f.enclosingClass(n), Name: n.Name()}}
@@ -165,7 +177,7 @@ func (p *Program) global(name string) Identity {
 
 // enclosingClass is the class whose members the code around a node belongs to.
 func (f *file) enclosingClass(n syntax.Node) syntax.Node {
-	for n = n.Parent(); n.Valid(); n = n.Parent() {
+	for n = n.Parent(); n.Valid() && !n.Has(syntax.IsOwnSelf); n = n.Parent() {
 		if n.Kind() == syntax.Class && n.Attr(syntax.AttrForm) != "namespace" {
 			return n
 		}

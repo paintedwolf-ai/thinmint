@@ -69,7 +69,10 @@ func (q *query) imported(f *file, d *decl) Identity {
 		return id
 	}
 	if imp.Attr(syntax.AttrForm) == "whole" {
-		return q.whole(f, imp)
+		return q.handed(q.whole(f, imp))
+	}
+	if !imp.One(syntax.PartPath).Valid() {
+		return q.local(f, d)
 	}
 	of := q.imports(f, imp)
 	name := d.name
@@ -102,7 +105,7 @@ func (q *query) loaded(f *file, call syntax.Node) (Identity, bool) {
 		return Identity{}, false // or a function of the project that has this name
 	}
 	text := at.Literal().Value
-	return q.found(f, text, q.paths.find(f.rules.ImportCalls[callee.Name()], f.rules.ImportPath, f.path, text)), true
+	return q.handed(q.found(f, text, q.paths.find(f.rules.ImportCalls[callee.Name()], f.rules.ImportPath, f.path, text))), true
 }
 
 // path resolves the text of an import path.
