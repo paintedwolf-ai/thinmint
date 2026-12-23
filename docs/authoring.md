@@ -11,7 +11,7 @@ The early-return example defines a [JSON predicate](../examples/early-return/hel
 Use `thinmint rules --rules-file PATH show ID` or `thinmint predicates --rules-file PATH show NAME` to inspect resolved definitions. Change the helper in one place to change all callers. Predicates are pure and acyclic. Only rules emit findings.
 
 - A module declares `schema: thinmint.rules/v1` and rules, predicates or both. File suffixes are .json, .yaml and .yml. Directory loading is nonrecursive. Use regular files, up to 128 modules, 1 MiB per file and 8 MiB total.
-- Both syntaxes use a restricted JSON-compatible data model. Quote ambiguous YAML scalars. Duplicate keys, aliases, tags and multi-document YAML are rejected. Mapping order and syntax do not affect the semantic digest. Diagnostics and proof steps retain source locations.
+- Both syntaxes use a restricted JSON-compatible data model. Quote timestamps and the words `y`, `n`, `yes`, `no`, `on` and `off`, which some versions of YAML read as booleans. Duplicate keys, aliases, tags and multi-document YAML are rejected. Mapping order and syntax do not affect the semantic digest. Diagnostics and proof steps retain source locations.
 - Pick a root scope from `test`, `family`, `table` and `change`. Follow the typed fields in the [reference](operators.md). A selector binds one element from a collection with `as`. A rule emits on a proven true `where` expression.
 - Compose `fact`, `call`, `all`, `any` and `not`. Quantifiers `exists`, `none` and `every` take selectors. On a complete empty collection only `none` succeeds. Missing facts stay unknown under negation. A known counterexample can still refute a universal. Counts require a complete result.
 - Select a compatible witness type. A source span points to the check. A feasible path lists relevant execution steps. A typed value must pass the supported constraints. Review proof limitations before treating a result as evidence about the whole test.
@@ -30,6 +30,16 @@ An unknown can hide a check that would refute a claim. The engine marks operatio
 Such a call can still contain a check, so a rule that says a test checks nothing also needs `fact: [calls_resolved, test]`. It is unknown while any call is unresolved, including a call inside production code, or while a construct or declaration can hide one. It is never false.
 
 A rule that compares two declarations names each one it relies on with `complete: before` or `complete: after`. This is the condition behind `about: checks`, available in any expression with a `Test`. A failed condition is unknown, including under `not` and inside a called predicate. A conjunct that is definitely false still clears the rule.
+
+`complete:` also takes a `Value` in a rule that has a `test`. It is the condition behind `about: result`, and it guards a conclusion that no check looks at this value:
+
+```yaml
+all:
+- {complete: item}
+- none: {from: test.checks, as: other, where: {fact: [contains, other.operands, item]}}
+```
+
+The guard counts only for a conclusion about the same value. Each way for a check to refute the conclusion must tie that check to the value, by facts about both or through variables that such facts or the value's own fields introduce. Another element of the same collection is not tied to it. The compiler reports an error where it cannot show the tie, and `about: checks` is then the condition to use. A predicate has no `test` of its own, so the rule that calls it states this guard.
 
 The compiler rejects a conclusion about every check when nothing requires its owner to be complete. That covers `none`, `every`, a negated `exists` and any `count` over `checks` on a test, path, region or loop, and over `added` or `removed` on a change. The error gives the location, the predicate that draws the conclusion and the condition to add. `thinmint explain --rule ID PATH::TEST` names the unknown that withheld a rule.
 
