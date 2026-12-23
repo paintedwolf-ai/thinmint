@@ -937,3 +937,24 @@ func TestProvidersThatReplaceOthers(t *testing.T) {
 		}
 	}
 }
+
+// Helpers that call each other are reached in more ways than can be read.
+func TestHelpersThatCallEachOther(t *testing.T) {
+	t.Parallel()
+	for n, cut := range map[int]bool{5: false, 8: true} {
+		source := "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) { f0(t) }\n"
+		for i := range n {
+			source += fmt.Sprintf("\nfunc f%d(t *testing.T) {\n", i)
+			for j := range n {
+				if j != i {
+					source += fmt.Sprintf("\tf%d(t)\n", j)
+				}
+			}
+			source += "}\n"
+		}
+		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": source})
+		if len(tests) != 1 || strings.Contains(gaps(tests[0]), "than are followed") != cut {
+			t.Errorf("%d helpers: got %q, gaps %q", n, summary(tests), gaps(tests[0]))
+		}
+	}
+}
