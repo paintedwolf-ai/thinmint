@@ -3,3 +3,6 @@ framework: junit4
 surfaces: [kt]
 bind: [{import: org.junit.Assume}]
 like: junit4-assume
+derives:
+  org.junit.AssumptionViolatedException: org.junit.internal.AssumptionViolatedException
+  org.junit.internal.AssumptionViolatedException: kotlin.RuntimeException

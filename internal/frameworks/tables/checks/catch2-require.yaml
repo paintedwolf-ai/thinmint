@@ -1,0 +1,52 @@
+# Catch2 3.16 and 2.13, catch_test_macros.hpp and catch_matchers.hpp. REQUIRE records a failure
+# and throws, so a test that catches everything has still failed.
+# With CATCH_CONFIG_PREFIX_ALL every name starts with CATCH_. A condition is one argument,
+# although the macro takes several for the sake of commas in it.
+framework: catch2
+surfaces: [cpp]
+bind:
+- {import: catch2/catch_test_macros.hpp, space: macro}
+- {import: catch2/catch_template_test_macros.hpp, space: macro}
+- {import: catch2/catch_all.hpp, space: macro}
+- {import: catch2/catch.hpp, space: macro}
+- {import: catch.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_all.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_string.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_exception.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_container_properties.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_range_equals.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_predicate.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_contains.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_templated.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_vector.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_floating_point.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_quantifiers.hpp, space: macro}
+failure: throw
+recorded: true
+throws: ::Catch::TestFailureException
+derives: {"::Catch::TestFailureException": any}
+names:
+  REQUIRE: {effect: check, kind: truthy, subject: {argument: 0}}
+  REQUIRE_FALSE: {effect: check, kind: falsy, subject: {argument: 0}}
+  REQUIRE_THROWS: {effect: check, use: must_fail, subject: {argument: 0, applied: written}}
+  REQUIRE_THROWS_AS: {effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0, applied: written}, operands: [{failure: 1}]}
+  REQUIRE_THROWS_WITH: {effect: check, use: must_fail, kind: equal, compares: [deep], subject: {argument: 0, applied: written}, operands: [{matcher: 1, group: catch2}, {expected: 1}]}
+  REQUIRE_THROWS_MATCHES: {effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0, applied: written}, operands: [{failure: 1}, {matcher: 2, group: catch2}]}
+  REQUIRE_NOTHROW: {effect: check, use: must_not_fail, subject: {argument: 0, applied: written}}
+  REQUIRE_THAT: {effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: catch2}]}
+  STATIC_REQUIRE: {effect: check, kind: truthy, evaluated: compile, subject: {argument: 0}}
+  STATIC_REQUIRE_FALSE: {effect: check, kind: falsy, evaluated: compile, subject: {argument: 0}}
+  # Made by the compiler, or when it runs with CATCH_CONFIG_RUNTIME_STATIC_REQUIRE.
+  STATIC_REQUIRE_THAT: {effect: check, evaluated: compile, subject: {argument: 0}, operands: [{matcher: 1, group: catch2}]}
+  CATCH_REQUIRE: REQUIRE
+  CATCH_REQUIRE_FALSE: REQUIRE_FALSE
+  CATCH_REQUIRE_THROWS: REQUIRE_THROWS
+  CATCH_REQUIRE_THROWS_AS: REQUIRE_THROWS_AS
+  CATCH_REQUIRE_THROWS_WITH: REQUIRE_THROWS_WITH
+  CATCH_REQUIRE_THROWS_MATCHES: REQUIRE_THROWS_MATCHES
+  CATCH_REQUIRE_NOTHROW: REQUIRE_NOTHROW
+  CATCH_REQUIRE_THAT: REQUIRE_THAT
+  CATCH_STATIC_REQUIRE: STATIC_REQUIRE
+  CATCH_STATIC_REQUIRE_FALSE: STATIC_REQUIRE_FALSE
+  CATCH_STATIC_REQUIRE_THAT: STATIC_REQUIRE_THAT

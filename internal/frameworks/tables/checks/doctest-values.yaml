@@ -1,0 +1,8 @@
+# doctest 2.4.12, doctest.h. Both take part in ==. The limit of Approx depends on the larger
+# value and on a scale, which no unit says.
+framework: doctest
+surfaces: [cpp]
+bind: [{import: "::doctest"}, {matcher: doctest, equality: true}]
+names:
+  Approx: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: {value: "0.000011920928955078125"}}]}
+  Contains: {effect: check, kind: contains, operands: [{expected: 0}]}

@@ -53,4 +53,4 @@ names:
   assert_raises: {effect: check, use: must_fail, subject: block, operands: [{failure: 0, default: "::StandardError"}], returns: failure}
   assert_throws: {effect: check, use: must_have, has: symbol, subject: block, operands: [{expected: 0}, {message: 1}]}
   flunk: {effect: failure, operands: [{message: 0}]}
-  skip: {effect: skip, operands: [{message: 0}]}
+  skip: {effect: skip, failure: throw, throws: "::Minitest::Skip", operands: [{message: 0}]}

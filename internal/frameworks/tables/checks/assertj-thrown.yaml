@@ -1,0 +1,35 @@
+# What follows isThrownBy: checks of the failure itself.
+framework: assertj
+surfaces: [java, kt]
+bind: [{chain: assertj-thrown}]
+failure: throw
+throws: java.lang.AssertionError
+names:
+  as: {effect: step, operands: [{message: {rest: 0}}]}
+  describedAs: as
+  # With more arguments the text is a format.
+  withMessage:
+  - {takes: {count: [1]}, effect: check, kind: equal, view: message, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  withMessageContaining:
+  - {takes: {count: [1]}, effect: check, kind: contains, view: message, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  withMessageStartingWith:
+  - {takes: {count: [1]}, effect: check, kind: prefix, view: message, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  withMessageEndingWith:
+  - {takes: {count: [1]}, effect: check, kind: suffix, view: message, operands: [{expected: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  withMessageContainingAll: {effect: check, kind: contains, view: message, operands: [{expected: {rest: 0}}]}
+  # A failure without a message passes.
+  withMessageNotContaining: {effect: check, kind: excludes, view: message, operands: [{expected: 0}]}
+  withMessageNotContainingAny: {effect: check, kind: excludes, view: message, operands: [{expected: {rest: 0}}]}
+  withMessageMatching: {effect: check, kind: pattern, syntax: regex, whole: true, view: message, operands: [{expected: 0}]}
+  # No kind says anything of the cause or the stack trace.
+  withNoCause: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  withCause: withNoCause
+  withCauseInstanceOf: withNoCause
+  withCauseExactlyInstanceOf: withNoCause
+  withRootCauseInstanceOf: withNoCause
+  withRootCauseExactlyInstanceOf: withNoCause
+  withStackTraceContaining: withNoCause

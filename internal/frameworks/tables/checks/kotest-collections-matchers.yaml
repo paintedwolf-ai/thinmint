@@ -1,0 +1,35 @@
+# Kotest's matchers of collections and sequences.
+framework: kotest
+surfaces: [kt]
+bind:
+- {import: io.kotest.matchers.collections}
+- {import: io.kotest.matchers.sequences}
+- {matcher: kotest}
+names:
+  contain: {takes: {count: [1]}, effect: check, kind: contains, compares: [own], operands: [{expected: 0}]}
+  containAll:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: superset, compares: [method], operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: contains, compares: [method], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: contains, compares: [method], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: contains, compares: [method], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: contains, compares: [method], operands: [{expected: {rest: 0}}]}
+  containExactly:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: equal, compares: [own], operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: equal, compares: [own], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: equal, compares: [own], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: equal, compares: [own], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: equal, compares: [own], operands: [{expected: {rest: 0}}]}
+  containExactlyInAnyOrder:
+  - {takes: {count: [1], types: [list]}, effect: check, kind: equal, compares: [ignores_order, elements, method], operands: [{expected: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, kind: equal, compares: [ignores_order, elements, method], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [integer]}, effect: check, kind: equal, compares: [ignores_order, elements, method], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [real]}, effect: check, kind: equal, compares: [ignores_order, elements, method], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8, 9]}, effect: check, kind: equal, compares: [ignores_order, elements, method], operands: [{expected: {rest: 0}}]}
+  beEmpty: {effect: check, kind: empty}
+  beEmptyArray: beEmpty
+  haveSize: {effect: check, kind: equal, view: size, operands: [{expected: 0}]}
+  haveCount: haveSize
+  atLeastSize: {effect: check, kind: ge, view: size, operands: [{bound: 0}]}
+  atMostSize: {effect: check, kind: le, view: size, operands: [{bound: 0}]}
+  beIn: {effect: check, kind: one_of, compares: [method], operands: [{expected: 0}]}
+  beOneOf: {effect: check, kind: one_of, compares: [identical], operands: [{expected: 0}]}

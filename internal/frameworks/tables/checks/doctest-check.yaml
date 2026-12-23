@@ -1,0 +1,69 @@
+# doctest 2.4.12, doctest.h. CHECK records a failure and goes on. Every name can also
+# start with DOCTEST_. The FAST_ names are older ones.
+framework: doctest
+surfaces: [cpp]
+bind:
+- {import: doctest/doctest.h, space: macro}
+- {import: doctest.h, space: macro}
+failure: record
+names:
+  CHECK: {effect: check, kind: truthy, subject: {argument: 0}}
+  CHECK_FALSE: {effect: check, kind: falsy, subject: {argument: 0}}
+  CHECK_UNARY: CHECK
+  CHECK_UNARY_FALSE: CHECK_FALSE
+  CHECK_MESSAGE: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  CHECK_FALSE_MESSAGE: {effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  CHECK_EQ: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}]}
+  CHECK_NE: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}]}
+  CHECK_LT: {effect: check, kind: lt, subject: {argument: 0}, operands: [{bound: 1}]}
+  CHECK_LE: {effect: check, kind: le, subject: {argument: 0}, operands: [{bound: 1}]}
+  CHECK_GT: {effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: 1}]}
+  CHECK_GE: {effect: check, kind: ge, subject: {argument: 0}, operands: [{bound: 1}]}
+  CHECK_THROWS: {effect: check, use: must_fail, subject: {argument: 0, applied: written}}
+  CHECK_THROWS_MESSAGE: {effect: check, use: must_fail, subject: {argument: 0, applied: written}, operands: [{message: {rest: 1}}]}
+  CHECK_THROWS_AS: {effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0, applied: written}, operands: [{failure: 1}]}
+  CHECK_THROWS_AS_MESSAGE: {effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0, applied: written}, operands: [{failure: 1}, {message: {rest: 2}}]}
+  CHECK_THROWS_WITH: {effect: check, use: must_fail, kind: equal, compares: [deep], subject: {argument: 0, applied: written}, operands: [{matcher: 1, group: doctest}, {expected: 1}]}
+  CHECK_THROWS_WITH_MESSAGE: {effect: check, use: must_fail, kind: equal, compares: [deep], subject: {argument: 0, applied: written}, operands: [{matcher: 1, group: doctest}, {expected: 1}, {message: {rest: 2}}]}
+  CHECK_THROWS_WITH_AS: {effect: check, use: must_fail, accepts_type: subtype, kind: equal, compares: [deep], subject: {argument: 0, applied: written}, operands: [{matcher: 1, group: doctest}, {expected: 1}, {failure: 2}]}
+  CHECK_THROWS_WITH_AS_MESSAGE: {effect: check, use: must_fail, accepts_type: subtype, kind: equal, compares: [deep], subject: {argument: 0, applied: written}, operands: [{matcher: 1, group: doctest}, {expected: 1}, {failure: 2}, {message: {rest: 3}}]}
+  CHECK_NOTHROW: {effect: check, use: must_not_fail, subject: {argument: 0, applied: written}}
+  CHECK_NOTHROW_MESSAGE: {effect: check, use: must_not_fail, subject: {argument: 0, applied: written}, operands: [{message: {rest: 1}}]}
+  FAST_CHECK_EQ: CHECK_EQ
+  FAST_CHECK_NE: CHECK_NE
+  FAST_CHECK_LT: CHECK_LT
+  FAST_CHECK_LE: CHECK_LE
+  FAST_CHECK_GT: CHECK_GT
+  FAST_CHECK_GE: CHECK_GE
+  FAST_CHECK_UNARY: CHECK
+  FAST_CHECK_UNARY_FALSE: CHECK_FALSE
+  DOCTEST_CHECK: CHECK
+  DOCTEST_CHECK_FALSE: CHECK_FALSE
+  DOCTEST_CHECK_UNARY: CHECK
+  DOCTEST_CHECK_UNARY_FALSE: CHECK_FALSE
+  DOCTEST_CHECK_MESSAGE: CHECK_MESSAGE
+  DOCTEST_CHECK_FALSE_MESSAGE: CHECK_FALSE_MESSAGE
+  DOCTEST_CHECK_EQ: CHECK_EQ
+  DOCTEST_CHECK_NE: CHECK_NE
+  DOCTEST_CHECK_LT: CHECK_LT
+  DOCTEST_CHECK_LE: CHECK_LE
+  DOCTEST_CHECK_GT: CHECK_GT
+  DOCTEST_CHECK_GE: CHECK_GE
+  DOCTEST_CHECK_THROWS: CHECK_THROWS
+  DOCTEST_CHECK_THROWS_MESSAGE: CHECK_THROWS_MESSAGE
+  DOCTEST_CHECK_THROWS_AS: CHECK_THROWS_AS
+  DOCTEST_CHECK_THROWS_AS_MESSAGE: CHECK_THROWS_AS_MESSAGE
+  DOCTEST_CHECK_THROWS_WITH: CHECK_THROWS_WITH
+  DOCTEST_CHECK_THROWS_WITH_MESSAGE: CHECK_THROWS_WITH_MESSAGE
+  DOCTEST_CHECK_THROWS_WITH_AS: CHECK_THROWS_WITH_AS
+  DOCTEST_CHECK_THROWS_WITH_AS_MESSAGE: CHECK_THROWS_WITH_AS_MESSAGE
+  DOCTEST_CHECK_NOTHROW: CHECK_NOTHROW
+  DOCTEST_CHECK_NOTHROW_MESSAGE: CHECK_NOTHROW_MESSAGE
+  DOCTEST_FAST_CHECK_EQ: CHECK_EQ
+  DOCTEST_FAST_CHECK_NE: CHECK_NE
+  DOCTEST_FAST_CHECK_LT: CHECK_LT
+  DOCTEST_FAST_CHECK_LE: CHECK_LE
+  DOCTEST_FAST_CHECK_GT: CHECK_GT
+  DOCTEST_FAST_CHECK_GE: CHECK_GE
+  DOCTEST_FAST_CHECK_UNARY: CHECK
+  DOCTEST_FAST_CHECK_UNARY_FALSE: CHECK_FALSE
