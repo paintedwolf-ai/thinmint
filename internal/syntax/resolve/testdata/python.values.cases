@@ -1485,8 +1485,6 @@ LIMIT = 3
 n = globals()["LIMIT"].bit_length()
 print(LIMIT) #? LIMIT
 
-
-
 === list that globals are asked for and that changes
 constant: varies
 --- t.py
