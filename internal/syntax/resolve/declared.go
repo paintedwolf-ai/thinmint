@@ -29,7 +29,7 @@ func (q *query) extension(f *file, of Identity, name string, n syntax.Node) Iden
 	default:
 		return id
 	}
-	return id.assuming([]Assumption{{Reason: "the type of the object has no member of this name", Name: name, At: n}})
+	return id.assuming([]Assumption{{Reason: TypeLacks, Name: name, At: n}})
 }
 
 // packaged resolves a name that is written in full, from its package on. The
@@ -52,7 +52,7 @@ func (q *query) packaged(f *file, n syntax.Node) (Identity, bool) {
 		if id = q.stated(f, parts, n); id.Outcome != External {
 			return id, id.Outcome == Definite
 		} else if q.identity(start).Reason == maySupply {
-			id = id.assuming([]Assumption{{Reason: "no wildcard import supplies the name", Name: parts[0], At: start}})
+			id = id.assuming([]Assumption{{Reason: NoImportSupplies, Name: parts[0], At: start}})
 		}
 		return id, true
 	}
