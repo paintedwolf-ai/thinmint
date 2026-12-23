@@ -57,7 +57,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			continue
 		}
 		guards[i] = b.condition(arm)
-		if len(arms) == 1 && b.onlyOutput(arm) {
+		if len(arms) == 1 && (chooser{b.walker}).onlyOutput(arm) {
 			b.inert(arm.One(syntax.PartTest), "output_only", guards[i])
 		}
 		entered[i], b.now = b.split(guards[i])
