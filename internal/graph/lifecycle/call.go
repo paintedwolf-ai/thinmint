@@ -51,32 +51,34 @@ func steps(n syntax.Node) []step {
 // callRoles reads the rows of a chain. It starts at the longest part that has a
 // row and takes each further part as a link. open is the first link without a
 // row.
-func (e *engine) callRoles(n syntax.Node) (roles []role, open syntax.Node) { return e.chainRoles(n, 0) }
+func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) { return e.chainRoles(n, 0) }
 
 // made gives the rows for calling a variable that holds what a chain yields, as
-// in const test = base.extend(options).
-func (e *engine) made(surface string, id resolve.Identity, depth int) (frameworks.Match, bool) {
+// in const test = base.extend(options). It is lost if what the chain yields is
+// not known.
+func (e *reader) made(surface string, id resolve.Identity, depth int) (m frameworks.Match, ok, lost bool) {
 	if id.Outcome != resolve.Definite || depth > maxComposed {
-		return frameworks.Match{}, false
+		return m, false, false
 	}
 	value := e.held(id)
 	if !value.Valid() || value.Kind() != syntax.Call {
-		return frameworks.Match{}, false
+		return m, false, false
 	}
 	roles, open := e.chainRoles(value, depth+1)
 	if len(roles) == 0 || open.Valid() {
-		return frameworks.Match{}, false
+		return m, false, false
 	}
 	chain := ""
 	for _, r := range roles {
-		if next := yields(r); next != "" {
-			chain = next
+		if next := yields(r); next != "" || r.unknownField("yields") {
+			chain, lost = next, r.unknownField("yields")
 		}
 	}
-	return e.Link(surface, chain, called)
+	m, ok = e.Link(surface, chain, called)
+	return m, ok, lost
 }
 
-func (e *engine) chainRoles(n syntax.Node, depth int) (roles []role, open syntax.Node) {
+func (e *reader) chainRoles(n syntax.Node, depth int) (roles []role, open syntax.Node) {
 	chain := steps(n)
 	for i := len(chain) - 1; i >= 0; i-- {
 		if chain[i].name == called {
@@ -88,7 +90,10 @@ func (e *engine) chainRoles(n syntax.Node, depth int) (roles []role, open syntax
 			m, ok = m.By("call")
 		}
 		if !ok {
-			m, ok = e.made(surface(n), id, depth)
+			var lost bool
+			if m, ok, lost = e.made(surface(n), id, depth); lost {
+				return []role{{at: n, id: id, unknown: []string{"registers"}}}, open
+			}
 		}
 		if !ok {
 			continue
@@ -103,7 +108,7 @@ func (e *engine) chainRoles(n syntax.Node, depth int) (roles []role, open syntax
 	return nil, open
 }
 
-func (e *engine) linkRoles(start role, links []step) (roles []role, open syntax.Node) {
+func (e *reader) linkRoles(start role, links []step) (roles []role, open syntax.Node) {
 	roles = append(roles, start)
 	chain := yields(start)
 	for _, l := range links {
@@ -143,6 +148,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 		i--
 	}
 	if i < 0 {
+		e.mayRegister(n, roles)
 		return e.walkCallback(n, roles, p)
 	}
 	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)

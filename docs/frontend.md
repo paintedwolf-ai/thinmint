@@ -229,7 +229,7 @@ type Test struct {
 	Parent          *Test       // for a subtest
 	Runs            Verdict     // runs, never, or a condition node
 	Before, After   []Hook      // body, scope and certainty of order, as they run
-	Inputs          []Input     // target, through, provider, shared
+	Inputs          []Input     // target, through, provider, shared, and the annotation that passes it
 	Rows            []Row       // values for each input; one frame each
 	Expects         []checks.Step // a failure expected of the whole body
 	Prints          *Printed      // the output that the test must have
@@ -1508,8 +1508,8 @@ body, an `init` block or an argument to a base constructor. `by: base` makes a
 class a suite when a base resolves to the bound identity.
 
 `by: convention` states a documented rule of the runner, and all parts it lists
-must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files`,
-`parameter` type, enclosing `base`. With `kind: field` the documented name
+must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files` and
+`parameter` type. An enclosing base is stated by the table's `bind: base`. With `kind: field` the documented name
 is that of a variable or member whose value has the meaning, as with pytest's
 `pytestmark`. A convention is evidence that the runner calls the
 declaration. It says nothing about what the declaration means or tests.
@@ -1545,7 +1545,9 @@ plugin acts on it. `read_by` lists the members that read marks, and `files` wher
 project uses them. `option` and `configured` name the option that selects by marks and
 the configuration files that can hold it, which are read as data. A mark that one of
 them reads leaves unknown whether the test runs. So does any mark if a name there is
-not constant.
+not constant. Any other module of the project can be loaded as a plugin, so each of
+them is searched as well. Only a file named in `files` that stands in another
+directory is left out, since it is about the tests there.
 
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
@@ -1615,8 +1617,11 @@ one, gives a single test with unknown inputs.
 
 `result` says how the framework judges what the body returns: `ignored`, `truth`
 (a property must return true), `failure` (a `Result`, an error or a process
-status can fail the test) or `settles` (a returned promise that rejects fails
-it). A callback such as `done(reason)` is a `provided` value whose call has the
+status can fail the test), `settles` (a returned promise that rejects fails it)
+or `unknown` (the value is judged, and the row cannot say how, as with
+`ExpectedResult` of NUnit). Rows on one test that disagree give `unknown` too.
+From it nothing definite follows, neither that nothing is checked nor that a
+returned value passes. A callback such as `done(reason)` is a `provided` value whose call has the
 effect `failure` when its operand is present. With any value but `ignored`, a
 test without a written check can still fail.
 

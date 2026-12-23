@@ -34,7 +34,10 @@ func Discover(p *resolve.Program, set *frameworks.Set, support map[string][]byte
 }
 
 func discover(p program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) ([]*Test, []Unclassified) {
-	e := &engine{program: p, Set: set, support: support, marks: map[*frameworks.Marks]markReads{}, scopes: map[syntax.Node]*scope{}, byName: map[string][]provision{}}
+	e := &engine{
+		reader: &reader{program: p, Set: set, support: support, marks: map[*frameworks.Marks]markReads{}, byName: map[string][]provision{}},
+		scopes: map[syntax.Node]*scope{},
+	}
 	file := e.file(t)
 	e.walk(t.Root(), place{scope: file, mark: file.mark})
 	out := make([]*Test, len(e.found))
@@ -47,13 +50,19 @@ func discover(p program, set *frameworks.Set, support map[string][]byte, t *synt
 	return out, e.unclassified
 }
 
-type engine struct {
+// reader says what the rows make of a place in the source. It knows no tests.
+type reader struct {
 	program
 	*frameworks.Set
-	support      map[string][]byte
-	marks        map[*frameworks.Marks]markReads
+	support map[string][]byte
+	marks   map[*frameworks.Marks]markReads
+	byName  map[string][]provision // by surface
+}
+
+// engine collects the tests of a file with their scopes.
+type engine struct {
+	*reader
 	scopes       map[syntax.Node]*scope // files and classes, also those of other files
-	byName       map[string][]provision // by surface
 	found        []*found
 	unclassified []Unclassified
 	focused      []*focus

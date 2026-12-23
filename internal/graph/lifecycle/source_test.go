@@ -15,6 +15,16 @@ import (
 // read finds the tests of parsed source with the real resolver.
 func read(t *testing.T, files map[string]string) []*Test {
 	t.Helper()
+	tests, _, err := discoverIn(t, frameworks.Builtin(), "", files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tests
+}
+
+// discoverIn reads one of some files, or all of them, by the rows of a set.
+func discoverIn(t *testing.T, set *frameworks.Set, only string, files map[string]string) (out []*Test, open []Unclassified, err error) {
+	t.Helper()
 	var trees []*syntax.Tree
 	support := map[string][]byte{}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
@@ -29,17 +39,18 @@ func read(t *testing.T, files map[string]string) []*Test {
 		}
 		trees = append(trees, tree)
 	}
-	set := frameworks.Builtin()
 	p := resolve.New(trees, support, set, nil)
-	var out []*Test
 	for _, tree := range trees {
-		tests, _, err := Discover(p, set, support, tree)
-		if err != nil {
-			t.Fatal(err)
+		if only != "" && tree.Path() != only {
+			continue
 		}
-		out = append(out, tests...)
+		tests, more, err := Discover(p, set, support, tree)
+		if err != nil {
+			return nil, nil, err
+		}
+		out, open = append(out, tests...), append(open, more...)
 	}
-	return out
+	return out, open, nil
 }
 
 func under(tests []*Test) string {
@@ -169,6 +180,9 @@ func TestPytestMarks(t *testing.T) {
 		"conftest looks it up":        {map[string]string{"conftest.py": "def f(item):\n    return 'slow' in item.keywords\n"}, "test_a unknown"},
 		"conftest reads another":      {map[string]string{"conftest.py": "def f(item):\n    return item.get_closest_marker('net')\n"}, "test_a runs"},
 		"conftest reads any":          {map[string]string{"conftest.py": "def f(item, name):\n    return item.get_closest_marker(name)\n"}, "test_a unknown"},
+		"a plugin module reads it":    {map[string]string{"tools/marks.py": "def pytest_runtest_setup(item):\n    if item.get_closest_marker('slow'):\n        skip()\n"}, "test_a unknown"},
+		"a module reads another":      {map[string]string{"tools/marks.py": "def pytest_runtest_setup(item):\n    if item.get_closest_marker('net'):\n        skip()\n"}, "test_a runs"},
+		"a module reads any":          {map[string]string{"tools/marks.py": "def pytest_runtest_setup(item):\n    if item.get_closest_marker(NAME):\n        skip()\n"}, "test_a unknown"},
 		"another directory reads it":  {map[string]string{"other/conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"}, "test_a runs"},
 		"the options select it":       {map[string]string{"pytest.ini": "[pytest]\naddopts = -q -m \"not slow\"\n"}, "test_a unknown"},
 		"options as a list":           {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\"-m\", \"not slow\"]\n"}, "test_a unknown"},

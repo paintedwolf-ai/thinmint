@@ -42,7 +42,7 @@ type LifecycleRow struct {
 	Rows    *Rows                  `doc:"rows"`
 	Takes   *Takes                 `doc:"takes"`   // for one of several alternatives
 	Options []Option[LifecycleRow] `doc:"options"` // what other arguments change
-	Result  string                 `doc:"result" oneof:"ignored truth failure settles"`
+	Result  string                 `doc:"result" oneof:"ignored truth failure settles unknown"`
 }
 
 // Convention is a documented rule of a runner. Every part it states must hold.
@@ -53,7 +53,6 @@ type Convention struct {
 	Kind      string   `doc:"kind" oneof:"function class member field"`
 	Files     []string `doc:"files"`
 	Parameter string   `doc:"parameter"`
-	Base      string   `doc:"base"`
 	Escape    string   `doc:"escape"`  // what the runner also asks of the declaration, read by a lifecycle escape
 	Without   []string `doc:"without"` // members that rule the declaration out
 }
