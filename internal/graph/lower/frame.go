@@ -19,6 +19,15 @@ type frame struct {
 	site     *graph.Span // the call in the test that led here
 	depth    int
 	inside   *inside // what runs in the middle of it
+	shared   bool    // something that can outlive it sees its variables
+	over     bool    // it has ended, and nothing sees its variables any more
+}
+
+// share notes that code may see the variables of an activation after its end.
+func (f *frame) share() {
+	for ; f != nil && !f.shared; f = f.up {
+		f.shared = true
+	}
 }
 
 // closure is a function with the activation whose variables it sees.
@@ -80,6 +89,7 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 		w.out = w.out[:from]
 	}
 	w.place = outer
+	f.over = !f.shared
 	for i := range left {
 		if l := &left[i]; l.to == f.target {
 			l.flow.env = l.flow.env.push()
@@ -166,6 +176,7 @@ func (w *walker) lambda(n syntax.Node) *graph.Value {
 	v := w.made(n, functionKind)
 	v.AlwaysTruthy = true
 	c := &closure{node: n, up: w.frame, value: v}
+	w.frame.share()
 	if !n.Has(syntax.IsOwnSelf) {
 		c.self = w.frame.self
 	}
@@ -199,6 +210,7 @@ func (w *walker) class(n syntax.Node) *graph.Value {
 		u.mayCheck, u.mayExit = u.mayCheck || may, u.mayExit || may
 	}
 	v := w.made(n, "type")
+	w.frame.share()
 	touch := w.Touches(n)
 	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
 		if x := w.now.env.get(w.slotOf(b)); x != nil {
