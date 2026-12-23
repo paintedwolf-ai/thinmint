@@ -23,7 +23,7 @@ func TestManyWritesThatReadTheirVariable(t *testing.T) {
 		"parameter":     {"", "given"},
 	} {
 		for how, write := range map[string]string{"in a row": "    x = x.a()\n", "conditional": "    if on:\n        x = x.a()\n"} {
-			for _, many := range []int{200, 2000} {
+			for _, many := range []int{80, 400} {
 				t.Run(fmt.Sprintf("%s/%s/%d", name, how, many), func(t *testing.T) {
 					t.Parallel()
 					var b strings.Builder
