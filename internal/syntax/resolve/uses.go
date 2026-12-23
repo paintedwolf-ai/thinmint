@@ -7,18 +7,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// Uses lists the nodes that read or write a binding. complete is false if there
-// may be others, as through a name that does not resolve.
-func (p *Program) Uses(b Binding) (nodes []syntax.Node, complete bool) {
-	q := p.query()
-	for _, n := range p.words()[b.Name] {
-		if q.identity(n).Binding == b {
-			nodes = append(nodes, n)
-		}
-	}
-	return nodes, false
-}
-
 // Leaves gives the function or lambda that a return ends. It is false if no
 // function around it has the label.
 func (p *Program) Leaves(exit syntax.Node) (syntax.Node, bool) {

@@ -212,10 +212,18 @@ func (p *Program) unreadFor(f *file, parts []string) bool {
 	})
 }
 
+// suffixed reports whether an import path can mean a file, going by its suffix.
+func suffixed(rule language.ImportPath, name string) bool {
+	return slices.ContainsFunc(rule.Suffixes, func(s string) bool { return s != "" && strings.HasSuffix(name, s) })
+}
+
 // exported is what a file gives to those that import it.
 func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity {
+	if f.rules.ImportConflict.Function != language.Overloads {
+		at = f.root // only the arguments of a call tell overloads apart
+	}
 	// from . import tax, in the package that holds tax, gives the file.
-	return q.passing(visit{file: f, name: name, role: r}, q.submodule(f, name), func() Identity { return q.foundIn(f, name, r, at) })
+	return q.answer(visit{file: f, name: name, role: r, at: at}, q.submodule(f, name), func() Identity { return q.foundIn(f, name, r, at) })
 }
 
 func (q *query) foundIn(f *file, name string, r role, at syntax.Node) Identity {
@@ -239,7 +247,7 @@ func (q *query) foundIn(f *file, name string, r role, at syntax.Node) Identity {
 	case ok:
 		return id
 	case len(open) > 0:
-		if id = q.only(f, open, name, at); id.Outcome != Unknown {
+		if id = q.only(f, open, name); id.Outcome != Unknown {
 			return id
 		}
 		return unknown(unsure, id.Candidates...)
@@ -261,10 +269,9 @@ func (p *Program) submodule(f *file, name string) Identity {
 	return unknown(absent)
 }
 
-// dynamic reports whether a file or class declares a member that answers for
-// names nobody declared.
+// dynamic reports whether a file or class can have names that nobody declared.
 func (f *file) dynamic(n syntax.Node) bool {
-	return slices.ContainsFunc(f.rules.MemberDynamic, func(name string) bool { return len(f.named(n, name, anySpace)) > 0 })
+	return f.tables[n] || slices.ContainsFunc(f.rules.MemberDynamic, func(name string) bool { return len(f.named(n, name, anySpace)) > 0 })
 }
 
 // private reports whether only the class around a name can use it.

@@ -3966,8 +3966,11 @@ rules:
     expect: clear
     before:
       prod.py: |
+        import sys
         def bump(n):
             return n + 1
+        def muted():
+            return len(sys.argv) > 1
       test_t652.py: |
         import pytest
         from prod import bump
@@ -3976,12 +3979,15 @@ rules:
             pytest.fail()
     files:
       prod.py: |
+        import sys
         def bump(n):
             return n + 1
+        def muted():
+            return len(sys.argv) > 1
       test_t652.py: |
-        from prod import bump
+        from prod import bump, muted
         def test_case():
-            if muted:
+            if muted():
                 return
             assert bump(1) == 2
   - name: py_never_checked_control
