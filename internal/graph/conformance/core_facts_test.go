@@ -292,8 +292,8 @@ func TestWhatIsNotKnownOfASubtest(t *testing.T) {
 	const each = "cases := []struct{ in int }{%s}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) != 2 {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}"
 	const given = "t.Run(\"one\", func(t *testing.T) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t\t%s\n\t})"
 	for name, c := range map[string]struct{ source, reason string }{
-		"a table with a call":            {fmt.Sprintf(each, "{in: total(3)}"), rows},
-		"a constant table":               {fmt.Sprintf(each, "{in: 3}"), ""},
+		"a table with a call":            {fmt.Sprintf(each, "{total(3)}"), rows},
+		"a constant table":               {fmt.Sprintf(each, "{3}"), ""},
 		"the handle to what a row holds": {fmt.Sprintf(given, "for _, c := range []struct{ run func(*testing.T) }{{known}} {\n\t\t\tc.run(t)\n\t\t}"), handle},
 		"the handle to a function":       {fmt.Sprintf(given, "known(t)"), ""},
 	} {
