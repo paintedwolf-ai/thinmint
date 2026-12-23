@@ -10,7 +10,7 @@ Read `languages` first. Each language contains framework groups. For example, `l
 - `reasons` counts recorded causes. Several can overlap, and a reason can recur at distinct sites in one declaration. Query truncation and unpaired revision comparisons appear even for complete graphs. Inspect `run.warnings` for individual rule budgets and file-level problems. A file with parse loss warns with the number of declarations that contain the loss or read a binding from a lossy statement. Recovery can leave declarations after an unbalanced delimiter undiscovered, so the count can be zero.
 - `run.unknowns` counts why rules could not decide. `unevaluated use of the observed result` means that a replacement value was found for T701 or T703 but another operation receives the result, or may receive it, and might reject the value. The matching warning names the line.
 
-A broad expected-failure check alone does not trigger [T626](../rules/origins.yaml). The analysis needs a [second possible source of failure](../internal/graph/expected_failure.go). Without one, the check appears in diagnostics as “broad failure, single opaque call”.
+A broad expected-failure check alone does not trigger [T626](../rules/origins.yaml). The analysis needs a second call or a second exit that is known to fail. A call it cannot follow leaves the rule unknown. When there is only one call, the check appears in diagnostics as “broad failure, single opaque call”.
 
 When available, `shapes` breaks down a cause by how the call result is used, receiver, target resolution and whether the callee is tracked. Inspect the [recorded shape](../internal/graph/model.go) in the affected declaration. These counts describe representative sites per cause. They can undercount repeated calls.
 

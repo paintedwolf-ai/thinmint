@@ -13,8 +13,8 @@ import (
 type Names interface {
 	Identity(syntax.Node) resolve.Identity
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
-	Kinds(syntax.Node) []string
-	Functions(syntax.Node) ([]syntax.Node, bool)
+	Kinds(syntax.Node) (names []string, assumed []resolve.Assumption)
+	Functions(syntax.Node) (fns []syntax.Node, complete bool, assumed []resolve.Assumption)
 	Constant(syntax.Node) (resolve.Constant, bool)
 	Spelling(syntax.Node) (string, bool)
 }
