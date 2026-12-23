@@ -164,7 +164,8 @@ func TestExamplesAboutDoubles(t *testing.T) {
 }
 
 // TestReplacedConstants reads what a name has while a patch gives it another
-// value. A name in place of a value says nothing of it. The check compares it with an import that is not known.
+// value. Where it gives the name, it says nothing of the value. The check compares
+// with an import that is not known.
 func TestReplacedConstants(t *testing.T) {
 	for name, c := range map[string]struct{ body, want string }{
 		"monkeypatch, object and name":   {"monkeypatch.setattr(shop, 'LIMIT', 5)\n    assert shop.LIMIT == other", "5"},

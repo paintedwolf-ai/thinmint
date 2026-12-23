@@ -35,7 +35,13 @@ func (w *state) unknown(u unknown) {
 	w.replaced = w.replaced || u.replaces
 	if u.replaces && u.call != nil && len(u.call.Results) > 0 {
 		for _, s := range slices.Clone(w.byFrame[w.globals]) {
-			if v := w.now.env.get(s); v != nil && w.about[v].literal != nil {
+			v := w.now.env.get(s)
+			if v == nil {
+				continue
+			}
+			known := w.about[v]
+			away := s.name.Scope.Valid() && s.name.Scope.Tree() != u.at.Tree() && known.runs == nil && !known.class.Valid()
+			if known.literal != nil || away {
 				spread{w}.lose(s, u.call.Results[0])
 			}
 		}
