@@ -42,7 +42,7 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		c.about[v] = known
 	}
 	op.Summary.Outputs = []*graph.Output{c.output(v, value)}
-	v.Deps = append(v.Deps, value)
+	c.addDeps(v, value)
 	if v.Type == "" && !value.Unknown {
 		v.Type = value.Type
 	}
@@ -102,7 +102,7 @@ func plain(n syntax.Node) bool {
 // the calls inside nor how they can end belong to what the test does.
 func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
-	if c.refuses(f) != "" {
+	if reason, _ := c.refuses(f); reason != "" {
 		return nil
 	}
 	c.frames++
