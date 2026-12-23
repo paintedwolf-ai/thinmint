@@ -1,0 +1,83 @@
+obligation: "What a double of a shared fixture gives can have been set by a test before. What it recorded is not a value that the double makes up."
+pairs:
+- surface: py
+  rule: T608
+  target: "test_shop.py::test_total"
+  positive:
+    expect: [match]
+    note: "the fixture makes the double for each test, so what test_other sets is gone"
+  control:
+    expect: [clear]
+    note: "the call can come from test_other, and its argument from the production code"
+  unknown:
+    expect: [unknown]
+    note: "one double for both tests, and test_other may have run before"
+-- py/positive/shop.py --
+def pay(store):
+    return store.total(5) + 1
+-- py/positive/test_shop.py --
+from unittest.mock import MagicMock
+
+import pytest
+
+from shop import pay
+
+
+@pytest.fixture
+def store():
+    return MagicMock()
+
+
+def test_other(store):
+    store.total.return_value = 3
+    assert pay(store) == 4
+
+
+def test_total(store):
+    assert store.total(5)
+-- py/control/shop.py --
+def pay(store):
+    return store.total(5) + 1
+-- py/control/test_shop.py --
+from unittest.mock import MagicMock
+
+import pytest
+
+from shop import pay
+
+
+@pytest.fixture(scope="module")
+def store():
+    return MagicMock()
+
+
+def test_other(store):
+    store.total.return_value = 3
+    assert pay(store) == 4
+
+
+def test_total(store):
+    assert store.total.call_args.args[0] == 5
+-- py/unknown/shop.py --
+def pay(store):
+    return store.total(5) + 1
+-- py/unknown/test_shop.py --
+from unittest.mock import MagicMock
+
+import pytest
+
+from shop import pay
+
+
+@pytest.fixture(scope="module")
+def store():
+    return MagicMock()
+
+
+def test_other(store):
+    store.total.return_value = 3
+    assert pay(store) == 4
+
+
+def test_total(store):
+    assert store.total(5)
