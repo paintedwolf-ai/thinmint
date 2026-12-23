@@ -1220,3 +1220,118 @@ func TestResourceMayFail(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckOfAFailureRuns verifies Contract 1 execution reachability for
+// expected-failure checks: activation after setup is distinct from accepting a
+// failure, satisfying the check, and continuing beyond it.
+func TestCheckOfAFailureRuns(t *testing.T) {
+	const defs = "import pytest\nimport vendor\nfrom shop import total\n\ndef fails(x):\n    if x < 0:\n        raise ValueError('x')\n    raise RuntimeError('y')\n\ndef boom():\n    raise KeyError('setup')\n\ndef test_total():\n"
+	type want struct{ on, known bool }
+	yes, no, open := want{true, true}, want{false, true}, want{false, false}
+	checkAt := func(t *testing.T, x *graph.Test, line int) *graph.Check {
+		t.Helper()
+		i := slices.IndexFunc(x.Checks, func(k *graph.Check) bool { return k.Line == line })
+		if i < 0 {
+			t.Fatalf("no check on line %d (checks: %v)", line, x.Checks)
+		}
+		return x.Checks[i]
+	}
+	assertReach := func(t *testing.T, x *graph.Test, label string, line int, w want) *graph.Check {
+		t.Helper()
+		k := checkAt(t, x, line)
+		if on, known := x.OnModeledPath(k); on != w.on || known != w.known {
+			t.Errorf("%s (line %d): on=%v known=%v, want %v, %v", label, line, on, known, w.on, w.known)
+		}
+		return k
+	}
+	type probe struct {
+		label string
+		line  int
+		want  want
+	}
+	for name, c := range map[string]struct {
+		body   string
+		probes []probe
+		extra  func(*testing.T, *graph.Test)
+	}{
+		"several failures": {
+			body:   "    with pytest.raises(Exception):\n        fails(1)\n        vendor.work()\n",
+			probes: []probe{{"outer", 14, yes}},
+		},
+		"a check in the block": {
+			body:   "    with pytest.raises(Exception):\n        assert total(1) == 2\n        fails(1)\n",
+			probes: []probe{{"outer", 14, yes}, {"inner assert", 15, yes}},
+		},
+		"setup failure prevents activation": {
+			body:   "    with pytest.raises(boom()):\n        raise ValueError('x')\n",
+			probes: []probe{{"raises", 14, no}},
+		},
+		"nested setup failure leaves outer active and inner unactivated": {
+			body:   "    with pytest.raises(Exception):\n        with pytest.raises(boom()):\n            raise ValueError('x')\n",
+			probes: []probe{{"outer", 14, yes}, {"inner", 15, no}},
+		},
+		"normal completion without throw still executes expected_failure check": {
+			body:   "    with pytest.raises(Exception):\n        x = 1\n    assert total(1) == 2\n",
+			probes: []probe{{"raises", 14, yes}, {"post-outer", 16, no}},
+			extra: func(t *testing.T, x *graph.Test) {
+				c := checkAt(t, x, 14)
+				if exited, known := x.AllPathsExitBefore(c); exited || !known {
+					t.Errorf("AllPathsExitBefore: exited=%v known=%v, want false, true", exited, known)
+				}
+				for _, p := range x.Paths {
+					if nothing, known := x.ChecksNothingOn(p); nothing || !known {
+						t.Errorf("ChecksNothingOn: nothing=%v known=%v, want false, true", nothing, known)
+					}
+				}
+			},
+		},
+		"known matching continues past block": {
+			body:   "    with pytest.raises(ValueError):\n        raise ValueError('x')\n    assert total(1) == 2\n",
+			probes: []probe{{"raises", 14, yes}, {"post-outer", 16, yes}},
+		},
+		"known nonmatching inner skips post-inner and satisfies outer": {
+			body: "    with pytest.raises(Exception):\n        with pytest.raises(KeyError):\n            raise ValueError('x')\n        assert total(1) == 2\n    assert total(2) == 3\n",
+			probes: []probe{
+				{"outer", 14, yes},
+				{"inner", 15, yes},
+				{"post-inner", 17, no},
+				{"post-outer", 18, yes},
+			},
+		},
+		"unresolved inner handler keeps both activations and doubts both post checks": {
+			body: "    with pytest.raises(Exception):\n        with pytest.raises(vendor.Error):\n            raise ValueError('x')\n        assert total(1) == 2\n    assert total(2) == 3\n",
+			probes: []probe{
+				{"outer", 14, yes},
+				{"inner", 15, yes},
+				{"post-inner", 17, open},
+				{"post-outer", 18, open},
+			},
+		},
+		"earlier doubtful handler before block doubts activation": {
+			body:   "    try:\n        raise ValueError('x')\n    except vendor.Error:\n        pass\n    with pytest.raises(Exception):\n        raise RuntimeError('y')\n",
+			probes: []probe{{"raises", 18, open}},
+		},
+		"earlier doubtful handler enclosing block doubts activation": {
+			body:   "    try:\n        raise ValueError('x')\n    except vendor.Error:\n        with pytest.raises(Exception):\n            raise RuntimeError('y')\n",
+			probes: []probe{{"raises", 17, open}},
+		},
+		"doubtful handler inside block keeps outer activation and doubts checks behind it": {
+			body: "    with pytest.raises(Exception):\n        try:\n            raise ValueError('x')\n        except vendor.Error:\n            pass\n        assert total(1) == 2\n    assert total(2) == 3\n",
+			probes: []probe{
+				{"outer", 14, yes},
+				{"post-handler in block", 19, open},
+				{"post-outer", 20, open},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := lowered(t, python(defs+c.body))
+			for _, p := range c.probes {
+				assertReach(t, x, p.label, p.line, p.want)
+			}
+			if c.extra != nil {
+				c.extra(t, x)
+			}
+		})
+	}
+}
