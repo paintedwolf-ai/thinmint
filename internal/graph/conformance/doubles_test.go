@@ -102,3 +102,24 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 		})
 	}
 }
+
+// TestExamplesAboutDoubles runs the rules' own examples that need doubles. T309
+// and T681 need to know that a result comes from no double.
+func TestExamplesAboutDoubles(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, rule := range plan.Rules {
+		if !slices.Contains([]string{"T309", "T602", "T608", "T609", "T610", "T681"}, rule.ID) {
+			continue
+		}
+		for _, ex := range rule.Examples {
+			if ex.Surface != "py" && ex.Surface != "go" {
+				continue
+			}
+			t.Run(rule.ID+"/"+ex.Name, func(t *testing.T) {
+				if got, detail := exemplified(plan, rule, ex); detail != "" || got != ex.Expect {
+					t.Errorf("got %s, want %s; %s", got, ex.Expect, detail)
+				}
+			})
+		}
+	}
+}
