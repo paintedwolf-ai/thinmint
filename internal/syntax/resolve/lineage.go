@@ -73,13 +73,13 @@ func (f *file) open(n syntax.Node) bool {
 }
 
 // partsOf lists every declaration of a class. Only an open class has several.
-func (q *query) partsOf(class syntax.Node) []part {
-	f := q.fileOf(class)
+func (p *Program) partsOf(class syntax.Node) []part {
+	f := p.fileOf(class)
 	if f == nil {
 		return nil
 	}
 	if f.shares() && f.open(class) {
-		if s := q.top.find(f.fullOf(class)); s != nil {
+		if s := p.top.find(f.fullOf(class)); s != nil {
 			var out []part
 			for _, p := range s.parts {
 				if p.node.Kind() == syntax.Class {
@@ -171,9 +171,9 @@ func (q *query) bases(parts []part) []syntax.Node {
 	return out
 }
 
-// search gives the members of the first class that has any, and the bases
-// before it that are not known. Where types are embedded, the depth decides.
-func (q *query) search(steps []step, name string, r role) (ds []*decl, open []Base) {
+// search gives the members of the first class that has any which a file can
+// see, and the bases before it that are not known. Where types are embedded, the depth decides.
+func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl, open []Base) {
 	if len(steps) == 0 {
 		return nil, nil
 	}
@@ -191,7 +191,7 @@ func (q *query) search(steps []step, name string, r role) (ds []*decl, open []Ba
 			open = append(open, Base{At: s.at, Identity: s.base})
 			continue
 		}
-		if own := q.own(s.parts, name, r); len(own) > 0 {
+		if own := q.own(s.parts, name, r, to); len(own) > 0 {
 			ds = append(ds, own...)
 			if !embedded {
 				break

@@ -1,0 +1,610 @@
+=== number written once
+constant: 3
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	n := 3
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== variable changed through a pointer
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	n := 3
+	p := &n
+	*p = 4
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== variable that a closure sets
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	n := 3
+	func() { n = 4 }()
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== variable set beside a new one
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	n := 3
+	n, m := 4, 5
+	use(n, m) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== variable that a loop sets
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	n := 3
+	for n = range []int{1, 2} {
+	}
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== variable that a select sets
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	ch := make(chan int, 1)
+	ch <- 4
+	n := 3
+	select {
+	case n = <-ch:
+	}
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== list changed through a slice of it
+constant: varies
+today: wrong (17 constants)
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	xs := []int{1}
+	ys := xs[:]
+	ys[0] = 2
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== list changed through a pointer to an item
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	xs := []int{1}
+	p := &xs[0]
+	*p = 2
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== list whose item counts
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	xs := []int{1}
+	xs[0]++
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== list given to copy
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	xs := []int{1}
+	copy(xs, []int{2})
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== list inside a record given out
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	type R struct{ v []int }
+	xs := []int{1}
+	r := R{xs}
+	r.v[0] = 2
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== record whose field is given again
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	type R struct{ v int }
+	r := R{v: 1}
+	r.v = 2
+	use(r) //? r
+}
+--- go.mod
+module ex.com/m
+
+=== array that is copied
+constant: [1]
+today: unknown
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	xs := [1]int{1}
+	ys := xs
+	ys[0] = 2
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== list with an index
+constant: [2:7]
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	xs := []int{2: 7}
+	use(xs) //? xs
+}
+--- go.mod
+module ex.com/m
+
+=== variable of the package set in another function
+constant: varies
+--- a.go
+package m
+
+var n = 3
+
+func init() { n = 4 }
+
+func use(...any) {}
+
+func F() {
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== constant that repeats the one before
+constant: 3
+today: unknown
+--- a.go
+package m
+
+const (
+	a = 3
+	b
+)
+
+func use(...any) {}
+
+func F() {
+	use(b) //? b
+}
+--- go.mod
+module ex.com/m
+
+=== constant of a small type that overflows
+constant: 255
+--- a.go
+package m
+
+const a uint8 = 255
+
+func use(...any) {}
+
+func F() {
+	use(a) //? a
+}
+--- go.mod
+module ex.com/m
+
+=== constant that joins text
+constant: ab
+--- a.go
+package m
+
+const a = "a" + "b"
+
+func use(...any) {}
+
+func F() {
+	use(a) //? a
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a quotient
+kinds: integer
+today: unknown
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	a, b := 4, 2
+	n := a / b
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a variable with a type
+kinds: float
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	var n float64 = 1
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a product with a typed factor
+kinds: float
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	f := 2.5
+	n := 2 * f
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of an interface that holds a number
+kinds: integer
+today: unknown
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	var n any = 1
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of an interface given another value
+kinds: text
+today: unknown
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	var n any = 1
+	n = "a"
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a letter
+kinds: integer
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	n := 'a'
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a letter of a text
+kinds: integer
+today: unknown
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	s := "a"
+	n := s[0]
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a second result
+kinds: bool
+today: unknown
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	m := map[int]int{}
+	_, n := m[1]
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a conversion
+kinds: float
+today: unknown
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	n := float64(1)
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a named number
+kinds: integer
+--- a.go
+package m
+
+type Cents int
+
+func use(...any) {}
+
+func F(n Cents) {
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a result that a type parameter takes
+kinds: text
+today: unknown
+--- a.go
+package m
+
+type int2 = int
+
+func id[T any](v T) T { return v }
+
+func use(...any) {}
+
+func F() {
+	n := id("a")
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== kind of a result whose type parameter has the name of a type
+kinds: list
+today: unknown
+--- a.go
+package m
+
+func id[string any](v string) string { return v }
+
+func use(...any) {}
+
+func F() {
+	n := id([]int{1})
+	use(n) //? n
+}
+--- go.mod
+module ex.com/m
+
+=== writes through a pointer
+writes: p
+today: wrong (19 touches)
+--- a.go
+package m
+
+var p = new(int)
+
+func f() { //? f
+	*p = 1
+}
+--- go.mod
+module ex.com/m
+
+=== writes through a pointer to a record
+writes: p
+today: wrong (19 touches)
+--- a.go
+package m
+
+type R struct{ v int }
+
+var p = &R{}
+
+func f() { //? f
+	(*p).v = 1
+}
+--- go.mod
+module ex.com/m
+
+=== writes that count
+writes: n
+--- a.go
+package m
+
+var n int
+
+func f() { //? f
+	n++
+}
+--- go.mod
+module ex.com/m
+
+=== writes that a loop makes
+writes: n
+--- a.go
+package m
+
+var n int
+
+func f() { //? f
+	for n = range []int{1} {
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== writes that a loop makes with a value
+writes: n
+--- a.go
+package m
+
+var n int
+
+func f() { //? f
+	for _, n = range []int{1} {
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== writes that a select makes
+writes: n
+--- a.go
+package m
+
+var n int
+var ch = make(chan int, 1)
+
+func f() { //? f
+	select {
+	case n = <-ch:
+	default:
+	}
+}
+--- go.mod
+module ex.com/m
+
+=== writes through an address
+writes: n
+today: wrong (19 touches)
+--- a.go
+package m
+
+var n int
+
+func f() { //? f
+	p := &n
+	*p = 1
+}
+--- go.mod
+module ex.com/m
+
+=== writes through a receiver
+writes: n
+--- a.go
+package m
+
+type R struct{ v int }
+
+var n R
+
+func (r *R) set() { r.v = 1 }
+
+func f() { //? f
+	n.v = 1
+}
+--- go.mod
+module ex.com/m
+
+=== writes to an item of a record
+writes: n
+--- a.go
+package m
+
+type R struct{ v []int }
+
+var n = R{[]int{0}}
+
+func f() { //? f
+	n.v[0] = 1
+}
+--- go.mod
+module ex.com/m

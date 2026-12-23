@@ -18,6 +18,7 @@ type imported struct {
 	fake
 	surface, runner string
 	modules         []string // an empty one stands for the names that a runner supplies
+	extends         bool     // a module may add functions to any value
 }
 
 func (w imported) Identity(n syntax.Node) resolve.Identity {
@@ -28,7 +29,11 @@ func (w imported) Identity(n syntax.Node) resolve.Identity {
 		if !n.One(syntax.PartObject).Valid() { // ::StandardError
 			return resolve.Identity{Outcome: resolve.External, Members: []string{"::" + n.One(syntax.PartName).Name()}}
 		}
-		return w.Member(w.Identity(n.One(syntax.PartObject)), n)
+		of := w.Identity(n.One(syntax.PartObject))
+		if !w.extends || of.Outcome == resolve.External {
+			return w.Member(of, n)
+		}
+		n = n.One(syntax.PartName)
 	case syntax.Name:
 	default:
 		return resolve.Identity{}
@@ -42,10 +47,8 @@ func (w imported) Identity(n syntax.Node) resolve.Identity {
 		if _, ok := set.Row(w.surface, id, w.runner); ok {
 			return id
 		}
-		for _, group := range []string{"hamcrest", "rspec"} {
-			if _, ok := set.Matcher(w.surface, group, id, w.runner); ok {
-				return id
-			}
+		if _, ok := set.AnyMatcher(w.surface, id, w.runner); ok {
+			return id
 		}
 		if module != "" && strings.HasSuffix("."+module, "."+n.Name()) {
 			return resolve.Identity{Outcome: resolve.External, Module: module}
@@ -71,6 +74,11 @@ func readsAll(t *testing.T, surface, file, runner string, names Names, cases []r
 
 func through(surface, runner string, modules ...string) Names {
 	return imported{surface: surface, runner: runner, modules: modules}
+}
+
+// extended is through, for modules that add functions to any value.
+func extended(surface string, modules ...string) Names {
+	return imported{surface: surface, modules: modules, extends: true}
 }
 
 func TestPythonSource(t *testing.T) {
@@ -163,6 +171,58 @@ func TestJavaSource(t *testing.T) {
 	})
 }
 
+func TestAssertJSource(t *testing.T) {
+	t.Parallel()
+	readsAll(t, "java", javaTest, "", through("java", "", "org.assertj.core.api.Assertions"), []reading{
+		{"assertThat(x).isEqualTo(3)", "equal deep method(x expected:3)"},
+		{"Assertions.assertThat(x).isEqualTo(3)", "equal deep method(x expected:3)"},
+		{`assertThat(x).as("m %s", p).isEqualTo(3)`, "equal deep method(x expected:3)"},
+		{"assertThat(x).isNotNull().isEqualTo(3)", "present(x); equal deep method(x expected:3)"},
+		{"assertThat(x).isEqualTo(3.0, within(0.1))", "equal close(x expected:3 tolerance inside:0.1)"},
+		{"assertThat(x).isCloseTo(3.0, byLessThan(0.1))", "equal close(x expected:3 tolerance below:0.1)"},
+		{"assertThat(x).isCloseTo(3.0, p)", "equal close(x expected:3)?"},
+		{`assertThat(x).isEqualTo("%s", p)`, "(x item:%s item:p)?"},
+		{"assertThat(x).isEqualTo(3.0, p)", "equal close(x expected:3)?"},
+		{"assertThat(x).usingRecursiveComparison().isEqualTo(p)", "?"},
+		{"assertThat(x).isBetween(3, 4)", "within(x bound:3 bound:4)"},
+		{"assertThat(x).isPositive()", "gt(x bound:0)"},
+		{"assertThat(x).hasSize(3).contains(4, 5)", "equal(x expected:3); contains deep method(x item:4 item:5)"},
+		{"assertThat(x).doesNotContain(4, 5)", "excludes deep method(x item:4 item:5)"},
+		{"assertThat(x).size().isGreaterThan(3)", "gt size(x bound:3)"},
+		{"assertThat(x).containsOnly(4, 5).isNotEmpty()", "(x item:4 item:5)?; nonempty(x)"},
+		{"assertThat(x).containsExactlyInAnyOrder(4, 5)", "equal ignores_order deep method(x item:4 item:5)"},
+		{"assertThat(x).isIn(4, 5)", "one_of deep method(x item:4 item:5)"},
+		{"assertThat(x).isIn(p)", "one_of deep method(x expected:p)"},
+		{`assertThat(x).containsEntry("k", 3)`, "contains deep method(x key:k expected:3)"},
+		{`assertThat(p).startsWith("a").doesNotEndWith("b")`, "prefix(p expected:a); not suffix(p expected:b)"},
+		{`assertThat(p).matches("a+")`, "pattern(p expected:a+)"},
+		{"assertThat(p).matches(s -> true)", "predicate(p predicate:lambda)"},
+		{"assertThat(p).matches(x)", "(p)?"},
+		{"assertThat(x).isNotInstanceOf(String.class)", "not type(x expected:String)"},
+		{"assertThat(x).satisfies(y -> check(y))", "holds_checks(lambda)"},
+		{"assertThatThrownBy(() -> x.run())", "must_fail(lambda)"},
+		{`assertThatThrownBy(() -> x.run()).isInstanceOf(E.class).hasMessage("m")`, "must_fail(lambda); type(lambda expected:E); equal(lambda expected:m)"},
+		{`assertThatThrownBy(() -> x.run()).hasMessage("m %s", p)`, "must_fail(lambda); (lambda item:m %s item:p)?"},
+		{"assertThatCode(() -> x.run()).doesNotThrowAnyException()", "must_not_fail(lambda)"},
+		{"assertThatCode(() -> x.run()).isNull()", "?"},
+		{"assertThatNoException().isThrownBy(() -> x.run())", "must_not_fail(lambda)"},
+		{`assertThatExceptionOfType(E.class).isThrownBy(() -> x.run()).withMessageContaining("m")`, "must_fail subtype(lambda failure:E); contains(lambda expected:m)"},
+		{"assertThatIOException().isThrownBy(() -> x.run()).withNoCause()", "must_fail subtype(lambda failure:java.io.IOException); (lambda)?"},
+		{"assertThat(x).contains(3, atIndex(0))", "contains deep method(x item:3 item:{(-)?})?"},
+		{"assertThat(x).doesNotContain(3, 4)", "excludes deep method(x item:3 item:4)"},
+		{"assertThat(x).doesNotContain(3, atIndex(0))", "excludes deep method(x item:3 item:{(-)?})?"},
+		{"assertThat(x).isEmpty().isNotNull()", "empty(x); present(x)"},
+		{"assertThatExceptionOfType(E.class)", "must_fail subtype(- failure:E)?"},
+		{"assertThat(x)", ""},
+		{"check(x).isEqualTo(3)", "nothing"},
+	})
+	readsAll(t, "kt", kotlinTest, "", through("kt", "", "org.assertj.core.api.Assertions"), []reading{
+		{"assertThat(x).isEqualTo(3)", "equal deep method(x expected:3)"},
+		{"assertThat(x).`as`(s).isEqualTo(3)", "equal deep method(x expected:3)"},
+		{`assertThatThrownBy { x }.hasMessage("m")`, "must_fail(lambda); equal(lambda expected:m)"},
+	})
+}
+
 func TestRubySource(t *testing.T) {
 	t.Parallel()
 	readsAll(t, "rb", "describe Shop do\n  it 'has a price' do\n    x = shop\n    HERE\n  end\nend\n", "rspec", through("rb", "rspec", ""), []reading{
@@ -242,6 +302,9 @@ func TestReturned(t *testing.T) {
 		{"java", javaTest, "assertInstanceOf(String.class, x)", "org.junit.jupiter.api.Assertions", "subject"},
 		{"java", javaTest, "assertThrows(String.class, () -> x.run())", "org.junit.Assert", "failure"},
 		{"java", javaTest, "assertNull(x)", "org.junit.Assert", "nothing"},
+		{"kt", kotlinTest, "assertNotNull(x)", "kotlin.test", "subject"},
+		{"kt", kotlinTest, "assertNotNull(x) { y }", "kotlin.test", "nothing"},
+		{"kt", kotlinTest, "assertFailsWith<E> { x }", "kotlin.test", "failure"},
 		{"rs", rustTest, "matches!(x, Some(3))", "std", "passed"},
 	} {
 		s := st.Surface(t, c.surface)

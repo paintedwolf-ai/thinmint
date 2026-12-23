@@ -24,11 +24,12 @@ type Set struct {
 // Table binds rows to the names of one framework. It holds check rows or
 // lifecycle rows, by the directory it is in.
 type Table struct {
+	Name      string // of its file
 	Framework string
 	Surfaces  []string
 	Bind      []Binding
 	Throws    string                 // the type that a failing check raises
-	Derives   map[string][]string    // the bases of the framework's own failure types
+	Derives   map[string][]string    // the bases of the framework's own failure types, and of what it provides
 	Checks    map[string][]*CheckRow // more than one are alternatives
 	Lifecycle map[string][]*LifecycleRow
 }
@@ -43,15 +44,16 @@ type header struct {
 	Bind      []Binding           `doc:"bind,required"`
 	Throws    string              `doc:"throws"` // for the rows of checks that throw and do not say what
 	Derives   map[string][]string `doc:"derives"`
-	Failure   *docload.Node       `doc:"failure"` // for what can fail and does not say
-	Names     *docload.Node       `doc:"names"`   // with like, only the rows that differ
+	Failure   *docload.Node       `doc:"failure"`  // for what can fail and does not say
+	Recorded  *docload.Node       `doc:"recorded"` // beside failure
+	Names     *docload.Node       `doc:"names"`    // with like, only the rows that differ
 }
 
 // body is what a table gives to one that is like it.
 type body struct {
-	names, failure *docload.Node
-	throws         string
-	derives        map[string][]string
+	names, failure, recorded *docload.Node
+	throws                   string
+	derives                  map[string][]string
 }
 
 //go:embed tables
@@ -107,12 +109,13 @@ func table(src docload.Source, dir string, known map[string]body) (*Table, error
 	if err != nil {
 		return nil, err
 	}
-	known[strings.TrimSuffix(path.Base(src.Name), path.Ext(src.Name))] = b
+	t.Name = strings.TrimSuffix(path.Base(src.Name), path.Ext(src.Name))
+	known[t.Name] = b
 	switch {
 	case dir == "checks":
 		t.Checks, err = decodeRows[CheckRow](b.stated())
-	case b.failure != nil || b.throws != "" || b.derives != nil:
-		err = doc.Errorf("failure, throws and derives are about checks")
+	case b.failure != nil || b.recorded != nil || b.throws != "":
+		err = doc.Errorf("failure, recorded and throws are about checks")
 	default:
 		t.Lifecycle, err = decodeRows[LifecycleRow](b.names)
 	}
@@ -178,6 +181,9 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 			return nil, body{}, doc.Object["surfaces"].Errorf("there is no surface %q", name)
 		}
 	}
+	if h.Recorded != nil && h.Failure == nil {
+		return nil, body{}, h.Recorded.Errorf("recorded stands beside failure")
+	}
 	if h.Names != nil && !slices.ContainsFunc(h.Bind, func(b Binding) bool { return b.Chain == "" }) {
 		for _, name := range h.Names.Keys() {
 			if strings.Contains(name, ".") {
@@ -185,7 +191,7 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 			}
 		}
 	}
-	b := body{h.Names, h.Failure, h.Throws, h.Derives}
+	b := body{h.Names, h.Failure, h.Recorded, h.Throws, h.Derives}
 	switch base, ok := known[h.Like]; {
 	case h.Like == "" && h.Names == nil:
 		return nil, body{}, doc.Errorf("a table needs names, or another table that it is like")
@@ -196,21 +202,24 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 		b = b.over(base)
 	}
 	for _, surface := range h.Surfaces {
-		if err := derived(doc, surface, b.derives); err != nil {
+		if err := derived(doc, surface, h.Bind, b.derives); err != nil {
 			return nil, body{}, err
 		}
 	}
 	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws, Derives: b.derives}, b, nil
 }
 
-// derived checks that every failure type of a table leads to one that the
-// language lists.
-func derived(doc *docload.Node, name string, derives map[string][]string) error {
+// derived checks that every type with bases leads to a failure type that the
+// language lists, or to a provided type that the table binds.
+func derived(doc *docload.Node, name string, bind []Binding, derives map[string][]string) error {
 	i := slices.IndexFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == name })
 	listed := language.Surfaces()[i].Rules.FailureTypes
 	ends := map[string]bool{listed.Root: true}
 	for t := range listed.Parents {
 		ends[t] = true
+	}
+	for _, b := range bind {
+		ends[b.Provided] = true
 	}
 	for range derives { // each round settles one type at least
 		for t, bases := range derives {
@@ -221,7 +230,7 @@ func derived(doc *docload.Node, name string, derives map[string][]string) error 
 	}
 	for _, t := range slices.Sorted(maps.Keys(derives)) {
 		if !ends[t] {
-			return doc.Errorf("%s does not lead to a failure type that %s lists", t, name)
+			return doc.Errorf("%s does not lead to a failure type that %s lists, or to a provided type of this table", t, name)
 		}
 	}
 	return nil
@@ -235,7 +244,7 @@ func (b body) over(base body) body {
 		b.names = merge(base.names, b.names)
 	}
 	if b.failure == nil {
-		b.failure = base.failure
+		b.failure, b.recorded = base.failure, base.recorded
 	}
 	if b.throws == "" {
 		b.throws = base.throws
@@ -276,7 +285,11 @@ func (b body) state(row *docload.Node) *docload.Node {
 	if word, _ := effect.Text(); word != "check" && word != "failure" && word != "verify" {
 		return row
 	}
-	return replace(&docload.Node{Span: row.Span, Object: map[string]*docload.Node{"failure": b.failure}}, row)
+	header := map[string]*docload.Node{"failure": b.failure}
+	if _, own := row.Field("failure"); !own && b.recorded != nil {
+		header["recorded"] = b.recorded
+	}
+	return replace(&docload.Node{Span: row.Span, Object: header}, row)
 }
 
 // merge returns base with the fields that over restates.

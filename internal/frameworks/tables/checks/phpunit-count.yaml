@@ -7,10 +7,10 @@ bind:
 - import: \PHPUnit\Framework\TestCase
 - import: \PHPUnit\Framework
 names:
-  once: {effect: check, kind: interaction, operands: [{count: {value: 1}}]}
-  never: {effect: check, kind: interaction, operands: [{count: {value: 0}}]}
-  exactly: {effect: check, kind: interaction, operands: [{count: 0}]}
-  atLeastOnce: {effect: check, kind: interaction, operands: [{count: {value: 1}, counts: least}]}
-  atLeast: {effect: check, kind: interaction, operands: [{count: 0, counts: least}]}
-  atMost: {effect: check, kind: interaction, operands: [{count: 0, counts: most}]}
-  any: {effect: check, kind: interaction, operands: [{count: {value: 0}, counts: least}]}
+  once: {effect: step, operands: [{count: {value: 1}}]}
+  never: {effect: step, operands: [{count: {value: 0}}]}
+  exactly: {effect: step, operands: [{count: 0}]}
+  atLeastOnce: {effect: step, operands: [{count: {value: 1}, counts: least}]}
+  atLeast: {effect: step, operands: [{count: 0, counts: least}]}
+  atMost: {effect: step, operands: [{count: 0, counts: most}]}
+  any: {effect: step, operands: [{count: {value: 0}, counts: least}]}
