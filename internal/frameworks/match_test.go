@@ -228,6 +228,45 @@ names:
 	}
 }
 
+// The same holds between alternatives: the constant is no text, so the message is ruled out.
+func TestAlternativesByName(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [cs]
+bind: [{import: m}]
+names:
+  starts:
+  - {takes: {types: [any, text]}, effect: check, kind: prefix}
+  - takes: {count: [2]}
+    effect: check
+    kind: unknown
+    options:
+    - {at: {argument: 1}, is: [{name: m.Case.Exact}], then: {kind: contains}}
+`, "")
+	m, _ := s.Row("cs", external("m", "starts"))
+	for name, c := range map[string]struct {
+		x    Value
+		kind Kind
+		open bool
+	}{
+		"named":              {Value{Present: true, Name: "m.Case.Exact"}, Contains, false},
+		"another constant":   {Value{Present: true, Name: "m.Case.Other"}, "", true},
+		"a text":             {Value{Present: true, Known: true, Type: "text", Constant: Constant{"text", "why"}}, Prefix, false},
+		"no type, no name":   {Value{Present: true}, "", true},
+		"of a type not text": {Value{Present: true, Type: "object"}, Unmodeled, false},
+	} {
+		r, unknown := m.Check(Call{Count: 2, Type: func(i int) ArgumentType {
+			if i == 1 {
+				return c.x.Type
+			}
+			return ""
+		}, Value: func(Source) Value { return c.x }})
+		if r.Kind != c.kind || slices.Contains(unknown, "kind") != c.open {
+			t.Errorf("%s: got kind %q unknown %v", name, r.Kind, unknown)
+		}
+	}
+}
+
 func TestAlternatives(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a

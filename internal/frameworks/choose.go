@@ -234,6 +234,7 @@ type rowType[R any] interface {
 // fitting gives the alternatives of one name that a call can mean, and whether
 // one of them fits for certain. Of two that do, the more exact one is meant.
 func fitting[R any, P rowType[R]](alternatives []*R, c Call) (fit []*R, sure bool) {
+	alternatives = slices.DeleteFunc(slices.Clone(alternatives), func(r *R) bool { return named[R, P](alternatives, r, c) })
 	var certain []*R
 	for _, r := range alternatives {
 		if P(r).takes().fits(c) == yes {
@@ -251,6 +252,33 @@ func fitting[R any, P rowType[R]](alternatives []*R, c Call) (fit []*R, sure boo
 		}
 	}
 	return fit, certain != nil
+}
+
+// named reports whether a constant stands where r needs a type, and an option of
+// another alternative names it. That option says what it is, so it is not of the type.
+func named[R any, P rowType[R]](alternatives []*R, r *R, c Call) bool {
+	t := P(r).takes()
+	if t == nil {
+		return false
+	}
+	placed := c.by(t)
+	for i, want := range t.Types {
+		if want == AnyType || want == "object" || placed.Type != nil && placed.Type(i) != "" {
+			continue
+		}
+		at := []Source{{From: "argument", Position: i}}
+		for _, o := range alternatives {
+			if other := P(o).takes(); other == nil || other.at(i) == want || !t.places(other, c.Labels) {
+				continue
+			}
+			if slices.ContainsFunc(P(o).options(), func(x Option[R]) bool {
+				return x.Is != nil && slices.Equal(x.At, at) && x.holds(placed) == yes
+			}) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // choose gives the row for one call: the alternatives that fit, with their
