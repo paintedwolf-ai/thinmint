@@ -20,6 +20,7 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 		}
 	}()
 	rule.Examples = []query.Example{ex}
+	rule.Unsupported = nil // a reason would excuse the answer, and this asks what it is
 	plan.Rules = []query.Rule{rule}
 	files := map[string]string{}
 	for path, text := range ex.Files {
@@ -45,7 +46,7 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 func TestExamplesThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	only := os.Getenv("THINMINT_CORE_SURFACE")
-	type sum struct{ holds, unknown, wrong, matches, found int }
+	type sum struct{ holds, waits, unknown, wrong, matches, found int }
 	totals := map[string]*sum{}
 	var lines []string
 	for _, rule := range plan.Rules {
@@ -70,6 +71,9 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 				settle(t, rule.ID+" "+ex.Name, true, false, "")
 				totals[key].holds++
 				continue
+			case got == "unknown" && rule.Unsupported[ex.Surface] != "":
+				totals[key].waits++
+				continue
 			case got == "unknown":
 				kind = "unknown"
 				totals[key].unknown++
@@ -85,11 +89,11 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 	all := sum{}
 	for _, key := range slices.Sorted(maps.Keys(totals)) {
 		n := totals[key]
-		all = sum{holds: all.holds + n.holds, unknown: all.unknown + n.unknown, wrong: all.wrong + n.wrong}
+		all = sum{holds: all.holds + n.holds, waits: all.waits + n.waits, unknown: all.unknown + n.unknown, wrong: all.wrong + n.wrong}
 		switch surface, _, _ := strings.Cut(key, " "); {
 		case n.matches == 0:
 			t.Logf("%s: no example expects a match", key)
-		case n.found == 0 && finished[surface]:
+		case n.found == 0 && n.waits == 0 && finished[surface]:
 			t.Errorf("%s: no example matches, so its controls show nothing", key)
 		}
 		if n.unknown+n.wrong > 0 {
@@ -97,15 +101,12 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 		}
 	}
 	slices.Sort(lines)
-	t.Logf("%s examples: %d hold, %d are unknown, %d are wrong\n%s", only, all.holds, all.unknown, all.wrong, strings.Join(lines, "\n"))
+	t.Logf("%s examples: %d hold, %d are unknown as their rules say, %d are unknown, %d are wrong\n%s", only, all.holds, all.waits, all.unknown, all.wrong, strings.Join(lines, "\n"))
 }
 
 // waiting lists what the common tree leaves open until after the switch, with the
 // reason. It excuses no wrong answer, and it ends when the answer holds.
 var waiting = map[string]string{
-	"T602 py_other_value_control":                    "after the switch: a double that the module of the test makes",
-	"T602 py_swapped_match":                          "after the switch: a double that the module of the test makes",
-	"T621 py_call_match":                             "after the switch: what a method of an unknown value checks",
 	"go reaches no longer a member":                  "after the switch: what a member of a struct held before",
 	"go/T409/behind a call that panics":              "after the switch: the full meaning of recovers",
 	"py/T608/set where a type fixes the members":     "after the switch: the members that a type fixes",

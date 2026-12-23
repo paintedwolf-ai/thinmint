@@ -86,6 +86,7 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, out *read
 	for i := range plan.Rules {
 		if plan.Rules[i].ID == rule {
 			plan.Rules[i].Examples = []query.Example{ex}
+			plan.Rules[i].Unsupported = nil // the reason of a rule excuses its examples, never a pair
 		}
 	}
 	r, err := readCore(c.files)

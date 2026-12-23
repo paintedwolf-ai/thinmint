@@ -157,6 +157,9 @@ func TestExamplesAboutDoubles(t *testing.T) {
 			}
 			t.Run(rule.ID+"/"+ex.Name, func(t *testing.T) {
 				got, detail := exemplified(plan, rule, ex)
+				if why := rule.Unsupported[ex.Surface]; got == "unknown" && why != "" {
+					t.Skipf("unknown, as the rule says: %s", why)
+				}
 				settle(t, rule.ID+" "+ex.Name, detail == "" && got == ex.Expect, got == "unknown", fmt.Sprintf("got %s, want %s; %s", got, ex.Expect, detail))
 			})
 		}
