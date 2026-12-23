@@ -357,13 +357,13 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 		wantExit   bool
 	}{
 		"followed handle call": {
-			body:       "for _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+			body:       "defer func() { recover() }()\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
 			wantExtent: graph.VariableExtent,
 			wantFlags:  false,
 			wantExit:   false,
 		},
 		"unresolved handle call": {
-			body:       "r := load()\n\tr.run(t)\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+			body:       "defer func() { recover() }()\n\tr := load()\n\tr.run(t)\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
 			wantExtent: graph.DeclarationExtent,
 			wantFlags:  true,
 			wantExit:   true,
@@ -393,6 +393,10 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 			if found.Extent != tc.wantExtent || found.MayCheck != tc.wantFlags || found.MayExit != tc.wantFlags {
 				t.Errorf("%s, %s: handle gap got extent=%v mayCheck=%v mayExit=%v, want extent=%v flags=%v",
 					name, target, found.Extent, found.MayCheck, found.MayExit, tc.wantExtent, tc.wantFlags)
+			}
+			if (found.Call != nil) != tc.wantFlags || (len(found.Reach) > 0) != tc.wantFlags {
+				t.Errorf("%s, %s: handle gap got call=%v reach=%d, want typed call/reach=%v",
+					name, target, found.Call != nil, len(found.Reach), tc.wantFlags)
 			}
 			if len(x.Checks) == 0 {
 				t.Fatalf("%s, %s: expected post-call check", name, target)
