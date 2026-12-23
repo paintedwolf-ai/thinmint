@@ -3,44 +3,27 @@ package resolve
 import (
 	"math"
 	"slices"
-
-	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"sync"
 )
 
-// query answers one question and those it leads to. A question that leads back
-// to itself is answered as far as it is known until then.
-type query struct {
-	*Program
-	asked  map[any]int      // the questions that are being answered, by how deep they are
-	runs   []int            // the number of the attempt at each of them
-	kept   map[any]answered // answers that hold as long as a question around them is open
-	guess  map[any]Identity // what a question that led back to itself was taken to give
-	tied   []any            // the questions whose answers rely on one that is still open
-	tries  int
-	missed bool // a guess was wrong
+// solver answers one question and those it leads to. A question that leads back
+// to itself is answered as far as it is known until then. It knows nothing of
+// what is asked.
+type solver struct {
+	answers *sync.Map        // what is final, for every solver of a program
+	asked   map[any]int      // the questions that are being answered, by how deep they are
+	runs    []int            // the number of the attempt at each of them
+	kept    map[any]answered // answers that hold as long as a question around them is open
+	guess   map[any]Identity // what a question that led back to itself was taken to give
+	tied    []any            // the questions whose answers rely on one that is still open
+	tries   int
+	missed  bool // a guess was wrong
 
 	steps, most int  // the questions behind the outermost one, now and at the most
 	depth       int  // how deep one of them stood
 	spent       bool // there were too many
 
 	low int // the outermost open question that the current answer relies on
-
-	listing bool         // the heirs of all classes are being listed
-	relied  []Assumption // what the outermost answers assume
-}
-
-type ask struct {
-	node syntax.Node
-	typ  bool
-}
-
-// visit asks what a file or a module gives for a name, or for a wildcard import.
-type visit struct {
-	file *file
-	node syntax.Node // a module inside the file, or the import
-	name string
-	role role
-	at   syntax.Node // the place that asks, where that can change the answer
 }
 
 // answered is an answer that relies on a question that is still open.
@@ -72,28 +55,16 @@ const (
 	unstable = "what it depends on refers back to it"
 )
 
-func (p *Program) query() *query {
-	return &query{Program: p, asked: map[any]int{}, kept: map[any]answered{}, guess: map[any]Identity{}, low: nobody}
+func newSolver(answers *sync.Map) *solver {
+	return &solver{answers: answers, asked: map[any]int{}, kept: map[any]answered{}, guess: map[any]Identity{}, low: nobody}
 }
 
 // rely notes that the current answer depends on the open question of a depth.
 // None can be answered for good after it has relied on one below 0.
-func (q *query) rely(at int) { q.low = min(q.low, at) }
+func (q *solver) rely(at int) { q.low = min(q.low, at) }
 
 // closed reports whether nothing that is still open can change the answer.
-func (q *query) closed() bool { return q.low == nobody }
-
-// once answers a question about one node.
-func (q *query) once(a ask, answer func(syntax.Node) Identity) Identity {
-	if !a.node.Valid() {
-		return unknown("nothing is written here")
-	}
-	id := q.answer(a, unknown(itsOwn), func() Identity { return q.placed(answer(a.node)) })
-	if len(q.runs) == 0 && id.Outcome != Unknown {
-		q.relied = also(q.relied, id.Assumed)
-	}
-	return id
-}
+func (q *solver) closed() bool { return q.low == nobody }
 
 // answer takes a question that is open already to give first, and tries again
 // with what came out until that is no news. So a value that several places give
@@ -101,7 +72,7 @@ func (q *query) once(a ask, answer func(syntax.Node) Identity) Identity {
 // modules pass on to each other is absent until one of them has it. A question
 // that takes too many others is unknown, and those inside it are left to be
 // asked on their own.
-func (q *query) answer(key any, first Identity, answer func() Identity) Identity {
+func (q *solver) answer(key any, first Identity, answer func() Identity) Identity {
 	if at, ok := q.asked[key]; ok {
 		q.rely(at)
 		if _, ok := q.guess[key]; !ok {
@@ -158,7 +129,7 @@ func (q *query) answer(key any, first Identity, answer func() Identity) Identity
 }
 
 // attempt answers an open question, again and again while a guess was wrong.
-func (q *query) attempt(key any, at int, answer func() Identity) Identity {
+func (q *solver) attempt(key any, at int, answer func() Identity) Identity {
 	for i := 0; ; i++ {
 		q.tries++
 		q.runs[at] = q.tries
@@ -178,7 +149,7 @@ func (q *query) attempt(key any, at int, answer func() Identity) Identity {
 }
 
 // keep remembers an answer for as long as what it relies on stays the same.
-func (q *query) keep(key any, id Identity) {
+func (q *solver) keep(key any, id Identity) {
 	q.tied = append(q.tied, key)
 	if q.spent {
 		return
@@ -191,7 +162,7 @@ func (q *query) keep(key any, id Identity) {
 }
 
 // untie closes a circle: nothing in it relies on an open question any more.
-func (q *query) untie(key any, from int) (circle []any, wide bool) {
+func (q *solver) untie(key any, from int) (circle []any, wide bool) {
 	delete(q.guess, key)
 	seen := map[any]bool{key: true}
 	for _, k := range q.tied[from:] {
@@ -209,12 +180,12 @@ func (q *query) untie(key any, from int) (circle []any, wide bool) {
 }
 
 // inside reports whether a question of the circle of an answer is open.
-func (q *query) inside(f final) bool {
+func (q *solver) inside(f final) bool {
 	return f.wide || slices.ContainsFunc(f.circle, func(k any) bool { _, open := q.asked[k]; return open })
 }
 
 // reuse takes a remembered answer for a question inside another.
-func (q *query) reuse(f final) Identity {
+func (q *solver) reuse(f final) Identity {
 	if q.spent || q.steps+f.steps > longest || len(q.runs)+f.depth > deepest {
 		return q.exceeded()
 	}
@@ -224,7 +195,7 @@ func (q *query) reuse(f final) Identity {
 }
 
 // exceeded gives up the outermost question.
-func (q *query) exceeded() Identity {
+func (q *solver) exceeded() Identity {
 	q.spent = true
 	q.rely(-1)
 	return unknown(tooMuch)
