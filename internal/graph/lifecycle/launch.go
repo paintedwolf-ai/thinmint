@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -118,10 +119,10 @@ func (e *engine) launched(s *scope) bool {
 	if e.launches == nil {
 		e.launches = map[syntax.Node][]resolve.Assumption{}
 		t := s.node.Tree()
-		e.findLaunches(t.Root())
+		e.addLaunches(t)
 		for _, name := range e.Dependencies(t.Path()) {
 			if other, ok := e.Tree(name); ok {
-				e.findLaunches(other.Root())
+				e.addLaunches(other)
 			}
 		}
 	}
@@ -134,30 +135,65 @@ func runsClass(r *frameworks.LifecycleRow) bool {
 	return r != nil && r.Registers == "suite" && r.By == "call" && r.Within != nil
 }
 
-// findLaunches keeps the classes that the calls in a node run as suites, with
+// launching holds the classes that the calls in one file run as suites, with
+// what finding that relies on. Every file that sees this one asks for them.
+type launching struct {
+	once    sync.Once
+	classes map[syntax.Node][]resolve.Assumption
+	failed  any
+}
+
+// addLaunches adds the classes that the calls in a file run as suites.
+func (e *engine) addLaunches(t *syntax.Tree) {
+	e.scan.mu.Lock()
+	l := e.scan.calls[t]
+	if l == nil {
+		l = &launching{classes: map[syntax.Node][]resolve.Assumption{}}
+		e.scan.calls[t] = l
+	}
+	e.scan.mu.Unlock()
+	l.once.Do(func() {
+		defer func() { l.failed = recover() }()
+		e.findLaunches(t.Root(), l.classes)
+	})
+	if l.failed != nil {
+		panic(l.failed) // no file may take the suites that were not found for ones that do not run
+	}
+	for c, assumed := range l.classes {
+		keepFewest(e.launches, c, assumed)
+	}
+}
+
+func keepFewest(in map[syntax.Node][]resolve.Assumption, class syntax.Node, assumed []resolve.Assumption) {
+	if on, ok := in[class]; !ok || len(assumed) < len(on) {
+		in[class] = assumed
+	}
+}
+
+// findLaunches finds the classes that the calls in a node run as suites, with
 // their bases, whose tests run along.
-func (e *engine) findLaunches(n syntax.Node) {
+func (e *reader) findLaunches(n syntax.Node, out map[syntax.Node][]resolve.Assumption) {
 	if n.Kind() == syntax.Call && n.One(syntax.PartCallee).Valid() {
 		callee := e.Identity(n.One(syntax.PartCallee))
 		if m, ok := e.Row(surface(n), callee); ok {
 			if r := e.roleOf(m, n, callee); runsClass(r.row) {
 				var id resolve.Identity
-				if at, _ := e.first(n, r.row.Takes, r.row.Within); at.Valid() {
-					id = e.Type(at)
-				}
+				relied := e.gather(func() {
+					if at, _ := e.first(n, r.row.Takes, r.row.Within); at.Valid() {
+						id = e.Type(at)
+					}
+				})
 				if id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
 					classes, _, assumed := e.Lineage(id.Decl)
-					assumed = slices.Concat(r.id.Assumed, id.Assumed, assumed)
+					assumed = slices.Concat(r.id.Assumed, relied, id.Assumed, assumed)
 					for _, c := range append(classes, id.Decl) {
-						if on, ok := e.launches[c]; !ok || len(assumed) < len(on) {
-							e.launches[c] = assumed
-						}
+						keepFewest(out, c, assumed)
 					}
 				}
 			}
 		}
 	}
 	for _, c := range n.Children() {
-		e.findLaunches(c)
+		e.findLaunches(c, out)
 	}
 }
