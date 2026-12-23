@@ -33,6 +33,13 @@ func (w *state) unknown(u unknown) {
 	}
 	w.test.Record(out)
 	w.replaced = w.replaced || u.replaces
+	if u.replaces && u.call != nil && len(u.call.Results) > 0 {
+		for _, s := range slices.Clone(w.byFrame[w.globals]) {
+			if v := w.now.env.get(s); v != nil && w.about[v].literal != nil {
+				spread{w}.lose(s, u.call.Results[0])
+			}
+		}
+	}
 	if u.mayExit {
 		w.reports(u)
 		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, u.at, nil)
