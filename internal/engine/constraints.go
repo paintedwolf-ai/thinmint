@@ -577,20 +577,21 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 		if len(c.Operands) < 2 {
 			return constraint{}, false
 		}
-		lang := ""
-		if surface, ok := language.ForPath(c.Path); ok {
-			lang = surface.Name
+		var surface *language.Surface
+		if s, ok := language.ForPath(c.Path); ok {
+			surface = s
 		}
-		k := normalizedTypeKind(lang, c.Operands[1])
+		k := normalizedTypeKind(surface, c.Operands[1])
 		if k == "" {
 			return constraint{}, false
 		}
+		boolNum := surfaceBoolIsNumber(surface)
 		if graph.SameView(c.Operands[0], subject) {
 			op := "type"
 			if c.Variant == "negated" {
 				op = "not_type"
 			}
-			return constraint{op: op, want: answer{Kind: k}, boolIsNumber: lang == "py"}, true
+			return constraint{op: op, want: answer{Kind: k}, boolIsNumber: boolNum}, true
 		}
 		if c.Operands[0] != nil && c.Operands[0].Kind == "member" && c.Operands[0].Name != "" &&
 			len(c.Operands[0].Args) > 0 && graph.SameView(c.Operands[0].Args[0], subject) {
@@ -598,7 +599,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 			if c.Variant == "negated" {
 				op = "not_field_type"
 			}
-			return constraint{op: op, field: c.Operands[0].Name, want: answer{Kind: k}, boolIsNumber: lang == "py"}, true
+			return constraint{op: op, field: c.Operands[0].Name, want: answer{Kind: k}, boolIsNumber: boolNum}, true
 		}
 		return constraint{}, false
 	}

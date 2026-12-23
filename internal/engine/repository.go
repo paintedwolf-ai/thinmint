@@ -469,13 +469,18 @@ func (s *snapshot) unchanged(old *snapshot, path string) bool {
 }
 
 // mayHoldTests lists the selected files of which it is not known whether they
-// belong to the tests. With an older revision it lists only those that changed.
+// belong to the tests, or whether all tests in them were resolved. With an
+// older revision it lists only those that changed.
 func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
 	var out []Unanalyzed
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
 		if !c.Known && s.selected[path] && !s.unchanged(old, path) {
-			out = append(out, Unanalyzed{Path: path, Reason: "may hold tests, " + c.Why})
+			prefix := "may hold tests, "
+			if c.Tests {
+				prefix = "may hold more tests, "
+			}
+			out = append(out, Unanalyzed{Path: path, Reason: prefix + c.Why})
 		}
 	}
 	return out

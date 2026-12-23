@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -14,15 +13,7 @@ func runSingleExample(t *testing.T, plan *query.Plan, rule query.Rule, surface, 
 	sub := *plan
 	rule.Examples = []query.Example{{Name: name, Surface: surface, Expect: expect, Files: files}}
 	sub.Rules = []query.Rule{rule}
-	rep, err := engine.TestRuleExamples(&sub, engine.Options{
-		Front: func(files map[string]string) (map[string][]*graph.Test, error) {
-			r, err := readCore(files)
-			if err != nil {
-				return nil, err
-			}
-			return r.tests, nil
-		},
-	})
+	rep, err := engine.TestRuleExamples(&sub, engine.Options{})
 	if err != nil {
 		t.Fatalf("%s/%s: %v", rule.ID, name, err)
 	}

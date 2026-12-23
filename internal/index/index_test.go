@@ -210,3 +210,38 @@ func TestRevisionKeepsItsFiles(t *testing.T) {
 		t.Error("a new Lowerer does not see the file")
 	}
 }
+
+func TestAddParsesSourceWhenAlsoSupport(t *testing.T) {
+	// conftest.py is a supported Python source file; if a runner also treats a
+	// source-language file as config/support, Add must keep both roles.
+	x := New(map[string]bool{"conftest.py": true}, nil)
+	if err := x.Add("conftest.py", []byte("def helper():\n    return 1\n")); err != nil {
+		t.Fatal(err)
+	}
+	if x.trees["conftest.py"] == nil {
+		t.Error("conftest.py was not parsed into source trees")
+	}
+}
+
+func TestMixedAndUnresolvedTestDiscovery(t *testing.T) {
+	t.Run("recognized test beside unresolved registration", func(t *testing.T) {
+		src := "from outside import Base\n\ndef test_ok():\n    assert 1 == 1\n\nclass Extra(Base):\n    def test_extra(self):\n        self.check(1)\n"
+		rev := revision(t, files{"test_mixed.py": src}, nil, nil).Open()
+		code := rev.Code("test_mixed.py")
+		if !code.Tests || code.Known || code.Why == "" {
+			t.Errorf("Code(test_mixed.py) = %+v, want Tests=true Known=false with non-empty Why", code)
+		}
+		tests := rev.Tests("test_mixed.py")
+		if len(tests) == 0 {
+			t.Error("Tests(test_mixed.py) dropped recognized test_ok")
+		}
+	})
+	t.Run("unresolved only in conventionally named test file", func(t *testing.T) {
+		src := "from outside import Base\n\nclass Extra(Base):\n    def test_extra(self):\n        self.check(1)\n"
+		rev := revision(t, files{"test_only_open.py": src}, nil, nil).Open()
+		code := rev.Code("test_only_open.py")
+		if code.Known || code.Why == "" {
+			t.Errorf("Code(test_only_open.py) = %+v, want Known=false with non-empty Why", code)
+		}
+	})
+}

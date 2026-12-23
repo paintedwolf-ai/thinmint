@@ -13,7 +13,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -235,7 +235,7 @@ func pairPlan(t *testing.T) *query.Plan {
 func TestConformancePairs(t *testing.T) {
 	plan := pairPlan(t)
 	surfaces := map[string]bool{}
-	for _, s := range graph.Surfaces() {
+	for _, s := range language.Surfaces() {
 		surfaces[s.Name] = true
 	}
 	examples := map[string][]query.Example{}

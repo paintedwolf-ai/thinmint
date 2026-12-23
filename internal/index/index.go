@@ -179,7 +179,10 @@ type Code struct {
 	Why          string // what kept it from being known
 }
 
-// Code tells test code from other source.
+// Code tells test code from other source. When a file has unsettled
+// unclassified declarations beside resolved tests or in a conventionally named
+// test file, Tests stays true so resolved tests are lowered while Known is
+// false so unresolved discovery stays visible.
 func (r *Revision) Code(path string) Code {
 	t := r.trees[path]
 	if t == nil {
@@ -190,10 +193,7 @@ func (r *Revision) Code(path string) Code {
 		r.fail(path, err)
 		return Code{Why: err.Error()}
 	}
-	if is, known := r.scan.TestCode(t.Root()); known || len(tests) > 0 {
-		return Code{Tests: is || len(tests) > 0, Known: true}
-	}
-	c := Code{Why: "it could not be parsed in full"}
+	openWhy := ""
 	for _, u := range open {
 		if !u.Settled() {
 			at := u.At
@@ -206,17 +206,28 @@ func (r *Revision) Code(path string) Code {
 				place += " of " + at.Tree().Path()
 			}
 			name, _, _ := strings.Cut(at.Tree().Source(at.Span()), "\n")
-			c.Why = fmt.Sprintf("%s: %.60s is not resolved", place, name)
+			openWhy = fmt.Sprintf("%s: %.60s is not resolved", place, name)
 			switch {
 			case u.Missing.Outcome == resolve.External:
-				c.Why = fmt.Sprintf("%s: %.60s is from outside the project, and no table describes it", place, name)
+				openWhy = fmt.Sprintf("%s: %.60s is from outside the project, and no table describes it", place, name)
 			case u.Missing.Reason != "":
-				c.Why += ": " + u.Missing.Reason
+				openWhy += ": " + u.Missing.Reason
 			}
 			break
 		}
 	}
-	return c
+	is, known := r.scan.TestCode(t.Root())
+	if known || len(tests) > 0 {
+		hasTests := is || len(tests) > 0
+		if openWhy != "" {
+			return Code{Tests: hasTests, Known: false, Why: openWhy}
+		}
+		return Code{Tests: hasTests, Known: true}
+	}
+	if openWhy != "" {
+		return Code{Why: openWhy}
+	}
+	return Code{Why: "it could not be parsed in full"}
 }
 
 // Tests lowers the tests of a file. Code says when they could not be found, and

@@ -178,6 +178,9 @@ func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set o
 		if !ok {
 			continue
 		}
+		if data == nil {
+			return options{}, nil, true
+		}
 		set, ok := readOptions(name, data)
 		if !ok {
 			return options{}, nil, true
@@ -187,6 +190,21 @@ func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set o
 		}
 	}
 	return options{}, nil, false
+}
+
+// UnreadSettings lists the configuration files of a runner whose form is not
+// understood. What they may set stays unknown.
+func (s *Scan) UnreadSettings() []string {
+	var out []string
+	for name, data := range s.support {
+		if data != nil && s.set.Configures(name) {
+			if _, ok := readOptions(name, data); !ok {
+				out = append(out, name)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // listText is a text in a TOML list, or a remark, whose quotes are none.
