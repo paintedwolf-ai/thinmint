@@ -15,6 +15,7 @@ type Surface struct {
 	Name        string   `doc:"surface,required"`
 	DisplayName string   `doc:"display,required"`
 	Extensions  []string `doc:"extensions,required"`
+	Unresolved  string   `doc:"unresolved"` // why the resolver answers unknown for every name, until it reads them
 	Rules       Rules    `doc:"rules,required"`
 }
 
@@ -213,8 +214,9 @@ type ImportConflict struct {
 // written in full, and its last part is what the file sees. One without a path
 // belongs to the only module, if there is one.
 type Implicit struct {
-	Modules []string `doc:"modules"`
-	Ambient []string `doc:"ambient"`
+	Conflicts bool     `doc:"conflicts"` // a wildcard import that supplies the same name is an error, and does not win
+	Modules   []string `doc:"modules"`
+	Ambient   []string `doc:"ambient"`
 }
 
 // Anchors are the words that start a path at a fixed place.
