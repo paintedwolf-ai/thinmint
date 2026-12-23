@@ -9,8 +9,7 @@ pairs:
     expect: [clear]
   unknown:
     expect: [unknown]
-    note: "session_mocker keeps its patches until the run ends, and which tests run after it is not known. The answer is still match, and the finding carries the assumption that no patch outlives its test, so it never gates"
-    fails: LC07
+    note: "session_mocker keeps its patches until the run ends, and which tests run after it is not known"
 -- py/positive/shop.py --
 def price(x):
     return x * 2

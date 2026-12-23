@@ -123,7 +123,7 @@ func TestFourth(t *testing.T) { if value(2) != 3 { t.Fatal("x") } }
 
 func TestFifth(t *testing.T) { if value(3) != 4 { t.Fatal("x") } }
 `
-	lossy := lossScan(t, nil, map[string]string{"five_test.go": strings.Replace(file, "%s", "@ 3", 1)})
+	lossy := lossScan(t, nil, map[string]string{"five_test.go": strings.Replace(file, "%s", "@ int64(3)   ", 1)})
 	control := lossScan(t, nil, map[string]string{"five_test.go": strings.Replace(file, "%s", "ptr(int64(3))", 1)})
 
 	got, want := diagnosticsByTest(lossy), diagnosticsByTest(control)

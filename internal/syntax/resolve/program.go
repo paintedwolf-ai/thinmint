@@ -244,6 +244,15 @@ func (w words) that(b Binding) []syntax.Node {
 
 func (p *Program) fileOf(n syntax.Node) *file { return p.files[n.Tree().Path()] }
 
+// Trees returns the trees of all files, by path.
+func (p *Program) Trees() []*syntax.Tree {
+	out := make([]*syntax.Tree, len(p.order))
+	for i, f := range p.order {
+		out[i] = f.tree
+	}
+	return out
+}
+
 // Tree returns the tree of a file.
 func (p *Program) Tree(path string) (*syntax.Tree, bool) {
 	f, ok := p.files[path]

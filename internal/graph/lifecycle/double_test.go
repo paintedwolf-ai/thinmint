@@ -1,7 +1,9 @@
 package lifecycle
 
 import (
+	"maps"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,6 +29,8 @@ func (d *double) Tree(name string) (*syntax.Tree, bool) {
 	t, ok := d.trees[name]
 	return t, ok
 }
+
+func (d *double) Trees() []*syntax.Tree { return slices.Collect(maps.Values(d.trees)) }
 
 func (d *double) Identity(n syntax.Node) resolve.Identity {
 	if !n.Valid() { // the callee of a fragment

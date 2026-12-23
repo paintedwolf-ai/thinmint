@@ -42,7 +42,6 @@ func (f *revisionFile) related(scope string, t *graph.Test) []*graph.Test {
 func (f *revisionFile) arena() *arena {
 	a := newArena()
 	a.domains, a.fileTests, a.tracked = f.domains, f.tests, f.snapshot.tracked
-	a.outlasting = f.snapshot.outlasting
 	return a
 }
 

@@ -1144,11 +1144,14 @@ reaches every claim that relies on it, also through a double or a hook. A claim
 that would be the same without the assumption does not carry it.
 
 A patch can last longer than the test that makes it, and then it acts on tests that
-never ask for it. Which ones run after it is not known. So every finding about a language
-assumes that no patch outlives its test, if any file of the project has a test, hook or
-provider that asks for a shared value whose rows have `during: provider`, or a shared
-provider that replaces something or makes such a value itself. The files that a scan does
-not select count too. Without one the project needs no assumption.
+never ask for it. Which ones run after it is not known. So in every test of that language
+it is not known whether the original or the double answers a call of what is replaced, and
+the reason names the place of the patch. This holds for a patch that a test, hook or
+provider makes through a shared value whose rows have `during: provider`, and for those
+that a shared provider makes itself. One in a block that ends before the tests run is over.
+The files that a scan does not select count too. A test that replaces the same function
+itself has its own double, so its calls are known. If it cannot be read what a patch
+replaces, it may be any function of the language.
 A patcher that a test starts by hand and never stops is not found.
 
 The engine adds one reason: a path that passes a call whose end is not known holds
