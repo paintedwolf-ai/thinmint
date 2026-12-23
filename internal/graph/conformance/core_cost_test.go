@@ -30,6 +30,20 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		"py attempts": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def test_a():\n    out = []\n" + repeat(n, "    try:\n        out = make(#)\n    except ValueError:\n        out = None\n") + "    assert out\n"}
 		},
+		"py cleanup": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    try:\n" + repeat(n, "        a# = make(#)\n        a#.size = 1\n") + "        assert a0\n    finally:\n        clean()\n"}
+		},
+		"py cleanup and checks": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    try:\n" + repeat(n, "        a# = make(#)\n        assert a#.size\n") + "    finally:\n        clean()\n"}
+		},
+		"py providers": func(n int) map[string]string {
+			layer := "@pytest.fixture\ndef l#(l@, r@):\n    return l@ + r@\n\n@pytest.fixture\ndef r#(l@, r@):\n    return l@ - r@\n\n"
+			b := "import pytest\n\n@pytest.fixture\ndef l0():\n    return 1\n\n@pytest.fixture\ndef r0():\n    return 2\n\n"
+			for i := 1; i < n/10; i++ {
+				b += strings.NewReplacer("#", fmt.Sprint(i), "@", fmt.Sprint(i-1)).Replace(layer)
+			}
+			return map[string]string{"test_a.py": b + fmt.Sprintf("def test_a(l%d):\n    assert l%d == 1\n", n/10-1, n/10-1)}
+		},
 		"py helper calls": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def same(a, b):\n    left = a.value\n    right = b.value\n    assert left == right\n\ndef test_a():\n" + repeat(n, "    same(make(#), make(0))\n")}
 		},
@@ -52,7 +66,7 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 				runtime.ReadMemStats(&after)
 				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20)
 			}
-			cost(4) // what is made once
+			cost(20) // what is made once
 			small, large := cost(100), cost(200)
 			t.Logf("100: %.1f MiB, 200: %.1f MiB, %.1f times", small, large, large/small)
 			if large > 3*small {

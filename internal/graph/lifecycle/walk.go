@@ -202,12 +202,16 @@ func deferred(fn syntax.Node) bool {
 // it or around it, or a mark that the settings of its runner put on it.
 func (e *engine) await(f *found) {
 	out := f.result()
-	if out == ResultSettles || !deferred(f.body.node) {
+	if !deferred(f.body.node) {
 		return
 	}
 	reason := "nothing found runs the body of an async test"
-	if out == ResultUnknown {
+	switch out {
+	case "", ResultIgnored:
+	case ResultUnknown:
 		reason = "whether the runner waits for an async test is not known"
+	default:
+		return // it reads the result, so it waits for it
 	}
 	for _, t := range e.Tables() {
 		if !slices.Contains(f.frameworks, t.Framework) || !slices.Contains(t.Surfaces, surface(f.decl)) {
