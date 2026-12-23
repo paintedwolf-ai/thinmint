@@ -34,6 +34,8 @@ names:
   spy: {effect: double, replaces: {object: 0, member: 1}, during: until}
   expects: {effect: check, kind: interaction, evaluated: end, subject: receiver, operands: [{count: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
   verify: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {link: "*"}}, {count: {value: 1}}], yields: expected}
+  must: {effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: m}]}
+  nearly: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, group: margins}]}
   told: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, group: m}]}
   waits: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {limit: 2}]}
   differs: {effect: comparison, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], returns: difference}
@@ -54,6 +56,14 @@ bind: [{import: chain}]
 names:
   expect: {effect: step, subject: {argument: 0}, yields: expect, words: [to, be]}
   expect.soft: expect
+`,
+	"margins": `
+framework: margins
+surfaces: [py, js]
+bind: [{import: margins}, {matcher: margins}]
+names:
+  inside: {effect: step, operands: [{tolerance: 0, unit: absolute, included: true}]}
+  below: {effect: step, operands: [{tolerance: 0, unit: absolute, included: false}]}
 `,
 	"counts": `
 framework: counts
@@ -185,7 +195,7 @@ func (w fake) Identity(n syntax.Node) resolve.Identity {
 	case syntax.Member:
 		return w.Member(w.Identity(n.One(syntax.PartObject)), n)
 	case syntax.Name:
-		if slices.Contains([]string{"call", "chain", "m", "asked", "counts"}, n.Name()) {
+		if slices.Contains([]string{"call", "chain", "m", "asked", "counts", "margins"}, n.Name()) {
 			return resolve.Identity{Outcome: resolve.External, Module: n.Name()}
 		}
 		if n.Name() == "Shop" {
@@ -324,6 +334,9 @@ func check(s Step) string {
 		if o.Row.Counts != "" {
 			role += " " + o.Row.Counts
 		}
+		if o.Role == frameworks.AsTolerance && o.Row.Included != nil {
+			role += map[bool]string{true: " inside", false: " below"}[*o.Row.Included]
+		}
 		fmt.Fprintf(&b, " %s:%s", role, v)
 	}
 	b.WriteString(")")
@@ -421,6 +434,11 @@ func TestRead(t *testing.T) {
 		"both sides ask":                  {on("call.equal", on("asked.near", num("3")), on("asked.near", num("4"))), "equal close(call expected:3)?"},
 		"a part of the subject asks":      {on("call.equal", x(), collection(on("asked.near", num("3")))), "equal(collection expected:x)?"},
 		"a part of the value asks":        {on("call.equal", collection(on("asked.near", num("3"))), x()), "equal(x expected:collection)?"},
+		"matcher that is missing":         {on("call.must", x()), "(x)?"},
+		"tolerance by a call":             {on("call.nearly", x(), num("3"), on("margins.inside", num("1"))), "equal close(x expected:3 tolerance inside:1)"},
+		"tolerance by another call":       {on("call.nearly", x(), num("3"), on("margins.below", num("1"))), "equal close(x expected:3 tolerance below:1)"},
+		"tolerance that is a number":      {on("call.nearly", x(), num("3"), num("1")), "equal close(x expected:3 tolerance:1)"},
+		"tolerance of the project":        {on("call.nearly", x(), num("3"), on("margins.other", num("1"))), "equal close(x expected:3)?"},
 		"may negate the next or all":      {then(st.Dot(expect(), "isnt"), "equal", num("3")), "equal(x expected:3)?"},
 		"gap before the check":            {then(on("chain.expect", x(), num("9")), "equal", num("3")), "equal(x expected:3)?"},
 		"identity asks none":              {on("call.same", on("asked.near", num("3")), x()), "identity(x expected:call)"},
@@ -659,6 +677,10 @@ func TestMatcherAmongArguments(t *testing.T) {
 		"name":                {on("call.told", d(), save(st.Name("y"))), "y assumed", false},
 		"inside a function":   {on("call.told", d(), lambda(save(on("m.eq", num("4"))))), "{equal(- expected:4)}", false},
 		"spread":              {on("call.told", d(), save(num("3"), spreading(st.Name("ys")))), "3", true},
+		"property":            {on("call.told", d(), st.Dot(d(), "name")), "", false},
+		"no call":             {on("call.told", d(), num("3")), "", true},
+		"two calls":           {on("call.told", d(), st.N(syntax.Lambda, st.P(syntax.PartBody, st.Block(save(num("3")), save(num("4")))))), "", true},
+		"row of its own":      {on("call.told", d(), on("call.told", d(), save())), "", true},
 	} {
 		e, ok := Read(in, st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems))
 		if !ok || len(e.Steps) != 1 || len(e.Steps[0].Operands) != 1 {

@@ -24,6 +24,7 @@ type Set struct {
 // Table binds rows to the names of one framework. It holds check rows or
 // lifecycle rows, by the directory it is in.
 type Table struct {
+	Name      string // of its file
 	Framework string
 	Surfaces  []string
 	Bind      []Binding
@@ -107,7 +108,8 @@ func table(src docload.Source, dir string, known map[string]body) (*Table, error
 	if err != nil {
 		return nil, err
 	}
-	known[strings.TrimSuffix(path.Base(src.Name), path.Ext(src.Name))] = b
+	t.Name = strings.TrimSuffix(path.Base(src.Name), path.Ext(src.Name))
+	known[t.Name] = b
 	switch {
 	case dir == "checks":
 		t.Checks, err = decodeRows[CheckRow](b.stated())
