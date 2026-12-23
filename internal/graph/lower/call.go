@@ -180,13 +180,15 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
-	replaces := inTest && len(c.standing.begun) > 0 // a helper may call what a double stands for
-	if s.acts == yes || written || replaces || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
+	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		// What fails in a block that expects a failure is asked of each call.
 		if inTest && (fn.node == c.at || !answersFor(c.region)) || c.refuses(c.frameOf(fn)) != "" {
 			return c.enter(fn)
 		}
 		return c.through(fn, s)
+	}
+	if inTest && len(c.standing.begun) > 0 {
+		return c.through(fn, s) // a helper may call what a double stands for
 	}
 	fn.called = true
 	if s.acts == perhaps && !inTest {
