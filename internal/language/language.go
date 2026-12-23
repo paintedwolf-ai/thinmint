@@ -171,6 +171,7 @@ type NameRules struct {
 	MemberOpen     Choice   `doc:"member.open,required" oneof:"yes no"`
 	MemberDynamic  []string `doc:"member.dynamic,required"`
 	MemberSetters  []string `doc:"member.setters,required"`
+	MemberNames    Names    `doc:"member.names,required"`
 	MemberEnter    string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
 	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
@@ -274,6 +275,15 @@ type Exports struct {
 type NamePath struct {
 	Separator string `doc:"separator,required"`
 	Root      string `doc:"root"` // what the full name of a declaration starts with
+}
+
+// Names says what gives all the names of something as a map, through which they
+// can be set. A name without a module is a member of the object.
+type Names struct {
+	Module []string `doc:"module"` // of the file around the call
+	Scope  []string `doc:"scope"`  // of the class or file around the call, if it states no object
+	Object []string `doc:"object"` // of the object that the call is given, or whose member it is
+	Reads  []string `doc:"reads"`  // the members of the map that change nothing
 }
 
 // Self names the current object, its base and its type.

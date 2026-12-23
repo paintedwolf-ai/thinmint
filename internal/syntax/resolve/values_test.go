@@ -414,6 +414,9 @@ func TestSetElsewhereIsAssumed(t *testing.T) {
 		"neither is known":      {"def put(m, name): setattr(m, name, 5)", true},
 		"the object is known":   {"class A: pass\nsetattr(A, name, 5)", false},
 		"the name is known":     {"def put(m): setattr(m, 'OTHER', 5)", false},
+		"names of an object":    {"def put(m): vars(m).update(more)", true},
+		"names that are read":   {"def put(m): return vars(m)['LIMIT']", false},
+		"names of the scope":    {"run(globals())", false},
 		"another function":      {"def setattr(*a): pass\nsetattr(*pair)", false},
 	} {
 		p := project(t, nil, map[string]string{

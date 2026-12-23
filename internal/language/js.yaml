@@ -34,6 +34,7 @@ rules:
   member.open: "yes"
   member.dynamic: []
   member.setters: []
+  member.names: {}
   member.enter: ""
   member.private: "#"
   member.accessor: declared

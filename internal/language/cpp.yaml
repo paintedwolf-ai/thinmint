@@ -30,6 +30,7 @@ rules:
   member.private: ""
   member.dynamic: []
   member.setters: []
+  member.names: {}
   member.accessor: none
   member.promotes: none
   member.static: shared
