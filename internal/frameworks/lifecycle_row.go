@@ -1,7 +1,9 @@
 package frameworks
 
 import (
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
@@ -57,6 +59,42 @@ type Convention struct {
 	Without   []string `doc:"without"` // members that rule the declaration out
 
 	Configured []string `doc:"configured"` // the options of the runner that replace a part of the convention
+
+	pattern *regexp.Regexp
+}
+
+// DecodeDoc reads a convention from a table.
+func (c *Convention) DecodeDoc(n *docload.Node) error {
+	type fields Convention
+	if err := docload.Into(n, (*fields)(c)); err != nil {
+		return err
+	}
+	if c.Pattern == "" {
+		return nil
+	}
+	if c.Prefix != "" {
+		return n.Errorf("a convention has a prefix or a pattern")
+	}
+	pattern, err := regexp.Compile(c.Pattern)
+	if err != nil {
+		return n.Errorf("pattern: %v", err)
+	}
+	c.pattern = pattern
+	return nil
+}
+
+// Fits reports whether a name is one that the convention means. A convention
+// without a prefix or a pattern means the name of its row.
+func (c *Convention) Fits(row, name string) bool {
+	switch {
+	case name == "":
+		return false
+	case c.pattern != nil:
+		return c.pattern.MatchString(name)
+	case c.Prefix != "":
+		return strings.HasPrefix(name, c.Prefix)
+	}
+	return name == row
 }
 
 // Marks says that the annotation, or a member of it without a row of its own, is a
