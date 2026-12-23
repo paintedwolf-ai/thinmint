@@ -221,6 +221,9 @@ var changes = []change{
 	{name: "pointer to an element", surface: "go",
 		changed: "a := []int{1, 5}\np := &a[0]\na[1] = 6\n*p = 2\nif a[0] == 1 { return }", now: never,
 		control: "a := []int{1, 5}\np := &a[1]\n*p = 2\nif a[0] == 1 { return }", still: always},
+	{name: "pointer that is copied", surface: "go", rest: goCounter,
+		changed: "a := &C{n: 1}\np := new(a)\n(*p).n = 2\nif a.n == 1 { return }", now: never,
+		control: "a := C{n: 1}\np := new(a)\np.n = 2\nif a.n == 1 { return }", still: always},
 
 	// An array is as long as its type says.
 	{name: "elements that an array does not write", surface: "go",
