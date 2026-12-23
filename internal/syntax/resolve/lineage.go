@@ -332,7 +332,7 @@ func (q *kinship) ownFields(steps []step, name string, r role, to *file) []*decl
 // it. The type of the class can make another object of a value, as that of an
 // enumeration does. A base from outside the language can bring such a type.
 func (q *kinship) asWritten(b Binding, d *decl) (assumed []Assumption, ok bool) {
-	if b.Scope.Kind() != syntax.Class || d.said.Kind() == syntax.Member {
+	if !inBody(b, d) {
 		return nil, true
 	}
 	f, stated := q.fileOf(b.Scope), d.typ.Valid()
@@ -358,6 +358,12 @@ func (q *kinship) asWritten(b Binding, d *decl) (assumed []Assumption, ok bool) 
 		}
 	}
 	return assumed, true
+}
+
+// inBody reports whether a declaration of a member stands in the body of its
+// class, and is no assignment to a member of an object.
+func inBody(b Binding, d *decl) bool {
+	return b.Scope.Kind() == syntax.Class && !(d.said.Valid() && d.said.Kind() == syntax.Member)
 }
 
 // asItself reports whether reading a name that a class body gives an object of
