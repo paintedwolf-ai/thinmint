@@ -139,6 +139,7 @@ func (c call) answering() (*graph.Value, bool) {
 	made := slices.IndexFunc(in, func(d *double) bool { return d.value == is })
 	for i, d := range in {
 		switch r := d.made.Replacement; {
+		case c.byProduction(): // it helps what the test calls, and is not that itself
 		case replaced == perhaps || replaced == yes && made < 0:
 			r.Possible = append(r.Possible, v.Origin)
 		case replaced == yes && i == made:
@@ -288,7 +289,7 @@ func (c call) unclear(v *graph.Value, reason string) {
 func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 	callee := c.at.One(syntax.PartCallee)
 	known := callee.Valid() && c.Identity(callee).Outcome != resolve.Unknown
-	if known && !slices.ContainsFunc(reach, func(v *graph.Value) bool { return c.about[v].runs != nil }) {
+	if c.byProduction() || known && !slices.ContainsFunc(reach, func(v *graph.Value) bool { return c.about[v].runs != nil }) {
 		return
 	}
 	for _, d := range c.standing.begun {
@@ -303,7 +304,7 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 // root, the same module has such a name.
 func (c call) mayBeReplaced(made []*graph.Operation) {
 	callee := c.at.One(syntax.PartCallee)
-	if len(c.standing.begun) == 0 || !callee.Valid() {
+	if len(c.standing.begun) == 0 || !callee.Valid() || c.byProduction() {
 		return
 	}
 	name := c.Identity(callee).FullName()
@@ -317,6 +318,12 @@ func (c call) mayBeReplaced(made []*graph.Operation) {
 			}
 		}
 	}
+}
+
+// byProduction says that production code makes the call, not the test.
+func (c call) byProduction() bool {
+	by := c.frame.function
+	return by.Valid() && c.production(by)
 }
 
 // reached says whether a double took the place of the original: not where the
