@@ -70,6 +70,7 @@ func (b *summarizer) summarize(fn syntax.Node) *summary {
 		b.cyclic = true
 		return s
 	}
+	Counts.Summaries.Add(1)
 	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{total: true, generates: fn.Has(syntax.IsGenerator)}}
 	in.Lowerer = b.noting(&in.out.relies)
 	in.read()

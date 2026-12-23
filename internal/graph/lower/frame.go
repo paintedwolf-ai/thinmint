@@ -134,6 +134,7 @@ func (c call) enter(fn *closure) *graph.Value {
 	fn.called = true
 	c.depends(fn.node)
 	c.frames++
+	Counts.Frames.Add(1)
 	var v *graph.Value
 	c.in("helper", c.at, false, func() {
 		v = c.activate(f, func() *graph.Value {
