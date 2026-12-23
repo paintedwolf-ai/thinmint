@@ -877,7 +877,7 @@ def wrap(f): return f
 h = wrap(h)  #? h
 
 === pairs
-is: t.py:3 name
+is: t.py:2 function
 --- t.py
 def a(): pass
 def b(): pass
@@ -885,7 +885,7 @@ x, y = a, b
 y()  #? y
 
 === swap
-is: t.py:3 name
+is: t.py:1 function
 --- t.py
 def a(): pass
 def b(): pass

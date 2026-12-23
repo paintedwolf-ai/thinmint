@@ -14,7 +14,7 @@ import (
 // that the key can have. A key without words takes any. Whatever is not here
 // makes the answer unknown, so a new key or word is never silently left out.
 var built = map[string][]string{
-	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "nullable", "protects", "double", "verify"},
+	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "quantifier", "nullable", "protects", "double", "verify"},
 
 	// What a check states. compares has its own rule in states.
 	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
@@ -22,6 +22,7 @@ var built = map[string][]string{
 	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size", "message"},
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
+	"iterates": nil, "holds": nil,
 	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run", "verified"},
 	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "holder", "record"},
 
@@ -41,8 +42,9 @@ var builtRoles = []frameworks.Role{frameworks.AsExpected, frameworks.AsTolerance
 var builtOperand = []string{"Role", "At", "Type", "Group", "Unit", "Default"}
 
 // stating are the keys that say only what a check accepts. Without them the
-// check still runs where it stands, and what it means is not known.
-var stating = keysOf(reflect.TypeFor[frameworks.Meaning](), "view", "joins", "operands", "matcher", "chain")
+// check still runs where it stands, and what it means is not known. How a value
+// iterates has a fact of its own for what is not known.
+var stating = keysOf(reflect.TypeFor[frameworks.Meaning](), "iterates", "view", "joins", "operands", "matcher", "chain")
 
 // lacks lists the keys of a step that the lowering does not follow, and those
 // that the source leaves open.
