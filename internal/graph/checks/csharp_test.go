@@ -207,7 +207,7 @@ func TestMSTestRows(t *testing.T) {
 		{`Assert.IsInRange(1, 3, x)`, "within(x bound:1 bound:3)"},
 		{`StringAssert.Contains(x, "a")`, "contains(x expected:a)"},
 		{`StringAssert.DoesNotMatch(x, y)`, "not pattern(x expected:y)"},
-		{`CollectionAssert.AreEqual(y, x)`, "equal elements method(x expected:y)"},
+		{`CollectionAssert.AreEqual(y, x)`, "equal deep method(x expected:y)"},
 		{`CollectionAssert.AreEquivalent(y, x)`, "equal ignores_order elements method(x expected:y)"},
 		{`CollectionAssert.Contains(x, 3)`, "contains method(x expected:3)"},
 		{`CollectionAssert.AllItemsAreUnique(x)`, "(x)?"},
@@ -349,6 +349,7 @@ func TestShouldlyRows(t *testing.T) {
 		{`x.ShouldBe(y, ignoreOrder: true)`, "equal deep method ignores_order(x expected:y)"},
 		{`x.ShouldBe("a", StringCompareShould.IgnoreCase)`, "equal ignores_case(x expected:a)"},
 		{`x.ShouldBe("a", y)`, "(x)?"},
+		{`x.ShouldBe("a", "why", StringCompareShould.IgnoreCase)`, "(x expected:a item:why item:IgnoreCase)?"},
 		{`x.ShouldNotBe(3)`, "not_equal deep method(x expected:3)"},
 		{`x.ShouldBeSameAs(y)`, "identity(x expected:y)"},
 		{`x.ShouldBeEquivalentTo(y)`, "equal deep(x expected:y)"},
@@ -363,13 +364,13 @@ func TestShouldlyRows(t *testing.T) {
 		{`x.ShouldMatch("a+")`, "pattern(x expected:a+)"},
 		{`x.ShouldBeEmpty()`, "empty(x)"},
 		{`x.ShouldHaveSingleItem()`, "equal(x expected:1)"},
-		{`x.ShouldAllBe(n => n > 3)`, "predicate each(x predicate:lambda)"},
+		{`x.ShouldAllBe(n => n > 3)`, "predicate(x predicate:lambda)"},
 		{`x.ShouldContainKey("a")`, "has_key(x key:a)"},
 		{`x.ShouldBeGreaterThan(3)`, "gt(x bound:3)"},
 		{`x.ShouldBeGreaterThan(3, "why")`, "gt(x bound:3 message:why)"},
 		{`x.ShouldBePositive()`, "gt(x bound:0)"},
 		{`x.ShouldBeInRange(1, 3)`, "within(x bound:1 bound:3)"},
-		{`x.ShouldBeOneOf(1, 3)`, "one_of method(x expected:1 expected:3)"},
+		{`x.ShouldBeOneOf(1, 3)`, "one_of method(x item:1 item:3)"},
 		{`x.ShouldBeOfType<string>()`, "type(x expected:string)"},
 		{`x.ShouldNotBeOfType<string>()`, "not type(x expected:string)"},
 		{`x.ShouldBeAssignableTo<string>()`, "(x)?"},
@@ -388,20 +389,21 @@ func TestFluentAssertionsRows(t *testing.T) {
 	names := csharpNames{types: []string{"FluentAssertions.FluentActions", "FluentAssertions.Execution.AssertionScope"}, extends: []string{"FluentAssertions"}}
 	readsAll(t, "cs", csharpFile, "", names, []reading{
 		{`x.Should().Be(3)`, "equal method(x expected:3)"},
-		{`x.Should().Be(3, "why {0}", y)`, "equal method(x expected:3 message:why {0} other:y)"},
+		{`x.Should().Be(3, "why {0}", y)`, "equal method(x expected:3 item:why {0} item:y)"},
 		{`x.Should().NotBe(3)`, "not_equal method(x expected:3)"},
 		{`x.Should().BeSameAs(y)`, "identity(x expected:y)"},
 		{`x.Should().BeTrue()`, "truthy(x)"},
 		{`x.Should().BeNull()`, "absent(x)"},
 		{`x.Should().NotBeNull().And.Be(3)`, "present(x); equal method(x expected:3)"},
-		{`x.Should().BeEquivalentTo("a")`, "(x)?"},
-		{`x.Should().BeEquivalentTo(new Shop())`, "superset deep partial same_size ignores_order(x expected:?)"},
+		{`x.Should().BeEquivalentTo("a")`, "(x item:a)?"},
+		{`x.Should().BeEquivalentTo(new { A = 1 })`, "superset deep partial same_size ignores_order(x expected:collection)"},
+		{`x.Should().BeEquivalentTo(y)`, "(x)?"},
 		{`x.Should().BeEquivalentTo(y, o => o.WithStrictOrdering())`, "(x)?"},
 		{`x.Should().BeGreaterThan(3)`, "gt(x bound:3)"},
 		{`x.Should().NotBeAfter(y)`, "le(x bound:y)"},
 		{`x.Should().BeInRange(1, 3)`, "within(x bound:1 bound:3)"},
 		{`x.Should().BeCloseTo(y, 0.1)`, "equal close(x expected:y tolerance:0.1)"},
-		{`x.Should().BeOneOf(1, 3)`, "one_of method(x expected:1 expected:3)"},
+		{`x.Should().BeOneOf(1, 3)`, "one_of method(x item:1 item:3)"},
 		{`x.Should().BeOfType<string>()`, "type(x expected:string)"},
 		{`x.Should().NotBeAssignableTo<string>()`, "not type(x expected:string)"},
 		{`x.Should().Match("a*")`, "pattern(x expected:a*)"},
@@ -410,24 +412,61 @@ func TestFluentAssertionsRows(t *testing.T) {
 		{`x.Should().StartWith("a")`, "prefix(x expected:a)"},
 		{`x.Should().NotStartWithEquivalentOf("a")`, "not prefix ignores_case(x expected:a)"},
 		{`x.Should().Contain("a")`, "contains method(x expected:a)"},
-		{`x.Should().NotContain(new[] { 1, 2 })`, "(x)?"},
+		{`x.Should().NotContain(new[] { 1, 2 })`, "(x expected:collection)?"},
+		{`x.Should().Contain(new[] { 1, 2 })`, "superset method(x expected:collection)"},
 		{`x.Should().Contain(n => n > 3)`, "contains method(x predicate:lambda)"},
 		{`x.Should().ContainKey("a")`, "has_key(x key:a)"},
 		{`x.Should().BeEmpty()`, "empty(x)"},
 		{`x.Should().HaveCount(3)`, "equal(x expected:3)"},
-		{`x.Should().HaveCount(n => n > 3)`, "(x)?"},
+		{`x.Should().HaveCount(n => n > 3)`, "(x expected:lambda)?"},
 		{`x.Should().ContainSingle()`, "equal(x expected:1)"},
-		{`x.Should().Equal(1, 3)`, "equal elements method(x expected:1 expected:3)"},
-		{`x.Should().OnlyContain(n => n > 3)`, "predicate each(x predicate:lambda)"},
+		{`x.Should().Equal(1, 3)`, "equal elements method(x item:1 item:3)"},
+		{`x.Should().OnlyContain(n => n > 3)`, "predicate(x predicate:lambda)"},
 		{`x.Should().AllSatisfy(n => n.Should().Be(3))`, "holds_checks(lambda)"},
-		{`x.Should().HaveQuirk()`, "(x)?"},
+		{`x.Should().HaveQuirk()`, "?"},
 		{`f.Should().Throw<ArgumentException>()`, "must_fail subtype(f failure:ArgumentException)"},
 		{`f.Should().ThrowExactly<ArgumentException>()`, "must_fail exact(f failure:ArgumentException)"},
-		{`f.Should().Throw<ArgumentException>().WithMessage("a*")`, "must_fail subtype(f failure:ArgumentException); pattern ignores_case(failure expected:a*)"},
+		{`f.Should().Throw<ArgumentException>().WithMessage("a*")`, "must_fail subtype(f failure:ArgumentException); pattern ignores_case(f expected:a*)"},
 		{`f.Should().NotThrow()`, "must_not_fail(f)"},
-		{`f.Should().NotThrow<ArgumentException>()`, "(f)?"},
+		{`f.Should().NotThrow<ArgumentException>()`, "must_not_fail(f)?"},
 		{`FluentActions.Invoking(() => f()).Should().Throw<ArgumentException>()`, "must_fail subtype(lambda failure:ArgumentException)"},
 	})
+}
+
+// arranged says what each link does to a double or checks of it, with the arguments of
+// the call that the link describes.
+func arranged(e Expression, ok bool) string {
+	if !ok {
+		return "nothing"
+	}
+	var out []string
+	for _, s := range e.Steps {
+		text := check(s)
+		if s.Row.Effect != "check" {
+			text = doubled(Expression{Steps: []Step{s}, Value: Returned{Is: "nothing"}}, true)
+			if others := s.Others(); others != "" {
+				text += " others:" + others
+			}
+		}
+		for _, o := range s.Operands {
+			if o.Role != frameworks.AsCall {
+				continue
+			}
+			text += " call"
+			for _, a := range o.Arguments {
+				if a.Matcher != nil {
+					text += " {" + said(*a.Matcher, true) + "}"
+				} else {
+					text += " " + shown(a.Node)
+				}
+			}
+		}
+		out = append(out, text)
+	}
+	if len(e.Gaps) > 0 {
+		out = append(out, "?")
+	}
+	return strings.Join(out, "; ")
 }
 
 func TestNSubstituteRows(t *testing.T) {
@@ -436,41 +475,45 @@ func TestNSubstituteRows(t *testing.T) {
 		types:   []string{"NSubstitute.Substitute", "NSubstitute.Arg", "NSubstitute.Received", "NSubstitute.ReceivedExtensions.Quantity"},
 		extends: []string{"NSubstitute", "NSubstitute.ReceivedExtensions", "NSubstitute.ExceptionExtensions", "NSubstitute.ReturnsExtensions"},
 	}
-	readsAll(t, "cs", csharpFile, "", names, []reading{
-		{`Substitute.For<IShop>()`, "double"},
-		{`x.Price(1).Returns(3)`, "double"},
-		{`x.Price(1).Throws(new ArgumentException())`, "double"},
-		{`x.Received().Price(1)`, "interaction"},
-		{`x.Received(2).Price(1)`, "interaction"},
-		{`x.Received(2).Price(Arg.Any<int>())`, "interaction"},
-		{`x.Received(Quantity.AtLeastOne()).Price(1)`, "interaction"},
-		{`x.DidNotReceive().Price(1)`, "interaction"},
-		{`x.ReceivedWithAnyArgs().Price(1)`, "(x)?"},
-		{`Received.InOrder(() => { x.Price(1); y.Price(2); })`, "(-)?"},
+	readsAs(t, arranged, "cs", csharpFile, names, nil, map[string]reading{
+		"double":            {`Substitute.For<IShop>()`, "double"},
+		"result":            {`x.Price(1).Returns(3)`, "double sets value 3 call 1"},
+		"several results":   {`x.Price(1).Returns(3, 4)`, "double sets results 3 4 call 1"},
+		"function":          {`x.Price(1).Returns(c => 3)`, "double sets implementation lambda call 1"},
+		"any arguments":     {`x.Price(1).ReturnsForAnyArgs(3)`, "double sets value ?"},
+		"failure":           {`x.Price(1).Throws(new ArgumentException())`, "double sets failure call call 1"},
+		"received":          {`x.Received().Price(1)`, "interaction(x call:call count least:1) call 1"},
+		"number":            {`x.Received(2).Price(1)`, "interaction(x call:call count:2) call 1"},
+		"any argument":      {`x.Received(2).Price(Arg.Any<int>())`, "interaction(x call:call count:2) call {}"},
+		"quantity":          {`x.Received(Quantity.AtLeastOne()).Price(1)`, "interaction(x call:call count least:1) call 1"},
+		"not received":      {`x.DidNotReceive().Price(1)`, "interaction(x call:call count:0) call 1"},
+		"with any argument": {`x.ReceivedWithAnyArgs().Price(1)`, "(x call:call)? call 1"},
+		"in order":          {`Received.InOrder(() => { x.Price(1); y.Price(2); })`, "(- arguments:lambda)?"},
 	})
 }
 
 func TestMoqRows(t *testing.T) {
 	t.Parallel()
-	names := csharpNames{types: []string{"Moq.Mock", "Moq.Times", "Moq.It", "Moq.MockBehavior", "Moq.MockRepository"}, extends: []string{"Moq"}}
-	readsAll(t, "cs", csharpFile, "", names, []reading{
-		{`new Mock<IShop>()`, "double"},
-		{`new Mock<IShop>(MockBehavior.Strict)`, "double others expected"},
-		{`new MockRepository(MockBehavior.Strict).Create<IShop>()`, "?"},
-		{`new MockRepository(MockBehavior.Loose).Create<IShop>()`, "double"},
-		{`Mock.Of<IShop>()`, "double"},
-		{`new Mock<IShop>().Setup(s => s.Price(1)).Returns(3)`, "double"},
-		{`Mock.Get(x).Setup(s => s.Price(It.IsAny<int>())).Returns(3)`, "double"},
-		{`Mock.Get(x).Setup(s => s.Price(1)).Throws<ArgumentException>()`, "double"},
-		{`Mock.Get(x).Verify(s => s.Price(1))`, "interaction"},
-		{`Mock.Get(x).Verify(s => s.Price(1), Times.Once())`, "interaction"},
-		{`Mock.Get(x).Verify(s => s.Price(1), Times.Once)`, "interaction"},
-		{`Mock.Get(x).Verify(s => s.Price(1), Times.Never(), "why")`, "interaction"},
-		{`Mock.Get(x).Verify(s => s.Price(1), Times.Between(1, 3, Moq.Range.Inclusive))`, "interaction"},
-		{`Mock.Get(x).Setup(s => s.Price(1)).Returns(3).Verifiable()`, "double; step; interaction"},
-		{`Mock.Get(x).Setup(s => s.Price(1)).Verifiable(Times.Never())`, "double; interaction"},
-		{`Mock.Get(x).Verify()`, "verify"},
-		{`Mock.Get(x).VerifyAll()`, "(x)?"},
-		{`Mock.Get(x).VerifyNoOtherCalls()`, "(x)?"},
+	names := csharpNames{types: []string{"Moq.Mock", "Moq.Times", "Moq.It", "Moq.MockBehavior", "Moq.MockRepository", "Moq.Range"}, extends: []string{"Moq"}}
+	readsAs(t, arranged, "cs", csharpFile, names, nil, map[string]reading{
+		"mock":                   {`new Mock<IShop>()`, "double"},
+		"strict":                 {`new Mock<IShop>(MockBehavior.Strict)`, "double others:expected"},
+		"strict repository":      {`new MockRepository(MockBehavior.Strict).Create<IShop>()`, "step; ?"},
+		"loose repository":       {`new MockRepository(MockBehavior.Loose).Create<IShop>()`, "step; double"},
+		"the double itself":      {`Mock.Of<IShop>()`, "double"},
+		"result":                 {`new Mock<IShop>().Setup(s => s.Price(1)).Returns(3)`, "double; double call 1; step sets value 3"},
+		"any argument":           {`Mock.Get(x).Setup(s => s.Price(It.IsAny<int>())).Returns(3)`, "step; double call {}; step sets value 3"},
+		"failure":                {`Mock.Get(x).Setup(s => s.Price(1)).Throws<ArgumentException>()`, "step; double call 1; step sets failure ArgumentException"},
+		"called":                 {`Mock.Get(x).Verify(s => s.Price(1))`, "step; interaction(x call:lambda count least:1) call 1"},
+		"once":                   {`Mock.Get(x).Verify(s => s.Price(1), Times.Once())`, "step; interaction(x call:lambda count:1) call 1"},
+		"once, as a function":    {`Mock.Get(x).Verify(s => s.Price(1), Times.Once)`, "step; interaction(x call:lambda count:1) call 1"},
+		"never, with a message":  {`Mock.Get(x).Verify(s => s.Price(1), Times.Never(), "why")`, "step; interaction(x call:lambda count:0 message:why) call 1"},
+		"between":                {`Mock.Get(x).Verify(s => s.Price(1), Times.Between(1, 3, Moq.Range.Inclusive))`, "step; interaction(x call:lambda count least:1 count most:3) call 1"},
+		"between, not known how": {`Mock.Get(x).Verify(s => s.Price(1), Times.Between(1, 3, y))`, "step; interaction(x call:lambda)? call 1"},
+		"verifiable":             {`Mock.Get(x).Setup(s => s.Price(1)).Returns(3).Verifiable()`, "step; double call 1; step sets value 3; verified interaction(x call:lambda count least:1) call 1"},
+		"verifiable, never":      {`Mock.Get(x).Setup(s => s.Price(1)).Verifiable(Times.Never())`, "step; double call 1; verified interaction(x call:lambda count:0) call 1"},
+		"what is verifiable":     {`Mock.Get(x).Verify()`, "step; verify"},
+		"every setup":            {`Mock.Get(x).VerifyAll()`, "step; (x)?"},
+		"no other call":          {`Mock.Get(x).VerifyNoOtherCalls()`, "step; (x)?"},
 	})
 }

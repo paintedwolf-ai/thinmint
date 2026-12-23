@@ -10,25 +10,32 @@ names:
   # Collections are compared by their elements. Beside a text the options are for its case and
   # its line ends.
   ShouldBe:
-  - {takes: {count: [1]}, effect: check, kind: equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}]}
-  - {takes: {types: [any, text]}, effect: check, kind: equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
-  - {takes: {types: [any, real]}, effect: check, kind: equal, compares: [close], subject: receiver, operands: [{expected: 0}, {tolerance: 1, unit: absolute}, {message: 2}]}
-  - {takes: {types: [any, bool]}, effect: check, kind: equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}, {message: 2}], options: [{at: {argument: 1}, is: [true], then: {compares: [deep, method, ignores_order]}}]}
-  - takes: {count: [2]}
+  - {takes: {count: [1], names: [expected]}, effect: check, kind: equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [2], types: [any, text], names: [expected, customMessage]}, effect: check, kind: equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [any, real], names: [expected, tolerance, customMessage]}, effect: check, kind: equal, compares: [close], subject: receiver, operands: [{expected: 0}, {tolerance: 1, unit: absolute}, {message: 2}]}
+  - takes: {types: [any, bool], names: [expected, ignoreOrder, customMessage]}
+    effect: check
+    kind: equal
+    compares: [deep, method]
+    subject: receiver
+    operands: [{expected: 0}, {message: 2}]
+    options:
+    - {at: {argument: 1}, is: [true], then: {compares: [deep, method, ignores_order]}}
+  - takes: {count: [2, 3], names: [expected, options, customMessage]}
     effect: check
     kind: unknown
     subject: receiver
-    operands: [{expected: 0}, {arguments: 1}]
+    operands: [{expected: 0}, {arguments: {rest: 1}}]
     options:
     - {at: {argument: 1}, is: [{name: Shouldly.StringCompareShould.IgnoreCase}], then: {kind: equal, compares: [ignores_case], operands: [{expected: 0}]}}
     - {at: {argument: 1}, is: [{name: Shouldly.StringCompareShould.IgnoreLineEndings}], then: {kind: equal, compares: [normalized], operands: [{expected: 0}]}}
     - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {kind: equal, compares: [elements, method], operands: [{expected: 0}]}}
     - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {kind: equal, compares: [elements, ignores_case], operands: [{expected: 0}]}}
   ShouldNotBe:
-  - {takes: {count: [1]}, effect: check, kind: not_equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}]}
-  - {takes: {types: [any, text]}, effect: check, kind: not_equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
-  - {takes: {types: [any, real]}, effect: check, kind: not_equal, compares: [close], subject: receiver, operands: [{expected: 0}, {tolerance: 1, unit: absolute}, {message: 2}]}
-  - {takes: {count: [2]}, effect: check, kind: unknown, subject: receiver, operands: [{expected: 0}, {arguments: 1}]}
+  - {takes: {count: [1], names: [expected]}, effect: check, kind: not_equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {count: [2], types: [any, text], names: [expected, customMessage]}, effect: check, kind: not_equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [any, real], names: [expected, tolerance, customMessage]}, effect: check, kind: not_equal, compares: [close], subject: receiver, operands: [{expected: 0}, {tolerance: 1, unit: absolute}, {message: 2}]}
+  - {takes: {count: [2, 3], names: [expected, comparer, customMessage]}, effect: check, kind: unknown, subject: receiver, operands: [{expected: 0}, {arguments: {rest: 1}}]}
   ShouldBeSameAs: {effect: check, kind: identity, subject: receiver, operands: [{expected: 0}, {message: 1}]}
   ShouldNotBeSameAs: {effect: check, kind: nonidentity, subject: receiver, operands: [{expected: 0}, {message: 1}]}
   # Members by name, and the types too. Collections in the same order.
