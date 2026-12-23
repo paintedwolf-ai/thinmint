@@ -18,11 +18,26 @@ type origin struct {
 // mark notes a change once. That a value itself changed says more than that
 // something in it did.
 func (b *summarizer) mark(c changing) {
+	c.at, c.maybe = b.at, c.maybe || b.unsure
 	whole := c
 	whole.inside = false
-	if !slices.Contains(b.out.changes, whole) && !slices.Contains(b.out.changes, c) {
-		b.out.changes = append(b.out.changes, c)
+	for i, o := range b.out.changes {
+		if o.same(whole) || o.same(c) {
+			if o.maybe && !c.maybe {
+				b.out.changes[i] = c
+			}
+			return
+		}
 	}
+	b.out.changes = append(b.out.changes, c)
+}
+
+// possibly runs something that marks what may change, but need not.
+func (b *summarizer) possibly(run func()) {
+	was := b.unsure
+	b.unsure = true
+	run()
+	b.unsure = was
 }
 
 // target notes what an assignment changes, apart from the variable it sets.
@@ -52,26 +67,43 @@ func receiverOf(callee syntax.Node) syntax.Node {
 }
 
 // handed notes what a function changes that is called with some arguments.
-func (b *summarizer) handed(s *summary, callee syntax.Node, arguments []syntax.Node) {
+func (b *summarizer) handed(s *summary, fn, callee syntax.Node, arguments []syntax.Node) {
 	receiver, makes := syntax.Node{}, false
 	if callee.Valid() {
 		receiver = receiverOf(callee)
 		decl := b.Identity(callee).Decl
 		makes = decl.Valid() && decl.Kind() == syntax.Class
 	}
+	given := make([]passed, len(arguments))
+	for i, a := range arguments {
+		given[i] = passed{a.Label(), a.Attr(syntax.AttrSpread) != ""}
+	}
 	for _, c := range s.changes {
-		switch {
-		case c.of == anArgument:
-			for _, a := range arguments {
-				b.roots(a, c.inside)
+		does := func() {
+			switch {
+			case c.of == anArgument:
+				if i, known := taken(fn, c.param, given, b.takesSelf(b.rules, fn)); !known {
+					b.possibly(func() {
+						for _, a := range arguments {
+							b.roots(a, c.inside)
+						}
+					})
+				} else if i >= 0 {
+					b.roots(arguments[i], c.inside)
+				}
+			case c.of == aVariable:
+				b.variable(c.name, c.inside, map[resolve.Binding]bool{})
+			case makes: // the object is new
+			case receiver.Valid():
+				b.roots(receiver, c.inside)
+			default:
+				b.mark(c)
 			}
-		case c.of == aVariable:
-			b.variable(c.name, c.inside, map[resolve.Binding]bool{})
-		case makes: // the object is new
-		case receiver.Valid():
-			b.roots(receiver, c.inside)
-		default:
-			b.mark(c)
+		}
+		if c.maybe {
+			b.possibly(does)
+		} else {
+			does()
 		}
 	}
 }
@@ -124,15 +156,21 @@ func (b *summarizer) follow(n syntax.Node, inside bool, seen map[resolve.Binding
 		if r := receiverOf(callee); callee.Valid() && r.Valid() {
 			callee = r // a method can return its object
 		}
-		b.follow(callee, inside, seen)
-		for _, a := range n.All(syntax.PartArguments) {
-			b.follow(a, inside, seen)
-		}
+		b.possibly(func() {
+			b.follow(callee, inside, seen)
+			for _, a := range n.All(syntax.PartArguments) {
+				b.follow(a, inside, seen)
+			}
+		})
+	case syntax.Argument:
+		b.follow(n.One(syntax.PartValue), inside, seen)
 	case syntax.Literal, syntax.Lambda, syntax.Function, syntax.Class, syntax.Type:
 	default:
-		for _, c := range n.Children() {
-			b.follow(c, inside, seen)
-		}
+		b.possibly(func() {
+			for _, c := range n.Children() {
+				b.follow(c, inside, seen)
+			}
+		})
 	}
 }
 
@@ -146,15 +184,33 @@ func (b *summarizer) variable(name resolve.Binding, inside bool, seen map[resolv
 		return
 	}
 	seen[name] = true
-	switch {
-	case b.isSelf(name):
-		b.mark(changing{of: itself, inside: inside})
-	case b.isParameter(name):
-		b.mark(changing{of: anArgument, inside: inside})
+	from := b.origins()[name]
+	param := b.parameter(name)
+	own := func() {
+		switch {
+		case b.isSelf(name):
+			b.mark(changing{of: itself, inside: inside, maybe: b.copies(b.fn.One(syntax.PartReceiver))})
+		case param > 0:
+			b.mark(changing{of: anArgument, inside: inside, param: param, maybe: b.copies(b.fn.All(syntax.PartParameters)[param-1])})
+		}
+		for _, o := range from {
+			b.follow(o.node, inside || o.inside, seen)
+		}
 	}
-	for _, o := range b.origins()[name] {
-		b.follow(o.node, inside || o.inside, seen)
+	if len(from) > 1 || len(from) == 1 && (param > 0 || b.isSelf(name)) {
+		b.possibly(own) // it is one of them
+		return
 	}
+	own()
+}
+
+// copies says that a function may get a value of its own for a parameter.
+func (b *summarizer) copies(p syntax.Node) bool {
+	if !p.Valid() || len(b.rules.ValueCopies) == 0 {
+		return false
+	}
+	t := p.One(syntax.PartType)
+	return !t.Valid() || !slices.Contains([]string{"pointer", "list", "map"}, t.Attr(syntax.AttrForm))
 }
 
 func (b *summarizer) isSelf(name resolve.Binding) bool {
@@ -162,15 +218,18 @@ func (b *summarizer) isSelf(name resolve.Binding) bool {
 		return false
 	}
 	own := b.fn.One(syntax.PartReceiver)
-	if all := b.fn.All(syntax.PartParameters); !own.Valid() && b.rules.MemberSelf.FirstParameter && len(all) > 0 && !b.fn.Has(syntax.IsStatic) &&
-		b.fn.Parent().Valid() && b.fn.Parent().Kind() == syntax.Class {
-		own = all[0]
+	if !own.Valid() && b.takesSelf(b.rules, b.fn) {
+		own = b.fn.All(syntax.PartParameters)[0]
 	}
 	return own.Valid() && names(own.One(syntax.PartTarget), name.Name)
 }
 
-func (b *summarizer) isParameter(name resolve.Binding) bool {
-	return name.Scope == b.fn && slices.ContainsFunc(b.fn.All(syntax.PartParameters), func(p syntax.Node) bool { return names(p.One(syntax.PartTarget), name.Name) })
+// parameter says which parameter a variable is, from 1, or 0.
+func (b *summarizer) parameter(name resolve.Binding) int {
+	if name.Scope != b.fn {
+		return 0
+	}
+	return 1 + slices.IndexFunc(b.fn.All(syntax.PartParameters), func(p syntax.Node) bool { return names(p.One(syntax.PartTarget), name.Name) })
 }
 
 // names says that a target sets a variable, alone or as a part of a pattern.

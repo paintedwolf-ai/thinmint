@@ -32,6 +32,15 @@ type changing struct {
 	of     holderOf
 	name   resolve.Binding // of a variable
 	inside bool            // only what the value holds has changed, not which values it holds
+	param  int             // of an argument: which parameter takes it, from 1, or 0 for any
+
+	at    syntax.Node // the first place that does it
+	maybe bool        // it may not be this value, or nothing may change
+}
+
+// same says that two changes are of the same thing.
+func (c changing) same(o changing) bool {
+	return c.of == o.of && c.name == o.name && c.inside == o.inside && c.param == o.param
 }
 
 // holderOf says what has the value.
@@ -71,6 +80,8 @@ type summarizer struct {
 	depth   int
 	cyclic  bool
 	partial map[syntax.Node]*summary // functions read inside a cycle, for one question
+	at      syntax.Node              // what is being read
+	unsure  bool                     // whether what is marked changes
 	out     *summary
 }
 
@@ -118,6 +129,7 @@ func (b *summarizer) read() {
 			b.out.writes = append(b.out.writes, w)
 		}
 		if w.Scope.Valid() && w.Scope.Kind() == syntax.Class {
+			b.at = b.fn
 			b.mark(changing{of: itself})
 		}
 	}
@@ -141,9 +153,11 @@ func (b *summarizer) visit(n syntax.Node) {
 	case syntax.Lambda, syntax.Function:
 		s := b.summarize(n)
 		b.include(s)
-		b.handed(s, syntax.Node{}, nil)
+		b.at = n
+		b.possibly(func() { b.handed(s, n, syntax.Node{}, nil) }) // nothing says that it is called
 		return
 	case syntax.Binding:
+		b.at = n
 		for _, t := range n.All(syntax.PartTargets) {
 			b.target(t, n)
 		}
@@ -213,12 +227,18 @@ func (b *summarizer) call(n syntax.Node) {
 	fns, complete, _ := b.Functions(callee)
 	for _, fn := range fns {
 		s := b.summarize(fn)
+		b.at = n
 		b.include(s)
 		b.out.writes = append(b.out.writes, s.writes...)
-		b.handed(s, callee, n.All(syntax.PartArguments))
+		if len(fns) > 1 || !complete {
+			b.possibly(func() { b.handed(s, fn, callee, n.All(syntax.PartArguments)) })
+		} else {
+			b.handed(s, fn, callee, n.All(syntax.PartArguments))
+		}
 	}
+	b.at = n
 	if !complete || b.passesChanger(n) {
-		b.given(n)
+		b.possibly(func() { b.given(n) })
 	}
 	if !complete {
 		b.unclear()

@@ -85,7 +85,11 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			avoided = otherwise
 		}
 		if c := b.arm(arm, guards[i], avoided, certain[i]); c != nil {
-			b.recordOnOthers(c, entered[i+1:], ended)
+			stated := guards[i : i+1]
+			if i == last {
+				stated = guards
+			}
+			b.recordOnOthers(c, stated, entered[i+1:], ended)
 		}
 		if arm.Has(syntax.IsFalls) {
 			falling = b.now
@@ -115,12 +119,15 @@ func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.
 }
 
 // recordOnOthers records the check that a failing arm states on the paths that
-// do not take the arm.
-func (b *branching) recordOnOthers(c *graph.Check, groups ...[]flow) {
+// do not take the arm. What the check states is then no choice of the test.
+func (b *branching) recordOnOthers(c *graph.Check, stated []*graph.Value, groups ...[]flow) {
 	for _, flows := range groups {
 		for i := range flows {
 			for j := range flows[i].paths {
 				b.recordOn(&flows[i].paths[j], c)
+				for _, guard := range stated {
+					flows[i].paths[j].turned = flows[i].paths[j].turned.without(guard)
+				}
 			}
 		}
 	}
