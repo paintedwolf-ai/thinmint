@@ -1,0 +1,30 @@
+obligation: "A comparison that must fail is a use of the operator and no check of its result."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "Whether a block expects a failure is always there to read."
+-- py/positive/prod.py --
+def compute():
+    return 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    compute() < 1
+-- py/control/prod.py --
+def compute():
+    return 1
+-- py/control/test_a.py --
+import pytest
+
+from prod import compute
+
+
+def test_a():
+    with pytest.raises(TypeError):
+        compute() < 1

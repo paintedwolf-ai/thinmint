@@ -17,7 +17,24 @@ type constraintObservation struct {
 	independent      query.Truth
 	direct           bool
 	uncertain        bool
+	part             part
 }
+
+// part is a part of a result, and the weak thing that a check says of it. The
+// check says no more than that of the whole.
+type part struct {
+	v    *graph.Value
+	kind string // presence, type or cardinality
+}
+
+// says names what the check establishes, and of which part.
+func (o *constraintObservation) says() string {
+	if o.part.v != nil {
+		return o.part.kind + " of " + o.part.v.Raw
+	}
+	return o.kind
+}
+
 type operationInsight struct {
 	observations     []*constraintObservation
 	complete         bool
@@ -100,6 +117,15 @@ type observationStep struct {
 	v      *graph.Value
 	kind   string
 	direct bool
+	part   part
+}
+
+// under is the step from a part to the object that has it.
+func (s observationStep) under(base *graph.Value, independent bool) observationStep {
+	if weak := s.kind == "presence" || s.kind == "type" || s.kind == "cardinality"; weak && s.direct && independent {
+		s.part = part{s.v, s.kind}
+	}
+	return observationStep{base, "projection", false, s.part}
 }
 
 type observer struct {
@@ -145,7 +171,7 @@ func (b *observer) collect(t *graph.Test) {
 		}
 	}
 	b.opaqueUses(t)
-	for _, c := range t.Checks {
+	for _, c := range slices.Concat(t.Checks, t.Elsewhere) {
 		if b.budget <= 0 {
 			break
 		}
@@ -154,22 +180,30 @@ func (b *observer) collect(t *graph.Test) {
 	if b.budget <= 0 {
 		a.observationLimit = true
 	}
+	reach, wide := graph.NewReach(t.Unknowns), t.Widest() > graph.VariableExtent
 	for _, op := range t.Operations {
 		info := b.index[op]
-		if b.budget <= 0 || !b.closed || slices.ContainsFunc(op.Results, func(v *graph.Value) bool { return !t.Supports(v) }) {
+		touches, supported := make([]graph.Touch, 0, len(op.Results)), true
+		for _, v := range op.Results {
+			touch := reach.At(v)
+			reached, uncertain := touch.Any()
+			touches = append(touches, touch)
+			supported = supported && !wide && !reached && !uncertain
+		}
+		if b.budget <= 0 || !b.closed || !supported {
 			info.complete = false
 			if b.budget <= 0 {
 				info.addNote(UnknownEntry{Reason: "observation analysis budget exhausted", Extent: "operation", Span: op.Span})
 			}
-			for _, u := range t.Unknowns {
+			for i, u := range t.Unknowns {
 				if u.Extent >= graph.ConstructExtent {
 					info.addCause(u)
 					continue
 				}
 				var anyBounded, anyUncertain bool
 				var hit bool
-				for _, r := range op.Results {
-					reached, uncertain, bounded := u.ReachesDetail(r)
+				for _, touch := range touches {
+					reached, uncertain, bounded := touch.Of(i)
 					if reached {
 						info.addCause(u)
 						hit = true
@@ -191,7 +225,8 @@ func (b *observer) collect(t *graph.Test) {
 			}
 		}
 		if len(info.observations) == 0 {
-			if !op.Discarded {
+			// A known call outside the code under test only passes on what it got.
+			if !op.Discarded && (op.Production || op.MayBeProduction || op.Unknown) {
 				info.complete = false
 			}
 			if op.Discarded && (info.complete || len(t.Checks) == 0) && len(op.Effects) == 0 && (op.Summary == nil || len(op.Summary.Checks) == 0) {
@@ -215,19 +250,33 @@ func (b *observer) opaqueUses(t *graph.Test) {
 			byCall[u.Call] = u
 		}
 	}
-	type item struct {
-		val   *graph.Value
-		cause *graph.Unknown
-	}
-	var queue []item
+	var queue []opaqueUse
 	for _, v := range t.Values {
 		if v.Origin != nil && v.Origin.Unknown && graph.SizeOf(v) == nil {
 			u := byCall[v.Origin]
 			for _, d := range v.Deps {
-				queue = append(queue, item{val: d, cause: u})
+				queue = append(queue, opaqueUse{val: d, cause: u})
+			}
+		}
+		// A lookup that fails for want of its key is a check of the key.
+		if v.NeedsKey && len(v.Args) > 1 {
+			for _, key := range v.Args[1:] {
+				queue = append(queue, opaqueUse{val: key})
 			}
 		}
 	}
+	b.leaveOpen(queue)
+}
+
+// opaqueUse is a value that something reads which is not known.
+type opaqueUse struct {
+	val   *graph.Value
+	cause *graph.Unknown
+}
+
+// leaveOpen says of each call that a value comes from that it may be checked in
+// more ways than those that are seen.
+func (b *observer) leaveOpen(queue []opaqueUse) {
 	seen := map[*graph.Value]bool{}
 	for len(queue) > 0 && b.budget > 0 {
 		b.budget--
@@ -245,9 +294,21 @@ func (b *observer) opaqueUses(t *graph.Test) {
 		}
 		seen[cur.val] = true
 		for _, d := range cur.val.Deps {
-			queue = append(queue, item{val: d, cause: cur.cause})
+			queue = append(queue, opaqueUse{val: d, cause: cur.cause})
 		}
 	}
+}
+
+// outputOf is what is known of how a result of a call depends on its arguments.
+func outputOf(op *graph.Operation, v *graph.Value) *graph.Output {
+	if op.Summary == nil {
+		return nil
+	}
+	i := slices.IndexFunc(op.Summary.Outputs, func(o *graph.Output) bool { return o.Result == v && o.Complete })
+	if i < 0 {
+		return nil
+	}
+	return op.Summary.Outputs[i]
 }
 
 func (b *observer) check(c *graph.Check) {
@@ -280,8 +341,9 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 	if !subject {
 		kind = "relationship"
 	}
-	work := []observationStep{{actual, kind, subject}}
+	work := []observationStep{{v: actual, kind: kind, direct: subject}}
 	effects := map[*graph.Operation]bool{}
+	var open []opaqueUse
 	for len(work) > 0 && b.budget > 0 {
 		b.budget--
 		s := work[0]
@@ -324,11 +386,11 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			} else {
 				info.complete = false
 			}
-			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent}
+			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent, part: s.part}
 			info.observations = append(info.observations, o)
 		}
 		if parent := graph.SizeOf(v); parent != nil {
-			work = append(work, observationStep{parent, "cardinality", s.direct})
+			work = append(work, observationStep{parent, "cardinality", s.direct, s.part})
 			continue
 		}
 		next := v.Deps
@@ -336,21 +398,20 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			next = v.Args
 		}
 		if parent := graph.ProjectionBase(v); parent != nil {
-			work = append(work, observationStep{parent, "projection", false})
+			work = append(work, s.under(parent, b.independence(want, v) == query.True))
 		} else if op != nil {
-			// Opaque consumers do not establish a return dependency.
-			next = nil
-			if op.Summary != nil {
-				for _, out := range op.Summary.Outputs {
-					if out.Result == v && out.Complete {
-						if out.Identity != nil {
-							work = append(work, observationStep{out.Identity, s.kind, s.direct})
-						} else {
-							next = out.Inputs
-						}
-						break
-					}
+			switch out := outputOf(op, v); {
+			case out != nil && out.Identity != nil:
+				next = nil
+				work = append(work, observationStep{out.Identity, s.kind, s.direct, s.part})
+			case out != nil:
+				next = out.Inputs
+			case op.Summary != nil || !op.Pure:
+				// Nothing says what the result takes from the arguments.
+				for _, d := range next {
+					open = append(open, opaqueUse{val: d})
 				}
+				next = nil
 			}
 		}
 		if len(next) > b.budget-len(work) {
@@ -358,7 +419,8 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			break
 		}
 		for _, input := range next {
-			work = append(work, observationStep{input, "relationship", false})
+			work = append(work, observationStep{v: input, kind: "relationship"})
 		}
 	}
+	b.leaveOpen(open)
 }

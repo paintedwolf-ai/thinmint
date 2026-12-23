@@ -9,7 +9,9 @@ pairs:
   control:
     expect: [match]
   unknown:
-    expect: [unknown]
+    expect: [clear]
+    fails: LC07
+    waits: "after the switch: whether an unresolved call that gets no tested value can check"
 -- py/positive/prod.py --
 def compute(x):
     return "ok"
@@ -52,8 +54,4 @@ from prod import compute
 def test_subject():
     r = compute(1)
     n = flag_elsewhere()
-    match n:
-        case "ok":
-            pass
-        case _:
-            raise AssertionError(n)
+    check_elsewhere(n)

@@ -1,0 +1,82 @@
+obligation: "Nothing after a call that always panics runs. A function that stops its own panic returns, so what follows its call runs."
+pairs:
+- surface: go
+  rule: T409
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    waits: "after the switch: the full meaning of recover"
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- go/positive/prod.go --
+package p
+
+func act(n int) {
+	panic(n)
+}
+
+func total(n int) int { return n + 1 }
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	if testing.Short() {
+		act(1)
+		if total(1) != 2 {
+			t.Fatal()
+		}
+	}
+}
+-- go/control/prod.go --
+package p
+
+func act(n int) {
+	defer func() { recover() }()
+	panic(n)
+}
+
+func total(n int) int { return n + 1 }
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	if testing.Short() {
+		act(1)
+		if total(1) != 2 {
+			t.Fatal()
+		}
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func act(n int) {
+	defer func() {
+		if quiet() {
+			recover()
+		}
+	}()
+	panic(n)
+}
+
+func total(n int) int { return n + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	if testing.Short() {
+		act(1)
+		if total(1) != 2 {
+			t.Fatal()
+		}
+	}
+}

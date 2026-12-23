@@ -120,12 +120,12 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
 				continue
 			}
-			if ex.Expect == "match" && !slices.Contains(supportedSurfaces, ex.Surface) {
+			if o.Front == nil && ex.Expect == "match" && !slices.Contains(supportedSurfaces, ex.Surface) {
 				fail("unsupported_surface", fmt.Sprintf("surface %q is not supported for rule %s", ex.Surface, rule.ID))
 				continue
 			}
 
-			parseFiles := func(raw map[string]string) (*graph.Index, map[string]bool, []string, bool) {
+			parseFiles := func(raw map[string]string) (func(string) []*graph.Test, map[string]bool, []string, bool) {
 				idx := &graph.Index{Frameworks: conventions}
 				tracked := map[string]bool{}
 				paths := make([]string, 0, len(raw))
@@ -146,6 +146,14 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					paths = append(paths, fpath)
 				}
 				slices.Sort(paths)
+				if o.Front != nil {
+					tests, err := o.Front(norm)
+					if err != nil {
+						fail("error", err.Error())
+						return nil, nil, nil, false
+					}
+					return func(path string) []*graph.Test { return tests[path] }, tracked, paths, true
+				}
 				for _, fpath := range paths {
 					if err := idx.Add(fpath, []byte(norm[fpath])); err != nil {
 						fail("error", fmt.Sprintf("%s: %v", fpath, err))
@@ -156,15 +164,14 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						return nil, nil, nil, false
 					}
 				}
-				return idx, tracked, paths, true
+				return idx.Lowerer(tracked), tracked, paths, true
 			}
 
-			idx, tracked, paths, ok := parseFiles(ex.Files)
+			lower, tracked, paths, ok := parseFiles(ex.Files)
 			if !ok {
 				continue
 			}
 
-			lower := idx.Lowerer(tracked)
 			testsByFile := map[string][]*graph.Test{}
 			var allTests []*graph.Test
 			for _, fpath := range paths {
@@ -286,11 +293,10 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					fail("missing_before", "change-scope example requires before files")
 					continue
 				}
-				beforeIdx, beforeTracked, beforePaths, ok := parseFiles(ex.Before)
+				beforeLower, _, beforePaths, ok := parseFiles(ex.Before)
 				if !ok {
 					continue
 				}
-				beforeLower := beforeIdx.Lowerer(beforeTracked)
 				var beforeTests []*graph.Test
 				for _, fpath := range beforePaths {
 					beforeTests = append(beforeTests, beforeLower(fpath)...)

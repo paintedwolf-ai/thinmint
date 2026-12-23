@@ -1,0 +1,66 @@
+obligation: "A comparison that is a statement by itself fails nothing."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "Nothing looks at the value of a statement. Where something may look at its failure, the comparison is not reported."
+- surface: go
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "Nothing looks at the value of a statement."
+-- py/positive/prod.py --
+def compute():
+    return 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    compute() == 1
+-- py/control/prod.py --
+def compute():
+    return 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    assert compute() == 1
+-- go/positive/a.go --
+package p
+
+func compute() int { return 1 }
+-- go/positive/a_test.go --
+package p
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	reflect.DeepEqual(compute(), 1)
+}
+-- go/control/a.go --
+package p
+
+func compute() int { return 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	if !reflect.DeepEqual(compute(), 1) {
+		t.Fatal("wrong")
+	}
+}

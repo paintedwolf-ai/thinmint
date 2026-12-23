@@ -1,0 +1,144 @@
+obligation: "A result is checked for its size alone only if no other check reads it, also through what another call makes of it."
+pairs:
+- surface: py
+  rule: T703
+  positive:
+    expect: [match]
+    fails: LC07
+    waits: "after the switch: what a check of the size of a result says in Python"
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/shop.py --
+def load(n):
+    return "ok" * n
+
+
+def first(text, n):
+    if n:
+        return text[:n]
+    return text
+-- py/positive/test_a.py --
+from shop import load
+
+
+def test_a():
+    got = load(1)
+    assert len(got) == 2
+-- py/control/shop.py --
+def load(n):
+    return "ok" * n
+
+
+def first(text, n):
+    if n:
+        return text[:n]
+    return text
+-- py/control/test_a.py --
+from shop import load
+
+
+def test_a():
+    got = load(1)
+    assert len(got) == 2
+    assert str(got) == "ok"
+-- py/unknown/shop.py --
+def load(n):
+    return "ok" * n
+
+
+def first(text, n):
+    if n:
+        return text[:n]
+    return text
+-- py/unknown/test_a.py --
+from shop import first, load
+
+
+def test_a():
+    got = load(1)
+    assert len(got) == 2
+    assert first(got, 1) == "o"
+-- go/positive/shop.go --
+package shop
+
+func load(n int) string { return "ok" }
+
+func first(text string, n int) string {
+	if n > 0 {
+		return text[:n]
+	}
+	return text
+}
+-- go/positive/shop_test.go --
+package shop
+
+import "testing"
+
+func TestA(t *testing.T) {
+	got := load(1)
+	if len(got) != 2 {
+		t.Fatal()
+	}
+}
+-- go/control/shop.go --
+package shop
+
+func load(n int) string { return "ok" }
+
+func first(text string, n int) string {
+	if n > 0 {
+		return text[:n]
+	}
+	return text
+}
+-- go/control/shop_test.go --
+package shop
+
+import "testing"
+
+func TestA(t *testing.T) {
+	got := load(1)
+	if len(got) != 2 {
+		t.Fatal()
+	}
+	if max(got, "a") != "ok" {
+		t.Fatal()
+	}
+}
+-- go/unknown/shop.go --
+package shop
+
+func load(n int) string { return "ok" }
+
+func first(text string, n int) string {
+	if n > 0 {
+		return text[:n]
+	}
+	return text
+}
+-- go/unknown/shop_test.go --
+package shop
+
+import "testing"
+
+func TestA(t *testing.T) {
+	got := load(1)
+	if len(got) != 2 {
+		t.Fatal()
+	}
+	if first(got, 1) != "o" {
+		t.Fatal()
+	}
+}

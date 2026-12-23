@@ -9,7 +9,7 @@ import (
 // CheckRow is what a name does to a value or a test: a check, a step of a
 // chain, or another effect.
 type CheckRow struct {
-	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
+	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits recovers"`
 	Meaning
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
@@ -33,6 +33,8 @@ type CheckRow struct {
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
 	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
+	Iterates   string   `doc:"iterates" oneof:"first shortest equal numbers"` // how the result goes through the arguments
+	Holds      string   `doc:"holds" oneof:"all any"`                         // for quantifier: of how many elements the condition must hold
 
 	Doubling
 
@@ -216,11 +218,15 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.Recorded && (r.Failure != "throw" || r.Effect == "skip"), "recorded belongs to what fails by a throw"},
 		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
+		{r.Iterates != "" && r.isNot("pure"), "iterates belongs to effect: pure"},
+		{r.Holds != "" && r.isNot("quantifier"), "holds belongs to effect: quantifier"},
+		{r.Effect == "quantifier" && r.Holds == "", "a quantifier says by holds of how many elements"},
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},
 		{r.SkipWhen != "" && r.isNot("skip"), "skip_when belongs to effect: skip"},
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},
 		{r.CallsBack == "when" && !r.has(AsCondition), "calls_back: when needs a condition"},
 		{r.has(AsResult) && r.Sets == "", "a result needs sets"},
+		{r.has(AsMember) && r.isNot("double"), "only what makes a double sets its members"},
 		{r.Others != "" && (r.isNot("double", "step") || r.Replaces != nil), "others belongs to a double that is a value, or to a step on it"},
 		{r.Raises && r.Sets != "results", "raises belongs to sets: results"},
 		{r.Once && (r.Sets == "" || r.Sets == "results" || r.Sets == "binding"), "once belongs to what a double does when it is called"},

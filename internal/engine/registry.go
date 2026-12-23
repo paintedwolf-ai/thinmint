@@ -32,7 +32,7 @@ func Registry() query.Registry {
 			"FlowKind":         {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":    {"call", "variable", "construct", "declaration"},
 			"OperatorKind":     {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
-			"CheckVariant":     {"always_true", "expect_type", "negated", "pattern_message", "snapshot"},
+			"CheckVariant":     {"always_true", "discarded", "expect_type", "negated", "output_only", "pattern_message", "snapshot"},
 			"QuantifierKind":   {"all", "any"},
 		},
 		Fields: map[string]map[string]string{
@@ -86,6 +86,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
 	add(FactClassPrimitive, "precedes_in_region exit_check", "Exit", "Check")
 	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before", "Test", "Check")
+	add(FactClassPrimitive, "checks_nothing_on", "Test", "Path")
 	add(FactClassPrimitive, "modeled_check", "Check")
 
 	// Flow & Unknown primitives (FM04, FM05).
@@ -110,7 +111,7 @@ func Registry() query.Registry {
 
 	// ConstraintObservation & Observation facts.
 	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
-	add(FactClassPrimitive, "direct_observation", "ConstraintObservation")
+	add(FactClassPrimitive, "direct_observation weak_part", "ConstraintObservation")
 	add(FactClassDerivable, "independent_expectation", "ConstraintObservation")
 
 	// Value & Slice facts.
@@ -205,7 +206,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// What can stop a test early
 	doc("equality_branch", qEarly, "branches_and_loops", "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
 	doc("skipped", qEarly, "declarations", "Test declaration is unconditionally marked skipped.", "never")
-	doc("region_kind", qEarly, "branches_and_loops", "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "never")
+	doc("region_kind", qEarly, "branches_and_loops", "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "a branch on what a recovered failure gives may run without one, or nothing says whether a function runs")
 	doc("settled", qEarly, "settlement", "Detached region is explicitly awaited, joined, or settled before the test exits.", "channel aliasing, unmodeled synchronization, or audit budget prevents proving whether the region settles")
 	doc("block_region", qEarly, "expected_failures", "Region wraps a multi-statement expected-failure block (e.g., with-statement scope).", "never")
 	doc("region_encloses", qEarly, "branches_and_loops", "Region directly contains or encloses the check without crossing a handler or cleanup boundary.", "check owner is missing")
@@ -215,13 +216,14 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("exit_check", qEarly, "fatality", "Throw exit originated from the given assertion check.", "never")
 	doc("precedes_in_region", qEarly, "fatality", "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
 	doc("on_modeled_path", qEarly, "fatality", "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or an unknown path precedes the check")
-	doc("all_paths_exit_before", qEarly, "fatality", "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, or any path is unknown")
+	doc("all_paths_exit_before", qEarly, "fatality", "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws")
+	doc("checks_nothing_on", qEarly, "branches_and_loops", "No check runs on the control-flow path.", "the path is unknown or merged, or an unknown call on it gets a value that a check could be about")
 	doc("modeled_check", qEarly, "checks", "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")
 
 	// What a check compares
 	doc("check_kind", qCheck, "checks", "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
-	doc("check_operator", qCheck, "checks", "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition (except inert, which is false on real checks)")
-	doc("check_variant", qCheck, "checks", "Check carries the named static variant (always_true, negated, pattern_message, snapshot).", "never")
+	doc("check_operator", qCheck, "checks", "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition (except inert, which is false on real checks), or code that is not known may fail the test for the comparison")
+	doc("check_variant", qCheck, "checks", "Check carries the named static variant (always_true, discarded, negated, output_only, pattern_message, snapshot).", "never")
 	doc("single_operand", qCheck, "checks", "Check has exactly one modeled operand.", "never")
 	doc("binary_operands", qCheck, "checks", "Check has exactly two modeled operands.", "never")
 	doc("has_controls", qCheck, "checks", "Check is guarded by one or more control conditions.", "never")
@@ -256,7 +258,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
 	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
 	doc("double_derived", qValue, "auto_member_doubles", "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
-	doc("ambient", qValue, "ambient_reads", "Value reads an ambient environment variable or platform flag.", "never")
+	doc("ambient", qValue, "ambient_reads", "Value reads an ambient environment variable or platform flag.", "an unresolved call gave the value")
 	doc("testing_handle", qValue, "declarations", "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
 	doc("collection", qValue, "value_flow", "Value is a lowered collection, array, or map literal expression.", "never")
 	doc("null_literal", qValue, "value_flow", "Value is a null/nil/None/undefined literal.", "never")
@@ -265,6 +267,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("returned_expression", qValue, "value_flow", "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
 	doc("configured_value", qValue, "interactions", "Value is the return value configured on a test double setup call.", "operation or configuration is unknown, arity is not 1, or either operand is non-literal")
 	doc("direct_observation", qValue, "checks", "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
+	doc("weak_part", qValue, "checks", "Constraint observation says only presence, type or size of a part of the operation's result.", "never")
 	doc("independent_expectation", qValue, "checks", "Constraint observation compares against an expectation independent of the operation's own result.", "expectation provenance is incomplete")
 
 	// What effects or mocks do
@@ -308,7 +311,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("contains", qCompare, "declarations", "Collection contains the given graph node.", "collection is incomplete and element is not present")
 	doc("has_subtests", qCompare, "declarations", "Test declaration registers nested subtests.", "never")
 	doc("calls_resolved", qCompare, "declarations", "Every call the test makes, and every call inside those, is resolved, so none can hide a check.", "any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque")
-	doc("explicit_failure", qCompare, "declarations", "A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper.", "body control flow is incomplete or no paths are modeled")
+	doc("explicit_failure", qCompare, "declarations", "A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper.", "body control flow is incomplete, no paths are modeled, or the test takes a value apart that may have another number of parts")
 	doc("nonexact", qCompare, "declared_rows", "Case checks admit more than a single exact expected value.", "case constraints cannot be lowered")
 	doc("same_setup", qCompare, "declared_rows", "Two cases share identical setup steps.", "never")
 	doc("same_operation", qCompare, "declared_rows", "Two cases invoke the same target operation.", "never")

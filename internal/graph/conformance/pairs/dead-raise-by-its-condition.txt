@@ -1,0 +1,32 @@
+obligation: "A failure behind a written false states a check that always holds. A condition that a call decides is not written."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "The rule asks what is written, and the source shows that."
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    compute(1)
+    if not True:
+        raise AssertionError('x')
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+from vendorlib import flag
+
+
+def test_a():
+    compute(1)
+    if flag():
+        raise AssertionError('x')

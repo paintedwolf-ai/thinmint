@@ -88,6 +88,11 @@ func (f FailureTypes) check() error {
 	if f.Assertion != "" && f.Assertion != f.Root && f.Parents[f.Assertion] == nil {
 		return fmt.Errorf("the assertion failure %s is not in the tree", f.Assertion)
 	}
+	for _, name := range f.Chosen {
+		if f.Parents[name] == nil {
+			return fmt.Errorf("chosen names %s, which is not in the tree", name)
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(f.Parents)) {
 		if err := f.up(name, nil); err != nil {
 			return err

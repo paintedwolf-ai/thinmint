@@ -5,3 +5,4 @@ bind: [{import: os}]
 names:
   getenv: {takes: {names: [key, default]}, effect: ambient, operands: [{arguments: 0}, {arguments: 1}]}
   environ.get: getenv
+  environ: {effect: ambient}

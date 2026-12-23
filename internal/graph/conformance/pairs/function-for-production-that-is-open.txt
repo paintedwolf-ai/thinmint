@@ -1,0 +1,68 @@
+obligation: "Production code that is not known in full can call a function that it gets. A check in that function may run. A function that nothing gets never runs."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+from vendor import load
+
+
+class Config:
+    def __init__(self, app):
+        self.app = app
+        load(self.app)
+-- py/positive/test_a.py --
+from prod import Config
+
+
+def test_a():
+    def app(message):
+        assert message == "start"
+
+    got = Config(3)
+    assert got.app == 3
+-- py/control/prod.py --
+from vendor import load
+
+
+class Config:
+    def __init__(self, app):
+        self.app = app
+        load(self.app)
+-- py/control/test_a.py --
+from prod import Config
+
+
+def test_a():
+    def app(message):
+        assert message == "start"
+
+    app("start")
+    got = Config(app)
+    assert got.app == app
+-- py/unknown/prod.py --
+from vendor import load
+
+
+class Config:
+    def __init__(self, app):
+        self.app = app
+        load(self.app)
+-- py/unknown/test_a.py --
+from prod import Config
+
+
+def test_a():
+    def app(message):
+        assert message == "start"
+
+    got = Config(app)
+    assert got.app == app
