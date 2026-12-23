@@ -203,6 +203,7 @@ func (w *walker) class(n syntax.Node) *graph.Value {
 	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
 		if x := w.now.env.get(w.slotOf(b)); x != nil {
 			u.reach = append(u.reach, x)
+			spread{&w.state}.escape(x, v, map[*graph.Value]bool{}) // the class can keep a function, or hand it on
 		}
 	}
 	if u.mayCheck {
@@ -326,10 +327,13 @@ func (w *walker) passedOn() map[*graph.Value]bool {
 			add(w.now.env.get(s))
 		}
 	}
+	waits := func(c *closure) bool {
+		return slices.ContainsFunc(w.postponed, func(p *postponed) bool { return p.fn == c && !p.ran })
+	}
 	for again := true; again; {
 		again = false
 		for _, c := range w.closures {
-			if c.called || !c.escaped && !out[c.value] {
+			if !waits(c) && (c.called || !c.escaped && !out[c.value]) {
 				continue
 			}
 			for _, v := range w.seenBy(c) {
