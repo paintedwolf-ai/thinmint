@@ -17,6 +17,7 @@ rules:
   advice: If the operation should preserve or transform data, check the resulting values against the input.
   unsupported:
     go: No check of a type is modeled for Go.
+    py: A check of the type of an item is not recognized yet.
   examples:
   - name: js_match
     surface: js
@@ -118,6 +119,33 @@ rules:
             $this->assertEquals('Lee', $p->name);
           }
         }
+  - name: py_match
+    surface: py
+    expect: match
+    files:
+      shop.py: |
+        def read():
+            return {"name": "Lee"}
+      test_types.py: |
+        from shop import read
+        def test_types():
+            p = read()
+            assert isinstance(p, dict)
+            assert isinstance(p["name"], str)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      shop.py: |
+        def read():
+            return {"name": "Lee"}
+      test_types.py: |
+        from shop import read
+        def test_types():
+            p = read()
+            assert isinstance(p, dict)
+            assert isinstance(p["name"], str)
+            assert p["name"] == "Lee"
 - id: T702
   title: Only execution is checked
   scope: test

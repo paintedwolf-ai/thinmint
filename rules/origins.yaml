@@ -20,6 +20,8 @@ rules:
   witness: paired_slice
   risk: The stub dictates the checked value.
   advice: Verify the routing decision or arguments.
+  unsupported:
+    go: A value that Return of testify configures is not recognized in a check yet.
   examples:
   - name: py_match
     surface: py
@@ -142,6 +144,64 @@ rules:
           expect(stub("B")).toBe("A");
           expect(stub).toHaveBeenCalledTimes(1);
         });
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      shop.go: |
+        package shop
+
+        type Store interface{ Get() int }
+
+        func Total(s Store) int { return s.Get() + 1 }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/assert"
+            "github.com/stretchr/testify/mock"
+        )
+
+        type store struct{ mock.Mock }
+
+        func (s *store) Get() int { return s.Called().Int(0) }
+
+        func TestTotal(t *testing.T) {
+            s := new(store)
+            s.On("Get").Return(3)
+            assert.Equal(t, 3, s.Get())
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      shop.go: |
+        package shop
+
+        type Store interface{ Get() int }
+
+        func Total(s Store) int { return s.Get() + 1 }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/assert"
+            "github.com/stretchr/testify/mock"
+        )
+
+        type store struct{ mock.Mock }
+
+        func (s *store) Get() int { return s.Called().Int(0) }
+
+        func TestTotal(t *testing.T) {
+            s := new(store)
+            s.On("Get").Return(3)
+            assert.Equal(t, 4, Total(s))
+        }
 - id: T605
   title: Copied oracle
   scope: test
@@ -4001,6 +4061,8 @@ rules:
   witness: paired_slice
   risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
   advice: Match at least one concrete argument passed to the collaborator.
+  unsupported:
+    go: A check of a call that testify recorded is not recognized yet.
   examples:
   - name: py_match
     surface: py
@@ -4209,6 +4271,64 @@ rules:
             $store = $this->createMock(Store::class);
             $store->expects($this->once())->method('put')->with('a', $this->anything());
           }
+        }
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      shop.go: |
+        package shop
+
+        type Saver interface{ Save(n int) }
+
+        func Record(s Saver, n int) { s.Save(n) }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/mock"
+        )
+
+        type store struct{ mock.Mock }
+
+        func (s *store) Save(n int) { s.Called(n) }
+
+        func TestSave(t *testing.T) {
+            s := new(store)
+            s.On("Save", 3)
+            Record(s, 3)
+            s.AssertCalled(t, "Save", mock.Anything)
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      shop.go: |
+        package shop
+
+        type Saver interface{ Save(n int) }
+
+        func Record(s Saver, n int) { s.Save(n) }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/mock"
+        )
+
+        type store struct{ mock.Mock }
+
+        func (s *store) Save(n int) { s.Called(n) }
+
+        func TestSave(t *testing.T) {
+            s := new(store)
+            s.On("Save", 3)
+            Record(s, 3)
+            s.AssertCalled(t, "Save", 3)
         }
 - id: T626
   title: Any failure satisfies the expectation
@@ -4518,6 +4638,70 @@ rules:
         fn panics_const() {
             work(make_item(), -1);
         }
+  - name: go_match
+    surface: go
+    expect: match
+    span: shop_test.go:10
+    files:
+      shop.go: |
+        package shop
+
+        var stopped bool
+
+        func MakeItem() int {
+            if stopped {
+                panic("stopped")
+            }
+            return 1
+        }
+
+        func Work(item, count int) int {
+            if count < 0 {
+                panic("count")
+            }
+            return item
+        }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/assert"
+        )
+
+        func TestBroad(t *testing.T) {
+            assert.Panics(t, func() { Work(MakeItem(), -1) })
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      shop.go: |
+        package shop
+
+        func MakeItem() int {
+            return 1
+        }
+
+        func Work(item, count int) int {
+            if count < 0 {
+                panic("count")
+            }
+            return item
+        }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/assert"
+        )
+
+        func TestBroad(t *testing.T) {
+            assert.Panics(t, func() { Work(MakeItem(), -1) })
+        }
 - id: T627
   title: Expected failure does not say which call fails
   scope: test
@@ -4533,6 +4717,8 @@ rules:
   witness: paired_slice
   risk: More than one operation with a compatible modeled failure exit shares this expected-failure block, so the block does not isolate which operation failed.
   advice: Keep only the single call expected to fail inside the expected-failure block.
+  unsupported:
+    go: It is not recognized yet that two calls can panic with the expected value.
   examples:
   - name: py_match
     surface: py
@@ -4591,6 +4777,80 @@ rules:
             with pytest.raises(ValueError):
                 cfg = parse_cfg(raw)
                 work(cfg)
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      shop.go: |
+        package shop
+
+        var stopped bool
+
+        func MakeItem() int {
+            if stopped {
+                panic("count")
+            }
+            return 1
+        }
+
+        func Work(item, count int) int {
+            if count < 0 {
+                panic("count")
+            }
+            return item
+        }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/assert"
+        )
+
+        func TestMulti(t *testing.T) {
+            assert.PanicsWithValue(t, "count", func() {
+                item := MakeItem()
+                Work(item, -1)
+            })
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      shop.go: |
+        package shop
+
+        var stopped bool
+
+        func MakeItem() int {
+            if stopped {
+                panic("count")
+            }
+            return 1
+        }
+
+        func Work(item, count int) int {
+            if count < 0 {
+                panic("count")
+            }
+            return item
+        }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/assert"
+        )
+
+        func TestMulti(t *testing.T) {
+            item := MakeItem()
+            assert.PanicsWithValue(t, "count", func() {
+                Work(item, -1)
+            })
+        }
 - id: T628
   title: A successful path skips every check
   scope: test
@@ -4619,6 +4879,8 @@ rules:
   witness: feasible_path
   risk: The identified non-handler path can complete without running a check, while another path includes a failure handler and a check.
   advice: Ensure every normal completion path runs an intended check, or use the framework's expected-failure assertion.
+  unsupported:
+    go: A check that runs only after a recovered panic is not recognized yet.
   examples:
   - name: ts_match
     surface: ts
@@ -5093,4 +5355,73 @@ rules:
             caught = true;
           }
           EXPECT_TRUE(caught);
+        }
+  - name: go_match
+    surface: go
+    expect: match
+    files:
+      shop.go: |
+        package shop
+
+        func MakeItem() int {
+            return 1
+        }
+
+        func Work(item, count int) int {
+            if count < 0 {
+                panic("count")
+            }
+            return item
+        }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/assert"
+        )
+
+        func TestRecovers(t *testing.T) {
+            defer func() {
+                if r := recover(); r != nil {
+                    assert.Equal(t, "count", r)
+                }
+            }()
+            Work(1, -1)
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      shop.go: |
+        package shop
+
+        func MakeItem() int {
+            return 1
+        }
+
+        func Work(item, count int) int {
+            if count < 0 {
+                panic("count")
+            }
+            return item
+        }
+      shop_test.go: |
+        package shop
+
+        import (
+            "testing"
+
+            "github.com/stretchr/testify/assert"
+        )
+
+        func TestRecovers(t *testing.T) {
+            defer func() {
+                if r := recover(); r != nil {
+                    assert.Equal(t, "count", r)
+                }
+            }()
+            Work(1, -1)
+            t.Fatal("did not panic")
         }
