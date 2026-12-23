@@ -131,11 +131,9 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 			l.recordOn(&none.paths[i], zero)
 		}
 	}
-	does := l.codeOf(l.n)
-	finite := unsure && l.finite(guard, map[*graph.Value]bool{}) && !does.others && !does.throws && !does.open && len(does.changes) == 0
 	if most == 0 {
 		l.now = flow{env: base.push()}
-	} else if unsure && !finite {
+	} else if unsure {
 		l.now.paths = slices.Clone(l.now.paths)
 		for i := range l.now.paths {
 			l.now.paths[i].doubted = true
@@ -156,18 +154,7 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	}
 	one := &graph.Visit{Loop: l.facts, Iterations: 1}
 	l.record(one)
-	exitsBefore := len(l.out)
-	if finite {
-		l.inDoubtLoop++
-	}
 	broken := l.iteration(base, body)
-	if finite {
-		l.inDoubtLoop--
-		if len(l.out) > exitsBefore {
-			l.now = l.now.doubted()
-			broken = broken.doubted()
-		}
-	}
 	l.keepVisits(zero, one, &none, &l.now, &broken)
 	ended := l.join(base, none, l.now)
 	l.now = broken
@@ -415,37 +402,4 @@ func (w *knowledge) mayBeEmpty(v *graph.Value, seen map[*graph.Value]bool) bool 
 		})
 	}
 	return w.about[v].anySize
-}
-
-// finite reports whether v is positively known to iterate finitely (bounded
-// size, literal string/collection, finite comprehension, or known finite source
-// such as program arguments). Absence of a channel type never proves finiteness.
-func (w *knowledge) finite(v *graph.Value, seen map[*graph.Value]bool) bool {
-	if v == nil || seen[v] {
-		return false
-	}
-	seen[v] = true
-	defer delete(seen, v)
-	if w.about[v].stands != nil {
-		return w.finite(w.about[v].stands, seen)
-	}
-	if s := w.about[v].sized; s != nil && s.most >= 0 {
-		return true
-	}
-	if w.about[v].anySize || v.Text != nil {
-		return true
-	}
-	switch {
-	case v.Kind == collectionKind:
-		return !slices.ContainsFunc(v.Args, func(a *graph.Value) bool {
-			return a.Kind == spreadKind && (len(a.Args) == 0 || !w.finite(a.Args[0], seen))
-		})
-	case v.Kind == "comprehension" && len(v.Args) > 0:
-		return w.finite(v.Args[0], seen)
-	case v.Origin != nil && v.Origin.Returned != nil:
-		return w.finite(v.Origin.Returned, seen)
-	case v.IterKind != graph.IteratorNone && v.IterKind != graph.IteratorUnknown && len(v.IterSources) > 0:
-		return !slices.ContainsFunc(v.IterSources, func(of *graph.Value) bool { return !w.finite(of, seen) })
-	}
-	return false
 }

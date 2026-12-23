@@ -18,7 +18,6 @@ type ways struct {
 	controls    []*graph.Value
 	conditional bool // the region is not entered on every path
 	level       int  // how many arms the code is in
-	inDoubtLoop int  // nesting depth inside finite loops whose entry is unproved
 	order       int
 
 	watcher

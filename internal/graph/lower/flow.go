@@ -313,7 +313,7 @@ func (w *ways) record(what any) {
 }
 
 func (w *ways) recordOn(p *path, what any) {
-	if c, ok := what.(*graph.Check); ok && (p.doubted || w.inDoubtLoop > 0) {
+	if c, ok := what.(*graph.Check); ok && p.doubted {
 		p.last = p.last.then(doubted{c})
 	}
 	p.last = p.last.then(what)
