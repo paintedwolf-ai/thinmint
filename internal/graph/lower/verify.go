@@ -112,7 +112,8 @@ func recorded(returns string) bool {
 
 // reaches says that a call was given a value, or was a call of it.
 func reaches(op *graph.Operation, x *graph.Value) bool {
-	return slices.ContainsFunc(op.Arguments, func(a *graph.Value) bool { return graph.ValueDependsOn(a, x) }) ||
+	return graph.ValueDependsOn(op.Callee, x) ||
+		slices.ContainsFunc(op.Arguments, func(a *graph.Value) bool { return graph.ValueDependsOn(a, x) }) ||
 		slices.ContainsFunc(op.Results, func(v *graph.Value) bool { return graph.ValueDependsOn(v.Receiver, x) })
 }
 

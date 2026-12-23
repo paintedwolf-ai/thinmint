@@ -173,7 +173,7 @@ func TestMockitoPlainMockVsSpyAndUserCode(t *testing.T) {
 	t.Run("plain mock call leaves no unresolved unknown", func(t *testing.T) {
 		ts := testSingle(t, map[string]string{
 			"WildTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass WildTest {\n  @Test void wild() {\n    var store = mock(Store.class);\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
-		}, "wild")
+		}, "WildTest.wild")
 		if len(ts.Unknowns) != 0 {
 			t.Fatalf("plain mock() call should not emit unresolved unknown, got %+v", ts.Unknowns)
 		}
@@ -182,7 +182,7 @@ func TestMockitoPlainMockVsSpyAndUserCode(t *testing.T) {
 	t.Run("spy call preserves unresolved unknown", func(t *testing.T) {
 		ts := testSingle(t, map[string]string{
 			"SpyTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass SpyTest {\n  @Test void spied() {\n    var store = spy(new RealStore());\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
-		}, "spied")
+		}, "SpyTest.spied")
 		if len(ts.Unknowns) == 0 {
 			t.Fatalf("spy() call must preserve unresolved unknown")
 		}
@@ -191,7 +191,7 @@ func TestMockitoPlainMockVsSpyAndUserCode(t *testing.T) {
 	t.Run("user helper returning double preserves unresolved unknown", func(t *testing.T) {
 		ts := testSingle(t, map[string]string{
 			"UserTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass UserTest {\n  @Test void user() {\n    var store = makeStore();\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
-		}, "user")
+		}, "UserTest.user")
 		if len(ts.Unknowns) == 0 {
 			t.Fatalf("user helper receiver call must preserve unresolved unknown")
 		}
