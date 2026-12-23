@@ -323,6 +323,9 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 		return nil
 	}
 	operators{w}.skipsNull(n, o)
+	if v, ok := w.recorded(n, o); ok {
+		return v
+	}
 	return w.memberOf(n, o, n.One(syntax.PartName).Name())
 }
 
@@ -342,6 +345,13 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 				return p.Args[len(p.Args)-1]
 			}
 		}
+	}
+	if object.DoubleAutoMembers {
+		v := w.derived(n, "member", object)
+		v.Name = name
+		w.another(v, object)
+		w.discover(s, v)
+		return v
 	}
 	w.fails("null_member", n)
 	w.fails("member", n)
