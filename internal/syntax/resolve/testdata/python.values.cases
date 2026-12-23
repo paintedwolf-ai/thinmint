@@ -1452,12 +1452,11 @@ YS = [1]
 globals()["YS"].append(2)
 print(XS) #? XS
 
-=== list that is copied through globals
+=== list that is compared through globals
 constant: [1]
 --- t.py
 XS = [1]
-ys = globals()["XS"].copy()
-ys.append(2)
+assert globals()["XS"] == [1]
 print(XS) #? XS
 
 === list whose item is set through globals
@@ -1480,3 +1479,134 @@ constant: 3
 LIMIT = 3
 n = globals()["LIMIT"].bit_length()
 print(LIMIT) #? LIMIT
+
+=== list that globals are asked for and that changes
+constant: varies
+--- t.py
+XS = [1]
+YS = [1]
+globals().get("XS").append(2)
+print(XS) #? XS
+
+=== list when another that globals are asked for changes
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+globals().get("YS").append(2)
+print(XS) #? XS
+
+=== list that globals are asked for and that is compared
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+assert globals().get("XS") == [1]
+print(XS) #? XS
+
+=== list that changes among the values of globals
+constant: varies
+--- t.py
+XS = [1]
+YS = [1]
+for v in list(globals().values()):
+    if v == [1]: v.append(2)
+print(XS) #? XS
+
+=== list that changes in a loop over the values of a module
+constant: varies
+--- t.py
+import shop
+for v in vars(shop).values():
+    if v == [1]: v.append(2)
+print(shop.XS) #? shop.XS
+--- shop.py
+XS = [1]
+
+=== list when the names in globals are read
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+n = [len(k) for k in globals().keys()]
+print(XS) #? XS
+
+=== list that changes through a copy of globals
+constant: varies
+--- t.py
+XS = [1]
+YS = [1]
+globals().copy()["XS"].append(2)
+print(XS) #? XS
+
+=== list when another changes through a copy of globals
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+globals().copy()["YS"].append(2)
+print(XS) #? XS
+
+=== list that is compared in a copy of globals
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+assert globals().copy()["XS"] == [1]
+print(XS) #? XS
+
+=== member of one of two modules set through dictionary
+constant: varies
+--- t.py
+import sys, shop, other
+m = shop if sys.argv else other
+vars(m)["LIMIT"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+--- other.py
+LIMIT = 6
+OTHER = 7
+
+=== member of one of two modules when dictionary sets another
+constant: 3
+--- t.py
+import sys, shop, other
+m = shop if sys.argv else other
+vars(m)["OTHER"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+--- other.py
+LIMIT = 6
+OTHER = 7
+
+=== member of one of two modules set through setattr
+constant: varies
+--- t.py
+import sys, shop, other
+m = shop if sys.argv else other
+setattr(m, "LIMIT", 5)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+--- other.py
+LIMIT = 6
+OTHER = 7
+
+=== member of one of two modules when setattr sets another
+constant: 3
+--- t.py
+import sys, shop, other
+m = shop if sys.argv else other
+setattr(m, "OTHER", 5)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+--- other.py
+LIMIT = 6
+OTHER = 7
