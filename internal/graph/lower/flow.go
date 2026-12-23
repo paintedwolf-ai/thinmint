@@ -143,7 +143,6 @@ func (w *state) record(what any) {
 
 func (w *state) recordOn(p *path, what any) {
 	p.last = p.last.then(what)
-	Counts.Events.Add(1)
 	switch what.(type) {
 	case *graph.Check, *graph.Exit, caught:
 		p.seen = w.history.after(p.seen, what)
@@ -194,14 +193,6 @@ type merging struct{ *state }
 func (w merging) merge(f flow) flow {
 	if len(f.paths) < 2 {
 		return f
-	}
-	Counts.Merges.Add(1)
-	Counts.MergedPaths.Add(int64(len(f.paths)))
-	Counts.MostPaths.Store(max(Counts.MostPaths.Load(), int64(len(f.paths))))
-	for _, p := range f.paths {
-		for c := p.known; c != nil; c = c.before {
-			Counts.Choices.Add(1)
-		}
 	}
 	at := map[likeness]int{}
 	out := f.paths[:0:0]
@@ -366,8 +357,6 @@ func (w *state) join(base *env, flows ...flow) flow {
 	case 1:
 		return merging{w}.merge(live[0])
 	}
-	Counts.Joined.Add(int64(len(live)))
-	Counts.MostFlows.Store(max(Counts.MostFlows.Load(), int64(len(live))))
 	out := flow{env: base.push()}
 	first := make([]int, len(live)) // where the paths of each flow start
 	for i, f := range live {
