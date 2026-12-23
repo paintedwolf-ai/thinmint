@@ -31,6 +31,7 @@ rules:
   member.private: ""
   member.accessor: none
   member.promotes: embedded
+  member.keys: "no"
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
