@@ -214,7 +214,7 @@ func TestHoleOfAHeredocWithABadEscape(t *testing.T) {
 		"rb":  "x = <<A\n\\cx #{gone} b\nA\n",
 	} {
 		root := surfaceTree(t, surface, src).Root()
-		if n := count(root, func(n Node) bool { return n.Kind() == Name && n.Name() == "gone" }); n != 1 {
+		if n := tally(root, func(n Node) bool { return n.Kind() == Name && n.Name() == "gone" }); n != 1 {
 			t.Errorf("%s: gone is in the tree %d times", surface, n)
 		}
 		if has(root, func(n Node) bool { return (n.Kind() == Literal || n.Kind() == Template) && n.Has(IsComplete) }) {
@@ -223,13 +223,13 @@ func TestHoleOfAHeredocWithABadEscape(t *testing.T) {
 	}
 }
 
-func count(n Node, ask func(Node) bool) int {
+func tally(n Node, ask func(Node) bool) int {
 	sum := 0
 	if ask(n) {
 		sum++
 	}
 	for _, k := range n.Children() {
-		sum += count(k, ask)
+		sum += tally(k, ask)
 	}
 	return sum
 }
