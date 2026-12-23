@@ -8,7 +8,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: js
   rule: cannot_fail
   positive:

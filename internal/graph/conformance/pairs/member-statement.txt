@@ -35,7 +35,6 @@ pairs:
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC07
 -- js/positive/prod.js --
 export function compute(x) { return "ok"; }
 -- js/positive/shape.test.js --

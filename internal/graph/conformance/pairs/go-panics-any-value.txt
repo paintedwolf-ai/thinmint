@@ -2,9 +2,9 @@ obligation: "A check that a function panics accepts a panic of any call inside i
 pairs:
 - surface: go
   rule: T626
-  positive: {expect: [match], fails: LC07}
+  positive: {expect: [match]}
   control: {expect: [clear]}
-  unknown: {expect: [unknown], fails: LC07}
+  unknown: {expect: [unknown]}
 -- go/positive/shop.go --
 package shop
 
