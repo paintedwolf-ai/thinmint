@@ -173,19 +173,37 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		c.unclear(v, "what stands there is not known")
 		return perhaps, nil
 	}
-	g := c.next(is)
+	g, promise := c.next(is), c.standing.promises[is]
 	switch {
 	case g == nil:
 		c.unclear(v, "what a double does is not known")
 		return perhaps, nil
 	case g.how == "implementation" || g.how == "original":
 		fn := c.about[g.value].runs
-		if fn == nil {
+		if fn == nil || promise == yes {
 			c.unclear(v, "what a double runs is not known")
 			return perhaps, nil
 		}
+		if promise == perhaps {
+			c.apply(fn)
+			v.Origin.Unknown = true
+			return yes, nil
+		}
 		return yes, c.apply(fn)
-	case g.how == "failure" && g.settles != "failure":
+	case promise == perhaps:
+		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		v.Origin.Unknown = true
+		if is.DoubleAutoMembers {
+			c.another(v, is)
+		}
+		return yes, nil
+	case promise == yes && g.settles == "":
+		g = &response{how: g.how, value: g.value, set: g.set, settles: "value"}
+		if g.how == "failure" {
+			g.settles = "failure"
+		}
+	}
+	if g.how == "failure" && g.settles != "failure" {
 		c.fail(g.value)
 		return yes, nil
 	}

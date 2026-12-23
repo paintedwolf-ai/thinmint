@@ -29,6 +29,7 @@ type standing struct {
 	begun []*double
 
 	expected []*expectation
+	promises map[*graph.Value]verdict // whether each call of a double gives a promise
 }
 
 // stage puts doubles in their places and takes them away.
@@ -80,6 +81,9 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 		v.Origin.Total = true
 		r.about[v] = about{answers: true}
 		automatic(v, s)
+		if s.Row.Settles != "" {
+			r.standing.promises[v] = yes
+		}
 		r.configure(v, s, nil)
 		return v
 	}
@@ -131,7 +135,11 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 		r.configure(d.value, s, original)
 	default:
 		r.about[v] = about{answers: true, double: d}
+		automatic(v, s)
 		r.configure(v, s, original)
+	}
+	if s.Row.Original == "not_called" && s.Row.Sets != "binding" && !r.settlesAtOnce(original) {
+		r.standing.promises[d.value] = perhaps // a double of an async function can be async too
 	}
 	within := r.about[by].double
 	if within != nil && within.scope {
@@ -139,6 +147,9 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	}
 	if d.during != "block" || within != nil && within.scope {
 		stage{&r.state}.begin(d)
+	}
+	if s.Row.Returns == "given" {
+		return d.value
 	}
 	return v
 }
@@ -237,8 +248,11 @@ func (r doubles) ends(s checks.Step, on *graph.Value, operands []*graph.Value) *
 	switch {
 	case s.Row.Ends == "all":
 		for _, x := range slices.Backward(r.standing.begun) {
-			if x.by == on || !(stage{&r.state}).own(on) && !(stage{&r.state}).own(x.by) {
-				stage{&r.state}.end(x)
+			switch w := (stage{&r.state}); {
+			case x.by == on || !w.own(on) && !w.own(x.by):
+				w.end(x)
+			case !w.own(on):
+				w.doubted(x, x.value) // it may be among those that the framework itself began
 			}
 		}
 	case d == nil:
