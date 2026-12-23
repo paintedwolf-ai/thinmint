@@ -1,0 +1,2612 @@
+== py-call-missing : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        shop.make()
+    assert mark("after")
+== py-call-extra : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        shop.make(1, 2)
+    assert mark("after")
+== py-call-keyword : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        shop.make(1, b=2)
+    assert mark("after")
+== py-call-twice-given : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        shop.make(1, a=2)
+    assert mark("after")
+== py-call-keyword-only : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def only(*, a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        shop.only(1)
+    assert mark("after")
+== py-call-in-test-file : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    def make(a):
+        return a
+    with pytest.raises(TypeError):
+        make()
+    assert mark("after")
+== py-constructor-missing : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        shop.Box()
+    assert mark("after")
+== py-constructor-extra : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Empty:
+    pass
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        shop.Empty(1)
+    assert mark("after")
+== py-method-missing : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+    def put(self, x):
+        self.n = x
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Box(1)
+    with pytest.raises(TypeError):
+        b.put()
+    assert mark("after")
+== py-dataclass-missing : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+from dataclasses import dataclass
+
+
+@dataclass
+class Point:
+    x: int
+    y: int
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        shop.Point(1)
+    assert mark("after")
+== py-frozen-write : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Point:
+    x: int
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    p = shop.Point(1)
+    with pytest.raises(AttributeError):
+        p.x = 2
+    assert mark("after")
+== py-abstract-made : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+from abc import ABC, abstractmethod
+
+
+class Base(ABC):
+    @abstractmethod
+    def run(self):
+        pass
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        shop.Base()
+    assert mark("after")
+== py-partial-call : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    f = lambda x: x
+    with pytest.raises(TypeError):
+        f()
+    assert mark("after")
+== py-del-key : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = {}
+    with pytest.raises(KeyError):
+        del d["x"]
+    assert mark("after")
+== py-del-index : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = [1]
+    with pytest.raises(IndexError):
+        del d[3]
+    assert mark("after")
+== py-del-member : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Box(1)
+    with pytest.raises(AttributeError):
+        del b.other
+    assert mark("after")
+== py-del-name : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = 1
+    with pytest.raises(NameError):
+        del b
+        b
+    assert mark("after")
+== py-get-key : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = {}
+    with pytest.raises(KeyError):
+        d["x"]
+    assert mark("after")
+== py-get-index : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = [1]
+    with pytest.raises(IndexError):
+        d[3]
+    assert mark("after")
+== py-get-member : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Box(1)
+    with pytest.raises(AttributeError):
+        b.other
+    assert mark("after")
+== py-set-item-of-tuple : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = (1, 2)
+    with pytest.raises(TypeError):
+        d[0] = 2
+    assert mark("after")
+== py-set-item-of-text : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = "a"
+    with pytest.raises(TypeError):
+        d[0] = "b"
+    assert mark("after")
+== py-set-item-of-object : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Box(1)
+    with pytest.raises(TypeError):
+        b["x"] = 2
+    assert mark("after")
+== py-set-item-past-end : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = [1]
+    with pytest.raises(IndexError):
+        d[3] = 2
+    assert mark("after")
+== py-set-item-that-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Bag:
+    def __setitem__(self, k, v):
+        raise ValueError(k)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Bag()
+    with pytest.raises(ValueError):
+        b["x"] = 2
+    assert mark("after")
+== py-del-item-that-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Bag:
+    def __delitem__(self, k):
+        raise ValueError(k)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Bag()
+    with pytest.raises(ValueError):
+        del b["x"]
+    assert mark("after")
+== py-get-item-that-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Bag:
+    def __getitem__(self, k):
+        raise ValueError(k)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Bag()
+    with pytest.raises(ValueError):
+        b["x"]
+    assert mark("after")
+== py-unhashable-key : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = {}
+    with pytest.raises(TypeError):
+        d[[1]] = 2
+    assert mark("after")
+== py-setter-that-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    @property
+    def n(self):
+        return 1
+
+    @n.setter
+    def n(self, v):
+        raise ValueError(v)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(ValueError):
+        b.n = 2
+    assert mark("after")
+== py-property-without-setter : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    @property
+    def n(self):
+        return 1
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(AttributeError):
+        b.n = 2
+    assert mark("after")
+== py-getter-that-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    @property
+    def n(self):
+        raise ValueError(1)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(ValueError):
+        b.n
+    assert mark("after")
+== py-setattr-method-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    def __setattr__(self, k, v):
+        raise ValueError(k)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(ValueError):
+        b.n = 2
+    assert mark("after")
+== py-descriptor-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Positive:
+    def __set__(self, obj, v):
+        raise ValueError(v)
+
+
+class Lot:
+    n = Positive()
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(ValueError):
+        b.n = 2
+    assert mark("after")
+== py-slots : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    __slots__ = ("x",)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(AttributeError):
+        b.y = 2
+    assert mark("after")
+== py-namedtuple-write : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+from collections import namedtuple
+Pt = namedtuple("Pt", "x")
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Pt(1)
+    with pytest.raises(AttributeError):
+        b.x = 2
+    assert mark("after")
+== py-enum-write : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+from enum import Enum
+
+
+class Color(Enum):
+    RED = 1
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(AttributeError):
+        shop.Color.RED = 2
+    assert mark("after")
+== py-unbound-name : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(NameError):
+        nothing
+    assert mark("after")
+== py-unbound-local : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    def read():
+        x = x + 1
+        return x
+
+    with pytest.raises(UnboundLocalError):
+        read()
+    assert mark("after")
+== py-member-of-module : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(AttributeError):
+        shop.nothing
+    assert mark("after")
+== py-mock-spec-read : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+from unittest.mock import Mock
+
+
+def test_it():
+    m = Mock(spec=shop.Box)
+    with pytest.raises(AttributeError):
+        m.other
+    assert mark("after")
+== py-mock-spec-call : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+from unittest.mock import Mock
+
+
+def test_it():
+    m = Mock(spec=shop.Box)
+    with pytest.raises(AttributeError):
+        m.other()
+    assert mark("after")
+== py-mock-spec-set : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+from unittest.mock import Mock
+
+
+def test_it():
+    m = Mock(spec_set=shop.Box)
+    with pytest.raises(AttributeError):
+        m.other = 1
+    assert mark("after")
+== py-autospec-call : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+from unittest.mock import create_autospec
+
+
+def test_it():
+    f = create_autospec(shop.make)
+    with pytest.raises(TypeError):
+        f()
+    assert mark("after")
+== py-mock-side-effect : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+from unittest.mock import Mock
+
+
+def test_it():
+    m = Mock(side_effect=ValueError)
+    with pytest.raises(ValueError):
+        m()
+    assert mark("after")
+== py-mock-assert : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+from unittest.mock import Mock
+
+
+def test_it():
+    m = Mock()
+    with pytest.raises(AssertionError):
+        m.assert_called_once()
+    assert mark("after")
+== py-import-missing : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ImportError):
+        import nothing_here
+    assert mark("after")
+== py-import-name : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ImportError):
+        from shop import nothing
+    assert mark("after")
+== py-unpack : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        a, b = [1]
+    assert mark("after")
+== py-unpack-of-call : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def one():
+    return [1]
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        a, b = shop.one()
+    assert mark("after")
+== py-operand-types : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        1 + "a"
+    assert mark("after")
+== py-compare-types : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        1 < "a"
+    assert mark("after")
+== py-negate-text : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        -"a"
+    assert mark("after")
+== py-add-method-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    def __add__(self, o):
+        raise ValueError(o)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(ValueError):
+        b + 1
+    assert mark("after")
+== py-eq-method-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    def __eq__(self, o):
+        raise ValueError(o)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(ValueError):
+        b == 1
+    assert mark("after")
+== py-truth-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    def __bool__(self):
+        raise ValueError(1)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(ValueError):
+        if b:
+            pass
+    assert mark("after")
+== py-text-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    def __str__(self):
+        raise ValueError(1)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Lot()
+    with pytest.raises(ValueError):
+        f"{b}"
+    assert mark("after")
+== py-call-of-number : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    n = 3
+    with pytest.raises(TypeError):
+        n()
+    assert mark("after")
+== py-call-of-object : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Box(1)
+    with pytest.raises(TypeError):
+        b()
+    assert mark("after")
+== py-loop-over-number : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        for x in 3:
+            pass
+    assert mark("after")
+== py-len-of-number : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        len(3)
+    assert mark("after")
+== py-int-of-text : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        int("a")
+    assert mark("after")
+== py-range-of-text : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        range("a")
+    assert mark("after")
+== py-next-of-empty : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(StopIteration):
+        next(iter([]))
+    assert mark("after")
+== py-list-remove : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = [1]
+    with pytest.raises(ValueError):
+        d.remove(3)
+    assert mark("after")
+== py-list-pop : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = []
+    with pytest.raises(IndexError):
+        d.pop()
+    assert mark("after")
+== py-dict-pop : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    d = {}
+    with pytest.raises(KeyError):
+        d.pop("x")
+    assert mark("after")
+== py-enum-lookup : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+from enum import Enum
+
+
+class Color(Enum):
+    RED = 1
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        shop.Color(3)
+    assert mark("after")
+== py-recursion : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def again():
+    return again()
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(RecursionError):
+        shop.again()
+    assert mark("after")
+== py-post-init : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+from dataclasses import dataclass
+
+
+@dataclass
+class Point:
+    x: int
+
+    def __post_init__(self):
+        raise ValueError(self.x)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        shop.Point(1)
+    assert mark("after")
+== py-new-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    def __new__(cls):
+        raise ValueError(1)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        shop.Lot()
+    assert mark("after")
+== py-init-subclass-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    def __init_subclass__(cls):
+        raise ValueError(1)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        class B(shop.Lot):
+            pass
+    assert mark("after")
+== py-metaclass-call-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Meta(type):
+    def __call__(cls):
+        raise ValueError(1)
+
+
+class Lot(metaclass=Meta):
+    pass
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        shop.Lot()
+    assert mark("after")
+== py-enter-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    def __enter__(self):
+        raise ValueError(1)
+
+    def __exit__(self, *a):
+        return False
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        with shop.Lot():
+            pass
+    assert mark("after")
+== py-exit-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Lot:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        raise ValueError(1)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        with shop.Lot():
+            pass
+    assert mark("after")
+== py-enter-missing : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class Box:
+    def __init__(self, n):
+        self.n = n
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    b = shop.Box(1)
+    with pytest.raises((AttributeError, TypeError)):
+        with b:
+            pass
+    assert mark("after")
+== py-decorator-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def deco(f):
+    raise ValueError(f)
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        @shop.deco
+        def f():
+            pass
+    assert mark("after")
+== py-decorated-function-throws : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def deco(f):
+    def inner():
+        raise ValueError(1)
+    return inner
+
+
+@deco
+def run():
+    return 1
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        shop.run()
+    assert mark("after")
+== py-class-decorated : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+class deco:
+    def __init__(self, f):
+        self.f = f
+
+    def __call__(self):
+        raise ValueError(1)
+
+
+@deco
+def run():
+    return 1
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        shop.run()
+    assert mark("after")
+== py-raise-of-text : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        raise "a"
+    assert mark("after")
+== py-assert-statement : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def zero():
+    return 0
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(AssertionError):
+        assert shop.zero()
+    assert mark("after")
+== py-match-nothing : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(TypeError):
+        match 1:
+            case 1:
+                shop.make()
+    assert mark("after")
+== py-completes-control : none
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        x = 1
+    assert mark("after")
+== py-call-completes-control : none
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    with pytest.raises(ValueError):
+        shop.make(1)
+    assert mark("after")
+== py-lambda-form : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    pytest.raises(TypeError, shop.make)
+    assert mark("after")
+== py-lambda-key : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+-- test_shop.py --
+import pytest
+from shop import mark
+
+
+def test_it():
+    d = (1,)
+    pytest.raises(TypeError, lambda: d.__setitem__(0, 1))
+    assert mark("after")
+== py-unittest-missing : after
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import unittest
+import shop
+from shop import mark
+
+
+class TestIt(unittest.TestCase):
+    def test_it(self):
+        with self.assertRaises(TypeError):
+            shop.make()
+        assert mark("after")
+== py-try-form : caught
+-- shop.py --
+def mark(x):
+    print("MARK", x)
+    return True
+def make(a):
+    return a
+-- test_shop.py --
+import pytest
+import shop
+from shop import mark
+
+
+def test_it():
+    try:
+        shop.make()
+    except TypeError:
+        assert mark("caught")
+    else:
+        pytest.fail()
+== go-map-write-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var m map[string]int
+mustPanic(t, func() {
+m["a"] = 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-map-write-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var m map[string]int
+require.Panics(t, func() {
+m["a"] = 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-index-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+s := []int{}
+n := 3
+mustPanic(t, func() {
+_ = s[n]
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-index-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+s := []int{}
+n := 3
+require.Panics(t, func() {
+_ = s[n]
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-index-write-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+s := []int{}
+n := 3
+mustPanic(t, func() {
+s[n] = 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-index-write-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+s := []int{}
+n := 3
+require.Panics(t, func() {
+s[n] = 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-slice-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+s := []int{}
+n := 3
+mustPanic(t, func() {
+_ = s[n:]
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-slice-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+s := []int{}
+n := 3
+require.Panics(t, func() {
+_ = s[n:]
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-member-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+type Box struct{ N int }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var b *Box
+mustPanic(t, func() {
+_ = b.N
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-member-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+type Box struct{ N int }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var b *Box
+require.Panics(t, func() {
+_ = b.N
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-write-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+type Box struct{ N int }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var b *Box
+mustPanic(t, func() {
+b.N = 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-write-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+type Box struct{ N int }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var b *Box
+require.Panics(t, func() {
+b.N = 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-method-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+type Box struct{ N int }
+
+func (b *Box) Put(n int) { b.N = n }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var b *Box
+mustPanic(t, func() {
+b.Put(1)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-method-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+type Box struct{ N int }
+
+func (b *Box) Put(n int) { b.N = n }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var b *Box
+require.Panics(t, func() {
+b.Put(1)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-func-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var f func()
+mustPanic(t, func() {
+f()
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-func-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var f func()
+require.Panics(t, func() {
+f()
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-interface-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var e error
+mustPanic(t, func() {
+_ = e.Error()
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-interface-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var e error
+require.Panics(t, func() {
+_ = e.Error()
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-read-pointer-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var p *int
+mustPanic(t, func() {
+_ = *p
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-nil-read-pointer-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var p *int
+require.Panics(t, func() {
+_ = *p
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-type-assertion-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var x any = 1
+mustPanic(t, func() {
+_ = x.(string)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-type-assertion-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var x any = 1
+require.Panics(t, func() {
+_ = x.(string)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-division-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+n := 0
+mustPanic(t, func() {
+_ = 1 / n
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-division-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+n := 0
+require.Panics(t, func() {
+_ = 1 / n
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-close-twice-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+c := make(chan int)
+mustPanic(t, func() {
+close(c)
+close(c)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-close-twice-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+c := make(chan int)
+require.Panics(t, func() {
+close(c)
+close(c)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-close-nil-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var c chan int
+mustPanic(t, func() {
+close(c)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-close-nil-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var c chan int
+require.Panics(t, func() {
+close(c)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-send-closed-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+c := make(chan int, 1)
+close(c)
+mustPanic(t, func() {
+c <- 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-send-closed-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+c := make(chan int, 1)
+close(c)
+require.Panics(t, func() {
+c <- 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-make-negative-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+n := -1
+mustPanic(t, func() {
+_ = make([]int, n)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-make-negative-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+n := -1
+require.Panics(t, func() {
+_ = make([]int, n)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-compare-any-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+var x, y any = []int{1}, []int{1}
+mustPanic(t, func() {
+_ = x == y
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-compare-any-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+var x, y any = []int{1}, []int{1}
+require.Panics(t, func() {
+_ = x == y
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-unhashable-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+m := map[any]int{}
+var x any = []int{1}
+mustPanic(t, func() {
+m[x] = 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-unhashable-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+m := map[any]int{}
+var x any = []int{1}
+require.Panics(t, func() {
+m[x] = 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-array-from-slice-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+s := []int{1}
+mustPanic(t, func() {
+_ = [4]int(s)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-array-from-slice-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+s := []int{1}
+require.Panics(t, func() {
+_ = [4]int(s)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-shift-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+n := -1
+mustPanic(t, func() {
+_ = 1 << n
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-shift-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+n := -1
+require.Panics(t, func() {
+_ = 1 << n
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-in-shop-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+func Put(m map[string]int) { m["a"] = 1 }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+mustPanic(t, func() {
+Put(nil)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-in-shop-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+func Put(m map[string]int) { m["a"] = 1 }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+require.Panics(t, func() {
+Put(nil)
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-panic-in-shop-recover : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+func Put() { panic("no") }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+mustPanic(t, func() {
+Put()
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-panic-in-shop-testify : after
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+
+func Put() { panic("no") }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+require.Panics(t, func() {
+Put()
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-completes-control-recover : none
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import "testing"
+
+func mustPanic(t *testing.T, f func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil { t.Fatal("no panic") }
+	}()
+	f()
+}
+
+func TestIt(t *testing.T) {
+mustPanic(t, func() {
+_ = 1
+})
+if !Mark("after") { t.Error("after") }
+}
+== go-completes-control-testify : none
+-- shop.go --
+package shop
+
+func Mark(x string) bool { println("MARK", x); return true }
+-- shop_test.go --
+package shop
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestIt(t *testing.T) {
+require.Panics(t, func() {
+_ = 1
+})
+if !Mark("after") { t.Error("after") }
+}
