@@ -114,11 +114,11 @@ func (a *arena) operationTrace(t *graph.Test, g *Group) *operationTrace {
 		if info == nil {
 			continue
 		}
-		if info.complete {
+		if info.complete() {
 			trace.closed++
 		}
 		for _, o := range info.observations {
-			row := OperationObservation{Test: g.Test, Declaration: g.Declaration, Operation: op.Span, Kind: o.kind, Uncertain: o.uncertain, Direct: o.direct, Complete: info.complete, Independent: o.independent, Production: op.Production}
+			row := OperationObservation{Test: g.Test, Declaration: g.Declaration, Operation: op.Span, Kind: o.kind, Uncertain: o.uncertain, Direct: o.direct, Complete: info.complete(), Independent: o.independent, Production: op.Production}
 			if o.check != nil {
 				span := o.check.Span
 				row.Check = &span

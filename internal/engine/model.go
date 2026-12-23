@@ -253,7 +253,7 @@ func (a *arena) wrap(x any) *node {
 					links = append(links, a.wrap(o))
 				}
 			}
-			if !index[op].complete {
+			if !index[op].complete() {
 				incomplete(n, "constraints")
 			}
 		}
