@@ -5,6 +5,8 @@ bind:
 - base: unittest.IsolatedAsyncioTestCase
 names:
   test: {registers: test, by: convention, convention: {prefix: test, kind: member}, result: ignored}
+  # It is the test of a class that has no other.
+  runTest: {registers: test, by: convention, convention: {kind: member}, modifies: [skip], skip_when: unknown, result: ignored}
   setUpClass: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
   tearDownClass: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope}
   setUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}

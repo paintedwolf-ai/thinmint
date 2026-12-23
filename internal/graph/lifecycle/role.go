@@ -165,7 +165,7 @@ func (e *reader) annotation(value syntax.Node, depth int) []role {
 	id := e.Identity(name)
 	if m, ok := e.Row(surface(value), id); ok {
 		if m, ok = m.By("annotation"); ok {
-			return []role{e.roleOf(m, value, id)}
+			return []role{e.replacing(e.roleOf(m, value, id))}
 		}
 	}
 	if r, ok := e.ownMark(value, id); ok {
@@ -222,6 +222,37 @@ func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
 		}
 	}
 	return role{}, false
+}
+
+// replacing reads what a mark puts a double in place of. The double of an async
+// function is another one than the row provides.
+func (e *reader) replacing(r role) role {
+	if r.row == nil || r.row.Provides == "" || r.check == nil || r.check.Replaces == nil || r.at.Kind() != syntax.Call {
+		return r
+	}
+	to := r.check.Replaces
+	path, object, member := e.only(r.at, to.Path), e.only(r.at, to.Object), e.only(r.at, to.Member)
+	id := resolve.Identity{}
+	name, constant := "", false
+	switch {
+	case path.Valid():
+		if name, constant = e.constantText(path); constant {
+			id = e.Path(r.at, name)
+		}
+	case object.Valid() && member.Valid():
+		if name, constant = e.constantText(member); constant {
+			id = e.Named(e.Identity(object), name)
+		}
+	}
+	switch {
+	case id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function && id.Decl.Has(syntax.IsAsync):
+		row := *r.row
+		row.Provides = ""
+		r.row, r.unknown = &row, append(slices.Clone(r.unknown), "provides")
+	case id.Outcome != resolve.Definite:
+		r.id.Assumed = append(slices.Clone(r.id.Assumed), resolve.Assumption{Reason: "what the double replaces is no async function", Name: name, At: r.at})
+	}
+	return r
 }
 
 // boundBases lists the bases whose members the rows of a table describe.

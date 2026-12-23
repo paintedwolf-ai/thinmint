@@ -26,6 +26,23 @@ func read(t *testing.T, files map[string]string) []*Test {
 // discoverIn reads one of some files, or all of them, by the rows of a set.
 func discoverIn(t *testing.T, set *frameworks.Set, only string, files map[string]string) (out []*Test, open []Unclassified, err error) {
 	t.Helper()
+	scan, trees := scanOf(t, set, files)
+	for _, tree := range trees {
+		if only != "" && tree.Path() != only {
+			continue
+		}
+		tests, more, err := scan.Discover(tree)
+		if err != nil {
+			return nil, nil, err
+		}
+		out, open = append(out, tests...), append(open, more...)
+	}
+	return out, open, nil
+}
+
+// scanOf parses files and prepares a scan of them with the real resolver.
+func scanOf(t *testing.T, set *frameworks.Set, files map[string]string) (*Scan, []*syntax.Tree) {
+	t.Helper()
 	var trees []*syntax.Tree
 	support := map[string][]byte{}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
@@ -40,18 +57,7 @@ func discoverIn(t *testing.T, set *frameworks.Set, only string, files map[string
 		}
 		trees = append(trees, tree)
 	}
-	scan := New(resolve.New(trees, support, set, nil), set, support)
-	for _, tree := range trees {
-		if only != "" && tree.Path() != only {
-			continue
-		}
-		tests, more, err := scan.Discover(tree)
-		if err != nil {
-			return nil, nil, err
-		}
-		out, open = append(out, tests...), append(open, more...)
-	}
-	return out, open, nil
+	return New(resolve.New(trees, support, set, nil), set, support), trees
 }
 
 func under(tests []*Test) string {
@@ -408,6 +414,165 @@ func TestExpectedFailures(t *testing.T) {
 		}
 		if got := steps[0].Gaps; len(got) != c.gaps || c.gaps > 0 && got[0].Reason != reason {
 			t.Errorf("%s: got gaps %+v", name, got)
+		}
+	}
+}
+
+// What keeps every test of a class or file from running.
+func TestFlagsAndSkipsOfAScope(t *testing.T) {
+	t.Parallel()
+	const head = "import pytest\nimport unittest\n\n"
+	const test = "    def test_a(self):\n        pass\n"
+	for name, c := range map[string]struct{ source, want string }{
+		"a class that is off":             {"class TestA:\n    __test__ = False\n" + test, "TestA/test_a never"},
+		"a class that is on":              {"class TestA:\n    __test__ = True\n" + test, "TestA/test_a runs"},
+		"a class with another value":      {"class TestA:\n    __test__ = ON\n" + test, "TestA/test_a when"},
+		"off in the base":                 {"class Base:\n    __test__ = False\n\nclass TestA(Base):\n" + test, "TestA/test_a never"},
+		"on again in the class":           {"class Base:\n    __test__ = False\n\nclass TestA(Base):\n    __test__ = True\n" + test, "TestA/test_a runs"},
+		"off for pytest only":             {"class TestA(unittest.TestCase):\n    __test__ = False\n" + test, "TestA/test_a unknown"},
+		"another field":                   {"class TestA:\n    __tests__ = False\n" + test, "TestA/test_a runs"},
+		"the file is off":                 {"__test__ = False\n\ndef test_a():\n    pass\n", "test_a unknown"},
+		"the file skips":                  {"pytest.skip('x', allow_module_level=True)\n\ndef test_a():\n    pass\n", "test_a never"},
+		"the file raises a skip":          {"raise unittest.SkipTest('x')\n\ndef test_a():\n    pass\n", "test_a never"},
+		"the file skips on a condition":   {"if x:\n    pytest.skip('x', allow_module_level=True)\n\ndef test_a():\n    pass\n", "test_a when"},
+		"the file skips without a module": {"np = pytest.importorskip('numpy')\n\ndef test_a():\n    pass\n", "test_a unknown"},
+		"the file calls another function": {"pytest.fail('x')\n\ndef test_a():\n    pass\n", "test_a runs"},
+		"another function skips":          {"def g():\n    pytest.skip('x')\n\ndef test_a():\n    pass\n", "test_a runs"},
+	} {
+		tests := read(t, map[string]string{"test_a.py": head + c.source})
+		if got := summary(tests); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// A method or function that replaces the tests, or is one only at times.
+func TestWhatOnlyMayBeATest(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ source, want string }{
+		"runTest":        {"class A(unittest.TestCase):\n    def runTest(self):\n        pass\n", "A/runTest unknown"},
+		"run_test":       {"class A(unittest.TestCase):\n    def run_test(self):\n        pass\n", ""},
+		"load_tests":     {"def load_tests(loader, tests, pattern):\n    return tests\n", "load_tests unknown"},
+		"another loader": {"def load_all(loader, tests, pattern):\n    return tests\n", ""},
+	} {
+		if got := summary(read(t, map[string]string{"a.py": "import unittest\n\n" + c.source})); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestSettings(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		file, source string
+		want         []Setting
+	}{
+		"other files":     {"pytest.ini", "[pytest]\npython_files = check_*.py\n", []Setting{{"pytest.ini", "python_files"}}},
+		"as TOML, two":    {"pyproject.toml", "[tool.pytest.ini_options]\npython_classes = [\"Check\"]\npython_functions=[\"check\"]\n", []Setting{{"pyproject.toml", "python_classes"}, {"pyproject.toml", "python_functions"}}},
+		"another option":  {"pytest.ini", "[pytest]\ntestpaths = tests\n", nil},
+		"in a comment":    {"pytest.ini", "[pytest]\n# python_files = check_*.py\n", nil},
+		"in another file": {"notes.ini", "[pytest]\npython_files = check_*.py\n", nil},
+	} {
+		scan, _ := scanOf(t, frameworks.Builtin(), map[string]string{c.file: c.source, "a.py": "x = 1\n"})
+		if got := scan.Settings(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
+
+// The double that a patch passes is another one if it replaces an async function.
+func TestWhatAPatchPasses(t *testing.T) {
+	t.Parallel()
+	const shop = "async def fetch():\n    pass\n\ndef price():\n    pass\n"
+	const mock = "unittest.mock.MagicMock"
+	for name, c := range map[string]struct {
+		mark, provided string
+		assumed, gap   bool
+	}{
+		"a function":                   {"mock.patch('shop.price')", mock, false, false},
+		"an async function":            {"mock.patch('shop.fetch')", "", false, true},
+		"an async function, by object": {"mock.patch.object(shop, 'fetch')", "", false, true},
+		"a function, by object":        {"mock.patch.object(shop, 'price')", mock, false, false},
+		"something outside":            {"mock.patch('requests.get')", mock, true, false},
+		"several at once":              {"mock.patch.multiple('shop', fetch=mock.DEFAULT)", "", false, true},
+	} {
+		tests := read(t, map[string]string{"shop.py": shop, "test_a.py": "import shop\nfrom unittest import mock\n\n@" + c.mark + "\ndef test_a(got):\n    pass\n"})
+		if len(tests) != 1 {
+			t.Fatalf("%s: got %q", name, summary(tests))
+		}
+		provided := ""
+		for _, i := range tests[0].Inputs {
+			provided += i.Provided
+		}
+		if provided != c.provided || (len(tests[0].Assumed) > 0) != c.assumed || (len(tests[0].Gaps) > 0) != c.gap {
+			t.Errorf("%s: got %q, assumed %v, gaps %q", name, provided, tests[0].Assumed, gaps(tests[0]))
+		}
+	}
+}
+
+// TestMain runs once around all tests of its directory.
+func TestAHookAroundTheFilesOfADirectory(t *testing.T) {
+	t.Parallel()
+	const one = "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n"
+	const hook = "package shop\n\nimport \"testing\"\n\nfunc TestMain(m *testing.M) {\n\topen()\n\tm.Run()\n\tclose()\n}\n"
+	for name, c := range map[string]struct {
+		file, source string
+		hooks        int
+	}{
+		"in the directory":     {"shop/main_test.go", hook, 1},
+		"in another directory": {"till/main_test.go", strings.Replace(hook, "shop", "till", 1), 0},
+		"in no file of tests":  {"shop/main.go", hook, 0},
+		"with another handle":  {"shop/main_test.go", strings.Replace(hook, "testing.M)", "testing.T)", 1), 0},
+	} {
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "shop/a_test.go", map[string]string{"go.mod": "module example.com/a\n", "shop/a_test.go": one, c.file: c.source})
+		if err != nil || summary(tests) != "TestA runs" {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		x := tests[0]
+		if len(x.Before) != c.hooks || len(x.After) != c.hooks || c.hooks == 1 && (!x.Before[0].Around.Valid() || !x.Before[0].Shared) {
+			t.Errorf("%s: got %+v before, %+v after, gaps %q", name, x.Before, x.After, gaps(x))
+		}
+	}
+}
+
+// The object of a testify suite registers subtests in a test and nowhere else.
+func TestSubtestsOfASuite(t *testing.T) {
+	t.Parallel()
+	const head = "package shop\n\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/suite\"\n)\n\ntype Shop struct{ suite.Suite }\n\nfunc TestShop(t *testing.T) { suite.Run(t, new(Shop)) }\n\n"
+	for name, c := range map[string]struct {
+		source, want string
+		gap          bool
+	}{
+		"in a test":           {"func (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestA runs, TestShop runs, b runs", false},
+		"in no test":          {"func (s *Shop) help() { s.Run(\"b\", func() {}) }\n", "TestShop runs", false},
+		"another method":      {"func (s *Shop) TestA() { s.Walk(\"b\", func() {}) }\n", "TestA runs, TestShop runs", false},
+		"a hook for subtests": {"func (s *Shop) SetupSubTest() {}\n\nfunc (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestA runs, TestShop runs, b runs", true},
+	} {
+		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + c.source})
+		if got := under(tests); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+		gap := false
+		for _, x := range tests {
+			gap = gap || strings.Contains(gaps(x), "a hook is registered under a condition")
+		}
+		if gap != c.gap {
+			t.Errorf("%s: a gap is %t", name, gap)
+		}
+	}
+}
+
+// Markup in a test names elements and fragments, which call nothing.
+func TestATestWithMarkup(t *testing.T) {
+	t.Parallel()
+	const head = "import { it } from 'vitest'\n\n"
+	for name, body := range map[string]string{
+		"elements":   "const Page = () => <div><h1>{x}</h1></div>; render(<Page a={x}><Page /></Page>)",
+		"a fragment": "render(<><Page /></>)",
+		"none":       "render(Page)",
+	} {
+		if got := summary(read(t, map[string]string{"a.test.tsx": head + "it('a', () => { " + body + " })\n"})); got != "a runs" {
+			t.Errorf("%s: got %q", name, got)
 		}
 	}
 }

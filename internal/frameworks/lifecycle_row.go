@@ -54,6 +54,8 @@ type Convention struct {
 	Parameter string   `doc:"parameter"`
 	Escape    string   `doc:"escape"`  // what the runner also asks of the declaration, read by a lifecycle escape
 	Without   []string `doc:"without"` // members that rule the declaration out
+
+	Configured map[string][]string `doc:"configured"` // by the option that replaces a part of the convention, the configuration files that can hold it
 }
 
 // Marks says that a member without a row of its own is a mark that only the

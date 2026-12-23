@@ -148,8 +148,8 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 		e.follow(n, p)
 		return false
 	}
-	if p.parent == nil && ofHandle(roles[0].origin.Bind) {
-		return false // only a test that runs can register what its handle offers
+	if of := roles[0].origin.Bind; p.parent == nil && (ofHandle(of) || ofInstance(of) && roles[0].registers("test")) {
+		return false // only a test that runs can register what its handle or object offers
 	}
 	i := len(roles) - 1 // the last one registers, as with each(rows)(name, body)
 	for i >= 0 && (roles[i].row == nil || roles[i].row.By != "call" || roles[i].registers("rows")) {

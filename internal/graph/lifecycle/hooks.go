@@ -127,6 +127,9 @@ func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
 	}
 	if d.row.When == "around" || d.registers("provider") {
 		h.Around = aroundOf(d.body)
+		if d.row.When == "around" && !h.Around.Valid() {
+			*gaps = append(*gaps, Gap{At: d.decl, Reason: "where a hook runs the test is not known"})
+		}
 	}
 	return h
 }
