@@ -619,6 +619,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		}
 		return truth(v.Ambient)
 	}
+	if name == "production_value" {
+		return ofProduction(v, map[*graph.Value]bool{})
+	}
 	if name == "testing_handle" {
 		return truth(v.IsTestingHandle())
 	}
@@ -771,4 +774,29 @@ func madeByOpenCall(v *graph.Value) bool {
 		next = append(next, v.Deps...)
 	}
 	return false
+}
+
+// ofProduction tells whether a value comes from the code under test: from a call
+// of it or from what one of its modules holds, also if the test computed with it.
+func ofProduction(v *graph.Value, seen map[*graph.Value]bool) query.Truth {
+	if v == nil || seen[v] {
+		return query.False
+	}
+	seen[v] = true
+	if v.OfProduction || v.Origin != nil && v.Origin.Production {
+		return query.True
+	}
+	out := query.False
+	if v.Unknown || v.MayBeOfProduction || v.Origin != nil && (v.Origin.Unknown || v.Origin.MayBeProduction) {
+		out = query.Unknown
+	}
+	for _, d := range slices.Concat(v.Deps, v.Args) {
+		switch ofProduction(d, seen) {
+		case query.True:
+			return query.True
+		case query.Unknown:
+			out = query.Unknown
+		}
+	}
+	return out
 }
