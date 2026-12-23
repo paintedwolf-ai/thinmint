@@ -189,6 +189,14 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 		if len(withMemberWrite.Paths) != 2 || len(withMemberWrite.Checks) != 1 {
 			t.Errorf("member write control: paths=%d checks=%d, want 2 and 1", len(withMemberWrite.Paths), len(withMemberWrite.Checks))
 		}
+
+		// Variable assigned only on one arm (unbound on the other) is not folded.
+		withOneSideUnbound := lowerPython(t, map[string]string{
+			"test_a.py": "def test_a():\n    if flag():\n        only_then = 1\n    assert 1 == 1\n",
+		})["test_a"]
+		if len(withOneSideUnbound.Paths) != 1 || len(withOneSideUnbound.Checks) != 1 {
+			t.Errorf("one-side unbound control: paths=%d checks=%d, want 1 and 1", len(withOneSideUnbound.Paths), len(withOneSideUnbound.Checks))
+		}
 	})
 }
 
@@ -274,6 +282,8 @@ def test_exact():
     if not isinstance({}, dict):
         assert False
     if isinstance("hi", dict):
+        assert False
+    if isinstance(0x10, str):
         assert False
     if isinstance(1.5, int):
         assert False

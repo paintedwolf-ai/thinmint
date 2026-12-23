@@ -5,6 +5,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // guarded is a value chosen by a pure branch condition without splitting paths.
@@ -17,6 +18,7 @@ type guarded struct {
 }
 
 // isDoubleValue reports whether v is, represents, or joins a test double.
+// Fails closed past depth 8 so deep join graphs are never misclassified.
 func (w *state) isDoubleValue(v *graph.Value) bool {
 	return w.hasDouble(v, 0)
 }
@@ -41,11 +43,25 @@ func (w *state) hasDouble(v *graph.Value, depth int) bool {
 	return false
 }
 
+// peekIdentity resolves n without recording assumptions on w.relies.
+func (w *state) peekIdentity(n syntax.Node) resolve.Identity {
+	m := w.meanings
+	if r, ok := m.(relying); ok {
+		m = r.meanings
+	}
+	return m.Identity(n)
+}
+
+// peekSlot looks up an existing slot for b without allocating into memory.
+func (w *scope) peekSlot(b resolve.Binding) *slot {
+	return w.slots[slot{frame: w.owner(b), name: b}]
+}
+
 // canFoldArms reports whether arms is a simple 1- or 2-way branch whose bodies
-// only select and assign proven-safe local values without calls, checks, exits,
-// loops, closures, member writes/reads, globals, doubles, or observable effects.
-// This check is completely side-effect-free and must run after evaluating the
-// branch condition so it observes the post-guard environment.
+// only select and assign proven-safe local values (literals, already-bound
+// local names, and pure list/tuple literals) without calls, checks, exits,
+// loops, closures, member accesses, globals, doubles, or potentially failing
+// operations. Completely side-effect-free (no assumptions or slot allocations).
 func (b *branching) canFoldArms(arms []syntax.Node) bool {
 	if !b.now.live() || b.subject != nil || b.n.Has(syntax.IsBreakable) || b.n.Label() != "" {
 		return false
@@ -65,12 +81,34 @@ func (b *branching) canFoldArms(arms []syntax.Node) bool {
 			return false
 		}
 	}
-	for _, arm := range arms {
-		if !b.canFoldBody(arm.One(syntax.PartBody), map[string]bool{}) {
+	arm0Assigned := map[string]bool{}
+	if !b.canFoldBody(arms[0].One(syntax.PartBody), arm0Assigned) {
+		return false
+	}
+	arm1Assigned := map[string]bool{}
+	if len(arms) == 2 {
+		if !b.canFoldBody(arms[1].One(syntax.PartBody), arm1Assigned) {
+			return false
+		}
+	}
+	// Every variable assigned in only one arm must already be bound in the
+	// post-guard environment so folding never masks an unbound variable.
+	for name := range arm0Assigned {
+		if !arm1Assigned[name] && !b.isLocalBound(name) {
+			return false
+		}
+	}
+	for name := range arm1Assigned {
+		if !arm0Assigned[name] && !b.isLocalBound(name) {
 			return false
 		}
 	}
 	return true
+}
+
+func (b *branching) isLocalBound(name string) bool {
+	s := b.peekSlot(resolve.Binding{Scope: b.frame.function, Name: name})
+	return s != nil && b.now.env.get(s) != nil
 }
 
 func (b *branching) canFoldBody(n syntax.Node, assigned map[string]bool) bool {
@@ -127,12 +165,30 @@ func (b *branching) canFoldBody(n syntax.Node, assigned map[string]bool) bool {
 				return false
 			}
 		}
-		for _, arm := range arms {
+		var nested [2]map[string]bool
+		for i, arm := range arms {
 			armAssigned := map[string]bool{}
 			for k := range assigned {
 				armAssigned[k] = true
 			}
 			if !b.canFoldBody(arm.One(syntax.PartBody), armAssigned) {
+				return false
+			}
+			nested[i] = armAssigned
+		}
+		for name := range nested[0] {
+			if assigned[name] {
+				continue
+			}
+			if (len(arms) < 2 || !nested[1][name]) && !b.isLocalBound(name) {
+				return false
+			}
+			if len(arms) == 2 && nested[1][name] {
+				assigned[name] = true
+			}
+		}
+		for name := range nested[1] {
+			if !assigned[name] && !nested[0][name] && !b.isLocalBound(name) {
 				return false
 			}
 		}
@@ -143,23 +199,23 @@ func (b *branching) canFoldBody(n syntax.Node, assigned map[string]bool) bool {
 }
 
 // canFoldTarget permits only proven-safe local variables of the current
-// unshared activation (no member writes, no globals/captures, no doubles, no
-// address-taken or loss-tracked storage).
+// unshared activation without allocating slots or recording assumptions.
 func (b *branching) canFoldTarget(t syntax.Node) bool {
 	if t.Kind() != syntax.Name {
 		return false
 	}
-	id := b.Identity(t)
+	id := b.peekIdentity(t)
 	if !id.Binding.Scope.Valid() || id.Binding.Scope != b.frame.function {
 		return false
 	}
-	s := b.slotOf(id.Binding)
-	if s.ofLoss || s.losses != nil {
-		return false
-	}
-	if cur := b.now.env.get(s); cur != nil {
-		if b.isDoubleValue(cur) || b.about[cur].address != nil {
+	if s := b.peekSlot(id.Binding); s != nil {
+		if s.ofLoss || s.losses != nil {
 			return false
+		}
+		if cur := b.now.env.get(s); cur != nil {
+			if b.isDoubleValue(cur) || b.about[cur].address != nil {
+				return false
+			}
 		}
 	}
 	return true
@@ -176,56 +232,38 @@ func (b *branching) canFoldExpr(n syntax.Node, assigned map[string]bool) bool {
 		if _, lazy := b.lazy[n.Name()]; lazy {
 			return false
 		}
-		id := b.Identity(n)
+		id := b.peekIdentity(n)
 		if !id.Binding.Scope.Valid() || id.Binding.Scope != b.frame.function {
 			return false
 		}
 		if assigned[n.Name()] {
 			return true
 		}
-		s := b.slotOf(id.Binding)
-		if s.ofLoss || s.losses != nil {
+		s := b.peekSlot(id.Binding)
+		if s == nil || s.ofLoss || s.losses != nil {
 			return false
 		}
 		v := b.now.env.get(s)
-		// Reject unbound/missing local names and doubles.
 		if v == nil || b.isDoubleValue(v) || b.about[v].address != nil {
 			return false
 		}
 		return true
 	case syntax.Collection:
+		// Only sequence literals (list/tuple) without spread; map/set literals
+		// can invoke user-defined hashing or fail on unhashable keys.
+		form := n.Attr(syntax.AttrForm)
+		if form != "list" && form != "tuple" {
+			return false
+		}
 		for _, e := range n.All(syntax.PartEntries) {
 			if e.Attr(syntax.AttrSpread) != "" {
 				return false
 			}
 			if e.Kind() == syntax.Entry {
-				if key := e.One(syntax.PartKey); key.Valid() && !b.canFoldExpr(key, assigned) {
-					return false
-				}
-				if !b.canFoldExpr(e.One(syntax.PartValue), assigned) {
+				if e.One(syntax.PartKey).Valid() || !b.canFoldExpr(e.One(syntax.PartValue), assigned) {
 					return false
 				}
 			} else if !b.canFoldExpr(e, assigned) {
-				return false
-			}
-		}
-		return true
-	case syntax.OperatorNode:
-		opList := n.Ops()
-		if len(opList) != 1 {
-			return false
-		}
-		op := opList[0]
-		if op == syntax.OpDiv || op == syntax.OpMod || op == syntax.OpAnd || op == syntax.OpOr || op == syntax.OpAddress {
-			return false
-		}
-		ops := n.All(syntax.PartOperands)
-		userOp := slices.Contains(b.rules.OperatorUser, string(op))
-		for _, operand := range ops {
-			if !b.canFoldExpr(operand, assigned) {
-				return false
-			}
-			if userOp && operand.Kind() != syntax.Literal {
 				return false
 			}
 		}
@@ -250,11 +288,8 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 	if len(arms) == 1 && (chooser{b.walker}).onlyOutput(arms[0]) {
 		return false
 	}
-	if !b.canFoldArms(arms) {
-		return false
-	}
 	// Only fold when guard is actually undecided on at least one live path;
-	// otherwise normal lowering already takes a single arm with no split.
+	// check this before canFoldArms so known-taken/untaken branches do not probe.
 	anyOpen := false
 	for i := range b.now.paths {
 		if _, known := b.truth(&b.now.paths[i], guard); !known {
@@ -262,7 +297,7 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 			break
 		}
 	}
-	if !anyOpen {
+	if !anyOpen || !b.canFoldArms(arms) {
 		return false
 	}
 

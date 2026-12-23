@@ -2,7 +2,6 @@ package lower
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -146,19 +145,25 @@ func (t truths) isInstance(subj *graph.Value, targetID resolve.Identity) verdict
 			return no
 		case resolve.External:
 			targetName := targetID.FullName()
-			if _, ok := t.rules.ValueTypes[targetName]; !ok {
+			kinds, ok := t.rules.ValueTypes[targetName]
+			if !ok {
 				return perhaps
-			}
-			for _, b := range outside {
-				if b.Outcome == resolve.Unknown {
-					return perhaps
-				}
-				if b.FullName() == targetName {
-					return yes
-				}
 			}
 			if len(outside) == 0 {
 				return no
+			}
+			// Positive match only when targetName is a direct external base
+			// with an exact unique value form (never guessing across numeric
+			// or bool-compatible external class hierarchies).
+			if len(kinds) == 1 && t.uniqueValueTypeForm(kinds[0]) {
+				for _, b := range outside {
+					if b.Outcome == resolve.Unknown {
+						return perhaps
+					}
+					if b.FullName() == targetName {
+						return yes
+					}
+				}
 			}
 			return perhaps
 		}
@@ -208,7 +213,8 @@ func (t truths) uniqueValueTypeForm(form string) bool {
 }
 
 // runtimeValueForm returns the exact syntax value form of a proven runtime
-// literal, collection literal, or unrewritten module-level collection literal.
+// literal, collection literal, or unrewritten module-level collection literal,
+// using syntax.LiteralValue.Number rather than spelling heuristics.
 func (t truths) runtimeValueForm(v *graph.Value) (string, bool) {
 	if v == nil || v.Unknown {
 		return "", false
@@ -217,17 +223,19 @@ func (t truths) runtimeValueForm(v *graph.Value) (string, bool) {
 		return form, true
 	}
 	if lit := t.about[v].literal; lit != nil {
+		if !lit.Complete {
+			return "", false
+		}
 		switch lit.Form {
-		case "bool", "text", "bytes", "null":
+		case "text", "bytes", "bool", "null":
 			return lit.Form, true
 		case "number":
-			if !lit.Complete || strings.ContainsAny(lit.Value, "jJ") {
-				return "", false
-			}
-			if strings.ContainsAny(lit.Value, ".eE") {
+			switch lit.Number {
+			case "integer", "character":
+				return "integer", true
+			case "real":
 				return "float", true
 			}
-			return "integer", true
 		}
 		return "", false
 	}
