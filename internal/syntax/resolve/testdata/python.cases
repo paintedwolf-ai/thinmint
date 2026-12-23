@@ -476,6 +476,17 @@ def h(): pass
 import p
 p.h()  #? p.h
 
+=== package that answers for names, and reads one of its star inside
+is: p/a.py:3 function
+--- p/__init__.py
+from .a import *
+def __getattr__(name): return print
+h()  #? h
+--- p/a.py
+__all__ = []
+__all__ += ['h']
+def h(): pass
+
 === star with __all__ that is extended, of a name bound again
 is: m.py:4 function
 today: unknown

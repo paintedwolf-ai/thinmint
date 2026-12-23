@@ -91,3 +91,45 @@ func TestATestWithMarkup(t *testing.T) {
 		}
 	}
 }
+
+// A constant variable keeps its list, but not what is in the list. The list can
+// be in another file, and have another name here.
+func TestTablesThatAreChanged(t *testing.T) {
+	t.Parallel()
+	const kept = "const cases = [[make(1)], [make(2)]]\n"
+	const one, imported = "v.test.each(cases)('a', (x) => {})\n", "v.test.each(rows)('a', (x) => {})\n"
+	for name, c := range map[string]struct {
+		source, other string
+		rows          int // 0 if they are not known
+	}{
+		"kept":                           {kept + one, "", 2},
+		"read by two tests":              {kept + one + "v.test.each(cases)('b', (x) => {})\n", "", 2},
+		"read by a suite that skips":     {kept + one + "v.describe.skip.each(cases)('b', (x) => {})\n", "", 2},
+		"one is added":                   {kept + "cases.push([make(3)])\n" + one, "", 0},
+		"one is replaced":                {kept + "cases[0] = [make(3)]\n" + one, "", 0},
+		"another list is changed":        {kept + "const more = []\nmore.push(make(3))\n" + one, "", 2},
+		"given to a function":            {kept + "use(cases)\n" + one, "", 0},
+		"under another name":             {kept + "const same = cases\nsame.push([make(3)])\n" + one, "", 0},
+		"of another file":                {imported, kept, 2},
+		"of another file, changed there": {imported, kept + "cases.push([make(3)])\n", 0},
+		"of another file, changed here":  {"rows.push([make(3)])\n" + imported, kept, 0},
+	} {
+		trees := map[string]*syntax.Tree{}
+		for path, source := range map[string]string{"a.test.ts": c.source, "cases.ts": c.other} {
+			tree, err := syntax.Parse(path, st.Surface(t, "ts"), []byte(source))
+			if err != nil {
+				t.Fatal(err)
+			}
+			trees[path] = tree
+		}
+		d := &double{imports: map[string]string{"v": "vitest"}, alias: map[string]string{"rows": "cases"}, trees: trees}
+		tests, _ := discover(d, frameworks.Builtin(), nil, trees["a.test.ts"])
+		if len(tests) == 0 {
+			t.Fatalf("%s: no test was found", name)
+		}
+		x := tests[0]
+		if unknown := strings.Contains(gaps(x), "the rows of the test are not known"); len(x.Rows) != c.rows || unknown != (c.rows == 0) {
+			t.Errorf("%s: %s has %d rows, gaps %q", name, x.Name, len(x.Rows), gaps(x))
+		}
+	}
+}
