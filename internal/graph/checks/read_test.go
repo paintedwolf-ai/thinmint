@@ -223,12 +223,12 @@ func (fake) Member(of resolve.Identity, n syntax.Node) resolve.Identity {
 	return of
 }
 
-func (fake) Kinds(n syntax.Node) []string {
+func (fake) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
 	if n.Kind() == syntax.Collection {
-		return []string{n.Attr(syntax.AttrForm)}
+		return []string{n.Attr(syntax.AttrForm)}, nil
 	}
 	if n.Kind() != syntax.Literal {
-		return nil
+		return nil, nil
 	}
 	form := n.Literal().Form
 	if form == "number" && n.Literal().Number == "integer" {
@@ -236,10 +236,12 @@ func (fake) Kinds(n syntax.Node) []string {
 	} else if form == "number" {
 		form = "float"
 	}
-	return []string{form}
+	return []string{form}, nil
 }
 
-func (fake) Functions(syntax.Node) ([]syntax.Node, bool) { return nil, false }
+func (fake) Functions(syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) {
+	return nil, false, nil
+}
 
 func (fake) Constant(n syntax.Node) (resolve.Constant, bool) {
 	return resolve.Constant{At: n, Literal: n.Literal()}, n.Kind() == syntax.Literal
