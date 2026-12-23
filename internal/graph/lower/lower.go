@@ -44,7 +44,7 @@ type meanings interface {
 	Registers(surface string, call resolve.Identity) (row *frameworks.LifecycleRow, argument int)
 	Handle(surface, provided string) bool // whether a provided value can fail the test
 	Row(syntax.Node) *frameworks.CheckRow // of a type or a name that is not called
-	TestCode(syntax.Node) (is, known bool)
+	TestCode(syntax.Node) (is, known bool, assumed []resolve.Assumption)
 }
 
 // Lowerer lowers the tests of one scan. It is safe for concurrent use.
@@ -60,7 +60,9 @@ type program struct {
 	scan *lifecycle.Scan
 }
 
-func (p program) TestCode(n syntax.Node) (is, known bool) { return p.scan.TestCode(n) }
+func (p program) TestCode(n syntax.Node) (is, known bool, assumed []resolve.Assumption) {
+	return p.scan.TestCode(n)
+}
 
 func (p program) Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool) {
 	return checks.Read(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, call)

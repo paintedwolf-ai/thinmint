@@ -18,6 +18,7 @@ type program interface {
 	Declares(class syntax.Node) []syntax.Node
 	Type(n syntax.Node) resolve.Identity
 	Visible(surface string) []*syntax.Tree
+	Imports(path string) (files []string, complete bool)
 	Named(of resolve.Identity, name string) resolve.Identity
 	Path(at syntax.Node, text string) resolve.Identity
 }

@@ -16,6 +16,8 @@ type sight struct {
 	beside   map[string][]*syntax.Tree                      // by directory
 	launches answered[map[syntax.Node][]resolve.Assumption] // the classes that a call runs as a suite, with what finding that relies on
 
+	helpers answered[map[string]resolve.Assumes] // the files that only tests may import, and what calling one production relies on
+
 	mu    sync.Mutex
 	marks map[*frameworks.MarkReaders]*answered[markReads]
 }

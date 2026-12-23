@@ -227,6 +227,7 @@ type ImportPath struct {
 	Configured []string            `doc:"configured"` // starts of a path that the project's configuration gives a meaning
 	Tests      []string            `doc:"tests"`      // ends of the names of files that are only built with the tests beside them
 	Roots      []string            `doc:"roots"`      // names of directories that hold the packages of a project, by convention of its tools
+	Private    []string            `doc:"private"`    // names of directories whose packages only the project around them can import
 	Ignored    []string            `doc:"ignored"`    // starts of the names of files that no build reads
 	Versioned  bool                `doc:"versioned"`  // a last part such as v2 is a version, and the part before it the name
 	Used       bool                `doc:"used"`       // an import that nothing in the file uses is an error

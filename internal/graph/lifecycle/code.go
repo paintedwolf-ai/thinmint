@@ -15,13 +15,22 @@ import (
 // TestCode reports whether a place in the source belongs to the tests and not to
 // what they test. Where the build of a language separates the two, that decides.
 // Elsewhere it is the whole file, if a runner reads it by its name or if it
-// registers a test, a hook or a provider.
-//
-// A helper in a file of its own is not recognized, even if only tests import it.
-func (s *Scan) TestCode(n syntax.Node) (is, known bool) {
+// registers a test, a hook or a provider. That another file is what they test can
+// be an assumption, since a helper in a file of its own looks the same.
+func (s *Scan) TestCode(n syntax.Node) (is, known bool, assumed []resolve.Assumption) {
+	is, known = s.registers(n)
+	if known && !is {
+		assumed = s.supposed(n.Tree())
+	}
+	return is, known, assumed
+}
+
+// registers reports whether the source of a file itself makes a place in it a part
+// of the tests.
+func (s *Scan) registers(n syntax.Node) (is, known bool) {
 	t := n.Tree()
 	rules := t.Surface().Rules
-	if slices.ContainsFunc(rules.ImportPath.Tests, func(end string) bool { return strings.HasSuffix(t.Path(), end) }) || onlyInTests(n) {
+	if slices.ContainsFunc(rules.ImportPath.Tests, func(end string) bool { return strings.HasSuffix(t.Path(), end) }) || onlyInTests(n) || s.loadedByRunner(t) {
 		return true, true
 	}
 	f := s.file(t)
@@ -52,6 +61,13 @@ func (s *Scan) TestCode(n syntax.Node) (is, known bool) {
 		return u.Missing.Outcome == resolve.Unknown && !onlyInTests(u.Declaration)
 	})
 	return false, !open && len(t.Losses()) == 0
+}
+
+// loadedByRunner reports whether a runner loads a file as its own code.
+func (s *Scan) loadedByRunner(t *syntax.Tree) bool {
+	return slices.ContainsFunc(s.set.Tables(), func(f *frameworks.Table) bool {
+		return f.Marks != nil && slices.Contains(f.Surfaces, t.Surface().Name) && slices.Contains(f.Marks.Files, path.Base(t.Path()))
+	})
 }
 
 func within(n, outer syntax.Node) bool {

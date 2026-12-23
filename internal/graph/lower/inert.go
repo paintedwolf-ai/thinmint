@@ -93,7 +93,7 @@ func (w *walker) inert(n syntax.Node, variant string, v *graph.Value) {
 	if v == nil || !w.now.live() || w.expecting() {
 		return
 	}
-	if is, known := w.TestCode(functionAround(n)); !known || !is {
+	if is, known, _ := w.TestCode(functionAround(n)); !known || !is {
 		return
 	}
 	operands := v.Args

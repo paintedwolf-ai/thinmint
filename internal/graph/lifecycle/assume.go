@@ -9,10 +9,12 @@ import (
 
 // What finding tests takes for granted where nothing in the project says it.
 const (
-	NoPluginActs     resolve.Assumes = "no installed plugin acts on this mark"
-	NothingSelects   resolve.Assumes = "nothing chooses the tests to run by this argument"
-	ReplacesNoAsync  resolve.Assumes = "what the double replaces is no async function"
-	StartedAtNearest resolve.Assumes = "the tests are started where the nearest configuration of the runner is"
+	NoPluginActs      resolve.Assumes = "no installed plugin acts on this mark"
+	NothingSelects    resolve.Assumes = "nothing chooses the tests to run by this argument"
+	ReplacesNoAsync   resolve.Assumes = "what the double replaces is no async function"
+	ImportedByTests   resolve.Assumes = "a file that only tests import is what they are for"
+	ImportedByUnknown resolve.Assumes = "a file is what the tests are for, and who imports it is not known"
+	StartedAtNearest  resolve.Assumes = "the tests are started where the nearest configuration of the runner is"
 )
 
 // Constant also notes what the value relies on, for gather.

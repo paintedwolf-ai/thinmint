@@ -236,7 +236,8 @@ func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Sc
 func (s *Scan) Discover(t *syntax.Tree) ([]*Test, []Unclassified, error)
 
 // TestCode reports whether a place belongs to the tests and not to what they test.
-func (s *Scan) TestCode(n syntax.Node) (is, known bool)
+// The second can be an assumption.
+func (s *Scan) TestCode(n syntax.Node) (is, known bool, assumed []resolve.Assumption)
 
 // Settings lists the options in configuration files that change which
 // declarations are tests. The scan does not follow them, so tests can be missing.
@@ -916,7 +917,8 @@ starts of paths that a project's configuration gives a meaning, such as `@/`. Su
 a path is unknown, and never external. `bundled` names the directories that hold
 copies of other packages under their import paths, such as Go's `vendor`. `tests`
 lists the ends of file names that are only built with the tests beside them, so an
-importer does not see what they declare. `roots`
+importer does not see what they declare. `private` lists the names of directories whose
+packages only the project around them can import, such as Go's `internal`. `roots`
 names the directories that hold the packages of a project by convention of its tools,
 as `src` does in Python. A package in another directory that is not around the file is
 found too, and that the directory is searched is an assumption. `library` lists the modules that come with

@@ -15,7 +15,7 @@ func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
 	path := fn.Tree().Path()
 	op.Target = path + ":" + strconv.Itoa(fn.Span().Start)
 	op.StableTarget = stableName(fn)
-	is, known := c.TestCode(fn)
+	is, known, _ := c.TestCode(fn)
 	op.Production, op.MayBeProduction = known && !is, !known
 	op.Total, op.Pure = s.total, s.acts == no && len(s.writes) == 0 && len(s.changes) == 0
 	op.Summary = &graph.Summary{Span: c.span(fn), Complete: s.acts == no}
@@ -199,7 +199,7 @@ func (c call) depends(fn syntax.Node) {
 
 // production says that a function is certainly not part of the test code.
 func (l *Lowerer) production(fn syntax.Node) bool {
-	is, known := l.TestCode(fn)
+	is, known, _ := l.TestCode(fn)
 	return known && !is
 }
 

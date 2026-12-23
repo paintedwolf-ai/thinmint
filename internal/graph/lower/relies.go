@@ -49,6 +49,12 @@ func (r relying) Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []re
 	return classes, outside, assumed
 }
 
+func (r relying) TestCode(n syntax.Node) (is, known bool, assumed []resolve.Assumption) {
+	is, known, assumed = r.meanings.TestCode(n)
+	r.add(assumed...)
+	return is, known, assumed
+}
+
 func (r relying) Constant(n syntax.Node) (resolve.Constant, bool) {
 	c, ok := r.meanings.Constant(n)
 	r.add(c.Assumed...)
