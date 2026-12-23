@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -38,7 +37,8 @@ func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 		if len(tree.Losses()) != 0 {
 			t.Fatalf("expected 0 parse losses, got %d", len(tree.Losses()))
 		}
-		if !hasAnonymousFunctionMember(tree.Root(), false) {
+		iface, ok := findAnonymousFunctionClass(tree.Root(), false)
+		if !ok {
 			t.Fatal("fixture did not produce an anonymous bodyless Function member inside Class")
 		}
 		tests, open, err := scan.Discover(tree)
@@ -51,8 +51,15 @@ func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 		if len(open) != 1 {
 			t.Fatalf("expected 1 open registration after signature under default Unresolved TS surface, got %d (%+v)", len(open), open)
 		}
-		if got := tree.Source(open[0].At.Span()); !strings.Contains(got, "after signature") {
-			t.Errorf("expected open registration to be the call after signature, got %q", got)
+		got := open[0]
+		if !got.Declaration.Valid() || got.Declaration.Kind() != syntax.Call {
+			t.Errorf("expected open declaration to be a valid Call, got valid=%v kind=%v", got.Declaration.Valid(), got.Declaration.Kind())
+		}
+		if got.Declaration.Span().Start <= iface.Span().End {
+			t.Errorf("expected open declaration start (%d) after interface end (%d)", got.Declaration.Span().Start, iface.Span().End)
+		}
+		if got.Missing.Outcome != resolve.Unknown || got.Missing.Reason == "" {
+			t.Errorf("expected Missing.Outcome==Unknown with nonempty Reason, got %+v", got.Missing)
 		}
 	})
 
@@ -67,7 +74,7 @@ func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 		if len(tree.Losses()) != 0 {
 			t.Fatalf("expected 0 parse losses, got %d", len(tree.Losses()))
 		}
-		if !hasAnonymousFunctionMember(tree.Root(), false) {
+		if _, ok := findAnonymousFunctionClass(tree.Root(), false); !ok {
 			t.Fatal("fixture did not produce an anonymous bodyless Function member inside Class")
 		}
 		set := frameworks.Builtin()
@@ -90,7 +97,7 @@ func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 		tree := st.File(t, st.Surface(t, "ts"), "a.test.ts",
 			class("SuiteBox", nil, initBody),
 		)
-		if !hasAnonymousFunctionMember(tree.Root(), true) {
+		if _, ok := findAnonymousFunctionClass(tree.Root(), true); !ok {
 			t.Fatal("control fixture did not produce an anonymous Function member with body inside Class")
 		}
 		d := &double{
@@ -107,18 +114,18 @@ func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 	})
 }
 
-func hasAnonymousFunctionMember(n syntax.Node, wantBody bool) bool {
+func findAnonymousFunctionClass(n syntax.Node, wantBody bool) (syntax.Node, bool) {
 	if n.Kind() == syntax.Class {
 		for _, m := range n.All(syntax.PartMembers) {
 			if m.Kind() == syntax.Function && m.Name() == "" && m.One(syntax.PartBody).Valid() == wantBody {
-				return true
+				return n, true
 			}
 		}
 	}
 	for _, c := range n.Children() {
-		if hasAnonymousFunctionMember(c, wantBody) {
-			return true
+		if found, ok := findAnonymousFunctionClass(c, wantBody); ok {
+			return found, true
 		}
 	}
-	return false
+	return syntax.Node{}, false
 }
