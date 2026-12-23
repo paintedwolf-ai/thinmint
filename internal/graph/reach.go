@@ -1,6 +1,9 @@
 package graph
 
-import "slices"
+import (
+	"slices"
+	"sync"
+)
 
 // maxReach bounds the values that one walk follows.
 const maxReach = 4096
@@ -102,6 +105,39 @@ func (t Touch) Any() (reached, uncertain bool) {
 	return reached, !reached && t.uncertain.any()
 }
 
+// walked keeps what the unknowns of one test reach. Several goroutines may ask.
+type walked struct {
+	mu       sync.Mutex
+	unknowns []*Unknown
+	reach    *Reach // made when the first asks
+	at       map[*Value]Touch
+}
+
+func (w *walked) touch(v *Value) Touch {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.reach == nil {
+		w.reach, w.at = NewReach(w.unknowns), map[*Value]Touch{}
+	}
+	t, ok := w.at[v]
+	if !ok {
+		t = w.reach.At(v)
+		w.at[v] = t
+	}
+	return t
+}
+
+// Settle says that these unknowns and the values of their test change no more, so
+// what they reach is walked once for all who ask.
+func Settle(unknowns []*Unknown) {
+	w := &walked{unknowns: slices.Clone(unknowns)}
+	for i, u := range unknowns {
+		if u != nil {
+			u.walked, u.place = w, i
+		}
+	}
+}
+
 // walk collects the values that a value comes from.
 type walk struct {
 	seen             map[*Value]bool
@@ -129,6 +165,9 @@ func (w *walk) from(v *Value) {
 // either backward walk), and the bound of a walk. Shared immutable literals never
 // link unrelated values.
 func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
+	if u != nil && u.walked != nil {
+		return u.walked.touch(v).Of(u.place)
+	}
 	return NewReach([]*Unknown{u}).At(v).Of(0)
 }
 
@@ -141,5 +180,10 @@ func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
 // ReachedState reports whether any call or variable unknown definitely reaches
 // v, or whether that is uncertain.
 func (t *Test) ReachedState(v *Value) (reached, uncertain bool) {
+	if len(t.Unknowns) > 0 && t.Unknowns[0] != nil {
+		if w := t.Unknowns[0].walked; w != nil && slices.Equal(w.unknowns, t.Unknowns) {
+			return w.touch(v).Any()
+		}
+	}
 	return NewReach(t.Unknowns).At(v).Any()
 }

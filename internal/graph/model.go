@@ -671,6 +671,9 @@ type Unknown struct {
 	MayCheck, MayExit, Jumps bool
 	// MayReplace says that it may put a double in the place of a function.
 	MayReplace bool
+
+	walked *walked // set by Settle
+	place  int     // of this one in walked
 }
 
 // SetOrder places a check among the others of the test, as they run.
