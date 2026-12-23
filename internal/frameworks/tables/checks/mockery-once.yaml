@@ -1,0 +1,12 @@
+# A number makes a check of what shouldReceive() describes. The number counts once Mockery::close() runs.
+framework: mockery
+surfaces: [php]
+bind: [{chain: mockery-expectation}]
+failure: throw
+throws: \Mockery\Exception\InvalidCountException
+names:
+  once: {effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: replaced, refers: declaration}, {count: {value: 1}}], yields: mockery-expected}
+  twice: {effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: replaced, refers: declaration}, {count: {value: 2}}], yields: mockery-expected}
+  never: {effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: replaced, refers: declaration}, {count: {value: 0}}], yields: mockery-expected}
+  times:
+  - {takes: {count: [1]}, effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: replaced, refers: declaration}, {count: 0}], yields: mockery-expected}

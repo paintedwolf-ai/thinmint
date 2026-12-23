@@ -44,7 +44,7 @@ type header struct {
 	Bind      []Binding           `doc:"bind,required"`
 	Throws    string              `doc:"throws"` // for the rows of checks that throw and do not say what
 	Derives   map[string][]string `doc:"derives"`
-	Failure   *docload.Node       `doc:"failure"`  // for the checks and failures that do not say
+	Failure   *docload.Node       `doc:"failure"`  // for what can fail and does not say
 	Recorded  *docload.Node       `doc:"recorded"` // beside failure
 	Names     *docload.Node       `doc:"names"`    // with like, only the rows that differ
 }
@@ -279,7 +279,7 @@ func (b body) state(row *docload.Node) *docload.Node {
 	if !ok {
 		return row
 	}
-	if word, _ := effect.Text(); word != "check" && word != "failure" {
+	if word, _ := effect.Text(); word != "check" && word != "failure" && word != "verify" {
 		return row
 	}
 	header := map[string]*docload.Node{"failure": b.failure}
