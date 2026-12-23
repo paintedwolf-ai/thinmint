@@ -209,9 +209,22 @@ func (r *reader) identity(l link) resolve.Identity {
 		member = l.node.One(syntax.PartCallee)
 	}
 	if l.object.Valid() && member.Valid() && member.Kind() == syntax.Member {
-		if of, ok := r.known(l.object); ok {
-			return r.names.Member(of.Identity, member)
+		if of, ok := r.instance(l.object); ok {
+			return r.names.Member(of, member)
 		}
 	}
 	return r.names.Identity(l.node)
+}
+
+// instance is what the caller knows of a value, or of a member of one, as of
+// mocker.patch in mocker.patch.object(x, "save").
+func (r *reader) instance(n syntax.Node) (resolve.Identity, bool) {
+	if of, ok := r.known(n); ok || n.Kind() != syntax.Member || !n.One(syntax.PartObject).Valid() {
+		return of.Identity, ok
+	}
+	of, ok := r.instance(n.One(syntax.PartObject))
+	if !ok || of.Outcome != resolve.External {
+		return resolve.Identity{}, false
+	}
+	return r.names.Member(of, n), true
 }
