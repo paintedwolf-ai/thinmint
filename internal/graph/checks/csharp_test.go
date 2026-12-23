@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,21 +54,21 @@ func TestXunitRows(t *testing.T) {
 		{`Assert.NotEqual(3, x)`, "not_equal deep method(x expected:3)"},
 		{`Assert.Equal(3.1, x, 1)`, "equal close(x expected:3.1 tolerance:1)"},
 		{`Assert.Equal(3.1, x, 0.1)`, "equal close(x expected:3.1 tolerance:0.1)"},
-		{`Assert.Equal(3.1, x, y)`, "?"},
+		{`Assert.Equal(3.1, x, y)`, "(x)?"},
 		{`Assert.Equal("a", x, ignoreCase: true)`, "equal ignores_case(x expected:a)"},
 		{`Assert.Equal("a", x, ignoreCase: false)`, "equal(x expected:a)"},
 		{`Assert.Equal("a", x, ignoreLineEndingDifferences: true)`, "equal normalized(x expected:a)"},
 		{`Assert.StrictEqual(3, x)`, "equal method(x expected:3)"},
-		{`Assert.Equivalent(y, x)`, "superset(x expected:y)"},
-		{`Assert.Equivalent(y, x, true)`, "equal(x expected:y)"},
+		{`Assert.Equivalent(y, x)`, "superset deep partial same_size ignores_order(x expected:y)"},
+		{`Assert.Equivalent(y, x, true)`, "equal deep ignores_order(x expected:y)"},
 		{`Assert.Same(y, x)`, "identity(x expected:y)"},
 		{`Assert.NotSame(y, x)`, "nonidentity(x expected:y)"},
 		{`Assert.Null(x)`, "absent(x)"},
 		{`Assert.NotNull(x)`, "present(x)"},
-		{`Assert.Contains("a", x)`, "contains culture(x expected:a)"},
-		{`Assert.Contains(3, x)`, "contains deep method(x expected:3)"},
+		{`Assert.Contains("a", x)`, "contains culture(x expected:a) assumed"},
+		{`Assert.Contains(3, x)`, "contains deep method(x expected:3) assumed"},
 		{`Assert.Contains(x, n => n > 3)`, "contains(x predicate:lambda)"},
-		{`Assert.DoesNotContain("a", x)`, "excludes culture(x expected:a)"},
+		{`Assert.DoesNotContain("a", x)`, "excludes culture(x expected:a) assumed"},
 		{`Assert.Contains("a", x, StringComparison.Ordinal)`, "contains(x expected:a)"},
 		{`Assert.Contains("a", x, StringComparison.OrdinalIgnoreCase)`, "contains ignores_case(x expected:a)"},
 		{`Assert.StartsWith("a", x)`, "prefix culture(x expected:a)"},
@@ -84,12 +85,12 @@ func TestXunitRows(t *testing.T) {
 		{`Assert.IsNotType<string>(x)`, "not type(x expected:string)"},
 		{`Assert.IsAssignableFrom<string>(x)`, "type(x expected:string)"},
 		{`Assert.Throws<ArgumentException>(() => f())`, "must_fail exact(lambda failure:ArgumentException)"},
-		{`Assert.ThrowsAny<ArgumentException>(() => f())`, "must_fail(lambda failure:ArgumentException)"},
-		{`Assert.Throws(typeof(ArgumentException), () => f())`, "must_fail(lambda failure:ArgumentException)"},
-		{`Assert.Throws<ArgumentException>("name", () => f())`, "must_fail(lambda failure:ArgumentException)?"},
+		{`Assert.ThrowsAny<ArgumentException>(() => f())`, "must_fail subtype(lambda failure:ArgumentException)"},
+		{`Assert.Throws(typeof(ArgumentException), () => f())`, "must_fail exact(lambda failure:ArgumentException)"},
+		{`Assert.Throws<ArgumentException>("name", () => f())`, "must_fail exact(lambda arguments:name failure:ArgumentException)?"},
 		{`Assert.All(x, n => Assert.Equal(3, n))`, "holds_checks(lambda arguments:x)"},
-		{`Assert.Multiple(() => Assert.Null(x), () => Assert.Null(y))`, "holds_checks(lambda)"},
-		{`Assert.Raises<EventArgs>(h => {}, h => {}, () => f())`, "holds_checks(lambda)?"},
+		{`Assert.Multiple(() => Assert.Null(x), () => Assert.Null(y))`, "holds_checks(lambda other:lambda)"},
+		{`Assert.Raises<EventArgs>(h => {}, h => {}, () => f())`, "holds_checks(lambda arguments:lambda arguments:lambda)?"},
 	})
 }
 
@@ -101,11 +102,11 @@ var nunitTypes = []string{
 func TestNUnitRows(t *testing.T) {
 	t.Parallel()
 	readsAll(t, "cs", csharpFile, "", csharpNames{types: nunitTypes}, []reading{
-		{`Assert.That(x)`, "truthy(x)"},
+		{`Assert.That(x)`, "truthy(x) assumed"},
 		{`Assert.That(x, "why")`, "truthy(x message:why) assumed"},
 		{`Assert.That(x, Is.EqualTo(3))`, "equal deep method(x expected:3) assumed"},
 		{`Assert.That(x, Is.EqualTo(3), "why")`, "equal deep method(x expected:3 item:why) assumed"},
-		{`Assert.That(x, Is.Not.EqualTo(3))`, "not equal deep method(x expected:3)"},
+		{`Assert.That(x, Is.Not.EqualTo(3))`, "not_equal deep method(x expected:3) assumed"},
 		{`Assert.That(x, Is.EqualTo(3).Within(0.1))`, "equal close(x expected:3 tolerance:0.1) assumed"},
 		{`Assert.That(x, Is.EqualTo(3).Within(1).Percent)`, "(x matcher:{equal close(- expected:3 tolerance:1); ?}) assumed"},
 		{`Assert.That(x, Is.EqualTo("a").IgnoreCase)`, "equal deep culture ignores_case(x expected:a) assumed"},
@@ -113,7 +114,7 @@ func TestNUnitRows(t *testing.T) {
 		{`Assert.That(x, Is.Not.Null)`, "present(x) assumed"},
 		{`Assert.That(x, Is.True)`, "truthy(x) assumed"},
 		{`Assert.That(x, Is.Empty)`, "empty(x) assumed"},
-		{`Assert.That(x, Is.GreaterThan(3))`, "gt(x bound:3)"},
+		{`Assert.That(x, Is.GreaterThan(3))`, "gt(x bound:3) assumed"},
 		{`Assert.That(x, Is.AtLeast(3))`, "ge(x bound:3) assumed"},
 		{`Assert.That(x, Is.InRange(1, 3))`, "within(x bound:1 bound:3) assumed"},
 		{`Assert.That(x, Is.GreaterThan(1).And.LessThan(3))`, "(x matcher:{gt(- bound:1); lt(- bound:3)}) assumed"},
@@ -133,12 +134,12 @@ func TestNUnitRows(t *testing.T) {
 		{`Assert.That(x, Does.Not.Contain("a"))`, "excludes culture(x expected:a) assumed"},
 		{`Assert.That(x, Does.StartWith("a").IgnoreCase)`, "prefix culture ignores_case(x expected:a) assumed"},
 		{`Assert.That(x, Does.Match("a+"))`, "pattern(x expected:a+) assumed"},
-		{`Assert.That(x, Contains.Substring("a"))`, "contains culture(x expected:a)"},
+		{`Assert.That(x, Contains.Substring("a"))`, "contains culture(x expected:a) assumed"},
 		{`Assert.That(() => f(), Is.EqualTo(3))`, "equal deep method(lambda called expected:3)"},
-		{`Assert.That(() => f(), Throws.TypeOf<ArgumentException>())`, "must_fail(lambda failure:ArgumentException)"},
-		{`Assert.That(() => f(), Throws.ArgumentNullException)`, "must_fail(lambda failure:System.ArgumentNullException)"},
-		{`Assert.That(() => f(), Throws.Exception.With.Message.EqualTo("no"))`, "(lambda)"},
-		{`Assert.That(() => f(), Throws.Nothing)`, "must_not_fail(lambda)"},
+		{`Assert.That(() => f(), Throws.TypeOf<ArgumentException>())`, "must_fail(lambda called failure:ArgumentException)"},
+		{`Assert.That(() => f(), Throws.ArgumentNullException)`, "must_fail(lambda called failure:System.ArgumentNullException)"},
+		{`Assert.That(() => f(), Throws.Exception.With.Message.EqualTo("no"))`, "(lambda called matcher:{must_fail(- failure:System.Exception); equal deep method message(- expected:no)})"},
+		{`Assert.That(() => f(), Throws.Nothing)`, "must_not_fail(lambda called)"},
 		{`Assert.That(x, y)`, "(x)? assumed"},
 		{`Assert.Throws<ArgumentException>(() => f())`, "must_fail exact(lambda failure:ArgumentException)"},
 		{`Assert.Catch(() => f())`, "must_fail subtype(lambda failure:System.Exception)"},
@@ -151,7 +152,143 @@ func TestNUnitRows(t *testing.T) {
 		{`Assert.Less(x, 3)`, "lt(x bound:3)"},
 		{`Assert.IsInstanceOf<string>(x)`, "type(x expected:string)"},
 		{`StringAssert.Contains("a", x)`, "contains culture(x expected:a)"},
-		{`CollectionAssert.AreEquivalent(y, x)`, "equal(x expected:y)"},
+		{`CollectionAssert.AreEquivalent(y, x)`, "equal ignores_order deep method(x expected:y)"},
 		{`CollectionAssert.Contains(x, 3)`, "contains deep method(x expected:3)"},
 	})
+}
+
+var mstestTypes = []string{
+	"Microsoft.VisualStudio.TestTools.UnitTesting.Assert", "Microsoft.VisualStudio.TestTools.UnitTesting.StringAssert",
+	"Microsoft.VisualStudio.TestTools.UnitTesting.CollectionAssert", "System.StringComparison",
+}
+
+func TestMSTestRows(t *testing.T) {
+	t.Parallel()
+	readsAll(t, "cs", csharpFile, "", csharpNames{types: mstestTypes}, []reading{
+		{`Assert.IsTrue(x)`, "truthy(x)"},
+		{`Assert.IsFalse(x, "why")`, "falsy(x item:why)"},
+		{`Assert.IsNull(x)`, "absent(x)"},
+		{`Assert.AreEqual(3, x)`, "equal method(x expected:3)"},
+		{`Assert.AreEqual(3, x, "why")`, "equal method(x expected:3 item:why)"},
+		{`Assert.AreEqual(3.1, x, 0.1)`, "equal close(x expected:3.1 tolerance:0.1)"},
+		{`Assert.AreEqual("a", x, true)`, "equal culture ignores_case(x expected:a)"},
+		{`Assert.AreEqual("a", x, false)`, "equal culture(x expected:a)"},
+		{`Assert.AreEqual("a", x, y)`, "(x)?"},
+		{`Assert.AreNotEqual(3, x)`, "not_equal method(x expected:3)"},
+		{`Assert.AreSame(y, x)`, "identity(x expected:y)"},
+		{`Assert.IsInstanceOfType(x, typeof(string))`, "type(x expected:string)"},
+		{`Assert.IsInstanceOfType<string>(x)`, "type(x expected:string)"},
+		{`Assert.IsNotInstanceOfType(x, typeof(string))`, "not type(x expected:string)"},
+		{`Assert.Throws<ArgumentException>(() => f())`, "must_fail subtype(lambda failure:ArgumentException)"},
+		{`Assert.ThrowsExactly<ArgumentException>(() => f())`, "must_fail exact(lambda failure:ArgumentException)"},
+		{`Assert.ThrowsException<ArgumentException>(() => f())`, "must_fail exact(lambda failure:ArgumentException)"},
+		{`Assert.Contains("a", x)`, "contains(x expected:a)"},
+		{`Assert.StartsWith("a", x)`, "prefix(x expected:a)"},
+		{`Assert.StartsWith("a", x, StringComparison.OrdinalIgnoreCase)`, "prefix ignores_case(x expected:a)"},
+		{`Assert.MatchesRegex("a+", x)`, "pattern(x expected:a+)"},
+		{`Assert.HasCount(3, x)`, "equal size(x expected:3)"},
+		{`Assert.IsEmpty(x)`, "empty(x)"},
+		{`Assert.IsGreaterThan(3, x)`, "gt(x bound:3)"},
+		{`Assert.IsInRange(1, 3, x)`, "within(x bound:1 bound:3)"},
+		{`StringAssert.Contains(x, "a")`, "contains(x expected:a)"},
+		{`StringAssert.DoesNotMatch(x, y)`, "not pattern(x expected:y)"},
+		{`CollectionAssert.AreEqual(y, x)`, "equal elements method(x expected:y)"},
+		{`CollectionAssert.AreEquivalent(y, x)`, "equal ignores_order(x expected:y)"},
+		{`CollectionAssert.Contains(x, 3)`, "contains method(x expected:3)"},
+		{`CollectionAssert.AllItemsAreUnique(x)`, "(x)?"},
+	})
+}
+
+// TestCSharpOpposites holds each check against its opposite: with the same
+// arguments one accepts exactly what the other rejects.
+func TestCSharpOpposites(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		types []string
+		pairs string
+	}{
+		"xunit": {[]string{"Xunit.Assert"}, `Assert.True(x) Assert.False(x)
+Assert.Null(x) Assert.NotNull(x)
+Assert.Same(y,x) Assert.NotSame(y,x)
+Assert.Equal(3,x) Assert.NotEqual(3,x)
+Assert.Equal(3.1,x,1) Assert.NotEqual(3.1,x,1)
+Assert.Equal(3.1,x,0.1) Assert.NotEqual(3.1,x,0.1)
+Assert.StrictEqual(3,x) Assert.NotStrictEqual(3,x)
+Assert.Contains(3,x) Assert.DoesNotContain(3,x)
+Assert.Contains("a",x) Assert.DoesNotContain("a",x)
+Assert.Matches("a",x) Assert.DoesNotMatch("a",x)
+Assert.Empty(x) Assert.NotEmpty(x)
+Assert.InRange(x,1,3) Assert.NotInRange(x,1,3)
+Assert.IsType<string>(x) Assert.IsNotType<string>(x)
+Assert.IsAssignableFrom<string>(x) Assert.IsNotAssignableFrom<string>(x)`},
+		"nunit": {nunitTypes, `Assert.IsTrue(x) Assert.IsFalse(x)
+Assert.IsNull(x) Assert.IsNotNull(x)
+Assert.AreEqual(3,x) Assert.AreNotEqual(3,x)
+Assert.AreSame(y,x) Assert.AreNotSame(y,x)
+Assert.IsEmpty(x) Assert.IsNotEmpty(x)
+Assert.IsInstanceOf<string>(x) Assert.IsNotInstanceOf<string>(x)
+Assert.Contains(3,x) CollectionAssert.DoesNotContain(x,3)
+StringAssert.Contains("a",x) StringAssert.DoesNotContain("a",x)
+StringAssert.StartsWith("a",x) StringAssert.DoesNotStartWith("a",x)
+StringAssert.EndsWith("a",x) StringAssert.DoesNotEndWith("a",x)
+StringAssert.IsMatch("a",x) StringAssert.DoesNotMatch("a",x)
+CollectionAssert.AreEqual(y,x) CollectionAssert.AreNotEqual(y,x)
+CollectionAssert.AreEquivalent(y,x) CollectionAssert.AreNotEquivalent(y,x)
+CollectionAssert.IsSubsetOf(x,y) CollectionAssert.IsNotSubsetOf(x,y)
+Assert.That(x,Is.Null) Assert.That(x,Is.Not.Null)
+Assert.That(x,Is.EqualTo(3)) Assert.That(x,Is.Not.EqualTo(3))
+Assert.That(x,Is.EqualTo(3).Within(1)) Assert.That(x,Is.Not.EqualTo(3).Within(1))
+Assert.That(x,Is.Empty) Assert.That(x,Is.Not.Empty)
+Assert.That(x,Is.SameAs(y)) Assert.That(x,Is.Not.SameAs(y))
+Assert.That(x,Is.GreaterThan(3)) Assert.That(x,Is.AtMost(3))
+Assert.That(x,Is.LessThan(3)) Assert.That(x,Is.AtLeast(3))
+Assert.That(x,Has.Member(3)) Assert.That(x,Has.No.Member(3))
+Assert.That(x,Does.Contain("a")) Assert.That(x,Does.Not.Contain("a"))
+Assert.That(x,Does.StartWith("a")) Assert.That(x,Does.Not.StartWith("a"))
+Assert.That(x,Does.Match("a")) Assert.That(x,Does.Not.Match("a"))`},
+		"mstest": {mstestTypes, `Assert.IsTrue(x) Assert.IsFalse(x)
+Assert.IsNull(x) Assert.IsNotNull(x)
+Assert.AreEqual(3,x) Assert.AreNotEqual(3,x)
+Assert.AreEqual("a",x,true) Assert.AreNotEqual("a",x,true)
+Assert.AreEqual(3.1,x,0.1) Assert.AreNotEqual(3.1,x,0.1)
+Assert.AreSame(y,x) Assert.AreNotSame(y,x)
+Assert.IsInstanceOfType<string>(x) Assert.IsNotInstanceOfType<string>(x)
+Assert.IsExactInstanceOfType<string>(x) Assert.IsNotExactInstanceOfType<string>(x)
+Assert.Contains("a",x) Assert.DoesNotContain("a",x)
+Assert.StartsWith("a",x) Assert.DoesNotStartWith("a",x)
+Assert.EndsWith("a",x) Assert.DoesNotEndWith("a",x)
+Assert.MatchesRegex("a",x) Assert.DoesNotMatchRegex("a",x)
+Assert.IsEmpty(x) Assert.IsNotEmpty(x)
+Assert.AreSequenceEqual(y,x) Assert.AreNotSequenceEqual(y,x)
+Assert.AreEquivalent(y,x) Assert.AreNotEquivalent(y,x)
+StringAssert.Matches(x,y) StringAssert.DoesNotMatch(x,y)
+CollectionAssert.AreEqual(y,x) CollectionAssert.AreNotEqual(y,x)
+CollectionAssert.AreEquivalent(y,x) CollectionAssert.AreNotEquivalent(y,x)
+CollectionAssert.Contains(x,y) CollectionAssert.DoesNotContain(x,y)
+CollectionAssert.IsSubsetOf(x,y) CollectionAssert.IsNotSubsetOf(x,y)`},
+	} {
+		shape := func(source string) (string, Step) {
+			var e Expression
+			var ok bool
+			readsAs(t, func(read Expression, is bool) string { e, ok = read, is; return "" }, "cs", csharpFile, csharpNames{types: c.types}, nil, map[string]reading{source: {source: source}})
+			i := slices.IndexFunc(e.Steps, func(s Step) bool { return s.Row.Effect == "check" })
+			if !ok || i < 0 || len(e.Gaps)+len(e.Steps[i].Gaps)+len(e.Steps[i].Unknown) > 0 {
+				t.Errorf("%s: %s is not known: %s", name, source, said(e, ok))
+				return "", Step{}
+			}
+			return strings.TrimPrefix(strings.TrimPrefix(check(e.Steps[i]), "not "), string(e.Steps[i].Kind)), e.Steps[i]
+		}
+		for _, pair := range strings.Split(c.pairs, "\n") {
+			one, other, _ := strings.Cut(pair, " ")
+			says, s := shape(one)
+			against, not := shape(other)
+			if says == "" || against == "" {
+				continue
+			}
+			opposite, has := s.Kind.Negate()
+			if says != against || !(s.Kind == not.Kind && s.Negated != not.Negated || has && opposite == not.Kind && s.Negated == not.Negated) {
+				t.Errorf("%s: %s and %s are no opposites: %s, %s", name, one, other, check(s), check(not))
+			}
+		}
+	}
 }
