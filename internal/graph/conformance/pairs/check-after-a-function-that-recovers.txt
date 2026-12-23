@@ -24,10 +24,11 @@ package p
 import "testing"
 
 func TestA(t *testing.T) {
-	defer func() { recover() }()
-	act(1)
-	if total(1) != 2 {
-		t.Fatal()
+	if testing.Short() {
+		act(1)
+		if total(1) != 2 {
+			t.Fatal()
+		}
 	}
 }
 -- go/control/prod.go --
@@ -45,9 +46,11 @@ package p
 import "testing"
 
 func TestA(t *testing.T) {
-	act(1)
-	if total(1) != 2 {
-		t.Fatal()
+	if testing.Short() {
+		act(1)
+		if total(1) != 2 {
+			t.Fatal()
+		}
 	}
 }
 -- go/unknown/prod.go --
@@ -69,8 +72,10 @@ package p
 import "testing"
 
 func TestA(t *testing.T) {
-	act(1)
-	if total(1) != 2 {
-		t.Fatal()
+	if testing.Short() {
+		act(1)
+		if total(1) != 2 {
+			t.Fatal()
+		}
 	}
 }
