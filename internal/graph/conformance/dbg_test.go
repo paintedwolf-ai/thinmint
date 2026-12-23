@@ -32,7 +32,7 @@ func TestDebugDump(t *testing.T) {
 }
 
 func TestDebugExamples(t *testing.T) {
-	want := strings.Fields(`T409/py_match T613/py_match T613/go_match T660/py_match T660/go_match T703/go_match T308/go_match`)
+	want := strings.Fields(`T409/py_match T613/py_match T613/go_match T660/go_match T638/py_literal_sequences_control`)
 	for _, r := range pairPlan(t).Rules {
 		for _, ex := range r.Examples {
 			for _, w := range want {
