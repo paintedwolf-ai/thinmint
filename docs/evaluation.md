@@ -21,10 +21,10 @@ During a single `Plan.Eval`, `Plan.EvalRule`, or `Plan.TraceRule` invocation (on
 
 ## Bounds
 
-Evaluation enforces three explicit, distinct bounds per rule and declaration, reported consistently across `Plan.Eval` / `Plan.EvalRule` (`Result.Bounded` + `Result.Diagnostics`) and `Plan.TraceRule` (`TraceResult.BudgetExhausted`, `TraceBinding.BudgetExhausted`, `TraceBinding.ProofTruncated`):
+Evaluation enforces three explicit, distinct bounds per rule and declaration, reported consistently across `Plan.Eval` / `Plan.EvalRule` (`Result.Cuts`) and `Plan.TraceRule` (`TraceResult.BudgetExhausted`, `TraceBinding.BudgetExhausted`, `TraceBinding.ProofTruncated`):
 
-1. **Visit budget (`maxVisits = 10000`)**: Every selector and quantifier step decrements the budget. When exhausted during matching, `Result.Bounded` is set to `true`, `Result.Unknown` is incremented, and `<rule>: tuple budget exhausted` is recorded. When exhausted during proof replay, `Result.Bounded` is set to `true`, `Result.Unknown` is incremented, `<rule>: proof replay budget exhausted` is recorded, and `TraceRule` sets `BudgetExhausted = true` and `Truth = unknown`.
-2. **Match cap (`32` witnesses per rule per declaration)**: Additional matches set `Result.Bounded` to `true` and emit `<rule>: N additional witnesses omitted`.
-3. **Proof display cap (`maxSteps = 256` steps per witness)**: Truncated proof replays set `Result.Bounded` to `true` and emit `<rule>: proof display limit reached` (`TraceBinding.ProofTruncated = true`), kept distinct from visit-budget exhaustion.
+1. **Visit budget (`maxVisits = 10000`)**: Every selector and quantifier step decrements the budget. When exhausted during matching, `Result.Unknown` is incremented and a cut with `TupleBudget` is recorded. When exhausted during proof replay, `Result.Unknown` is incremented, a cut with `ProofBudget` is recorded, and `TraceRule` sets `BudgetExhausted = true` and `Truth = unknown`.
+2. **Match cap (`32` witnesses per rule per declaration)**: Additional matches record a cut with `WitnessLimit` and their number.
+3. **Proof display cap (`maxSteps = 256` steps per witness)**: Truncated proof replays record a cut with `ProofDisplay` (`TraceBinding.ProofTruncated = true`), kept distinct from visit-budget exhaustion.
 
 A report counts the tests that reached a bound. JSON and SARIF give a warning for each with its rule, file and line. Text and Markdown give one line for each bound, with the number of tests and the first place. A gate that passes in Markdown also says how many tests were not evaluated in full. A bound never changes the exit code. If the visit budget runs out for a rule whose checks are incomplete anyway, no finding is hidden. The answer then counts only as unknown and waits for `tuple budget`.

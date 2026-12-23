@@ -8,9 +8,20 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-const proofDisplayLimit = "proof display limit reached"
+// Bounds of what the engine reads for the facts, beside those of one rule.
+const (
+	observationLimit    query.Limit = "observation limit"
+	assertionSliceLimit query.Limit = "assertion slice limit"
+	revisionSliceLimit  query.Limit = "revision slice limit"
+	checkPairLimit      query.Limit = "check pair limit"
+	tablePairLimit      query.Limit = "table exceeds pair limit"
+	tableSliceLimit     query.Limit = "table slice limit"
+	familyPairLimit     query.Limit = "family exceeds pair limit"
+	familySliceLimit    query.Limit = "family slice limit"
+)
 
 // cut names the tests that one limit was reached on, and the first of them.
 type cut struct {
@@ -18,12 +29,12 @@ type cut struct {
 	tests map[string]bool
 }
 
-func (r *Run) addCut(limit string, at graph.Span, tests ...string) {
+func (r *Run) addCut(limit query.Limit, at graph.Span, tests ...string) {
 	c := r.cuts[limit]
 	if c == nil {
 		c = &cut{first: at, tests: map[string]bool{}}
 		if r.cuts == nil {
-			r.cuts = map[string]*cut{}
+			r.cuts = map[query.Limit]*cut{}
 		}
 		r.cuts[limit] = c
 	}
@@ -40,7 +51,7 @@ func (r *Run) Cuts() []string {
 	var out []string
 	for _, limit := range slices.Sorted(maps.Keys(r.cuts)) {
 		c, what := r.cuts[limit], "Not evaluated in full"
-		if limit == proofDisplayLimit {
+		if limit == query.ProofDisplay {
 			what = "Evidence shown in part"
 		}
 		out = append(out, fmt.Sprintf("%s: %s (%s), first at %s:%d", what, countTests(len(c.tests)), limit, c.first.Path, c.first.Line))
@@ -53,7 +64,7 @@ func (r *Run) Cuts() []string {
 func (r *Run) NotInFull() string {
 	tests := map[string]bool{}
 	for limit, c := range r.cuts {
-		if limit != proofDisplayLimit {
+		if limit != query.ProofDisplay {
 			maps.Copy(tests, c.tests)
 		}
 	}
@@ -71,17 +82,4 @@ func countTests(n int) string {
 		return "1 test"
 	}
 	return fmt.Sprintf("%d tests", n)
-}
-
-// limitOf is the limit in the reason of a cut, without the rule and the number
-// of witnesses that the reason also gives.
-func limitOf(reason string) string {
-	_, kind, ok := strings.Cut(reason, ": ")
-	if !ok {
-		return reason
-	}
-	if strings.HasSuffix(kind, " additional witnesses omitted") {
-		return "witness limit"
-	}
-	return kind
 }

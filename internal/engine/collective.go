@@ -23,25 +23,24 @@ func (r *Report) compareRows(p *query.Plan, ids *identities, tests []*graph.Test
 			continue
 		}
 		delete(rows, t.Span)
+		covered := scanned(cases, groups)
 		if len(cases) > 91 {
-			r.cut(group, "table exceeds pair limit", ids.of(cases)...)
+			r.cut(group, query.Cut{Limit: tablePairLimit}, covered...)
 			continue
 		}
 		a := newArena()
 		family := a.family(cases)
 		if a.sliceLimit {
-			r.cut(group, "table slice limit", ids.of(cases)...)
+			r.cut(group, query.Cut{Limit: tableSliceLimit}, covered...)
 		}
 		result := p.Eval("table", fields{"tables": []*node{family}}, a.fact)
-		matches := result.Matches
-		result.Matches = nil
-		r.collect(group, a, result)
-		for _, m := range matches {
-			owner, covered := claimOwner(m.Subject.Data, ids.tables[t.Span], cases, func(t *graph.Test) string { return ids.tests[t] })
-			r.collectOwned(group, owner, covered, a, query.Result{Matches: []query.Match{m}})
+		r.unanswered(group, result, covered...)
+		for _, m := range result.Matches {
+			owner, cases := claimOwner(m.Subject.Data, ids.tables[t.Span], cases, func(t *graph.Test) string { return ids.tests[t] })
+			r.collectOwned(group, owner, cases, a, query.Result{Matches: []query.Match{m}})
 		}
 		if a.observationLimit {
-			r.cut(group, "observation limit")
+			r.cut(group, query.Cut{Limit: observationLimit}, covered...)
 		}
 	}
 }
@@ -58,25 +57,23 @@ func (r *Report) compareFamilies(p *query.Plan, ids *identities, families map[st
 		if i < 0 {
 			continue
 		}
-		g := groups[tests[i]]
+		g, covered := groups[tests[i]], scanned(tests, groups)
 		if len(tests) > 91 {
-			r.cut(g, "family exceeds pair limit", ids.of(tests)...)
+			r.cut(g, query.Cut{Limit: familyPairLimit}, covered...)
 			continue
 		}
 		a := newArena()
 		family := a.family(tests)
 		if a.sliceLimit {
-			r.cut(g, "family slice limit", ids.of(tests)...)
+			r.cut(g, query.Cut{Limit: familySliceLimit}, covered...)
 		}
 		result := p.Eval("family", fields{"family": family, "families": []*node{family}}, a.fact)
 		if a.observationLimit {
-			r.cut(g, "observation limit")
+			r.cut(g, query.Cut{Limit: observationLimit}, covered...)
 		}
 		// Never attach evidence to an unrelated first member of the bucket.
-		matches := result.Matches
-		result.Matches = nil
-		r.collect(g, a, result)
-		for _, m := range matches {
+		r.unanswered(g, result, covered...)
+		for _, m := range result.Matches {
 			anchor := g
 			switch v := m.Subject.Data.(type) {
 			case *casePair:
@@ -93,4 +90,16 @@ func (r *Report) compareFamilies(p *query.Plan, ids *identities, families map[st
 			r.collectOwned(anchor, owner, cases, a, query.Result{Matches: []query.Match{m}})
 		}
 	}
+}
+
+// scanned names those of the tests that the scan is about. A comparison reads
+// others too.
+func scanned(tests []*graph.Test, groups map[*graph.Test]*Group) []string {
+	var out []string
+	for _, t := range tests {
+		if g := groups[t]; g != nil {
+			out = append(out, g.ID)
+		}
+	}
+	return out
 }

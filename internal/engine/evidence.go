@@ -116,7 +116,7 @@ func (r *Report) withhold(g *Group, rule string, gap replayGap) {
 	if slices.Contains(g.Reasons, reason) {
 		return
 	}
-	g.Reasons = append(slices.Clone(g.Reasons), reason)
+	g.because(reason, causeUnevaluatedUse)
 	r.Run.Unknowns.Causes[causeUnevaluatedUse]++
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }
@@ -141,13 +141,19 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	r.collectOwned(g, g.ID, nil, a, result)
 }
 
+// unanswered records what the rules left open and what a limit cut, on a test or
+// on all tests that were compared.
+func (r *Report) unanswered(g *Group, result query.Result, covered ...string) {
+	r.undecided(result.Unknown, result.Open...)
+	for _, c := range result.Cuts {
+		r.cut(g, c, covered...)
+	}
+}
+
 // collectOwned attaches findings to g under an identity that may span several
 // declarations. The cases are the declarations a family or table claim covers.
 func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result) {
-	r.undecided(result.Unknown, result.Open...)
-	for _, d := range result.Diagnostics {
-		r.cut(g, d)
-	}
+	r.unanswered(g, result)
 	for _, m := range result.Matches {
 		data := m.Subject.Data
 		rule := m.Rule

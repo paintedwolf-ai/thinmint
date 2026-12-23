@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,6 +92,73 @@ func TestCutsAreReportedInEveryFormat(t *testing.T) {
 			}
 			if got := report.Run.Unknowns.Open["CUBIC: tuple budget"]; got != want || report.Run.Truncated != want {
 				t.Errorf("json: %d answers wait for the budget and %d cuts, want %d of each", got, report.Run.Truncated, want)
+			}
+		})
+	}
+}
+
+// A claim about several tests is cut for all of them, whether there are too many
+// or the rule runs out of steps. A pair of tests is compared in full.
+func TestCutOfAComparisonCountsItsTests(t *testing.T) {
+	const pairs = `schema: thinmint.rules/v1
+rules:
+  - id: PAIRS
+    title: Two pairs of a family
+    severity: low
+    claim: admits
+    scope: family
+    select:
+      from: families
+      as: group
+      where:
+        exists:
+          from: group.pairs
+          as: a
+          where:
+            exists:
+              from: group.pairs
+              as: b
+              where:
+                all:
+                  - fact: [nonexact, a.left]
+                  - fact: [nonexact, b.left]
+    witness: case_matrix
+    risk: Probe.
+    advice: Probe.
+`
+	family := func(n int) string {
+		src := "from prod import double\n"
+		for i := range n {
+			src += fmt.Sprintf("\n\ndef test_%d():\n    assert double(%d) == %d\n", i, i, 2*i)
+		}
+		return src
+	}
+	for name, tc := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"a rule runs out":     {family(40), []string{"Not evaluated in full: 40 tests (tuple budget exhausted), first at test_double.py:4"}},
+		"too many to compare": {family(92), []string{"Not evaluated in full: 92 tests (family exceeds pair limit), first at test_double.py:4"}},
+		"two tests":           {family(2), nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{
+				"prod.py":        "def double(x):\n    return 2 * x\n",
+				"test_double.py": tc.source,
+				"pairs.yaml":     pairs,
+			})
+			out, err := captureStdout(t, func() error { return run([]string{"scan", "--rules-file", "pairs.yaml", "."}) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for line := range strings.Lines(out) {
+				if strings.HasPrefix(line, "Not evaluated in full") {
+					got = append(got, strings.TrimSuffix(line, ".\n"))
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("cuts %q, want %q", got, tc.want)
 			}
 		})
 	}

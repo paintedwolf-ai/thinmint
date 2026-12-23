@@ -226,39 +226,6 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 	}
 }
 
-// A rule that runs out of steps where its checks are open anyway hides no
-// finding, so nothing is cut. Its answer still counts as open, with the reason.
-func TestBudgetThatHidesNoFinding(t *testing.T) {
-	plan, err := compileCompleteness(t, completenessRule("test", "checks", "test.checks", "{exists: {from: test.checks, as: y, where: {fact: [weak, y]}}}"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	checks := make([]*Node, 200)
-	for i := range checks {
-		checks[i] = completenessNode("Check", fmt.Sprint(i), map[string]any{"operands": []*Node{}})
-	}
-	gap := completenessNode("Unknown", "gap", map[string]any{"reach": []*Node{}})
-	fact := func(name string, args []any) Truth {
-		if name == "unknown_extent" && args[1] == "construct" {
-			return True
-		}
-		return False
-	}
-	for name, tc := range map[string]struct {
-		unknowns []*Node
-		cut      bool
-	}{"open checks": {[]*Node{gap}, false}, "all checks known": {[]*Node{}, true}} {
-		roots := map[string]any{"test": completenessNode("Test", "test", map[string]any{"checks": checks, "unknowns": tc.unknowns})}
-		r := plan.Eval("test", roots, fact)
-		if r.Unknown != 1 || !slices.Contains(r.Open, Gap{"R", "tuple budget"}) {
-			t.Errorf("%s: %d open answers, waiting for %v, want one for the budget", name, r.Unknown, r.Open)
-		}
-		if r.Bounded != tc.cut || (len(r.Diagnostics) > 0) != tc.cut {
-			t.Errorf("%s: bounded %v, diagnostics %q, want a cut: %v", name, r.Bounded, r.Diagnostics, tc.cut)
-		}
-	}
-}
-
 // Completeness is remembered per scope and owner within one declaration. The
 // answer for one owner must not serve another, and the cost a rule is charged
 // must not depend on whether an earlier rule already asked.
@@ -353,13 +320,13 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 	for _, id := range []string{"gap", "other"} {
 		roots["test"].(*Node).Fields["unknowns"] = []*Node{completenessNode("Unknown", id, map[string]any{"reach": []*Node{}})}
 		r := slow.Eval("test", roots, absent)
-		if hidden := id != "gap"; r.Bounded != hidden || (len(r.Diagnostics) > 0) != hidden || r.Unknown == 0 || len(r.Matches) != 0 {
+		if hidden := id != "gap"; (len(r.Cuts) > 0) != hidden || r.Unknown == 0 || !slices.Contains(r.Open, Gap{"R", "tuple budget"}) || len(r.Matches) != 0 {
 			t.Fatalf("unknown %s: %+v", id, r)
 		}
 	}
 	// A walk that cannot finish is reported, never taken as an answer.
 	roots["test"].(*Node).Fields["unknowns"] = manyUnknowns(maxVisits + 1)
-	if r, _ := plan.EvalRule("R", "test", roots, fact); len(r.Matches) != 0 || r.Unknown == 0 || !r.Bounded || len(r.Diagnostics) == 0 {
+	if r, _ := plan.EvalRule("R", "test", roots, fact); len(r.Matches) != 0 || r.Unknown == 0 || len(r.Cuts) == 0 {
 		t.Fatalf("exhausted obligation gave %+v", r)
 	}
 }

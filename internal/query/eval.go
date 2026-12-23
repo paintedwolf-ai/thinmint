@@ -188,32 +188,28 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 			trace := evaluation{plan: p, roots: e.roots, fact: e.fact, budget: maxVisits, tracing: true, scratch: e.scratch}
 			if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
 				res.undecided(r, "proof replay")
-				res.Bounded = true
+				limit := ProofReplay
 				if trace.budget < 0 {
-					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay budget exhausted")
-				} else {
-					res.Diagnostics = append(res.Diagnostics, r.ID+": proof replay failed")
+					limit = ProofBudget
 				}
+				res.Cuts = append(res.Cuts, Cut{Rule: r.ID, Limit: limit})
 				continue
 			}
 			if trace.truncated {
-				res.Bounded = true
-				res.Diagnostics = append(res.Diagnostics, r.ID+": proof display limit reached")
+				res.Cuts = append(res.Cuts, Cut{Rule: r.ID, Limit: ProofDisplay})
 			}
 			res.Matches = append(res.Matches, Match{*r, v, trace.proof})
 		}
 	}
 	if hits > 32 {
-		res.Bounded = true
-		res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("%s: %d additional witnesses omitted", r.ID, hits-32))
+		res.Cuts = append(res.Cuts, Cut{Rule: r.ID, Limit: WitnessLimit, Omitted: hits - 32})
 	}
 	if e.budget < 0 {
 		res.undecided(r, "tuple budget")
 		if r.About == "checks" && e.withheld(sel, &f) {
 			return
 		}
-		res.Bounded = true
-		res.Diagnostics = append(res.Diagnostics, r.ID+": tuple budget exhausted")
+		res.Cuts = append(res.Cuts, Cut{Rule: r.ID, Limit: TupleBudget})
 	}
 }
 

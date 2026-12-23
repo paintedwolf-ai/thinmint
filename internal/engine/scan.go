@@ -464,13 +464,13 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				g.trace = a.operationTrace(t, g)
 			}
 			if a.observationLimit {
-				r.cut(g, "observation limit")
+				r.cut(g, query.Cut{Limit: observationLimit})
 			}
 			if a.sliceLimit {
-				r.cut(g, "assertion slice limit")
+				r.cut(g, query.Cut{Limit: assertionSliceLimit})
 			}
 			if a.limited {
-				r.cut(g, "check pair limit")
+				r.cut(g, query.Cut{Limit: checkPairLimit})
 			}
 		}
 		if g.Change == sibling {
@@ -495,10 +495,10 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				a := newArena()
 				r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
 				if a.observationLimit {
-					r.cut(g, "observation limit")
+					r.cut(g, query.Cut{Limit: observationLimit})
 				}
 				if a.sliceLimit {
-					r.cut(g, "revision slice limit")
+					r.cut(g, query.Cut{Limit: revisionSliceLimit})
 				}
 			}
 		} else if old != nil && g.AmbiguousBase {
@@ -524,13 +524,14 @@ func (r *Report) collectGroups(o Options, selected []selectedTest) {
 
 // cut records that a limit ended work on a test, or on all tests that a claim
 // about several of them covers.
-func (r *Report) cut(g *Group, reason string, covered ...string) {
-	r.Run.Truncated++
+func (r *Report) cut(g *Group, c query.Cut, covered ...string) {
 	if len(covered) == 0 {
 		covered = []string{g.ID}
 	}
-	r.Run.addCut(limitOf(reason), g.Declaration, covered...)
-	g.Reasons = append(g.Reasons, reason)
+	r.Run.Truncated++
+	r.Run.addCut(c.Limit, g.Declaration, covered...)
+	reason := c.String()
+	g.because(reason, string(c.Limit))
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }
 func assignFindingOrdinals(findings []Finding) {
@@ -728,10 +729,9 @@ func ownRules(p *query.Plan, g *Group, roots fields, a *arena) query.Result {
 	for _, id := range p.Asking("test", neighbourFacts...) {
 		if one, err := p.EvalRule(id, "test", roots, a.fact); err == nil {
 			out.Matches = append(out.Matches, one.Matches...)
-			out.Diagnostics = append(out.Diagnostics, one.Diagnostics...)
+			out.Cuts = append(out.Cuts, one.Cuts...)
 			out.Unknown += one.Unknown
 			out.Open = append(out.Open, one.Open...)
-			out.Bounded = out.Bounded || one.Bounded
 		}
 	}
 	return out

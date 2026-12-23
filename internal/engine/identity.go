@@ -17,15 +17,6 @@ type identities struct {
 	path   string
 }
 
-// of names the given tests.
-func (ids *identities) of(tests []*graph.Test) []string {
-	out := make([]string, len(tests))
-	for i, t := range tests {
-		out[i] = ids.tests[t]
-	}
-	return out
-}
-
 // caseName splits a declared row from its declaration. A row is known by its
 // values because its index moves whenever another row is inserted.
 func caseName(t *graph.Test) (name, row string) {

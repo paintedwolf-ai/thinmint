@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"slices"
+
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -92,22 +94,33 @@ type Run struct {
 	Languages              map[string]int     `json:"languages"`
 	Before                 map[string]int     `json:"before_filter"`
 	After                  map[string]int     `json:"after_filter"`
-	cuts                   map[string]*cut    // by limit
+	cuts                   map[query.Limit]*cut
 }
 type Group struct {
 	Change        string `json:"change,omitempty"`
 	Incomplete    bool   `json:"incomplete,omitempty"`
 	AmbiguousBase bool   `json:"ambiguous_base,omitempty"`
 	trace         *operationTrace
-	ID            string     `json:"id"`
-	Test          string     `json:"test"`
-	Language      string     `json:"language"`
-	Declaration   graph.Span `json:"declaration"`
-	Severity      string     `json:"severity"`
-	Checks        int        `json:"checks"`
-	Reasons       []string   `json:"limitations,omitempty"`
-	Findings      []Finding  `json:"findings"`
+	ID            string            `json:"id"`
+	Test          string            `json:"test"`
+	Language      string            `json:"language"`
+	Declaration   graph.Span        `json:"declaration"`
+	Severity      string            `json:"severity"`
+	Checks        int               `json:"checks"`
+	Reasons       []string          `json:"limitations,omitempty"`
+	causes        map[string]string // of a reason that names a rule, what it is counted under
+	Findings      []Finding         `json:"findings"`
 }
+
+// because adds a reason, and the cause that it is counted under.
+func (g *Group) because(reason, cause string) {
+	g.Reasons = append(slices.Clone(g.Reasons), reason)
+	if g.causes == nil {
+		g.causes = map[string]string{}
+	}
+	g.causes[reason] = cause
+}
+
 type Finding struct {
 	ReplayScope      string `json:"replay_scope,omitempty"`
 	iterationTarget  string

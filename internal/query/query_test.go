@@ -258,7 +258,7 @@ func TestLimits(t *testing.T) {
 		statuses[i] = False
 	}
 	r := p.Eval("unit", graph(false, statuses...), facts)
-	if outcome(r) != Unknown || len(r.Diagnostics) != 1 {
+	if outcome(r) != Unknown || len(r.Cuts) != 1 {
 		t.Fatal(r)
 	}
 }
@@ -288,7 +288,7 @@ func TestCacheIndependentProofs(t *testing.T) {
 			t.Parallel()
 			for j := 0; j < 8; j++ {
 				r := p.Eval("unit", yes, facts)
-				if len(r.Matches) != 2 || len(r.Diagnostics) > 0 {
+				if len(r.Matches) != 2 || len(r.Cuts) > 0 {
 					t.Fatal(r)
 				}
 				for _, m := range r.Matches {

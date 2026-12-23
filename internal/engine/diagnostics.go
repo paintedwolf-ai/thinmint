@@ -2,7 +2,6 @@ package engine
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -34,16 +33,8 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 		if site.Path == "" {
 			site = t.Span
 		}
-		// Query warnings contain individual rule IDs and witness counts.
-		// Keep the originals in Run.Warnings, group by cause here.
-		if _, kind, ok := strings.Cut(reason, ": "); ok {
-			if strings.HasSuffix(reason, " withheld: "+kind) {
-				reason = causeUnevaluatedUse
-			}
-			switch limit := limitOf(reason); limit {
-			case "proof replay failed", "proof replay budget exhausted", proofDisplayLimit, "tuple budget exhausted", "witness limit":
-				reason = limit
-			}
+		if cause := g.causes[reason]; cause != "" {
+			reason = cause
 		}
 		c := Cause{Reason: reason, Site: site, Shape: t.ReasonShapes[reason]}
 		if !slices.ContainsFunc(d.Causes, func(x Cause) bool { return x.Reason == c.Reason && x.Site == c.Site }) {

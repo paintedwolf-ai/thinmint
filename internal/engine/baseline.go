@@ -67,7 +67,7 @@ func (f *revisionFile) uncertain(p *query.Plan, rule query.Rule, t *graph.Test, 
 	a := f.arena()
 	for _, roots := range f.roots(a, rule.Scope, t) {
 		result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact)
-		if err != nil || a.observationLimit || a.sliceLimit || a.limited || result.Bounded && len(result.Matches) >= 32 {
+		if err != nil || a.observationLimit || a.sliceLimit || a.limited || slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit == query.WitnessLimit }) {
 			return true
 		}
 		if result.Unknown == 0 {
