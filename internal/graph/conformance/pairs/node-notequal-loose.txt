@@ -1,0 +1,33 @@
+obligation: "A negated loose comparison rejects a value of another type."
+pairs:
+- surface: js
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import assert from "node:assert";
+test("x", () => {
+  const got = f(1);
+  assert.strictEqual(got, "3");
+  assert.notStrictEqual(got, 3);
+})
+-- js/control/x.test.js --
+import assert from "node:assert";
+test("x", () => {
+  const got = f(1);
+  assert.strictEqual(got, "3");
+  assert.notEqual(got, 3);
+})
+-- js/unknown/x.test.js --
+import assert from "node:assert";
+test("x", () => {
+  const got = f(1);
+  assert.strictEqual(got, "3");
+  assert.notEqual(got, g());
+})

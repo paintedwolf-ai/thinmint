@@ -13,8 +13,8 @@ type call struct {
 	*reader
 	link
 	receiver   syntax.Node
-	replaced   syntax.Node // the member that the double of the chain replaces
-	later      []link      // the links after it that can belong to it
+	double     *Step  // the last one of the chain, which says what a check of its calls expects
+	later      []link // the links after it that can belong to it
 	claimed    map[syntax.Node]bool
 	matchers   map[syntax.Node]bool // the operands that are matchers, or can be
 	asked      []string             // the later links that the row asks for
@@ -78,7 +78,9 @@ func (c *call) at(s frameworks.Source) found {
 	case "receiver":
 		return holds(c.receiver)
 	case "replaced":
-		return holds(c.replaced)
+		if c.double != nil {
+			return holds(c.double.replaced().Node)
+		}
 	case "block":
 		return holds(block(c.node), c.node.One(syntax.PartBlock))
 	case "link":
@@ -324,6 +326,8 @@ func (c *call) facts() frameworks.Call {
 					return v
 				}
 				v.Type, v.Failure = c.typeOf(f.nodes[0]), c.failure(f.nodes[0])
+				made := []syntax.Kind{syntax.Template, syntax.Collection, syntax.Comprehension, syntax.Lambda, syntax.Type}
+				v.Made = slices.Contains(made, c.origin(f.nodes[0]).Kind()) || v.Type == "class"
 				if k, ok := c.names.Constant(f.nodes[0]); ok && k.Literal.Complete {
 					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
 				}
