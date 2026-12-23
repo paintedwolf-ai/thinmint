@@ -104,6 +104,9 @@ func (w *state) size(v *graph.Value) (least, most int) {
 	if v == nil {
 		return 0, -1
 	}
+	if x := w.about[v].stands; x != nil {
+		return w.size(x)
+	}
 	if s := w.about[v].sized; s != nil {
 		return s.least, s.most
 	}
@@ -176,6 +179,9 @@ func (w *state) shortest(values []*graph.Value) (least, most int) {
 
 // items are the elements of a value in order, if it is known what they are.
 func (w *state) items(v *graph.Value) []*graph.Value {
+	for v != nil && w.about[v].stands != nil {
+		v = w.about[v].stands
+	}
 	if v == nil || v.Kind != collectionKind {
 		return nil
 	}

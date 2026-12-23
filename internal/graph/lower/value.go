@@ -172,7 +172,7 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 				w.record(w.span(i))
 			}
 			last = w.run(i)
-			if at < len(items)-1 || !w.givesValue(n) {
+			if at < len(items)-1 || !w.valued(n) {
 				w.dropped(i, last)
 			}
 		}
@@ -340,7 +340,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name, v.ShapeKind = collectionKind, form, shapeOf(n)
 	v.Iterates(w.size(v))
-	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n)}
+	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n), handed: writtenAsArgument(n) && !slices.ContainsFunc(parts, w.varies)}
 	all, _ := w.parts(v)
 	for _, p := range all {
 		if p.value != nil && w.about[p.value].literal == nil { // what cannot change needs no note
@@ -348,6 +348,36 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 		}
 	}
 	return v
+}
+
+// writtenAsArgument says that a collection stands in a call as an argument or
+// inside one, where nothing else can hold it.
+func writtenAsArgument(n syntax.Node) bool {
+	for in := n.Parent(); in.Valid(); n, in = in, in.Parent() {
+		switch in.Kind() {
+		case syntax.Argument:
+			return true
+		case syntax.Call:
+			return slices.Contains(in.All(syntax.PartArguments), n)
+		case syntax.Collection, syntax.Entry:
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// varies says that a value is not made of literals alone.
+func (w *walker) varies(v *graph.Value) bool {
+	switch {
+	case v == nil:
+		return true
+	case w.about[v].literal != nil:
+		return false
+	case v.Kind == collectionKind || v.Kind == pairKind:
+		return slices.ContainsFunc(v.Args, w.varies)
+	}
+	return true
 }
 
 // pair is an entry with a key. A name as a key names a field, but not in a map.
@@ -381,8 +411,12 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 	return w.memberOf(n, o, n.One(syntax.PartName).Name())
 }
 
-// pointee is what a pointer leads to, or the value itself if it is none.
+// pointee is what a pointer leads to, or the value itself if it is none. What a
+// call gave is what the function had.
 func (w *state) pointee(v *graph.Value) *graph.Value {
+	for w.about[v].stands != nil {
+		v = w.about[v].stands
+	}
 	known := w.about[v]
 	if known.address == nil {
 		return v
