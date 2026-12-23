@@ -148,6 +148,28 @@ func TestCountingSaysWhatGoingThroughSays(t *testing.T) {
 	}
 }
 
+// A null return is empty only when the language rule and resolved result type
+// establish empty iteration (Go slice/map), never for channels, array pointers,
+// shadowed nil, or languages where null is not an empty iterable.
+func TestNullCollectionReturn(t *testing.T) {
+	for _, c := range []struct {
+		name, surface, body, rest, want string
+	}{
+		{"go nil slice", "go", "for range fetch() { return }", "func fetch() []error { return nil }", never},
+		{"go nil map", "go", "for range fetch() { return }", "func fetch() map[string]int { return nil }", never},
+		{"go nil channel", "go", "for range fetch() { return }", "func fetch() chan int { return nil }", maybe},
+		{"go nil array pointer", "go", "for range fetch() { return }", "func fetch() *[3]int { return nil }", maybe},
+		{"go shadowed nil slice", "go", "for range fetch() { return }", "var given []error\nfunc fetch() []error { nil := given; return nil }", maybe},
+		{"py None return", "py", "for _ in fetch():\n    return", "def fetch():\n    return None", maybe},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := returned(testOf(t, c.surface, c.body, c.rest)); got != c.want {
+				t.Errorf("returns %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
 const (
 	goCounter = "type C struct{ n int }\nfunc (c *C) Inc() { c.n++ }\nfunc (c *C) Get() int { return c.n }"
 	pyCounter = "class C:\n    def __init__(self):\n        self.n = 0\n    def inc(self):\n        self.n += 1\n    def get(self):\n        return self.n"
