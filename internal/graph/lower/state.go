@@ -1,6 +1,9 @@
 package lower
 
-import "github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+import (
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
 
 // state is where the walk of one test is and what holds there. It reads no
 // source.
@@ -13,9 +16,10 @@ type state struct {
 	knowledge
 	scope
 
-	runners  []string // the framework that runs the test, if it is known
-	handling *failure // what the innermost handler caught
-	replaced bool     // a double may answer in the place of any function
+	runners  []string                 // the framework that runs the test, if it is known
+	handling *failure                 // what the innermost handler caught
+	replaced bool                     // a double may answer in the place of any function
+	callGaps map[syntax.Node]*callGap // handle-passing calls discovery left open for this test
 }
 
 // walker reads the source of one test.

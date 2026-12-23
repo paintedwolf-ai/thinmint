@@ -344,6 +344,73 @@ func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 	}
 }
 
+// An unfollowed handle-passing call records DeclarationExtent with MayCheck and
+// MayExit at the call site so post-call paths include an early-exit branch,
+// whereas a fully followed call keeps VariableExtent and leaves post-call checks
+// unconditionally reached, both standalone and inside a subtest.
+func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
+	const handle = "what a call does with the handle of the test is not known"
+	for name, tc := range map[string]struct {
+		body       string
+		wantExtent graph.Extent
+		wantFlags  bool
+		wantExit   bool
+	}{
+		"followed handle call": {
+			body:       "for _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+			wantExtent: graph.VariableExtent,
+			wantFlags:  false,
+			wantExit:   false,
+		},
+		"unresolved handle call": {
+			body:       "r := load()\n\tr.run(t)\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantFlags:  true,
+			wantExit:   true,
+		},
+	} {
+		for target, body := range map[string]string{
+			"TestTotal":     tc.body,
+			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + tc.body + "\n\t})",
+		} {
+			files := golang("import \"testing\"\n\ntype row struct{ run func(*testing.T) }\n\nfunc quiet(t *testing.T) { t.Log(1) }\n\nfunc load() row { return row{run: quiet} }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
+			files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+			all := members(t, files)
+			x := all[target]
+			if x == nil {
+				t.Fatalf("%s, %s: missing test in %v", name, target, all)
+			}
+			var found *graph.Unknown
+			for _, u := range x.Unknowns {
+				if u.Reason == handle {
+					found = u
+					break
+				}
+			}
+			if found == nil {
+				t.Fatalf("%s, %s: missing handle gap in %+v", name, target, x.Unknowns)
+			}
+			if found.Extent != tc.wantExtent || found.MayCheck != tc.wantFlags || found.MayExit != tc.wantFlags {
+				t.Errorf("%s, %s: handle gap got extent=%v mayCheck=%v mayExit=%v, want extent=%v flags=%v",
+					name, target, found.Extent, found.MayCheck, found.MayExit, tc.wantExtent, tc.wantFlags)
+			}
+			if len(x.Checks) == 0 {
+				t.Fatalf("%s, %s: expected post-call check", name, target)
+			}
+			postCheck := x.Checks[len(x.Checks)-1]
+			exitedBeforeCheck := false
+			for _, p := range x.Paths {
+				if !slices.Contains(p.Checks, postCheck) && slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return e.Kind == "throw" }) {
+					exitedBeforeCheck = true
+				}
+			}
+			if exitedBeforeCheck != tc.wantExit {
+				t.Errorf("%s, %s: exitedBeforeCheck=%v, want %v (paths=%d)", name, target, exitedBeforeCheck, tc.wantExit, len(x.Paths))
+			}
+		}
+	}
+}
+
 // A check on the values of a row that is not known has an unknown operand, and
 // what holds for every row is not known either.
 func TestCheckOnRowsThatAreNotKnown(t *testing.T) {

@@ -34,6 +34,8 @@ func (c call) values() []*graph.Value {
 // call reads a call by its row, then by the function of the project it runs.
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
+	live := w.now.live()
+	defer func() { w.callGapFollowed(n, live) }()
 	if self := w.frame.self; self != nil && namesBase(w.rules, n) {
 		v := w.derived(n, "id", self)
 		v.Unknown, v.AlwaysTruthy = true, true
@@ -132,13 +134,19 @@ func (w *walker) prepared(n syntax.Node) func() {
 				r.valueOf(o.Node)
 			}
 		}
-		return func() { r.steps(n, e) }
+		return func() {
+			live := w.now.live()
+			defer func() { w.callGapFollowed(n, live) }()
+			r.steps(n, e)
+		}
 	}
 	c := w.prepare(n)
 	return func() { c.perform() }
 }
 
 func (c call) perform() *graph.Value {
+	live := c.now.live()
+	defer func() { c.callGapFollowed(c.at, live) }()
 	if v, ok := c.answering(); ok {
 		return v
 	}
@@ -209,6 +217,7 @@ func (c call) apply(fn *closure) *graph.Value {
 		}
 		c.leaves(v, fn.node, s, s.hides)
 		c.gaveUp(s)
+		c.callGapUnfollowed(c.at, v.Origin, given)
 		return v
 	}
 	if s.acts == perhaps {
