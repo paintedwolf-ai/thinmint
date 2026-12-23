@@ -10,7 +10,7 @@ import (
 // to itself is answered as far as it is known until then. It knows nothing of
 // what is asked.
 type solver struct {
-	known  *sync.Map          // what is final, for every solver of a program
+	store  *sync.Map          // what is final, for every solver of a program
 	asked  map[any]int        // the questions that are being answered, by how deep they are
 	runs   []int              // the number of the attempt at each of them
 	kept   map[any]answered   // answers that hold as long as a question around them is open
@@ -90,7 +90,7 @@ func (q *solver) joint(key any, first, answer func() []Identity) []Identity {
 		q.rely(open)
 		return q.guessed(key, first)
 	}
-	if got, ok := q.known.Load(key); ok {
+	if got, ok := q.store.Load(key); ok {
 		if f := got.(final); at == 0 {
 			return f.ids
 		} else if !q.inside(f) {
@@ -127,7 +127,7 @@ func (q *solver) joint(key any, first, answer func() []Identity) []Identity {
 		if q.spent {
 			f.circle, f.wide = nil, false // one that leads here takes too many as well
 		}
-		q.known.LoadOrStore(key, f)
+		q.store.LoadOrStore(key, f)
 		q.steps = before + 1
 		q.low, q.missed = nobody, false
 	} else {
