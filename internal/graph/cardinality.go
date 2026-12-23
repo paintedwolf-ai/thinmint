@@ -272,6 +272,9 @@ func iterations(v *Value) cardinality {
 	if v.iterationBound != dynamic {
 		return v.iterationBound
 	}
+	if v.Raw == "sys.argv[1:]" || v.Raw == "os.Args[1:]" {
+		return dynamic // a program can be started without an argument
+	}
 	ad := adapterForPath(v.Path)
 	switch v.Kind {
 	case "collection":

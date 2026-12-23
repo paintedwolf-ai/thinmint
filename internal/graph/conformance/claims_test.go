@@ -188,8 +188,10 @@ var claims = []claim{
 	// Two conditions of one check are two checks.
 	{"two parts of a text", "py", "T307", "match", "out = shop.label('alpha')\n    assert 'alpha' in out and 'al' in out"},
 	{"a part that the input does not have", "py", "T307", "clear", "out = shop.label('alpha')\n    assert 'alpha' in out and 'beta' in out"},
+	{"one of two parts", "py", "T307", "unknown", "out = shop.label('alpha')\n    assert 'alpha' in out or 'beta' in out"},
 	{"fails without one of two parts", "go", "T307", "match", "text := Name(\"red\")\n\tif !strings.Contains(text, \"red\") || !strings.Contains(text, \"re\") {\n\t\tt.Fatal()\n\t}"},
 	{"fails without a part that the input does not have", "go", "T307", "clear", "text := Name(\"red\")\n\tif !strings.Contains(text, \"red\") || !strings.Contains(text, \"red!\") {\n\t\tt.Fatal()\n\t}"},
+	{"fails without both parts", "go", "T307", "unknown", "text := Name(\"red\")\n\tif !strings.Contains(text, \"red\") && !strings.Contains(text, \"re\") {\n\t\tt.Fatal()\n\t}"},
 	{"a function that nothing declares", "go", "T307", "unknown", "if !strings.Contains(render(\"red\"), \"re\") {\n\t\tt.Fatal()\n\t}"},
 
 	{"runs only", "py", "T702", "match", "shop.price(1)"},
