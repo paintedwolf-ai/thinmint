@@ -11,7 +11,7 @@ import (
 )
 
 // Support reports whether a file that is not source can say what import paths
-// mean. A caller reads these files and passes them to New and NewFiles.
+// mean. A caller reads these files and passes them to New.
 func Support(name string) bool {
 	base := path.Base(name)
 	return base == "go.mod" || base == "Cargo.toml" || base == "package.json" || compiles(base)
@@ -250,35 +250,4 @@ func (ps *paths) packagesOf(text string) []string {
 		}
 	}
 	return nil
-}
-
-// aliased lists the files that a path without a dot could mean if some
-// configuration maps it: by what one in the tree states, or, for a tool whose
-// configuration is a program, any file whose path ends the same way.
-func (ps *paths) aliased(rule language.ImportPath, text string) []string {
-	var out []string
-	take := func(got found) {
-		if got.file != "" {
-			out = append(out, got.file)
-		}
-		out = append(out, got.many...)
-	}
-	for _, c := range ps.configs {
-		take(c.find(ps, rule, text))
-	}
-	_, rest, _ := strings.Cut(text, "/")
-	for _, end := range []string{text, rest} {
-		if end = strings.Trim(path.Clean(end), "/"); end == "." || end == "" {
-			continue
-		}
-		take(ps.below(rule, end))
-		for suffix, others := range rule.Replaces {
-			if stem, ok := strings.CutSuffix(end, suffix); ok {
-				for _, other := range others {
-					take(ps.below(rule, stem+other))
-				}
-			}
-		}
-	}
-	return out
 }

@@ -277,7 +277,7 @@ func (q *query) inModule(n syntax.Node, name string, r role, at syntax.Node) Ide
 		id, _ := q.anchored(f, n, name)
 		return id
 	}
-	return q.passing(visit{f, n, name, r}, unknown(absent), func() Identity { return q.moduleHas(f, n, name, r, at) })
+	return q.answer(visit{f, n, name, r, at}, unknown(absent), func() Identity { return q.moduleHas(f, n, name, r, at) })
 }
 
 func (q *query) moduleHas(f *file, n syntax.Node, name string, r role, at syntax.Node) Identity {
