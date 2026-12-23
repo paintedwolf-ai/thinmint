@@ -8,8 +8,9 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -318,11 +319,11 @@ fn test_lookalike_panic() {
 		// Real unqualified #[ignore] sets Skipped=true; qualified lookalike #[other::ignore] must NOT skip.
 		lowerAll := func(src string) []*graph.Test {
 			t.Helper()
-			idx := &graph.Index{Frameworks: frameworks.Builtin()}
+			idx := index.New(map[string]bool{"lib.rs": true}, frameworks.Builtin())
 			if err := idx.Add("lib.rs", []byte(src)); err != nil {
 				t.Fatal(err)
 			}
-			return idx.Lowerer(map[string]bool{"lib.rs": true})("lib.rs")
+			return idx.Open().Tests("lib.rs")
 		}
 		lowerOne := func(src string) *graph.Test {
 			t.Helper()
@@ -1292,11 +1293,11 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 	}
 	for _, tc := range cardCases {
 		t.Run(tc.name, func(t *testing.T) {
-			idx := &graph.Index{}
+			idx := index.New(nil, frameworks.Builtin())
 			if err := idx.Add("test_card.py", []byte(tc.src)); err != nil {
 				t.Fatal(err)
 			}
-			tests := idx.Lowerer(nil)("test_card.py")
+			tests := idx.Open().Tests("test_card.py")
 			if len(tests) != 1 || len(tests[0].Loops) != 1 {
 				t.Fatalf("expected 1 test with 1 loop, got %d tests", len(tests))
 			}
@@ -1619,7 +1620,7 @@ def test_case():
 	}
 
 	t.Run("nested conditional records exactly one failure exit per throw and two for distinct throws", func(t *testing.T) {
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		idx := index.New(nil, frameworks.Builtin())
 		if err := idx.Add("helpers.py", []byte(helpers)); err != nil {
 			t.Fatalf("Add helpers.py: %v", err)
 		}
@@ -1636,7 +1637,7 @@ def test_two(a, b):
 `)); err != nil {
 			t.Fatalf("Add test_nested.py: %v", err)
 		}
-		tests := idx.Lowerer(nil)("test_nested.py")
+		tests := idx.Open().Tests("test_nested.py")
 		findOp := func(testName, opName string) *graph.Operation {
 			for _, test := range tests {
 				if test.Name != testName {

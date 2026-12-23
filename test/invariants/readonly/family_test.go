@@ -50,7 +50,7 @@ func Load(path string) error { return LoadModules(path) }
 func loadPack(path string) error { return LoadModules(path) }
 func packModule(path string) error { return LoadModules(path) }
 `,
-	"internal/graph/frameworks/frameworks.go": `package frameworks
+	"internal/frameworks/load.go": `package frameworks
 
 import "example.com/fixture/internal/docload"
 

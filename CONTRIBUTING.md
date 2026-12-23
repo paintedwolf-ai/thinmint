@@ -25,7 +25,7 @@ Maintained Go files, directories, and production Go types are checked against [t
 Inspect current sizes and headroom before editing a file or directory:
 
 ```sh
-THINMINT_BUDGET_INSPECT=internal/graph/lower.go go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
+THINMINT_BUDGET_INSPECT=internal/graph/lower/lower.go go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
 ```
 
 Run the same uncached check CI runs against your base branch:
