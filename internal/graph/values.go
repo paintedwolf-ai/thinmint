@@ -722,9 +722,6 @@ func (f *frame) run(events []event) {
 			if (callConfinement{f}).confineReceiverStateChange(e, v) {
 				continue
 			}
-			if v.Receiver != nil && v.Receiver.Double && !v.Receiver.DoubleConfigured && v.Receiver.Origin != nil && v.Receiver.Origin.Target == "double:mockito:plain_mock" {
-				continue
-			}
 			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
 				reason := "unresolved call"
 				if strings.HasSuffix(v.Name, "!") {

@@ -169,7 +169,7 @@ func TestHelperDoubleConfiguration(t *testing.T) {
 	}
 }
 
-func TestMockitoPlainMockVsSpyAndUserCode(t *testing.T) {
+func TestMockitoUncertaintyControls(t *testing.T) {
 	hasUnknownAtLine := func(ts *Test, line int) bool {
 		for _, u := range ts.Unknowns {
 			if u.Site.Line == line {
@@ -178,15 +178,6 @@ func TestMockitoPlainMockVsSpyAndUserCode(t *testing.T) {
 		}
 		return false
 	}
-
-	t.Run("plain 1-arg mock call leaves no unresolved unknown at store.put", func(t *testing.T) {
-		ts := testSingle(t, map[string]string{
-			"WildTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass WildTest {\n  @Test void wild() {\n    var store = mock(Store.class);\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
-		}, "WildTest.wild")
-		if hasUnknownAtLine(ts, 6) {
-			t.Fatalf("plain 1-arg mock() call should not emit unresolved unknown at store.put (line 6), got %+v", ts.Unknowns)
-		}
-	})
 
 	t.Run("mock with CALLS_REAL_METHODS preserves unresolved unknown at store.put", func(t *testing.T) {
 		ts := testSingle(t, map[string]string{
