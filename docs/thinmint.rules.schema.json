@@ -303,22 +303,6 @@
             },
             {
               "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "always_taken"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
