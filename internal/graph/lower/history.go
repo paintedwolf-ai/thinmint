@@ -98,3 +98,17 @@ func (e *event) has(what any, seen map[*event]verdict) verdict {
 	}
 	return absent
 }
+
+// hasFailedCheck reports whether a history already records a failure exit for c.
+func (e *event) hasFailedCheck(c *graph.Check, seen map[*event]bool) bool {
+	for ; e != nil && !seen[e]; e = e.before {
+		seen[e] = true
+		if ex, ok := e.what.(*graph.Exit); ok && ex.Kind == byFailure && ex.Check == c {
+			return true
+		}
+		if two, joins := e.what.(either); joins {
+			return two[0].hasFailedCheck(c, seen) && two[1].hasFailedCheck(c, seen)
+		}
+	}
+	return false
+}
