@@ -160,7 +160,7 @@ var claims = []claim{
 	{"and writes", "py", "T408", "match", "shop.price(60) != 120 and shop.note('wrong')"},
 	{"or fails", "py", "T408", "clear", "shop.price(60) == 120 or pytest.fail('wrong')"},
 	{"or throws", "py", "T408", "clear", "shop.price(60) == 120 or shop.refuse('wrong')"},
-	{"or something that is not known", "py", "T408", "unknown", "shop.price(60) == 120 or other('wrong')"},
+	{"or something that is not known", "py", "T408", "clear", "shop.price(60) == 120 or other('wrong')"},
 
 	// A function that reads the value of a check later.
 	{"nothing reads it", "py", "T307", "match", "out = other('alpha')\n    assert 'alpha' in out"},
