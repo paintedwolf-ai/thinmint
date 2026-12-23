@@ -6,6 +6,7 @@ pairs:
   positive:
     expect: [match]
     value: ""
+    waits: "after the switch: that taking a value apart asks only for its size"
   control:
     expect: [clear]
   unknown:

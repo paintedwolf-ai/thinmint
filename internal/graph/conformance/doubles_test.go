@@ -116,6 +116,20 @@ func NewMockSource(t interface {
 }
 `
 
+// waiting says why the common tree leaves a case open until after the switch.
+var waiting = map[string]string{
+	"py T608 set where a type fixes the members":     "a member that is set on a double of a type that is not known",
+	"go T610 a call that may come":                   "an expected call that need not come",
+	"go T610 an expected call that nothing verifies": "that nothing verifies an expected call",
+	"go T610 one argument of a call":                 "that nothing verifies an expected call",
+	"py T610 any argument of an awaited call":        "checks of awaited calls",
+	"py T702 check without what it compares with":    "an assertion that gets too few arguments",
+	"py T702 check of an awaited call":               "checks of awaited calls",
+	"go T702 generated, verified by its maker":       "doubles that a tool generated",
+	"py T602 py_other_value_control":                 "a double that a variable of the module holds",
+	"py T602 py_swapped_match":                       "a double that a variable of the module holds",
+}
+
 func TestDoublesThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	for _, c := range doubled {
@@ -136,8 +150,10 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 				}
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
-			if got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files}); !slices.Contains(strings.Fields(c.want), got) {
-				t.Errorf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source)
+			want := pairCase{Expect: strings.Fields(c.want), Waits: waiting[c.surface+" "+c.rule+" "+c.name], files: files}
+			got, detail, r := answer(plan, p, &want)
+			if msg := want.judgeWaiting(got, detail); msg != "" {
+				t.Errorf("%s [%s]\n%s", msg, r.reasons(), c.source)
 			}
 		})
 	}
@@ -155,8 +171,12 @@ func TestExamplesAboutDoubles(t *testing.T) {
 				continue
 			}
 			t.Run(rule.ID+"/"+ex.Name, func(t *testing.T) {
-				if got, detail := exemplified(plan, rule, ex); detail != "" || got != ex.Expect {
-					t.Errorf("got %s, want %s; %s", got, ex.Expect, detail)
+				want := pairCase{Expect: []string{ex.Expect}, Waits: waiting[ex.Surface+" "+rule.ID+" "+ex.Name]}
+				got, detail := exemplified(plan, rule, ex)
+				if detail != "" && got == ex.Expect {
+					t.Errorf("another witness: %s", detail)
+				} else if msg := want.judgeWaiting(got, detail); msg != "" {
+					t.Error(msg)
 				}
 			})
 		}

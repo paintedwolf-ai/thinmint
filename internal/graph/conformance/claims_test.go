@@ -137,12 +137,13 @@ var claims = []claim{
 
 	// A check behind the call that has to fail. Its own failure is no ValueError,
 	// but an unknown type may take it.
-	{"behind a narrow type", "py", "T409", "match", "with pytest.raises(ValueError):\n        x = work(1)\n        assert x == 1"},
-	{"behind two narrow types", "py", "T409", "match", "with pytest.raises((ValueError, KeyError)):\n        x = work(1)\n        assert x == 1"},
-	{"behind the widest type", "py", "T409", "clear", "with pytest.raises(Exception):\n        x = work(1)\n        assert x == 1"},
-	{"behind an outside type", "py", "T409", "unknown", "with pytest.raises(other.Exception):\n        x = work(1)\n        assert x == 1"},
-	{"behind a type that nothing declares", "py", "T409", "unknown", "with pytest.raises(CustomError):\n        x = work(1)\n        assert x == 1"},
-	{"behind a known and an unknown type", "py", "T409", "unknown", "with pytest.raises((ValueError, other.Error)):\n        x = work(1)\n        assert x == 1"},
+	{"behind a narrow type", "py", "T409", "match", "with pytest.raises(ValueError):\n        x = work(shop.price(-1))\n        assert x == 1"},
+	{"behind two narrow types", "py", "T409", "match", "with pytest.raises((ValueError, KeyError)):\n        x = work(shop.price(-1))\n        assert x == 1"},
+	{"behind the widest type", "py", "T409", "clear", "with pytest.raises(Exception):\n        x = work(shop.price(-1))\n        assert x == 1"},
+	{"behind an outside type", "py", "T409", "unknown", "with pytest.raises(other.Exception):\n        x = work(shop.price(-1))\n        assert x == 1"},
+	{"behind a type that nothing declares", "py", "T409", "unknown", "with pytest.raises(CustomError):\n        x = work(shop.price(-1))\n        assert x == 1"},
+	{"behind a known and an unknown type", "py", "T409", "unknown", "with pytest.raises((ValueError, other.Error)):\n        x = work(shop.price(-1))\n        assert x == 1"},
+	{"behind a call that never fails", "py", "T409", "clear", "with pytest.raises(ValueError):\n        x = work(1)\n        assert x == 1"},
 
 	// A handler that may take the failure of a check.
 	{"takes every exception", "py", "T624", "match", "try:\n        assert shop.price(1) == 2\n    except Exception:\n        pass"},
