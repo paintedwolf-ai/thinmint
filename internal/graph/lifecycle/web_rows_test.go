@@ -31,9 +31,12 @@ func TestWebRows(t *testing.T) {
 		`v.test("a")`:                                                               "a never",
 		`v.test("a", {skip: true}` + body:                                           "a never",
 		`v.test("a", {skip: "why"}` + body:                                          "a never",
-		`v.test("a", {skip: false}` + body:                                          "a unknown", // two options hold and disagree
+		`v.test("a", {skip: false}` + body:                                          "a runs",
 		`v.test("a", {skip: x}` + body:                                              "a unknown",
-		`n.test("a", {skip: false}` + body:                                          "a unknown",
+		`v.test("a", {skip: null}` + body:                                           "a runs",
+		`v.test("a", {skip: 0}` + body:                                              "a runs",
+		`n.test("a", {skip: false}` + body:                                          "a runs",
+		`n.test("a", {skip: 0}` + body:                                              "a never",
 		`v.test("a", {timeout: 5}` + body:                                           "a runs",
 		`v.test.skipIf(x)("a"` + body:                                               "a when",
 		`v.test.each([[1, 2], [3, 4]])("a", (x, y) => {})`:                          "a runs",
@@ -42,11 +45,11 @@ func TestWebRows(t *testing.T) {
 		`const test = b.test.extend({}); test.if(x)("a"` + body:                     "a when",
 		`test.each([1])("a", (x) => {})`:                                            "a runs",
 		`describe("s", () => { it("a"` + body + `; it.only("b"` + body + ` })`:      "s/a never, s/b runs",
-		`xit("a"` + body:                                  "a never",
-		`n.test("a", {skip: "why"}` + body:                "a never",
-		`n.describe("s", () => { n.it("a"` + body + ` })`: "s/a runs",
-		`tape.test("a", (t) => { t.end() })`:              "a runs",
-		`tape.skip("a", (t) => { t.end() })`:              "a never",
+		`xit("a"` + body:                                                            "a never",
+		`n.test("a", {skip: "why"}` + body:                                          "a never",
+		`n.describe("s", () => { n.it("a"` + body + ` })`:                           "s/a runs",
+		`tape.test("a", (t) => { t.end() })`:                                        "a runs",
+		`tape.skip("a", (t) => { t.end() })`:                                        "a never",
 	} {
 		tree, err := syntax.Parse("a.test.ts", st.Surface(t, "ts"), []byte(source))
 		if err != nil {

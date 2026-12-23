@@ -9,7 +9,7 @@ names:
     instance: test
     result: ignored
     options:
-    - {at: {argument: expected}, then: {modifies: [must_fail]}}
+    - {at: {argument: expected}, not: [], then: {modifies: [must_fail]}}
   Before: {registers: hook, by: annotation, when: before, each: test}
   After: {registers: hook, by: annotation, when: after, each: test}
   BeforeClass: {registers: hook, by: annotation, when: before, each: scope}

@@ -1127,15 +1127,21 @@ fixture:
 ```
 
 The fields in `then` replace those of the row if the place in `at` holds one of the
-values in `is`, a value of the type in `type`, or anything if there is neither. A value in
-`is` can be the full name of a constant, as in `{name: System.StringComparison.Ordinal}`.
-Another constant of the same type is another value, and any other name may hold it. They
-are unknown if that cannot be decided, or if two options that apply disagree. The
-types are those of `takes`, and `failure`: a class of the failure types or an instance
-of one, which is then no `class` or `object`. If options ask for the type of an argument
-and it has none that they name, the argument has no meaning. If `callable` is the only type
-they ask for, the row itself is for every other value, and a value of no known type is
-taken for no function. The check records that assumption.
+values in `is` or a value of the type in `type`. With `not` they do for anything there
+but the values it lists, which switch the option off: `{at: {argument: match}, not:
+[{literal: "null"}]}` for `raises(X, match=None)`. An option on an argument needs one of
+these or `matches`, and `not: []` says that every value counts. The values under `not`
+come from the framework's source, since an empty text or 0 can switch an option off too.
+`{literal: "null"}` is the language's own null, and JavaScript's `undefined` is not. A
+value in `is` or `not` can be the full name of a constant, as in `{name:
+System.StringComparison.Ordinal}`. Another constant of the same type is another value,
+and any other name may hold it. They are unknown if that cannot be decided, or if two
+options that apply disagree. The types are those of `takes`, and `failure`: a class of
+the failure types or an instance of one, which is then no `class` or `object`. If
+options ask for the type of an argument and it has none that they name, the argument has
+no meaning. If `callable` is the only type they ask for, the row itself is for every
+other value, and a value of no known type is taken for no function. The check records
+that assumption.
 
 `matches` stands in place of `is` and is a regular expression, in Go's syntax and not
 anchored, that a text must match. It is only for a rule that the runner documents, and
@@ -1227,7 +1233,8 @@ differ are unequal only if their types are the same. 0.0 against -0.0 is unknown
 tells them apart and .NET does not. So is a type in the tree with another comparison that a
 framework can ask first, such as a C# type with `CompareTo` and without `IEquatable<T>`. With `deep` beside `method`, the
 elements of lists and arrays are compared, also of those inside, and the members of an
-object are not. With `elements` instead, only the elements of the outer collection are
+object are not. An array inside a list is unknown, since AssertJ and Truth leave it to
+the `equals` of the list, and others compare its elements. With `elements` instead, only the elements of the outer collection are
 compared, each by the other words given, so with `method` an array inside a list equals
 only itself. `deep` and `elements` exclude each other. With `culture`, texts are compared by the rules of the current culture, as .NET
 does in many places. That is exact for two constants of ASCII letters, digits and single
@@ -1548,7 +1555,7 @@ change. Every call records the binding its callee was read from.
 
 | Field | Values |
 |---|---|
-| `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. One that does not resolve is unknown. |
+| `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. Without `member` every member is replaced, as by `mockkObject(Shop)`. One that does not resolve is unknown. A double without `replaces` is a value that the call gives. |
 | `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |

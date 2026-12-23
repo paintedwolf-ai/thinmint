@@ -14,6 +14,7 @@ names:
     yields: pytest-raises
     options:
     - at: {argument: match}
+      not: [{literal: "null"}] # AbstractRaises._check_match
       then: {kind: pattern, syntax: regex, view: message, operands: [{failure: [{argument: 0}, {argument: expected_exception}], default: builtins.BaseException}, {expected: match}]}
   warns:
     effect: check

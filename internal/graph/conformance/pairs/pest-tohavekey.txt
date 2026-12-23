@@ -1,0 +1,29 @@
+obligation: "A key or a part of a map is not one of its values."
+pairs:
+- surface: php
+  rule: kind_contains
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- php/positive/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toContain("ab");
+});
+-- php/control/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->toHaveKey("ab");
+});
+-- php/unknown/tests/XTest.php --
+<?php
+test('x', function (): void {
+    $got = f(1);
+    expect($got)->$check("ab");
+});
