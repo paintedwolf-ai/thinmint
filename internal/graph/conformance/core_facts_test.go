@@ -414,10 +414,30 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 	gone := func(check, thrown string) map[string]string {
 		return golang("import (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/require\"\n)\n\nfunc TestTotal(t *testing.T) {\n\trequire." + check + "func() { panic(" + thrown + ") })\n\trequire.Equal(t, 2, total(1))\n}\n")
 	}
+	// The function under test is outside the tree, in it, or in the test file.
+	loaded := func(expects, where string) map[string]string {
+		load := "def load(x):\n    if x < 0:\n        raise ValueError(f'bad {x}')\n    return x\n"
+		files := map[string]string{"test_shop.py": "import pytest\nfrom shop import total\nfrom other import load\n\ndef test_total():\n    with pytest.raises(" + expects + "):\n        load(-1)\n    assert total(1) == 2\n"}
+		switch where {
+		case "tree":
+			files["other.py"] = load
+		case "test":
+			files["test_shop.py"] = strings.Replace(files["test_shop.py"], "from other import load\n", "\n"+load, 1)
+		}
+		return files
+	}
 	for name, c := range map[string]struct {
 		files map[string]string
 		want  string
 	}{
+		"outside":                             {loaded("ValueError", ""), always},
+		"outside, message":                    {loaded("ValueError, match='bad'", ""), always},
+		"in the tree":                         {loaded("ValueError", "tree"), always},
+		"in the tree, message":                {loaded("ValueError, match='bad'", "tree"), always},
+		"in the test":                         {loaded("ValueError", "test"), always},
+		"in the test, message":                {loaded("ValueError, match='bad'", "test"), always},
+		"in the test, message and other type": {loaded("KeyError, match='bad'", "test"), never},
+
 		"type":                       {py("ValueError", "ValueError('x')"), always},
 		"other type":                 {py("ValueError", "KeyError('x')"), never},
 		"tuple with the type":        {py("(KeyError, ValueError)", "ValueError('x')"), always},
@@ -427,7 +447,7 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		"tuple with something else":  {py("(KeyError, *make())", "ValueError('x')"), open},
 		"tuple with an unknown type": {py("(KeyError, make())", "ValueError('x')"), open},
 		"message":                    {py("ValueError, match='y'", "ValueError('x')"), open},
-		"message made at run time":   {py("ValueError, match='y'", "ValueError(message())"), open},
+		"message made at run time":   {py("ValueError, match='y'", "ValueError(message())"), always},
 		"message and another type":   {py("ValueError, match='y'", "KeyError('x')"), never},
 		"message that is null":       {py("ValueError, match=None", "ValueError('x')"), always},
 		"called":                     {call("ValueError", "ValueError('x')"), always},
@@ -440,8 +460,8 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		"go other value":          {gone("PanicsWithValue(t, \"y\", ", "\"x\""), never},
 		"go other number":         {gone("PanicsWithValue(t, 3, ", "4"), never},
 		"go number and real":      {gone("PanicsWithValue(t, 3, ", "3.0"), open},
-		"go value made elsewhere": {gone("PanicsWithValue(t, \"y\", ", "total(1)"), open},
-		"go message":              {gone("PanicsWithError(t, \"y\", ", "total(1)"), open},
+		"go value made elsewhere": {gone("PanicsWithValue(t, \"y\", ", "total(1)"), always},
+		"go message":              {gone("PanicsWithError(t, \"y\", ", "total(1)"), always},
 	} {
 		x := lowered(t, c.files)
 		last := x.Checks[len(x.Checks)-1]
