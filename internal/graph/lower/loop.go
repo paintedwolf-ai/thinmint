@@ -53,6 +53,7 @@ func (l *looping) each(over syntax.Node) flow {
 	}
 	l.facts.Collection = l.collectionAt(over)
 	l.fails("iterate", over)
+	spread{&l.state}.wentThrough(guard)
 	return l.repeat(guard, func() {
 		if t := l.n.One(syntax.PartTarget); t.Valid() {
 			l.place(t, guard)
