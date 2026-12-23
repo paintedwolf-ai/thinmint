@@ -29,8 +29,8 @@ type turn struct {
 	before *turn
 }
 
-// mixed stands for the turns of paths that became one though they differ.
-var mixed = &turn{}
+// anyTurn stands for the turns of paths that became one though they differ.
+var anyTurn = &turn{}
 
 func (t *turn) same(o *turn) bool {
 	for t != o {
@@ -46,18 +46,32 @@ func (t *turn) or(o *turn) *turn {
 	if t.same(o) {
 		return t
 	}
-	return mixed
+	return anyTurn
 }
 
 // without forgets a condition that turned out to be what a check states.
 func (t *turn) without(guard *graph.Value) *turn {
 	switch {
-	case t == nil || t == mixed:
+	case t == nil || t == anyTurn:
 		return t
 	case t.of == guard:
 		return t.before
 	}
 	return &turn{t.of, t.truth, t.before.without(guard)}
+}
+
+// turnedBefore returns what makes every path forget the conditions that it takes
+// from now on. The parts of a condition are no conditions of their own.
+func (f *flow) turnedBefore() func() {
+	if !f.live() || slices.ContainsFunc(f.paths, func(p path) bool { return !p.turned.same(f.paths[0].turned) }) {
+		return func() {}
+	}
+	was := f.paths[0].turned
+	return func() {
+		for i := range f.paths {
+			f.paths[i].turned = was
+		}
+	}
 }
 
 // event is something that happened on a path: a *graph.Check, *graph.Operation,
@@ -492,7 +506,12 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 			b.known = w.more(b.known, guard, nil, false)
 			a.turned, b.turned = &turn{guard, true, p.turned}, &turn{guard, false, p.turned}
 			yes.paths, no.paths = append(yes.paths, a), append(no.paths, b)
-		} else if is {
+			continue
+		}
+		if composed(guard) {
+			p.turned = &turn{guard, is, p.turned} // its parts have decided it
+		}
+		if is {
 			yes.paths = append(yes.paths, p)
 		} else {
 			no.paths = append(no.paths, p)
