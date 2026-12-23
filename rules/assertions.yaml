@@ -1197,6 +1197,15 @@ rules:
         class FlagTest(unittest.TestCase):
             def test_flag(self):
                 self.assertFalse(True)
+  - name: py_nonempty_is_false_control
+    surface: py
+    expect: clear
+    files:
+      test_const.py: |
+        import unittest
+        class FlagTest(unittest.TestCase):
+            def test_flag(self):
+                self.assertFalse((1, 2))
   - name: go_hidden_check_unknown
     surface: go
     expect: unknown
