@@ -240,7 +240,6 @@ x.ShouldBeOfType<string>() x.ShouldNotBeOfType<string>()`},
 x.Should().BeSameAs(y) x.Should().NotBeSameAs(y)
 x.Should().BeTrue() x.Should().BeFalse()
 x.Should().BeNull() x.Should().NotBeNull()
-x.Should().BeEquivalentTo("a") x.Should().NotBeEquivalentTo("a")
 x.Should().BeAfter(y) x.Should().NotBeAfter(y)
 x.Should().BeInRange(1,3) x.Should().NotBeInRange(1,3)
 x.Should().BeCloseTo(y,1) x.Should().NotBeCloseTo(y,1)
@@ -395,7 +394,8 @@ func TestFluentAssertionsRows(t *testing.T) {
 		{`x.Should().BeTrue()`, "truthy(x)"},
 		{`x.Should().BeNull()`, "absent(x)"},
 		{`x.Should().NotBeNull().And.Be(3)`, "present(x); equal method(x expected:3)"},
-		{`x.Should().BeEquivalentTo("a")`, "equal ignores_case(x expected:a)"},
+		{`x.Should().BeEquivalentTo("a")`, "(x)?"},
+		{`x.Should().BeEquivalentTo(new Shop())`, "superset deep partial same_size ignores_order(x expected:?)"},
 		{`x.Should().BeEquivalentTo(y, o => o.WithStrictOrdering())`, "(x)?"},
 		{`x.Should().BeGreaterThan(3)`, "gt(x bound:3)"},
 		{`x.Should().NotBeAfter(y)`, "le(x bound:y)"},
@@ -410,6 +410,7 @@ func TestFluentAssertionsRows(t *testing.T) {
 		{`x.Should().StartWith("a")`, "prefix(x expected:a)"},
 		{`x.Should().NotStartWithEquivalentOf("a")`, "not prefix ignores_case(x expected:a)"},
 		{`x.Should().Contain("a")`, "contains method(x expected:a)"},
+		{`x.Should().NotContain(new[] { 1, 2 })`, "(x)?"},
 		{`x.Should().Contain(n => n > 3)`, "contains method(x predicate:lambda)"},
 		{`x.Should().ContainKey("a")`, "has_key(x key:a)"},
 		{`x.Should().BeEmpty()`, "empty(x)"},

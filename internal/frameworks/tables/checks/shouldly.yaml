@@ -78,36 +78,36 @@ names:
     - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {kind: excludes, operands: [{expected: 0}, {message: 2}]}}
     - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {kind: excludes, compares: [ignores_case], operands: [{expected: 0}, {message: 2}]}}
   ShouldStartWith:
-    takes: {names: [expected, caseSensitivity, customMessage]}
+  - {takes: {count: [1]}, effect: check, kind: prefix, compares: [ignores_case], subject: receiver, operands: [{expected: 0}]}
+  - takes: {count: [2, 3], names: [expected, caseSensitivity, customMessage]}
     effect: check
-    kind: prefix
-    compares: [ignores_case]
+    kind: unknown
     subject: receiver
-    operands: [{expected: 0}, {message: 2}]
+    operands: [{expected: 0}, {arguments: 1}, {message: 2}]
     options:
-    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {compares: []}}
-    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {compares: [ignores_case]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {kind: prefix, operands: [{expected: 0}, {message: 2}]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {kind: prefix, compares: [ignores_case], operands: [{expected: 0}, {message: 2}]}}
   ShouldNotStartWith:
-    takes: {names: [expected, caseSensitivity, customMessage]}
+  - {takes: {count: [1]}, effect: check, kind: prefix, compares: [ignores_case], subject: receiver, operands: [{expected: 0}], negates: next}
+  - takes: {count: [2, 3], names: [expected, caseSensitivity, customMessage]}
     effect: check
-    kind: prefix
-    compares: [ignores_case]
+    kind: unknown
     subject: receiver
-    operands: [{expected: 0}, {message: 2}]
+    operands: [{expected: 0}, {arguments: 1}, {message: 2}]
     negates: next
     options:
-    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {compares: []}}
-    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {compares: [ignores_case]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {kind: prefix, operands: [{expected: 0}, {message: 2}]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {kind: prefix, compares: [ignores_case], operands: [{expected: 0}, {message: 2}]}}
   ShouldEndWith:
-    takes: {names: [expected, caseSensitivity, customMessage]}
+  - {takes: {count: [1]}, effect: check, kind: suffix, compares: [ignores_case], subject: receiver, operands: [{expected: 0}]}
+  - takes: {count: [2, 3], names: [expected, caseSensitivity, customMessage]}
     effect: check
-    kind: suffix
-    compares: [ignores_case]
+    kind: unknown
     subject: receiver
-    operands: [{expected: 0}, {message: 2}]
+    operands: [{expected: 0}, {arguments: 1}, {message: 2}]
     options:
-    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {compares: []}}
-    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {compares: [ignores_case]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {kind: suffix, operands: [{expected: 0}, {message: 2}]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {kind: suffix, compares: [ignores_case], operands: [{expected: 0}, {message: 2}]}}
   # The message can stand before or after the case.
   ShouldNotEndWith:
   - {takes: {count: [1]}, effect: check, kind: suffix, compares: [ignores_case], subject: receiver, operands: [{expected: 0}], negates: next}
