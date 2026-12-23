@@ -279,6 +279,29 @@ func TestSiblingsHaveTheirOwnPlace(t *testing.T) {
 	}
 }
 
+// What another node states is not unread beside it.
+func TestStatedOnceIsNotUnread(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		surface, src string
+		opaque       int
+	}{
+		{"php", "<?php namespace A\\B; f();", 0},
+		{"kt", "class A @Inject constructor(val a: Int)", 0},
+		{"kt", "class A @Inject internal constructor(val a: Int)", 0},
+		{"py", "x = '(\\S*)'", 0},
+		{"cpp", "extern unsigned A b;", 1},
+	} {
+		root := surfaceTree(t, c.surface, c.src).Root()
+		if n := tally(root, func(n Node) bool { return n.Kind() == Opaque || n.Kind() == Loss }); n != c.opaque {
+			t.Errorf("%q has %d opaque nodes, not %d", c.src, n, c.opaque)
+		}
+		if has(root, func(n Node) bool { return n.Kind() == Literal && !n.Has(IsComplete) }) {
+			t.Errorf("%q has a text that is not complete", c.src)
+		}
+	}
+}
+
 func surfaceTree(t *testing.T, surface, src string) *Tree {
 	t.Helper()
 	i := slices.IndexFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == surface })

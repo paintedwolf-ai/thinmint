@@ -55,7 +55,7 @@ kinds:
   namespace_definition:
     cases:
     - {when: [{has: {field: body}}], is: class, set: {form: namespace, name: {from: {field: name}}}, parts: {members: {in: [{field: body}, {child: [statement]}]}}}
-    - {transparent: none}
+    - {transparent: none, ignores: {name: the module has it}}
   namespace_name: {fold: {child: [name]}, is: member}
   # `use function` and `use const` say which names they mean. A plain `use` names a
   # class and a namespace.
