@@ -6,7 +6,7 @@ import (
 )
 
 type Report struct {
-	Diagnostics           []Diagnostic `json:"-"`
+	Diagnostics           []Diagnostic `json:"every_test,omitempty"`
 	baseFindingIDs        map[string]bool
 	unprovenNew           map[string]bool
 	fullGated             []Finding
