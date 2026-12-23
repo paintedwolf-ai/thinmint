@@ -86,7 +86,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
 	add(FactClassPrimitive, "precedes_in_region exit_check", "Exit", "Check")
 	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before", "Test", "Check")
-	add(FactClassPrimitive, "checks_nothing_on", "Test", "Path")
+	add(FactClassPrimitive, "checks_nothing_on always_taken", "Test", "Path")
 	add(FactClassPrimitive, "modeled_check", "Check")
 
 	// Flow & Unknown primitives (FM04, FM05).
@@ -219,6 +219,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("on_modeled_path", qEarly, "fatality", "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known")
 	doc("all_paths_exit_before", qEarly, "fatality", "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws")
 	doc("checks_nothing_on", qEarly, "branches_and_loops", "No check runs on the control-flow path.", "the path is unknown or merged, or an unknown call on it gets a value that a check could be about")
+	doc("always_taken", qEarly, "branches_and_loops", "Each run of the test takes the control-flow path, because no other path exists. Never false.", "another path of the test exists, or the path is unknown or merged")
 	doc("modeled_check", qEarly, "checks", "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")
 
 	// What a check compares

@@ -1,0 +1,64 @@
+obligation: "A helper of the project that a handler calls can raise the failure again."
+pairs:
+- surface: py
+  rule: T624
+  positive:
+    expect: [match]
+    note: "the helper only writes"
+  control:
+    expect: [clear]
+    note: "the helper raises"
+  unknown:
+    expect: [unknown]
+    note: "no source shows strict"
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import shop
+
+
+def again(failure):
+    print(failure)
+
+
+def test_price():
+    try:
+        assert shop.price(1) == 2
+    except AssertionError as failure:
+        again(failure)
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+def again(failure):
+    raise failure
+
+
+def test_price():
+    try:
+        assert shop.price(1) == 2
+    except AssertionError as failure:
+        again(failure)
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+from vendor import strict
+
+import shop
+
+
+def again(failure):
+    if strict():
+        raise failure
+
+
+def test_price():
+    try:
+        assert shop.price(1) == 2
+    except AssertionError as failure:
+        again(failure)

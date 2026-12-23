@@ -1,0 +1,40 @@
+obligation: "A check that certainly fails still leaves success unproven when an unresolved guard in its handler can raise again."
+pairs:
+- surface: py
+  rule: T624
+  positive:
+    expect: [match]
+    note: "assert False fails and every exit from the handler succeeds"
+  control:
+    expect: [clear]
+    note: "assert False fails and the settled guard always re-raises"
+  unknown:
+    expect: [unknown]
+    note: "assert False fails, but the unresolved guard can re-raise so success is not proven"
+-- py/positive/test_certain.py --
+import os
+
+
+def test_certain():
+    try:
+        assert False
+    except AssertionError as failure:
+        if os.environ.get("STRICT"):
+            print(failure)
+-- py/control/test_certain.py --
+def test_certain():
+    try:
+        assert False
+    except AssertionError as failure:
+        if True:
+            raise
+-- py/unknown/test_certain.py --
+import os
+
+
+def test_certain():
+    try:
+        assert False
+    except AssertionError as failure:
+        if os.environ.get("STRICT"):
+            raise
