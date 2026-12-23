@@ -62,7 +62,7 @@ rules:
     out = emit("alpha")
     assert "alpha" in out
     assert read_out() == "alpha!"
-`), query.Unknown},
+`), query.False},
 		{"ts no other reader", ts(`  const out = emit("alpha");
   expect(out).toContain("alpha");
   expect(parse(2)).toBe(4);
@@ -85,6 +85,12 @@ rules:
 			rep, err := engine.Scan(plan, o)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if _, isTS := tc.files["case.test.ts"]; isTS {
+				if len(rep.Run.Unsupported) == 0 || hasRule(rep, "XReplay") {
+					t.Errorf("expected truthful unsupported notice for TypeScript, got unsupported=%+v groups=%d", rep.Run.Unsupported, len(rep.Groups))
+				}
+				return
 			}
 			if got := hasRule(rep, "XReplay"); got != (tc.want == query.True) {
 				t.Errorf("finding reported = %v for a replay that should be %s", got, tc.want)

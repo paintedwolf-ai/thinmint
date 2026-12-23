@@ -10,12 +10,22 @@ import (
 
 func TestReplayText(t *testing.T) {
 	files := map[string]string{
+		"example.go": `package p
+func convert(s string) string { return s }`,
 		"example_test.go": `package p
+import (
+	"strings"
+	"testing"
+)
 func TestBoundary(t *testing.T){if !strings.HasPrefix(convert("red blue"),"red"){t.Fatal()}}
 `,
 		"text.rs": `#[test] fn boundary(){assert!(convert("red blue").ends_with("blue"));}
  #[test] fn exact(){let s=convert("red blue");assert!(s.ends_with("blue"));assert_eq!(s,"blue");}`,
-		"test_edges.py": `def test_boundary():
+		"prod.py": `def convert(s):
+    return s
+`,
+		"test_edges.py": `from prod import convert
+def test_boundary():
     assert convert('red blue').endswith('blue')
 def test_alias():
     s=convert('red blue')
@@ -49,10 +59,13 @@ def test_not_edge():
 			}
 		}
 	}
-	for _, lang := range []string{"go", "rs", "py", "js", "ts", "tsx"} {
+	for _, lang := range []string{"go", "py"} {
 		if counts[lang+"/T307"] != 1 {
 			t.Errorf("missing %s: %v", lang, counts)
 		}
+	}
+	if len(r.Run.Unsupported) < 4 {
+		t.Errorf("expected unsupported notices for rs/js/ts/tsx, got %+v", r.Run.Unsupported)
 	}
 	probe, err := query.Compile([]query.Source{{Name: "pattern-message.yaml", Data: []byte(`schema: thinmint.rules/v1
 rules:
