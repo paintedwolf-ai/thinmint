@@ -100,6 +100,8 @@ names:
   called: {effect: check, kind: interaction}
   awaits: {effect: check, kind: interaction, evaluated: end, operands: [{call: 0, refers: declaration}], yields: expected}
   gives: {effect: double, sets: value, settles: value, operands: [{result: 0}], yields: double}
+  describes: {effect: double, operands: [{call: 0, group: m}], yields: double}
+  marks: {effect: check, kind: interaction, evaluated: verified, operands: [{call: replaced}, {count: {value: 1}, counts: least}]}
   step: {effect: step, sets: value, settles: value, operands: [{result: 0}]}
 `,
 	"links": `
@@ -730,6 +732,32 @@ func TestReplaces(t *testing.T) {
 	e, ok := Read(in, one)
 	if r := e.Steps[0].Replaces; !ok || shown(r.Object) != "o" || shown(r.Member) != "save" || r.Path.Valid() || len(e.Steps[0].Gaps) > 0 {
 		t.Errorf("got %+v", e.Steps[0])
+	}
+}
+
+// TestCheckOfADescribedCall marks a call for a later check, as in Setup(x => x.Save(3)).Verifiable().
+func TestCheckOfADescribedCall(t *testing.T) {
+	t.Parallel()
+	described := func(result draft) draft { return then(on("call.double"), "describes", lambda(result)) }
+	for name, c := range map[string]struct {
+		source draft
+		args   int
+		open   bool
+	}{
+		"call":              {then(described(st.Call(st.Dot(st.Name("o"), "save"), num("3"))), "marks"), 1, false},
+		"behind its result": {then(then(described(st.Call(st.Dot(st.Name("o"), "save"), num("3"))), "step", num("4")), "marks"), 1, false},
+		"nothing described": {then(on("call.double"), "marks"), 0, true},
+	} {
+		e, ok := Read(Context{Program: fake{}, Set: load(t)}, st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems))
+		s, args, calls := e.Steps[len(e.Steps)-1], 0, 0
+		for _, o := range s.Operands {
+			if o.Role == frameworks.AsCall {
+				args, calls = len(o.Arguments), calls+1
+			}
+		}
+		if !ok || s.Row.Effect != "check" || calls != min(1, c.args) || args != c.args || (len(s.Gaps)+len(s.Unknown) > 0) != c.open {
+			t.Errorf("%s: got %+v", name, s)
+		}
 	}
 }
 
