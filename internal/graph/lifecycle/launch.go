@@ -8,7 +8,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-const maxFollowed = 8 // calls between a test and what it registers
+const (
+	maxFollowed = 8    // calls between a test and what it registers
+	maxHelpers  = 5000 // calls that one test and its subtests are followed into
+)
 
 // ofHandle reports whether a name exists only on a value that a running test
 // gets.
@@ -41,6 +44,17 @@ func (e *engine) follow(n syntax.Node, p place) {
 	}
 	given := len(n.All(syntax.PartArguments)) > 0 && slices.ContainsFunc(id.Decl.All(syntax.PartParameters), func(q syntax.Node) bool { return e.isHandle(parameterType(q), p.parent) })
 	if !given && !e.ofClass(id.Decl, p.scope) {
+		return
+	}
+	outermost := p.parent
+	for outermost.parent != nil {
+		outermost = outermost.parent
+	}
+	if outermost.helpers++; outermost.helpers > maxHelpers {
+		if !p.parent.cut {
+			p.parent.cut = true
+			p.parent.gaps = append(p.parent.gaps, Gap{At: n, Missing: id, Reason: "the test calls more functions than are followed"})
+		}
 		return
 	}
 	p.calls, p.via, p.direct = append(slices.Clip(p.calls), id.Decl), append(slices.Clip(p.via), n), false
