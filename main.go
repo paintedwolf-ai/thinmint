@@ -460,13 +460,6 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			for _, extra := range f.Additional {
 				fmt.Fprintf(w, "    %s %s:%d · %s\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line, extra.ID)
 			}
-			if f.Witness != nil && len(f.Witness.AssumedCalls) > 0 {
-				parts := make([]string, len(f.Witness.AssumedCalls))
-				for i, call := range f.Witness.AssumedCalls {
-					parts[i] = fmt.Sprintf("%s (%s:%d)", terminal(strings.Join(strings.Fields(call.Name), " ")), terminal(call.Span.Path), call.Span.Line)
-				}
-				fmt.Fprintf(w, "    assumes returns: %s\n", strings.Join(parts, ", "))
-			}
 			for _, a := range f.Assumed {
 				fmt.Fprintf(w, "    assumes: %s: %s (%s:%d)\n", terminal(a.Reason), terminal(a.Name), terminal(a.Span.Path), a.Span.Line)
 			}

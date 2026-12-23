@@ -1103,6 +1103,10 @@ its configuration, a plugin of its own, a declaration or a type, that decides. I
 reaches every claim that relies on it, also through a double or a hook. A claim
 that would be the same without the assumption does not carry it.
 
+The engine adds one reason: a path that passes a call whose end is not known holds
+only if the call returns. One function lists what a finding relies on, and both its
+evidence and its assumptions come from there.
+
 An identity is never established by spelling, letter case, file name or the
 framework a file appears to use.
 

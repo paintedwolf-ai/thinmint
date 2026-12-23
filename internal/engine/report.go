@@ -111,22 +111,17 @@ type Finding struct {
 	// a finding never fails the gate.
 	Assumed []graph.Assumption `json:"assumed,omitempty"`
 }
-type AssumedCall struct {
-	Name string     `json:"name"`
-	Span graph.Span `json:"span"`
-}
 type Witness struct {
-	Type           string        `json:"type"`
-	Value          string        `json:"value"`
-	Validated      bool          `json:"validated,omitempty"`
-	ValidatedValue string        `json:"validated_value,omitempty"`
-	Cause          string        `json:"cause,omitempty"`
-	RejectingKind  string        `json:"rejecting_kind,omitempty"`
-	GroundSite     string        `json:"ground_site,omitempty"`
-	SecondSite     string        `json:"second_site,omitempty"`
-	CallName       string        `json:"call_name,omitempty"`
-	Assumptions    string        `json:"assumptions"`
-	AssumedCalls   []AssumedCall `json:"assumed_calls,omitempty"`
+	Type           string `json:"type"`
+	Value          string `json:"value"`
+	Validated      bool   `json:"validated,omitempty"`
+	ValidatedValue string `json:"validated_value,omitempty"`
+	Cause          string `json:"cause,omitempty"`
+	RejectingKind  string `json:"rejecting_kind,omitempty"`
+	GroundSite     string `json:"ground_site,omitempty"`
+	SecondSite     string `json:"second_site,omitempty"`
+	CallName       string `json:"call_name,omitempty"`
+	Assumptions    string `json:"assumptions"`
 }
 
 var Version = "local"

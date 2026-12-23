@@ -178,7 +178,7 @@ test("closure", () => {
 	}
 }
 
-func TestPathWitnessAssumedCallsInTextAndHTML(t *testing.T) {
+func TestAssumedCallOfAPathIsReported(t *testing.T) {
 	files := map[string]string{
 		"rows_test.go": `package p
 import "testing"
@@ -196,14 +196,13 @@ func TestRows(t *testing.T) {
 	if len(found) != 1 {
 		t.Fatalf("expected 1 T621 finding, got %d", len(found))
 	}
-	w := found[0].Witness
-	if w == nil || len(w.AssumedCalls) == 0 || w.AssumedCalls[0].Name != "setup" || w.AssumedCalls[0].Span.Line != 4 {
-		t.Fatalf("unexpected witness assumed calls: %+v", w)
+	if as := found[0].Assumed; len(as) == 0 || as[0].Name != "setup" || as[0].Span.Line != 4 {
+		t.Fatalf("unexpected assumptions: %+v", as)
 	}
 
 	var textBuf bytes.Buffer
 	writeText(&textBuf, r, false, nil)
-	if !strings.Contains(textBuf.String(), "assumes returns: setup (rows_test.go:4)") {
+	if !strings.Contains(textBuf.String(), "assumes: the call returns: setup (rows_test.go:4)") {
 		t.Fatalf("text output missing assumed calls:\n%s", textBuf.String())
 	}
 }
