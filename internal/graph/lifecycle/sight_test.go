@@ -33,7 +33,7 @@ names:
 surfaces: [js, ts]
 bind: [{base: plugin.Suite}]
 names:
-  Test: {registers: test, by: convention, convention: {prefix: Test, kind: method}}
+  Test: {registers: test, by: convention, convention: {prefix: Test, kind: member}}
 `
 	set := chainTables(t, methods, jsTable, tsTable)
 	suiteTree := st.File(t, st.Surface(t, "js"), "suite.js",
