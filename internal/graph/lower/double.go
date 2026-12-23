@@ -27,6 +27,8 @@ type double struct {
 type standing struct {
 	in    map[*slot][]*double
 	begun []*double
+
+	expected []*expectation
 }
 
 // stage puts doubles in their places and takes them away.
