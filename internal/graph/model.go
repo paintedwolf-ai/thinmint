@@ -141,7 +141,7 @@ func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 		if u.Call != nil && !p.Merged && !slices.Contains(p.Operations, u.Call) {
 			continue
 		}
-		if slices.ContainsFunc(u.Reach, func(v *Value) bool { return !v.TestingHandle }) {
+		if u.gotTested() {
 			return false, false
 		}
 	}
@@ -826,13 +826,17 @@ func (t *Test) ChecksClosed() bool {
 // HoldNoCheck says that none of some unknowns got a value under test.
 func HoldNoCheck(unknowns []*Unknown) bool {
 	for _, u := range unknowns {
-		for _, v := range u.Reach {
-			if !v.TestingHandle {
-				return false
-			}
+		if u.gotTested() {
+			return false
 		}
 	}
 	return true
+}
+
+// gotTested says that code which is not known got a value that a check could be
+// about. A handle and a literal are none.
+func (u *Unknown) gotTested() bool {
+	return slices.ContainsFunc(u.Reach, func(v *Value) bool { return !v.TestingHandle && !literal(v) })
 }
 
 func literal(v *Value) bool {

@@ -94,20 +94,41 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 
 // typeTells notes the type outside the project that a function declares for v.
 func (w *walker) typeTells(v *graph.Value, t syntax.Node) {
-	if t.Valid() && t.Kind() == syntax.Type {
-		if form := t.Attr(syntax.AttrForm); form != "" && form != "named" || t.Has(syntax.IsNullable) {
-			return
-		}
-		t = t.One(syntax.PartName)
-	}
-	if !t.Valid() {
-		return
-	}
-	if id := w.Identity(t); id.Outcome == resolve.External {
+	if id, ok := outside(w.Lowerer, t); ok {
 		known := w.about[v]
 		known.declared = &id
 		w.about[v] = known
 	}
+}
+
+// outside is the type that t names, if the project does not declare it.
+func outside(l *Lowerer, t syntax.Node) (resolve.Identity, bool) {
+	if t.Valid() && t.Kind() == syntax.Type {
+		if form := t.Attr(syntax.AttrForm); form != "" && form != "named" || t.Has(syntax.IsNullable) {
+			return resolve.Identity{}, false
+		}
+		t = t.One(syntax.PartName)
+	}
+	if !t.Valid() {
+		return resolve.Identity{}, false
+	}
+	id := l.Identity(t)
+	return id, id.Outcome == resolve.External
+}
+
+// willGive is the type that the language has of what a call gives, by what the
+// function declares. A double may stand in the place of the function.
+func willGive(w *state, n syntax.Node) (resolve.Identity, bool) {
+	fns, complete, _ := w.Functions(n.One(syntax.PartCallee))
+	if !complete || len(fns) != 1 || w.replaced || len(w.standing.begun) > 0 || fns[0].Has(syntax.IsAsync) {
+		return resolve.Identity{}, false
+	}
+	types := declaredResults(fns[0])
+	if len(types) != 1 {
+		return resolve.Identity{}, false
+	}
+	id, ok := outside(w.Lowerer, types[0])
+	return id, ok && slices.Contains(w.rules.ImportImplicit.Modules, id.Module)
 }
 
 // ofLanguage is the type of a value that the language itself has, whose methods

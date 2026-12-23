@@ -1,0 +1,80 @@
+obligation: "The size of a part says little if a number is written for it. Compared with the size of what the call got, it says how both depend on each other."
+pairs:
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- go/positive/prod.go --
+package p
+
+type Row struct {
+	Name string
+	Tags []string
+}
+
+type Cart struct{ Rows []Row }
+
+func load(tags []string) Cart { return Cart{Rows: []Row{{Name: "a", Tags: tags}}} }
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	tags := []string{"x", "y"}
+	cart := load(tags)
+	if len(cart.Rows[0].Tags) != 2 {
+		t.Fatal()
+	}
+}
+-- go/control/prod.go --
+package p
+
+type Row struct {
+	Name string
+	Tags []string
+}
+
+type Cart struct{ Rows []Row }
+
+func load(tags []string) Cart { return Cart{Rows: []Row{{Name: "a", Tags: tags}}} }
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	tags := given()
+	cart := load(tags)
+	if len(cart.Rows[0].Tags) != len(tags) {
+		t.Fatal()
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+type Row struct {
+	Name string
+	Tags []string
+}
+
+type Cart struct{ Rows []Row }
+
+func load(tags []string) Cart { return Cart{Rows: []Row{{Name: "a", Tags: tags}}} }
+-- go/unknown/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	tags := []string{"x", "y"}
+	cart := load(tags)
+	if len(cart.Rows[0].Tags) != 2 {
+		t.Fatal()
+	}
+	verify(cart)
+}

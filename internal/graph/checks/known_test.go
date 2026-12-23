@@ -16,6 +16,7 @@ const mockTest = `package shop
 import (
 	"github.com/acme/acme"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/suite"
 )
 
 const three = 3
@@ -34,7 +35,7 @@ func (b Busy) Matches(x any) bool { return true }
 func count() int                  { return 3 }
 func float32(n int) int           { return n }
 
-func check(m *Store, box Box, text string, other any) {
+func check(m *Store, box Box, text string, other any, s *suite.Suite) {
 	m.On("Get", HERE)
 }
 `
@@ -62,6 +63,8 @@ func TestAssumesNoMatcher(t *testing.T) {
 		`text`:           true,
 		`box`:            true,
 		`count()`:        true,
+		`s.T()`:          true, // a row says its type, and not that it is no matcher
+		`acme.Three()`:   true,
 		`any(count())`:   true,
 		`float32(3)`:     true, // a function of the project that hides the type
 	} {
@@ -94,7 +97,11 @@ type loaded struct{ fake }
 var onLoad = []resolve.Assumption{{Reason: resolve.FileLoaded, Name: "shop"}}
 
 func (loaded) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
-	if n.Kind() == syntax.Call && n.One(syntax.PartCallee).Name() == "made" {
+	callee := n.One(syntax.PartCallee)
+	if callee.Valid() && callee.Kind() == syntax.Member {
+		callee = callee.One(syntax.PartName)
+	}
+	if n.Kind() == syntax.Call && callee.Name() == "made" {
 		return []string{"text"}, onLoad
 	}
 	return fake{}.Kinds(n)
@@ -109,8 +116,9 @@ func TestReliesOnTheResolver(t *testing.T) {
 		source draft
 		want   bool
 	}{
-		"value that could be a matcher": {then(on("chain.expect", x()), "matches", on("m.is", st.Call(st.Name("made")))), true},
-		"value whose type is written":   {then(on("chain.expect", x()), "matches", on("m.is", text("y"))), false},
+		"value of a type outside":     {then(on("chain.expect", x()), "matches", on("m.is", on("call.made"))), true},
+		"value of a function unknown": {then(on("chain.expect", x()), "matches", on("m.is", st.Call(st.Name("made")))), false}, // its type does not count
+		"value whose type is written": {then(on("chain.expect", x()), "matches", on("m.is", text("y"))), false},
 	} {
 		tree := st.File(t, st.Surface(t, "py"), "x", c.source)
 		e, ok := Read(Context{Program: loaded{}, Set: load(t)}, tree.Root().One(syntax.PartItems))
