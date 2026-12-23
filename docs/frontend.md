@@ -1483,9 +1483,9 @@ test can end without a `verify`, the expected call leaves it unknown whether the
 checks anything.
 
 A member of a double with `members: same` and the result of a call that the double was
-told nothing about are doubles like it. Both reads of one member give the same double.
-A result is unknown if a member was read before, since that member may stand for it, as
-`return_value` does.
+told nothing about are doubles like it. Two reads of one member give the same double, as
+do two calls. A member whose row says what is `set` by writing it gives, when it is read,
+what a call of the double gives.
 
 ### Failure
 

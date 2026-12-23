@@ -15,7 +15,9 @@ var doubled = []struct {
 	{"unset member of a member", "py", "T608", "match", "c = MagicMock()\n    assert c.items.total()"},
 	{"set member", "py", "T608", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5"},
 	{"member given to the maker", "py", "T608", "unknown", "c = MagicMock(total=f)\n    assert c.total()"},
-	{"set through the result", "py", "T608", "unknown", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read()"},
+	{"set through the result", "py", "T608", "clear", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read()"},
+	{"another member of the result", "py", "T608", "match", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().close()"},
+	{"result set later", "py", "T608", "clear", "c = MagicMock()\n    c.open.return_value.size = 5\n    assert c.open().size"},
 	{"set on one path", "py", "T608", "unknown", "c = MagicMock()\n    if f():\n        c.total.return_value = 5\n    assert c.total()"},
 	{"count of calls", "py", "T608", "clear", "c = MagicMock()\n    c.total()\n    assert c.total.call_count == 1"},
 	{"whether called", "py", "T608", "clear", "c = MagicMock()\n    c.total()\n    assert c.total.called"},
@@ -23,6 +25,9 @@ var doubled = []struct {
 
 	{"echo", "py", "T602", "match", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5"},
 	{"echo of the maker", "py", "T602", "match", "c = MagicMock(return_value=5)\n    assert c() == 5"},
+	{"echo through the result", "py", "T602", "match", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read() == 5"},
+	{"awaited echo", "py", "T602", "match", "c = AsyncMock(return_value=5)\n    assert await c() == 5"},
+	{"echo that is not awaited", "py", "T602", "clear", "c = AsyncMock(return_value=5)\n    assert c() == 5"},
 	{"another value", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 6"},
 	{"echo beside a check of the call", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5\n    c.total.assert_called_once()"},
 	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
@@ -53,7 +58,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
 			files := map[string]string{
 				"shop.py":      "def price(x):\n    return x * 2\n",
-				"test_shop.py": "import shop\nfrom other import OTHER, f\nfrom unittest.mock import ANY, MagicMock, patch\n\n\ndef test_it():\n    " + c.source + "\n",
+				"test_shop.py": "import shop\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, patch\n\n\nasync def test_it():\n    " + c.source + "\n",
 			}
 			if c.surface == "js" {
 				files = map[string]string{"shop.test.js": "import { expect, test, vi } from 'vitest';\ntest('it', () => {\n  " + c.source + "\n});\n"}
