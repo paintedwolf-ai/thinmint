@@ -69,6 +69,16 @@ type ExampleTestReport struct {
 	Coverage []RuleExampleCoverage `json:"coverage,omitempty"`
 }
 
+// readsSource returns the first source file that a scan reads.
+func readsSource(files map[string]string, conventions *frameworks.Set) (string, bool) {
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		if _, source := language.ForPath(path); source && input(query.NormalizeExamplePath(path), conventions) {
+			return path, true
+		}
+	}
+	return "", false
+}
+
 // TestRuleExamples runs every inline example on every rule in p in memory,
 // without touching disk or executing scanned code. Outcomes (match, clear,
 // unknown) are derived independently for ONLY the selected rule and target
@@ -159,11 +169,14 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			}
 			if waits[ex.Surface] {
 				rep.Waiting[ex.Surface]++
-			} else {
-				rep.Total++
-				shown[ex.Surface] = true
+				if path, read := readsSource(ex.Files, conventions); read {
+					fail("not_waiting", fmt.Sprintf("a scan reads %s, but %q is not supported yet", path, ex.Surface))
+				}
+				continue
 			}
-			if !waits[ex.Surface] && !slices.Contains(measured, ex.Surface) {
+			rep.Total++
+			shown[ex.Surface] = true
+			if !slices.Contains(measured, ex.Surface) {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
 				continue
 			}
@@ -194,7 +207,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						fail("error", fmt.Sprintf("%s: %v", fpath, err))
 						return nil, nil, nil, false
 					}
-					if idx.Losses(fpath) > 0 && !waits[ex.Surface] {
+					if idx.Losses(fpath) > 0 {
 						fail("parse_error", fmt.Sprintf("syntax error in %s", fpath))
 						return nil, nil, nil, false
 					}
@@ -216,12 +229,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			}
 			if failed := open.Failed(); len(failed) > 0 {
 				fail("error", errors.Join(slices.Collect(maps.Values(failed))...).Error())
-				continue
-			}
-			if waits[ex.Surface] {
-				if len(allTests) > 0 {
-					fail("not_waiting", fmt.Sprintf("%d tests found in a language that is not supported yet", len(allTests)))
-				}
 				continue
 			}
 			if len(allTests) == 0 {
