@@ -5,6 +5,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
@@ -16,26 +17,27 @@ import (
 func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 	t.Parallel()
 
-	t.Run("real tsx call signature without body", func(t *testing.T) {
+	t.Run("real ts call signature without body", func(t *testing.T) {
 		t.Parallel()
-		files := map[string]string{
-			"a.test.tsx": "import { test } from 'vitest'\n\n" +
-				"export interface Formatter {\n" +
-				"  (input: string): string\n" +
-				"}\n" +
-				"test('after signature', () => {})\n",
+		surf := *st.Surface(t, "ts")
+		surf.Unresolved = "" // exercise real resolve.Program on TypeScript source
+		src := "import { test } from 'vitest'\n\n" +
+			"export interface Formatter {\n" +
+			"  (input: string): string\n" +
+			"}\n" +
+			"test('after signature', () => {})\n"
+		tree, err := syntax.Parse("a.test.ts", &surf, []byte(src))
+		if err != nil {
+			t.Fatal(err)
 		}
-		scan, trees := scanOf(t, frameworks.Builtin(), files)
-		if len(trees) != 1 {
-			t.Fatalf("expected 1 parsed tree, got %d", len(trees))
-		}
-		tree := trees[0]
 		if len(tree.Losses()) != 0 {
 			t.Fatalf("expected 0 parse losses, got %d", len(tree.Losses()))
 		}
 		if !hasAnonymousFunctionMember(tree.Root(), false) {
 			t.Fatal("fixture did not produce an anonymous bodyless Function member inside Class")
 		}
+		set := frameworks.Builtin()
+		scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
 		tests, open, err := scan.Discover(tree)
 		if err != nil {
 			t.Fatalf("unexpected discover error: %v", err)
