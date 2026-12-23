@@ -1,6 +1,7 @@
 surface: kt
 display: Kotlin
 extensions: [.kt, .kts]
+unresolved: answers for Kotlin are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns

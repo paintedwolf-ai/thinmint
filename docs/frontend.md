@@ -287,7 +287,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `module` | items* | `name`, where the source states one |
 | `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro |
-| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped` |
+| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
 | `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
@@ -347,7 +347,9 @@ Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
 `pipe`. What `eq` compares is a language rule.
 
 Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
-`override`, `open`, `private`, `lazy`, `test_only`, `const`.
+`override`, `open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or
+class is `public` if the language makes it so where the source writes nothing, as in
+PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
 
 ### What the constructs mean
 
@@ -391,7 +393,11 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
   that an extension adds to. A class without a name has `form: object`, and its
   base is the `call` that makes it. A `parameter` with `member` is also a field
   of the class. The members of an `unscoped` class are also visible around it,
-  as those of `enum E {A}` in C++ are.
+  as those of `enum E {A}` in C++ are. Two instances of a class with
+  `equal_members` are equal if their members are, as those of a Java record or a
+  Kotlin `data class`. An equality that the class declares wins. An instance of
+  a `copied` class is copied by assignment, by passing and by returning it, as a
+  C# struct is. The copy shares what its members refer to.
 - **An `import`** with `names` lists what it binds. An `entry` with only a value
   keeps the exported name. `import a.b.C` is `whole` with the full path. A
   static import has the type as its path, and without names it means every
@@ -497,7 +503,7 @@ entry for every named node kind the grammar can produce:
 ```yaml
 grammar: java
 reserved: []
-keywords: [new, synchronized]
+separators: [",", ";"]
 groups: {_type: [type_identifier, generic_type]}
 shared: {}
 kinds:
@@ -523,7 +529,7 @@ kinds:
 | `transparent: none` | Trivia. It has no meaning and no children to keep. |
 | `opaque: <reason>` | An `opaque` node. Its mapped descendants are kept in `inside`. `jumps: true` says that the construct itself moves control. |
 | `cases` | A list of the entries above, each with `when`. The first that holds is used. The last has no `when`. |
-| `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
+| `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. If the `when` of the entry for a whole file names the kind `ERROR` beside its own, the escape also reads a file whose root is an error. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
 
 ### Selectors
 
@@ -542,6 +548,8 @@ A selector finds zero or more grammar nodes. A part takes one selector.
 | `is: kind` | a new common node made from the same grammar node |
 | `every: s` with `is: kind` or `cases` | one new common node for each thing `s` finds. Inside it, `item: true` is that thing. |
 | `fold: s` with `is: member` | one member of a member for a flat list. A single item stays as it is. |
+| `start: s`, `fold: t` and `cases` | begins with what `s` finds and applies the case that holds to each thing `t` finds, in order. Inside a case, `item: true` is that thing and `so_far: true` is what was made before it. C++ builds `int (*f)(int)` this way. |
+| `nested: s` | what `s` finds, what it finds inside that, and so on, from the outside in |
 | `use: name` | the selector of that name under `shared` at the top of the file. A shared selector uses no other. |
 | `split: t` | groups of children between the tokens `t`. A group is read like a node, so a Kotlin parameter and the default value beside it become one `parameter`. With `holes: true` an empty group, except the last, is a pattern that takes anything. |
 
@@ -561,7 +569,7 @@ binding and a branch.
 - `from: s`, the text of what a selector finds, decoded if `decode` names a codec
 - `from: s` with `values`, a table from the grammar's tokens to values. A token the
   table does not list makes the node `opaque`.
-- `has: s`, for an attribute that is true or false
+- `has: s` or `lacks: s`, for an attribute that is true or false
 
 On a selector without `is`, `set` adds to the node that was found.
 
@@ -623,21 +631,24 @@ A test compares it with the list of fields and children that the grammar
 publishes, and fails for one that no rule reads. A grammar upgrade that adds a kind
 fails and names it.
 
-A token with no name can stand for a whole statement in some grammars. An unnamed
-token that is a word therefore needs an entry too, unless a selector, condition or
-value table names it. `keywords` lists the words that only introduce a construct.
-A word in none of these places fails.
+A token can be all that tells two nodes apart: `static` in a Java import, `constexpr`
+in a C++ `if`, or a word that is a whole statement. A second test asks the
+grammar's own rules whether two nodes of one kind can be equal in everything that the
+mapping reads and still differ in a token. It fails and names the token, which the
+entry must then read or list in `ignores` with a reason. A `:` that only comes with a
+type is no such token, because the type shows it. `separators` lists the signs between
+things, which never matter in the language. It cannot hold a word.
 
 Conversion never fails. A required part that is absent makes the node `opaque`
 with the reason `missing <part>`. Every child of a grammar node is accounted for
-once: a selector took it, a `set` read it, the mapping lists it
-under `ignores` with a reason, also for children of a node that a selector went
-through, or it is trivia or a token with no meaning of its
-own. A condition does not
-count as reading. A parse error becomes a `loss` in the place it was found, or in
-`unread`, whatever else is said about the source around it. An attribute whose text
-has an error is left out. A child that is none of these goes to `inside` of an
-`opaque` node in `unread`, with the reason `unread <kind>`.
+once: a selector took it, a `set` read it, the mapping lists it under `ignores`
+with a reason, also for children of a node that a selector went through, or it
+is trivia or a token that tells nothing. `any` in the `ignores` of a
+`transparent: none` stands for all of the node. A condition does not count as
+reading. A parse error becomes a `loss` in the place it was found, or in
+`unread`, whatever else is said about the source around it. An attribute whose
+text has an error is left out. A child that is none of these goes to `inside` of
+an `opaque` node in `unread`, with the reason `unread <kind>`.
 
 ## Opaque and loss
 
@@ -730,6 +741,10 @@ A language rule is a named choice with a closed set of values. Each surface
 states a value for every rule. The resolver and the lowering read them through
 `language.Rules`. No other type describes a language.
 
+`unresolved` states why the resolver answers unknown for every name of a
+surface. A surface has it until its cases in `internal/syntax/resolve/testdata`
+give the true answer or unknown.
+
 | Rule | Values | Question |
 |---|---|---|
 | `scope.locals` | block, function | How far does a local reach? |
@@ -747,7 +762,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `import.path` | relative, package, declared, directory, root, include, module | How does an import path name a file? See [paths](#paths). |
 | `import.binds` | last, first, path, members, none | What local name does a whole import create? |
 | `import.conflict` | error, overloads, last, for each of value, function, type, macro | What happens when two wildcards supply one name? |
-| `import.implicit` | list of modules | What is imported without being written, and which names are ambient? |
+| `import.implicit` | list of modules | What is imported without being written, and which names are ambient? With `conflicts`, a written wildcard that supplies such a name is an error, as in Java. Otherwise it wins. |
 | `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
 | `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. |

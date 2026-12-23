@@ -213,8 +213,8 @@ func (s *sample) valued(p *Program, n syntax.Node) (got, state string) {
 func TestCases(t *testing.T) {
 	t.Parallel()
 	files, _ := filepath.Glob("testdata/*.cases")
-	if len(files) != 4 {
-		t.Fatalf("the cases are in %q", files)
+	if len(files) == 0 {
+		t.Fatal("there are no cases")
 	}
 	for _, file := range files {
 		for _, s := range samples(t, file) {

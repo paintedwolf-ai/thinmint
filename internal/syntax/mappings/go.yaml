@@ -2,32 +2,7 @@ grammar: go
 # Names the grammar reads as identifiers. The blank identifier binds nothing. In a
 # type switch, nil stands where a type does.
 reserved: ["_", nil]
-keywords:
-  - break
-  - case
-  - chan
-  - const
-  - continue
-  - default
-  - defer
-  - else
-  - fallthrough
-  - for
-  - func
-  - go
-  - goto
-  - if
-  - import
-  - interface
-  - map
-  - package
-  - range
-  - return
-  - select
-  - struct
-  - switch
-  - type
-  - var
+separators: [",", ";"]
 groups:
   _expression:
     - binary_expression
@@ -135,7 +110,7 @@ kinds:
   blank_identifier: {transparent: none}
 
   # Declarations
-  const_declaration: {transparent: true}
+  const_declaration: {transparent: true, ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}}
   var_declaration: {transparent: true}
   var_spec_list: {transparent: true}
   const_spec:
@@ -260,7 +235,7 @@ kinds:
     every: {field: name}
     is: parameter
     parts: {target: {item: true}, type: {field: type}}
-  type_declaration: {transparent: true}
+  type_declaration: {transparent: true, ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}}
   type_alias:
     is: class
     set: {form: alias, name: {from: {field: name}}}
