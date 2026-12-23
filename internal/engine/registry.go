@@ -34,6 +34,7 @@ func Registry() query.Registry {
 			"OperatorKind":     {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
 			"CheckVariant":     {"always_true", "discarded", "expect_type", "negated", "output_only", "pattern_message", "snapshot"},
 			"QuantifierKind":   {"all", "any"},
+			"RecordKind":       {"arguments", "count"},
 		},
 		Fields: map[string]map[string]string{
 			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "flows": "[]FlowEdge", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "patches": "[]Operation", "checked_operations": "[]Operation", "values": "[]Value"},
@@ -45,7 +46,7 @@ func Registry() query.Registry {
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check", "sources": "[]Value"},
-			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value"},
+			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value", "double": "Value"},
 			"Slice":                 {"values": "[]Value", "leaves": "[]Value", "operations": "[]Operation"},
 			"Loss":                  {"before": "ConstraintObservation", "after": "[]ConstraintObservation"},
 			"ConstraintObservation": {"operation": "Operation", "result": "Value", "expected": "Value", "check": "Check"},
@@ -86,11 +87,12 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
 	add(FactClassPrimitive, "precedes_in_region exit_check", "Exit", "Check")
 	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before", "Test", "Check")
-	add(FactClassPrimitive, "checks_nothing_on", "Test", "Path")
+	add(FactClassPrimitive, "checks_nothing_on occurs", "Test", "Path")
 	add(FactClassPrimitive, "modeled_check", "Check")
 
 	// Flow & Unknown primitives (FM04, FM05).
 	add(FactClassPrimitive, "flow_kind", "FlowEdge", "FlowKind")
+	add(FactClassPrimitive, "records", "Value", "RecordKind")
 	add(FactClassPrimitive, "flows_to input_to", "Value", "Value")
 	add(FactClassPrimitive, "unknown_extent", "Unknown", "UnknownExtent")
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
@@ -218,6 +220,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("precedes_in_region", qEarly, "fatality", "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
 	doc("on_modeled_path", qEarly, "fatality", "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known")
 	doc("all_paths_exit_before", qEarly, "fatality", "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws")
+	doc("occurs", qEarly, "branches_and_loops", "Each run on which the test passes takes the control-flow path. Never false.", "another path of the test can pass, or the path is unknown or merged")
 	doc("checks_nothing_on", qEarly, "branches_and_loops", "No check runs on the control-flow path.", "the path is unknown or merged, or an unknown call on it gets a value that a check could be about")
 	doc("modeled_check", qEarly, "checks", "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")
 
@@ -257,7 +260,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("quantifier_kind", qValue, "universal_quantifiers", "Value is a universal or existential quantifier expression (all or any).", "value is unknown")
 	doc("boolean", qValue, "value_flow", "Value has statically established boolean type.", "never")
 	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
-	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
+	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "a call that is not resolved gives the value")
 	doc("double_derived", qValue, "auto_member_doubles", "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
 	doc("ambient", qValue, "ambient_reads", "Value reads an ambient environment variable or platform flag.", "an unresolved call gave the value")
 	doc("production_value", qValue, "value_flow", "Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it.", "a call that the value comes from is not resolved, or no source shows what a name stands for")
@@ -289,6 +292,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("item_iteration", qEffect, "branches_and_loops", "Loop iterates over elements of a collection or iterable.", "never")
 	doc("truncating_loop", qEffect, "branches_and_loops", "Loop zips a dynamic iterable with another sequence without strict length enforcement.", "never")
 	doc("iterated_membership", qEffect, "membership_probes", "Loop checks membership of each iterated element against the operation's result.", "never")
+	doc("records", qValue, "interactions", "Value is what a test double recorded of its calls: the arguments that it got, or only whether and how often it was called.", "no table says which of them the member holds")
 	doc("observes_effect", qEffect, "value_flow", "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
 	// What is not known

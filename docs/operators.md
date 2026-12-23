@@ -29,7 +29,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Test`  arguments []Value, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, flows []FlowEdge, loops []Loop, operations []Operation, patches []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
 - `Unknown`  call Operation, reach []Value
-- `Value`  arguments []Value, dependencies []Value, iterable Value, origin Operation
+- `Value`  arguments []Value, dependencies []Value, double Value, iterable Value, origin Operation
 
 ## Operand choices
 
@@ -41,6 +41,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `OperatorKind(equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert)`
 - `QuantifierKind(all, any)`
+- `RecordKind(arguments, count)`
 - `RegionKind(body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked)`
 - `ScalarSubstitute(argument, constant, empty, success)`
 - `UnknownExtent(call, variable, construct, declaration)`
@@ -113,6 +114,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `number(Value)` — Value has statically established numeric type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `occurs(Test, Path)` — Each run on which the test passes takes the control-flow path. Never false. (unknown when: another path of the test can pass, or the path is unknown or merged) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `on_modeled_path(Test, Check)` — Check executes on at least one modeled control-flow path before any construct unknown. (unknown when: body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `possibly_empty_iterable(Value)` — Iterable value can be empty at runtime according to static iteration bounds. (unknown when: iterable cardinality is unmodeled) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `precedes_in_region(Exit, Check)` — Control-flow exit precedes the check within its region or an enclosing active region. (unknown when: check owner is missing) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -120,6 +122,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `production_value(Value)` — Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it. (unknown when: a call that the value comes from is not resolved, or no source shows what a name stands for) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `pure(Operation)` — Operation has no modeled observable side effects. (unknown when: callee body or summary is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `quantifier_kind(Value, QuantifierKind)` — Value is a universal or existential quantifier expression (all or any). (unknown when: value is unknown) [surfaces: go, py, js, ts, tsx, rs]
+- `records(Value, RecordKind)` — Value is what a test double recorded of its calls: the arguments that it got, or only whether and how often it was called. (unknown when: no table says which of them the member holds) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
 - `region_encloses(Region, Check)` — Region directly contains or encloses the check without crossing a handler or cleanup boundary. (unknown when: check owner is missing) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: a branch on what a recovered failure gives may run without one, or nothing says whether a function runs) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `replaces(Operation, Operation)` — First operation patches or replaces what the second operation calls, and the test or a helper of it makes that call. A call that production code makes is not one of them. (unknown when: target resolution is incomplete) [surfaces: py, js, ts, tsx]
@@ -147,7 +150,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `weak_part(ConstraintObservation)` — Constraint observation says only presence, type or size of a part of the operation's result. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
-- `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, rb, php]
+- `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: a call that is not resolved gives the value) [surfaces: py, js, ts, tsx, java, kt, rb, php]
 
 ## Witnesses and allowed subjects
 

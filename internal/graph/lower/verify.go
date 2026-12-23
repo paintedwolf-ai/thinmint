@@ -83,7 +83,8 @@ func admitsAny(s checks.Step) bool {
 // reached the double.
 func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.made(at, "member")
-	v.Receiver = of
+	v.Receiver, v.Records = of, "calls"
+	v.Deps = append(v.Deps, of)
 	var within []*graph.Value
 	placed := false
 	for x := of; x != nil && len(within) < 32; {
@@ -103,6 +104,11 @@ func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 		}
 	}
 	return v
+}
+
+// recorded says that a row returns something that a double keeps of its calls.
+func recorded(returns string) bool {
+	return returns == "record" || returns == "arguments" || returns == "count"
 }
 
 // reaches says that a call was given a value, or was a call of it.

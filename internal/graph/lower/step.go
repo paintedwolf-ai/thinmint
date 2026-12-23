@@ -175,8 +175,10 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	case "verify":
 		return r.verifies(s, subject)
 	case "step":
-		if s.Row.Returns == "record" {
-			return r.calls(s.At, subject)
+		if is := s.Row.Returns; recorded(is) {
+			v := r.calls(s.At, subject)
+			v.Records = is
+			return v
 		}
 		return subject
 	case "failure":

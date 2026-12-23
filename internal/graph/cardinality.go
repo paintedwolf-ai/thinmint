@@ -549,3 +549,14 @@ func (t *Test) MarkTruncatingLoops() {
 		}
 	}
 }
+
+// Occurs reports whether each run on which t passes takes p, because no other path
+// can pass. Where it is false, the source does not show which path a run takes.
+func (t *Test) Occurs(p *Path) bool {
+	if t == nil || p == nil || t.bodyControlIncomplete() || p.Construct || p.Merged || !p.IsSuccessful() {
+		return false
+	}
+	return !slices.ContainsFunc(t.Paths, func(o *Path) bool {
+		return o != p && (o.Unknown || o.Construct || o.IsSuccessful())
+	})
+}

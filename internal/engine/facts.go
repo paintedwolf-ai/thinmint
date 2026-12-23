@@ -224,6 +224,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(nothing)
+		case "occurs":
+			if route, _ := other.(*graph.Path); v.Occurs(route) {
+				return query.True
+			}
+			return query.Unknown
 		case "all_paths_exit_before":
 			chk, _ := other.(*graph.Check)
 			exited, known := v.AllPathsExitBefore(chk)
@@ -626,6 +631,12 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		}
 		return truth(v.Ambient)
 	}
+	if name == "records" {
+		if v.Records == "record" { // no row says what it holds
+			return query.Unknown
+		}
+		return truth(other == v.Records)
+	}
 	if name == "production_value" {
 		return ofProduction(v, map[*graph.Value]bool{})
 	}
@@ -678,6 +689,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "number":
 		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
 	case "wildcard":
+		if !v.Wildcard && v.Origin != nil && v.Origin.Unknown {
+			return query.Unknown // the call may give a matcher
+		}
 		return truth(v.Wildcard)
 	case "double_derived":
 		if !v.Double || !v.DoubleAutoMembers || v.DoubleConfigured {

@@ -1,0 +1,66 @@
+obligation: "A check that accepts any argument is no gap if another one looks at what the double got."
+pairs:
+- surface: py
+  rule: T610
+  positive:
+    expect: [match]
+    note: "the number of calls says nothing of their arguments, and vendor.log gets nothing of the double"
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+    note: "vendor.plain may look at the argument or not"
+-- py/positive/shop.py --
+def price(m):
+    m(3)
+
+
+def calls(n):
+    return n
+-- py/positive/test_shop.py --
+from unittest.mock import ANY, Mock
+
+import vendor
+import shop
+
+
+def test_price():
+    m = Mock()
+    shop.price(m)
+    m.assert_called_once_with(ANY)
+    expected = shop.calls(1)
+    assert m.call_count == 1
+    assert m.call_count == expected
+    assert len(m.call_args_list) == 1
+    vendor.log(expected)
+-- py/control/shop.py --
+def price(m):
+    m(3)
+-- py/control/test_shop.py --
+from unittest.mock import ANY, Mock
+
+import shop
+
+
+def test_price():
+    m = Mock()
+    shop.price(m)
+    m.assert_called_once_with(ANY)
+    assert m.call_args.args[0] == 3
+-- py/unknown/shop.py --
+def price(m):
+    m(3)
+-- py/unknown/test_shop.py --
+from unittest.mock import ANY, Mock
+import vendor
+
+import shop
+
+
+def test_price():
+    m = Mock()
+    shop.price(m)
+    m.assert_called_once_with(ANY)
+    assert vendor.plain(m.call_args)

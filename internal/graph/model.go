@@ -411,6 +411,9 @@ type ValueSemantics struct {
 	Text       *string // of a literal that is known in full
 	StdKind    StdKind
 	ApproxKind ApproxKind
+	// Records: what a double, the receiver, keeps here of its calls. The calls
+	// themselves are what an interaction check is about.
+	Records string
 }
 
 // Read connects a derived value to its static read site and tracked input.

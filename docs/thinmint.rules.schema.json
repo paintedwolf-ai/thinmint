@@ -1150,6 +1150,22 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "occurs"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "on_modeled_path"
                 },
                 {
@@ -1243,6 +1259,25 @@
                   "enum": [
                     "all",
                     "any"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "records"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "arguments",
+                    "count"
                   ]
                 }
               ],

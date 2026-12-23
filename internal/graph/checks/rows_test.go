@@ -287,7 +287,7 @@ func told(in Context, n syntax.Node) string {
 	for range e.Gaps {
 		out = append(out, "?")
 	}
-	if is := e.Value.Is; is == "record" || is == "given" {
+	if is := e.Value.Is; is == "record" || is == "arguments" || is == "count" || is == "given" {
 		out = append(out, is)
 	}
 	return strings.Join(out, ", ")

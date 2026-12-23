@@ -64,7 +64,7 @@ type Chaining struct {
 	Negated string   `doc:"negated" oneof:"each"`          // for contains: when negated, none of the values is present
 	Settles string   `doc:"settles" oneof:"value failure"` // with sets or on a double: the promise that it gives
 	Joins   string   `doc:"joins" oneof:"and or"`
-	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference result given record"`
+	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference result given record arguments count"`
 	Yields  string   `doc:"yields"`                     // the chain that continues here
 	Gives   string   `doc:"gives"`                      // the chain of what a resource binds or a decorator passes on
 	Members string   `doc:"members" oneof:"same fixed"` // a member without a row is another value of the chain that gives names, or yields
@@ -205,7 +205,7 @@ func (r *CheckRow) chainFaults() []fault {
 		{r.Returns == "result" && !slices.Contains([]string{"must_not_fail", "must_end", "must_have", "holds_checks"}, r.Use), "returns: result belongs to a check that runs its subject"},
 		{r.Members != "" && r.Yields == "" && r.Gives == "", "members needs yields or gives"},
 		{r.Gives != "" && r.isNot("double", "scoped_state"), "gives belongs to what replaces a value for a while"},
-		{r.Returns == "record" && r.isNot("step"), "only a step returns the record of a double"},
+		{slices.Contains([]string{"record", "arguments", "count"}, r.Returns) && r.isNot("step"), "only a step returns the record of a double"},
 		{r.Words != nil && r.Yields == "" && r.isNot("step"), "words belong to a step or beside yields"},
 	}
 }
