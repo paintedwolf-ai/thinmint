@@ -41,6 +41,7 @@ func TestPytestRows(t *testing.T) {
 		"raises checked":   {`pytest.raises(ValueError, check=f)`, "must_fail(block failure:ValueError)?"},
 		"warns":            {`pytest.warns(UserWarning)`, "must_have(block expected:UserWarning)"},
 		"numpy warns":      {`testing.assert_warns(UserWarning)`, "must_have(block expected:UserWarning)"},
+		"numpy raises":     {`testing.assert_raises_regex(ValueError, "a+")`, "pattern must_fail(block failure:ValueError expected:a+)"},
 	})
 }
 
@@ -55,6 +56,13 @@ func TestNumpyRows(t *testing.T) {
 		"less":               {`testing.assert_array_less(x, 3)`, "lt(x bound:3)"},
 		"last places":        {`testing.assert_array_max_ulp(x, y, 2)`, "equal close(x expected:y tolerance:2)"},
 		"truth":              {`testing.assert_(x, "why")`, "truthy(x message:why)"},
+		"text":               {`testing.assert_string_equal(x, "a")`, "equal(x expected:a)"},
+		"array to decimals":  {`testing.assert_array_almost_equal(x, 3, 2)`, "equal close(x expected:3 tolerance:2)"},
+		"significant digits": {`testing.assert_approx_equal(x, 3)`, "equal close(x expected:3 tolerance:7)"},
+		"by nulp":            {`testing.assert_array_almost_equal_nulp(x, y)`, "equal close(x expected:y tolerance:1)"},
+		"raises":             {`testing.assert_raises(ValueError, f, 1)`, "must_fail(f applied:1 failure:ValueError)"},
+		"raises a message":   {`testing.assert_raises_regex(ValueError, "a+", f)`, "pattern must_fail(f failure:ValueError expected:a+)"},
+		"no warnings":        {`testing.assert_no_warnings(f)`, "(-)?"},
 	})
 }
 
@@ -69,6 +77,8 @@ func TestMockRows(t *testing.T) {
 		"any argument":     {`Mock().assert_called_with(ANY, key=ANY)`, "interaction(call position:last item:{} item:{})"},
 		"any inside":       {`Mock().assert_called_with([ANY])`, "interaction(call position:last item:collection)?"},
 		"only call":        {`Mock().assert_called_once_with(1)`, "interaction(call count:1 item:1)"},
+		"any call":         {`Mock().assert_any_call(1, key=x)`, "interaction(call item:1 item:x)"},
+		"awaited with":     {`Mock().assert_awaited_with(1)`, "(call item:1)?"},
 		"awaited":          {`Mock().assert_awaited()`, "(call)?"},
 		"several calls":    {`Mock().assert_has_calls([x])`, "(call expected:collection)?"},
 		"another member":   {`Mock().anything()`, ""},
@@ -151,6 +161,13 @@ func TestPythonDoubles(t *testing.T) {
 		"reset with everything":      {`Mock().reset_mock(return_value=True, side_effect=True)`, "double; step sets value clears ?; a mock"},
 		"reset without its value":    {`Mock().reset_mock(return_value=False)`, "double; step clears; a mock"},
 		"reset not known":            {`Mock().reset_mock(side_effect=x)`, "double; step clears ?; a mock"},
+		"configured":                 {`Mock().configure_mock(return_value=3)`, "double; step sets value 3; a mock"},
+		"configured by a member":     {`Mock().configure_mock(**{"save.return_value": 3})`, "double; step ?; a mock"},
+		"given another mock":         {`Mock().attach_mock(m, "save")`, "double; none ?; a mock"},
+		"given a spec":               {`Mock().mock_add_spec(Shop)`, "double; none ?; a mock"},
+		"with the members of a type": {`mock.create_autospec(Shop, return_value=3)`, "double sets value 3"},
+		"patch of a dictionary":      {`mock.patch.dict(x, {"a": 1})`, "scoped_state"},
+		"every patch ended":          {`mock.patch.stopall()`, "double ends all"},
 		"patch":                      {`mock.patch("shop.price")`, "double for shop.price gives unittest-mock with members"},
 		"patch with a value":         {`mock.patch("shop.price", return_value=3)`, "double for shop.price sets value 3 gives unittest-mock with members"},
 		"patch with another":         {`mock.patch("shop.price", f)`, "double for shop.price sets binding f"},
@@ -215,6 +232,36 @@ func TestMonkeypatch(t *testing.T) {
 	}
 }
 
+// TestMocker reads the fixture of pytest-mock, whose patches start at once.
+func TestMocker(t *testing.T) {
+	t.Parallel()
+	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest_mock.MockerFixture"}}
+	for source, want := range map[string]string{
+		`m.patch("shop.price")`:                              "double for shop.price gives unittest-mock with members; given; a mock",
+		`m.patch("shop.price", 3)`:                           "double for shop.price sets binding 3; given",
+		`m.patch("shop.price", return_value=3)`:              "double for shop.price sets value 3 gives unittest-mock with members; given; a mock",
+		`m.patch("shop.price", autospec=True)`:               "double for shop.price gives unittest-mock; given",
+		`m.patch("shop.price", new_callable=f)`:              "double for shop.price gives unittest-mock with members ?; given; a mock",
+		`m.patch("shop.price").assert_called()`:              "double for shop.price gives unittest-mock with members; check interaction; a mock",
+		`m.patch.object(x, "price", side_effect=ValueError)`: "double for x.price sets failure ValueError gives unittest-mock with members; given; a mock",
+		`m.patch.dict(x, {"a": 1})`:                          "scoped_state",
+		`m.spy(x, "price")`:                                  "double for x.price gives unittest-mock; given",
+		`m.spy(x, "price").assert_called_once()`:             "double for x.price gives unittest-mock; check interaction",
+		`m.spy(x, "price", duplicate_iterators=True)`:        "double for x.price gives unittest-mock ?; given",
+		`m.stub(name="price")`:                               "double",
+		`m.Mock(return_value=3)`:                             "double sets value 3; a mock",
+		`m.MagicMock().assert_called()`:                      "double; check interaction; a mock",
+		`m.AsyncMock(return_value=3)`:                        "double sets value 3 settles value; a mock",
+		`m.stopall()`:                                        "double ends all",
+		`m.stop(x)`:                                          "nothing",
+		`m.price()`:                                          "nothing",
+	} {
+		if got := heldReads(t, source, of); got != want {
+			t.Errorf("%s\ngot  %s\nwant %s", source, got, want)
+		}
+	}
+}
+
 // TestProvidedMock reads a mock that a decorator passes as a parameter.
 func TestProvidedMock(t *testing.T) {
 	t.Parallel()
@@ -259,7 +306,7 @@ func TestPythonEqualityRows(t *testing.T) {
 // TestPythonLibrary reads the builtins and the standard library.
 func TestPythonLibrary(t *testing.T) {
 	t.Parallel()
-	file := strings.Replace(pythonCall, "import pytest", "import contextlib, os, pytest, sys, unittest", 1)
+	file := strings.Replace(pythonCall, "import pytest", "import contextlib, os, pytest, sys, tempfile, unittest, warnings", 1)
 	readsAs(t, doubled, "py", file, nil, nil, map[string]reading{
 		"type":                  {`isinstance(x, int)`, "comparison type; passed"},
 		"size":                  {`len(x)`, "size"},
@@ -269,7 +316,17 @@ func TestPythonLibrary(t *testing.T) {
 		"skip":                  {`unittest.SkipTest("why")`, "skip"},
 		"skip without a module": {`pytest.importorskip("numpy", reason="why")`, "skip"},
 		"skip by no parameter":  {`pytest.importorskip("numpy", since=x)`, "?; "},
+		"expected failure":      {`pytest.xfail("why")`, "skip"},
+		"numpy's warnings":      {`testing.suppress_warnings("once")`, "scoped_state"},
+		"numpy's errors":        {`np.errstate(all="ignore")`, "scoped_state"},
 		"file":                  {`open("a", encoding="b")`, "scoped_state"},
+		"directory":             {`tempfile.TemporaryDirectory(prefix="a")`, "scoped_state"},
+		"warnings":              {`warnings.catch_warnings(record=True)`, "scoped_state"},
+	})
+	method := "import unittest\n\nclass TestShop(unittest.TestCase):\n    def test_price(self, f):\n"
+	readsAs(t, doubled, "py", method+"        HERE\n", nil, nil, map[string]reading{
+		"skip in a method": {`self.skipTest("why")`, "skip"},
+		"fail in a method": {`self.fail("why")`, "failure"},
 	})
 	readsAs(t, func(e Expression, ok bool) string {
 		if !ok || len(e.Steps) != 1 {
@@ -280,4 +337,46 @@ func TestPythonLibrary(t *testing.T) {
 		"suppressed":  {`contextlib.suppress(ValueError, KeyError)`, "(block item:ValueError item:KeyError)"},
 		"no handling": {`contextlib.nullcontext(x)`, "(- arguments:x)"},
 	})
+}
+
+// TestWhatAContextBinds reads a use of m after `with ... as m`. The caller binds m
+// to what the context gives, or to what the call returns if the row names nothing else.
+// A decorator passes the same value to the test.
+func TestWhatAContextBinds(t *testing.T) {
+	t.Parallel()
+	set, s := frameworks.Builtin(), st.Surface(t, "py")
+	file := pythonImports[:strings.Index(pythonImports, "def ")] + "class T(unittest.TestCase):\n    def test_it(self, x, f):\n        with CONTEXT as m:\n            f()\n        HERE\n"
+	for _, c := range []struct{ context, use, want string }{
+		{`mock.patch("shop.price")`, `m.assert_called()`, "check interaction; a mock"},
+		{`mock.patch("shop.price", f)`, `m.assert_called()`, "nothing"},
+		{`mock.patch("shop.price", new=f)`, `m.save.assert_called()`, "nothing"},
+		{`mock.patch.object(x, "price", f)`, `m.assert_called()`, "nothing"},
+		{`mock.patch.object(x, "price")`, `m.save.assert_called()`, "check interaction; .save; a mock"},
+		{`self.assertRaises(ValueError)`, `m.exception`, "step; failure"},
+		{`self.assertWarns(UserWarning)`, `m.warning`, "step; matched"},
+		{`self.assertWarnsRegex(UserWarning, "a")`, `m.warning`, "step; matched"},
+	} {
+		source := strings.Replace(file, "CONTEXT", c.context, 1)
+		at := strings.Index(source, "HERE")
+		tree, err := syntax.Parse("x.py", s, []byte(strings.Replace(source, "HERE", c.use, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set, nil), Set: set}
+		e, ok := Read(in, expressionAt(tree.Root(), strings.Index(source, c.context)))
+		if !ok {
+			t.Errorf("%s has no meaning", c.context)
+			continue
+		}
+		bound := e.Value.Chain
+		if last := e.Steps[len(e.Steps)-1]; last.Row.Gives != "" {
+			bound = last.Gives
+		}
+		in.Known = func(n syntax.Node) (Held, bool) {
+			return Held{Chain: bound}, bound.name != "" && n.Kind() == syntax.Name && n.Name() == "m"
+		}
+		if got := doubled(Read(in, expressionAt(tree.Root(), at))); got != c.want {
+			t.Errorf("with %s as m: %s\ngot  %s\nwant %s", c.context, c.use, got, c.want)
+		}
+	}
 }
