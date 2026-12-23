@@ -19,9 +19,15 @@ pairs:
 -- py/positive/test_a.py --
 def test_a():
     assert True
+-- py/control/prod.py --
+def compute(n):
+    return n % 2 == 1
 -- py/control/test_a.py --
+from prod import compute
+
+
 def test_a():
-    assert compute()
+    assert compute(3)
 -- py/unknown/test_a.py --
 from vendorlib import verify
 
