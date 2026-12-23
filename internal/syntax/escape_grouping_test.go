@@ -187,7 +187,7 @@ var surfaces = map[string]*expressions{
 	// Rust reference, Expression precedence.
 	"rs": {
 		path: "x.rs", before: "async fn f() { x = ", after: "; }",
-		atoms: []string{"a", "b.c", "f(d)", "1", "g::<T>(d)"},
+		atoms: []string{"a", "b.c", "f(d)", "1", "g::<T>(d)", "<T as D>::e(a)"},
 		forms: slices.Concat(
 			alone(2, ".., ..="), left(3, "||"), left(4, "&&"), alone(5, "==, !=, <, <=, >, >="), left(6, "|"), left(7, "^"), left(8, "&"), left(9, "<<, >>"),
 			left(10, "+, -"), left(11, "*, /, %"), unary(12, 12, "· as T"), unary(13, 13, "-·", "*·", "!·", "&·", "&mut ·"),
@@ -265,7 +265,26 @@ func (e *expressions) read(t *testing.T, source string) (tree string, ok bool) {
 		t.Fatal(err)
 	}
 	tree = grouped(x.Root())
-	return tree, !strings.Contains(tree, "(loss") && !strings.Contains(tree, "(opaque")
+	if strings.Contains(tree, "(loss") || strings.Contains(tree, "(opaque") {
+		return tree, false
+	}
+	places(t, x, x.Root())
+	return tree, true
+}
+
+// places fails for a node whose place is not whole or not inside its parent.
+func places(t *testing.T, x *Tree, n Node) {
+	t.Helper()
+	at, text := n.Span(), x.Source(n.Span())
+	if strings.Count(text, "(") != strings.Count(text, ")") {
+		t.Errorf("%s has the place %q in %s", n.Kind(), text, x.Source(x.Root().Span()))
+	}
+	for _, c := range n.Children() {
+		if in := c.Span(); in.Start < at.Start || in.End > at.End {
+			t.Errorf("%s at %q is outside of %s at %q", c.Kind(), x.Source(in), n.Kind(), text)
+		}
+		places(t, x, c)
+	}
 }
 
 // The dot after a number is part of it in many languages.
