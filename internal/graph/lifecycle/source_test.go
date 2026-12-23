@@ -40,12 +40,12 @@ func discoverIn(t *testing.T, set *frameworks.Set, only string, files map[string
 		}
 		trees = append(trees, tree)
 	}
-	p := resolve.New(trees, support, set, nil)
+	scan := New(resolve.New(trees, support, set, nil), set, support)
 	for _, tree := range trees {
 		if only != "" && tree.Path() != only {
 			continue
 		}
-		tests, more, err := Discover(p, set, support, tree)
+		tests, more, err := scan.Discover(tree)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -134,7 +134,7 @@ func TestAFileThatCannotBeRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tests, _, err := Discover(nil, frameworks.Builtin(), nil, tree); err == nil || !strings.Contains(err.Error(), "test_a.py") || tests != nil {
+	if tests, _, err := New(nil, frameworks.Builtin(), nil).Discover(tree); err == nil || !strings.Contains(err.Error(), "test_a.py") || tests != nil {
 		t.Errorf("got %v, %v", tests, err)
 	}
 }
@@ -340,7 +340,7 @@ func TestArgumentsThatNoRowExplains(t *testing.T) {
 		"it('a') { x }":                                     "a runs:",
 		"it('a', :slow) { x }":                              "a runs: slow",
 		"it('a', :skip) { x }":                              "a never:",
-		"it('a', skip: false) { x }": "a unknown:", // the rows for skip disagree
+		"it('a', skip: false) { x }":                        "a unknown:", // the rows for skip disagree
 		"it('a', type: :model, skip: true) { x }":           "a never: type",
 		"describe('S', 'b') { it('a') { x } }":              "S b/a runs:",
 		"describe('S', :slow) { it('a') { x } }":            "S/a runs: slow",
@@ -373,6 +373,41 @@ func TestArgumentsThatNoRowExplains(t *testing.T) {
 		slices.Sort(names)
 		if got := strings.TrimSpace(summary(tests) + ": " + strings.Join(names, " ")); got != want {
 			t.Errorf("%s: got %q, want %q", source, got, want)
+		}
+	}
+}
+
+// An expected failure always has a row. What an argument says of the failure and
+// no row reads is a gap, so the failure is not taken for any failure.
+func TestExpectedFailures(t *testing.T) {
+	t.Parallel()
+	const reason = "what an argument says of the expected failure is not known"
+	for name, c := range map[string]struct {
+		file, source string
+		gaps         int
+	}{
+		"xfail":              {"test_a.py", "import pytest\n\n@pytest.mark.xfail(strict=True)\ndef test_a():\n    f()\n", 0},
+		"xfail with a type":  {"test_a.py", "import pytest\n\n@pytest.mark.xfail(strict=True, raises=KeyError)\ndef test_a():\n    f()\n", 1},
+		"expectedFailure":    {"test_a.py", "import unittest\n\nclass A(unittest.TestCase):\n    @unittest.expectedFailure\n    def test_a(self):\n        f()\n", 0},
+		"another annotation": {"test_a.py", "import pytest\n\n@pytest.mark.skipif(x, reason='y')\ndef test_a():\n    f()\n", -1},
+	} {
+		tests := read(t, map[string]string{c.file: c.source})
+		if len(tests) != 1 {
+			t.Fatalf("%s: got %q", name, under(tests))
+		}
+		steps := tests[0].Expects
+		if c.gaps < 0 {
+			if len(steps) != 0 {
+				t.Errorf("%s: expects %+v", name, steps)
+			}
+			continue
+		}
+		if len(steps) != 1 || steps[0].Row == nil || steps[0].Row.Use != "must_fail" || steps[0].Row.Kind != steps[0].Kind {
+			t.Errorf("%s: got %+v", name, steps)
+			continue
+		}
+		if got := steps[0].Gaps; len(got) != c.gaps || c.gaps > 0 && got[0].Reason != reason {
+			t.Errorf("%s: got gaps %+v", name, got)
 		}
 	}
 }
