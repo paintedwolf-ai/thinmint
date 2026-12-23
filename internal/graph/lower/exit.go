@@ -91,7 +91,6 @@ func (w *state) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 	if w.watched == 0 || !w.now.live() || w.version == w.raisedAt && l.failure.unknown {
 		return
 	}
-	Counts.Exits.Add(1)
 	if l.failure.unknown {
 		w.raisedAt = w.version
 	}
