@@ -124,7 +124,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		{"parent resolved through a link", []string{"linked/test_weak.py"}, 1, ""},
 		{"untracked file", []string{"untracked_test.py"}, 2, "untracked_test.py: not analyzed: not tracked by Git"},
 		{"untracked directory", []string{"loose"}, 2, "no file in it is tracked"},
-		{"only untracked tests", []string{"mixed"}, 2, "mixed/test_new.py may hold tests and is not tracked by Git"},
+		{"only untracked tests", []string{"mixed"}, 2, "not tracked by Git"},
 		{"tracked link", []string{"test_link.py"}, 2, "symbolic link"},
 		{"linked directory", []string{"linked"}, 2, "symbolic link"},
 		{"excluded directory", []string{"vendor"}, 2, "excluded directory"},

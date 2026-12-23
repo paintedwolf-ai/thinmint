@@ -63,13 +63,16 @@ func analyzedWith(t *testing.T, registry query.Registry, rules string, tests, pr
 	current := &snapshot{selected: map[string]bool{"test_x.py": true}, files: map[string]string{"test_x.py": "new"}}
 	var old *snapshot
 	paired := map[*graph.Test]*graph.Test{}
+	var opts Options
 	if previous != nil {
+		r.Run.Base = "base"
+		opts.Base = "base"
 		old = &snapshot{files: map[string]string{"test_x.py": "old"}}
 		for i, prev := range previous {
 			paired[tests[i]] = prev
 		}
 	}
-	r.analyze(plan, Options{}, current, old, tests, previous, paired, nil, false)
+	r.analyze(plan, opts, current, old, tests, previous, paired, nil, false)
 	return r
 }
 
@@ -142,19 +145,31 @@ func TestDefectLeavesTheComparisonOpen(t *testing.T) {
 	}
 }
 
-// The rules of the test are done when the comparison with the base fails. What
-// they found is the same as without a defect, and it fails no gate.
+// In changed mode, an added finding gates, a pre-existing finding does not, and
+// a finding whose base comparison hit a defect stays visible without gating.
 func TestFindingBeforeADefectStandsButCannotGate(t *testing.T) {
-	whole := analyzed(t, revision(2, ""), revision(1, ""))
+	makeBase := func(broken string) []*graph.Test {
+		prev := revision(1, broken)
+		// test_a (line 10) and test_b (line 20) had no finding in base (added in current);
+		// test_c (line 30) already had the finding in base (pre-existing).
+		prev[0].Operations = nil
+		if broken == "" {
+			prev[1].Operations = nil
+		}
+		return prev
+	}
+	whole := analyzed(t, revision(2, ""), makeBase(""))
 	for broken := range defects {
 		t.Run(broken, func(t *testing.T) {
-			r := analyzed(t, revision(2, ""), revision(1, broken))
+			r := analyzed(t, revision(2, ""), makeBase(broken))
 			if found(r) != "test_a test_b test_c" {
 				t.Fatalf("found %q, want all three", found(r))
 			}
-			var stopped []int
+			// Pre-existing test_c (line 30) never gates in changed mode; when base
+			// is broken on test_b (line 20), test_b is undecidable and cannot gate.
+			stopped := []int{30}
 			if broken != "" {
-				stopped = []int{20}
+				stopped = []int{20, 30}
 			}
 			standsWithoutGate(t, r, whole, stopped...)
 		})
