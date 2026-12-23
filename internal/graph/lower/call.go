@@ -34,7 +34,7 @@ func (c call) values() []*graph.Value {
 // call reads a call by its row, then by the function of the project it runs.
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
-	if e, ok := w.asRow(n); ok {
+	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		return w.reading().steps(n, e)
 	}
 	if e, ok := w.asMatcher(n); ok {
@@ -52,7 +52,7 @@ func (w *state) asRow(n syntax.Node) (checks.Expression, bool) {
 // asMatcher reads a value that an equality asks.
 func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
 	e, ok := w.Matcher(w.runners, w.holds, n)
-	return judged(e), ok
+	return judged(e), ok && len(e.Steps)+len(e.Gaps) > 0
 }
 
 // holds says what a variable has in this activation.
@@ -112,7 +112,7 @@ func (w *walker) prepare(n syntax.Node) call {
 
 // prepared evaluates the parts of a deferred call now and makes the call later.
 func (w *walker) prepared(n syntax.Node) func() {
-	if e, ok := w.asRow(n); ok {
+	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		r := w.reading()
 		for _, s := range e.Steps {
 			r.valueOf(s.Subject.Node)
@@ -256,11 +256,21 @@ func (c call) operation() *graph.Value {
 	return v
 }
 
+// nameOf writes a callee of names alone in full, such as shop.price, and of any
+// other only the member that is called.
 func nameOf(call syntax.Node) string {
 	callee := call.One(syntax.PartCallee)
-	switch {
-	case !callee.Valid():
+	if !callee.Valid() {
 		return ""
+	}
+	n, name := callee, ""
+	for n.Valid() && n.Kind() == syntax.Member {
+		name = "." + n.One(syntax.PartName).Name() + name
+		n = n.One(syntax.PartObject)
+	}
+	switch {
+	case n.Valid() && n.Kind() == syntax.Name:
+		return n.Name() + name
 	case callee.Kind() == syntax.Member:
 		return callee.One(syntax.PartName).Name()
 	}

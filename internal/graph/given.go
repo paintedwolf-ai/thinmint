@@ -1,16 +1,15 @@
 package graph
 
 // notGiven lists the facts that lowering does not produce yet. Their zero value
-// looks like a no. An entry goes when lowering fills the field.
+// looks like a no. An entry goes when lowering fills the field. Two are filled in
+// part: a message only where a row names it, not that of a guard, and automatic
+// members only where a table says whether a double has them.
 var notGiven = map[string]bool{
 	"Check.Message":           true,
-	"Operation.AsyncResponse": true,
-	"Operation.Configuration": true,
 	"Operation.Effects":       true,
 	"Region.Settled":          true,
 	"Summary.Outputs":         true,
 	"Value.DoubleAutoMembers": true,
-	"Value.DoubleConfigured":  true,
 }
 
 // Given reports whether lowering fills a field of a fact, as in

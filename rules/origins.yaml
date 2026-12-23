@@ -24,12 +24,14 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_t602.py:3
+    span: test_t602.py:5
     witness_type: "paired_slice"
     witness_value: "mock() == \"ready\""
     files:
       test_t602.py: |
+        from unittest.mock import MagicMock
         def test_mock_echo():
+            mock = MagicMock()
             mock.return_value = "ready"
             assert mock() == "ready"
   - name: py_control
@@ -37,7 +39,9 @@ rules:
     expect: clear
     files:
       test_t602.py: |
+        from unittest.mock import MagicMock
         def test_mock_interaction():
+            mock = MagicMock()
             mock.return_value = "ready"
             assert mock() == "ready"
             mock.assert_called_once()
@@ -3935,6 +3939,8 @@ rules:
     where:
       all:
       - fact: [check_operator, item, interaction]
+      - not:
+          fact: [check_variant, item, negated]
       - exists:
           from: item.operands
           as: arg
