@@ -14,7 +14,7 @@ import (
 // that the key can have. A key without words takes any. Whatever is not here
 // makes the answer unknown, so a new key or word is never silently left out.
 var built = map[string][]string{
-	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "nullable", "protects"},
+	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "nullable", "protects", "double"},
 
 	// What a check states. compares has its own rule in states.
 	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
@@ -23,7 +23,10 @@ var built = map[string][]string{
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
 	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run"},
-	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result"},
+	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given"},
+
+	"replaces": nil, "during": {"block", "test", "open"}, "ends": nil, "gives": nil, "once": nil, "raises": nil,
+	"original": {"called", "not_called"}, "sets": nil,
 
 	// The reader has followed these, and its steps say what came of them.
 	"subject": nil, "operands": nil, "options": nil, "takes": nil, "negates": nil, "negated": nil,
@@ -45,6 +48,19 @@ var stating = keysOf(reflect.TypeFor[frameworks.Meaning](), "view", "joins", "op
 // that the source leaves open.
 func lacks(s checks.Step) []string {
 	out := unbuilt(reflect.ValueOf(s.Row).Elem(), slices.Clone(s.Unknown))
+	if !ofDouble(s) {
+		out = named(reflect.ValueOf(s.Row.Doubling), out)
+		if s.Row.Gives != "" {
+			out = append(out, "gives")
+		}
+		if s.Row.Returns == "given" {
+			out = append(out, "returns")
+		}
+	} else {
+		out = slices.DeleteFunc(out, func(key string) bool {
+			return key == "settles" || key == "effect" && started(s.Gives)
+		})
+	}
 	if s.States != nil {
 		out = unbuilt(reflect.ValueOf(s.States).Elem().FieldByName("Meaning"), out)
 	}
@@ -74,6 +90,16 @@ func says(o frameworks.Operand) bool {
 		}
 	}
 	return false
+}
+
+// named lists the keys that a part of a row states.
+func named(row reflect.Value, out []string) []string {
+	for i := range row.NumField() {
+		if key, _, _ := strings.Cut(row.Type().Field(i).Tag.Get("doc"), ","); !row.Field(i).IsZero() && !slices.Contains(out, key) {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 func unbuilt(row reflect.Value, out []string) []string {

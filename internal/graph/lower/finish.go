@@ -21,7 +21,7 @@ func (w *state) finish() {
 	if len(paths) == 0 {
 		paths = incomplete
 	}
-	for _, p := range w.merge(flow{paths, w.now.env}).paths {
+	for _, p := range (merging{w}).merge(flow{paths, w.now.env}).paths {
 		w.test.Paths = append(w.test.Paths, facts(p))
 	}
 	is := w.skipped()

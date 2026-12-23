@@ -16,8 +16,9 @@ import (
 type trial struct {
 	*walker
 	*lifecycle.Test
-	row  *lifecycle.Row
-	self *graph.Value // the object that the test and its hooks belong to
+	row    *lifecycle.Row
+	self   *graph.Value                 // the object that the test and its hooks belong to
+	filled map[syntax.Node]*graph.Value // what an annotation passes to the test
 }
 
 // inside is what a function runs where it hands over control: at one node, or
@@ -54,7 +55,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	w.test.Span = w.span(t.Declaration)
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.frame = w.globals
-	(&trial{walker: w, Test: t, row: row}).run()
+	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}}).run()
 	w.uncalled()
 	w.finish()
 	return w
@@ -106,26 +107,62 @@ func (t *trial) skipsAt(n syntax.Node) bool {
 	return slices.ContainsFunc(n.Children(), t.skipsAt)
 }
 
-// gate leaves the test on every path where a condition keeps it from running.
 // annotations reads the rows of what stands on the test and on the classes
 // around it, where a row does more than the lifecycle says.
 func (t *trial) annotations() {
-	on := []syntax.Node{t.Declaration}
-	for _, s := range t.Scopes {
-		on = append(on, s.Node)
-	}
-	for _, n := range on {
-		if !n.Valid() || n.Kind() == syntax.Module {
-			continue
-		}
-		for _, a := range n.All(syntax.PartAnnotations) {
-			if e, ok := t.asRow(a); ok && slices.ContainsFunc(e.Steps, open) {
-				t.reading().steps(a, e)
-			}
+	for _, a := range t.annotated() {
+		if e, ok := t.asRow(a); ok && !slices.ContainsFunc(e.Steps, ofDouble) && slices.ContainsFunc(e.Steps, open) {
+			t.reading().steps(a, e)
 		}
 	}
 }
 
+// annotated lists what stands on the test and on the classes around it, from
+// the nearest to the furthest.
+func (t *trial) annotated() []syntax.Node {
+	on := []syntax.Node{t.Declaration}
+	for _, s := range slices.Backward(t.Scopes) {
+		on = append(on, s.Node)
+	}
+	var out []syntax.Node
+	for _, n := range on {
+		if !n.Valid() || n.Kind() == syntax.Module {
+			continue
+		}
+		for _, a := range slices.Backward(n.All(syntax.PartAnnotations)) {
+			if v := a.One(syntax.PartValue); v.Valid() {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
+// replaced keeps the doubles that annotations make in place while the test
+// runs. The nearest one begins first.
+func (t *trial) replaced(run func()) {
+	var made []*double
+	for _, a := range t.annotated() {
+		if a.Kind() == syntax.Call {
+			if e, ok := t.asRow(a); !ok || !slices.ContainsFunc(e.Steps, ofDouble) {
+				continue
+			}
+		} else if a.Kind() != syntax.Name {
+			continue
+		}
+		for _, d := range (stage{&t.state}).among(t.eval(a)) {
+			made = append(made, d)
+			t.filled[a] = d.value
+		}
+	}
+	if len(made) == 0 {
+		run()
+		return
+	}
+	t.around(t.Declaration, made, run)
+}
+
+// gate leaves the test on every path where a condition keeps it from running.
 func (t *trial) gate() {
 	skip := func() { t.sometimes(func() { t.leave(leaving{by: bySkip, settled: true}, t.Declaration) }) }
 	if t.Runs.Never {
@@ -228,7 +265,7 @@ func (t *trial) body() {
 		body := run
 		run = func() { t.reading().extent(s, body) }
 	}
-	run()
+	t.replaced(run)
 }
 
 // inputsOf binds the row and the inputs of the test in its own activation.

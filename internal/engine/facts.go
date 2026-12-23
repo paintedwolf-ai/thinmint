@@ -448,6 +448,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		case "replaces":
 			w := other.(*graph.Operation)
+			if r := v.Replacement; r != nil {
+				if slices.Contains(r.Possible, w) {
+					return query.Unknown
+				}
+				return truth(slices.Contains(r.Answered, w))
+			}
 			if v.PatchTarget == "" {
 				return query.False
 			}

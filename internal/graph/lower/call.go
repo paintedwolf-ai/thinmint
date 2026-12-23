@@ -18,6 +18,7 @@ type call struct {
 	callee    *graph.Value
 	receiver  *graph.Value
 	arguments []argument
+	from      *slot // the callee was read from there, if it is a member
 }
 
 func (c call) values() []*graph.Value {
@@ -56,11 +57,11 @@ func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
 
 // holds says what a variable has in this activation.
 func (w *state) holds(n syntax.Node) (checks.Held, bool) {
-	if n.Kind() != syntax.Name {
+	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
 		return checks.Held{}, false
 	}
 	b := w.Identity(n).Binding
-	if b == (resolve.Binding{}) {
+	if b == (resolve.Binding{}) || n.Kind() == syntax.Member && len(w.standing.in[w.slotOf(b)]) == 0 {
 		return checks.Held{}, false
 	}
 	known := w.about[w.now.env.get(w.slotOf(b))]
@@ -86,13 +87,14 @@ func (w *state) memberIdentity(n syntax.Node, object *graph.Value) resolve.Ident
 func (w *walker) prepare(n syntax.Node) call {
 	c := call{walker: w, at: n}
 	if callee := n.One(syntax.PartCallee); callee.Valid() {
-		c.callee = w.eval(callee)
+		w.readFrom = nil
+		c.callee, c.from = w.eval(callee), w.readFrom
 		if c.callee != nil && callee.Kind() == syntax.Member && len(c.callee.Args) > 0 {
 			c.receiver = c.callee.Args[0]
 		}
 	}
 	if c.callee != nil {
-		w.skipsNull(n, c.callee)
+		operators{w}.skipsNull(n, c.callee)
 	}
 	for _, a := range n.All(syntax.PartArguments) {
 		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", w.eval(a)})
@@ -125,6 +127,9 @@ func (w *walker) prepared(n syntax.Node) func() {
 }
 
 func (c call) perform() *graph.Value {
+	if v, ok := c.answering(); ok {
+		return v
+	}
 	known := c.about[c.callee]
 	if callee := c.at.One(syntax.PartCallee); known.runs == nil && !known.class.Valid() && callee.Valid() {
 		if fns, complete := c.Functions(callee); complete && len(fns) == 1 {
@@ -177,8 +182,11 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	v := c.operation()
 	c.describe(v.Origin, fn.node, s)
+	if len(c.standing.begun) > 0 {
+		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
+	}
 	for _, b := range s.writes {
-		c.lose(c.slotOf(b), v)
+		spread{&c.state}.lose(c.slotOf(b), v)
 	}
 	if !s.total {
 		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)

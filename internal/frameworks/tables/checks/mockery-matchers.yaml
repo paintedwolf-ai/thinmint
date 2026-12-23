@@ -1,0 +1,21 @@
+# What Mockery takes for an argument: library/Mockery/Matcher. An argument that is no matcher is compared by ==.
+framework: mockery
+surfaces: [php]
+bind: [{matcher: mockery}, {import: \Mockery}]
+names:
+  any: {effect: wildcard}
+  isEqual: {effect: check, kind: equal, compares: [loose], operands: [{expected: 0}]}
+  isSame: {effect: check, kind: identity, operands: [{expected: 0}]}
+  not: {effect: check, kind: nonidentity, operands: [{expected: 0}]}
+  "on": {effect: check, kind: predicate, operands: [{predicate: 0}]}
+  pattern: {effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}]}
+  hasKey: {effect: check, kind: has_key, operands: [{key: 0}]}
+  hasValue: {effect: check, kind: contains, compares: [identical], operands: [{expected: 0}]}
+  contains: {effect: check, kind: contains, compares: [loose], operands: [{expected: {rest: 0}}]}
+  # The name of a PHP type or of a class, or a rule that depends on the argument.
+  type: {effect: check, kind: predicate, operands: [{arguments: 0}]}
+  mustBe: type
+  ducktype: {effect: check, kind: predicate, operands: [{arguments: {rest: 0}}]}
+  anyOf: ducktype
+  notAnyOf: ducktype
+  subset: ducktype

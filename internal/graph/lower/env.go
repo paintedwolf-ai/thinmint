@@ -167,6 +167,7 @@ func (m *memory) nextSlot() int {
 
 // memory is what the walk keeps about slots and values.
 type memory struct {
+	readFrom         *slot // where the last member was read
 	history, choices *history
 	slots            map[slot]*slot
 	byFrame          map[*frame][]*slot
@@ -177,6 +178,7 @@ type memory struct {
 	globals          *frame
 	closures         []*closure
 	lazy             map[string]*lifecycle.Input // values that are made when they are first read
+	standing         standing
 }
 
 // about is what the walk knows of a value and the facts do not say.
@@ -193,13 +195,17 @@ type about struct {
 	verdict  *verdictOf          // how a comparison ended
 	matcher  *verdictOf          // what an equality asks of the other side
 	from     syntax.Node         // the call or member that gave it
+	double   *double             // it puts something in the place of something else
+	answers  bool                // it is a double, and answers when it is called
+	given    *response           // it says what a double gives
 }
 
 func newMemory() memory {
 	return memory{
 		history: newHistory(), choices: newHistory(),
 		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, holders: map[*graph.Value][]holder{},
-		lazy:    map[string]*lifecycle.Input{},
-		globals: &frame{},
+		lazy:     map[string]*lifecycle.Input{},
+		standing: standing{in: map[*slot][]*double{}},
+		globals:  &frame{},
 	}
 }

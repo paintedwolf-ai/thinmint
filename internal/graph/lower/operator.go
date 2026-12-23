@@ -6,7 +6,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-func (w *walker) operator(n syntax.Node) *graph.Value {
+// operators evaluates the operators of an expression.
+type operators struct{ *walker }
+
+func (w operators) operator(n syntax.Node) *graph.Value {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
 	if ops[0] == syntax.OpAttempt {
 		return w.attempt(n, operands[0])
@@ -40,7 +43,7 @@ func (w *walker) operator(n syntax.Node) *graph.Value {
 
 // chain is a comparison such as a < b < c. Each operand is evaluated at most
 // once, and the first comparison that is false ends it.
-func (w *walker) chain(n syntax.Node, ops []syntax.Operator, operands []syntax.Node, left *graph.Value) *graph.Value {
+func (w operators) chain(n syntax.Node, ops []syntax.Operator, operands []syntax.Node, left *graph.Value) *graph.Value {
 	right := w.eval(operands[1])
 	value := w.binary(n, ops[0], left, right)
 	for i := 2; i < len(operands) && value != nil; i++ {
@@ -53,7 +56,7 @@ func (w *walker) chain(n syntax.Node, ops []syntax.Operator, operands []syntax.N
 	return value
 }
 
-func (w *walker) unary(n syntax.Node, op syntax.Operator, operand syntax.Node, v *graph.Value) *graph.Value {
+func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node, v *graph.Value) *graph.Value {
 	switch op {
 	case syntax.OpPropagate:
 		return w.propagate(n, v)
@@ -75,7 +78,7 @@ func (w *walker) unary(n syntax.Node, op syntax.Operator, operand syntax.Node, v
 	return w.expression(n, symbol(op), v)
 }
 
-func (w *walker) binary(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
+func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
 	if left == nil || right == nil {
 		return nil
 	}
@@ -100,7 +103,7 @@ func nonzero(l syntax.LiteralValue) bool {
 }
 
 // propagate leaves the function with a failure, or has the value without it.
-func (w *walker) propagate(n syntax.Node, v *graph.Value) *graph.Value {
+func (w operators) propagate(n syntax.Node, v *graph.Value) *graph.Value {
 	failed, passed := w.split(w.expression(n, "failed", v))
 	w.now = failed
 	w.sometimes(func() { w.leave(leaving{by: byReturn, to: w.returnsFrom(""), value: v}, n) })
@@ -109,7 +112,7 @@ func (w *walker) propagate(n syntax.Node, v *graph.Value) *graph.Value {
 }
 
 // attempt gives null where its operand fails.
-func (w *walker) attempt(n, operand syntax.Node) *graph.Value {
+func (w operators) attempt(n, operand syntax.Node) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	out := w.watch(n, func() { w.set(result, w.eval(operand)) })
 	ended := []flow{w.now}
@@ -128,7 +131,7 @@ func (w *walker) attempt(n, operand syntax.Node) *graph.Value {
 }
 
 // skipsNull ends an access chain where an optional part finds null.
-func (w *walker) skipsNull(n syntax.Node, object *graph.Value) {
+func (w operators) skipsNull(n syntax.Node, object *graph.Value) {
 	if !n.Has(syntax.IsOptional) || len(w.chains) == 0 {
 		return
 	}
@@ -139,7 +142,7 @@ func (w *walker) skipsNull(n syntax.Node, object *graph.Value) {
 }
 
 // optionalChain evaluates a whole access chain that has an optional part.
-func (w *walker) optionalChain(n syntax.Node, run func() *graph.Value) *graph.Value {
+func (w operators) optionalChain(n syntax.Node, run func() *graph.Value) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	to := &target{node: n, frame: w.frame}
 	w.chains = append(w.chains, to)
