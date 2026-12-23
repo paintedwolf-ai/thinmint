@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // all lists the tests of each file in the order of the paths.
@@ -190,6 +191,23 @@ func TestAssumptionsReachTheFacts(t *testing.T) {
 	}
 	if x := lowered(t, marked("")); len(x.Assumed) != 0 {
 		t.Errorf("nothing marks the test, yet it assumes %v", x.Assumed)
+	}
+}
+
+// What a base from outside does for an operator is not known. One in the tree is
+// read.
+func TestAnOperatorOfABaseFromOutsideIsAssumed(t *testing.T) {
+	of := func(base string) map[string]string {
+		return map[string]string{"test_a.py": "import vendor\n\n\nclass Near:\n    pass\n\n\nclass Box(" + base + "):\n    pass\n\n\ndef test_a():\n    assert Box() == 3\n"}
+	}
+	assumes := func(x *graph.Test) bool {
+		return slices.ContainsFunc(x.Assumed, func(a graph.Assumption) bool { return a.Reason == string(resolve.OperatorPlain) })
+	}
+	if x := lowered(t, of("vendor.Base")); !assumes(x) || len(x.Unknowns) != 0 {
+		t.Errorf("a base from outside: assumes %v, unknown %v", x.Assumed, x.Unknowns)
+	}
+	if x := lowered(t, of("Near")); assumes(x) {
+		t.Errorf("a base in the tree: assumes %v", x.Assumed)
 	}
 }
 

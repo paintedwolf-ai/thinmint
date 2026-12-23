@@ -242,6 +242,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		r.quantifies(s, v, subject, operands)
 	case "text":
 		v.Type = "text"
+		r.overloaded(s.At, "text", op.Arguments...)
 	case "wildcard":
 		v.Wildcard = true
 	case "ambient":

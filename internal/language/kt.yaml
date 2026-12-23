@@ -169,7 +169,25 @@ rules:
     kotlin.collections.HashMap: map
     kotlin.collections.LinkedHashMap: map
   value.copies: []
-  operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, div, mod, neg, pos, not, text, iterate]
+  operator.user:
+    eq: [equals]
+    ne: [equals]
+    lt: [compareTo]
+    le: [compareTo]
+    gt: [compareTo]
+    ge: [compareTo]
+    in: [contains]
+    not_in: [contains]
+    add: [plus, plusAssign]
+    sub: [minus, minusAssign]
+    mul: [times, timesAssign]
+    div: [div, divAssign]
+    mod: [rem, remAssign]
+    neg: [unaryMinus]
+    pos: [unaryPlus]
+    not: [not]
+    text: [toString]
+    iterate: [iterator, next, hasNext]
   call.async: inline
   loop.single: item
   binding.success: []
