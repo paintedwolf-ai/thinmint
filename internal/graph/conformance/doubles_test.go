@@ -162,3 +162,44 @@ func TestExamplesAboutDoubles(t *testing.T) {
 		}
 	}
 }
+
+// TestReplacedConstants reads what a name has while a patch gives it another
+// value. Where it gives the name, it says nothing of the value. The check compares
+// with an import that is not known.
+func TestReplacedConstants(t *testing.T) {
+	for name, c := range map[string]struct{ body, want string }{
+		"monkeypatch, object and name":   {"monkeypatch.setattr(shop, 'LIMIT', 5)\n    assert shop.LIMIT == other", "5"},
+		"monkeypatch, path":              {"monkeypatch.setattr('shop.LIMIT', 5)\n    assert shop.LIMIT == other", "5"},
+		"patch":                          {"with patch('shop.LIMIT', 5):\n        assert shop.LIMIT == other", "5"},
+		"patch of an object":             {"with patch.object(shop, 'LIMIT', 5):\n        assert shop.LIMIT == other", "5"},
+		"imported before":                {"monkeypatch.setattr(shop, 'LIMIT', 5)\n    assert LIMIT == other", "3"},
+		"imported after":                 {"monkeypatch.setattr(shop, 'LIMIT', 5)\n    from shop import LIMIT as late\n    assert late == other", "unknown"},
+		"another name imported after":    {"monkeypatch.setattr(shop, 'SIZE', 5)\n    from shop import LIMIT as late\n    assert late == other", "3"},
+		"function imported after":        {"monkeypatch.setattr(shop, 'price', 5)\n    from shop import price\n    assert price == other", "unknown"},
+		"a target that is not known":     {"monkeypatch.setattr(target, name, 5)\n    assert LIMIT == other", "unknown"},
+		"read before an unknown target":  {"assert LIMIT\n    monkeypatch.setattr(target, name, 5)\n    assert LIMIT == other", "unknown"},
+		"another member of the module":   {"monkeypatch.setattr(shop, 'SIZE', 5)\n    assert LIMIT == other", "3"},
+		"unknown name, imported after":   {"monkeypatch.setattr(shop, name, 5)\n    from shop import LIMIT as late\n    assert late == other", "unknown"},
+		"member read before":             {"assert shop.LIMIT\n    monkeypatch.setattr(shop, name, 5)\n    assert shop.LIMIT == other", "unknown"},
+		"started":                        {"patch('shop.LIMIT', 5).start()\n    assert shop.LIMIT == other", "5"},
+		"not started":                    {"patch('shop.LIMIT', 5)\n    assert shop.LIMIT == other", "3 shop.LIMIT"},
+		"after the patch has ended":      {"with patch('shop.LIMIT', 5):\n        pass\n    assert shop.LIMIT == other", "3 shop.LIMIT"},
+		"read by a function":             {"monkeypatch.setattr(shop, 'LIMIT', 5)\n    assert shop.limit() == other", "unknown shop.limit()"},
+		"by its own name in this module": {"monkeypatch.setattr('test_shop.LIMIT', 5)\n    assert LIMIT == other", "5"},
+	} {
+		x := lowered(t, map[string]string{
+			"shop.py":      "LIMIT = 3\nSIZE = 4\n\n\ndef limit():\n    return LIMIT\n\n\ndef price(x):\n    return x\n",
+			"test_shop.py": "from unittest.mock import patch\nimport shop\nfrom shop import LIMIT\nfrom away import name, other, target\n\n\ndef test_it(monkeypatch):\n    " + c.body + "\n",
+		})
+		got := "no check"
+		if len(x.Checks) > 0 && len(x.Checks[len(x.Checks)-1].Operands) == 2 {
+			v := x.Checks[len(x.Checks)-1].Operands[0]
+			if got = v.Raw; v.Unknown {
+				got = "unknown"
+			}
+		}
+		if !slices.Contains(strings.Fields(c.want), got) {
+			t.Errorf("%s: got %s, want %s", name, got, c.want)
+		}
+	}
+}

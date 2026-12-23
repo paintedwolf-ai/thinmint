@@ -140,7 +140,10 @@ func (c call) perform() *graph.Value {
 	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
 		return c.unresolved("a double may answer this call")
 	case known.runs != nil:
-		return c.apply(known.runs)
+		from := len(c.test.Operations)
+		v := c.apply(known.runs)
+		c.mayBeReplaced(c.test.Operations[from:])
+		return v
 	case known.class.Valid():
 		return c.construct(known.class)
 	}
@@ -166,7 +169,8 @@ func (c call) apply(fn *closure) *graph.Value {
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
 	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
-		if inTest || c.refuses(c.frameOf(fn)) != "" {
+		// What fails in a block that expects a failure is asked of each call.
+		if inTest && (fn.node == c.at || !answersFor(c.region)) || c.refuses(c.frameOf(fn)) != "" {
 			return c.enter(fn)
 		}
 		return c.through(fn, s)
@@ -327,6 +331,7 @@ func (w *state) acts(v *graph.Value, seen map[*graph.Value]bool) bool {
 // postpone reads a call whose body runs only when its value is used.
 func (c call) postpone(fn *closure) *graph.Value {
 	v := c.operation()
+	v.AlwaysTruthy = true // an object that waits, whatever the body gives
 	fn.called = true
 	p := &postponed{fn: fn, op: v.Origin, at: c.at, test: c.test}
 	c.postponed = append(c.postponed, p)
