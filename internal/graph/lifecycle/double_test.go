@@ -27,6 +27,9 @@ func (d *double) Tree(name string) (*syntax.Tree, bool) {
 }
 
 func (d *double) Identity(n syntax.Node) resolve.Identity {
+	if !n.Valid() { // the callee of a fragment
+		return resolve.Identity{Reason: "nothing is named"}
+	}
 	switch n.Kind() {
 	case syntax.Call:
 		return d.Identity(n.One(syntax.PartCallee))

@@ -22,6 +22,10 @@ type slot struct {
 	first    *graph.Value // what it holds on a path that has not written it
 	written  bool         // the walk has seen a write
 	declared bool         // the first write is its declaration, and nothing reads it before
+
+	since  int   // from which point of the walk first is known
+	losses *slot // what the object lost
+	ofLoss bool  // it is such a slot
 }
 
 // slotOf returns the slot of a variable in the activation that owns it.
@@ -39,6 +43,7 @@ func (m *memory) slot(key slot) *slot {
 		s = &slot{at: m.nextSlot(), frame: key.frame, name: key.name, object: key.object, member: key.member}
 		m.slots[key] = s
 		if s.object != nil {
+			s.losses = m.lossOf(s.object)
 			m.byObject[s.object] = append(m.byObject[s.object], s)
 		} else {
 			m.byFrame[s.frame] = append(m.byFrame[s.frame], s)
@@ -50,18 +55,18 @@ func (m *memory) slot(key slot) *slot {
 // put stores a value and notes where it is, so that a choice about a value that
 // is gone can be forgotten.
 func (m *memory) put(e *env, s *slot, v *graph.Value) {
-	e.set(s, v)
+	e.set(s, v, m.tick())
 	m.hold(holder{s, v}, v, 0)
 }
 
 // discover gives a slot the value of its first read. It had that value before
 // every branch, unless code may have changed the object.
 func (w *state) discover(s *slot, v *graph.Value) {
-	if s.object != nil && s.object.Killed {
+	if s.object != nil && s.object.Mutated {
 		w.put(w.now.env, s, v)
 		return
 	}
-	s.first = v
+	s.first, s.since = v, w.tick()
 	w.hold(holder{s, v}, v, 0)
 }
 
@@ -91,7 +96,7 @@ func (m *memory) hold(h holder, v *graph.Value, depth int) {
 }
 
 func (m *memory) held(e *env, v *graph.Value) bool {
-	return slices.ContainsFunc(m.holders[v], func(h holder) bool { return !h.slot.over() && e.get(h.slot) == h.root })
+	return slices.ContainsFunc(m.holders[v], func(h holder) bool { return !h.slot.over() && e.kept(h.slot) == h.root })
 }
 
 // over says that nothing reads a slot any more.
@@ -112,25 +117,39 @@ func (m *memory) nextSlot() int {
 
 // memory is what the walk keeps about slots and values.
 type memory struct {
-	readFrom         *slot // where the last member was read
-	history, choices *history
-	slots            map[slot]*slot
-	byFrame          map[*frame][]*slot
-	byObject         map[*graph.Value][]*slot
-	used             int     // the number of slots made
-	temps            []*slot // the temporary ones of the current statement
-	holders          map[*graph.Value][]holder
-	globals          *frame
-	closures         []*closure
-	postponed        []*postponed
-	lazy             map[string]*lifecycle.Input // values that are made when they are first read
-	standing         standing
-	hooked           bool // the code of the test registered something for its end
+	readFrom   *slot // where the last member was read
+	history    *history
+	choices    numbers
+	slots      map[slot]*slot
+	byFrame    map[*frame][]*slot
+	byObject   map[*graph.Value][]*slot
+	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
+	someOf     map[*graph.Value]*graph.Value   // the object that a value is an unknown element of
+	losses     map[*graph.Value]*slot          // where the last loss of an object is
+	ticks      int                             // how far the walk is
+	used       int                             // the number of slots made
+	temps      []*slot                         // the temporary ones of the current statement
+	holders    map[*graph.Value][]holder
+	globals    *frame
+	closures   []*closure
+	postponed  []*postponed
+	lazy       map[string]*lifecycle.Input // values that are made when they are first read
+	standing   standing
+	hooked     bool // the code of the test registered something for its end
 }
 
 // about is what the walk knows of a value and the facts do not say.
 type about struct {
+	was      *graph.Value // what it was before code may have changed it
+	stands   *graph.Value // what it stands for, as the result of a call that was entered
 	literal  *syntax.LiteralValue
+	written  bool          // the literal stands where the value is used, and no name leads to it
+	sides    []syntax.Node // the two operands of a comparison
+	outside  bool          // of a variable that is written outside the test
+	bound    int           // how often a name was given it
+	read     bool          // a name that holds it was read
+	record   bool          // a literal of a structure
+	sized    *extents      // how many elements it has, though they may have changed
 	results  []syntax.Node // the types that the function declares for each result
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
@@ -151,8 +170,8 @@ type about struct {
 
 func newMemory() memory {
 	return memory{
-		history: newHistory(), choices: newHistory(),
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, holders: map[*graph.Value][]holder{},
+		history: newHistory(), choices: numbers{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},

@@ -28,11 +28,11 @@ func symbol(op syntax.Operator) string {
 
 // truth says whether a value is true in a condition on this path.
 func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
-	if c := p.choiceOf(v); c != nil && c.is == nil {
+	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
 		return c.truth, true
 	}
-	v = p.on(v)
-	if c := p.choiceOf(v); c != nil && c.is == nil {
+	v = w.on(p, v)
+	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
 		return c.truth, true
 	}
 	if lit := w.about[v].literal; lit != nil {
@@ -46,13 +46,22 @@ func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
 		is, known = w.truth(p, v.Args[0])
 		return !is, known
 	case len(v.Args) == 2:
-		a, b := p.on(v.Args[0]), p.on(v.Args[1])
+		a, b := w.on(p, v.Args[0]), w.on(p, v.Args[1])
 		x, y := w.about[a].literal, w.about[b].literal
 		if x != nil && y != nil {
 			return compare(v.Name, *x, *y)
 		}
 	}
 	return false, false
+}
+
+// on is what a value is on a path. The result of a call that was entered is what
+// the function had.
+func (w *state) on(p *path, v *graph.Value) *graph.Value {
+	for v = p.on(v); w.about[v].stands != nil; {
+		v = p.on(w.about[v].stands)
+	}
+	return v
 }
 
 // truthOf applies the rule value.falsy to a literal.

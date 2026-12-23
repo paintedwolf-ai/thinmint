@@ -92,25 +92,41 @@ func (c call) unresolved(reason string) *graph.Value {
 // reachable is what a call that nothing describes can reach, and loses what it
 // can change. That includes the functions that other code was given before.
 func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
+	w, arguments := spread{&c.state}, c.values()
 	reach := slices.DeleteFunc(slices.Clone(given), func(v *graph.Value) bool { return v == nil })
 	for _, x := range slices.Clone(reach) {
-		reach = append(reach, spread{&c.state}.escape(x, by, map[*graph.Value]bool{})...)
+		reach = append(reach, w.escape(x, by, map[*graph.Value]bool{})...)
 	}
-	for _, fn := range c.closures {
-		if fn.escaped {
-			reach = append(reach, spread{&c.state}.runsLater(fn, by)...)
-		}
-	}
+	reach = append(reach, w.elsewhere(by)...)
 	for _, x := range reach {
+		if x == nil {
+			continue
+		}
 		for _, d := range (stage{&c.state}).among(x) {
 			stage{&c.state}.doubted(d, by)
 		}
-		spread{&c.state}.loseMembers(x, by, map[*graph.Value]bool{})
-	}
-	for _, s := range slices.Clone(c.byFrame[c.globals]) {
-		if s.written && c.now.env.get(s) != nil && len(c.standing.in[s]) == 0 {
-			spread{&c.state}.lose(s, by)
+		if slices.Contains(arguments, x) {
+			w.given(x, by)
+		} else {
+			w.loseMembers(x, by, map[*graph.Value]bool{})
 		}
 	}
 	return reach
+}
+
+// elsewhere loses what other code can change without being given it: what the
+// functions that it was given before write, and what is global. It returns what
+// those functions see.
+func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
+	for _, fn := range w.closures {
+		if fn.escaped {
+			sees = append(sees, w.runsLater(fn, by)...)
+		}
+	}
+	for _, s := range slices.Clone(w.byFrame[w.globals]) {
+		if s.written && w.now.env.get(s) != nil && len(w.standing.in[s]) == 0 {
+			w.lose(s, by)
+		}
+	}
+	return sees
 }
