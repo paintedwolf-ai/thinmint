@@ -125,6 +125,7 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
 			none.paths[i].unknown = none.paths[i].unknown || unsure
+			none.paths[i].doubted = none.paths[i].doubted || unsure
 			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 		}
 	}
@@ -246,7 +247,7 @@ func (l *looping) withoutRound(none flow, test syntax.Node) flow {
 		case most == 0:
 			l.now = flow{env: l.now.env}
 		case !l.mayBeEmpty(bound, map[*graph.Value]bool{}):
-			none = none.doubtful()
+			none = none.doubtful().doubted()
 			l.tell(unknown{reason: "whether a condition holds in the first round", at: test, extent: graph.VariableExtent, ofPath: true})
 		}
 	}

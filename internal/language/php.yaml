@@ -50,6 +50,7 @@ rules:
   value.falsy: ["null", zero, empty_text, zero_text, empty_collection]
   value.types: {array: [list, map], bool: bool, "false": bool, float: float, int: integer, iterable: [list, map, object], "null": "null", object: object, string: text, "true": bool}
   value.copies: [collection]
+  value.empty_null: []
   operator.user: [text, iterate, index]
   call.async: none
   loop.single: item
