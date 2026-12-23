@@ -45,6 +45,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	in.leftovers(&s)
 	s.combined()
 	if row.Effect == "check" || row.Effect == "comparison" {
+		s.others = c.others
 		c.doubtful(&s)
 		s.Joined, c.joined = c.joined, ""
 		r.settle(&s, c.negated(row))
@@ -60,8 +61,11 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		c.Steps[c.expects-1].limit(s)
 	default:
 		c.Steps = append(c.Steps, s)
-		if row.Effect == "check" && row.Yields != "" && (row.Evaluated == "end" || s.has(frameworks.AsCall) || s.Kind == frameworks.Interaction) {
+		if row.Effect == "check" && row.Yields != "" && (row.Evaluated == "end" || row.Evaluated == "verified" || s.has(frameworks.AsCall) || s.Kind == frameworks.Interaction) {
 			c.expects = len(c.Steps)
+			if slices.ContainsFunc(s.Operands, func(o Operand) bool { return slices.Contains(o.Row.At, frameworks.Source{From: "replaced"}) }) {
+				c.already()
+			}
 		}
 	}
 	c.Value = Returned{returned(row, c.name), len(c.Steps) - 1, c.Chain}
@@ -74,6 +78,9 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 	in := newCall(r, rest[0])
 	if c.name != "" {
 		in.receiver = c.subject.Node
+		if i := c.replacing(); i >= 0 {
+			in.replaced = c.Steps[i].Replaces.Member
+		}
 	}
 	row, unknown := m.Check(in.facts())
 	if row == nil {
@@ -301,6 +308,9 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		c.Settles = settles
 		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied, Called: subject.Called}
 	}
+	if row.Others != "" {
+		c.others = row.Others
+	}
 	defer func() {
 		if row.Gives != "" && row.Sets != "binding" {
 			c.given = &Chain{name: row.Gives, members: row.Members == "same"}
@@ -406,7 +416,7 @@ func (s *Step) combined() {
 // doubt keeps what a link leaves open for the checks after it. Without that, a
 // step that may negate would read as one that does not.
 func (c *chain) doubt(s *Step, starts bool) {
-	fields := []string{"effect", "negates", "settles", "joins", "subject"}
+	fields := []string{"effect", "negates", "settles", "joins", "subject", "others"}
 	if s.Row.Effect == "check" {
 		if !starts {
 			return // it is over with this link
@@ -423,6 +433,9 @@ func (c *chain) doubt(s *Step, starts bool) {
 
 func (c *chain) doubtful(s *Step) {
 	for _, f := range c.doubts {
+		if f == "others" && s.Row.Evaluated != "end" && s.Row.Evaluated != "verified" {
+			continue // the calls were made before the check
+		}
 		if !slices.Contains(s.Unknown, f) {
 			s.Unknown = append(slices.Clone(s.Unknown), f)
 		}

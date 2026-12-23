@@ -14,15 +14,20 @@ func (s *Step) has(role frameworks.Role) bool {
 }
 
 // Others says what a call of the expected member with other arguments does to the
-// check: fail, expected, or nothing if it is ignored. A negated check that takes
-// what another expectation accepts rejects only the calls it describes.
+// check: fail, expected, or nothing if it is ignored. What the double says goes first.
+// A negated check that takes what another expectation accepts rejects only the
+// calls it describes.
 func (s Step) Others() string {
+	says := s.others
 	for _, o := range s.Operands {
-		if o.Row.Others != "" && !(s.Negated && o.Row.Others == "expected") {
-			return o.Row.Others
+		if says == "" {
+			says = o.Row.Others
 		}
 	}
-	return ""
+	if says == "ignored" || s.Negated && says == "expected" {
+		return ""
+	}
+	return says
 }
 
 // limit adds a later link of the chain to the call that a check expects: which
@@ -41,6 +46,27 @@ func (s *Step) limit(by Step) {
 		s.Operands = slices.DeleteFunc(slices.Clone(s.Operands), func(o Operand) bool { return o.Role == frameworks.AsCount && !o.Node.Valid() })
 	}
 	s.Operands = append(s.Operands, by.Operands...)
+}
+
+// replacing finds the last step of the chain that replaces a member, or gives -1.
+func (c *chain) replacing() int {
+	for i := len(c.Steps) - 1; i >= 0; i-- {
+		if c.Steps[i].Replaces.Member.Valid() {
+			return i
+		}
+	}
+	return -1
+}
+
+// already adds the links between a double and a check of its calls to that check,
+// as in shouldReceive("save")->with(3)->once().
+func (c *chain) already() {
+	last := len(c.Steps) - 1
+	for _, by := range c.Steps[c.replacing()+1 : last] {
+		if by.Row.Effect == "step" {
+			c.Steps[last].limit(by)
+		}
+	}
 }
 
 // expected closes the call that a check expects, when its chain has been read.
