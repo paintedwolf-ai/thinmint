@@ -872,6 +872,52 @@ rules:
             if pick("a") != "A" { t.Fatal() }
             if pick("b") != "B" { t.Fatal() }
         }
+  - name: go_slices_match
+    surface: go
+    expect: match
+    span: answer_test.go:7
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.go: |
+        package demo
+        var colors = map[string]string{"a": "red", "b": "blue"}
+        func items() []string { return []string{"a", "b"} }
+        func pick(name string) string { return colors[name] }
+      answer_test.go: |
+        package demo
+        import (
+            "slices"
+            "testing"
+        )
+        func TestAnswer(t *testing.T) {
+            for _, x := range items() {
+                y := pick(x)
+                if !slices.Contains([]string{"red", "blue"}, y) { t.Fatal() }
+            }
+        }
+  - name: go_slices_consumer_unknown
+    surface: go
+    expect: unknown
+    files:
+      prod.go: |
+        package demo
+        var colors = map[string]string{"a": "red", "b": "blue"}
+        func items() []string { return []string{"a", "b"} }
+        func pick(name string) string { return colors[name] }
+      answer_test.go: |
+        package demo
+        import (
+            "slices"
+            "testing"
+        )
+        func TestAnswer(t *testing.T) {
+            for _, x := range items() {
+                y := pick(x)
+                verify(t, x, y)
+                if !slices.Contains([]string{"red", "blue"}, y) { t.Fatal() }
+            }
+        }
   - name: go_unknown
     surface: go
     expect: unknown

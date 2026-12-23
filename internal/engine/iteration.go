@@ -37,6 +37,12 @@ func iterationAnswer(c *graph.Check, loop *graph.Loop) (*graph.Value, answer) {
 	return nil, answer{}
 }
 
+// makes reports whether a call only compares what the check compares, as
+// slices.Contains does in Go. The check already says what it decides.
+func makes(call *graph.Operation, c *graph.Check) bool {
+	return call.Pure && len(c.Operands) > 1 && slices.Equal(call.Arguments, c.Operands)
+}
+
 func (a *arena) constantIteration(t *graph.Test, l *graph.Loop) (iterationProof, bool) {
 	var proof iterationProof
 	if !t.Supports(l.Element) || !l.MayRepeat() || len(l.Checks) == 0 || len(t.Checks) > 64 || len(t.Operations) > 128 {
@@ -80,7 +86,7 @@ func (a *arena) constantIteration(t *graph.Test, l *graph.Loop) (iterationProof,
 			}
 		}
 		for _, call := range t.Operations {
-			if call == op || len(call.Results) == 1 && slices.Contains(c.Operands, call.Results[0]) {
+			if call == op || len(call.Results) == 1 && slices.Contains(c.Operands, call.Results[0]) || makes(call, c) {
 				continue
 			}
 			for _, v := range call.Arguments {
