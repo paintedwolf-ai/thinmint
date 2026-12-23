@@ -124,7 +124,7 @@ func TestInputs(t *testing.T) {
 		"under another name": {nil, []*syntax.Draft{fixture("make", nil, label("name", text("db"))), test}, "test_a.py", false, false},
 		"not declared":       {nil, []*syntax.Draft{fixture("other", nil), test}, "", false, true},
 		"many values":        {nil, []*syntax.Draft{fixture("db", nil, label("params", list(num("1")))), test}, "test_a.py", false, true},
-		"each other":         {nil, []*syntax.Draft{fixture("db", []string{"b"}), fixture("b", []string{"db"}), test}, "test_a.py test_a.py test_a.py", false, true},
+		"each other":         {nil, []*syntax.Draft{fixture("db", []string{"b"}), fixture("b", []string{"db"}), test}, "test_a.py test_a.py", false, true},
 	} {
 		tests, _ := runWith(t, "py", "test_a.py", c.others, c.items...)
 		if len(tests) != 1 || len(tests[0].Inputs) != 1 {

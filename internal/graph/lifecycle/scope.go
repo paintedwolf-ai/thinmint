@@ -223,6 +223,7 @@ func (e *engine) adopt(n syntax.Node, s *scope, m mark) {
 	if s.kind != inFile {
 		return
 	}
+	here := resolve.Identity{Outcome: resolve.Definite, Decl: s.node}
 	take := func(of syntax.Node, as string, relied []resolve.Assumption) {
 		for _, d := range e.file(of.Tree()).providers {
 			if d.decl != of && of.Kind() != syntax.Module || !slices.Contains(d.row.Searched, inFile) {
@@ -232,6 +233,14 @@ func (e *engine) adopt(n syntax.Node, s *scope, m mark) {
 				d.names = []string{as}
 			}
 			d.role, d.mark, d.scope = d.assuming(relied...), m.and(d.mark), s
+			if as == "" { // a wildcard does not bring every name
+				switch id := e.Named(here, declaredName(d.decl)); {
+				case id.Outcome == resolve.Unknown:
+					d.mark.unsure = true
+				case id.Decl != d.decl:
+					continue
+				}
+			}
 			s.add(d)
 		}
 	}
