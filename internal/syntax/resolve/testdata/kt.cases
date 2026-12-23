@@ -1,0 +1,835 @@
+=== local function before a member
+is: shop/A.kt:6 function
+--- shop/A.kt
+package shop
+
+class A {
+    fun run() {}
+    fun f() {
+        fun run() {}
+        run() //? run
+    }
+}
+
+=== member before an imported function
+is: shop/A.kt:6 function
+--- tax/Rates.kt
+package tax
+
+fun rate() = 1
+--- shop/A.kt
+package shop
+
+import tax.rate
+
+class A {
+    fun rate() = 2
+    fun f() = rate() //? rate
+}
+
+=== member that does not take the arguments gives way to an import
+is: tax/Rates.kt:3 function
+today: wrong (what does not take the arguments does not end the lookup)
+--- tax/Rates.kt
+package tax
+
+fun rate(a: Int) = 1
+--- shop/A.kt
+package shop
+
+import tax.rate
+
+class A {
+    fun rate() = 2
+    fun f() = rate(1) //? rate
+}
+
+=== explicit import before the package
+is: tax/Rates.kt:3 function
+--- tax/Rates.kt
+package tax
+
+fun rate() = 1
+--- shop/Rates.kt
+package shop
+
+fun rate() = 2
+--- shop/A.kt
+package shop
+
+import tax.rate
+
+fun f() = rate() //? rate
+
+=== package before a star import
+is: shop/Rates.kt:3 function
+--- tax/Rates.kt
+package tax
+
+fun rate() = 1
+--- shop/Rates.kt
+package shop
+
+fun rate() = 2
+--- shop/A.kt
+package shop
+
+import tax.*
+
+fun f() = rate() //? rate
+
+=== star import before the functions of the library
+is: tax/Say.kt:3 function
+--- tax/Say.kt
+package tax
+
+fun println(a: String) {}
+--- shop/A.kt
+package shop
+
+import tax.*
+
+fun f() = println("x") //? println
+
+=== import under another name
+is: tax/Rates.kt:3 function
+--- tax/Rates.kt
+package tax
+
+fun rate() = 1
+--- shop/A.kt
+package shop
+
+import tax.rate as fee
+
+fun f() = fee() //? fee
+
+=== local value before a member property
+is: shop/A.kt:6 name
+--- shop/A.kt
+package shop
+
+class A {
+    val size = 1
+    fun f(): Int {
+        val size = 2
+        return size //? size
+    }
+}
+
+=== property before the local value of its name
+is: shop/A.kt:4 field
+--- shop/A.kt
+package shop
+
+class A {
+    val size = 1
+    fun f(): Int {
+        val before = size //? size
+        val size = 2
+        return size + before
+    }
+}
+
+=== top level value that is declared later
+is: shop/A.kt:4 name
+today: unknown
+--- shop/A.kt
+package shop
+
+fun f() = size //? size
+val size = 1
+
+=== function and value of one name, called
+is: shop/A.kt:5 function
+--- shop/A.kt
+package shop
+
+class A {
+    val size = 1
+    fun size() = 2
+    fun f() = size() //? size()
+}
+
+=== function and value of one name, read
+is: shop/A.kt:4 field
+today: unknown
+--- shop/A.kt
+package shop
+
+class A {
+    val size = 1
+    fun size() = 2
+    fun f() = this.size //? this.size
+}
+
+=== parameter of the constructor in an initializer
+is: shop/A.kt:3 parameter
+today: unknown
+--- shop/A.kt
+package shop
+
+class A(size: Int) {
+    val size = size + 1 //? size
+}
+
+=== property in a method, not the parameter of the constructor
+is: shop/A.kt:4 field
+today: unknown
+--- shop/A.kt
+package shop
+
+class A(size: Int) {
+    val size = size + 1
+    fun f() = size //? size
+}
+
+=== overload by number of arguments
+is: shop/A.kt:5 function
+--- shop/A.kt
+package shop
+
+class A {
+    fun add(a: Int) {}
+    fun add(a: Int, b: Int) {}
+    fun f() = add(1, 2) //? add
+}
+
+=== overload by type of a literal
+is: shop/A.kt:5 function
+today: unknown
+--- shop/A.kt
+package shop
+
+class A {
+    fun add(a: Int) {}
+    fun add(a: String) {}
+    fun f() = add("x") //? add
+}
+
+=== overload without a default before one with it
+is: shop/A.kt:4 function
+today: unknown
+--- shop/A.kt
+package shop
+
+class A {
+    fun add(a: Int) {}
+    fun add(a: Int, b: Int = 1) {}
+    fun f() = add(1) //? add
+}
+
+=== overload with a variable number of arguments
+is: shop/A.kt:5 function
+today: unknown
+--- shop/A.kt
+package shop
+
+class A {
+    fun add(vararg a: Int) {}
+    fun add(a: Int) {}
+    fun f() = add(1) //? add
+}
+
+=== overload by the name of an argument
+is: shop/A.kt:5 function
+--- shop/A.kt
+package shop
+
+class A {
+    fun add(a: Int) {}
+    fun add(b: String) {}
+    fun f(x: String) = add(b = x) //? add
+}
+
+=== member before an extension
+is: shop/A.kt:4 function
+today: wrong (a member goes before an extension)
+--- shop/A.kt
+package shop
+
+class Cart {
+    fun total() = 1
+}
+
+fun Cart.total() = 2
+
+fun f(c: Cart) = c.total() //? c.total
+
+=== extension where no member takes the arguments
+is: shop/A.kt:7 function
+--- shop/A.kt
+package shop
+
+class Cart {
+    fun total() = 1
+}
+
+fun Cart.total(tax: Int) = 2
+
+fun f(c: Cart) = c.total(3) //? c.total
+
+=== private member of another class is not seen before an extension
+is: shop/A.kt:7 function
+--- shop/A.kt
+package shop
+
+class Cart {
+    private fun total() = 1
+}
+
+fun Cart.total() = 2
+
+fun f(c: Cart) = c.total() //? c.total
+
+=== extension by an explicit import before one of the package
+is: tax/Ext.kt:3 function
+--- tax/Ext.kt
+package tax
+
+fun String.slug() = 1
+--- shop/Ext.kt
+package shop
+
+fun String.slug() = 2
+--- shop/A.kt
+package shop
+
+import tax.slug
+
+fun f(s: String) = s.slug() //? s.slug
+
+=== extension of another type is not taken
+is: shop/A.kt:7 function
+--- shop/A.kt
+package shop
+
+class Cart
+class Line
+
+fun Cart.total() = 1
+fun Line.total() = 2
+
+fun f(l: Line) = l.total() //? l.total
+
+=== extension of a base type
+is: shop/A.kt:6 function
+--- shop/A.kt
+package shop
+
+open class Base
+class Line : Base()
+
+fun Base.total() = 1
+
+fun f(l: Line) = l.total() //? l.total
+
+=== extension is chosen by the declared type
+is: shop/A.kt:6 function
+--- shop/A.kt
+package shop
+
+open class Base
+class Line : Base()
+
+fun Base.total() = 1
+fun Line.total() = 2
+
+fun f() {
+    val b: Base = Line()
+    b.total() //? b.total
+}
+
+=== bare name in an extension is a member of its receiver
+is: shop/A.kt:4 field
+today: unknown
+--- shop/A.kt
+package shop
+
+class Cart {
+    val size = 1
+}
+
+val size = 2
+
+fun Cart.total() = size //? size
+
+=== extension declared in a class
+is: shop/A.kt:6 function
+--- shop/A.kt
+package shop
+
+class Cart
+
+class A {
+    fun Cart.total() = 1
+    fun f(c: Cart) = c.total() //? c.total
+}
+
+fun Cart.total() = 2
+
+=== receiver of an extension before the class around it
+is: shop/A.kt:4 function
+today: wrong (a receiver is a scope)
+--- shop/A.kt
+package shop
+
+class Cart {
+    fun total() = 1
+}
+
+class A {
+    fun total() = 2
+    fun Cart.f() = total() //? total
+}
+
+=== member of the companion object
+is: shop/A.kt:5 function
+--- shop/A.kt
+package shop
+
+class A {
+    companion object {
+        fun make() = A()
+    }
+}
+
+fun f() = A.make() //? A.make
+
+=== companion object from inside the class
+is: shop/A.kt:8 function
+--- shop/A.kt
+package shop
+
+fun make() = 1
+
+class A {
+    fun f() = make() //? make
+    companion object {
+        fun make() = 2
+    }
+}
+
+=== own member before the companion object
+is: shop/A.kt:4 function
+--- shop/A.kt
+package shop
+
+class A {
+    fun make() = 1
+    fun f() = make() //? make
+    companion object {
+        fun make() = 2
+    }
+}
+
+=== companion object of the base class
+is: shop/A.kt:7 function
+--- shop/A.kt
+package shop
+
+fun make() = 1
+
+open class Base {
+    companion object {
+        fun make() = 2
+    }
+}
+
+class A : Base() {
+    fun f() = make() //? make
+}
+
+=== nested class does not see members of the outer one
+is: shop/A.kt:3 function
+today: wrong (only an inner class has an outer object)
+--- shop/A.kt
+package shop
+
+fun run() = 1
+
+class A {
+    fun run() = 2
+    class In {
+        fun f() = run() //? run
+    }
+}
+
+=== inner class sees members of the outer one
+is: shop/A.kt:6 function
+--- shop/A.kt
+package shop
+
+fun run() = 1
+
+class A {
+    fun run() = 2
+    inner class In {
+        fun f() = run() //? run
+    }
+}
+
+=== nested class sees the companion object of the outer one
+is: shop/A.kt:7 function
+--- shop/A.kt
+package shop
+
+fun make() = 1
+
+class A {
+    companion object {
+        fun make() = 2
+    }
+    class In {
+        fun f() = make() //? make
+    }
+}
+
+=== inherited member before one of the outer class
+is: shop/A.kt:4 function
+--- shop/A.kt
+package shop
+
+open class Base {
+    fun run() = 1
+}
+
+class A {
+    fun run() = 2
+    inner class In : Base() {
+        fun f() = run() //? run
+    }
+}
+
+=== this of the outer class by its label
+is: shop/A.kt:4 field
+today: unknown
+--- shop/A.kt
+package shop
+
+class A {
+    val size = 1
+    inner class In {
+        val size = 2
+        fun f() = this@A.size //? this@A.size
+    }
+}
+
+=== member of an object
+is: shop/A.kt:4 function
+--- shop/A.kt
+package shop
+
+object Registry {
+    fun find() = 1
+}
+
+fun f() = Registry.find() //? Registry.find
+
+=== override runs in place of the declared function
+is: shop/A.kt:4 function
+runs: shop/A.kt:8 function
+--- shop/A.kt
+package shop
+
+open class Base {
+    open fun run() = 1
+}
+
+class A : Base() {
+    override fun run() = 2
+}
+
+fun main() {
+    val b: Base = A()
+    b.run() //? b.run
+}
+
+=== object expression replaces a member
+is: shop/A.kt:4 function
+runs: shop/A.kt:9 function
+today: wrong (an object is taken for its class)
+--- shop/A.kt
+package shop
+
+open class Base {
+    open fun run() = 1
+}
+
+fun main() {
+    val b: Base = object : Base() {
+        override fun run() = 2
+    }
+    b.run() //? b.run
+}
+
+=== super does not run the override
+is: shop/A.kt:4 function
+--- shop/A.kt
+package shop
+
+open class Base {
+    open fun run() = 1
+}
+
+class A : Base() {
+    override fun run() = 2
+    fun f() = super.run() //? super.run
+}
+
+=== lambda parameter hides a property
+is: shop/A.kt:5 parameter
+--- shop/A.kt
+package shop
+
+class A {
+    val x = 1
+    fun f() = listOf(1).map { x ->
+        x + 1 //? x
+    }
+}
+
+=== it of the inner lambda
+none: the inner lambda has its own it, which no source declares
+today: wrong (each lambda without parameters has its own it)
+--- shop/A.kt
+package shop
+
+fun f(it: String): List<Int> = listOf(1).map { it + 1 } //? it
+
+=== block with a receiver
+is: shop/A.kt:4 function
+today: wrong (a receiver is a scope)
+--- shop/A.kt
+package shop
+
+class Scope {
+    fun add(a: Int) {}
+}
+
+fun add(a: Int) {}
+
+fun build(block: Scope.() -> Unit) = Scope().block()
+
+fun f() = build { add(1) } //? add
+
+=== block without a receiver
+is: shop/A.kt:7 function
+--- shop/A.kt
+package shop
+
+class Scope {
+    fun add(a: Int) {}
+}
+
+fun add(a: Int) {}
+
+fun build(block: (Scope) -> Unit) = block(Scope())
+
+fun f() = build { add(1) } //? add
+
+=== inner receiver before the outer one
+is: shop/A.kt:9 function
+today: unknown
+--- shop/A.kt
+package shop
+
+class Outer {
+    fun add(a: Int) {}
+    fun inner(block: Inner.() -> Unit) {}
+}
+
+class Inner {
+    fun add(a: Int) {}
+}
+
+fun outer(block: Outer.() -> Unit) {}
+
+fun f() = outer { inner { add(1) } } //? add
+
+=== outer receiver where the inner has no such member
+is: shop/A.kt:4 function
+today: unknown
+--- shop/A.kt
+package shop
+
+class Outer {
+    fun add(a: Int) {}
+    fun inner(block: Inner.() -> Unit) {}
+}
+
+class Inner
+
+fun outer(block: Outer.() -> Unit) {}
+
+fun f() = outer { inner { add(1) } } //? add
+
+=== local value before a member of the receiver
+is: shop/A.kt:10 name
+--- shop/A.kt
+package shop
+
+class Scope {
+    val size = 1
+}
+
+fun build(block: Scope.() -> Unit) {}
+
+fun f() {
+    val size = 2
+    build { println(size) } //? size
+}
+
+=== block of with
+is: shop/A.kt:4 field
+today: unknown
+--- shop/A.kt
+package shop
+
+class Cart {
+    val size = 1
+}
+
+val size = 2
+
+fun f(c: Cart) = with(c) { size } //? size
+
+=== block of apply
+is: shop/A.kt:4 function
+today: wrong (a receiver is a scope)
+--- shop/A.kt
+package shop
+
+class Cart {
+    fun add(a: Int) {}
+}
+
+fun add(a: Int) {}
+
+fun f() = Cart().apply { add(1) } //? add
+
+=== block of also has no receiver
+is: shop/A.kt:7 function
+--- shop/A.kt
+package shop
+
+class Cart {
+    fun add(a: Int) {}
+}
+
+fun add(a: Int) {}
+
+fun f() = Cart().also { add(1) } //? add
+
+=== block of run without a receiver
+is: shop/A.kt:4 function
+--- shop/A.kt
+package shop
+
+class A {
+    fun add(a: Int) {}
+    fun f() = run { add(1) } //? add
+}
+
+=== type after a test
+is: shop/A.kt:4 function
+today: wrong (an extension of the library with an unknown type)
+--- shop/A.kt
+package shop
+
+class Line {
+    fun run() {}
+}
+
+fun f(o: Any) {
+    if (o is Line) o.run() //? o.run
+}
+
+=== member of the bound of a type parameter
+is: shop/A.kt:4 function
+today: wrong (an extension of the library with an unknown type)
+--- shop/A.kt
+package shop
+
+open class Line {
+    fun run() {}
+}
+
+fun <T : Line> f(a: T) = a.run() //? a.run
+
+=== infix call of an extension
+is: shop/A.kt:3 function
+--- shop/A.kt
+package shop
+
+infix fun Int.plusTwice(b: Int) = this + b + b
+
+fun f() = 1 plusTwice 2 //? plusTwice
+
+=== entries by a star import
+is: shop/Size.kt:3 field
+--- shop/Size.kt
+package shop
+
+enum class Size { SMALL, LARGE }
+--- other/A.kt
+package other
+
+import shop.Size.*
+
+fun f() = SMALL //? SMALL
+
+=== type of a chain of calls
+is: shop/A.kt:5 function
+today: wrong (an extension of the library with an unknown type)
+--- shop/A.kt
+package shop
+
+class Line {
+    fun next(): Line = this
+    fun run() {}
+}
+
+fun line() = Line()
+
+fun f() = line().next().run() //? line().next().run
+
+=== type of a safe call
+is: shop/A.kt:4 function
+--- shop/A.kt
+package shop
+
+class Line {
+    fun run() {}
+}
+
+fun f(a: Line?) = a?.run() //? a?.run
+
+=== function of a Java class
+is: shop/Rates.java:4 function
+--- shop/Rates.java
+package shop;
+
+public class Rates {
+    public static int rate() { return 1; }
+}
+--- shop/A.kt
+package shop
+
+fun f() = Rates.rate() //? Rates.rate
+
+=== catch parameter hides a property
+is: shop/A.kt:8 name
+--- shop/A.kt
+package shop
+
+class A {
+    val e = 1
+    fun f() {
+        try {
+            println()
+        } catch (e: Exception) {
+            println(e) //? e
+        }
+    }
+}

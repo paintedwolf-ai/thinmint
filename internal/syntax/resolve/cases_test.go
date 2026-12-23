@@ -98,6 +98,9 @@ func marked(t *testing.T, p *Program, s *sample) syntax.Node {
 	var walk func(syntax.Node)
 	walk = func(n syntax.Node) {
 		span := n.Span()
+		if name := n.One(syntax.PartName); n.Kind() == syntax.Member && name.Valid() {
+			span.End = name.Span().End // some grammars have no node for the callee without the arguments
+		}
 		switch {
 		case s.writes != "":
 			if n.Kind() == syntax.Function && n.Name() == text {

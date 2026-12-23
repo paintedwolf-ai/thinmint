@@ -1,0 +1,1362 @@
+=== overload by number of arguments
+is: shop/A.java:5 function
+--- shop/A.java
+package shop;
+
+class A {
+    void add(int a) {}
+    void add(int a, int b) {}
+    void f() {
+        add(1, 2); //? add
+    }
+}
+
+=== overload by type of a literal
+is: shop/A.java:5 function
+today: unknown
+--- shop/A.java
+package shop;
+
+class A {
+    void add(int a) {}
+    void add(String a) {}
+    void f() {
+        add("x"); //? add
+    }
+}
+
+=== overload by type of a local
+is: shop/A.java:4 function
+today: unknown
+--- shop/A.java
+package shop;
+
+class A {
+    void add(Object a) {}
+    void add(String a) {}
+    void f() {
+        Object x = "x";
+        add(x); //? add
+    }
+}
+
+=== overload with a variable number of arguments
+is: shop/A.java:5 function
+today: unknown
+--- shop/A.java
+package shop;
+
+class A {
+    void add(int... a) {}
+    void add(int a) {}
+    void f() {
+        add(1); //? add
+    }
+}
+
+=== overload that widens before it boxes
+is: shop/A.java:5 function
+today: unknown
+--- shop/A.java
+package shop;
+
+class A {
+    void add(Integer a) {}
+    void add(long a) {}
+    void f() {
+        add(1); //? add
+    }
+}
+
+=== overload in a subclass and in its base
+is: shop/A.java:4 function
+today: wrong (overloads of a base class are not asked)
+--- shop/A.java
+package shop;
+
+class Base {
+    void add(int a) {}
+}
+
+class A extends Base {
+    void add(Object a) {}
+    void f() {
+        add(1); //? add
+    }
+}
+
+=== inherited method against one of the outer class
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+class Base {
+    void run() {}
+}
+
+class A {
+    void run() {}
+    class In extends Base {
+        void f() {
+            run(); //? run
+        }
+    }
+}
+
+=== inherited method hides an outer one with other parameters
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+class Base {
+    void run(int a) {}
+}
+
+class A {
+    void run() {}
+    class In extends Base {
+        void f() {
+            run(1); //? run
+        }
+    }
+}
+
+=== inherited field against a local of the enclosing method
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class Base {
+    int size = 1;
+}
+
+class A {
+    void f() {
+        int size = 2;
+        new Base() {
+            int g() { return size; } //? size
+        };
+    }
+}
+
+=== inherited field against one of the outer class
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class Base {
+    int size = 1;
+}
+
+class A {
+    int size = 2;
+    class In extends Base {
+        int g() { return size; } //? size
+    }
+}
+
+=== private field of the base is not inherited
+is: shop/A.java:4 field
+today: wrong (not inherited: private, or of another package)
+--- shop/A.java
+package shop;
+
+class A {
+    int size = 2;
+    static class Base {
+        private int size = 1;
+    }
+    class In extends Base {
+        int g() { return size; } //? size
+    }
+}
+
+=== private method of a base in another file
+is: shop/A.java:4 function
+today: wrong (not inherited: private, or of another package)
+--- shop/Base.java
+package shop;
+
+class Base {
+    private void run() {}
+}
+--- shop/A.java
+package shop;
+
+class A {
+    void run() {}
+    class In extends Base {
+        void f() {
+            run(); //? run
+        }
+    }
+}
+
+=== package-private method of a base in another package
+is: shop/A.java:4 function
+today: wrong (not inherited: private, or of another package)
+--- lib/Base.java
+package lib;
+
+public class Base {
+    void run() {}
+}
+--- shop/A.java
+package shop;
+
+class A {
+    void run() {}
+    class In extends lib.Base {
+        void f() {
+            run(); //? run
+        }
+    }
+}
+
+=== protected method of a base in another package
+is: lib/Base.java:4 function
+--- lib/Base.java
+package lib;
+
+public class Base {
+    protected void run() {}
+}
+--- shop/A.java
+package shop;
+
+class A {
+    void run() {}
+    class In extends lib.Base {
+        void f() {
+            run(); //? run
+        }
+    }
+}
+
+=== local hides a field
+is: shop/A.java:6 name
+--- shop/A.java
+package shop;
+
+class A {
+    int size = 1;
+    int f() {
+        int size = 2;
+        return size; //? size
+    }
+}
+
+=== field before the local of the same name
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class A {
+    int size = 1;
+    int f() {
+        int before = size; //? size
+        int size = 2;
+        return size + before;
+    }
+}
+
+=== field after the block that hides it
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class A {
+    int size = 1;
+    int f() {
+        {
+            int size = 2;
+        }
+        return size; //? size
+    }
+}
+
+=== this reaches the hidden field
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class A {
+    int size = 1;
+    int f(int size) {
+        return this.size; //? this.size
+    }
+}
+
+=== method and local of one name
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+class A {
+    int size() { return 1; }
+    int f() {
+        int size = 2;
+        return size() + size; //? size()
+    }
+}
+
+=== method and field of one name
+is: shop/A.java:4 field
+today: unknown
+--- shop/A.java
+package shop;
+
+class A {
+    int size = 1;
+    int size() { return size; }
+    int f() {
+        return this.size; //? this.size
+    }
+}
+
+=== field hidden in a subclass, by the declared type
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class Base {
+    int size = 1;
+}
+
+class A extends Base {
+    int size = 2;
+    static int f() {
+        Base b = new A();
+        return b.size; //? b.size
+    }
+}
+
+=== field of the base through super
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class Base {
+    int size = 1;
+}
+
+class A extends Base {
+    int size = 2;
+    int f() {
+        return super.size; //? super.size
+    }
+}
+
+=== override runs in place of the declared method
+is: shop/A.java:4 function
+runs: shop/A.java:8 function
+--- shop/A.java
+package shop;
+
+class Base {
+    void run() {}
+}
+
+class A extends Base {
+    void run() {}
+    public static void main(String[] args) {
+        Base b = new A();
+        b.run(); //? b.run
+    }
+}
+
+=== base method calls an overridden one
+is: shop/A.java:7 function
+runs: shop/A.java:11 function
+today: wrong (an override can run)
+--- shop/A.java
+package shop;
+
+class Base {
+    void all() {
+        one(); //? one
+    }
+    void one() {}
+}
+
+class A extends Base {
+    void one() {}
+    public static void main(String[] args) {
+        new A().all();
+    }
+}
+
+=== super does not run the override
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+class Base {
+    void run() {}
+}
+
+class A extends Base {
+    void run() {}
+    void f() {
+        super.run(); //? super.run
+    }
+    public static void main(String[] args) {
+        new A().f();
+    }
+}
+
+=== private method is not overridden
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+class A {
+    private void one() {}
+    void all() {
+        one(); //? one
+    }
+    static class B extends A {
+        void one() {}
+    }
+    public static void main(String[] args) {
+        new B().all();
+    }
+}
+
+=== static method is hidden, not overridden
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+class Base {
+    static void run() {}
+}
+
+class A extends Base {
+    static void run() {}
+    public static void main(String[] args) {
+        Base b = new A();
+        b.run(); //? b.run
+    }
+}
+
+=== interface default method that a class replaces
+is: shop/A.java:4 function
+runs: shop/A.java:8 function
+--- shop/A.java
+package shop;
+
+interface Job {
+    default void run() {}
+}
+
+class A implements Job {
+    public void run() {}
+    public static void main(String[] args) {
+        Job j = new A();
+        j.run(); //? j.run
+    }
+}
+
+=== class method wins over the default of an interface
+is: shop/A.java:8 function
+--- shop/A.java
+package shop;
+
+interface Job {
+    default void run() {}
+}
+
+class Base {
+    public void run() {}
+}
+
+class A extends Base implements Job {
+    public static void main(String[] args) {
+        new A().run(); //? new A().run
+    }
+}
+
+=== default method of the nearer interface
+is: shop/A.java:8 function
+--- shop/A.java
+package shop;
+
+interface Job {
+    default void run() {}
+}
+
+interface Task extends Job {
+    default void run() {}
+}
+
+class A implements Job, Task {
+    public static void main(String[] args) {
+        new A().run(); //? new A().run
+    }
+}
+
+=== default method named by its interface
+is: shop/A.java:8 function
+today: unknown
+--- shop/A.java
+package shop;
+
+interface Job {
+    default void run() {}
+}
+
+interface Task {
+    default void run() {}
+}
+
+class A implements Job, Task {
+    public void run() {
+        Task.super.run(); //? Task.super.run
+    }
+}
+
+=== anonymous class replaces a method
+is: shop/A.java:4 function
+runs: shop/A.java:7 function
+today: wrong (an object is taken for its class)
+--- shop/A.java
+package shop;
+
+class A {
+    void run() {}
+    public static void main(String[] args) {
+        A a = new A() {
+            void run() {}
+        };
+        a.run(); //? a.run
+    }
+}
+
+=== name in an anonymous class is its own member first
+is: shop/A.java:10 function
+--- shop/A.java
+package shop;
+
+class A {
+    void help() {}
+    Runnable f() {
+        return new Runnable() {
+            public void run() {
+                help(); //? help
+            }
+            void help() {}
+        };
+    }
+}
+
+=== this in a lambda is that of the method
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class A {
+    int size = 1;
+    void f() {
+        Runnable r = () -> System.out.println(this.size); //? this.size
+    }
+}
+
+=== this of the outer class by its name
+is: shop/A.java:4 field
+today: unknown
+--- shop/A.java
+package shop;
+
+class A {
+    int size = 1;
+    class In {
+        int size = 2;
+        int f() {
+            return A.this.size; //? A.this.size
+        }
+    }
+}
+
+=== parameter of a lambda hides a field
+is: shop/A.java:6 parameter
+--- shop/A.java
+package shop;
+
+class A {
+    int x = 1;
+    java.util.function.IntUnaryOperator f() {
+        return x -> x + 1; //? x
+    }
+}
+
+=== static import of one member
+is: tax/Rates.java:4 function
+--- tax/Rates.java
+package tax;
+
+public class Rates {
+    public static int rate() { return 1; }
+}
+--- shop/A.java
+package shop;
+
+import static tax.Rates.rate;
+
+class A {
+    int f() {
+        return rate(); //? rate
+    }
+}
+
+=== static wildcard import
+is: tax/Rates.java:4 function
+--- tax/Rates.java
+package tax;
+
+public class Rates {
+    public static int rate() { return 1; }
+}
+--- shop/A.java
+package shop;
+
+import static tax.Rates.*;
+
+class A {
+    int f() {
+        return rate(); //? rate
+    }
+}
+
+=== own method hides a static import with other parameters
+is: shop/A.java:6 function
+--- tax/Rates.java
+package tax;
+
+public class Rates {
+    public static int rate() { return 1; }
+}
+--- shop/A.java
+package shop;
+
+import static tax.Rates.rate;
+
+class A {
+    int rate(int a) { return a; }
+    int f() {
+        return rate(2); //? rate
+    }
+}
+
+=== inherited method hides a static import
+is: shop/A.java:6 function
+--- tax/Rates.java
+package tax;
+
+public class Rates {
+    public static int rate() { return 1; }
+}
+--- shop/A.java
+package shop;
+
+import static tax.Rates.rate;
+
+class Base {
+    int rate() { return 2; }
+}
+
+class A extends Base {
+    int f() {
+        return rate(); //? rate
+    }
+}
+
+=== static imports of one name from two classes
+is: tax/Other.java:4 function
+today: unknown
+--- tax/Rates.java
+package tax;
+
+public class Rates {
+    public static int rate(int a) { return 1; }
+}
+--- tax/Other.java
+package tax;
+
+public class Other {
+    public static int rate(String a) { return 1; }
+}
+--- shop/A.java
+package shop;
+
+import static tax.Rates.rate;
+import static tax.Other.rate;
+
+class A {
+    int f() {
+        return rate("x"); //? rate
+    }
+}
+
+=== single static import before a wildcard one
+is: tax/Other.java:4 field
+--- tax/Rates.java
+package tax;
+
+public class Rates {
+    public static final int RATE = 1;
+}
+--- tax/Other.java
+package tax;
+
+public class Other {
+    public static final int RATE = 2;
+}
+--- shop/A.java
+package shop;
+
+import static tax.Rates.*;
+import static tax.Other.RATE;
+
+class A {
+    int f() {
+        return RATE; //? RATE
+    }
+}
+
+=== static import of an inherited member
+is: tax/Base.java:4 function
+--- tax/Rates.java
+package tax;
+
+public class Rates extends Base {
+}
+--- tax/Base.java
+package tax;
+
+public class Base {
+    public static int rate() { return 1; }
+}
+--- shop/A.java
+package shop;
+
+import static tax.Rates.rate;
+
+class A {
+    int f() {
+        return rate(); //? rate
+    }
+}
+
+=== static import reaches the field and the method
+is: tax/Rates.java:4 field
+today: unknown
+--- tax/Rates.java
+package tax;
+
+public class Rates {
+    public static int rate = 1;
+    public static int rate() { return 1; }
+}
+--- shop/A.java
+package shop;
+
+import static tax.Rates.rate;
+
+class A {
+    int f() {
+        return rate; //? rate
+    }
+}
+
+=== class of the package before a wildcard import
+is: shop/Tool.java:4 function
+today: wrong (the object of a member can be a type)
+--- lib/Tool.java
+package lib;
+
+public class Tool {
+    public static void run() {}
+}
+--- shop/Tool.java
+package shop;
+
+class Tool {
+    static void run() {}
+}
+--- shop/A.java
+package shop;
+
+import lib.*;
+
+class A {
+    void f() {
+        Tool.run(); //? Tool.run
+    }
+}
+
+=== single import before a class of the package
+is: lib/Tool.java:4 function
+--- lib/Tool.java
+package lib;
+
+public class Tool {
+    public static void run() {}
+}
+--- shop/Tool.java
+package shop;
+
+class Tool {
+    static void run() {}
+}
+--- shop/A.java
+package shop;
+
+import lib.Tool;
+
+class A {
+    void f() {
+        Tool.run(); //? Tool.run
+    }
+}
+
+=== class of the package before java.lang
+is: shop/Record.java:3 class
+today: wrong (the object of a member can be a type)
+--- shop/Record.java
+package shop;
+
+class Record {
+    static void run() {}
+}
+--- shop/A.java
+package shop;
+
+class A {
+    void f() {
+        Record.run(); //? Record
+    }
+}
+
+=== wildcard import skips a class that is not public
+is: more/Tool.java:3 class
+today: unknown
+--- lib/Tool.java
+package lib;
+
+class Tool {
+}
+--- more/Tool.java
+package more;
+
+public class Tool {
+}
+--- shop/A.java
+package shop;
+
+import lib.*;
+import more.*;
+
+class A {
+    Tool m; //? Tool
+}
+
+=== wildcard import of nested classes
+is: lib/Tool.java:4 class
+--- lib/Tool.java
+package lib;
+
+public class Tool {
+    public static class Part {
+    }
+}
+--- shop/A.java
+package shop;
+
+import lib.Tool.*;
+
+class A {
+    Part m; //? Part
+}
+
+=== nested class hides one of the package
+is: shop/A.java:5 function
+--- shop/Line.java
+package shop;
+
+class Line {
+    static void run() {}
+}
+--- shop/A.java
+package shop;
+
+class A {
+    static class Line {
+        static void run() {}
+    }
+    void f() {
+        Line.run(); //? Line.run
+    }
+}
+
+=== nested class that is inherited
+is: shop/A.java:5 function
+--- shop/A.java
+package shop;
+
+class Base {
+    static class Line {
+        static void run() {}
+    }
+}
+
+class Line {
+    static void run() {}
+}
+
+class A extends Base {
+    void f() {
+        Line.run(); //? Line.run
+    }
+}
+
+=== nested class through a subclass
+is: shop/A.java:5 function
+--- shop/A.java
+package shop;
+
+class Base {
+    static class Line {
+        static void run() {}
+    }
+}
+
+class A extends Base {
+}
+
+class C {
+    void f() {
+        A.Line.run(); //? A.Line.run
+    }
+}
+
+=== local class hides a nested one
+is: shop/A.java:9 function
+--- shop/A.java
+package shop;
+
+class A {
+    static class Line {
+        void run() {}
+    }
+    void f() {
+        class Line {
+            void run() {}
+        }
+        new Line().run(); //? new Line().run
+    }
+}
+
+=== nested class before the local one of its name
+is: shop/A.java:5 function
+--- shop/A.java
+package shop;
+
+class A {
+    static class Line {
+        void run() {}
+    }
+    void f() {
+        new Line().run(); //? new Line().run
+        class Line {
+            void run() {}
+        }
+    }
+}
+
+=== type parameter hides a class
+is: shop/A.java:6 parameter
+--- shop/A.java
+package shop;
+
+class Line {
+}
+
+class A<Line> {
+    Line made; //? Line
+}
+
+=== type parameter of a method hides that of the class
+is: shop/A.java:4 parameter
+--- shop/A.java
+package shop;
+
+class A<T> {
+    <T> void f(T a) {
+        T b = a; //? T
+    }
+}
+
+=== member of the bound of a type parameter
+is: shop/A.java:4 function
+today: unknown
+--- shop/A.java
+package shop;
+
+class Line {
+    void run() {}
+}
+
+class A<T extends Line> {
+    void f(T a) {
+        a.run(); //? a.run
+    }
+}
+
+=== variable hides the class of its name
+is: shop/A.java:6 field
+today: unknown
+--- shop/A.java
+package shop;
+
+class Line {
+    int size = 1;
+    static class Other {
+        int size = 2;
+    }
+}
+
+class A {
+    int f(Line.Other Line) {
+        return Line.size; //? Line.size
+    }
+}
+
+=== name written in full
+is: tax/Rates.java:4 function
+--- tax/Rates.java
+package tax;
+
+public class Rates {
+    public static int rate() { return 1; }
+}
+--- shop/A.java
+package shop;
+
+class A {
+    int f() {
+        return tax.Rates.rate(); //? tax.Rates.rate
+    }
+}
+
+=== variable hides the package of its name
+is: shop/A.java:8 function
+--- tax/Rates.java
+package tax;
+
+public class Rates {
+    public static int rate() { return 1; }
+}
+--- shop/A.java
+package shop;
+
+class A {
+    static class Tax {
+        Own Rates = new Own();
+    }
+    static class Own {
+        int rate() { return 2; }
+    }
+    int f(Tax tax) {
+        return tax.Rates.rate(); //? tax.Rates.rate
+    }
+}
+
+=== type of a chain of calls
+is: shop/A.java:5 function
+--- shop/A.java
+package shop;
+
+class Line {
+    Line next() { return this; }
+    void run() {}
+}
+
+class A {
+    Line line() { return new Line(); }
+    void f() {
+        line().next().run(); //? line().next().run
+    }
+}
+
+=== var takes the type of its value
+is: shop/A.java:8 field
+--- shop/A.java
+package shop;
+
+class Base {
+    int size = 1;
+}
+
+class A extends Base {
+    int size = 2;
+    static int f() {
+        var b = new A();
+        return b.size; //? b.size
+    }
+}
+
+=== cast gives the type
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class Base {
+    int size = 1;
+}
+
+class A extends Base {
+    int size = 2;
+    static int f(A a) {
+        return ((Base) a).size; //? ((Base) a).size
+    }
+}
+
+=== pattern variable
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+class Line {
+    void run() {}
+}
+
+class A {
+    void f(Object o) {
+        if (o instanceof Line l) {
+            l.run(); //? l.run
+        }
+    }
+}
+
+=== pattern variable after a negated test
+is: shop/A.java:6 pattern
+--- shop/A.java
+package shop;
+
+class A {
+    String l = "";
+    void f(Object o) {
+        if (!(o instanceof String l)) {
+            return;
+        }
+        System.out.println(l); //? l
+    }
+}
+
+=== field where the pattern variable does not hold
+is: shop/A.java:4 field
+today: wrong (a pattern holds only where it matched)
+--- shop/A.java
+package shop;
+
+class A {
+    String l = "";
+    void f(Object o) {
+        if (!(o instanceof String l)) {
+            System.out.println(l); //? l
+        }
+    }
+}
+
+=== enum constant in a switch
+is: shop/A.java:3 field
+today: wrong (a case names a constant of the type of the subject)
+--- shop/A.java
+package shop;
+
+enum Size { SMALL, LARGE }
+
+class A {
+    static final Size SMALL = Size.LARGE;
+    int f(Size s) {
+        switch (s) {
+            case SMALL: return 1; //? SMALL
+            default: return 2;
+        }
+    }
+}
+
+=== enum constant that replaces a method
+is: shop/A.java:5 function
+runs: shop/A.java:4 function
+today: unknown
+--- shop/A.java
+package shop;
+
+enum Size {
+    SMALL { void run() {} };
+    void run() {}
+}
+
+class A {
+    public static void main(String[] args) {
+        Size.SMALL.run(); //? Size.SMALL.run
+    }
+}
+
+=== accessor of a record
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+record Line(int size) {
+    public int size() { return 2; }
+}
+
+class A {
+    int f(Line l) {
+        return l.size(); //? l.size
+    }
+}
+
+=== method reference
+is: shop/A.java:6 name
+--- shop/A.java
+package shop;
+
+class A {
+    void run() {}
+    Runnable f() {
+        A a = this;
+        return a::run; //? a
+    }
+}
+
+=== inherited constant of an interface
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+interface Limits {
+    int MAX = 1;
+}
+
+class A implements Limits {
+    int f() {
+        return MAX; //? MAX
+    }
+}
+
+=== generic result of a method outside the tree
+is: shop/A.java:6 function
+today: unknown
+--- shop/A.java
+package shop;
+
+import java.util.List;
+
+class Line {
+    void run() {}
+}
+
+class A {
+    void f(List<Line> all) {
+        all.get(0).run(); //? all.get(0).run
+    }
+}
+
+=== element of a loop
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+class Line {
+    void run() {}
+}
+
+class A {
+    void f(Line[] all) {
+        for (Line l : all) {
+            l.run(); //? l.run
+        }
+    }
+}
+
+=== method outside the tree
+is: external java.util.List.of
+--- shop/A.java
+package shop;
+
+import java.util.List;
+
+class A {
+    void f() {
+        List.of(); //? List.of
+    }
+}
+
+=== variable of a try
+is: shop/A.java:5 function
+--- shop/A.java
+package shop;
+
+class Res implements AutoCloseable {
+    public void close() {}
+    void run() {}
+}
+
+class A {
+    void f() {
+        try (Res r = new Res()) {
+            r.run(); //? r.run
+        }
+    }
+}
+
+=== local declared in a case of a switch
+is: shop/A.java:8 name
+today: wrong (the groups of a switch share their locals)
+--- shop/A.java
+package shop;
+
+class A {
+    int x = 1;
+    int f(int s) {
+        switch (s) {
+            case 1:
+                int x = 2;
+                break;
+            default:
+                x = 3; //? x
+        }
+        return x;
+    }
+}
+
+=== variable of a loop ends with it
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+class A {
+    int i = 1;
+    int f() {
+        for (int i = 0; i < 2; i++) {}
+        return i; //? i
+    }
+}
+
+=== member of the outer class where the base is outside the tree
+is: shop/A.java:4 function
+--- shop/A.java
+package shop;
+
+class A {
+    void run() {}
+    class In extends java.util.Observable {
+        void f() {
+            run(); //? run
+        }
+    }
+}

@@ -1,7 +1,6 @@
 surface: java
 display: Java
 extensions: [.java]
-unresolved: answers for Java are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
