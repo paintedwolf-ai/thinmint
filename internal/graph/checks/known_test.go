@@ -47,7 +47,7 @@ func (w typed) Identity(n syntax.Node) resolve.Identity {
 	return w.program.Identity(n)
 }
 func (w typed) Constant(n syntax.Node) (resolve.Constant, bool) { return w.program.Constant(n) }
-func (w typed) Type(n syntax.Node) resolve.Identity { return w.program.Type(n) }
+func (w typed) Type(n syntax.Node) resolve.Identity             { return w.program.Type(n) }
 func (w typed) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
 	return w.program.Kinds(n)
 }
