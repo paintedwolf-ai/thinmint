@@ -51,7 +51,7 @@ func (e *engine) assemble(f *found) *Test {
 	t.Inputs = append(in.fields(), in.lazy()...)
 	supplied := rowTargets(t.Rows)
 	for _, s := range scopes {
-		in.of(s.body, role{}, s.node, supplied) // a suite's own parameters have only rows
+		in.of(s.body, role{}, supplied) // a suite's own parameters have only rows
 	}
 	filled := in.filled(f, scopes)
 	for _, i := range filled {
@@ -59,7 +59,7 @@ func (e *engine) assemble(f *found) *Test {
 	}
 	t.Inputs = append(t.Inputs, filled...)
 	in.noRows = f.noRows
-	t.Inputs = append(t.Inputs, in.of(f.body, f.role, f.decl, supplied)...)
+	t.Inputs = append(t.Inputs, in.of(f.body, f.role, supplied)...)
 	in.noRows = false
 	e.addHooks(t, f, scopes, in)
 	for one := f; one != nil; one = one.parent { // a subtest runs only if its parent does

@@ -32,10 +32,10 @@ type Program struct {
 	packages map[string]string // the names of packages outside the tree, by path
 	refined  map[string]bool   // members that some file changes for those that ask for it
 
-	answers sync.Map // ask to Identity
+	answers sync.Map // ask, visit or Binding to final
 	lines   sync.Map // line to []step
 	loads   sync.Map // *file to map[*file]arrival
-	words   func() map[string][]syntax.Node
+	words   func() words
 	heirs   func() heirs
 }
 
@@ -186,19 +186,26 @@ func (p *Program) rename() {
 			d.name = name
 			names[d.name] = append(names[d.name], d)
 		}
+		f.owned = sync.OnceValue(f.listOwned) // it may have asked for the old names
 	}
 }
 
-// index lists the nodes that write each name.
-func (p *Program) index() map[string][]syntax.Node {
+// words are the nodes that write each name, in all files and in each.
+type words struct {
+	all   map[string][]syntax.Node
+	in    map[*syntax.Tree]map[string][]syntax.Node
+	taken map[string][]syntax.Node // those whose address is taken, or that of a part
+}
+
+func (p *Program) index() words {
 	found := make([]map[string][]syntax.Node, len(p.order))
 	parallel(len(p.order), func(i int) {
-		words := map[string][]syntax.Node{}
+		here := map[string][]syntax.Node{}
 		var walk func(syntax.Node)
 		walk = func(n syntax.Node) {
 			if n.Kind() == syntax.Name || n.Kind() == syntax.Pattern {
 				if name := n.Name(); name != "" {
-					words[name] = append(words[name], n)
+					here[name] = append(here[name], n)
 				}
 			}
 			for _, c := range n.Children() {
@@ -206,15 +213,33 @@ func (p *Program) index() map[string][]syntax.Node {
 			}
 		}
 		walk(p.order[i].root)
-		found[i] = words
+		found[i] = here
 	})
-	all := map[string][]syntax.Node{}
-	for _, words := range found {
-		for name, nodes := range words {
-			all[name] = append(all[name], nodes...)
+	out := words{all: map[string][]syntax.Node{}, in: map[*syntax.Tree]map[string][]syntax.Node{}, taken: map[string][]syntax.Node{}}
+	for i, here := range found {
+		out.in[p.order[i].tree] = here
+		for name, nodes := range here {
+			out.all[name] = append(out.all[name], nodes...)
+			for _, n := range nodes {
+				if pointed(n) {
+					out.taken[name] = append(out.taken[name], n)
+				}
+			}
 		}
 	}
-	return all
+	return out
+}
+
+// that lists the nodes that may write the name of a binding. Only the file of a
+// local variable can.
+func (w words) that(b Binding) []syntax.Node {
+	if b.Scope.Valid() {
+		switch b.Scope.Kind() {
+		case syntax.Function, syntax.Lambda, syntax.Block, syntax.Loop, syntax.Arm, syntax.Comprehension:
+			return w.in[b.Scope.Tree()][b.Name]
+		}
+	}
+	return w.all[b.Name]
 }
 
 func (p *Program) fileOf(n syntax.Node) *file { return p.files[n.Tree().Path()] }

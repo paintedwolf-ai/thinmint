@@ -100,8 +100,13 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 		if n.Attr(syntax.AttrForm) != "record" {
 			part.whole = syntax.Node{}
 		}
-		for _, c := range n.All(syntax.PartParts) {
-			w.each(c, &part, found)
+		given := oneByOne(n, d.value)
+		for i, c := range n.All(syntax.PartParts) {
+			one := part
+			if given != nil {
+				one.value = given[i]
+			}
+			w.each(c, &one, found)
 		}
 	case syntax.Entry:
 		key := n.One(syntax.PartKey)
@@ -121,6 +126,26 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 		own.name, own.node, own.said = n.One(syntax.PartName).Name(), n, n
 		w.members[own.name] = append(w.members[own.name], &own)
 	}
+}
+
+// oneByOne lists the values that the parts of a pattern get, where the source
+// writes one for each, as in a, b = f, g. It is nil if it does not.
+func oneByOne(pattern, value syntax.Node) (out []syntax.Node) {
+	parts := pattern.All(syntax.PartParts)
+	if pattern.Attr(syntax.AttrForm) != "list" || !value.Valid() || value.Kind() != syntax.Collection || value.One(syntax.PartType).Valid() ||
+		value.Attr(syntax.AttrForm) != "list" && value.Attr(syntax.AttrForm) != "tuple" {
+		return nil
+	}
+	for _, e := range value.All(syntax.PartEntries) {
+		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" || e.One(syntax.PartKey).Valid() {
+			return nil
+		}
+		out = append(out, e.One(syntax.PartValue))
+	}
+	if len(out) != len(parts) || slices.ContainsFunc(parts, func(p syntax.Node) bool { return p.Attr(syntax.AttrSpread) != "" }) {
+		return nil
+	}
+	return out
 }
 
 // assign handles a target that no keyword declares.
