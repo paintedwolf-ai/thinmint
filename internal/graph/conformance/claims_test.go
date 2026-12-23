@@ -223,6 +223,23 @@ var claims = []claim{
 	{"a double for something else from another root", "py", "T609", "clear", "with patch('src.shop.load', return_value=2):\n        assert shop.price(1) == 2"},
 	{"a double from another root that ended", "py", "T609", "clear", "with patch('src.shop.price', return_value=2):\n        pass\n    assert shop.price(1) == 2"},
 
+	// Only what the source shows to be possible is certain.
+	{"loop over the arguments", "py", "T621", "match", "import sys\n    for x in sys.argv[1:]:\n        assert x == 'a'"},
+	{"loop over the name of the program", "py", "T621", "unknown", "import sys\n    for x in sys.argv[:1]:\n        assert x == 'a'"},
+	{"loop over a written list", "py", "T621", "clear", "for x in ['a']:\n        assert x == 'a'"},
+	{"loop over a call that is not known", "py", "T621", "unknown", "for x in other(1):\n        assert x == 'a'"},
+	{"loop over a name that nothing declares", "py", "T621", "unknown", "for x in missing:\n        assert x == 'a'"},
+	{"loop over a method of the arguments", "py", "T621", "unknown", "import sys\n    for x in sys.argv[1:].rest():\n        assert x == 'a'"},
+
+	// Two conditions of one check are two checks.
+	{"two parts of a text", "py", "T307", "match", "out = shop.label('alpha')\n    assert 'alpha' in out and 'al' in out"},
+	{"a part that the input does not have", "py", "T307", "clear", "out = shop.label('alpha')\n    assert 'alpha' in out and 'beta' in out"},
+	{"one of two parts", "py", "T307", "unknown", "out = shop.label('alpha')\n    assert 'alpha' in out or 'beta' in out"},
+	{"fails without one of two parts", "go", "T307", "match", "text := Name(\"red\")\n\tif !strings.Contains(text, \"red\") || !strings.Contains(text, \"re\") {\n\t\tt.Fatal()\n\t}"},
+	{"fails without a part that the input does not have", "go", "T307", "clear", "text := Name(\"red\")\n\tif !strings.Contains(text, \"red\") || !strings.Contains(text, \"red!\") {\n\t\tt.Fatal()\n\t}"},
+	{"fails without both parts", "go", "T307", "unknown", "text := Name(\"red\")\n\tif !strings.Contains(text, \"red\") && !strings.Contains(text, \"re\") {\n\t\tt.Fatal()\n\t}"},
+	{"a function that nothing declares", "go", "T307", "unknown", "if !strings.Contains(render(\"red\"), \"re\") {\n\t\tt.Fatal()\n\t}"},
+
 	{"runs only", "py", "T702", "match", "shop.price(1)"},
 	{"a pair that a call gives", "py", "T702", "unknown", "a, b = shop.price(1)"},
 	{"a pair that is written", "py", "T702", "match", "a, b = shop.price(1), 2"},

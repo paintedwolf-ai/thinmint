@@ -114,7 +114,7 @@ func TestLoops(t *testing.T) {
 	expect(t, test(func() drafts { return drafts{over(2, on("check", "a"), jump("break")), on("check", "b")} }), "truthy a; truthy b")
 	expect(t, test(func() drafts { return drafts{over(2, jump("continue"), on("check", "a")), on("check", "b")} }), "truthy b")
 	expect(t, test(func() drafts { return drafts{over(2, returns()), on("check", "b")} }), "return")
-	expect(t, test(func() drafts { return drafts{each("xs", on("check", "a")), on("check", "b")} }), "truthy a; truthy b", "truthy b")
+	expect(t, test(func() drafts { return drafts{each("xs", on("check", "a")), on("check", "b")} }), "truthy a; truthy b", "truthy b; unknown")
 }
 
 func TestExpectedFailure(t *testing.T) {
@@ -141,7 +141,7 @@ func TestExpectationThatAFailedCheckDoesNotMeet(t *testing.T) {
 }
 
 func TestCheckOfEachElement(t *testing.T) {
-	expect(t, test(func() drafts { return drafts{on("all", "xs"), on("check", "b")} }), "truthy; truthy b", "truthy b")
+	expect(t, test(func() drafts { return drafts{on("all", "xs"), on("check", "b")} }), "truthy; truthy b", "truthy b; unknown")
 	expect(t, test(func() drafts {
 		return drafts{st.Call(st.Name("all"), list("x")), on("check", "b")}
 	}), "truthy x; truthy b")

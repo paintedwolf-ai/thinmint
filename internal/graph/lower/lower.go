@@ -39,6 +39,7 @@ type meanings interface {
 	Identity(syntax.Node) resolve.Identity
 	Functions(syntax.Node) ([]syntax.Node, bool, []resolve.Assumption)
 	Constant(syntax.Node) (resolve.Constant, bool)
+	Kept(field syntax.Node) (calls []syntax.Node, kept bool, assumed []resolve.Assumption)
 	Path(at syntax.Node, text string) resolve.Identity
 	Touches(syntax.Node) resolve.Touch
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
