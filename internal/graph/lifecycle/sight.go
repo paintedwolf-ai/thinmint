@@ -13,7 +13,7 @@ import (
 // for each of them, so a scan reads it once.
 type sight struct {
 	trees    []*syntax.Tree
-	beside   map[string][]*syntax.Tree // by directory
+	beside   map[string][]*syntax.Tree                      // by directory
 	launches answered[map[syntax.Node][]resolve.Assumption] // the classes that a call runs as a suite, with what finding that relies on
 
 	mu    sync.Mutex
