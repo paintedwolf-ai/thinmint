@@ -13,6 +13,8 @@ names:
     options: [{at: {argument: strict}, is: [true], then: {iterates: equal}}]
   enumerate: {effect: pure, iterates: first, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   reversed: {effect: pure, iterates: first, operands: [{arguments: 0}]}
+  all: {effect: quantifier, holds: all, subject: {argument: 0}}
+  any: {effect: quantifier, holds: any, subject: {argument: 0}}
   len: {effect: size, subject: {argument: 0}}
   open: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   print: {effect: output, operands: [{message: {rest: 0}}, {message: labeled}]}

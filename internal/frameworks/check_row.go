@@ -33,6 +33,7 @@ type CheckRow struct {
 	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
 	Iterates   string   `doc:"iterates" oneof:"first shortest equal"` // how the result goes through the arguments
+	Holds      string   `doc:"holds" oneof:"all any"`                 // for quantifier: of how many elements the condition must hold
 
 	Doubling
 
@@ -217,6 +218,8 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
 		{r.Iterates != "" && r.isNot("pure"), "iterates belongs to effect: pure"},
+		{r.Holds != "" && r.isNot("quantifier"), "holds belongs to effect: quantifier"},
+		{r.Effect == "quantifier" && r.Holds == "", "a quantifier says by holds of how many elements"},
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},
 		{r.SkipWhen != "" && r.isNot("skip"), "skip_when belongs to effect: skip"},
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},

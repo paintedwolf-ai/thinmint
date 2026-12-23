@@ -1531,6 +1531,11 @@ them side by side until one ends, as `zip` does, or `equal`, side by side and fa
 before the others, as `zip(…, strict=True)` does. What is not known is how the
 value iterates, not the call.
 
+**`holds`** belongs to `quantifier` and says of how many elements a condition must
+hold: `all` or `any`. The subject is a comprehension with the condition as its entry, or the
+elements, with the function that decides as an operand `arguments`. If neither is there, only
+the call is known.
+
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
 `expect.hasAssertions()`, Tape's `plan` and `end` and PHPUnit's

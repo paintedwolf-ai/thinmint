@@ -39,6 +39,7 @@ var said = map[string]string{
 	"kind unknown":      "the kind says so itself, and a rule gets unknown from it",
 	"kind ends_process": "the kind is what the check states about the process, and nothing after it changes",
 
+	"holds":         "it differs only for a condition on each element: TestConditionOnEachElement",
 	"iterates":      "it differs only for a loop over the result: TestLoopThroughArguments",
 	"syntax regex":  "how a pattern is written matters to the replay in the engine, not to what runs",
 	"nulls null":    "how a null is compared matters to the replay in the engine, not to what runs",
