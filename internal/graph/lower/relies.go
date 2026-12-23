@@ -97,7 +97,7 @@ func (r relying) steps(e checks.Expression) {
 }
 
 // assumed writes the assumptions into the facts of the test.
-func (w *walker) assumed(from ...resolve.Assumption) {
+func (w *state) assumed(from ...resolve.Assumption) {
 	w.relies.add(from...)
 	for _, a := range w.relies.on {
 		out := graph.Assumption{Reason: string(a.Reason), Name: a.Name}

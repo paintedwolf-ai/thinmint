@@ -363,31 +363,6 @@ func (w *walker) handOver(in *inside, v *graph.Value) *graph.Value {
 	return sent
 }
 
-// uncalled reads the functions that the body of a test makes and nothing calls.
-// Of one that other code has, it is not known whether it runs.
-func (w *walker) uncalled(body syntax.Node) {
-	end := w.now
-	passed := w.passedOn()
-	for i := 0; i < len(w.closures); i++ {
-		c := w.closures[i]
-		if c.called || c.read || !within(c.node, body) {
-			continue
-		}
-		c.read = true
-		if c.escaped || passed[c.value] {
-			w.mayRun(c)
-			continue
-		}
-		w.aside(c, end, "")
-	}
-	for i := 0; i < len(w.handed); i++ {
-		if h := w.handed[i]; !h.called { // else its checks have run already
-			w.aside(h, end, "uninvoked")
-		}
-	}
-	w.now = end
-}
-
 // aside reads a function whose checks are on no path of the test.
 func (w *walker) aside(c *closure, end flow, mayBe string) {
 	kind := "uninvoked"
@@ -427,65 +402,6 @@ type postponed struct {
 	at   syntax.Node
 	test *graph.Test
 	ran  bool
-}
-
-// unused leaves the test open where the body of a call that checks something
-// was not seen to run. A value that nothing takes never runs it.
-func (w *walker) unused() {
-	for _, p := range w.postponed {
-		if p.ran || p.test != w.test || p.op.Discarded {
-			continue
-		}
-		if w.summary(p.fn.node).acts != no {
-			w.unknown(unknown{reason: "a body that runs when its value is used", at: p.at, extent: graph.CallExtent, call: p.op, reach: slices.Clone(p.op.Arguments), mayCheck: true, mayExit: true})
-		}
-	}
-}
-
-// passedOn lists the values that are a part or an argument of something, and the
-// functions that one of those can call.
-func (w *walker) passedOn() map[*graph.Value]bool {
-	out := map[*graph.Value]bool{}
-	add := func(all ...*graph.Value) {
-		for _, v := range all {
-			out[v] = true
-		}
-	}
-	for _, t := range w.members {
-		for _, v := range t.Values {
-			add(v.Args...)
-			add(v.Deps...)
-			add(v.Receiver)
-		}
-		for _, op := range t.Operations {
-			add(op.Arguments...)
-		}
-		for _, u := range t.Unknowns {
-			add(u.Reach...)
-		}
-	}
-	for _, all := range w.byObject {
-		for _, s := range all {
-			add(w.now.env.kept(s))
-		}
-	}
-	waits := func(c *closure) bool {
-		return slices.ContainsFunc(w.postponed, func(p *postponed) bool { return p.fn == c && !p.ran })
-	}
-	for again := true; again; {
-		again = false
-		for _, c := range w.closures {
-			if !waits(c) && (c.called || !c.escaped && !out[c.value]) {
-				continue
-			}
-			for _, v := range w.seenBy(c) {
-				if v != nil && w.about[v].runs != nil && !out[v] {
-					out[v], again = true, true
-				}
-			}
-		}
-	}
-	return out
 }
 
 // seenBy lists what the variables hold that a function uses from around it.

@@ -62,7 +62,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 		body = t.Declaration
 	}
 	w.relies.add(t.Assumed...)
-	w.closes(body)
+	closing{w}.closes(body)
 	share(w.members, w.perhaps)
 	for _, one := range w.members {
 		one.BuildFlows()
@@ -79,16 +79,6 @@ func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 		w.test.Container = append(w.test.Container, s.Name)
 	}
 	w.test.Span = w.span(t.Declaration)
-}
-
-// closes ends the facts of a test whose code has run.
-func (w *walker) closes(body syntax.Node) {
-	w.members = append(w.members, w.test)
-	w.uncalled(body)
-	w.unverified()
-	w.unused()
-	w.finish()
-	w.assumed()
 }
 
 func (t *trial) run() {
