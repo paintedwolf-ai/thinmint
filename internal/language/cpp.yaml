@@ -12,8 +12,6 @@ rules:
   scope.defaults: inside
   scope.receiver: refers
   scope.members: bare
-  scope.defaults: inside
-  scope.receiver: refers
   scope.files: file
   scope.spaces: [macro]
   scope.implicit: []
@@ -30,11 +28,8 @@ rules:
   member.enter: ""
   member.private: ""
   member.dynamic: []
-  member.enter: ""
-  member.private: ""
   member.accessor: none
   member.promotes: none
-  name.replaces: "no"
   name.path: {separator: "::", root: "::"}
   name.calls: "no"
   name.replaces: "no"
