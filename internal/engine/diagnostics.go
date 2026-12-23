@@ -40,13 +40,9 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 			if strings.HasSuffix(reason, " withheld: "+kind) {
 				reason = causeUnevaluatedUse
 			}
-			switch kind {
-			case "proof replay failed", "proof display limit reached", "tuple budget exhausted":
-				reason = kind
-			default:
-				if strings.HasSuffix(kind, " additional witnesses omitted") {
-					reason = "witness limit"
-				}
+			switch limit := limitOf(reason); limit {
+			case "proof replay failed", "proof replay budget exhausted", proofDisplayLimit, "tuple budget exhausted", "witness limit":
+				reason = limit
 			}
 		}
 		c := Cause{Reason: reason, Site: site, Shape: t.ReasonShapes[reason]}

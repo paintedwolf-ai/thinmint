@@ -92,6 +92,7 @@ type Run struct {
 	Languages              map[string]int     `json:"languages"`
 	Before                 map[string]int     `json:"before_filter"`
 	After                  map[string]int     `json:"after_filter"`
+	cuts                   map[string]*cut    // by limit
 }
 type Group struct {
 	Change        string `json:"change,omitempty"`

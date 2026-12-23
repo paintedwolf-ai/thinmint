@@ -560,6 +560,9 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		}
 		fmt.Fprintln(w, line)
 	}
+	for _, line := range r.Run.Cuts() {
+		fmt.Fprintln(w, terminal(line)+".")
+	}
 	if r.Run.Base == "" && r.Run.UncommittedTestChanges {
 		fmt.Fprintln(w, "Tip: uncommitted test changes detected; run with --changed HEAD to scope the scan.")
 	}

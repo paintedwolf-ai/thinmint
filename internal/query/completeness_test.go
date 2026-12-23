@@ -226,6 +226,39 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 	}
 }
 
+// A rule that runs out of steps where its checks are open anyway hides no
+// finding, so nothing is cut. Its answer still counts as open, with the reason.
+func TestBudgetThatHidesNoFinding(t *testing.T) {
+	plan, err := compileCompleteness(t, completenessRule("test", "checks", "test.checks", "{exists: {from: test.checks, as: y, where: {fact: [weak, y]}}}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := make([]*Node, 200)
+	for i := range checks {
+		checks[i] = completenessNode("Check", fmt.Sprint(i), map[string]any{"operands": []*Node{}})
+	}
+	gap := completenessNode("Unknown", "gap", map[string]any{"reach": []*Node{}})
+	fact := func(name string, args []any) Truth {
+		if name == "unknown_extent" && args[1] == "construct" {
+			return True
+		}
+		return False
+	}
+	for name, tc := range map[string]struct {
+		unknowns []*Node
+		cut      bool
+	}{"open checks": {[]*Node{gap}, false}, "all checks known": {[]*Node{}, true}} {
+		roots := map[string]any{"test": completenessNode("Test", "test", map[string]any{"checks": checks, "unknowns": tc.unknowns})}
+		r := plan.Eval("test", roots, fact)
+		if r.Unknown != 1 || !slices.Contains(r.Open, Gap{"R", "tuple budget"}) {
+			t.Errorf("%s: %d open answers, waiting for %v, want one for the budget", name, r.Unknown, r.Open)
+		}
+		if r.Bounded != tc.cut || (len(r.Diagnostics) > 0) != tc.cut {
+			t.Errorf("%s: bounded %v, diagnostics %q, want a cut: %v", name, r.Bounded, r.Diagnostics, tc.cut)
+		}
+	}
+}
+
 // Completeness is remembered per scope and owner within one declaration. The
 // answer for one owner must not serve another, and the cost a rule is charged
 // must not depend on whether an earlier rule already asked.

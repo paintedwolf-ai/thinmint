@@ -294,6 +294,9 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		a.Unresolved += b.Unresolved
 		a.Unknown += b.Unknown
 		a.Truncated += b.Truncated
+		for limit, c := range b.cuts {
+			a.addCut(limit, c.first, slices.Collect(maps.Keys(c.tests))...)
+		}
 		a.Warnings = append(a.Warnings, b.Warnings...)
 		for k, v := range b.Unknowns.Extents {
 			a.Unknowns.Extents[k] += v
@@ -518,8 +521,15 @@ func (r *Report) collectGroups(o Options, selected []selectedTest) {
 		}
 	}
 }
-func (r *Report) cut(g *Group, reason string) {
+
+// cut records that a limit ended work on a test, or on all tests that a claim
+// about several of them covers.
+func (r *Report) cut(g *Group, reason string, covered ...string) {
 	r.Run.Truncated++
+	if len(covered) == 0 {
+		covered = []string{g.ID}
+	}
+	r.Run.addCut(limitOf(reason), g.Declaration, covered...)
 	g.Reasons = append(g.Reasons, reason)
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }

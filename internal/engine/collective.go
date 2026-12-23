@@ -24,13 +24,13 @@ func (r *Report) compareRows(p *query.Plan, ids *identities, tests []*graph.Test
 		}
 		delete(rows, t.Span)
 		if len(cases) > 91 {
-			r.cut(group, "table exceeds pair limit")
+			r.cut(group, "table exceeds pair limit", ids.of(cases)...)
 			continue
 		}
 		a := newArena()
 		family := a.family(cases)
 		if a.sliceLimit {
-			r.cut(group, "table slice limit")
+			r.cut(group, "table slice limit", ids.of(cases)...)
 		}
 		result := p.Eval("table", fields{"tables": []*node{family}}, a.fact)
 		matches := result.Matches
@@ -60,13 +60,13 @@ func (r *Report) compareFamilies(p *query.Plan, ids *identities, families map[st
 		}
 		g := groups[tests[i]]
 		if len(tests) > 91 {
-			r.cut(g, "family exceeds pair limit")
+			r.cut(g, "family exceeds pair limit", ids.of(tests)...)
 			continue
 		}
 		a := newArena()
 		family := a.family(tests)
 		if a.sliceLimit {
-			r.cut(g, "family slice limit")
+			r.cut(g, "family slice limit", ids.of(tests)...)
 		}
 		result := p.Eval("family", fields{"family": family, "families": []*node{family}}, a.fact)
 		if a.observationLimit {
