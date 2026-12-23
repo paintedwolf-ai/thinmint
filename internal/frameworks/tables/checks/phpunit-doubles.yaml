@@ -1,0 +1,16 @@
+# How PHPUnit 9.6 to 13.5 makes a double: src/Framework/TestCase.php. All methods of the class are
+# replaced and give a value made from their result type. The methods given to createPartialMock
+# and onlyMethods, and the results given to createConfiguredMock, have no meaning here.
+framework: phpunit
+surfaces: [php]
+bind: [{base: \PHPUnit\Framework\TestCase}]
+names:
+  createMock: {effect: double, operands: [{arguments: 0}], yields: phpunit-mock}
+  createStub: createMock
+  createMockForIntersectionOfInterfaces: createMock
+  createStubForIntersectionOfInterfaces: createMock
+  createConfiguredMock: createMock
+  createConfiguredStub: createMock
+  createPartialMock: createMock
+  getMockBuilder: {effect: step, operands: [{arguments: 0}], yields: phpunit-builder}
+  getStubBuilder: getMockBuilder

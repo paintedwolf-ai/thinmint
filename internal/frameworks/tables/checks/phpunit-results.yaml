@@ -1,0 +1,19 @@
+# What a double of PHPUnit gives: src/Framework/MockObject/Runtime/Interface/InvocationStubber.php. After
+# method() alone, with() has no row, since it then checks the arguments of every call.
+framework: phpunit
+surfaces: [php]
+bind: [{chain: phpunit-method}, {chain: phpunit-expected}]
+names:
+  willReturn:
+  - {takes: {count: [1]}, effect: step, sets: value, operands: [{result: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: step, sets: results, operands: [{result: {rest: 0}}]}
+  willReturnOnConsecutiveCalls: {effect: step, sets: results, operands: [{result: {rest: 0}}]}
+  willReturnSelf: {effect: step, sets: value, operands: [{result: receiver}]}
+  willReturnCallback: {effect: step, sets: implementation, operands: [{result: 0}]}
+  willThrowException: {effect: step, sets: failure, operands: [{result: 0}]}
+  # What these give depends on the arguments of the call.
+  willReturnArgument: {effect: step, sets: implementation}
+  willReturnMap: willReturnArgument
+  willReturnStrictMap: willReturnArgument
+  will: willReturnArgument
+  seal: {effect: none}
