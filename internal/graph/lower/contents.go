@@ -218,12 +218,12 @@ func (w spread) placed(v, by *graph.Value) (out []*slot) {
 
 // isHeld says that something here leads to a literal.
 func (w *state) isHeld(v *graph.Value) bool {
-	return w.held(w.now.env, v) || slices.ContainsFunc(w.containers[v], w.reached)
+	return w.held(w.now.env, v) || slices.ContainsFunc(w.containers[v], w.isHeld)
 }
 
 // stale does the work of renew. An element that was inside became another.
 func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Value) *graph.Value {
-	if !w.reached(v) {
+	if !w.isHeld(v) {
 		return v
 	}
 	places, known := w.placed(v, by), w.about[v]
