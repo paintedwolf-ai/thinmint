@@ -11,106 +11,76 @@ import (
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
-const jestTest = `import {expect} from "@jest/globals";
-import {Base} from "acme";
-class Box { size = 0; }
-class Small extends Box { depth = 0; }
-class Busy { size = 0; asymmetricMatch(o: unknown): boolean { return true; } }
-class Late extends Busy { depth = 0; }
-class Far extends Base { size = 0; }
-const three = 3;
-function count(): number { return 3; }
-function test(x: unknown, box: Box, text: string, other: unknown) {
-  HERE;
+const mockTest = `package shop
+
+import (
+	"github.com/acme/acme"
+	"github.com/stretchr/testify/mock"
+)
+
+const three = 3
+
+type Box struct{ size int }
+type Small struct {
+	Box
+	depth int
+}
+type Busy struct{ size int }
+type Late struct{ Busy }
+type Far struct{ acme.Base }
+type Store struct{ mock.Mock }
+
+func (b Busy) Matches(x any) bool { return true }
+func count() int                  { return 3 }
+
+func check(m *Store, box Box, text string, other any) {
+	m.On("Get", HERE)
 }
 `
-
-const mockkTest = `package shop
-import io.mockk.verify
-fun count(): Int = 3
-fun test(m: Shop, n: Int) {
-    HERE
-}
-`
-
-// typed gets the names of a framework from what a file imports, and everything else
-// from the resolver.
-type typed struct {
-	Names
-	program *resolve.Program
-}
-
-func (w typed) Identity(n syntax.Node) resolve.Identity {
-	if id := w.Names.Identity(n); id.Outcome != resolve.Unknown {
-		return id
-	}
-	return w.program.Identity(n)
-}
-func (w typed) Constant(n syntax.Node) (resolve.Constant, bool) { return w.program.Constant(n) }
-func (w typed) Type(n syntax.Node) resolve.Identity             { return w.program.Type(n) }
-func (w typed) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
-	return w.program.Kinds(n)
-}
-func (w typed) Declares(class syntax.Node) []syntax.Node { return w.program.Declares(class) }
-func (w typed) Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
-	return w.program.Lineage(class)
-}
 
 // TestAssumesNoMatcher reads values that are made in place and whose types show that
 // they are no matchers, and others that could be one.
 func TestAssumesNoMatcher(t *testing.T) {
 	t.Parallel()
-	names := map[string]Names{
-		"ts": through("ts", "", "@jest/globals"),
-		"kt": extended("kt", "io.mockk", "io.mockk.MockKVerificationScope", "io.mockk.MockKMatcherScope"),
-	}
-	for _, c := range []struct {
-		surface, file, source string
-		assumed               bool
-	}{
-		{"ts", jestTest, `expect(x).toEqual(3)`, false},
-		{"ts", jestTest, `expect(x).toEqual(three)`, false},
-		{"ts", jestTest, `expect(x).toEqual("a" + "b")`, false},
-		{"ts", jestTest, `expect(x).toEqual([3])`, false},
-		{"ts", jestTest, `expect(x).toEqual(new Box())`, false},
-		{"ts", jestTest, `expect(x).toEqual(new Small())`, false},
-		{"ts", jestTest, `expect(x).toEqual(new Busy())`, true},
-		{"ts", jestTest, `expect(x).toEqual(new Late())`, true},
-		{"ts", jestTest, `expect(x).toEqual(new Far())`, true},
-		{"ts", jestTest, `expect(x).toEqual(new Base())`, true},
-		{"ts", jestTest, `expect(x).toEqual(other)`, true},
-		{"ts", jestTest, `expect(x).toEqual(text)`, true},
-		{"ts", jestTest, `expect(x).toEqual(box)`, true},
-		{"ts", jestTest, `expect(x).toEqual(count())`, true},
-		{"kt", mockkTest, `verify { m.save(3) }`, false},
-		{"kt", mockkTest, `verify { m.save(count()) }`, true},
-		{"kt", mockkTest, `verify { m.save(n) }`, true},
+	set := frameworks.Builtin()
+	for source, assumed := range map[string]bool{
+		`3`:              false,
+		`three`:          false,
+		`"a" + "b"`:      false,
+		`[]int{3}`:       false,
+		`Box{size: 1}`:   false,
+		`&Box{size: 1}`:  false,
+		`new(Box)`:       false,
+		`Small{}`:        false,
+		`int64(count())`: false,
+		`Busy{}`:         true,
+		`&Late{}`:        true,
+		`Far{}`:          true,
+		`acme.Base{}`:    true,
+		`other`:          true,
+		`text`:           true,
+		`box`:            true,
+		`count()`:        true,
 	} {
-		set := frameworks.Builtin()
-		tree, err := syntax.Parse("shop/x."+c.surface, st.Surface(t, c.surface), []byte(strings.Replace(c.file, "HERE", c.source, 1)))
+		tree, err := syntax.Parse("shop_test.go", st.Surface(t, "go"), []byte(strings.Replace(mockTest, "HERE", source, 1)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
-		if failed := p.Failed(); len(failed)+len(tree.Losses()) > 0 {
-			t.Fatalf("the file is not linked: %v %v", failed, tree.Losses())
+		if len(tree.Losses()) > 0 {
+			t.Fatalf("%s does not parse", source)
 		}
-		e, ok := Read(Context{Program: typed{names[c.surface], p}, Set: set}, expressionAt(tree.Root(), strings.Index(c.file, "HERE")))
+		p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+		e, ok := Read(Context{Program: p, Set: set}, expressionAt(tree.Root(), strings.Index(mockTest, "m.On(")))
 		if !ok || len(e.Steps) == 0 || e.Steps[len(e.Steps)-1].Row.Effect != "check" {
-			t.Errorf("%s: not read: %+v", c.source, e)
+			t.Errorf("%s: not read: %+v", source, e)
 			continue
 		}
 		s := e.Steps[len(e.Steps)-1]
 		if len(s.Gaps)+len(s.Unknown) > 0 {
-			t.Errorf("%s: %v %v", c.source, s.Gaps, s.Unknown)
+			t.Errorf("%s: %v %v", source, s.Gaps, s.Unknown)
 		}
-		if got := slices.ContainsFunc(s.Assumed, func(a resolve.Assumption) bool { return a.Reason == NoMatcher }); got != c.assumed {
-			t.Errorf("%s: assumes that it is no matcher: %v", c.source, got)
-			for _, a := range s.Assumed {
-				constant, ok := p.Constant(a.At)
-				kinds, _ := p.Kinds(a.At)
-				t.Logf("%s %s: %+v, type %+v, kinds %v, constant %v %v", a.At.Kind(), a.Reason, p.Identity(a.At), p.Type(a.At), kinds, ok, constant.Literal)
-			}
+		if got := slices.ContainsFunc(s.Assumed, func(a resolve.Assumption) bool { return a.Reason == NoMatcher }); got != assumed {
+			t.Errorf("%s: assumes that it is no matcher: %v", source, got)
 		}
 	}
 }

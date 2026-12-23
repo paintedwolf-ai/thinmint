@@ -52,7 +52,12 @@ func (r *reader) kinds(n syntax.Node) []string {
 // holds can be a matcher that has the type of the value it stands for, as Mockito's
 // anyInt() is an int, and expect.any(Number) is taken for a number.
 func (r *reader) plain(n syntax.Node, group string) bool {
-	return r.inPlace(n) && (r.simple(n) || r.data(n, group))
+	if !r.inPlace(n) {
+		return false
+	}
+	// A type beside the members says what the object is, as in Go's Box{1}.
+	named := n.Kind() == syntax.Collection && n.One(syntax.PartType).Valid()
+	return !named && r.typeOf(n) != "" || len(r.kinds(n)) > 0 || r.data(n, group)
 }
 
 // simple reports whether a value has a type that no matcher declares.
