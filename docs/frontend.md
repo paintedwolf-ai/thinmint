@@ -1180,7 +1180,8 @@ assertEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, 
 ```
 
 An argument with a label then stands at the position of its name, so operands give only
-the position. A label that is not in the list rules the row out. A function that takes any label,
+the position. A label that is not in the list rules the row out. A call that gives one parameter
+twice, by place and by name, cannot be made, so its operands are unknown, whatever stands there. A function that takes any label,
 such as one with `**kwargs`, has no `names`, and its rows give each place in full:
 `[{argument: 0}, {argument: spec}]`.
 
