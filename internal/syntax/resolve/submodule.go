@@ -13,7 +13,7 @@ const either = "the package gives the name to a declaration and to a module insi
 
 // whole is what an import of a dotted path gives to a name of its own: the
 // last part, as its package has it once the import has run.
-func (q *query) whole(f *file, imp syntax.Node) Identity {
+func (q *importing) whole(f *file, imp syntax.Node) Identity {
 	of := q.imports(f, imp)
 	parts := f.split(imp.One(syntax.PartPath))
 	if f.rules.ImportPath.By != language.Package || len(parts) < 2 || of.Outcome != Definite {
@@ -29,7 +29,7 @@ func (q *query) whole(f *file, imp syntax.Node) Identity {
 // attribute settles what a name of a package means if the package also holds a
 // module of that name. Loading the module binds the name in the package, once,
 // so whichever comes last holds. id is what the package gives otherwise.
-func (q *query) attribute(f *file, name string, id Identity, at syntax.Node) Identity {
+func (q *importing) attribute(f *file, name string, id Identity, at syntax.Node) Identity {
 	inner := q.submodule(f, name)
 	own := f.scopes[f.root]
 	if inner.Outcome != Definite || own == nil {
@@ -81,7 +81,7 @@ func (q *query) attribute(f *file, name string, id Identity, at syntax.Node) Ide
 // loadsModule reports whether an import loads a module of a package: it names
 // the module, one inside it, or the module as a name of the package that holds
 // nothing else with this name yet.
-func (q *query) loadsModule(f *file, imp syntax.Node, name string, module Identity) bool {
+func (q *importing) loadsModule(f *file, imp syntax.Node, name string, module Identity) bool {
 	id := q.imports(f, imp)
 	if id.Outcome != Definite || id.Decl.Kind() != syntax.Module {
 		return false
