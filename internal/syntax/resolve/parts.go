@@ -27,17 +27,25 @@ type kinship struct {
 	reopening *query
 }
 
+// importing says what files, modules and packages give, and what loading a file does.
+type importing struct {
+	*asker
+	naming *query
+}
+
 // query passes a question to the part that answers it.
 type query struct {
 	*asker
 	*kinship
+	*importing
 }
 
 func (p *Program) query() *query {
 	ask := &asker{Program: p, solver: newSolver(&p.answers)}
-	q := &query{ask, &kinship{asker: ask}}
+	q := &query{ask, &kinship{asker: ask}, &importing{asker: ask}}
 	ask.to = q
 	q.kinship.naming, q.kinship.reopening = q, q
+	q.importing.naming = q
 	return q
 }
 

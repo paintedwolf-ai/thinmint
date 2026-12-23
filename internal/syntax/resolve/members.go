@@ -172,7 +172,7 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 	return unknown(noMembers)
 }
 
-func (q *query) inSpace(s *space, a asking) Identity {
+func (q *importing) inSpace(s *space, a asking) Identity {
 	var ds []*decl
 	for _, p := range s.parts {
 		for _, d := range p.file.named(p.node, a.name, a.role) {
@@ -182,7 +182,7 @@ func (q *query) inSpace(s *space, a asking) Identity {
 		}
 	}
 	if len(ds) > 0 {
-		return q.pick(ds, a)
+		return q.naming.pick(ds, a)
 	}
 	if child := s.children[a.name]; child != nil && len(child.parts) > 0 {
 		return child.identity()
@@ -218,7 +218,7 @@ func suffixed(rule language.ImportPath, name string) bool {
 }
 
 // exported is what a file gives to those that import it.
-func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity {
+func (q *importing) exported(f *file, name string, r role, at syntax.Node) Identity {
 	if f.rules.ImportConflict.Function != language.Overloads {
 		at = f.root // only the arguments of a call tell overloads apart
 	}
@@ -226,7 +226,7 @@ func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity 
 	return q.answer(visit{file: f, name: name, role: r, at: at}, q.submodule(f, name), func() Identity { return q.foundIn(f, name, r, at) })
 }
 
-func (q *query) foundIn(f *file, name string, r role, at syntax.Node) Identity {
+func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identity {
 	var wilds, ds []*decl
 	if own := f.scopes[f.root]; own != nil {
 		for _, d := range own.of(f, name) {
@@ -237,7 +237,7 @@ func (q *query) foundIn(f *file, name string, r role, at syntax.Node) Identity {
 		wilds = append(wilds, own.wilds...)
 	}
 	if len(ds) > 0 {
-		return q.pick(ds, asking{file: f, name: name, at: at, role: r})
+		return q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
 	}
 	if id := q.submodule(f, name); id.Reason != absent {
 		return id
