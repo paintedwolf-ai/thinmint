@@ -103,7 +103,7 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	case syntax.OpDiv, syntax.OpFloorDiv, syntax.OpMod:
 		switch is, known := zero(w.about[right].literal); {
 		case known && is && w.isInteger(left) && w.isInteger(right) && slices.Contains(w.rules.FailureOperations, "divide") && w.rules.FailureEffect != language.Abort:
-			w.leave(leaving{by: byThrow, failure: failure{unknown: true}}, n)
+			w.leave(leaving{by: byThrow, failure: raised(w.rules.FailureTypes.Division)}, n)
 			return nil
 		case !known || is:
 			w.fails("divide", n)
