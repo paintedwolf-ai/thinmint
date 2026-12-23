@@ -1,0 +1,63 @@
+package conformance_test
+
+import (
+	"fmt"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// The work for a test grows with what it holds, and not with its square or
+// faster. Each shape is lowered at a size and at twice that size.
+func TestCostGrowsWithTheTest(t *testing.T) {
+	repeat := func(n int, line string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(strings.ReplaceAll(line, "#", fmt.Sprint(i)))
+		}
+		return b.String()
+	}
+	for name, shape := range map[string]func(n int) map[string]string{
+		"py variables": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n" + repeat(n, "    a# = make(#)\n    a#.size = 1\n") + "    assert a0\n"}
+		},
+		"py branches": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    seen = 0\n" + repeat(n, "    if flag(#):\n        seen = #\n") + "    assert seen\n"}
+		},
+		"py checks": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n" + repeat(n, "    x = make(#)\n    assert x.a == #\n    assert x.b[0] == #\n")}
+		},
+		"py attempts": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    out = []\n" + repeat(n, "    try:\n        out = make(#)\n    except ValueError:\n        out = None\n") + "    assert out\n"}
+		},
+		"py helper calls": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def same(a, b):\n    left = a.value\n    right = b.value\n    assert left == right\n\ndef test_a():\n" + repeat(n, "    same(make(#), make(0))\n")}
+		},
+		"py nested helpers": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def has(a):\n    assert a\n\ndef both(a):\n    has(a.x)\n    has(a.y)\n\ndef test_a():\n" + repeat(n, "    both(make(#))\n")}
+		},
+		"go early failures": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta#, err := open(#)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tdefer a#.Close()\n") + "}\n"}
+		},
+		"go literals": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + repeat(n, "\tif got := total(func() int { return # }); got != # {\n\t\tt.Errorf(\"got %d\", got)\n\t}\n") + "}\n"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cost := func(n int) float64 {
+				files := shape(n)
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+				lowered(t, files)
+				runtime.ReadMemStats(&after)
+				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20)
+			}
+			cost(4) // what is made once
+			small, large := cost(100), cost(200)
+			t.Logf("100: %.1f MiB, 200: %.1f MiB, %.1f times", small, large, large/small)
+			if large > 3*small {
+				t.Errorf("twice the size takes %.1f times the memory", large/small)
+			}
+		})
+	}
+}
