@@ -15,7 +15,11 @@ rules:
           from: test.loops
           as: loop
           where:
-            call: [loop.checks_element, loop]
+            exists:
+              from: loop.checks
+              as: c
+              where:
+                fact: [same, c, c]
       - exists:
           from: route.visits
           as: visit
