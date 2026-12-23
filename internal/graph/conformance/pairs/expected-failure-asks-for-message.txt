@@ -19,20 +19,15 @@ pairs:
 -- py/positive/prod.py --
 def compute(x):
     return x + 1
-
-
-def load(x):
-    if x < 0:
-        raise ValueError(f'bad {x}')
-    return x
 -- py/positive/test_a.py --
-from prod import compute, load
+from prod import compute
 import pytest
 
 
 def test_a():
+    x = compute(1)
     with pytest.raises(ValueError, match='bad'):
-        load(-1)
+        raise ValueError(f'bad {x}')
     assert compute(1) == 2
 -- py/control/prod.py --
 def compute(x):
@@ -62,26 +57,20 @@ def test_a():
 -- go/positive/prod.go --
 package p
 
-import "fmt"
-
 func compute(x int) int { return x + 1 }
-
-func load(x int) {
-	if x < 0 {
-		panic(fmt.Errorf("bad %d", x))
-	}
-}
 -- go/positive/a_test.go --
 package p
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
 func TestA(t *testing.T) {
-	require.PanicsWithError(t, "bad -1", func() { load(-1) })
+	x := compute(1)
+	require.PanicsWithError(t, "bad 2", func() { panic(fmt.Errorf("bad %d", x)) })
 	require.Equal(t, 2, compute(1))
 }
 -- go/control/prod.go --
