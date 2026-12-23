@@ -10,10 +10,11 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// Hypothesis generated inputs lower as unknown values so unknown-domain checks
-// (like bare `assert x`) stay uncertain while relational checks (`assert x > 0`)
-// preserve their comparison operator, and unmodeled/invalid bindings remain
-// incomplete rather than fabricating definite bindings.
+// Hypothesis generated inputs lower as unknown values consumed by the test's
+// checks: bare `assert x` lowers a truthy check over an unknown operand (so
+// unknown-domain checks stay uncertain), relational checks (`assert x > 0`)
+// preserve their comparison kind over the unknown operand, and invalid/unmodeled
+// bindings remain incomplete rather than fabricating definite bindings.
 func TestHypothesisLowerEvidence(t *testing.T) {
 	t.Parallel()
 	const head = "from hypothesis import given, strategies as st\n\n"
@@ -36,40 +37,31 @@ func TestHypothesisLowerEvidence(t *testing.T) {
 		return tests[0]
 	}
 
-	hasUnknownParam := func(gt *graph.Test, name string) bool {
-		for _, v := range gt.Values {
-			if v.Name == name && v.Unknown {
-				return true
-			}
-		}
-		return false
-	}
-
-	t.Run("unknown-domain bare truthiness stays unknown", func(t *testing.T) {
+	t.Run("unknown-domain bare truthiness consumes unknown generated value", func(t *testing.T) {
 		t.Parallel()
 		gt := lowerOne(t, "@given(st.booleans())\ndef test_a(x):\n    assert x\n")
 		if gt.Incomplete() {
 			t.Fatalf("expected complete test, got unknowns %+v", gt.Unknowns)
 		}
-		if !hasUnknownParam(gt, "x") {
-			t.Errorf("expected generated parameter x to lower with Unknown=true, values=%+v", gt.Values)
-		}
 		if len(gt.Checks) != 1 || gt.Checks[0].Kind != string(frameworks.Truthy) {
-			t.Errorf("expected single truthy check, got %+v", gt.Checks)
+			t.Fatalf("expected single truthy check, got %+v", gt.Checks)
+		}
+		if ops := gt.Checks[0].Operands; len(ops) != 1 || !ops[0].Unknown {
+			t.Errorf("expected truthy check to consume one unknown generated value, got operands=%+v", ops)
 		}
 	})
 
-	t.Run("relational check preserves operator on generated input", func(t *testing.T) {
+	t.Run("relational check consumes unknown generated value with gt kind", func(t *testing.T) {
 		t.Parallel()
 		gt := lowerOne(t, "@given(st.integers())\ndef test_a(x):\n    assert x > 0\n")
 		if gt.Incomplete() {
 			t.Fatalf("expected complete test, got unknowns %+v", gt.Unknowns)
 		}
-		if !hasUnknownParam(gt, "x") {
-			t.Errorf("expected generated parameter x to lower with Unknown=true, values=%+v", gt.Values)
-		}
 		if len(gt.Checks) != 1 || gt.Checks[0].Kind != string(frameworks.Gt) {
-			t.Errorf("expected single gt check, got %+v", gt.Checks)
+			t.Fatalf("expected single gt check, got %+v", gt.Checks)
+		}
+		if ops := gt.Checks[0].Operands; len(ops) != 2 || !ops[0].Unknown {
+			t.Errorf("expected gt check to consume unknown generated LHS, got operands=%+v", ops)
 		}
 	})
 
@@ -79,11 +71,11 @@ func TestHypothesisLowerEvidence(t *testing.T) {
 		if gt.Incomplete() {
 			t.Fatalf("expected complete test, got unknowns %+v", gt.Unknowns)
 		}
-		if !hasUnknownParam(gt, "x") {
-			t.Errorf("expected generated parameter x to lower with Unknown=true, values=%+v", gt.Values)
-		}
 		if len(gt.Checks) != 1 || gt.Checks[0].Kind != string(frameworks.Gt) {
-			t.Errorf("expected single gt check, got %+v", gt.Checks)
+			t.Fatalf("expected single gt check, got %+v", gt.Checks)
+		}
+		if ops := gt.Checks[0].Operands; len(ops) != 2 || !ops[0].Unknown {
+			t.Errorf("expected gt check to consume unknown generated LHS, got operands=%+v", ops)
 		}
 	})
 
