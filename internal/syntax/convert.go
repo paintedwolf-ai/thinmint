@@ -743,8 +743,8 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 		if w.Decode != "" {
 			pieces, ok := codecs[w.Decode].decode(literal{text: text, node: x.node, source: c.source})
 			if !ok || len(pieces) > 1 || len(pieces) == 1 && pieces[0].hole {
-				if x.node != nil {
-					x.node.read = x.node.NamedChildCount() == 0 // the text can hold values
+				if x.node != nil && x.node != it.node && x.node.NamedChildCount() > 0 {
+					x.node.read = false // it can hold values
 				}
 				return "", "undecoded text"
 			}

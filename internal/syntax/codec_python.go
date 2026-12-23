@@ -93,7 +93,7 @@ func pythonString(l literal) ([]piece, bool) {
 				case e.is(pythonBrace):
 					text = text[:1] // {{ or }}
 				case !e.is(pythonEscaped):
-					ok = false
+					ok = ok && !e.IsNamed()
 					continue
 				case raw:
 					continue
