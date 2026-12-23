@@ -19,6 +19,7 @@ import (
 type Set struct {
 	tables []*Table
 	places map[string]map[string][]place // by surface and the last part of a name
+	rows   *rows
 }
 
 // Table binds rows to the names of one framework. It holds check rows or
@@ -121,6 +122,7 @@ func build(sources map[string][]docload.Source) (*Set, error) {
 		return nil, err
 	}
 	s.index()
+	s.number()
 	return s, nil
 }
 

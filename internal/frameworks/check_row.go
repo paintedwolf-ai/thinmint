@@ -92,6 +92,23 @@ func (r *CheckRow) Assigned() bool {
 		slices.ContainsFunc(r.Options, func(o Option[CheckRow]) bool { return slices.Contains(o.At, at) })
 }
 
+// Until returns a row whose double ends with something else than the row says, or
+// with nothing known if ends is empty. It is one row for all who ask.
+func (s *Set) Until(r *CheckRow, ends string) *CheckRow {
+	made, ok := s.rows.until.Load(ending{r, ends})
+	if !ok {
+		out := *r
+		out.During = ends
+		made, _ = s.rows.until.LoadOrStore(ending{r, ends}, &out)
+	}
+	return made.(*CheckRow)
+}
+
+type ending struct {
+	row  *CheckRow
+	ends string
+}
+
 // raises fills in the type that a failing check throws, where the row and its
 // options do not say.
 func (r *CheckRow) raises(name string) {

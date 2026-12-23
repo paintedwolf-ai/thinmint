@@ -43,7 +43,7 @@ type doubles struct{ *reading }
 
 // ofDouble says that a step is about a double, not a check or an ordinary call.
 func ofDouble(s checks.Step) bool {
-	return s.Row.Effect == "double" || s.Row.Sets != "" || slices.Contains(s.Unknown, "sets") || s.Row.Effect == "scoped_state" && started(s.Gives)
+	return s.Row.Effect == "double" || s.Row.Sets != "" || slices.Contains(s.Unknown, "sets") || s.Row.Effect == "scoped_state" && s.Gives.Started()
 }
 
 func leftOpen(s checks.Step, keys ...string) bool {
@@ -153,7 +153,7 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 		if d.value = r.givenBy(s); d.value == nil || vague(s) {
 			d.value = stage{&r.state}.uncertain(s.At)
 		}
-	case started(s.Gives):
+	case s.Gives.Started():
 		d.value = r.made(s.At, "id")
 		r.about[d.value] = about{answers: true, chain: s.Gives}
 		r.automatic(d.value, s)
@@ -303,7 +303,7 @@ func (r doubles) ends(s checks.Step, on *graph.Value, operands []*graph.Value) *
 
 // own says that an object keeps the doubles made through it apart from others.
 func (w stage) own(v *graph.Value) bool {
-	return w.about[v].instance != nil || started(w.about[v].chain)
+	return w.about[v].instance != nil || w.about[v].chain.Started()
 }
 
 // around keeps doubles in place while code runs, whatever way it is left.

@@ -83,7 +83,7 @@ func doubtful(t *testing.T, set *frameworks.Set, surface, chainName, name string
 	call := st.File(t, st.Surface(t, surface), "x", then(st.Name("x"), "link", arguments...)).Root().One(syntax.PartItems)
 	at := links(call)
 	r := &reader{names: fake{}, set: set, surface: surface, known: func(syntax.Node) (Held, bool) { return Held{}, false }}
-	c := chain{Chain: Chain{name: chainName}}
+	c := chain{Chain: Chain{state: state{name: chainName}}}
 	r.step(&c, at[len(at)-1:], m, nil)
 	if len(c.Gaps) > 0 {
 		return true // the chain ends here, and nothing after it is read

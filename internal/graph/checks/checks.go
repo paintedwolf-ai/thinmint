@@ -85,6 +85,13 @@ type Returned struct {
 // Chain is how far a chain has been read. A caller keeps it with the value and
 // gives it back unchanged. The zero value is no chain.
 type Chain struct {
+	state
+	doubts []string // fields that an earlier link left open and that change every later check
+	gaps   []Gap    // what an earlier link holds and has no meaning
+}
+
+// state is what of a chain can be compared.
+type state struct {
 	Settles string // what the subject has been settled to, if anything
 	Path    string // the members from the value that the chain began with, if they have no meaning of their own
 
@@ -95,11 +102,12 @@ type Chain struct {
 	each        bool   // the checks look at every element of the subject
 	notEach     bool   // and one element must fail
 	joined      Join
-	given       *Chain   // what the value gives, if that is another chain
-	others      string   // what the double says of a call that no expected call accepts
-	doubts      []string // fields that an earlier link left open and that change every later check
-	gaps        []Gap    // what an earlier link holds and has no meaning
+	given       *Chain // what the value gives, if that is another chain
+	others      string // what the double says of a call that no expected call accepts
 }
+
+// Started says that a value continues a chain.
+func (c Chain) Started() bool { return c.state != (state{}) || c.doubts != nil || c.gaps != nil }
 
 // Held is what a caller knows of a value.
 type Held struct {

@@ -259,7 +259,7 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 
 // assign writes a member, or tells a double what to do.
 func (b binder) assign(t syntax.Node, object, v *graph.Value) {
-	if known := b.about[object]; known.answers || known.instance != nil || started(known.chain) {
+	if known := b.about[object]; known.answers || known.instance != nil || known.chain.Started() {
 		if e, ok := b.asRow(t); ok && len(e.Steps) > 0 && ofDouble(e.Steps[len(e.Steps)-1]) {
 			s, r := e.Steps[len(e.Steps)-1], b.reading()
 			r.values[t.One(syntax.PartObject)] = object

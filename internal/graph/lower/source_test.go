@@ -333,3 +333,40 @@ func expect(t *testing.T, build func() []draft, want ...string) {
 		}
 	}
 }
+
+// TestReadOnce reads one call for callers that know different things of a name
+// in it.
+func TestReadOnce(t *testing.T) {
+	t.Parallel()
+	set := frameworks.Builtin()
+	tree, err := syntax.Parse("x.py", st.Surface(t, "py"), []byte("def test_it(m, n):\n    m.assert_called_once()\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var call syntax.Node
+	var find func(syntax.Node)
+	find = func(n syntax.Node) {
+		if n.Kind() == syntax.Call {
+			call = n
+		}
+		for _, c := range n.Children() {
+			find(c)
+		}
+	}
+	find(tree.Root())
+	l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+	mock := func(name string) checks.Known {
+		return func(n syntax.Node) (checks.Held, bool) {
+			of := resolve.Identity{Outcome: resolve.External, Module: "unittest.mock", Members: []string{"MagicMock"}}
+			return checks.Held{Identity: of}, n.Kind() == syntax.Name && n.Name() == name
+		}
+	}
+	for i, c := range []struct {
+		known checks.Known
+		steps int
+	}{{nil, 0}, {mock("n"), 0}, {mock("m"), 1}, {nil, 0}, {mock("m"), 1}, {mock("n"), 0}} {
+		if e, ok := l.Read(nil, c.known, call); len(e.Steps) != c.steps || ok != (c.steps > 0) {
+			t.Errorf("reading %d has %d steps, and not %d", i, len(e.Steps), c.steps)
+		}
+	}
+}

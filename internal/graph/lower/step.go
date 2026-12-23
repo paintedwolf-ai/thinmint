@@ -45,13 +45,13 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 		return nil
 	}
 	if v := made[e.Value.Step]; v != nil && (r.about[v].double != nil || r.about[v].answers) {
-		if known := r.about[v]; started(e.Value.Chain) {
+		if known := r.about[v]; e.Value.Chain.Started() {
 			known.chain = e.Value.Chain
 			r.about[v] = known
 		}
 		return v
 	}
-	if started(e.Value.Chain) {
+	if e.Value.Chain.Started() {
 		v := r.made(n, "chain")
 		r.about[v] = about{chain: e.Value.Chain, subject: r.values[s.Subject.Node]}
 		return v

@@ -18,6 +18,7 @@ type Match struct {
 	From      []Origin
 	checks    [][]*CheckRow // the alternatives of each origin
 	lifecycle [][]*LifecycleRow
+	rows      *rows
 }
 
 // Origin is the table and the name that a row stands under.
@@ -28,7 +29,7 @@ type Origin struct {
 
 // Check returns the check row for a call, and the fields that are not known. It
 // is nil if there is none that fits.
-func (m Match) Check(c Call) (*CheckRow, []string) { return choose[CheckRow](m.checks, c) }
+func (m Match) Check(c Call) (*CheckRow, []string) { return choose[CheckRow](m.rows, m.checks, c) }
 
 // Optional lists the places where an alternative asks for no argument. A null
 // there is none.
@@ -57,7 +58,7 @@ func (m Match) Assigned() bool {
 // Lifecycle returns the lifecycle row for a call, and the fields that are not
 // known. It is nil if there is none.
 func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
-	return choose[LifecycleRow](m.lifecycle, c)
+	return choose[LifecycleRow](m.rows, m.lifecycle, c)
 }
 
 // Chosen lists the places whose value the options of a lifecycle row explain:
@@ -211,7 +212,7 @@ func (s *Set) Registrations(surface string) []Match {
 		for _, name := range sortedNames(t.Lifecycle) {
 			for _, r := range t.Lifecycle[name] {
 				if slices.Contains([]string{"annotation", "base", "convention"}, r.By) || r.Registers == "provider" && r.By == "" {
-					out = append(out, Match{From: []Origin{t.origin(name)}, lifecycle: [][]*LifecycleRow{{r}}})
+					out = append(out, Match{From: []Origin{t.origin(name)}, lifecycle: [][]*LifecycleRow{{r}}, rows: s.rows})
 				}
 			}
 		}
@@ -312,7 +313,7 @@ func (s *Set) index() {
 
 // match returns the rows whose last part is last and that found accepts.
 func (s *Set) match(surface, last string, found func(t *Table, name string) bool) (Match, bool) {
-	var m Match
+	m := Match{rows: s.rows}
 	for _, p := range s.places[surface][last] {
 		t, name := p.table, p.name
 		if !found(t, name) {

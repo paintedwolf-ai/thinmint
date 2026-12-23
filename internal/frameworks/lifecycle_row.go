@@ -90,7 +90,7 @@ type Rows struct {
 // One name can be both, as the tag @test of PHPUnit and the function test of
 // Pest. A row that does not say how it applies is kept.
 func (m Match) By(way string) (Match, bool) {
-	var out Match
+	out := Match{rows: m.rows}
 	for i, from := range m.From {
 		rows := slices.DeleteFunc(slices.Clone(m.lifecycle[i]), func(r *LifecycleRow) bool {
 			return (r.By == "annotation") != (way == "annotation") && r.By != ""
