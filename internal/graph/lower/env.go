@@ -191,6 +191,8 @@ type about struct {
 	outside  bool          // of a variable that is written outside the test
 	bound    int           // how often a name was given it
 	read     bool          // a name that holds it was read
+	results  []syntax.Node // the types that the function declares for each result
+	ordered  bool          // every two values of its type have an order
 	runs     *closure
 	class    syntax.Node
 	instance *resolve.Identity   // the type it has in this activation
