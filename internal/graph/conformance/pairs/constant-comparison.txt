@@ -20,5 +20,5 @@ from vendorlib import verify
 
 
 def test_a():
-    verify(1)
+    verify(compute())
     assert 'ok' == "ok"
