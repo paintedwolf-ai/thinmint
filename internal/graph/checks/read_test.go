@@ -24,7 +24,7 @@ names:
   equal: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, type: real, unit: absolute}, {message: 2, type: text}]}
   cased: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2}, is: [true], then: {compares: [ignores_case]}}]}
   raises: {effect: check, use: must_fail, subject: [block, {argument: 1, applied: true}], operands: [{failure: 0}], returns: failure}
-  matching: {effect: check, use: must_fail, subject: {argument: 0, applied: true}, options: [{at: {argument: match}, then: {operands: [{expected: match}]}}]}
+  matching: {effect: check, use: must_fail, subject: {argument: 0, applied: true}, options: [{at: {argument: match}, not: [], then: {operands: [{expected: match}]}}]}
   options: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2, member: fold}, is: [true], then: {compares: [ignores_case]}}]}
   with: {effect: check, kind: interaction, subject: none, operands: [{expected: {rest: 0}}, {expected: labeled}, {message: msg}]}
   both: {effect: check, kind: equal, combines: max, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2}, {tolerance: 3}]}
@@ -116,6 +116,8 @@ names:
   called: {effect: check, kind: interaction}
   awaits: {effect: check, kind: interaction, evaluated: end, operands: [{call: 0, refers: declaration}], yields: expected}
   gives: {effect: double, sets: value, settles: value, operands: [{result: 0}], yields: double}
+  describes: {effect: double, operands: [{call: 0, group: m}], yields: double}
+  marks: {effect: check, kind: interaction, evaluated: verified, operands: [{call: replaced}, {count: {value: 1}, counts: least}]}
   step: {effect: step, sets: value, settles: value, operands: [{result: 0}]}
 `,
 	"links": `
@@ -221,12 +223,12 @@ func (fake) Member(of resolve.Identity, n syntax.Node) resolve.Identity {
 	return of
 }
 
-func (fake) Kinds(n syntax.Node) []string {
+func (fake) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
 	if n.Kind() == syntax.Collection {
-		return []string{n.Attr(syntax.AttrForm)}
+		return []string{n.Attr(syntax.AttrForm)}, nil
 	}
 	if n.Kind() != syntax.Literal {
-		return nil
+		return nil, nil
 	}
 	form := n.Literal().Form
 	if form == "number" && n.Literal().Number == "integer" {
@@ -234,10 +236,12 @@ func (fake) Kinds(n syntax.Node) []string {
 	} else if form == "number" {
 		form = "float"
 	}
-	return []string{form}
+	return []string{form}, nil
 }
 
-func (fake) Functions(syntax.Node) ([]syntax.Node, bool) { return nil, false }
+func (fake) Functions(syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) {
+	return nil, false, nil
+}
 
 func (fake) Constant(n syntax.Node) (resolve.Constant, bool) {
 	return resolve.Constant{At: n, Literal: n.Literal()}, n.Kind() == syntax.Literal
@@ -850,6 +854,32 @@ func TestReplaces(t *testing.T) {
 	e, ok := Read(in, one)
 	if r := e.Steps[0].Replaces; !ok || shown(r.Object) != "o" || shown(r.Member) != "save" || r.Path.Valid() || len(e.Steps[0].Gaps) > 0 {
 		t.Errorf("got %+v", e.Steps[0])
+	}
+}
+
+// TestCheckOfADescribedCall marks a call for a later check, as in Setup(x => x.Save(3)).Verifiable().
+func TestCheckOfADescribedCall(t *testing.T) {
+	t.Parallel()
+	described := func(result draft) draft { return then(on("call.double"), "describes", lambda(result)) }
+	for name, c := range map[string]struct {
+		source draft
+		args   int
+		open   bool
+	}{
+		"call":              {then(described(st.Call(st.Dot(st.Name("o"), "save"), num("3"))), "marks"), 1, false},
+		"behind its result": {then(then(described(st.Call(st.Dot(st.Name("o"), "save"), num("3"))), "step", num("4")), "marks"), 1, false},
+		"nothing described": {then(on("call.double"), "marks"), 0, true},
+	} {
+		e, ok := Read(Context{Program: fake{}, Set: load(t)}, st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems))
+		s, args, calls := e.Steps[len(e.Steps)-1], 0, 0
+		for _, o := range s.Operands {
+			if o.Role == frameworks.AsCall {
+				args, calls = len(o.Arguments), calls+1
+			}
+		}
+		if !ok || s.Row.Effect != "check" || calls != min(1, c.args) || args != c.args || (len(s.Gaps)+len(s.Unknown) > 0) != c.open {
+			t.Errorf("%s: got %+v", name, s)
+		}
 	}
 }
 

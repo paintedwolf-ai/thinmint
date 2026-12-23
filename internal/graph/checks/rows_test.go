@@ -13,12 +13,12 @@ import (
 
 // given resolves each name that a test lists to the import, or to the instance
 // of a type, with that full name.
-type given struct {
+type supplied struct {
 	fake
 	names map[string][]string
 }
 
-func (g given) Identity(n syntax.Node) resolve.Identity {
+func (g supplied) Identity(n syntax.Node) resolve.Identity {
 	switch n.Kind() {
 	case syntax.Call:
 		return g.Identity(n.One(syntax.PartCallee))
@@ -42,7 +42,7 @@ func readRows(t *testing.T, surface string, names map[string][]string, cases map
 		if err != nil {
 			t.Fatal(err)
 		}
-		in := Context{Program: given{names: names}, Set: frameworks.Builtin()}
+		in := Context{Program: supplied{names: names}, Set: frameworks.Builtin()}
 		if got := said(Read(in, firstCall(tree.Root()))); got != c.want {
 			t.Errorf("%s %s:\ngot  %s\nwant %s", surface, name, got, c.want)
 		}
@@ -237,8 +237,8 @@ func TestDoubleRows(t *testing.T) {
 		`sinon.spy(shop, "price")`:                     "double shop.price during:open original:called",
 		`jest.fn().mockReset()`:                        "double original:not_called, step sets:implementation clears",
 		`sinon.stub().rejects(e)`:                      "double original:not_called, double settles:failure sets:value=e",
-		`sinon.mock(shop).expects("price").once()`:     "step, double shop.price during:open original:not_called, check",
-		`sinon.mock(shop).verify()`:                    "step, check",
+		`sinon.mock(shop).expects("price").once()`:     "step, check",
+		`sinon.mock(shop).verify()`:                    "step, verify",
 		`sinon.stub().getCall(0).calledWith(3)`:        "double original:not_called, step, comparison",
 		`sinon.stub(shop)`:                             "?",
 		`sandbox.fake.returns(3)`:                      "double original:not_called sets:value=3",
@@ -248,7 +248,7 @@ func TestDoubleRows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		in := Context{Program: given{names: names}, Set: frameworks.Builtin()}
+		in := Context{Program: supplied{names: names}, Set: frameworks.Builtin()}
 		if got := told(in, firstCall(tree.Root())); got != want {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}

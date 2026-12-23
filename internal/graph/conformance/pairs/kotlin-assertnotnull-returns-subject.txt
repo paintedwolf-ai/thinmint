@@ -1,0 +1,51 @@
+obligation: "The value a check returns is its subject."
+pairs:
+- surface: kt
+  rule: equal_to_production
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- kt/positive/Calc.kt --
+object Calc {
+  fun f(x: Int): Int? = x + 2
+}
+-- kt/positive/XTest.kt --
+import kotlin.test.*
+class XTest {
+  @Test fun x() {
+    val got = Calc.f(1)
+    val v = assertNotNull(got)
+    assertEquals(3, v)
+  }
+}
+-- kt/control/Calc.kt --
+object Calc {
+  fun f(x: Int): Int? = x + 2
+}
+-- kt/control/XTest.kt --
+import kotlin.test.*
+class XTest {
+  @Test fun x() {
+    val got = Calc.f(1)
+    val v = 3
+    assertNotNull(got)
+    assertEquals(3, v)
+  }
+}
+-- kt/unknown/Calc.kt --
+object Calc {
+  fun f(x: Int): Int? = x + 2
+}
+-- kt/unknown/XTest.kt --
+import kotlin.test.*
+class XTest {
+  @Test fun x() {
+    val got = Calc.f(1)
+    val v = checked(got)
+    assertEquals(3, v)
+  }
+}
