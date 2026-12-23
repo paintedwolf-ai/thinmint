@@ -93,6 +93,61 @@ def test_values(given):
 	})
 }
 
+// An assignment that is a value itself gives its list to whatever takes that value.
+func TestConstantsAssignedInsideAnExpression(t *testing.T) {
+	t.Parallel()
+	p := project(t, rows{}, map[string]string{
+		"test_rows.py": `def test_rows(on):
+    grow(given := [1])
+    assert given == 1  #1
+    rows = [inside := [1]]
+    rows[0].append(2)
+    assert inside == 1  #2
+    on and grow(tested := [1])
+    assert tested == 1  #3
+    one = two = [1]
+    one.append(2)
+    assert two == 1  #4
+    three = four = [1]
+    three[0] = 2
+    assert four == 1  #5
+    five = six = [1]
+    assert six == 1  #6
+    print((alone := [1]) == 2)
+    assert alone == 1  #7
+    only = [1]
+    assert only == 1  #8
+
+def gives():
+    def reads():
+        assert result == 1  #9
+    keep(reads)
+    return (result := [1])
+
+def gives_nothing():
+    def reads():
+        assert quiet == 1  #10
+    keep(reads)
+    quiet = [1]
+`,
+		"rows.test.js": `function rows() {
+  let given;
+  grow(given = [1]);
+  check(given == 1);  //1
+}
+`,
+	})
+	expectConstants(t, p, "test_rows.py", []want{
+		{"#1", "given", "[1] shared"}, {"#2", "inside", "unknown"}, {"#4", "two", "[1] shared"}, {"#5", "four", "unknown"},
+		{"#6", "six", "[1]"}, {"#7", "alone", "[1]"}, {"#8", "only", "[1]"}, {"#9", "result", "unknown"}, {"#10", "quiet", "[1]"},
+	})
+	for _, w := range []want{{"test_rows.py", "#3", "tested"}, {"rows.test.js", "//1", "given"}} {
+		if got := shown(p.Constant(at(t, p, w.mark, w.text, w.is))); got == "[1]" {
+			t.Errorf("%s %s: %s is given away, and nothing says so", w.mark, w.text, w.is)
+		}
+	}
+}
+
 func TestGoConstants(t *testing.T) {
 	p := project(t, rows{}, map[string]string{
 		"go.mod": "module example.com/shop\n",
@@ -329,12 +384,18 @@ twin = mate = {}
 outer = keeper.row = inner = {}
 sole = {}
 lone = {}
+rows_in = [walrus := {}]
+viewed_too = view(shown := {})
+number_too = count(tried := {})
 
 def writes_twin(): twin["a"] = 1
 def writes_mate(): mate["a"] = 1
 def writes_outer(): outer["a"] = 1
 def writes_inner(): inner["a"] = 1
 def writes_sole(): sole["a"] = 1
+def writes_walrus(): walrus["a"] = 1
+def writes_shown(): shown["a"] = 1
+def writes_tried(): tried["a"] = 1
 def writes_listed(): listed["a"] = 1
 def writes_boxed(): boxed["a"] = 1
 def writes_viewed(): viewed["a"] = 1
@@ -385,6 +446,8 @@ func writesSized()  { sized["a"] = 1 }
 		{"held.py", "writes_twin", "r:twin w:mate,twin"}, {"held.py", "writes_mate", "r:mate w:mate,twin"},
 		{"held.py", "writes_outer", "r:outer w:inner,keeper,outer,row"}, {"held.py", "writes_inner", "r:inner w:inner,keeper,outer,row"},
 		{"held.py", "writes_sole", "r:sole w:sole"},
+		{"held.py", "writes_walrus", "r:walrus w:rows_in,walrus"},
+		{"held.py", "writes_shown", "r:shown w:shown,viewed_too"}, {"held.py", "writes_tried", "r:tried w:tried"},
 		{"held.py", "writes_boxed", "r:boxed w:boxed,boxed_in"},
 		{"held.py", "writes_viewed", "r:viewed w:viewed,viewed_in"},
 		{"held.py", "writes_looped", "r:looped w:looped,looped_in"},
