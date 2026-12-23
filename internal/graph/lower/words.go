@@ -19,7 +19,7 @@ var built = map[string][]string{
 	// What a check states. compares has its own rule in states.
 	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
 	"accepts_type": nil, "boxes": nil, // no rule replays a check of a type
-	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size"},
+	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size", "message"},
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
 	"iterates": nil, "holds": nil,
@@ -69,7 +69,7 @@ func lacks(s checks.Step) []string {
 	if s.Joined == checks.JoinOr {
 		out = append(out, "joins")
 	}
-	if s.Subject.View != "" && !slices.Contains(built["view"], s.Subject.View) {
+	if v := s.Subject.View; v != "" && !slices.Contains(built["view"], v) || v == "message" && s.Subject.Use != "must_fail" {
 		out = append(out, "view")
 	}
 	for _, o := range s.Operands {

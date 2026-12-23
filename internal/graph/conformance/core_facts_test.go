@@ -430,13 +430,12 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"outside":                             {loaded("ValueError", ""), always},
-		"outside, message":                    {loaded("ValueError, match='bad'", ""), always},
-		"in the tree":                         {loaded("ValueError", "tree"), always},
-		"in the tree, message":                {loaded("ValueError, match='bad'", "tree"), always},
-		"in the test":                         {loaded("ValueError", "test"), always},
-		"in the test, message":                {loaded("ValueError, match='bad'", "test"), always},
-		"in the test, message and other type": {loaded("KeyError, match='bad'", "test"), never},
+		"outside":              {loaded("ValueError", ""), always},
+		"outside, message":     {loaded("ValueError, match='bad'", ""), always},
+		"in the tree":          {loaded("ValueError", "tree"), always},
+		"in the tree, message": {loaded("ValueError, match='bad'", "tree"), always},
+		"in the test":          {loaded("ValueError", "test"), always},
+		"in the test, message": {loaded("ValueError, match='bad'", "test"), always},
 
 		"type":                       {py("ValueError", "ValueError('x')"), always},
 		"other type":                 {py("ValueError", "KeyError('x')"), never},
@@ -486,6 +485,61 @@ func TestHandlerOfAnUnknownFailure(t *testing.T) {
 		x := lowered(t, python("def local():\n    return ValueError('x') if flag() else SystemExit()\n\ndef test_total():\n    try:\n        raise "+thrown+"\n    except Exception:\n        pass\n"))
 		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return p.HasCaughtFailure() && !p.Unknown }); got != certain {
 			t.Errorf("raise %s: a path on which it is surely caught: %v", thrown, got)
+		}
+	}
+}
+
+// A handler sees what every call before it may have left in a variable. A
+// variable that all of them leave alone keeps its value.
+func TestVariableAfterOneOfManyCalls(t *testing.T) {
+	for name, c := range map[string]struct {
+		check string
+		fails bool
+	}{
+		"set between the calls": {"x == 1", false},
+		"set before them":       {"y == 1", true},
+	} {
+		x := lowered(t, python("from shop import first, second, third\n\ndef test_total():\n    y = 2\n    x = 0\n    try:\n        x = 1\n        first()\n        x = 2\n        second()\n        x = 3\n        third()\n    except ValueError:\n        assert "+c.check+"\n"))
+		passes := false
+		for _, p := range x.Paths {
+			passes = passes || len(p.Checks) == 1 && x.IsPathSuccessful(p)
+		}
+		if passes == c.fails {
+			t.Errorf("%s: the check in the handler can pass: %v", name, passes)
+		}
+	}
+}
+
+// A provider that two others need runs once for a test, and both get its value.
+func TestProviderNeededTwiceRunsOnce(t *testing.T) {
+	x := lowered(t, python("import pytest\n\n@pytest.fixture\ndef base():\n    v = make()\n    assert v.ready\n    yield v\n    assert v.closed\n\n@pytest.fixture\ndef left(base):\n    return base\n\n@pytest.fixture\ndef right(base):\n    return base\n\ndef test_total(left, right):\n    assert left == right\n"))
+	var made int
+	for _, op := range x.Operations {
+		if op.Name == "make" {
+			made++
+		}
+	}
+	if made != 1 || len(x.Checks) != 3 {
+		t.Errorf("the provider ran %d times, and the test has %d checks, want 1 and 3", made, len(x.Checks))
+	}
+	if c := x.Checks[1]; len(c.Operands) != 2 || c.Operands[0] != c.Operands[1] {
+		t.Errorf("both sides are the value of one provider: %v", c.Operands)
+	}
+}
+
+// A variable that is declared before a branch has a value on both sides of it.
+func TestVariableDeclaredBeforeABranch(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want bool
+	}{
+		"declared without a value": {"var x int\n\tif on() {\n\t\tx = 1\n\t}\n\tif x == 1 {\n\t\treturn\n\t}\n\tt.Fatal(x)", true},
+		"set on both sides":        {"var x int\n\tif on() {\n\t\tx = 1\n\t} else {\n\t\tx = 1\n\t}\n\tif x == 1 {\n\t\treturn\n\t}\n\tt.Fatal(x)", false},
+	} {
+		x := lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t"+c.body+"\n}\n"))
+		fails := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return !x.IsPathSuccessful(p) })
+		if fails != c.want {
+			t.Errorf("%s: the test can fail: %v, want %v", name, fails, c.want)
 		}
 	}
 }

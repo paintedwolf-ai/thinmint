@@ -28,6 +28,9 @@ func (w *walker) binding(n syntax.Node) *graph.Value {
 	if len(sources) == 0 {
 		return nil
 	}
+	if n.Has(syntax.IsDeclares) {
+		w.declares(targets)
+	}
 	values := make([]*graph.Value, len(sources))
 	for i, s := range sources {
 		values[i] = w.value(s)
@@ -68,6 +71,20 @@ func (w *walker) succeeds(sources, targets []syntax.Node) bool {
 		by = string(s.Ops()[0])
 	}
 	return slices.Contains(w.rules.BindingSuccess, by)
+}
+
+// declares notes the variables that begin here.
+func (w *walker) declares(targets []syntax.Node) {
+	for _, t := range targets {
+		if t.Kind() != syntax.Name {
+			continue
+		}
+		if b := w.Identity(t).Binding; b != (resolve.Binding{}) {
+			if s := w.slotOf(b); !s.written && s.first == nil {
+				s.declared = true
+			}
+		}
+	}
 }
 
 // results gives each of several results of a call a value of its own.
