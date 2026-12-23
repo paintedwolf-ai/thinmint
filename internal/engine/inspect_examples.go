@@ -334,11 +334,11 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				continue
 			}
 
-			var open []string
+			var waits []string
 			for _, what := range slices.Sorted(maps.Keys(dummyReport.Run.Unknowns.Open)) {
-				open = append(open, strings.TrimPrefix(what, rule.ID+": "))
+				waits = append(waits, strings.TrimPrefix(what, rule.ID+": "))
 			}
-			if slices.Contains(open, query.NoReason) {
+			if slices.Contains(waits, query.NoReason) {
 				fail("unnamed_unknown", "an answer is unknown, and nothing says what it waits for")
 				continue
 			}
@@ -353,7 +353,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			if got != ex.Expect {
 				detail := ""
 				if got == "unknown" {
-					detail = "not known: " + strings.Join(open, ", ")
+					detail = "not known: " + strings.Join(waits, ", ")
 				}
 				fail(got, detail)
 				continue
