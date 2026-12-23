@@ -106,6 +106,7 @@ type observer struct {
 	*arena
 	index  map[*graph.Operation]*operationInsight
 	writes map[*graph.Value][]*graph.Operation
+	opened map[*graph.Value]bool // what leaveOpen went through
 	budget int
 	closed bool
 }
@@ -118,7 +119,7 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 		return m
 	}
 	empty := t.ChecksClosed() && len(t.Checks) == 0 && len(t.Paths) == 1 && t.IsPathSuccessful(t.Paths[0]) && !t.Paths[0].Unknown
-	b := observer{arena: a, index: make(map[*graph.Operation]*operationInsight, len(t.Operations)), writes: map[*graph.Value][]*graph.Operation{}, budget: 65536, closed: !t.Skipped && !t.HasWrites && (jointPath(t) || empty)}
+	b := observer{arena: a, index: make(map[*graph.Operation]*operationInsight, len(t.Operations)), writes: map[*graph.Value][]*graph.Operation{}, opened: map[*graph.Value]bool{}, budget: 65536, closed: !t.Skipped && !t.HasWrites && (jointPath(t) || empty)}
 	a.indexed[t] = b.index
 	b.collect(t)
 	return b.index
@@ -226,37 +227,31 @@ func (b *observer) opaqueUses(t *graph.Test) {
 			byCall[u.Call] = u
 		}
 	}
-	type item struct {
-		val   *graph.Value
-		cause *graph.Unknown
-	}
-	var queue []item
 	for _, v := range t.Values {
 		if v.Origin != nil && v.Origin.Unknown && graph.SizeOf(v) == nil {
-			u := byCall[v.Origin]
-			for _, d := range v.Deps {
-				queue = append(queue, item{val: d, cause: u})
-			}
+			b.leaveOpen(v.Deps, byCall[v.Origin])
 		}
 	}
-	seen := map[*graph.Value]bool{}
+}
+
+// leaveOpen notes that code which is not followed may constrain the values, and
+// all that they come from.
+func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown) {
+	queue := slices.Clone(from)
 	for len(queue) > 0 && b.budget > 0 {
 		b.budget--
-		cur := queue[0]
+		v := queue[0]
 		queue = queue[1:]
-		if cur.val == nil {
+		if v == nil {
 			continue
 		}
-		if info := b.index[cur.val.Origin]; info != nil {
+		if info := b.index[v.Origin]; info != nil {
 			info.complete = false
-			info.addCause(cur.cause)
+			info.addCause(cause)
 		}
-		if seen[cur.val] {
-			continue
-		}
-		seen[cur.val] = true
-		for _, d := range cur.val.Deps {
-			queue = append(queue, item{val: d, cause: cur.cause})
+		if !b.opened[v] {
+			b.opened[v] = true
+			queue = append(queue, v.Deps...)
 		}
 	}
 }
@@ -352,7 +347,9 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			// Opaque consumers do not establish a return dependency.
 			next = nil
 			if op.Summary != nil {
-				b.closed = b.closed && graph.Given("Summary.Outputs")
+				if !graph.Given("Summary.Outputs") {
+					b.leaveOpen(v.Deps, nil) // the check may constrain them as well
+				}
 				for _, out := range op.Summary.Outputs {
 					if out.Result == v && out.Complete {
 						if out.Identity != nil {

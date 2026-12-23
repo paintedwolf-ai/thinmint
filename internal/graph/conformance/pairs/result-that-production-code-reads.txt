@@ -1,0 +1,116 @@
+obligation: "A check of what production code makes of a result may constrain that result as well."
+pairs:
+- surface: py
+  rule: T703
+  positive: {expect: [match]}
+  control: {expect: [clear, unknown]}
+  unknown: {expect: [unknown]}
+- surface: go
+  rule: T703
+  positive: {expect: [match]}
+  control: {expect: [clear, unknown]}
+  unknown: {expect: [unknown]}
+-- py/positive/prod.py --
+def load(n):
+    return "ab"
+
+
+def initials(text):
+    return text[0]
+-- py/positive/test_load.py --
+from prod import initials, load
+
+
+def test_load():
+    value = load(1)
+    assert value is not None
+    assert initials("cd") == "c"
+-- py/control/prod.py --
+def load(n):
+    return "ab"
+
+
+def initials(text):
+    return text[0]
+-- py/control/test_load.py --
+from prod import initials, load
+
+
+def test_load():
+    value = load(1)
+    assert value is not None
+    assert initials(value) == "a"
+-- py/unknown/prod.py --
+def load(n):
+    return "ab"
+-- py/unknown/test_load.py --
+from prod import load
+from vendorlib import initials
+
+
+def test_load():
+    value = load(1)
+    assert value is not None
+    assert initials(value) == "a"
+-- go/positive/prod.go --
+package p
+
+func load(n int) string { return "ab" }
+
+func shorten(text string) string { return text[:1] }
+-- go/positive/load_test.go --
+package p
+
+import "testing"
+
+func TestLoad(t *testing.T) {
+	value := load(1)
+	if len(value) != 2 {
+		t.Fatal()
+	}
+	if shorten("cd") != "c" {
+		t.Fatal()
+	}
+}
+-- go/control/prod.go --
+package p
+
+func load(n int) string { return "ab" }
+
+func shorten(text string) string { return text[:1] }
+-- go/control/load_test.go --
+package p
+
+import "testing"
+
+func TestLoad(t *testing.T) {
+	value := load(1)
+	if len(value) != 2 {
+		t.Fatal()
+	}
+	if shorten(value) != "a" {
+		t.Fatal()
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func load(n int) string { return "ab" }
+-- go/unknown/load_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/vendorlib"
+)
+
+func TestLoad(t *testing.T) {
+	value := load(1)
+	if len(value) != 2 {
+		t.Fatal()
+	}
+	if vendorlib.Shorten(value) != "a" {
+		t.Fatal()
+	}
+}
