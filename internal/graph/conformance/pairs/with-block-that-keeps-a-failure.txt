@@ -26,9 +26,12 @@ from shop import Section, price
 
 
 def test_a():
-    with Section():
-        raise ValueError("a")
-    assert price(1) == 2
+    try:
+        with Section():
+            raise ValueError("a")
+        assert price(1) == 2
+    except ValueError:
+        pass
 -- py/control/shop.py --
 class Section:
     def __enter__(self):
@@ -46,9 +49,12 @@ from shop import Section, price
 
 
 def test_a():
-    with Section():
-        raise ValueError("a")
-    assert price(1) == 2
+    try:
+        with Section():
+            raise ValueError("a")
+        assert price(1) == 2
+    except ValueError:
+        pass
 -- py/unknown/shop.py --
 class Section:
     def __enter__(self):
@@ -66,6 +72,9 @@ from vendor import section
 
 
 def test_a():
-    with section():
-        raise ValueError("a")
-    assert price(1) == 2
+    try:
+        with section():
+            raise ValueError("a")
+        assert price(1) == 2
+    except ValueError:
+        pass
