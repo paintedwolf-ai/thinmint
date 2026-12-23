@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 // all lists the tests of each file in the order of the paths.
@@ -32,6 +33,17 @@ func lowered(t *testing.T, files map[string]string) *graph.Test {
 		t.Fatalf("%d tests, and %d declarations that may be tests", len(all), r.unclassified)
 	}
 	return all[0]
+}
+
+// endIfWaiting ends a case about a language that is not supported yet. What a scan
+// says of its files is for the cases of the root package.
+func endIfWaiting(t *testing.T, files map[string]string) {
+	t.Helper()
+	for path := range files {
+		if u, off := language.WaitingFor(path); off {
+			t.Skipf("%s waits for %s: %s", path, u.Name, u.Reason)
+		}
+	}
 }
 
 func python(src string) map[string]string { return map[string]string{"test_shop.py": src} }

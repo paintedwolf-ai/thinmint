@@ -14,7 +14,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/conformance"
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -193,17 +192,6 @@ func TestNoHandDeclaredAdapterCapabilities(t *testing.T) {
 			}
 			return true
 		})
-	}
-}
-
-// endIfWaiting ends a case about a language that is not supported yet. What a scan
-// says of its files is for the cases of the root package.
-func endIfWaiting(t *testing.T, files map[string]string) {
-	t.Helper()
-	for path := range files {
-		if u, off := language.WaitingFor(path); off {
-			t.Skipf("%s waits for %s: %s", path, u.Name, u.Reason)
-		}
 	}
 }
 
