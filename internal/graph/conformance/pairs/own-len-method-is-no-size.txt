@@ -1,0 +1,58 @@
+obligation: "A method of the project named len gives no size."
+pairs:
+- surface: py
+  rule: is_no_size
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+- surface: go
+  rule: is_no_size
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  settled: "The package itself says whether len is its own."
+-- py/positive/test_a.py --
+class Box:
+    def len(self):
+        return 2
+
+
+def test_size():
+    b = Box()
+    assert b.len() == 2
+-- py/control/test_a.py --
+def test_size():
+    xs = [1, 2]
+    assert len(xs) == 2
+-- py/unknown/test_a.py --
+from vendorlib import len
+
+
+def test_size():
+    xs = [1, 2]
+    assert len(xs) == 2
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+type box struct{}
+
+func (box) len() int { return 2 }
+
+func TestSize(t *testing.T) {
+	b := box{}
+	if b.len() != 2 {
+		t.Fatal()
+	}
+}
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestSize(t *testing.T) {
+	xs := []int{1, 2}
+	if len(xs) != 2 {
+		t.Fatal()
+	}
+}

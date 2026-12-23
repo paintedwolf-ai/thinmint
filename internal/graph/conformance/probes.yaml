@@ -252,3 +252,44 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
+- id: is_size
+  title: A check asks for a size
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [size, c.subject]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: is_no_size
+  title: A check asks for something that is no size
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [size, c.subject]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: no_kind_equal
+  title: A check has another kind than equal
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [check_operator, c, equal]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.

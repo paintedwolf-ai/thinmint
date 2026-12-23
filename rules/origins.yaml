@@ -2956,7 +2956,9 @@ rules:
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
   unsupported:
+    cpp: A failed check is recorded at once, so nothing can catch the failure.
     go: A failed check marks the test as failed at once, so nothing can catch the failure.
+    swift: A failed check is recorded at once, so nothing can catch the failure.
   examples:
   - name: py_match
     surface: py

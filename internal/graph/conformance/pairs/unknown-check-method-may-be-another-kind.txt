@@ -1,0 +1,40 @@
+obligation: "A check method that nothing declares may ask for something else than equality."
+pairs:
+- surface: py
+  rule: no_kind_equal
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+-- py/positive/shop.py --
+def total(n):
+    return n + 1
+-- py/positive/test_a.py --
+import unittest
+from shop import total
+
+
+class TestTotal(unittest.TestCase):
+    def test_total(self):
+        self.assertNotEqual(total(1), 3)
+-- py/control/shop.py --
+def total(n):
+    return n + 1
+-- py/control/test_a.py --
+import unittest
+from shop import total
+
+
+class TestTotal(unittest.TestCase):
+    def test_total(self):
+        self.assertEqual(total(1), 2)
+-- py/unknown/shop.py --
+def total(n):
+    return n + 1
+-- py/unknown/test_a.py --
+import unittest
+from shop import total
+
+
+class TestTotal(unittest.TestCase):
+    def test_total(self):
+        self.assertTotalInvariant(total(1))

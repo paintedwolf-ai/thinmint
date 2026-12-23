@@ -59,3 +59,39 @@ func TestAddedTableMakesItsChecksKnown(t *testing.T) {
 		t.Errorf("without the table test_bowl has %d checks", got["test_bowl"])
 	}
 }
+
+// The table says whether a failed check throws. Only then can a handler lose
+// the failure.
+func TestTableSaysWhetherAFailureCanBeCaught(t *testing.T) {
+	scanRevisions(t, map[string]string{"README.md": "x\n"}, map[string]string{
+		"kitchen.py":   "def bowl(n):\n    return n + 1\n",
+		"test_bowl.py": "from kitchen import bowl\nfrom soup import assert_soup\n\ndef test_bowl():\n    try:\n        assert_soup(bowl(1), 3)\n    except AssertionError:\n        pass\n",
+	})
+	for failure, caught := range map[string]bool{"failure: throw\nthrows: builtins.AssertionError": true, "failure: record": false} {
+		path := filepath.Join(t.TempDir(), "soup.yaml")
+		table := "framework: soup\nsurfaces: [py]\nbind: [{import: soup}]\n" + failure + "\nnames:\n  assert_soup: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}]}\n"
+		if err := os.WriteFile(path, []byte(table), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		set, err := frameworks.Extended(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := engine.Scan(bundledPlanForTests(t), engine.Options{Diagnostics: true, Severity: "low", Frameworks: set, Rules: []string{"T624"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Diagnostics) != 1 || r.Diagnostics[0].Checks != 1 {
+			t.Fatalf("%s: want one test with one check, got %+v", failure, r.Diagnostics)
+		}
+		found := false
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				found = found || f.Rule.ID == "T624"
+			}
+		}
+		if found != caught {
+			t.Errorf("%s: T624 is reported: %v, want %v", failure, found, caught)
+		}
+	}
+}
