@@ -1,0 +1,37 @@
+obligation: "A type check of a result and of its item leaves the value of the item open."
+pairs:
+- surface: py
+  rule: T701
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+-- py/positive/shop.py --
+def read():
+    return {"name": "Lee"}
+-- py/positive/test_types.py --
+from shop import read
+def test_types():
+    p = read()
+    assert isinstance(p, dict)
+    assert isinstance(p["name"], str)
+-- py/control/shop.py --
+def read():
+    return {"name": "Lee"}
+-- py/control/test_types.py --
+from shop import read
+def test_types():
+    p = read()
+    assert isinstance(p, dict)
+    assert isinstance(p["name"], str)
+    assert p["name"] == "Lee"
+-- py/unknown/shop.py --
+def read():
+    return {"name": "Lee"}
+-- py/unknown/test_types.py --
+from vendorlib import verify
+from shop import read
+def test_types():
+    p = read()
+    assert isinstance(p, dict)
+    assert isinstance(p["name"], str)
+    verify(p)
