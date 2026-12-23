@@ -58,6 +58,59 @@ rules:
             a = 1
             x = bump(a)
             assert x == 2
+  - name: py_other_result_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+        def twice(n):
+            return n * 2
+      test_t614.py: |
+        from prod import bump, twice
+        def test_input_only():
+            a = 1
+            x = bump(a)
+            assert twice(3) == 6
+  - name: py_helper_control
+    surface: py
+    expect: clear
+    files:
+      test_t614.py: |
+        def bump(n):
+            return n + 1
+        def test_input_only():
+            a = 1
+            x = bump(a)
+            assert a == 1
+  - name: py_ordering_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t614.py: |
+        from prod import bump
+        def test_input_only():
+            a = 1
+            x = bump(a)
+            assert a >= 1
+  - name: py_other_value_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t614.py: |
+        from prod import bump
+        def test_input_only():
+            a = 1
+            b = 1
+            x = bump(a)
+            assert b == 1
   - name: go_match
     surface: go
     expect: match
@@ -91,6 +144,74 @@ rules:
             x := bump(a)
             if x != 2 { t.Fatal() }
         }
+  - name: go_other_result_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            a := 1
+            _ = bump(a)
+            if twice(3) != 6 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+        func twice(n int) int { return n * 2 }
+  - name: go_helper_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func bump(n int) int { return n + 1 }
+        func TestCase(t *testing.T) {
+            a := 1
+            _ = bump(a)
+            if a != 1 {
+                t.Fatal()
+            }
+        }
+  - name: go_ordering_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            a := 1
+            _ = bump(a)
+            if a < 1 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_other_value_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            a := 1
+            b := 1
+            _ = bump(a)
+            if b != 1 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
   - name: js_match
     surface: js
     expect: match
