@@ -97,17 +97,30 @@ func (w *state) reports(u unknown) {
 func (w *ways) limit(reason string) {
 	if !w.reached[reason] {
 		w.reached[reason] = true
-		w.test.Unresolvable(reason)
+		w.test.Unresolvable(w.atLimit(reason))
 	}
 }
 
-// exhausted counts the nodes that were read. After the bound nothing is read.
+// overBudget reports whether the test has exceeded its work budget and records
+// the named work limit once.
+func (w *ways) overBudget() bool {
+	if w.cost.Work > w.budget {
+		w.limit(workLimit)
+		return true
+	}
+	return false
+}
+
+// exhausted counts the nodes that were read. After a bound nothing is read.
 func (w *ways) exhausted() bool {
 	w.nodes++
-	if w.nodes <= maxNodes {
+	switch {
+	case w.overBudget():
+	case w.nodes > maxNodes:
+		w.limit("size limit")
+	default:
 		return false
 	}
-	w.limit("size limit")
 	return true
 }
 
