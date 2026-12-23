@@ -110,7 +110,7 @@ func (q evaluation) joined(n syntax.Node, parts []syntax.Node, busy map[syntax.N
 // change through a call that receives it.
 func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	id := q.identity(n)
-	if id.Outcome != Definite {
+	if id.Outcome != Definite || len(id.Writes) > 0 {
 		return Constant{}, false
 	}
 	b := id.Binding

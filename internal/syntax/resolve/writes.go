@@ -10,6 +10,9 @@ import (
 // outsideWrites lists the assignments that reach a name of a file or class
 // through that file or class, as module.name = value does.
 func (q *query) outsideWrites(home syntax.Node, name string) []*decl {
+	if home.Kind() == syntax.Module && q.fileOf(home).rules.ImportPath.By == language.Relative {
+		return nil // only what the file exports is replaced
+	}
 	return slices.DeleteFunc(slices.Clone(q.members[name]), func(w *decl) bool {
 		id := q.identity(w.said.One(syntax.PartObject))
 		if id.Outcome != Definite || !id.names() {
@@ -28,7 +31,7 @@ func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []synt
 	var out []syntax.Node
 	for _, w := range q.members[name] {
 		on := w.said.One(syntax.PartObject)
-		if w.said == n || !on.Valid() {
+		if w.said == n || !on.Valid() || of.Outcome == Definite && of.Decl.Kind() == syntax.Module && q.fileOf(of.Decl).gives(w) {
 			continue
 		}
 		id, hit := q.identity(on), false

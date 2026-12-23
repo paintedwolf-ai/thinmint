@@ -1,0 +1,343 @@
+=== number written once
+constant: 3
+--- a.js
+const n = 3
+console.log(n) //? n
+
+=== let that is never given again
+constant: 3
+--- a.js
+let n = 3
+console.log(n) //? n
+
+=== let given again
+constant: varies
+--- a.js
+let n = 3
+if (process.env.FAST) n = 4
+console.log(n) //? n
+
+=== let that a function changes
+constant: varies
+--- a.js
+let n = 3
+function grow() { n += 1 }
+grow()
+console.log(n) //? n
+
+=== var read before its value
+constant: varies
+today: wrong (hoisting)
+--- a.js
+function run() {
+  console.log(n) //? n
+  var n = 3
+}
+run()
+
+=== var in a loop read after it
+constant: varies
+--- a.js
+for (var n = 0; n < 3; n++) {}
+console.log(n) //? n
+
+=== exported constant
+constant: 3
+--- a.js
+import { n } from './b.js'
+console.log(n) //? n
+--- b.js
+export const n = 3
+--- package.json
+{"type": "module"}
+
+=== exported variable that its module changes
+constant: varies
+--- a.js
+import { n, grow } from './b.js'
+grow()
+console.log(n) //? n
+--- b.js
+export let n = 3
+export function grow() { n = 4 }
+--- package.json
+{"type": "module"}
+
+=== default that is a number
+constant: 3
+--- a.js
+import n from './b.js'
+console.log(n) //? n
+--- b.js
+export default 3
+--- package.json
+{"type": "module"}
+
+=== constant of a CommonJS module
+constant: 3
+--- a.cjs
+const shop = require('./b.cjs')
+console.log(shop.n) //? shop.n
+--- b.cjs
+exports.n = 3
+
+=== constant of a CommonJS module that a test changes
+constant: varies
+--- a.cjs
+const shop = require('./b.cjs')
+shop.n = 4
+console.log(shop.n) //? shop.n
+--- b.cjs
+exports.n = 3
+
+=== constant of a CommonJS module that a function of it changes
+constant: varies
+--- a.cjs
+const shop = require('./b.cjs')
+shop.grow()
+console.log(shop.n) //? shop.n
+--- b.cjs
+exports.n = 3
+exports.grow = () => { exports.n = 4 }
+
+=== list that is only read
+constant: [1 2]
+--- a.js
+const xs = [1, 2]
+console.log(xs) //? xs
+
+=== list that is added to
+constant: varies
+--- a.js
+const xs = [1]
+xs.push(2)
+console.log(xs) //? xs
+
+=== list whose length is set
+constant: varies
+--- a.js
+const xs = [1, 2]
+xs.length = 0
+console.log(xs) //? xs
+
+=== list with an entry given again
+constant: varies
+--- a.js
+const xs = [1, 2]
+xs[0] = 3
+console.log(xs) //? xs
+
+=== list changed through another name
+constant: varies
+--- a.js
+const xs = [1]
+const ys = xs
+ys.push(2)
+console.log(xs) //? xs
+
+=== list that a function changes
+constant: varies
+--- a.js
+const xs = [1]
+function grow(list) { list.push(2) }
+grow(xs)
+console.log(xs) //? xs
+
+=== object with a member given again
+constant: varies
+--- a.js
+const shop = { n: 3 }
+shop.n = 4
+console.log(shop) //? shop
+
+=== object that Object.assign changes
+constant: varies
+--- a.js
+const shop = { n: 3 }
+Object.assign(shop, { n: 4 })
+console.log(shop) //? shop
+
+=== object with a member taken away
+constant: varies
+--- a.js
+const shop = { n: 3 }
+delete shop.n
+console.log(shop) //? shop
+
+=== text in a template
+constant: a-b
+--- a.js
+const n = 'b'
+const s = `a-${n}`
+console.log(s) //? s
+
+=== number in a template
+constant: a-3
+today: unknown
+--- a.js
+const n = 3.0
+const s = `a-${n}`
+console.log(s) //? s
+
+=== large number in a template
+constant: a-1e+21
+today: unknown
+--- a.js
+const n = 1e21
+const s = `a-${n}`
+console.log(s) //? s
+
+=== number that a double cannot hold
+constant: 9007199254740992
+--- a.js
+const n = 9007199254740993
+console.log(n) //? n
+
+=== number with separators
+constant: 1000
+--- a.js
+const n = 1_000
+console.log(n) //? n
+
+=== static field
+constant: 3
+today: unknown
+--- a.js
+class Shop {
+  static n = 3
+}
+console.log(Shop.n) //? Shop.n
+
+=== static field given again
+constant: varies
+--- a.js
+class Shop {
+  static n = 3
+}
+Shop.n = 4
+console.log(Shop.n) //? Shop.n
+
+=== field that a method changes
+constant: varies
+--- a.js
+class Shop {
+  n = 3
+  grow() { this.n = 4 }
+  show() { console.log(this.n) } //? this.n
+}
+const shop = new Shop()
+shop.grow()
+shop.show()
+
+=== field that a subclass has as well
+constant: varies
+--- a.js
+class Shop {
+  n = 3
+  show() { console.log(this.n) } //? this.n
+}
+class Cheap extends Shop {
+  n = 4
+}
+new Cheap().show()
+
+=== default of a parameter
+constant: varies
+--- a.js
+function run(n = 3) {
+  console.log(n) //? n
+}
+run(4)
+
+=== kind of a sum with a text
+kinds: text
+today: unknown
+--- a.js
+const n = 1 + '2'
+console.log(n) //? n
+
+=== kind of a product of texts
+kinds: number
+today: unknown
+--- a.js
+const n = '3' * '2'
+console.log(n) //? n
+
+=== kind of what or gives
+kinds: text
+--- a.js
+const n = 0 || 'a'
+console.log(n) //? n
+
+=== kind of a quotient
+kinds: number
+today: unknown
+--- a.js
+const n = 7 / 2
+console.log(n) //? n
+
+=== kind of an async function
+kinds: object
+today: unknown
+--- a.js
+async function count() { return 1 }
+const n = count()
+console.log(n) //? n
+
+=== function that changes a variable of its module
+writes: n
+--- a.js
+let n = 0
+function grow() { n += 1 } //? grow
+grow()
+
+=== function that changes a variable through another
+writes: n
+today: wrong (touches)
+--- a.js
+let n = 0
+function inner() { n++ }
+function grow() { inner() } //? grow
+grow()
+
+=== function that adds to a list of its module
+writes: xs
+today: wrong (touches)
+--- a.js
+const xs = []
+function grow() { xs.push(1) } //? grow
+grow()
+
+=== function that changes what it is given
+writes: xs
+today: wrong (touches)
+--- a.js
+function grow(xs) { xs.push(1) } //? grow
+grow([])
+
+=== function that sets a member of its object
+writes: n
+--- a.js
+class Shop {
+  n = 0
+  grow() { this.n = 1 } //? grow
+}
+new Shop().grow()
+
+=== function that changes a list through an arrow function
+writes: xs
+today: wrong (touches)
+--- a.js
+const xs = []
+function grow() { [1].forEach((x) => xs.push(x)) } //? grow
+grow()
+
+=== kind of a member that a test gives another value
+kinds: number text
+today: unknown
+--- a.cjs
+const shop = require('./b.cjs')
+shop.n = 'a'
+console.log(shop.n) //? shop.n
+--- b.cjs
+exports.n = 3

@@ -240,13 +240,10 @@ func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity 
 	if len(ds) > 0 {
 		return q.pick(ds, asking{file: f, name: name, at: at, role: r})
 	}
-	if d := f.exports[name]; d != nil {
-		return q.declared(f, d)
-	}
 	if id := q.submodule(f, name); id.Reason != absent {
 		return id
 	}
-	id, open, ok := q.supplied(f, append(wilds, f.passes...), name, r, syntax.Node{})
+	id, open, ok := q.supplied(f, wilds, name, r, syntax.Node{})
 	switch {
 	case ok:
 		return id

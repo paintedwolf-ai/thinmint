@@ -61,6 +61,7 @@ const (
 	Declared    Choice = "declared"
 	Any         Choice = "any"
 	Embedded    Choice = "embedded"
+	Lower       Choice = "lower"
 	Class       Choice = "class"
 	Method      Choice = "method"
 	Binds       Choice = "binds"
@@ -256,6 +257,8 @@ type Exports struct {
 	List    string `doc:"list"`    // the variable that holds the names, such as __all__
 	Hidden  string `doc:"hidden"`  // without a list, names that start with this are left out
 	Capital bool   `doc:"capital"` // only names that start with a capital letter are visible outside
+	Object  string `doc:"object"`  // the object whose members a file gives to those that load it
+	Whole   string `doc:"whole"`   // the member that can put another value in the place of that object
 }
 
 // NamePath says how a full name is written.
