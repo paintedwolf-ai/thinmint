@@ -1,6 +1,7 @@
 surface: rs
 display: Rust
 extensions: [.rs]
+unsupported: names that come from other modules are not resolved yet
 unresolved: the tree of modules is not built yet
 rules:
   scope.locals: block

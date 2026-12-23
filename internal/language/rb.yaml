@@ -1,6 +1,7 @@
 surface: rb
 display: Ruby
 extensions: [.rb]
+unsupported: names that come from loaded files are not resolved yet
 unresolved: what a file loads is not followed yet
 rules:
   scope.locals: function

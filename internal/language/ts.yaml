@@ -1,6 +1,7 @@
 surface: ts
 display: TypeScript
 extensions: [.ts, .mts, .cts]
+unsupported: names that come from other modules are not resolved yet
 unresolved: what a module exports is not read yet
 rules:
   scope.locals: block

@@ -1,6 +1,7 @@
 surface: js
 display: JavaScript
 extensions: [.js, .jsx, .mjs, .cjs]
+unsupported: names that come from other modules are not resolved yet
 unresolved: what a module exports is not read yet
 rules:
   scope.locals: block
