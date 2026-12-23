@@ -162,6 +162,10 @@ func unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
 	}
 	return query.False
 }
+// opposites pairs the operators of which one holds when the other fails, if the
+// operands have an order.
+var opposites = map[string]string{"lt": "ge", "ge": "lt", "gt": "le", "le": "gt"}
+
 func (a *arena) fact(name string, x []any) query.Truth {
 	if name == "contains" {
 		return truth(slices.Contains(x[0].([]*node), x[1].(*node)))
@@ -353,6 +357,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			if v.Kind == "condition" {
 				return query.Unknown
+			}
+			if v.Variant == "negated" && !slices.Contains([]string{"constant", "interaction", "throws"}, v.Kind) {
+				// Not less is not yet greater or equal: a pair may have no order.
+				if opposites[v.Kind] == want {
+					return query.Unknown
+				}
+				return query.False
 			}
 			return truth(v.Kind == want)
 		case "check_variant":

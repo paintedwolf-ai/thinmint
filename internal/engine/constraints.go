@@ -231,7 +231,8 @@ func (p constraint) eval(x answer) query.Truth {
 }
 
 func lower(c *graph.Check) (*graph.Value, constraint, bool) {
-	if len(c.Operands) == 0 {
+	// A check that is only known to fail when its kind holds has no opposite here.
+	if len(c.Operands) == 0 || c.Variant == "negated" {
 		return nil, constraint{}, false
 	}
 	v := c.Operands[0]
@@ -601,7 +602,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 		}
 		return constraint{}, false
 	}
-	if len(c.Operands) == 2 {
+	if len(c.Operands) == 2 && c.Variant != "negated" {
 		if s0 := graph.SizeOf(c.Operands[0]); s0 != nil && graph.SameView(s0, subject) {
 			if op, ok := sizeConstraintOp(c.Kind); ok {
 				if n, ok := literal(c.Operands[1]); ok && n.Kind == "number" {
