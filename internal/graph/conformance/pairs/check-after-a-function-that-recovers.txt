@@ -6,8 +6,6 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    fails: LC07
-    note: "recovers has its full meaning after the switch, and until then the answer is unknown"
   unknown:
     expect: [unknown]
 -- go/positive/prod.go --
