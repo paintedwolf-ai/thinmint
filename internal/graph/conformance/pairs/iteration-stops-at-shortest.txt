@@ -1,0 +1,43 @@
+obligation: "A loop over a result beside a written list ends with the shorter one, so a result with too few items passes."
+pairs:
+- surface: py
+  rule: T638
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def collect(x):
+    return [x, x + 1]
+-- py/positive/test_a.py --
+from prod import collect
+
+
+def test_a():
+    items = collect(1)
+    for got, want in zip(items, [1, 2]):
+        assert got == want
+-- py/control/prod.py --
+def collect(x):
+    return [x, x + 1]
+-- py/control/test_a.py --
+from prod import collect
+
+
+def test_a():
+    items = collect(1)
+    for got, want in zip(items, [1, 2], strict=True):
+        assert got == want
+-- py/unknown/prod.py --
+def collect(x):
+    return [x, x + 1]
+-- py/unknown/test_a.py --
+from prod import collect
+
+
+def test_a(flag):
+    items = collect(1)
+    for got, want in zip(items, [1, 2], strict=flag):
+        assert got == want

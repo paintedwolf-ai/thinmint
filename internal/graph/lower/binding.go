@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -31,13 +33,16 @@ func (w *walker) binding(n syntax.Node) *graph.Value {
 	}
 	values := make([]*graph.Value, len(sources))
 	for i, s := range sources {
-		values[i] = w.eval(s)
+		values[i] = w.value(s)
 	}
 	if n.Has(syntax.IsDelegated) {
 		values = []*graph.Value{w.derived(n, "delegate", values...)}
 		values[0].Unknown = true
 	}
-	if len(values) == len(targets) {
+	if w.succeeds(sources, targets) {
+		w.bind(targets[0], values[0])
+		w.bind(targets[1], w.derived(n, "success", values[0]))
+	} else if len(values) == len(targets) {
 		for i, t := range targets {
 			w.bind(t, values[i])
 		}
@@ -65,6 +70,23 @@ func (w *walker) declares(targets []syntax.Node) {
 	}
 }
 
+// succeeds says that a second target gets whether there was a value.
+func (w *walker) succeeds(sources, targets []syntax.Node) bool {
+	if len(sources) != 1 || len(targets) != 2 {
+		return false
+	}
+	by := ""
+	switch s := sources[0]; s.Kind() {
+	case syntax.Index:
+		by = "index"
+	case syntax.Conversion:
+		by = "conversion"
+	case syntax.OperatorNode:
+		by = string(s.Ops()[0])
+	}
+	return slices.Contains(w.rules.BindingSuccess, by)
+}
+
 // results gives each of several results of a call a value of its own.
 func (w *walker) results(at syntax.Node, op *graph.Operation, n int) []*graph.Value {
 	for i := len(op.Results); i < n; i++ {
@@ -80,11 +102,11 @@ func (w *walker) results(at syntax.Node, op *graph.Operation, n int) []*graph.Va
 
 func (w *walker) compound(n, target syntax.Node) *graph.Value {
 	op := n.Ops()[0]
-	before := w.eval(target)
+	before := w.value(target)
 	if before == nil {
 		return nil
 	}
-	right := func() *graph.Value { return w.eval(n.All(syntax.PartValues)[0]) }
+	right := func() *graph.Value { return w.value(n.All(syntax.PartValues)[0]) }
 	var after *graph.Value
 	switch op {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
@@ -94,6 +116,9 @@ func (w *walker) compound(n, target syntax.Node) *graph.Value {
 	}
 	if after == nil {
 		return nil
+	}
+	if slices.Contains(w.rules.OperatorUser, string(op)) {
+		spread{&w.state}.renew(before, after, nothing) // it may change the object itself
 	}
 	w.bind(target, after)
 	if n.Attr(syntax.AttrGives) == "before" {
@@ -106,10 +131,11 @@ func (w *walker) remove(t syntax.Node) {
 	if t.Kind() != syntax.Member && t.Kind() != syntax.Index {
 		return
 	}
-	o := w.eval(t.One(syntax.PartObject))
+	o := w.value(t.One(syntax.PartObject))
 	if o == nil {
 		return
 	}
+	o = w.pointee(o)
 	w.all(t.All(syntax.PartKeys))
 	spread{&w.state}.mutated(o)
 }
@@ -135,8 +161,8 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 			b.bind(x, v)
 		}
 	case syntax.Member:
-		if o := b.eval(t.One(syntax.PartObject)); o != nil {
-			b.assign(t, o, v)
+		if o := b.value(t.One(syntax.PartObject)); o != nil {
+			b.assign(t, b.pointee(o), v)
 		}
 	case syntax.Index:
 		b.store(t, v)
@@ -155,7 +181,7 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 
 // bindThrough stores where a pointer leads.
 func (b binder) bindThrough(t syntax.Node, v *graph.Value) {
-	p := b.eval(t.All(syntax.PartOperands)[0])
+	p := b.value(t.All(syntax.PartOperands)[0])
 	if p == nil {
 		return
 	}
@@ -167,18 +193,57 @@ func (b binder) bindThrough(t syntax.Node, v *graph.Value) {
 }
 
 func (b binder) bindName(t syntax.Node, v *graph.Value) {
-	if id := b.Identity(t); id.Binding != (resolve.Binding{}) {
-		b.set(b.slotOf(id.Binding), v)
+	id := b.Identity(t)
+	if id.Binding == (resolve.Binding{}) {
+		return
 	}
+	s := b.slotOf(id.Binding)
+	if old := b.now.env.get(s); old != nil && old != v && b.about[old].bound == 1 && !b.about[old].read && b.once() && !b.seenInside(id.Binding) {
+		old.Killed = true
+	}
+	if v != nil {
+		known := b.about[v]
+		known.bound++
+		if !b.once() {
+			known.bound++ // another round can read what this one gives
+		}
+		b.about[v] = known
+	}
+	b.set(s, v)
+}
+
+// once says that every run of the test comes here, and one time.
+func (w *state) once() bool {
+	for r := w.region; r != nil; r = r.Parent {
+		if r.Kind == "loop" {
+			return false
+		}
+	}
+	return !w.conditional && len(w.controls) == 0
+}
+
+// seenInside says that a function inside the one that declares a variable
+// mentions it, and can read it whenever it runs.
+func (w *state) seenInside(b resolve.Binding) bool {
+	var seen func(syntax.Node) bool
+	seen = func(n syntax.Node) bool {
+		if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+			t := w.Touches(n)
+			return !t.Complete || slices.Contains(t.Reads, b) || slices.Contains(t.Captures, b)
+		}
+		return slices.ContainsFunc(n.Children(), seen)
+	}
+	return !b.Scope.Valid() || slices.ContainsFunc(b.Scope.Children(), seen)
 }
 
 // store writes an element. With a key that is not a literal it may be any.
 func (b binder) store(t syntax.Node, v *graph.Value) {
-	object := b.eval(t.One(syntax.PartObject))
+	object := b.value(t.One(syntax.PartObject))
 	keys := b.all(t.All(syntax.PartKeys))
 	if object == nil {
 		return
 	}
+	object = b.pointee(object)
 	if name, ok := b.keyName(keys); ok {
 		b.write(object, name, v)
 		return
@@ -213,8 +278,16 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 // write stores a member. What is read from the object as a whole is no longer
 // what it was.
 func (b binder) write(object *graph.Value, name string, v *graph.Value) {
-	object.Killed = true
+	object.Mutated = true
 	b.test.HasWrites = true
+	if object.Kind == joinKind {
+		for _, d := range object.Deps {
+			spread{&b.state}.mutated(d) // it is one of them
+		}
+	}
+	by := cmp.Or(v, object)
+	spread{&b.state}.loseInside(b.someOf[object], by, map[*graph.Value]bool{})
+	object = spread{&b.state}.renew(object, by, entries)
 	b.set(b.memberSlot(object, name), v)
 }
 
@@ -259,7 +332,7 @@ func (b binder) unpack(at syntax.Node, targets []syntax.Node, v *graph.Value) {
 		v = b.made(at, "id")
 		v.Unknown = true
 	}
-	items := items(v)
+	items := b.items(v)
 	if len(items) != len(targets) {
 		b.fails("unpack", at)
 	}
@@ -312,7 +385,7 @@ func (b binder) matches(p syntax.Node, v *graph.Value) *graph.Value {
 }
 
 func (b binder) matchesValue(p syntax.Node, v *graph.Value) *graph.Value {
-	value := b.eval(p.One(syntax.PartValue))
+	value := b.value(p.One(syntax.PartValue))
 	if v == nil && value != nil {
 		return value // without a subject, the pattern is a test
 	}

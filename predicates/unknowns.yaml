@@ -8,3 +8,15 @@ predicates:
         as: unknown
         where:
           fact: [unknown_reaches, unknown, value]
+
+  # A call that a path does not make changes nothing on it.
+  - name: path.reached
+    params: [{suite_case: Test}, {route: Path}, {value: Value}]
+    where:
+      exists:
+        from: suite_case.unknowns
+        as: unknown
+        where:
+          all:
+            - fact: [unknown_reaches, unknown, value]
+            - fact: [contains, route.operations, unknown.call]

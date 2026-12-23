@@ -15,6 +15,7 @@ rules:
   scope.files: file
   scope.spaces: [macro]
   scope.implicit: []
+  scope.table: {}
   import.path: {by: include, suffixes: [""]}
   import.binds: members
   import.conflict: {value: error, function: overloads, type: error, macro: error}
@@ -30,6 +31,7 @@ rules:
   member.dynamic: []
   member.accessor: none
   member.promotes: none
+  member.keys: "no"
   member.static: shared
   member.calls: {}
   member.rebinds: []
@@ -157,6 +159,7 @@ rules:
   operator.user: [eq, ne, lt, le, gt, ge, compare, and, or, not, add, sub, mul, div, mod, pos, neg, bit_and, bit_or, bit_xor, bit_not, shl, shr, address, dereference, truth, iterate]
   call.async: none
   loop.single: item
+  binding.success: []
   return.last: none
   failure.types:
     root: any

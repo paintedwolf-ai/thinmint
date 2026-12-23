@@ -52,6 +52,9 @@ func TestLoad(t *testing.T) {
 		{"providers by name", "", head + "  T: {by: annotation, asks: rest, searched: [file]}", ""},
 		{"providers of a call", "", head + "  T: {registers: test, by: call, asks: rest}", "belong to an annotation"},
 		{"marks", "", set + "  T: {by: annotation, marks: {read_by: [get], configured: [-m], given: {mode: auto}}}", ""},
+		{"marks that a project declares", "", set + "  T: {by: annotation, marks: {read_by: [get], declared: {option: marks, by: add, in: [a.py]}}}", ""},
+		{"marks declared without an option", "", set + "  T: {by: annotation, marks: {read_by: [get], declared: {by: add}}}", "option"},
+		{"marks declared without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], declared: {option: marks}}}", "no table states the settings of a"},
 		{"marks that nothing reads", "", set + "  T: {by: annotation, marks: {configured: [-m]}}", "read_by"},
 		{"option without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], configured: [-m]}}", "no table states the settings of a"},
 		{"mark that an option gives, without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], given: {mode: auto}}}", "no table states the settings of a"},
@@ -118,6 +121,11 @@ func TestLoad(t *testing.T) {
 		{"partial equality", head + "  eq: {effect: check, kind: equal, compares: [partial]}", "", "partial belongs to"},
 		{"number of checks", head + "  plan: {effect: check, constrains: count, operands: [{count: 0}]}", "", ""},
 		{"number of checks without one", head + "  plan: {effect: check, constrains: count}", "", "needs a count"},
+		{"iteration side by side", head + "  zip: {effect: pure, iterates: shortest}", "", ""},
+		{"condition on every element", head + "  all: {effect: quantifier, holds: all, subject: {argument: 0}}", "", ""},
+		{"condition on some number of elements", head + "  all: {effect: quantifier, subject: {argument: 0}}", "", "says by holds"},
+		{"number of elements of a check", head + "  eq: {effect: check, kind: equal, holds: any}", "", "holds belongs to"},
+		{"iteration of a check", head + "  eq: {effect: check, kind: equal, iterates: first}", "", "iterates belongs to"},
 		{"count of an equality", head + "  eq: {effect: check, kind: equal, operands: [{count: 0}]}", "", "count belongs to"},
 		{"settled result", head + "  give: {effect: double, sets: value, settles: value, operands: [{result: 0}]}", "", ""},
 		{"settled double", head + "  give: {effect: double, settles: value}", "", ""},
@@ -335,5 +343,15 @@ func TestEveryFileReportsItsError(t *testing.T) {
 	}), ".")
 	if err == nil || !strings.Contains(err.Error(), "checks/a.yaml") || !strings.Contains(err.Error(), "lifecycle/c.yaml") || strings.Contains(err.Error(), "checks/b.yaml") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// Who reads a project asks which files the runners read their settings from.
+func TestConfigures(t *testing.T) {
+	t.Parallel()
+	for file, want := range map[string]bool{"pytest.ini": true, "shop/pyproject.toml": true, "pytest.ini/a.txt": false, "README.md": false} {
+		if got := Builtin().Configures(file); got != want {
+			t.Errorf("%s: got %t", file, got)
+		}
 	}
 }

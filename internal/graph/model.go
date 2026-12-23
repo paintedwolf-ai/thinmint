@@ -167,7 +167,7 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 	}
 	for _, p := range t.Paths {
 		for _, ex := range p.Exits {
-			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw") {
+			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw" || ex.Kind == "end") {
 				return true, true
 			}
 		}
@@ -381,11 +381,13 @@ type Value struct {
 	IterSources    []*Value
 	Reads          []Read
 	Span
-	Kind, Raw, Name, Type, Tracked, Constructed                                                                  string
-	Args, Deps                                                                                                   []*Value
-	Receiver                                                                                                     *Value
-	Origin                                                                                                       *Operation
-	Unknown, Killed, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
+	Kind, Raw, Name, Type, Tracked, Constructed string
+	Args, Deps                                  []*Value
+	Receiver                                    *Value
+	Origin                                      *Operation
+	// Killed: another value took its place before anything read it. Mutated: code
+	// may have changed what it holds.
+	Unknown, Killed, Mutated, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
 }
 
 // Summary binds a definition's transfer to one invocation. Positive facts
@@ -469,7 +471,7 @@ type Path struct {
 	// Merged marks paths that differ only in operations, regions and visits.
 	// Those that are listed happen on all of them, and others may on some.
 	Merged bool
-	Steps  []Span
+	Steps  []Span // of the statements that can lead another way
 }
 
 // HasCaughtFailure reports whether the path executed a throw exit that was

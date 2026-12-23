@@ -127,6 +127,7 @@ func (c call) answering() (*graph.Value, bool) {
 	replaced, inner := perhaps, (*graph.Value)(nil)
 	start := len(c.test.Operations)
 	if sure {
+		v.Origin.Effects = nil // the function itself does not run
 		replaced, inner = c.answer(is, v)
 	} else {
 		c.unclear(v, "a double may answer this call")

@@ -97,7 +97,7 @@ func (w *walker) prepare(n syntax.Node) call {
 		operators{w}.skipsNull(n, c.callee)
 	}
 	for _, a := range n.All(syntax.PartArguments) {
-		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", w.eval(a)})
+		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", w.value(a)})
 	}
 	b := n.One(syntax.PartBlock)
 	switch {
@@ -165,13 +165,17 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
-	if s.acts == yes || written || s.throws && inTest || s.callsBack && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
-		return c.enter(fn)
+	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
+		if inTest || c.refuses(c.frameOf(fn)) != "" {
+			return c.enter(fn)
+		}
+		return c.through(fn, s)
 	}
 	fn.called = true
 	if s.acts == perhaps && !inTest {
 		// What production code leaves open is about the call, not the test.
 		v := c.operation()
+		c.leaves(v, fn.node, s)
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
 		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
@@ -180,6 +184,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	if s.acts == perhaps {
 		v := c.unresolved("a call that is not fully resolved")
+		c.leaves(v, fn.node, s)
 		c.describe(v.Origin, fn.node, s)
 		return v
 	}
@@ -188,19 +193,85 @@ func (c call) apply(fn *closure) *graph.Value {
 	if len(c.standing.begun) > 0 {
 		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
 	}
-	for _, b := range s.writes {
-		spread{&c.state}.lose(c.slotOf(b), v)
-	}
+	c.returns(v, fn, s)
+	c.leaves(v, fn.node, s)
 	if !s.total {
 		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
 	}
 	return v
 }
 
+// leaves loses what a function that was not entered writes: variables around it,
+// and what is in the values that it can reach.
+func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary) {
+	for _, b := range s.writes {
+		spread{&c.state}.lose(c.slotOf(b), by)
+	}
+	spread{&c.state}.done(s.changes, by, func(of changing) []*graph.Value {
+		if of.of != aVariable && s.acts == perhaps {
+			return nil // a call that is not resolved lost them already
+		}
+		values, _ := c.changedBy(of, fn)
+		return values
+	})
+}
+
+// changedBy gives the values that a change in a function is about, and whether
+// each of them is certain to have changed if the change was made.
+func (c call) changedBy(of changing, fn syntax.Node) (values []*graph.Value, sure bool) {
+	switch of.of {
+	case itself:
+		return []*graph.Value{c.receiver}, !of.maybe
+	case aVariable:
+		return []*graph.Value{c.now.env.get(c.slotOf(of.name))}, false
+	}
+	given := make([]passed, len(c.arguments))
+	for i, a := range c.arguments {
+		given[i] = passed{a.label, a.spread}
+	}
+	i, known := taken(fn, of.param, given, c.takesSelf(c.rules, fn))
+	switch {
+	case !known:
+		return c.values(), false
+	case i < 0:
+		return nil, false
+	}
+	return []*graph.Value{c.arguments[i].value}, !of.maybe
+}
+
+// effects lists what a function writes that outlives the call.
+func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
+	var out []*graph.Effect
+	if slices.ContainsFunc(s.writes, func(b resolve.Binding) bool { return !b.Scope.Valid() || b.Scope.Kind() != syntax.Class }) {
+		out = append(out, &graph.Effect{Span: c.span(fn), Kind: "write", Escapes: true})
+	}
+	for _, of := range s.changes {
+		values, sure := c.changedBy(of, fn)
+		e := &graph.Effect{Span: c.span(of.at), Kind: "write", Escapes: true}
+		if sure && len(values) == 1 && values[0] != nil {
+			e.Subject, e.Escapes = values[0], false
+		}
+		if sure || len(values) > 0 {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // active says that a value can act for the test when code receives it: a
-// function, or a value that the framework supplies.
-func (w *state) active(v *graph.Value) bool {
-	return v != nil && (v.TestingHandle || w.about[v].runs != nil || w.about[v].instance != nil)
+// function, a value that the framework supplies, an object of a class in the
+// test code, or anything that holds one of these.
+func (w *state) active(v *graph.Value) bool { return w.acts(v, map[*graph.Value]bool{nil: true}) }
+
+func (w *state) acts(v *graph.Value, seen map[*graph.Value]bool) bool {
+	if seen[v] {
+		return false
+	}
+	seen[v] = true
+	known := w.about[v]
+	of := known.instance
+	return v.TestingHandle || known.runs != nil || of != nil && (!of.Decl.Valid() || !w.production(of.Decl)) ||
+		slices.ContainsFunc(w.heldBy(v), func(x *graph.Value) bool { return w.acts(x, seen) })
 }
 
 // postpone reads a call whose body runs only when its value is used.
@@ -230,7 +301,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 
 func (c call) construct(class syntax.Node) *graph.Value {
 	v := c.operation()
-	v.AlwaysTruthy = true
+	v.AlwaysTruthy = !slices.Contains(c.rules.OperatorUser, "truth") // or its class may say something else
 	id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
 	made := c.Named(id, c.rules.Construct.Constructor)
@@ -249,10 +320,17 @@ func (c call) operation() *graph.Value {
 	v.Name, v.Origin, v.Receiver = op.Name, op, c.receiver
 	if c.receiver != nil {
 		v.Deps = append(v.Deps, c.receiver)
+		v.MemberCall = !c.names(c.at.One(syntax.PartCallee).One(syntax.PartObject))
 	}
 	op.Results = []*graph.Value{v}
 	c.record(op)
 	return v
+}
+
+// names says that an expression is a module or a class, and not an object.
+func (w *state) names(n syntax.Node) bool {
+	of := w.Identity(n)
+	return of.Outcome == resolve.External || of.Outcome == resolve.Definite && (of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class)
 }
 
 // nameOf writes a callee of names alone in full, such as shop.price, and of any
@@ -280,7 +358,8 @@ func nameOf(call syntax.Node) string {
 // evaluated here. Nothing yet says whether the test waits.
 func (w *walker) spawn(n syntax.Node) *graph.Value {
 	run := w.atEnd(n.One(syntax.PartBody))
-	start := flow{slices.Clone(w.now.paths), w.fork().push()}
+	base := w.fork()
+	start := flow{slices.Clone(w.now.paths), base.push()}
 	outer := w.watcher
 	w.watched = 0
 	w.exits(func() {
@@ -290,10 +369,41 @@ func (w *walker) spawn(n syntax.Node) *graph.Value {
 	version := w.version
 	w.watcher = outer
 	w.version = version
+	task, written := w.made(n, "task"), w.changedBeside(base, n)
 	if !w.now.live() {
 		w.now = start
 	}
-	return w.made(n, "task")
+	for _, s := range written {
+		spread{&w.state}.lose(s, task)
+	}
+	return task
+}
+
+// changedBeside lists what code that ran beside the test wrote to places that
+// the test can see. When it writes them is not known.
+func (w *walker) changedBeside(base *env, n syntax.Node) (out []*slot) {
+	visible := func(s *slot) bool {
+		if s.frame == nil {
+			return s.ofLoss || s.object != nil && base.get(s) != nil
+		}
+		for f := w.frame; f != nil; f = f.up {
+			if f == s.frame {
+				return true
+			}
+		}
+		return s.frame == w.globals
+	}
+	for _, s := range changedSlots(base, []flow{w.now}) {
+		if (s.ofLoss || w.now.env.get(s) != base.get(s)) && visible(s) {
+			out = append(out, s)
+		}
+	}
+	for _, b := range w.Touches(n).Writes {
+		if s := w.slotOf(b); !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // atEnd evaluates what a statement needs where it stands and returns the rest.

@@ -45,6 +45,18 @@ rules:
             out = tag("a")
             assert "bad" not in out
             assert "a" in out
+  - name: py_not_equal_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(x):
+            return str(x + "!")
+      test_empty_out.py: |
+        from prod import tag
+        def test_only_excludes():
+            out = tag("a")
+            assert out != "bad"
   - name: go_match
     surface: go
     expect: match
@@ -89,6 +101,22 @@ rules:
                 t.Fatal("missing")
             }
         }
+  - name: go_not_equal_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            out := tag("a")
+            if out == "bad" {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func tag(x string) string { return "red!" }
   - name: js_match
     surface: js
     expect: match

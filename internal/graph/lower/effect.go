@@ -11,7 +11,7 @@ type spread struct{ *state }
 
 // mutated says that code may have changed any member of an object.
 func (w spread) mutated(object *graph.Value) {
-	object.Killed = true
+	object.Mutated = true
 	w.test.HasWrites = true
 	w.loseMembers(object, object, map[*graph.Value]bool{})
 }
@@ -19,12 +19,17 @@ func (w spread) mutated(object *graph.Value) {
 // lose makes what a slot holds unknown. It depends on what it was and on what
 // may have written it.
 func (w spread) lose(s *slot, by *graph.Value) {
+	if s.ofLoss {
+		w.loseAll(s.object, by)
+		return
+	}
 	before := w.now.env.get(s)
 	v := w.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: s.title(), Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by}})
 	if before != nil {
 		v.Type = before.Type
 		v.Deps = append(v.Deps, before)
 	}
+	w.about[v] = about{was: before}
 	w.set(s, v)
 }
 
@@ -35,24 +40,64 @@ func (s *slot) title() string {
 	return s.name.Name
 }
 
+// given says that a call may have changed what it was given. A structure that
+// is copied only leads to what its fields hold.
+func (w spread) given(v, by *graph.Value) {
+	if v != nil && w.copied(v) {
+		w.loseInside(v, by, map[*graph.Value]bool{})
+		return
+	}
+	w.loseMembers(v, by, map[*graph.Value]bool{})
+}
+
 // loseMembers makes the members of an object unknown, and those of the objects
-// it holds.
+// it holds or leads to.
 func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
 	if object == nil || seen[object] {
 		return
 	}
+	w.loseInside(object, by, seen)
+	w.loseAll(object, by)
+	if s := w.about[object].address; s != nil && s.object != object {
+		w.lose(s, by)
+	}
+	w.renew(object, by, nothing)
+	w.loseInside(w.someOf[object], by, seen)
+}
+
+// loseInside does so for the objects that an object holds or leads to, but not
+// for the object itself.
+func (w spread) loseInside(object, by *graph.Value, seen map[*graph.Value]bool) {
+	if object == nil || seen[object] {
+		return
+	}
 	seen[object] = true
-	for _, s := range slices.Clone(w.byObject[object]) {
-		if held := w.now.env.get(s); held != nil {
-			w.loseMembers(held, by, seen)
-			w.lose(s, by)
+	for _, x := range w.heldBy(object) {
+		w.loseMembers(x, by, seen)
+	}
+}
+
+// heldBy lists what can be reached from a value in one step.
+func (w *state) heldBy(v *graph.Value) []*graph.Value {
+	var out []*graph.Value
+	if holds(v) {
+		out = append(out, v.Args...)
+	}
+	if v.Kind == joinKind {
+		out = append(out, v.Deps...) // it is one of them
+	}
+	if s := w.about[v].address; s != nil && s.object != v {
+		out = append(out, w.now.env.get(s))
+	}
+	if x := w.about[v].stands; x != nil {
+		out = append(out, x)
+	}
+	for _, s := range w.byObject[v] {
+		if x := w.now.env.kept(s); x != nil {
+			out = append(out, x)
 		}
 	}
-	if holds(object) {
-		for _, a := range object.Args {
-			w.loseMembers(a, by, seen)
-		}
-	}
+	return out
 }
 
 // holds says that the arguments of a value are parts of it.
@@ -72,13 +117,11 @@ func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.
 		fn.escaped = true
 		out = w.runsLater(fn, by)
 	}
-	if holds(v) {
-		for _, a := range v.Args {
-			out = append(out, w.escape(a, by, seen)...)
-		}
+	if s := w.about[v].address; s != nil {
+		out = append(out, w.now.env.get(s))
 	}
-	for _, s := range slices.Clone(w.byObject[v]) {
-		out = append(out, w.escape(w.now.env.get(s), by, seen)...)
+	for _, x := range w.heldBy(v) {
+		out = append(out, w.escape(x, by, seen)...)
 	}
 	return out
 }
@@ -97,4 +140,22 @@ func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
 		}
 	}
 	return out
+}
+
+// done applies what a summary says that code changes. at finds the values that
+// a change is about.
+func (w spread) done(all []changing, by *graph.Value, at func(changing) []*graph.Value) {
+	for _, c := range all {
+		for _, v := range at(c) {
+			switch {
+			case v == nil:
+			case c.inside:
+				w.loseInside(v, by, map[*graph.Value]bool{})
+			case c.of == anArgument:
+				w.given(v, by)
+			default:
+				w.loseMembers(v, by, map[*graph.Value]bool{})
+			}
+		}
+	}
 }

@@ -179,7 +179,7 @@ type heirs struct {
 // being listed nobody knows, and what follows from that is not remembered.
 func (q *query) alone(class syntax.Node) bool {
 	if q.listing {
-		q.rely(-1, -1)
+		q.rely(-1)
 		return false
 	}
 	h := q.heirs()

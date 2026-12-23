@@ -15,6 +15,7 @@ rules:
   scope.files: package
   scope.spaces: [function, type]
   scope.implicit: []
+  scope.table: {}
   import.path: {by: declared, suffixes: [.java, .kt]}
   import.binds: last
   import.conflict: {value: error, function: overloads, type: error, macro: error}
@@ -46,6 +47,7 @@ rules:
   member.private: ""
   member.accessor: none
   member.promotes: none
+  member.keys: "no"
   member.static: shared
   member.calls: {}
   member.rebinds: []
@@ -107,6 +109,7 @@ rules:
   operator.user: [text, iterate]
   call.async: none
   loop.single: item
+  binding.success: []
   return.last: none
   failure.types:
     root: java.lang.Throwable

@@ -1,0 +1,239 @@
+package conformance_test
+
+import (
+	"fmt"
+	"os"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
+
+// unsaid lists, for a surface, the words of the facts that lowering never says
+// there, each with the reason.
+var unsaid = map[string]map[string]string{
+	"py": {
+		"CheckVariant expect_type":     "Python has no check that only a type checker makes",
+		"CheckVariant pattern_message": noRow,
+		"CheckVariant snapshot":        noRow,
+		"OperatorKind throws":          regionInstead,
+		"OperatorKind variant":         "Python has no variants",
+		"RegionKind detached":          "Python starts code beside the test by a call, and no table has a row for one",
+	},
+	"go": {
+		"CheckVariant expect_type":     "Go has no check that only a type checker makes",
+		"CheckVariant pattern_message": noRow,
+		"CheckVariant snapshot":        noRow,
+		"OperatorKind throws":          regionInstead,
+		"OperatorKind variant":         "Go has no variants",
+		"RegionKind handler":           "Go has no handlers, and code that recovers is a deferred call",
+		"QuantifierKind all":           "the standard library has no function that asks this of every element",
+	},
+}
+
+const (
+	noRow         = "no table has a row that says it, and no rule asks for it"
+	regionInstead = "code that must fail is a region with the check that it failed"
+)
+
+// spoken are sources for words that the examples and pairs do not need.
+var spoken = map[string][]map[string]string{
+	"py": {
+		{"test_a.py": `import unittest
+
+
+class TestA(unittest.TestCase):
+    def test_a(self):
+        got = compute()
+        self.assertLessEqual(got, 3)
+        self.assertRegex(str(got), "^1")
+`},
+		{"test_a.py": `def test_a():
+    text = str(compute())
+    assert text.startswith("a")
+    assert text.endswith("c")
+    for x in fetch():
+        if x:
+            continue
+        assert x == 0
+`},
+		{"test_a.py": `def test_a():
+    got = = compute()
+    return
+    assert got == 1
+`},
+	},
+	"go": {
+		{"a_test.go": `package a
+
+import (
+	"regexp"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestA(t *testing.T) {
+	want := map[string]int{"a": 1}
+	assert.Regexp(t, regexp.MustCompile("^a"), compute())
+	assert.Greater(t, compute(), want["a"])
+	assert.True(t, true)
+	assert.True(t, compute() == 1 || true)
+	assert.Panics(t, func() { compute() })
+	t.Cleanup(func() { compute() })
+	for _, x := range fetch() {
+		if x == 1 {
+			continue
+		}
+		if x == 2 {
+			break
+		}
+		assert.Equal(t, 3, x)
+	}
+}
+
+func TestB(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("no panic")
+		}
+	}()
+	go func() { compute() }()
+	panic(fetch())
+}
+`},
+		{"a_test.go": `package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/mock"
+)
+
+type store struct{ mock.Mock }
+
+func TestA(t *testing.T) {
+	s := new(store)
+	s.On("Put", 1).Return(nil)
+	run(s)
+	s.AssertCalled(t, "Put", 1)
+	s.AssertNumberOfCalls(t, "Put", 1)
+}
+`},
+	},
+}
+
+// TestLoweringSaysEveryWord guards the closed lists that rules choose from. A
+// rule that asks for a word that lowering never says would find nothing and say
+// nothing. The examples of the rules and the pairs show what a finished surface
+// must say.
+func TestLoweringSaysEveryWord(t *testing.T) {
+	surfaces := finished
+	if only := os.Getenv("THINMINT_CORE_SURFACE"); only != "" {
+		surfaces = map[string]bool{only: true}
+	}
+	sources := map[string][]map[string]string{}
+	for _, r := range pairPlan(t).Rules {
+		for _, ex := range r.Examples {
+			sources[ex.Surface] = append(sources[ex.Surface], ex.Files)
+		}
+	}
+	for _, o := range loadPairs(t) {
+		for _, p := range o.Pairs {
+			for _, c := range p.cases() {
+				sources[p.Surface] = append(sources[p.Surface], c.files)
+			}
+		}
+	}
+	for surface := range surfaces {
+		sources[surface] = append(sources[surface], spoken[surface]...)
+		said := words{said: map[string]bool{}, seen: map[any]bool{}}
+		for _, files := range sources[surface] {
+			r, err := readCore(files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, tests := range r.tests {
+				said.walk(reflect.ValueOf(tests))
+			}
+		}
+		for _, word := range asked() {
+			reason := unsaid[surface][word]
+			if said.said[word] == (reason == "") {
+				continue
+			}
+			if reason != "" {
+				t.Errorf("%s: %s is said, and the list says %q", surface, word, reason)
+			} else {
+				t.Errorf("%s: no example says %s", surface, word)
+			}
+		}
+	}
+}
+
+// asked lists the words that a rule can ask for. A shape is asked by the engine.
+func asked() []string {
+	var out []string
+	for list, words := range engine.Registry().Choices {
+		if slices.Contains([]string{"OperatorKind", "CheckVariant", "QuantifierKind", "RegionKind", "ExitKind", "FlowKind", "UnknownExtent"}, list) {
+			for _, w := range words {
+				out = append(out, list+" "+w)
+			}
+		}
+	}
+	for _, s := range []graph.ShapeKind{graph.SequenceLiteral, graph.MappingLiteral, graph.IndexAccess} {
+		out = append(out, fmt.Sprint("ShapeKind ", s))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// words collects the words that facts say.
+type words struct {
+	said map[string]bool
+	seen map[any]bool
+}
+
+func (w words) walk(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		if v.IsNil() || w.seen[v.Interface()] {
+			return
+		}
+		w.seen[v.Interface()] = true
+		w.note(v.Interface())
+		w.walk(v.Elem())
+	case reflect.Slice, reflect.Array:
+		for i := range v.Len() {
+			w.walk(v.Index(i))
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if v.Type().Field(i).IsExported() {
+				w.walk(v.Field(i))
+			}
+		}
+	}
+}
+
+func (w words) note(fact any) {
+	switch f := fact.(type) {
+	case *graph.Check:
+		w.said["OperatorKind "+f.Kind], w.said["CheckVariant "+f.Variant] = true, true
+	case *graph.Region:
+		w.said["RegionKind "+f.Kind] = true
+	case *graph.Exit:
+		w.said["ExitKind "+f.Kind] = true
+	case *graph.FlowEdge:
+		w.said["FlowKind "+f.Kind] = true
+	case *graph.Unknown:
+		w.said["UnknownExtent "+map[graph.Extent]string{graph.CallExtent: "call", graph.VariableExtent: "variable", graph.ConstructExtent: "construct", graph.DeclarationExtent: "declaration"}[f.Extent]] = true
+	case *graph.Value:
+		if f.Kind == "quantifier" {
+			w.said["QuantifierKind "+f.Name] = true
+		}
+		w.said[fmt.Sprint("ShapeKind ", f.ShapeKind)] = true
+	}
+}

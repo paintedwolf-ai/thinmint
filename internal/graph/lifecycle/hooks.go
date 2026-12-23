@@ -142,7 +142,10 @@ func (e *engine) hooksOf(s *scope, file string, f *found, in *inputs, gaps *[]Ga
 			}
 			from := s
 			if d.registers("provider") && len(d.row.Searched) > 0 && len(d.names) > 0 {
-				near, reason := in.provider(d.names[0], d.row.Searched, syntax.Node{})
+				if e.hidden(d, family[i+1:]) {
+					continue
+				}
+				near, reason := in.provider(d.names[0], d.row.Searched)
 				switch {
 				case reason != "":
 					*gaps = append(*gaps, Gap{At: d.decl, Reason: reason})
@@ -174,8 +177,12 @@ func (e *engine) hooksOf(s *scope, file string, f *found, in *inputs, gaps *[]Ga
 func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
 	h := Hook{
 		Body: d.body.body(), Scope: s.kind, Shared: d.row.Each == "scope" || d.row.Shared,
-		Inputs: in.within(s).of(d.body, d.role, d.decl, nil),
 	}
+	from := in.within(s)
+	if d.registers("provider") {
+		from = in.making(d)
+	}
+	h.Inputs = from.of(d.body, d.role, nil)
 	if at := returnsCode(d.body); at.Valid() {
 		*gaps = append(*gaps, Gap{At: at, Reason: "what a hook returns may run after the test"})
 	}
@@ -213,7 +220,7 @@ func (e *engine) asked(t *Test, f *found, scopes []*scope, in *inputs) []planned
 					t.Gaps = append(t.Gaps, Gap{At: n, Reason: "which providers the test asks for is not known"})
 					continue
 				}
-				d, reason := in.provider(name, r.row.Searched, syntax.Node{})
+				d, reason := in.provider(name, r.row.Searched)
 				switch {
 				case reason != "":
 					t.Gaps = append(t.Gaps, Gap{At: n, Reason: reason})
@@ -380,7 +387,7 @@ func (e *engine) constructor(t *Test, f *found, s *scope, in *inputs, holds bool
 			body := callableOf(m)
 			return Hook{
 				Body: body.body(), Scope: inClass, Shared: r.row.Instance == "scope", Ordered: true,
-				Inputs: in.within(s).of(body, r, m, nil),
+				Inputs: in.within(s).of(body, r, nil),
 			}, true
 		}
 	}

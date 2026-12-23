@@ -1,0 +1,77 @@
+obligation: "A condition on every element of a result holds if the result is empty."
+pairs:
+- surface: py
+  rule: T625
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T625
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/test_a.py --
+def test_a():
+    rows = fetch()
+    assert all(row > 0 for row in rows)
+-- py/control/test_a.py --
+def test_a():
+    rows = fetch()
+    assert len(rows) > 0
+    assert all(row > 0 for row in rows)
+-- py/unknown/test_a.py --
+def test_a():
+    rows = fetch()
+    verify(rows)
+    assert all(row > 0 for row in rows)
+-- go/positive/a_test.go --
+package a
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	rows := fetch()
+	if slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
+		t.Fatal()
+	}
+}
+-- go/control/a_test.go --
+package a
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	rows := fetch()
+	if !slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
+		t.Fatal()
+	}
+}
+-- go/unknown/a_test.go --
+package a
+
+import (
+	"slices"
+	"testing"
+
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	rows := fetch()
+	vendorlib.Verify(t, rows)
+	if slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
+		t.Fatal()
+	}
+}

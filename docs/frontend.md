@@ -117,7 +117,6 @@ func (p *Program) Type(n syntax.Node) Identity // established type of an express
 func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool)
 func (p *Program) Constant(n syntax.Node) (Constant, bool)
 func (p *Program) Touches(n syntax.Node) Touch // reads, writes and captures inside n
-func (p *Program) Uses(b Binding) []syntax.Node
 func (p *Program) Dependencies(path string) []string
 
 type Identity struct {
@@ -571,7 +570,7 @@ A selector finds zero or more grammar nodes. A part takes one selector.
 | `start: s`, `fold: t` and `cases` | begins with what `s` finds and applies the case that holds to each thing `t` finds, in order. Inside a case, `item: true` is that thing and `so_far: true` is what was made before it. C++ builds `int (*f)(int)` this way. |
 | `nested: s` | what `s` finds, what it finds inside that, and so on, from the outside in |
 | `use: name` | the selector of that name under `shared` at the top of the file. A shared selector uses no other. |
-| `split: t` | groups of children between the tokens `t`. A group is read like a node, so a Kotlin parameter and the default value beside it become one `parameter`. With `holes: true` an empty group, except the last, is a pattern that takes anything. |
+| `split: t` | groups of children between the tokens `t`. A group is read like a node, so a Kotlin parameter and the default value beside it become one `parameter`. With `holes: true` an empty group, except the last, counts too. If no case reads it, it is a pattern that takes anything. |
 
 `after: t` and `before: t` limit a selector to one side of a token or kind.
 `at: first`, `at: last` and `at: n` pick one match. `where` keeps the matches
@@ -588,7 +587,8 @@ binding and a branch.
 - a constant
 - `from: s`, the text of what a selector finds, decoded if `decode` names a codec
 - `from: s` with `values`, a table from the grammar's tokens to values. A token the
-  table does not list makes the node `opaque`.
+  table does not list makes the node `opaque`. `any_case: true` finds the token
+  whatever the case of its ASCII letters, as PHP reads its own words.
 - `has: s` or `lacks: s`, for an attribute that is true or false
 
 On a selector without `is`, `set` adds to the node that was found.
@@ -624,7 +624,8 @@ is one of `is`. `touches` names tokens, one of which ends right where the node
 starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following`
 see every sibling, whichever node takes it. The one test on text is `word`. It
 accepts only words listed in the file's `reserved` list, each a word of the language
-that the grammar parses as an identifier, such as Kotlin's `null` and `break`. A
+that the grammar parses as an identifier, such as Kotlin's `null` and `break`.
+With `any_case: true` the case of their ASCII letters does not matter. A
 condition cannot name a function, a framework or a user's identifier.
 
 ### Checks on a mapping
@@ -761,6 +762,22 @@ it reaches, which is:
 
 A local value that never escaped is not reached.
 
+A function that is resolved but not entered changes what its summary says: the
+variables that it writes, and what is in its receiver, its arguments and the
+variables around it. The summary follows local names and the calls inside. A loop
+starts where any iteration before it may have ended, so what its body and the
+calls in it change is unknown at its start. What a detached region writes is
+unknown to the code beside it.
+
+**A literal collection says what it holds until something changes it.** Then
+every variable, member and collection that holds it gets another value, which is
+unknown. It keeps the elements that cannot have changed, and how many there are
+if only something inside an element did. A structure or collection that the
+language copies changes only in what it leads to when it is given to a call.
+
+**A part without a value is an unknown in its place,** such as the result of a
+call that returns nothing as an element or an operand. It is never left out.
+
 A construct that a language does not have produces nothing. It needs no entry
 and no unsupported marker.
 
@@ -785,6 +802,7 @@ give the true answer or unknown.
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
+| `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package, module, loaded | Which other files share top-level names? |
 | `scope.spaces` | set of function, method, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. With `method`, that holds for the members of a type and not for other names, as in Rust. |
@@ -819,8 +837,10 @@ give the true answer or unknown.
 | `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
+| `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
+| `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
@@ -1587,6 +1607,17 @@ not have it. Lifecycle rows have the field too. If the alternatives that take th
 number of arguments state different receivers, or some of them none, the names in the block
 are unknown. An option cannot change it.
 
+**`iterates`** says how a value that a `pure` call returns goes through the arguments:
+`first`, through the first one as it is, as `enumerate` does, `shortest`, through all of
+them side by side until one ends, as `zip` does, or `equal`, side by side and failing if one ends
+before the others, as `zip(…, strict=True)` does. What is not known is how the
+value iterates, not the call.
+
+**`holds`** belongs to `quantifier` and says of how many elements a condition must
+hold: `all` or `any`. The subject is a comprehension with the condition as its entry, or the
+elements, with the function that decides as an operand `arguments`. If neither is there, only
+the call is known.
+
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
 `expect.hasAssertions()`, Tape's `plan` and `end` and PHPUnit's
@@ -1764,6 +1795,13 @@ nothing, and the test runs on the assumption that no installed plugin acts on it
 a plugin, so each is searched for them. `configured` lists the options of the runner that
 select tests by marks. A mark that one of these reads leaves unknown whether the test
 runs. So does any mark if a name there is not constant.
+
+`declared` on `marks` says how a project declares a mark as its own, which needs no
+assumption: `option` names the option of the runner that lists them, one to a line, in
+the settings of any directory around the test. `by` is a member that code calls with
+that option and a line, and `in` lists the names of the files around the test that can
+do so. The name ends at the first `:` or `(`. A line that is not constant declares
+nothing. What the project's own code does with the mark stays as unknown as before.
 
 A table can state once for its framework the `settings`: the files that the runner reads
 its configuration from. They stand in the order in which it looks for them in one

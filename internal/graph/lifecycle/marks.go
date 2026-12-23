@@ -41,8 +41,75 @@ func (e *reader) ownMark(value syntax.Node, id resolve.Identity) (role, bool) {
 	if reads := e.markReads(value.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
 		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
 	}
+	marks := r.row.Marks
 	r.row = &row
+	if slices.Contains(e.declaredMarks(value.Tree(), r.origin.Framework, marks), name) {
+		return r, true
+	}
 	return r.assuming(resolve.Assumption{Reason: NoPluginActs, Name: name, At: value}), true
+}
+
+// declaring is a directory whose tests share what the files around them declare.
+type declaring struct {
+	by  *frameworks.Marks
+	dir string
+}
+
+// declaredMarks lists the marks that the project declares as its own around a
+// file. Plugins declare theirs, so no plugin acts on these.
+func (e *reader) declaredMarks(t *syntax.Tree, framework string, by *frameworks.Marks) []string {
+	key := declaring{by, path.Dir(t.Path())}
+	if out, ok := e.declared[key]; ok || by.Declared == nil {
+		return out
+	}
+	var out []string
+	for dir := key.dir; ; dir = path.Dir(dir) {
+		if set, sections, ok := e.settingsIn(dir, e.Settings(framework)); ok {
+			for _, line := range set.lines(sections, by.Declared.Option) {
+				out = append(out, markOfLine(line))
+			}
+		}
+		if dir == "." || dir == "/" {
+			break
+		}
+	}
+	for _, name := range by.Declared.In {
+		files := e.around(t, name)
+		if path.Base(t.Path()) == name {
+			files = append(files, t)
+		}
+		for _, f := range files {
+			out = append(out, e.declaredBy(f.Root(), by.Declared)...)
+		}
+	}
+	e.declared[key] = out
+	return out
+}
+
+// declaredBy lists the marks that calls in a file declare. A line that is not
+// constant declares none that is known.
+func (e *reader) declaredBy(n syntax.Node, by *frameworks.Declared) []string {
+	var out []string
+	if callee := n.One(syntax.PartCallee); n.Kind() == syntax.Call && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.By {
+		if args := n.All(syntax.PartArguments); len(args) == 2 {
+			option, isOption := e.constantText(argumentValue(args[0]))
+			line, constant := e.constantText(argumentValue(args[1]))
+			if isOption && constant && option == by.Option {
+				out = append(out, markOfLine(line))
+			}
+		}
+	}
+	for _, c := range n.Children() {
+		out = append(out, e.declaredBy(c, by)...)
+	}
+	return out
+}
+
+// markOfLine is the mark that a line such as "slow(reason): takes long" declares.
+func markOfLine(line string) string {
+	name, _, _ := strings.Cut(line, ":")
+	name, _, _ = strings.Cut(name, "(")
+	return strings.TrimSpace(name)
 }
 
 // readMark leaves open whether a test runs if the project reads the mark that the

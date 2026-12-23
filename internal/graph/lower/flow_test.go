@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
@@ -122,7 +123,7 @@ func TestExpectedFailure(t *testing.T) {
 			return drafts{st.Call(st.Name("raises"), st.Name(kind), lambda(body())), on("check", "b")}
 		})
 	}
-	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "caught throw; TypeError; truthy b")
+	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "caught throw; throws TypeError; truthy b")
 	expect(t, raising("TypeError", func() draft { return throws("SyntaxError") }), "throw")
 	expect(t, raising("TypeError", func() draft { return on("size", "x") }), "fail")
 }
@@ -133,10 +134,10 @@ func TestExpectationThatAFailedCheckDoesNotMeet(t *testing.T) {
 			return drafts{st.Call(st.Name(callee), st.Name("AnyError"), lambda(on(inner, "a"))), on("check", "b")}
 		})
 	}
-	expect(t, around("raises", "assert"), "truthy a; fail", "caught throw; truthy a; AnyError; truthy b")
+	expect(t, around("raises", "assert"), "truthy a; fail", "caught throw; truthy a; throws AnyError; truthy b")
 	expect(t, around("expects", "assert"), "truthy a; fail")
 	// A call that nothing describes may throw something else.
-	expect(t, around("expects", "other"), "fail", "caught throw; AnyError; truthy b")
+	expect(t, around("expects", "other"), "fail", "caught throw; throws AnyError; truthy b")
 }
 
 func TestCheckOfEachElement(t *testing.T) {
@@ -293,4 +294,93 @@ func TestArgumentsOfDeferredCall(t *testing.T) {
 func TestArgumentsOfSpawnedCall(t *testing.T) {
 	expect(t, late(syntax.Spawn, nil), "truthy g; truthy f; truthy b")
 	expect(t, late(syntax.Spawn, func() draft { return on("skip") }), "truthy g; skip")
+}
+
+func TestLoopThroughArguments(t *testing.T) {
+	defer delete(rows, "zip")
+	two := func() draft {
+		var entries []draft
+		for _, x := range []string{"1", "2"} {
+			entries = append(entries, st.N(syntax.Entry, st.P(syntax.PartValue, st.Lit("number", x))))
+		}
+		return st.N(syntax.Collection, st.A(syntax.AttrForm, "list"), st.P(syntax.PartEntries, entries...))
+	}
+	through := func(value draft) draft {
+		return st.N(syntax.Loop, st.A(syntax.AttrForm, "each"), st.P(syntax.PartOver, value), st.P(syntax.PartTarget, st.Name("item")), st.P(syntax.PartBody, st.Block(on("check", "item"))))
+	}
+	zip := func(values ...draft) draft { return st.Call(st.Name("zip"), values...) }
+	spread := func() draft {
+		return st.Call(st.Name("zip"), st.N(syntax.Argument, st.A(syntax.AttrSpread, "list"), st.P(syntax.PartValue, st.Name("xs"))))
+	}
+	for _, c := range []struct {
+		name, iterates string
+		body           drafts
+		kind           graph.IteratorKind
+		sources, paths int
+		truncating     bool
+	}{
+		{"a value beside written items", "shortest", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorShortest, 2, 2, true},
+		{"written items first", "shortest", drafts{through(zip(two(), st.Name("xs")))}, graph.IteratorShortest, 2, 2, true},
+		{"the value is checked too", "shortest", drafts{through(zip(st.Name("xs"), two())), on("equal", "xs", "a")}, graph.IteratorShortest, 2, 2, false},
+		{"another value is checked too", "shortest", drafts{through(zip(st.Name("xs"), two())), on("equal", "ys", "a")}, graph.IteratorShortest, 2, 2, true},
+		{"two written lists", "shortest", drafts{through(zip(two(), two()))}, graph.IteratorShortest, 2, 1, false},
+		{"values of one size", "equal", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorStrictZip, 2, 1, false},
+		{"the first value", "first", drafts{through(zip(two(), st.Name("start")))}, graph.IteratorPreserving, 1, 1, false},
+		{"a list of values", "shortest", drafts{through(spread())}, graph.IteratorUnknown, 0, 2, false},
+		{"no value", "shortest", drafts{through(zip())}, graph.IteratorUnknown, 0, 2, false},
+	} {
+		rows["zip"] = frameworks.CheckRow{Effect: "pure", Iterates: c.iterates}
+		w := lowered(t, "py", st.Func("test", c.body...))
+		l := w.test.Loops[0]
+		if l.Guard.IterKind != c.kind || len(l.Guard.IterSources) != c.sources || l.Truncating != c.truncating || len(w.test.Paths) != c.paths {
+			t.Errorf("%s: iterates as %v over %d values, truncating %v, on %d paths", c.name, l.Guard.IterKind, len(l.Guard.IterSources), l.Truncating, len(w.test.Paths))
+		}
+	}
+}
+
+func TestConditionOnEachElement(t *testing.T) {
+	defer delete(rows, "every")
+	rows["every"] = frameworks.CheckRow{Effect: "quantifier", Holds: "all"}
+	loop := func() draft {
+		return st.N(syntax.Loop, st.A(syntax.AttrForm, "each"), st.P(syntax.PartOver, st.Name("xs")), st.P(syntax.PartTarget, st.Name("x")))
+	}
+	of := func(clauses ...draft) draft {
+		return st.N(syntax.Comprehension, st.A(syntax.AttrForm, "lazy"), st.P(syntax.PartClauses, clauses...), st.P(syntax.PartEntry, st.N(syntax.Entry, st.P(syntax.PartValue, op(syntax.OpGt, st.Name("x"), st.Lit("number", "0"))))))
+	}
+	for _, c := range []struct {
+		name, kind string
+		of         draft
+	}{
+		{"every element", "quantifier", of(loop())},
+		{"the elements that pass a test", "call", of(loop(), st.Name("ready"))},
+		{"a value", "call", st.Name("xs")},
+	} {
+		w := lowered(t, "py", st.Func("test", on("check", "b"), st.Call(st.Name("check"), st.Call(st.Name("every"), c.of))))
+		v := w.test.Checks[1].Operands[0]
+		if v.Kind != c.kind || c.kind == "quantifier" && (v.Name != "all" || len(v.Args) != 2) {
+			t.Errorf("%s: %s %s of %d values", c.name, v.Kind, v.Name, len(v.Args))
+		}
+	}
+}
+
+func TestComparisonThatNothingAsks(t *testing.T) {
+	rows["print"] = frameworks.CheckRow{Effect: "output"}
+	defer delete(rows, "print")
+	same := func() draft { return op(syntax.OpEq, st.Name("x"), st.Name("y")) }
+	expect(t, test(func() drafts { return drafts{same(), on("check", "b")} }), "inert x,y discarded; truthy b")
+	expect(t, test(func() drafts { return drafts{on("same", "x", "y"), on("check", "b")} }), "inert x,y discarded; truthy b")
+	expect(t, test(func() drafts { return drafts{st.Let("z", same()), on("check", "b")} }), "truthy b")
+	expect(t, test(func() drafts {
+		return drafts{op(syntax.OpEq, st.Lit("number", "1"), st.Lit("number", "2")), on("check", "b")}
+	}), "truthy b")
+	expect(t, test(func() drafts {
+		return drafts{when(arm(st.Block(on("print", "a")), "x")), on("check", "b")}
+	}), "truthy b")
+	compared := func(then ...draft) func() []draft {
+		return test(func() drafts {
+			return drafts{when(st.N(syntax.Arm, st.P(syntax.PartTest, same()), st.P(syntax.PartBody, st.Block(then...)))), on("check", "b")}
+		})
+	}
+	expect(t, compared(on("print", "a")), "inert x,y output_only; truthy b")
+	expect(t, compared(on("print", "a"), on("fail")), "not_equal x,y; truthy b")
 }

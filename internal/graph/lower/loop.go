@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -46,27 +47,72 @@ type looping struct {
 // each iterates over a value. It returns the flow of the loop that ran to its
 // end and leaves the flow of a break in now.
 func (l *looping) each(over syntax.Node) flow {
-	guard := l.eval(over)
-	at := l.span(over)
-	l.facts.Collection = &at
+	guard := l.value(over)
+	l.facts.Collection = l.collectionAt(over)
 	l.fails("iterate", over)
 	return l.repeat(guard, func() {
 		if t := l.n.One(syntax.PartTarget); t.Valid() {
-			l.bind(t, l.facts.Element)
+			l.place(t, guard)
 		}
 		l.eval(l.n.One(syntax.PartBody))
 	})
 }
 
+// place gives the targets of a loop the element, its key, or both.
+func (l *looping) place(t syntax.Node, guard *graph.Value) {
+	by := l.n.Attr(syntax.AttrBinds)
+	switch {
+	case t.Kind() == syntax.Binding:
+		for _, x := range t.All(syntax.PartTargets) {
+			l.place(x, guard)
+		}
+	case t.Kind() == syntax.Entry && t.One(syntax.PartKey).Valid():
+		l.bind(t.One(syntax.PartKey), l.key(guard))
+		l.bind(t.One(syntax.PartValue), l.facts.Element)
+	case by == string(language.Key) || by == "" && l.rules.LoopSingle == language.Key:
+		l.facts.Element = l.key(guard) // the body gets nothing else of the element
+		l.bind(t, l.facts.Element)
+	default:
+		l.bind(t, l.single(guard))
+	}
+}
+
+// key is the place of the element that the body is read for.
+func (l *looping) key(guard *graph.Value) *graph.Value {
+	if items := l.items(guard); len(items) == 1 {
+		switch p := items[0]; {
+		case p.Kind != pairKind && guard.Name == "list":
+			return l.literal(l.n, syntax.LiteralValue{Form: "number", Value: "0", Complete: true})
+		case p.Kind == pairKind && len(p.Args) == 2:
+			return p.Args[0]
+		}
+	}
+	return l.derived(l.n, "key", guard)
+}
+
+// single is what one variable gets. Whether that is the key or the value of an
+// entry depends on what the language iterates over.
+func (l *looping) single(guard *graph.Value) *graph.Value {
+	if items := l.items(guard); len(items) == 1 && items[0].Kind == pairKind {
+		return l.derived(l.n, "member", guard)
+	}
+	return l.facts.Element
+}
+
 // repeat runs a body for each element of a value.
 func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	l.facts.Guard, l.facts.Items = guard, true
-	least, most := size(guard)
+	least, most := l.size(guard)
+	unsure := least == 0 && most != 0 && !l.mayBeEmpty(guard)
+	if unsure && guard != nil {
+		guard.Iterates(least, most)
+	}
 	base := l.fork()
 	none := flow{env: base.push()}
 	if least == 0 {
 		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
+			none.paths[i].unknown = none.paths[i].unknown || unsure
 			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 		}
 	}
@@ -77,8 +123,14 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		l.carried()
 	}
 	l.facts.Element = l.keep(&graph.Value{Span: l.span(l.n), Kind: "member", Name: "item", Args: []*graph.Value{guard}, Deps: []*graph.Value{guard}})
-	if items := items(guard); len(items) == 1 {
+	if guard != nil {
+		l.someOf[l.facts.Element] = guard
+	}
+	if items := l.items(guard); len(items) == 1 {
 		l.facts.Element = items[0]
+		if items[0].Kind == pairKind {
+			l.facts.Element = items[0].Args[len(items[0].Args)-1]
+		}
 	}
 	l.record(&graph.Visit{Loop: l.facts, Iterations: 1})
 	broken := l.iteration(base, body)
@@ -95,10 +147,10 @@ func (l *looping) while() flow {
 	ended := flow{env: base.push()}
 	first := l.n.Attr(syntax.AttrTests) != "after"
 	decide := func() {
-		if !test.Valid() {
+		if !test.Valid() && leftOut(l.n) {
 			return
 		}
-		l.facts.Guard = l.eval(test)
+		l.facts.Guard = l.value(test)
 		yes, no := l.split(l.facts.Guard)
 		if l.n.Attr(syntax.AttrForm) == "until" {
 			yes, no = no, yes
@@ -115,7 +167,7 @@ func (l *looping) while() flow {
 	for _, s := range l.n.All(syntax.PartStep) {
 		l.run(s)
 	}
-	if test.Valid() {
+	if test.Valid() || !leftOut(l.n) {
 		if !first {
 			decide()
 		} else {
@@ -143,34 +195,68 @@ func (l *looping) iteration(base *env, body func()) flow {
 	return l.join(base, append(broken, flow{env: base.push()})...)
 }
 
-// carried makes what the loop writes unknown at the start of its body.
+// carried makes what the loop writes unknown at the start of its body, and what
+// the calls in it do as well.
 func (l *looping) carried() {
-	for _, b := range l.Touches(l.n).Writes {
+	does := l.codeOf(l.n)
+	seen := map[*slot]bool{}
+	for _, b := range slices.Concat(l.Touches(l.n).Writes, does.writes) {
 		s := l.slotOf(b)
 		before := l.now.env.get(s)
-		if before == nil {
+		if before == nil || seen[s] {
 			continue
 		}
+		seen[s] = true
 		l.set(s, l.keep(&graph.Value{Span: before.Span, Kind: joinKind, Raw: before.Raw, Type: before.Type, Unknown: true, Deps: []*graph.Value{before}}))
 	}
-}
-
-// size bounds how many elements a value has. most is -1 if nothing is known.
-func size(v *graph.Value) (least, most int) {
-	if v == nil || v.Kind != collectionKind {
-		return 0, -1
+	if len(does.changes) == 0 && !does.open {
+		return
 	}
-	for _, a := range v.Args {
-		if a.Kind == spreadKind {
-			return min(1, len(v.Args)-1), -1
+	by := l.made(l.n, "id")
+	by.Unknown = true
+	w := spread{&l.state}
+	w.done(does.changes, by, func(c changing) []*graph.Value {
+		switch c.of {
+		case itself:
+			return []*graph.Value{l.frame.self}
+		case aVariable:
+			v := l.now.env.get(l.slotOf(c.name))
+			if v != nil && l.about[v].runs != nil {
+				w.runsLater(l.about[v].runs, by)
+			}
+			return []*graph.Value{v}
 		}
+		return nil
+	})
+	if does.open {
+		w.elsewhere(by)
 	}
-	return len(v.Args), len(v.Args)
 }
 
-func items(v *graph.Value) []*graph.Value {
-	if _, most := size(v); most < 0 {
-		return nil
+// mayBeEmpty says that nothing in the source speaks against a value without
+// elements. That holds for what the test is given and for a call that nothing
+// describes. Where the source has the elements, and only this reading does not
+// follow them, it is not known.
+func (w *state) mayBeEmpty(v *graph.Value) bool {
+	switch {
+	case v == nil || v.Unknown:
+		return false
+	case v.IterKind == graph.IteratorUnknown:
+		return false
+	case v.IterKind != graph.IteratorNone:
+		return !slices.ContainsFunc(v.IterSources, func(of *graph.Value) bool {
+			least, _ := w.size(of)
+			return least == 0 && !w.mayBeEmpty(of)
+		})
+	case v.Kind == "id":
+		return !w.about[v].outside
+	case v.Kind == "comprehension" && len(v.Args) > 0:
+		return w.mayBeEmpty(v.Args[0])
+	case v.Kind != "call" || v.Origin == nil || !v.Origin.Unknown || v.Origin.Target != "":
+		return false
+	case v.Receiver != nil:
+		least, _ := w.size(v.Receiver)
+		return least == 0
 	}
-	return v.Args
+	return true
 }

@@ -126,7 +126,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	before := len(outer.relies.on)
 	w.now = flow{env: start.env.push()}
 	if start.live() {
-		w.now.paths = []path{sharedBy(start.paths)}
+		w.now.paths = []path{w.sharedBy(start.paths)}
 	}
 	if s.row != nil {
 		for _, c := range s.row.Cells {
@@ -184,10 +184,10 @@ func (w *state) stopped(base *env) flow {
 }
 
 // sharedBy is one path that knows what all of them know. Its history is empty.
-func sharedBy(paths []path) path {
+func (m *memory) sharedBy(paths []path) path {
 	out := path{known: paths[0].known, unknown: paths[0].unknown}
 	for _, p := range paths[1:] {
-		out.known, out.unknown = shared(out.known, p.known), out.unknown && p.unknown
+		out.known, out.unknown = m.shared(out.known, p.known), out.unknown && p.unknown
 	}
 	return out
 }
