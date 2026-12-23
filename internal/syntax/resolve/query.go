@@ -149,6 +149,9 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	if !ok && a.role != anySpace {
 		a.role = anySpace
 		if other, found := q.lookup(a); found {
+			if id.Reason == maySupply {
+				other = other.assuming([]Assumption{{Reason: "no wildcard import supplies a variable of this name", Name: a.name, At: n}})
+			}
 			return other
 		}
 	}

@@ -29,7 +29,7 @@ func (c *climb) wildcards() (Identity, bool) {
 	if ok {
 		return id, true
 	}
-	id, ok = c.implicit(c.file, c.name)
+	id, ok = c.implicit(c.file, c.name, c.role)
 	switch {
 	case ok && c.file.rules.ImportImplicit.Conflicts:
 		return id, true
@@ -83,6 +83,9 @@ func (q *query) supplied(f *file, wilds []*decl, name string, r role, at syntax.
 	macro := r == macroSpace
 	last := f.conflict(r, macro) == language.Last
 	for _, w := range slices.Backward(wilds) {
+		if f.onlyTypes(r) && w.from.Attr(syntax.AttrForm) != "static" {
+			continue
+		}
 		s, sure := q.supply(f, w, name, r)
 		if !s.has {
 			if !sure {
@@ -105,7 +108,7 @@ func (q *query) supplied(f *file, wilds []*decl, name string, r role, at syntax.
 	case last && len(open) > 0:
 		return later(open, ids), nil, true
 	case last: // only imports that may not run supply it
-		if other, ok := q.implicit(f, name); ok {
+		if other, ok := q.implicit(f, name, r); ok {
 			ids = append(ids, other)
 		}
 	}
@@ -209,7 +212,10 @@ func changed(n, said syntax.Node, list string) bool {
 }
 
 // implicit looks among the names that a file sees without an import.
-func (p *Program) implicit(f *file, name string) (Identity, bool) {
+func (p *Program) implicit(f *file, name string, r role) (Identity, bool) {
+	if f.onlyTypes(r) {
+		return Identity{}, false
+	}
 	rule := f.rules.ImportImplicit
 	for _, full := range rule.Ambient {
 		parts := f.splitName(full)
@@ -227,6 +233,11 @@ func (p *Program) implicit(f *file, name string) (Identity, bool) {
 		return Identity{Outcome: External, Members: []string{name}, style: f.style(), Binding: Binding{Name: name}}, true
 	}
 	return Identity{}, false
+}
+
+// onlyTypes reports whether a role asks for something that modules never hold.
+func (f *file) onlyTypes(r role) bool {
+	return f.rules.ImportImplicit.Types && (r == valueSpace || r == functionSpace)
 }
 
 // listed is a name that a table gives to a module or type outside the tree.

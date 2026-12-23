@@ -35,6 +35,12 @@ func (q typing) established(n syntax.Node) Identity {
 		}
 	case syntax.Call:
 		return q.typeOfCall(f, n, 0)
+	case syntax.Class:
+		// The class of an enum constant does not name its base.
+		named := func(b syntax.Node) bool { return b.Kind() != syntax.Call || b.One(syntax.PartCallee).Valid() }
+		if onlyObject(n) && all(n.All(syntax.PartBases), named) {
+			return Identity{Outcome: Definite, Decl: n}.as(made)
+		}
 	case syntax.Collection:
 		if t := n.One(syntax.PartType); t.Valid() {
 			return q.identity(t).as(made)

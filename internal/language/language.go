@@ -215,6 +215,7 @@ type ImportConflict struct {
 // belongs to the only module, if there is one.
 type Implicit struct {
 	Conflicts bool     `doc:"conflicts"` // a wildcard import that supplies the same name is an error, and does not win
+	Types     bool     `doc:"types"`     // a module holds only types, so these names and a wildcard that is not static supply nothing else
 	Modules   []string `doc:"modules"`
 	Ambient   []string `doc:"ambient"`
 }
