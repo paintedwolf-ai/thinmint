@@ -14,7 +14,7 @@ A broad expected-failure check alone does not trigger [T626](../rules/origins.ya
 
 When available, `shapes` breaks down a cause by how the call result is used, receiver, target resolution and whether the callee is tracked. Inspect the [recorded shape](../internal/graph/model.go) in the affected declaration. These counts describe representative sites per cause. They can undercount repeated calls.
 
-[Framework labels](../internal/graph/framework.go) combine recognized frameworks with `+` or use the adapter default. They group source patterns and cannot identify the runner that actually executed a test.
+[Framework labels](../internal/frameworks/frameworks.go) combine recognized frameworks with `+` or use the language default. They group source patterns and cannot identify the runner that actually executed a test.
 
 ## Go helper boundaries
 

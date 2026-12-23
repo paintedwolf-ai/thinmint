@@ -4,17 +4,18 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 )
 
 func lowerSingleForExits(t *testing.T, path, src string) *graph.Test {
 	t.Helper()
-	idx := &graph.Index{Frameworks: frameworks.Builtin()}
+	idx := index.New(map[string]bool{path: true}, frameworks.Builtin())
 	if err := idx.Add(path, []byte(src)); err != nil {
 		t.Fatalf("add %s: %v", path, err)
 	}
-	tests := idx.Lowerer(map[string]bool{path: true})(path)
+	tests := idx.Open().Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
 	}
