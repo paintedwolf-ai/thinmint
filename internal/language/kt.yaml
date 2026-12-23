@@ -15,6 +15,7 @@ rules:
   scope.files: package
   scope.spaces: [type]
   scope.implicit: [it]
+  scope.table: {}
   import.path: {by: declared, suffixes: [.kt, .java]}
   import.binds: last
   import.conflict: {value: error, function: overloads, type: error, macro: error}
