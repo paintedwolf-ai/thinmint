@@ -1,0 +1,60 @@
+obligation: "A comparison that nothing asserts is about the code under test if a module of it holds what is compared."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+    fails: LC07
+    note: "the module gets RATES from another one"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+    note: "no source shows shop.limits"
+-- py/positive/shop/__init__.py --
+from .prices import RATES
+
+
+def price(x):
+    return x * 2
+-- py/positive/shop/prices.py --
+RATES = {'a': 1}
+-- py/positive/test_shop.py --
+import shop
+
+
+def test_price():
+    assert shop.price(1) == 2
+    'a' in shop.RATES
+-- py/control/shop/__init__.py --
+from .prices import RATES
+
+
+def price(x):
+    return x * 2
+-- py/control/shop/prices.py --
+RATES = {'a': 1}
+-- py/control/test_shop.py --
+import shop
+
+
+def test_price():
+    assert shop.price(1) == 2
+    assert 'a' in shop.RATES
+-- py/unknown/shop/__init__.py --
+from .prices import RATES
+
+
+def price(x):
+    return x * 2
+-- py/unknown/shop/prices.py --
+RATES = {'a': 1}
+-- py/unknown/test_shop.py --
+import shop
+from shop.limits import LIMITS
+
+
+def test_price():
+    assert shop.price(1) == 2
+    'a' in LIMITS

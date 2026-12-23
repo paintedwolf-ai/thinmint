@@ -430,6 +430,9 @@ type Value struct {
 	Origin                                      *Operation
 	// Killed: another value took its place before anything read it. Mutated: code
 	// may have changed what it holds.
+	// OfProduction: a module of the code under test holds it. Perhaps, where no
+	// source shows what the name stands for.
+	OfProduction, MayBeOfProduction                                                                                       bool
 	Unknown, Killed, Mutated, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
 }
 
