@@ -259,7 +259,7 @@ func TestPythonEqualityRows(t *testing.T) {
 // TestPythonLibrary reads the builtins and the standard library.
 func TestPythonLibrary(t *testing.T) {
 	t.Parallel()
-	file := strings.Replace(pythonCall, "import pytest", "import contextlib, os, pytest, sys, unittest", 1)
+	file := strings.Replace(pythonCall, "import pytest", "import contextlib, os, pytest, sys, tempfile, unittest, warnings", 1)
 	readsAs(t, doubled, "py", file, nil, nil, map[string]reading{
 		"type":                  {`isinstance(x, int)`, "comparison type; passed"},
 		"size":                  {`len(x)`, "size"},
@@ -270,7 +270,21 @@ func TestPythonLibrary(t *testing.T) {
 		"skip without a module": {`pytest.importorskip("numpy", reason="why")`, "skip"},
 		"skip by no parameter":  {`pytest.importorskip("numpy", since=x)`, "?; "},
 		"file":                  {`open("a", encoding="b")`, "scoped_state"},
+		"directory":             {`tempfile.TemporaryDirectory(prefix="a")`, "scoped_state"},
+		"warnings":              {`warnings.catch_warnings(record=True)`, "scoped_state"},
 	})
+	method := "import unittest\n\nclass TestShop(unittest.TestCase):\n    def test_price(self, f):\n"
+	readsAs(t, doubled, "py", method+"        HERE\n", nil, nil, map[string]reading{
+		"skip in a method": {`self.skipTest("why")`, "skip"},
+		"fail in a method": {`self.fail("why")`, "failure"},
+	})
+	for context, want := range map[string]reading{
+		"assertRaises(ValueError)":           {"cm.exception", "step; failure"},
+		"assertWarns(UserWarning)":           {"cm.warning", "step; matched"},
+		"assertWarnsRegex(UserWarning, 'a')": {"cm.warning", "step; matched"},
+	} {
+		readsAs(t, doubled, "py", method+"        with self."+context+" as cm:\n            f()\n        HERE\n", nil, nil, map[string]reading{context: want})
+	}
 	readsAs(t, func(e Expression, ok bool) string {
 		if !ok || len(e.Steps) != 1 {
 			return "nothing"
