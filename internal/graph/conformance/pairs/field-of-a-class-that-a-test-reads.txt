@@ -28,11 +28,12 @@ class TestA:
 def total(n):
     return n + 1
 -- py/unknown/test_a.py --
-from vendor import limit
+from vendor import limit, verify
 
 
 class TestA:
     LIMIT = limit()
 
     def test_a(self):
-        assert self.LIMIT
+        verify(self.LIMIT)
+        assert True
