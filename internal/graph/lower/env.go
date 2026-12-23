@@ -24,9 +24,17 @@ type slot struct {
 	stood    int          // the point from which a double can stand in it, or 0
 	declared bool         // the first write is its declaration, and nothing reads it before
 
-	since  int   // from which point of the walk first is known
-	losses *slot // what the object lost, or everything outside the functions
-	ofLoss bool  // it is such a slot
+	since  int       // from which point of the walk first is known
+	losses *slot     // what the object lost, or everything outside the functions
+	also   *others   // what functions lost that write it
+	ofLoss bool      // it is a slot of losses
+	wrote  *writings // of what one function writes
+}
+
+// others is a list of slots of losses.
+type others struct {
+	slot *slot
+	next *others
 }
 
 // slotOf returns the slot of a variable in the activation that owns it.
@@ -132,10 +140,11 @@ type memory struct {
 	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
 	someOf     map[*graph.Value]*graph.Value   // the object that a value is an unknown element of
 	losses     map[*graph.Value]*slot          // where the last loss of an object is
-	outside    *slot                           // where the last loss of what is outside the functions is
-	ticks      int                             // how far the walk is
-	used       int                             // the number of slots made
-	temps      []*slot                         // the temporary ones of the current statement
+	wrote      map[*summary]*writings
+	outside    *slot   // where the last loss of what is outside the functions is
+	ticks      int     // how far the walk is
+	used       int     // the number of slots made
+	temps      []*slot // the temporary ones of the current statement
 	holders    map[*graph.Value][]holder
 	globals    *frame
 	closures   []*closure
@@ -188,6 +197,7 @@ func newMemory() *memory {
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},
+		wrote:    map[*summary]*writings{},
 		outside:  &slot{ofLoss: true},
 		depends:  map[*graph.Value]bool{},
 	}
