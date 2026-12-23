@@ -134,7 +134,7 @@ func TestHandlerOfOneTypeAroundCall(t *testing.T) {
 	}), "truthy b")
 	expect(t, test(func() drafts {
 		return drafts{try(st.Block(on("check", "a")), handler(st.Block(), "Mystery")), on("check", "b")}
-	}), "truthy a; truthy b", "caught throw; truthy a; truthy b; unknown")
+	}), "truthy a; truthy b", "truthy a; caught throw; truthy b; unknown")
 }
 
 func TestHandlers(t *testing.T) {
