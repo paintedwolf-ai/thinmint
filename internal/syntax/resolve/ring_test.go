@@ -91,10 +91,10 @@ func TestRingWithNamesThatAreNotKnown(t *testing.T) {
 				"t.py": "from c import *\nfrom a import *\n" + reads,
 			},
 			want: map[string]map[string]string{
-				"a.py": {"price": "b.py:3 function", "tax": "c.py:2 function", "said": "unknown", "lost": "unknown"},
+				"a.py": {"price": "unknown", "tax": "c.py:2 function", "said": "unknown", "lost": "unknown"},
 				"b.py": {"price": "b.py:3 function", "tax": "c.py:2 function", "said": "unknown", "lost": "unknown"},
-				"c.py": {"price": "b.py:3 function assumed", "tax": "c.py:2 function", "said": "unknown", "lost": "unknown"},
-				"t.py": {"price": "b.py:3 function assumed", "tax": "c.py:2 function", "said": "unknown", "lost": "unknown"},
+				"c.py": {"price": "unknown", "tax": "c.py:2 function", "said": "unknown", "lost": "unknown"},
+				"t.py": {"price": "unknown", "tax": "c.py:2 function", "said": "unknown", "lost": "unknown"},
 			},
 		},
 		"without globals": {

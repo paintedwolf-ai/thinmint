@@ -96,11 +96,10 @@ func (s supply) assumption(name string) Assumption {
 }
 
 // supplied is what the wildcards of a file give for a name. If the file also
-// writes the table of its names in a way that may define this name, it may
-// replace that.
+// writes the table of its names, it may replace that.
 func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) brought {
 	got := q.settled(f, wilds, name, r, at)
-	if got.ok && tableWrites(q, f).mayWrite(name) {
+	if got.ok && f.tables[f.root] {
 		may := got.id.Candidates
 		if got.id.Decl.Valid() {
 			may = []syntax.Node{got.id.Decl}
@@ -203,10 +202,10 @@ func (q *importing) later(open []supply, id Identity, name string, sure bool) Id
 }
 
 // unwritten reports whether nothing in a file itself declares a name or writes
-// it through the table of its names under a known key or dynamic code execution.
+// the table of its names.
 func (q *importing) unwritten(f *file, name string) bool {
 	own := f.scopes[f.root]
-	return own != nil && len(f.tree.Losses()) == 0 && len(own.of(f, name)) == 0 && !tableWrites(q, f).writesKnown(name) &&
+	return own != nil && len(f.tree.Losses()) == 0 && len(own.of(f, name)) == 0 && !f.tables[f.root] &&
 		q.submodule(f, name).Reason == absent && len(q.naming.outsideWrites(f.root, name)) == 0
 }
 
