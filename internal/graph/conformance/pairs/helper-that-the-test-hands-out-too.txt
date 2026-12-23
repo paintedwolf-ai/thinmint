@@ -22,8 +22,9 @@ import shop
 
 def check(x, strict=True):
     assert x == 2
-    if strict:
-        assert shop.price(x) == 4
+    if not strict:
+        return
+    assert shop.price(x) == 4
 
 
 def test_loose():
@@ -40,13 +41,13 @@ import shop
 
 def check(x, strict=True):
     assert x == 2
-    if strict:
-        assert shop.price(x) == 4
+    if not strict:
+        return
+    assert shop.price(x) == 4
 
 
 def test_loose():
     check(shop.price(1), True)
-    vendor.run(shop.price)
 -- py/unknown/shop.py --
 def price(x):
     return x * 2
@@ -58,8 +59,9 @@ import shop
 
 def check(x, strict=True):
     assert x == 2
-    if strict:
-        assert shop.price(x) == 4
+    if not strict:
+        return
+    assert shop.price(x) == 4
 
 
 def test_loose():

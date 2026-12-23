@@ -31,8 +31,9 @@ import shop
 
 def check(x, strict):
     assert x == 2
-    if strict:
-        assert shop.price(x) == 4
+    if not strict:
+        return
+    assert shop.price(x) == 4
 
 
 def test_loose():
@@ -50,8 +51,9 @@ import shop
 
 def check(x, strict):
     assert x == 2
-    if strict:
-        assert shop.price(x) == 4
+    if not strict:
+        return
+    assert shop.price(x) == 4
 
 
 def test_loose():
@@ -71,8 +73,9 @@ import shop
 
 def check(x, strict):
     assert x == 2
-    if strict:
-        assert shop.price(x) == 4
+    if not strict:
+        return
+    assert shop.price(x) == 4
 
 
 def test_loose():
@@ -99,10 +102,11 @@ func TestLoose(t *testing.T) {
 	if Price(1) != 2 {
 		t.Fatal()
 	}
-	if strict {
-		if Price(2) != 4 {
-			t.Fatal()
-		}
+	if !strict {
+		return
+	}
+	if Price(2) != 4 {
+		t.Fatal()
 	}
 }
 -- go/control/go.mod --
@@ -122,10 +126,11 @@ func check(t *testing.T, x int, strict bool) {
 	if x != 2 {
 		t.Fatal(x)
 	}
-	if strict {
-		if Price(x) != 4 {
-			t.Fatal(x)
-		}
+	if !strict {
+		return
+	}
+	if Price(x) != 4 {
+		t.Fatal(x)
 	}
 }
 
@@ -153,10 +158,11 @@ func check(t *testing.T, x int, strict bool) {
 	if x != 2 {
 		t.Fatal(x)
 	}
-	if strict {
-		if Price(x) != 4 {
-			t.Fatal(x)
-		}
+	if !strict {
+		return
+	}
+	if Price(x) != 4 {
+		t.Fatal(x)
 	}
 }
 
