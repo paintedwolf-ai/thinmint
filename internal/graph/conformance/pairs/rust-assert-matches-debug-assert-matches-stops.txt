@@ -28,6 +28,6 @@ fn x() {
 #[test]
 fn x() {
     let got = f(1);
-    assert_matches::debug_assert_matches!(g(), Some(_));
+    vendorlib::perhaps!(assert_matches::debug_assert_matches!(Some(1), None));
     assert!(got > 3);
 }

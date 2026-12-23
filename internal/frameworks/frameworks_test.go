@@ -34,6 +34,8 @@ func TestLoad(t *testing.T) {
 		{"unit of something else", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, unit: ulps}]}", "", "unit to a tolerance"},
 		{"syntax of an equality", head + "  eq: {effect: check, kind: equal, syntax: regex}", "", "belong to kind: pattern"},
 		{"alternatives without a choice", head + "  eq: [{effect: check, kind: equal}, {effect: check, kind: equal}]", "", "an alternative needs takes"},
+		{"option without an argument", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, type: none, then: {kind: truthy}}]}", "", "an option asks for"},
+		{"operand without an argument", head + "  eq: {effect: check, kind: equal, operands: [{expected: 1, type: none}]}", "", "only an alternative"},
 		{"option that breaks the row", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, not: [], then: {kind: equals}}]}", "", `"equals" is not one of`},
 		{"option for anything", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {kind: empty}}]}", "", "lists under not the values that switch it off"},
 		{"option for anything but null", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, not: [{literal: \"null\"}], then: {kind: empty}}]}", "", ""},
