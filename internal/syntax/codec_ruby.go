@@ -2,11 +2,8 @@ package syntax
 
 import (
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
 // rubyNumber reads a rational such as 1.5r as an exact decimal, and an imaginary
@@ -62,7 +59,7 @@ func rubyString(l literal) ([]piece, bool) {
 		open = open.Parent()
 	}
 	raw := rubyRaw.MatchString(textOf(open.Child(0), l.source))
-	return rubyPieces(l.node, l.source, raw, func(_ *ts.Node, s string) string { return s })
+	return rubyPieces(l.node, l.source, raw, func(_ *node, s string) string { return s })
 }
 
 // rubyRegex keeps escapes, which belong to the pattern, and puts its options in front.
@@ -76,7 +73,7 @@ func rubyRegex(l literal) ([]piece, bool) {
 	return []piece{{text: text}}, true
 }
 
-func rubyPieces(n *ts.Node, source []byte, raw bool, edit func(*ts.Node, string) string) ([]piece, bool) {
+func rubyPieces(n *node, source []byte, raw bool, edit func(*node, string) string) ([]piece, bool) {
 	out, ok := []piece{{}}, true
 	for _, k := range children(n) {
 		text := textOf(k, source)
@@ -153,7 +150,7 @@ func rubyHeredoc(l literal) ([]piece, bool) {
 		}
 	}
 	strip := regexp.MustCompile(`(?m)^[ \t]{0,` + strconv.Itoa(indent) + `}`)
-	out, ok := rubyPieces(body, l.source, strings.Contains(l.text, "'"), func(k *ts.Node, text string) string {
+	out, ok := rubyPieces(body, l.source, strings.Contains(l.text, "'"), func(k *node, text string) string {
 		// Text behind a hole or an escape starts within a line, whose indent stays.
 		start, _ := k.ByteRange()
 		line := 0
@@ -180,36 +177,25 @@ func rubyHeredoc(l literal) ([]piece, bool) {
 	return joined(out), ok
 }
 
-func heredocBody(start *ts.Node) *ts.Node {
+// heredocBody finds the body of a start. All starts and bodies of the file are
+// matched the first time, and the root keeps the result.
+func heredocBody(start *node) *node {
 	root := start
-	for p := root.Parent(); p != nil; p = p.Parent() {
-		root = p
+	for root.parent != nil {
+		root = root.parent
 	}
-	var found []*ts.Node
-	var walk func(n *ts.Node)
-	walk = func(n *ts.Node) {
-		if n.Kind() == "heredoc_beginning" || n.Kind() == "heredoc_body" {
-			found = append(found, n)
-		}
-		for _, k := range children(n) {
-			walk(k)
+	if root.bodies == nil {
+		root.bodies = map[*node]*node{}
+		var open []*node
+		for n := root; n != nil; n = n.after(root, true) {
+			switch {
+			case n.Kind() == "heredoc_beginning":
+				open = append(open, n)
+			case n.Kind() == "heredoc_body" && len(open) > 0:
+				root.bodies[open[0]] = n
+				open = open[1:]
+			}
 		}
 	}
-	walk(root)
-	slices.SortStableFunc(found, func(a, b *ts.Node) int { return int(a.StartByte()) - int(b.StartByte()) })
-	var open []uintptr
-	for _, n := range found {
-		if n.Kind() == "heredoc_beginning" {
-			open = append(open, n.Id())
-			continue
-		}
-		if len(open) == 0 {
-			return nil
-		}
-		if open[0] == start.Id() {
-			return n
-		}
-		open = open[1:]
-	}
-	return nil
+	return root.bodies[start]
 }

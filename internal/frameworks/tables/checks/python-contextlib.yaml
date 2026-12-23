@@ -4,4 +4,4 @@ surfaces: [py]
 bind: [{import: contextlib}]
 names:
   suppress: {effect: protects, subject: block, operands: [{failure: {rest: 0}}]}
-  nullcontext: {effect: scoped_state, operands: [{arguments: [0, enter_result]}]}
+  nullcontext: {takes: {names: [enter_result]}, effect: scoped_state, operands: [{arguments: 0}]}

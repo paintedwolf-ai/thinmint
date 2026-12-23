@@ -1,62 +1,7 @@
 # js.yaml and ts.yaml are like this file. What their grammars lack is dropped
 # from the entries they take, and they restate the rest.
 grammar: tsx
-keywords:
-  - accessor
-  - any
-  - as
-  - assert
-  - asserts
-  - boolean
-  - break
-  - case
-  - catch
-  - class
-  - continue
-  - debugger
-  - declare
-  - do
-  - else
-  - enum
-  - export
-  - extends
-  - finally
-  - for
-  - from
-  - function
-  - global
-  - if
-  - implements
-  - infer
-  - interface
-  - is
-  - keyof
-  - let
-  - meta
-  - module
-  - namespace
-  - never
-  - new
-  - number
-  - object
-  - override
-  - protected
-  - public
-  - require
-  - return
-  - satisfies
-  - string
-  - switch
-  - symbol
-  - target
-  - throw
-  - try
-  - type
-  - unknown
-  - var
-  - while
-  - with
-  - yield
+separators: [",", ";"]
 groups:
   primary_expression:
     - array
@@ -260,6 +205,7 @@ kinds:
   comment: {transparent: none}
   html_comment: {transparent: none}
   import_statement:
+    ignores: {"'type'": the names are used only as types, "'typeof'": the names are used only as types}
     cases:
       - when: [{has: {child: [import_require_clause]}}]
         is: import
@@ -300,8 +246,9 @@ kinds:
   named_imports: {transparent: true}
   namespace_import: {transparent: true}
   # How the host loads the module.
-  import_attribute: {transparent: none}
+  import_attribute: {transparent: none, ignores: {any: how the file is loaded}}
   import_specifier:
+    ignores: {"'type'": the name is used only as a type, "'typeof'": the name is used only as a type}
     cases:
       - {when: [{has: {field: alias}}], is: entry, parts: {key: {field: name}, value: {field: alias}}}
       - {is: entry, parts: {value: {field: name}}}
@@ -312,6 +259,7 @@ kinds:
       values: {any: [{child: [nested_identifier]}, {child: [identifier], at: 2}]}
       targets: {child: [identifier], at: first}
   export_statement:
+    ignores: {"'type'": a type has no value to export}
     cases:
       - {when: [{has: {child: ["'*'"]}}], is: import, set: {form: wildcard, reexport: true}, parts: {path: {field: source}}}
       - when: [{has: {child: [namespace_export]}}]
@@ -338,6 +286,7 @@ kinds:
   export_clause: {transparent: true}
   namespace_export: {transparent: true}
   export_specifier:
+    ignores: {"'type'": a type has no value to export, "'typeof'": a type has no value to export}
     cases:
       - {when: [{has: {field: alias}}], is: entry, parts: {key: {field: name}, value: {field: alias}}}
       - {is: entry, parts: {value: {field: name}}}
@@ -366,7 +315,7 @@ kinds:
           - {every: {self: true, where: [{parent: [ambient_declaration]}]}, is: opaque, set: {reason: the value comes from elsewhere}}
           - {in: [{item: true}, {field: value}]}
       targets: {in: [{item: true}, {field: name}]}
-  variable_declarator: {transparent: true}
+  variable_declarator: {transparent: true, ignores: {"'!'": the compiler alone checks it}}
   function_declaration:
     is: function
     set: {name: {from: {field: name}}, async: {has: {child: ["'async'"]}}}
@@ -403,7 +352,7 @@ kinds:
       - is: parameter
         set: {member: {has: {child: [accessibility_modifier, override_modifier, "'readonly'"]}}}
         parts: {annotations: {field: decorator}, target: {field: pattern}, type: {field: type}, default: {field: value}}
-  accessibility_modifier: {transparent: none}
+  accessibility_modifier: {transparent: none, ignores: {any: the compiler alone checks it}}
   override_modifier: {transparent: none}
   class_declaration:
     is: class
@@ -424,6 +373,7 @@ kinds:
   class_static_block: {is: block, parts: {items: {in: [{field: body}, {child: [statement]}]}}}
   decorator: {is: annotation, parts: {value: {child: [call_expression, identifier, member_expression, parenthesized_expression]}}}
   public_field_definition:
+    ignores: {"'!'": the compiler alone checks it, "'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it, "'accessor'": it reads and writes like a field, "'declare'": a base class sets it}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - is: field
@@ -435,6 +385,7 @@ kinds:
           private: {has: {use: hidden}}
         parts: {annotations: {field: decorator}, type: {field: type}, value: {field: value}}
   method_definition:
+    ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it}
     cases:
       - when: [{parent: [object]}, {has: {child: ["'get'"]}}]
         is: entry
@@ -474,6 +425,7 @@ kinds:
         parts: {annotations: {leading: [decorator]}, type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   # In a class it is an overload, and the method with the body follows.
   method_signature:
+    ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - {when: [{has: {child: ["'get'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}}, parts: {type: {field: return_type}}, ignores: {parameters: a getter has none}}
@@ -488,6 +440,7 @@ kinds:
           private: {has: {use: hidden}}
         parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   abstract_method_signature:
+    ignores: {"'?'": the compiler alone checks it}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - {when: [{has: {child: ["'get'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}, abstract: true}, parts: {type: {field: return_type}}, ignores: {parameters: a getter has none}}
@@ -500,13 +453,14 @@ kinds:
     set: {form: interface, name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, bases: {in: [{child: [extends_type_clause]}, {field: type}]}, members: {field: body}}
   extends_type_clause: {transparent: true}
-  interface_body: {transparent: true}
+  interface_body: {transparent: true, ignores: {"'{'": brackets change nothing here, "'{|'": brackets change nothing here, "'|}'": brackets change nothing here, "'}'": brackets change nothing here}}
   property_signature:
+    ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - {is: field, set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {use: hidden}}, override: {has: {child: [override_modifier]}}}, parts: {type: {field: type}}}
   call_signature: {is: function, set: {abstract: true}, parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}}
-  construct_signature: {is: function, set: {name: <init>, abstract: true}, parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: type}}}
+  construct_signature: {is: function, set: {name: <init>, abstract: true}, parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: type}}, ignores: {"'abstract'": the compiler alone checks it}}
   index_signature: {opaque: any name can be a member}
   mapped_type_clause: {transparent: true}
   type_alias_declaration:
@@ -875,7 +829,7 @@ kinds:
   type_parameter:
     is: parameter
     parts: {target: {is: name, set: {text: {from: {field: name}}}}, type: {field: constraint}, default: {field: value}}
-  constraint: {transparent: true}
+  constraint: {transparent: true, ignores: {"':'": the kind says it, "'extends'": the kind says it}}
   default_type: {transparent: true}
   type_identifier: {is: type, set: {form: named}, parts: {name: {use: own_name}}}
   predefined_type: {is: type, set: {form: named}, parts: {name: {use: own_name}}}
@@ -901,6 +855,7 @@ kinds:
   union_type: {is: type, set: {form: union}, parts: {arguments: {child: [type]}}}
   intersection_type: {is: type, set: {form: intersection}, parts: {arguments: {child: [type]}}}
   object_type:
+    ignores: {"'{'": brackets change nothing here, "'{|'": brackets change nothing here, "'|}'": brackets change nothing here, "'}'": brackets change nothing here}
     cases:
       - when: [{of: {child: [call_signature, construct_signature, export_statement, index_signature, method_signature, property_signature]}, count: 1}, {has: {in: [{child: [index_signature]}, {field: index_type}]}}]
         is: type

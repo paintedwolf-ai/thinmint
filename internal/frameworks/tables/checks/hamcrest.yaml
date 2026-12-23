@@ -59,7 +59,7 @@ names:
   arrayContaining: contains
   arrayContainingInAnyOrder: containsInAnyOrder
   # A key can be a matcher too, so only a text is read as one.
-  hasKey: {effect: check, kind: has_key, operands: [{expected: 0, type: text}]}
+  hasKey: {effect: check, kind: has_key, operands: [{key: 0, type: text}]}
   hasEntry: {effect: check, kind: contains, compares: [deep, method], operands: [{key: 0, type: text}, {matcher: 1, group: hamcrest}, {expected: 1}]}
   # One argument can be the list itself.
   in: {effect: check, kind: one_of, compares: [method], operands: [{expected: 0}]}

@@ -18,11 +18,15 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		return 1
 	}
 	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares, Assumed: assumed}
+	for _, n := range *in.assumed {
+		s.assume(n, NoFunction)
+	}
 	if s.Kind == frameworks.Unmodeled {
 		s.Kind = ""
 		s.Unknown = append(slices.Clone(s.Unknown), "kind")
 	}
 	s.Subject = in.subject(&s, c)
+	s.Each = row.Each
 	in.replaces(&s)
 	for _, last := range []bool{false, true} {
 		for _, o := range row.Operands { // the labels that are left come last
@@ -31,6 +35,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 			}
 		}
 	}
+	s.inOrder()
 	for _, o := range s.Operands {
 		if slices.Contains(s.Subject.Applied, o.Node) {
 			s.gap(o.Node, "this argument goes to the subject as well")
@@ -48,7 +53,13 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		s.others = c.others
 		c.doubtful(&s)
 		s.Joined, c.joined = c.joined, ""
-		r.settle(&s, c.negated(row))
+		negated := c.negated(row)
+		c.look(&s)
+		r.settle(&s, negated)
+		c.every(&s)
+	}
+	if row.Effect == "step" && row.Joins != "" && c.notEach {
+		c.together(s.At)
 	}
 	c.doubt(&s, c.name == "")
 	c.follow(row, s.Subject)
@@ -86,11 +97,14 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 	if row == nil {
 		return in, nil, nil
 	}
+	in.named(row)
+	places := slices.Clone(row.Subject)
 	for _, o := range row.Operands {
-		for _, at := range o.At {
-			if at.From == "link" || at.From == "stream" {
-				in.at(at)
-			}
+		places = append(places, o.At...)
+	}
+	for _, at := range places {
+		if at.From == "link" || at.From == "stream" {
+			in.at(at)
 		}
 	}
 	for i, l := range rest[1:] {
@@ -100,9 +114,18 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 		in.later = append(in.later, l)
 	}
 	if in.later != nil {
+		in.parameters = nil
 		row, unknown = m.Check(in.facts())
+		in.named(row)
 	}
 	return in, row, unknown
+}
+
+// named places the arguments by the names that a row gives its parameters.
+func (c *call) named(row *frameworks.CheckRow) {
+	if row.Takes != nil {
+		c.parameters = row.Takes.Names
+	}
 }
 
 // subject finds what a row looks at. A link without one of its own looks at the
@@ -179,6 +202,22 @@ func (c *call) after(a syntax.Node) []syntax.Node {
 	return out
 }
 
+// inOrder puts the items of a list back in the order of the source, since those
+// that are matchers have been read before the values.
+func (s *Step) inOrder() {
+	var at []int
+	var items []Operand
+	for i, o := range s.Operands {
+		if o.Item && (o.Role == frameworks.AsMatcher || o.Role == frameworks.AsExpected) {
+			at, items = append(at, i), append(items, o)
+		}
+	}
+	slices.SortStableFunc(items, func(a, b Operand) int { return a.Node.Span().Start - b.Node.Span().Start })
+	for i, o := range items {
+		s.Operands[at[i]] = o
+	}
+}
+
 func (s *Step) gap(at syntax.Node, reason string) { s.Gaps = append(s.Gaps, Gap{at, reason}) }
 
 // byEquality lists the kinds that ask the equality of the language.
@@ -186,9 +225,15 @@ var byEquality = []frameworks.Kind{frameworks.Equal, frameworks.NotEqual, framew
 
 // operand adds what a row's operand holds in this call.
 func (c *call) operand(s *Step, o frameworks.Operand) {
+	if number := (Operand{Role: o.Role, Row: o}); number.open() {
+		s.Operands = append(s.Operands, number)
+		return
+	}
+	plain := true // whether it is certain that the source has no such operand
 	for _, at := range o.At {
 		f := c.at(at)
 		if !f.present {
+			plain = plain && !f.open && slices.Contains(goesWithout, at.From)
 			continue
 		}
 		if at.From == "value" {
@@ -198,8 +243,8 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		if o.Type != "" && !c.typed(o, f) {
 			continue
 		}
-		if o.Role == frameworks.AsCount && o.Group != "" {
-			c.count(s, o, f)
+		if o.Group != "" && slices.Contains([]frameworks.Role{frameworks.AsCount, frameworks.AsTolerance, frameworks.AsResult}, o.Role) {
+			c.given(s, o, f)
 			return
 		}
 		if o.Role == frameworks.AsMatcher {
@@ -232,24 +277,36 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				s.Gaps = append(s.Gaps, by.Gaps...)
 				s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
 			} else if o.Role == frameworks.AsCall && !o.Refers {
-				v.Arguments = c.described(s, v)
+				v.Arguments = c.described(s, &v, at)
 			}
 			s.Operands = append(s.Operands, v)
 		}
 		return
 	}
 	switch {
-	case o.Default.Form != "":
+	case o.Role == frameworks.AsMessage:
+	case o.Default.Form != "" && plain:
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: o.Default})
-	case o.Role == frameworks.AsResult:
-		s.gap(c.node, "the value that is set is not known")
-	case slices.Contains(o.At, frameworks.Source{From: "replaced"}):
-		s.gap(c.node, "nothing before it says which call is expected")
-	case o.Role == frameworks.AsExpected && s.Row.Kind != "" || o.Role == frameworks.AsBound:
-		s.gap(c.node, "the "+string(o.Role)+" value is missing")
-	case slices.ContainsFunc(o.At, func(at frameworks.Source) bool { return at.From == "type_argument" }):
-		s.gap(c.node, "the type is inferred, and not written")
+	case !plain || s.needs(o):
+		s.gap(c.node, "the "+string(o.Role)+" that the row states is not found")
 	}
+}
+
+// goesWithout lists the sources that a call can plainly lack. A row that names
+// another one, and finds nothing there, does not fit the call.
+var goesWithout = []string{"argument", "rest", "labeled", "link"}
+
+// needs reports whether a check means something else without an operand.
+func (s *Step) needs(o frameworks.Operand) bool {
+	switch o.Role {
+	case frameworks.AsTolerance, frameworks.AsLimit, frameworks.AsFailure, frameworks.AsArguments, frameworks.AsCount:
+		return false
+	case frameworks.AsExpected:
+		return s.Row.Kind != ""
+	case frameworks.AsCall:
+		return s.Row.Yields == "" // a later link can still say it, and expected looks for it
+	}
+	return true
 }
 
 // typed reports whether the arguments have the type that an operand takes. One
@@ -295,6 +352,39 @@ func (c *chain) negated(row *frameworks.CheckRow) bool {
 	return out != (row.Negates != "")
 }
 
+// look gives a check the view that a link before it chose.
+func (c *chain) look(s *Step) {
+	if c.view == "" {
+		return
+	}
+	if s.Subject.View != "" {
+		s.gap(s.At, "this looks at a part of what an earlier link chose")
+	}
+	s.Subject.View = c.view
+}
+
+// every asks a check of each element, if a link before it says so.
+func (c *chain) every(s *Step) {
+	if !c.each {
+		return
+	}
+	if s.Each || s.Negated {
+		s.gap(s.At, "what every element must pass has no meaning here")
+	}
+	s.Each, s.Negated = true, c.notEach
+}
+
+// together leaves the checks open that one element must fail as a whole.
+func (c *chain) together(at syntax.Node) {
+	const reason = "one element must fail these checks together"
+	for i := range c.Steps {
+		if s := &c.Steps[i]; s.Each && s.Row.Effect == "check" {
+			s.gap(at, reason)
+		}
+	}
+	c.stop(at, reason)
+}
+
 // gives is what a resource binds or a decorator passes on. A name that is replaced
 // by a value itself gives that value, and no chain.
 func (c *chain) gives(row *frameworks.CheckRow) Chain {
@@ -314,6 +404,15 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		if settles != "" {
 			c.Settles = settles
 		}
+		if row.Joins != "" {
+			c.view = ""
+		}
+		if row.View != "" {
+			c.view = row.View
+		}
+		if row.Each {
+			c.each, c.notEach, c.next, c.rest = true, c.next != c.rest, false, false
+		}
 		c.next = c.next != (row.Negates == "next")
 		c.rest = c.rest != (row.Negates == "rest")
 		if row.Joins != "" {
@@ -321,8 +420,11 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 		}
 	}
 	if row.Effect == "step" && len(row.Subject) > 0 || c.name == "" {
-		c.Settles = settles
+		c.Settles, c.view, c.each, c.notEach = settles, row.View, row.Each, false
 		c.subject = Subject{Source: subject.Source, Node: subject.Node, Applied: subject.Applied, Called: subject.Called}
+	}
+	if row.Use == "must_fail" && settles != "" {
+		c.Settles = settles
 	}
 	if row.Others != "" {
 		c.others = row.Others
@@ -366,12 +468,12 @@ func (r *reader) settle(s *Step, negated bool) {
 	if !s.Negated || s.Subject.Use != "" && s.Subject.Use != "value" {
 		return // to fail in no such way is more than to fail in another
 	}
+	if s.Each {
+		return // that one element fails is not that every one does
+	}
 	states := s.Row
 	if s.States != nil {
 		states = s.States
-	}
-	if states.Each {
-		return // that one element fails is not that every one does
 	}
 	if states.Negated == "each" {
 		s.Kind, s.Negated = frameworks.Excludes, false
@@ -432,7 +534,7 @@ func (s *Step) combined() {
 // doubt keeps what a link leaves open for the checks after it. Without that, a
 // step that may negate would read as one that does not.
 func (c *chain) doubt(s *Step, starts bool) {
-	fields := []string{"effect", "negates", "settles", "joins", "subject", "others"}
+	fields := []string{"effect", "negates", "settles", "joins", "subject", "view", "each", "others"}
 	if s.Row.Effect == "check" {
 		if !starts {
 			return // it is over with this link

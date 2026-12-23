@@ -1,9 +1,7 @@
 grammar: kotlin
 # The grammar reads these as identifiers or as labels.
 reserved: ["_", "break", "break@", class, "continue", "continue@", "false", "null", "true"]
-keywords: [actual, annotation, by, catch, companion, const, constructor, crossinline, data, delegate, do, expect, external, field, file, final, finally, for, get, if, import,
-  infix, init, inline, inner, internal, is, lateinit, noinline, object, operator, out, package, param, property, protected, public, receiver, return, sealed, set, setparam, tailrec,
-  throw, try, typealias, value, when, where]
+separators: [",", ";"]
 groups:
   _declaration: [class_declaration, function_declaration, object_declaration, property_declaration, type_alias]
   _member: [_declaration, anonymous_initializer, companion_object, secondary_constructor]
@@ -26,6 +24,7 @@ shared:
   open: {in: [{child: [modifiers]}, {child: [inheritance_modifier]}, {child: ["'open'"]}]}
   override: {in: [{child: [modifiers]}, {child: [member_modifier]}, {child: ["'override'"]}]}
   private: {in: [{child: [modifiers]}, {child: [visibility_modifier]}, {child: ["'private'"]}]}
+  hidden: {in: [{child: [modifiers]}, {child: [visibility_modifier]}, {child: ["'internal'", "'private'", "'protected'"]}]}
   suspend: {in: [{child: [modifiers]}, {child: [function_modifier]}, {child: ["'suspend'"]}]}
   variable: {in: [{child: [variable_declaration]}, {child: [identifier]}]}
   variable_type: {in: [{child: [variable_declaration]}, {child: [_type]}]}
@@ -56,6 +55,7 @@ kinds:
   package_header: {transparent: none}
   shebang: {transparent: none}
   file_annotation:
+    ignores: {"'['": brackets change nothing here, "']'": brackets change nothing here}
     every: {child: [constructor_invocation, _type]}
     cases:
     - {when: [{of: {item: true}, kind: [constructor_invocation]}], is: annotation, set: {target: enclosing}, parts: {value: {use: annotation_call}}}
@@ -74,8 +74,10 @@ kinds:
       name: {from: {field: name}, decode: kotlin_name}
       form: {from: {any: [{in: [{child: [modifiers]}, {child: [class_modifier]}, {child: ["'enum'"]}]}, {child: ["'class'", "'interface'"]}]}, values: {class: class, enum: enum, interface: interface}}
       abstract: {has: {use: abstract}}
+      equal_members: {has: {in: [{child: [modifiers]}, {child: [class_modifier]}, {child: ["'data'", "'value'"]}]}}
       open: {has: {use: open}}
       private: {has: {use: private}}
+      public: {lacks: {use: hidden}}
     parts:
       annotations: {use: annotations}
       type_parameters: {use: type_parameters}
@@ -85,20 +87,20 @@ kinds:
     ignores: {type_constraints: a bound changes no value, "'fun'": it lets a lambda stand for the interface}
   object_declaration:
     is: class
-    set: {name: {from: {field: name}, decode: kotlin_name}, form: object, private: {has: {use: private}}}
+    set: {name: {from: {field: name}, decode: kotlin_name}, form: object, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
     parts: {annotations: {use: annotations}, bases: {use: bases}, members: {use: members}}
   # Its members are also reached through the class around it.
   companion_object:
     cases:
     - when: [{has: {field: name}}]
       is: class
-      set: {name: {from: {field: name}, decode: kotlin_name}, form: object, static: true, private: {has: {use: private}}}
+      set: {name: {from: {field: name}, decode: kotlin_name}, form: object, static: true, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
       parts: {annotations: {use: annotations}, bases: {use: bases}, members: {use: members}}
     - is: class
-      set: {name: Companion, form: object, static: true, private: {has: {use: private}}}
+      set: {name: Companion, form: object, static: true, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
       parts: {annotations: {use: annotations}, bases: {use: bases}, members: {use: members}}
   object_literal: {is: class, set: {form: object}, parts: {bases: {use: bases}, members: {use: members}}}
-  primary_constructor: {transparent: true}
+  primary_constructor: {transparent: true, ignores: {"'constructor'": the kind says it}}
   class_parameters: {transparent: true}
   class_parameter:
     cases:
@@ -131,7 +133,7 @@ kinds:
   # ---- members
   secondary_constructor:
     is: function
-    set: {name: <init>, private: {has: {use: private}}}
+    set: {name: <init>, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
     parts:
       annotations: {use: annotations}
       parameters: {use: parameters}
@@ -140,7 +142,7 @@ kinds:
   anonymous_initializer: {is: function, parts: {body: {child: [block]}}}
   function_declaration:
     is: function
-    set: {name: {from: {field: name}, decode: kotlin_name}, abstract: {has: {use: abstract}}, async: {has: {use: suspend}}, open: {has: {use: open}}, override: {has: {use: override}}, private: {has: {use: private}}}
+    set: {name: {from: {field: name}, decode: kotlin_name}, abstract: {has: {use: abstract}}, async: {has: {use: suspend}}, open: {has: {use: open}}, override: {has: {use: override}}, private: {has: {use: private}}, public: {lacks: {use: hidden}}}
     parts:
       annotations: {use: annotations}
       receiver: {use: receiver}
@@ -148,7 +150,7 @@ kinds:
       parameters: {use: parameters}
       result: {use: result}
       body: {child: [function_body]}
-    ignores: {type_constraints: a bound changes no value, type_modifiers: about the type and no value}
+    ignores: {"'.'": the receiver shows it, type_constraints: a bound changes no value, type_modifiers: about the type and no value}
   function_value_parameters:
     every: {split: "','", where: [{has: {child: [parameter]}}]}
     cases:
@@ -166,6 +168,7 @@ kinds:
     - {child: [block]}
   block: {is: block, parts: {items: {child: [_statement]}}}
   property_declaration:
+    ignores: {"'.'": the receiver shows it}
     cases:
     - when: [{has: {child: [multi_variable_declaration]}}]
       is: binding
@@ -193,23 +196,24 @@ kinds:
 
   # ---- annotations
   annotation:
+    ignores: {"'['": brackets change nothing here, "']'": brackets change nothing here}
     every: {child: [constructor_invocation, _type]}
     cases:
     - {when: [{of: {item: true}, kind: [constructor_invocation]}], is: annotation, parts: {value: {use: annotation_call}}}
     - {is: annotation, parts: {value: {use: annotation_name}}}
   # Which part of the property has the annotation.
-  use_site_target: {transparent: none}
+  use_site_target: {transparent: none, ignores: {any: which part of a property carries the annotation}}
   modifiers: {transparent: none}
   # The declarations read the modifiers that change something.
-  class_modifier: {transparent: none}
-  function_modifier: {transparent: none}
+  class_modifier: {transparent: none, ignores: {"'annotation'": its use shows it, "'inner'": its use has an object, "'sealed'": the compiler alone checks it}}
+  function_modifier: {transparent: none, ignores: {"'external'": the missing body shows it, "'infix'": its use shows it, "'operator'": its use shows it, "'inline'": how the call is compiled, "'tailrec'": how the call is compiled}}
   inheritance_modifier: {transparent: none}
   member_modifier: {transparent: none}
-  parameter_modifier: {transparent: none}
-  platform_modifier: {transparent: none}
+  parameter_modifier: {transparent: none, ignores: {any: what a function parameter may contain}}
+  platform_modifier: {transparent: none, ignores: {any: one declaration has a body and the other has none}}
   property_modifier: {transparent: none}
-  visibility_modifier: {transparent: none}
-  variance_modifier: {transparent: none}
+  visibility_modifier: {transparent: none, ignores: {"'public'": it is the default}}
+  variance_modifier: {transparent: none, ignores: {any: the compiler alone checks it}}
   reification_modifier: {transparent: none}
   type_modifiers: {transparent: none}
   type_parameter_modifiers: {transparent: none}
@@ -292,7 +296,8 @@ kinds:
   value_argument:
     cases:
     - {when: [{has: {child: ["'='"]}}, {has: {child: [spread_expression]}}], is: argument, set: {label: {from: {child: [identifier], before: "'='"}, decode: kotlin_name}, spread: list}, parts: {value: {in: [{child: [spread_expression]}, {child: [_expression]}]}}}
-    - {when: [{has: {child: ["'='"]}}], is: argument, set: {label: {from: {child: [identifier], before: "'='"}, decode: kotlin_name}}, parts: {value: {child: [_expression], after: "'='"}}}
+    - {when: [{has: {child: ["'='"]}}], is: argument, set: {label: {from: {child: [identifier], before: "'='"}, decode: kotlin_name}, spread: {from: {child: ["'*'"]}, values: {"*": list}}}, parts: {value: {child: [_expression], after: "'='"}}}
+    - {when: [{has: {child: ["'*'"]}}], is: argument, set: {spread: list}, parts: {value: {child: [_expression]}}}
     - {child: [_expression], as: argument}
   spread_expression: {is: argument, set: {spread: list}, parts: {value: {child: [_expression]}}}
   annotated_lambda:
@@ -305,7 +310,7 @@ kinds:
         body: {is: block, set: {label: {from: {child: [label]}, decode: kotlin_label}}, parts: {items: {in: [{child: [lambda_literal]}, {child: [_statement]}]}}}
       ignores: {annotation: about the lambda and no value}
     - {child: [lambda_literal], ignores: {annotation: about the lambda and no value}}
-  lambda_literal: {is: lambda, set: {returns: enclosing, value: last}, parts: {parameters: {child: [lambda_parameters]}, body: {is: block, parts: {items: {child: [_statement]}}}}}
+  lambda_literal: {is: lambda, set: {returns: enclosing, value: last}, parts: {parameters: {child: [lambda_parameters]}, body: {is: block, parts: {items: {child: [_statement]}}}}, ignores: {"'->'": the parameters show it}}
   lambda_parameters:
     every: {child: [variable_declaration, multi_variable_declaration]}
     cases:

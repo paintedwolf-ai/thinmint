@@ -11,9 +11,7 @@ import (
 // matcher reads operands that can be matchers. One that is no matcher is left
 // for a later operand of the row, if its type shows that it is a value.
 func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
-	start := func(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool) {
-		return c.set.Matcher(surface, o.Group, id, runners...)
-	}
+	start := c.group(o.Group)
 	for i, n := range f.nodes {
 		var own found
 		if i < len(f.from) {
@@ -37,6 +35,25 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 			s.assume(n, NoMatcher)
 		}
 	}
+}
+
+// group finds the rows of a group of matchers.
+func (r *reader) group(name string) find {
+	return func(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool) {
+		return r.set.Matcher(surface, name, id, runners...)
+	}
+}
+
+// matches reports whether a value is a matcher of a group, or holds one.
+func (c *call) matches(n syntax.Node, group string) frameworks.Settled {
+	from := c.origin(n)
+	switch {
+	case c.mentions(n, c.group(group), map[syntax.Node]bool{}):
+		return frameworks.Is
+	case c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0:
+		return frameworks.Not
+	}
+	return frameworks.Open
 }
 
 // mentions reports whether a part of a value is a matcher: an entry of a
@@ -114,7 +131,17 @@ func (s *Step) fold() {
 	s.Unknown = append(s.Unknown, in.Unknown...)
 	s.Gaps = append(s.Gaps, in.Gaps...)
 	s.Assumed = append(s.Assumed, in.Assumed...)
-	s.Subject.View, s.Subject.Use = in.Subject.View, in.Subject.Use
+	s.Subject.Use = in.Subject.Use
+	switch {
+	case s.Subject.View == "":
+		s.Subject.View = in.Subject.View
+	case in.Subject.View != "":
+		s.gap(s.Operands[at].Node, "this looks at a part of what the check looks at")
+	}
+	if s.Each && (in.Each || in.Negated) {
+		s.gap(s.Operands[at].Node, "what every element must pass has no meaning here")
+	}
+	s.Each = s.Each || in.Each
 	s.Sets = in.Sets
 	s.Operands = slices.Concat(s.Operands[:at], in.Operands, s.Operands[at+1:])
 }
@@ -148,16 +175,25 @@ var tests = []syntax.Operator{
 // called reports whether the check calls a subject that can be a function or a
 // value.
 func (c *call) called(s *Step, n syntax.Node) bool {
+	is, assumed := c.function(n)
+	if assumed {
+		s.assume(n, NoFunction)
+	}
+	return is
+}
+
+// function reports whether a value is a function. One of no known type is assumed
+// to be none.
+func (c *call) function(n syntax.Node) (is, assumed bool) {
 	from := c.origin(n)
 	switch t := c.typeOf(from); {
 	case t == "callable":
-		return true
+		return true, false
 	case t != "" || len(c.names.Kinds(from)) > 0, from.Kind() == syntax.Conversion && from.Attr(syntax.AttrForm) == "test",
 		from.Kind() == syntax.OperatorNode && slices.Contains(tests, from.Ops()[0]):
-		return false
+		return false, false
 	}
-	s.assume(n, NoFunction)
-	return false
+	return false, true
 }
 
 // eitherSide reads a subject that the equality of the language asks, as in

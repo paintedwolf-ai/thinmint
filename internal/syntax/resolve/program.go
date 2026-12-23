@@ -28,6 +28,7 @@ type Program struct {
 	answers sync.Map // ask to Identity
 	lines   sync.Map // the node of a class to []step
 	words   func() map[string][]syntax.Node
+	heirs   func() heirs
 }
 
 type added struct {
@@ -55,6 +56,7 @@ func New(trees []*syntax.Tree, support map[string][]byte, names Names, unread []
 	p.link()
 	p.rename()
 	p.words = sync.OnceValue(p.index)
+	p.heirs = sync.OnceValue(p.inherit)
 	return p
 }
 

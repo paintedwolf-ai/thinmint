@@ -1,0 +1,69 @@
+# MockK's matchers for the arguments of a described call. They are members of the
+# scope that its block runs in. Arrays are compared by their elements.
+framework: mockk
+surfaces: [kt]
+bind: [{provided: io.mockk.MockKMatcherScope}, {matcher: mockk}]
+derives: {io.mockk.MockKVerificationScope: io.mockk.MockKMatcherScope}
+names:
+  # A type is only asked for where the parameter has a wider one.
+  any: {takes: {count: [0]}, effect: wildcard}
+  anyNullable: any
+  # Accepts everything, and what it keeps can be checked later.
+  capture: {effect: check, kind: unknown}
+  captureNullable: capture
+  eq: {takes: {count: [1]}, effect: check, kind: equal, compares: [deep, method], operands: [{expected: 0}]}
+  neq: {effect: check, kind: not_equal, compares: [deep, method], operands: [{expected: 0}]}
+  refEq: {takes: {count: [1]}, effect: check, kind: identity, operands: [{expected: 0}]}
+  nrefEq: {effect: check, kind: nonidentity, operands: [{expected: 0}]}
+  # By compareTo, which can accept two values that differ.
+  cmpEq: {effect: check, kind: equal, compares: [loose], operands: [{expected: 0}]}
+  more: {takes: {names: [value, andEquals]}, effect: check, kind: gt, operands: [{bound: 0}], options: [{at: {argument: 1}, is: [true], then: {kind: ge}}]}
+  less: {takes: {names: [value, andEquals]}, effect: check, kind: lt, operands: [{bound: 0}], options: [{at: {argument: 1}, is: [true], then: {kind: le}}]}
+  range: {takes: {count: [2]}, effect: check, kind: within, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}
+  match: {effect: check, kind: predicate, operands: [{predicate: [block, 0]}]}
+  coMatch: match
+  not: {effect: check, kind: not_equal, compares: [deep, method], operands: [{matcher: 0, group: mockk}, {expected: 0}]}
+  isNull: {effect: check, kind: absent, options: [{at: {argument: 0}, is: [true], then: {kind: present}}]}
+  ofType:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: {type_argument: 0}}]}
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: 0}]}
+  # Several matchers at once, and matchers of several arguments.
+  and: {effect: check, kind: unknown}
+  or: and
+  matchNullable: and
+  coMatchNullable: and
+  allAny: and
+  hint: and
+  array: and
+  captureLambda: and
+  captureCoroutine: and
+  varargArray: and
+  anyBooleanVararg: and
+  anyByteVararg: and
+  anyCharVararg: and
+  anyDoubleVararg: and
+  anyFloatVararg: and
+  anyIntVararg: and
+  anyLongVararg: and
+  anyShortVararg: and
+  anyVararg: and
+  varargAll: and
+  varargAllBoolean: and
+  varargAllByte: and
+  varargAllChar: and
+  varargAllDouble: and
+  varargAllFloat: and
+  varargAllInt: and
+  varargAllLong: and
+  varargAllNullable: and
+  varargAllShort: and
+  varargAny: and
+  varargAnyBoolean: and
+  varargAnyByte: and
+  varargAnyChar: and
+  varargAnyDouble: and
+  varargAnyFloat: and
+  varargAnyInt: and
+  varargAnyLong: and
+  varargAnyNullable: and
+  varargAnyShort: and
