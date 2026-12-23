@@ -296,18 +296,23 @@ type choice[R any] struct {
 	unknown []string
 }
 
-// number gives each row of the tables one.
+// number gives each row of the tables one. A row that has two names has one.
 func (s *Set) number() {
 	s.rows = &rows{numbers: map[any]uint32{}}
+	give := func(row any) {
+		if _, ok := s.rows.numbers[row]; !ok {
+			s.rows.numbers[row] = uint32(len(s.rows.numbers))
+		}
+	}
 	for _, t := range s.tables {
 		for _, name := range sortedNames(t.Checks) {
 			for _, r := range t.Checks[name] {
-				s.rows.numbers[r] = uint32(len(s.rows.numbers))
+				give(r)
 			}
 		}
 		for _, name := range sortedNames(t.Lifecycle) {
 			for _, r := range t.Lifecycle[name] {
-				s.rows.numbers[r] = uint32(len(s.rows.numbers))
+				give(r)
 			}
 		}
 	}
@@ -577,7 +582,7 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 			}
 			options[i].pattern = pattern
 		}
-		if !o.Then.IsObject() || len(o.Then.Object) == 0 {
+		if !o.Then.IsObject() {
 			return nil, o.Then.Errorf("then holds the fields that the option changes")
 		}
 		for _, key := range []string{"options", "takes", "receiver", "result_type"} {
