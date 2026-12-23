@@ -43,6 +43,7 @@ rules:
   member.self: {names: [this], base: [super]}
   member.open: "no"
   member.dynamic: []
+  member.setters: []
   member.enter: ""
   member.private: ""
   member.accessor: none
