@@ -160,8 +160,10 @@ func (w *knowledge) ordered(v *graph.Value) bool {
 // gives what it names instead. A value that is certainly something else does not.
 // What stops the test does so through any handle, since it ends the goroutine.
 func (r *reading) handled(s checks.Step) (verdict, *graph.Value) {
-	if v := r.madeReceiver(s.At); v != nil && !failing(s.Row) {
-		return perhaps, v // the condition for it is not in what the handle knows
+	if !failing(s.Row) {
+		if v := r.madeReceiver(s.At); v != nil {
+			return perhaps, v // the condition for it is not in what the handle knows
+		}
 	}
 	for _, o := range s.Operands {
 		if o.Role != frameworks.AsHandle {
@@ -179,7 +181,8 @@ func (r *reading) handled(s checks.Step) (verdict, *graph.Value) {
 	return yes, nil
 }
 
-// madeReceiver is the handle that a method is called on, if the code made it.
+// madeReceiver is the handle that a method is called on, if the code may have
+// made it.
 func (r *reading) madeReceiver(at syntax.Node) *graph.Value {
 	callee := at.One(syntax.PartCallee)
 	if !callee.Valid() || callee.Kind() != syntax.Member || !callee.One(syntax.PartObject).Valid() {
@@ -190,10 +193,21 @@ func (r *reading) madeReceiver(at syntax.Node) *graph.Value {
 	if s == nil {
 		return nil
 	}
-	if v := w.inPlace(s); v != nil && r.about[v].apart {
+	if v := w.inPlace(s); r.mayBeMade(v, map[*graph.Value]bool{nil: true}) {
 		return v
 	}
 	return nil
+}
+
+// mayBeMade says that a value is a handle that the code made, was one before
+// other code may have changed it, or is one on some path.
+func (r *reading) mayBeMade(v *graph.Value, seen map[*graph.Value]bool) bool {
+	if seen[v] {
+		return false
+	}
+	seen[v] = true
+	known := r.about[v]
+	return known.apart || r.mayBeMade(known.was, seen) || v.Kind == joinKind && slices.ContainsFunc(v.Deps, func(x *graph.Value) bool { return r.mayBeMade(x, seen) })
 }
 
 // besides records a check that cannot fail this test. The test can still ask how
