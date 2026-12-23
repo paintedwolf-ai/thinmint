@@ -1,6 +1,8 @@
 package resolve
 
 import (
+	"strconv"
+
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -53,7 +55,7 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 		}
 		if key := e.One(syntax.PartKey); key.Valid() {
 			c, ok := q.constant(key, busy)
-			if key.Kind() == syntax.Name && n.Attr(syntax.AttrForm) == "record" {
+			if key.Kind() == syntax.Name && (n.Attr(syntax.AttrForm) == "record" || q.recordType(n).Valid()) {
 				c, ok = Constant{At: key, Literal: syntax.LiteralValue{Form: "text", Value: key.Name(), Complete: true}}, true
 			}
 			if !ok || len(out.Keys) < len(out.Items) {
@@ -103,7 +105,8 @@ func slot(keys []Constant, key Constant) (at int, sure bool) {
 	return len(keys), true
 }
 
-// constantOperator takes a sign in front of a number and joins text.
+// constantOperator takes a sign in front of a number, joins text and calculates
+// with whole numbers.
 func (q evaluation) constantOperator(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
 	if len(ops) != 1 {
@@ -122,10 +125,49 @@ func (q evaluation) constantOperator(n syntax.Node, busy map[syntax.Node]bool) (
 		}
 		c.At = n
 		return c, true
+	case op == syntax.OpSub || op == syntax.OpMul:
+		return q.calculated(n, op, operands, busy)
 	case op == syntax.OpConcat || op == syntax.OpAdd:
+		if c, ok := q.calculated(n, op, operands, busy); ok {
+			return c, true
+		}
 		return q.joined(n, operands, busy)
 	}
 	return Constant{}, false
+}
+
+// calculated adds, subtracts or multiplies whole numbers. A result that does not
+// fit into 32 bits has no value here, and neither has one of a variable with a
+// stated type: it may be a small or unsigned one, in which the result wraps around.
+func (q evaluation) calculated(n syntax.Node, op syntax.Operator, operands []syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+	if len(operands) != 2 {
+		return Constant{}, false
+	}
+	out := Constant{At: n, Literal: syntax.LiteralValue{Form: "number", Number: "integer", Complete: true}}
+	var of [2]int64
+	for i, operand := range operands {
+		c, ok := q.constant(operand, busy)
+		if !ok || c.sized || c.Literal.Type != "" || c.Literal.Form != "number" || c.Literal.Number != "integer" {
+			return Constant{}, false
+		}
+		whole, err := strconv.ParseInt(c.Literal.Value, 10, 32)
+		if err != nil {
+			return Constant{}, false
+		}
+		of[i], out.typed = whole, out.typed || c.typed
+	}
+	result := of[0] * of[1]
+	switch op {
+	case syntax.OpAdd:
+		result = of[0] + of[1]
+	case syntax.OpSub:
+		result = of[0] - of[1]
+	}
+	if result != int64(int32(result)) {
+		return Constant{}, false
+	}
+	out.Literal.Value = strconv.FormatInt(result, 10)
+	return out, true
 }
 
 func (q evaluation) joined(n syntax.Node, parts []syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
@@ -166,15 +208,22 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 	if !ok || ds[0].kind != constant && q.addressed(ds[0]) {
 		return Constant{}, false
 	}
+	c.typed = c.typed || ds[0].typ.Valid()
+	c.sized = c.sized || c.typed && ds[0].kind != constant
 	if !ds[0].keeps() {
 		if others, known := q.replacements(n, b); len(others) > 0 || !known {
 			return Constant{}, false
 		}
+		set, assumed := q.setByName(b, c.Items != nil)
+		if len(set) > 0 {
+			return Constant{}, false
+		}
+		q.relied = also(q.relied, assumed)
 	}
-	if c.Items == nil {
-		return c, true
+	if c.Items == nil && (ds[0].kind == constant || !q.copies(n, language.Record)) {
+		return c, true // no method can change it
 	}
-	return q.receives(b, ds[0], c)
+	return q.receives(n, b, ds[0], c)
 }
 
 // keeps reports whether the language stops every later assignment, and no
