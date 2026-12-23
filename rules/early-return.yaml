@@ -56,6 +56,109 @@ rules:
         def test_no_early_return():
             val = compute(1)
             assert val == 2
+  - name: py_helper_control
+    surface: py
+    expect: clear
+    files:
+      test_early.py: |
+        def compute(x):
+            return x + 1
+        def test_guard_returns():
+            val = compute(1)
+            if val == 0:
+                return
+            assert val == 2
+  - name: py_impure_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        import sys
+        def compute(x):
+            sys.stdout.write("x")
+            return x + 1
+      test_early.py: |
+        from prod import compute
+        def test_guard_returns():
+            val = compute(1)
+            if val == 0:
+                return
+            assert val == 2
+  - name: py_no_return_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_early.py: |
+        from prod import compute
+        def test_guard_returns():
+            val = compute(1)
+            if val == 0:
+                seen = 1
+            else:
+                assert val == 2
+  - name: py_checked_return_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_early.py: |
+        from prod import compute
+        def test_guard_returns():
+            val = compute(1)
+            if val == 0:
+                assert val == 0
+                return
+            assert val == 2
+  - name: py_expected_guard_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_early.py: |
+        from prod import compute
+        def test_guard_returns():
+            val = compute(1)
+            if val == 2:
+                return
+            assert val == 2
+  - name: py_failing_alternative_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_early.py: |
+        import pytest
+        from prod import compute
+        def test_guard_returns():
+            val = compute(1)
+            if val == 0:
+                return
+            assert val == 2
+            pytest.fail()
+  - name: py_other_value_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_early.py: |
+        from prod import compute
+        def test_guard_returns():
+            val = compute(1)
+            other = compute(2)
+            if val == 0:
+                return
+            assert other == 3
   - name: go_match
     surface: go
     expect: match
@@ -94,6 +197,149 @@ rules:
                 t.Fatal("bad")
             }
         }
+  - name: go_helper_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func compute(x int) int { return x + 1 }
+        func TestCase(t *testing.T) {
+            val := compute(1)
+            if val == 0 {
+                return
+            }
+            if val != 2 {
+                t.Fatal()
+            }
+        }
+  - name: go_impure_unknown
+    surface: go
+    expect: unknown
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            val := compute(1)
+            if val == 0 {
+                return
+            }
+            if val != 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        import "fmt"
+        func compute(x int) int {
+            fmt.Println(x)
+            return x + 1
+        }
+  - name: go_no_return_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            val := compute(1)
+            seen := 0
+            if val == 0 {
+                seen = 1
+            } else {
+                if val != 2 {
+                    t.Fatal()
+                }
+            }
+            _ = seen
+        }
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+  - name: go_checked_return_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            val := compute(1)
+            if val == 0 {
+                if val != 0 {
+                    t.Fatal()
+                }
+                return
+            }
+            if val != 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+  - name: go_expected_guard_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            val := compute(1)
+            if val == 2 {
+                return
+            }
+            if val != 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+  - name: go_failing_alternative_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            val := compute(1)
+            if val == 0 {
+                return
+            }
+            if val != 2 {
+                t.Fatal()
+            }
+            t.Fatal()
+        }
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+  - name: go_other_value_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            val := compute(1)
+            other := compute(2)
+            if val == 0 {
+                return
+            }
+            if other != 3 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
   - name: js_match
     surface: js
     expect: match

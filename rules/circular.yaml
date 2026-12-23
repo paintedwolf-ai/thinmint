@@ -210,6 +210,46 @@ rules:
         def test_other():
             for key in OTHERS:
                 assert selected(key)
+  - name: py_false_expected_control
+    surface: py
+    expect: clear
+    files:
+      registry.py: |
+        IDS = [2, 3]
+        def selected(n):
+            return n in IDS
+      test_own.py: |
+        from registry import IDS, selected
+        def test_own():
+            for key in IDS:
+                assert selected(key) == False
+  - name: py_other_check_control
+    surface: py
+    expect: clear
+    files:
+      registry.py: |
+        IDS = [2, 3]
+        def selected(n):
+            return n in IDS
+      test_own.py: |
+        from registry import IDS, selected
+        def test_own():
+            for key in IDS:
+                assert selected(key)
+                assert selected(key) != True
+  - name: py_fixed_key_control
+    surface: py
+    expect: clear
+    files:
+      registry.py: |
+        IDS = [2, 3]
+        def selected(n):
+            return n in IDS
+      test_own.py: |
+        from registry import IDS, selected
+        def test_own():
+            for key in IDS:
+                assert selected(2)
   - name: go_match
     surface: go
     expect: match
@@ -255,6 +295,51 @@ rules:
                     t.Fatal()
                 }
             }
+        }
+  - name: go_other_check_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            for key := range ids {
+                if !selected(key) {
+                    t.Fatal()
+                }
+                if selected(key) {
+                    t.Fatal()
+                }
+            }
+        }
+      prod.go: |
+        package p
+        var ids = map[string]bool{"a": true, "b": true}
+        func selected(k string) bool {
+            _, ok := ids[k]
+            return ok
+        }
+  - name: go_fixed_key_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            for range ids {
+                if !selected("a") {
+                    t.Fatal()
+                }
+            }
+        }
+      prod.go: |
+        package p
+        var ids = map[string]bool{"a": true, "b": true}
+        func selected(k string) bool {
+            _, ok := ids[k]
+            return ok
         }
 - id: T661
   title: Membership in the iterated collection
@@ -308,6 +393,28 @@ rules:
             expected = [2, 3]
             for key in source:
                 assert key in expected
+  - name: py_unknown_source_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def load():
+            return [2, 3]
+      test_items.py: |
+        from prod import load
+        def test_items():
+            source = load()
+            for key in source:
+                assert key in source
+  - name: py_fixed_key_control
+    surface: py
+    expect: clear
+    files:
+      test_items.py: |
+        def test_items():
+            source = [2, 3]
+            for key in source:
+                assert 2 in source
   - name: js_match
     surface: js
     expect: match
@@ -510,6 +617,41 @@ rules:
             expected := []int{2, 3}
             for _, key := range source {
                 assert.Contains(t, expected, key)
+            }
+        }
+  - name: go_unknown_source_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import (
+            "testing"
+            "github.com/stretchr/testify/assert"
+        )
+        func TestCase(t *testing.T) {
+            source := load()
+            for _, key := range source {
+                assert.Contains(t, source, key)
+            }
+        }
+      prod.go: |
+        package p
+        func load() []int { return []int{2, 3} }
+  - name: go_fixed_key_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import (
+            "testing"
+            "github.com/stretchr/testify/assert"
+        )
+        func TestCase(t *testing.T) {
+            source := []int{2, 3}
+            for _, key := range source {
+                assert.Contains(t, source, 2)
             }
         }
   - name: php_match

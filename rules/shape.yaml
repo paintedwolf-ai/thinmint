@@ -275,6 +275,44 @@ rules:
                     raise AssertionError("bad")
             except Exception:
                 pass
+  - name: py_fails_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        import pytest
+        from prod import compute
+        def test_only_runs():
+            compute(1)
+            pytest.fail()
+  - name: py_no_effect_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_only_runs():
+            compute(1)
+            compute(1) == 2
+  - name: py_after_return_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_only_runs():
+            compute(1)
+            return
+            assert compute(1) == 2
   - name: rs_unresolved_constructor
     surface: rs
     expect: unknown
@@ -333,6 +371,37 @@ rules:
             compute(1)
             checks.Verify(t)
         }
+  - name: go_fails_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            compute(1)
+            t.Fatal()
+        }
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+  - name: go_after_return_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            compute(1)
+            return
+            if compute(1) != 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
   - name: js_match
     surface: js
     expect: match

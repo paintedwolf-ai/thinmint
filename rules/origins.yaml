@@ -41,6 +41,22 @@ rules:
             mock.return_value = "ready"
             assert mock() == "ready"
             mock.assert_called_once()
+  - name: py_swapped_match
+    surface: py
+    expect: match
+    files:
+      test_t602.py: |
+        def test_mock_echo():
+            mock.return_value = "ready"
+            assert "ready" == mock()
+  - name: py_other_value_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_t602.py: |
+        def test_mock_echo():
+            mock.return_value = "ready"
+            assert mock() == "done"
   - name: js_match
     surface: js
     expect: match
@@ -149,6 +165,66 @@ rules:
         from lib import bump, other
         def test_expected():
             assert bump(1) == other(1)
+  - name: py_not_equal_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            assert bump(1) != bump(1)
+  - name: py_one_call_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            x = bump(1)
+            assert x == x
+  - name: py_other_input_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            assert bump(1) == bump(2)
+  - name: py_known_left_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            x = bump(1)
+            assert x == bump(1)
+            assert x == 2
+  - name: py_known_right_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t605.py: |
+        from lib import bump
+        def test_copied():
+            x = bump(1)
+            assert bump(1) == x
+            assert x == 2
   - name: go_match
     surface: go
     expect: match
@@ -179,6 +255,90 @@ rules:
         func TestDistinct(t *testing.T) {
             if bump(1) != other(1) { t.Fatal() }
         }
+  - name: go_not_equal_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if bump(1) == bump(1) {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_one_call_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            x := bump(1)
+            if x != x {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_other_input_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if bump(1) != bump(2) {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_known_left_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            x := bump(1)
+            if x != bump(1) {
+                t.Fatal()
+            }
+            if x != 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_known_right_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            x := bump(1)
+            if bump(1) != x {
+                t.Fatal()
+            }
+            if x != 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
   - name: js_match
     surface: js
     expect: match
@@ -581,6 +741,17 @@ rules:
             x = bump(1)
             assert x == 2
             x = 2
+  - name: py_helper_control
+    surface: py
+    expect: clear
+    files:
+      test_t612.py: |
+        def bump(n):
+            return n + 1
+        def test_overwritten():
+            x = bump(1)
+            x = 2
+            assert x == 2
   - name: go_match
     surface: go
     expect: match
@@ -617,6 +788,21 @@ rules:
                 t.Fatal()
             }
             x = 2
+        }
+  - name: go_helper_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func bump(n int) int { return n + 1 }
+        func TestCase(t *testing.T) {
+            x := bump(1)
+            x = 2
+            if x != 2 {
+                t.Fatal()
+            }
         }
   - name: js_match
     surface: js
@@ -1068,6 +1254,16 @@ rules:
         def test_checked_write():
             assert enable(obj) == True
             assert obj.active == True
+  - name: py_helper_control
+    surface: py
+    expect: clear
+    files:
+      test_t613.py: |
+        def enable(obj):
+            obj.active = True
+            return True
+        def test_unchecked_write():
+            assert enable(obj) == True
   - name: go_match
     surface: go
     expect: match
@@ -1105,6 +1301,23 @@ rules:
         func TestCheckedWrite(t *testing.T) {
             if enable(obj) != true { t.Fatal() }
             if obj.active != true { t.Fatal() }
+        }
+  - name: go_helper_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        type Box struct { active bool }
+        func enable(obj *Box) bool {
+            obj.active = true
+            return true
+        }
+        func TestCase(t *testing.T) {
+            if enable(obj) != true {
+                t.Fatal()
+            }
         }
   - name: js_match
     surface: js
@@ -2176,6 +2389,59 @@ rules:
                 return
             assert compute() == 1
             mystery()
+  - name: py_loop_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_tag.py: |
+        from prod import tag
+        def test_tag():
+            result = tag("red")
+            for row in rows:
+                if result != "":
+                    assert row == 1
+  - name: py_same_condition_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_tag.py: |
+        import os
+        def test_tag():
+            value = os.environ.get("A")
+            if value != "x":
+                assert value == "x"
+  - name: py_no_effect_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_tag.py: |
+        import os
+        from prod import tag
+        def test_tag():
+            if os.environ.get("A"):
+                tag("red") == "red!"
+  - name: py_truthy_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_tag.py: |
+        from prod import tag
+        def test_tag():
+            result = tag("red")
+            if result:
+                assert result
   - name: go_environment_match
     surface: go
     expect: match
@@ -2216,6 +2482,44 @@ rules:
             }
             if compute() != 1 {
                 t.Fatal()
+            }
+        }
+  - name: go_loop_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            result := tag("red")
+            for _, row := range rows {
+                if result != "" {
+                    if row != 1 {
+                        t.Fatal()
+                    }
+                }
+            }
+        }
+      prod.go: |
+        package p
+        func tag(x string) string { return "red!" }
+  - name: go_same_condition_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import (
+            "os"
+            "testing"
+        )
+        func TestCase(t *testing.T) {
+            value := os.Getenv("A")
+            if value != "x" {
+                if value != "x" {
+                    t.Fatal()
+                }
             }
         }
   - name: js_environment_match
@@ -2947,6 +3251,37 @@ rules:
             with pytest.warns(RuntimeWarning):
                 x = calc(1)
                 assert x == 2
+  - name: py_failed_before_control
+    surface: py
+    expect: clear
+    files:
+      test_idle.py: |
+        import pytest
+        def test_raises():
+            pytest.fail()
+            assert items == []
+  - name: py_both_branches_match
+    surface: py
+    expect: match
+    files:
+      test_idle.py: |
+        def test_raises(flag):
+            if flag:
+                return
+            else:
+                return
+            assert items == []
+  - name: py_handler_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_idle.py: |
+        def test_raises():
+            try:
+                x = 1
+                return
+            except ValueError as err:
+                assert err == 2
   - name: ts_match
     surface: ts
     expect: match
@@ -2999,6 +3334,36 @@ rules:
             x := calc(1)
             if x != 2 {
                 t.Fatal("bad")
+            }
+        }
+  - name: go_failed_before_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            t.Fatal()
+            if items != 2 {
+                t.Fatal()
+            }
+        }
+  - name: go_both_branches_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if flag {
+                return
+            } else {
+                return
+            }
+            if items != 2 {
+                t.Fatal()
             }
         }
   - name: js_match
@@ -3305,6 +3670,26 @@ rules:
             cart = MagicMock()
             cart.total.return_value = 5
             assert cart.total() == 5
+  - name: py_call_check_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_m.py: |
+        from unittest.mock import MagicMock
+        def test_unconfigured():
+            cart = MagicMock()
+            cart.total()
+            cart.total.assert_called_once()
+  - name: py_after_return_control
+    surface: py
+    expect: clear
+    files:
+      test_m.py: |
+        from unittest.mock import MagicMock
+        def test_unconfigured():
+            cart = MagicMock()
+            return
+            assert cart.total()
   - name: rb_match
     surface: rb
     expect: match

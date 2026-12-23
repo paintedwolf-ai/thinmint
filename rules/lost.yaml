@@ -73,6 +73,32 @@ rules:
         def test_render():
             value = render(2)
             assert len(value) == 2
+  - name: py_membership_match
+    surface: py
+    expect: match
+    before:
+      test_render.py: |
+        def test_render():
+            old = render(1)
+            assert old == [1, 2]
+    files:
+      test_render.py: |
+        def test_render():
+            value = render(1)
+            assert 1 in value
+  - name: py_presence_match
+    surface: py
+    expect: match
+    before:
+      test_render.py: |
+        def test_render():
+            old = render(1)
+            assert old == [1, 2]
+    files:
+      test_render.py: |
+        def test_render():
+            value = render(1)
+            assert value is not None
   - name: go_match
     surface: go
     expect: match

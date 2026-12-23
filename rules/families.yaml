@@ -65,6 +65,45 @@ rules:
             assert bump(1) < 3
         def test_b():
             assert bump(2) > 2
+  - name: py_exact_first_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t308.py: |
+        from lib import bump
+        def test_a():
+            assert bump(1) == 2
+        def test_b():
+            assert bump(2) > 1
+  - name: py_exact_second_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t308.py: |
+        from lib import bump
+        def test_a():
+            assert bump(1) < 3
+        def test_b():
+            assert bump(2) == 3
+  - name: py_same_input_control
+    surface: py
+    expect: clear
+    files:
+      lib.py: |
+        def bump(n):
+            return n + 1
+      test_t308.py: |
+        from lib import bump
+        def test_a():
+            assert bump(1) < 3
+        def test_b():
+            assert bump(1) > 1
   - name: go_match
     surface: go
     expect: match
@@ -116,6 +155,66 @@ rules:
         func TestB(t *testing.T) {
             if bump(2) <= 2 { t.Fatal() }
         }
+  - name: go_exact_first_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestA(t *testing.T) {
+            if bump(1) != 2 {
+                t.Fatal()
+            }
+        }
+        func TestB(t *testing.T) {
+            if bump(2) <= 1 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_exact_second_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestA(t *testing.T) {
+            if bump(1) >= 3 {
+                t.Fatal()
+            }
+        }
+        func TestB(t *testing.T) {
+            if bump(2) != 3 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  - name: go_same_input_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestA(t *testing.T) {
+            if bump(1) >= 3 {
+                t.Fatal()
+            }
+        }
+        func TestB(t *testing.T) {
+            if bump(1) <= 1 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
   - name: js_match
     surface: js
     expect: match

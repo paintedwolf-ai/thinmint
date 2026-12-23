@@ -66,6 +66,26 @@ rules:
         def test_literal_same_var():
             val = "ok"
             assert val == val
+  - name: py_not_reflexive_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute():
+            return Weird()
+      test_reflexive.py: |
+        from prod import compute
+        def test_same_var():
+            val = compute()
+            assert val == val
+  - name: py_length_match
+    surface: py
+    expect: match
+    files:
+      test_reflexive.py: |
+        def test_same_length(rows):
+            size = len(rows)
+            assert size == size
   - name: go_match
     surface: go
     expect: match
@@ -99,6 +119,35 @@ rules:
             val := compute()
             if val != "expected" {
                 t.Fatal("mismatch")
+            }
+        }
+  - name: go_not_reflexive_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            val := compute()
+            if val != val {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func compute() float64 { return 0.5 }
+  - name: go_length_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            size := len(rows)
+            if size != size {
+                t.Fatal()
             }
         }
   - name: js_match
@@ -1107,6 +1156,54 @@ rules:
         def test_hidden_check():
             verify(compute())
             assert True
+  - name: py_unequal_literals_control
+    surface: py
+    expect: clear
+    files:
+      test_const.py: |
+        def test_never_true():
+            assert 1 != 1
+  - name: py_nonempty_prefix_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def name():
+            return "abc"
+      test_const.py: |
+        from prod import name
+        def test_prefix():
+            assert name().startswith("a")
+  - name: py_empty_part_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def name():
+            return "abc"
+      test_const.py: |
+        from prod import name
+        def test_part():
+            text = str(name())
+            assert "" in text
+  - name: py_false_is_false_match
+    surface: py
+    expect: match
+    files:
+      test_const.py: |
+        import unittest
+        class FlagTest(unittest.TestCase):
+            def test_flag(self):
+                self.assertFalse(False)
+  - name: py_true_is_false_control
+    surface: py
+    expect: clear
+    files:
+      test_const.py: |
+        import unittest
+        class FlagTest(unittest.TestCase):
+            def test_flag(self):
+                self.assertFalse(True)
   - name: go_hidden_check_unknown
     surface: go
     expect: unknown
@@ -1118,6 +1215,78 @@ rules:
             verify(t, compute())
             if 1 != 1 {
                 t.Fatal("impossible")
+            }
+        }
+  - name: go_unequal_literals_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if 1 == 1 {
+                t.Fatal()
+            }
+        }
+  - name: go_nonempty_prefix_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestCase(t *testing.T) {
+            if !strings.HasPrefix(name(), "a") {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func name() string { return "abc" }
+  - name: go_empty_part_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestCase(t *testing.T) {
+            if !strings.Contains(name(), "") {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func name() string { return "abc" }
+  - name: go_false_is_false_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if false {
+                t.Fatal()
+            }
+        }
+  - name: go_true_is_false_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if true {
+                t.Fatal()
             }
         }
   - name: java_hidden_check_unknown
@@ -1215,6 +1384,19 @@ rules:
         def test_same_spelling():
             a = compute()
             assert a == a
+  - name: py_not_reflexive_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute():
+            return Weird()
+      test_alias.py: |
+        from prod import compute
+        def test_shared():
+            a = compute()
+            b = a
+            assert a == b
   - name: go_match
     surface: go
     expect: match
@@ -1252,6 +1434,23 @@ rules:
                 t.Fatal("mismatch")
             }
         }
+  - name: go_not_reflexive_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            a := compute()
+            b := a
+            if a != b {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func compute() float64 { return 0.5 }
   - name: js_match
     surface: js
     expect: match

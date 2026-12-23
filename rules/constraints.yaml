@@ -536,6 +536,39 @@ rules:
         func TestEdge(t *testing.T) {
             if !strings.HasPrefix(normalize("old a"), "new") { t.Fatal() }
         }
+  - name: go_equality_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if tag("red") != "red" {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func tag(x string) string { return "red!" }
+  - name: go_suffix_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestCase(t *testing.T) {
+            if !strings.HasSuffix(tag("red"), "d") {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func tag(x string) string { return "red!" }
   - name: rs_boundary_match
     surface: rs
     expect: match
@@ -645,6 +678,28 @@ rules:
         def test_transformed_alongside_independent():
             assert bump(1) == 2
             assert "red!" in tag("red")
+  - name: py_equality_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_t307.py: |
+        from prod import tag
+        def test_unchanged():
+            assert tag("red") == "red"
+  - name: py_suffix_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def tag(text):
+            return str(text + "!")
+      test_t307.py: |
+        from prod import tag
+        def test_unchanged():
+            assert tag("red").endswith("d")
 - id: T633
   title: Degenerate result
   scope: test
@@ -698,6 +753,19 @@ rules:
             x = bump(1)
             assert x > 1
             assert x == 2
+  - name: py_exact_bounds_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t633.py: |
+        from prod import bump
+        def test_degenerate():
+            x = bump(1)
+            assert x >= 2
+            assert x <= 2
   - name: go_match
     surface: go
     expect: match
@@ -736,6 +804,25 @@ rules:
                 t.Fatal()
             }
         }
+  - name: go_exact_bounds_unknown
+    surface: go
+    expect: unknown
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            x := bump(1)
+            if x < 2 {
+                t.Fatal()
+            }
+            if x > 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
   - name: js_match
     surface: js
     expect: match

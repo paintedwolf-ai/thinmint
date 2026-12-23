@@ -48,6 +48,112 @@ rules:
             assert rows
             for item in rows:
                 assert item
+  - name: py_equal_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert item == 1
+  - name: py_contains_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert "a" in item
+  - name: py_suffix_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert item.endswith("a")
+  - name: py_at_least_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert item >= 1
+  - name: py_below_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert item < 1
+  - name: py_at_most_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert item <= 1
+  - name: py_type_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert isinstance(item, int)
+  - name: py_pattern_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        import re
+        def test_items():
+            for item in rows:
+                assert re.search("a", item)
+  - name: py_call_match
+    surface: py
+    expect: match
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                item.assert_called_once()
+  - name: py_none_control
+    surface: py
+    expect: clear
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert item is None
+  - name: py_not_equal_control
+    surface: py
+    expect: clear
+    files:
+      test_loop.py: |
+        def test_items():
+            for item in rows:
+                assert item != 2
+  - name: py_other_value_control
+    surface: py
+    expect: clear
+    files:
+      test_loop.py: |
+        def test_items():
+            count = 1
+            for item in rows:
+                assert count == 1
+  - name: py_no_loop_control
+    surface: py
+    expect: clear
+    files:
+      test_loop.py: |
+        def test_items(flag):
+            if flag:
+                assert flag == 1
   - name: go_match
     surface: go
     expect: match
@@ -80,6 +186,163 @@ rules:
             }
             for _, row := range rows {
                 if row == nil {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_equal_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if row != 1 {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_contains_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if !strings.Contains(row, "a") {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_suffix_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import (
+            "strings"
+            "testing"
+        )
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if !strings.HasSuffix(row, "a") {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_at_least_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if row < 1 {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_below_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if row >= 1 {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_at_most_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if row > 1 {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_none_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if row != nil {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_not_equal_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            for _, row := range rows {
+                if row == 2 {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_other_value_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            count := 1
+            for range rows {
+                if count != 1 {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_no_loop_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            flag := fetch()
+            if flag {
+                if flag != true {
                     t.Fatal()
                 }
             }
@@ -456,6 +719,38 @@ rules:
             rows = fetch()
             assert len(rows) > 0
             assert not any(row < 1 for row in rows)
+  - name: py_guarded_control
+    surface: py
+    expect: clear
+    files:
+      test_univ.py: |
+        def test_all_pos(flag):
+            rows = fetch()
+            if flag:
+                assert not any(row < 1 for row in rows)
+  - name: py_all_false_control
+    surface: py
+    expect: clear
+    files:
+      test_univ.py: |
+        def test_all_pos():
+            rows = fetch()
+            assert all([row < 1 for row in rows]) == False
+  - name: py_all_not_true_control
+    surface: py
+    expect: clear
+    files:
+      test_univ.py: |
+        def test_all_pos():
+            rows = fetch()
+            assert all([row < 1 for row in rows]) != True
+  - name: py_literal_rows_control
+    surface: py
+    expect: clear
+    files:
+      test_univ.py: |
+        def test_all_pos():
+            assert all(row > 1 for row in [2, 3])
   - name: go_match
     surface: go
     expect: match
@@ -490,6 +785,40 @@ rules:
             if len(rows) == 0 {
                 t.Fatal()
             }
+            if slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
+                t.Fatal()
+            }
+        }
+  - name: go_guarded_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import (
+            "slices"
+            "testing"
+        )
+        func TestCase(t *testing.T) {
+            rows := fetch()
+            if flag {
+                if slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
+                    t.Fatal()
+                }
+            }
+        }
+  - name: go_literal_rows_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import (
+            "slices"
+            "testing"
+        )
+        func TestCase(t *testing.T) {
+            rows := []int{2, 3}
             if slices.ContainsFunc(rows, func(row int) bool { return row < 1 }) {
                 t.Fatal()
             }
