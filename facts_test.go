@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -493,9 +493,9 @@ TEST(SampleSuite, Basic) {
 		},
 	}
 
-	// Verify our test covers every registered surface in graph.Surfaces().
+	// Verify our test covers every registered surface in language.Surfaces().
 	wantSurfaces := map[string]bool{}
-	for _, surf := range graph.Surfaces() {
+	for _, surf := range language.Surfaces() {
 		wantSurfaces[surf.Name] = true
 	}
 	files := map[string]string{

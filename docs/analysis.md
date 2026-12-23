@@ -27,7 +27,7 @@
 | C++ (`cpp`) | `.cc`, `.cpp`, `.cxx`, `.h`, `.hpp`, `.hxx`, `.hh` | `catch2`, `doctest`, `gmock`, `gtest` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on cpp | unsupported: no detached execution conventions in catch2, doctest, gmock, gtest | unsupported: no snapshot conventions in catch2, doctest, gmock, gtest | supported | supported | supported | unsupported: no auto-member double conventions in catch2, doctest, gmock, gtest | unsupported: no target patching conventions on cpp | unsupported: no universal quantifier hook registered on cpp | unsupported: no membership probe hook registered on cpp | unsupported: no text boundary hook registered on cpp |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
-Generated from registered adapters and framework tables with `thinmint languages --format markdown`. See [adapter registrations](../internal/graph/adapter.go), [file discovery](../internal/graph/parser.go), [declarations](../internal/graph/discover.go), [framework operands](../internal/graph/assert.go) and the [paired capability fixtures](../internal/graph/capability_matrix_test.go). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
+Generated from registered language surfaces, framework tables, and bundled rule examples with `thinmint languages --format markdown`. See [language surfaces](../internal/language/language.go), [file index](../internal/index/index.go), [framework operands](../internal/frameworks/check_row.go), and [graph conformance](../internal/graph/conformance). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
 
 ## Revision selection
 
@@ -42,7 +42,7 @@ Only files tracked by Git are read, including staged additions. Anything inside 
 Each named path has one of three outcomes:
 
 - **Analyzed.** At least one test file was read and parsed. Remaining gaps appear as warnings and unresolved tests.
-- **Nothing to analyze.** It is a file that is not a test file, for example `README.md` or production source, or a tracked directory without test files. It is mentioned on stderr. Test files are recognized by [language and name](../internal/graph/parser.go), so tests in a file with another name are not found.
+- **Nothing to analyze.** It is a file that is not a test file, for example `README.md` or production source, or a tracked directory without test files. It is mentioned on stderr. Test files are recognized by [language and name](../internal/language/language.go), so tests in a file with another name are not found.
 - **Not analyzed.** The path might hold tests that thinmint did not read. It is a test file or directory that is untracked, excluded, a symbolic link, in a submodule, missing from the work tree or too large. This also covers test files where syntax errors reach every test and directories whose only test files are untracked. The path and reason appear as a warning, on stderr and in `run.unanalyzed_paths`.
 
 A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.

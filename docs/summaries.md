@@ -12,7 +12,7 @@ Use the [operator reference](operators.md) for the typed YAML and JSON syntax. C
 
 ## How it works
 
-The [summary builder](../internal/graph/summary.go) compiles a small expression graph once per eligible definition in each source snapshot. It reuses the graph across file workers and binds fresh values and checks for every invocation. Formal dependencies include control inputs when a guard selects distinct alternatives. Two identical return bindings can establish identity even when a guard precedes them. A direct store through a parameter is represented as an effect. A subsequent independent literal response can be replayed separately.
+The [summary builder](../internal/graph/lower/summary.go) compiles a small expression graph once per eligible definition in each source snapshot. It reuses the graph across file workers and binds fresh values and checks for every invocation. Formal dependencies include control inputs when a guard selects distinct alternatives. Two identical return bindings can establish identity even when a guard precedes them. A direct store through a parameter is represented as an effect. A subsequent independent literal response can be replayed separately.
 
 Go, Python, JavaScript, TypeScript, TSX and Rust use the same transfer builder for lowered scalar expressions, local aliases and direct helper assertions. Support depends on adapter syntax. For example, Go exposes multiple return slots, and Rust supports simple tail expressions. Production conditionals are limited to an explicit two-way choice between direct scalar returns in supported statement forms. Input dependencies are structural. Algebraic cancellation, overloaded operators and implicit effects may require manual review.
 

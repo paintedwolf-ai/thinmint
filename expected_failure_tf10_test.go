@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -502,15 +504,17 @@ func TestIndexWritePlainContainerVsUnprovenReceiverAndDynamicKeyControls(t *test
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			idx := &graph.Index{}
 			tracked := make(map[string]bool, len(tc.files))
+			for p := range tc.files {
+				tracked[p] = true
+			}
+			idx := index.New(tracked, frameworks.Builtin())
 			for p, src := range tc.files {
 				if err := idx.Add(p, []byte(src)); err != nil {
 					t.Fatalf("idx.Add(%s): %v", p, err)
 				}
-				tracked[p] = true
 			}
-			tests := idx.Lowerer(tracked)(tc.testPath)
+			tests := idx.Open().Tests(tc.testPath)
 			if len(tests) != 1 {
 				t.Fatalf("expected 1 lowered test, got %d", len(tests))
 			}
