@@ -1,0 +1,217 @@
+# What can follow Should() in FluentAssertions 7.2.2 and 8.12.1. The rows are for every type of
+# value: Contain looks into a text or a collection. The reason and its values stand last. A
+# function that sets options makes the kind unknown, and so does a name without a row.
+framework: fluentassertions
+surfaces: [cs]
+bind: [{chain: fluentassertions}]
+failure: throw
+names:
+  And: {effect: step, joins: and}
+  # The value that the check before it found.
+  Which: {effect: step, returns: matched}
+  Subject: Which
+  Be:
+  - {takes: {count: [1]}, effect: check, kind: equal, compares: [method], operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: equal, compares: [method], operands: [{expected: 0}, {message: {rest: 1}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotBe:
+  - {takes: {count: [1]}, effect: check, kind: not_equal, compares: [method], operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: not_equal, compares: [method], operands: [{expected: 0}, {message: {rest: 1}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  BeSameAs: {effect: check, kind: identity, operands: [{expected: 0}, {message: {rest: 1}}]}
+  NotBeSameAs: {effect: check, kind: nonidentity, operands: [{expected: 0}, {message: {rest: 1}}]}
+  BeTrue: {effect: check, kind: truthy, operands: [{message: {rest: 0}}]}
+  BeFalse: {effect: check, kind: falsy, operands: [{message: {rest: 0}}]}
+  BeNull: {effect: check, kind: absent, operands: [{message: {rest: 0}}]}
+  NotBeNull: {effect: check, kind: present, operands: [{message: {rest: 0}}]}
+  HaveValue:
+  - {takes: {types: [text]}, effect: check, kind: present, operands: [{message: {rest: 0}}]}
+  - {takes: {count: [0]}, effect: check, kind: present}
+  - {takes: {count: [1, 2, 3]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  NotHaveValue:
+  - {takes: {types: [text]}, effect: check, kind: absent, operands: [{message: {rest: 0}}]}
+  - {takes: {count: [0]}, effect: check, kind: absent}
+  - {takes: {count: [1, 2, 3]}, effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  # Members by name, of the type of the expected value. A collection in any order. A text
+  # without regard to case.
+  BeEquivalentTo:
+  - {takes: {count: [1]}, effect: check, kind: superset, compares: [deep, partial, same_size, ignores_order], operands: [{expected: 0}], options: [{at: {argument: 0}, type: text, then: {kind: equal, compares: [ignores_case]}}]}
+  - {takes: {types: [any, text]}, effect: check, kind: superset, compares: [deep, partial, same_size, ignores_order], operands: [{expected: 0}, {message: {rest: 1}}], options: [{at: {argument: 0}, type: text, then: {kind: equal, compares: [ignores_case]}}]}
+  - {takes: {types: [any, callable]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotBeEquivalentTo:
+  - {takes: {count: [1]}, effect: check, kind: superset, compares: [deep, partial, same_size, ignores_order], operands: [{expected: 0}], options: [{at: {argument: 0}, type: text, then: {kind: equal, compares: [ignores_case]}}], negates: next}
+  - takes: {types: [any, text]}
+    effect: check
+    kind: superset
+    compares: [deep, partial, same_size, ignores_order]
+    operands: [{expected: 0}, {message: {rest: 1}}]
+    negates: next
+    options:
+    - {at: {argument: 0}, type: text, then: {kind: equal, compares: [ignores_case]}}
+  - {takes: {types: [any, callable]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  # Numbers, times and other values with an order.
+  BeGreaterThan: {effect: check, kind: gt, operands: [{bound: 0}, {message: {rest: 1}}]}
+  BeGreaterThanOrEqualTo: {effect: check, kind: ge, operands: [{bound: 0}, {message: {rest: 1}}]}
+  BeLessThan: {effect: check, kind: lt, operands: [{bound: 0}, {message: {rest: 1}}]}
+  BeLessThanOrEqualTo: {effect: check, kind: le, operands: [{bound: 0}, {message: {rest: 1}}]}
+  BeAfter: {effect: check, kind: gt, operands: [{bound: 0}, {message: {rest: 1}}]}
+  BeOnOrAfter: {effect: check, kind: ge, operands: [{bound: 0}, {message: {rest: 1}}]}
+  BeBefore: {effect: check, kind: lt, operands: [{bound: 0}, {message: {rest: 1}}]}
+  BeOnOrBefore: {effect: check, kind: le, operands: [{bound: 0}, {message: {rest: 1}}]}
+  NotBeAfter: {effect: check, kind: le, operands: [{bound: 0}, {message: {rest: 1}}]}
+  NotBeOnOrAfter: {effect: check, kind: lt, operands: [{bound: 0}, {message: {rest: 1}}]}
+  NotBeBefore: {effect: check, kind: ge, operands: [{bound: 0}, {message: {rest: 1}}]}
+  NotBeOnOrBefore: {effect: check, kind: gt, operands: [{bound: 0}, {message: {rest: 1}}]}
+  BeInRange: {effect: check, kind: within, operands: [{bound: 0, included: true}, {bound: 1, included: true}, {message: {rest: 2}}]}
+  NotBeInRange: {effect: check, kind: outside, operands: [{bound: 0, included: true}, {bound: 1, included: true}, {message: {rest: 2}}]}
+  BePositive: {effect: check, kind: gt, operands: [{bound: {value: 0}}, {message: {rest: 0}}]}
+  BeNegative: {effect: check, kind: lt, operands: [{bound: {value: 0}}, {message: {rest: 0}}]}
+  BeApproximately: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, unit: absolute}, {message: {rest: 2}}]}
+  BeCloseTo: BeApproximately
+  NotBeApproximately: {effect: check, kind: not_equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, unit: absolute}, {message: {rest: 2}}]}
+  NotBeCloseTo: NotBeApproximately
+  # Several values, or one list.
+  BeOneOf:
+  - {takes: {count: [1, 2, 3, 4, 5, 6, 7, 8], types: [integer]}, effect: check, kind: one_of, compares: [method], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1, 2, 3, 4, 5, 6, 7, 8], types: [text]}, effect: check, kind: one_of, compares: [method], operands: [{expected: {rest: 0}}]}
+  - {takes: {types: [list]}, effect: check, kind: one_of, compares: [method], operands: [{expected: 0}, {message: {rest: 1}}]}
+  BeOfType:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: exact, operands: [{expected: {type_argument: 0}}]}
+  - {takes: {types: [text]}, effect: check, kind: type, accepts_type: exact, operands: [{expected: {type_argument: 0}}, {message: {rest: 0}}]}
+  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: exact, operands: [{expected: 0}, {message: {rest: 1}}]}
+  NotBeOfType:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: exact, operands: [{expected: {type_argument: 0}}], negates: next}
+  - {takes: {types: [text]}, effect: check, kind: type, accepts_type: exact, operands: [{expected: {type_argument: 0}}, {message: {rest: 0}}], negates: next}
+  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: exact, operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  BeAssignableTo:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: {type_argument: 0}}]}
+  - {takes: {types: [text]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: {type_argument: 0}}, {message: {rest: 0}}]}
+  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: 0}, {message: {rest: 1}}]}
+  NotBeAssignableTo:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: {type_argument: 0}}], negates: next}
+  - {takes: {types: [text]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: {type_argument: 0}}, {message: {rest: 0}}], negates: next}
+  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  # A text with * and ?, or a function that decides.
+  Match:
+  - {takes: {types: [text]}, effect: check, kind: pattern, syntax: wildcard, operands: [{expected: 0}, {message: {rest: 1}}]}
+  - {takes: {types: [callable]}, effect: check, kind: predicate, operands: [{predicate: 0}, {message: {rest: 1}}]}
+  NotMatch: {effect: check, kind: pattern, syntax: wildcard, operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  MatchEquivalentOf:
+  - {takes: {count: [1]}, effect: check, kind: pattern, compares: [ignores_case], syntax: wildcard, operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: pattern, compares: [ignores_case], syntax: wildcard, operands: [{expected: 0}, {message: {rest: 1}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotMatchEquivalentOf:
+  - {takes: {count: [1]}, effect: check, kind: pattern, compares: [ignores_case], syntax: wildcard, operands: [{expected: 0}], negates: next}
+  - {takes: {types: [any, text]}, effect: check, kind: pattern, compares: [ignores_case], syntax: wildcard, operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  MatchRegex:
+  - {takes: {count: [1]}, effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}, {message: {rest: 1}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotMatchRegex: {effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  # The start and the end of a text, or of a collection.
+  StartWith:
+  - {takes: {count: [1]}, effect: check, kind: prefix, operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: prefix, operands: [{expected: 0}, {message: {rest: 1}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotStartWith: {effect: check, kind: prefix, operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  StartWithEquivalentOf:
+  - {takes: {count: [1]}, effect: check, kind: prefix, compares: [ignores_case], operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: prefix, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 1}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotStartWithEquivalentOf:
+  - {takes: {count: [1]}, effect: check, kind: prefix, compares: [ignores_case], operands: [{expected: 0}], negates: next}
+  - {takes: {types: [any, text]}, effect: check, kind: prefix, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  EndWith:
+  - {takes: {count: [1]}, effect: check, kind: suffix, operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: suffix, operands: [{expected: 0}, {message: {rest: 1}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotEndWith: {effect: check, kind: suffix, operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  EndWithEquivalentOf:
+  - {takes: {count: [1]}, effect: check, kind: suffix, compares: [ignores_case], operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: suffix, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 1}}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotEndWithEquivalentOf:
+  - {takes: {count: [1]}, effect: check, kind: suffix, compares: [ignores_case], operands: [{expected: 0}], negates: next}
+  - {takes: {types: [any, text]}, effect: check, kind: suffix, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  # An element, a part of a text, or every element of a list. The number of times can stand
+  # second.
+  Contain:
+  - takes: {count: [1]}
+    effect: check
+    kind: contains
+    compares: [method]
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}, {message: {rest: 1}}]}}
+    - {at: {argument: 0}, type: list, then: {kind: superset}}
+  - takes: {types: [any, text]}
+    effect: check
+    kind: contains
+    compares: [method]
+    operands: [{expected: 0}, {message: {rest: 1}}]
+    options:
+    - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}, {message: {rest: 1}}]}}
+    - {at: {argument: 0}, type: list, then: {kind: superset}}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotContain:
+  - takes: {count: [1]}
+    effect: check
+    kind: excludes
+    compares: [method]
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}, {message: {rest: 1}}]}}
+    - {at: {argument: 0}, type: list, then: {kind: unknown}}
+  - takes: {types: [any, text]}
+    effect: check
+    kind: excludes
+    compares: [method]
+    operands: [{expected: 0}, {message: {rest: 1}}]
+    options:
+    - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}, {message: {rest: 1}}]}}
+    - {at: {argument: 0}, type: list, then: {kind: unknown}}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  ContainEquivalentOf:
+  - {takes: {types: [text]}, effect: check, kind: contains, compares: [ignores_case], operands: [{expected: 0}, {message: {rest: 1}}], options: [{at: {argument: 1}, type: object, then: {kind: unknown}}]}
+  - {effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  NotContainEquivalentOf: {effect: check, kind: unknown, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  ContainKey: {effect: check, kind: has_key, operands: [{key: 0}, {message: {rest: 1}}]}
+  NotContainKey: {effect: check, kind: lacks_key, operands: [{key: 0}, {message: {rest: 1}}]}
+  BeEmpty: {effect: check, kind: empty, operands: [{message: {rest: 0}}]}
+  NotBeEmpty: {effect: check, kind: nonempty, operands: [{message: {rest: 0}}]}
+  HaveCount: {effect: check, kind: equal, view: size, operands: [{expected: 0}, {message: {rest: 1}}], options: [{at: {argument: 0}, type: callable, then: {kind: unknown}}]}
+  NotHaveCount: {effect: check, kind: not_equal, view: size, operands: [{expected: 0}, {message: {rest: 1}}]}
+  HaveLength: {effect: check, kind: equal, view: size, operands: [{expected: 0}, {message: {rest: 1}}]}
+  HaveCountGreaterThan: {effect: check, kind: gt, view: size, operands: [{bound: 0}, {message: {rest: 1}}]}
+  HaveCountGreaterThanOrEqualTo: {effect: check, kind: ge, view: size, operands: [{bound: 0}, {message: {rest: 1}}]}
+  HaveCountLessThan: {effect: check, kind: lt, view: size, operands: [{bound: 0}, {message: {rest: 1}}]}
+  HaveCountLessThanOrEqualTo: {effect: check, kind: le, view: size, operands: [{bound: 0}, {message: {rest: 1}}]}
+  ContainSingle:
+  - {takes: {count: [0]}, effect: check, kind: equal, view: size, operands: [{expected: {value: 1}}]}
+  - {takes: {types: [text]}, effect: check, kind: equal, view: size, operands: [{expected: {value: 1}}, {message: {rest: 0}}]}
+  - {takes: {types: [callable]}, effect: check, kind: unknown, operands: [{predicate: 0}, {message: {rest: 1}}]}
+  # One after the other, each by Equals.
+  Equal:
+  - {takes: {count: [1, 2, 3, 4, 5, 6, 7, 8], types: [integer]}, effect: check, kind: equal, compares: [elements, method], operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1, 2, 3, 4, 5, 6, 7, 8], types: [text]}, effect: check, kind: equal, compares: [elements, method], operands: [{expected: {rest: 0}}]}
+  - {takes: {types: [list]}, effect: check, kind: equal, compares: [elements, method], operands: [{expected: 0}, {message: {rest: 1}}]}
+  NotEqual: {effect: check, kind: not_equal, compares: [elements, method], operands: [{expected: 0}, {message: {rest: 1}}]}
+  BeSubsetOf: {effect: check, kind: subset, compares: [method], operands: [{expected: 0}, {message: {rest: 1}}]}
+  NotBeSubsetOf: {effect: check, kind: subset, compares: [method], operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  OnlyContain: {effect: check, kind: predicate, each: true, operands: [{predicate: 0}, {message: {rest: 1}}]}
+  # The function holds checks of its own.
+  AllSatisfy: {effect: check, use: holds_checks, subject: {argument: 0}, operands: [{message: {rest: 1}}], calls_back: each, gathers: true}
+  Satisfy: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  SatisfyRespectively: Satisfy
+  Throw: {effect: check, use: must_fail, accepts_type: subtype, operands: [{failure: {type_argument: 0}}, {message: {rest: 0}}], settles: failure, yields: fluentassertions-failure}
+  ThrowAsync: Throw
+  ThrowExactly: {effect: check, use: must_fail, accepts_type: exact, operands: [{failure: {type_argument: 0}}, {message: {rest: 0}}], settles: failure, yields: fluentassertions-failure}
+  ThrowExactlyAsync: ThrowExactly
+  ThrowWithinAsync: {effect: check, kind: unknown, use: must_fail, operands: [{limit: 0}, {failure: {type_argument: 0}}, {message: {rest: 1}}], settles: failure, yields: fluentassertions-failure}
+  # With a type argument, any other failure is accepted.
+  NotThrow: {effect: check, use: must_not_fail, operands: [{message: {rest: 0}}], options: [{at: {type_argument: 0}, then: {kind: unknown}}]}
+  NotThrowAsync: NotThrow
+  CompleteWithinAsync: {effect: check, use: must_not_fail, operands: [{limit: 0}, {message: {rest: 1}}]}

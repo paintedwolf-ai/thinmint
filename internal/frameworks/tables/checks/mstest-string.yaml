@@ -12,7 +12,7 @@ names:
   Contains:
   - {takes: {count: [2], names: [value, substring]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}]}
   - {takes: {count: [3], types: [any, any, text], names: [value, substring, message]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
-  - takes: {types: [any, any, any], names: [value, substring, comparisonType, message]}
+  - takes: {count: [3, 4, 5, 6], names: [value, substring, comparisonType, message]}
     effect: check
     kind: unknown
     subject: {argument: 0}
@@ -25,7 +25,7 @@ names:
   StartsWith:
   - {takes: {count: [2], names: [value, substring]}, effect: check, kind: prefix, subject: {argument: 0}, operands: [{expected: 1}]}
   - {takes: {count: [3], types: [any, any, text], names: [value, substring, message]}, effect: check, kind: prefix, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
-  - takes: {types: [any, any, any], names: [value, substring, comparisonType, message]}
+  - takes: {count: [3, 4, 5, 6], names: [value, substring, comparisonType, message]}
     effect: check
     kind: unknown
     subject: {argument: 0}
@@ -38,7 +38,7 @@ names:
   EndsWith:
   - {takes: {count: [2], names: [value, substring]}, effect: check, kind: suffix, subject: {argument: 0}, operands: [{expected: 1}]}
   - {takes: {count: [3], types: [any, any, text], names: [value, substring, message]}, effect: check, kind: suffix, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
-  - takes: {types: [any, any, any], names: [value, substring, comparisonType, message]}
+  - takes: {count: [3, 4, 5, 6], names: [value, substring, comparisonType, message]}
     effect: check
     kind: unknown
     subject: {argument: 0}

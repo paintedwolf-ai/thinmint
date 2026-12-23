@@ -1,0 +1,6 @@
+# A function that FluentAssertions is to run.
+framework: fluentassertions
+surfaces: [cs]
+bind: [{chain: fluentassertions-call}]
+names:
+  Should: {effect: step, yields: fluentassertions}

@@ -1,0 +1,7 @@
+# The checks in the block all run, and fail at its end.
+framework: fluentassertions
+surfaces: [cs]
+bind: [{import: FluentAssertions.Execution}]
+failure: throw
+names:
+  AssertionScope: {effect: check, use: holds_checks, subject: block, operands: [{message: {rest: 0}}], gathers: true}

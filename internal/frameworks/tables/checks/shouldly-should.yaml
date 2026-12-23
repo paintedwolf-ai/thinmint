@@ -1,0 +1,22 @@
+# The checks of Shouldly 4.3.0 that take a function: src/Shouldly/ShouldStaticClasses. A type as
+# an argument is the exact type, and a type argument takes its subtypes. A time limit can stand
+# before the message.
+framework: shouldly
+surfaces: [cs]
+bind: [{import: Shouldly.Should}]
+failure: throw
+throws: Shouldly.ShouldAssertException
+derives: {Shouldly.ShouldAssertException: System.Exception}
+names:
+  Throw:
+  - {takes: {count: [1]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], types: [any, text]}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}, {message: 1}], returns: failure}
+  - {takes: {count: [2, 3], types: [any, class]}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: 1}, {message: 2}], returns: failure}
+  - {takes: {count: [2, 3, 4]}, effect: check, kind: unknown, use: must_fail, subject: {argument: 0}, operands: [{arguments: {rest: 1}}], returns: failure}
+  ThrowAsync: Throw
+  NotThrow:
+  - {takes: {count: [1]}, effect: check, use: must_not_fail, subject: {argument: 0}, returns: result}
+  - {takes: {count: [2], types: [any, text]}, effect: check, use: must_not_fail, subject: {argument: 0}, operands: [{message: 1}], returns: result}
+  - {takes: {count: [2, 3]}, effect: check, use: must_not_fail, subject: {argument: 0}, operands: [{limit: 1}, {message: 2}], returns: result}
+  NotThrowAsync: NotThrow
+  CompleteIn: {effect: check, use: must_not_fail, subject: {argument: 0}, operands: [{limit: 1}, {message: 2}], returns: result}

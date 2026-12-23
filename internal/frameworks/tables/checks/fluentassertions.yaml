@@ -1,0 +1,12 @@
+# FluentAssertions 7.2.2 and 8.12.1, https://github.com/fluentassertions/fluentassertions. A
+# failed check throws the failure type of the test framework that is there, so no type is
+# stated.
+framework: fluentassertions
+surfaces: [cs]
+bind: [{extension: FluentAssertions}]
+names:
+  Should: {effect: step, subject: receiver, yields: fluentassertions}
+  # A function that is run by the check: shop.Invoking(s => s.Save()).Should().
+  Invoking: {effect: step, subject: {argument: 0}, yields: fluentassertions-call}
+  Awaiting: Invoking
+  Enumerating: Invoking

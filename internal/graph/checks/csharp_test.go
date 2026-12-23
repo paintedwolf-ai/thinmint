@@ -5,15 +5,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // csharpNames stands for the resolver. A name is a type of the namespaces that the
-// file uses, and a member is never in scope by itself.
+// file uses, and a member is never in scope by itself. A namespace can add methods
+// to any value.
 type csharpNames struct {
 	fake
-	types []string
+	types   []string
+	extends []string
 }
 
 func (c csharpNames) Identity(n syntax.Node) resolve.Identity {
@@ -21,7 +24,16 @@ func (c csharpNames) Identity(n syntax.Node) resolve.Identity {
 	case syntax.Call:
 		return c.Identity(n.One(syntax.PartCallee))
 	case syntax.Member:
-		return c.Member(c.Identity(n.One(syntax.PartObject)), n)
+		of := c.Identity(n.One(syntax.PartObject))
+		if of.Outcome != resolve.External {
+			name := n.One(syntax.PartName).Name()
+			for _, namespace := range c.extends {
+				if frameworks.Builtin().Extends("cs", namespace, name) {
+					return resolve.Identity{Outcome: resolve.External, Module: namespace, Members: []string{name}}
+				}
+			}
+		}
+		return c.Member(of, n)
 	case syntax.Type:
 		return c.Identity(n.One(syntax.PartName))
 	case syntax.Name:
@@ -182,18 +194,18 @@ func TestMSTestRows(t *testing.T) {
 		{`Assert.Throws<ArgumentException>(() => f())`, "must_fail subtype(lambda failure:ArgumentException)"},
 		{`Assert.ThrowsExactly<ArgumentException>(() => f())`, "must_fail exact(lambda failure:ArgumentException)"},
 		{`Assert.ThrowsException<ArgumentException>(() => f())`, "must_fail exact(lambda failure:ArgumentException)"},
-		{`Assert.Contains("a", x)`, "contains(x expected:a)"},
+		{`Assert.Contains("a", x)`, "contains method(x expected:a)"},
 		{`Assert.StartsWith("a", x)`, "prefix(x expected:a)"},
 		{`Assert.StartsWith("a", x, StringComparison.OrdinalIgnoreCase)`, "prefix ignores_case(x expected:a)"},
 		{`Assert.MatchesRegex("a+", x)`, "pattern(x expected:a+)"},
-		{`Assert.HasCount(3, x)`, "equal size(x expected:3)"},
+		{`Assert.HasCount(3, x)`, "equal(x expected:3)"},
 		{`Assert.IsEmpty(x)`, "empty(x)"},
 		{`Assert.IsGreaterThan(3, x)`, "gt(x bound:3)"},
 		{`Assert.IsInRange(1, 3, x)`, "within(x bound:1 bound:3)"},
 		{`StringAssert.Contains(x, "a")`, "contains(x expected:a)"},
 		{`StringAssert.DoesNotMatch(x, y)`, "not pattern(x expected:y)"},
 		{`CollectionAssert.AreEqual(y, x)`, "equal elements method(x expected:y)"},
-		{`CollectionAssert.AreEquivalent(y, x)`, "equal ignores_order(x expected:y)"},
+		{`CollectionAssert.AreEquivalent(y, x)`, "equal ignores_order elements method(x expected:y)"},
 		{`CollectionAssert.Contains(x, 3)`, "contains method(x expected:3)"},
 		{`CollectionAssert.AllItemsAreUnique(x)`, "(x)?"},
 	})
@@ -207,6 +219,37 @@ func TestCSharpOpposites(t *testing.T) {
 		types []string
 		pairs string
 	}{
+		"shouldly": {nil, `x.ShouldBe(3) x.ShouldNotBe(3)
+x.ShouldBe(3.1,0.1) x.ShouldNotBe(3.1,0.1)
+x.ShouldBeSameAs(y) x.ShouldNotBeSameAs(y)
+x.ShouldBeTrue() x.ShouldBeFalse()
+x.ShouldBeNull() x.ShouldNotBeNull()
+x.ShouldBeEmpty() x.ShouldNotBeEmpty()
+x.ShouldContain(3) x.ShouldNotContain(3)
+x.ShouldStartWith("a") x.ShouldNotStartWith("a")
+x.ShouldEndWith("a") x.ShouldNotEndWith("a")
+x.ShouldMatch("a") x.ShouldNotMatch("a")
+x.ShouldContainKey("a") x.ShouldNotContainKey("a")
+x.ShouldBeInRange(1,3) x.ShouldNotBeInRange(1,3)
+x.ShouldBeOneOf(1,3) x.ShouldNotBeOneOf(1,3)
+x.ShouldBeOfType<string>() x.ShouldNotBeOfType<string>()`},
+		"fluentassertions": {nil, `x.Should().Be(3) x.Should().NotBe(3)
+x.Should().BeSameAs(y) x.Should().NotBeSameAs(y)
+x.Should().BeTrue() x.Should().BeFalse()
+x.Should().BeNull() x.Should().NotBeNull()
+x.Should().BeEquivalentTo("a") x.Should().NotBeEquivalentTo("a")
+x.Should().BeAfter(y) x.Should().NotBeAfter(y)
+x.Should().BeInRange(1,3) x.Should().NotBeInRange(1,3)
+x.Should().BeCloseTo(y,1) x.Should().NotBeCloseTo(y,1)
+x.Should().BeOfType<string>() x.Should().NotBeOfType<string>()
+x.Should().Match("a*") x.Should().NotMatch("a*")
+x.Should().MatchRegex("a") x.Should().NotMatchRegex("a")
+x.Should().StartWith("a") x.Should().NotStartWith("a")
+x.Should().EndWith("a") x.Should().NotEndWith("a")
+x.Should().Contain("a") x.Should().NotContain("a")
+x.Should().ContainKey("a") x.Should().NotContainKey("a")
+x.Should().BeEmpty() x.Should().NotBeEmpty()
+x.Should().HaveCount(3) x.Should().NotHaveCount(3)`},
 		"xunit": {[]string{"Xunit.Assert"}, `Assert.True(x) Assert.False(x)
 Assert.Null(x) Assert.NotNull(x)
 Assert.Same(y,x) Assert.NotSame(y,x)
@@ -270,7 +313,7 @@ CollectionAssert.IsSubsetOf(x,y) CollectionAssert.IsNotSubsetOf(x,y)`},
 		shape := func(source string) (string, Step) {
 			var e Expression
 			var ok bool
-			readsAs(t, func(read Expression, is bool) string { e, ok = read, is; return "" }, "cs", csharpFile, csharpNames{types: c.types}, nil, map[string]reading{source: {source: source}})
+			readsAs(t, func(read Expression, is bool) string { e, ok = read, is; return "" }, "cs", csharpFile, csharpNames{types: c.types, extends: []string{"Shouldly", "FluentAssertions"}}, nil, map[string]reading{source: {source: source}})
 			i := slices.IndexFunc(e.Steps, func(s Step) bool { return s.Row.Effect == "check" })
 			if !ok || i < 0 || len(e.Gaps)+len(e.Steps[i].Gaps)+len(e.Steps[i].Unknown) > 0 {
 				t.Errorf("%s: %s is not known: %s", name, source, said(e, ok))
@@ -291,4 +334,133 @@ CollectionAssert.IsSubsetOf(x,y) CollectionAssert.IsNotSubsetOf(x,y)`},
 			}
 		}
 	}
+}
+
+func TestShouldlyRows(t *testing.T) {
+	t.Parallel()
+	names := csharpNames{types: []string{"Shouldly.Should", "Shouldly.Case", "Shouldly.StringCompareShould"}, extends: []string{"Shouldly"}}
+	readsAll(t, "cs", csharpFile, "", names, []reading{
+		{`x.ShouldBe(3)`, "equal deep method(x expected:3)"},
+		{`x.ShouldBe(3, "why")`, "equal deep method(x expected:3 message:why)"},
+		{`x.ShouldBe(3.1, 0.1)`, "equal close(x expected:3.1 tolerance:0.1)"},
+		{`x.ShouldBe(y, true)`, "equal deep method ignores_order(x expected:y)"},
+		{`x.ShouldBe(y, ignoreOrder: true)`, "equal deep method ignores_order(x expected:y)"},
+		{`x.ShouldBe("a", StringCompareShould.IgnoreCase)`, "equal ignores_case(x expected:a)"},
+		{`x.ShouldBe("a", y)`, "(x)?"},
+		{`x.ShouldNotBe(3)`, "not_equal deep method(x expected:3)"},
+		{`x.ShouldBeSameAs(y)`, "identity(x expected:y)"},
+		{`x.ShouldBeEquivalentTo(y)`, "equal deep(x expected:y)"},
+		{`x.ShouldBeTrue()`, "truthy(x)"},
+		{`x.ShouldBeNull("why")`, "absent(x message:why)"},
+		{`x.ShouldContain(3)`, "contains method(x expected:3)"},
+		{`x.ShouldContain("a", Case.Sensitive)`, "contains(x expected:a)"},
+		{`x.ShouldContain(n => n > 3)`, "contains(x predicate:lambda)"},
+		{`x.ShouldStartWith("a")`, "prefix ignores_case(x expected:a)"},
+		{`x.ShouldStartWith("a", Case.Sensitive)`, "prefix(x expected:a)"},
+		{`x.ShouldNotStartWith("a")`, "not prefix ignores_case(x expected:a)"},
+		{`x.ShouldMatch("a+")`, "pattern(x expected:a+)"},
+		{`x.ShouldBeEmpty()`, "empty(x)"},
+		{`x.ShouldHaveSingleItem()`, "equal(x expected:1)"},
+		{`x.ShouldAllBe(n => n > 3)`, "predicate each(x predicate:lambda)"},
+		{`x.ShouldContainKey("a")`, "has_key(x key:a)"},
+		{`x.ShouldBeGreaterThan(3)`, "gt(x bound:3)"},
+		{`x.ShouldBeGreaterThan(3, "why")`, "gt(x bound:3 message:why)"},
+		{`x.ShouldBePositive()`, "gt(x bound:0)"},
+		{`x.ShouldBeInRange(1, 3)`, "within(x bound:1 bound:3)"},
+		{`x.ShouldBeOneOf(1, 3)`, "one_of method(x expected:1 expected:3)"},
+		{`x.ShouldBeOfType<string>()`, "type(x expected:string)"},
+		{`x.ShouldNotBeOfType<string>()`, "not type(x expected:string)"},
+		{`x.ShouldBeAssignableTo<string>()`, "(x)?"},
+		{`x.ShouldBeUnique()`, "(x)?"},
+		{`x.ShouldSatisfyAllConditions(() => x.ShouldBe(3), () => x.ShouldNotBeNull())`, "holds_checks(lambda other:lambda arguments:x)"},
+		{`f.ShouldThrow<ArgumentException>()`, "must_fail subtype(f failure:ArgumentException)"},
+		{`f.ShouldThrow(typeof(ArgumentException))`, "must_fail exact(f failure:ArgumentException)"},
+		{`Should.Throw<ArgumentException>(() => f())`, "must_fail subtype(lambda failure:ArgumentException)"},
+		{`Should.Throw<ArgumentException>(() => f(), "why")`, "must_fail subtype(lambda failure:ArgumentException message:why)"},
+		{`Should.NotThrow(() => f())`, "must_not_fail(lambda)"},
+	})
+}
+
+func TestFluentAssertionsRows(t *testing.T) {
+	t.Parallel()
+	names := csharpNames{types: []string{"FluentAssertions.FluentActions", "FluentAssertions.Execution.AssertionScope"}, extends: []string{"FluentAssertions"}}
+	readsAll(t, "cs", csharpFile, "", names, []reading{
+		{`x.Should().Be(3)`, "equal method(x expected:3)"},
+		{`x.Should().Be(3, "why {0}", y)`, "equal method(x expected:3 message:why {0} other:y)"},
+		{`x.Should().NotBe(3)`, "not_equal method(x expected:3)"},
+		{`x.Should().BeSameAs(y)`, "identity(x expected:y)"},
+		{`x.Should().BeTrue()`, "truthy(x)"},
+		{`x.Should().BeNull()`, "absent(x)"},
+		{`x.Should().NotBeNull().And.Be(3)`, "present(x); equal method(x expected:3)"},
+		{`x.Should().BeEquivalentTo("a")`, "equal ignores_case(x expected:a)"},
+		{`x.Should().BeEquivalentTo(y, o => o.WithStrictOrdering())`, "(x)?"},
+		{`x.Should().BeGreaterThan(3)`, "gt(x bound:3)"},
+		{`x.Should().NotBeAfter(y)`, "le(x bound:y)"},
+		{`x.Should().BeInRange(1, 3)`, "within(x bound:1 bound:3)"},
+		{`x.Should().BeCloseTo(y, 0.1)`, "equal close(x expected:y tolerance:0.1)"},
+		{`x.Should().BeOneOf(1, 3)`, "one_of method(x expected:1 expected:3)"},
+		{`x.Should().BeOfType<string>()`, "type(x expected:string)"},
+		{`x.Should().NotBeAssignableTo<string>()`, "not type(x expected:string)"},
+		{`x.Should().Match("a*")`, "pattern(x expected:a*)"},
+		{`x.Should().Match(n => n > 3)`, "predicate(x predicate:lambda)"},
+		{`x.Should().MatchRegex("a+")`, "pattern(x expected:a+)"},
+		{`x.Should().StartWith("a")`, "prefix(x expected:a)"},
+		{`x.Should().NotStartWithEquivalentOf("a")`, "not prefix ignores_case(x expected:a)"},
+		{`x.Should().Contain("a")`, "contains method(x expected:a)"},
+		{`x.Should().Contain(n => n > 3)`, "contains method(x predicate:lambda)"},
+		{`x.Should().ContainKey("a")`, "has_key(x key:a)"},
+		{`x.Should().BeEmpty()`, "empty(x)"},
+		{`x.Should().HaveCount(3)`, "equal(x expected:3)"},
+		{`x.Should().HaveCount(n => n > 3)`, "(x)?"},
+		{`x.Should().ContainSingle()`, "equal(x expected:1)"},
+		{`x.Should().Equal(1, 3)`, "equal elements method(x expected:1 expected:3)"},
+		{`x.Should().OnlyContain(n => n > 3)`, "predicate each(x predicate:lambda)"},
+		{`x.Should().AllSatisfy(n => n.Should().Be(3))`, "holds_checks(lambda)"},
+		{`x.Should().HaveQuirk()`, "(x)?"},
+		{`f.Should().Throw<ArgumentException>()`, "must_fail subtype(f failure:ArgumentException)"},
+		{`f.Should().ThrowExactly<ArgumentException>()`, "must_fail exact(f failure:ArgumentException)"},
+		{`f.Should().Throw<ArgumentException>().WithMessage("a*")`, "must_fail subtype(f failure:ArgumentException); pattern ignores_case(failure expected:a*)"},
+		{`f.Should().NotThrow()`, "must_not_fail(f)"},
+		{`f.Should().NotThrow<ArgumentException>()`, "(f)?"},
+		{`FluentActions.Invoking(() => f()).Should().Throw<ArgumentException>()`, "must_fail subtype(lambda failure:ArgumentException)"},
+	})
+}
+
+func TestNSubstituteRows(t *testing.T) {
+	t.Parallel()
+	names := csharpNames{
+		types:   []string{"NSubstitute.Substitute", "NSubstitute.Arg", "NSubstitute.Received", "NSubstitute.ReceivedExtensions.Quantity"},
+		extends: []string{"NSubstitute", "NSubstitute.ReceivedExtensions", "NSubstitute.ExceptionExtensions", "NSubstitute.ReturnsExtensions"},
+	}
+	readsAll(t, "cs", csharpFile, "", names, []reading{
+		{`Substitute.For<IShop>()`, "double"},
+		{`x.Price(1).Returns(3)`, "double"},
+		{`x.Price(1).Throws(new ArgumentException())`, "double"},
+		{`x.Received().Price(1)`, "interaction"},
+		{`x.Received(2).Price(1)`, "interaction"},
+		{`x.Received(2).Price(Arg.Any<int>())`, "interaction"},
+		{`x.Received(Quantity.AtLeastOne()).Price(1)`, "interaction"},
+		{`x.DidNotReceive().Price(1)`, "interaction"},
+		{`x.ReceivedWithAnyArgs().Price(1)`, "(x)?"},
+		{`Received.InOrder(() => { x.Price(1); y.Price(2); })`, "(-)?"},
+	})
+}
+
+func TestMoqRows(t *testing.T) {
+	t.Parallel()
+	names := csharpNames{types: []string{"Moq.Mock", "Moq.Times", "Moq.It"}, extends: []string{"Moq"}}
+	readsAll(t, "cs", csharpFile, "", names, []reading{
+		{`new Mock<IShop>()`, "double"},
+		{`Mock.Of<IShop>()`, "double"},
+		{`new Mock<IShop>().Setup(s => s.Price(1)).Returns(3)`, "double"},
+		{`Mock.Get(x).Setup(s => s.Price(It.IsAny<int>())).Returns(3)`, "double"},
+		{`Mock.Get(x).Setup(s => s.Price(1)).Throws<ArgumentException>()`, "double"},
+		{`Mock.Get(x).Verify(s => s.Price(1))`, "interaction"},
+		{`Mock.Get(x).Verify(s => s.Price(1), Times.Once())`, "interaction"},
+		{`Mock.Get(x).Verify(s => s.Price(1), Times.Once)`, "interaction"},
+		{`Mock.Get(x).Verify(s => s.Price(1), Times.Never(), "why")`, "interaction"},
+		{`Mock.Get(x).Verify(s => s.Price(1), Times.Between(1, 3, Moq.Range.Inclusive))`, "interaction"},
+		{`Mock.Get(x).VerifyAll()`, "(x)?"},
+		{`Mock.Get(x).VerifyNoOtherCalls()`, "(x)?"},
+	})
 }

@@ -1,0 +1,16 @@
+# What can follow Throw() in FluentAssertions 7.2.2 and 8.12.1.
+framework: fluentassertions
+surfaces: [cs]
+bind: [{chain: fluentassertions-failure}]
+failure: throw
+names:
+  # The failure itself.
+  And: {effect: step, returns: matched}
+  Which: And
+  WithMessage: {effect: check, kind: pattern, compares: [ignores_case], syntax: wildcard, view: message, operands: [{expected: 0}, {message: {rest: 1}}]}
+  WithoutMessage: {effect: check, kind: pattern, compares: [ignores_case], syntax: wildcard, view: message, operands: [{expected: 0}, {message: {rest: 1}}], negates: next}
+  Where: {effect: check, kind: predicate, operands: [{predicate: 0}, {message: {rest: 1}}]}
+  # Those after it look at the inner failure, so they are not read.
+  WithInnerException: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}], returns: nothing}
+  WithInnerExceptionExactly: WithInnerException
+  WithParameterName: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}

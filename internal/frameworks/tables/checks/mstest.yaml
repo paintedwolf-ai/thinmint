@@ -100,7 +100,7 @@ names:
     operands: [{expected: 0}, {message: {rest: 2}}]
     options:
     - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}, {message: {rest: 2}}]}}
-  - takes: {types: [any, any, any], names: [expected, collection, comparisonType, message]}
+  - takes: {count: [3, 4, 5, 6], names: [expected, collection, comparisonType, message]}
     effect: check
     kind: unknown
     subject: {argument: 1}
@@ -120,7 +120,7 @@ names:
     operands: [{expected: 0}, {message: {rest: 2}}]
     options:
     - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}, {message: {rest: 2}}]}}
-  - takes: {types: [any, any, any], names: [notExpected, collection, comparisonType, message]}
+  - takes: {count: [3, 4, 5, 6], names: [notExpected, collection, comparisonType, message]}
     effect: check
     kind: unknown
     subject: {argument: 1}
@@ -133,7 +133,7 @@ names:
   StartsWith:
   - {takes: {count: [2], names: [expectedPrefix, value]}, effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}]}
   - {takes: {types: [any, any, text], names: [expectedPrefix, value, message]}, effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
-  - takes: {types: [any, any, any], names: [expectedPrefix, value, comparisonType, message]}
+  - takes: {count: [3, 4, 5, 6], names: [expectedPrefix, value, comparisonType, message]}
     effect: check
     kind: unknown
     subject: {argument: 1}
@@ -146,7 +146,7 @@ names:
   DoesNotStartWith:
   - {takes: {count: [2], names: [notExpectedPrefix, value]}, effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}], negates: next}
   - {takes: {types: [any, any, text], names: [notExpectedPrefix, value, message]}, effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
-  - takes: {types: [any, any, any], names: [notExpectedPrefix, value, comparisonType, message]}
+  - takes: {count: [3, 4, 5, 6], names: [notExpectedPrefix, value, comparisonType, message]}
     effect: check
     kind: unknown
     subject: {argument: 1}
@@ -160,7 +160,7 @@ names:
   EndsWith:
   - {takes: {count: [2], names: [expectedSuffix, value]}, effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}]}
   - {takes: {types: [any, any, text], names: [expectedSuffix, value, message]}, effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
-  - takes: {types: [any, any, any], names: [expectedSuffix, value, comparisonType, message]}
+  - takes: {count: [3, 4, 5, 6], names: [expectedSuffix, value, comparisonType, message]}
     effect: check
     kind: unknown
     subject: {argument: 1}
@@ -173,7 +173,7 @@ names:
   DoesNotEndWith:
   - {takes: {count: [2], names: [notExpectedSuffix, value]}, effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}], negates: next}
   - {takes: {types: [any, any, text], names: [notExpectedSuffix, value, message]}, effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
-  - takes: {types: [any, any, any], names: [notExpectedSuffix, value, comparisonType, message]}
+  - takes: {count: [3, 4, 5, 6], names: [notExpectedSuffix, value, comparisonType, message]}
     effect: check
     kind: unknown
     subject: {argument: 1}
@@ -189,11 +189,11 @@ names:
   ContainsAll:
   - {takes: {count: [2], names: [expected, collection]}, effect: check, kind: superset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
   - {takes: {types: [any, any, text], names: [expected, collection, message]}, effect: check, kind: superset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
-  - {takes: {types: [any, any, any]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
+  - {takes: {count: [3, 4, 5, 6]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
   DoesNotContainAll:
   - {takes: {count: [2], names: [notExpected, collection]}, effect: check, kind: superset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}], negates: next}
   - {takes: {types: [any, any, text], names: [notExpected, collection, message]}, effect: check, kind: superset, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}], negates: next}
-  - {takes: {types: [any, any, any]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}], negates: next}
+  - {takes: {count: [3, 4, 5, 6]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}], negates: next}
   # The one element is what the call gives. With a function first, one element must meet it.
   ContainsSingle:
   - {takes: {count: [1], names: [collection]}, effect: check, kind: equal, view: size, subject: {argument: 0}, operands: [{expected: {value: 1}}], returns: matched}
@@ -214,11 +214,11 @@ names:
   AreSequenceEqual:
   - {takes: {count: [2], names: [expected, actual]}, effect: check, kind: equal, compares: [elements, method], subject: {argument: 1}, operands: [{expected: 0}]}
   - {takes: {types: [any, any, text], names: [expected, actual, message]}, effect: check, kind: equal, compares: [elements, method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
-  - {takes: {types: [any, any, any]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
+  - {takes: {count: [3, 4, 5, 6]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
   AreNotSequenceEqual:
   - {takes: {count: [2], names: [notExpected, actual]}, effect: check, kind: not_equal, compares: [elements, method], subject: {argument: 1}, operands: [{expected: 0}]}
   - {takes: {types: [any, any, text], names: [notExpected, actual, message]}, effect: check, kind: not_equal, compares: [elements, method], subject: {argument: 1}, operands: [{expected: 0}, {message: {rest: 2}}]}
-  - {takes: {types: [any, any, any]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
+  - {takes: {count: [3, 4, 5, 6]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: {rest: 2}}]}
   # Members by name, in the order of a collection. If not strict, the actual value can have
   # more.
   AreEquivalent:

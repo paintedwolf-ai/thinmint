@@ -1,0 +1,8 @@
+# FluentActions.Invoking(() => f()).Should() of FluentAssertions.
+framework: fluentassertions
+surfaces: [cs]
+bind: [{import: FluentAssertions.FluentActions}]
+names:
+  Invoking: {effect: step, subject: {argument: 0}, yields: fluentassertions-call}
+  Awaiting: Invoking
+  Enumerating: Invoking

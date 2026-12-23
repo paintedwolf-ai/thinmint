@@ -1,0 +1,202 @@
+# Shouldly 4.3.0, https://github.com/shouldly/shouldly: src/Shouldly/ShouldlyExtensionMethods.
+# Each check stands on the value itself, and a message stands last.
+framework: shouldly
+surfaces: [cs]
+bind: [{extension: Shouldly}]
+failure: throw
+throws: Shouldly.ShouldAssertException
+derives: {Shouldly.ShouldAssertException: System.Exception}
+names:
+  # Collections are compared by their elements. Beside a text the options are for its case and
+  # its line ends.
+  ShouldBe:
+  - {takes: {count: [1]}, effect: check, kind: equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [any, real]}, effect: check, kind: equal, compares: [close], subject: receiver, operands: [{expected: 0}, {tolerance: 1, unit: absolute}, {message: 2}]}
+  - {takes: {types: [any, bool]}, effect: check, kind: equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}, {message: 2}], options: [{at: {argument: 1}, is: [true], then: {compares: [deep, method, ignores_order]}}]}
+  - takes: {count: [2]}
+    effect: check
+    kind: unknown
+    subject: receiver
+    operands: [{expected: 0}, {arguments: 1}]
+    options:
+    - {at: {argument: 1}, is: [{name: Shouldly.StringCompareShould.IgnoreCase}], then: {kind: equal, compares: [ignores_case], operands: [{expected: 0}]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.StringCompareShould.IgnoreLineEndings}], then: {kind: equal, compares: [normalized], operands: [{expected: 0}]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {kind: equal, compares: [elements, method], operands: [{expected: 0}]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {kind: equal, compares: [elements, ignores_case], operands: [{expected: 0}]}}
+  ShouldNotBe:
+  - {takes: {count: [1]}, effect: check, kind: not_equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: not_equal, compares: [deep, method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [any, real]}, effect: check, kind: not_equal, compares: [close], subject: receiver, operands: [{expected: 0}, {tolerance: 1, unit: absolute}, {message: 2}]}
+  - {takes: {count: [2]}, effect: check, kind: unknown, subject: receiver, operands: [{expected: 0}, {arguments: 1}]}
+  ShouldBeSameAs: {effect: check, kind: identity, subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  ShouldNotBeSameAs: {effect: check, kind: nonidentity, subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  # Members by name, and the types too. Collections in the same order.
+  ShouldBeEquivalentTo: {effect: check, kind: equal, compares: [deep], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  ShouldBeTrue: {effect: check, kind: truthy, subject: receiver, operands: [{message: 0}]}
+  ShouldBeFalse: {effect: check, kind: falsy, subject: receiver, operands: [{message: 0}]}
+  ShouldBeNull: {effect: check, kind: absent, subject: receiver, operands: [{message: 0}]}
+  ShouldNotBeNull: {effect: check, kind: present, subject: receiver, operands: [{message: 0}], returns: subject}
+  # In a text, without regard to case unless Case.Sensitive says so. In a collection, an
+  # element by Equals.
+  ShouldContain:
+  - {takes: {types: [integer]}, effect: check, kind: contains, compares: [method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  - takes: {count: [1]}
+    effect: check
+    kind: contains
+    compares: [method]
+    subject: receiver
+    operands: [{expected: 0}]
+    options:
+    - {at: receiver, type: text, then: {compares: [ignores_case]}}
+    - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}]}}
+  - takes: {count: [2, 3], names: [expected, caseSensitivity, customMessage]}
+    effect: check
+    kind: unknown
+    subject: receiver
+    operands: [{expected: 0}, {arguments: 1}, {message: 2}]
+    options:
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {kind: contains, operands: [{expected: 0}, {message: 2}]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {kind: contains, compares: [ignores_case], operands: [{expected: 0}, {message: 2}]}}
+  ShouldNotContain:
+  - {takes: {types: [integer]}, effect: check, kind: excludes, compares: [method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  - takes: {count: [1]}
+    effect: check
+    kind: excludes
+    compares: [method]
+    subject: receiver
+    operands: [{expected: 0}]
+    options:
+    - {at: receiver, type: text, then: {compares: [ignores_case]}}
+    - {at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}]}}
+  - takes: {count: [2, 3], names: [expected, caseSensitivity, customMessage]}
+    effect: check
+    kind: unknown
+    subject: receiver
+    operands: [{expected: 0}, {arguments: 1}, {message: 2}]
+    options:
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {kind: excludes, operands: [{expected: 0}, {message: 2}]}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {kind: excludes, compares: [ignores_case], operands: [{expected: 0}, {message: 2}]}}
+  ShouldStartWith:
+    takes: {names: [expected, caseSensitivity, customMessage]}
+    effect: check
+    kind: prefix
+    compares: [ignores_case]
+    subject: receiver
+    operands: [{expected: 0}, {message: 2}]
+    options:
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {compares: []}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {compares: [ignores_case]}}
+  ShouldNotStartWith:
+    takes: {names: [expected, caseSensitivity, customMessage]}
+    effect: check
+    kind: prefix
+    compares: [ignores_case]
+    subject: receiver
+    operands: [{expected: 0}, {message: 2}]
+    negates: next
+    options:
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {compares: []}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {compares: [ignores_case]}}
+  ShouldEndWith:
+    takes: {names: [expected, caseSensitivity, customMessage]}
+    effect: check
+    kind: suffix
+    compares: [ignores_case]
+    subject: receiver
+    operands: [{expected: 0}, {message: 2}]
+    options:
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Sensitive}], then: {compares: []}}
+    - {at: {argument: 1}, is: [{name: Shouldly.Case.Insensitive}], then: {compares: [ignores_case]}}
+  # The message can stand before or after the case.
+  ShouldNotEndWith:
+  - {takes: {count: [1]}, effect: check, kind: suffix, compares: [ignores_case], subject: receiver, operands: [{expected: 0}], negates: next}
+  - {takes: {count: [2, 3]}, effect: check, kind: unknown, subject: receiver, operands: [{expected: 0}, {arguments: {rest: 1}}]}
+  ShouldMatch: {effect: check, kind: pattern, syntax: regex, subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  ShouldNotMatch: {effect: check, kind: pattern, syntax: regex, subject: receiver, operands: [{expected: 0}, {message: 1}], negates: next}
+  ShouldBeEmpty: {effect: check, kind: empty, subject: receiver, operands: [{message: 0}]}
+  ShouldNotBeEmpty: {effect: check, kind: nonempty, subject: receiver, operands: [{message: 0}]}
+  ShouldHaveSingleItem: {effect: check, kind: equal, view: size, subject: receiver, operands: [{expected: {value: 1}}, {message: 0}], returns: matched}
+  ShouldAllBe: {effect: check, kind: predicate, each: true, subject: receiver, operands: [{predicate: 0}, {message: 1}]}
+  ShouldBeSubsetOf:
+  - {takes: {count: [1]}, effect: check, kind: subset, compares: [method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: subset, compares: [method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  ShouldContainKey: {effect: check, kind: has_key, subject: receiver, operands: [{key: 0}, {message: 1}]}
+  ShouldNotContainKey: {effect: check, kind: lacks_key, subject: receiver, operands: [{key: 0}, {message: 1}]}
+  ShouldContainKeyAndValue: {effect: check, kind: has_key, compares: [method], subject: receiver, operands: [{key: 0}, {expected: 1}, {message: 2}]}
+  ShouldBeGreaterThan:
+  - {takes: {count: [1]}, effect: check, kind: gt, subject: receiver, operands: [{bound: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: gt, subject: receiver, operands: [{bound: 0}, {message: 1}]}
+  - {takes: {count: [2, 3]}, effect: check, kind: unknown, subject: receiver, operands: [{bound: 0}, {arguments: {rest: 1}}]}
+  ShouldBeLessThan:
+  - {takes: {count: [1]}, effect: check, kind: lt, subject: receiver, operands: [{bound: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: lt, subject: receiver, operands: [{bound: 0}, {message: 1}]}
+  - {takes: {count: [2, 3]}, effect: check, kind: unknown, subject: receiver, operands: [{bound: 0}, {arguments: {rest: 1}}]}
+  ShouldBeGreaterThanOrEqualTo:
+  - {takes: {count: [1]}, effect: check, kind: ge, subject: receiver, operands: [{bound: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: ge, subject: receiver, operands: [{bound: 0}, {message: 1}]}
+  - {takes: {count: [2, 3]}, effect: check, kind: unknown, subject: receiver, operands: [{bound: 0}, {arguments: {rest: 1}}]}
+  ShouldBeLessThanOrEqualTo:
+  - {takes: {count: [1]}, effect: check, kind: le, subject: receiver, operands: [{bound: 0}]}
+  - {takes: {types: [any, text]}, effect: check, kind: le, subject: receiver, operands: [{bound: 0}, {message: 1}]}
+  - {takes: {count: [2, 3]}, effect: check, kind: unknown, subject: receiver, operands: [{bound: 0}, {arguments: {rest: 1}}]}
+  ShouldBePositive: {effect: check, kind: gt, subject: receiver, operands: [{bound: {value: 0}}, {message: 0}]}
+  ShouldBeNegative: {effect: check, kind: lt, subject: receiver, operands: [{bound: {value: 0}}, {message: 0}]}
+  ShouldBeInRange: {effect: check, kind: within, subject: receiver, operands: [{bound: 0, included: true}, {bound: 1, included: true}, {message: 2}]}
+  ShouldNotBeInRange: {effect: check, kind: outside, subject: receiver, operands: [{bound: 0, included: true}, {bound: 1, included: true}, {message: 2}]}
+  # Several values, or one list.
+  ShouldBeOneOf:
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8], types: [integer]}, effect: check, kind: one_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [list]}, effect: check, kind: one_of, compares: [method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {types: [list, text]}, effect: check, kind: one_of, compares: [method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8], types: [text]}, effect: check, kind: one_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  ShouldNotBeOneOf:
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8], types: [integer]}, effect: check, kind: none_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  - {takes: {count: [1], types: [list]}, effect: check, kind: none_of, compares: [method], subject: receiver, operands: [{expected: 0}]}
+  - {takes: {types: [list, text]}, effect: check, kind: none_of, compares: [method], subject: receiver, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8], types: [text]}, effect: check, kind: none_of, compares: [method], subject: receiver, operands: [{expected: {rest: 0}}]}
+  ShouldBeOfType:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: exact, subject: receiver, operands: [{expected: {type_argument: 0}}], returns: subject}
+  - {takes: {types: [text]}, effect: check, kind: type, accepts_type: exact, subject: receiver, operands: [{expected: {type_argument: 0}}, {message: 0}], returns: subject}
+  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: exact, subject: receiver, operands: [{expected: 0}, {message: 1}], returns: subject}
+  ShouldNotBeOfType:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: exact, subject: receiver, operands: [{expected: {type_argument: 0}}], negates: next}
+  - {takes: {types: [text]}, effect: check, kind: type, accepts_type: exact, subject: receiver, operands: [{expected: {type_argument: 0}}, {message: 0}], negates: next}
+  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: exact, subject: receiver, operands: [{expected: 0}, {message: 1}], negates: next}
+  ShouldNotBeAssignableTo:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: subtype, subject: receiver, operands: [{expected: {type_argument: 0}}], negates: next}
+  - {takes: {types: [text]}, effect: check, kind: type, accepts_type: subtype, subject: receiver, operands: [{expected: {type_argument: 0}}, {message: 0}], negates: next}
+  - {takes: {types: [class]}, effect: check, kind: type, accepts_type: subtype, subject: receiver, operands: [{expected: 0}, {message: 1}], negates: next}
+  # This one accepts null as well.
+  ShouldBeAssignableTo: {effect: check, kind: unknown, subject: receiver, operands: [{arguments: {rest: 0}}], returns: subject}
+  # What each of these asks for has no kind.
+  ShouldBeNullOrEmpty: {effect: check, kind: unknown, subject: receiver, operands: [{arguments: {rest: 0}}]}
+  ShouldNotBeNullOrEmpty: ShouldBeNullOrEmpty
+  ShouldBeNullOrWhiteSpace: ShouldBeNullOrEmpty
+  ShouldNotBeNullOrWhiteSpace: ShouldBeNullOrEmpty
+  ShouldContainWithoutWhitespace: ShouldBeNullOrEmpty
+  ShouldNotContainValueForKey: ShouldBeNullOrEmpty
+  ShouldBeUnique: ShouldBeNullOrEmpty
+  ShouldBeInOrder: ShouldBeNullOrEmpty
+  ShouldBeOfTypes: ShouldBeNullOrEmpty
+  ShouldHaveFlag: ShouldBeNullOrEmpty
+  ShouldNotHaveFlag: ShouldBeNullOrEmpty
+  ShouldBeDecoratedWith: ShouldBeNullOrEmpty
+  ShouldMatchApproved: ShouldBeNullOrEmpty
+  # Every function runs, and the check fails at the end.
+  ShouldSatisfyAllConditions:
+  - {takes: {types: [callable]}, effect: check, use: holds_checks, subject: {rest: 0}, operands: [{arguments: receiver}], gathers: true}
+  - {takes: {types: [text, callable]}, effect: check, use: holds_checks, subject: {rest: 1}, operands: [{message: 0}, {arguments: receiver}], gathers: true}
+  # A type as an argument is the exact type, and a type argument takes its subtypes. A time
+  # limit can stand before the message.
+  ShouldThrow:
+  - {takes: {count: [0]}, effect: check, use: must_fail, accepts_type: subtype, subject: receiver, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [1], types: [text]}, effect: check, use: must_fail, accepts_type: subtype, subject: receiver, operands: [{failure: {type_argument: 0}}, {message: 0}], returns: failure}
+  - {takes: {count: [1, 2], types: [class]}, effect: check, use: must_fail, accepts_type: exact, subject: receiver, operands: [{failure: 0}, {message: 1}], returns: failure}
+  - {takes: {count: [1, 2, 3]}, effect: check, kind: unknown, use: must_fail, subject: receiver, operands: [{arguments: {rest: 0}}], returns: failure}
+  ShouldThrowAsync: ShouldThrow
+  ShouldNotThrow:
+  - {takes: {count: [0]}, effect: check, use: must_not_fail, subject: receiver, returns: result}
+  - {takes: {count: [1], types: [text]}, effect: check, use: must_not_fail, subject: receiver, operands: [{message: 0}], returns: result}
+  - {takes: {count: [1, 2]}, effect: check, use: must_not_fail, subject: receiver, operands: [{limit: 0}, {message: 1}], returns: result}
+  ShouldNotThrowAsync: ShouldNotThrow
