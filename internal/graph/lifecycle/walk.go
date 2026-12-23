@@ -193,6 +193,11 @@ func unsureGap(m mark, r role) []Gap {
 	return []Gap{{At: r.at, Reason: "whether a mark keeps the test from running is not known"}}
 }
 
+// deferred reports whether a call of a function only prepares its body to run.
+func deferred(fn syntax.Node) bool {
+	return fn.Valid() && fn.Has(syntax.IsAsync) && fn.Tree().Surface().Rules.CallAsync == "deferred"
+}
+
 // register keeps a test and finds the subtests in its body.
 func (e *engine) register(f *found) {
 	for _, r := range append([]role{f.role}, f.others...) {
@@ -200,6 +205,10 @@ func (e *engine) register(f *found) {
 			m := e.markOf(r)
 			f.gaps, f.mark = append(f.gaps, unsureGap(m, r)...), f.mark.and(m)
 		}
+	}
+	if out := f.result(); (out == "" || out == ResultIgnored) && deferred(f.body.node) {
+		f.mark.unsure = true
+		f.gaps = append(f.gaps, Gap{At: f.decl, Reason: "nothing found runs the body of an async test"})
 	}
 	if f.unproven {
 		f.mark.unsure = true

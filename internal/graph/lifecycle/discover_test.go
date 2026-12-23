@@ -44,6 +44,8 @@ func TestRegistration(t *testing.T) {
 		"another base":            {"py", "a.py", []*syntax.Draft{class("A", []*syntax.Draft{dotted("plugin.TestCase")}, member("test_a"))}, ""},
 		"an annotation":           {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(st.Name("test"))), st.Func("test_b")}, "adds runs"},
 		"an imported annotation":  {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(dotted("tokio.test")))}, "adds runs"},
+		"async, with a runtime":   {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(dotted("tokio.test")), st.F(syntax.IsAsync))}, "adds runs"},
+		"async, nothing waits":    {"py", "test_a.py", []*syntax.Draft{with(st.Func("test_a"), st.F(syntax.IsAsync))}, "test_a unknown"},
 		"nested calls":            {"rb", "a.rb", []*syntax.Draft{block("RSpec.describe", texts("A"), block("describe", texts("b"), block("it", texts("c"), pass)))}, "A/b/c runs"},
 		"a call the file defines": {"rb", "a.rb", []*syntax.Draft{st.Func("it"), block("it", texts("c"), pass)}, ""},
 		"a statement in a test":   {"rb", "a.rb", []*syntax.Draft{block("it", texts("a"), st.Call(st.Name("pending"), text("later")))}, "a runs"},

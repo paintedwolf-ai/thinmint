@@ -23,6 +23,7 @@ type mark struct {
 	focus         []*focus // outermost first
 	lenient       *mark
 	expects       []role
+	settles       bool // the runner waits for what the test returns
 }
 
 // focus is a mark that keeps the tests outside it from running.
@@ -34,6 +35,7 @@ type focus struct {
 func (m mark) and(o mark) mark {
 	m.never = m.never || o.never
 	m.unsure = m.unsure || o.unsure
+	m.settles = m.settles || o.settles
 	m.when = slices.Concat(m.when, o.when)
 	m.expects = slices.Concat(m.expects, o.expects)
 	if len(o.focus) > 0 {
@@ -83,7 +85,7 @@ func (e *reader) given(m mark, at syntax.Node, is bool) mark {
 
 // markOf reads what a role says about running the test it is on.
 func (e *engine) markOf(r role) mark {
-	var m mark
+	m := mark{settles: Result(r.row.Result) == ResultSettles}
 	for _, how := range r.row.Modifies {
 		switch how {
 		case "skip":

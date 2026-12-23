@@ -1766,6 +1766,10 @@ returned value passes. A callback such as `done(reason)` is a `provided` value w
 effect `failure` when its operand is present. With any value but `ignored`, a
 test without a written check can still fail.
 
+Where a call only prepares an async body (`call.async: deferred`), the body of an
+async test runs only if something waits for it. If no row on the test or around it
+has a `result` other than `ignored`, whether the test runs is unknown.
+
 ### When something is missing
 
 A base class, provider, hook or row source outside the tree leaves an unknown
