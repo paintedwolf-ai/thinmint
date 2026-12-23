@@ -279,6 +279,7 @@ func (w *ways) catch(l leaving, accepts verdict) flow {
 		w.recordOn(&f.paths[i], caught{l.exit})
 		if l.exit.Implicit && !l.exit.Certain {
 			f.paths[i].doubted = true
+			f.paths[i].turned = &turn{before: f.paths[i].turned, unseen: true, unnamed: true} // it stands for no way of its own
 		}
 	}
 	// A possible implicit throw keeps the path modeled (p.unknown stays false),

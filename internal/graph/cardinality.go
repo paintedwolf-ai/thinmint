@@ -576,3 +576,23 @@ func (t *Test) MarkTruncatingLoops() {
 		}
 	}
 }
+
+// CanOccur reports whether the source shows that a run can take p: either
+// nothing outside the source decides it (!p.InDoubt), or p is the only path
+// on which the test can pass. Returns false (evaluated as query.Unknown) for
+// foreign, unknown, construct, merged, or skipped-test paths.
+func (t *Test) CanOccur(p *Path) bool {
+	if t == nil || p == nil || !slices.Contains(t.Paths, p) ||
+		t.bodyControlIncomplete() || t.Skipped || t.MaySkip ||
+		p.Unknown || p.Construct || p.Merged {
+		return false
+	}
+	return !p.InDoubt || (p.IsSuccessful() && t.allThatPass(func(o *Path) bool { return o == p }))
+}
+
+// allThatPass says that the test can pass, and only on paths of one kind.
+func (t *Test) allThatPass(is func(*Path) bool) bool {
+	return slices.ContainsFunc(t.Paths, (*Path).IsSuccessful) && !slices.ContainsFunc(t.Paths, func(p *Path) bool {
+		return !is(p) && (p.Unknown || p.Construct || p.IsSuccessful())
+	})
+}

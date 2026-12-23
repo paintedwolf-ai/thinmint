@@ -164,7 +164,10 @@ rules:
             from: test.paths
             as: p
             where:
-              fact: [contains, p.checks, d]
+              any:
+              - fact: [contains, p.checks, d]
+              - not:
+                  fact: [can_occur, test, p]
   witness: source_span
   risk: Probe.
   advice: Probe.

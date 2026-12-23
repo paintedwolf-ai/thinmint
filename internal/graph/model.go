@@ -135,6 +135,14 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 		}
 	}
 	if anyUnknown {
+		// If every modeled path is complete (neither unknown nor construct), has no
+		// unresolved-throw doubt before c, and executes c regardless of which way
+		// any branch went, then c is reached on every run.
+		if !slices.ContainsFunc(t.Paths, func(p *Path) bool {
+			return p.Unknown || p.Construct || !slices.Contains(p.Checks, c) || t.unresolvedThrowBefore(p, c)
+		}) {
+			return true, true
+		}
 		return false, false
 	}
 	return false, true
@@ -167,8 +175,7 @@ func (t *Test) mayRun(c *Check) bool {
 	})
 }
 
-// inDoubt says that p gets to c only through a doubtful handler or a possible
-// implicit throw.
+// inDoubt says that only code that is not in the source decides whether p gets to c.
 func (t *Test) inDoubt(p *Path, c *Check) bool {
 	return slices.Contains(p.Doubted, c) || t.unresolvedThrowBefore(p, c)
 }
@@ -605,12 +612,13 @@ type Path struct {
 	Unknown    bool
 	// Merged marks paths that differ only in operations, regions and visits.
 	// Those that are listed happen on all of them, and others may on some.
-	Merged bool
+	Merged  bool
+	InDoubt bool // only code that is not in the source decides whether a run takes it
 	// MayCatch marks a path that also stands for paths with the same checks on
 	// which a call failed and a handler took the failure.
 	MayCatch bool
 	// Doubted are the checks on this path reached only through a doubtful
-	// handler or a possible implicit throw.
+	// handler, a possible implicit throw, or a condition only unseen code decides.
 	Doubted []*Check
 	Steps   []Span // of the statements that can lead another way
 }

@@ -176,6 +176,7 @@ type about struct {
 	anySize  bool          // whoever starts the test decides how many elements it has
 	bound    int           // how often a name was given it
 	read     bool          // a name that holds it was read
+	counts   bool          // it counts the rounds of a loop
 	record   bool          // a literal of a structure
 	sized    *extents      // how many elements it has, though they may have changed
 	results  []syntax.Node // the types that the function declares for each result

@@ -1335,3 +1335,60 @@ func TestCheckOfAFailureRuns(t *testing.T) {
 		})
 	}
 }
+
+func TestAPathThatCanOccur(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want []bool // of the paths on which the test passes
+	}{
+		"one path":                     {"assert total(1) == 2", []bool{true}},
+		"a settled condition":          {"if 1 == 1:\n        assert total(1) == 2", []bool{true}},
+		"a condition no source shows":  {"if vendor.on():\n        assert total(1) == 2", []bool{false, false}},
+		"the environment":              {"import os\n    if os.environ.get('CI'):\n        assert total(1) == 2", []bool{true, true}},
+		"bypass by the environment":    {"import os\n    if os.environ.get('CI'):\n        return\n    assert total(1) == 2", []bool{true, true}},
+		"bypass by unseen code":        {"if vendor.on():\n        return\n    assert total(1) == 2", []bool{false, false}},
+		"the other path always throws": {"if vendor.on():\n        raise ValueError('on')\n    assert total(1) == 2", []bool{true}},
+		"conditional skip":             {"import pytest\n    if vendor.on():\n        pytest.skip('skip')\n    assert total(1) == 2", []bool{false}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, err := readCore(python("import vendor\nfrom shop import total\n\ndef test_total():\n    " + c.body + "\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			x := r.all()[0]
+			var got []bool
+			for _, p := range x.Paths {
+				if p.IsSuccessful() {
+					got = append(got, x.CanOccur(p))
+				} else if x.CanOccur(p) {
+					t.Errorf("%s: a path that does not pass can occur", name)
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("%s: got %v, want %v", name, got, c.want)
+			}
+			// Foreign, unknown, merged, and skipped-test paths must never report CanOccur.
+			if x.CanOccur(&graph.Path{}) {
+				t.Errorf("%s: foreign path reported CanOccur", name)
+			}
+			for _, bad := range []*graph.Path{
+				{Unknown: true},
+				{Construct: true},
+				{Merged: true},
+			} {
+				clone := *x
+				clone.Paths = append(slices.Clone(x.Paths), bad)
+				if clone.CanOccur(bad) {
+					t.Errorf("%s: %+v reported CanOccur", name, bad)
+				}
+			}
+			skipped := *x
+			skipped.Skipped = true
+			for _, p := range skipped.Paths {
+				if skipped.CanOccur(p) {
+					t.Errorf("%s: skipped test reported CanOccur", name)
+				}
+			}
+		})
+	}
+}

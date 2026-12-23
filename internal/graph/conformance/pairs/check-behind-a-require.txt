@@ -23,6 +23,10 @@ func TestX(t *testing.T) {
 	require.IsIncreasing(t, got)
 	assert.Equal(t, 3, len(got))
 }
+-- go/control/prod.go --
+package p
+
+func f(n int) []int { return make([]int, n) }
 -- go/control/x_test.go --
 package p
 
