@@ -33,7 +33,8 @@ type Scan struct {
 	files map[*syntax.Tree]*file
 }
 
-// New prepares a scan. support has the files that are not source, as for the
+// New prepares a scan. support has the files that are not source, with nil for
+// a configuration of a runner that could not be read, and otherwise as for the
 // resolver.
 func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Scan {
 	return newScan(p, set, support)

@@ -159,7 +159,9 @@ func (e *reader) markReads(t *syntax.Tree, framework string, by *frameworks.Mark
 	for _, option := range by.Configured {
 		for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
 			for _, f := range e.Settings(framework) {
-				out.add(selected(string(e.support[path.Join(dir, f.File)]), option))
+				data, there := e.support[path.Join(dir, f.File)]
+				out.any = out.any || there && data == nil
+				out.add(selected(string(data), option))
 			}
 			if dir == "." || dir == "/" {
 				break

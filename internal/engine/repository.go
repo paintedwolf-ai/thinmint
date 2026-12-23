@@ -23,16 +23,12 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // input reports whether the scan reads a file with this path.
-func input(path string) bool {
-	if _, waits := language.WaitingFor(path); waits {
-		return false
-	}
-	_, source := language.ForPath(path)
-	return source || resolve.Support(path)
+func input(path string, set *frameworks.Set) bool {
+	_, waits := language.WaitingFor(path)
+	return !waits && index.Reads(path, set)
 }
 
 type snapshot struct {
@@ -184,7 +180,11 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	if err != nil {
 		return nil, err
 	}
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
 	named := newSelection(paths)
+	named.set = conventions
 	s.named = named
 	type file struct {
 		path, oid     string
@@ -210,6 +210,9 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		if len(cols) < 3 || !strings.HasPrefix(cols[0], "100") {
 			s.bad[path] = true
 			s.warnings = append(s.warnings, path+": nonregular entry")
+			if conventions.Configures(path) {
+				tracked[path] = true // the runner follows it, so what it sets is not known
+			}
 			continue
 		}
 		if rev == "" && cols[2] != "0" {
@@ -232,7 +235,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			w.selected = named.covering(path, func(c *coverage) { c.unsupported++ }) || len(paths) == 0
 			s.waiting[path] = w
 		}
-		if !input(path) {
+		if !input(path, conventions) {
 			continue
 		}
 		if len(paths) == 0 || named.covering(path, func(*coverage) {}) {
@@ -335,7 +338,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 }
 
 // baseTreeOIDs reads only the tree metadata for base (no blobs, no parsing).
-func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err error) {
+func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad map[string]bool, err error) {
 	list, err := git("ls-tree", "-rlz", "--full-tree", base)
 	if err != nil {
 		return nil, nil, err
@@ -352,7 +355,7 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 			bad[path] = true
 			continue
 		}
-		if !input(path) {
+		if !input(path, set) {
 			continue
 		}
 		size, e := strconv.Atoi(cols[3])
@@ -370,6 +373,10 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 func (s *snapshot) finish() error {
 	open := s.index.Open()
 	s.lower, s.failed = open.Tests, open.Failed
+	for _, path := range open.UnreadSettings() {
+		s.bad[path] = true
+		s.warnings = append(s.warnings, path+": the settings of the test runner could not be parsed")
+	}
 	paths := slices.Sorted(maps.Keys(s.files))
 	found := make([]index.Code, len(paths))
 	var next atomic.Int64
