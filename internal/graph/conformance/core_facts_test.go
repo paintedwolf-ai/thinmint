@@ -1337,36 +1337,45 @@ func TestCheckOfAFailureRuns(t *testing.T) {
 }
 
 func TestHandlerRethrowAndExitPreservation(t *testing.T) {
-	// Handler throw soundness: bare, named, and aliased rethrows stay failing exit
-	// paths without fabricating an assertion check; an independent guard throwing
-	// a new assertion failure (or a distinct exception in a nested handler)
-	// preserves both the independent check identity and the failing exit path.
+	// Handler throw soundness: bare, named, aliased, and nested-handler rethrows
+	// of any active caught failure stay failing exit paths without fabricating
+	// a guard check; throwing a new assertion failure (or a distinct exception
+	// saved from an already-exited handler) preserves both the independent check
+	// identity and the failing exit path.
 	for name, tc := range map[string]struct {
+		prefix         string
 		handler        string
 		wantGuardCheck bool
 	}{
-		"bare rethrow":                {"if os.environ.get('STRICT'):\n            raise", false},
-		"named rethrow":               {"if os.environ.get('STRICT'):\n            raise failure", false},
-		"aliased named rethrow":       {"alias = failure\n        if os.environ.get('STRICT'):\n            raise alias", false},
-		"new assertion failure guard": {"if os.environ.get('STRICT'):\n            raise AssertionError('new')", true},
-		"nested handler distinct outer exception": {
+		"bare rethrow":                {"", "if os.environ.get('STRICT'):\n            raise", false},
+		"named rethrow":               {"", "if os.environ.get('STRICT'):\n            raise failure", false},
+		"aliased named rethrow":       {"", "alias = failure\n        if os.environ.get('STRICT'):\n            raise alias", false},
+		"new assertion failure guard": {"", "if os.environ.get('STRICT'):\n            raise AssertionError('new')", true},
+		"nested handler rethrowing outer caught failure": {
+			"",
 			"try:\n            raise ValueError('inner')\n        except ValueError:\n            if os.environ.get('STRICT'):\n                raise failure",
+			false,
+		},
+		"exception saved from exited handler": {
+			"saved = None\n    try:\n        raise ValueError('prior')\n    except ValueError as prior:\n        saved = prior\n    ",
+			"if os.environ.get('STRICT'):\n            raise saved",
 			true,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			src := "import os\n\ndef test_h():\n    try:\n        assert False\n    except AssertionError as failure:\n        " + tc.handler + "\n"
+			src := "import os\n\ndef test_h():\n    " + tc.prefix + "try:\n        assert False\n    except AssertionError as failure:\n        " + tc.handler + "\n"
+			assertLine := 5 + strings.Count(tc.prefix, "\n")
 			x := lowered(t, python(src))
 			var assertCheck, guardCheck *graph.Check
 			for _, k := range x.Checks {
-				if k.Line == 5 {
+				if k.Line == assertLine {
 					assertCheck = k
 				} else {
 					guardCheck = k
 				}
 			}
 			if assertCheck == nil {
-				t.Fatalf("%s: missing caught assert False check on line 5", name)
+				t.Fatalf("%s: missing caught assert False check on line %d", name, assertLine)
 			}
 			if tc.wantGuardCheck && guardCheck == nil {
 				t.Errorf("%s: expected independent guard check inside handler, got only %+v", name, x.Checks)
@@ -1395,4 +1404,16 @@ func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 			}
 		})
 	}
+
+	// Verify actual bundled T624 rule output on the nested-handler outer rethrow:
+	// the test still matches T624 (swallowing path exists) with exactly 1 check
+	// executed (no spurious guard check fabricated on the rethrow condition).
+	t.Run("bundled T624 output on nested handler outer rethrow", func(t *testing.T) {
+		plan := *pairPlan(t)
+		src := "import os\n\ndef test_h():\n    try:\n        assert False\n    except AssertionError as failure:\n        try:\n            raise ValueError('inner')\n        except ValueError:\n            if os.environ.get('STRICT'):\n                raise failure\n"
+		got, detail, _ := answer(plan, pair{Surface: "py", Rule: "T624"}, &pairCase{Expect: []string{"match"}, files: python(src)})
+		if got != "match" {
+			t.Fatalf("bundled T624 got %s (%s), want match", got, detail)
+		}
+	})
 }
