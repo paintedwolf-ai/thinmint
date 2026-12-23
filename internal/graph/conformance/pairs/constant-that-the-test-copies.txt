@@ -23,7 +23,7 @@ from shop.prices import LIMIT
 def test_price():
     known = [LIMIT]
     assert LIMIT > 0
-    known[0] == 4
+    4 in known
 -- py/control/shop/__init__.py --
 -- py/control/shop/prices.py --
 LIMIT = 3
@@ -38,7 +38,7 @@ from tests.helpers import OWN
 def test_price():
     known = [OWN]
     assert LIMIT > 0
-    known[0] == 4
+    4 in known
 -- py/unknown/shop/__init__.py --
 -- py/unknown/shop/prices.py --
 LIMIT = 3
@@ -51,4 +51,4 @@ from shop.limits import LEAST
 def test_price():
     known = [LEAST]
     assert LIMIT > 0
-    known[0] == 4
+    4 in known
