@@ -44,19 +44,17 @@ from prod import rows
 def test_a():
     for row in rows(2):
         assert row > 0
--- go/positive/prod.go --
-package a
-
-import "example.com/store"
-
-func fetch() []int { return store.Rows() }
 -- go/positive/a_test.go --
 package a
 
-import "testing"
+import (
+	"testing"
+
+	"example.com/store"
+)
 
 func TestA(t *testing.T) {
-	for _, row := range fetch() {
+	for _, row := range store.Rows() {
 		if row < 1 {
 			t.Fatal(row)
 		}
