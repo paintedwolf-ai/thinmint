@@ -48,6 +48,8 @@ func TestAnnotationOfTheLibrary(t *testing.T) {
 		"a class method under another one":    {"class A:\n    @given\n    @classmethod\n    def make(cls):\n        return [1]\n", "    c = A.make()\n", "c[0]", false},
 		"a property":                          {"class A:\n    @property\n    def made(self):\n        return [1]\n", "    c = A().made\n", "c[0]", true},
 		"a property of another kind":          {"class A:\n    @given\n    def made(self):\n        return [1]\n", "    c = A().made\n", "c[0]", false},
+		"a cached property keeps its object":  {"class A:\n    @functools.cached_property\n    def made(self):\n        return [1]\n", "    a = A()\n    b = a.made\n    b[0] = 2\n    c = a.made\n", "c[0]", false},
+		"a property gives a new object":       {"class A:\n    @property\n    def made(self):\n        return [1]\n", "    a = A()\n    b = a.made\n    b[0] = 2\n    c = a.made\n", "c[0]", true},
 		"a method of a dataclass":             {"@dataclasses.dataclass\nclass A:\n    n: int = 0\n\n    def make(self):\n        return [1]\n", "    c = A().make()\n", "c[0]", true},
 		"a method of a class that is changed": {"@given\nclass A:\n    n: int = 0\n\n    def make(self):\n        return [1]\n", "    c = A().make()\n", "c[0]", false},
 	} {

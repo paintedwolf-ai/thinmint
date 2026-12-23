@@ -119,7 +119,7 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 
 // replacing lists the annotations of a declaration that can put something else in
 // its place. Those that say how a class gives the member, and those that a row
-// describes as harmless, cannot.
+// marks as same, cannot.
 func (l *Lowerer) replacing(rules *language.Rules, n syntax.Node) (out []syntax.Node) {
 	if rules.NameReplaces != language.Yes {
 		return nil
@@ -140,7 +140,7 @@ func (l *Lowerer) replacing(rules *language.Rules, n syntax.Node) (out []syntax.
 		if value.Kind() == syntax.Call {
 			named = value.One(syntax.PartCallee)
 		}
-		if r := l.Row(named); r == nil || r.Effect != "none" {
+		if r := l.Row(named); r == nil || r.Marked != "same" {
 			out = append(out, a)
 		}
 	}
