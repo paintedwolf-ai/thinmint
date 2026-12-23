@@ -9,6 +9,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func scanBundledAdapters(t *testing.T, files map[string]string) engine.Report {
@@ -828,14 +829,6 @@ test("deep_prop_competing", () => {
   }).toThrow();
 });
 `
-		jsFindings := scanSnippet(t, "handler_env.test.js", jsSrc)
-		if hasAdapterRule(jsFindings, "direct_prop_not_competing", "T626") {
-			t.Errorf("direct process.env.KEY must not create a competing fallible op: %+v", jsFindings)
-		}
-		if !hasAdapterRule(jsFindings, "deep_prop_competing", "T626") {
-			t.Errorf("process.env.KEY.deep must create a competing fallible op (T626): %+v", jsFindings)
-		}
-
 		pySrc := `import os
 import pytest
 
@@ -849,12 +842,24 @@ def test_environ_index_competing():
         val = os.environ["KEY"]
         work(val)
 `
-		pyFindings := scanSnippet(t, "test_handler_env.py", pySrc)
-		if hasAdapterRule(pyFindings, "test_environ_get_not_competing", "T626") {
-			t.Errorf("os.environ.get with literal key must not create a competing fallible op: %+v", pyFindings)
-		}
-		if !hasAdapterRule(pyFindings, "test_environ_index_competing", "T626") {
-			t.Errorf("os.environ[\"KEY\"] must create a competing fallible op (T626): %+v", pyFindings)
+		plan := bundledPlanForTests(t)
+		for _, tc := range []struct {
+			file, src, test string
+			want            query.Truth
+		}{
+			{"handler_env.test.js", jsSrc + failingTS, "direct_prop_not_competing", query.False},
+			{"handler_env.test.js", jsSrc + failingTS, "deep_prop_competing", query.Unknown},
+			{"test_handler_env.py", pySrc + failingPy, "test_environ_get_not_competing", query.False},
+			{"test_handler_env.py", pySrc + failingPy, "test_environ_index_competing", query.Unknown},
+		} {
+			initFactTestRepo(t, map[string]string{tc.file: tc.src})
+			why, err := engine.ExplainRule(plan, engine.Options{}, "T626", tc.file+"::"+tc.test)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(why.Bindings) != 1 || why.Bindings[0].Truth != tc.want {
+				t.Errorf("%s: T626 is %+v, want %s", tc.test, why.Bindings, tc.want)
+			}
 		}
 	})
 
