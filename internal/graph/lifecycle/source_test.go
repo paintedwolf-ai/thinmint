@@ -731,6 +731,12 @@ surfaces: [js, py]
 bind: [{import: plugin}]
 names:
   give: {registers: provider, by: annotation, through: parameter, matched: name, searched: [file]}
+`
+
+const takingRows = `framework: one
+surfaces: [js, py]
+bind: [{ambient: true}]
+names:
   Test: {registers: test, by: convention, convention: {prefix: test_, kind: function}, through: parameter, matched: name, searched: [file]}
 `
 
@@ -747,7 +753,7 @@ func TestAssumptionsOfAProvider(t *testing.T) {
 			test := with(st.Func("test_a"), takes(c.takes...))
 			tree := st.File(t, st.Surface(t, surface), "a", fixture, test)
 			d := &double{imports: map[string]string{"plugin": "plugin"}, assumed: guess, trees: map[string]*syntax.Tree{"a": tree}}
-			tests, _ := discover(d, chainTables(t, givingRows), nil, tree)
+			tests, _ := discover(d, chainTables(t, givingRows, takingRows), nil, tree)
 			if len(tests) != 1 || len(tests[0].Assumed) != c.want {
 				t.Errorf("%s in %s: got %+v", name, surface, tests)
 			}
