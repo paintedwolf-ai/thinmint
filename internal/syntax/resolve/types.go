@@ -14,9 +14,9 @@ func (p *Program) Type(n syntax.Node) Identity { return p.query().typ(n) }
 type typing struct{ *query }
 
 const (
-	untyped   = "nothing establishes the type"
-	manyTypes = "its values have several types"
-	remade    = "the class may give something else than its body names"
+	untyped    = "nothing establishes the type"
+	manyTypes  = "its values have several types"
+	notAsNamed = "the class may give something else than its body names"
 )
 
 func (q typing) established(n syntax.Node) Identity {
@@ -181,13 +181,13 @@ func (q *naming) declarations(b Binding) []*decl {
 func (q typing) typeOfMember(b Binding, d *decl) Identity {
 	assumed, ok := q.asWritten(b, d)
 	if !ok {
-		return unknown(remade)
+		return unknown(notAsNamed)
 	}
 	id := q.typeOfDecl(d)
 	if b.Scope.Kind() == syntax.Class && d.value.Valid() && d.said.Kind() != syntax.Member {
 		more, ok := q.asItself(id)
 		if !ok {
-			return unknown(remade)
+			return unknown(notAsNamed)
 		}
 		assumed = also(assumed, more)
 	}
