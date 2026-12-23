@@ -97,11 +97,11 @@ func TestDoubleRecordingFactsThroughCommonTree(t *testing.T) {
 		x := run(t, "c = MagicMock()\n    alias = c.put\n    alias(1)\n    c.put.assert_called_once_with(ANY)\n    assert c.put.call_args.args[0] == 1")
 		var sawCallArgs bool
 		for _, v := range x.Values {
-			if v.Records == "arguments" && v.DoubleOf != nil {
+			if v.Records == "arguments" && v.Receiver != nil {
 				sawCallArgs = true
 				hasDirectCallee := false
 				for _, d := range v.Deps {
-					if d != nil && d.Origin != nil && d.Origin.Callee == v.DoubleOf && !d.Origin.InLoop {
+					if d != nil && d.Origin != nil && d.Origin.Callee == v.Receiver && !d.Origin.InLoop {
 						hasDirectCallee = true
 					}
 				}
@@ -129,9 +129,9 @@ func TestDoubleRecordingFactsThroughCommonTree(t *testing.T) {
 	t.Run("parent and child calls keep distinct Callee identities", func(t *testing.T) {
 		x := run(t, "c = MagicMock()\n    c.other(1)\n    c.assert_called_once_with(ANY)\n    assert c.call_args.args[0] == 1")
 		for _, v := range x.Values {
-			if v.Records == "arguments" && v.DoubleOf != nil {
+			if v.Records == "arguments" && v.Receiver != nil {
 				for _, d := range v.Deps {
-					if d != nil && d.Origin != nil && d.Origin.Callee == v.DoubleOf {
+					if d != nil && d.Origin != nil && d.Origin.Callee == v.Receiver {
 						t.Errorf("child call c.other(1) must not have parent double as Callee")
 					}
 				}
