@@ -22,6 +22,7 @@ type slot struct {
 	first    *graph.Value // what it holds on a path that has not written it
 	written  int          // the point of the walk of its first write, or 0
 	stood    int          // the point from which a double can stand in it, or 0
+	changes  rewriting    // whether the project may write it, asked once
 	declared bool         // the first write is its declaration, and nothing reads it before
 
 	since  int       // from which point of the walk first is known
@@ -36,6 +37,15 @@ type others struct {
 	slot *slot
 	next *others
 }
+
+// rewriting says whether a function of the project may write a variable.
+type rewriting int
+
+const (
+	notAsked rewriting = iota
+	unwritten
+	mayChange
+)
 
 // slotOf returns the slot of a variable in the activation that owns it.
 func (w *scope) slotOf(b resolve.Binding) *slot {
@@ -158,7 +168,6 @@ type memory struct {
 
 // about is what the walk knows of a value and the facts do not say.
 type about struct {
-	was      *graph.Value // what it was before code may have changed it
 	stands   *graph.Value // what it stands for, as the result of a call that was entered
 	literal  *syntax.LiteralValue
 	written  bool          // the literal stands where the value is used, and no name leads to it

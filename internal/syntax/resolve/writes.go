@@ -25,6 +25,29 @@ func (q *naming) outsideWrites(home syntax.Node, name string) []*decl {
 	})
 }
 
+// Rewritten reports whether a function of the project may give a variable that
+// lies outside every function another value, or a pointer to it is taken. An
+// object that nothing identifies may be the module of the variable.
+func (p *Program) Rewritten(b Binding) bool {
+	q := p.query()
+	if slices.ContainsFunc(q.declarations(b), func(d *decl) bool { return d.elsewhere() || q.addressed(d) }) {
+		return true
+	}
+	return slices.ContainsFunc(q.members[b.Name], func(w *decl) bool {
+		on := w.said.One(syntax.PartObject)
+		if !w.elsewhere() || !on.Valid() || b.Scope.Valid() && b.Scope.Kind() != syntax.Module {
+			return false
+		}
+		switch id := q.identity(on); {
+		case id.Outcome == External:
+			return !b.Scope.Valid() && id.FullName() == b.Module
+		case id.names():
+			return false // one that names the module is among the declarations
+		}
+		return q.typ(on).Outcome == Unknown
+	})
+}
+
 // rewrites lists the places that give a member another value: on the module or
 // class it belongs to, or on the variable that a node reads it from.
 func (q *naming) rewrites(n, object syntax.Node, of Identity, name string) []syntax.Node {
