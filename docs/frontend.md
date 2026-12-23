@@ -855,6 +855,8 @@ counted as a file without tests. A language is listed until every one of its
 | `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. `getter` is the member of a value in a class body that gives what reading its name gives, as `__get__` does, and `getters` lists the types of the standard library that have it. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
+| `member.setters` | list of names | Which functions set the member of an object whose name they are given? |
+| `member.names` | lists of names for module, scope and object, of reads and of values | What gives all the names of something as a map, through which they can be set? `module` gives those of the file around the call, as `globals()` does, `scope` those of the class or file around it, and `object` those of the object it is given. `reads` lists the members of the map that change nothing, and `values` those that give out what the names hold: a list can then change there, and a number keeps its value. Code in a text, as in `exec("LIMIT = 5")`, is not read: a name that only such code sets keeps the value that the source gives it. |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
 | `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
 | `member.static` | shared, apart | Does an object also have the static members of its class? `apart`: neither side has those of the other, as in JavaScript and Ruby. |
@@ -1041,7 +1043,7 @@ wildcard imports, implicit imports.
   |---|---|---|
   | `error` | The source would be invalid, so nothing is assumed. | types and values in Java, C#, Kotlin, Swift and C++; C++ macros; every name in Rust and Go; JavaScript re-exports |
   | `overloads` | Both would be candidates and the arguments would choose. The identity carries an assumption that names the other import. | functions in Java, C#, Kotlin, Swift and C++ |
-  | `last` | The later import wins. If its names are not known, the name is unknown. | Python, Ruby |
+  | `last` | The later import wins, also over an earlier declaration. If its names are not known, the name is unknown. One case has an answer with an assumption that names the import: the name surely had a meaning before, the file is in the tree, and neither it nor a file it takes all names from writes the name anywhere. | Python, Ruby |
 
   Two known suppliers are unknown, unless the arguments fit only one.
 - A bare name that nothing supplies is external only if the surface declares it

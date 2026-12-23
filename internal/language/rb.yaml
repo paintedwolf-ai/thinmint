@@ -28,6 +28,8 @@ rules:
   member.self: {names: [self], base: [super]}
   member.open: "yes"
   member.dynamic: [const_missing, define_method, method_missing]
+  member.setters: []
+  member.names: {}
   member.enter: ""
   member.private: ""
   member.accessor: any

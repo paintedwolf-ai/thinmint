@@ -172,6 +172,7 @@ type about struct {
 	results  []syntax.Node // the types that the function declares for each result
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
+	names    *closure // the function that a name stands for, if another place may put something else there
 	class    syntax.Node
 	above    *graph.Value        // the object that this names as one of a class above its own
 	declared *resolve.Identity   // the type outside the project that a function states for it

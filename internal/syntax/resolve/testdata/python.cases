@@ -1474,3 +1474,527 @@ s = S()
 t = S()
 t.run = fake
 s.run() #? s.run
+
+=== function that a test replaces by setattr
+is: shop.py:1 function
+written: t.py:4
+runs: t.py:2 function
+--- t.py
+import shop
+def fake(): return 2
+def test():
+    setattr(shop, "limit", fake)
+    shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that a fixture replaces by setattr
+is: shop.py:1 function
+written: t.py:5
+runs: t.py:2 function
+--- t.py
+import pytest, shop
+def fake(): return 2
+@pytest.fixture
+def swapped():
+    setattr(shop, "limit", fake)
+def test(swapped):
+    shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that a helper in another file replaces by setattr
+is: shop.py:1 function
+written: helper.py:2
+runs: t.py:2 function
+--- t.py
+import shop, helper
+def fake(): return 2
+def test():
+    helper.put(shop, fake)
+    shop.limit() #? shop.limit
+--- helper.py
+def put(m, f):
+    setattr(m, "limit", f)
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function called in its own file after setattr
+is: shop.py:1 function
+written: t.py:3
+runs: t.py:2 function
+--- shop.py
+def limit(): return 1
+def total(): return limit() #? limit
+--- t.py
+import shop
+def fake(): return 2
+setattr(shop, "limit", fake)
+shop.total()
+
+=== imported function that setattr replaces where it is used
+is: shop.py:1 function
+written: t.py:3
+runs: t.py:2 function
+--- cart.py
+from shop import limit
+def total(): return limit() #? limit
+--- t.py
+import cart
+def fake(): return 2
+setattr(cart, "limit", fake)
+cart.total()
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function when setattr replaces that of another module
+is: shop.py:1 function
+runs: shop.py:1 function
+--- t.py
+import shop, other
+def fake(): return 2
+setattr(other, "limit", fake)
+shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+--- other.py
+def limit(): return 3
+
+=== function when setattr replaces another one
+is: shop.py:1 function
+runs: shop.py:1 function
+--- t.py
+import shop
+def fake(): return 2
+setattr(shop, "total", fake)
+shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that a test replaces by assignment
+is: shop.py:1 function
+written: t.py:4
+runs: t.py:2 function
+--- t.py
+import shop
+def fake(): return 2
+def test():
+    shop.limit = fake
+    shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that a fixture replaces by assignment
+is: shop.py:1 function
+written: t.py:5
+runs: t.py:2 function
+--- t.py
+import pytest, shop
+def fake(): return 2
+@pytest.fixture
+def swapped():
+    shop.limit = fake
+def test(swapped):
+    shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that a helper in another file replaces by assignment
+is: shop.py:1 function
+written: helper.py:2
+runs: t.py:2 function
+--- t.py
+import shop, helper
+def fake(): return 2
+def test():
+    helper.put(shop, fake)
+    shop.limit() #? shop.limit
+--- helper.py
+def put(m, f):
+    m.limit = f
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function called in its own file after assignment
+is: shop.py:1 function
+written: t.py:3
+runs: t.py:2 function
+--- shop.py
+def limit(): return 1
+def total(): return limit() #? limit
+--- t.py
+import shop
+def fake(): return 2
+shop.limit = fake
+shop.total()
+
+=== imported function that assignment replaces where it is used
+is: shop.py:1 function
+written: t.py:3
+runs: t.py:2 function
+--- cart.py
+from shop import limit
+def total(): return limit() #? limit
+--- t.py
+import cart
+def fake(): return 2
+cart.limit = fake
+cart.total()
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function when assignment replaces that of another module
+is: shop.py:1 function
+runs: shop.py:1 function
+--- t.py
+import shop, other
+def fake(): return 2
+other.limit = fake
+shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+--- other.py
+def limit(): return 3
+
+=== function when assignment replaces another one
+is: shop.py:1 function
+runs: shop.py:1 function
+--- t.py
+import shop
+def fake(): return 2
+shop.total = fake
+shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that a test replaces by vars
+is: shop.py:1 function
+written: t.py:4
+runs: t.py:2 function
+--- t.py
+import shop
+def fake(): return 2
+def test():
+    vars(shop)["limit"] = fake
+    shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that a fixture replaces by vars
+is: shop.py:1 function
+written: t.py:5
+runs: t.py:2 function
+--- t.py
+import pytest, shop
+def fake(): return 2
+@pytest.fixture
+def swapped():
+    vars(shop)["limit"] = fake
+def test(swapped):
+    shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that a helper in another file replaces by vars
+is: shop.py:1 function
+written: helper.py:2
+runs: t.py:2 function
+--- t.py
+import shop, helper
+def fake(): return 2
+def test():
+    helper.put(shop, fake)
+    shop.limit() #? shop.limit
+--- helper.py
+def put(m, f):
+    vars(m)["limit"] = f
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function called in its own file after vars
+is: shop.py:1 function
+written: t.py:3
+runs: t.py:2 function
+--- shop.py
+def limit(): return 1
+def total(): return limit() #? limit
+--- t.py
+import shop
+def fake(): return 2
+vars(shop)["limit"] = fake
+shop.total()
+
+=== imported function that vars replaces where it is used
+is: shop.py:1 function
+written: t.py:3
+runs: t.py:2 function
+--- cart.py
+from shop import limit
+def total(): return limit() #? limit
+--- t.py
+import cart
+def fake(): return 2
+vars(cart)["limit"] = fake
+cart.total()
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function when vars replaces that of another module
+is: shop.py:1 function
+runs: shop.py:1 function
+--- t.py
+import shop, other
+def fake(): return 2
+vars(other)["limit"] = fake
+shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+--- other.py
+def limit(): return 3
+
+=== function when vars replaces another one
+is: shop.py:1 function
+runs: shop.py:1 function
+--- t.py
+import shop
+def fake(): return 2
+vars(shop)["total"] = fake
+shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that its own file replaces through globals
+is: shop.py:1 function
+written: shop.py:2
+runs: t.py:2 function
+--- t.py
+import shop
+def fake(): return 2
+shop.swap(fake)
+shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def swap(f): globals()["limit"] = f
+
+=== function when another file writes to its globals
+is: shop.py:1 function
+runs: shop.py:1 function
+--- t.py
+import shop
+def fake(): return 2
+globals()["limit"] = fake
+shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function that is read by its name
+is: shop.py:1 function
+runs: shop.py:1 function
+--- t.py
+import shop
+getattr(shop, "limit")()
+vars(shop)["limit"]()
+shop.limit() #? shop.limit
+--- shop.py
+def limit(): return 1
+def total(): return limit()
+
+=== function under a second name that setattr replaces
+is: shop.py:1 function
+written: t.py:3
+runs: t.py:2 function
+--- t.py
+import shop
+def fake(): return 2
+setattr(shop, "most", fake)
+shop.most() #? shop.most
+--- shop.py
+def limit(): return 1
+most = limit
+
+=== function that a decorator gives and setattr replaces
+is: shop.py:3 function
+written: t.py:3
+runs: t.py:2 function
+--- t.py
+import shop
+def fake(): return 2
+setattr(shop, "limit", fake)
+shop.limit() #? shop.limit
+--- shop.py
+def same(f): return f
+@same
+def limit(): return 1
+
+=== method that setattr replaces
+is: t.py:2 function
+written: t.py:6
+runs: t.py:5 function
+--- t.py
+class A:
+    def go(self): return 1
+class B:
+    def go(self): return 3
+def fake(self): return 2
+setattr(A, "go", fake)
+A().go() #? A().go
+
+=== method of a base that setattr replaces
+is: t.py:2 function
+written: t.py:5
+runs: t.py:4 function
+--- t.py
+class A:
+    def go(self): return 1
+class B(A): pass
+def fake(self): return 2
+setattr(A, "go", fake)
+B().go() #? B().go
+
+=== method when setattr replaces that of another class
+is: t.py:2 function
+runs: t.py:2 function
+--- t.py
+class A:
+    def go(self): return 1
+class B:
+    def go(self): return 3
+def fake(self): return 2
+setattr(B, "go", fake)
+A().go() #? A().go
+
+=== method when setattr replaces another one
+is: t.py:2 function
+runs: t.py:2 function
+--- t.py
+class A:
+    def go(self): return 1
+class B:
+    def go(self): return 3
+def fake(self): return 2
+setattr(A, "stop", fake)
+A().go() #? A().go
+
+=== method that a helper replaces
+is: t.py:2 function
+written: t.py:6
+runs: t.py:5 function
+--- t.py
+class A:
+    def go(self): return 1
+class B:
+    def go(self): return 3
+def fake(self): return 2
+def put(c): c.go = fake
+put(A)
+A().go() #? A().go
+
+=== class that setattr replaces
+is: shop.py:1 class
+written: t.py:3
+--- t.py
+import shop
+class Fake: pass
+setattr(shop, "Cart", Fake)
+shop.Cart() #? shop.Cart
+--- shop.py
+class Cart: pass
+
+=== class that is replaced and used in its own file
+is: shop.py:1 class
+written: t.py:3
+--- shop.py
+class Cart: pass
+def new(): return Cart() #? Cart
+--- t.py
+import shop
+class Fake: pass
+shop.Cart = Fake
+shop.new()
+
+=== method of a base that setattr replaces by a name in a variable
+is: t.py:2 function
+written: t.py:5
+runs: t.py:4 function
+--- t.py
+class A:
+    def go(self): return 1
+class B(A): pass
+def fake(self): return 2
+for name in ["go"]: setattr(A, name, fake)
+class C(B): pass
+C().go() #? C().go
+
+=== method when a name in a variable replaces one of another class
+is: t.py:2 function
+--- t.py
+class A:
+    def go(self): return 1
+class B(A): pass
+class D: pass
+def fake(self): return 2
+for name in ["go"]: setattr(D, name, fake)
+B().go() #? B().go
+
+=== method of an object whose class is replaced
+is: shop.py:2 function
+written: t.py:5
+runs: t.py:4 function
+--- t.py
+import shop
+class Fake:
+    # the class that takes its place
+    def go(self): return 2
+setattr(shop, "Cart", Fake)
+shop.Cart().go() #? shop.Cart().go
+--- shop.py
+class Cart:
+    def go(self): return 1
+
+=== method of an object in a variable whose class is replaced
+is: shop.py:2 function
+written: t.py:4
+runs: t.py:3 function
+--- t.py
+import shop
+class Fake:
+    def go(self): return 2
+shop.Cart = Fake
+cart = shop.Cart()
+cart.go() #? cart.go
+--- shop.py
+class Cart:
+    def go(self): return 1
+
+=== method of an object when another class is replaced
+is: shop.py:2 function
+runs: shop.py:2 function
+--- t.py
+import shop
+class Fake:
+    def go(self): return 2
+setattr(shop, "Order", Fake)
+shop.Cart().go() #? shop.Cart().go
+--- shop.py
+class Cart:
+    def go(self): return 1
+class Order: pass
