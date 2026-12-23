@@ -1,0 +1,79 @@
+package frameworks
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+const (
+	soupChecks = "framework: soup\nsurfaces: [go]\nbind: [{import: example.com/soup}]\nnames:\n  Same: Eq\n  Eq: {effect: check, kind: equal, operands: [{expected: 0}]}\n"
+	soupTests  = "framework: soup\nsurfaces: [go]\nbind: [{import: example.com/soup}]\nnames:\n  It: {registers: test, by: call, title: [{argument: 0}], body: [{argument: 1}]}\n"
+	soupLike   = "framework: broth\nsurfaces: [go]\nlike: testify\nbind: [{import: example.com/broth}]\n"
+)
+
+func directory(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// TestExtended adds the tables of a user to those that come with thinmint.
+func TestExtended(t *testing.T) {
+	t.Parallel()
+	dir := directory(t, map[string]string{"soup.yaml": soupChecks, "soup_tests.yaml": soupTests, "broth.yaml": soupLike})
+	for name, c := range map[string]struct {
+		path string
+		want string
+	}{
+		"nothing":   {"", "testify"},
+		"file":      {filepath.Join(dir, "soup.yaml"), "testify soup"},
+		"directory": {dir, "testify soup soup-test broth"},
+	} {
+		set, err := Extended(c.path)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var got []string
+		for _, row := range []struct{ is, module, member string }{
+			{"testify", "github.com/stretchr/testify/assert", "Equal"},
+			{"soup", "example.com/soup", "Same"},
+			{"soup-test", "example.com/soup", "It"},
+			{"broth", "example.com/broth", "Equal"},
+		} {
+			m, ok := set.Row("go", resolve.Identity{Outcome: resolve.External, Module: row.module, Members: []string{row.member}})
+			if ok && (len(m.lifecycle[0]) > 0) == (row.is == "soup-test") {
+				got = append(got, row.is)
+			}
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: got %v, want %s", name, got, c.want)
+		}
+	}
+}
+
+func TestExtendedRejects(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		files map[string]string
+		err   string
+	}{
+		"name of a built-in table": {map[string]string{"testify.yaml": soupChecks}, "there is another table checks/testify"},
+		"one name in two formats":  {map[string]string{"soup.yaml": soupChecks, "soup.yml": soupChecks}, "there is another table checks/soup"},
+		"both kinds in one file":   {map[string]string{"soup.yaml": soupChecks + "  It: {registers: test, by: call}\n"}, `unknown key "registers"`},
+		"no table":                 {map[string]string{"soup.txt": soupChecks}, "bundle needs"},
+	} {
+		if _, err := Extended(directory(t, c.files)); err == nil || !strings.Contains(err.Error(), c.err) {
+			t.Errorf("%s: got %v, want %q", name, err, c.err)
+		}
+	}
+}
