@@ -169,6 +169,7 @@ type about struct {
 	anySize  bool          // whoever starts the test decides how many elements it has
 	bound    int           // how often a name was given it
 	read     bool          // a name that holds it was read
+	counts   bool          // it counts the rounds of a loop
 	record   bool          // a literal of a structure
 	typ      syntax.Node   // the type that the source gives for it
 	pinned   bool          // a pointer leads to a part of it

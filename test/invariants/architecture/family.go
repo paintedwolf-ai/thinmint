@@ -72,6 +72,7 @@ var allowedPathFields = map[string]bool{
 	"TookThen":    true,
 	"Checks":      true,
 	"Doubted":     true,
+	"InDoubt":     true,
 	"Visits":      true,
 	"Operations":  true,
 	"Regions":     true,

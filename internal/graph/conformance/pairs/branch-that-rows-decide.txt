@@ -1,0 +1,47 @@
+obligation: "A check in a branch runs for some rows of inputs if they differ in what the branch reads."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+import pytest
+from prod import compute
+
+
+@pytest.mark.parametrize("on", [False])
+def test_a(on):
+    if on:
+        assert compute(1) == 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+import pytest
+from prod import compute
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_a(on):
+    if on:
+        assert compute(1) == 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+import pytest
+import vendorlib
+from prod import compute
+
+
+@pytest.mark.parametrize("on", vendorlib.rows())
+def test_a(on):
+    if on:
+        assert compute(1) == 2

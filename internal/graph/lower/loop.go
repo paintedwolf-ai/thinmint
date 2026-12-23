@@ -119,7 +119,6 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	if unsure && guard != nil {
 		guard.Iterates(least, most)
 	}
-	doubted := unsure && l.mayDiffer(guard, map[*graph.Value]bool{})
 	if unsure {
 		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent, ofPath: true})
 	}
@@ -129,8 +128,8 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
 			none.paths[i].unknown = none.paths[i].unknown || unsure
-			if doubted {
-				none.paths[i].turned = &turn{guard, false, none.paths[i].turned}
+			if unsure {
+				none.paths[i].turned = l.turn(guard, false, none.paths[i].turned)
 			}
 			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 		}
@@ -138,10 +137,10 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	if most == 0 {
 		l.now = flow{env: base.push()}
 	}
-	if doubted {
+	if unsure {
 		l.now.paths = slices.Clone(l.now.paths)
 		for i := range l.now.paths {
-			l.now.paths[i].turned = &turn{guard, true, l.now.paths[i].turned}
+			l.now.paths[i].turned = l.turn(guard, true, l.now.paths[i].turned)
 		}
 	}
 	if most != 1 {
@@ -322,6 +321,12 @@ func (l *looping) writes() []resolve.Binding {
 // the calls in it do as well.
 func (l *looping) carried() {
 	does := l.codeOf(l.n)
+	counted := map[*slot]bool{} // by the loop itself, which so has rounds with every value
+	for _, step := range l.n.All(syntax.PartStep) {
+		for _, b := range l.Touches(step).Writes {
+			counted[l.slotOf(b)] = true
+		}
+	}
 	seen := map[*slot]bool{}
 	for _, b := range slices.Concat(l.writes(), does.writes) {
 		s := l.slotOf(b)
@@ -330,7 +335,11 @@ func (l *looping) carried() {
 			continue
 		}
 		seen[s] = true
-		l.set(s, l.keep(&graph.Value{Span: before.Span, Kind: joinKind, Raw: before.Raw, Type: before.Type, Unknown: true, Deps: []*graph.Value{before}}))
+		now := l.keep(&graph.Value{Span: before.Span, Kind: joinKind, Raw: before.Raw, Type: before.Type, Unknown: true, Deps: []*graph.Value{before}})
+		known := l.about[now]
+		known.counts = counted[s]
+		l.about[now] = known
+		l.set(s, now)
 	}
 	if len(does.changes) == 0 && !does.open {
 		return

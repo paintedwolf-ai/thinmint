@@ -123,7 +123,9 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 		}
 	}
 	if anyUnknown {
-		return false, false
+		// Whatever sends a run another way, it does not pass there.
+		every := t.allThatPass(func(p *Path) bool { return slices.Contains(p.Checks, c) })
+		return every, every
 	}
 	return false, true
 }
@@ -148,8 +150,7 @@ func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 	return true, true
 }
 
-// inDoubt says that p gets to c only if an unresolved call throws, or by a value
-// that code may have changed.
+// inDoubt says that only code that is not in the source decides whether p gets to c.
 func (t *Test) inDoubt(p *Path, c *Check) bool {
 	return slices.Contains(p.Doubted, c) || slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
 		return ex != nil && ex.Implicit && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c] &&
@@ -514,9 +515,9 @@ type Path struct {
 	Unknown    bool
 	// Merged marks paths that differ only in operations, regions and visits.
 	// Those that are listed happen on all of them, and others may on some.
-	Merged bool
-	// Doubted are the checks that the path gets to only if a value that code may
-	// have changed has let it.
+	Merged  bool
+	InDoubt bool // only code that is not in the source decides whether a run takes it
+	// Doubted are the checks for which the same decides whether the path gets there.
 	Doubted []*Check
 	Steps   []Span // of the statements that can lead another way
 }

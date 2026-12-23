@@ -277,6 +277,9 @@ func (w *ways) catch(l leaving, accepts verdict) flow {
 	f := flow{slices.Clone(l.flow.paths), l.flow.env.push()} // the code that went on still reads the other
 	for i := range f.paths {
 		w.recordOn(&f.paths[i], caught{l.exit})
+		if l.exit.Implicit && !l.exit.Certain {
+			f.paths[i].turned = &turn{before: f.paths[i].turned, unseen: true, unnamed: true} // it stands for no way of its own
+		}
 	}
 	// Whether a call throws what the handler takes is open like every failure
 	// of a call. It leaves nothing on the path unknown.

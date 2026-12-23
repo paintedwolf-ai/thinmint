@@ -41,7 +41,7 @@ func (w *state) finish() {
 func (h *histories) facts(p path) *graph.Path {
 	history := h.of(p.last, nil)
 	events := history.events
-	out := &graph.Path{Unknown: p.unknown, Merged: history.open}
+	out := &graph.Path{Unknown: p.unknown, InDoubt: p.turned.doubts(), Merged: history.open}
 	stopped := map[*graph.Exit]bool{}
 	for _, what := range events {
 		if c, ok := what.(caught); ok {
@@ -80,7 +80,7 @@ func (h *histories) facts(p path) *graph.Path {
 
 // guard names the condition a path depends on, if there is just one.
 func guard(p path, out *graph.Path) {
-	if t := p.turned; t != nil && t.of != nil && t.before == nil && len(out.Visits) == 0 && !out.HasCaughtFailure() {
+	if t := p.turned.named(); t != nil && t.of != nil && t.before.named() == nil && len(out.Visits) == 0 && !out.HasCaughtFailure() {
 		out.Guard, out.TookThen = t.of, t.truth
 	}
 }

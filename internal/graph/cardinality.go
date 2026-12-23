@@ -554,3 +554,20 @@ func (t *Test) MarkTruncatingLoops() {
 		}
 	}
 }
+
+// Occurs reports whether the source shows that a run can take p: nothing that is not
+// in the source decides it, or no other path can pass. Where it is false, the source
+// does not show it.
+func (t *Test) Occurs(p *Path) bool {
+	if t == nil || p == nil || t.bodyControlIncomplete() || p.Unknown || p.Construct || p.Merged {
+		return false
+	}
+	return !p.InDoubt || t.allThatPass(func(o *Path) bool { return o == p })
+}
+
+// allThatPass says that the test can pass, and only on paths of one kind.
+func (t *Test) allThatPass(is func(*Path) bool) bool {
+	return slices.ContainsFunc(t.Paths, (*Path).IsSuccessful) && !slices.ContainsFunc(t.Paths, func(p *Path) bool {
+		return !is(p) && (p.Unknown || p.Construct || p.IsSuccessful())
+	})
+}

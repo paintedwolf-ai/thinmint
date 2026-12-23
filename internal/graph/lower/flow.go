@@ -21,73 +21,6 @@ type path struct {
 	turned    *turn
 }
 
-// turn is a condition that sent a path its way. Unlike a choice it stays when
-// nothing holds the value any more.
-type turn struct {
-	of     *graph.Value
-	truth  bool
-	before *turn
-}
-
-// doubts says that a path came its way by a value that code may have changed. The
-// source shows neither that the test can go this way nor that it cannot.
-func (m *memory) doubts(t *turn) bool {
-	for ; t != nil; t = t.before {
-		if m.mayDiffer(t.of, map[*graph.Value]bool{}) {
-			return true
-		}
-	}
-	return false
-}
-
-// mayDiffer says that code may have put a value, or one that it is read from, in the
-// place of another. It then depends on what was there and on what may have done it.
-func (m *memory) mayDiffer(v *graph.Value, seen map[*graph.Value]bool) bool {
-	if v == nil || seen[v] {
-		return false
-	}
-	seen[v] = true
-	if v.Unknown && v.Kind == "id" && len(v.Deps) > 1 || m.mayDiffer(v.SizeOf, seen) {
-		return true
-	}
-	from := v.IterSources
-	if v.Kind == expressionKind || v.Kind == "member" {
-		from = v.Args
-	}
-	return slices.ContainsFunc(from, func(x *graph.Value) bool { return m.mayDiffer(x, seen) })
-}
-
-// anyTurn stands for the turns of paths that became one though they differ.
-var anyTurn = &turn{}
-
-func (t *turn) same(o *turn) bool {
-	for t != o {
-		if t == nil || o == nil || t.of != o.of || t.truth != o.truth {
-			return false
-		}
-		t, o = t.before, o.before
-	}
-	return true
-}
-
-func (t *turn) or(o *turn) *turn {
-	if t.same(o) {
-		return t
-	}
-	return anyTurn
-}
-
-// without forgets a condition that turned out to be what a check states.
-func (t *turn) without(guard *graph.Value) *turn {
-	switch {
-	case t == nil || t == anyTurn:
-		return t
-	case t.of == guard:
-		return t.before
-	}
-	return &turn{t.of, t.truth, t.before.without(guard)}
-}
-
 // turnedBefore returns what makes every path forget the conditions that it takes
 // from now on. The parts of a condition are no conditions of their own.
 func (f *flow) turnedBefore() func() {
@@ -227,7 +160,7 @@ func (w *ways) record(what any) {
 }
 
 func (w *ways) recordOn(p *path, what any) {
-	if c, ok := what.(*graph.Check); ok && w.doubts(p.turned) {
+	if c, ok := what.(*graph.Check); ok && p.turned.doubts() {
 		p.last = p.last.then(doubted{c})
 	}
 	p.last = p.last.then(what)
@@ -536,22 +469,40 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 	if w.dependsOnEnd(guard) {
 		defer func() { yes, no = yes.doubtful(), no.doubtful() }()
 	}
-	if guard == nil {
-		yes.paths, no.paths = slices.Clone(w.now.paths), slices.Clone(w.now.paths)
-		return yes, no
+	found := make([]answered, len(w.now.paths))
+	for i := range w.now.paths {
+		if guard != nil {
+			found[i].is, found[i].known = w.truth(&w.now.paths[i], guard)
+		}
 	}
-	for _, p := range w.now.paths {
-		is, known := w.truth(&p, guard)
+	// If all paths came the same way but the condition differs between them, its parts
+	// have decided it, and their turns are forgotten.
+	byParts := false
+	for i, p := range w.now.paths {
+		if !p.turned.same(w.now.paths[0].turned) {
+			byParts = false
+			break
+		}
+		byParts = byParts || found[i] != found[0]
+	}
+	for i, p := range w.now.paths {
+		is, known := found[i].is, found[i].known
 		if !known {
 			a, b := p, p
-			a.known = w.more(a.known, guard, nil, true)
-			b.known = w.more(b.known, guard, nil, false)
-			a.turned, b.turned = &turn{guard, true, p.turned}, &turn{guard, false, p.turned}
+			if guard != nil {
+				a.known = w.more(a.known, guard, nil, true)
+				b.known = w.more(b.known, guard, nil, false)
+			}
+			a.turned, b.turned = w.turn(guard, true, p.turned), w.turn(guard, false, p.turned)
 			yes.paths, no.paths = append(yes.paths, a), append(no.paths, b)
 			continue
 		}
-		if composed(guard) {
-			p.turned = &turn{guard, is, p.turned} // its parts have decided it
+		switch {
+		case byParts:
+			p.turned = w.turn(guard, is, p.turned)
+			p.turned.unnamed = !composed(guard)
+		case composed(guard):
+			p.turned = &turn{of: guard, truth: is, before: p.turned, share: 1}
 		}
 		if is {
 			yes.paths = append(yes.paths, p)

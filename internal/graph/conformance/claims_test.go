@@ -185,6 +185,21 @@ var claims = []claim{
 	{"loop over a name that nothing declares", "py", "T621", "unknown", "for x in missing:\n        assert x == 'a'"},
 	{"loop over a method of the arguments", "py", "T621", "unknown", "import sys\n    for x in sys.argv[1:].rest():\n        assert x == 'a'"},
 
+	// A check that only code outside the source lets run may never run.
+	{"left by a condition that no source shows", "py", "T409", "unknown", "if other(1):\n        return\n    assert shop.price(1) == 2"},
+	{"left by the environment", "py", "T409", "clear", "import os\n    if os.environ.get('CI'):\n        return\n    assert shop.price(1) == 2"},
+	{"left by the environment and what no source shows", "py", "T409", "unknown", "import os\n    if os.environ.get('CI') and other(1):\n        assert shop.price(1) == 2"},
+	{"in some rounds of a loop", "py", "T409", "clear", "for x in ['a', 'b']:\n        if x == 'b':\n            assert shop.price(1) == 2"},
+	{"after a condition that leaves nothing", "py", "T409", "clear", "if other(1):\n        shop.price(2)\n    assert shop.price(1) == 2"},
+	{"after a condition that skips", "py", "T409", "clear", "import pytest\n    if other(1):\n        pytest.skip()\n    assert shop.price(1) == 2"},
+	{"after a condition inside another", "py", "T409", "unknown", "if other(1):\n        if other(2):\n            shop.price(2)\n        assert shop.price(1) == 2"},
+	{"after two of three ways", "py", "T409", "unknown", "if other(1):\n        shop.price(2)\n    elif other(2):\n        shop.price(3)\n    else:\n        return\n    assert shop.price(1) == 2"},
+	{"left by a condition of two parts", "py", "T409", "unknown", "if not (other(1) and other(2)):\n        return\n    assert shop.price(1) == 2"},
+	{"after a call that must throw", "py", "T409", "unknown", "try:\n        other(1)\n        return\n    except Exception:\n        pass\n    assert shop.price(1) == 2"},
+	{"after a call that may throw", "py", "T409", "clear", "try:\n        other(1)\n    except Exception:\n        pass\n    assert shop.price(1) == 2"},
+	{"in a loop that counts", "go", "T409", "clear", "for i := 0; i < 3; i++ {\n\t\tif Name(\"red\") != \"red\" {\n\t\t\tt.Fatal()\n\t\t}\n\t}"},
+	{"in a loop that counts to what no source shows", "go", "T409", "unknown", "for i := 0; i < limit(); i++ {\n\t\tif Name(\"red\") != \"red\" {\n\t\t\tt.Fatal()\n\t\t}\n\t}"},
+
 	// Two conditions of one check are two checks.
 	{"two parts of a text", "py", "T307", "match", "out = shop.label('alpha')\n    assert 'alpha' in out and 'al' in out"},
 	{"a part that the input does not have", "py", "T307", "clear", "out = shop.label('alpha')\n    assert 'alpha' in out and 'beta' in out"},

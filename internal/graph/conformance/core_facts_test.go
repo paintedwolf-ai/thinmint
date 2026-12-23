@@ -1195,3 +1195,33 @@ func TestReasonOfAPath(t *testing.T) {
 		}
 	}
 }
+
+func TestAPathThatOccurs(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want []bool // of the paths on which the test passes
+	}{
+		"one path":                     {"assert total(1) == 2", []bool{true}},
+		"a settled condition":          {"if 1 == 1:\n        assert total(1) == 2", []bool{true}},
+		"a condition no source shows":  {"if vendor.on():\n        assert total(1) == 2", []bool{false, false}},
+		"the environment":              {"import os\n    if os.environ.get('CI'):\n        assert total(1) == 2", []bool{true, true}},
+		"the other path always throws": {"if vendor.on():\n        raise ValueError('on')\n    assert total(1) == 2", []bool{true}},
+	} {
+		r, err := readCore(python("import vendor\nfrom shop import total\n\ndef test_total():\n    " + c.body + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := r.all()[0]
+		var got []bool
+		for _, p := range x.Paths {
+			if p.IsSuccessful() {
+				got = append(got, x.Occurs(p))
+			} else if x.Occurs(p) {
+				t.Errorf("%s: a path that does not pass occurs", name)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", name, got, c.want)
+		}
+	}
+}
