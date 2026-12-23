@@ -99,7 +99,7 @@ func (w *state) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 		return
 	}
 	before := flow{slices.Clone(w.now.paths), w.now.env}
-	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Check: check, Implicit: check == nil}
+	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Check: check, Implicit: check == nil, Order: w.nextOrder()}
 	l.flow = flow{slices.Clone(w.now.paths), w.now.env}
 	for i := range l.flow.paths {
 		p := &l.flow.paths[i]
@@ -163,6 +163,30 @@ func (w *state) take(base *env, out []leaving, wants func(*leaving) bool) {
 type waiting struct {
 	before *waiting
 	exit   *leaving
+}
+
+// leading is where a path goes after the cleanup. Exits that say nothing more
+// about it than how and what they leave lead to the same place.
+type leading struct {
+	before  *waiting
+	exit    *leaving // one that says more
+	by      string
+	to      *target
+	settled bool
+}
+
+func (w *waiting) leads() leading {
+	switch {
+	case w == nil:
+		return leading{}
+	case w.exit == nil:
+		return leading{before: w.before, by: "end of the region"}
+	}
+	x := w.exit
+	if x.value != nil || !x.settled && (len(x.failure.types)+len(x.failure.names) > 0 || x.exit.Check != nil) {
+		return leading{before: w.before, exit: x}
+	}
+	return leading{before: w.before, by: x.by, to: x.to, settled: x.settled}
 }
 
 // cleaning is code that runs on every way out of a region, once.

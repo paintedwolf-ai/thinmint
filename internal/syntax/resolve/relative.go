@@ -17,11 +17,11 @@ const (
 
 // provides is what a file gives to those that import it by its path: what it
 // states as exported, or what it puts on the object that they get.
-func (q *query) provides(f *file, name string, r role, at syntax.Node) Identity {
+func (q *importing) provides(f *file, name string, r role, at syntax.Node) Identity {
 	return q.answer(visit{file: f, name: name, role: r, at: at}, unknown(absent), func() Identity { return q.stating(f, name, r, at) })
 }
 
-func (q *query) stating(f *file, name string, r role, at syntax.Node) Identity {
+func (q *importing) stating(f *file, name string, r role, at syntax.Node) Identity {
 	if d := f.exports[name]; d != nil {
 		return q.imported(f, d)
 	}
@@ -30,7 +30,7 @@ func (q *query) stating(f *file, name string, r role, at syntax.Node) Identity {
 	}
 	if name == standard {
 		if ds := f.top(standard); len(ds) > 0 {
-			return q.pick(ds, asking{file: f, name: name, at: at, role: r})
+			return q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
 		}
 		return unknown(absent) // a wildcard does not pass it on
 	}
@@ -58,12 +58,12 @@ func (f *file) top(name string) []*decl {
 }
 
 // local is a declaration of the file that it exports under another name or its own.
-func (q *query) local(f *file, d *decl) Identity {
+func (q *importing) local(f *file, d *decl) Identity {
 	ds := f.top(d.name)
 	if len(ds) == 0 {
 		return unknown(undeclared)
 	}
-	return q.pick(ds, asking{file: f, name: d.name, at: d.entry})
+	return q.naming.pick(ds, asking{file: f, name: d.name, at: d.entry})
 }
 
 // stands reports whether a node is the object that a file puts its exports on,
@@ -150,7 +150,7 @@ func (f *file) last() (d *decl, ok bool) {
 }
 
 // object is what one of the names of that object stands for in its own file.
-func (q *query) object(f *file, n syntax.Node) Identity {
+func (q *importing) object(f *file, n syntax.Node) Identity {
 	if n.Kind() == syntax.Name && (f.apart || len(f.whole) > 0 && !f.joined) {
 		return unknown(reworked)
 	}
@@ -159,7 +159,7 @@ func (q *query) object(f *file, n syntax.Node) Identity {
 
 // handed is what loading a file gives. The module stands for the object with
 // its exports, unless the file gives something else as a whole.
-func (q *query) handed(id Identity) Identity {
+func (q *importing) handed(id Identity) Identity {
 	if id.Outcome != Definite || id.Decl.Kind() != syntax.Module {
 		return id
 	}
@@ -171,12 +171,12 @@ func (q *query) handed(id Identity) Identity {
 	case d == nil, d.value.Valid() && d.value.Kind() == syntax.Collection:
 		return id
 	}
-	id = q.answer(visit{file: f}, unknown(itsOwn), func() Identity { return q.variable(f, []*decl{d}, syntax.Node{}) })
+	id = q.answer(visit{file: f}, unknown(itsOwn), func() Identity { return q.naming.variable(f, []*decl{d}, syntax.Node{}) })
 	return id
 }
 
 // put is a member of what a file without stated exports gives.
-func (q *query) put(f *file, name string, r role, at syntax.Node) Identity {
+func (q *importing) put(f *file, name string, r role, at syntax.Node) Identity {
 	object := f.rules.ImportExports.Object + "."
 	whole, ok := f.last()
 	if !ok {
@@ -209,7 +209,7 @@ func (q *query) put(f *file, name string, r role, at syntax.Node) Identity {
 		return rest()
 	}
 	got := f.reaching(ds, syntax.Node{}, f.root, true)
-	id := q.variable(f, got.ds, syntax.Node{})
+	id := q.naming.variable(f, got.ds, syntax.Node{})
 	if got.maybe {
 		if rest().Reason != absent {
 			return unknown(several)
@@ -226,12 +226,12 @@ func (q *query) put(f *file, name string, r role, at syntax.Node) Identity {
 
 // entryOf is a member of a value: an entry of a collection, where the last one
 // holds, or a member of what the value names.
-func (q *query) entryOf(v syntax.Node, name string, r role, at syntax.Node) Identity {
+func (q *importing) entryOf(v syntax.Node, name string, r role, at syntax.Node) Identity {
 	if !v.Valid() {
 		return unknown(noMembers)
 	}
 	if v.Kind() != syntax.Collection {
-		id, ok := q.nameOf(v)
+		id, ok := q.naming.nameOf(v)
 		if !ok || !id.names() {
 			return unknown(noMembers)
 		}
@@ -244,7 +244,7 @@ func (q *query) entryOf(v syntax.Node, name string, r role, at syntax.Node) Iden
 		}
 		key, value := e.One(syntax.PartKey), e.One(syntax.PartValue)
 		if e.Attr(syntax.AttrSpread) != "" {
-			of, ok := q.nameOf(value)
+			of, ok := q.naming.nameOf(value)
 			if ok && of.Outcome == Definite {
 				if id := q.memberOf(of, name, r, at); id.Reason != absent {
 					return id
@@ -264,7 +264,7 @@ func (q *query) entryOf(v syntax.Node, name string, r role, at syntax.Node) Iden
 		case value.Kind() == syntax.Name || value.Kind() == syntax.Member:
 			return q.identity(value)
 		}
-		if id, ok := q.nameOf(value); ok {
+		if id, ok := q.naming.nameOf(value); ok {
 			return id
 		}
 		return unknown(unnamed)

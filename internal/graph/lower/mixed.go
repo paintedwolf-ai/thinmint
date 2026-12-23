@@ -32,6 +32,7 @@ func (w *state) mix() bool {
 		if before := at.last.before; before == nil || before.what != (more{}) {
 			at.last = before.then(more{}).then(m.exit)
 		}
+		at.turned = at.turned.or(p.turned)
 		if p.known != m.last.paths[i].known {
 			at.known = w.shared(at.known, p.known)
 		}
