@@ -105,7 +105,7 @@ func (t *Test) bodyControlIncomplete() bool {
 // OnModeledPath reports whether c executes on any modeled path of t before a
 // construct unknown. Returns (false, false) when body/control-flow analysis is
 // incomplete, no paths were modeled, or no path is known to reach c and one is
-// unknown or gets there only if a call that is not resolved throws.
+// unknown or gets there only in doubt.
 func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
@@ -113,7 +113,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	anyUnknown := false
 	for _, p := range t.Paths {
 		if slices.Contains(p.Checks, c) {
-			if !t.unresolvedThrowBefore(p, c) {
+			if !t.inDoubt(p, c) {
 				return true, true
 			}
 			anyUnknown = true
@@ -148,9 +148,10 @@ func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 	return true, true
 }
 
-// unresolvedThrowBefore says that p gets to c only if an unresolved call throws.
-func (t *Test) unresolvedThrowBefore(p *Path, c *Check) bool {
-	return slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
+// inDoubt says that p gets to c only if an unresolved call throws, or by a value
+// that code may have changed.
+func (t *Test) inDoubt(p *Path, c *Check) bool {
+	return slices.Contains(p.Doubted, c) || slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
 		return ex != nil && ex.Implicit && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c] &&
 			slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.Call != nil && u.Call.Span == ex.Span })
 	})
@@ -169,7 +170,7 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		return false, false
 	}
 	for _, p := range t.Paths {
-		if p.Unknown || p.Construct || t.unresolvedThrowBefore(p, c) {
+		if p.Unknown || p.Construct || t.inDoubt(p, c) {
 			return false, false
 		}
 	}
@@ -514,7 +515,10 @@ type Path struct {
 	// Merged marks paths that differ only in operations, regions and visits.
 	// Those that are listed happen on all of them, and others may on some.
 	Merged bool
-	Steps  []Span // of the statements that can lead another way
+	// Doubted are the checks that the path gets to only if a value that code may
+	// have changed has let it.
+	Doubted []*Check
+	Steps   []Span // of the statements that can lead another way
 }
 
 // HasCaughtFailure reports whether the path executed a throw exit that was

@@ -89,6 +89,15 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		"py patched name, read between calls": func(n int) map[string]string {
 			return map[string]string{"shop.py": "LIMIT = 3\nother = 1\n", "test_a.py": "import shop\n\ncount = 0\n\ndef test_a(monkeypatch):\n    global count\n    count = 1\n    monkeypatch.setattr(shop, 'LIMIT', 5)\n" + repeat(n, "    send(#)\n    assert shop.LIMIT == 5\n")}
 		},
+		"go writes to one structure": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\ntype box struct {\n" + repeat(n, "\tf# int\n") + "}\n\nfunc TestA(t *testing.T) {\n\ta := box{}\n" + repeat(n, "\ta.f# = #\n") + "\tif a.f0 != 0 {\n\t\tt.Fatal()\n\t}\n}\n"}
+		},
+		"go writes to one member": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\ntype box struct{ n int }\n\nfunc TestA(t *testing.T) {\n\ta := box{}\n" + repeat(n, "\ta.n = #\n") + "\tif a.n != 0 {\n\t\tt.Fatal()\n\t}\n}\n"}
+		},
+		"go copies that are written": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\ntype box struct{ n int }\n\nfunc TestA(t *testing.T) {\n\ta := box{}\n" + repeat(n, "\tb# := a\n\tb#.n = #\n") + "\tif a.n != 0 {\n\t\tt.Fatal()\n\t}\n}\n"}
+		},
 		"go literals": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + repeat(n, "\tif got := total(func() int { return # }); got != # {\n\t\tt.Errorf(\"got %d\", got)\n\t}\n") + "}\n"}
 		},
