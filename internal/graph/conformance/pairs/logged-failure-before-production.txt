@@ -7,7 +7,6 @@ pairs:
     fails: LC07
   control:
     expect: [clear, unknown]
-    fails: LC07
   settled: "Which function a call runs is there to read in both."
 -- go/positive/mux.go --
 package mux

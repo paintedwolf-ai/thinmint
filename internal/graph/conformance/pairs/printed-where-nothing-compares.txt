@@ -4,6 +4,7 @@ pairs:
   rule: T408
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
   settled: "The last comment of the body is always there to read."
@@ -38,7 +39,12 @@ package shop
 
 import (
 	"fmt"
+	"testing"
 )
+
+func TestNothing(t *testing.T) {
+	t.Log("beside the example")
+}
 
 func ExampleTotal() {
 	if err := Save("total"); err != nil {
