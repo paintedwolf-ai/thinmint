@@ -19,7 +19,7 @@ type Expression struct {
 type Step struct {
 	At       syntax.Node
 	Row      *frameworks.CheckRow // never nil
-	States   *frameworks.CheckRow // the matcher's row, if that says what the check accepts
+	States   *frameworks.CheckRow // the row of a matcher or an action, if that says what is accepted or set
 	Unknown  []string             // fields on which the candidate rows differ
 	Gaps     []Gap                // arguments without a meaning
 	Kind     frameworks.Kind      // for a check, after negation
@@ -28,6 +28,7 @@ type Step struct {
 	Subject  Subject
 	Operands []Operand
 	Replaces Replaced // for a double
+	Gives    Chain    // of what a resource binds or a decorator passes on
 	Sets     []Step   // for an expected call: the links that say what it gives, in order
 	Joined   Join
 	Assumed  []resolve.Assumption
@@ -58,6 +59,8 @@ type Operand struct {
 	Matcher   *Expression         // when the operand is a matcher
 	Arguments []Operand           // of a call that is described and not made
 	Item      bool                // it is one item of a list that the arguments make up
+
+	linked bool // a link of the chain states it, and not the row of the check
 }
 
 // Join says how a step combines with the check before it.
@@ -85,6 +88,7 @@ type Chain struct {
 	members     bool   // a member without a row is another value of the chain
 	next, rest  bool   // the next check is negated, or every later check is
 	joined      Join
+	given       *Chain   // what the value gives, if that is another chain
 	doubts      []string // fields that an earlier link left open and that change every later check
 	gaps        []Gap    // what an earlier link holds and has no meaning
 }
