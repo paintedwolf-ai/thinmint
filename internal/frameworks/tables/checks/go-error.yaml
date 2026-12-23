@@ -1,0 +1,7 @@
+# https://pkg.go.dev/builtin#error. A value of a type that the project declares runs its own
+# method. Error of a nil error panics, which this row does not say.
+framework: go-error
+surfaces: [go]
+bind: [{provided: builtin.error}]
+names:
+  Error: {effect: text, subject: receiver}

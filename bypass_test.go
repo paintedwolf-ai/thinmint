@@ -7,6 +7,27 @@ import (
 
 func TestBypassRequiresTwoSuccessfulAlternatives(t *testing.T) {
 	files := map[string]string{
+		"render.go": `package p
+
+import (
+	"errors"
+	"os"
+)
+
+var want = os.Getenv("WANT")
+var detail error
+
+func render() string { return os.Getenv("OUT") }
+
+func matches(a, b string) bool { return a == b }
+
+func run() error {
+	if os.Getenv("OUT") == "" {
+		return errors.New("missing")
+	}
+	return nil
+}
+`,
 		"branch_test.go": `package p; import "testing"; import "strings"
 func TestCompare(t *testing.T){
  got:=render()
