@@ -12,6 +12,7 @@ rules:
   scope.files: loaded
   scope.spaces: [function, instance]
   scope.implicit: [it, _1, _2, _3, _4, _5, _6, _7, _8, _9]
+  scope.table: {}
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: reuses
