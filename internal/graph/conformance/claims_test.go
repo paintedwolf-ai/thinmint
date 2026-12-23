@@ -261,13 +261,14 @@ func (c claim) files() map[string]string {
 }
 
 func TestClaimsThroughCommonTree(t *testing.T) {
-	plan := *pairPlan(t)
+	plan, n := *pairPlan(t), tally{}
 	for _, c := range claims {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
 			want := strings.Fields(c.want)
 			got, detail, r := answer(plan, pair{Surface: c.surface, Rule: c.rule}, &pairCase{Expect: want, files: c.files()})
-			settle(t, c.surface+"/"+c.rule+"/"+c.name, slices.Contains(want, got), got == "unknown",
+			settle(t, &n, c.surface+"/"+c.rule+"/"+c.name, got, want, slices.Contains(want, got),
 				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
 	}
+	t.Log(&n)
 }

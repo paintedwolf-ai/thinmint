@@ -28,7 +28,7 @@ func TestRenamedCatalogPreservesReports(t *testing.T) {
 	for _, rule := range plan.Rules {
 		var surfaces []string
 		for _, e := range rule.Examples {
-			if e.Expect == "match" && rule.Unsupported[e.Surface] == "" && !slices.Contains(surfaces, e.Surface) {
+			if e.Expect == "match" && e.Waits == "" && !slices.Contains(surfaces, e.Surface) {
 				surfaces = append(surfaces, e.Surface)
 			}
 		}
@@ -40,7 +40,9 @@ func TestRenamedCatalogPreservesReports(t *testing.T) {
 			continue
 		}
 		exercised = append(exercised, rule.ID)
-		i := slices.IndexFunc(rule.Examples, func(e query.Example) bool { return e.Expect == "match" && slices.Contains(surfaces, e.Surface) })
+		i := slices.IndexFunc(rule.Examples, func(e query.Example) bool {
+			return e.Expect == "match" && e.Waits == "" && slices.Contains(surfaces, e.Surface)
+		})
 		for name, body := range rule.Examples[i].Before {
 			base[path.Join(rule.ID, name)] = body
 		}

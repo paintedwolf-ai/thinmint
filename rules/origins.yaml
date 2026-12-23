@@ -145,6 +145,7 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    waits: A value that Return of testify configures is not recognized in a check yet.
     files:
       shop.go: |
         package shop
@@ -174,6 +175,7 @@ rules:
   - name: go_control
     surface: go
     expect: clear
+    waits: A value that Return of testify configures is not recognized in a check yet.
     files:
       shop.go: |
         package shop
@@ -4318,6 +4320,7 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    waits: A check of a call that testify recorded is not recognized yet.
     files:
       shop.go: |
         package shop
@@ -4347,6 +4350,7 @@ rules:
   - name: go_control
     surface: go
     expect: clear
+    waits: A check of a call that testify recorded is not recognized yet.
     files:
       shop.go: |
         package shop
@@ -4821,6 +4825,7 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    waits: It is not recognized yet that two calls can panic with the expected value.
     files:
       shop.go: |
         package shop
@@ -5398,6 +5403,7 @@ rules:
   - name: go_match
     surface: go
     expect: match
+    waits: A check that runs only after a recovered panic is not recognized yet.
     files:
       shop.go: |
         package shop
@@ -5432,6 +5438,7 @@ rules:
   - name: go_control
     surface: go
     expect: clear
+    waits: A check that runs only after a recovered panic is not recognized yet.
     files:
       shop.go: |
         package shop

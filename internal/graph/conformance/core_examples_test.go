@@ -19,8 +19,9 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 			got, detail = "panic", fmt.Sprint(at)
 		}
 	}()
+	ex.Waits = "" // it would excuse the answer, and this asks what it is
 	rule.Examples = []query.Example{ex}
-	rule.Unsupported = nil // a reason would excuse the answer, and this asks what it is
+	rule.Unsupported = nil
 	plan.Rules = []query.Rule{rule}
 	files := map[string]string{}
 	for path, text := range ex.Files {
@@ -34,8 +35,10 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 	switch {
 	case err != nil:
 		return "error", err.Error()
-	case len(rep.Failures) == 0:
+	case len(rep.Failures) == 0 && rep.Passed == 1:
 		return ex.Expect, ""
+	case len(rep.Failures) == 0:
+		return "not counted", "the example neither failed nor passed"
 	}
 	return rep.Failures[0].Got, rep.Failures[0].Detail + " [" + last.reasons() + "]"
 }
@@ -46,7 +49,10 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 func TestExamplesThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	only := os.Getenv("THINMINT_CORE_SURFACE")
-	type sum struct{ holds, waits, unknown, wrong, matches, found int }
+	type sum struct {
+		tally
+		matches, found int
+	}
 	totals := map[string]*sum{}
 	var lines []string
 	for _, rule := range plan.Rules {
@@ -58,50 +64,40 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 			if totals[key] == nil {
 				totals[key] = &sum{}
 			}
+			n := totals[key]
 			got, detail := exemplified(plan, rule, ex)
+			kind := n.count(got, []string{ex.Expect}, detail == "" && got == ex.Expect, ex.Waits)
 			if ex.Expect == "match" {
-				totals[key].matches++
-				if got == "match" || got == "evidence_mismatch" {
-					totals[key].found++
+				n.matches++
+				if kind == "waits" || got == "match" || got == "evidence_mismatch" {
+					n.found++
 				}
 			}
-			kind := "wrong"
-			switch {
-			case detail == "" && got == ex.Expect:
-				settle(t, rule.ID+" "+ex.Name, true, false, "")
-				totals[key].holds++
+			if kind == "holds" || kind == "waits" {
 				continue
-			case got == "unknown" && rule.Unsupported[ex.Surface] != "":
-				totals[key].waits++
-				continue
-			case got == "unknown":
-				kind = "unknown"
-				totals[key].unknown++
-			default:
-				totals[key].wrong++
 			}
 			lines = append(lines, fmt.Sprintf("%s %s %s: got %s, want %s; %s", kind, key, ex.Name, got, ex.Expect, detail))
 			if finished[ex.Surface] {
-				settle(t, rule.ID+" "+ex.Name, false, got == "unknown", lines[len(lines)-1])
+				t.Error(lines[len(lines)-1])
 			}
 		}
 	}
-	all := sum{}
+	all := tally{}
 	for _, key := range slices.Sorted(maps.Keys(totals)) {
 		n := totals[key]
-		all = sum{holds: all.holds + n.holds, waits: all.waits + n.waits, unknown: all.unknown + n.unknown, wrong: all.wrong + n.wrong}
+		all = tally{holds: all.holds + n.holds, open: all.open + n.open, waits: all.waits + n.waits, unknown: all.unknown + n.unknown, wrong: all.wrong + n.wrong}
 		switch surface, _, _ := strings.Cut(key, " "); {
 		case n.matches == 0:
 			t.Logf("%s: no example expects a match", key)
-		case n.found == 0 && n.waits == 0 && finished[surface]:
+		case n.found == 0 && finished[surface]:
 			t.Errorf("%s: no example matches, so its controls show nothing", key)
 		}
-		if n.unknown+n.wrong > 0 {
-			t.Logf("%s: %d hold, %d unknown, %d wrong", key, n.holds, n.unknown, n.wrong)
+		if n.waits+n.unknown+n.wrong > 0 {
+			t.Logf("%s: %s", key, &n.tally)
 		}
 	}
 	slices.Sort(lines)
-	t.Logf("%s examples: %d hold, %d are unknown as their rules say, %d are unknown, %d are wrong\n%s", only, all.holds, all.waits, all.unknown, all.wrong, strings.Join(lines, "\n"))
+	t.Logf("%s examples: %s\n%s", only, &all, strings.Join(lines, "\n"))
 }
 
 // waiting lists what the common tree leaves open until after the switch, with the
@@ -119,14 +115,16 @@ var waiting = map[string]string{
 	"py/T610/any argument of an awaited call":        "after the switch: the awaited calls of a double",
 }
 
-// settle fails for a case that does not hold, except for one that waits and that
-// the answer leaves open, and for one that holds and is still said to wait.
-func settle(t *testing.T, id string, holds, open bool, message string) {
+// settle counts a case, and fails for one that does not hold, except where it
+// waits and the answer leaves it open. One that holds must not wait.
+func settle(t *testing.T, n *tally, id, got string, wants []string, holds bool, message string) {
 	t.Helper()
-	switch why := waiting[id]; {
-	case holds && why != "":
-		t.Errorf("%s holds now, so remove what it waits for: %s", id, why)
-	case !holds && (why == "" || !open):
-		t.Error(message)
+	switch n.count(got, wants, holds, waiting[id]) {
+	case "holds", "waits":
+	default:
+		if holds {
+			message = "holds now, so remove what it waits for: " + waiting[id]
+		}
+		t.Errorf("%s: %s", id, message)
 	}
 }

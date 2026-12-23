@@ -86,7 +86,7 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, out *read
 	for i := range plan.Rules {
 		if plan.Rules[i].ID == rule {
 			plan.Rules[i].Examples = []query.Example{ex}
-			plan.Rules[i].Unsupported = nil // the reason of a rule excuses its examples, never a pair
+			plan.Rules[i].Unsupported = nil // it says that the rule has no example that matches
 		}
 	}
 	r, err := readCore(c.files)
@@ -97,8 +97,11 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, out *read
 	if err != nil {
 		return "error", err.Error(), r
 	}
-	if len(rep.Failures) == 0 {
+	switch {
+	case len(rep.Failures) == 0 && rep.Passed == 1:
 		return c.Expect[0], "", r
+	case len(rep.Failures) == 0:
+		return "not counted", "the case neither failed nor passed", r
 	}
 	return rep.Failures[0].Got, rep.Failures[0].Detail, r
 }
@@ -123,8 +126,35 @@ func (r *reading) reasons() string {
 	return strings.Join(slices.Compact(out), "; ")
 }
 
-// tally counts the cases of a surface, and the pairs of which every case holds.
-type tally struct{ pairs, held, holds, waits, unknown, wrong int }
+// tally counts pairs, claims and examples of rules in one way. A case that waits
+// is never among those that hold. Of these, open are the ones left unknown where
+// the case accepts that beside another answer.
+type tally struct{ holds, open, waits, unknown, wrong int }
+
+func (n *tally) String() string {
+	return fmt.Sprintf("%d hold (%d of them unknown where that is accepted beside another answer), %d wait, %d are unknown, %d are wrong", n.holds, n.open, n.waits, n.unknown, n.wrong)
+}
+
+// count puts a case under one of them and returns which. A case that holds and
+// still says that it waits is wrong.
+func (n *tally) count(got string, wants []string, holds bool, waits string) string {
+	switch {
+	case holds && waits == "":
+		n.holds++
+		if got == "unknown" && wants[0] != "unknown" {
+			n.open++
+		}
+		return "holds"
+	case !holds && got == "unknown" && waits != "":
+		n.waits++
+		return "waits"
+	case !holds && got == "unknown":
+		n.unknown++
+		return "unknown"
+	}
+	n.wrong++
+	return "wrong"
+}
 
 // TestPairsThroughCommonTree runs the pairs of each surface through the
 // parser, the resolver, the tables, discovery and lowering. An answer that is
@@ -135,7 +165,11 @@ type tally struct{ pairs, held, holds, waits, unknown, wrong int }
 func TestPairsThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	only := os.Getenv("THINMINT_CORE_SURFACE")
-	totals := map[string]*tally{}
+	type sum struct {
+		tally
+		pairs, held int
+	}
+	totals := map[string]*sum{}
 	var lost, others []string
 	for _, o := range loadPairs(t) {
 		for _, p := range o.Pairs {
@@ -143,43 +177,35 @@ func TestPairsThroughCommonTree(t *testing.T) {
 				continue
 			}
 			if totals[p.Surface] == nil {
-				totals[p.Surface] = &tally{}
+				totals[p.Surface] = &sum{}
 			}
-			sum, cases, all := totals[p.Surface], p.cases(), true
+			n, cases, all := totals[p.Surface], p.cases(), true
 			for _, name := range slices.Sorted(maps.Keys(cases)) {
 				c := *cases[name]
 				got, detail, r := answer(plan, p, &c)
-				msg, kind := c.judgeWaiting(got, detail), "wrong"
-				switch {
-				case msg == "" && c.Waits != "":
-					sum.waits++
+				bare := c
+				bare.Waits = ""
+				kind := n.count(got, c.Expect, bare.judgeWaiting(got, detail) == "", c.Waits)
+				if kind == "holds" || kind == "waits" {
 					continue
-				case msg == "":
-					sum.holds++
-					continue
-				case got == "unknown":
-					sum.unknown++
-					kind = "unknown"
-				default:
-					sum.wrong++
 				}
 				all = false
-				line := fmt.Sprintf("%s %s/%s/%s: %s [%s]", kind, o.file, p.Surface, name, msg, r.reasons())
+				line := fmt.Sprintf("%s %s/%s/%s: %s [%s]", kind, o.file, p.Surface, name, c.judgeWaiting(got, detail), r.reasons())
 				if cases[name].Fails == "" {
 					lost = append(lost, line)
 				} else {
 					others = append(others, line)
 				}
 			}
-			sum.pairs++
+			n.pairs++
 			if all {
-				sum.held++
+				n.held++
 			}
 		}
 	}
 	for _, s := range slices.Sorted(maps.Keys(totals)) {
 		n := totals[s]
-		t.Logf("%s: %d of %d pairs hold; of the cases %d hold, %d wait, %d are unknown, %d are wrong", s, n.held, n.pairs, n.holds, n.waits, n.unknown, n.wrong)
+		t.Logf("%s: %d of %d pairs hold; of the cases %s", s, n.held, n.pairs, &n.tally)
 		if finished[s] && n.held != n.pairs {
 			t.Errorf("%s: every pair must hold", s)
 		}

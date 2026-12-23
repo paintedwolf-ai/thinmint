@@ -284,8 +284,7 @@ func TestConformancePairs(t *testing.T) {
 	for i := range plan.Rules {
 		if ex, ok := examples[plan.Rules[i].ID]; ok {
 			plan.Rules[i].Examples = ex
-			// The reason of a rule excuses its examples, never a pair.
-			plan.Rules[i].Unsupported = nil
+			plan.Rules[i].Unsupported = nil // it says that the rule has no example that matches
 			ids = append(ids, plan.Rules[i].ID)
 		}
 	}
@@ -303,8 +302,8 @@ func TestConformancePairs(t *testing.T) {
 			waiting += n
 		}
 	}
-	if rep.Total+waiting != len(cases) {
-		t.Fatalf("evaluated %d of %d cases, and %d wait", rep.Total, len(cases), waiting)
+	if rep.Total+waiting != len(cases) || rep.Passed+len(rep.Failures) != rep.Total {
+		t.Fatalf("evaluated %d of %d cases, and %d wait: %d pass, %d fail", rep.Total, len(cases), waiting, rep.Passed, len(rep.Failures))
 	}
 	wrong := map[string]engine.ExampleFailure{}
 	for _, f := range rep.Failures {

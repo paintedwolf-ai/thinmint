@@ -74,7 +74,7 @@
 | T703 Strongest check is presence, type or size | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
-A rule works in a language if its examples there show it: one that must match, one that must be clear, and each with the outcome it expects. An example that comes out unknown shows nothing, since a rule that is always unknown would never report. Where a rule does not work, the reason is under `unsupported` in its file. `thinmint rules test` fails for a pair of rule and language with neither, and for a reason that no longer holds. A language that is not supported yet is not measured.
+A rule works in a language if its examples there show it: one that must match and one that must be clear hold. An example whose answer is still unknown says under `waits` what is missing. It never counts as passed. If the others hold, the table names it as a known gap. Otherwise the rule does not work there, for that reason. Where a rule has no example that expects a match, the reason is under `unsupported` in its file. `thinmint rules test` fails for a rule that gives neither examples nor a reason for a language, for a wrong answer whatever it waits for, and for an example that waits though it holds. A language that is not supported yet is not measured.
 
 Run `thinmint languages --format markdown` to generate the tables. A user-defined API with a familiar call shape can be ambiguous.
 

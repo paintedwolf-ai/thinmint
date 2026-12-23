@@ -121,6 +121,7 @@ rules:
   - name: py_match
     surface: py
     expect: match
+    waits: A check of the type of an item is not recognized yet.
     files:
       shop.py: |
         def read():

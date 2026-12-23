@@ -118,7 +118,7 @@ func NewMockSource(t interface {
 `
 
 func TestDoublesThroughCommonTree(t *testing.T) {
-	plan := *pairPlan(t)
+	plan, n := *pairPlan(t), tally{}
 	for _, c := range doubled {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
 			runs := ""
@@ -138,15 +138,16 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
 			got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files})
-			settle(t, c.surface+"/"+c.rule+"/"+c.name, slices.Contains(strings.Fields(c.want), got), got == "unknown",
+			settle(t, &n, c.surface+"/"+c.rule+"/"+c.name, got, strings.Fields(c.want), slices.Contains(strings.Fields(c.want), got),
 				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
 	}
+	t.Log(&n)
 }
 
 // TestExamplesAboutDoubles runs the rules' own examples that need doubles.
 func TestExamplesAboutDoubles(t *testing.T) {
-	plan := *pairPlan(t)
+	plan, n := *pairPlan(t), tally{}
 	for _, rule := range plan.Rules {
 		if !slices.Contains([]string{"T602", "T608", "T609", "T610"}, rule.ID) {
 			continue
@@ -157,13 +158,13 @@ func TestExamplesAboutDoubles(t *testing.T) {
 			}
 			t.Run(rule.ID+"/"+ex.Name, func(t *testing.T) {
 				got, detail := exemplified(plan, rule, ex)
-				if why := rule.Unsupported[ex.Surface]; got == "unknown" && why != "" {
-					t.Skipf("unknown, as the rule says: %s", why)
+				if kind := n.count(got, []string{ex.Expect}, detail == "" && got == ex.Expect, ex.Waits); kind != "holds" && kind != "waits" {
+					t.Errorf("%s: got %s, want %s; %s", kind, got, ex.Expect, detail)
 				}
-				settle(t, rule.ID+" "+ex.Name, detail == "" && got == ex.Expect, got == "unknown", fmt.Sprintf("got %s, want %s; %s", got, ex.Expect, detail))
 			})
 		}
 	}
+	t.Log(&n)
 }
 
 // TestReplacedConstants reads what a name has while a patch gives it another
