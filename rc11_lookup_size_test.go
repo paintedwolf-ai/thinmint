@@ -416,8 +416,9 @@ def test_module_import_shadowed_len():
 		if fired["test_param_shadowed_len"]["ESIZE_POS"] || fired["test_param_shadowed_len"]["ESIZE_NEG"] {
 			t.Fatalf("test_param_shadowed_len expected both withheld (Unknown), got %v", fired["test_param_shadowed_len"])
 		}
-		if fired["test_module_def_shadowed_len"]["ESIZE_POS"] || fired["test_module_def_shadowed_len"]["ESIZE_NEG"] {
-			t.Fatalf("test_module_def_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_def_shadowed_len"])
+		// The function in the file gives 1 for everything, so it is no size.
+		if fired["test_module_def_shadowed_len"]["ESIZE_POS"] || !fired["test_module_def_shadowed_len"]["ESIZE_NEG"] {
+			t.Fatalf("test_module_def_shadowed_len expected POS=false NEG=true, got %v", fired["test_module_def_shadowed_len"])
 		}
 		if fired["test_module_import_shadowed_len"]["ESIZE_POS"] || fired["test_module_import_shadowed_len"]["ESIZE_NEG"] {
 			t.Fatalf("test_module_import_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_import_shadowed_len"])

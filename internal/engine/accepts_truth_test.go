@@ -720,7 +720,7 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 			t.Fatalf("production(unresolvedOp) = %s, want Unknown", got)
 		}
 
-		patchOp := &graph.Operation{Name: "patch", PatchTarget: "prod.py::prod"}
+		patchOp := &graph.Operation{Name: "patch", PatchTarget: "prod.py::prod", Replacement: &graph.Replacement{Answered: []*graph.Operation{prodOp}, Possible: []*graph.Operation{unresolvedOp}}}
 		nonPatch := &graph.Operation{Name: "call"}
 		if got := a.fact("replaces", []any{a.wrap(patchOp), a.wrap(prodOp)}); got != query.True {
 			t.Fatalf("replaces(patch, prod) = %s, want True", got)
