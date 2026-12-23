@@ -7,6 +7,10 @@ pairs:
   control:
     expect: [clear]
   settled: "What a branch does is always there to read."
+-- go/positive/a.go --
+package p
+
+func compute() int { return 1 }
 -- go/positive/a_test.go --
 package p
 
@@ -17,6 +21,10 @@ func TestA(t *testing.T) {
 		t.Log("mismatch")
 	}
 }
+-- go/control/a.go --
+package p
+
+func compute() int { return 1 }
 -- go/control/a_test.go --
 package p
 
