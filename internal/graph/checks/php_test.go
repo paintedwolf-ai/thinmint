@@ -296,10 +296,10 @@ func TestMockery(t *testing.T) {
 	t.Parallel()
 	const spy = `\Mockery::spy(Shop::class)`
 	readsSource(t, "php", phpunitCase, phpNames{}, nil, map[string]reading{
-		"call made":               {spy + `->shouldHaveReceived('save')`, "interaction(call call:save count:1)"},
+		"call made":               {spy + `->shouldHaveReceived('save')`, "interaction(call call:save count least:1)"},
 		"with an argument":        {spy + `->shouldHaveReceived('save')->with(3)->once()`, "interaction(call call:save item:3 count:1)"},
-		"with a matcher":          {spy + `->shouldHaveReceived('save')->with(\Mockery::any())`, "interaction(call call:save count:1 item:{})"},
-		"at least a number":       {spy + `->shouldHaveReceived('save')->atLeast()->twice()`, "interaction(call call:save count:1)?; ?"},
+		"with a matcher":          {spy + `->shouldHaveReceived('save')->with(\Mockery::any())`, "interaction(call call:save count least:1 item:{})"},
+		"at least a number":       {spy + `->shouldHaveReceived('save')->atLeast()->twice()`, "interaction(call call:save count least:1)?; ?"},
 		"no call":                 {spy + `->shouldNotHaveReceived('save')`, "interaction(call call:save count:0)"},
 		"expected of later calls": {spy + `->shouldReceive('save')->once()`, "?"},
 		"expected once":           {spy + `->expects('save')`, "?"},
