@@ -239,19 +239,21 @@ func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identi
 		wilds = append(wilds, own.wilds...)
 	}
 	if len(ds) > 0 {
-		return q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
+		id := q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
+		return q.overtaken(f, id, f.lastWilds(wilds, ds), name, r, !f.final(f.root, name, r).maybe)
 	}
 	if id := q.submodule(f, name); id.Reason != absent {
 		return id
 	}
-	id, open, ok := q.supplied(f, wilds, name, r, syntax.Node{})
+	got := q.supplied(f, wilds, name, r, syntax.Node{})
 	switch {
-	case ok:
-		return id
+	case got.ok:
+		return got.id
 	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
 		return unknown(unsure)
-	case len(open) > 0:
-		if id = q.only(f, open, name); id.Outcome != Unknown {
+	case len(got.open) > 0:
+		id := q.only(f, got.open, name)
+		if id.Outcome != Unknown {
 			return id
 		}
 		return unknown(unsure, id.Candidates...)
@@ -274,7 +276,7 @@ func (p *Program) submodule(f *file, name string) Identity {
 // holdsAny reports whether a name without an object can have a value that no
 // declaration in the file gives it. A function that computes the members of a
 // module answers m.name, and not the name inside the module.
-func (f *file) holdsAny() bool {
+func (q *importing) holdsAny(f *file) bool {
 	return f.tables[f.root] || f.rules.ScopeMembers != language.Qualified && f.dynamic(f.root)
 }
 

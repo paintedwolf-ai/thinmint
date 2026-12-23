@@ -126,8 +126,11 @@ func returns(fn syntax.Node) (values []syntax.Node, ok bool) {
 	return values, ok
 }
 
+const wrapped = "an object of a class of the project takes its place"
+
 // marked is what the name of a function or class means where its annotations
-// can put something else in its place. One in the tree is read. One outside is
+// can put something else in its place. One in the tree is read, and calling a
+// class gives an object of it, never what it was given. One outside the tree is
 // assumed to give back what it marks, unless a table or the language has it.
 func (q *naming) marked(f *file, d *decl, own Identity) Identity {
 	if f.rules.NameReplaces != language.Yes {
@@ -152,6 +155,10 @@ func (q *naming) marked(f *file, d *decl, own Identity) Identity {
 				}
 				continue
 			}
+		}
+		if id.Outcome == Definite && id.Decl.Kind() == syntax.Class && v.Kind() != syntax.Call {
+			own = Identity{Reason: wrapped, Binding: own.Binding, Candidates: []syntax.Node{d.node}}
+			continue
 		}
 		own = own.assuming([]Assumption{{Reason: AnnotationKeeps, Name: d.name, At: a}})
 	}

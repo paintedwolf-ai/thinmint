@@ -1,0 +1,7 @@
+# https://docs.python.org/3/library/threading.html
+framework: python
+surfaces: [py]
+bind: [{import: threading}]
+names:
+  Lock: {effect: scoped_state}
+  RLock: Lock
