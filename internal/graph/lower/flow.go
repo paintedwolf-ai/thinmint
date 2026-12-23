@@ -388,6 +388,11 @@ func (w merging) withoutFailures(paths []path) []path {
 	like := func(p path) likeness {
 		k := w.likeness(p, p.known.id())
 		k.seen, k.handled = w.history.plain(p.seen), false
+		// A non-unknown path is doubted only by caught implicit failures; an
+		// undoubted path with the same plain history already reaches this point.
+		if !p.unknown && p.seen != k.seen {
+			k.doubted = false
+		}
 		return k
 	}
 	w.history.index()
