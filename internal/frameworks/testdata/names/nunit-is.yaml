@@ -1,9 +1,0 @@
-# The names that start a constraint of NUnit, https://github.com/nunit/nunit 3.14.0 and 5.0.0.
-# Each gives the chain in nunit-constraint, in which every constraint can follow.
-framework: nunit
-surfaces: [cs]
-bind: [{import: NUnit.Framework}, {matcher: nunit}]
-names:
-  Is: {effect: step, yields: nunit-constraint}
-  Has: {effect: step, yields: nunit-constraint}
-  Does: {effect: step, yields: nunit-constraint}
