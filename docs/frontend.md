@@ -588,7 +588,8 @@ binding and a branch.
 - a constant
 - `from: s`, the text of what a selector finds, decoded if `decode` names a codec
 - `from: s` with `values`, a table from the grammar's tokens to values. A token the
-  table does not list makes the node `opaque`.
+  table does not list makes the node `opaque`. `any_case: true` finds the token
+  whatever the case of its ASCII letters, as PHP reads its own words.
 - `has: s` or `lacks: s`, for an attribute that is true or false
 
 On a selector without `is`, `set` adds to the node that was found.
@@ -624,7 +625,8 @@ is one of `is`. `touches` names tokens, one of which ends right where the node
 starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following`
 see every sibling, whichever node takes it. The one test on text is `word`. It
 accepts only words listed in the file's `reserved` list, each a word of the language
-that the grammar parses as an identifier, such as Kotlin's `null` and `break`. A
+that the grammar parses as an identifier, such as Kotlin's `null` and `break`.
+With `any_case: true` the case of their ASCII letters does not matter. A
 condition cannot name a function, a framework or a user's identifier.
 
 ### Checks on a mapping
@@ -761,6 +763,22 @@ it reaches, which is:
 
 A local value that never escaped is not reached.
 
+A function that is resolved but not entered changes what its summary says: the
+variables that it writes, and what is in its receiver, its arguments and the
+variables around it. The summary follows local names and the calls inside. A loop
+starts where any iteration before it may have ended, so what its body and the
+calls in it change is unknown at its start. What a detached region writes is
+unknown to the code beside it.
+
+**A literal collection says what it holds until something changes it.** Then
+every variable, member and collection that holds it gets another value, which is
+unknown. It keeps the elements that cannot have changed, and how many there are
+if only something inside an element did. A structure or collection that the
+language copies changes only in what it leads to when it is given to a call.
+
+**A part without a value is an unknown in its place,** such as the result of a
+call that returns nothing as an element or an operand. It is never left out.
+
 A construct that a language does not have produces nothing. It needs no entry
 and no unsupported marker.
 
@@ -819,8 +837,10 @@ give the true answer or unknown.
 | `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
+| `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
+| `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
@@ -1586,6 +1606,17 @@ other name is looked up further out, on the [assumption](#assumptions) that the 
 not have it. Lifecycle rows have the field too. If the alternatives that take the call's
 number of arguments state different receivers, or some of them none, the names in the block
 are unknown. An option cannot change it.
+
+**`iterates`** says how a value that a `pure` call returns goes through the arguments:
+`first`, through the first one as it is, as `enumerate` does, `shortest`, through all of
+them side by side until one ends, as `zip` does, or `equal`, side by side and failing if one ends
+before the others, as `zip(…, strict=True)` does. What is not known is how the
+value iterates, not the call.
+
+**`holds`** belongs to `quantifier` and says of how many elements a condition must
+hold: `all` or `any`. The subject is a comprehension with the condition as its entry, or the
+elements, with the function that decides as an operand `arguments`. If neither is there, only
+the call is known.
 
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,

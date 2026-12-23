@@ -67,7 +67,7 @@ func (p *program) lower(u *unit, row []term, name string) *Test {
 	}
 	f.run(u.instructions())
 	t.routes(f.steps)
-	t.markTruncatingLoops()
+	t.MarkTruncatingLoops()
 	for _, c := range t.Checks {
 		if c.Variant == "assertion_count" {
 			for _, r := range t.Regions {

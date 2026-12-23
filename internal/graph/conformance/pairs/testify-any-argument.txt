@@ -1,0 +1,83 @@
+obligation: "The check of a recorded call demands nothing of an argument given as mock.Anything."
+pairs:
+- surface: go
+  rule: T610
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear], fails: LC07}
+  unknown: {expect: [unknown]}
+-- go/positive/shop.go --
+package shop
+
+type Saver interface{ Save(n int) }
+
+func Record(s Saver, n int) { s.Save(n) }
+-- go/positive/shop_test.go --
+package shop
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/mock"
+)
+
+type store struct{ mock.Mock }
+
+func (s *store) Save(n int) { s.Called(n) }
+
+func TestSave(t *testing.T) {
+	s := new(store)
+	s.On("Save", 3)
+	Record(s, 3)
+	s.AssertCalled(t, "Save", mock.Anything)
+}
+-- go/control/shop.go --
+package shop
+
+type Saver interface{ Save(n int) }
+
+func Record(s Saver, n int) { s.Save(n) }
+-- go/control/shop_test.go --
+package shop
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/mock"
+)
+
+type store struct{ mock.Mock }
+
+func (s *store) Save(n int) { s.Called(n) }
+
+func TestSave(t *testing.T) {
+	s := new(store)
+	s.On("Save", 3)
+	Record(s, 3)
+	s.AssertCalled(t, "Save", 3)
+}
+-- go/unknown/shop.go --
+package shop
+
+type Saver interface{ Save(n int) }
+
+func Record(s Saver, n int) { s.Save(n) }
+-- go/unknown/shop_test.go --
+package shop
+
+import (
+	"testing"
+
+	"example.com/vendorlib"
+	"github.com/stretchr/testify/mock"
+)
+
+type store struct{ mock.Mock }
+
+func (s *store) Save(n int) { s.Called(n) }
+
+func TestSave(t *testing.T) {
+	s := new(store)
+	s.On("Save", 3)
+	Record(s, 3)
+	s.AssertCalled(t, "Save", vendorlib.Amount())
+}
