@@ -177,7 +177,7 @@ func TestAdd(t *testing.T) {
 
 // A Lowerer answers from the files that were there when it was made.
 func TestWhatIsOpenMayBeInAnotherFile(t *testing.T) {
-	const own = "class TestRate(Shared):\n    def test_rate(self):\n        self.check(2)\n"
+	const own = "class Rate(Shared):\n    def test_rate(self):\n        self.check(2)\n"
 	base := strings.Repeat("# what every test shares\n", 40) + "from outside import Base\n\nclass Shared(Base):\n    x = 1\n"
 	for name, c := range map[string]struct {
 		files files

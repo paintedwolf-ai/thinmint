@@ -156,7 +156,7 @@ func TestReasonsKeepTheirOrder(t *testing.T) {
 	for _, e := range info.reasons(op) {
 		got = append(got, e.Reason)
 	}
-	want := []string{"what the call returns is not known", "the test writes to its own values", "inconclusive dependency reach (far)", "no check of what the call returns is known"}
+	want := []string{"what the call returns is not known", "what the call changes is not known", "the test writes to its own values", "inconclusive dependency reach (far)", "no check of what the call returns is known"}
 	if !slices.Equal(got, want) {
 		t.Errorf("reasons %q, want %q", got, want)
 	}

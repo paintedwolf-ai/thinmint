@@ -35,6 +35,7 @@ var allowedTestFields = map[string]bool{
 	"ContextHash":     true,
 	"HasWrites":       true,
 	"lost":            true,
+	"failed":          true,
 	"Framework":       true,
 	"ReasonSites":     true,
 	"ReasonShapes":    true,
