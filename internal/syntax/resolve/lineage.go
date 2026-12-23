@@ -117,7 +117,7 @@ func (q *query) sided(class syntax.Node, static bool) []step {
 	if got, ok := q.lines.Load(line{class, static}); ok {
 		return got.([]step)
 	}
-	steps := aside(q, func() []step { return q.climbed(class, static) })
+	steps := aside(q.asker, func() []step { return q.climbed(class, static) })
 	if q.closed() {
 		q.lines.Store(line{class, static}, steps)
 	}

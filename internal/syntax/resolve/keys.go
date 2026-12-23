@@ -13,7 +13,7 @@ func (q *query) key(f *file, n syntax.Node) (Identity, bool) {
 	if entry.Kind() != syntax.Entry || entry.One(syntax.PartKey) != n || entry.Parent().Kind() != syntax.Collection {
 		return Identity{}, false
 	}
-	t := typing{q}.shape(entry.Parent())
+	t := q.shape(entry.Parent())
 	if !t.Valid() {
 		return Identity{}, false
 	}
@@ -49,7 +49,7 @@ func (q *query) key(f *file, n syntax.Node) (Identity, bool) {
 // shape is the type of a collection, which it states itself or leaves to the
 // collection around it. A named type gives what it stands for, if that is a
 // list or a map.
-func (q typing) shape(n syntax.Node) syntax.Node {
+func (q *asker) shape(n syntax.Node) syntax.Node {
 	if t := n.One(syntax.PartType); t.Valid() {
 		return q.underlying(t)
 	}
@@ -71,7 +71,7 @@ func (q typing) shape(n syntax.Node) syntax.Node {
 	return q.underlying(args[len(args)-1])
 }
 
-func (q typing) underlying(t syntax.Node) syntax.Node {
+func (q *asker) underlying(t syntax.Node) syntax.Node {
 	for range deepest {
 		if t.Attr(syntax.AttrForm) == "pointer" {
 			t = first(t.All(syntax.PartArguments))

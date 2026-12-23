@@ -10,7 +10,7 @@ import (
 // Type is the established type of an expression.
 func (p *Program) Type(n syntax.Node) Identity { return p.query().typ(n) }
 
-func (q *query) typ(n syntax.Node) Identity { return q.once(ask{n, true}, typing{q}.established) }
+func (q *asker) typ(n syntax.Node) Identity { return q.once(ask{n, true}, q.to.established) }
 
 // typing answers what type an expression has.
 type typing struct{ *query }
