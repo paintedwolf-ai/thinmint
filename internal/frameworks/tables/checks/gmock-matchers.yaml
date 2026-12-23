@@ -43,11 +43,11 @@ names:
   ElementsAre:
     effect: check
     kind: empty
-    options: [{at: {argument: 0}, then: {kind: equal, operands: [{matcher: {rest: 0}, group: gmock}, {expected: {rest: 0}}]}}]
+    options: [{at: {argument: 0}, not: [], then: {kind: equal, operands: [{matcher: {rest: 0}, group: gmock}, {expected: {rest: 0}}]}}]
   UnorderedElementsAre:
     effect: check
     kind: empty
-    options: [{at: {argument: 0}, then: {kind: equal, compares: [ignores_order], operands: [{matcher: {rest: 0}, group: gmock}, {expected: {rest: 0}}]}}]
+    options: [{at: {argument: 0}, not: [], then: {kind: equal, compares: [ignores_order], operands: [{matcher: {rest: 0}, group: gmock}, {expected: {rest: 0}}]}}]
   ElementsAreArray: {takes: {count: [1]}, effect: check, kind: equal, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
   UnorderedElementsAreArray: {takes: {count: [1]}, effect: check, kind: equal, compares: [ignores_order], operands: [{matcher: 0, group: gmock}, {expected: 0}]}
   IsSupersetOf: {takes: {count: [1]}, effect: check, kind: superset, operands: [{matcher: 0, group: gmock}, {expected: 0}]}

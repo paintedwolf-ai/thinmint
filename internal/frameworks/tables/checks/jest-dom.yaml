@@ -1,0 +1,62 @@
+# https://github.com/testing-library/jest-dom. White space in the text of an element is
+# collapsed. The matchers of
+# unknown kind compare a state that no view names.
+framework: jest-dom
+surfaces: [js, ts, tsx]
+bind:
+- chain: jest
+- chain: vitest
+- chain: web-expect
+failure: throw
+names:
+  toBeDisabled: {effect: check, kind: predicate}
+  toBeEnabled: {effect: check, kind: predicate}
+  toBeEmptyDOMElement: {effect: check, kind: predicate}
+  toBeInTheDocument: {effect: check, kind: predicate}
+  toBeInvalid: {effect: check, kind: predicate}
+  toBeRequired: {effect: check, kind: predicate}
+  toBeValid: {effect: check, kind: predicate}
+  toBeVisible: {effect: check, kind: predicate}
+  toHaveFocus: {effect: check, kind: predicate}
+  toBeChecked: {effect: check, kind: predicate}
+  toBePartiallyChecked: {effect: check, kind: predicate}
+  toBePressed: {effect: check, kind: predicate}
+  toBePartiallyPressed: {effect: check, kind: predicate}
+  toHaveTextContent:
+  - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}], view: text, compares: [normalized]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}], syntax: regex, view: text}
+  toHaveAttribute: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  toHaveClass: toHaveAttribute
+  toHaveStyle: toHaveAttribute
+  toHaveValue: toHaveAttribute
+  toHaveDisplayValue: toHaveAttribute
+  toHaveFormValues: toHaveAttribute
+  toHaveRole: toHaveAttribute
+  toHaveSelection: toHaveAttribute
+  toHaveDescription: toHaveAttribute
+  toHaveErrorMessage: toHaveAttribute
+  toHaveAccessibleDescription: toHaveAttribute
+  toHaveAccessibleErrorMessage: toHaveAttribute
+  toHaveAccessibleName: toHaveAttribute
+  toContainElement: toHaveAttribute
+  toContainHTML: toHaveAttribute
+  toAppearBefore: toHaveAttribute
+  toAppearAfter: toHaveAttribute
+  toBeEmpty: toHaveAttribute
+  toBeInTheDOM: toHaveAttribute
+  toContainOneByRole: toHaveAttribute
+  toContainOneByLabelText: toHaveAttribute
+  toContainOneByPlaceholderText: toHaveAttribute
+  toContainOneByText: toHaveAttribute
+  toContainOneByDisplayValue: toHaveAttribute
+  toContainOneByAltText: toHaveAttribute
+  toContainOneByTitle: toHaveAttribute
+  toContainOneByTestId: toHaveAttribute
+  toContainAnyByRole: toHaveAttribute
+  toContainAnyByLabelText: toHaveAttribute
+  toContainAnyByPlaceholderText: toHaveAttribute
+  toContainAnyByText: toHaveAttribute
+  toContainAnyByDisplayValue: toHaveAttribute
+  toContainAnyByAltText: toHaveAttribute
+  toContainAnyByTitle: toHaveAttribute
+  toContainAnyByTestId: toHaveAttribute
