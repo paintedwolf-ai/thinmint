@@ -15,8 +15,7 @@ type Surface struct {
 	Name        string   `doc:"surface,required"`
 	DisplayName string   `doc:"display,required"`
 	Extensions  []string `doc:"extensions,required"`
-	Unsupported string   `doc:"unsupported"` // why no test in this language is analyzed yet, in words for a user
-	Unresolved  string   `doc:"unresolved"`  // why the resolver answers unknown for every name, until it reads them
+	Unresolved  string   `doc:"unresolved"` // why the resolver answers unknown for every name, until it reads them
 	Rules       Rules    `doc:"rules,required"`
 }
 
@@ -277,6 +276,9 @@ var surfaces = func() []*Surface {
 	}
 	var out []*Surface
 	for _, e := range entries {
+		if e.Name() == waitingFile {
+			continue
+		}
 		data, err := files.ReadFile(e.Name())
 		if err != nil {
 			panic(err)

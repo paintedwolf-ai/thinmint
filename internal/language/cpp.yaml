@@ -1,7 +1,6 @@
 surface: cpp
 display: C++
 extensions: [.cc, .cpp, .cxx, .c++, .h, .hh, .hpp, .hxx]
-unsupported: names that come from included files are not resolved yet
 unresolved: includes are not followed yet
 rules:
   scope.locals: block
