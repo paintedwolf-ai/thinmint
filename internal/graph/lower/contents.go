@@ -351,7 +351,7 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 		return v
 	}
 	places, known := w.placed(v, by), w.about[v]
-	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by, v}})
+	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by, v}})
 	next := about{instance: known.instance, failure: known.failure, from: known.from}
 	if kept == elements {
 		least, most := w.size(v)
