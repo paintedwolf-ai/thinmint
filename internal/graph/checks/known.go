@@ -86,7 +86,9 @@ func (r *reader) data(n syntax.Node, group string) bool {
 	return true
 }
 
-// inPlace reports whether an expression makes its value itself.
+// inPlace reports whether an expression makes its value itself. A call does so if
+// it makes an object of a class of the project or a value of a built-in type. Any
+// other function outside the project can give a matcher, whatever its type is.
 func (r *reader) inPlace(n syntax.Node) bool {
 	switch n.Kind() {
 	case syntax.Conversion:
@@ -94,7 +96,13 @@ func (r *reader) inPlace(n syntax.Node) bool {
 		return !v.Valid() || r.inPlace(r.origin(v))
 	case syntax.Call:
 		id := r.names.Identity(n.One(syntax.PartCallee))
-		return id.Outcome != resolve.Definite || id.Decl.Kind() == syntax.Class
+		switch id.Outcome {
+		case resolve.Definite:
+			return id.Decl.Kind() == syntax.Class
+		case resolve.External:
+			return len(r.kinds(n)) > 0 || r.names.Type(n).Outcome == resolve.Definite
+		}
+		return false
 	case syntax.Name, syntax.Member:
 		_, constant := r.names.Constant(n)
 		return constant || r.class(n) || r.typeOf(n) == "callable"

@@ -105,6 +105,7 @@ package resolve
 type Names interface {
 	Supplies(surface, module, member string) (found, macro bool)
 	Ambient(surface, name string) bool
+	Result(surface string, callee Identity) (name string, ok bool) // the type that a call of it gives
 }
 
 // New links the trees of one scan. support holds files that are not source, by
@@ -157,6 +158,7 @@ func (s *Set) Registrations(surface string) []Match // by annotation, base or co
 func (s *Set) Supplies(surface, module, member string) (found, macro bool)
 func (s *Set) Extends(surface, module, member string) bool // a member that an import adds to other types
 func (s *Set) Ambient(surface, name string) bool
+func (s *Set) Result(surface string, callee resolve.Identity) (name string, ok bool)
 
 type Match struct{ From []Origin }
 type Origin struct {
@@ -189,6 +191,14 @@ type Value struct {
 in `tables/checks/`, or a lifecycle row, in `tables/lifecycle/`. Both kinds use
 the same bindings, and one identity may have one of each. Effects that are not
 checks are check rows.
+
+`Extended(path)` adds the tables of a user: one file, or the files directly in a
+directory. A table whose rows have an `effect` is about checks, any other about the
+lifecycle. It can be `like` a built-in table of its kind. It cannot have the file name
+of one, name a `framework` that comes with thinmint, or have a row that a built-in
+table has for the same binding. Each of these is an error, since two tables that say
+something else of one name would only make it unknown. A new name of a module that a
+built-in table describes is fine.
 
 ```go
 package checks
@@ -844,7 +854,8 @@ written in full if several modules supply them, and a file sees its last part.
 built-in type accepts, so Python's `builtins.int` is `[integer, bool]`. `number` is
 one type for whole and fractional numbers, as in JavaScript. A test against a type
 that is not in the map says nothing about the value's kind, and a type name whose
-identity is not established never counts.
+identity is not established never counts. A type stands there only if
+calling it gives such a value or cannot succeed, since a call of a listed type has its kind.
 
 `failure.operations` lists every operation that can fail in some ordinary case. One
 that is left out would become a wrong claim that nothing can fail. `operand_type` is
@@ -1570,6 +1581,12 @@ with `end_function`, such as `GTEST_SKIP()` in a helper, the test goes on.
 handler. It covers `contextlib.suppress`, `runCatching`, `catch_unwind` and
 `promise.catch`.
 
+`result_type` on a row of any effect is the full name of the type that a call of
+the name gives, for a function outside the tree: `s.T()` in a suite of testify gives
+`testing.T`. It says nothing of the value. A table with `provided` must describe the
+type on every surface of the row. The resolver uses it, so a declaration in the tree
+always comes first, and an option cannot change it.
+
 **`calls_back`** says when a callee runs a function it is given: `once`, `each`
 for the elements of the subject, or `when` the operand with the role `condition`
 holds. JUnit's `assumingThat` has `calls_back: when`, and the test goes on either
@@ -1610,7 +1627,7 @@ change. Every call records the binding its callee was read from.
 | Field | Values |
 |---|---|
 | `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. Without `member` every member is replaced, as by `mockkObject(Shop)`. One that does not resolve is unknown. A double without `replaces` is a value that the call gives. |
-| `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
+| `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `provider`: as long as the value it is called on. That is until the test ends if a fixture makes the value for each test, and otherwise the end is unknown. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
 | `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: one for each call, in order, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. What a call after the last of the `results` does is unknown. |
