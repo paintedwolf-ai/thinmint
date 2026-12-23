@@ -441,10 +441,10 @@ func TestFoldNearShortCircuitBypass(t *testing.T) {
 		}
 		var kfEqCheck, kfNotZero *graph.Check
 		for _, c := range knownFalse.Checks {
-			if c.Span.Line == 16 && c.Kind == "equal" {
+			if c.Span.Line == 15 && c.Kind == "equal" {
 				kfEqCheck = c
 			}
-			if c.Span.Line == 19 {
+			if c.Span.Line == 18 {
 				kfNotZero = c
 			}
 		}
