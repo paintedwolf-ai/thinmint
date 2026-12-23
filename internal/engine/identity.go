@@ -50,8 +50,8 @@ func pairKey(t *graph.Test) string {
 // identify assigns IDs under path, which differs from the scanned path only
 // when a base file is compared with its renamed successor. A unique
 // declaration keeps its ID when its body changes. Declarations sharing a key
-// are told apart by their syntax. Only declarations with identical syntax
-// fall back to source order.
+// are told apart by their source. Only identical declarations fall back to
+// source order.
 func identify(tests []*graph.Test, path string) *identities {
 	ids := &identities{tests: make(map[*graph.Test]string, len(tests)), tables: map[graph.Span]string{}, path: path}
 	assign := func(items []*graph.Test, key func(*graph.Test) string, set func(*graph.Test, string)) {
@@ -66,10 +66,7 @@ func identify(tests []*graph.Test, path string) *identities {
 				set(t, digest(digest(path, k), "1"))
 				continue
 			}
-			anchor := t.Syntax
-			if anchor == "" {
-				anchor = fmt.Sprintf("%x", t.DeclarationHash)
-			}
+			anchor := fmt.Sprintf("%x", t.DeclarationHash)
 			seen[k+anchor]++
 			set(t, digest(digest(path, k), "duplicate", anchor, strconv.Itoa(seen[k+anchor])))
 		}
