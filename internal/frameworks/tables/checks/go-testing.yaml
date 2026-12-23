@@ -22,6 +22,9 @@ names:
   Logf: {effect: output, operands: [{message: {rest: 0}}]}
   Setenv: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: test}
   Chdir: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: test}
+  TempDir: {effect: scoped_state, during: test}
+  # Canceled before the functions that Cleanup registers.
+  Context: TempDir
   Helper: {effect: none}
   Name: {effect: none}
   Parallel: {effect: none}

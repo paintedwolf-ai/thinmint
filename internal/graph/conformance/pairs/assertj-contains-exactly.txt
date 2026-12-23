@@ -1,0 +1,38 @@
+obligation: "containsExactly compares the whole sequence, and is not about one element."
+pairs:
+- surface: java
+  rule: kind_equal
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- java/positive/XTest.java --
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got).containsExactly("bad");
+  }
+}
+-- java/control/XTest.java --
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got).contains("bad");
+  }
+}
+-- java/unknown/XTest.java --
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    wrap(got).containsExactly("bad");
+  }
+}

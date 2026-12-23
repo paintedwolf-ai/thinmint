@@ -48,9 +48,6 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		in.eitherSide(&s)
 	}
 	in.leftovers(&s)
-	if s.stateless() {
-		s.gap(s.At, "the matcher is missing")
-	}
 	s.combined()
 	if row.Effect == "check" || row.Effect == "comparison" {
 		s.others = c.others
@@ -66,7 +63,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	c.doubt(&s, c.name == "")
 	c.follow(row, s.Subject)
-	if row.Effect == "double" && row.Replaces == nil && (row.Returns == "given" || !c.subject.Node.Valid()) {
+	if row.Effect == "double" && (row.Returns == "given" || row.Replaces == nil && !c.subject.Node.Valid()) {
 		c.subject = Subject{Node: in.node} // the call itself gives the double
 	}
 	s.Gives = c.gives(row)
@@ -93,7 +90,7 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 	if c.name != "" {
 		in.receiver = c.subject.Node
 		if i := c.replacing(); i >= 0 {
-			in.replaced = c.Steps[i].Replaces.Member
+			in.double = &c.Steps[i]
 		}
 	}
 	row, unknown := m.Check(in.facts())
@@ -232,9 +229,11 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		s.Operands = append(s.Operands, number)
 		return
 	}
+	plain := true // whether it is certain that the source has no such operand
 	for _, at := range o.At {
 		f := c.at(at)
 		if !f.present {
+			plain = plain && !f.open && slices.Contains(goesWithout, at.From)
 			continue
 		}
 		if at.From == "value" {
@@ -272,7 +271,12 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 			if o.Role == frameworks.AsArguments {
 				c.accepts(s, &v)
 			}
-			if o.Role == frameworks.AsCall && !o.Refers {
+			if by := c.double; at.From == "replaced" && by.has(frameworks.AsCall) {
+				v = by.replaced() // its arguments were read there
+				v.Row.At = o.At
+				s.Gaps = append(s.Gaps, by.Gaps...)
+				s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
+			} else if o.Role == frameworks.AsCall && !o.Refers {
 				v.Arguments = c.described(s, &v, at)
 			}
 			s.Operands = append(s.Operands, v)
@@ -280,15 +284,29 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		return
 	}
 	switch {
-	case o.Default.Form != "":
+	case o.Role == frameworks.AsMessage:
+	case o.Default.Form != "" && plain:
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Value: o.Default})
-	case o.Role == frameworks.AsResult:
-		s.gap(c.node, "the value that is set is not known")
-	case o.Role == frameworks.AsExpected && s.Row.Kind != "" || o.Role == frameworks.AsBound:
-		s.gap(c.node, "the "+string(o.Role)+" value is missing")
-	case slices.ContainsFunc(o.At, func(at frameworks.Source) bool { return at.From == "type_argument" }):
-		s.gap(c.node, "the type is inferred, and not written")
+	case !plain || s.needs(o):
+		s.gap(c.node, "the "+string(o.Role)+" that the row states is not found")
 	}
+}
+
+// goesWithout lists the sources that a call can plainly lack. A row that names
+// another one, and finds nothing there, does not fit the call.
+var goesWithout = []string{"argument", "rest", "labeled", "link"}
+
+// needs reports whether a check means something else without an operand.
+func (s *Step) needs(o frameworks.Operand) bool {
+	switch o.Role {
+	case frameworks.AsTolerance, frameworks.AsLimit, frameworks.AsFailure, frameworks.AsArguments, frameworks.AsCount:
+		return false
+	case frameworks.AsExpected:
+		return s.Row.Kind != ""
+	case frameworks.AsCall:
+		return s.Row.Yields == "" // a later link can still say it, and expected looks for it
+	}
+	return true
 }
 
 // typed reports whether the arguments have the type that an operand takes. One
@@ -411,14 +429,14 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	if row.Others != "" {
 		c.others = row.Others
 	}
-	defer func() {
-		if row.Gives != "" && row.Sets != "binding" {
-			c.given = &Chain{name: row.Gives, members: row.Members == "same"}
-		}
-	}()
+	given := c.given
+	if row.Gives != "" && row.Sets != "binding" {
+		given = &Chain{name: row.Gives, members: row.Members == "same"}
+		defer func() { c.given = given }()
+	}
 	switch {
-	case row.Returns == "given" && c.given != nil:
-		c.Chain = *c.given
+	case row.Returns == "given" && given != nil:
+		c.Chain = *given
 	case row.Returns == "nothing":
 		c.Chain = Chain{}
 	case row.Yields != "":
@@ -548,13 +566,4 @@ func (c *chain) doubtful(s *Step) {
 		}
 	}
 	s.Gaps = slices.Concat(c.gaps, s.Gaps)
-}
-
-// stateless reports whether only a matcher could say what a check accepts, and
-// there is none.
-func (s *Step) stateless() bool {
-	return s.Row.Effect == "check" && s.Kind == "" && (s.Subject.Use == "" || s.Subject.Use == "value") &&
-		!slices.Contains(s.Unknown, "kind") && len(s.Gaps) == 0 &&
-		slices.ContainsFunc(s.Row.Operands, func(o frameworks.Operand) bool { return o.Role == frameworks.AsMatcher }) &&
-		!slices.ContainsFunc(s.Operands, func(o Operand) bool { return o.Matcher != nil })
 }
