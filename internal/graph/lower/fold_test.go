@@ -363,6 +363,124 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("folded selection near compound and short-circuit checks preserves reached checks, failures, and bypasses", func(t *testing.T) {
+		src := `package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestFoldNearCompoundVerdict(t *testing.T) {
+	x := 1
+	if flag() {
+		x = 2
+	}
+	if assert.True(t, x == 2 && other() == 3) {
+		x = 3
+	}
+	assert.NotZero(t, x)
+}
+
+func TestFoldNearShortCircuitChecks(t *testing.T) {
+	x := 1
+	if flag() {
+		x = 2
+	}
+	if assert.Equal(t, x, 2) && assert.Equal(t, other(), 3) {
+		x = 3
+	}
+	assert.NotZero(t, x)
+}
+
+func TestFoldNearShortCircuitBypass(t *testing.T) {
+	x := 1
+	if flag() {
+		x = 2
+	}
+	if ok() && assert.Equal(t, x, 2) {
+		x = 3
+	}
+	assert.NotZero(t, x)
+}
+`
+		tests := lowerPython(t, map[string]string{"p_test.go": src})
+
+		// Compound verdict (assert.True with &&): both split checks must be
+		// preserved with failure exits on the failing arm of the if.
+		comp := tests["TestFoldNearCompoundVerdict"]
+		if len(comp.Checks) < 3 {
+			t.Fatalf("TestFoldNearCompoundVerdict: got %d checks, want >= 3", len(comp.Checks))
+		}
+		var compFailExits int
+		for _, ex := range comp.Exits {
+			if ex.Check != nil && ex.Check.Span.Line == 13 {
+				compFailExits++
+			}
+		}
+		if compFailExits < 2 {
+			t.Errorf("TestFoldNearCompoundVerdict: got %d failure exits for line-13 compound checks, want >= 2", compFailExits)
+		}
+
+		// Short-circuit && of two testify checks: must preserve both the
+		// bypass path (first check fails, second skipped) and the path where
+		// both checks execute, plus the failure exit on the first check.
+		both := tests["TestFoldNearShortCircuitChecks"]
+		if len(both.Checks) != 3 {
+			t.Fatalf("TestFoldNearShortCircuitChecks: got %d checks, want 3", len(both.Checks))
+		}
+		var bypassPath, bothChecksPath, firstFailExit bool
+		for _, p := range both.Paths {
+			hasFirst, hasSecond := false, false
+			for _, c := range p.Checks {
+				if c.Span.Line == 24 && c.Span.Column < 30 {
+					hasFirst = true
+				}
+				if c.Span.Line == 24 && c.Span.Column >= 30 {
+					hasSecond = true
+				}
+			}
+			if hasFirst && !hasSecond {
+				bypassPath = true
+			}
+			if hasFirst && hasSecond {
+				bothChecksPath = true
+			}
+			for _, ex := range p.Exits {
+				if ex.Check != nil && ex.Check.Span.Line == 24 && ex.Check.Span.Column < 30 {
+					firstFailExit = true
+				}
+			}
+		}
+		if !bypassPath || !bothChecksPath || !firstFailExit {
+			t.Errorf("TestFoldNearShortCircuitChecks: bypassPath=%v bothChecksPath=%v firstFailExit=%v, want all true", bypassPath, bothChecksPath, firstFailExit)
+		}
+
+		// Short-circuit bypass guard: preserves both the path where ok() is
+		// false (assert.Equal skipped) and the path where assert.Equal runs.
+		bypass := tests["TestFoldNearShortCircuitBypass"]
+		if len(bypass.Checks) != 2 {
+			t.Fatalf("TestFoldNearShortCircuitBypass: got %d checks, want 2", len(bypass.Checks))
+		}
+		var skippedCheck, ranCheck bool
+		for _, p := range bypass.Paths {
+			hasEq := false
+			for _, c := range p.Checks {
+				if c.Span.Line == 35 {
+					hasEq = true
+				}
+			}
+			if hasEq {
+				ranCheck = true
+			} else {
+				skippedCheck = true
+			}
+		}
+		if !skippedCheck || !ranCheck {
+			t.Errorf("TestFoldNearShortCircuitBypass: skippedCheck=%v ranCheck=%v, want both true", skippedCheck, ranCheck)
+		}
+	})
 }
 
 func TestKnownTypeIsInstance(t *testing.T) {

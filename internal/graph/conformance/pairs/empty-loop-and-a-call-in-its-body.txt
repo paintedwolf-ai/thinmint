@@ -18,22 +18,46 @@ pairs:
     fails: LC07
   unknown:
     expect: [unknown]
+-- py/positive/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
 -- py/positive/test_a.py --
+from prod import fetch
+
+
 def test_a():
     rows = fetch()
     for row in rows:
-        assert row.valid()
+        assert row == "a"
 -- py/control/test_a.py --
 def test_a():
     rows = [first(), second()]
     for row in rows:
         assert row.valid()
+-- py/unknown/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
 -- py/unknown/test_a.py --
+from prod import fetch
+
+
 def test_a():
     rows = fetch()
     verify(rows)
     for row in rows:
-        assert row.valid()
+        assert row == "a"
+-- go/positive/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
 -- go/positive/a_test.go --
 package a
 
@@ -42,7 +66,7 @@ import "testing"
 func TestA(t *testing.T) {
 	rows := fetch()
 	for _, row := range rows {
-		if !row.valid() {
+		if row != "a" {
 			t.Fatal()
 		}
 	}
@@ -60,6 +84,12 @@ func TestA(t *testing.T) {
 		}
 	}
 }
+-- go/unknown/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
 -- go/unknown/a_test.go --
 package a
 
@@ -69,7 +99,7 @@ func TestA(t *testing.T) {
 	rows := fetch()
 	verify(rows)
 	for _, row := range rows {
-		if !row.valid() {
+		if row != "a" {
 			t.Fatal()
 		}
 	}

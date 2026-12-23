@@ -254,6 +254,21 @@ func (b *branching) canFoldExpr(n syntax.Node, assigned map[string]bool) bool {
 	}
 }
 
+// hasVerdictChecks reports whether v (or any composed operand of v) carries
+// check verdicts whose failing arm must be recorded by split.
+func (w *state) hasVerdictChecks(v *graph.Value) bool {
+	if v == nil {
+		return false
+	}
+	if of, _ := w.verdict(v); of != nil && len(of.checks) > 0 {
+		return true
+	}
+	if composed(v) {
+		return w.hasVerdictChecks(v.Args[0]) || w.hasVerdictChecks(v.Args[1])
+	}
+	return false
+}
+
 // tryFold lowers a proven-safe pure value-selecting branch once without
 // splitting paths or speculative rollback. All eligibility checks run before
 // either arm is evaluated, and lowering starts from the post-guard environment.
@@ -261,7 +276,7 @@ func (b *branching) tryFold(arms []syntax.Node, guard *graph.Value) bool {
 	if !b.now.live() || guard == nil || b.dependsOnEnd(guard) {
 		return false
 	}
-	if of, _ := b.verdict(guard); of != nil && of.check != nil {
+	if b.hasVerdictChecks(guard) {
 		return false
 	}
 	if len(arms) == 1 && (chooser{b.walker}).onlyOutput(arms[0]) {

@@ -6,7 +6,6 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    waits: "after the switch: what an unresolved call gives to a loop"
   unknown:
     expect: [unknown]
 - surface: go
@@ -15,18 +14,35 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    waits: "after the switch: what an unresolved call gives to a loop"
   unknown:
     expect: [unknown]
+-- py/positive/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
 -- py/positive/test_a.py --
+from prod import fetch
+
+
 def verify(row):
-    assert row.valid()
+    assert row == "a"
 
 
 def test_a():
     for row in fetch():
         verify(row)
+-- py/control/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
 -- py/control/test_a.py --
+from prod import fetch
+
+
 def verify(row):
     return None
 
@@ -34,17 +50,32 @@ def verify(row):
 def test_a():
     for row in fetch():
         verify(row)
+-- py/unknown/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
 -- py/unknown/test_a.py --
+from prod import fetch
+
+
 def test_a():
     for row in fetch():
         verify(row)
+-- go/positive/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
 -- go/positive/a_test.go --
 package a
 
 import "testing"
 
-func verify(t *testing.T, row Row) {
-	if !row.valid() {
+func verify(t *testing.T, row string) {
+	if row != "a" {
 		t.Fatal(row)
 	}
 }
@@ -54,18 +85,30 @@ func TestA(t *testing.T) {
 		verify(t, row)
 	}
 }
+-- go/control/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
 -- go/control/a_test.go --
 package a
 
 import "testing"
 
-func verify(t *testing.T, row Row) {}
+func verify(t *testing.T, row string) {}
 
 func TestA(t *testing.T) {
 	for _, row := range fetch() {
 		verify(t, row)
 	}
 }
+-- go/unknown/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
 -- go/unknown/a_test.go --
 package a
 
