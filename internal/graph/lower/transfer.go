@@ -85,13 +85,13 @@ func (w *walker) throw(n syntax.Node, value *graph.Value, made int) {
 	source := n.One(syntax.PartValue)
 	switch {
 	case !source.Valid():
-		if w.handling != nil {
-			l.failure = *w.handling
+		if n := len(w.handling); n > 0 {
+			l.failure = *w.handling[n-1]
 			l.rethrow = true
 		}
 	case of != nil && w.about[of].failure != nil:
 		l.failure = *w.about[of].failure
-		if w.handling != nil && w.about[of].failure == w.handling {
+		if slices.Contains(w.handling, w.about[of].failure) {
 			l.rethrow = true
 		}
 	default:

@@ -224,7 +224,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		}
 		made = append(made, c)
 	}
-	if w.watched == 0 && w.handling == nil {
+	if w.watched == 0 && len(w.handling) == 0 {
 		// The failure of a check is not a path of its own, unless something
 		// looks at it or it occurs inside an exception handler.
 		w.out = w.out[:from]
