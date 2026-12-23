@@ -268,7 +268,13 @@ func TestRevisionPartialAndOverlappingEvidence(t *testing.T) {
 		"test_range.py":  "from prod import result\n\ndef test_range():\n    x = result()\n    assert x >= 2\n",
 	}, "T501", "T502", "T504", "T653")
 	if len(r.Run.Warnings) == 0 || len(r.Groups) != 1 || r.Groups[0].Test != "test_range" || len(r.Groups[0].Findings) != 1 || r.Groups[0].Findings[0].Rule.ID != "T653" {
-		t.Fatalf("expected a single supported change, run %+v, groups %+v", r.Run, r.Groups)
+		var found []string
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				found = append(found, g.Test+" "+f.Rule.ID)
+			}
+		}
+		t.Fatalf("expected a single supported change, warnings %v, found %v", r.Run.Warnings, found)
 	}
 }
 

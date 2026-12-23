@@ -190,7 +190,7 @@ def fetch():
 def bump(n):
     return n+1
 
-def tag(text):
+def tag(text) -> str:
     return str(text+'!')
 
 def allowed(n):
