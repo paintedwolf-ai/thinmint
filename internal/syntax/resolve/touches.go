@@ -114,6 +114,7 @@ func (t *touching) name(n syntax.Node, later bool) {
 	case depth > 1:
 		t.out.Complete = false // a part of it can be known elsewhere too
 		t.others(id.Binding, false)
+		t.takers(id.Binding, false, true)
 	default:
 		t.others(id.Binding, up.Kind() == syntax.Member && t.identity(up).Binding != (Binding{}))
 	}
@@ -184,11 +185,12 @@ func (t *touching) others(b Binding, named bool) {
 			t.out.Complete = false
 		}
 	}
-	t.takers(b, named)
+	t.takers(b, named, false)
 }
 
 // takers notes the variables that are given a value, or one that may hold it.
-func (t *touching) takers(b Binding, named bool) {
+// With part, a part of the value changed, and those that were given a part count.
+func (t *touching) takers(b Binding, named, part bool) {
 	for _, n := range t.words()[b.Name] {
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
@@ -196,19 +198,24 @@ func (t *touching) takers(b Binding, named bool) {
 		if t.identity(n).Binding != b {
 			continue
 		}
-		for _, to := range t.takes(n) {
+		given := t.takes(n)
+		own := len(given)
+		for up := n.Parent(); part && up.One(syntax.PartObject) == n; n, up = up, up.Parent() {
+			given = append(given, t.takes(up)...)
+		}
+		for i, to := range given {
 			one, other := to.node, t.identity(to.node).Binding
 			switch {
 			case other == (Binding{}):
 				t.out.Complete = t.out.Complete && one.Kind() == syntax.Name // one that declares nothing keeps nothing
 				continue
-			case to.whole:
+			case to.whole && (!part || i < own):
 				t.add(other, false, true, false)
 				t.others(other, named)
 			case !t.held[other]:
 				t.held[other] = true
 				t.add(other, false, true, false)
-				t.takers(other, named)
+				t.takers(other, named, false)
 			}
 			for of := one.One(syntax.PartObject); of.Valid(); of = of.One(syntax.PartObject) {
 				if id := t.identity(of); id.Binding != (Binding{}) && !id.names() {

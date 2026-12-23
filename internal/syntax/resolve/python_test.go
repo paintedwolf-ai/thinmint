@@ -195,10 +195,12 @@ func TestNamesWrittenIntoATable(t *testing.T) {
 		"writes.py": "def tax(): pass\nfor name in ['price']:\n    globals()[name] = tax\nprice()  #1\n",
 		"inside.py": "def tax(): pass\ndef fill():\n    globals().update(price=tax)\n    locals()['rate'] = tax\nfill()\n",
 		"reads.py":  "def tax(): pass\nif 'price' in globals(): pass\nfound = globals()['tax']\nprice()  #1\n",
+		"given.py":  "def tax(): pass\nabout = {}\nset_ = vars(tax)\nexec('x = 1', about)\n",
+		"runs.py":   "def tax(): pass\nexec('price = tax')\n",
 		"local.py":  "def tax(): pass\ndef fill():\n    locals()['price'] = tax\n",
 		"passes.py": "from writes import *\n",
 		"class_.py": "def tax(): pass\nclass Open:\n    for name in ['price']:\n        locals()[name] = tax\nclass Shut:\n    names = 1\n",
-		"t.py": `import writes, inside, reads, local, passes, class_
+		"t.py": `import writes, inside, reads, local, passes, class_, given, runs
 writes.price  #1
 writes.tax  #2
 inside.price  #3
@@ -207,13 +209,15 @@ local.price  #5
 passes.price  #6
 class_.Open.price  #7
 class_.Shut.price  #8
+given.price  #9
+runs.price  #10
 `,
 	})
 	expect(t, p, "t.py", []want{{"#2", "writes.tax", "writes.py:1 function"}})
 	for _, w := range []struct{ file, mark, text, reason string }{
 		{"t.py", "#1", "writes.price", unsure}, {"t.py", "#3", "inside.price", unsure}, {"t.py", "#4", "reads.price", absent},
 		{"t.py", "#5", "local.price", absent}, {"t.py", "#6", "passes.price", unsure}, {"t.py", "#7", "class_.Open.price", unsure},
-		{"t.py", "#8", "class_.Shut.price", absent}, {"writes.py", "#1", "price", unsure}, {"reads.py", "#1", "price", undeclared},
+		{"t.py", "#8", "class_.Shut.price", absent}, {"t.py", "#9", "given.price", absent}, {"t.py", "#10", "runs.price", unsure}, {"writes.py", "#1", "price", unsure}, {"reads.py", "#1", "price", undeclared},
 	} {
 		if id := p.Identity(at(t, p, w.file, w.mark, w.text)); id.Outcome != Unknown || id.Reason != w.reason {
 			t.Errorf("%s %s: got %s (%s), want unknown (%s)", w.file, w.text, said(id), id.Reason, w.reason)

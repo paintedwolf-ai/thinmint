@@ -128,7 +128,15 @@ type ScopeRules struct {
 	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"`   // what a type argument of a receiver does
 	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
 
-	ScopeTable map[string]Choice `doc:"scope.table,required" oneof:"file around"` // functions that give names as a table, and whose names
+	ScopeTable Table `doc:"scope.table,required"`
+}
+
+// Table lists the functions through which a file can get names that no source
+// states. Each is written without the table of another place.
+type Table struct {
+	File   []string `doc:"file"`   // give the names of the file as a table, such as globals()
+	Around []string `doc:"around"` // give those of the module or class around the call, such as locals()
+	Runs   []string `doc:"runs"`   // run a text as code there, such as exec(text)
 }
 
 // Hoists lists, for each place, the declarations that are visible before the

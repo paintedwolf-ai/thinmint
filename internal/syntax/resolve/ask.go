@@ -150,7 +150,7 @@ func (q *query) answer(key any, first Identity, answer func() Identity) Identity
 		q.steps = before + 1
 		q.low, q.missed = nobody, false
 	} else {
-		q.keep(key, id, at)
+		q.keep(key, id)
 	}
 	q.most, q.depth = max(most, q.most), max(depth, q.depth)
 	q.low, q.missed = min(low, q.low), missed || q.missed
