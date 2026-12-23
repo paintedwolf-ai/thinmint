@@ -271,6 +271,26 @@ func TestUsefixtures(t *testing.T) {
 	}
 }
 
+// Nothing explains @given of hypothesis yet. The test stays in the list, and each
+// part that hypothesis decides is a gap.
+func TestATestUnderHypothesis(t *testing.T) {
+	t.Parallel()
+	const annotated = "what an annotation does to the test is not known"
+	const head = "import pytest\nfrom hypothesis import example, given, settings, strategies as st\n\n"
+	for name, c := range map[string]struct{ source, want, gaps string }{
+		"one value":        {"@given(st.integers())\ndef test_a(x):\n    assert x\n", "test_a unknown", annotated + "; " + unsupplied},
+		"by name":          {"@given(x=st.integers())\ndef test_a(x):\n    assert x\n", "test_a unknown", annotated + "; " + unsupplied},
+		"with settings":    {"@settings(max_examples=5)\n@given(st.integers())\ndef test_a(x):\n    assert x\n", "test_a unknown", annotated + "; " + annotated + "; " + unsupplied},
+		"beside a fixture": {"@given(x=st.integers())\ndef test_a(tmp_path, x):\n    assert x\n", "test_a unknown", annotated + "; " + unsupplied},
+		"without given":    {"def test_a(tmp_path):\n    assert tmp_path\n", "test_a runs", ""},
+	} {
+		tests := read(t, map[string]string{"test_a.py": head + c.source})
+		if got := summary(tests); got != c.want || gaps(tests[0]) != c.gaps {
+			t.Errorf("%s: got %q, gaps %q", name, got, gaps(tests[0]))
+		}
+	}
+}
+
 // The fixtures of pytest-mock differ in how long they live. One of the project with
 // the same name goes before them.
 func TestTheFixturesOfPytestMock(t *testing.T) {
