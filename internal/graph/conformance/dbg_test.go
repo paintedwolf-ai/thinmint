@@ -9,7 +9,7 @@ import (
 )
 
 func TestDebugDump(t *testing.T) {
-	want := strings.Fields(`returned-size/go/positive`)
+	want := strings.Fields(`identity-module-suffix/py/unknown unpacking/py/positive process-exit/go/positive dead-raise/py/control match-alias/py/positive closure-uncalled/py/positive helper-global/py/positive condition-on-the-machine/py/positive`)
 	for _, o := range loadPairs(t) {
 		for _, w := range want {
 			p := strings.Split(w, "/")
@@ -32,7 +32,7 @@ func TestDebugDump(t *testing.T) {
 }
 
 func TestDebugExamples(t *testing.T) {
-	want := strings.Fields(`T622/go_environment_match T703/go_match T308/go_match T309/go_match T309/py_match T409/py_match T307/py_unknown T623/go_match T638/py_literal_sequences_control T613/go_match`)
+	want := strings.Fields(`T409/py_match T613/py_match T613/go_match T660/py_match T660/go_match T703/go_match T308/go_match`)
 	for _, r := range pairPlan(t).Rules {
 		for _, ex := range r.Examples {
 			for _, w := range want {
