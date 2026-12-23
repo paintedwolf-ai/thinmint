@@ -150,29 +150,39 @@ groups:
     - member_expression
     - readonly_type
 shared:
-  precedence:
-    escape: precedence
+  grouping:
+    escape: grouping
     given:
-      chain: [call_expression, member_expression, non_null_expression, subscript_expression]
-      prefix: [unary_expression, update_expression]
-      infix: [binary_expression]
-      cast: [as_expression, satisfies_expression]
-      rank_1: ["'||'", "'??'"]
+      kinds: [as_expression, await_expression, binary_expression, call_expression, member_expression, non_null_expression, satisfies_expression, subscript_expression, unary_expression, update_expression]
+      prefix: ["'typeof'", "'void'"]
+      right: ["'**'"]
+      rank_1: ["'??'", "'||'"]
       rank_2: ["'&&'"]
       rank_3: ["'|'"]
       rank_4: ["'^'"]
       rank_5: ["'&'"]
-      rank_6: ["'==='", "'!=='", "'=='", "'!='"]
-      rank_7: ["'<'", "'>'", "'<='", "'>='", "'in'", "'instanceof'", "'as'", "'satisfies'"]
+      rank_6: ["'!='", "'!=='", "'=='", "'==='"]
+      rank_7: ["'<'", "'<='", "'>'", "'>='", "'as'", "'in'", "'instanceof'", "'satisfies'"]
       rank_8: ["'<<'", "'>>'", "'>>>'"]
       rank_9: ["'+'", "'-'"]
-      rank_10: ["'*'", "'/'", "'%'"]
+      rank_10: ["'%'", "'*'", "'/'"]
       rank_11: ["'**'"]
   # A key is text, so {a: 1} and {"a": 1} are one tree. A computed key is an expression.
   key:
     any:
       - {every: {any: [{field: key}, {field: name}], where: [{kind: [property_identifier]}]}, is: literal, set: {form: text, value: {from: {item: true}}}}
       - {any: [{field: key}, {field: name}]}
+  # The names that a declaration exports, also out of a pattern of one level.
+  exported:
+    all:
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [identifier]}]}]}
+      - {in: [{field: declaration}, {child: [declaration]}, {child: [variable_declarator]}, {field: name, where: [{kind: [identifier]}]}]}
+      - {in: [{field: declaration}, {child: [declaration]}, {field: name}]}
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [object_pattern]}]}, {child: [shorthand_property_identifier_pattern]}]}
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [object_pattern]}]}, {child: [object_assignment_pattern]}, {field: left}]}
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [object_pattern]}]}, {child: [pair_pattern]}, {field: value, where: [{kind: [identifier]}]}]}
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [array_pattern]}]}, {child: [identifier]}]}
+      - {in: [{field: declaration}, {field: name}]}
   own_key: {is: literal, set: {form: text, value: {from: {self: true}}}}
   own_name: {is: name, set: {text: {from: {self: true}}}}
   hidden:
@@ -273,7 +283,12 @@ kinds:
           - is: import
             set: {form: named, reexport: true}
             parts: {names: {every: {in: [{field: declaration}, {field: name}]}, is: entry, parts: {key: {is: name, set: {text: {from: {item: true}}}}, value: {is: name, set: {text: default}}}}}
-      - {when: [{has: {field: declaration}}], field: declaration}
+      - when: [{has: {field: declaration}}]
+        all:
+          - {field: declaration}
+          - is: import
+            set: {form: named, reexport: true}
+            parts: {names: {every: {use: exported}, is: entry, parts: {value: {is: name, set: {text: {from: {item: true}}}}}}}
       - when: [{has: {child: ["'='"]}}]
         is: binding
         parts:
@@ -318,11 +333,11 @@ kinds:
   variable_declarator: {transparent: true, ignores: {"'!'": the compiler alone checks it}}
   function_declaration:
     is: function
-    set: {name: {from: {field: name}}, async: {has: {child: ["'async'"]}}}
+    set: {own_self: true, name: {from: {field: name}}, async: {has: {child: ["'async'"]}}}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   generator_function_declaration:
     is: function
-    set: {name: {from: {field: name}}, async: {has: {child: ["'async'"]}}, generator: true}
+    set: {own_self: true, name: {from: {field: name}}, async: {has: {child: ["'async'"]}}, generator: true}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   function_signature:
     is: function
@@ -334,7 +349,7 @@ kinds:
       - {when: [{parent: [tuple_type]}, {of: {field: name}, kind: [rest_pattern]}], opaque: a type for any number of elements}
       - {when: [{parent: [tuple_type]}], field: type, ignores: {name: a label with no meaning}}
       # It types the receiver and takes no argument.
-      - {when: [{of: {field: pattern}, kind: [this]}], transparent: none}
+      - {when: [{of: {field: pattern}, kind: [this]}], transparent: none, ignores: {any: it types the receiver and takes no argument}}
       - when: [{of: {field: pattern}, kind: [rest_pattern]}]
         is: parameter
         set: {variadic: list}
@@ -403,7 +418,7 @@ kinds:
           key: {use: key}
           value:
             is: function
-            set: {async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}}
+            set: {own_self: true, async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}}
             parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - when: [{has: {child: ["'get'"]}}]
@@ -586,7 +601,7 @@ kinds:
   # `(!a)!.b` and `a && b!.c` as `(a && b)!.c`.
   call_expression:
     cases:
-      - {when: [{of: {field: function}, kind: [call_expression, member_expression, non_null_expression, subscript_expression]}, {of: {field: arguments}, kind: [arguments]}], use: precedence}
+      - {when: [{has: {self: true}}], use: grouping}
       - when: [{of: {field: arguments}, kind: [template_string]}]
         is: template
         parts: {tag: {field: function}, parts: {in: [{field: arguments}, {child: [escape_sequence, string_fragment, template_substitution]}]}}
@@ -612,7 +627,7 @@ kinds:
       - {is: argument, set: {spread: list}, parts: {value: {child: [expression]}}}
   member_expression:
     cases:
-      - {when: [{of: {field: object}, kind: [call_expression, member_expression, non_null_expression, subscript_expression]}], use: precedence}
+      - {when: [{has: {self: true}}], use: grouping}
       - when: [{nearest: {of: [_chain_end], is: [parenthesized_expression]}}, {nearest: {of: [do_statement, if_statement, switch_statement, while_statement, call_expression, member_expression, subscript_expression], is: [call_expression, member_expression, subscript_expression]}}]
         is: member
         set: {closed: true, optional: {has: {field: optional_chain}}}
@@ -623,7 +638,7 @@ kinds:
   nested_identifier: {is: member, parts: {object: {field: object}, name: {field: property}}}
   subscript_expression:
     cases:
-      - {when: [{of: {field: object}, kind: [call_expression, member_expression, non_null_expression, subscript_expression]}], use: precedence}
+      - {when: [{has: {self: true}}], use: grouping}
       - when: [{nearest: {of: [_chain_end], is: [parenthesized_expression]}}, {nearest: {of: [do_statement, if_statement, switch_statement, while_statement, call_expression, member_expression, subscript_expression], is: [call_expression, member_expression, subscript_expression]}}]
         is: index
         set: {closed: true, optional: {has: {field: optional_chain}}}
@@ -666,6 +681,7 @@ kinds:
     parts: {values: {field: right}, targets: {field: left}}
   update_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - when: [{has: {any: [{field: argument, after: "'++'"}, {field: argument, after: "'--'"}]}}]
         is: binding
         set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: after}
@@ -675,13 +691,14 @@ kinds:
         parts: {values: {use: one}, targets: {field: argument}}
   unary_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {field: operator}, kind: ["'delete'"]}], is: binding, set: {removes: true}, parts: {targets: {field: argument}}}
       - {when: [{of: {field: operator}, kind: ["'typeof'"]}], is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: typeof, space: keyword}}, arguments: {field: argument, as: argument}}}
       - {when: [{of: {field: operator}, kind: ["'void'"]}], is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: void, space: keyword}}, arguments: {field: argument, as: argument}}}
       - {is: operator, set: {ops: {from: {field: operator}, values: {"!": not, "~": bit_not, "-": neg, "+": pos}}}, parts: {operands: {field: argument}}}
   binary_expression:
     cases:
-      - {when: [{of: {field: left}, kind: [as_expression, call_expression, member_expression, non_null_expression, satisfies_expression, subscript_expression]}], use: precedence}
+      - {when: [{has: {self: true}}], use: grouping}
       - when: [{of: {field: operator}, kind: ["'instanceof'"]}]
         is: conversion
         set: {form: test}
@@ -696,7 +713,10 @@ kinds:
         all:
           - {is: arm, parts: {test: {field: condition}, body: {field: consequence, as: block}}}
           - {is: arm, parts: {body: {field: alternative, as: block}}}
-  await_expression: {is: await, parts: {value: {child: [expression]}}}
+  await_expression:
+    cases:
+      - {when: [{has: {self: true}}], use: grouping}
+      - {is: await, parts: {value: {child: [expression]}}}
   yield_expression:
     cases:
       - {when: [{has: {child: ["'*'"]}}], is: yield, set: {form: each}, parts: {value: {child: [expression]}}}
@@ -704,15 +724,15 @@ kinds:
   as_expression:
     cases:
       - {when: [{has: {child: ["'const'"]}}], child: [expression]}
-      - {when: [{has: {child: [type]}}], use: precedence}
+      - {when: [{has: {self: true}}], use: grouping}
       - {is: conversion, set: {form: cast}, parts: {value: {child: [expression], at: first}, type: {child: [type], at: last}}}
   satisfies_expression:
     cases:
-      - {when: [{has: {child: [type]}}], use: precedence}
+      - {when: [{has: {self: true}}], use: grouping}
       - {is: conversion, set: {form: cast}, parts: {value: {child: [expression], at: first}, type: {child: [type], at: last}}}
   non_null_expression:
     cases:
-      - {when: [{has: {child: [expression]}}], use: precedence}
+      - {when: [{has: {self: true}}], use: grouping}
       - {is: conversion, set: {form: present}, parts: {value: {child: [expression]}}}
   instantiation_expression: {any: [{child: [expression]}, {field: function}], ignores: {type_arguments: the value is the same function}}
 
@@ -804,7 +824,7 @@ kinds:
     set: {form: element}
     parts: {callee: {field: name}, type_arguments: {field: type_arguments}, arguments: {field: attribute, as: argument}}
   jsx_opening_element: {transparent: true}
-  jsx_closing_element: {transparent: none}
+  jsx_closing_element: {transparent: none, ignores: {name: the opening element has it}}
   # No value means true.
   jsx_attribute:
     is: argument

@@ -8,9 +8,9 @@ pairs:
     fails: LC07
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- go/positive/a_test.go --
 package p
 
@@ -34,16 +34,16 @@ type reporter interface {
 
 type book struct {
 	want int
-	seen []int
+	seen int
 }
 
 func (b *book) Expect(n int) { b.want = n }
 
-func (b *book) See(n int) { b.seen = append(b.seen, n) }
+func (b *book) See(n int) { b.seen += n }
 
 func (b *book) Verify(t reporter) {
-	if len(b.seen) != b.want {
-		t.Errorf("saw %d of %d", len(b.seen), b.want)
+	if b.seen != b.want {
+		t.Errorf("saw %d of %d", b.seen, b.want)
 	}
 }
 -- go/positive/prod.go --
@@ -77,16 +77,16 @@ type reporter interface {
 
 type book struct {
 	want int
-	seen []int
+	seen int
 }
 
 func (b *book) Expect(n int) { b.want = n }
 
-func (b *book) See(n int) { b.seen = append(b.seen, n) }
+func (b *book) See(n int) { b.seen += n }
 
 func (b *book) Verify(t reporter) {
-	if len(b.seen) != b.want {
-		t.Logf("saw %d of %d", len(b.seen), b.want)
+	if b.seen != b.want {
+		t.Logf("saw %d of %d", b.seen, b.want)
 	}
 }
 -- go/control/prod.go --
@@ -122,15 +122,15 @@ type reporter interface {
 
 type book struct {
 	want int
-	seen []int
+	seen int
 }
 
 func (b *book) Expect(n int) { b.want = n }
 
-func (b *book) See(n int) { b.seen = append(b.seen, n) }
+func (b *book) See(n int) { b.seen += n }
 
 func (b *book) Verify(t reporter) {
-	remote.Check(t, len(b.seen), b.want)
+	remote.Check(t, b.seen, b.want)
 }
 -- go/unknown/prod.go --
 package p

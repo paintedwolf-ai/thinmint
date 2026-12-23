@@ -46,7 +46,7 @@ func (p *Program) placed(id Identity) Identity {
 		module, assumed := p.paths.dottedOf(f.rules.ImportPath, f.path)
 		id.Module, id.Members = module, names
 		if assumed != "" {
-			id.Placed = []Assumption{{Reason: "imports are searched in the directory", Name: assumed, At: f.root}}
+			id.Placed = []Assumption{{Reason: DirectorySearched, Name: assumed, At: f.root}}
 		}
 	}
 	return id

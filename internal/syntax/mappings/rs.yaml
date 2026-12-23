@@ -16,6 +16,24 @@ groups:
   pattern: ["'_'", literal, negative_literal, captured_pattern, const_block, generic_pattern, macro_invocation, mut_pattern, or_pattern, range_pattern, ref_pattern, reference_pattern, remaining_field_pattern, scoped_identifier, slice_pattern, struct_pattern, tuple_pattern, tuple_struct_pattern]
   type: [abstract_type, array_type, bounded_type, dynamic_type, function_type, generic_type, higher_ranked_trait_bound, macro_invocation, metavariable, never_type, pointer_type, primitive_type, reference_type, removed_trait_bound, scoped_type_identifier, tuple_type, type_identifier, unit_type, bracketed_type]
 shared:
+  # The grammar ends a range before a parenthesis and before -, * and &.
+  grouping:
+    escape: grouping
+    given:
+      kinds: [assignment_expression, await_expression, binary_expression, call_expression, field_expression, index_expression, range_expression, reference_expression, try_expression, type_cast_expression, unary_expression]
+      right: ["'='"]
+      rank_1: ["'='"]
+      rank_2: ["'..'"]
+      rank_3: ["'||'"]
+      rank_4: ["'&&'"]
+      rank_5: ["'!='", "'<'", "'<='", "'=='", "'>'", "'>='"]
+      rank_6: ["'|'"]
+      rank_7: ["'^'"]
+      rank_8: ["'&'"]
+      rank_9: ["'<<'", "'>>'"]
+      rank_10: ["'+'", "'-'"]
+      rank_11: ["'%'", "'*'", "'/'"]
+      rank_12: ["'as'"]
   # An attribute stands before its item as a sibling, or inside an arm, a field of a literal and an argument.
   has_cfg: {in: [{leading: [attribute_item]}, {child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}
   cfg: {any: [{every: {self: true, where: [{has: {leading: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}], at: 2}}]}, is: operator, set: {ops: and}, parts: {operands: {leading: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}}}, {leading: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}]}
@@ -23,23 +41,23 @@ shared:
   held_cfg: {any: [{every: {self: true, where: [{has: {child: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}], at: 2}}]}, is: operator, set: {ops: and}, parts: {operands: {child: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}}}, {child: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}]}
   label: {in: [{child: [label]}, {child: [identifier]}]}
   let_pattern: {any: [{every: {field: pattern, where: [{kind: [identifier]}]}, is: pattern, set: {form: bind, name: {from: {item: true}, decode: rust_name}}}, {field: pattern, as: pattern}]}
-  mod: {is: class, set: {form: namespace, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, members: {field: body}}, ignores: {visibility_modifier: valid source uses only what it may see}}
+  mod: {is: class, set: {public: {has: {child: [visibility_modifier]}}, form: namespace, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, members: {field: body}}}
   use: {any: [{every: {field: argument, where: [{kind: [path]}]}, is: import, set: {form: whole, reexport: {has: {child: [visibility_modifier]}}}, parts: {path: {item: true}}}, {field: argument, set: {reexport: {has: {child: [visibility_modifier]}}}}]}
   crate: {any: [{every: {self: true, where: [{has: {field: alias}}]}, is: import, set: {form: whole}, parts: {path: {field: name}, names: {is: entry, parts: {value: {field: alias}}}}}, {is: import, set: {form: whole}, parts: {path: {field: name}}}]}
-  struct: {is: class, set: {form: class, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, parameters: {field: body, where: [{kind: [ordered_field_declaration_list]}]}, members: {field: body, where: [{kind: [field_declaration_list]}]}}, ignores: {visibility_modifier: valid source uses only what it may see, where_clause: a bound changes no value}}
-  union: {is: class, set: {form: class, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, members: {field: body}}, ignores: {visibility_modifier: valid source uses only what it may see, where_clause: a bound changes no value}}
-  enum: {is: class, set: {form: enum, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, members: {field: body}}, ignores: {visibility_modifier: valid source uses only what it may see, where_clause: a bound changes no value}}
+  struct: {is: class, set: {public: {has: {child: [visibility_modifier]}}, form: class, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, parameters: {field: body, where: [{kind: [ordered_field_declaration_list]}]}, members: {field: body, where: [{kind: [field_declaration_list]}]}}, ignores: {where_clause: a bound changes no value}}
+  union: {is: class, set: {public: {has: {child: [visibility_modifier]}}, form: class, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, members: {field: body}}, ignores: {where_clause: a bound changes no value}}
+  enum: {is: class, set: {public: {has: {child: [visibility_modifier]}}, form: enum, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, members: {field: body}}, ignores: {where_clause: a bound changes no value}}
   variant: {every: {self: true}, cases: [{when: [{has: {field: body}}], is: class, set: {form: class, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, parameters: {field: body, where: [{kind: [ordered_field_declaration_list]}]}, members: {field: body, where: [{kind: [field_declaration_list]}]}}, ignores: {visibility_modifier: valid source uses only what it may see}}, {is: field, set: {static: true, const: true, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, value: {field: value}}, ignores: {visibility_modifier: valid source uses only what it may see}}]}
   field: {is: field, set: {name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type: {field: type}}, ignores: {visibility_modifier: valid source uses only what it may see}}
   const: {is: binding, set: {declares: true, scope: block, constant: true}, parts: {targets: {field: name}, type: {field: type}, values: {field: value}}, ignores: {visibility_modifier: valid source uses only what it may see}}
   static: {is: binding, set: {declares: true, scope: block}, parts: {targets: {field: name}, type: {field: type}, values: {field: value}}, ignores: {visibility_modifier: valid source uses only what it may see, mutable_specifier: a write shows it}}
-  alias: {is: class, set: {form: alias, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, bases: {field: type}}, ignores: {visibility_modifier: valid source uses only what it may see, where_clause: a bound changes no value}}
+  alias: {is: class, set: {public: {has: {child: [visibility_modifier]}}, form: alias, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, bases: {field: type}}, ignores: {where_clause: a bound changes no value}}
   associated: {is: class, set: {form: alias, abstract: true, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, bases: {field: bounds}}, ignores: {where_clause: a bound changes no value}}
-  trait: {is: class, set: {form: interface, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, bases: {field: bounds}, members: {field: body}}, ignores: {visibility_modifier: valid source uses only what it may see, where_clause: a bound changes no value}}
+  trait: {is: class, set: {public: {has: {child: [visibility_modifier]}}, form: interface, name: {from: {field: name}, decode: rust_name}}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, bases: {field: bounds}, members: {field: body}}, ignores: {where_clause: a bound changes no value}}
   impl: {is: class, set: {form: extension}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, extends: {any: [{every: {field: type, where: [{kind: [metavariable]}]}, is: type, set: {form: named}, parts: {name: {item: true}}}, {field: type}]}, bases: {field: trait}, members: {field: body}}, ignores: {where_clause: a bound changes no value}}
   function: {
     is: function,
-    set: {name: {from: {field: name}, decode: rust_name}, async: {has: {in: [{child: [function_modifiers]}, {child: ["'async'"]}]}}, const: {has: {in: [{child: [function_modifiers]}, {child: ["'const'"]}]}}},
+    set: {public: {has: {child: [visibility_modifier]}}, name: {from: {field: name}, decode: rust_name}, async: {has: {in: [{child: [function_modifiers]}, {child: ["'async'"]}]}}, const: {has: {in: [{child: [function_modifiers]}, {child: ["'const'"]}]}}},
     parts: {
       annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]},
       receiver: {in: [{field: parameters}, {any: [{child: [self_parameter]}, {child: [parameter], where: [{of: {field: pattern}, kind: [self]}]}]}]},
@@ -47,7 +65,7 @@ shared:
       parameters: {every: {in: [{field: parameters}, {child: [parameter, type, variadic_parameter], where: [{lacks: {field: pattern, where: [{kind: [self]}]}}]}]}, cases: [{when: [{of: {item: true}, kind: [parameter, variadic_parameter]}], item: true}, {is: parameter, parts: {target: {is: pattern, set: {form: any}}, type: {item: true}}}]},
       result: {field: return_type},
       body: {field: body}},
-    ignores: {visibility_modifier: valid source uses only what it may see, where_clause: a bound changes no value, extern_modifier: the calling convention changes no value}}
+    ignores: {where_clause: a bound changes no value, extern_modifier: the calling convention changes no value}}
   macro_rules: {is: function, set: {name: {from: {field: name}, decode: rust_name}, space: macro}, parts: {body: {is: opaque, set: {reason: a macro whose rules are no plain list of parameters with one block}}}, ignores: {macro_rule: the escape reads it}}
   parameter: {every: {self: true}, cases: [{when: [{of: {field: type}, kind: [reference_type]}], is: parameter, set: {by: reference}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, target: {field: pattern}, type: {field: type}}, ignores: {mutable_specifier: a write shows it}}, {is: parameter, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, target: {field: pattern}, type: {field: type}}, ignores: {mutable_specifier: a write shows it}}]}
   let: {is: binding, set: {declares: true, scope: block}, parts: {targets: {field: pattern}, type: {field: type}, values: {field: value}}, ignores: {mutable_specifier: a write shows it}}
@@ -81,7 +99,7 @@ kinds:
       - {transparent: true}
   inner_attribute_item:
     cases:
-      - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}, {parent: [source_file]}], transparent: none}
+      - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}, {parent: [source_file]}], transparent: none, ignores: {attribute: the branch around the file has the condition}}
       - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}], opaque: a build condition on the block or module around it}
       - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg_attr]}]}]}}], child: [attribute]}
       - {child: [attribute], set: {target: enclosing}}
@@ -126,7 +144,7 @@ kinds:
       - {use: mod}
   declaration_list: {transparent: true, ignores: {attribute_item: a lint mark on the next item}}
   foreign_mod_item: {field: body, ignores: {"'unsafe'": the compiler alone checks it, extern_modifier: the calling convention changes no value, visibility_modifier: valid source uses only what it may see}}
-  extern_modifier: {transparent: none}
+  extern_modifier: {transparent: none, ignores: {string_literal: the calling convention changes no value}}
   extern_crate_declaration:
     cases:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: crate}}}}}}, ignores: {crate: the kind says it, visibility_modifier: valid source uses only what it may see}}
@@ -217,7 +235,7 @@ kinds:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: function}}}}}}}
       - {use: function}
   function_modifiers: {transparent: none}
-  visibility_modifier: {transparent: none}
+  visibility_modifier: {transparent: none, ignores: {any: valid source uses only what it may see}}
   parameters: {transparent: true}
   parameter:
     cases:
@@ -231,18 +249,18 @@ kinds:
   type_parameters: {transparent: true}
   type_parameter: {is: parameter, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, target: {every: {field: name}, is: name, set: {text: {from: {item: true}, decode: rust_name}, space: type}}, type: {field: bounds}, default: {field: default_type}}}
   const_parameter: {is: parameter, parts: {target: {field: name}, type: {field: type}, default: {field: value}}}
-  lifetime_parameter: {transparent: none}
+  lifetime_parameter: {transparent: none, ignores: {bounds: a bound changes no value}}
   where_clause: {transparent: none}
-  where_predicate: {transparent: none}
+  where_predicate: {transparent: none, ignores: {any: a bound changes no value}}
   trait_bounds:
     cases:
       - {when: [{of: {child: [type]}, count: 1}], child: [type], ignores: {lifetime: a lifetime changes no value}}
       - {is: type, set: {form: intersection}, parts: {arguments: {child: [type]}}, ignores: {lifetime: a lifetime changes no value}}
   higher_ranked_trait_bound: {field: type, ignores: {type_parameters: it lists only lifetimes}}
-  removed_trait_bound: {transparent: none}
+  removed_trait_bound: {transparent: none, ignores: {any: a bound changes no value}}
   for_lifetimes: {transparent: none}
-  lifetime: {transparent: none}
-  use_bounds: {transparent: none}
+  lifetime: {transparent: none, ignores: {identifier: a lifetime changes no value}}
+  use_bounds: {transparent: none, ignores: {type_identifier: it lists what the type captures}}
 
   # Statements
   let_declaration:
@@ -294,6 +312,7 @@ kinds:
   # Expressions
   call_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {field: function}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {when: [{of: {field: function}, kind: [generic_function]}], is: call, set: {form: plain}, parts: {callee: {in: [{field: function}, {field: function}]}, type_arguments: {in: [{field: function}, {field: type_arguments}]}, arguments: {field: arguments}}}
       - {is: call, set: {form: plain}, parts: {callee: {field: function}, arguments: {field: arguments}}}
@@ -301,35 +320,53 @@ kinds:
   generic_function: {field: function, ignores: {type_arguments: they choose types and the function stays the same}}
   field_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {field: value}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: member, parts: {object: {field: value}, name: {every: {field: field}, is: name, set: {text: {from: {item: true}, decode: rust_name}}}}}
   index_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {child: [expression], at: 1}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: index, parts: {object: {child: [expression], at: 1}, keys: {child: [expression], at: 2}}}
   await_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{has: {child: [break_expression]}}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: await, parts: {value: {child: [expression]}}}
   try_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{has: {child: [break_expression]}}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: operator, set: {ops: propagate}, parts: {operands: {child: [expression]}}}
   parenthesized_expression: {transparent: true}
-  unary_expression: {is: operator, set: {ops: {from: {child: ["'-'", "'*'", "'!'"]}, values: {"-": neg, "*": dereference, "!": not}}}, parts: {operands: {child: [expression]}}}
-  reference_expression: {is: operator, set: {ops: address}, parts: {operands: {field: value}}, ignores: {"'const'": a pointer to the same place, "'raw'": a pointer to the same place, mutable_specifier: a write shows it}}
+  unary_expression:
+    cases:
+      - {when: [{has: {self: true}}], use: grouping}
+      - {is: operator, set: {ops: {from: {child: ["'-'", "'*'", "'!'"]}, values: {"-": neg, "*": dereference, "!": not}}}, parts: {operands: {child: [expression]}}}
+  reference_expression:
+    cases:
+      - {when: [{has: {self: true}}], use: grouping}
+      - {is: operator, set: {ops: address}, parts: {operands: {field: value}}, ignores: {"'const'": a pointer to the same place, "'raw'": a pointer to the same place, mutable_specifier: a write shows it}}
   binary_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
+      # The grammar reads `a..<T as U>::f()` as comparisons with `a..`.
+      - {when: [{of: {field: operator}, kind: ["'<'"]}, {of: {field: left}, kind: [range_expression]}, {lacks: {in: [{field: left}, {child: [expression], after: "'..'"}]}}, {lacks: {in: [{field: left}, {child: ["'..='", "'...'"]}]}}], opaque: the grammar reads a path as a comparison with an open range}
       - {when: [{of: {field: left}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: operator, set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, "<": lt, "<=": le, ">": gt, ">=": ge, "&&": and, "||": or, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, "|": bit_or, "^": bit_xor, "<<": shl, ">>": shr}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
-  assignment_expression: {is: binding, parts: {targets: {field: left}, values: {field: right}}}
+  assignment_expression:
+    cases:
+      - {when: [{has: {self: true}}], use: grouping}
+      - {is: binding, parts: {targets: {field: left}, values: {field: right}}}
   compound_assignment_expr: {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "%=": mod, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "<<=": shl, ">>=": shr}}}, parts: {targets: {field: left}, values: {field: right}}}
   type_cast_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {field: value}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: conversion, set: {form: cast}, parts: {value: {field: value}, type: {field: type}}}
   range_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{has: {child: [break_expression], before: "'..'"}}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {when: [{has: {child: ["'..='"]}}], is: range, set: {inclusive: true}, parts: {from: {child: [expression], before: "'..='"}, to: {child: [expression], after: "'..='"}}}
       - {when: [{has: {child: ["'...'"]}}], is: range, set: {inclusive: true}, parts: {from: {child: [expression], before: "'...'"}, to: {child: [expression], after: "'...'"}}}

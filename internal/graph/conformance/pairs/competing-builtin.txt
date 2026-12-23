@@ -1,0 +1,163 @@
+obligation: "A builtin call that cannot fail on its argument does not satisfy an expected failure."
+pairs:
+- surface: py
+  rule: T626
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+- surface: js
+  rule: T626
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    if x < 0:
+        raise ValueError("x")
+    return x
+def load(x):
+    if x > 9:
+        raise KeyError("x")
+    return x
+def pick(x):
+    if x:
+        return 1
+    return 2
+-- py/positive/test_a.py --
+from prod import compute
+import pytest
+from prod import load, pick
+
+
+def test_a():
+    with pytest.raises(Exception):
+        compute(load(len("abc")))
+-- py/control/prod.py --
+def compute(x):
+    if x < 0:
+        raise ValueError("x")
+    return x
+def load(x):
+    if x > 9:
+        raise KeyError("x")
+    return x
+def pick(x):
+    if x:
+        return 1
+    return 2
+-- py/control/test_a.py --
+from prod import compute
+import pytest
+from prod import load, pick
+
+
+def test_a():
+    with pytest.raises(Exception):
+        compute(-len("abc"))
+-- py/unknown/prod.py --
+def compute(x):
+    if x < 0:
+        raise ValueError("x")
+    return x
+def load(x):
+    if x > 9:
+        raise KeyError("x")
+    return x
+def pick(x):
+    if x:
+        return 1
+    return 2
+-- py/unknown/test_a.py --
+from prod import compute
+import pytest
+from prod import load, pick
+from vendorlib import decode
+
+
+def test_a():
+    with pytest.raises(Exception):
+        compute(decode("abc"))
+-- js/positive/a.test.js --
+import { compute } from './prod';
+import { load, pick } from './prod';
+test('a', async () => {
+  expect(() => compute(load(Math.abs(-1)))).toThrow(Error);
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  if (x < 0) {
+    throw new RangeError('x');
+  }
+  return x;
+}
+export function load(x) {
+  if (x > 9) {
+    throw new TypeError('x');
+  }
+  return x;
+}
+export function pick(x) {
+  if (x) {
+    return 1;
+  }
+  return 2;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+import { load, pick } from './prod';
+test('a', async () => {
+  expect(() => compute(Math.abs(-1))).toThrow(Error);
+});
+-- js/control/prod.js --
+export function compute(x) {
+  if (x < 0) {
+    throw new RangeError('x');
+  }
+  return x;
+}
+export function load(x) {
+  if (x > 9) {
+    throw new TypeError('x');
+  }
+  return x;
+}
+export function pick(x) {
+  if (x) {
+    return 1;
+  }
+  return 2;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { load, pick } from './prod';
+import { decode } from 'vendorlib';
+test('a', async () => {
+  expect(() => compute(decode(-1))).toThrow(Error);
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  if (x < 0) {
+    throw new RangeError('x');
+  }
+  return x;
+}
+export function load(x) {
+  if (x > 9) {
+    throw new TypeError('x');
+  }
+  return x;
+}
+export function pick(x) {
+  if (x) {
+    return 1;
+  }
+  return 2;
+}
