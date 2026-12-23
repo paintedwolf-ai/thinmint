@@ -176,24 +176,26 @@ func (r *Revision) UnreadSettings() []string { return r.scan.UnreadSettings() }
 // Code says whether a file holds test code.
 type Code struct {
 	Tests, Known bool
-	Why          string   // what kept the file or any declaration in it from being known
-	Discovered   int      // resolved test declarations discovered in this file
-	OpenSites    []string // sorted declaration spans of unsettled discoveries in this file
+	Why          string            // what kept the file or any declaration in it from being known
+	Discovered   int               // resolved test declarations discovered in this file
+	OpenSites    map[string]string // declaration span -> reason for unsettled discoveries in this file
 }
 
-// DiscoveryChanged reports whether discovery in this file lost resolved tests
-// or gained unsettled declarations relative to an earlier revision, without
-// comparing human-readable reason strings.
-func (c Code) DiscoveryChanged(next Code) bool {
-	if next.Discovered < c.Discovered {
-		return true
-	}
-	for _, site := range next.OpenSites {
-		if !slices.Contains(c.OpenSites, site) {
-			return true
+// DiscoveryChangeReason reports whether discovery in this file lost resolved
+// tests or gained unsettled declarations relative to an earlier revision,
+// returning the reason of a newly opened declaration when present.
+func (c Code) DiscoveryChangeReason(next Code) (string, bool) {
+	if len(next.OpenSites) > 0 {
+		for _, site := range slices.Sorted(maps.Keys(next.OpenSites)) {
+			if _, existed := c.OpenSites[site]; !existed {
+				return next.OpenSites[site], true
+			}
 		}
 	}
-	return false
+	if next.Discovered < c.Discovered {
+		return next.Why, true
+	}
+	return "", false
 }
 
 // Code tells test code from other source. When a file has unsettled
@@ -211,12 +213,28 @@ func (r *Revision) Code(path string) Code {
 		return Code{Why: err.Error()}
 	}
 	openWhy := ""
-	var openSites []string
+	var openSites map[string]string
 	for _, u := range open {
 		if !u.Settled() {
 			at := u.At
 			if !at.Valid() {
 				at = u.Declaration
+			}
+			// What is open may be in another file, such as the base of a base class.
+			place := fmt.Sprintf("line %d", at.Span().Line)
+			if at.Tree() != t {
+				place += " of " + at.Tree().Path()
+			}
+			name, _, _ := strings.Cut(at.Tree().Source(at.Span()), "\n")
+			why := fmt.Sprintf("%s: %.60s is not resolved", place, name)
+			switch {
+			case u.Missing.Outcome == resolve.External:
+				why = fmt.Sprintf("%s: %.60s is from outside the project, and no table describes it", place, name)
+			case u.Missing.Reason != "":
+				why += ": " + u.Missing.Reason
+			}
+			if openWhy == "" {
+				openWhy = why
 			}
 			decl := u.Declaration
 			if !decl.Valid() {
@@ -224,29 +242,16 @@ func (r *Revision) Code(path string) Code {
 			}
 			if decl.Valid() {
 				sp := decl.Span()
-				site := fmt.Sprintf("%d-%d", sp.Start, sp.End)
-				if !slices.Contains(openSites, site) {
-					openSites = append(openSites, site)
+				site := fmt.Sprintf("%09d-%09d", sp.Start, sp.End)
+				if openSites == nil {
+					openSites = map[string]string{}
 				}
-			}
-			if openWhy == "" {
-				// What is open may be in another file, such as the base of a base class.
-				place := fmt.Sprintf("line %d", at.Span().Line)
-				if at.Tree() != t {
-					place += " of " + at.Tree().Path()
-				}
-				name, _, _ := strings.Cut(at.Tree().Source(at.Span()), "\n")
-				openWhy = fmt.Sprintf("%s: %.60s is not resolved", place, name)
-				switch {
-				case u.Missing.Outcome == resolve.External:
-					openWhy = fmt.Sprintf("%s: %.60s is from outside the project, and no table describes it", place, name)
-				case u.Missing.Reason != "":
-					openWhy += ": " + u.Missing.Reason
+				if _, dup := openSites[site]; !dup {
+					openSites[site] = why
 				}
 			}
 		}
 	}
-	slices.Sort(openSites)
 	is, known := r.scan.TestCode(t.Root())
 	if known || len(tests) > 0 {
 		hasTests := is || len(tests) > 0

@@ -476,12 +476,22 @@ func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
 	var out []Unanalyzed
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
-		if !c.Known && s.selected[path] && (!s.unchanged(old, path) || old != nil && old.code[path].DiscoveryChanged(c)) {
-			prefix := "may hold tests, "
-			if c.Tests {
-				prefix = "may hold more tests, "
+		if !c.Known && s.selected[path] {
+			why := ""
+			if !s.unchanged(old, path) {
+				why = c.Why
+			} else if old != nil {
+				if newWhy, changed := old.code[path].DiscoveryChangeReason(c); changed {
+					why = newWhy
+				}
 			}
-			out = append(out, Unanalyzed{Path: path, Reason: prefix + c.Why})
+			if why != "" {
+				prefix := "may hold tests, "
+				if c.Tests {
+					prefix = "may hold more tests, "
+				}
+				out = append(out, Unanalyzed{Path: path, Reason: prefix + why})
+			}
 		}
 	}
 	return out
