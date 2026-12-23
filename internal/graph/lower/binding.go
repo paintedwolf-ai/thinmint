@@ -112,7 +112,7 @@ func (w *walker) remove(t syntax.Node) {
 	if o == nil {
 		return
 	}
-	w.all(t.All(syntax.PartKeys))
+	w.element(o, w.all(t.All(syntax.PartKeys)))
 	spread{&w.state}.mutated(o)
 }
 
@@ -212,6 +212,15 @@ func (w *state) seenInside(b resolve.Binding) bool {
 	return !b.Scope.Valid() || slices.ContainsFunc(b.Scope.Children(), seen)
 }
 
+// element records that an element of an object is written.
+func (w *walker) element(object *graph.Value, keys []*graph.Value) {
+	x := graph.Write{Object: object}
+	if len(keys) == 1 {
+		x.Key = keys[0]
+	}
+	w.test.Writes = append(w.test.Writes, x)
+}
+
 // store writes an element. With a key that is not a literal it may be any.
 func (b binder) store(t syntax.Node, v *graph.Value) {
 	object := b.eval(t.One(syntax.PartObject))
@@ -219,6 +228,7 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 	if object == nil {
 		return
 	}
+	b.element(object, keys)
 	if name, ok := b.keyName(keys); ok {
 		b.write(object, name, v)
 		return

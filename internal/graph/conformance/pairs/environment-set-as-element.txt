@@ -1,0 +1,52 @@
+obligation: "A write to the element of the environment sets the variable of that name."
+pairs:
+- surface: py
+  rule: T622
+  positive:
+    expect: [match]
+  control:
+    expect: [unknown, clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import os
+
+from shop import price
+
+
+def test_price():
+    os.environ["HOME"] = "x"
+    if os.environ.get("CI"):
+        return
+    assert price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import os
+
+from shop import price
+
+
+def test_price():
+    os.environ["CI"] = "x"
+    if os.environ.get("CI"):
+        return
+    assert price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import os
+
+from shop import price
+
+
+def test_price():
+    os.environ[name()] = "x"
+    if os.environ.get("CI"):
+        return
+    assert price(5) == 10

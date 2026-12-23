@@ -7,3 +7,6 @@ names:
   Exit: {effect: failure, operands: [{arguments: 0}], failure: end_process}
   # https://pkg.go.dev/os#Getenv
   Getenv: {effect: ambient, operands: [{arguments: 0}]}
+  # https://pkg.go.dev/os#Setenv
+  Setenv: {effect: scoped_state, operands: [{arguments: 0}, {arguments: 1}], during: open}
+  Unsetenv: {effect: scoped_state, operands: [{arguments: 0}], during: open}

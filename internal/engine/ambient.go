@@ -38,9 +38,10 @@ func (a *arena) ambient(v *graph.Value, seen map[*graph.Value]bool) query.Truth 
 }
 
 // mayBeSet reports whether the test may have set the variable that a call reads.
-// The facts say that an earlier call changes some state for the test and with
-// which arguments, but not which state. One that names the same variable, or
-// something that is not known, may have set it.
+// The facts say that an earlier call changes some state and with which arguments,
+// but not which state. One that names the same variable, or something that is not
+// known, may have set it. So may a write to that element of an object that the
+// test did not make.
 func (a *arena) mayBeSet(read *graph.Operation) bool {
 	if read == nil || len(read.Arguments) == 0 {
 		return false
@@ -50,6 +51,14 @@ func (a *arena) mayBeSet(read *graph.Operation) bool {
 		t, ok := x.(*graph.Test)
 		if !ok || t == nil {
 			continue
+		}
+		for _, w := range t.Writes {
+			if w.Object == nil || w.Object.Origin != nil || w.Object.Kind == "collection" {
+				continue
+			}
+			if set, ok := literal(w.Key); !ok || !known || set == name {
+				return true
+			}
 		}
 		at := slices.Index(t.Operations, read)
 		for i, op := range t.Operations {
