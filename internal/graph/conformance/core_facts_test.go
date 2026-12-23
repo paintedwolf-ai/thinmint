@@ -425,16 +425,19 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		}
 		return files
 	}
+	constant := loaded("ValueError, match='y'", "tree")
+	constant["other.py"] = "def load(x):\n    raise ValueError('x')\n"
 	for name, c := range map[string]struct {
 		files map[string]string
 		want  string
 	}{
-		"outside":              {loaded("ValueError", ""), always},
-		"outside, message":     {loaded("ValueError, match='bad'", ""), always},
-		"in the tree":          {loaded("ValueError", "tree"), always},
-		"in the tree, message": {loaded("ValueError, match='bad'", "tree"), always},
-		"in the test":          {loaded("ValueError", "test"), always},
-		"in the test, message": {loaded("ValueError, match='bad'", "test"), always},
+		"in the tree, constant message": {constant, always}, // what a call throws is for the check to say
+		"outside":                       {loaded("ValueError", ""), always},
+		"outside, message":              {loaded("ValueError, match='bad'", ""), always},
+		"in the tree":                   {loaded("ValueError", "tree"), always},
+		"in the tree, message":          {loaded("ValueError, match='bad'", "tree"), always},
+		"in the test":                   {loaded("ValueError", "test"), always},
+		"in the test, message":          {loaded("ValueError, match='bad'", "test"), always},
 
 		"type":                       {py("ValueError", "ValueError('x')"), always},
 		"other type":                 {py("ValueError", "KeyError('x')"), never},
@@ -445,7 +448,10 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		"tuple with something else":  {py("(KeyError, *make())", "ValueError('x')"), open},
 		"tuple with an unknown type": {py("(KeyError, make())", "ValueError('x')"), open},
 		"message":                    {py("ValueError, match='y'", "ValueError('x')"), open},
-		"message that fits":          {py("ValueError, match='x'", "ValueError('x')"), open},
+		"message that fits":          {py("ValueError, match='x'", "ValueError('x')"), always},
+		"message that fits in part":  {py("ValueError, match='bad'", "ValueError('a bad x')"), always},
+		"message by a pattern":       {py("ValueError, match='y+'", "ValueError('x')"), always},
+		"message of no text":         {py("ValueError, match='y'", "ValueError(3)"), always},
 		"message made at run time":   {py("ValueError, match='y'", "ValueError(message())"), always},
 		"message and another type":   {py("ValueError, match='y'", "KeyError('x')"), never},
 		"message that is null":       {py("ValueError, match=None", "ValueError('x')"), always},
