@@ -92,11 +92,12 @@ func (w *walker) throw(n syntax.Node, value *graph.Value, made int) {
 	case of != nil && w.about[of].failure != nil:
 		l.failure = *w.about[of].failure
 	default:
+		var arguments []syntax.Node
 		if source.Kind() == syntax.Call {
-			source = source.One(syntax.PartCallee)
+			source, arguments = source.One(syntax.PartCallee), source.All(syntax.PartArguments)
 		}
 		if id := w.Identity(source); isType(id) {
-			l.failure = failure{types: []resolve.Identity{id}}
+			l.failure = w.makes(id, arguments)
 		}
 		if row := w.Row(source); row != nil && row.Effect == "skip" {
 			l.by = bySkip
