@@ -24,7 +24,7 @@ type answerer interface {
 type kinship struct {
 	*asker
 	naming    *query
-	reopening *query
+	reopening *reopening
 }
 
 // importing says what files, modules and packages give, and what loading a file does.
@@ -33,19 +33,29 @@ type importing struct {
 	naming *query
 }
 
+// reopening finds names where every file can open the classes of the others.
+type reopening struct {
+	*asker
+	importing *importing
+	kinship   *kinship
+	naming    *query
+}
+
 // query passes a question to the part that answers it.
 type query struct {
 	*asker
 	*kinship
 	*importing
+	*reopening
 }
 
 func (p *Program) query() *query {
 	ask := &asker{Program: p, solver: newSolver(&p.answers)}
-	q := &query{ask, &kinship{asker: ask}, &importing{asker: ask}}
+	q := &query{ask, &kinship{asker: ask}, &importing{asker: ask}, &reopening{asker: ask}}
 	ask.to = q
-	q.kinship.naming, q.kinship.reopening = q, q
+	q.kinship.naming, q.kinship.reopening = q, q.reopening
 	q.importing.naming = q
+	q.reopening.importing, q.reopening.kinship, q.reopening.naming = q.importing, q.kinship, q
 	return q
 }
 
