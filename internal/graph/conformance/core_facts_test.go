@@ -469,6 +469,60 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 	}
 }
 
+// An unresolved external call that receives the test handle directly, through
+// an alias, or through a wrapper keeps a conditional bypass unknown, while an
+// unrelated external call that does not receive the handle does not widen to
+// DeclarationExtent.
+func TestHandlePassedToUnresolvedExternal(t *testing.T) {
+	plan := *pairPlan(t)
+	for name, tc := range map[string]struct {
+		body       string
+		wantExtent graph.Extent
+		wantT622   string
+	}{
+		"direct external with handle": {
+			body:       "if ext.Check(t) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantT622:   "unknown",
+		},
+		"aliased handle to external": {
+			body:       "h := t\n\tif ext.Check(h) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantT622:   "unknown",
+		},
+		"wrapper passing handle to external": {
+			body:       "if wrap(t) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantT622:   "unknown",
+		},
+		"external without handle does not widen": {
+			body:       "t.Log(1)\n\tif ext.Flag() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.CallExtent,
+			wantT622:   "match",
+		},
+	} {
+		for target, body := range map[string]string{
+			"TestTotal":     tc.body,
+			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + tc.body + "\n\t})",
+		} {
+			files := golang("import (\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc wrap(t *testing.T) bool { return ext.Check(t) }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
+			files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+			all := members(t, files)
+			x := all[target]
+			if x == nil {
+				t.Fatalf("%s, %s: missing test in %v", name, target, all)
+			}
+			if got := x.Widest(); got != tc.wantExtent {
+				t.Errorf("%s, %s: widest extent = %v, want %v (unknowns=%+v)", name, target, got, tc.wantExtent, x.Unknowns)
+			}
+			got, detail, r := answer(plan, pair{Surface: "go", Rule: "T622", Target: "shop_test.go::" + target}, &pairCase{Expect: []string{tc.wantT622}, files: files})
+			if got != tc.wantT622 {
+				t.Errorf("%s, %s: T622 got %q, want %q: %s [%s]", name, target, got, tc.wantT622, detail, r.reasons())
+			}
+		}
+	}
+}
+
 // A check on the values of a row that is not known has an unknown operand, and
 // what holds for every row is not known either.
 func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
