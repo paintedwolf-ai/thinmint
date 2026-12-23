@@ -191,10 +191,13 @@ type NameRules struct {
 
 // ValueRules say what values are and how they compare.
 type ValueRules struct {
-	Construct   Construct           `doc:"construct.by,required"`
-	ValueFalsy  []string            `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
-	ValueCopies []Choice            `doc:"value.copies,required" oneof:"record collection"`
-	ValueTypes  map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null"` // what the values of a built-in type are
+	Construct   Construct `doc:"construct.by,required"`
+	ValueFalsy  []string  `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
+	ValueCopies []Choice  `doc:"value.copies,required" oneof:"record collection"`
+	// ValueTypes lists what the values of a built-in type are. A type belongs here
+	// only if a call of it gives such a value or cannot succeed. Date() in JavaScript
+	// gives a text and no date.
+	ValueTypes map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null"`
 	// OperatorUser has the operators of the tree, and words for what no operator writes.
 	OperatorUser []string `doc:"operator.user,required" oneof:"eq ne same not_same loose_eq loose_ne lt le gt ge compare in not_in has_key matches not_matches and or coalesce not add sub mul div floor_div mod pow pos matmul ushr neg bit_and bit_or bit_xor bit_not bit_clear shl shr concat address dereference send receive propagate attempt pipe truth text iterate index"`
 }
@@ -279,9 +282,11 @@ type Self struct {
 	Base           []string `doc:"base"`
 	Type           []string `doc:"type"`
 	FirstParameter bool     `doc:"first_parameter"`
-	Passes         []string `doc:"passes"` // types that pass the members of what they hold on
-	Shares         string   `doc:"shares"` // the member of a class that holds what its objects share
-	Static         []string `doc:"static"` // annotations that make a method without an object
+	Passes         []string `doc:"passes"`  // types that pass the members of what they hold on
+	Shares         string   `doc:"shares"`  // the member of a class that holds what its objects share
+	Static         []string `doc:"static"`  // annotations that make a method without an object
+	Getter         string   `doc:"getter"`  // the member of a value in a class body that gives what reading its name gives
+	Getters        []string `doc:"getters"` // types of the standard library that have it
 }
 
 // Construct says how an instance is made.
@@ -294,6 +299,7 @@ type Construct struct {
 	Meta        string   `doc:"meta"`        // the option of a class that names the type of the class itself
 	Classes     []string `doc:"classes"`     // types whose instances are classes
 	Maker       string   `doc:"maker"`       // the member of that type which runs when the class is called
+	Values      []string `doc:"values"`      // types whose classes make an object of themselves of each value in their body
 }
 
 // FailureTypes is the tree of failure types a handler can name.

@@ -124,6 +124,11 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 	}
 	for _, d := range ds {
 		var one []string
+		assumed, ok := k.asWritten(b, d)
+		if !ok {
+			return nil
+		}
+		k.relied = also(k.relied, assumed)
 		switch {
 		case d.typ.Valid():
 			one = k.ofType(d.typ)
@@ -160,10 +165,9 @@ func (k kinds) ofCall(f *file, n syntax.Node) []string {
 	id := k.identity(callee)
 	switch {
 	case id.Outcome == External:
-		// Naming a built-in type makes a value of it.
-		if n.Attr(syntax.AttrForm) == "construct" || slices.Contains(f.rules.Construct.By, language.Call) {
-			return f.rules.ValueTypes[id.FullName()]
-		}
+		// A call of a built-in type makes a value of it, also where a class is not
+		// made by a call, as with int64(x) in Go.
+		return f.rules.ValueTypes[id.FullName()]
 	case id.runs():
 		if !id.Decl.Has(syntax.IsAsync) || f.rules.CallAsync == language.Inline {
 			return k.ofType(resultOf(id.Decl, 0))

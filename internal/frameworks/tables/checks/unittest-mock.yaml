@@ -1,0 +1,52 @@
+# CPython 3.15, Lib/unittest/mock.py. Any member of a mock is another mock, unless it has a
+# spec. mock_open has no meaning here. The fixture of pytest-mock has the same classes as members.
+framework: unittest-mock
+surfaces: [py]
+bind: [{import: unittest.mock}, {import: mock}, {provided: pytest_mock.MockerFixture}]
+names:
+  # It holds its arguments, and equals another call whose arguments are equal.
+  call: {effect: pure, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  Mock:
+    effect: double
+    original: not_called
+    yields: unittest-mock
+    members: same
+    operands: [{message: name}]
+    options:
+    - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{message: name}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{message: name}, {result: wraps}]}}
+    - {at: [{argument: 0}, {argument: spec}], not: [{literal: "null"}], then: {members: fixed}}
+    - {at: {argument: spec_set}, not: [{literal: "null"}], then: {members: fixed}}
+  MagicMock: Mock
+  NonCallableMock: Mock
+  NonCallableMagicMock: Mock
+  PropertyMock: Mock
+  AsyncMock:
+    effect: double
+    original: not_called
+    yields: unittest-mock
+    members: same
+    settles: value
+    operands: [{message: name}]
+    options:
+    - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{message: name}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, settles: failure, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{message: name}, {result: side_effect}]}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{message: name}, {result: wraps}]}}
+    - {at: [{argument: 0}, {argument: spec}], not: [{literal: "null"}], then: {members: fixed}}
+    - {at: {argument: spec_set}, not: [{literal: "null"}], then: {members: fixed}}
+  create_autospec:
+    effect: double
+    original: not_called
+    yields: unittest-mock
+    members: fixed
+    operands: [{arguments: [{argument: 0}, {argument: spec}]}]
+    options:
+    - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{arguments: [{argument: 0}, {argument: spec}]}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 0}, {argument: spec}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 0}, {argument: spec}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 0}, {argument: spec}]}, {result: side_effect}]}}

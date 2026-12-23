@@ -1,0 +1,28 @@
+# What a double of Mockery gives: library/Mockery/Expectation.php.
+framework: mockery
+surfaces: [php]
+bind: [{chain: mockery-expectation}, {chain: mockery-expected}]
+names:
+  # ExpectationDirector::findExpectation asks every expectation of the method, and a call that none
+  # accepts throws.
+  with: {effect: step, operands: [{arguments: {rest: 0}, group: mockery, others: expected}]}
+  withAnyArgs: {effect: step}
+  andReturn:
+  - {takes: {count: [0]}, effect: step, sets: value}
+  - {takes: {count: [1]}, effect: step, sets: value, operands: [{result: 0}]}
+  - {takes: {count: [2, 3, 4, 5, 6, 7, 8]}, effect: step, sets: results, operands: [{result: {rest: 0}}]}
+  andReturns: andReturn
+  # No table can write null as a value.
+  andReturnNull: {effect: step, sets: value}
+  andReturnTrue: {effect: step, sets: value, operands: [{result: {value: true}}]}
+  andReturnFalse: {effect: step, sets: value, operands: [{result: {value: false}}]}
+  andReturnSelf: {effect: step, sets: value, operands: [{result: receiver}]}
+  andReturnValues: {effect: step, sets: results, operands: [{result: 0}]}
+  andReturnUsing:
+  - {takes: {count: [1]}, effect: step, sets: implementation, operands: [{result: 0}]}
+  # With a class the later arguments are those of its constructor.
+  andThrow:
+  - {takes: {count: [1]}, effect: step, sets: failure, operands: [{result: 0}]}
+  andThrows: andThrow
+  andReturnArg: {effect: step, sets: implementation}
+  passthru: {effect: step, sets: original}

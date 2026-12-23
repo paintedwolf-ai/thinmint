@@ -1,0 +1,7 @@
+# https://pkg.go.dev/os#Exit. No deferred call runs, and go test fails for every code.
+framework: go-os
+surfaces: [go]
+bind:
+- import: os
+names:
+  Exit: {effect: failure, operands: [{arguments: 0}], failure: end_process}

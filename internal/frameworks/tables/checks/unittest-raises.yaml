@@ -1,0 +1,6 @@
+# What the context of assertRaises holds when its block has ended.
+framework: unittest
+surfaces: [py]
+bind: [{chain: unittest-raises}]
+names:
+  exception: {effect: step, returns: failure}

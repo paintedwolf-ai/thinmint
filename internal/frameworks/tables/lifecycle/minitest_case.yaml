@@ -1,0 +1,13 @@
+framework: minitest
+surfaces: [rb]
+bind:
+- base: Minitest::Test
+- base: Minitest::Unit::TestCase
+names:
+  test: {registers: test, by: convention, convention: {prefix: test_, kind: member}, result: ignored}
+  before_setup: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
+  setup: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
+  after_setup: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
+  before_teardown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
+  teardown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
+  after_teardown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}

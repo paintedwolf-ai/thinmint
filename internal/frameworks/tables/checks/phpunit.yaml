@@ -1,0 +1,231 @@
+# PHPUnit 9.6 to 13.5, src/Framework/Assert.php and the constraints beside it. The expected
+# value stands first, and functions of the same names do the same. PHPUnit does not
+# promise the names of its parameters, so a label has no meaning here.
+framework: phpunit
+surfaces: [php]
+bind:
+- base: \PHPUnit\Framework\TestCase
+- base: \PHPUnit\Framework\Assert
+- import: \PHPUnit\Framework\TestCase
+- import: \PHPUnit\Framework\Assert
+- import: \PHPUnit\Framework
+failure: throw
+throws: \PHPUnit\Framework\ExpectationFailedException
+derives:
+  \PHPUnit\Framework\ExpectationFailedException: \PHPUnit\Framework\AssertionFailedError
+  \PHPUnit\Framework\AssertionFailedError: \PHPUnit\Framework\Exception
+  \PHPUnit\Framework\Exception: \RuntimeException
+names:
+  # The comparator takes 1 for "1", as == does, but not "1" for "01", and it reads the
+  # properties of two objects of one class. A project can register its own comparators.
+  assertEquals: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [own]}
+  assertNotEquals: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [own]}
+  assertEqualsCanonicalizing: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [own, ignores_order]}
+  assertNotEqualsCanonicalizing: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [own, ignores_order]}
+  assertEqualsIgnoringCase: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [own, ignores_case]}
+  assertNotEqualsIgnoringCase: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [own, ignores_case]}
+  assertEqualsWithDelta: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}], compares: [own, close]}
+  assertNotEqualsWithDelta: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}], compares: [own, close], negates: next}
+  # By ===: the same object, or the same value of the same type.
+  assertSame: {effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertNotSame: {effect: check, kind: nonidentity, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertTrue: {effect: check, kind: identity, subject: {argument: 0}, operands: [{expected: {value: true}}, {message: 1}]}
+  assertNotTrue: {effect: check, kind: nonidentity, subject: {argument: 0}, operands: [{expected: {value: true}}, {message: 1}]}
+  assertFalse: {effect: check, kind: identity, subject: {argument: 0}, operands: [{expected: {value: false}}, {message: 1}]}
+  assertNotFalse: {effect: check, kind: nonidentity, subject: {argument: 0}, operands: [{expected: {value: false}}, {message: 1}]}
+  assertNull: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}]}
+  assertNotNull: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}]}
+  # What empty() says, and an object that can be counted is empty without elements.
+  assertEmpty: {effect: check, kind: empty, subject: {argument: 0}, operands: [{message: 1}], zero: true}
+  assertNotEmpty: {effect: check, kind: nonempty, subject: {argument: 0}, operands: [{message: 1}], zero: true}
+  assertCount: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], view: size}
+  assertNotCount: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], view: size}
+  assertSameSize: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}]}
+  assertNotSameSize: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], negates: next}
+  assertGreaterThan: {effect: check, kind: gt, subject: {argument: 1}, operands: [{bound: 0}, {message: 2}]}
+  assertGreaterThanOrEqual: {effect: check, kind: ge, subject: {argument: 1}, operands: [{bound: 0}, {message: 2}]}
+  assertLessThan: {effect: check, kind: lt, subject: {argument: 1}, operands: [{bound: 0}, {message: 2}]}
+  assertLessThanOrEqual: {effect: check, kind: le, subject: {argument: 1}, operands: [{bound: 0}, {message: 2}]}
+  assertContains: {effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [identical]}
+  assertNotContains: {effect: check, kind: excludes, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [identical]}
+  # By == in 9.6 and by the comparator in 13, and the source does not say which.
+  assertContainsEquals: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}]}
+  assertNotContainsEquals: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], negates: next}
+  assertArrayHasKey: {effect: check, kind: has_key, subject: {argument: 1}, operands: [{key: 0}, {message: 2}]}
+  assertArrayNotHasKey: {effect: check, kind: lacks_key, subject: {argument: 1}, operands: [{key: 0}, {message: 2}]}
+  assertObjectHasProperty: {effect: check, kind: has_key, subject: {argument: 1}, operands: [{key: 0}, {message: 2}]}
+  assertObjectNotHasProperty: {effect: check, kind: lacks_key, subject: {argument: 1}, operands: [{key: 0}, {message: 2}]}
+  assertObjectHasAttribute: assertObjectHasProperty
+  assertObjectNotHasAttribute: assertObjectNotHasProperty
+  assertStringContainsString: {effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertStringNotContainsString: {effect: check, kind: excludes, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertStringContainsStringIgnoringCase: {effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [ignores_case]}
+  assertStringNotContainsStringIgnoringCase: {effect: check, kind: excludes, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [ignores_case]}
+  assertStringContainsStringIgnoringLineEndings: {effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [normalized]}
+  assertStringEqualsStringIgnoringLineEndings: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [normalized]}
+  assertStringEqualsStringIgnoringWhitespace: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [ignores_space]}
+  assertStringNotEqualsStringIgnoringWhitespace: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [ignores_space]}
+  assertStringStartsWith: {effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertStringStartsNotWith: {effect: check, kind: prefix, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], negates: next}
+  assertStringEndsWith: {effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertStringEndsNotWith: {effect: check, kind: suffix, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], negates: next}
+  assertMatchesRegularExpression: {effect: check, kind: pattern, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], syntax: regex}
+  assertDoesNotMatchRegularExpression: {effect: check, kind: pattern, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], syntax: regex, negates: next}
+  assertRegExp: assertMatchesRegularExpression
+  assertNotRegExp: assertDoesNotMatchRegularExpression
+  assertStringMatchesFormat: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}]}
+  assertStringNotMatchesFormat: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], negates: next}
+  assertStringMatchesFormatFile: assertStringMatchesFormat
+  assertFileMatchesFormat: assertStringMatchesFormat
+  assertFileMatchesFormatFile: assertStringMatchesFormat
+  assertStringNotMatchesFormatFile: assertStringNotMatchesFormat
+  assertInstanceOf: {effect: check, kind: type, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], accepts_type: subtype}
+  assertNotInstanceOf: {effect: check, kind: type, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], accepts_type: subtype, negates: next}
+  assertIsArray: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: array}}, {message: 1}], view: type}
+  assertIsNotArray: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: array}}, {message: 1}], view: type}
+  assertIsBool: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: bool}}, {message: 1}], view: type}
+  assertIsNotBool: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: bool}}, {message: 1}], view: type}
+  assertIsFloat: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: float}}, {message: 1}], view: type}
+  assertIsNotFloat: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: float}}, {message: 1}], view: type}
+  assertIsInt: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: int}}, {message: 1}], view: type}
+  assertIsNotInt: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: int}}, {message: 1}], view: type}
+  assertIsObject: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: object}}, {message: 1}], view: type}
+  assertIsNotObject: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: object}}, {message: 1}], view: type}
+  assertIsString: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: string}}, {message: 1}], view: type}
+  assertIsNotString: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: {value: string}}, {message: 1}], view: type}
+  assertIsNumeric: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  assertIsNotNumeric: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], negates: next}
+  assertIsCallable: assertIsNumeric
+  assertIsNotCallable: assertIsNotNumeric
+  assertIsClosedResource: assertIsNumeric
+  assertIsNotClosedResource: assertIsNotNumeric
+  assertIsIterable: assertIsNumeric
+  assertIsNotIterable: assertIsNotNumeric
+  assertIsResource: assertIsNumeric
+  assertIsNotResource: assertIsNotNumeric
+  assertIsScalar: assertIsNumeric
+  assertIsNotScalar: assertIsNotNumeric
+  assertIsList: assertIsNumeric
+  assertFinite: assertIsNumeric
+  assertInfinite: assertIsNumeric
+  assertNan: assertIsNumeric
+  assertJson: assertIsNumeric
+  # Every element has the type, so these hold without any element.
+  assertContainsOnlyInstancesOf: {effect: check, kind: type, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], accepts_type: subtype, each: true}
+  assertContainsOnlyArray: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: array}}, {message: 1}], view: type, each: true}
+  assertContainsOnlyBool: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: bool}}, {message: 1}], view: type, each: true}
+  assertContainsOnlyFloat: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: float}}, {message: 1}], view: type, each: true}
+  assertContainsOnlyInt: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: int}}, {message: 1}], view: type, each: true}
+  assertContainsOnlyObject: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: object}}, {message: 1}], view: type, each: true}
+  assertContainsOnlyString: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: string}}, {message: 1}], view: type, each: true}
+  assertContainsOnlyNull: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}], each: true}
+  assertContainsOnlyNumeric: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], each: true}
+  assertContainsOnlyCallable: assertContainsOnlyNumeric
+  assertContainsOnlyClosedResource: assertContainsOnlyNumeric
+  assertContainsOnlyIterable: assertContainsOnlyNumeric
+  assertContainsOnlyResource: assertContainsOnlyNumeric
+  assertContainsOnlyScalar: assertContainsOnlyNumeric
+  # Some element has another type.
+  assertContainsNotOnlyInstancesOf: {effect: check, kind: type, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], accepts_type: subtype, each: true, negates: next}
+  assertContainsNotOnlyArray: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: array}}, {message: 1}], view: type, each: true, negates: next}
+  assertContainsNotOnlyBool: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: bool}}, {message: 1}], view: type, each: true, negates: next}
+  assertContainsNotOnlyFloat: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: float}}, {message: 1}], view: type, each: true, negates: next}
+  assertContainsNotOnlyInt: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: int}}, {message: 1}], view: type, each: true, negates: next}
+  assertContainsNotOnlyObject: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: object}}, {message: 1}], view: type, each: true, negates: next}
+  assertContainsNotOnlyString: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: {value: string}}, {message: 1}], view: type, each: true, negates: next}
+  assertContainsNotOnlyNull: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}], each: true, negates: next}
+  assertContainsNotOnlyNumeric: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], each: true, negates: next}
+  assertContainsNotOnlyCallable: assertContainsNotOnlyNumeric
+  assertContainsNotOnlyClosedResource: assertContainsNotOnlyNumeric
+  assertContainsNotOnlyIterable: assertContainsNotOnlyNumeric
+  assertContainsNotOnlyResource: assertContainsNotOnlyNumeric
+  assertContainsNotOnlyScalar: assertContainsNotOnlyNumeric
+  # By === and by ==. The order that these can ignore is that of the keys.
+  assertArraysAreIdentical: assertSame
+  assertArraysAreEqual: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertArraysAreIdenticalIgnoringOrder: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [identical]}
+  assertArraysAreEqualIgnoringOrder: assertArraysAreEqual
+  # Without some keys, or all, which no comparison says.
+  assertArraysHaveIdenticalValues: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}]}
+  assertArraysHaveIdenticalValuesIgnoringOrder: assertArraysHaveIdenticalValues
+  assertArraysHaveEqualValues: assertArraysHaveIdenticalValues
+  assertArraysHaveEqualValuesIgnoringOrder: assertArraysHaveIdenticalValues
+  assertArrayIsEqualToArrayOnlyConsideringListOfKeys: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {arguments: 2}, {message: 3}]}
+  assertArrayIsEqualToArrayIgnoringListOfKeys: assertArrayIsEqualToArrayOnlyConsideringListOfKeys
+  assertArrayIsIdenticalToArrayOnlyConsideringListOfKeys: assertArrayIsEqualToArrayOnlyConsideringListOfKeys
+  assertArrayIsIdenticalToArrayIgnoringListOfKeys: assertArrayIsEqualToArrayOnlyConsideringListOfKeys
+  assertContainsOnly: {effect: check, kind: predicate, each: true, subject: {argument: 1}, operands: [{arguments: 0}, {arguments: 2}, {message: 3}]}
+  assertNotContainsOnly: {effect: check, kind: predicate, each: true, subject: {argument: 1}, operands: [{arguments: 0}, {arguments: 2}, {message: 3}], negates: next}
+  assertClassHasAttribute: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}]}
+  assertClassHasStaticAttribute: assertClassHasAttribute
+  assertClassNotHasAttribute: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], negates: next}
+  assertClassNotHasStaticAttribute: assertClassNotHasAttribute
+  # A method of the actual value decides.
+  assertObjectEquals: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{predicate: 2, default: equals}, {arguments: 0}, {message: 3}]}
+  assertObjectNotEquals: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{predicate: 2, default: equals}, {arguments: 0}, {message: 3}], negates: next}
+  assertJsonStringEqualsJsonString: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [parsed]}
+  assertJsonStringNotEqualsJsonString: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [parsed]}
+  # The space between tags does not count, nor do comments without the longer name.
+  assertXmlStringEqualsXmlString: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [parsed, normalized]}
+  assertXmlStringNotEqualsXmlString: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], compares: [parsed, normalized]}
+  assertXmlStringEqualsXmlStringConsideringComments: assertXmlStringEqualsXmlString
+  assertXmlStringNotEqualsXmlStringConsideringComments: assertXmlStringNotEqualsXmlString
+  # The first argument names a file that holds the expected value.
+  assertStringEqualsFile: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}]}
+  assertStringNotEqualsFile: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], negates: next}
+  assertStringEqualsFileCanonicalizing: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [normalized]}
+  assertStringNotEqualsFileCanonicalizing: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [normalized], negates: next}
+  assertStringEqualsFileIgnoringCase: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [ignores_case]}
+  assertStringNotEqualsFileIgnoringCase: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [ignores_case], negates: next}
+  assertStringEqualsFileIgnoringWhitespace: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [ignores_space]}
+  assertStringNotEqualsFileIgnoringWhitespace: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [ignores_space], negates: next}
+  assertJsonStringEqualsJsonFile: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [parsed]}
+  assertJsonStringNotEqualsJsonFile: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [parsed], negates: next}
+  assertXmlStringEqualsXmlFile: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [parsed, normalized]}
+  assertXmlStringNotEqualsXmlFile: {effect: check, kind: snapshot, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], compares: [parsed, normalized], negates: next}
+  assertXmlStringEqualsXmlFileConsideringComments: assertXmlStringEqualsXmlFile
+  assertXmlStringNotEqualsXmlFileConsideringComments: assertXmlStringNotEqualsXmlFile
+  # Both arguments name files.
+  assertFileEquals: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}]}
+  assertFileNotEquals: {effect: check, kind: predicate, subject: {argument: 1}, operands: [{arguments: 0}, {message: 2}], negates: next}
+  assertFileEqualsCanonicalizing: assertFileEquals
+  assertFileEqualsIgnoringCase: assertFileEquals
+  assertFileEqualsFileIgnoringWhitespace: assertFileEquals
+  assertJsonFileEqualsJsonFile: assertFileEquals
+  assertXmlFileEqualsXmlFile: assertFileEquals
+  assertXmlFileEqualsXmlFileConsideringComments: assertFileEquals
+  assertFileNotEqualsCanonicalizing: assertFileNotEquals
+  assertFileNotEqualsIgnoringCase: assertFileNotEquals
+  assertFileNotEqualsFileIgnoringWhitespace: assertFileNotEquals
+  assertJsonFileNotEqualsJsonFile: assertFileNotEquals
+  assertXmlFileNotEqualsXmlFile: assertFileNotEquals
+  assertXmlFileNotEqualsXmlFileConsideringComments: assertFileNotEquals
+  assertFileExists: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}], view: file}
+  assertFileDoesNotExist: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}], view: file}
+  assertFileNotExists: assertFileDoesNotExist
+  assertDirectoryExists: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}]}
+  assertDirectoryDoesNotExist: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: 1}], negates: next}
+  assertDirectoryNotExists: assertDirectoryDoesNotExist
+  assertIsReadable: assertDirectoryExists
+  assertIsNotReadable: assertDirectoryDoesNotExist
+  assertNotIsReadable: assertDirectoryDoesNotExist
+  assertIsWritable: assertDirectoryExists
+  assertIsNotWritable: assertDirectoryDoesNotExist
+  assertNotIsWritable: assertDirectoryDoesNotExist
+  assertFileIsReadable: assertDirectoryExists
+  assertFileIsNotReadable: assertDirectoryDoesNotExist
+  assertFileNotIsReadable: assertDirectoryDoesNotExist
+  assertFileIsWritable: assertDirectoryExists
+  assertFileIsNotWritable: assertDirectoryDoesNotExist
+  assertFileNotIsWritable: assertDirectoryDoesNotExist
+  assertDirectoryIsReadable: assertDirectoryExists
+  assertDirectoryIsNotReadable: assertDirectoryDoesNotExist
+  assertDirectoryNotIsReadable: assertDirectoryDoesNotExist
+  assertDirectoryIsWritable: assertDirectoryExists
+  assertDirectoryIsNotWritable: assertDirectoryDoesNotExist
+  assertDirectoryNotIsWritable: assertDirectoryDoesNotExist
+  assertThat: {effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: phpunit}, {message: 2}]}
+  fail: {effect: failure, operands: [{message: 0}], throws: \PHPUnit\Framework\AssertionFailedError}
+  # The class that it throws has changed between the versions.
+  markTestSkipped: {effect: skip, failure: throw, operands: [{message: 0}]}
+  markTestIncomplete: markTestSkipped

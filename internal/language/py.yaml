@@ -33,7 +33,7 @@ rules:
   import.implicit:
     modules: [builtins]
     ambient: [ArithmeticError, AssertionError, AttributeError, BaseException, BaseExceptionGroup, BlockingIOError, BrokenPipeError, BufferError, BytesWarning, ChildProcessError, ConnectionAbortedError, ConnectionError, ConnectionRefusedError, ConnectionResetError, DeprecationWarning, EOFError, Ellipsis, EncodingWarning, EnvironmentError, Exception, ExceptionGroup, FileExistsError, FileNotFoundError, FloatingPointError, FutureWarning, GeneratorExit, IOError, ImportError, ImportWarning, IndentationError, IndexError, InterruptedError, IsADirectoryError, KeyError, KeyboardInterrupt, LookupError, MemoryError, ModuleNotFoundError, NameError, NotADirectoryError, NotImplemented, NotImplementedError, OSError, OverflowError, PendingDeprecationWarning, PermissionError, ProcessLookupError, PythonFinalizationError, RecursionError, ReferenceError, ResourceWarning, RuntimeError, RuntimeWarning, StopAsyncIteration, StopIteration, SyntaxError, SyntaxWarning, SystemError, SystemExit, TabError, TimeoutError, TypeError, UnboundLocalError, UnicodeDecodeError, UnicodeEncodeError, UnicodeError, UnicodeTranslateError, UnicodeWarning, UserWarning, ValueError, Warning, ZeroDivisionError, __debug__, __file__, __import__, __name__, abs, aiter, all, anext, any, ascii, bin, bool, breakpoint, bytearray, bytes, callable, chr, classmethod, compile, complex, delattr, dict, dir, divmod, enumerate, eval, exec, filter, float, format, frozenset, getattr, globals, hasattr, hash, help, hex, id, input, int, isinstance, issubclass, iter, len, list, locals, map, max, memoryview, min, next, object, oct, open, ord, pow, print, property, range, repr, reversed, round, set, setattr, slice, sorted, staticmethod, str, sum, super, tuple, type, vars, zip]
-  member.self: {first_parameter: true, base: [super], static: [builtins.staticmethod]}
+  member.self: {first_parameter: true, base: [super], static: [builtins.staticmethod], getter: __get__, getters: [builtins.classmethod, builtins.property, builtins.staticmethod, functools.cached_property, functools.partialmethod, functools.singledispatchmethod, types.DynamicClassAttribute]}
   member.open: "yes"
   member.dynamic: [__getattr__, __getattribute__]
   member.setters: [builtins.setattr]
@@ -51,7 +51,7 @@ rules:
   name.suffix: ""
   element.host: none
   pattern.name: binds
-  construct.by: {by: call, constructor: __init__, allocator: __new__, meta: metaclass, maker: __call__}
+  construct.by: {by: call, constructor: __init__, allocator: __new__, meta: metaclass, maker: __call__, values: [enum.Enum, enum.Flag, enum.IntEnum, enum.IntFlag, enum.ReprEnum, enum.StrEnum]}
   value.falsy: ["null", zero, empty_text, empty_collection]
   value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: [float, integer, bool], builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}
   value.copies: []

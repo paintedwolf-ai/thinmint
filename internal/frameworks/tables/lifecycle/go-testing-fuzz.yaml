@@ -1,0 +1,8 @@
+# The engine makes inputs from the seeds that Add gives, so the rows are unknown.
+framework: testing
+surfaces: [go]
+bind:
+- provided: testing.F
+names:
+  Fuzz: {registers: test, by: call, body: {argument: 0}, through: parameter, matched: position, provides: testing.T, rows: {source: generated}}
+  Cleanup: {registers: hook, by: call, when: after, each: test, order: reversed, body: {argument: 0}}

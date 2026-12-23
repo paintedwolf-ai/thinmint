@@ -1,0 +1,16 @@
+# https://pkg.go.dev/log. Fatal ends the process with os.Exit(1), and Panic panics.
+framework: go-log
+surfaces: [go]
+bind:
+- import: log
+- provided: log.Logger
+names:
+  Fatal: {effect: failure, operands: [{message: {rest: 0}}], failure: end_process}
+  Fatalf: Fatal
+  Fatalln: Fatal
+  Panic: {effect: failure, operands: [{message: {rest: 0}}], failure: throw}
+  Panicf: Panic
+  Panicln: Panic
+  Print: {effect: output, operands: [{message: {rest: 0}}]}
+  Printf: Print
+  Println: Print

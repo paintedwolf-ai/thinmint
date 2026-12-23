@@ -1,0 +1,83 @@
+# RSpec's matchers. eq and equal compare, and do not ask a matcher given to them.
+framework: rspec
+surfaces: [rb]
+bind: [{ambient: true, from: [rspec]}, {matcher: rspec}]
+names:
+  eq: {effect: check, kind: equal, operands: [{expected: 0}]}
+  an_object_eq_to: eq
+  eq_to: eq
+  equal: {effect: check, kind: identity, operands: [{expected: 0}]}
+  an_object_equal_to: equal
+  equal_to: equal
+  be_nil: {effect: check, kind: absent}
+  a_nil_value: be_nil
+  be_truthy: {effect: check, kind: truthy}
+  a_truthy_value: be_truthy
+  be_falsey: {effect: check, kind: falsy}
+  be_falsy: be_falsey
+  a_falsey_value: be_falsey
+  a_falsy_value: be_falsey
+  # Any be_x asks x?. This one has a kind.
+  be_empty: {effect: check, kind: empty}
+  be_a: {effect: check, kind: type, accepts_type: subtype, operands: [{expected: 0}]}
+  be_an: be_a
+  be_a_kind_of: be_a
+  be_kind_of: be_a
+  a_kind_of: be_a
+  be_an_instance_of: {effect: check, kind: type, accepts_type: exact, operands: [{expected: 0}]}
+  be_instance_of: be_an_instance_of
+  an_instance_of: be_an_instance_of
+  contain_exactly: {effect: check, kind: equal, compares: [ignores_order], operands: [{matcher: {rest: 0}, group: rspec}, {expected: {rest: 0}}]}
+  a_collection_containing_exactly: contain_exactly
+  containing_exactly: contain_exactly
+  match_array: {effect: check, kind: equal, compares: [ignores_order], operands: [{expected: 0}]}
+  an_array_matching: match_array
+  # Negated, none of several is there.
+  include: {effect: check, kind: contains, negated: each, operands: [{matcher: {rest: 0}, group: rspec}, {expected: {rest: 0}}]}
+  a_collection_including: include
+  a_string_including: include
+  a_hash_including: include
+  including: include
+  # It compares as a key of a Hash does, so 1 is not 1.0.
+  eql: {effect: check, kind: equal, compares: [same_type], operands: [{expected: 0}]}
+  an_object_eql_to: eql
+  eql_to: eql
+  # A text can also be equal or be read as a pattern, which is not modeled.
+  match:
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}]}
+  a_string_matching: match
+  matching: match
+  start_with: {takes: {count: [1]}, effect: check, kind: prefix, operands: [{expected: 0}]}
+  a_collection_starting_with: start_with
+  a_string_starting_with: start_with
+  starting_with: start_with
+  end_with: {takes: {count: [1]}, effect: check, kind: suffix, operands: [{expected: 0}]}
+  a_collection_ending_with: end_with
+  a_string_ending_with: end_with
+  ending_with: end_with
+  be_within: {effect: check, kind: equal, compares: [close], operands: [{expected: {link: of}}, {tolerance: 0, unit: absolute}]}
+  a_value_within: be_within
+  within: be_within
+  be_between: {effect: check, kind: within, operands: [{bound: 0, included: true}, {bound: 1, included: true}], options: [{at: {link: inclusive}, then: {operands: [{bound: 0, included: true}, {bound: 1, included: true}]}}, {at: {link: exclusive}, then: {operands: [{bound: 0, included: false}, {bound: 1, included: false}]}}]}
+  a_value_between: be_between
+  # Without an argument it asks for a true value, or compares by the operator that follows.
+  be:
+  - {takes: {count: [1]}, effect: check, kind: identity, operands: [{expected: 0}]}
+  - takes: {count: [0]}
+    effect: check
+    kind: truthy
+    options:
+    - {at: {link: gt}, then: {kind: gt, operands: [{bound: {link: gt}}]}}
+    - {at: {link: ge}, then: {kind: ge, operands: [{bound: {link: ge}}]}}
+    - {at: {link: lt}, then: {kind: lt, operands: [{bound: {link: lt}}]}}
+    - {at: {link: le}, then: {kind: le, operands: [{bound: {link: le}}]}}
+    - {at: {link: eq}, then: {kind: equal, operands: [{expected: {link: eq}}]}}
+  # A class, a message, or both. A text is all of the message.
+  raise_error:
+  - {takes: {count: [0]}, effect: check, use: must_fail, operands: [{failure: 0, default: "::Exception"}]}
+  - {takes: {count: [1], types: [class]}, effect: check, use: must_fail, operands: [{failure: 0}]}
+  - {takes: {count: [1], types: [text]}, effect: check, use: must_fail, kind: equal, view: message, operands: [{failure: {value: "::Exception"}}, {expected: 0}]}
+  - {takes: {count: [1], types: [pattern]}, effect: check, use: must_fail, kind: pattern, syntax: regex, view: message, operands: [{failure: {value: "::Exception"}}, {expected: 0}]}
+  - {takes: {count: [2], types: [any, text]}, effect: check, use: must_fail, kind: equal, view: message, operands: [{failure: 0}, {expected: 1}]}
+  - {takes: {count: [2], types: [any, pattern]}, effect: check, use: must_fail, kind: pattern, syntax: regex, view: message, operands: [{failure: 0}, {expected: 1}]}
+  raise_exception: raise_error

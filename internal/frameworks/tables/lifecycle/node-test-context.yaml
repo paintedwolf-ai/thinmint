@@ -1,0 +1,10 @@
+# Subtests of a running test.
+framework: node:test
+surfaces: [js, ts, tsx]
+bind:
+- provided: "node:test.TestContext"
+names:
+  test:
+  - {takes: {types: [callable]}, registers: test, by: call, body: {argument: 0}, result: settles, through: parameter, matched: position, provides: node:test.TestContext}
+  - {takes: {types: [any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: node:test.TestContext, options: [{at: {argument: 0, member: skip}, not: [false], then: {modifies: [skip]}}, {at: {argument: 0, member: todo}, not: [false], then: {modifies: [lenient]}}, {at: {argument: 0, member: only}, not: [false], then: {modifies: [focus], skip_when: unknown}}, {at: {argument: 0, member: expectFailure}, not: [false], then: {modifies: [must_fail]}}]}
+  - {takes: {types: [any, any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 2}, result: settles, through: parameter, matched: position, provides: node:test.TestContext, options: [{at: {argument: 1, member: skip}, not: [false], then: {modifies: [skip]}}, {at: {argument: 1, member: todo}, not: [false], then: {modifies: [lenient]}}, {at: {argument: 1, member: only}, not: [false], then: {modifies: [focus], skip_when: unknown}}, {at: {argument: 1, member: expectFailure}, not: [false], then: {modifies: [must_fail]}}]}
