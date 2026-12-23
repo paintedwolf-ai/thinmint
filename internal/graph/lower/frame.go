@@ -319,7 +319,9 @@ func (w *walker) uncalled(body syntax.Node) {
 		w.aside(c, end, "")
 	}
 	for i := 0; i < len(w.handed); i++ {
-		w.aside(w.handed[i], end, "uninvoked")
+		if h := w.handed[i]; !h.called { // else its checks have run already
+			w.aside(h, end, "uninvoked")
+		}
 	}
 	w.now = end
 }

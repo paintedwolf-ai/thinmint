@@ -176,7 +176,7 @@ func TestClosures(t *testing.T) {
 }
 
 // A function in a member of an object may run where the object goes, and by what
-// the object does itself. One that nothing holds does not run.
+// the object does itself, so its check perhaps runs. One that nothing holds does not run.
 func TestFunctionInMember(t *testing.T) {
 	member := func(object string) draft {
 		return st.N(syntax.Binding, st.P(syntax.PartTargets, st.N(syntax.Member, st.P(syntax.PartObject, st.Name(object)), st.P(syntax.PartName, st.Name("f")))), st.P(syntax.PartValues, lambda(on("check", "a"))))
@@ -187,7 +187,7 @@ func TestFunctionInMember(t *testing.T) {
 			checks int
 			may    bool
 		}{
-			"an object": {member("c"), 0, true},
+			"an object": {member("c"), 1, true},
 			"a name":    {st.Let("f", lambda(on("check", "a"))), 1, false},
 		} {
 			w := lowered(t, surface, test(func() drafts {
