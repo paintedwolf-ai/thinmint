@@ -383,16 +383,16 @@ var reads = []string{"check", "comparison", "size", "text", "message", "pure", "
 
 // usedBefore is a value that is made once for several tests. Any test before this
 // one can have changed what is in it, but not which object it is.
-func (w *walker) usedBefore(v *graph.Value, at syntax.Node) *graph.Value {
+func (t *trial) usedBefore(v *graph.Value, at syntax.Node) *graph.Value {
 	if v == nil {
 		return nil
 	}
-	by := w.made(at, "id")
+	by := t.made(at, "id")
 	by.Unknown = true
-	s := w.temporary()
-	w.set(s, v)
-	spread{&w.state}.loseMembers(v, by, map[*graph.Value]bool{})
-	return w.now.env.get(s)
+	s := t.temporary()
+	t.set(s, v)
+	spread{&t.state}.loseMembers(v, by, map[*graph.Value]bool{})
+	return t.now.env.get(s)
 }
 
 // supplied is the value of an input that no function of the project makes.
