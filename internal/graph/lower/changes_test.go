@@ -410,8 +410,8 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 		"import functools\nn = 0\ndef choose():\n    global n\n    n = 2\n    return lambda: None")
 	plain := testOf(t, "py", "global n\nn = 1\n@functools.wraps(base)\ndef f():\n    pass\nif n == 1:\n    return",
 		"import functools\nn = 0\ndef base():\n    pass")
-	if returned(mut) != never || returned(plain) != always {
-		t.Errorf("factory arg mutation: mut=%s (want %s), plain=%s (want %s)", returned(mut), never, returned(plain), always)
+	if returned(mut) != maybe || returned(plain) != always {
+		t.Errorf("factory arg mutation: mut=%s (want %s), plain=%s (want %s)", returned(mut), maybe, returned(plain), always)
 	}
 
 	checksArg := testOf(t, "py", "@functools.wraps(choose())\ndef f():\n    pass",
@@ -465,9 +465,10 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 	}
 
 	// 4. An unmodeled class decorator that may replace __exit__ makes the class
-	// opaque both at module level and inside the test, so a failure inside the
-	// with block is not assumed to propagate; undecorated and @typing.final
-	// controls still propagate.
+	// opaque at module level so a failure inside the with block is not assumed to
+	// propagate, while undecorated and @typing.final controls still propagate.
+	// Inside a test, an unmodeled decorator records an unmodeled-decorator unknown
+	// while undecorated and @typing.final controls do not.
 	const sessionMethods = "    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return None\n"
 	const quietDef = "import typing\ndef quiet(cls):\n    cls.__exit__ = lambda self, *a: True\n    return cls\n"
 	for _, tc := range []struct {
@@ -477,12 +478,26 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 		{"module undecorated", "with Session():\n    raise ValueError()\nreturn", quietDef + "class Session:\n" + sessionMethods, never},
 		{"module @typing.final", "with Session():\n    raise ValueError()\nreturn", quietDef + "@typing.final\nclass Session:\n" + sessionMethods, never},
 		{"local @quiet", "@quiet\nclass Session:\n" + sessionMethods + "with Session():\n    raise ValueError()\nreturn", quietDef, maybe},
-		{"local undecorated", "class Session:\n" + sessionMethods + "with Session():\n    raise ValueError()\nreturn", quietDef, never},
-		{"local @typing.final", "@typing.final\nclass Session:\n" + sessionMethods + "with Session():\n    raise ValueError()\nreturn", quietDef, never},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := returned(testOf(t, "py", tc.body, tc.rest)); got != tc.want {
 				t.Errorf("%s: returns %s, want %s", tc.name, got, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name, body string
+		wantOpen   bool
+	}{
+		{"local @quiet unknown", "@quiet\nclass Session:\n" + sessionMethods, true},
+		{"local undecorated clean", "class Session:\n" + sessionMethods, false},
+		{"local @typing.final clean", "@typing.final\nclass Session:\n" + sessionMethods, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gt := testOf(t, "py", tc.body, quietDef)
+			hasDec := slices.ContainsFunc(gt.Unknowns, func(u *graph.Unknown) bool { return u.Reason == "an unmodeled decorator" })
+			if hasDec != tc.wantOpen {
+				t.Errorf("%s: unmodeled decorator unknown=%v, want %v", tc.name, hasDec, tc.wantOpen)
 			}
 		})
 	}

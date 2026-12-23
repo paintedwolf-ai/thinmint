@@ -355,14 +355,20 @@ func (w *state) replacedByAnnotation(n syntax.Node) bool {
 
 // declared notes that a value is a function or class of the project.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
-	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
+	if id.Outcome != resolve.Definite {
 		return
 	}
 	switch id.Decl.Kind() {
 	case syntax.Function:
+		if !id.Decl.Has(syntax.IsGenerator) && w.replacedByAnnotation(id.Decl) {
+			return
+		}
 		v.AlwaysTruthy = len(id.Decl.All(syntax.PartAnnotations)) == 0 // one can make a property of it
 		w.about[v] = about{runs: &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}}
 	case syntax.Class:
+		if w.replacedByAnnotation(id.Decl) {
+			return
+		}
 		v.AlwaysTruthy = true
 		w.about[v] = about{class: id.Decl}
 	}

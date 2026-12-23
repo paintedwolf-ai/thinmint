@@ -39,7 +39,7 @@ func (w functions) lambda(n syntax.Node) *graph.Value {
 // its value there. Who calls the other members is not followed, so a check in one
 // leaves the test open.
 func (w functions) class(n syntax.Node) *graph.Value {
-	put := w.annotated(n)
+	put := w.annotated(n, false)
 	for _, p := range []syntax.Part{syntax.PartBases, syntax.PartExtends} {
 		w.all(n.All(p))
 	}
@@ -50,7 +50,7 @@ func (w functions) class(n syntax.Node) *graph.Value {
 		case m.Kind() == syntax.Function:
 			may = w.summary(m).acts != no
 			if len(m.All(syntax.PartAnnotations)) > 0 {
-				w.annotated(m)(w.lambda(m))
+				w.annotated(m, false)(w.lambda(m))
 			}
 		case m.Kind() == syntax.Field && m.Has(syntax.IsStatic):
 			w.eval(m.One(syntax.PartValue))
@@ -81,7 +81,7 @@ func (w functions) class(n syntax.Node) *graph.Value {
 
 // nested is a function declared inside another one.
 func (w functions) nested(n syntax.Node) *graph.Value {
-	put := w.annotated(n)
+	put := w.annotated(n, true)
 	v := w.lambda(n)
 	w.about[v].runs.self = nil
 	v = put(v)
@@ -89,11 +89,11 @@ func (w functions) nested(n syntax.Node) *graph.Value {
 	return v
 }
 
-// annotated evaluates what stands on a function or class. Unmodeled decorators
-// leave the decorated value opaque without symbolically entering them, while
-// rows explicitly marked inert are skipped after evaluating any factory
-// arguments.
-func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
+// annotated evaluates what stands on a function or class. When enter is false,
+// unmodeled decorators leave the decorated value opaque without symbolically
+// entering them. Rows explicitly marked inert are skipped after evaluating any
+// factory arguments.
+func (w functions) annotated(n syntax.Node, enter bool) func(*graph.Value) *graph.Value {
 	var by []call
 	if w.rules.NameReplaces == language.Yes {
 		for _, a := range n.All(syntax.PartAnnotations) {
@@ -116,11 +116,15 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 	return func(v *graph.Value) *graph.Value {
 		for _, c := range slices.Backward(by) {
 			c.arguments = append([]argument{{value: v}}, c.arguments...)
-			reason := "an unmodeled decorator"
 			if c.at.Kind() == syntax.Opaque {
-				reason = c.at.Attr(syntax.AttrReason)
+				v = c.unresolved(c.at.Attr(syntax.AttrReason))
+				continue
 			}
-			v = c.unresolved(reason)
+			if !enter {
+				v = c.unresolved("an unmodeled decorator")
+				continue
+			}
+			v = c.perform()
 		}
 		return v
 	}
