@@ -150,7 +150,7 @@ func (c *call) accepts(s *Step, o *Operand) {
 			return
 		}
 	}
-	if o.Row.Group == "" || c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0 {
+	if o.Row.Group == "" || c.typeOf(from) != "" || c.simple(from) {
 		return
 	}
 	if c.set.Near(c.surface, o.Row.Group, c.names.Identity(from)) {

@@ -1059,11 +1059,11 @@ it. Every answer of the resolver carries what it assumes, also a type, a constan
 and the functions that a call can run. A report shows it, and a finding that relies
 on one cannot fail a build.
 
-An operand that a check would ask if it were a matcher holds on an assumption too,
-when nothing shows what it is: "no matcher is passed here". It needs none if it, the
-constant it names or its value in the activation is a matcher, or is known to be of
-another type. It is not made, and the check is unknown, if the value comes from a
-call that a table says returns a matcher, or from the package of the matchers.
+An operand that a check would ask if it were a matcher or a function holds on an
+assumption too, when nothing shows what it is. It needs none if it, the constant it
+names or its value in the activation is one, or is known to be of another type. It is
+not made, and the check is unknown, if the value comes from a call that a table says
+returns a matcher, or from the package of the matchers.
 
 The reasons have the type `resolve.Assumes`, and the list is closed. Only three
 packages may assume, and each lists its reasons in one block of constants:
@@ -1255,17 +1255,17 @@ Such a table gives every check of the framework a row.
 `compares` says how elements or values are matched. It is a set of `loose`,
 `close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
 `normalized`, `deep`, `partial`, `ignores_absent`, `same_type`, `same_size`, `identical`, `own`, `method`, `elements` and `culture`. Without it the match is exact,
-by `value.eq`. With `deep`, members and elements are compared whatever `value.eq` does
+by the `eq` of the language. With `deep`, members and elements are compared whatever that `eq` does
 with objects. With `partial`, on a `superset`,
 nested members are compared as `superset` too. A `subset` or `superset` is unknown where
 one side holds an element twice, or may, since only some frameworks count them. With `ignores_absent`, a key that holds the absent value of the language
 counts as missing. With `same_type`, both values must have the same type. With `identical`, elements are matched by
 identity. With `same_size`, on a `superset` or `subset`, lists and sets have the same
 number of elements on both sides, however many members an object has. `own` is the
-framework's own equality, neither stricter nor looser than `value.eq` throughout. Known
+framework's own equality, neither stricter nor looser than the `eq` of the language throughout. Known
 of it is only that identical values are equal, unless they may be NaN, and that two
 different constants are not if both are integers, both texts or both truth values. With
-`method`, the equality method that the type declares decides, whatever `value.eq` does: that
+`method`, the equality method that the type declares decides, whatever that `eq` does: that
 of a type in the tree is read, a scalar or a text equals the same value of the same type,
 with a boxed NaN equal to itself, an array equals only itself, and
 of any other type it is known only that identical values are equal, on an assumption.
@@ -1281,7 +1281,7 @@ compared, each by the other words given, so with `method` an array inside a list
 only itself. `deep` and `elements` exclude each other. With `culture`, texts are compared by the rules of the current culture, as .NET
 does in many places. That is exact for two constants of ASCII letters, digits and single
 spaces, and unknown for every other text. `loose`, `identical`, `own` and
-`method` exclude each other. `loose` says that the match accepts more than `value.eq`, and not how much.
+`method` exclude each other. `loose` says that the match accepts more than the `eq` of the language, and not how much.
 
 `each: true` says that every element of the subject must pass. With an empty subject
 nothing is checked. Its negation says that one element fails. Two checks accept
