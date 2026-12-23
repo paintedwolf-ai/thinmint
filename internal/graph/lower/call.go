@@ -52,7 +52,7 @@ func (w *state) asRow(n syntax.Node) (checks.Expression, bool) {
 // asMatcher reads a value that an equality asks.
 func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
 	e, ok := w.Matcher(w.runners, w.holds, n)
-	return judged(e), ok
+	return judged(e), ok && len(e.Steps)+len(e.Gaps) > 0
 }
 
 // holds says what a variable has in this activation.
