@@ -596,6 +596,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	}
 	return query.Unknown
 }
+
 // mayBeSame says that two nodes are values of one place, with code between them
 // that may have changed it.
 func mayBeSame(x, y any) bool {
