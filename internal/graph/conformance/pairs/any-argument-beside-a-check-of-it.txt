@@ -41,14 +41,12 @@ def price(m):
 -- py/control/test_shop.py --
 from unittest.mock import ANY, Mock
 
-import shop
-
 
 def test_price():
     m = Mock()
-    shop.price(m)
-    m.assert_called_once_with(ANY)
-    assert m.call_args.args[0] == 3
+    m.put(3)
+    m.put.assert_called_once_with(ANY)
+    assert m.put.call_args.args[0] == 3
 -- py/unknown/shop.py --
 def price(m):
     m(3)

@@ -857,8 +857,27 @@ func recordingOps(v, double *graph.Value) (map[*graph.Operation]struct{}, bool) 
 	return ops, true
 }
 
+// directCallTo reports whether op is a direct call to the exact double da
+// (not a helper that merely received da, and not a sibling member sharing a
+// parent receiver).
+func directCallTo(op *graph.Operation, da *graph.Value) bool {
+	if op == nil || da == nil {
+		return false
+	}
+	return slices.ContainsFunc(op.Results, func(r *graph.Value) bool {
+		if r == nil {
+			return false
+		}
+		if r.Receiver == da {
+			return true
+		}
+		return da.Kind == "member" && da.Name != "" && len(da.Args) > 0 &&
+			r.Receiver == da.Args[0] && strings.HasSuffix(op.Name, "."+da.Name)
+	})
+}
+
 // sameRecording reports whether recorded value a observes the same single
-// recorded call of the same double as recorded value b.
+// direct call to the exact same double as recorded value b.
 func sameRecording(a, b *graph.Value) query.Truth {
 	if a == nil || b == nil {
 		return query.Unknown
@@ -881,23 +900,17 @@ func sameRecording(a, b *graph.Value) query.Truth {
 	if !okA || !okB || len(opsA) == 0 || len(opsB) == 0 {
 		return query.Unknown
 	}
-	for op := range opsB {
-		if _, has := opsA[op]; !has {
-			return query.False
-		}
-	}
 	if len(opsA) != len(opsB) || len(opsA) != 1 {
 		return query.Unknown
 	}
 	var only *graph.Operation
 	for op := range opsA {
+		if _, has := opsB[op]; !has {
+			return query.Unknown
+		}
 		only = op
 	}
-	direct := slices.ContainsFunc(only.Results, func(r *graph.Value) bool {
-		return r.Receiver == da || (da.Kind == "member" && len(da.Args) > 0 && r.Receiver == da.Args[0])
-	})
-	passed := slices.Contains(only.Arguments, da)
-	if !direct && (!passed || (only.Unknown && !only.Production)) {
+	if !directCallTo(only, da) {
 		return query.Unknown
 	}
 	return query.True
