@@ -1967,7 +1967,9 @@ pairs:
 
 A match can also give the witness `value` it must report. `fails` names the card
 that makes a wrong outcome right. A case that holds may not carry it, and it
-never covers a project that does not parse or a test that is not found. If the
+never covers a project that does not parse or a test that is not found. `waits`
+gives the reason why the common tree leaves a case open or finds nothing yet. It
+never covers a match that is not there, and a case that holds may not carry it. If the
 language always settles the meaning, `settled` gives the reason and takes the
 place of `unknown`.
 
