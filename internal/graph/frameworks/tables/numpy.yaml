@@ -1,9 +1,0 @@
-# NumPy module-level scoped-state context managers and runner label.
-framework: numpy
-surfaces: [py]
-bind:
-  - import: numpy
-    label: numpy
-names:
-  errstate: {effect: scoped_state}
-  printoptions: {effect: scoped_state}

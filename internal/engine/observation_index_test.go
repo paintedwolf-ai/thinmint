@@ -2,17 +2,36 @@ package engine
 
 import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"slices"
 	"testing"
 )
 
+// endIfWaiting ends a case if the language of its test file is not supported yet: a
+// scan must not read the file then. What it reports is for the cases that scan.
+func endIfWaiting(t *testing.T, path string) {
+	t.Helper()
+	u, off := language.WaitingFor(path)
+	if !off {
+		return
+	}
+	if input(path, nil) {
+		t.Fatalf("a scan reads %s, whose language is not supported yet", path)
+	}
+	t.Skipf("waits for %s: %s", u.Name, u.Reason)
+}
+
 func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 	t.Helper()
-	i := &graph.Index{}
+	i := index.New(nil, nil)
 	if err := i.Add(path, []byte(source)); err != nil {
 		t.Fatal(err)
 	}
-	tests := i.Lowerer(nil)(path)
+	open := i.Open()
+	endIfWaiting(t, path)
+	tests := open.Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%d declarations", len(tests))
 	}
@@ -24,7 +43,7 @@ func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 func TestObservationIdentity(t *testing.T) {
 	cases := map[string]string{
 		"test_order.py": "def test_order():\n x=load()\n y=x\n assert y is not None\n assert y.id == 2\n assert x == y\n",
-		"order_test.go": "package order\nfunc TestOrder(t *testing.T){x:=load(); y:=x; if y==nil{t.Fatal()};if y.id!=2{t.Fatal()};if x!=y{t.Fatal()}}",
+		"order_test.go": "package order; import \"testing\"\nfunc TestOrder(t *testing.T){x:=load(); y:=x; if y==nil{t.Fatal()};if y.id!=2{t.Fatal()};if x!=y{t.Fatal()}}",
 		"order.rs":      "#[test] fn order(){let x=load(); let y=x; assert!(y.is_some()); assert_eq!(y.id,2); assert_eq!(x,y);}",
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
@@ -68,7 +87,7 @@ func TestObservationScope(t *testing.T) {
 			if op.Name == "load" {
 				found = true
 				info := a.insights(g)[op]
-				if len(info.observations) != 1 || info.complete != tc.closed || a.wrap(op).Incomplete["observations"] == tc.closed {
+				if len(info.observations) != 1 || info.complete() != tc.closed || a.wrap(op).Incomplete["observations"] == tc.closed {
 					t.Errorf("%s: %+v %v", tc.src, info, g.Reasons)
 				}
 			}
@@ -80,11 +99,11 @@ func TestObservationScope(t *testing.T) {
 }
 
 func TestPossibleWriteCannotProveAConstraint(t *testing.T) {
-	a, g := traceTest(t, "read_test.go", "package read\nfunc TestRead(t *testing.T){x:=box{};fill(&x);if x.id!=2{t.Fatal()}}")
+	a, g := traceTest(t, "read_test.go", "package read; import \"testing\"\nfunc TestRead(t *testing.T){x:=box{};fill(&x);if x.id!=2{t.Fatal()}}")
 	for _, op := range g.Operations {
 		if op.Name == "fill" {
 			info := a.insights(g)[op]
-			if info.complete || len(info.observations) != 2 {
+			if info.complete() || len(info.observations) != 2 {
 				t.Fatalf("%+v", info)
 			}
 			for _, o := range info.observations {
@@ -96,4 +115,54 @@ func TestPossibleWriteCannotProveAConstraint(t *testing.T) {
 		}
 	}
 	t.Fatal("missing writer")
+}
+
+// A change that leaves the test keeps the observations of the call open, and
+// the reader is told so.
+func TestEscapingEffectIsTheReason(t *testing.T) {
+	const why = "the call may change something that the test does not hold"
+	for name, effect := range map[string]*graph.Effect{
+		"escapes":    {Kind: "write", Escapes: true},
+		"no subject": {Kind: "write"},
+		"held":       {Kind: "write", Subject: &graph.Value{Kind: "object"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			op := &graph.Operation{Name: "lookup", Production: true, Effects: []*graph.Effect{effect}}
+			test := &graph.Test{Name: "test_lookup", Lang: "py", Operations: []*graph.Operation{op}}
+			a := newArena()
+			a.wrap(test)
+			told := slices.ContainsFunc(attributeEntityUnknowns(a, test, inspectItem{kind: "Operation", raw: op}), func(e UnknownEntry) bool { return e.Reason == why })
+			if open := effect.Subject == nil; told != open {
+				t.Errorf("told %v, want %v: %+v", told, open, a.insights(test)[op])
+			}
+		})
+	}
+}
+
+// The reasons come in the order in which the analysis met them: what is said of
+// the call, then of the test, then of each unknown, then what no check shows.
+func TestReasonsKeepTheirOrder(t *testing.T) {
+	load := &graph.Value{Kind: "call", Name: "load"}
+	op := &graph.Operation{Name: "compute", Production: true}
+	op.Results = []*graph.Value{{Kind: "call", Origin: op, Unknown: true, Deps: []*graph.Value{load}}}
+	test := &graph.Test{Name: "test_compute", Lang: "py", HasWrites: true, Operations: []*graph.Operation{op}, Unknowns: []*graph.Unknown{
+		{Reason: "far", Extent: graph.CallExtent, Reach: []*graph.Value{{Kind: "call", Name: "other"}}},
+		{Reason: "near", Extent: graph.CallExtent, Reach: []*graph.Value{load}},
+		{Reason: "wide", Extent: graph.ConstructExtent},
+	}}
+	a := newArena()
+	info := a.insights(test)[op]
+	var got []string
+	for _, e := range info.reasons(op) {
+		got = append(got, e.Reason)
+	}
+	want := []string{"what the call returns is not known", "what the call changes is not known", "the test writes to its own values", "inconclusive dependency reach (far)", "no check of what the call returns is known"}
+	if !slices.Equal(got, want) {
+		t.Errorf("reasons %q, want %q", got, want)
+	}
+	for i, held := range []bool{false, true, true} {
+		if info.heldOpenBy(i, test.Unknowns[i]) != held {
+			t.Errorf("unknown %q is a cause: %v, want %v", test.Unknowns[i].Reason, !held, held)
+		}
+	}
 }

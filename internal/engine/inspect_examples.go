@@ -1,12 +1,17 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -20,35 +25,53 @@ type ExampleFailure struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
-// RuleExampleCoverage reports live-catalog and capability-matrix example
-// coverage for one rule.
+// RuleExampleCoverage says on which surfaces the examples of one rule show it
+// to work. A surface that thinmint does not support yet is in none of the lists.
 type RuleExampleCoverage struct {
-	RuleID              string            `json:"rule_id"`
-	Scope               string            `json:"scope"`
-	Examples            int               `json:"examples"`
-	HasMatch            bool              `json:"has_match"`
-	HasControl          bool              `json:"has_control"`
-	HasUnknown          bool              `json:"has_unknown"`
-	SupportedSurfaces   []string          `json:"supported_surfaces"`
-	UnsupportedSurfaces map[string]string `json:"unsupported_surfaces,omitempty"`
-	CoveredSurfaces     []string          `json:"covered_surfaces,omitempty"`
-	UnknownSurfaces     []string          `json:"unknown_surfaces,omitempty"`
-	MissingSurfaces     []string          `json:"missing_surfaces,omitempty"`
+	RuleID     string `json:"rule_id"`
+	Scope      string `json:"scope"`
+	Examples   int    `json:"examples"`
+	HasMatch   bool   `json:"has_match"`
+	HasControl bool   `json:"has_control"`
+	HasUnknown bool   `json:"has_unknown"`
+	// Supported surfaces have a match and a control that hold, and no example
+	// there has a wrong outcome.
+	Supported   []string            `json:"supported"`
+	Gaps        map[string][]string `json:"gaps,omitempty"`        // of supported surfaces, what examples wait for
+	Unsupported map[string]string   `json:"unsupported,omitempty"` // the reason that the rule or its examples give
+	Missing     []string            `json:"missing,omitempty"`     // neither shown to work nor explained
 }
 
 // ExampleTestReport summarizes running inline rule examples in memory.
 type ExampleTestReport struct {
-	Total    int                   `json:"total"`
-	Passed   int                   `json:"passed"`
+	Total  int `json:"total"`
+	Passed int `json:"passed"`
+	// Waiting counts by language the examples that wait until it is supported.
+	Waiting map[string]int `json:"waiting,omitempty"`
+	// Open examples are unknown, and say what they wait for. They are not in
+	// Passed.
+	Open int `json:"open,omitempty"`
+	// Facts names the surfaces with an example in which the fact holds.
+	Facts    map[string][]string   `json:"facts,omitempty"`
 	Failures []ExampleFailure      `json:"failures,omitempty"`
 	Coverage []RuleExampleCoverage `json:"coverage,omitempty"`
+}
+
+// readsSource returns the first source file that a scan reads.
+func readsSource(files map[string]string, conventions *frameworks.Set) (string, bool) {
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		if _, source := language.ForPath(path); source && input(query.NormalizeExamplePath(path), conventions) {
+			return path, true
+		}
+	}
+	return "", false
 }
 
 // TestRuleExamples runs every inline example on every rule in p in memory,
 // without touching disk or executing scanned code. Outcomes (match, clear,
 // unknown) are derived independently for ONLY the selected rule and target
 // declaration under production scope (test, assertion, family, change) and
-// structured witness semantics, checked against the capability matrix.
+// structured witness semantics.
 func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 	for _, id := range o.Rules {
 		if !slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.ID == id }) {
@@ -59,27 +82,37 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	reg := Registry()
-	allSurfaces := graph.SurfacesWith(conventions)
-	allSurfaceNames := make([]string, 0, len(allSurfaces))
-	surfaceCaps := map[string]map[string]graph.CapabilityStatus{}
-	for _, s := range allSurfaces {
-		allSurfaceNames = append(allSurfaceNames, s.Name)
-		surfaceCaps[s.Name] = s.Capabilities
+	var measured []string
+	waits := map[string]bool{}
+	for _, l := range language.Waiting() {
+		waits[l.Name] = true
 	}
-	factSurfaces, factReasons := factEligibility(reg.FactDocs, conventions)
-	rep := &ExampleTestReport{}
+	for _, s := range language.Surfaces() {
+		if !waits[s.Name] {
+			measured = append(measured, s.Name)
+		}
+	}
+	rep := &ExampleTestReport{Facts: map[string][]string{}, Waiting: map[string]int{}}
+	holds := func(a *arena, surface string) func(string, []any) query.Truth {
+		return func(name string, args []any) query.Truth {
+			truth := a.fact(name, args)
+			if truth == query.True && !slices.Contains(rep.Facts[name], surface) {
+				rep.Facts[name] = append(rep.Facts[name], surface)
+			}
+			return truth
+		}
+	}
 	for _, rule := range p.Rules {
 		if len(o.Rules) > 0 && !slices.Contains(o.Rules, rule.ID) {
 			continue
 		}
-		supportedSurfaces, unsupportedSurfaces := p.RuleSurfaceSupport(rule.ID, allSurfaceNames, factSurfaces, factReasons)
 		cov := RuleExampleCoverage{
-			RuleID:              rule.ID,
-			Scope:               rule.Scope,
-			Examples:            len(rule.Examples),
-			SupportedSurfaces:   supportedSurfaces,
-			UnsupportedSurfaces: unsupportedSurfaces,
+			RuleID:      rule.ID,
+			Scope:       rule.Scope,
+			Examples:    len(rule.Examples),
+			Supported:   []string{},
+			Gaps:        map[string][]string{},
+			Unsupported: map[string]string{},
 		}
 		if o.RequireExamples && len(rule.Examples) == 0 {
 			rep.Total++
@@ -89,13 +122,21 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				Got:    "no_examples",
 				Detail: "rule has no inline examples",
 			})
-			cov.MissingSurfaces = append([]string(nil), supportedSurfaces...)
+			cov.Missing = slices.Clone(measured)
 			rep.Coverage = append(rep.Coverage, cov)
 			continue
 		}
 		surfMatch := map[string]bool{}
 		surfControl := map[string]bool{}
-		surfUnknown := map[string]bool{}
+		shown := map[string]bool{} // the surface has an example
+		wrong := map[string]bool{} // an example there failed
+		gaps := map[string][]string{}
+		for _, surface := range slices.Sorted(maps.Keys(rule.Unsupported)) {
+			if !slices.Contains(measured, surface) && !waits[surface] {
+				rep.Total++
+				rep.Failures = append(rep.Failures, ExampleFailure{RuleID: rule.ID, Surface: surface, Expect: "surface", Got: "invalid_surface", Detail: fmt.Sprintf("unknown surface %q", surface)})
+			}
+		}
 		for _, ex := range rule.Examples {
 			switch ex.Expect {
 			case "match":
@@ -105,8 +146,8 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			case "unknown":
 				cov.HasUnknown = true
 			}
-			rep.Total++
 			fail := func(got, detail string) {
+				wrong[ex.Surface] = true
 				rep.Failures = append(rep.Failures, ExampleFailure{
 					RuleID:  rule.ID,
 					Example: ex.Name,
@@ -116,17 +157,21 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					Detail:  detail,
 				})
 			}
-			if _, ok := surfaceCaps[ex.Surface]; !ok {
+			if waits[ex.Surface] {
+				rep.Waiting[ex.Surface]++
+				if path, read := readsSource(ex.Files, conventions); read {
+					fail("not_waiting", fmt.Sprintf("a scan reads %s, but %q is not supported yet", path, ex.Surface))
+				}
+				continue
+			}
+			rep.Total++
+			shown[ex.Surface] = true
+			if !slices.Contains(measured, ex.Surface) {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
 				continue
 			}
-			if o.Front == nil && ex.Expect == "match" && !slices.Contains(supportedSurfaces, ex.Surface) {
-				fail("unsupported_surface", fmt.Sprintf("surface %q is not supported for rule %s", ex.Surface, rule.ID))
-				continue
-			}
 
-			parseFiles := func(raw map[string]string) (func(string) []*graph.Test, map[string]bool, []string, bool) {
-				idx := &graph.Index{Frameworks: conventions}
+			parseFiles := func(raw map[string]string) (*index.Revision, map[string]bool, []string, bool) {
 				tracked := map[string]bool{}
 				paths := make([]string, 0, len(raw))
 				norm := make(map[string]string, len(raw))
@@ -146,28 +191,21 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					paths = append(paths, fpath)
 				}
 				slices.Sort(paths)
-				if o.Front != nil {
-					tests, err := o.Front(norm)
-					if err != nil {
-						fail("error", err.Error())
-						return nil, nil, nil, false
-					}
-					return func(path string) []*graph.Test { return tests[path] }, tracked, paths, true
-				}
+				idx := index.New(tracked, conventions)
 				for _, fpath := range paths {
 					if err := idx.Add(fpath, []byte(norm[fpath])); err != nil {
 						fail("error", fmt.Sprintf("%s: %v", fpath, err))
 						return nil, nil, nil, false
 					}
-					if idx.HasParseError(fpath) {
+					if idx.Losses(fpath) > 0 {
 						fail("parse_error", fmt.Sprintf("syntax error in %s", fpath))
 						return nil, nil, nil, false
 					}
 				}
-				return idx.Lowerer(tracked), tracked, paths, true
+				return idx.Open(), tracked, paths, true
 			}
 
-			lower, tracked, paths, ok := parseFiles(ex.Files)
+			open, tracked, paths, ok := parseFiles(ex.Files)
 			if !ok {
 				continue
 			}
@@ -175,9 +213,13 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			testsByFile := map[string][]*graph.Test{}
 			var allTests []*graph.Test
 			for _, fpath := range paths {
-				ft := lower(fpath)
+				ft := open.Tests(fpath)
 				testsByFile[fpath] = ft
 				allTests = append(allTests, ft...)
+			}
+			if failed := open.Failed(); len(failed) > 0 {
+				fail("error", errors.Join(slices.Collect(maps.Values(failed))...).Error())
+				continue
 			}
 			if len(allTests) == 0 {
 				fail("no_tests", "no test declarations discovered")
@@ -215,18 +257,9 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			}
 
 			var findings []Finding
-			ruleUnknown := false
 			dummyReport := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
 			recordEval := func(g *Group, a *arena, res query.Result) {
-				if res.Unknown > 0 {
-					ruleUnknown = true
-				}
-				if len(res.Matches) > 0 {
-					dummyReport.collect(g, a, res)
-					if dummyReport.Run.Unknown > 0 {
-						ruleUnknown = true
-					}
-				}
+				dummyReport.collect(g, a, res)
 			}
 
 			evalErr := false
@@ -244,7 +277,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.tracked = tracked
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, a.fact)
+					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -279,7 +312,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					family := a.family(famTests)
 					g := &Group{Declaration: famTests[0].Span, Test: famTests[0].Name}
 					roots := fields{"family": family, "families": []*node{family}}
-					res, err := p.EvalRule(rule.ID, "family", roots, a.fact)
+					res, err := p.EvalRule(rule.ID, "family", roots, holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -293,13 +326,13 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					fail("missing_before", "change-scope example requires before files")
 					continue
 				}
-				beforeLower, _, beforePaths, ok := parseFiles(ex.Before)
+				earlier, _, beforePaths, ok := parseFiles(ex.Before)
 				if !ok {
 					continue
 				}
 				var beforeTests []*graph.Test
 				for _, fpath := range beforePaths {
-					beforeTests = append(beforeTests, beforeLower(fpath)...)
+					beforeTests = append(beforeTests, earlier.Tests(fpath)...)
 				}
 				paired := pairTests(beforeTests, allTests)
 				for _, t := range targets {
@@ -312,7 +345,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					change, known := delta(prev, t)
 					if !known {
 						evaluated++
-						ruleUnknown = true
+						dummyReport.undecided(1, query.Gap{Rule: rule.ID, Name: "what the revision changed"})
 						continue
 					}
 					if change == nil {
@@ -323,7 +356,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.fileTests = testsByFile[t.Path]
 					a.tracked = tracked
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "change", a.revision(change), a.fact)
+					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -344,15 +377,35 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				continue
 			}
 
+			var waits []string
+			for _, what := range slices.Sorted(maps.Keys(dummyReport.Run.Unknowns.Open)) {
+				waits = append(waits, strings.TrimPrefix(what, rule.ID+": "))
+			}
+			if slices.Contains(waits, query.NoReason) {
+				fail("unnamed_unknown", "an answer is unknown, and nothing says what it waits for")
+				continue
+			}
+
 			// Derive actual outcome independently of ex.Expect.
 			got := "clear"
 			if len(findings) > 0 {
 				got = "match"
-			} else if ruleUnknown {
+			} else if dummyReport.Run.Unknown > 0 {
 				got = "unknown"
 			}
+			if ex.Waits != "" && got == "unknown" {
+				if !slices.Contains(gaps[ex.Surface], ex.Waits) {
+					gaps[ex.Surface] = append(gaps[ex.Surface], ex.Waits)
+				}
+				rep.Open++
+				continue
+			}
 			if got != ex.Expect {
-				fail(got, "")
+				detail := ""
+				if got == "unknown" {
+					detail = "not known: " + strings.Join(waits, ", ")
+				}
+				fail(got, detail)
 				continue
 			}
 			needWitness := ex.WitnessType != "" || ex.WitnessValue != nil
@@ -399,23 +452,38 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					continue
 				}
 			}
+			if ex.Waits != "" {
+				fail("holds", "the example holds, so remove what it waits for: "+ex.Waits)
+				continue
+			}
 			if ex.Expect == "match" {
 				surfMatch[ex.Surface] = true
 			} else if ex.Expect == "clear" {
 				surfControl[ex.Surface] = true
-			} else if ex.Expect == "unknown" {
-				surfUnknown[ex.Surface] = true
 			}
 			rep.Passed++
 		}
-		for _, s := range supportedSurfaces {
-			if surfUnknown[s] {
-				cov.UnknownSurfaces = append(cov.UnknownSurfaces, s)
+		for _, surface := range measured {
+			reason := rule.Unsupported[surface]
+			if reason != "" && slices.ContainsFunc(rule.Examples, func(ex query.Example) bool { return ex.Surface == surface && ex.Expect == "match" }) {
+				rep.Total++
+				rep.Failures = append(rep.Failures, ExampleFailure{RuleID: rule.ID, Surface: surface, Expect: "unsupported", Got: "has_match", Detail: "an example expects a match, so say there what it waits for, and remove the reason " + strconv.Quote(reason)})
+				reason = ""
 			}
-			if surfMatch[s] && surfControl[s] {
-				cov.CoveredSurfaces = append(cov.CoveredSurfaces, s)
-			} else {
-				cov.MissingSurfaces = append(cov.MissingSurfaces, s)
+			switch {
+			case wrong[surface]:
+				cov.Missing = append(cov.Missing, surface)
+			case surfMatch[surface] && surfControl[surface]:
+				cov.Supported = append(cov.Supported, surface)
+				if len(gaps[surface]) > 0 {
+					cov.Gaps[surface] = gaps[surface]
+				}
+			case reason != "":
+				cov.Unsupported[surface] = reason
+			case len(gaps[surface]) > 0:
+				cov.Unsupported[surface] = strings.Join(gaps[surface], " ")
+			default:
+				cov.Missing = append(cov.Missing, surface)
 			}
 		}
 		if o.RequireExamples {
@@ -438,34 +506,26 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				})
 			}
 		}
-		if o.RequireSurfaces {
-			for _, surf := range cov.MissingSurfaces {
+		// A bundled rule answers for every surface, a rule of a user for those
+		// that its examples name.
+		for _, surface := range cov.Missing {
+			if o.RequireSurfaces || o.RequireExamples && cov.HasMatch && cov.HasControl && shown[surface] {
 				rep.Total++
 				rep.Failures = append(rep.Failures, ExampleFailure{
 					RuleID:  rule.ID,
-					Surface: surf,
+					Surface: surface,
 					Expect:  "match+clear",
 					Got:     "missing_surface",
-					Detail:  fmt.Sprintf("supported surface %q lacks a passing match+clear pair", surf),
+					Detail:  fmt.Sprintf("surface %q has no passing match and control, and nothing says why", surface),
 				})
-			}
-		} else if o.RequireExamples && cov.HasMatch && cov.HasControl {
-			for _, surf := range supportedSurfaces {
-				if (surfMatch[surf] || surfControl[surf] || surfUnknown[surf]) && !(surfMatch[surf] && surfControl[surf]) {
-					rep.Total++
-					rep.Failures = append(rep.Failures, ExampleFailure{
-						RuleID:  rule.ID,
-						Surface: surf,
-						Expect:  "match+clear",
-						Got:     "missing_surface",
-						Detail:  fmt.Sprintf("surface %q lacks a passing match+clear pair", surf),
-					})
-				}
 			}
 		}
 		rep.Coverage = append(rep.Coverage, cov)
 	}
-	if rep.Total == 0 {
+	for _, surfaces := range rep.Facts {
+		slices.Sort(surfaces)
+	}
+	if rep.Total == 0 && len(rep.Waiting) == 0 {
 		return nil, fmt.Errorf("no rule examples were executed")
 	}
 	return rep, nil

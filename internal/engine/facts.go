@@ -162,6 +162,11 @@ func unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
 	}
 	return query.False
 }
+
+// opposites pairs the operators of which one holds when the other fails, if the
+// operands have an order.
+var opposites = map[string]string{"lt": "ge", "ge": "lt", "gt": "le", "le": "gt"}
+
 func (a *arena) fact(name string, x []any) query.Truth {
 	if name == "contains" {
 		return truth(slices.Contains(x[0].([]*node), x[1].(*node)))
@@ -242,7 +247,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			// An unseen call may or may not check something, so it is never false.
 			// An opaque construct or declaration can hide a call.
 			for _, u := range v.Unknowns {
-				if u.Extent != graph.VariableExtent {
+				if hidesCall(u) {
 					return query.Unknown
 				}
 			}
@@ -369,6 +374,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Kind == "condition" {
 				return query.Unknown
 			}
+			if v.Variant == "negated" && !slices.Contains([]string{"constant", "interaction", "throws"}, v.Kind) {
+				// Not less is not yet greater or equal: a pair may have no order.
+				if opposites[v.Kind] == want {
+					return query.Unknown
+				}
+				return query.False
+			}
 			return truth(v.Kind == want)
 		case "check_variant":
 			return truth(v.Variant == x[1].(string))
@@ -469,13 +481,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 				return truth(slices.Contains(r.Answered, w))
 			}
-			if v.PatchTarget == "" {
-				return query.False
-			}
-			if w == nil || w.Target == "" {
-				return query.Unknown
-			}
-			return truth(v.PatchTarget == w.Target)
+			return query.False
 		}
 		if v.Unknown {
 			return query.Unknown
@@ -497,7 +503,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.SettledUnknown {
 				return query.Unknown
 			}
-			return truth(v.Settled)
+			return given("Region.Settled", v.Settled)
 		case "block_region":
 			return truth(v.Variant == "block")
 		case "region_encloses":
@@ -621,13 +627,7 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return query.True
 	}
 	if name == "ambient" {
-		if !v.Ambient && madeByOpenCall(v) {
-			return query.Unknown
-		}
-		return truth(v.Ambient)
-	}
-	if name == "production_value" {
-		return ofProduction(v, map[*graph.Value]bool{})
+		return a.ambient(v, map[*graph.Value]bool{})
 	}
 	if name == "testing_handle" {
 		return truth(v.IsTestingHandle())
@@ -642,10 +642,10 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "literal":
 		return truth(lit)
 	case "immutable":
-		return truth(lit || v.Kind == "float" || v.Type == "text" || v.Type == "number" || v.Type == "bool")
+		return truth(lit || v.Kind == "float" || v.Type == graph.TextType || v.Type == graph.NumberType || v.Type == graph.BoolType)
 	case "text":
 		switch {
-		case v.Type == "text" || v.Kind == "text":
+		case v.Type == graph.TextType || v.Kind == "text":
 			return query.True
 		case v.Type != "" || lit || v.Kind == "collection" || v.Kind == "closure" || v.Kind == "float":
 			return query.False
@@ -674,20 +674,23 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		}
 		return truth(graph.SizeOf(v) != nil)
 	case "boolean":
-		return truth(v.Kind == "bool" || v.Type == "bool")
+		return truth(v.Kind == "bool" || v.Type == graph.BoolType)
 	case "number":
-		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
+		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == graph.NumberType)
 	case "wildcard":
 		return truth(v.Wildcard)
 	case "double_derived":
-		if !v.Double || !v.DoubleAutoMembers || v.DoubleConfigured {
+		if !v.Double {
 			return query.False
 		}
-		if v.Origin != nil {
-			if v.Origin.Unknown {
-				return query.Unknown
-			}
-			return truth(v.Origin.Configuration == nil)
+		automatic, configured := given("Value.DoubleAutoMembers", v.DoubleAutoMembers), given("Value.DoubleConfigured", v.DoubleConfigured)
+		switch {
+		case automatic == query.False || configured == query.True:
+			return query.False
+		case automatic == query.Unknown || configured == query.Unknown || v.Origin != nil && v.Origin.Unknown:
+			return query.Unknown
+		case v.Origin != nil:
+			return unconfigured(v.Origin)
 		}
 		return query.True
 	case "null_literal":
@@ -759,51 +762,4 @@ func valuesKey(vs []*graph.Value, shape bool) string {
 }
 func checkKey(c *graph.Check, shape bool) string {
 	return c.Kind + "\x00" + valuesKey(c.Operands, shape)
-}
-
-// madeByOpenCall says that a value depends on what a call gave that nothing
-// resolved.
-func madeByOpenCall(v *graph.Value) bool {
-	seen := map[*graph.Value]bool{nil: true}
-	for next := []*graph.Value{v}; len(next) > 0; {
-		v := next[len(next)-1]
-		next = next[:len(next)-1]
-		if seen[v] {
-			continue
-		}
-		seen[v] = true
-		if v.Origin != nil && slices.Contains(v.Origin.Results, v) {
-			if v.Origin.Unknown {
-				return true
-			}
-			continue // what a function makes of the environment is up to it
-		}
-		next = append(next, v.Deps...)
-	}
-	return false
-}
-
-// ofProduction tells whether a value comes from the code under test: from a call
-// of it or from what one of its modules holds, also if the test computed with it.
-func ofProduction(v *graph.Value, seen map[*graph.Value]bool) query.Truth {
-	if v == nil || seen[v] {
-		return query.False
-	}
-	seen[v] = true
-	if v.OfProduction || v.Origin != nil && v.Origin.Production {
-		return query.True
-	}
-	out := query.False
-	if v.Unknown || v.MayBeOfProduction || v.Origin != nil && (v.Origin.Unknown || v.Origin.MayBeProduction) {
-		out = query.Unknown
-	}
-	for _, d := range slices.Concat(v.Deps, v.Args) {
-		switch ofProduction(d, seen) {
-		case query.True:
-			return query.True
-		case query.Unknown:
-			out = query.Unknown
-		}
-	}
-	return out
 }

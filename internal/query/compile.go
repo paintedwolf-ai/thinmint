@@ -116,7 +116,6 @@ type compiler struct {
 	signatures map[string][]string
 	defs       map[string]*syntax
 	hidden     map[universalKey][]universal
-	variables  int // variables numbered so far
 }
 
 func (c *compiler) attempt(path string, fn func()) {
@@ -249,7 +248,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope about severity claim gate risk advice advice_variants select witness examples")
+		s.keys("id title scope about severity claim gate risk advice advice_variants select witness unsupported examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) {
 			s.get("id").fail("invalid rule ID %s", name)
@@ -298,13 +297,25 @@ func (c *compiler) define(s *syntax, kind string) {
 				ab.fail("invalid about scope %q (want %s)", r.About, strings.Join(aboutScopes, ", "))
 			}
 		}
+		if un := s.object["unsupported"]; un != nil {
+			if len(un.object) == 0 {
+				un.fail("unsupported must map a surface to a reason")
+			}
+			r.Unsupported = make(map[string]string, len(un.object))
+			for surface, reason := range un.object {
+				if strings.TrimSpace(reason.str()) == "" {
+					reason.fail("unsupported needs a reason for %s", surface)
+				}
+				r.Unsupported[surface] = reason.str()
+			}
+		}
 		if exNode := s.object["examples"]; exNode != nil {
 			if len(exNode.list) == 0 {
 				exNode.fail("examples must be a non-empty list")
 			}
 			seenEx := map[string]bool{}
 			for _, item := range exNode.list {
-				item.keys("name surface expect before files target span witness_type witness_value")
+				item.keys("name surface expect before files target span witness_type witness_value waits")
 				ex := Example{
 					Name:    item.get("name").str(),
 					Surface: item.get("surface").str(),
@@ -337,6 +348,15 @@ func (c *compiler) define(s *syntax, kind string) {
 						wv.fail("example witness_value must be a string")
 					}
 					ex.WitnessValue = &v
+				}
+				if w := item.object["waits"]; w != nil {
+					ex.Waits = w.str()
+					if strings.TrimSpace(ex.Waits) == "" {
+						w.fail("waits needs a reason")
+					}
+					if ex.Expect == "unknown" {
+						w.fail("an example that expects unknown has nothing to wait for")
+					}
 				}
 				r.Examples = append(r.Examples, ex)
 			}
@@ -482,15 +502,10 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 		}
 	case "complete":
 		target, typ := b.ref(v)
-		switch {
-		case typ == "Test":
-			return b.completeness(s, "checks", target)
-		case typ != "Value":
-			v.fail("complete requires Test or Value, got %s", typ)
-		case b.root["test"] != "Test":
-			v.fail("complete with a Value requires a rule with test: Test")
+		if typ != "Test" {
+			v.fail("complete requires Test, got %s", typ)
 		}
-		return b.completeness(s, "result", target)
+		return b.completeness(s, "checks", target)
 	case "fact", "call":
 		a := v.items()
 		e.name = a[0].str()

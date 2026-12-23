@@ -258,7 +258,7 @@ func TestLimits(t *testing.T) {
 		statuses[i] = False
 	}
 	r := p.Eval("unit", graph(false, statuses...), facts)
-	if outcome(r) != Unknown || len(r.Diagnostics) != 1 {
+	if outcome(r) != Unknown || len(r.Cuts) != 1 {
 		t.Fatal(r)
 	}
 }
@@ -288,7 +288,7 @@ func TestCacheIndependentProofs(t *testing.T) {
 			t.Parallel()
 			for j := 0; j < 8; j++ {
 				r := p.Eval("unit", yes, facts)
-				if len(r.Matches) != 2 || len(r.Diagnostics) > 0 {
+				if len(r.Matches) != 2 || len(r.Cuts) > 0 {
 					t.Fatal(r)
 				}
 				for _, m := range r.Matches {
@@ -410,156 +410,6 @@ func TestDescriptionPreservesMetadataWithoutDisplayControls(t *testing.T) {
 	var meta struct{ Title string }
 	if !ok || json.Unmarshal([]byte("{"+body), &meta) != nil || meta.Title != title {
 		t.Fatalf("metadata did not round-trip: %q", out)
-	}
-}
-
-func TestRuleSupportedSurfaces(t *testing.T) {
-	reg := Registry{
-		Fields: map[string]map[string]string{
-			"Program": {"blocks": "[]Block"},
-			"Block":   {},
-		},
-		Scopes:    map[string]map[string]string{"unit": {"program": "Program"}},
-		Facts:     map[string][]string{"alpha": {"Block"}, "beta": {"Block"}, "common": {"Block"}},
-		Witnesses: map[string][]string{"trace": {"Block"}},
-	}
-	src := Source{
-		Name: "surfaces.yaml",
-		Data: []byte(`schema: thinmint.rules/v1
-rules:
-  - id: R_ANY
-    title: Union of branches
-    scope: unit
-    severity: low
-    claim: admits
-    select:
-      from: program.blocks
-      as: b
-      where:
-        any:
-          - fact: [alpha, b]
-          - fact: [beta, b]
-    witness: trace
-    risk: Risk.
-    advice: Advice.
-  - id: R_ALL
-    title: Intersection of branches
-    scope: unit
-    severity: low
-    claim: admits
-    select:
-      from: program.blocks
-      as: b
-      where:
-        all:
-          - fact: [alpha, b]
-          - fact: [beta, b]
-    witness: trace
-    risk: Risk.
-    advice: Advice.
-  - id: R_NOT
-    title: Negated fact does not restrict surfaces
-    scope: unit
-    severity: low
-    claim: admits
-    select:
-      from: program.blocks
-      as: b
-      where:
-        all:
-          - fact: [common, b]
-          - not:
-              fact: [alpha, b]
-    witness: trace
-    risk: Risk.
-    advice: Advice.
-`),
-	}
-	plan, err := Compile([]Source{src}, reg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	all := []string{"go", "js", "py", "rs"}
-	factSurfs := map[string][]string{
-		"alpha":  {"go", "py"},
-		"beta":   {"js", "py"},
-		"common": {"go", "js", "py", "rs"},
-	}
-	if got, _ := plan.RuleSurfaceSupport("R_ANY", all, factSurfs, nil); !slices.Equal(got, []string{"go", "js", "py"}) {
-		t.Fatalf("R_ANY surfaces = %v, want [go js py]", got)
-	}
-	if got, _ := plan.RuleSurfaceSupport("R_ALL", all, factSurfs, nil); !slices.Equal(got, []string{"py"}) {
-		t.Fatalf("R_ALL surfaces = %v, want [py]", got)
-	}
-	if got, _ := plan.RuleSurfaceSupport("R_NOT", all, factSurfs, nil); !slices.Equal(got, []string{"go", "js", "py", "rs"}) {
-		t.Fatalf("R_NOT surfaces = %v, want [go js py rs]", got)
-	}
-
-	// Prerequisite-path reasons: negated facts must not exclude surfaces or supply
-	// reasons, and an alternative supported positive route keeps the surface supported.
-	factReasons := map[string]map[string]string{
-		"alpha": {"js": "no alpha on js", "rs": "no alpha on rs"},
-		"beta":  {"go": "no beta on go", "rs": "no beta on rs"},
-	}
-	supAny, exclAny := plan.RuleSurfaceSupport("R_ANY", all, factSurfs, factReasons)
-	if !slices.Equal(supAny, []string{"go", "js", "py"}) {
-		t.Fatalf("R_ANY supported = %v, want [go js py]", supAny)
-	}
-	if len(exclAny) != 1 || exclAny["rs"] != "no alpha on rs; no beta on rs" {
-		t.Fatalf("R_ANY excluded = %v, want only rs with both branch reasons", exclAny)
-	}
-	supNot, exclNot := plan.RuleSurfaceSupport("R_NOT", all, factSurfs, factReasons)
-	if !slices.Equal(supNot, all) || len(exclNot) != 0 {
-		t.Fatalf("R_NOT supported=%v excluded=%v, want all surfaces and no exclusions from negated alpha", supNot, exclNot)
-	}
-}
-
-func TestRuleSurfaceSupportDoesNotCoOccurAcrossUnrelatedSubjects(t *testing.T) {
-	reg := Registry{
-		Choices:   map[string][]string{"Op": {"contains"}},
-		Fields:    map[string]map[string]string{"Program": {"checks": "[]Check", "values": "[]Value"}, "Check": {"subject": "Value"}, "Value": {}},
-		Scopes:    map[string]map[string]string{"unit": {"program": "Program"}},
-		Facts:     map[string][]string{"check_operator": {"Check", "Op"}, "collection": {"Value"}},
-		Witnesses: map[string][]string{"trace": {"Check"}},
-	}
-	src := Source{
-		Name: "unrelated.yaml",
-		Data: []byte(`schema: thinmint.rules/v1
-rules:
-  - id: R_UNRELATED
-    title: Contains on text A with unrelated collection B
-    scope: unit
-    severity: low
-    claim: admits
-    select:
-      from: program.checks
-      as: a
-      where:
-        all:
-          - fact: [check_operator, a, contains]
-          - exists:
-              from: program.values
-              as: b
-              where:
-                fact: [collection, b]
-    witness: trace
-    risk: Risk.
-    advice: Advice.
-`),
-	}
-	plan, err := Compile([]Source{src}, reg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	all := []string{"go", "kt", "py", "rs"}
-	factSurfs := map[string][]string{
-		"check_operator":          all,
-		"check_operator:contains": all,
-		"collection":              all,
-	}
-	sup, excl := plan.RuleSurfaceSupport("R_UNRELATED", all, factSurfs, nil)
-	if !slices.Equal(sup, all) || len(excl) != 0 {
-		t.Fatalf("R_UNRELATED supported=%v excluded=%v, want all surfaces with no exclusions", sup, excl)
 	}
 }
 

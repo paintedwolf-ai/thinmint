@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -16,10 +17,19 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
+
+// input reports whether the scan reads a file with this path.
+func input(path string, set *frameworks.Set) bool {
+	_, waits := language.WaitingFor(path)
+	return !waits && index.Reads(path, set)
+}
 
 type snapshot struct {
 	root     checkout
@@ -27,15 +37,18 @@ type snapshot struct {
 	oids     map[string]string
 	selected map[string]bool
 	bad      map[string]bool
+	unread   map[string]string // the warning for each file that was not read
 	tracked  map[string]bool
+	waiting  map[string]waitingFile // tracked files in languages that are not analyzed yet
 	digest   string
 	warnings []string
-	index    *graph.Index
+	index    *index.Index
+	code     map[string]index.Code
 	lower    func(string) []*graph.Test
+	failed   func() map[string]error
 	support  int
-	// parsed tracks which paths have been indexed when demand-loading.
-	parsed map[string]bool
-	named  *selection
+	workers  int
+	named    *selection
 }
 
 func (s *snapshot) allTestsSelected() bool {
@@ -43,7 +56,7 @@ func (s *snapshot) allTestsSelected() bool {
 		return false
 	}
 	for p := range s.files {
-		if graph.TestFile(p) && !s.selected[p] {
+		if (s.code[p].Tests || !s.code[p].Known) && !s.selected[p] {
 			return false
 		}
 	}
@@ -100,6 +113,8 @@ func excluded(path string) bool {
 
 const fileLimit = 4 << 20
 
+var errMissing = errors.New("missing from the work tree")
+
 // workingFile reads a repository-relative path without following links.
 func (c checkout) workingFile(rel string) ([]byte, error) {
 	if !filepath.IsLocal(filepath.FromSlash(rel)) {
@@ -107,14 +122,20 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 	}
 	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
 		info, e := os.Lstat(c.file(d))
+		if errors.Is(e, os.ErrNotExist) {
+			return nil, errMissing
+		}
 		if e != nil || !info.IsDir() {
 			return nil, fmt.Errorf("unsafe parent")
 		}
 	}
 	name := c.file(rel)
 	info, e := os.Lstat(name)
+	if errors.Is(e, os.ErrNotExist) {
+		return nil, errMissing
+	}
 	if e != nil || !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("missing or nonregular")
+		return nil, fmt.Errorf("nonregular")
 	}
 	if info.Size() > fileLimit {
 		return nil, fmt.Errorf("larger than 4 MiB")
@@ -144,11 +165,7 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 // working tree, so local edits and unmerged entries cannot affect it. Paths
 // are repository-relative and select from the working tree only.
 func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
-	return buildSnapshot(rev, paths, workers, conventions, reuse, nil)
-}
-
-func buildSnapshot(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot, demand map[string]bool) (*snapshot, error) {
-	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}}
+	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}, waiting: map[string]waitingFile{}}
 	root, err := openCheckout()
 	if err != nil {
 		return nil, err
@@ -163,7 +180,11 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 	if err != nil {
 		return nil, err
 	}
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
 	named := newSelection(paths)
+	named.set = conventions
 	s.named = named
 	type file struct {
 		path, oid     string
@@ -181,7 +202,7 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 		}
 		cols := strings.Fields(header)
 		if len(cols) >= 3 {
-			named.track(path, cols[0])
+			named.track(path, cols[0], cols[1])
 		}
 		if excluded(path) {
 			continue
@@ -189,6 +210,9 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 		if len(cols) < 3 || !strings.HasPrefix(cols[0], "100") {
 			s.bad[path] = true
 			s.warnings = append(s.warnings, path+": nonregular entry")
+			if input(path, conventions) {
+				tracked[path] = true // others follow a link, so what it says is not known
+			}
 			continue
 		}
 		if rev == "" && cols[2] != "0" {
@@ -203,7 +227,15 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 			}
 		}
 		fmt.Fprintf(h, "%d:%s", len(path), path)
-		if graph.Language(path) == "" && filepath.Base(path) != "go.mod" && filepath.Base(path) != "Cargo.toml" {
+		if _, waits := language.WaitingFor(path); waits {
+			w := waitingFile{oid: cols[1]}
+			if rev != "" {
+				w.oid = cols[2]
+			}
+			w.selected = named.covering(path, func(c *coverage) { c.unsupported++ }) || len(paths) == 0
+			s.waiting[path] = w
+		}
+		if !input(path, conventions) {
 			continue
 		}
 		if len(paths) == 0 || named.covering(path, func(*coverage) {}) {
@@ -220,28 +252,27 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 				}
 			}
 		}
-		if !graph.TestFile(path) {
-			s.support++
-		}
 		inputs = append(inputs, it)
 	}
 	if err := named.missing(root); err != nil {
 		return nil, err
 	}
-	index := &graph.Index{Frameworks: conventions}
+	if rev == "" {
+		warning, err := untrackedSource(conventions)
+		if err != nil {
+			return nil, err
+		}
+		if warning != "" {
+			s.warnings = append(s.warnings, warning)
+		}
+	}
+	files := index.New(tracked, conventions)
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
-	}
-	if demand != nil {
-		s.parsed = map[string]bool{}
 	}
 	type job struct {
 		i int
 		b []byte
-	}
-	byPath := map[string]int{}
-	for i := range inputs {
-		byPath[inputs[i].path] = i
 	}
 	jobs := make(chan job)
 	var wg sync.WaitGroup
@@ -260,10 +291,8 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 				}
 				if e == nil {
 					f.hash = fmt.Sprintf("%x", sha256.Sum256(j.b))
-					if demand == nil || demand[f.path] {
-						if reuse == nil || reuse.files[f.path] != f.hash || !index.Reuse(reuse.index, f.path) {
-							e = index.Add(f.path, j.b)
-						}
+					if reuse == nil || reuse.files[f.path] != f.hash || !files.Reuse(reuse.index, f.path) {
+						e = files.Add(f.path, j.b)
 					}
 				}
 				if e != nil {
@@ -277,14 +306,6 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 			jobs <- job{i: i}
 		}
 	} else {
-		hashByOID := map[string]string{}
-		if reuse != nil {
-			for p, oid := range reuse.oids {
-				if oid != "" && reuse.files[p] != "" {
-					hashByOID[oid] = reuse.files[p]
-				}
-			}
-		}
 		// Oversized blobs are never read. They stay in the source digest with
 		// an empty hash, exactly as an oversized working file does.
 		var fetch []int
@@ -293,24 +314,9 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 			if f.warning != "" {
 				continue
 			}
-			if reuse != nil && len(f.oid) == 40 {
-				if reuse.oids[f.path] == f.oid {
-					f.hash = reuse.files[f.path]
-					if demand == nil || demand[f.path] {
-						if index.Reuse(reuse.index, f.path) {
-							continue
-						}
-					} else {
-						continue
-					}
-				} else if demand != nil && !demand[f.path] {
-					if h, ok := hashByOID[f.oid]; ok {
-						f.hash = h
-					} else {
-						f.hash = "oid:" + f.oid
-					}
-					continue
-				}
+			if reuse != nil && len(f.oid) == 40 && reuse.oids[f.path] == f.oid && files.Reuse(reuse.index, f.path) {
+				f.hash = reuse.files[f.path]
+				continue
 			}
 			fetch = append(fetch, i)
 		}
@@ -327,8 +333,8 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 		if f.warning != "" {
 			s.bad[f.path] = true
 			s.warnings = append(s.warnings, f.warning)
+			s.unread[f.path] = f.warning
 		}
-		named.read(f.path, f.warning)
 		s.files[f.path] = f.hash
 		if f.oid != "" && f.warning == "" {
 			s.oids[f.path] = f.oid
@@ -336,115 +342,36 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
-	s.index = index
-	if demand != nil && len(demand) > 0 {
-		var queue []string
-		for p := range demand {
-			if i, ok := byPath[p]; ok && inputs[i].warning == "" {
-				s.parsed[p] = true
-				queue = append(queue, p)
-			}
-		}
-		// Transitively parse only dependencies of demanded files.
-		for len(queue) > 0 {
-			var next []string
-			for _, p := range queue {
-				for _, dep := range index.DirectDeps(p, s.tracked) {
-					if !s.parsed[dep] {
-						if i, ok := byPath[dep]; ok && inputs[i].warning == "" {
-							s.parsed[dep] = true
-							next = append(next, dep)
-						}
-					}
-				}
-			}
-			if len(next) == 0 {
-				break
-			}
-			if rev == "" {
-				for _, p := range next {
-					if b, e := s.root.workingFile(p); e == nil {
-						_ = index.Add(p, b)
-					}
-				}
-			} else {
-				var need []int
-				for _, p := range next {
-					i := byPath[p]
-					if reuse != nil && len(inputs[i].oid) == 40 && reuse.oids[p] == inputs[i].oid && index.Reuse(reuse.index, p) {
-						continue
-					}
-					need = append(need, i)
-				}
-				if len(need) > 0 {
-					if err = blobs(len(need), func(k int) (string, int) { return inputs[need[k]].oid, inputs[need[k]].size }, func(k int, b []byte) {
-						_ = index.Add(inputs[need[k]].path, b)
-					}); err != nil {
-						return nil, err
-					}
-				}
-			}
-			queue = next
-		}
-	}
+	s.index, s.workers = files, workers
 	return s, nil
 }
 
-// parseWorking indexes seeds and their transitive dependencies in a working-tree snapshot.
-func (s *snapshot) parseWorking(seeds map[string]bool, workers int) {
-	if s.parsed == nil {
-		return
+// untrackedSource says how many files the scan would read if Git tracked them.
+// What they define or change is not seen.
+func untrackedSource(set *frameworks.Set) (string, error) {
+	list, err := git("ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	if err != nil {
+		return "", err
 	}
-	if workers == 0 {
-		workers = min(6, runtime.GOMAXPROCS(0))
-	}
-	parseBatch := func(batch []string) {
-		if len(batch) == 0 {
-			return
-		}
-		jobs := make(chan string)
-		var wg sync.WaitGroup
-		for range min(workers, len(batch)) {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for p := range jobs {
-					if b, e := s.root.workingFile(p); e == nil {
-						_ = s.index.Add(p, b)
-					}
-				}
-			}()
-		}
-		for _, p := range batch {
-			jobs <- p
-		}
-		close(jobs)
-		wg.Wait()
-	}
-	var queue []string
-	for p := range seeds {
-		if !s.parsed[p] && !s.bad[p] && s.files[p] != "" {
-			s.parsed[p] = true
-			queue = append(queue, p)
+	var found []string
+	for _, file := range strings.Split(list, "\x00") {
+		if file != "" && !excluded(file) && input(file, set) {
+			found = append(found, file)
 		}
 	}
-	for len(queue) > 0 {
-		parseBatch(queue)
-		var next []string
-		for _, p := range queue {
-			for _, dep := range s.index.DirectDeps(p, s.tracked) {
-				if !s.parsed[dep] && !s.bad[dep] && s.files[dep] != "" {
-					s.parsed[dep] = true
-					next = append(next, dep)
-				}
-			}
-		}
-		queue = next
+	switch len(found) {
+	case 0:
+		return "", nil
+	case 1:
+		return found[0] + ": not tracked by Git, so it was not read", nil
+	case 2:
+		return found[0] + " and " + found[1] + ": not tracked by Git, so they were not read", nil
 	}
+	return fmt.Sprintf("%s, %s and %d more files: not tracked by Git, so they were not read", found[0], found[1], len(found)-2), nil
 }
 
 // baseTreeOIDs reads only the tree metadata for base (no blobs, no parsing).
-func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err error) {
+func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad map[string]bool, err error) {
 	list, err := git("ls-tree", "-rlz", "--full-tree", base)
 	if err != nil {
 		return nil, nil, err
@@ -461,7 +388,7 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 			bad[path] = true
 			continue
 		}
-		if graph.Language(path) == "" && filepath.Base(path) != "go.mod" {
+		if !input(path, set) {
 			continue
 		}
 		size, e := strconv.Atoi(cols[3])
@@ -474,17 +401,99 @@ func baseTreeOIDs(base string) (oids map[string]string, bad map[string]bool, err
 	return oids, bad, nil
 }
 
+// finish resolves the files and finds which of them hold tests. That can depend
+// on every file, so it waits until all are read.
 func (s *snapshot) finish() error {
-	s.lower = s.index.Lowerer(s.tracked)
-	loss := s.index.ParseLoss()
-	for path, affected := range loss {
-		s.warnings = append(s.warnings, fmt.Sprintf("%s: incomplete parse affects %d declarations", path, affected))
+	open := s.index.Open()
+	s.lower, s.failed = open.Tests, open.Failed
+	for _, path := range open.UnreadSettings() {
+		s.bad[path] = true
+		s.warnings = append(s.warnings, path+": the settings of the test runner could not be parsed")
+	}
+	paths := slices.Sorted(maps.Keys(s.files))
+	found := make([]index.Code, len(paths))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range s.workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := int(next.Add(1)) - 1; i < len(paths); i = int(next.Add(1)) - 1 {
+				if _, source := language.ForPath(paths[i]); source {
+					found[i] = open.Code(paths[i])
+				} else {
+					found[i] = index.Code{Known: true}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	s.code = map[string]index.Code{}
+	for i, path := range paths {
+		c := found[i]
+		if warning := s.unread[path]; warning != "" && !c.Known {
+			c.Why = strings.TrimPrefix(warning, path+": ")
+		}
+		s.code[path] = c
+		if !c.Tests {
+			s.support++
+		}
+		if n := s.index.Losses(path); n > 0 && (c.Tests || !c.Known) {
+			s.warnings = append(s.warnings, fmt.Sprintf("%s: %d places could not be parsed", path, n))
+		}
+		s.named.read(path, c, s.unread[path] == "")
 	}
 	slices.Sort(s.warnings)
 	return s.named.settle(s.root, func(file string) bool {
-		_, lossy := loss[file]
-		return !lossy || slices.ContainsFunc(s.lower(file), func(t *graph.Test) bool { return !t.ParseLoss() })
+		return s.index.Losses(file) == 0 || slices.ContainsFunc(s.lower(file), func(t *graph.Test) bool { return !t.Unread() })
 	})
+}
+
+// waitingFile is a file that is counted and not read.
+type waitingFile struct {
+	oid      string
+	selected bool
+}
+
+// unchanged reports whether a file is the same in an older revision. Without one
+// every file counts as changed.
+func (s *snapshot) unchanged(old *snapshot, path string) bool {
+	if old == nil {
+		return false
+	}
+	if _, waits := s.waiting[path]; waits {
+		data, err := s.root.workingFile(path)
+		return err == nil && old.waiting[path].oid == blobOID(data)
+	}
+	return old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
+}
+
+// mayHoldTests lists the selected files of which it is not known whether they
+// belong to the tests. With an older revision it lists only those that changed.
+func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
+	var out []Unanalyzed
+	for _, path := range slices.Sorted(maps.Keys(s.code)) {
+		c := s.code[path]
+		if !c.Known && s.selected[path] && !s.unchanged(old, path) {
+			out = append(out, Unanalyzed{Path: path, Reason: "may hold tests, " + c.Why})
+		}
+	}
+	return out
+}
+
+// blob reads one object that is small enough to analyze.
+func blob(oid string) ([]byte, error) {
+	text, err := git("cat-file", "-s", oid)
+	if err != nil {
+		return nil, err
+	}
+	size, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || size > fileLimit {
+		return nil, fmt.Errorf("object %s cannot be read", oid)
+	}
+	var out []byte
+	err = blobs(1, func(int) (string, int) { return oid, size }, func(_ int, b []byte) { out = b })
+	return out, err
 }
 
 // Read raw blobs by immutable object IDs. No Git filters, hooks or checkout.

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -63,7 +64,7 @@ rules:
 
 	evalRule := func(t *testing.T, ruleID string, files map[string]string) query.Truth {
 		t.Helper()
-		idx := &graph.Index{}
+		idx := index.New(nil, nil)
 		tracked := map[string]bool{}
 		var testPath string
 		for p, body := range files {
@@ -71,11 +72,14 @@ rules:
 			if err := idx.Add(p, []byte(body)); err != nil {
 				t.Fatalf("idx.Add(%s): %v", p, err)
 			}
-			if graph.TestFile(p) {
+		}
+		open := idx.Open()
+		for p := range files {
+			if open.Code(p).Tests {
 				testPath = p
 			}
 		}
-		tests := idx.Lowerer(tracked)(testPath)
+		tests := open.Tests(testPath)
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test in %s, got %d", testPath, len(tests))
 		}
@@ -201,7 +205,7 @@ rules:
 
 	runJava := func(t *testing.T, files map[string]string) (checkKind string, truth query.Truth, witness *Witness) {
 		t.Helper()
-		idx := &graph.Index{}
+		idx := index.New(nil, nil)
 		tracked := map[string]bool{}
 		var testPath string
 		for p, body := range files {
@@ -209,11 +213,15 @@ rules:
 			if err := idx.Add(p, []byte(body)); err != nil {
 				t.Fatalf("idx.Add(%s): %v", p, err)
 			}
-			if graph.TestFile(p) {
+		}
+		open := idx.Open()
+		for p := range files {
+			endIfWaiting(t, p)
+			if open.Code(p).Tests {
 				testPath = p
 			}
 		}
-		tests := idx.Lowerer(tracked)(testPath)
+		tests := open.Tests(testPath)
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test in %s, got %d", testPath, len(tests))
 		}
@@ -368,7 +376,7 @@ rules:
 
 	evalCase := func(t *testing.T, files map[string]string, targetName string) (direct query.Truth, negated query.Truth, witness answer) {
 		t.Helper()
-		idx := &graph.Index{}
+		idx := index.New(nil, nil)
 		tracked := map[string]bool{}
 		var testPath string
 		for p, body := range files {
@@ -376,11 +384,14 @@ rules:
 			if err := idx.Add(p, []byte(body)); err != nil {
 				t.Fatalf("idx.Add(%s): %v", p, err)
 			}
-			if graph.TestFile(p) {
+		}
+		open := idx.Open()
+		for p := range files {
+			if open.Code(p).Tests {
 				testPath = p
 			}
 		}
-		tests := idx.Lowerer(tracked)(testPath)
+		tests := open.Tests(testPath)
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test, got %d", len(tests))
 		}
@@ -487,13 +498,15 @@ rules:
 func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 	replayCase := func(t *testing.T, files map[string]string, testFile, opName string) (answer, bool) {
 		t.Helper()
-		idx := &graph.Index{}
+		idx := index.New(nil, nil)
 		for path, src := range files {
 			if err := idx.Add(path, []byte(src)); err != nil {
 				t.Fatalf("index %s: %v", path, err)
 			}
 		}
-		tests := idx.Lowerer(nil)(testFile)
+		open := idx.Open()
+		endIfWaiting(t, testFile)
+		tests := open.Tests(testFile)
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test in %s, got %d", testFile, len(tests))
 		}
@@ -707,7 +720,7 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 			t.Fatalf("production(unresolvedOp) = %s, want Unknown", got)
 		}
 
-		patchOp := &graph.Operation{Name: "patch", PatchTarget: "prod.py::prod"}
+		patchOp := &graph.Operation{Name: "patch", PatchTarget: "prod.py::prod", Replacement: &graph.Replacement{Answered: []*graph.Operation{prodOp}, Possible: []*graph.Operation{unresolvedOp}}}
 		nonPatch := &graph.Operation{Name: "call"}
 		if got := a.fact("replaces", []any{a.wrap(patchOp), a.wrap(prodOp)}); got != query.True {
 			t.Fatalf("replaces(patch, prod) = %s, want True", got)
@@ -857,11 +870,11 @@ rules:
 		if err != nil {
 			t.Fatalf("compile family rules: %v", err)
 		}
-		famIdx := &graph.Index{}
+		famIdx := index.New(nil, nil)
 		if err := famIdx.Add("test_fam.py", []byte("def f(v):\n    return v + 1\n\ndef test_a():\n    x = 1\n    y = f(x)\n    assert y == 2\ndef test_b():\n    x = 3\n    y = f(x)\n    assert y == 4\n")); err != nil {
 			t.Fatal(err)
 		}
-		famTests := famIdx.Lowerer(nil)("test_fam.py")
+		famTests := famIdx.Open().Tests("test_fam.py")
 		if len(famTests) != 2 {
 			t.Fatalf("expected 2 family tests, got %d", len(famTests))
 		}
@@ -881,12 +894,12 @@ rules:
 		if err != nil {
 			t.Fatalf("compile table rules: %v", err)
 		}
-		tblIdx := &graph.Index{}
+		tblIdx := index.New(nil, nil)
 		tblSrc := "import pytest\n\ndef f(v):\n    return v + 1\n\n@pytest.mark.parametrize('x,want', [(1, 2), (3, 4)])\ndef test_row(x, want):\n    y = f(x)\n    assert y == want\n"
 		if err := tblIdx.Add("test_tbl.py", []byte(tblSrc)); err != nil {
 			t.Fatal(err)
 		}
-		tblTests := tblIdx.Lowerer(nil)("test_tbl.py")
+		tblTests := tblIdx.Open().Tests("test_tbl.py")
 		if len(tblTests) < 2 {
 			t.Fatalf("expected >=2 table rows, got %d", len(tblTests))
 		}
@@ -940,14 +953,14 @@ rules:
 
 		// 1. Complete source: checked_operations equals the exact union of check slices;
 		// present op matches CO_IN (True), absent op matches CO_OUT (not False == True).
-		idxComplete := &graph.Index{}
+		idxComplete := index.New(nil, nil)
 		if err := idxComplete.Add("prod.py", []byte("def a(x):\n    return x + 1\ndef b(x):\n    return x * 2\n")); err != nil {
 			t.Fatal(err)
 		}
 		if err := idxComplete.Add("test_co.py", []byte("from prod import a, b\ndef test_complete():\n    u = a(1)\n    v = b(2)\n    assert v == 4\n")); err != nil {
 			t.Fatal(err)
 		}
-		gtComplete := idxComplete.Lowerer(nil)("test_co.py")[0]
+		gtComplete := idxComplete.Open().Tests("test_co.py")[0]
 		ac := newArena()
 		rootC := ac.wrap(gtComplete)
 		unionSet := map[*node]bool{}
@@ -982,14 +995,14 @@ rules:
 		// 2. Incomplete coverage (!ChecksClosed via unresolved call):
 		// known member still evaluates True (CO_IN matches), while absent member
 		// evaluates Unknown (neither CO_IN nor CO_OUT matches!).
-		idxInc := &graph.Index{}
+		idxInc := index.New(nil, nil)
 		if err := idxInc.Add("prod.py", []byte("def a(x):\n    return x + 1\ndef b(x):\n    return x * 2\n")); err != nil {
 			t.Fatal(err)
 		}
 		if err := idxInc.Add("test_inc.py", []byte("from prod import a, b\ndef test_incomplete():\n    u = a(1)\n    v = b(2)\n    mystery(u)\n    assert v == 4\n")); err != nil {
 			t.Fatal(err)
 		}
-		gtInc := idxInc.Lowerer(nil)("test_inc.py")[0]
+		gtInc := idxInc.Open().Tests("test_inc.py")[0]
 		ai := newArena()
 		rootI := ai.wrap(gtInc)
 		if !rootI.Incomplete["checked_operations"] {

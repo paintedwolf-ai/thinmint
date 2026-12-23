@@ -12,6 +12,7 @@ import (
 type arena struct {
 	iterations       map[*graph.Loop]iterationProof
 	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
+	open             map[*graph.Test][]*graph.Unknown
 	observationLimit bool
 	edges            int
 	sliceLimit       bool
@@ -49,6 +50,15 @@ func (a *arena) field(n *node, k string, v any) {
 		n.Fields[k] = child
 	}
 }
+
+// given is field for a fact that lowering may not produce. Without a value it is
+// then unknown whether there is one.
+func (a *arena) given(n *node, k, fact string, v any) {
+	a.field(n, k, v)
+	if n.Fields[k] == nil && !graph.Given(fact) {
+		incomplete(n, k)
+	}
+}
 func many[T any](a *arena, v []*T) []*node {
 	var out []*node
 	for _, x := range v {
@@ -58,23 +68,6 @@ func many[T any](a *arena, v []*T) []*node {
 	}
 	return out
 }
-
-// asksForOne says that a check holds if any one of several conditions holds:
-// a truthy disjunction (a || b) or a falsy conjunction (!(a && b)).
-func asksForOne(c *graph.Check) bool {
-	if len(c.Operands) != 1 || c.Operands[0] == nil || c.Operands[0].Kind != "expression" {
-		return false
-	}
-	op := c.Operands[0].Name
-	switch c.Kind {
-	case "truthy":
-		return op == "or" || op == "||"
-	case "falsy":
-		return op == "and" || op == "&&"
-	}
-	return false
-}
-
 func incomplete(n *node, names ...string) {
 	if n.Incomplete == nil {
 		n.Incomplete = map[string]bool{}
@@ -124,9 +117,7 @@ func (a *arena) wrap(x any) *node {
 			}
 			a.field(n, "expected", expected)
 		}
-		if v.Message != nil {
-			a.field(n, "message", v.Message)
-		}
+		a.given(n, "message", "Check.Message", v.Message)
 		if v.Kind == "condition" {
 			incomplete(n, "operands")
 		}
@@ -143,11 +134,11 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Operation", v)
 		incomplete(n, "observations")
 		a.field(n, "returned", v.Returned)
-		a.field(n, "configuration", v.Configuration)
+		a.given(n, "configuration", "Operation.Configuration", v.Configuration)
 		n.Fields["arguments"] = many(a, v.Arguments)
 		n.Fields["results"] = many(a, v.Results)
 		n.Fields["effects"] = many(a, v.Effects)
-		if v.Unknown {
+		if v.Unknown || effectsOpen(v) {
 			incomplete(n, "effects")
 		}
 	case *graph.Effect:
@@ -181,9 +172,6 @@ func (a *arena) wrap(x any) *node {
 		}
 		if v.Merged {
 			incomplete(n, "operations", "assumptions", "visits", "regions")
-		}
-		if v.MayCatch {
-			incomplete(n, "exits")
 		}
 	case *graph.Visit:
 		n = a.make("LoopVisit", v)
@@ -248,7 +236,7 @@ func (a *arena) wrap(x any) *node {
 				seen[c.Operands[0]] = true
 				subjects = append(subjects, a.wrap(c.Operands[0]))
 			}
-			if c.Kind == "condition" || asksForOne(c) {
+			if c.Kind == "condition" {
 				incomplete(n, "subjects")
 			}
 		}
@@ -263,7 +251,7 @@ func (a *arena) wrap(x any) *node {
 					links = append(links, a.wrap(o))
 				}
 			}
-			if !index[op].complete {
+			if !index[op].complete() {
 				incomplete(n, "constraints")
 			}
 		}
@@ -305,7 +293,7 @@ func (a *arena) wrap(x any) *node {
 func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
 	var patches []*node
 	for _, op := range v.Operations {
-		if op.PatchTarget != "" || op.Replacement != nil {
+		if op.Replacement != nil {
 			patches = append(patches, a.wrap(op))
 		}
 	}

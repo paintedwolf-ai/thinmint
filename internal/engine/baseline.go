@@ -16,10 +16,11 @@ type revisionFile struct {
 	families map[string][]*graph.Test
 	rows     map[graph.Span][]*graph.Test
 	groups   map[*graph.Test]*Group
+	report   *Report // of this revision
 }
 
-func fileAt(s *snapshot, tests []*graph.Test, groups map[*graph.Test]*Group) *revisionFile {
-	f := &revisionFile{snapshot: s, tests: tests, domains: fileDomains(tests), families: map[string][]*graph.Test{}, rows: map[graph.Span][]*graph.Test{}, groups: groups}
+func fileAt(r *Report, s *snapshot, tests []*graph.Test, groups map[*graph.Test]*Group) *revisionFile {
+	f := &revisionFile{report: r, snapshot: s, tests: tests, domains: fileDomains(tests), families: map[string][]*graph.Test{}, rows: map[graph.Span][]*graph.Test{}, groups: groups}
 	for _, t := range tests {
 		if key := bucket(t); key != "" {
 			f.families[key] = append(f.families[key], t)
@@ -60,13 +61,22 @@ func (f *revisionFile) roots(a *arena, scope string, t *graph.Test) []fields {
 // uncertain reports whether an absent claim about t could have been missed.
 // The same callback decides whether an unknown candidate is that claim.
 func (f *revisionFile) uncertain(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) bool {
+	if f.report.failed[t] {
+		return true
+	}
+	missed := true
+	f.report.guarded("comparing the revisions", func() { missed = f.mayMiss(p, rule, t, same) }, t)
+	return missed
+}
+
+func (f *revisionFile) mayMiss(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) bool {
 	if (rule.Scope == "family" || rule.Scope == "table") && len(f.related(rule.Scope, t)) > 91 {
 		return true
 	}
 	a := f.arena()
 	for _, roots := range f.roots(a, rule.Scope, t) {
 		result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact)
-		if err != nil || a.observationLimit || a.sliceLimit || a.limited || result.Bounded && len(result.Matches) >= 32 {
+		if err != nil || a.observationLimit || a.sliceLimit || a.limited || slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit == query.WitnessLimit }) {
 			return true
 		}
 		if result.Unknown == 0 {
@@ -216,7 +226,13 @@ func (c *comparison) gone(t *graph.Test, g *Group, f Finding, current []Finding)
 // compareBase evaluates the base declarations behind the selected tests and
 // separates new, existing and undecided findings.
 func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *snapshot, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, ids *identities) {
-	was := fileAt(old, previous, map[*graph.Test]*Group{})
+	scratch := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+	defer func() {
+		for _, e := range scratch.Run.Errors {
+			r.Run.Errors = append(r.Run.Errors, Unanalyzed{Path: e.Path, Reason: inBase + e.Reason})
+		}
+	}()
+	was := fileAt(scratch, old, previous, map[*graph.Test]*Group{})
 	c := &comparison{plan: p, now: now, was: was, prior: paired, later: map[*graph.Test]*graph.Test{}, present: map[string]bool{}, wholeClaims: map[string][]*graph.Test{}}
 	wasIDs := identify(previous, ids.path)
 	for _, t := range now.tests {
@@ -226,7 +242,6 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			wasIDs.tests[prev] = ids.tests[t]
 		}
 	}
-	scratch := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
 	var evaluated []selectedTest
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
@@ -234,10 +249,12 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			continue
 		}
 		group := &Group{ID: g.ID, Test: g.Test, Language: prev.Lang, Declaration: prev.Span}
-		a := was.arena()
-		for _, roots := range was.roots(a, "test", prev) {
-			scratch.collect(group, a, p.Eval("test", roots, a.fact))
-		}
+		scratch.guarded("evaluating the test", func() {
+			a := was.arena()
+			for _, roots := range was.roots(a, "test", prev) {
+				scratch.collect(group, a, ownRules(p, g, roots, a))
+			}
+		}, prev)
 		was.groups[prev] = group
 		evaluated = append(evaluated, item)
 	}

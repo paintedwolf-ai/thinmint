@@ -101,8 +101,8 @@ func evidence(x any) string {
 			events = append(events, "caught failure")
 		}
 		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
-		for _, op := range v.Assumptions {
-			events = append(events, fmt.Sprintf("assuming %s at line %d returns", clip(op.Name), op.Line))
+		for _, as := range passed(v) {
+			events = append(events, fmt.Sprintf("assuming %s at line %d: %s", as.Name, as.Span.Line, as.Reason))
 		}
 		return strings.Join(events, ", ")
 	}
@@ -116,7 +116,7 @@ func (r *Report) withhold(g *Group, rule string, gap replayGap) {
 	if slices.Contains(g.Reasons, reason) {
 		return
 	}
-	g.Reasons = append(slices.Clone(g.Reasons), reason)
+	g.because(reason, causeUnevaluatedUse)
 	r.Run.Unknowns.Causes[causeUnevaluatedUse]++
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }
@@ -141,6 +141,15 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	r.collectOwned(g, g.ID, nil, a, result)
 }
 
+// unanswered records what the rules left open and what a limit cut, on a test or
+// on all tests that were compared.
+func (r *Report) unanswered(g *Group, result query.Result, covered ...string) {
+	r.undecided(result.Unknown, result.Open...)
+	for _, c := range result.Cuts {
+		r.cut(g, c, covered...)
+	}
+}
+
 // checkOf is the check that a finding is about.
 func checkOf(data any) *graph.Check {
 	switch v := data.(type) {
@@ -155,10 +164,7 @@ func checkOf(data any) *graph.Check {
 // collectOwned attaches findings to g under an identity that may span several
 // declarations. The cases are the declarations a family or table claim covers.
 func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result) {
-	r.Run.Unknown += result.Unknown
-	for _, d := range result.Diagnostics {
-		r.cut(g, d)
-	}
+	r.unanswered(g, result)
 	for _, m := range result.Matches {
 		data := m.Subject.Data
 		if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
@@ -190,8 +196,8 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			alt, gap, ok := replayConstraintObservation(a, v)
 			if !ok {
 				if m.Rule.Claim == "admits" {
-					r.Run.Unknown++
-					if gap.reason != "" {
+					r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: gap.reason})
+					if gap.at.Path != "" {
 						r.withhold(g, m.Rule.ID, gap)
 					}
 					continue
@@ -219,7 +225,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
 				assumptions += " Grounded by sibling expectation at " + groundSite + "."
 			}
-			if alt.Kind == "collection" && v.result.Type == "array" {
+			if alt.Kind == "collection" && v.result.Type == graph.ArrayType {
 				assumptions += " Only its number of elements is meant. The declared element type is not modeled."
 			}
 			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
@@ -480,7 +486,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			}
 		}
 		if m.Rule.Witness == "typed_value" && f.Witness == nil {
-			r.Run.Unknown++
+			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "no value is confirmed to pass every check"})
 			continue
 		}
 		if f.Evidence == "" {
@@ -490,9 +496,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
 		if path, ok := data.(*graph.Path); ok {
-			for _, op := range path.Assumptions {
-				f.Witness.AssumedCalls = append(f.Witness.AssumedCalls, AssumedCall{Name: clip(op.Name), Span: op.Span})
-			}
 			if len(path.Visits) > 0 {
 				for _, visit := range path.Visits {
 					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
@@ -509,13 +512,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		f.ID = digest(m.Rule.ID, owner, bindingKey(data, f, g.Declaration.Path))
 		f.key, f.cases = f.ID, cases
 		_, f.whole = data.(*[]*graph.Test)
-		for _, t := range cases {
-			for _, as := range t.Assumed {
-				if !slices.Contains(f.Assumed, as) {
-					f.Assumed = append(f.Assumed, as)
-				}
-			}
-		}
+		f.Assumed = a.assumed(data, m.Proof, cases)
 		g.Findings = append(g.Findings, f)
 	}
 }
