@@ -24,4 +24,5 @@ names:
   fail: {effect: failure, failure: throw, throws: _pytest.outcomes.Failed, operands: [{message: [0, reason]}, {message: [1, pytrace]}]}
   skip: {effect: skip, operands: [{message: [0, reason]}, {message: allow_module_level}]}
   # In a test it ends the test, which then counts as an expected failure.
+  importorskip: {effect: skip, skip_when: unknown}
   xfail: {effect: skip, operands: [{message: [0, reason]}]}

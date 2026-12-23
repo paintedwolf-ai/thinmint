@@ -182,6 +182,7 @@ var parts = []struct {
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"parameter": "handle"}},
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"escape": "go_example_output"}},
 	{values{"registers": "suite", "by": "convention", "instance": "test"}, "convention", values{"kind": "class", "prefix": "Loo"}, values{"without": []string{"nine"}}},
+	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"configured": values{"opts": []string{"setup.cfg"}}}},
 	{wordBases["rows"], "rows", filling, values{"at": argument(4)}},
 	{wordBases["rows"], "rows", filling, values{"reach": "value"}},
 	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "value"}, values{"reach": "position"}},
@@ -405,6 +406,10 @@ func wordFacts(t *testing.T, rows ...values) (string, error) {
 		t.Fatal(err)
 	}
 	var out []string
+	scan, _ := scanOf(t, set, files)
+	for _, s := range scan.Settings() {
+		out = append(out, "setting "+s.Path+" "+s.Name)
+	}
 	for _, x := range tests {
 		out = append(out, facts(x)...)
 	}

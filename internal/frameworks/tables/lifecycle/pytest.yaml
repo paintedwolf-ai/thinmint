@@ -54,6 +54,7 @@ names:
   pytester: {registers: provider, through: parameter, matched: name, provides: pytest.Pytester}
   recwarn: {registers: provider, through: parameter, matched: name, provides: pytest.WarningsRecorder}
   request: {registers: provider, through: parameter, matched: name, provides: pytest.FixtureRequest}
+  subtests: {registers: provider, through: parameter, matched: name, provides: pytest.Subtests}
   tmp_path: {registers: provider, through: parameter, matched: name, provides: pathlib.Path}
   tmp_path_factory: {registers: provider, through: parameter, matched: name, provides: pytest.TempPathFactory, shared: true}
   tmpdir: {registers: provider, through: parameter, matched: name, provides: py.path.local}
