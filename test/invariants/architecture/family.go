@@ -61,6 +61,7 @@ var allowedTestFields = map[string]bool{
 	"Exits":           true,
 	"Flows":           true,
 	"Parameters":      true,
+	"Cost":            true,
 	"checkOrder":      true,
 }
 

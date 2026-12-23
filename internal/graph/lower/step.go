@@ -282,6 +282,9 @@ func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []
 	}
 	v.Kind, v.Name = "quantifier", s.Row.Holds
 	v.Args = []*graph.Value{over, condition}
+	if extra := len(v.Args) - len(v.Deps); extra > 0 {
+		r.cost.Work += extra
+	}
 	v.Deps = slices.Clone(v.Args)
 }
 
