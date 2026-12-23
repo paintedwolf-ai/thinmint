@@ -235,21 +235,25 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 
 // fromModule notes on a value that is read here for the first time whether a
 // module of the code under test holds it. The module of a name that no source
-// declares, such as one of compiled code, still says so.
+// declares, such as one of compiled code, still says so. What an import brings
+// from outside the tree may be code under test that was not scanned.
 func (w *walker) fromModule(n syntax.Node, v *graph.Value) *graph.Value {
 	if v == nil || v.Span != w.span(n) || v.OfProduction {
 		return v
 	}
 	id := w.Identity(n)
-	object := n.One(syntax.PartObject)
+	object, outermost := n.One(syntax.PartObject), n
+	for outermost.Kind() == syntax.Member && outermost.One(syntax.PartObject).Valid() {
+		outermost = outermost.One(syntax.PartObject)
+	}
+	root := w.Identity(outermost)
+	v.MayBeOfProduction = root.Outcome == resolve.Unknown || root.Outcome == resolve.External && root.Binding.Scope.Valid()
 	switch {
 	case object.Valid():
 		of := w.Identity(object)
 		v.OfProduction = of.Outcome == resolve.Definite && of.Decl.Kind() == syntax.Module && w.production(of.Decl) && id.Outcome != resolve.External
 	case id.Outcome == resolve.Definite:
 		v.OfProduction = w.production(id.Decl)
-	default:
-		v.MayBeOfProduction = id.Outcome == resolve.Unknown
 	}
 	return v
 }

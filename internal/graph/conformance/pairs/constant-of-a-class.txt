@@ -1,0 +1,52 @@
+obligation: "A constant of a class belongs to the code that declares the class."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    waits: "after the switch: a class that a test declares in its body"
+  unknown:
+    expect: [unknown]
+    fails: LC07
+    note: "no source shows away.Cart"
+-- py/positive/shop.py --
+class Cart:
+    LIMIT = 4
+
+
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import shop
+
+
+def test_price():
+    assert shop.price(1) == 2
+    shop.Cart.LIMIT == 4
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+def test_price():
+    class Cart:
+        LIMIT = 4
+
+    assert shop.price(1) == 2
+    Cart.LIMIT == 4
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import shop
+from away import Cart
+
+
+def test_price():
+    assert shop.price(1) == 2
+    Cart.LIMIT == 4
