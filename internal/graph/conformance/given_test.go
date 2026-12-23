@@ -20,23 +20,21 @@ var without = map[string]map[string]string{}
 
 // TestLoweringGivesEveryFact guards the readers of facts. One that lowering
 // never sets reads as a no, so a rule that needs it would find nothing and say
-// nothing. The examples of the rules show what a finished surface must give. Set
-// THINMINT_CORE_SURFACE to see one that is not finished.
+// nothing. The examples of the rules and the pairs show what a finished surface
+// must give. Set THINMINT_CORE_SURFACE to see one that is not finished.
 func TestLoweringGivesEveryFact(t *testing.T) {
 	surfaces := finished
 	if only := os.Getenv("THINMINT_CORE_SURFACE"); only != "" {
 		surfaces = map[string]bool{only: true}
 	}
 	bySurface := map[string]*given{}
-	for _, r := range pairPlan(t).Rules {
-		for _, ex := range r.Examples {
-			if !surfaces[ex.Surface] {
-				continue
-			}
-			if bySurface[ex.Surface] == nil {
-				bySurface[ex.Surface] = &given{fields: map[string]bool{}, seen: map[any]bool{}}
-			}
-			bySurface[ex.Surface].example(t, ex)
+	for surface, sources := range allSources(t) {
+		if !surfaces[surface] {
+			continue
+		}
+		bySurface[surface] = &given{fields: map[string]bool{}, seen: map[any]bool{}}
+		for _, files := range sources {
+			bySurface[surface].example(t, files)
 		}
 	}
 	for surface := range surfaces {
@@ -53,11 +51,11 @@ func TestLoweringGivesEveryFact(t *testing.T) {
 		for _, name := range names {
 			set, reason := g.fields[name], without[surface][name]
 			switch {
-			case set && !graph.Given(name):
+			case set && !graph.Given(name) && !graph.GivenInPart(name):
 				t.Errorf("%s: %s is given, so its readers need no unknown", surface, name)
 			case set && reason != "":
 				t.Errorf("%s: %s is given, and the list says %q", surface, name, reason)
-			case !set && reason == "" && graph.Given(name):
+			case !set && reason == "" && (graph.Given(name) || graph.GivenInPart(name)):
 				t.Errorf("%s: no example gives %s", surface, name)
 			}
 		}
@@ -70,15 +68,38 @@ type given struct {
 	seen   map[any]bool
 }
 
-func (g *given) example(t *testing.T, ex query.Example) {
+// allSources lists for each surface the files of the examples and the pairs, and
+// those that are written for these tests.
+func allSources(t *testing.T) map[string][]map[string]string {
+	t.Helper()
+	out := map[string][]map[string]string{}
+	for _, r := range pairPlan(t).Rules {
+		for _, ex := range r.Examples {
+			out[ex.Surface] = append(out[ex.Surface], ex.Files)
+		}
+	}
+	for _, o := range loadPairs(t) {
+		for _, p := range o.Pairs {
+			for _, c := range p.cases() {
+				out[p.Surface] = append(out[p.Surface], c.files)
+			}
+		}
+	}
+	for surface, more := range spoken {
+		out[surface] = append(out[surface], more...)
+	}
+	return out
+}
+
+func (g *given) example(t *testing.T, files map[string]string) {
 	x := index.New(nil, nil)
-	for path, text := range ex.Files {
+	for path, text := range files {
 		if err := x.Add(query.NormalizeExamplePath(path), []byte(text)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	open := x.Open()
-	for path := range ex.Files {
+	for path := range files {
 		for _, test := range open.Tests(query.NormalizeExamplePath(path)) {
 			g.walk(reflect.ValueOf(test))
 		}
@@ -247,19 +268,7 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 	if only := os.Getenv("THINMINT_CORE_SURFACE"); only != "" {
 		surfaces = map[string]bool{only: true}
 	}
-	sources := map[string][]map[string]string{}
-	for _, r := range pairPlan(t).Rules {
-		for _, ex := range r.Examples {
-			sources[ex.Surface] = append(sources[ex.Surface], ex.Files)
-		}
-	}
-	for _, o := range loadPairs(t) {
-		for _, p := range o.Pairs {
-			for _, c := range p.cases() {
-				sources[p.Surface] = append(sources[p.Surface], c.files)
-			}
-		}
-	}
+	sources := allSources(t)
 	ask := map[string]bool{}
 	for _, asks := range pairPlan(t).Words() {
 		fact, word, _ := strings.Cut(asks, " ")
@@ -273,7 +282,6 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 				t.Errorf("%s: a rule asks for %s, and the list says %q", surface, word, reason)
 			}
 		}
-		sources[surface] = append(sources[surface], spoken[surface]...)
 		said := words{said: map[string]bool{}, seen: map[any]bool{}}
 		for _, files := range sources[surface] {
 			r, err := readCore(files)

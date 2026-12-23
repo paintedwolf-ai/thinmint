@@ -285,10 +285,9 @@ def test_mismatch():
 			t.Fatalf("mismatched TypeError under pytest.raises(ValueError): expected post-block check to be idle")
 		}
 
-		// 401 #2: custom exception under pytest.raises(ValueError) preserves uncertainty.
+		// 401 #2: an exception from outside under pytest.raises(ValueError) preserves uncertainty.
 		uncertain := lowerSingleForExits(t, "test_ef_custom.py", `import pytest
-class MyErr(Exception):
-    pass
+from elsewhere import MyErr
 def test_custom():
     with pytest.raises(ValueError):
         raise MyErr("x")
@@ -301,7 +300,7 @@ def test_custom():
 			}
 		}
 		if !hasUnknownPath {
-			t.Fatalf("custom exception under pytest.raises(ValueError): expected unknown path, paths=%+v", uncertain.Paths)
+			t.Fatalf("exception from outside under pytest.raises(ValueError): expected unknown path, paths=%+v", uncertain.Paths)
 		}
 
 		// 401 #2: detached callback return or assertion failure must not invalidate parent route.

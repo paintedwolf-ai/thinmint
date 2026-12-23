@@ -230,7 +230,7 @@ func (b *observer) collect(t *graph.Test) {
 				info.leave(op, "what the call returns is not known")
 			}
 		}
-		if len(op.Effects) == 0 && effectFree(op) == query.Unknown {
+		if effectsOpen(op) {
 			info.leave(op, "what the call changes is not known")
 		}
 		for _, e := range op.Effects {

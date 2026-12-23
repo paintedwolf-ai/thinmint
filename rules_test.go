@@ -20,7 +20,7 @@ type rulePair struct {
 }
 
 func pythonCase(body string) string {
-	return "from lib import bump, tag, enable, allowed, choose, scale\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
+	return "from unittest.mock import Mock\n\nfrom lib import bump, tag, enable, allowed, choose, scale\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
 }
 func example(id, weak, control string) rulePair {
 	return rulePair{id, "test_" + id + ".py", "", pythonCase(weak), pythonCase(control)}
@@ -58,7 +58,7 @@ func rulePairs() []rulePair {
 		revision("T651", "x=bump(1)\nassert x == 2", "x=bump(1)\nassert x == x", "x=bump(1)\nassert x == 2"),
 		revision("T652", "assert bump(1) == 2", "if muted:\n    return\nassert bump(1) == 2", "if False:\n    return\nassert bump(1) == 2"),
 		revision("T653", "assert bump(1) > 1", "assert bump(1) >= 1", "assert bump(1) > 1"),
-		example("T602", "mock.return_value = 'ready'\nassert mock() == 'ready'", "mock.return_value = 'ready'\nassert mock() == 'ready'\nmock.assert_called_once()"),
+		example("T602", "mock = Mock()\nmock.return_value = 'ready'\nassert mock() == 'ready'", "mock = Mock()\nmock.return_value = 'ready'\nassert mock() == 'ready'\nmock.assert_called_once()"),
 		// T603 retired.
 		example("T605", "assert bump(1) == bump(1)", "assert bump(1) == 2"),
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),
@@ -76,7 +76,7 @@ func rulePairs() []rulePair {
 		pairs = append(pairs, rulePair{"T621", path, "", fmt.Sprintf(source, ""), fmt.Sprintf(source, guard)})
 	}
 	loop("rows_test.go", `package p; import "testing"
-func TestRows(t *testing.T){ rows:=fetch(); %s for _,row:=range rows{if row==nil{t.Fatal()}} }`, "if len(rows)==0{t.Fatal()};")
+func TestRows(t *testing.T){ rows:=fetch(); %s for _,row:=range rows{if row==0{t.Fatal()}} }`, "if len(rows)==0{t.Fatal()};")
 	loop("lib.rs", `#[test] fn rows(){let rows=fetch(); %s for row in rows{assert!(row.valid());}}`, "assert_ne!(rows.len(),0);")
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		loop("rows_loop.test."+ext, `test("rows",()=>{const rows=fetch(); %s for(const row of rows){expect(row).toBeTruthy();}})`, "expect(rows.length).toBeGreaterThan(0);")
@@ -165,7 +165,20 @@ func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 		}
 	}
 	git("init", "-q", "--template=")
-	write("lib.py", `def bump(n):
+	write("rows.go", `package p
+
+var stored []int
+
+func store(rows []int) { stored = rows }
+
+func fetch() []int { return stored }
+`)
+	write("lib.py", `import store
+
+def fetch():
+    return store.rows
+
+def bump(n):
     return n+1
 
 def tag(text):
