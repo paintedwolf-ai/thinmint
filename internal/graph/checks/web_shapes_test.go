@@ -348,8 +348,8 @@ func TestDoubleShapes(t *testing.T) {
 		`sinon.assert.calledWithExactly(f, sinon.match.same(x))`:                 "interaction deep(f item:{equal(- expected:x)}) throw",
 		`sinon.mock(shop).expects("price").withExactArgs(3).twice()`:             "verified interaction deep(shop call:price item:3 count:2 others:expected) throw",
 		`sinon.mock(shop).expects("price").returns(3)`:                           "verified interaction deep(shop call:price count:1) throw",
-		`sinon.mock(shop).expects("price").atLeast(2).withArgs(sinon.match.any)`: "verified interaction deep(shop call:price count:2 item:{} others:expected) throw",
-		`sinon.mock(shop).expects("price").atLeast(1).atMost(2)`:                 "verified interaction deep(shop call:price count:1 count:2)? throw",
+		`sinon.mock(shop).expects("price").atLeast(2).withArgs(sinon.match.any)`: "verified interaction deep(shop call:price count least:2 item:{} others:expected) throw",
+		`sinon.mock(shop).expects("price").atLeast(1).atMost(2)`:                 "verified interaction deep(shop call:price count least:1 count most:2) throw",
 		`sinon.mock(shop).expects("price").on(shop)`:                             "verified interaction deep(shop call:price count:1)? throw, ?",
 		`sinon.mock(shop).verify()`:                                              "verify throw",
 	})
