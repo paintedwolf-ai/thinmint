@@ -1,0 +1,51 @@
+# Catch2 3.16 and 2.13, catch_test_macros.hpp and catch_matchers.hpp. CHECK records a failure and goes on.
+# With CATCH_CONFIG_PREFIX_ALL every name starts with CATCH_. A condition is one argument,
+# although the macro takes several for the sake of commas in it.
+framework: catch2
+surfaces: [cpp]
+bind:
+- {import: catch2/catch_test_macros.hpp, space: macro}
+- {import: catch2/catch_template_test_macros.hpp, space: macro}
+- {import: catch2/catch_all.hpp, space: macro}
+- {import: catch2/catch.hpp, space: macro}
+- {import: catch.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_all.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_string.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_exception.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_container_properties.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_range_equals.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_predicate.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_contains.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_templated.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_vector.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_floating_point.hpp, space: macro}
+- {import: catch2/matchers/catch_matchers_quantifiers.hpp, space: macro}
+failure: record
+names:
+  CHECK: {effect: check, kind: truthy, subject: {argument: 0}}
+  CHECK_FALSE: {effect: check, kind: falsy, subject: {argument: 0}}
+  CHECK_THROWS: {effect: check, use: must_fail, subject: {argument: 0, applied: written}}
+  CHECK_THROWS_AS: {effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0, applied: written}, operands: [{failure: 1}]}
+  CHECK_THROWS_WITH: {effect: check, use: must_fail, kind: equal, compares: [deep], subject: {argument: 0, applied: written}, operands: [{matcher: 1, group: catch2}, {expected: 1}]}
+  CHECK_THROWS_MATCHES: {effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0, applied: written}, operands: [{failure: 1}, {matcher: 2, group: catch2}]}
+  CHECK_NOTHROW: {effect: check, use: must_not_fail, subject: {argument: 0, applied: written}}
+  CHECK_THAT: {effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: catch2}]}
+  STATIC_CHECK: {effect: check, kind: truthy, evaluated: compile, subject: {argument: 0}}
+  STATIC_CHECK_FALSE: {effect: check, kind: falsy, evaluated: compile, subject: {argument: 0}}
+  # Made by the compiler, or when it runs with CATCH_CONFIG_RUNTIME_STATIC_REQUIRE.
+  STATIC_CHECK_THAT: {effect: check, evaluated: compile, subject: {argument: 0}, operands: [{matcher: 1, group: catch2}]}
+  # A false condition is reported, and the test does not fail by it.
+  CHECK_NOFAIL: {effect: none, operands: [{arguments: {rest: 0}}]}
+  CATCH_CHECK: CHECK
+  CATCH_CHECK_FALSE: CHECK_FALSE
+  CATCH_CHECK_THROWS: CHECK_THROWS
+  CATCH_CHECK_THROWS_AS: CHECK_THROWS_AS
+  CATCH_CHECK_THROWS_WITH: CHECK_THROWS_WITH
+  CATCH_CHECK_THROWS_MATCHES: CHECK_THROWS_MATCHES
+  CATCH_CHECK_NOTHROW: CHECK_NOTHROW
+  CATCH_CHECK_THAT: CHECK_THAT
+  CATCH_STATIC_CHECK: STATIC_CHECK
+  CATCH_STATIC_CHECK_FALSE: STATIC_CHECK_FALSE
+  CATCH_CHECK_NOFAIL: CHECK_NOFAIL
+  CATCH_STATIC_CHECK_THAT: STATIC_CHECK_THAT

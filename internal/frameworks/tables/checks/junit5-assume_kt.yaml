@@ -3,6 +3,9 @@ framework: junit5
 surfaces: [kt]
 bind: [{import: org.junit.jupiter.api.Assumptions}]
 like: junit5-assume
+derives:
+  org.opentest4j.TestAbortedException: org.opentest4j.IncompleteExecutionException
+  org.opentest4j.IncompleteExecutionException: kotlin.RuntimeException
 names:
   assumeTrue: {operands: [{condition: 0}, {message: [1, block]}]}
   assumeFalse: {operands: [{condition: 0}, {message: [1, block]}]}

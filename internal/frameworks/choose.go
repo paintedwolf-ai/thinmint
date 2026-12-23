@@ -3,6 +3,7 @@ package frameworks
 import (
 	"iter"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -56,14 +57,18 @@ const (
 
 // Option changes fields of a row when a call holds something.
 type Option[R any] struct {
-	At   []Source      `doc:"at,required"`
-	Is   []Constant    `doc:"is"`   // the values that select it. Without them or a type, being present does.
-	Type ArgumentType  `doc:"type"` // the type that selects it
-	Then *docload.Node `doc:"then,required"`
+	At   []Source     `doc:"at,required"`
+	Is   []Constant   `doc:"is"`   // the values that select it. Without them, a type or a pattern, being present does.
+	Type ArgumentType `doc:"type"` // the type that selects it
+	// Matches selects by a part of a text. It is only for a rule that a runner
+	// documents, such as DISABLED_ before the name of a test.
+	Matches string        `doc:"matches"`
+	Then    *docload.Node `doc:"then,required"`
 
-	row  *R       // the row with Then applied
-	sets []string // the keys in Then
-	only bool     // no option asks for another type there, so the row is for all others
+	row     *R       // the row with Then applied
+	sets    []string // the keys in Then
+	only    bool     // no option asks for another type there, so the row is for all others
+	pattern *regexp.Regexp
 }
 
 // Takes is what an alternative needs of the arguments.
@@ -197,10 +202,17 @@ func (o Option[R]) holds(c Call) answer {
 		return no
 	case v.Present && o.Type != "":
 		return v.has(o.Type)
-	case v.Present && o.Is == nil:
+	case v.Present && o.Is == nil && o.pattern == nil:
 		return yes
 	case !v.Present:
 		return maybe
+	case o.pattern != nil && !v.Known:
+		return maybe
+	case o.pattern != nil:
+		if v.Constant.Form == "text" && o.pattern.MatchString(v.Constant.Text) {
+			return yes
+		}
+		return no
 	}
 	out := no
 	for _, is := range o.Is {
@@ -403,8 +415,15 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 		}
 	}
 	for i, o := range options {
-		if o.Is != nil && o.Type != "" || o.Type == AnyType || o.Type == MatcherType {
-			return nil, o.Then.Errorf("an option asks for values or for one type")
+		if o.Is != nil && o.Type != "" || o.Matches != "" && (o.Is != nil || o.Type != "") || o.Type == AnyType || o.Type == MatcherType {
+			return nil, o.Then.Errorf("an option asks for values, for one type or for a pattern")
+		}
+		if o.Matches != "" {
+			pattern, err := regexp.Compile(o.Matches)
+			if err != nil {
+				return nil, n.Errorf("matches: %v", err)
+			}
+			options[i].pattern = pattern
 		}
 		if !o.Then.IsObject() {
 			return nil, o.Then.Errorf("then holds the fields that the option changes")
