@@ -836,8 +836,24 @@ func doubleOf(v *graph.Value) *graph.Value {
 	return v
 }
 
-// sameRecording reports whether recorded value a observes the same call of the
-// same double as recorded value b.
+// recordingOps collects the distinct non-receiver operation origins of a double
+// recording in O(len(v.Deps)). ok is false if any dependency lacks an origin.
+func recordingOps(v, double *graph.Value) (map[*graph.Operation]struct{}, bool) {
+	ops := make(map[*graph.Operation]struct{})
+	for _, dep := range v.Deps {
+		if dep == nil || dep == double {
+			continue
+		}
+		if dep.Origin == nil {
+			return nil, false
+		}
+		ops[dep.Origin] = struct{}{}
+	}
+	return ops, true
+}
+
+// sameRecording reports whether recorded value a observes the same single
+// recorded call of the same double as recorded value b.
 func sameRecording(a, b *graph.Value) query.Truth {
 	if a == nil || b == nil {
 		return query.Unknown
@@ -847,32 +863,36 @@ func sameRecording(a, b *graph.Value) query.Truth {
 		return query.Unknown
 	}
 	if da != db {
+		if da.MayStillBe(db) {
+			return query.Unknown
+		}
 		return query.False
 	}
 	if a.Unknown || b.Unknown || a.Records == "" || b.Records == "" {
 		return query.Unknown
 	}
-	var firstOp *graph.Operation
-	var firstVal *graph.Value
-	ops := 0
-	for _, dep := range b.Deps {
-		if dep == nil || dep == db {
-			continue
-		}
-		if !slices.Contains(a.Deps, dep) {
+	opsA, okA := recordingOps(a, da)
+	opsB, okB := recordingOps(b, db)
+	if !okA || !okB || len(opsA) == 0 || len(opsB) == 0 {
+		return query.Unknown
+	}
+	for op := range opsB {
+		if _, has := opsA[op]; !has {
 			return query.False
 		}
-		if dep.Origin != nil {
-			if dep.Origin != firstOp {
-				firstOp = dep.Origin
-				ops++
-			}
-		} else if dep != firstVal {
-			firstVal = dep
-			ops++
-		}
 	}
-	if ops > 1 {
+	if len(opsA) != len(opsB) || len(opsA) != 1 {
+		return query.Unknown
+	}
+	var only *graph.Operation
+	for op := range opsA {
+		only = op
+	}
+	direct := slices.ContainsFunc(only.Results, func(r *graph.Value) bool {
+		return r.Receiver == da || (da.Kind == "member" && len(da.Args) > 0 && r.Receiver == da.Args[0])
+	})
+	passed := slices.Contains(only.Arguments, da)
+	if !direct && (!passed || (only.Unknown && !only.Production)) {
 		return query.Unknown
 	}
 	return query.True

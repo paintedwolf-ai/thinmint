@@ -82,11 +82,8 @@ func admitsAny(s checks.Step) bool {
 // since any call may have changed it, and it depends on each that may have
 // reached the double.
 func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
-	v := r.made(at, "member")
+	v := r.derived(at, "member", of)
 	v.Receiver, v.Records = of, "calls"
-	if of != nil {
-		v.Deps = append(v.Deps, of)
-	}
 	var within []*graph.Value
 	placed := false
 	for x := of; x != nil && len(within) < 32; {
