@@ -1215,9 +1215,9 @@ func TestCheckOfAFailureRuns(t *testing.T) {
 		throws bool
 		want   bool
 	}{
-		"several failures":                  {"        fails(1)\n        vendor.work()\n", "throws", true},
-		"a check in the block":              {"        assert total(1) == 2\n        fails(1)\n", "equality", true},
-		"a check behind a doubtful handler": {"        try:\n            raise ValueError('x')\n        except vendor.Error:\n            pass\n        assert total(1) == 2\n", "equality", false},
+		"several failures":                  {"        fails(1)\n        vendor.work()\n", true, true},
+		"a check in the block":              {"        assert total(1) == 2\n        fails(1)\n", false, true},
+		"a check behind a doubtful handler": {"        try:\n            raise ValueError('x')\n        except vendor.Error:\n            pass\n        assert total(1) == 2\n", false, false},
 	} {
 		x := lowered(t, python(head+c.body))
 		i := slices.IndexFunc(x.Checks, func(k *graph.Check) bool { return (k.Kind == "throws") == c.throws })
