@@ -99,7 +99,7 @@ func (w *state) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 		return
 	}
 	before := flow{slices.Clone(w.now.paths), w.now.env}
-	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Check: check, Implicit: check == nil}
+	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Check: check, Implicit: check == nil, Order: w.nextOrder()}
 	l.flow = flow{slices.Clone(w.now.paths), w.now.env}
 	for i := range l.flow.paths {
 		p := &l.flow.paths[i]

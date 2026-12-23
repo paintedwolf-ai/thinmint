@@ -56,20 +56,6 @@ func (w *walker) binding(n syntax.Node) *graph.Value {
 	return values[len(values)-1]
 }
 
-// declares notes the variables that begin here.
-func (w *walker) declares(targets []syntax.Node) {
-	for _, t := range targets {
-		if t.Kind() != syntax.Name {
-			continue
-		}
-		if b := w.Identity(t).Binding; b != (resolve.Binding{}) {
-			if s := w.slotOf(b); !s.written && s.first == nil {
-				s.declared = true
-			}
-		}
-	}
-}
-
 // succeeds says that a second target gets whether there was a value.
 func (w *walker) succeeds(sources, targets []syntax.Node) bool {
 	if len(sources) != 1 || len(targets) != 2 {
@@ -85,6 +71,20 @@ func (w *walker) succeeds(sources, targets []syntax.Node) bool {
 		by = string(s.Ops()[0])
 	}
 	return slices.Contains(w.rules.BindingSuccess, by)
+}
+
+// declares notes the variables that begin here.
+func (w *walker) declares(targets []syntax.Node) {
+	for _, t := range targets {
+		if t.Kind() != syntax.Name {
+			continue
+		}
+		if b := w.Identity(t).Binding; b != (resolve.Binding{}) {
+			if s := w.slotOf(b); !s.written && s.first == nil {
+				s.declared = true
+			}
+		}
+	}
 }
 
 // results gives each of several results of a call a value of its own.
@@ -174,6 +174,12 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 		b.bind(t.One(syntax.PartValue), v)
 	case syntax.OperatorNode:
 		b.bindThrough(t, v)
+	case syntax.Field:
+		if b.frame.self != nil {
+			b.set(b.memberSlot(b.frame.self, t.Name()), v)
+		} else {
+			b.bindName(t, v)
+		}
 	default:
 		b.opaque(t)
 	}
