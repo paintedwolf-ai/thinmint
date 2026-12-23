@@ -54,6 +54,9 @@ var doubled = []struct {
 	{"another value", "js", "T602", "clear", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(6);"},
 	{"echo beside a check of the call", "js", "T602", "clear", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(5);\n  expect(c).toHaveBeenCalledTimes(1);"},
 
+	{"echo after clearing the calls", "js", "T602", "match", "const c = vi.fn().mockReturnValue(5);\n  c.mockClear();\n  expect(c()).toBe(5);"},
+	{"echo after clearing what is set", "js", "T602", "unknown", "const c = vi.fn().mockReturnValue(5);\n  c.mockReset();\n  expect(c()).toBe(5);"},
+
 	{"check of a call", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
 	{"check of its record", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
 	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    c.put(1)"},
