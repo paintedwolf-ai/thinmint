@@ -1298,7 +1298,7 @@ not leave it.
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
 `message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`,
 `predicate`, `arguments`, `call`, `handle`, `key`, `count`, `position`,
-`limit` and `result`. The sources
+`limit`, `result` and `member`. The sources
 are:
 
 | Source | Example |
@@ -1327,6 +1327,9 @@ are:
   the effect.
 - A `key` is compared for its presence, beside an `expected` value for what it holds.
   With `path: true` it is a text that names a key inside a key.
+- `{member: labeled}` belongs to what makes a double. Each argument with a label that
+  nothing else takes sets the member of that name, and the other members are what
+  `members` says.
 - A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
