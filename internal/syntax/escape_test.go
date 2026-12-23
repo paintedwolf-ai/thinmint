@@ -4,8 +4,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
 func readWith(t *testing.T, file string, left int, source string) *Draft {
@@ -14,11 +12,12 @@ func readWith(t *testing.T, file string, left int, source string) *Draft {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &converter{mapping: m, source: []byte(source), left: &left, parser: ts.NewParser()}
-	defer c.parser.Close()
-	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
+	c, err := m.converter("x.rs", []byte(source))
+	if err != nil {
 		t.Fatal(err)
 	}
+	defer c.close()
+	c.left = &left
 	root, err := c.parse(c.source)
 	if err != nil {
 		t.Fatal(err)

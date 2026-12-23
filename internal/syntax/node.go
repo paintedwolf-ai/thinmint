@@ -3,6 +3,7 @@ package syntax
 import (
 	"errors"
 	"slices"
+	"sync"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 )
@@ -18,6 +19,8 @@ type node struct {
 	line, column         uint32 // from 0
 	place, count         int32  // where it is among the children of parent, and how many it has
 	depth                int32
+	last                 int32 // the place of the last sibling that this one takes
+	reach                int32 // the last place that it or one that it takes has taken
 	extra, err, missing  bool
 	read, passed, listed bool            // see converter
 	claimed              *node           // the sibling that takes this node
@@ -152,12 +155,51 @@ func (n *node) span() Span {
 	return Span{int(n.line) + 1, int(n.column) + 1, int(n.start), int(n.end)}
 }
 
-// copyTree returns the root of a parsed file. It loops, because source can nest deeper than a stack allows.
-func (g *grammar) copyTree(t *ts.Tree, source []byte) (*node, error) {
+// blocks holds the nodes of one file. No node outlives the conversion, and a
+// Tree has nothing that could point at one, so the next file uses them again.
+type blocks struct {
+	nodes  []node
+	kids   []kid
+	fields []uint16
+}
+
+var spare = sync.Pool{New: func() any { return &blocks{} }}
+
+// take returns room for n nodes, their children one after another, and their
+// fields. Text that is parsed again gets what is left, or new blocks.
+func (b *blocks) take(n int) ([]node, []kid, []uint16) {
+	if cap(b.fields) < n {
+		b.fields = make([]uint16, n)
+	}
+	if cap(b.nodes)-len(b.nodes) < n {
+		size := max(n, 1024)
+		b.nodes, b.kids = make([]node, 0, size), make([]kid, 0, size)
+	}
+	at := len(b.nodes)
+	b.nodes, b.kids = b.nodes[:at+n], b.kids[:at+n]
+	return b.nodes[at : at : at+n], b.kids[at : at+n : at+n], b.fields[:0]
+}
+
+// keptNodes is the most nodes that wait for the next file. Few files have more.
+const keptNodes = 1 << 14
+
+// release gives b to a later file, with nothing in it that keeps this one alive.
+func (b *blocks) release() {
+	if cap(b.nodes) > keptNodes {
+		return
+	}
+	clear(b.nodes)
+	clear(b.kids)
+	b.nodes, b.kids = b.nodes[:0], b.kids[:0]
+	spare.Put(b)
+}
+
+// copyTree returns the root of a parsed file. It loops, because source can nest
+// deeper than a stack allows.
+func (g *grammar) copyTree(t *ts.Tree, source []byte, in *blocks) (*node, error) {
 	root := t.RootNode()
 	broken := root.HasError() // most files need no such question for each node
-	nodes := make([]node, 0, root.DescendantCount())
-	fields := make([]uint16, 0, cap(nodes))
+	nodes, all, fields := in.take(int(root.DescendantCount()))
 	cursor := root.Walk()
 	defer cursor.Close()
 	var line, lineStart, at uint32
@@ -196,7 +238,6 @@ func (g *grammar) copyTree(t *ts.Tree, source []byte) (*node, error) {
 			parent = parent.parent
 		}
 	}
-	all := make([]kid, len(nodes)) // the children of all nodes, one after another
 	for i := range nodes {
 		n := &nodes[i]
 		n.kids, all = all[:0:n.count], all[n.count:]

@@ -158,7 +158,7 @@ func (a *teller) read(r *rule, at []string) {
 // nodes that it looks into as well.
 func (a *teller) ignores(r *rule, kind string) {
 	a.went[kind] = true
-	for _, name := range a.expand(sortedKeys(a.m.ignoredBy(r))) {
+	for _, name := range a.expand(sortedKeys(r.ignored)) {
 		if text, ok := tokenText(name); ok {
 			for k := range a.went {
 				a.of(k).ignored[text] = true
@@ -167,10 +167,6 @@ func (a *teller) ignores(r *rule, kind string) {
 			a.whole[name] = true
 		}
 	}
-}
-
-func (m *mapping) ignoredBy(r *rule) map[string]bool {
-	return (&converter{mapping: m}).ignored(r)
 }
 
 // unaccounted lists the tokens that tell two nodes of a kind apart and that no

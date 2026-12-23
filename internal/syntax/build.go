@@ -68,12 +68,28 @@ func Build(path string, s *language.Surface, source string, root *Draft) (*Tree,
 	if len(source) > math.MaxInt32 {
 		return nil, fmt.Errorf("%s: the file is too large", path)
 	}
-	b := &builder{tree: &Tree{path: path, surface: s, source: source}, seen: map[string]uint32{}}
+	nodes, attrs := root.count()
+	b := &builder{seen: map[string]uint32{}, tree: &Tree{
+		path: path, surface: s, source: source,
+		nodes: make([]record, 0, nodes), edges: make([]edge, 0, nodes-1), attrs: make([]attr, 0, attrs),
+	}}
 	if _, err := b.add(root, -1); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	b.tree.text = b.text.String()
 	return b.tree, nil
+}
+
+// count returns how many nodes d has, and at most how many attributes.
+func (d *Draft) count() (nodes, attrs int) {
+	nodes, attrs = 1, len(d.Flags)+len(d.Attrs)
+	for _, children := range d.Parts {
+		for _, x := range children {
+			n, a := x.count()
+			nodes, attrs = nodes+n, attrs+a
+		}
+	}
+	return nodes, attrs
 }
 
 func (b *builder) add(d *Draft, parent int32) (int32, error) {
@@ -87,16 +103,24 @@ func (b *builder) add(d *Draft, parent int32) (int32, error) {
 		line: uint32(d.Span.Line), column: uint32(d.Span.Column), start: uint32(d.Span.Start), end: uint32(d.Span.End),
 		attr: uint32(len(t.attrs)),
 	}
-	for _, f := range slices.Compact(slices.Sorted(slices.Values(d.Flags))) {
+	slices.Sort(d.Flags)
+	for _, f := range slices.Compact(d.Flags) {
 		t.attrs = append(t.attrs, attr{name: number(attrNames, string(f))})
 	}
-	for _, a := range slices.Sorted(maps.Keys(d.Attrs)) {
+	var few [8]Attr
+	names := few[:0]
+	for a := range d.Attrs {
+		names = append(names, a)
+	}
+	slices.Sort(names)
+	for _, a := range names {
 		start, end := b.intern(d.Attrs[a])
 		t.attrs = append(t.attrs, attr{number(attrNames, string(a)), start, end})
 	}
 	r.attrEnd = uint32(len(t.attrs))
 	t.nodes = append(t.nodes, r)
-	var edges []edge
+	var some [8]edge
+	edges := some[:0]
 	for _, p := range shapes[d.Kind].parts {
 		for _, child := range d.Parts[p.name] {
 			c, err := b.add(child, at)

@@ -15,10 +15,13 @@ type converter struct {
 	path    string
 	source  []byte
 	parser  *ts.Parser
+	blocks  *blocks
 	depth   int      // how many times an escape parsed the source around again
 	lines   []int    // where each line starts, for an escape that parses again
 	left    *int     // the work that parsing again may still take
 	item    *item    // what every is looking at
+	level   int      // how many nodes are being converted, one inside the other
+	steps   int      // how many nodes were compared or gone past, which tests bound
 	looking bool     // a condition is tested, which reads and takes nothing
 	soFar   []*Draft // what the fold being read has made
 	top     *rule    // the case of its entry that takes an error
@@ -55,7 +58,7 @@ func (c *converter) read(source []byte) (*node, error) {
 		return nil, errors.New("the parser gave no tree")
 	}
 	defer t.Close()
-	return c.grammar.copyTree(t, source)
+	return c.grammar.copyTree(t, source, c.blocks)
 }
 
 // The work of one file is counted in bytes parsed, and each parse costs as much
@@ -86,23 +89,40 @@ func (c *converter) open(n *node) item {
 // claim finds the children that a sibling takes. The nearest sibling before a
 // node wins, so of two that take what follows, the inner one holds it.
 func (c *converter) claim(kids []kid) {
-	for i, k := range kids {
+	for i := len(kids) - 1; i >= 0; i-- {
+		k := kids[i]
 		if !c.claims[kindName(k.node)] {
 			continue
 		}
 		it := c.open(k.node)
 		r := c.resolve(it, c.kinds[kindName(k.node)])
 		before, after := c.reach(r, kids, i)
-		for _, s := range slices.Concat(before, after) {
-			s.node.claimed = k.node
+		for _, s := range before {
+			c.take(k.node, s.node)
 		}
+		for j := 0; j < len(after); j++ {
+			s := after[j].node
+			c.take(k.node, s)
+			// Those that it or a later one took are gone.
+			j += int(max(0, s.reach-s.place))
+		}
+	}
+}
+
+// take gives s to n, unless a later sibling has it.
+func (c *converter) take(n, s *node) {
+	c.steps++
+	if s.claimed == nil {
+		s.claimed = n
+		n.last = max(n.last, s.place)
+		n.reach = max(n.reach, s.place, s.reach)
 	}
 }
 
 // reach returns the siblings that r takes on both sides of kids[i].
 func (c *converter) reach(r *rule, kids []kid, i int) (before, after []kid) {
 	before, after = c.run(r, kids, i)
-	for _, x := range r.inner() {
+	for _, x := range r.inside {
 		b, a := c.reach(x, kids, i)
 		before, after = longest(before, b), longest(after, a)
 	}
@@ -118,8 +138,10 @@ func (c *converter) run(r *rule, kids []kid, i int) (before, after []kid) {
 		}
 	}
 	if r.Following != nil {
-		every := slices.Equal(r.Following, []string{"any"})
-		for end < len(kids) && (every || between(kids[end].node) || c.is(kids[end].node, r.Following)) {
+		if slices.Equal(r.Following, []string{"any"}) {
+			end = len(kids)
+		}
+		for end < len(kids) && (between(kids[end].node) || c.is(kids[end].node, r.Following)) {
 			end++
 		}
 	}
@@ -153,6 +175,7 @@ func kindName(n *node) string { return n.symbol.name }
 
 // is reports whether n is one of the kinds, groups or tokens.
 func (c *converter) is(n *node, names []string) bool {
+	c.steps++
 	kind := kindName(n)
 	return slices.ContainsFunc(names, func(k string) bool { return k == kind || slices.Contains(c.groups[k], kind) })
 }
@@ -161,8 +184,10 @@ func (c *converter) is(n *node, names []string) bool {
 func (c *converter) convert(it item) []*Draft {
 	n := it.node
 	n.read = true
+	c.level++
+	defer func() { c.level-- }()
 	switch {
-	case n.depth > maxDepth:
+	case n.depth > maxDepth || c.level > maxDepth: // one that takes what follows holds it
 		return []*Draft{tooDeep(n.span(), n.HasError())}
 	case n.IsMissing():
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "missing"}}}
@@ -178,12 +203,15 @@ func (c *converter) convert(it item) []*Draft {
 	}
 	cases := r.Cases
 	r = c.resolve(it, r)
-	ignored := c.ignored(r)
-	var rest *rule // how the node reads without the escape
+	ignored := r.ignored // with those of a node that a selector goes through
+	var rest *rule       // how the node reads without the escape
 	if r.Escape != "" {
 		i := slices.IndexFunc(cases, func(x *rule) bool { return x.Escape == "" && c.holds(it, x.When) })
 		rest = cases[i] // the last has no condition and no escape
-		maps.Copy(ignored, c.ignored(rest))
+		if len(rest.ignored) > 0 {
+			ignored = maps.Clone(ignored)
+			maps.Copy(ignored, rest.ignored)
+		}
 	}
 	for _, k := range it.kids {
 		if (ignored[k.field] || ignored[kindName(k.node)]) && !broken(k.node) {
@@ -233,22 +261,6 @@ func (c *converter) children(it item) []*Draft {
 		if k.node.claimed == nil && !k.node.read && (k.node.IsNamed() || c.kinds[kindName(k.node)] != nil) {
 			out = append(out, c.convert(c.open(k.node))...)
 		}
-	}
-	return out
-}
-
-// ignored returns the fields, kinds and tokens that r says have no meaning. They
-// may be children of a node that a selector went through.
-func (c *converter) ignored(r *rule) map[string]bool {
-	out := map[string]bool{}
-	for name := range r.Ignores {
-		out[name] = true
-		for _, k := range c.groups[name] {
-			out[k] = true
-		}
-	}
-	for _, x := range r.inner() {
-		maps.Copy(out, c.ignored(x))
 	}
 	return out
 }
@@ -429,9 +441,15 @@ func (c *converter) siblings(it item, r *rule) []item {
 	kids := c.open(parent).kids
 	before, after := c.run(r, kids, int(it.node.place))
 	var out []item
-	for _, k := range slices.Concat(before, after) {
-		if k.node.IsNamed() && !k.node.IsExtra() && (c.looking || k.node.claimed == it.node) {
-			out = append(out, c.open(k.node))
+	for _, some := range [][]kid{before, after} {
+		for _, k := range some {
+			c.steps++
+			if !c.looking && k.node.place > max(it.node.place, it.node.last) {
+				break
+			}
+			if k.node.IsNamed() && !k.node.IsExtra() && (c.looking || k.node.claimed == it.node) {
+				out = append(out, c.open(k.node))
+			}
 		}
 	}
 	return out
@@ -521,7 +539,7 @@ func (c *converter) make(it item, r *rule) []*Draft {
 				made = []*Draft{c.build(from, spanOf(x), r)}
 			}
 			if x.node == nil {
-				made = keep(made, c.unread(x, c.ignored(r)))
+				made = keep(made, c.unread(x, r.ignored))
 			}
 			out = append(out, made...)
 		}
@@ -644,7 +662,7 @@ func (c *converter) set(it item, d *Draft, r *rule) *Draft {
 		return d
 	}
 	s := shapes[d.Kind]
-	for _, name := range sortedKeys(r.Set) {
+	for _, name := range r.sets {
 		value, reason := c.value(it, r.Set[name])
 		flag := slices.Contains(s.flags, Flag(name))
 		switch {

@@ -25,13 +25,22 @@ func Parse(path string, s *language.Surface, src []byte) (*Tree, error) {
 }
 
 func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, error) {
+	c, err := m.converter(path, src)
+	if err != nil {
+		return nil, err
+	}
+	defer c.close()
+	return c.tree(s)
+}
+
+func (m *mapping) converter(path string, src []byte) (*converter, error) {
 	if len(src) > math.MaxInt32 {
 		return nil, fmt.Errorf("%s: the file is too large", path)
 	}
 	left := leastWork + workPerByte*len(src)
-	c := &converter{mapping: m, path: path, source: src, left: &left, parser: ts.NewParser()}
-	defer c.parser.Close()
+	c := &converter{mapping: m, path: path, source: src, left: &left, parser: ts.NewParser(), blocks: spare.Get().(*blocks)}
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
+		c.close()
 		return nil, err
 	}
 	for _, x := range c.kinds[m.grammar.root].Cases {
@@ -39,9 +48,19 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 			c.top = x
 		}
 	}
-	root, err := c.parse(src)
+	return c, nil
+}
+
+func (c *converter) close() {
+	c.parser.Close()
+	c.blocks.release()
+}
+
+func (c *converter) tree(s *language.Surface) (*Tree, error) {
+	source := c.source
+	root, err := c.parse(source)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", c.path, err)
 	}
 	out := c.convert(root)
 	if len(out) != 1 || out[0].Kind != Module {
@@ -50,7 +69,7 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 	trim(out[0], 1)
 	join(out[0])
 	settle(out[0])
-	t, err := Build(path, s, string(src), out[0])
+	t, err := Build(c.path, s, string(source), out[0])
 	if err != nil {
 		return nil, err
 	}
