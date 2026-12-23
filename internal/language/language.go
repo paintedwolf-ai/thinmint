@@ -283,9 +283,11 @@ type Self struct {
 	Base           []string `doc:"base"`
 	Type           []string `doc:"type"`
 	FirstParameter bool     `doc:"first_parameter"`
-	Passes         []string `doc:"passes"` // types that pass the members of what they hold on
-	Shares         string   `doc:"shares"` // the member of a class that holds what its objects share
-	Static         []string `doc:"static"` // annotations that make a method without an object
+	Passes         []string `doc:"passes"`  // types that pass the members of what they hold on
+	Shares         string   `doc:"shares"`  // the member of a class that holds what its objects share
+	Static         []string `doc:"static"`  // annotations that make a method without an object
+	Getter         string   `doc:"getter"`  // the member of a value in a class body that gives what reading its name gives
+	Getters        []string `doc:"getters"` // types of the standard library that have it
 }
 
 // Construct says how an instance is made.
@@ -298,6 +300,7 @@ type Construct struct {
 	Meta        string   `doc:"meta"`        // the option of a class that names the type of the class itself
 	Classes     []string `doc:"classes"`     // types whose instances are classes
 	Maker       string   `doc:"maker"`       // the member of that type which runs when the class is called
+	Values      []string `doc:"values"`      // types whose classes make an object of themselves of each value in their body
 }
 
 // FailureTypes is the tree of failure types a handler can name.

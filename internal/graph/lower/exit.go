@@ -163,12 +163,14 @@ func (w *state) take(base *env, out []leaving, wants func(*leaving) bool) {
 type waiting struct {
 	before *waiting
 	exit   *leaving
+	of     *cleaning
 }
 
 // leading is where a path goes after the cleanup. Exits that say nothing more
 // about it than how and what they leave lead to the same place.
 type leading struct {
 	before  *waiting
+	of      *cleaning
 	exit    *leaving // one that says more
 	by      string
 	to      *target
@@ -180,13 +182,13 @@ func (w *waiting) leads() leading {
 	case w == nil:
 		return leading{}
 	case w.exit == nil:
-		return leading{before: w.before, by: "end of the region"}
+		return leading{before: w.before, of: w.of, by: "end of the region"}
 	}
 	x := w.exit
 	if x.value != nil || !x.settled && (len(x.failure.types)+len(x.failure.names) > 0 || x.exit.Check != nil) {
-		return leading{before: w.before, exit: x}
+		return leading{before: w.before, of: w.of, exit: x}
 	}
-	return leading{before: w.before, by: x.by, to: x.to, settled: x.settled}
+	return leading{before: w.before, of: w.of, by: x.by, to: x.to, settled: x.settled}
 }
 
 // cleaning is code that runs on every way out of a region, once.
@@ -212,21 +214,21 @@ func (w *state) wait(base *env, out []leaving) *cleaning {
 			c.out = append(c.out, l)
 		}
 	}
-	flows := []flow{push(w.now, nil)}
+	flows := []flow{c.push(w.now, nil)}
 	for i := range c.out {
-		flows = append(flows, push(c.out[i].flow, &c.out[i]))
+		flows = append(flows, c.push(c.out[i].flow, &c.out[i]))
 	}
 	w.now = w.join(base, flows...)
 	return c
 }
 
-func push(f flow, l *leaving) flow {
+func (c *cleaning) push(f flow, l *leaving) flow {
 	made := map[*waiting]*waiting{}
 	f.paths = slices.Clone(f.paths)
 	for i := range f.paths {
 		p := &f.paths[i]
 		if made[p.pending] == nil {
-			made[p.pending] = &waiting{p.pending, l}
+			made[p.pending] = &waiting{p.pending, l, c}
 		}
 		p.pending = made[p.pending]
 	}

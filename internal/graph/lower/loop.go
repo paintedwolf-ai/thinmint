@@ -48,6 +48,9 @@ type looping struct {
 // end and leaves the flow of a break in now.
 func (l *looping) each(over syntax.Node) flow {
 	guard := l.value(over)
+	if n, ok := l.whole(guard); ok {
+		l.counts(guard, max(0, n)) // a loop over a number counts up to it
+	}
 	l.facts.Collection = l.collectionAt(over)
 	l.fails("iterate", over)
 	return l.repeat(guard, func() {
@@ -180,9 +183,10 @@ func (l *looping) while() flow {
 
 // iteration runs a body. A continue reaches its end, and a break is returned.
 func (l *looping) iteration(base *env, body func()) flow {
-	from := len(l.test.Checks)
+	from, unknowns := len(l.test.Checks), len(l.test.Unknowns)
 	out := l.exits(func() { l.in("loop", l.n, true, body) })
 	l.facts.Checks = slices.Clone(l.test.Checks[from:])
+	l.facts.Closed = graph.HoldNoCheck(l.test.Unknowns[unknowns:])
 	var broken []flow
 	out = slices.DeleteFunc(out, func(x leaving) bool {
 		if x.to == l.to && x.by == byBreak {

@@ -1148,3 +1148,42 @@ func TestCheckThatIsSureToFail(t *testing.T) {
 		}
 	}
 }
+
+// Production code that calls a function of the test is followed only if the
+// function does something that the test could notice.
+func TestFunctionThatDoesNothingForTheTest(t *testing.T) {
+	const prod = "def run(app, n):\n    if n > 1:\n        app(n)\n    return n\n"
+	for name, c := range map[string]struct {
+		body    string
+		entered bool
+	}{
+		"it does nothing": {"pass", false},
+		"it checks":       {"assert n == 2", true},
+		"it writes":       {"seen.append(n)", true},
+		"it throws":       {"raise ValueError(n)", true},
+	} {
+		x := lowered(t, map[string]string{"prod.py": prod, "test_a.py": "from prod import run\nfrom vendor import size\n\nseen = []\n\n\ndef test_a():\n    def app(n):\n        " + c.body + "\n\n    assert run(app, size()) == 2\n    assert seen == []\n"})
+		entered := slices.ContainsFunc(x.Operations, func(o *graph.Operation) bool { return o.Name == "run" && o.Returned != nil })
+		if entered != c.entered {
+			t.Errorf("%s: the code under test is entered: %t, want %t", name, entered, c.entered)
+		}
+	}
+}
+
+// A fixture can end before its yield, if what it opens may take a failure. The
+// framework then fails, so no path on which the test passes leaves out its check.
+func TestProviderThatEndsBeforeItsYield(t *testing.T) {
+	const fixture = "import pytest\nfrom vendor import opened\n\n\n@pytest.fixture\ndef path():\n    with opened() as p:\n        yield %s\n\n\ndef test_a(path):\n    assert path\n"
+	for _, value := range []string{"p", "str(p)", "p.name()"} {
+		x := lowered(t, map[string]string{"test_a.py": fmt.Sprintf(fixture, value)})
+		if len(x.Checks) != 1 {
+			t.Fatalf("yield %s: %d checks", value, len(x.Checks))
+		}
+		for _, p := range x.Paths {
+			failed := slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return !e.Caught })
+			if !failed && !slices.Contains(p.Checks, x.Checks[0]) {
+				t.Errorf("yield %s: a path passes without the check", value)
+			}
+		}
+	}
+}

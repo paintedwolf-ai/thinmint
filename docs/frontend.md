@@ -741,8 +741,14 @@ They decide which answers become unknown:
 **A path states what runs if the calls and operations before it complete.** Almost
 any call could raise, so this condition holds for every path. The report states
 it once, and it is not an unknown on each check. That a call does not resolve is
-therefore no reason to doubt that a later check is reached. A failed check, a
-written exit and a loop that may run no times are part of the path itself.
+therefore no reason to doubt that a later check is reached. A written exit and a
+loop that may run no times are part of the path itself.
+
+**A path also assumes that a check passes if the source does not settle its result.**
+When it fails the test has failed, and a rule asks what a test that passes has
+done. A check that is sure to fail and ends the test ends the path. Where something can
+see the failure, as a handler, an expected failure or cleanup, there is a path on which
+the check fails as well.
 
 Every other answer stays. A node that no feasible path reaches has no effect. If
 reaching it is unknown, its effect applies. When the node is in a called
@@ -824,7 +830,7 @@ give the true answer or unknown.
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
 | `import.exports` | the name of a list, a hidden prefix, and an object | What does a wildcard supply, or a file that is loaded? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. `object` is what a file without stated exports puts them on, as in `exports.price = f`, and `whole` is the member that can put another value in its place, as `module.exports` does. |
 | `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
-| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. |
+| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. `getter` is the member of a value in a class body that gives what reading its name gives, as `__get__` does, and `getters` lists the types of the standard library that have it. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
@@ -840,7 +846,7 @@ give the true answer or unknown.
 | `name.suffix` | a suffix for annotations, or none | Which other name does `[Foo]` try? |
 | `element.host` | lower, none | Which element names never refer to a local name? `lower`: a simple one that starts with a lower-case letter or has a hyphen. |
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |
-| `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. |
+| `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. `values` lists the types whose classes make an object of themselves of each value that their body names, as an enumeration does. |
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
@@ -1176,7 +1182,7 @@ Each has `takes`: a `count` of arguments, `types` by position, and `block` for w
 the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
 members, `list` for a list or a tuple, `matcher` for a value with a row in the group that the operand at its place names,
-or one that holds such a value, and `any`. An object or a map that is
+or one that holds such a value, `none` for a parameter without an argument, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
 may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
@@ -1636,9 +1642,9 @@ are unknown. An option cannot change it.
 
 **`iterates`** says how a value that a `pure` call returns goes through the arguments:
 `first`, through the first one as it is, as `enumerate` does, `shortest`, through all of
-them side by side until one ends, as `zip` does, or `equal`, side by side and failing if one ends
-before the others, as `zip(…, strict=True)` does. What is not known is how the
-value iterates, not the call.
+them side by side until one ends, as `zip` does, `equal`, side by side and failing if one ends
+before the others, as `zip(…, strict=True)` does, or `numbers`, through the whole numbers that
+they bound, as `range` does. What is not known is how the value iterates, not the call.
 
 **`holds`** belongs to `quantifier` and says of how many elements a condition must
 hold: `all` or `any`. The subject is a comprehension with the condition as its entry, or the
@@ -1984,7 +1990,9 @@ pairs:
 
 A match can also give the witness `value` it must report. `fails` names the card
 that makes a wrong outcome right. A case that holds may not carry it, and it
-never covers a project that does not parse or a test that is not found. If the
+never covers a project that does not parse or a test that is not found. `waits`
+gives the reason why the common tree leaves a case open or finds nothing yet. It
+never covers a match that is not there, and a case that holds may not carry it. If the
 language always settles the meaning, `settled` gives the reason and takes the
 place of `unknown`.
 

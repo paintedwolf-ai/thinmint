@@ -157,6 +157,7 @@ type about struct {
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
 	class    syntax.Node
+	above    *graph.Value        // the object that this names as one of a class above its own
 	declared *resolve.Identity   // the type outside the project that a function states for it
 	instance *resolve.Identity   // the type it has in this activation
 	address  *slot               // where a pointer leads
