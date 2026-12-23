@@ -20,7 +20,8 @@ type CheckRow struct {
 	Operands []Operand `doc:"operands"`
 
 	Failure   string `doc:"failure" oneof:"throw record end_function end_test end_process unknown"`
-	Throws    string `doc:"throws"` // the full name of the type that is thrown
+	Throws    string `doc:"throws"`   // the full name of the type that is thrown
+	Recorded  bool   `doc:"recorded"` // the test has failed before the throw, so catching it does not help
 	Block     string `doc:"block" oneof:"function inline"`
 	Evaluated string `doc:"evaluated" oneof:"run compile end verified"`
 
@@ -29,6 +30,7 @@ type CheckRow struct {
 	SkipWhen   string   `doc:"skip_when" oneof:"true false unknown"`
 	Accepts    []string `doc:"accepts"` // the failure types that protects handles
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
+	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
 
 	Doubling
@@ -90,7 +92,7 @@ func (r *CheckRow) Assigned() bool {
 // raises fills in the type that a failing check throws, where the row and its
 // options do not say.
 func (r *CheckRow) raises(name string) {
-	if r.Failure == "throw" && r.Throws == "" {
+	if r.Failure == "throw" && r.Throws == "" && r.Effect != "skip" {
 		r.Throws = name
 	}
 	for i, o := range r.Options {
@@ -103,6 +105,7 @@ func (r *CheckRow) raises(name string) {
 
 func (r *CheckRow) takes() *Takes               { return r.Takes }
 func (r *CheckRow) options() []Option[CheckRow] { return r.Options }
+func (r *CheckRow) receiver() Receiver          { return r.Receiver }
 
 // compared lists the kinds that match elements or values.
 var compared = []Kind{Equal, NotEqual, Lt, Le, Gt, Ge, Within, Outside, Contains, Excludes, HasKey, LacksKey, OneOf, NoneOf, Subset, Superset, Prefix, Suffix, Pattern, Interaction, Snapshot}
@@ -207,7 +210,9 @@ func (r *CheckRow) chainFaults() []fault {
 func (r *CheckRow) effectFaults() []fault {
 	double := r.Replaces != nil || r.During != "" || r.Ends != "" || r.Original != "" || r.Sets != "" || r.Clears
 	return []fault{
-		{r.Failure != "" && r.isNot("check", "failure", "skip", "verify"), "only a check or a failure fails, and a skip leaves in the same ways"},
+		{r.Failure != "" && r.isNot("check", "failure", "skip", "verify"), "only a check, a failure or a verify fails, and a skip leaves in the same ways"},
+		{r.Effect == "skip" && (r.Failure == "" || r.Failure == "record"), "a skip says by its failure how it leaves"},
+		{r.Recorded && (r.Failure != "throw" || r.Effect == "skip"), "recorded belongs to what fails by a throw"},
 		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},

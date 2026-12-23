@@ -1,0 +1,13 @@
+# Kotest's matchers that thinmint does not model, so that a test with one of them is never
+# taken for a test without checks.
+framework: kotest
+surfaces: [kt]
+bind:
+- {import: io.kotest.matchers.channels}
+- {import: io.kotest.matchers.iterator}
+- {import: io.kotest.matchers.optional}
+- {matcher: kotest}
+names:
+  beClosed: {effect: check, kind: unknown}
+  beEmpty: beClosed
+  bePresent: beClosed

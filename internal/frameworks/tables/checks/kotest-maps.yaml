@@ -1,0 +1,16 @@
+# Kotest's checks of maps. Several keys have no row, and neither has a pair.
+framework: kotest
+surfaces: [kt]
+bind: [{extension: io.kotest.matchers.maps}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  shouldContain: {takes: {count: [2]}, effect: check, kind: contains, compares: [method], subject: receiver, operands: [{key: 0}, {expected: 1}]}
+  shouldNotContain: {takes: {count: [2]}, effect: check, kind: excludes, compares: [method], subject: receiver, operands: [{key: 0}, {expected: 1}]}
+  shouldContainKey: {effect: check, kind: has_key, compares: [method], subject: receiver, operands: [{expected: 0}]}
+  shouldHaveKey: shouldContainKey
+  shouldNotContainKey: {effect: check, kind: lacks_key, compares: [method], subject: receiver, operands: [{expected: 0}]}
+  shouldNotHaveKey: shouldNotContainKey
+  shouldBeEmpty: {effect: check, kind: empty, subject: receiver}
+  shouldNotBeEmpty: {effect: check, kind: nonempty, subject: receiver}
+  shouldHaveSize: {effect: check, kind: equal, view: size, subject: receiver, operands: [{expected: 0}]}
