@@ -35,6 +35,7 @@ type cell struct {
 
 // push returns a copy that can change on its own.
 func (e *env) push() *env {
+	Counts.Pushes.Add(1)
 	c := *e
 	return &c
 }
@@ -82,6 +83,7 @@ func (e *env) set(s *slot, v *graph.Value) {
 // with returns a copy in which a slot holds a value.
 func (n *cells) with(s *slot, v *graph.Value, level int) *cells {
 	var out cells
+	Counts.Copied.Add(1)
 	if n != nil {
 		out = *n
 	}
