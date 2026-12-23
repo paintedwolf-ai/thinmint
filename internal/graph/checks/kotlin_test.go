@@ -73,7 +73,8 @@ func TestKotestSource(t *testing.T) {
 		{"x shouldNot be(3)", "not_equal own(x expected:3)"},
 		{"x.should(beInstanceOf<String>())", "type(x expected:String)"},
 		{"x should beInstanceOf(String::class)", "type(x expected:String)"},
-		{"x should (beOfType<String>())", "type(x expected:String)"},
+		{"x should beInstanceOf<String>()", "type(x expected:String)"},
+		{"x shouldNot beOfType<String>()", "not type(x expected:String)"},
 		{"x should s", "(-)?"},
 		{"x should lt(3)", "lt(x bound:3)"},
 		{"x.shouldBeNull()", "absent(x)"},
@@ -189,35 +190,6 @@ func TestKotlinJUnitSource(t *testing.T) {
 	})
 }
 
-// notYet reads as readsAs does, and expects each case to fail for the reason
-// that the item gives. A case that reads as it should belongs with the others.
-func notYet(t *testing.T, item string, say func(Expression, bool) string, names Names, cases []reading) {
-	t.Helper()
-	for _, c := range cases {
-		right := false
-		readsAs(t, func(e Expression, ok bool) string {
-			right = say(e, ok) == c.want
-			return c.want
-		}, "kt", kotlinTest, names, nil, map[string]reading{c.source: c})
-		if right {
-			t.Errorf("%s: %s is right now, so its mark can go", item, c.source)
-		}
-	}
-}
-
-func TestKotlinNotYet(t *testing.T) {
-	t.Parallel()
-	const parser = "mapping lanes 129, an infix call before a call with type arguments"
-	notYet(t, parser, said, extended("kt", "io.kotest.matchers", "io.kotest.matchers.types"), []reading{
-		{"x should beInstanceOf<String>()", "type(x expected:String)"},
-		{"x shouldNot beOfType<String>()", "not type(x expected:String)"},
-	})
-	mockk := extended("kt", "io.mockk", "io.mockk.MockKVerificationScope", "io.mockk.MockKMatcherScope")
-	notYet(t, parser, doubled, mockk, []reading{
-		{"every { x.get(1) } returns mockk<Shop>()", "double; step sets value call"},
-	})
-}
-
 // TestMockKBlocks reads blocks that are no single call of a double, and a property.
 func TestMockKBlocks(t *testing.T) {
 	t.Parallel()
@@ -322,6 +294,7 @@ func TestMockKSource(t *testing.T) {
 		{"spyk(x)", "double sets original ?"},
 		{"spyk(3)", "double sets original 3"},
 		{"every { x.get(1) } returns 3", "double; step sets value 3"},
+		{"every { x.get(1) } returns mockk<Shop>()", "double; step sets value call"},
 		{"every { x.get(any()) } throws x", "double; step sets failure x"},
 		{"every { x.get(1) } answers { 3 }", "double; step sets implementation lambda"},
 		{"every { x.get(1) } returnsMany listOf(1, 2)", "double;  ?"},
