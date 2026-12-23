@@ -1,0 +1,55 @@
+obligation: "A class in a test runs the values of its fields. It leaves the test open only if one of its members can check something."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def size(n):
+    return n + 1
+-- py/positive/test_a.py --
+from prod import size
+
+
+def test_a():
+    class Box:
+        width = size(1)
+
+    got = Box()
+    return
+    assert got.width == 2
+-- py/control/prod.py --
+def size(n):
+    return n + 1
+-- py/control/test_a.py --
+from prod import size
+
+
+def test_a():
+    class Box:
+        width = size(1)
+
+    assert size(2) == 3
+-- py/unknown/prod.py --
+def size(n):
+    return n + 1
+-- py/unknown/test_a.py --
+from prod import size
+from vendor import drive
+
+
+def test_a():
+    def check(got):
+        assert got == 2
+
+    class Box:
+        width = size(1)
+
+        def show(self):
+            check(self.width)
+
+    drive(Box)
