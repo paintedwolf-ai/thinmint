@@ -57,7 +57,7 @@ func (m *memory) put(e *env, s *slot, v *graph.Value) {
 // discover gives a slot the value of its first read. It had that value before
 // every branch, unless code may have changed the object.
 func (w *state) discover(s *slot, v *graph.Value) {
-	if s.object != nil && s.object.Killed {
+	if s.object != nil && s.object.Mutated {
 		w.put(w.now.env, s, v)
 		return
 	}
@@ -112,26 +112,35 @@ func (m *memory) nextSlot() int {
 
 // memory is what the walk keeps about slots and values.
 type memory struct {
-	readFrom  *slot // where the last member was read
-	history   *history
-	choices   numbers
-	slots     map[slot]*slot
-	byFrame   map[*frame][]*slot
-	byObject  map[*graph.Value][]*slot
-	used      int     // the number of slots made
-	temps     []*slot // the temporary ones of the current statement
-	holders   map[*graph.Value][]holder
-	globals   *frame
-	closures  []*closure
-	postponed []*postponed
-	lazy      map[string]*lifecycle.Input // values that are made when they are first read
-	standing  standing
-	hooked    bool // the code of the test registered something for its end
+	readFrom   *slot // where the last member was read
+	history    *history
+	choices    numbers
+	slots      map[slot]*slot
+	byFrame    map[*frame][]*slot
+	byObject   map[*graph.Value][]*slot
+	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
+	someOf     map[*graph.Value]*graph.Value   // the object that a value is an unknown element of
+	used       int                             // the number of slots made
+	temps      []*slot                         // the temporary ones of the current statement
+	holders    map[*graph.Value][]holder
+	globals    *frame
+	closures   []*closure
+	postponed  []*postponed
+	lazy       map[string]*lifecycle.Input // values that are made when they are first read
+	standing   standing
+	hooked     bool // the code of the test registered something for its end
 }
 
 // about is what the walk knows of a value and the facts do not say.
 type about struct {
 	literal  *syntax.LiteralValue
+	written  bool          // the literal stands where the value is used, and no name leads to it
+	sides    []syntax.Node // the two operands of a comparison
+	outside  bool          // of a variable that is written outside the test
+	bound    int           // how often a name was given it
+	read     bool          // a name that holds it was read
+	record   bool          // a literal of a structure
+	sized    *extents      // how many elements it has, though they may have changed
 	results  []syntax.Node // the types that the function declares for each result
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
@@ -153,7 +162,7 @@ type about struct {
 func newMemory() memory {
 	return memory{
 		history: newHistory(), choices: numbers{},
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, holders: map[*graph.Value][]holder{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},

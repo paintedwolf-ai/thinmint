@@ -18,6 +18,46 @@ type path struct {
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
+	turned    *turn
+}
+
+// turn is a condition that sent a path its way. Unlike a choice it stays when
+// nothing holds the value any more.
+type turn struct {
+	of     *graph.Value
+	truth  bool
+	before *turn
+}
+
+// mixed stands for the turns of paths that became one though they differ.
+var mixed = &turn{}
+
+func (t *turn) same(o *turn) bool {
+	for t != o {
+		if t == nil || o == nil || t.of != o.of || t.truth != o.truth {
+			return false
+		}
+		t, o = t.before, o.before
+	}
+	return true
+}
+
+func (t *turn) or(o *turn) *turn {
+	if t.same(o) {
+		return t
+	}
+	return mixed
+}
+
+// without forgets a condition that turned out to be what a check states.
+func (t *turn) without(guard *graph.Value) *turn {
+	switch {
+	case t == nil || t == mixed:
+		return t
+	case t.of == guard:
+		return t.before
+	}
+	return &turn{t.of, t.truth, t.before.without(guard)}
 }
 
 // event is something that happened on a path: a *graph.Check, *graph.Operation,
@@ -200,7 +240,7 @@ func (w merging) merge(f flow) flow {
 		p.known = w.relevant(f.env, p.known)
 		k := w.likeness(p, p.known.id())
 		if i, ok := at[k]; ok {
-			out[i].last = out[i].last.or(p.last)
+			out[i].last, out[i].turned = out[i].last.or(p.last), out[i].turned.or(p.turned)
 			continue
 		}
 		at[k] = len(out)
@@ -245,6 +285,7 @@ func (w merging) collapse(paths []path) []path {
 		}
 		o.last, o.known = o.last.or(p.last), w.shared(o.known, p.known)
 		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
+		o.turned = o.turned.or(p.turned)
 		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
 	}
 	return out
@@ -300,7 +341,7 @@ next:
 			if i, ok := at[k]; ok {
 				if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
 					out[i].known = w.without(out[i].known, o)
-					out[i].last = out[i].last.or(p.last)
+					out[i].last, out[i].turned = out[i].last.or(p.last), out[i].turned.or(p.turned)
 					continue next
 				}
 			}
@@ -437,6 +478,7 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 			a, b := p, p
 			a.known = w.more(a.known, guard, nil, true)
 			b.known = w.more(b.known, guard, nil, false)
+			a.turned, b.turned = &turn{guard, true, p.turned}, &turn{guard, false, p.turned}
 			yes.paths, no.paths = append(yes.paths, a), append(no.paths, b)
 		} else if is {
 			yes.paths = append(yes.paths, p)

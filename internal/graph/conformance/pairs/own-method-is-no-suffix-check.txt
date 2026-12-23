@@ -1,0 +1,36 @@
+obligation: "A method of a class in the project is that method, also when a text has a method of the same name."
+pairs:
+- surface: py
+  rule: T405
+  positive: {expect: [match]}
+  control: {expect: [clear], fails: LC07}
+  unknown: {expect: [unknown]}
+-- py/positive/prod.py --
+def name():
+    return "abc"
+-- py/positive/test_name.py --
+from prod import name
+
+
+def test_name():
+    assert name().endswith("")
+-- py/control/prod.py --
+def name():
+    return "abc"
+-- py/control/test_name.py --
+class Custom:
+    def endswith(self, value):
+        return False
+
+
+def test_name():
+    assert Custom().endswith("")
+-- py/unknown/prod.py --
+def name():
+    return "abc"
+-- py/unknown/test_name.py --
+from vendorlib import Custom
+
+
+def test_name():
+    assert Custom().endswith("")

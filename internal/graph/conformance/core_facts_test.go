@@ -679,3 +679,137 @@ func TestSubtestCheckThatMayNotRun(t *testing.T) {
 		}
 	}
 }
+
+func TestValueThatIsReplacedBeforeItIsRead(t *testing.T) {
+	const python, goHead = "from prod import bump\n\n\ndef test_a(rows):\n", "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n"
+	for name, c := range map[string]struct {
+		python, golang string
+		lost           bool
+	}{
+		"replaced":                       {"    got = bump(1)\n    got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tgot = 2\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", true},
+		"in one branch":                  {"    got = bump(1)\n    if ready():\n        got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tif ready() {\n\t\tgot = 2\n\t}\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+		"in a loop":                      {"    got = bump(1)\n    for row in rows:\n        got = row\n    assert got == 2\n", "\tgot := bump(1)\n\tfor _, row := range rows() {\n\t\tgot = row\n\t}\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+		"read in the next round":         {"    last = 0\n    while more(last):\n        last = bump(1)\n    last = 2\n    assert last == 2\n", "\tlast := 0\n\tfor more(last) {\n\t\tlast = bump(1)\n\t}\n\tlast = 2\n\tif last != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+		"read by a function before":      {"    got = bump(1)\n    def show():\n        return got\n    first = show()\n    got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tshow := func() int { return got }\n\tfirst := show()\n\tgot = 2\n\tif got != 2 {\n\t\tt.Fatal(first)\n\t}\n}\n", false},
+		"read by code that may have run": {"    got = bump(1)\n    register(lambda: got)\n    got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tregister(func() int { return got })\n\tgot = 2\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"prod.py": "def bump(n):\n    return n + 1\n", "test_a.py": python + c.python},
+			"go": {"prod.go": "package a\n\nfunc bump(n int) int { return n + 1 }\n", "a_test.go": goHead + c.golang},
+		} {
+			lost := false
+			for _, v := range lowered(t, files).Values {
+				lost = lost || v.Killed
+			}
+			if lost != c.lost {
+				t.Errorf("%s, %s: replaced before it was read is %t", surface, name, lost)
+			}
+		}
+	}
+}
+
+// A condition that the test itself takes is what sends a path its way. What a
+// check states is not.
+func TestConditionThatSendsAPathItsWay(t *testing.T) {
+	const python, goHead = "from prod import total\n\n\ndef test_a():\n", "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n"
+	for name, c := range map[string]struct {
+		python, golang string
+		guards         string
+	}{
+		"a check":              {"    assert total(1) == 2\n", "\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n}\n", ""},
+		"two checks":           {"    assert total(1) == 2\n    assert total(2) == 3\n", "\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n", ""},
+		"a return":             {"    if ready():\n        return\n    assert total(1) == 2\n", "\tif ready() {\n\t\treturn\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n}\n", "ready()=false ready()=true"},
+		"a check that is last": {"    if ready:\n        run()\n        return\n    assert total(1) == 2\n", "\tif total(1) == 2 {\n\t\trun()\n\t} else {\n\t\tt.Fatal()\n\t}\n}\n", ""},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"prod.py": "def total(n):\n    return n + 1\n", "test_a.py": python + c.python},
+			"go": {"prod.go": "package a\n\nfunc total(n int) int { return n + 1 }\n", "a_test.go": goHead + c.golang},
+		} {
+			if surface == "py" && name == "a check that is last" {
+				continue // an assert has no other side
+			}
+			var guards []string
+			for _, p := range lowered(t, files).Paths {
+				if p.Guard != nil {
+					guards = append(guards, fmt.Sprintf("%s=%t", p.Guard.Raw, p.TookThen))
+				}
+			}
+			slices.Sort(guards)
+			if got := strings.Join(guards, " "); got != c.guards {
+				t.Errorf("%s, %s: paths depend on %q, want %q", surface, name, got, c.guards)
+			}
+		}
+	}
+}
+
+// What a call writes is a fact about the value that the test holds.
+func TestWhatACallWrites(t *testing.T) {
+	const python, goHead = "from prod import act\n\n\ndef test_a():\n", "package a\n\nimport \"testing\"\n\ntype Box struct{ on bool }\n\nfunc TestA(t *testing.T) {\n\ta, b := makeA(), makeB()\n\tact(a, b)\n}\n"
+	for name, c := range map[string]struct {
+		python, call, golang string
+		writes               string
+	}{
+		"the first argument":            {"def act(x, y):\n    x.on = True\n", "act(a, b)", "func act(x, y *Box) { x.on = true }", "makeA()"},
+		"the second argument":           {"def act(x, y):\n    y.on = True\n", "act(a, b)", "func act(x, y *Box) { y.on = true }", "makeB()"},
+		"through another function":      {"def act(x, y):\n    turn(y)\n\n\ndef turn(z):\n    z.on = True\n", "act(a, b)", "func act(x, y *Box) { turn(y) }\n\nfunc turn(z *Box) { z.on = true }", "makeB()"},
+		"one of two":                    {"def act(x, y):\n    z = x or y\n    z.on = True\n", "act(a, b)", "func act(x, y *Box) {\n\tz := x\n\tif x.on {\n\t\tz = y\n\t}\n\tz.on = true\n}", "perhaps perhaps"},
+		"an argument given by its name": {"def act(x, y):\n    x.on = True\n", "act(y=a, x=b)", "", "makeB()"},
+		"nothing":                       {"def act(x, y):\n    return x.on\n", "act(a, b)", "func act(x, y *Box) bool { return x.on }", ""},
+		"a copy":                        {"", "", "func act(x *Box, y *Box) {\n\tz := *x\n\tz.on = true\n}", "perhaps"},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"prod.py": c.python, "test_a.py": python + "    a, b = makeA(), makeB()\n    " + c.call + "\n"},
+			"go": {"prod.go": "package a\n\n" + c.golang + "\n", "a_test.go": goHead},
+		} {
+			if surface == "py" && c.python == "" || surface == "go" && c.golang == "" {
+				continue
+			}
+			var writes []string
+			for _, op := range lowered(t, files).Operations {
+				for _, e := range op.Effects {
+					if e.Escapes {
+						writes = append(writes, "perhaps")
+					} else {
+						writes = append(writes, e.Subject.Raw)
+					}
+				}
+			}
+			if got := strings.Join(writes, " "); got != c.writes {
+				t.Errorf("%s, %s: writes %q, want %q", surface, name, got, c.writes)
+			}
+		}
+	}
+}
+
+// Subtests that share a result are read together. What an unknown reaches has to
+// stay as it was found.
+func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
+	r, err := readCore(map[string]string{
+		"prod.go":   "package a\n\nfunc total(n int) int { return n + 1 }\n",
+		"a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tgot := total(1)\n\tt.Run(\"one\", func(t *testing.T) {\n\t\tother := total(2)\n\t\tregister(got, other)\n\t})\n\tt.Run(\"two\", func(t *testing.T) {\n\t\tif got != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t})\n}\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, x := range r.all() {
+		for _, u := range x.Unknowns {
+			var reach []string
+			for _, v := range u.Reach {
+				if v == nil {
+					t.Fatalf("%s: %s reaches a value that is missing", x.Name, u.Reason)
+				}
+				reach = append(reach, v.Raw)
+			}
+			if u.Reason == "unresolved call" {
+				found = true
+				if got := strings.Join(reach, " "); got != "total(1) total(2)" {
+					t.Errorf("%s: the call reaches %q", x.Name, got)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("no unresolved call was found")
+	}
+}

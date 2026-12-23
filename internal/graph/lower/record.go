@@ -10,7 +10,7 @@ import (
 
 func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) *graph.Check {
 	c := &graph.Check{Span: w.span(at), Kind: kind, Expr: textOf(stated(at)), Controls: slices.Clone(w.controls)}
-	c.Operands = slices.DeleteFunc(operands, func(v *graph.Value) bool { return v == nil })
+	c.Operands = slices.DeleteFunc(slices.Clone(operands), func(v *graph.Value) bool { return v == nil })
 	c.CallSite = c.Span
 	if w.frame.site != nil {
 		c.CallSite = *w.frame.site
@@ -51,10 +51,16 @@ func (w *state) compared(c *graph.Check, condition *graph.Value) {
 		at = 1
 	}
 	c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Truthy, frameworks.Falsy}[at]), []*graph.Value{condition}
+	if w.constant(c, condition, positive) {
+		return
+	}
 	if condition.Kind != expressionKind || len(condition.Args) != 2 {
 		return
 	}
 	left, right := condition.Args[0], condition.Args[1]
+	if sides := w.about[condition].sides; len(sides) == 2 {
+		c.Original = w.spelled(sides, condition.Args)
+	}
 	if kinds, ok := comparisons[condition.Name]; ok {
 		c.Operands = []*graph.Value{left, right}
 		if !positive && kinds[0].Ordered() && !w.comparable(left, right) {
@@ -62,11 +68,87 @@ func (w *state) compared(c *graph.Check, condition *graph.Value) {
 			return
 		}
 		c.Kind = string(kinds[at])
+		excludesNull(c)
 	} else if condition.Name == symbol(syntax.OpIn) {
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Contains, frameworks.Excludes}[at]), []*graph.Value{right, left}
+		slices.Reverse(c.Original)
 	} else if condition.Name == symbol(syntax.OpNotIn) {
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Excludes, frameworks.Contains}[at]), []*graph.Value{right, left}
+		slices.Reverse(c.Original)
 	}
+}
+
+// excludesNull reads a check that a value differs from null as what it states:
+// that there is a value.
+func excludesNull(c *graph.Check) {
+	if c.Kind != string(frameworks.NotEqual) && c.Kind != string(frameworks.Nonidentity) || len(c.Operands) != 2 {
+		return
+	}
+	at := slices.IndexFunc(c.Operands, func(v *graph.Value) bool { return v.Kind == "null" })
+	if at < 0 {
+		return
+	}
+	c.Kind, c.Operands = string(frameworks.Present), []*graph.Value{c.Operands[1-at]}
+	if len(c.Original) == 2 {
+		c.Original = []string{c.Original[1-at]}
+	}
+}
+
+// constant reads a truth check whose outcome the source itself writes down.
+func (w *state) constant(c *graph.Check, condition *graph.Value, positive bool) bool {
+	known := w.about[condition]
+	literal := known.written && known.literal.Form == "bool" && known.literal.Complete && encloses(c.Span, condition.Span)
+	if !literal && !w.always(c.Span, condition) {
+		return false
+	}
+	c.Kind, c.Variant = "constant", ""
+	switch {
+	case !positive:
+		c.Variant = "negated"
+	case !literal:
+		c.Variant = "always_true"
+	}
+	return true
+}
+
+// always says that a condition written inside a place is true whatever the code
+// under test does. A value that a name leads to is not written there.
+func (w *state) always(at graph.Span, v *graph.Value) bool {
+	if v == nil || !encloses(at, v.Span) {
+		return false
+	}
+	within := func(a *graph.Value) bool { return w.always(at, a) }
+	switch {
+	case w.about[v].written:
+		is, known := truthOf(*w.about[v].literal, w.rules.ValueFalsy)
+		return known && is
+	case v.Kind == collectionKind:
+		least, _ := w.size(v)
+		return least > 0
+	case v.Kind == expressionKind && v.Name == symbol(syntax.OpOr):
+		return slices.ContainsFunc(v.Args, within)
+	case v.Kind == expressionKind && v.Name == symbol(syntax.OpAnd):
+		return !slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return !within(a) })
+	}
+	return false
+}
+
+func encloses(outer, inner graph.Span) bool {
+	return outer.Path == inner.Path && outer.Start <= inner.Start && inner.End <= outer.End
+}
+
+// spelled gives the operands of a check as they are written. A literal that is
+// written there has the text that its value has, whatever the quotes are.
+func (w *state) spelled(nodes []syntax.Node, values []*graph.Value) []string {
+	out := make([]string, 0, len(nodes))
+	for i, n := range nodes {
+		if w.about[values[i]].written && n.Kind() == syntax.Literal {
+			out = append(out, values[i].Raw)
+		} else {
+			out = append(out, textOf(n))
+		}
+	}
+	return out
 }
 
 // comparisons gives the check that a comparison in a truth check states, and

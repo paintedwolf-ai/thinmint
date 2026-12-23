@@ -83,6 +83,14 @@ func isType(id resolve.Identity) bool {
 	return id.Outcome == resolve.External || id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class
 }
 
+// typed is an identity as the type of a failure, or none.
+func typed(id resolve.Identity) resolve.Identity {
+	if isType(id) {
+		return id
+	}
+	return resolve.Identity{}
+}
+
 func (k kinds) takes(handler resolve.Identity, f failure) verdict {
 	name := handler.FullName()
 	if !isType(handler) {
@@ -171,7 +179,7 @@ func (k kinds) passes(never []string, expected []syntax.Node, f failure) verdict
 	asked := no
 	for _, t := range expected {
 		for _, n := range never {
-			asked = max(asked, k.isNamed(k.names.Identity(t), n))
+			asked = max(asked, k.isNamed(typed(k.names.Identity(t)), n))
 		}
 	}
 	return max(asked, yes-k.acceptsNamed(never, nil, f))

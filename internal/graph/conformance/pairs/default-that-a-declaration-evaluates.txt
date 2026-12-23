@@ -1,0 +1,39 @@
+obligation: "Where the language evaluates a default when the function is declared, a call in it runs. The body does not run before the function is called."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "Whether a call is written in a default or in the body is always clear from the source."
+-- py/positive/prod.py --
+def work(n):
+    return n + 1
+-- py/positive/test_a.py --
+from prod import work
+
+
+def test_a():
+    def verify():
+        assert work(1) == 2
+
+    def wrapper(x):
+        return verify()
+
+    assert work(2) == 3
+-- py/control/prod.py --
+def work(n):
+    return n + 1
+-- py/control/test_a.py --
+from prod import work
+
+
+def test_a():
+    def verify():
+        assert work(1) == 2
+
+    def wrapper(x=verify()):
+        return x
+
+    assert work(2) == 3

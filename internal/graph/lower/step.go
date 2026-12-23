@@ -223,11 +223,19 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	v := c.operation()
 	op := v.Origin
 	op.Total = harmless(s.Row)
-	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "none", "nullable", "comparison"}, s.Row.Effect)
+	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
 	switch s.Row.Effect {
 	case "double", "scoped_state":
 		op.MockSetup = true
 		v.Double = s.Row.Effect == "double"
+	case "pure":
+		if s.Row.Iterates != "" || slices.Contains(s.Unknown, "iterates") {
+			r.iterates(s, v)
+		}
+	case "quantifier":
+		r.quantifies(s, v, subject, operands)
+	case "text":
+		v.Type = "text"
 	case "wildcard":
 		v.Wildcard = true
 	case "ambient":
@@ -243,6 +251,53 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	return v
 }
 
+// quantifies says of which elements a condition must hold. A comprehension holds
+// both, if it goes through every element of one value.
+func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []*graph.Value) {
+	v.Type = "bool"
+	over, condition := subject, (*graph.Value)(nil)
+	switch n := s.Subject.Node; {
+	case len(operands) == 1:
+		condition = operands[0]
+		if fns, complete, _ := r.Functions(s.Operands[0].Node); !complete || slices.ContainsFunc(fns, func(fn syntax.Node) bool { return r.summary(fn).acts != no }) {
+			v.Origin.Total, v.Origin.Pure = false, false
+			c := call{walker: r.walker, at: s.At}
+			r.unknown(unknown{reason: "what a condition on each element does", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: c.reachable(v, append(operands, subject)), mayCheck: true, mayExit: true})
+		}
+	case n.Valid() && n.Kind() == syntax.Comprehension && len(n.All(syntax.PartClauses)) == 1 && subject != nil && len(subject.Args) == 2:
+		over, condition = subject.Args[0], subject.Args[1]
+	}
+	if over == nil || condition == nil {
+		return
+	}
+	v.Kind, v.Name = "quantifier", s.Row.Holds
+	v.Args = []*graph.Value{over, condition}
+	v.Deps = slices.Clone(v.Args)
+}
+
+// iterates says how a value goes through the arguments of the call that made it.
+func (r *reading) iterates(s checks.Step, v *graph.Value) {
+	v.IterKind = map[string]graph.IteratorKind{"first": graph.IteratorPreserving, "shortest": graph.IteratorShortest, "equal": graph.IteratorStrictZip}[s.Row.Iterates]
+	for _, a := range s.At.All(syntax.PartArguments) {
+		if a.Attr(syntax.AttrSpread) != "" || slices.Contains(s.Unknown, "iterates") {
+			v.IterKind, v.IterSources = graph.IteratorUnknown, nil
+			break
+		}
+		if of := r.valueOf(a.One(syntax.PartValue)); of != nil && a.Label() == "" {
+			v.IterSources = append(v.IterSources, of)
+		}
+	}
+	switch {
+	case len(v.IterSources) == 0:
+		v.IterKind = graph.IteratorUnknown
+	case v.IterKind == graph.IteratorPreserving:
+		v.IterSources = v.IterSources[:1]
+	}
+	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v) {
+		v.Iterates(least, most)
+	}
+}
+
 // size is the number of elements of a value that a check asks for.
 func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.derived(at, "call", of)
@@ -254,11 +309,14 @@ func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
 // that is not fixed leaves both ways.
 func (r *reading) skip(s checks.Step) {
 	i := slices.IndexFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsCondition })
-	if s.Row.SkipWhen == "" || i < 0 {
+	if s.Row.SkipWhen == "" {
 		r.leave(leaving{by: bySkip, settled: true}, s.At)
 		return
 	}
-	condition := r.valueOf(s.Operands[i].Node)
+	var condition *graph.Value
+	if i >= 0 {
+		condition = r.valueOf(s.Operands[i].Node)
+	}
 	if fn := r.about[condition].runs; fn != nil {
 		condition = call{walker: r.walker, at: s.At}.enter(fn)
 	}
