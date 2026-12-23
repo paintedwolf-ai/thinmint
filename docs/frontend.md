@@ -1746,6 +1746,13 @@ a plugin, so each is searched for them. `configured` lists the options of the ru
 select tests by marks. A mark that one of these reads leaves unknown whether the test
 runs. So does any mark if a name there is not constant.
 
+`declared` on `marks` says how a project declares a mark as its own, which needs no
+assumption: `option` names the option of the runner that lists them, one to a line, in
+the settings of any directory around the test. `by` is a member that code calls with
+that option and a line, and `in` lists the names of the files around the test that can
+do so. The name ends at the first `:` or `(`. A line that is not constant declares
+nothing. What the project's own code does with the mark stays as unknown as before.
+
 A table can state once for its framework the `settings`: the files that the runner reads
 its configuration from. They stand in the order in which it looks for them in one
 directory, each with the `sections` that hold its options. With `needed: true` a file
