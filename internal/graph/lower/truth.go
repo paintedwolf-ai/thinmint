@@ -99,6 +99,38 @@ func composed(v *graph.Value) bool {
 	return v.Kind == expressionKind && len(v.Args) == 2 && (v.Name == symbol(syntax.OpAnd) || v.Name == symbol(syntax.OpOr))
 }
 
+// conjunct is a condition that must hold for another one to be what a check wants.
+type conjunct struct{ holds, written *graph.Value }
+
+// conjuncts splits a condition into those that must all hold for it to be true,
+// or to be false. Neither a or b holds only if both do not.
+func (m maker) conjuncts(at syntax.Node, v *graph.Value, truth bool) []conjunct {
+	switch {
+	case v == nil:
+		return nil
+	case v.Kind == expressionKind && v.Name == "!" && len(v.Args) == 1 && composed(v.Args[0]):
+		return m.conjuncts(at, v.Args[0], !truth)
+	case composed(v) && truth == (v.Name == symbol(syntax.OpAnd)):
+		return append(m.conjuncts(at, v.Args[0], truth), m.conjuncts(at, v.Args[1], truth)...)
+	case truth:
+		return []conjunct{{v, v}}
+	case v.Kind == expressionKind && v.Name == "!" && len(v.Args) == 1:
+		return []conjunct{{v.Args[0], v}}
+	}
+	return []conjunct{{m.expression(at, "!", v), v}}
+}
+
+// places shows a check where its condition is written, if that is in the check.
+func (p conjunct) places(c *graph.Check, at syntax.Node, w state) {
+	if c.Expr = p.written.Raw; !encloses(w.span(at), p.written.Span) {
+		return
+	}
+	if c.CallSite == c.Span {
+		c.CallSite = p.written.Span
+	}
+	c.Span = p.written.Span
+}
+
 // truthOf applies the rule value.falsy to a literal.
 func truthOf(l syntax.LiteralValue, falsy []string) (is, known bool) {
 	if !l.Complete {

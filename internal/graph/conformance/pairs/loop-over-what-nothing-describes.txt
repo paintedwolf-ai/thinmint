@@ -1,0 +1,104 @@
+obligation: "A list can be empty for certain only if the source shows it, as it does for the arguments of the program. Of what nothing describes, not even that is known."
+pairs:
+- surface: py
+  rule: T621
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: go
+  rule: T621
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
+-- py/positive/test_a.py --
+from prod import fetch
+
+
+def test_a():
+    for row in fetch():
+        assert row == "a"
+-- py/control/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
+-- py/control/test_a.py --
+from prod import fetch
+
+
+def test_a():
+    rows = fetch()
+    assert len(rows) == 1
+    for row in rows:
+        assert row == "a"
+-- py/unknown/test_a.py --
+def test_a():
+    for row in fetch():
+        assert row == "a"
+-- go/positive/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for _, row := range fetch() {
+		if row != "a" {
+			t.Fatal(row)
+		}
+	}
+}
+-- go/control/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	rows := fetch()
+	if len(rows) != 1 {
+		t.Fatal(rows)
+	}
+	for _, row := range rows {
+		if row != "a" {
+			t.Fatal(row)
+		}
+	}
+}
+-- go/unknown/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for _, row := range fetch() {
+		if row != "a" {
+			t.Fatal(row)
+		}
+	}
+}

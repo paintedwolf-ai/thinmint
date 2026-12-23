@@ -112,6 +112,7 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	if unsure && guard != nil {
 		guard.Iterates(least, most)
 	}
+	doubted := unsure && l.mayDiffer(guard, map[*graph.Value]bool{})
 	if unsure {
 		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent, ofPath: true})
 	}
@@ -121,11 +122,20 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
 			none.paths[i].unknown = none.paths[i].unknown || unsure
+			if doubted {
+				none.paths[i].turned = &turn{guard, false, none.paths[i].turned}
+			}
 			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 		}
 	}
 	if most == 0 {
 		l.now = flow{env: base.push()}
+	}
+	if doubted {
+		l.now.paths = slices.Clone(l.now.paths)
+		for i := range l.now.paths {
+			l.now.paths[i].turned = &turn{guard, true, l.now.paths[i].turned}
+		}
 	}
 	if most != 1 {
 		l.carried()
@@ -339,33 +349,25 @@ func (l *looping) carried() {
 	}
 }
 
-// mayBeEmpty says that nothing in the source speaks against a value without
-// elements. That holds for what the test is given and for a call that nothing
-// describes. Where the source has the elements, and only this reading does not
-// follow them, it is not known.
+// mayBeEmpty says that the source shows that a value can have no elements, as
+// the arguments that the test program is started with. Nothing says so of what a call gives that is not read, of what the
+// test is given, or of a name that is not declared.
 func (w *knowledge) mayBeEmpty(v *graph.Value, seen map[*graph.Value]bool) bool {
 	switch {
-	case v == nil || v.Unknown:
+	case v == nil || v.Unknown || v.IterKind == graph.IteratorUnknown:
 		return false
 	case seen[v]:
 		return true // or the answer is no already
-	case v.IterKind == graph.IteratorUnknown:
-		return false
+	case w.about[v].stands != nil:
+		return w.mayBeEmpty(w.about[v].stands, seen)
 	case v.IterKind != graph.IteratorNone:
 		seen[v] = true
 		return !slices.ContainsFunc(v.IterSources, func(of *graph.Value) bool {
 			least, _ := w.size(of)
 			return least == 0 && !w.mayBeEmpty(of, seen)
 		})
-	case v.Kind == "id":
-		return !w.about[v].outside
 	case v.Kind == "comprehension" && len(v.Args) > 0:
 		return w.mayBeEmpty(v.Args[0], seen)
-	case v.Kind != "call" || v.Origin == nil || !v.Origin.Unknown || v.Origin.Target != "":
-		return false
-	case v.Receiver != nil:
-		least, _ := w.size(v.Receiver)
-		return least == 0
 	}
-	return true
+	return w.about[v].anySize
 }

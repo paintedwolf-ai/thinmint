@@ -98,7 +98,7 @@ func (w *walker) inert(n syntax.Node, variant string, v *graph.Value) {
 	}
 	operands := v.Args
 	if of := w.about[v].verdict; of != nil {
-		if of.check != nil {
+		if len(of.checks) > 0 {
 			return
 		}
 		operands = append([]*graph.Value{of.subject}, of.operands...)
