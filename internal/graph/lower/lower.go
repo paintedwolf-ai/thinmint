@@ -37,6 +37,7 @@ type meanings interface {
 	Touches(syntax.Node) resolve.Touch
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
 	Named(of resolve.Identity, name string) resolve.Identity
+	Rewritten(resolve.Binding) bool
 	Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption)
 	Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool)
 	Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool)
