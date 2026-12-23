@@ -1,0 +1,59 @@
+obligation: "The method that fails a test can mark a missing throw. It decides the test, where an ordinary check at the same place decides nothing."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def add(n):
+    if n < 0:
+        raise ValueError(n)
+    return n + 1
+-- py/positive/test_a.py --
+from prod import add
+
+
+def test_a():
+    try:
+        add(-1)
+        assert add(1) == 2
+        raise RuntimeError("no error")
+    except ValueError:
+        pass
+-- py/control/prod.py --
+def add(n):
+    if n < 0:
+        raise ValueError(n)
+    return n + 1
+-- py/control/test_a.py --
+import unittest
+
+from prod import add
+
+
+class TestA(unittest.TestCase):
+    def test_a(self):
+        try:
+            add(-1)
+            self.fail("should have raised")
+        except ValueError:
+            pass
+-- py/unknown/test_a.py --
+import unittest
+
+from vendor import add
+
+
+class TestA(unittest.TestCase):
+    def test_a(self):
+        try:
+            add(-1)
+            self.fail("should have raised")
+        except ValueError:
+            pass

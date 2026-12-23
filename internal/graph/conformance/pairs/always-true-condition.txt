@@ -1,0 +1,17 @@
+obligation: "A condition with a part that is written down and always true cannot fail."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  settled: "Whether a written operand is true is always there to read."
+-- py/positive/test_a.py --
+def test_a():
+    assert compute() or "missing"
+-- py/control/test_a.py --
+def test_a():
+    assert compute() or ""

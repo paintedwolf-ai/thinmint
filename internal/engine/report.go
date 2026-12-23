@@ -104,6 +104,9 @@ type Finding struct {
 	BaseUnknown      bool          `json:"base_unknown,omitempty"` // the comparison cannot tell whether this is new
 	Witness          *Witness      `json:"witness,omitempty"`
 	Proof            []query.Step  `json:"proof,omitempty"`
+	// Assumed is what the finding relies on without evidence in the source. Such
+	// a finding never fails the gate.
+	Assumed []graph.Assumption `json:"assumed,omitempty"`
 }
 type AssumedCall struct {
 	Name string     `json:"name"`

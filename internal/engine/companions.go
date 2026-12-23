@@ -27,7 +27,7 @@ func companionCalls(t *graph.Test) []companion {
 		one := companion{target: op.Target, site: op.Span}
 		if len(t.Checks) <= 64 && len(op.Results) == 1 && len(t.Operations) <= 128 {
 			v := op.Results[0]
-			if !v.Unknown && !v.Killed && t.Supports(v) {
+			if !v.Unknown && !v.Killed && !v.Mutated && t.Supports(v) {
 				for _, c := range t.Checks {
 					if subject, p, ok := lower(c); ok && subject == v && p.op == "equal" && len(c.Controls) == 0 {
 						one.accepted = p.want

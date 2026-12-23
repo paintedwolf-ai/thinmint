@@ -1,0 +1,28 @@
+obligation: "A property gives what its function returns. A method that is not called is always true."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "What an annotation gives that is not known is not always true, so the check is not certain to pass."
+-- py/positive/test_a.py --
+class Box:
+    def closed(self):
+        return False
+
+
+def test_a():
+    box = Box()
+    assert box.closed
+-- py/control/test_a.py --
+class Box:
+    @property
+    def closed(self):
+        return False
+
+
+def test_a():
+    box = Box()
+    assert box.closed

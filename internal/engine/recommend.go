@@ -362,7 +362,7 @@ func groundedExpectedForOperation(fileTests []*graph.Test, curTest *graph.Test, 
 // same resolved target with equivalent inputs). Abstains ("") when uncertain,
 // ungrounded, or conflicting.
 func rejectingKindForConstraintObservation(fileTests []*graph.Test, v *constraintObservation, alt answer) (string, graph.Span) {
-	if v == nil || v.uncertain || alt.Kind == "" {
+	if v == nil || v.uncertain || v.part.v != nil || alt.Kind == "" {
 		return "", graph.Span{}
 	}
 	var expected answer

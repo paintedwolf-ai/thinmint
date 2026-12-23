@@ -1,0 +1,322 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// branch evaluates a choice between arms. As an expression it has the value of
+// the arm that is taken.
+func (w *walker) branch(n syntax.Node) *graph.Value {
+	b := &branching{walker: w, n: n, base: w.fork(), result: w.temporary()}
+	if s := n.One(syntax.PartSubject); s.Valid() {
+		b.subject = w.value(s)
+	}
+	arms := b.arms()
+	if n.Has(syntax.IsBreakable) || n.Label() != "" {
+		to := &target{node: n, frame: w.frame, breaks: n.Has(syntax.IsBreakable)}
+		w.targets = append(w.targets, to)
+		out := w.exits(arms)
+		w.targets = w.targets[:len(w.targets)-1]
+		w.take(b.base, out, func(l *leaving) bool { return l.to == to })
+	} else {
+		arms()
+	}
+	return w.now.env.get(b.result)
+}
+
+// branching is the reading of one branch.
+type branching struct {
+	*walker
+	n       syntax.Node
+	subject *graph.Value
+	base    *env
+	result  *slot
+}
+
+func (b *branching) arms() func() {
+	arms := b.n.All(syntax.PartArms)
+	if b.n.Attr(syntax.AttrOrder) == "any" || b.n.Attr(syntax.AttrDecided) == "build" {
+		return func() { b.anyArm(arms) }
+	}
+	return func() { b.firstArm(arms) }
+}
+
+// firstArm tries the arms in order. The default is tried last wherever it is
+// written, and an arm that falls continues in the one written after it.
+func (b *branching) firstArm(arms []syntax.Node) {
+	entered := make([]flow, len(arms))
+	guards := make([]*graph.Value, len(arms))
+	certain := make([]bool, len(arms)) // no path goes on without the arm
+	last := -1
+	for i, arm := range arms {
+		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 && leftOut(arm) {
+			last = i
+			continue
+		}
+		guards[i] = b.condition(arm)
+		if len(arms) == 1 && (chooser{b.walker}).onlyOutput(arm) {
+			b.inert(arm.One(syntax.PartTest), "output_only", guards[i])
+		}
+		entered[i], b.now = b.split(guards[i])
+		certain[i] = entered[i].live() && !b.now.live()
+		if i == len(arms)-1 && last < 0 && certain[i] && b.takesAll(arm, guards[i]) {
+			last, guards[i] = i, nil
+		}
+	}
+	var ended []flow
+	var otherwise *graph.Value // the condition that leads to the default
+	if last >= 0 {
+		if !certain[last] {
+			entered[last] = b.now
+		}
+		otherwise = b.otherwise(arms[last], guards)
+		certain[last] = true
+		for i := range arms {
+			certain[last] = certain[last] && (i == last || !entered[i].live())
+		}
+	} else {
+		b.in("branch", b.n, true, func() {})
+		ended = append(ended, b.now)
+	}
+	var falling flow
+	for i, arm := range arms {
+		b.now = entered[i]
+		if falling.live() {
+			b.now = b.join(b.base, b.now, falling)
+			falling = flow{}
+		}
+		var avoided *graph.Value
+		if i == last && !slices.ContainsFunc(arms, func(a syntax.Node) bool { return a.Has(syntax.IsFalls) }) {
+			avoided = otherwise
+		}
+		if c := b.arm(arm, guards[i], avoided, certain[i]); c != nil {
+			stated := guards[i : i+1]
+			if i == last {
+				stated = guards
+			}
+			b.recordOnOthers(c, stated, entered[i+1:], ended)
+		}
+		if arm.Has(syntax.IsFalls) {
+			falling = b.now
+		} else {
+			ended = append(ended, b.now)
+		}
+	}
+	b.now = b.join(b.base, append(ended, falling)...)
+}
+
+// takesAll says that a pattern takes whatever the arms before it leave, as a
+// default does.
+func (b *branching) takesAll(arm syntax.Node, guard *graph.Value) bool {
+	lit := b.about[guard].literal
+	return lit != nil && lit.Form == "bool" && lit.Value == "true" && !arm.One(syntax.PartTest).Valid()
+}
+
+// leftOut says that a part which a node lacks is not in the source either, and
+// was not merely left unread.
+func leftOut(n syntax.Node) bool { return len(n.All(syntax.PartUnread)) == 0 }
+
+// otherwise is true where none of the conditions is.
+func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.Value {
+	var one *graph.Value
+	for _, c := range conditions {
+		if c != nil {
+			one = b.either(one, c, at)
+		}
+	}
+	if one == nil {
+		return nil
+	}
+	return b.expression(at, "!", one)
+}
+
+// recordOnOthers records the check that a failing arm states on the paths that
+// do not take the arm. What the check states is then no choice of the test.
+func (b *branching) recordOnOthers(c *graph.Check, stated []*graph.Value, groups ...[]flow) {
+	for _, flows := range groups {
+		for i := range flows {
+			for j := range flows[i].paths {
+				b.recordOn(&flows[i].paths[j], c)
+				for _, guard := range stated {
+					flows[i].paths[j].turned = flows[i].paths[j].turned.without(guard)
+				}
+			}
+		}
+	}
+}
+
+// anyArm is a choice that the source does not decide. Every arm may be taken,
+// and with a decision of the build perhaps none.
+func (b *branching) anyArm(arms []syntax.Node) {
+	start := b.now
+	covered := slices.ContainsFunc(arms, func(a syntax.Node) bool { return !a.One(syntax.PartTest).Valid() })
+	var ended []flow
+	if b.n.Attr(syntax.AttrDecided) != "build" {
+		covered = true
+	}
+	for _, arm := range arms {
+		which, known := b.built(arm)
+		if known && !which {
+			continue
+		}
+		b.now = flow{start.paths, start.env.push()}
+		if !known {
+			if b.n.Attr(syntax.AttrDecided) == "build" {
+				b.tell(unknown{reason: "code that only some builds have", at: arm, extent: graph.VariableExtent, ofPath: true})
+			}
+			b.now.paths = slices.Clone(start.paths)
+			for i := range b.now.paths {
+				b.now.paths[i].unknown = b.now.paths[i].unknown || b.n.Attr(syntax.AttrDecided) == "build"
+			}
+		}
+		if test := arm.One(syntax.PartTest); test.Valid() && b.n.Attr(syntax.AttrDecided) != "build" {
+			b.run(test) // what the arm waits for
+		}
+		b.arm(arm, nil, nil, false)
+		ended = append(ended, b.now)
+		if known {
+			covered = true
+			break
+		}
+	}
+	if !covered {
+		ended = append(ended, start)
+	}
+	b.now = b.join(b.base, ended...)
+}
+
+// built says whether the build is known to keep an arm.
+func (b *branching) built(arm syntax.Node) (is, known bool) {
+	if b.n.Attr(syntax.AttrDecided) != "build" {
+		return false, false
+	}
+	test := arm.One(syntax.PartTest)
+	if !test.Valid() {
+		return false, false
+	}
+	if test.Kind() == syntax.Name {
+		is, known = b.rules.BuildNames[test.Name()]
+		return is, known
+	}
+	if c, ok := b.Constant(test); ok {
+		return truthOf(c.Literal, b.rules.ValueFalsy)
+	}
+	return false, false
+}
+
+// arm runs one arm. If all it does is fail the test, it returns the check of
+// the condition that avoids it. A certain failure is not a check. A default has
+// no guard of its own, and otherwise says what leads to it.
+func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain bool) *graph.Check {
+	if guard != nil {
+		b.controls = append(b.controls, guard)
+		defer func() { b.controls = b.controls[:len(b.controls)-1] }()
+	}
+	before, from := len(b.test.Checks), len(b.out)
+	reached := b.now.live()
+	b.level++
+	defer func() { b.level-- }()
+	b.now.paths = slices.Clone(b.now.paths)
+	for i := range b.now.paths {
+		b.now.paths[i].failed = min(b.now.paths[i].failed, b.level-1)
+	}
+	if !reached && guard != nil {
+		// What a check states does not depend on a path that leads to it.
+		b.now.paths = []path{{}}
+		unknowns := len(b.test.Unknowns)
+		defer func() {
+			b.out, b.now, b.test.Unknowns = b.out[:from], flow{env: b.now.env.push()}, b.test.Unknowns[:unknowns]
+		}()
+	}
+	region := b.in("branch", arm, true, func() {
+		for _, p := range arm.All(syntax.PartPatterns) {
+			b.bind(p, b.subject)
+		}
+		b.set(b.result, b.eval(arm.One(syntax.PartBody)))
+	})
+	if b.dependsOnEnd(guard) || b.dependsOnEnd(otherwise) {
+		region.MayBe = "handler"
+	}
+	if guard == nil && reached {
+		guard = otherwise
+	}
+	if guard == nil || certain || len(b.test.Checks) != before {
+		return nil
+	}
+	return b.assertion(arm, guard, from, b.now.allFailed(b.level))
+}
+
+// allFailed says that every path has recorded a failure in this arm and goes on.
+func (f flow) allFailed(arm int) bool {
+	return f.live() && !slices.ContainsFunc(f.paths, func(p path) bool { return p.failed < arm })
+}
+
+// condition is the value that decides whether an arm is taken.
+func (b *branching) condition(arm syntax.Node) *graph.Value {
+	guard := b.decides(arm)
+	if guard == nil {
+		guard = b.made(arm, "id")
+		guard.Unknown = true
+	}
+	return guard
+}
+
+func (b *branching) decides(arm syntax.Node) *graph.Value {
+	var guard *graph.Value
+	for _, p := range arm.All(syntax.PartPatterns) {
+		guard = b.either(guard, binder{b.walker}.matches(p, b.subject), p)
+	}
+	test := arm.One(syntax.PartTest)
+	if !test.Valid() {
+		return guard
+	}
+	if guard == nil {
+		return b.eval(test)
+	}
+	for _, p := range arm.All(syntax.PartPatterns) {
+		b.bind(p, b.subject)
+	}
+	return b.expression(arm, "and", guard, b.eval(test))
+}
+
+func (w *state) either(a, b *graph.Value, at syntax.Node) *graph.Value {
+	if a == nil {
+		return b
+	}
+	return w.expression(at, "or", a, b)
+}
+
+// shortCircuit evaluates the right operand only when the left one requires it.
+func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Value, right func() *graph.Value) *graph.Value {
+	base, result := w.fork(), w.temporary()
+	defer w.now.turnedBefore()()
+	guard := left
+	if op == syntax.OpCoalesce {
+		guard = w.expression(at, "!=", left, w.null(at))
+	}
+	yes, no := w.split(guard)
+	short, long := no, yes
+	if op != syntax.OpAnd {
+		short, long = yes, no
+	}
+	w.now = short
+	w.set(result, left)
+	short, w.now = w.now, long
+	if op == syntax.OpAnd {
+		w.controls = append(w.controls, guard)
+	}
+	var value *graph.Value
+	w.sometimes(func() { value = right() })
+	if op == syntax.OpAnd {
+		w.controls = w.controls[:len(w.controls)-1]
+	}
+	w.set(result, value)
+	w.now = w.join(base, short, w.now)
+	if value == nil {
+		return left
+	}
+	return w.expression(at, symbol(op), left, value)
+}

@@ -1,0 +1,177 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
+
+// spread carries what other code may do to a value to all that it can reach.
+type spread struct{ *state }
+
+// mutated says that code may have changed any member of an object.
+func (w spread) mutated(object *graph.Value) {
+	object.Mutated = true
+	w.test.HasWrites = true
+	w.loseMembers(object, object, map[*graph.Value]bool{})
+}
+
+// lose makes what a slot holds unknown. It depends on what it was and on what
+// may have written it.
+func (w spread) lose(s *slot, by *graph.Value) {
+	if s.ofLoss {
+		w.loseAll(s.object, by)
+		return
+	}
+	before := w.now.env.get(s)
+	v := w.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: s.title(), Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by}})
+	if before != nil {
+		v.Type = before.Type
+		v.Deps = append(v.Deps, before)
+	}
+	w.about[v] = about{was: before}
+	w.set(s, v)
+}
+
+func (s *slot) title() string {
+	if s.object != nil {
+		return s.object.Raw + "." + s.member
+	}
+	return s.name.Name
+}
+
+// given says that a call may have changed what it was given. A structure that
+// is copied only leads to what its fields hold.
+func (w spread) given(v, by *graph.Value) {
+	if v != nil && w.copied(v) {
+		w.loseInside(v, by, map[*graph.Value]bool{})
+		return
+	}
+	w.loseMembers(v, by, map[*graph.Value]bool{})
+}
+
+// loseMembers makes the members of an object unknown, and those of the objects
+// it holds or leads to.
+func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
+	if object == nil || seen[object] {
+		return
+	}
+	w.loseInside(object, by, seen)
+	w.loseAll(object, by)
+	if s := w.about[object].address; s != nil && s.object != object {
+		w.lose(s, by)
+	}
+	w.renew(object, by, nothing)
+	w.loseInside(w.someOf[object], by, seen)
+}
+
+// loseInside does so for the objects that an object holds or leads to, but not
+// for the object itself.
+func (w spread) loseInside(object, by *graph.Value, seen map[*graph.Value]bool) {
+	if object == nil || seen[object] {
+		return
+	}
+	seen[object] = true
+	for _, x := range w.heldBy(object) {
+		w.loseMembers(x, by, seen)
+	}
+}
+
+// heldBy lists what can be reached from a value in one step.
+func (w *state) heldBy(v *graph.Value) []*graph.Value {
+	var out []*graph.Value
+	if holds(v) {
+		out = append(out, v.Args...)
+	}
+	if v.Kind == joinKind {
+		out = append(out, v.Deps...) // it is one of them
+	}
+	if s := w.about[v].address; s != nil && s.object != v {
+		out = append(out, w.now.env.get(s))
+	}
+	if x := w.about[v].stands; x != nil {
+		out = append(out, x)
+	}
+	for _, s := range w.byObject[v] {
+		if x := w.now.env.kept(s); x != nil {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// holds says that the arguments of a value are parts of it.
+func holds(v *graph.Value) bool {
+	return v.Kind == collectionKind || v.Kind == pairKind || v.Kind == spreadKind
+}
+
+// escape notes that other code received a value and may run the functions in
+// it. It returns what those functions see, and loses what they write.
+func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.Value {
+	if v == nil || seen[v] {
+		return nil
+	}
+	seen[v] = true
+	var out []*graph.Value
+	if fn := w.about[v].runs; fn != nil {
+		fn.escaped = true
+		out = w.runsLater(fn, by)
+	}
+	if s := w.about[v].address; s != nil {
+		out = append(out, w.now.env.get(s))
+	}
+	for _, x := range w.heldBy(v) {
+		out = append(out, w.escape(x, by, seen)...)
+	}
+	return out
+}
+
+// inside lists what is held by one of the values, at any depth.
+func (w spread) inside(values []*graph.Value) (out []*graph.Value) {
+	seen := map[*graph.Value]bool{}
+	for next := slices.Clone(values); len(next) > 0; {
+		v := next[0]
+		next = next[1:]
+		if v == nil || seen[v] {
+			continue
+		}
+		seen[v] = true
+		held := w.heldBy(v)
+		out, next = append(out, held...), append(next, held...)
+	}
+	return out
+}
+
+// runsLater loses what a function writes that other code may run at any time,
+// and returns what it sees.
+func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
+	var out []*graph.Value
+	touch := w.Touches(fn.node)
+	for _, b := range slices.Concat(touch.Captures, touch.Reads) {
+		out = append(out, w.now.env.get(w.slotOf(b)))
+	}
+	for _, b := range touch.Writes {
+		if functionAround(b.Scope) != fn.node {
+			w.lose(w.slotOf(b), by)
+		}
+	}
+	return out
+}
+
+// done applies what a summary says that code changes. at finds the values that
+// a change is about.
+func (w spread) done(all []changing, by *graph.Value, at func(changing) []*graph.Value) {
+	for _, c := range all {
+		for _, v := range at(c) {
+			switch {
+			case v == nil:
+			case c.inside:
+				w.loseInside(v, by, map[*graph.Value]bool{})
+			case c.of == anArgument:
+				w.given(v, by)
+			default:
+				w.loseMembers(v, by, map[*graph.Value]bool{})
+			}
+		}
+	}
+}

@@ -6,6 +6,7 @@ pairs:
   positive:
     expect: [clear]
     fails: LC07
+    waits: "after the switch: what a verification of a library checks"
   control:
     expect: [match]
   unknown:

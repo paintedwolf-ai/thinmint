@@ -83,7 +83,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 			}
 		}
 	}
-	c.Value = Returned{returned(row, c.name), len(c.Steps) - 1, c.Chain}
+	c.Value = Returned{Is: returned(row, c.name), Step: len(c.Steps) - 1, Chain: c.Chain}
 	return 1 + len(in.later)
 }
 
@@ -141,6 +141,15 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 		in.parameters = nil
 		row, unknown = m.Check(in.facts())
 		in.named(row)
+	}
+	if _, _, twice := in.placed(); twice && row != nil {
+		bare := *row
+		bare.Operands = nil
+		unknown = append(slices.Clone(unknown), "operands")
+		if len(row.Subject) > 0 {
+			unknown = append(unknown, "subject")
+		}
+		return in, &bare, unknown
 	}
 	return in, row, unknown
 }
@@ -323,7 +332,7 @@ var goesWithout = []string{"argument", "rest", "labeled", "link"}
 // needs reports whether a check means something else without an operand.
 func (s *Step) needs(o frameworks.Operand) bool {
 	switch o.Role {
-	case frameworks.AsTolerance, frameworks.AsLimit, frameworks.AsFailure, frameworks.AsArguments, frameworks.AsCount:
+	case frameworks.AsTolerance, frameworks.AsLimit, frameworks.AsFailure, frameworks.AsArguments, frameworks.AsCount, frameworks.AsMember:
 		return false
 	case frameworks.AsExpected:
 		return s.Row.Kind != ""
