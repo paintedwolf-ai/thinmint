@@ -25,9 +25,9 @@ func TestSubtestRelianceOwnership(t *testing.T) {
 		fmt.Fprintf(&calls, "\t_ = p%02d.Work()\n", i)
 	}
 	files := map[string]string{
-		"alpha_test.go": "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/alpha\"\n)\nfunc useAlpha(t *testing.T) { if alpha.Work() == 0 { t.Fatal() } }\n",
-		"beta_test.go":  "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/beta\"\n)\nfunc useBeta(t *testing.T) { if beta.Work() == 0 { t.Fatal() } }\n",
-		"gamma_test.go": "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/gamma\"\n)\nfunc useGamma(t *testing.T) { if gamma.Work() == 0 { t.Fatal() } }\n",
+		"alpha_test.go": "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/alpha\"\n\t\"example.com/ext/alpha2\"\n)\nfunc useAlpha(t *testing.T) { if alpha.Work() == 0 { t.Fatal() }; _ = alpha2.Work() }\n",
+		"beta_test.go":  "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/beta\"\n\t\"example.com/ext/beta2\"\n)\nfunc useBeta(t *testing.T) { if beta.Work() == 0 { t.Fatal() }; _ = beta2.Work() }\n",
+		"gamma_test.go": "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/gamma\"\n\t\"example.com/ext/gamma2\"\n)\nfunc useGamma(t *testing.T) { if gamma.Work() == 0 { t.Fatal() }; _ = gamma2.Work() }\n",
 		"demo_test.go": fmt.Sprintf(`package demo
 
 import (
