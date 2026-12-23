@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // response is what a double does when it is called: how is a word of the key sets,
@@ -230,6 +231,21 @@ func (c call) unclear(v *graph.Value, reason string) {
 	v.Origin.Unknown = true
 	reach := c.reachable(v, c.values())
 	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
+}
+
+// mayBeAnswered notes a call that is not resolved while a double stands. It may
+// call what was replaced, by a name of its own or in a function it is given.
+func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
+	callee := c.at.One(syntax.PartCallee)
+	known := callee.Valid() && c.Identity(callee).Outcome != resolve.Unknown
+	if known && !slices.ContainsFunc(reach, func(v *graph.Value) bool { return c.about[v].runs != nil }) {
+		return
+	}
+	for _, d := range c.standing.begun {
+		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value {
+			d.made.Replacement.Possible = append(d.made.Replacement.Possible, op)
+		}
+	}
 }
 
 // reached says whether a double took the place of the original: not where the

@@ -50,18 +50,13 @@ func (w *state) unknown(u unknown) {
 }
 
 // reports leaves a path open on which a check failed and was caught, if code
-// that may fail the test runs for that reason: no other path comes here, or it
-// gets a value that no other path has.
+// that may fail the test runs for that reason: no path without a failure comes
+// here, or none of those has a value that it gets.
 func (w *state) reports(u unknown) {
-	var others []path
-	for _, p := range w.now.paths {
-		if !p.swallowed {
-			others = append(others, p)
-		}
-	}
-	if len(others) == len(w.now.paths) {
+	if !slices.ContainsFunc(w.now.paths, func(p path) bool { return p.swallowed }) {
 		return
 	}
+	others := slices.DeleteFunc(slices.Clone(w.now.paths), func(p path) bool { return p.handled })
 	w.now.paths = slices.Clone(w.now.paths)
 	for i := range w.now.paths {
 		p := &w.now.paths[i]
