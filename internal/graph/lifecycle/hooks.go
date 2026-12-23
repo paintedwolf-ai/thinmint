@@ -28,35 +28,43 @@ func (p planned) stage() int {
 	return forTest
 }
 
-// addHooks lists what runs before and after the test. What a scope runs after
-// the test comes before what the scopes around it run.
-func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
-	var before, after [stages][]Hook
+// schedule holds what runs before and after a test.
+type schedule struct{ before, after [stages][]Hook }
+
+// around adds a hook inside all that are there. What it does after the test
+// comes first then.
+func (s *schedule) around(p planned) {
+	at := p.stage()
+	s.before[at] = append(s.before[at], p.hook)
+	if p.hook.Around.Valid() {
+		s.after[at] = slices.Insert(s.after[at], 0, p.hook)
+	}
+}
+
+// unasked schedules the hooks and providers that run without being asked for.
+// What a scope runs after the test comes before what the scopes around it run.
+func (e *engine) unasked(t *Test, f *found, scopes []*scope, in *inputs) *schedule {
+	out := &schedule{}
 	in.ran = map[syntax.Node]bool{}
 	for _, name := range e.searchedFiles(surface(f.at)) {
 		for _, s := range slices.Backward(in.outward(f.at.Tree(), name)) {
 			for _, p := range e.hooksOf(s, name, f, in, &t.Gaps) {
 				t.assume(p.role)
-				at := p.stage()
-				before[at] = append(before[at], p.hook)
-				if p.hook.Around.Valid() {
-					after[at] = slices.Insert(after[at], 0, p.hook)
-				}
+				out.around(p)
 			}
 		}
 	}
-	scopes = reaching(scopes)
 	for i, s := range scopes {
 		if s.kind == inClass {
 			if h, ok := e.constructor(t, f, s, in, i == len(scopes)-1); ok {
-				before[building] = append(before[building], h)
+				out.before[building] = append(out.before[building], h)
 			}
 		}
 		var early, last [stages][]Hook
 		for _, p := range e.hooksOf(s, "", f, in, &t.Gaps) {
 			at := p.stage()
 			if p.row.When != "after" {
-				before[at] = append(before[at], p.hook)
+				out.before[at] = append(out.before[at], p.hook)
 			}
 			switch {
 			case p.row.When == "after" && p.first():
@@ -67,19 +75,11 @@ func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 				last[at] = slices.Insert(last[at], 0, p.hook)
 			}
 		}
-		for at := range after {
-			after[at] = slices.Concat(early[at], last[at], after[at])
+		for at := range out.after {
+			out.after[at] = slices.Concat(early[at], last[at], out.after[at])
 		}
 	}
-	for _, p := range e.asked(t, f, scopes, in) {
-		at := p.stage()
-		before[at] = append(before[at], p.hook)
-		if p.hook.Around.Valid() {
-			after[at] = slices.Insert(after[at], 0, p.hook)
-		}
-	}
-	t.Before = slices.Concat(before[:]...)
-	t.After = slices.Concat(after[forTest], after[forScope])
+	return out
 }
 
 // searchedFiles lists the names of the files outside the test's own in which
@@ -195,8 +195,7 @@ func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
 	return h
 }
 
-// asked lists the providers that annotations name. One that the test has
-// already, through a parameter or unasked, runs only once.
+// asked lists the providers that annotations name, without those that run unasked.
 func (e *engine) asked(t *Test, f *found, scopes []*scope, in *inputs) []planned {
 	roles := slices.Clone(f.others)
 	for _, s := range slices.Backward(scopes) {
@@ -224,7 +223,7 @@ func (e *engine) asked(t *Test, f *found, scopes []*scope, in *inputs) []planned
 				switch {
 				case reason != "":
 					t.Gaps = append(t.Gaps, Gap{At: n, Reason: reason})
-				case d.decl.Valid() && !d.unasked() && !fedBy(t.Inputs, d.body.node, map[syntax.Node]bool{}) && !slices.ContainsFunc(out, func(p planned) bool { return p.decl == d.decl }):
+				case d.decl.Valid() && !d.runsUnasked() && !slices.ContainsFunc(out, func(p planned) bool { return p.decl == d.decl }):
 					out = append(out, planned{d, e.hook(d, d.scope, in, &t.Gaps)})
 				}
 			}
@@ -236,8 +235,8 @@ func (e *engine) asked(t *Test, f *found, scopes []*scope, in *inputs) []planned
 // first reports whether a hook runs before the others of its scope.
 func (d declared) first() bool { return d.row.Order == "first" }
 
-// unasked reports whether a provider runs for every test in its reach.
-func (d declared) unasked() bool { return d.row.When != "" }
+// runsUnasked reports whether a provider runs for every test in its reach.
+func (d declared) runsUnasked() bool { return d.row.When != "" }
 
 // fedBy reports whether some inputs take a provider, themselves or through others.
 func fedBy(inputs []Input, provider syntax.Node, seen map[syntax.Node]bool) bool {
