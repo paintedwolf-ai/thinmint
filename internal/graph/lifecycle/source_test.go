@@ -949,7 +949,7 @@ func TestProvidersThatReplaceOthers(t *testing.T) {
 func TestHelpersThatCallEachOther(t *testing.T) {
 	t.Parallel()
 	for n, cut := range map[int]bool{5: false, 8: true} {
-		source := "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) { f0(t) }\n"
+		source := "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tt.Run(\"a\", func(t *testing.T) { f0(t) })\n\tlate(t)\n}\n\nfunc late(t *testing.T) { t.Run(\"b\", func(t *testing.T) {}) }\n"
 		for i := range n {
 			source += fmt.Sprintf("\nfunc f%d(t *testing.T) {\n", i)
 			for j := range n {
@@ -960,8 +960,17 @@ func TestHelpersThatCallEachOther(t *testing.T) {
 			source += "}\n"
 		}
 		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": source})
-		if len(tests) != 1 || strings.Contains(gaps(tests[0]), "than are followed") != cut {
-			t.Errorf("%d helpers: got %q, gaps %q", n, summary(tests), gaps(tests[0]))
+		want := 3
+		if cut {
+			want = 2 // the helper after them is not followed, and the test around it says so
+		}
+		if len(tests) != want {
+			t.Fatalf("%d helpers: got %q", n, summary(tests))
+		}
+		for _, x := range tests[:2] {
+			if strings.Contains(gaps(x), "than are followed") != cut {
+				t.Errorf("%d helpers: %s has the gaps %q", n, x.Name, gaps(x))
+			}
 		}
 	}
 }
@@ -1007,5 +1016,73 @@ func TestMarksThatTheProjectDeclares(t *testing.T) {
 	both := read(t, map[string]string{"test_a.py": slow, "pytest.ini": ini + "    slow\n", "conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"})[0]
 	if both.Runs.Runs || len(both.Assumed) != 0 {
 		t.Errorf("declared, and read by the project: runs is %t, assumed %v", both.Runs.Runs, both.Assumed)
+	}
+}
+
+// A fixture is made once for a test, where it is first needed: by one that runs
+// unasked, then by one that a mark names, then by the parameters in their order.
+func TestTheOrderOfProviders(t *testing.T) {
+	t.Parallel()
+	const head, fixture = "import pytest\n\n", "@pytest.fixture\ndef %s(%s):\n    return '%s'\n\n"
+	conftest := head + fmt.Sprintf(fixture, "total", "", "conftest total")
+	shop := head + fmt.Sprintf(fixture, "total", "price", "file total") + fmt.Sprintf(fixture, "price", "", "file price")
+	auto := strings.Replace(fmt.Sprintf(fixture, "clean", "total", "clean"), "fixture", "fixture(autouse=True)", 1)
+	class := func(mark, takes, params string) string {
+		return mark + "class TestShop:\n    @pytest.fixture\n    def price(self, " + takes + "):\n        return 'class price'\n\n    def test_a(self, " + params + "):\n        pass\n"
+	}
+	const inward = "class price takes conftest total, file total takes class price"
+	const outward = "class price takes file total, file total takes file price"
+	const own = "class price takes file price, file total takes class price"
+	for name, c := range map[string]struct{ source, want string }{
+		"the first parameter":    {class("", "total", "total, price"), inward},
+		"the other one first":    {class("", "total", "price, total"), outward},
+		"one unasked":            {auto + class("", "total", "total, price"), inward},
+		"one unasked, turned":    {auto + class("", "total", "price, total"), inward},
+		"one of a mark":          {class("@pytest.mark.usefixtures('total')\n", "total", "price, total"), inward},
+		"another one of a mark":  {class("@pytest.mark.usefixtures('price')\n", "total", "total, price"), outward},
+		"its own name":           {auto + class("", "price", "total, price"), own},
+		"its own name, turned":   {auto + class("", "price", "price, total"), own},
+		"its own name, no other": {class("", "price", "total, price"), own},
+		"its own, none, turned":  {class("", "price", "price, total"), own},
+	} {
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"conftest.py": conftest, "test_a.py": shop + c.source})
+		if err != nil || len(tests) != 1 || len(tests[0].Gaps) != 0 {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		got := map[string]bool{}
+		says := func(n syntax.Node) string { return strings.Split(n.Tree().Source(n.Span()), "'")[1] }
+		var walk func(from string, inputs []Input)
+		walk = func(from string, inputs []Input) {
+			for _, in := range inputs {
+				if from != "" {
+					got[from+" takes "+says(in.Provider)] = true
+				}
+				walk(says(in.Provider), in.Inputs)
+			}
+		}
+		walk("", tests[0].Inputs)
+		if s := strings.Join(slices.Sorted(maps.Keys(got)), ", "); s != c.want {
+			t.Errorf("%s: got %q, want %q", name, s, c.want)
+		}
+	}
+}
+
+// A name that the rows of a test fill has the value of the row for its fixtures too.
+func TestRowsThatReplaceAProvider(t *testing.T) {
+	t.Parallel()
+	const fixtures = "import pytest\n\n@pytest.fixture\ndef price():\n    return 3\n\n@pytest.fixture\ndef total(price):\n    return price\n\n"
+	const replaced = "a row of the test replaces what a provider takes"
+	for name, c := range map[string]struct {
+		source string
+		gap    bool
+	}{
+		"filled by a row":     {"@pytest.mark.parametrize('price', [1, 2])\ndef test_a(price, total):\n    pass\n", true},
+		"another name filled": {"@pytest.mark.parametrize('rate', [1, 2])\ndef test_a(rate, total):\n    pass\n", false},
+		"no rows":             {"def test_a(price, total):\n    pass\n", false},
+	} {
+		x := read(t, map[string]string{"test_a.py": fixtures + c.source})[0]
+		if strings.Contains(gaps(x), replaced) != c.gap || !c.gap && len(x.Gaps) != 0 {
+			t.Errorf("%s: gaps %q", name, gaps(x))
+		}
 	}
 }
