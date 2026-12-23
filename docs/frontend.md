@@ -1407,6 +1407,15 @@ for the elements of the subject, or `when` the operand with the role `condition`
 holds. JUnit's `assumingThat` has `calls_back: when`, and the test goes on either
 way.
 
+**`receiver`** is the full name of a type. In the block of the call, a bare name is looked up
+among the members of that type before imports and before what is declared outside
+the block, and after what is declared inside it. MockK's `verify { x.save(any()) }`
+finds `any` this way, and so does a Ruby block that `instance_eval` runs. Only a
+member that a table lists for the type, or for one of its bases, has that identity. Any
+other name is looked up further out, on the [assumption](#assumptions) that the type does
+not have it. Lifecycle rows have the field too. All alternatives of a name must
+state the same type, or it is unknown. An option cannot change it.
+
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
 `expect.hasAssertions()`, Tape's `plan` and `end` and PHPUnit's
@@ -1468,7 +1477,9 @@ was read before the replacement began.
 rows, and a row can have its own. Whether a handler catches the failure follows from
 the bases of that type, and without `throws` it is unknown. `derives` in the header gives
 the bases of the framework's own failure types, in the form of `failure.types`, up to
-ones that the language lists. A type without an entry stays unknown.
+ones that the language lists. A type without an entry stays unknown. It also gives the
+bases of the type of a [receiver](#effects-that-are-not-checks), up to a `provided` type
+that the table binds.
 
 An exit is one fact with a kind, the region it leaves, a certainty and a span.
 Which spelling produced it is not part of the fact. Where routes join, each keeps

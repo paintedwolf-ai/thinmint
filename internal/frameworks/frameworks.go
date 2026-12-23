@@ -28,7 +28,7 @@ type Table struct {
 	Surfaces  []string
 	Bind      []Binding
 	Throws    string                 // the type that a failing check raises
-	Derives   map[string][]string    // the bases of the framework's own failure types
+	Derives   map[string][]string    // the bases of the framework's own failure types, and of what it provides
 	Checks    map[string][]*CheckRow // more than one are alternatives
 	Lifecycle map[string][]*LifecycleRow
 }
@@ -111,8 +111,8 @@ func table(src docload.Source, dir string, known map[string]body) (*Table, error
 	switch {
 	case dir == "checks":
 		t.Checks, err = decodeRows[CheckRow](b.stated())
-	case b.failure != nil || b.throws != "" || b.derives != nil:
-		err = doc.Errorf("failure, throws and derives are about checks")
+	case b.failure != nil || b.throws != "":
+		err = doc.Errorf("failure and throws are about checks")
 	default:
 		t.Lifecycle, err = decodeRows[LifecycleRow](b.names)
 	}
@@ -196,21 +196,24 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 		b = b.over(base)
 	}
 	for _, surface := range h.Surfaces {
-		if err := derived(doc, surface, b.derives); err != nil {
+		if err := derived(doc, surface, h.Bind, b.derives); err != nil {
 			return nil, body{}, err
 		}
 	}
 	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws, Derives: b.derives}, b, nil
 }
 
-// derived checks that every failure type of a table leads to one that the
-// language lists.
-func derived(doc *docload.Node, name string, derives map[string][]string) error {
+// derived checks that every type with bases leads to a failure type that the
+// language lists, or to a provided type that the table binds.
+func derived(doc *docload.Node, name string, bind []Binding, derives map[string][]string) error {
 	i := slices.IndexFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == name })
 	listed := language.Surfaces()[i].Rules.FailureTypes
 	ends := map[string]bool{listed.Root: true}
 	for t := range listed.Parents {
 		ends[t] = true
+	}
+	for _, b := range bind {
+		ends[b.Provided] = true
 	}
 	for range derives { // each round settles one type at least
 		for t, bases := range derives {
@@ -221,7 +224,7 @@ func derived(doc *docload.Node, name string, derives map[string][]string) error 
 	}
 	for _, t := range slices.Sorted(maps.Keys(derives)) {
 		if !ends[t] {
-			return doc.Errorf("%s does not lead to a failure type that %s lists", t, name)
+			return doc.Errorf("%s does not lead to a failure type that %s lists, or to a provided type of this table", t, name)
 		}
 	}
 	return nil
