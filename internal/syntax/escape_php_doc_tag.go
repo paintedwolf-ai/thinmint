@@ -20,7 +20,7 @@ func phpDocTag(c *converter, it item, _ groups, rest *rule) []*Draft {
 		return out
 	}
 	comment := it.node.PrevSibling()
-	if comment == nil || comment.Kind() != "comment" {
+	if !comment.is(phpComment) {
 		return out
 	}
 	span := spanOf(item{node: comment})

@@ -8,6 +8,13 @@ import (
 	"unicode/utf8"
 )
 
+var (
+	pythonNames = namesOf("python")
+
+	pythonStart, pythonContent, pythonEnd  = pythonNames.kind("string_start"), pythonNames.kind("string_content"), pythonNames.kind("string_end")
+	pythonHole, pythonBrace, pythonEscaped = pythonNames.kind("interpolation"), pythonNames.kind("escape_interpolation"), pythonNames.kind("escape_sequence")
+)
+
 func children(n *node) []*node {
 	var out []*node
 	for i := range n.ChildCount() {
@@ -71,21 +78,24 @@ func pythonNumber(l literal) ([]piece, bool) {
 func pythonString(l literal) ([]piece, bool) {
 	out, ok, raw, bytes := []piece{{}}, true, false, false
 	for _, part := range children(l.node) {
-		switch part.Kind() {
-		case "string_start":
+		switch {
+		case part.is(pythonStart):
 			raw = strings.ContainsAny(textOf(part, l.source), "rR")
 			bytes = strings.ContainsAny(textOf(part, l.source), "bB")
-		case "interpolation":
+		case part.is(pythonHole):
 			out = append(out, piece{node: part})
-		case "string_content":
+		case part.is(pythonContent):
 			at, end := part.ByteRange()
 			for _, e := range children(part) {
 				start, after := e.ByteRange()
 				text := string(l.source[start:after])
 				switch {
-				case e.Kind() == "escape_interpolation":
+				case e.is(pythonBrace):
 					text = text[:1] // {{ or }}
-				case e.Kind() != "escape_sequence" || raw:
+				case !e.is(pythonEscaped):
+					ok = false
+					continue
+				case raw:
 					continue
 				default:
 					var read bool

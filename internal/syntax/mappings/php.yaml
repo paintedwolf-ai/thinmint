@@ -105,7 +105,7 @@ kinds:
     cases:
     - {when: [{has: {child: [statement]}}], is: block, parts: {items: {child: [statement]}}, ignores: {declare_directive: how PHP compiles the file}}
     - {transparent: none}
-  declare_directive: {transparent: none}
+  declare_directive: {transparent: none, ignores: {literal: how PHP compiles the file}}
   goto_statement: {opaque: goes on elsewhere in the function, jumps: true}
   named_label_statement: {opaque: a goto can arrive here}
   return_statement: {is: exit, set: {form: return}, parts: {value: {child: [expression]}}}

@@ -124,6 +124,8 @@ func TestKeysWithoutAMeaning(t *testing.T) {
 		"parts beside cases":            {"{parts: {body: {child: [_expression]}}, cases: [{" + when + ", " + rest + "}" + last, file(rest)},
 		"ignores all of a node":         {"{transparent: true, ignores: {any: \"a reason\"}}", "{transparent: none, ignores: {any: \"a reason\"}}"},
 		"ignores in a condition":        {"{cases: [{when: [{has: {child: [_expression], ignores: {block: \"a reason\"}}}], transparent: true}" + last, file("transparent: true")},
+		"opaque without a reason":       {body("{is: opaque}"), body("{is: opaque, set: {reason: a}}")},
+		"codec of another grammar":      {"{decode: rust_text}", "{decode: go_string}"},
 		"set beside opaque":             {"{opaque: a, set: {until: function}}", "{opaque: a, jumps: true}"},
 		"parts beside opaque":           {"{opaque: a, parts: {body: {child: [_expression]}}}", "{opaque: a}"},
 		"as beside opaque":              {"{opaque: a, as: block}", "{opaque: a}"},
