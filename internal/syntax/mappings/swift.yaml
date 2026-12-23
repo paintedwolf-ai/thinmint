@@ -1,0 +1,751 @@
+grammar: swift
+# Words that the grammar gives as text of a node.
+reserved: [async, rethrows, throws, "_", "!!", "!?", "!==", "&=", "<<=", ">>=", "^=", "|=", _exported, defer, init, self, "==", "!=", "===", "<", "<=", ">", ">=", "&&", "||", "??", "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "~=", "&+", "&-", "&*", "&<<", "&>>"]
+separators: [",", ";"]
+groups:
+  _literal: [bin_literal, boolean_literal, hex_literal, integer_literal, line_string_literal, multi_line_string_literal, nil_literal, oct_literal, raw_string_literal, real_literal, regex_literal]
+  _infix: [additive_expression, bitwise_operation, comparison_expression, conjunction_expression, disjunction_expression, equality_expression, infix_expression, multiplicative_expression, nil_coalescing_expression]
+  # What a wrong operand can go through.
+  _operator: [_infix, as_expression, await_expression, call_expression, check_expression, navigation_expression, open_end_range_expression, open_start_range_expression, postfix_expression, prefix_expression, range_expression, ternary_expression, try_expression]
+  _value: [_literal, _operator, array_literal, assignment, availability_condition, bang, constructor_expression, consume_expression, custom_operator, diagnostic, dictionary_literal, discard_statement, fully_open_range, if_statement, key_path_expression, key_path_string_expression, lambda_literal, macro_invocation, playground_literal, selector_expression, self_expression, simple_identifier, special_literal, super_expression, switch_statement, tuple_expression, unsafe_expression, value_pack_expansion, value_parameter_pack]
+  _declaration: [associatedtype_declaration, class_declaration, deinit_declaration, function_declaration, import_declaration, init_declaration, macro_declaration, operator_declaration, precedence_group_declaration, property_declaration, protocol_declaration, protocol_function_declaration, protocol_property_declaration, subscript_declaration, typealias_declaration]
+  _statement: [_value, _declaration, control_transfer_statement, do_statement, for_statement, guard_statement, repeat_while_statement, while_statement]
+  _type: [array_type, bracket_qualified_type, dictionary_type, existential_type, function_type, metatype, opaque_type, optional_type, protocol_composition_type, suppressed_constraint, tuple_type, type_pack_expansion, type_parameter_pack, user_type]
+  # An operator that stands where a value does.
+  _operator_name: ["'!='", "'!=='", "'%'", "'%='", "'&'", "'*'", "'*='", "'+'", "'++'", "'+='", "'-'", "'--'", "'-='", "'/'", "'/='", "'<'", "'<<'", "'<='", "'='", "'=='", "'==='", "'>'", "'>='", "'>>'", "'^'", "'|'", "'~'"]
+  _suffix: [call_suffix, constructor_suffix]
+shared:
+  annotations: {in: [{child: [modifiers]}, {child: [attribute]}]}
+  static: {any: [{child: ["'class'"]}, {in: [{child: [modifiers]}, {child: [property_modifier]}, {child: ["'class'", "'static'"]}]}]}
+  override: {in: [{child: [modifiers]}, {child: [member_modifier]}, {child: ["'override'"]}]}
+  open: {in: [{child: [modifiers]}, {child: [visibility_modifier]}, {child: ["'open'"]}]}
+  # private(set) is about writing only.
+  private: {in: [{child: [modifiers]}, {child: [visibility_modifier], where: [{lacks: {child: ["'set'"]}}]}, {child: ["'fileprivate'", "'private'"]}]}
+  type_parameters: {in: [{child: [type_parameters]}, {child: [type_parameter]}]}
+  bases: {in: [{child: [inheritance_specifier]}, {field: inherits_from}]}
+  # The grammar gives a type the field `name`, in place of its own.
+  result: {any: [{field: name, after: "'->'"}, {field: return_type, after: "'->'", where: [{kind: [_type]}]}]}
+  parameters:
+    every: {split: "','", after: "'('", before: "')'", where: [{has: {child: [parameter]}}]}
+    cases:
+    - {when: [{has: {in: [{item: true}, {child: [parameter]}, {child: ["'...'"]}]}}], is: parameter, set: {variadic: list, label: {from: {in: [{item: true}, {child: [parameter]}, {any: [{field: external_name}, {field: name, before: "':'"}]}, {self: true, where: [{lacks: {self: true, where: [{word: ["_"]}]}}]}]}, decode: swift_name}}, parts: {annotations: {in: [{item: true}, {child: [attribute]}]}, target: {in: [{item: true}, {child: [parameter]}, {field: name, before: "':'"}]}, type: {in: [{item: true}, {child: [parameter]}, {field: name, after: "':'"}]}}}
+    - {when: [{has: {in: [{item: true}, {child: [parameter]}, {child: [parameter_modifiers]}, {child: [parameter_modifier]}, {child: ["'inout'"]}]}}], is: parameter, set: {by: reference, label: {from: {in: [{item: true}, {child: [parameter]}, {any: [{field: external_name}, {field: name, before: "':'"}]}, {self: true, where: [{lacks: {self: true, where: [{word: ["_"]}]}}]}]}, decode: swift_name}}, parts: {annotations: {in: [{item: true}, {child: [attribute]}]}, target: {in: [{item: true}, {child: [parameter]}, {field: name, before: "':'"}]}, type: {in: [{item: true}, {child: [parameter]}, {field: name, after: "':'"}]}}}
+    - {when: [{has: {in: [{item: true}, {child: [parameter]}, {child: [parameter_modifiers]}, {child: [parameter_modifier]}, {child: ["'@autoclosure'"]}]}}], is: parameter, set: {by: name, label: {from: {in: [{item: true}, {child: [parameter]}, {any: [{field: external_name}, {field: name, before: "':'"}]}, {self: true, where: [{lacks: {self: true, where: [{word: ["_"]}]}}]}]}, decode: swift_name}}, parts: {annotations: {in: [{item: true}, {child: [attribute]}]}, target: {in: [{item: true}, {child: [parameter]}, {field: name, before: "':'"}]}, type: {in: [{item: true}, {child: [parameter]}, {field: name, after: "':'"}]}, default: {in: [{item: true}, {field: default_value}]}}}
+    - {is: parameter, set: {label: {from: {in: [{item: true}, {child: [parameter]}, {any: [{field: external_name}, {field: name, before: "':'"}]}, {self: true, where: [{lacks: {self: true, where: [{word: ["_"]}]}}]}]}, decode: swift_name}}, parts: {annotations: {in: [{item: true}, {child: [attribute]}]}, target: {in: [{item: true}, {child: [parameter]}, {field: name, before: "':'"}]}, type: {in: [{item: true}, {child: [parameter]}, {field: name, after: "':'"}]}, default: {in: [{item: true}, {field: default_value}]}}}
+  # A body of one expression gives its value.
+  returned:
+    any:
+    - every: {self: true, where: [{of: {in: [{child: [statements]}, {child: [_statement, directive, statement_label]}]}, count: 1}, {has: {in: [{child: [statements]}, {child: [_value]}]}}, {lacks: {in: [{child: [statements]}, {child: [if_statement]}, {child: [statements]}, {child: [control_transfer_statement]}]}}, {lacks: {in: [{child: [statements]}, {child: [switch_statement]}, {child: [switch_entry]}, {child: [statements]}, {child: [control_transfer_statement]}]}}]}
+      is: block
+      parts: {items: {is: exit, set: {form: return}, parts: {value: {in: [{child: [statements]}, {child: [_value]}]}}}}
+    - {is: block, parts: {items: {child: [statements]}}}
+  arguments:
+    all:
+    - {in: [{child: [_suffix]}, {child: [value_arguments]}, {child: [value_argument]}], as: argument}
+    # f { } b: { }
+    - {every: {in: [{child: [_suffix]}, {child: [lambda_literal], at: 2}]}, is: argument, set: {label: {from: {in: [{child: [_suffix]}, {field: name}]}, decode: swift_name}}, parts: {value: {item: true}}}
+  block: {in: [{child: [_suffix]}, {child: [lambda_literal], at: first}]}
+  # The grammar reads `x == a || b` as `x == (a || b)`, `-a + b` as `-(a + b)`, `!a()`
+  # as `(!a)()` and `try? a ?? b` as `(try? a) ?? b`.
+  grouping:
+    escape: grouping
+    given:
+      kinds: [_operator]
+      types: [array_literal, dictionary_literal]
+      right: ["'?'", "'??'", "'='"]
+      rank_1: ["'await'", "'try'"]
+      rank_2: ["'='"]
+      rank_3: ["'?'"]
+      rank_4: ["'||'"]
+      rank_5: ["'&&'"]
+      rank_6: ["'!='", "'!=='", "'<'", "'<='", "'=='", "'==='", "'>'", "'>='", "'~='"]
+      rank_7: ["'??'"]
+      rank_8: ["'as'", "'is'"]
+      rank_9: ["'...'", "'..<'"]
+      rank_10: ["'+'", "'-'", "'^'", "'|'", "'&+'", "'&-'", custom_operator]
+      rank_11: ["'%'", "'&'", "'*'", "'/'", "'&*'"]
+      rank_12: ["'<<'", "'>>'", "'&<<'", "'&>>'"]
+  # #if and #endif stand among the items, and so does the label of a loop.
+  items: {escape: swift_items}
+  loop_body: {is: block, parts: {items: {child: [statements]}}}
+kinds:
+  # ---- file
+  source_file:
+    cases:
+    - {when: [{has: {child: [directive, statement_label]}}], use: items}
+    - {is: module, parts: {items: {child: [_statement, directive, statement_label]}}}
+  shebang_line: {transparent: none}
+  import_declaration:
+    cases:
+    - {when: [{has: {child: ["'class'", "'enum'", "'func'", "'let'", "'protocol'", "'struct'", "'typealias'", "'var'"]}}], is: import, set: {form: named, reexport: {has: {in: [{child: [modifiers]}, {child: [attribute]}, {child: [user_type]}, {child: [type_identifier], where: [{word: [_exported]}]}]}}}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [identifier]}}}}}, ignores: {modifiers: "@testable lets the file see more names"}}
+    - {is: import, set: {form: wildcard}, parts: {path: {is: literal, set: {form: text, value: {from: {child: [identifier]}}}}}, ignores: {modifiers: "@testable lets the file see more names"}}
+  identifier: {is: member, fold: {child: [simple_identifier]}}
+
+  # ---- types
+  class_declaration:
+    cases:
+    - when: [{of: {field: declaration_kind}, kind: ["'extension'"]}]
+      is: class
+      set: {form: extension, private: {has: {use: private}}}
+      parts: {annotations: {use: annotations}, type_parameters: {use: type_parameters}, bases: {use: bases}, extends: {field: name}, members: {field: body}}
+      ignores: {"'indirect'": how a value is placed in memory, type_constraints: a bound changes no value, attribute: about the protocol and no value}
+    - is: class
+      set: {name: {from: {field: name}, decode: swift_name}, form: {from: {field: declaration_kind}, values: {actor: class, class: class, enum: enum, struct: class}}, copied: {has: {field: declaration_kind, where: [{kind: ["'enum'", "'struct'"]}]}}, open: {has: {use: open}}, private: {has: {use: private}}}
+      parts: {annotations: {use: annotations}, type_parameters: {use: type_parameters}, bases: {use: bases}, members: {field: body}}
+      ignores: {"'indirect'": how a value is placed in memory, type_constraints: a bound changes no value, attribute: about the protocol and no value}
+  protocol_declaration:
+    is: class
+    set: {name: {from: {field: name}, decode: swift_name}, form: interface, private: {has: {use: private}}}
+    parts: {annotations: {use: annotations}, type_parameters: {use: type_parameters}, bases: {use: bases}, members: {field: body}}
+    ignores: {type_constraints: a bound changes no value, attribute: about the protocol and no value, declaration_kind: the kind says it}
+  class_body:
+    cases:
+    - {when: [{has: {child: [directive]}}], use: items}
+    - {transparent: true}
+  enum_class_body:
+    cases:
+    - {when: [{has: {child: [directive]}}], use: items}
+    - {transparent: true}
+  protocol_body:
+    cases:
+    - {when: [{has: {child: [directive]}}], use: items}
+    - {transparent: true}
+  inheritance_specifier: {transparent: true}
+  typealias_declaration: {is: class, set: {form: alias, name: {from: {field: name, before: "'='"}, decode: swift_name}, private: {has: {use: private}}}, parts: {annotations: {use: annotations}, type_parameters: {use: type_parameters}, bases: {any: [{field: name, after: "'='"}, {field: value, where: [{kind: [_type]}]}]}}}
+  associatedtype_declaration: {is: class, set: {form: alias, abstract: true, name: {from: {field: name, where: [{kind: [type_identifier]}]}, decode: swift_name}}, parts: {bases: {any: [{field: name, where: [{kind: [_type]}]}, {field: must_inherit, where: [{kind: [_type]}]}]}}, ignores: {default_value: the type that takes the protocol can name another, type_constraints: a bound changes no value, modifiers: about the protocol and no value}}
+  type_parameters: {transparent: true}
+  type_parameter:
+    cases:
+    - {when: [{has: {child: [type_parameter_pack]}}], is: parameter, set: {variadic: list}, parts: {target: {in: [{child: [type_parameter_pack]}, {any: [{field: name}, {child: [_type]}]}]}}, ignores: {"'let'": a number stands where a type does, name: a bound changes no value, type_parameter_modifiers: about the type and no value}}
+    - {is: parameter, parts: {target: {child: [type_identifier]}}, ignores: {"'let'": a number stands where a type does, name: a bound changes no value, type_parameter_modifiers: about the type and no value}}
+  type_parameter_modifiers: {transparent: none, ignores: {attribute: about the type and no value}}
+  type_constraints: {transparent: none}
+  type_constraint: {transparent: none}
+  equality_constraint: {transparent: none, ignores: {any: a bound changes no value}}
+  inheritance_constraint: {transparent: none, ignores: {any: a bound changes no value}}
+  # A case with a payload is built by a call, like a type of its own.
+  enum_entry:
+    every: {split: "','"}
+    cases:
+    - ignores: {"'indirect'": how a value is placed in memory}
+      when: [{has: {in: [{item: true}, {field: data_contents}]}}]
+      is: class
+      set: {form: class, name: {from: {in: [{item: true}, {field: name}]}, decode: swift_name}}
+      parts: {annotations: {in: [{item: true}, {child: [modifiers]}, {child: [attribute]}]}, parameters: {in: [{item: true}, {field: data_contents}]}}
+    - is: field
+      ignores: {"'indirect'": how a value is placed in memory}
+      set: {static: true, const: true, name: {from: {in: [{item: true}, {field: name}]}, decode: swift_name}}
+      parts: {annotations: {in: [{item: true}, {child: [modifiers]}, {child: [attribute]}]}, value: {in: [{item: true}, {field: raw_value}]}}
+  enum_type_parameters:
+    every: {split: "','"}
+    cases:
+    - {when: [{has: {in: [{item: true}, {child: [simple_identifier]}]}}], is: parameter, set: {member: true, label: {from: {in: [{item: true}, {child: [simple_identifier]}]}, decode: swift_name}}, parts: {target: {in: [{item: true}, {child: [simple_identifier]}]}, type: {in: [{item: true}, {field: name}]}, default: {in: [{item: true}, {child: [_value], after: "'='"}]}}, ignores: {directive: "the grammar allows it, the language does not", wildcard_pattern: "the label of a value, which its place also says"}}
+    - {is: parameter, set: {member: true}, parts: {target: {is: pattern, set: {form: any}}, type: {in: [{item: true}, {field: name}]}, default: {in: [{item: true}, {child: [_value], after: "'='"}]}}, ignores: {directive: "the grammar allows it, the language does not", wildcard_pattern: "the label of a value, which its place also says"}}
+
+  # ---- members
+  property_declaration:
+    cases:
+    - when: [{parent: [statements]}, {lacks: {field: computed_value}}, {lacks: {child: [willset_didset_block]}}]
+      every: {split: "','", shared: [modifiers, property_behavior_modifier, value_binding_pattern]}
+      cases:
+      # async let x = f()
+      - when: [{has: {in: [{item: true}, {child: ["'async'"]}]}}]
+        is: binding
+        set: {declares: true, scope: block, constant: true}
+        parts: {type: {in: [{item: true}, {child: [type_annotation]}]}, values: {every: {in: [{item: true}, {field: value}]}, is: spawn, parts: {body: {item: true}}}, targets: {in: [{item: true}, {field: name}]}}
+      - is: binding
+        set: {declares: true, scope: block, constant: {has: {in: [{child: [value_binding_pattern]}, {field: mutability, where: [{kind: ["'let'"]}]}]}}, delegated: {has: {child: [property_behavior_modifier]}}}
+        parts: {type: {in: [{item: true}, {child: [type_annotation]}]}, values: {in: [{item: true}, {field: value}]}, targets: {in: [{item: true}, {field: name}]}}
+        ignores: {attribute: about the variable and no value, ownership_modifier: it says who keeps the object}
+    # A property of a type or a file, or a local one whose value is computed.
+    - every: {split: "','", shared: [modifiers, property_behavior_modifier, value_binding_pattern]}
+      cases:
+      - when: [{has: {in: [{item: true}, {field: name}, {field: bound_identifier}]}}]
+        is: field
+        set:
+          name: {from: {in: [{item: true}, {field: name}, {field: bound_identifier}]}, decode: swift_name}
+          const: {has: {any: [{in: [{child: [value_binding_pattern]}, {field: mutability, where: [{kind: ["'let'"]}]}]}, {in: [{item: true}, {field: computed_value, where: [{lacks: {child: [computed_modify, computed_setter]}}]}]}]}}
+          lazy: {has: {in: [{child: [modifiers]}, {child: [property_behavior_modifier]}]}}
+          open: {has: {use: open}}
+          override: {has: {use: override}}
+          private: {has: {use: private}}
+          static: {has: {use: static}}
+        parts:
+          annotations: {use: annotations}
+          type: {in: [{item: true}, {child: [type_annotation]}]}
+          value: {in: [{item: true}, {field: value}]}
+          getter:
+            any:
+            - {in: [{item: true}, {field: computed_value}, {child: [computed_getter]}]}
+            - {every: {in: [{item: true}, {field: computed_value}]}, is: function, parts: {body: {item: true}}}
+          setter:
+            any:
+            - {in: [{item: true}, {field: computed_value}, {child: [computed_setter]}]}
+            - {in: [{item: true}, {child: [willset_didset_block]}]}
+        ignores: {type_constraints: a bound changes no value, attribute: about the variable and no value, ownership_modifier: it says who keeps the object}
+      - is: binding
+        set: {declares: true, scope: block, constant: {has: {in: [{child: [value_binding_pattern]}, {field: mutability, where: [{kind: ["'let'"]}]}]}}}
+        parts: {type: {in: [{item: true}, {child: [type_annotation]}]}, values: {in: [{item: true}, {field: value}]}, targets: {in: [{item: true}, {field: name}]}}
+        ignores: {modifiers: about the variables and no value}
+  value_binding_pattern: {transparent: none}
+  computed_property:
+    cases:
+    - {when: [{has: {child: [computed_getter, computed_modify, computed_setter]}}], transparent: true}
+    - {use: returned}
+  computed_getter: {is: function, set: {async: {has: {in: [{child: [getter_specifier]}, {child: ["'async'"]}]}}}, parts: {annotations: {child: [attribute]}, body: {use: returned}}, ignores: {"'{'": the body says it, "'}'": the body says it, getter_specifier: the part says it}}
+  computed_setter:
+    is: function
+    parts:
+      annotations: {child: [attribute]}
+      parameters: {any: [{every: {child: [simple_identifier]}, is: parameter, parts: {target: {item: true}}}, {is: parameter, parts: {target: {is: name, set: {text: newValue}}}}]}
+      body: {is: block, parts: {items: {child: [statements]}}}
+    ignores: {"'{'": the body says it, "'}'": the body says it, setter_specifier: the part says it}
+  computed_modify: {opaque: it lends the storage to its caller}
+  getter_specifier: {transparent: none}
+  setter_specifier: {transparent: none}
+  modify_specifier: {transparent: none}
+  willset_didset_block: {opaque: code runs when the value changes}
+  willset_clause: {is: function, parts: {parameters: {every: {child: [simple_identifier]}, is: parameter, parts: {target: {item: true}}}, body: {is: block, parts: {items: {child: [statements]}}}}, ignores: {modifiers: about the clause and no value}}
+  didset_clause: {is: function, parts: {parameters: {every: {child: [simple_identifier]}, is: parameter, parts: {target: {item: true}}}, body: {is: block, parts: {items: {child: [statements]}}}}, ignores: {modifiers: about the clause and no value}}
+  protocol_property_declaration: {is: field, set: {abstract: true, name: {from: {in: [{field: name}, {field: bound_identifier}]}, decode: swift_name}, static: {has: {use: static}}, const: {has: {self: true, where: [{lacks: {in: [{child: [protocol_property_requirements]}, {child: [setter_specifier]}]}}]}}}, parts: {annotations: {use: annotations}, type: {child: [type_annotation]}}, ignores: {type_constraints: a bound changes no value}}
+  protocol_property_requirements: {transparent: none}
+  function_declaration:
+    is: function
+    set: {name: {from: {field: name, before: "'('"}, decode: swift_name}, async: {has: {child: ["'async'"]}}, open: {has: {use: open}}, override: {has: {use: override}}, private: {has: {use: private}}, static: {has: {use: static}}}
+    parts:
+      annotations: {use: annotations}
+      type_parameters: {use: type_parameters}
+      parameters: {use: parameters}
+      result: {use: result}
+      body:
+        any:
+        - every: {self: true, where: [{has: {use: result}}, {of: {in: [{field: body}, {child: [statements]}, {child: [_statement, directive, statement_label]}]}, count: 1}, {has: {in: [{field: body}, {child: [statements]}, {child: [_value]}]}}, {lacks: {in: [{field: body}, {child: [statements]}, {child: [if_statement]}, {child: [statements]}, {child: [control_transfer_statement]}]}}, {lacks: {in: [{field: body}, {child: [statements]}, {child: [switch_statement]}, {child: [switch_entry]}, {child: [statements]}, {child: [control_transfer_statement]}]}}]}
+          is: block
+          parts: {items: {is: exit, set: {form: return}, parts: {value: {in: [{field: body}, {child: [statements]}, {child: [_value]}]}}}}
+        - {field: body}
+    ignores: {type_constraints: a bound changes no value, throws: "any call can throw", throws_clause: "any call can throw", parameter_modifiers: about the result and no value, inheritance_modifier: nothing may override it}
+  protocol_function_declaration:
+    is: function
+    set: {name: {from: {field: name, before: "'('"}, decode: swift_name}, async: {has: {child: ["'async'"]}}, static: {has: {use: static}}}
+    parts: {annotations: {use: annotations}, type_parameters: {use: type_parameters}, parameters: {use: parameters}, result: {use: result}, body: {field: body}}
+    ignores: {statements: "the grammar allows it, the language does not", type_constraints: a bound changes no value, throws: "any call can throw", throws_clause: "any call can throw", parameter_modifiers: about the result and no value}
+  function_body: {is: block, parts: {items: {child: [statements]}}}
+  statements:
+    cases:
+    - {when: [{has: {child: [directive, statement_label]}}], use: items}
+    - {transparent: true}
+  # init? and init! can give nil.
+  init_declaration:
+    is: function
+    set: {name: <init>, async: {has: {child: ["'async'"]}}, override: {has: {use: override}}, private: {has: {use: private}}}
+    parts:
+      annotations: {use: annotations}
+      type_parameters: {use: type_parameters}
+      parameters: {use: parameters}
+      result: {every: {self: true, where: [{has: {child: ["'?'", bang]}}]}, is: type, set: {form: named, nullable: true}, parts: {name: {is: name, set: {text: Self}}}}
+      body: {field: body}
+    ignores: {"'class'": no initializer has it, type_constraints: a bound changes no value, throws: "any call can throw", throws_clause: "any call can throw", name: always init, bang: the result says it}
+  deinit_declaration: {is: function, set: {name: deinit}, parts: {annotations: {use: annotations}, body: {field: body}}}
+  subscript_declaration: {opaque: an index runs code}
+  parameter: {opaque: "a parameter without its function"}
+  parameter_modifiers: {transparent: none}
+  parameter_modifier: {transparent: none, ignores: {"'@escaping'": the compiler alone checks it, "'borrowing'": the compiler alone checks it, "'consuming'": the compiler alone checks it, "'isolated'": the compiler alone checks it, "'sending'": the compiler alone checks it}}
+  operator_declaration: {transparent: none, ignores: {"'infix'": its use shows it, "'postfix'": its use shows it, "'prefix'": its use shows it}}
+  deprecated_operator_declaration_body: {transparent: none, ignores: {any: how tightly the operator binds}}
+  precedence_group_declaration: {transparent: none, ignores: {simple_identifier: how tightly an operator binds}}
+  precedence_group_attributes: {transparent: none}
+  precedence_group_attribute: {transparent: none, ignores: {any: how tightly an operator binds}}
+  macro_declaration: {opaque: another program writes the code}
+  macro_definition: {transparent: true}
+  external_macro_definition: {transparent: true}
+  # The declarations read the modifiers that change something.
+  modifiers: {transparent: none}
+  function_modifier: {transparent: none, ignores: {"'infix'": its use shows it, "'postfix'": its use shows it, "'prefix'": its use shows it}}
+  inheritance_modifier: {transparent: none}
+  member_modifier: {transparent: none, ignores: {"'convenience'": the compiler alone checks it, "'required'": the compiler alone checks it, "'unsafe'": the compiler alone checks it, "'nonisolated'": which thread runs it, "'nonsending'": which thread runs it, "'('": which thread runs it, "')'": which thread runs it}}
+  mutation_modifier: {transparent: none, ignores: {"'mutating'": the body shows what it writes, "'nonmutating'": the body shows what it writes}}
+  ownership_modifier: {transparent: none}
+  property_behavior_modifier: {transparent: none}
+  property_modifier: {transparent: none, ignores: {"'distributed'": a call can run in another process, "'dynamic'": how a call finds it, "'optional'": its use shows it}}
+  visibility_modifier: {transparent: none, ignores: {"'internal'": a test that compiles uses only what it may see, "'package'": a test that compiles uses only what it may see, "'public'": a test that compiles uses only what it may see}}
+  type_modifiers: {transparent: none, ignores: {attribute: about the type and no value}}
+  throws: {transparent: none}
+  throws_clause: {transparent: none, ignores: {type: it names what may leave the function}}
+  attribute:
+    cases:
+    - when: [{has: {child: ["'('"]}}]
+      is: annotation
+      parts:
+        value:
+          is: call
+          set: {form: construct}
+          parts:
+            callee: {is: member, fold: {in: [{child: [user_type]}, {child: [type_identifier]}]}}
+            arguments:
+              every: {split: "','", where: [{has: {child: [_value]}}]}
+              cases:
+              - {when: [{of: {in: [{item: true}, {child: [_value]}]}, count: 1}], in: [{item: true}, {child: [_value]}], as: argument}
+              - {when: [{has: {in: [{item: true}, {child: ["':'"]}]}}, {has: {in: [{item: true}, {child: [_value], after: "':'"}]}}], is: argument, set: {label: {from: {in: [{item: true}, {child: [simple_identifier], at: first}]}, decode: swift_name}}, parts: {value: {in: [{item: true}, {child: [_value], after: "':'"}]}}}
+              - {is: opaque, set: {reason: a version of a platform or a name with its labels}, parts: {inside: {in: [{item: true}, {child: [_value]}]}}}
+      ignores: {"'*'": every other platform, directive: "the grammar allows it, the language does not"}
+    - {is: annotation, parts: {value: {is: member, fold: {in: [{child: [user_type]}, {child: [type_identifier]}]}}}}
+
+  # ---- conditional compilation
+  directive:
+    cases:
+    - {when: [{has: {child: ["'!'", "'&&'", "'('", "'||'"]}}], opaque: the build decides it}
+    - {when: [{has: {child: [boolean_literal, simple_identifier]}}], child: [boolean_literal, simple_identifier]}
+    - {opaque: the build chooses what follows}
+  diagnostic: {transparent: none}
+
+  # ---- statements
+  statement_label: {is: block, set: {label: {from: {self: true}, decode: swift_label}}}
+  if_statement:
+    cases:
+    - {when: [{has: {self: true}}], escape: swift_conditions}
+    - is: branch
+      ignores: {condition: the escape reads it, "'('": the escape reads it, "')'": the escape reads it, "'.'": the escape reads it, "':'": the escape reads it, "'?'": the escape reads it, "'as'": the escape reads it, "'async'": the escape reads it, "'case'": the escape reads it, "'is'": the escape reads it, bound_identifier: the escape reads it, name: the escape reads it, type_arguments: a case has them from its type}
+      parts:
+        arms:
+          all:
+          - {is: arm, parts: {body: {is: block, parts: {items: {child: [statements], before: else}}}}}
+          - {every: {self: true, where: [{has: {child: [else]}}]}, is: arm, parts: {body: {any: [{child: [if_statement], after: else, as: block}, {is: block, parts: {items: {child: [statements], after: else}}}]}}}
+  guard_statement:
+    cases:
+    - {when: [{has: {self: true}}], escape: swift_conditions}
+    - is: branch
+      ignores: {condition: the escape reads it, "'('": the escape reads it, "')'": the escape reads it, "'.'": the escape reads it, "':'": the escape reads it, "'?'": the escape reads it, "'as'": the escape reads it, "'async'": the escape reads it, "'case'": the escape reads it, "'is'": the escape reads it, bound_identifier: the escape reads it, name: the escape reads it, type_arguments: a case has them from its type}
+      set: {binds_after: true}
+      parts:
+        arms:
+          all:
+          - {is: arm, parts: {body: {is: block}}}
+          - {is: arm, parts: {body: {is: block, parts: {items: {child: [statements]}}}}}
+  while_statement:
+    cases:
+    - {when: [{has: {self: true}}], escape: swift_conditions}
+    - {is: loop, set: {form: while, tests: before}, parts: {body: {use: loop_body}}, ignores: {condition: the escape reads it, "'('": the escape reads it, "')'": the escape reads it, "'.'": the escape reads it, "':'": the escape reads it, "'?'": the escape reads it, "'as'": the escape reads it, "'async'": the escape reads it, "'case'": the escape reads it, "'is'": the escape reads it, bound_identifier: the escape reads it, name: the escape reads it, type_arguments: a case has them from its type}}
+  repeat_while_statement:
+    cases:
+    - {when: [{has: {self: true}}], escape: swift_conditions}
+    - {is: loop, set: {form: while, tests: after}, parts: {body: {use: loop_body}}, ignores: {condition: the escape reads it, "'('": the escape reads it, "')'": the escape reads it, "'.'": the escape reads it, "':'": the escape reads it, "'?'": the escape reads it, "'as'": the escape reads it, "'async'": the escape reads it, "'case'": the escape reads it, "'is'": the escape reads it, bound_identifier: the escape reads it, name: the escape reads it, type_arguments: a case has them from its type}}
+  for_statement:
+    cases:
+    - {when: [{has: {in: [{field: item}, {child: ["'case'"]}]}}], opaque: it skips the items that do not match}
+    - is: loop
+      set: {form: each, async: {has: {child: ["'await'"]}}}
+      parts:
+        over: {field: collection}
+        target:
+          any:
+          - {every: {self: true, where: [{has: {child: [type_annotation]}}]}, is: pattern, set: {form: bind, name: {from: {in: [{field: item}, {field: bound_identifier}]}, decode: swift_name}}, parts: {type: {child: [type_annotation]}}}
+          - {in: [{field: item}, {field: bound_identifier}]}
+          - {field: item}
+        # `where` skips an item.
+        body:
+          any:
+          - {every: {child: [where_clause]}, is: block, parts: {items: {is: branch, parts: {arms: {is: arm, parts: {test: {in: [{item: true}, {child: [_value]}]}, body: {is: block, parts: {items: {child: [statements]}}}}}}}}}
+          - {use: loop_body}
+      ignores: {"'unsafe'": the compiler alone checks it, try_operator: "any call can throw"}
+  where_clause: {transparent: true}
+  switch_statement: {is: branch, set: {breakable: true}, parts: {subject: {field: expr}, arms: {child: [switch_entry]}}}
+  switch_entry:
+    cases:
+    - {when: [{has: {child: [where_keyword]}}, {has: {child: [switch_pattern], at: 2}}], opaque: a condition for one of several patterns}
+    - is: arm
+      set: {falls: {has: {child: ["'fallthrough'"]}}}
+      parts: {patterns: {in: [{child: [switch_pattern]}, {child: [pattern]}]}, test: {child: [_value]}, body: {is: block, parts: {items: {child: [statements]}}}}
+      ignores: {modifiers: "@unknown only asks for a warning"}
+  switch_pattern: {transparent: true}
+  do_statement:
+    cases:
+    - {when: [{has: {child: [catch_block]}}], is: try, parts: {body: {is: block, parts: {items: {child: [statements]}}}, handlers: {child: [catch_block]}}, ignores: {throws: "any call can throw", throws_clause: "any call can throw"}}
+    - {is: block, parts: {items: {child: [statements]}}, ignores: {throws: "any call can throw", throws_clause: "any call can throw"}}
+  # Without a name the error is called error.
+  catch_block:
+    cases:
+    - {when: [{lacks: {field: error}}], is: handler, parts: {target: {is: name, set: {text: error}}, test: {in: [{child: [where_clause]}, {child: [_value]}]}, body: {is: block, parts: {items: {child: [statements]}}}}}
+    # catch let e
+    - {when: [{has: {in: [{field: error}, {field: bound_identifier}]}}, {lacks: {in: [{field: error}, {child: ["'as'"]}]}}], is: handler, parts: {target: {in: [{field: error}, {field: bound_identifier}]}, test: {in: [{child: [where_clause]}, {child: [_value]}]}, body: {is: block, parts: {items: {child: [statements]}}}}}
+    # catch let e as E
+    - when: [{has: {in: [{field: error}, {child: ["'as'"]}]}}, {has: {in: [{field: error}, {any: [{in: [{child: [pattern]}, {field: bound_identifier}]}, {field: bound_identifier}]}]}}]
+      is: handler
+      parts: {types: {in: [{field: error}, {field: name}]}, target: {in: [{field: error}, {any: [{in: [{child: [pattern]}, {field: bound_identifier}]}, {field: bound_identifier}]}]}, test: {in: [{child: [where_clause]}, {child: [_value]}]}, body: {is: block, parts: {items: {child: [statements]}}}}
+    # catch is E
+    - {when: [{has: {in: [{field: error}, {child: ["'is'"]}]}}], is: handler, parts: {types: {in: [{field: error}, {field: name}]}, target: {is: name, set: {text: error}}, test: {in: [{child: [where_clause]}, {child: [_value]}]}, body: {is: block, parts: {items: {child: [statements]}}}}}
+    - {when: [{has: {child: [where_clause]}}], is: handler, parts: {target: {is: name, set: {text: error}}, test: {is: operator, set: {ops: and}, parts: {operands: {all: [{is: conversion, set: {form: test}, parts: {value: {is: name, set: {text: error}}, pattern: {field: error}}}, {in: [{child: [where_clause]}, {child: [_value]}]}]}}}, body: {is: block, parts: {items: {child: [statements]}}}}}
+    - {is: handler, parts: {target: {is: name, set: {text: error}}, test: {is: conversion, set: {form: test}, parts: {value: {is: name, set: {text: error}}, pattern: {field: error}}}, body: {is: block, parts: {items: {child: [statements]}}}}}
+  control_transfer_statement:
+    cases:
+    - {when: [{has: {child: [throw_keyword]}}], is: exit, set: {form: throw}, parts: {value: {child: [_value]}}}
+    - {when: [{has: {child: ["'break'"]}}], is: exit, set: {form: break, label: {from: {field: result}, decode: swift_name}}}
+    - {when: [{has: {child: ["'continue'"]}}], is: exit, set: {form: continue, label: {from: {field: result}, decode: swift_name}}}
+    - {when: [{has: {child: ["'yield'"]}}], opaque: it lends the storage to its caller}
+    - {is: exit, set: {form: return}, parts: {value: {field: result}}}
+  discard_statement: {opaque: it ends a value without its cleanup}
+  assignment:
+    cases:
+    - {when: [{of: {in: [{field: target}, {child: [simple_identifier]}]}, word: ["_"]}], is: binding, parts: {values: {field: result}, targets: {is: pattern, set: {form: any}}}, ignores: {target: it takes anything, simple_identifier: it takes anything}}
+    - when: [{of: {field: operator}, kind: ["'='"]}, {has: {in: [{field: target}, {child: [tuple_expression]}, {field: value, at: 2}]}}]
+      is: binding
+      parts:
+        values: {field: result}
+        targets: {is: pattern, set: {form: list}, parts: {parts: {in: [{field: target}, {child: [tuple_expression]}, {field: value}]}}}
+      ignores: {name: the place says which value}
+    - {when: [{of: {field: operator}, kind: ["'='"]}], is: binding, parts: {values: {field: result}, targets: {field: target}}}
+    - {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "%=": mod}}}, parts: {values: {field: result}, targets: {field: target}}}
+  directly_assignable_expression: {transparent: true}
+
+  # ---- patterns
+  pattern:
+    cases:
+    # Below let every name is new, and so it is in a declaration and a loop.
+    - {when: [{has: {child: [value_binding_pattern]}}], escape: bound_names}
+    - {when: [{parent: [for_statement, property_declaration]}], escape: bound_names}
+    - {when: [{has: {child: ["'?'"]}}, {has: {field: bound_identifier}}], is: pattern, set: {form: present}, parts: {parts: {is: pattern, set: {form: value}, parts: {value: {field: bound_identifier}}}}}
+    - {when: [{has: {child: ["'?'"]}}, {has: {child: [_value]}}, {lacks: {child: ["'.'"]}}], is: pattern, set: {form: present}, parts: {parts: {child: [_value], as: pattern}}}
+    - {when: [{has: {child: ["'?'"]}}], opaque: a pattern for a value that is not nil}
+    - {when: [{has: {child: ["'as'"]}}, {has: {in: [{child: [pattern]}, {field: bound_identifier}]}}], is: pattern, set: {form: type, name: {from: {in: [{child: [pattern]}, {field: bound_identifier}]}, decode: swift_name}}, parts: {type: {field: name}}}
+    - {when: [{has: {child: ["'as'"]}}], is: pattern, set: {form: all}, parts: {parts: {all: [{is: pattern, set: {form: type}, parts: {type: {field: name}}}, {child: [pattern]}]}}}
+    - {when: [{has: {child: ["'is'"]}}], is: pattern, set: {form: type}, parts: {type: {field: name}}}
+    - {when: [{has: {child: [wildcard_pattern]}}], child: [wildcard_pattern]}
+    - {when: [{has: {field: bound_identifier}}], is: pattern, set: {form: value}, parts: {value: {field: bound_identifier}}}
+    # .some(let x)
+    - when: [{has: {child: ["'.'"]}}, {has: {child: ["'('"]}}]
+      is: pattern
+      set: {form: type}
+      parts:
+        type: {is: type, set: {form: named}, parts: {name: {is: member, parts: {object: {is: member, fold: {in: [{child: [user_type]}, {child: [type_identifier]}]}}, name: {child: [simple_identifier], before: "'('"}}}}}
+        parts: {child: [pattern]}
+      ignores: {simple_identifier: the place says which value, type_arguments: a case has them from its type}
+    - {when: [{has: {child: ["'.'"]}}], is: pattern, set: {form: value}, parts: {value: {is: member, parts: {object: {is: member, fold: {in: [{child: [user_type]}, {child: [type_identifier]}]}}, name: {child: [simple_identifier]}}}}, ignores: {type_arguments: a case has them from its type}}
+    - {when: [{has: {child: ["'('"]}}, {of: {child: [pattern]}, count: 1}], child: [pattern]}
+    - {when: [{has: {child: ["'('"]}}], is: pattern, set: {form: list}, parts: {parts: {child: [pattern]}}, ignores: {simple_identifier: the place says which value}}
+    # A range matches what it holds.
+    - {when: [{has: {child: [open_end_range_expression, open_start_range_expression, range_expression]}}], is: pattern, set: {form: value, op: in}, parts: {value: {child: [_value]}}}
+    - {is: pattern, set: {form: value}, parts: {value: {child: [_value]}}, ignores: {"'async'": the declaration reads it}}
+
+  # ---- calls
+  call_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {when: [{has: {in: [{child: [_suffix]}, {child: [lambda_literal], at: 3}]}}], opaque: a call with several labeled closures}
+    # defer { }
+    - {when: [{of: {child: [_value], at: first}, word: [defer]}, {lacks: {in: [{child: [_suffix]}, {child: [value_arguments]}]}}], is: defer, set: {until: block}, parts: {body: {is: block, parts: {items: {in: [{child: [_suffix]}, {child: [lambda_literal]}, {child: [statements]}]}}}}, ignores: {simple_identifier: the kind says it}}
+    # It reads `![a].isEmpty` as an index of the operator.
+    - when: [{of: {child: [_operator_name, bang], at: first}, kind: ["'&'", "'+'", "'-'", "'~'", bang]}, {has: {in: [{child: [_suffix]}, {child: [value_arguments]}, {child: ["'['"]}]}}]
+      is: operator
+      set: {ops: {from: {child: ["'&'", "'+'", "'-'", "'~'", bang]}, values: {"-": neg, "+": pos, "~": bit_not, "&": address, "!": not}}}
+      parts: {operands: {every: {in: [{child: [_suffix]}, {child: [value_arguments]}]}, is: collection, set: {form: list}, parts: {entries: {in: [{item: true}, {child: [value_argument]}], as: entry}}}}
+      ignores: {bang: the kind says it}
+    # The grammar reads `!(a)` as a call of the operator, if it stands at the start of an argument or a group.
+    - when: [{of: {child: [_operator_name, bang], at: first}, kind: ["'&'", "'+'", "'-'", "'~'", bang]}]
+      is: operator
+      set: {ops: {from: {child: ["'&'", "'+'", "'-'", "'~'", bang]}, values: {"-": neg, "+": pos, "~": bit_not, "&": address, "!": not}}}
+      parts: {operands: {in: [{child: [_suffix]}, {child: [value_arguments]}, {child: [value_argument]}, {field: value}]}}
+      ignores: {bang: the kind says it}
+    # f(x:y:) is the function.
+    - {when: [{has: {in: [{child: [_suffix]}, {child: [value_arguments]}, {child: [value_argument]}, {field: reference_specifier}]}}], child: [_value], ignores: {call_suffix: the labels are part of its name}}
+    - {when: [{has: {in: [{child: [_suffix]}, {child: [value_arguments]}, {child: ["'['"]}]}}], is: index, set: {optional: {has: {child: ["'?'"]}}, closed: {has: {self: true, where: [{parent: [tuple_expression]}]}}}, parts: {object: {child: [_value]}, keys: {in: [{child: [_suffix]}, {child: [value_arguments]}, {child: [value_argument]}]}}}
+    # [Int]() and [String: Int]()
+    - {when: [{of: {child: [_value], at: first}, kind: [array_literal]}], is: call, set: {form: construct}, parts: {callee: {is: type, set: {form: list}, parts: {arguments: {every: {in: [{child: [array_literal]}, {field: element}]}, is: type, set: {form: named}, parts: {name: {item: true}}}}}, arguments: {use: arguments}, block: {use: block}}}
+    - {when: [{of: {child: [_value], at: first}, kind: [dictionary_literal]}], is: call, set: {form: construct}, parts: {callee: {is: type, set: {form: map}, parts: {arguments: {every: {in: [{child: [dictionary_literal]}, {all: [{field: key}, {field: value}]}]}, is: type, set: {form: named}, parts: {name: {item: true}}}}}, arguments: {use: arguments}, block: {use: block}}}
+    # super.init(), self.init(), T.init() and .init()
+    - {when: [{of: {in: [{child: [navigation_expression]}, {field: suffix}, {field: suffix}]}, word: [init]}], is: call, set: {form: construct}, parts: {callee: {in: [{child: [navigation_expression]}, {field: target}]}, arguments: {use: arguments}, block: {use: block}}, ignores: {suffix: the form says it}}
+    - {when: [{of: {in: [{child: [prefix_expression]}, {field: target}]}, word: [init]}, {of: {in: [{child: [prefix_expression]}, {field: operation}]}, kind: ["'.'"]}], is: call, set: {form: construct}, parts: {arguments: {use: arguments}, block: {use: block}}, ignores: {prefix_expression: the form says it}}
+    - {is: call, set: {form: plain, optional: {has: {child: ["'?'"]}}, closed: {has: {self: true, where: [{parent: [tuple_expression]}]}}}, parts: {callee: {child: [_value]}, arguments: {use: arguments}, block: {use: block}}}
+  # Array<Int>(x)
+  constructor_expression:
+    cases:
+    - {when: [{of: {field: constructed_type}, kind: [user_type]}], is: call, set: {form: plain}, parts: {callee: {is: member, fold: {in: [{field: constructed_type}, {child: [type_identifier]}]}}, type_arguments: {in: [{field: constructed_type}, {child: [type_arguments]}]}, arguments: {use: arguments}, block: {use: block}}}
+    - {is: call, set: {form: construct}, parts: {callee: {field: constructed_type}, arguments: {use: arguments}, block: {use: block}}}
+  call_suffix: {transparent: true}
+  constructor_suffix: {transparent: true}
+  value_arguments: {transparent: true}
+  value_argument:
+    cases:
+    - {when: [{has: {field: reference_specifier}}], opaque: the labels of a function}
+    - {when: [{has: {field: name}}], is: argument, set: {label: {from: {field: name}, decode: swift_name}}, parts: {value: {field: value}}, ignores: {type_modifiers: about the closure and no value}}
+    - {field: value, ignores: {type_modifiers: about the closure and no value}}
+  value_argument_label: {transparent: true}
+  macro_invocation: {is: call, set: {form: macro}, parts: {callee: {child: [simple_identifier]}, type_arguments: {in: [{child: [type_parameters]}, {child: [type_parameter]}, {child: [type_identifier]}]}, arguments: {use: arguments}, block: {use: block}}}
+  lambda_literal:
+    cases:
+    - when: [{of: {in: [{child: [statements]}, {child: [_statement, directive, statement_label]}]}, count: 1}, {has: {in: [{child: [statements]}, {child: [_value]}]}}]
+      is: lambda
+      set: {async: {has: {in: [{field: type}, {child: ["'async'"]}]}}, returns: self, value: last}
+      parts: {captures: {field: captures}, parameters: {in: [{field: type}, {child: [lambda_function_type_parameters]}]}, result: {in: [{field: type}, {field: name}]}, body: {is: block, parts: {items: {child: [statements]}}}}
+      ignores: {attribute: about the closure and no value, throws: "any call can throw", throws_clause: "any call can throw", parameter_modifiers: about the result and no value}
+    - is: lambda
+      set: {async: {has: {in: [{field: type}, {child: ["'async'"]}]}}, returns: self, value: explicit}
+      parts: {captures: {field: captures}, parameters: {in: [{field: type}, {child: [lambda_function_type_parameters]}]}, result: {in: [{field: type}, {field: name}]}, body: {is: block, parts: {items: {child: [statements]}}}}
+      ignores: {attribute: about the closure and no value, throws: "any call can throw", throws_clause: "any call can throw", parameter_modifiers: about the result and no value}
+  lambda_function_type: {transparent: true, ignores: {"'!'": a use of the result shows it, "'('": the same type without them, "')'": the same type without them}}
+  lambda_function_type_parameters: {transparent: true}
+  lambda_parameter:
+    cases:
+    - {when: [{has: {in: [{child: [parameter_modifiers]}, {child: [parameter_modifier]}, {child: ["'inout'"]}]}}], is: parameter, set: {by: reference}, parts: {target: {field: name, before: "':'"}, type: {any: [{field: name, after: "':'"}, {field: type, where: [{kind: [_type]}]}]}}, ignores: {external_name: a closure has no labels}}
+    - {is: parameter, parts: {target: {any: [{child: [self_expression]}, {field: name, before: "':'"}]}, type: {any: [{field: name, after: "':'"}, {field: type, where: [{kind: [_type]}]}]}}, ignores: {external_name: a closure has no labels, parameter_modifiers: it says who keeps the object}}
+  capture_list: {transparent: true}
+  # A weak one is nil once nothing else holds the object.
+  capture_list_item:
+    cases:
+    - {when: [{has: {field: value}}], is: entry, set: {by: copy}, parts: {key: {field: name}, value: {field: value}}, ignores: {ownership_modifier: it says who keeps the object}}
+    - {is: entry, set: {by: copy}, parts: {value: {field: name}}, ignores: {ownership_modifier: it says who keeps the object}}
+
+  # ---- expressions
+  navigation_expression:
+    cases:
+    # (any Error).self
+    - {when: [{of: {field: target, at: first}, kind: ["'('"]}, {of: {in: [{field: suffix}, {field: suffix}]}, word: [self]}], field: element, ignores: {suffix: the kind says it}}
+    - {when: [{of: {field: target, at: first}, kind: ["'('"]}], is: member, parts: {object: {field: element}, name: {in: [{field: suffix}, {field: suffix}]}}}
+    - {when: [{has: {self: true}}], use: grouping}
+    # T.self is the type, and x.self is x.
+    - {when: [{of: {in: [{field: suffix}, {field: suffix}]}, word: [self]}, {of: {field: target}, kind: [key_path_expression]}], opaque: a path to a member}
+    - {when: [{of: {in: [{field: suffix}, {field: suffix}]}, word: [self]}, {of: {field: target}, kind: [navigation_expression, simple_identifier]}], is: type, set: {form: named}, parts: {name: {field: target}}, ignores: {suffix: the kind says it}}
+    - {when: [{of: {in: [{field: suffix}, {field: suffix}]}, word: [self]}, {of: {field: target}, kind: [array_literal]}], is: type, set: {form: list}, parts: {arguments: {every: {in: [{field: target}, {field: element}]}, is: type, set: {form: named}, parts: {name: {item: true}}}}, ignores: {suffix: the kind says it}}
+    - {when: [{of: {in: [{field: suffix}, {field: suffix}]}, word: [self]}], field: target, ignores: {suffix: it is the value}}
+    - {when: [{of: {in: [{field: suffix}, {field: suffix}]}, kind: [integer_literal]}], is: member, set: {optional: {has: {field: target, where: [{kind: ["'?'"]}]}}}, parts: {object: {field: target}, name: {is: name, set: {text: {from: {in: [{field: suffix}, {field: suffix}]}}}}}}
+    - {is: member, set: {optional: {has: {in: [{child: ["'?'"]}]}}, closed: {has: {self: true, where: [{parent: [tuple_expression]}]}}}, parts: {object: {field: target}, name: {in: [{field: suffix}, {field: suffix}]}}}
+  navigation_suffix: {transparent: true}
+  prefix_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    # The type around it says what .a belongs to.
+    - {when: [{of: {field: operation}, kind: ["'.'"]}], is: member, parts: {name: {field: target}}}
+    - {when: [{of: {field: operation}, kind: [custom_operator]}], is: call, set: {form: plain}, parts: {callee: {field: operation}, arguments: {field: target, as: argument}}}
+    - {when: [{of: {field: operation}, kind: [bang]}], is: operator, set: {ops: not}, parts: {operands: {field: target}}, ignores: {bang: the kind says it}}
+    - {is: operator, set: {ops: {from: {field: operation}, values: {"-": neg, "+": pos, "~": bit_not, "&": address}}}, parts: {operands: {field: target}}}
+  postfix_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: conversion, set: {form: present}, parts: {value: {field: target}}, ignores: {operation: the kind says it}}
+  multiplicative_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: operator, set: {ops: {from: {field: op}, values: {"*": mul, "/": div, "%": mod}}}, parts: {operands: {all: [{field: lhs}, {field: rhs}]}}}
+  additive_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: operator, set: {ops: {from: {field: op}, values: {"+": add, "-": sub}}}, parts: {operands: {all: [{field: lhs}, {field: rhs}]}}}
+  bitwise_operation:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: operator, set: {ops: {from: {field: op}, values: {"&": bit_and, "|": bit_or, "^": bit_xor, "<<": shl, ">>": shr}}}, parts: {operands: {all: [{field: lhs}, {field: rhs}]}}}
+  comparison_expression:
+    cases:
+    # Two comparisons in a row are an error, so this is Array<Int>.make(1).
+    - {when: [{of: {field: op}, kind: ["'<'"]}, {of: {field: rhs}, kind: [comparison_expression]}, {of: {in: [{field: rhs}, {field: op}]}, kind: ["'>'"]}], opaque: the grammar reads type arguments as a comparison}
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: operator, set: {ops: {from: {field: op}, values: {"<": lt, "<=": le, ">": gt, ">=": ge}}}, parts: {operands: {all: [{field: lhs}, {field: rhs}]}}}
+  equality_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: operator, set: {ops: {from: {field: op}, values: {"==": eq, "!=": ne, "===": same, "!==": not_same}}}, parts: {operands: {all: [{field: lhs}, {field: rhs}]}}}
+  conjunction_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: operator, set: {ops: {from: {field: op}, values: {"&&": and}}}, parts: {operands: {all: [{field: lhs}, {field: rhs}]}}}
+  disjunction_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: operator, set: {ops: {from: {field: op}, values: {"||": or}}}, parts: {operands: {all: [{field: lhs}, {field: rhs}]}}}
+  nil_coalescing_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: operator, set: {ops: {from: {child: ["'??'"]}, values: {"??": coalesce}}}, parts: {operands: {all: [{field: value}, {field: if_nil}]}}}
+  infix_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {when: [{of: {field: op}, word: ["!!", "!?"]}], opaque: the grammar reads x!?.y as an operator between two values}
+    # Before a parenthesis the grammar reads != as an operator that it does not know.
+    - {when: [{of: {field: op}, word: ["==", "!=", "===", "!==", "<", "<=", ">", ">=", "&&", "||", "??", "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"]}], is: operator, set: {ops: {from: {field: op}, values: {"==": eq, "!=": ne, "===": same, "!==": not_same, "<": lt, "<=": le, ">": gt, ">=": ge, "&&": and, "||": or, "??": coalesce, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, "|": bit_or, "^": bit_xor, "<<": shl, ">>": shr}}}, parts: {operands: {all: [{field: lhs}, {field: rhs}]}}}
+    - {when: [{of: {field: op}, word: ["&="]}], is: binding, set: {op: bit_and}, parts: {values: {field: rhs}, targets: {field: lhs}}, ignores: {op: the kind says it}}
+    - {when: [{of: {field: op}, word: ["|="]}], is: binding, set: {op: bit_or}, parts: {values: {field: rhs}, targets: {field: lhs}}, ignores: {op: the kind says it}}
+    - {when: [{of: {field: op}, word: ["^="]}], is: binding, set: {op: bit_xor}, parts: {values: {field: rhs}, targets: {field: lhs}}, ignores: {op: the kind says it}}
+    - {when: [{of: {field: op}, word: ["<<="]}], is: binding, set: {op: shl}, parts: {values: {field: rhs}, targets: {field: lhs}}, ignores: {op: the kind says it}}
+    - {when: [{of: {field: op}, word: [">>="]}], is: binding, set: {op: shr}, parts: {values: {field: rhs}, targets: {field: lhs}}, ignores: {op: the kind says it}}
+    # An operator is a function.
+    - {is: call, set: {form: plain}, parts: {callee: {field: op}, arguments: {all: [{field: lhs, as: argument}, {field: rhs, as: argument}]}}}
+  ternary_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: if_true}}}, {is: arm, parts: {body: {field: if_false}}}]}}}
+  range_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: range, set: {inclusive: {has: {field: op, where: [{kind: ["'...'"]}]}}}, parts: {from: {field: start}, to: {field: end}}, ignores: {op: the flag says it}}
+  open_end_range_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: range, parts: {from: {field: start}}}
+  open_start_range_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: range, set: {inclusive: {has: {child: ["'...'"]}}}, parts: {to: {field: end}}}
+  fully_open_range: {is: range}
+  as_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {when: [{has: {in: [{child: [as_operator]}, {child: ["'as?'"]}]}}], is: operator, set: {ops: attempt}, parts: {operands: {is: conversion, set: {form: checked}, parts: {value: {field: expr}, type: {any: [{field: name}, {field: type, where: [{kind: [_type]}]}]}}}}, ignores: {type_modifiers: about the type and no value}}
+    - {is: conversion, set: {form: {from: {in: [{child: [as_operator]}, {child: ["'as'", "'as!'"]}]}, values: {as: cast, as!: checked}}}, parts: {value: {field: expr}, type: {any: [{field: name}, {field: type, where: [{kind: [_type]}]}]}}, ignores: {type_modifiers: about the type and no value}}
+  as_operator: {transparent: none}
+  check_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: conversion, set: {form: test}, parts: {value: {field: target}, type: {any: [{field: name}, {field: type, where: [{kind: [_type]}]}]}}, ignores: {op: the kind says it}}
+  # A call that throws leaves the function with or without try.
+  try_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {when: [{has: {in: [{child: [try_operator]}, {child: ["'?'"]}]}}], is: operator, set: {ops: attempt}, parts: {operands: {field: expr}}}
+    - {when: [{has: {in: [{child: [try_operator]}, {child: ["'!'"]}]}}], is: conversion, set: {form: present}, parts: {value: {is: operator, set: {ops: attempt}, parts: {operands: {field: expr}}}}}
+    - {field: expr}
+  try_operator: {transparent: none}
+  await_expression:
+    cases:
+    - {when: [{has: {self: true}}], use: grouping}
+    - {is: await, parts: {value: {any: [{field: expr}, {child: [_value, directive]}]}}}
+  consume_expression: {field: expr}
+  unsafe_expression: {any: [{field: expr}, {child: [_value, directive]}]}
+  value_parameter_pack: {opaque: one value for each type of a list}
+  value_pack_expansion: {opaque: one value for each type of a list}
+  tuple_expression:
+    cases:
+    - {when: [{has: {field: value, at: 2}}], is: collection, set: {form: tuple}, parts: {entries: {every: {split: "','"}, is: entry, parts: {key: {in: [{item: true}, {field: name}]}, value: {in: [{item: true}, {field: value}]}}}}}
+    - {field: value, ignores: {name: one value is no tuple}}
+  array_literal: {is: collection, set: {form: list}, parts: {entries: {field: element, as: entry}}}
+  dictionary_literal: {is: collection, set: {form: map}, parts: {entries: {every: {split: "','"}, is: entry, parts: {key: {in: [{item: true}, {field: key}]}, value: {in: [{item: true}, {field: value}]}}}}}
+  key_path_expression: {opaque: a path to a member}
+  key_path_string_expression: {opaque: the name of a member as text}
+  selector_expression: {opaque: the name of a method}
+  # The version of the system that runs the test.
+  availability_condition: {opaque: the system decides it}
+  playground_literal: {opaque: only an editor shows it}
+
+  # ---- names and literals
+  simple_identifier:
+    cases:
+    - {when: [{word: ["_"]}], is: pattern, set: {form: any}}
+    - {is: name, set: {text: {from: {self: true}, decode: swift_name}}}
+  type_identifier: {is: name, set: {text: {from: {self: true}, decode: swift_name}}}
+  self_expression: {is: name, set: {text: self}}
+  super_expression: {is: name, set: {text: super}}
+  special_literal: {is: name, set: {space: keyword, text: {from: {child: ["'column'", "'dsohandle'", "'file'", "'fileID'", "'filePath'", "'function'", "'line'"]}, values: {column: "#column", dsohandle: "#dsohandle", file: "#file", fileID: "#fileID", filePath: "#filePath", function: "#function", line: "#line"}}}}
+  custom_operator: {is: name, set: {text: {from: {self: true}}}}
+  bang: {is: name, set: {text: "!"}}
+  integer_literal: {decode: swift_number}
+  hex_literal: {decode: swift_number}
+  oct_literal: {decode: swift_number}
+  bin_literal: {decode: swift_number}
+  real_literal: {decode: swift_number}
+  boolean_literal: {is: literal, set: {form: bool, value: {from: {child: ["'false'", "'true'"]}}}}
+  nil_literal: {is: literal, set: {form: "null"}}
+  regex_literal: {decode: swift_regex}
+  line_string_literal:
+    cases:
+    - {when: [{has: {field: interpolation}}], is: template, parts: {parts: {all: [{field: text}, {field: interpolation}]}}}
+    - {decode: swift_text, ignores: {text: the codec reads it}}
+  multi_line_string_literal:
+    cases:
+    - {when: [{has: {field: interpolation}}], is: template, parts: {parts: {all: [{field: text}, {field: interpolation}]}}}
+    - {decode: swift_text, ignores: {text: the codec reads it}}
+  raw_string_literal:
+    cases:
+    - {when: [{has: {field: interpolation}}], is: template, parts: {parts: {all: [{field: text}, {field: interpolation}]}}}
+    - {decode: swift_text, ignores: {text: the codec reads it}}
+  raw_str_interpolation: {field: interpolation}
+  interpolated_expression:
+    cases:
+    - {when: [{has: {field: name}}], opaque: how the text shows the value}
+    - {field: value}
+  line_str_text: {decode: swift_part}
+  multi_line_str_text: {decode: swift_part}
+  str_escaped_char: {decode: swift_part}
+  raw_str_part: {decode: swift_raw_part}
+  raw_str_end_part: {decode: swift_raw_part}
+  raw_str_continuing_indicator: {transparent: none}
+  raw_str_interpolation_start: {transparent: none}
+
+  # ---- the types of values
+  # Int! is an optional that the language unwraps.
+  type_annotation:
+    cases:
+    - {when: [{has: {field: type, where: [{kind: ["'!'"]}]}}], field: name, set: {nullable: true}}
+    - {field: name, ignores: {type: about the type and no value}}
+  user_type: {is: type, set: {form: named}, parts: {name: {is: member, fold: {child: [type_identifier]}}, arguments: {child: [type_arguments]}}}
+  type_arguments:
+    cases:
+    - {when: [{has: {child: [integer_literal]}}], opaque: a number as a type argument}
+    - {field: name, ignores: {type_modifiers: about the type and no value}}
+  optional_type: {field: wrapped, set: {nullable: true}}
+  array_type:
+    cases:
+    - {when: [{has: {field: count}}], opaque: an array of a fixed size}
+    - {is: type, set: {form: list}, parts: {arguments: {field: name}}, ignores: {type_modifiers: about the type and no value}}
+  dictionary_type: {is: type, set: {form: map}, parts: {arguments: {any: [{field: name}, {all: [{field: key, where: [{kind: [_type]}]}, {field: value, where: [{kind: [_type]}]}]}]}}, ignores: {type_modifiers: about the type and no value}}
+  tuple_type:
+    cases:
+    - {when: [{has: {child: [tuple_type_item]}}], child: [tuple_type_item]}
+    - {when: [{of: {field: element}, count: 1}], field: element}
+    - {is: type, set: {form: tuple}, parts: {arguments: {field: element}}}
+  tuple_type_item: {any: [{field: name, where: [{kind: [_type]}]}, {field: type, where: [{kind: [_type]}]}, {field: element}], ignores: {name: "the label of a value, which its place also says", wildcard_pattern: "the label of a value, which its place also says", parameter_modifiers: about how a value is given, type_modifiers: about the type and no value}}
+  function_type:
+    cases:
+    - {when: [{of: {field: params}, word: [async, rethrows, throws]}], opaque: "the grammar reads (A) in @escaping (A) throws as part of the attribute"}
+    - is: type
+      set: {form: function}
+      parts:
+        arguments:
+          all:
+          - {every: {in: [{field: params}, {field: element}]}, is: parameter, parts: {target: {is: pattern, set: {form: any}}, type: {item: true}}}
+          - {field: name}
+      ignores: {throws: "any call can throw", throws_clause: "any call can throw"}
+  opaque_type: {child: [_type]}
+  existential_type: {child: [_type]}
+  protocol_composition_type: {is: type, set: {form: intersection}, parts: {arguments: {child: [_type]}}}
+  metatype: {opaque: the type of a type}
+  bracket_qualified_type: {opaque: a type inside a collection type}
+  suppressed_constraint: {transparent: none, ignores: {suppressed: a bound changes no value}}
+  type_pack_expansion: {opaque: a list of types}
+  type_parameter_pack: {opaque: a list of types}
+  wildcard_pattern: {is: pattern, set: {form: any}}
+  # An operator that is used as a function.
+  "'!='": {is: name, set: {text: "!="}}
+  "'!=='": {is: name, set: {text: "!=="}}
+  "'%'": {is: name, set: {text: "%"}}
+  "'%='": {is: name, set: {text: "%="}}
+  "'&'": {is: name, set: {text: "&"}}
+  "'*'": {is: name, set: {text: "*"}}
+  "'*='": {is: name, set: {text: "*="}}
+  "'+'": {is: name, set: {text: "+"}}
+  "'++'": {is: name, set: {text: "++"}}
+  "'+='": {is: name, set: {text: "+="}}
+  "'-'": {is: name, set: {text: "-"}}
+  "'--'": {is: name, set: {text: "--"}}
+  "'-='": {is: name, set: {text: "-="}}
+  "'/'": {is: name, set: {text: "/"}}
+  "'/='": {is: name, set: {text: "/="}}
+  "'<'": {is: name, set: {text: "<"}}
+  "'<<'": {is: name, set: {text: "<<"}}
+  "'<='": {is: name, set: {text: "<="}}
+  "'='": {is: name, set: {text: "="}}
+  "'=='": {is: name, set: {text: "=="}}
+  "'==='": {is: name, set: {text: "==="}}
+  "'>'": {is: name, set: {text: ">"}}
+  "'>='": {is: name, set: {text: ">="}}
+  "'>>'": {is: name, set: {text: ">>"}}
+  "'^'": {is: name, set: {text: "^"}}
+  "'|'": {is: name, set: {text: "|"}}
+  "'~'": {is: name, set: {text: "~"}}
+  # A name in a place where the grammar expects any expression.
+  _expression: {transparent: true}
+
+  # ---- words and comments
+  catch_keyword: {transparent: none}
+  comment: {transparent: none}
+  default_keyword: {transparent: none}
+  else: {transparent: none}
+  multiline_comment: {transparent: none}
+  throw_keyword: {transparent: none}
+  where_keyword: {transparent: none}

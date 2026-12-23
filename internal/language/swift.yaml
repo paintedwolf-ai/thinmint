@@ -1,0 +1,155 @@
+surface: swift
+display: Swift
+extensions: [.swift]
+unresolved: answers for Swift are not reviewed
+rules:
+  scope.locals: block
+  scope.assignment: assigns
+  scope.defaults: around
+  scope.receiver: refers
+  scope.redeclares: none
+  scope.closure: shares
+  scope.nested: shares
+  scope.hoists: {module: [functions, types, bindings, constants], class: [functions, types, bindings, constants], block: [functions, types]}
+  scope.members: bare
+  scope.files: module
+  scope.spaces: [type, macro]
+  scope.implicit: [$0, $1, $2, $3, $4, $5, $6, $7, $8, $9]
+  import.path: {by: directory, suffixes: [.swift]}
+  import.binds: first
+  import.conflict: {value: error, function: overloads, type: error, macro: overloads}
+  import.calls: {}
+  import.anchors: {}
+  import.exports: {}
+  import.fallback: []
+  import.implicit:
+    modules: [Swift, _Concurrency, _StringProcessing]
+    ambient: [Swift.AdditiveArithmetic, Swift.AnyBidirectionalCollection, Swift.AnyClass, Swift.AnyCollection, Swift.AnyHashable, Swift.AnyIndex, Swift.AnyIterator,
+      Swift.AnyKeyPath, Swift.AnyObject, Swift.AnyRandomAccessCollection, Swift.AnySequence, Swift.Array, Swift.ArrayLiteralConvertible, Swift.ArraySlice,
+      Swift.AutoreleasingUnsafeMutablePointer, Swift.BidirectionalCollection, Swift.BidirectionalIndexable, Swift.BidirectionalSlice, Swift.BinaryFloatingPoint,
+      Swift.BinaryInteger, Swift.BitwiseCopyable, Swift.Bool, Swift.BooleanLiteralConvertible, Swift.BooleanLiteralType, Swift.CBool, Swift.CChar, Swift.CChar16,
+      Swift.CChar32, Swift.CChar8, Swift.CDouble, Swift.CFloat, Swift.CFloat16, Swift.CInt, Swift.CLong, Swift.CLongDouble, Swift.CLongLong, Swift.CShort,
+      Swift.CSignedChar, Swift.CUnsignedChar, Swift.CUnsignedInt, Swift.CUnsignedLong, Swift.CUnsignedLongLong, Swift.CUnsignedShort, Swift.CVaListPointer, Swift.CVarArg,
+      Swift.CWideChar, Swift.CaseIterable, Swift.Character, Swift.ClassMetadata, Swift.ClosedRange, Swift.ClosedRangeIndex, Swift.Codable, Swift.CodingKey,
+      Swift.CodingKeyRepresentable, Swift.CodingUserInfoKey, Swift.Collection, Swift.CollectionDifference, Swift.CollectionOfOne, Swift.CommandLine, Swift.Comparable,
+      Swift.ConcurrentValue, Swift.ConstantVPrintFIntegerFormatting, Swift.ConstantVPrintFInterpolation, Swift.ConstantVPrintFMessage, Swift.ContiguousArray,
+      Swift.Copyable, Swift.CountableClosedRange, Swift.CountablePartialRangeFrom, Swift.CountableRange, Swift.CustomDebugStringConvertible, Swift.CustomLeafReflectable,
+      Swift.CustomPlaygroundDisplayConvertible, Swift.CustomPlaygroundQuickLookable, Swift.CustomReflectable, Swift.CustomStringConvertible, Swift.Decodable,
+      Swift.Decoder, Swift.DecodingError, Swift.DefaultBidirectionalIndices, Swift.DefaultIndices, Swift.DefaultRandomAccessIndices, Swift.DefaultStringInterpolation,
+      Swift.Dictionary, Swift.DictionaryIndex, Swift.DictionaryIterator, Swift.DictionaryLiteral, Swift.DictionaryLiteralConvertible, Swift.DiscontiguousSlice,
+      Swift.Double, Swift.DropFirstSequence, Swift.DropWhileSequence, Swift.Duration, Swift.DurationProtocol, Swift.EmptyCollection, Swift.EmptyIterator, Swift.Encodable,
+      Swift.Encoder, Swift.EncodingError, Swift.EnumeratedIterator, Swift.EnumeratedSequence, Swift.Equatable, Swift.Error, Swift.Escapable,
+      Swift.ExpressibleByArrayLiteral, Swift.ExpressibleByBooleanLiteral, Swift.ExpressibleByDictionaryLiteral, Swift.ExpressibleByExtendedGraphemeClusterLiteral,
+      Swift.ExpressibleByFloatLiteral, Swift.ExpressibleByIntegerLiteral, Swift.ExpressibleByNilLiteral, Swift.ExpressibleByStringInterpolation,
+      Swift.ExpressibleByStringLiteral, Swift.ExpressibleByUnicodeScalarLiteral, Swift.ExtendedGraphemeClusterLiteralConvertible, Swift.ExtendedGraphemeClusterType,
+      Swift.FixedWidthInteger, Swift.FlattenBidirectionalCollection, Swift.FlattenBidirectionalCollectionIndex, Swift.FlattenCollection, Swift.FlattenCollectionIndex,
+      Swift.FlattenSequence, Swift.Float, Swift.Float16, Swift.Float32, Swift.Float64, Swift.Float80, Swift.FloatLiteralConvertible, Swift.FloatLiteralType,
+      Swift.FloatingPoint, Swift.FloatingPointClassification, Swift.FloatingPointRoundingRule, Swift.FloatingPointSign, Swift.Hashable, Swift.Hasher, Swift.HeapObject,
+      Swift.Identifiable, Swift.ImplicitlyUnwrappedOptional, Swift.Indexable, Swift.IndexableBase, Swift.IndexingIterator, Swift.InlineArray, Swift.InstantProtocol,
+      Swift.Int, Swift.Int128, Swift.Int16, Swift.Int32, Swift.Int64, Swift.Int8, Swift.IntegerLiteralConvertible, Swift.IntegerLiteralType, Swift.IteratorOverOne,
+      Swift.IteratorProtocol, Swift.IteratorSequence, Swift.JoinedIterator, Swift.JoinedSequence, Swift.KeyPath, Swift.KeyValuePairs, Swift.KeyedDecodingContainer,
+      Swift.KeyedDecodingContainerProtocol, Swift.KeyedEncodingContainer, Swift.KeyedEncodingContainerProtocol, Swift.LazyBidirectionalCollection, Swift.LazyCollection,
+      Swift.LazyCollectionProtocol, Swift.LazyDropWhileBidirectionalCollection, Swift.LazyDropWhileCollection, Swift.LazyDropWhileIndex, Swift.LazyDropWhileIterator,
+      Swift.LazyDropWhileSequence, Swift.LazyFilterBidirectionalCollection, Swift.LazyFilterCollection, Swift.LazyFilterIndex, Swift.LazyFilterIterator,
+      Swift.LazyFilterSequence, Swift.LazyMapBidirectionalCollection, Swift.LazyMapCollection, Swift.LazyMapIterator, Swift.LazyMapRandomAccessCollection,
+      Swift.LazyMapSequence, Swift.LazyPrefixWhileBidirectionalCollection, Swift.LazyPrefixWhileCollection, Swift.LazyPrefixWhileIndex, Swift.LazyPrefixWhileIterator,
+      Swift.LazyPrefixWhileSequence, Swift.LazyRandomAccessCollection, Swift.LazySequence, Swift.LazySequenceProtocol, Swift.LosslessStringConvertible,
+      Swift.ManagedBuffer, Swift.ManagedBufferPointer, Swift.MemoryLayout, Swift.Mirror, Swift.MirrorPath, Swift.MutableBidirectionalSlice, Swift.MutableCollection,
+      Swift.MutableIndexable, Swift.MutableRandomAccessSlice, Swift.MutableRangeReplaceableBidirectionalSlice, Swift.MutableRangeReplaceableRandomAccessSlice,
+      Swift.MutableRangeReplaceableSlice, Swift.MutableSlice, Swift.Never, Swift.NilLiteralConvertible, Swift.Numeric, Swift.ObjectIdentifier, Swift.OpaquePointer,
+      Swift.OptionSet, Swift.Optional, Swift.PartialKeyPath, Swift.PartialRangeFrom, Swift.PartialRangeThrough, Swift.PartialRangeUpTo, Swift.PlaygroundQuickLook,
+      Swift.PrefixSequence, Swift.RandomAccessCollection, Swift.RandomAccessIndexable, Swift.RandomAccessSlice, Swift.RandomNumberGenerator, Swift.Range,
+      Swift.RangeExpression, Swift.RangeReplaceableBidirectionalSlice, Swift.RangeReplaceableCollection, Swift.RangeReplaceableIndexable,
+      Swift.RangeReplaceableRandomAccessSlice, Swift.RangeReplaceableSlice, Swift.RangeSet, Swift.RawRepresentable, Swift.ReferenceWritableKeyPath, Swift.Repeated,
+      Swift.Result, Swift.ReversedCollection, Swift.ReversedIndex, Swift.ReversedRandomAccessCollection, Swift.SIMD, Swift.SIMDMask, Swift.SIMDScalar, Swift.SIMDStorage,
+      Swift.Sendable, Swift.SendableMetatype, Swift.Sequence, Swift.Set, Swift.SetAlgebra, Swift.SetIndex, Swift.SetIterator, Swift.SignedInteger, Swift.SignedNumeric,
+      Swift.SingleValueDecodingContainer, Swift.SingleValueEncodingContainer, Swift.Slice, Swift.StaticBigInt, Swift.StaticString, Swift.StrideThrough,
+      Swift.StrideThroughIterator, Swift.StrideTo, Swift.StrideToIterator, Swift.Strideable, Swift.String, Swift.StringInterpolationConvertible,
+      Swift.StringInterpolationProtocol, Swift.StringLiteralConvertible, Swift.StringLiteralType, Swift.StringProtocol, Swift.Substring,
+      Swift.SystemRandomNumberGenerator, Swift.TextOutputStream, Swift.TextOutputStreamable, Swift.UInt, Swift.UInt128, Swift.UInt16, Swift.UInt32, Swift.UInt64,
+      Swift.UInt8, Swift.UTF16, Swift.UTF32, Swift.UTF8, Swift.UTF8Span, Swift.UnboundedRange, Swift.UnboundedRange_, Swift.UnfoldFirstSequence, Swift.UnfoldSequence,
+      Swift.Unicode, Swift.UnicodeCodec, Swift.UnicodeDecodingResult, Swift.UnicodeScalar, Swift.UnicodeScalarLiteralConvertible, Swift.UnicodeScalarType,
+      Swift.UnkeyedDecodingContainer, Swift.UnkeyedEncodingContainer, Swift.Unmanaged, Swift.UnsafeBufferPointer, Swift.UnsafeBufferPointerIterator,
+      Swift.UnsafeConcurrentValue, Swift.UnsafeMutableBufferPointer, Swift.UnsafeMutablePointer, Swift.UnsafeMutableRawBufferPointer,
+      Swift.UnsafeMutableRawBufferPointerIterator, Swift.UnsafeMutableRawPointer, Swift.UnsafePointer, Swift.UnsafeRawBufferPointer, Swift.UnsafeRawBufferPointerIterator,
+      Swift.UnsafeRawPointer, Swift.UnsafeSendable, Swift.UnsignedInteger, Swift.Void, Swift.WritableKeyPath, Swift.Zip2Iterator, Swift.Zip2Sequence, Swift.abs,
+      Swift.all, Swift.any, Swift.assert, Swift.assertionFailure, Swift.debugPrint, Swift.dump, Swift.exchange, Swift.extendLifetime, Swift.fatalError, Swift.getVaList,
+      Swift.isKnownUniquelyReferenced, Swift.max, Swift.min, Swift.numericCast, Swift.pointwiseMax, Swift.pointwiseMin, Swift.precondition, Swift.preconditionFailure,
+      Swift.print, Swift.readLine, Swift.repeatElement, Swift.sequence, Swift.stride, Swift.swap, Swift.transcode, Swift.type, Swift.unsafeBitCast, Swift.unsafeDowncast,
+      Swift.withExtendedLifetime, Swift.withUnsafeMutablePointer, Swift.withUnsafePointer, Swift.withUnsafeTemporaryAllocation, Swift.withVaList,
+      Swift.withoutActuallyEscaping, Swift.zip, _Concurrency.Actor, _Concurrency.AnyActor, _Concurrency.AsyncCompactMapSequence, _Concurrency.AsyncDropFirstSequence,
+      _Concurrency.AsyncDropWhileSequence, _Concurrency.AsyncFilterSequence, _Concurrency.AsyncFlatMapSequence, _Concurrency.AsyncIteratorProtocol,
+      _Concurrency.AsyncMapSequence, _Concurrency.AsyncPrefixSequence, _Concurrency.AsyncPrefixWhileSequence, _Concurrency.AsyncSequence, _Concurrency.AsyncStream,
+      _Concurrency.AsyncThrowingCompactMapSequence, _Concurrency.AsyncThrowingDropWhileSequence, _Concurrency.AsyncThrowingFilterSequence,
+      _Concurrency.AsyncThrowingFlatMapSequence, _Concurrency.AsyncThrowingMapSequence, _Concurrency.AsyncThrowingPrefixWhileSequence, _Concurrency.AsyncThrowingStream,
+      _Concurrency.CancellationError, _Concurrency.CheckedContinuation, _Concurrency.Clock, _Concurrency.ContinuousClock, _Concurrency.DiscardingTaskGroup,
+      _Concurrency.Executor, _Concurrency.ExecutorJob, _Concurrency.GlobalActor, _Concurrency.Job, _Concurrency.JobPriority, _Concurrency.MainActor,
+      _Concurrency.PartialAsyncTask, _Concurrency.SerialExecutor, _Concurrency.SuspendingClock, _Concurrency.Task, _Concurrency.TaskExecutor, _Concurrency.TaskGroup,
+      _Concurrency.TaskLocal, _Concurrency.TaskPriority, _Concurrency.ThrowingDiscardingTaskGroup, _Concurrency.ThrowingTaskGroup, _Concurrency.UnownedJob,
+      _Concurrency.UnownedSerialExecutor, _Concurrency.UnownedTaskExecutor, _Concurrency.UnsafeContinuation, _Concurrency.UnsafeCurrentTask,
+      _Concurrency.UnsafeThrowingContinuation, _Concurrency.extractIsolation, _Concurrency.withCheckedContinuation, _Concurrency.withCheckedThrowingContinuation,
+      _Concurrency.withDiscardingTaskGroup, _Concurrency.withTaskCancellationHandler, _Concurrency.withTaskExecutorPreference, _Concurrency.withTaskGroup,
+      _Concurrency.withTaskPriorityEscalationHandler, _Concurrency.withThrowingDiscardingTaskGroup, _Concurrency.withThrowingTaskGroup,
+      _Concurrency.withUnsafeContinuation, _Concurrency.withUnsafeCurrentTask, _Concurrency.withUnsafeThrowingContinuation]
+  member.self: {names: [self], base: [super], type: [Self]}
+  member.open: "yes"
+  member.dynamic: []
+  member.enter: ""
+  member.private: ""
+  member.accessor: declared
+  member.promotes: none
+  name.path: {separator: "."}
+  name.calls: "no"
+  name.case: []
+  name.replaces: "yes"
+  name.suffix: ""
+  element.host: none
+  pattern.name: constant
+  construct.by: {by: call, constructor: <init>}
+  value.falsy: []
+  value.eq: value
+  value.types:
+    Swift.Int: integer
+    Swift.Int8: integer
+    Swift.Int16: integer
+    Swift.Int32: integer
+    Swift.Int64: integer
+    Swift.Int128: integer
+    Swift.UInt: integer
+    Swift.UInt8: integer
+    Swift.UInt16: integer
+    Swift.UInt32: integer
+    Swift.UInt64: integer
+    Swift.UInt128: integer
+    Swift.Double: float
+    Swift.Float: float
+    Swift.Float16: float
+    Swift.Float32: float
+    Swift.Float64: float
+    Swift.Float80: float
+    Swift.Bool: bool
+    Swift.String: text
+    Swift.Substring: text
+    Swift.StaticString: text
+    Swift.Character: text
+    Swift.Array: list
+    Swift.ArraySlice: list
+    Swift.ContiguousArray: list
+    Swift.Set: set
+    Swift.Dictionary: map
+  value.copies: [collection]
+  operator.user: [eq, ne, same, not_same, lt, le, gt, ge, and, or, not, add, sub, mul, div, mod, pos, neg, bit_and, bit_or, bit_xor, bit_not, shl, shr, coalesce, in, text, iterate, index]
+  call.order: left
+  call.async: inline
+  loop.single: item
+  binding.success: []
+  return.last: none
+  failure.types:
+    root: Swift.Error
+    parents:
+      Swift.DecodingError: Swift.Error
+      Swift.EncodingError: Swift.Error
+      _Concurrency.CancellationError: Swift.Error
+  failure.operations: [index, divide, convert, present, overflow]
+  failure.effect: abort
+  build.names: {}

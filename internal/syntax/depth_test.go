@@ -72,12 +72,16 @@ func TestDeepSource(t *testing.T) {
 		if t.Name() == "TestDeepSource/java" || t.Name() == "TestDeepSource/rb" {
 			calls = 5 * maxDepth // these two grammars take a quadratic time themselves
 		}
+		not := strings.Repeat("!", n) + "a"
+		if t.Name() == "TestDeepSource/swift" { // !! is one operator, of which this language knows no meaning
+			not = strings.Repeat("!(", n) + "a" + strings.Repeat(")", n)
+		}
 		for name, source := range map[string]string{
 			"operators": "a" + strings.Repeat("+a", n),
 			"calls":     "a" + strings.Repeat("()", calls),
 			"members":   "a" + strings.Repeat(".b", n),
 			"lists":     strings.Repeat("[", n) + strings.Repeat("]", n),
-			"not":       strings.Repeat("!", n) + "a",
+			"not":       not,
 			"brackets":  strings.Repeat("(", n) + "a" + strings.Repeat(")", n),
 			"braces":    strings.Repeat("{", n) + strings.Repeat("}", n),
 			"unclosed":  strings.Repeat("(", n),

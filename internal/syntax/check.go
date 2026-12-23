@@ -85,7 +85,8 @@ func (c *checker) expand(groups map[string][]string, name string, path []string)
 // names checks grammar kinds, groups and tokens.
 func (c *checker) names(r *rule, names ...string) error {
 	for _, k := range names {
-		if k != "" && k != "ERROR" && c.groups[k] == nil && !c.grammar.has(k) {
+		text, _ := tokenText(k)
+		if k != "" && k != "ERROR" && c.groups[k] == nil && !c.grammar.has(k) && !slices.Contains(c.reserved, text) {
 			return r.at.Errorf("the grammar has no kind %s", k)
 		}
 	}
@@ -222,7 +223,7 @@ func (r *rule) narrows() (form string, keys []string) {
 	case r.Following != nil:
 		return "following", []string{"at", "where"}
 	case r.Split != "":
-		return "split", []string{"after", "before", "at", "where", "holes"}
+		return "split", []string{"shared", "after", "before", "at", "where", "holes"}
 	case r.Field != "":
 		form = "field"
 	case r.Child != nil:
@@ -327,7 +328,7 @@ func (c *checker) selector(r *rule, u use) error {
 	if err := c.ignores(r); err != nil {
 		return err
 	}
-	names := slices.Concat(r.Child, r.Leading, []string{r.Split, r.After, r.Before})
+	names := slices.Concat(r.Child, r.Leading, r.Shared, []string{r.Split, r.After, r.Before})
 	if !slices.Equal(r.Following, []string{"any"}) {
 		names = append(names, r.Following...)
 	}

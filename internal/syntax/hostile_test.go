@@ -239,18 +239,19 @@ func TestSiblingsHaveTheirOwnPlace(t *testing.T) {
 	t.Parallel()
 	sources := pairSources(t)
 	for surface, src := range map[string]string{
-		"cpp":  "void run(int a, int b = a()) { int c = 1, d = 2; }",
-		"cs":   "class A { void Run(int a, int b = 1) { int c = 1, d = 2; } }",
-		"go":   "package a\nfunc run(a, b int, c ...string) {}\n",
-		"java": "class A { void run(int a, int b) { int c = 1, d = 2; } }",
-		"js":   "function run(a, b = a()) { let c = 1, d = 2 }",
-		"kt":   "fun run(a: Int, b: Int = a()) {}",
-		"php":  "<?php function run($a, $b = a()) {}",
-		"py":   "def run(a, b=a()): pass",
-		"rb":   "def run(a, b = a()); end",
-		"rs":   "fn run(a: i32, b: i32) { let f = |a, b| a; }",
-		"ts":   "function run(a: number, b = a()) { let c = 1, d = 2 }",
-		"tsx":  "function run(a: number, b = a()) { let c = 1, d = 2 }",
+		"cpp":   "void run(int a, int b = a()) { int c = 1, d = 2; }",
+		"cs":    "class A { void Run(int a, int b = 1) { int c = 1, d = 2; } }",
+		"go":    "package a\nfunc run(a, b int, c ...string) {}\n",
+		"java":  "class A { void run(int a, int b) { int c = 1, d = 2; } }",
+		"js":    "function run(a, b = a()) { let c = 1, d = 2 }",
+		"kt":    "fun run(a: Int, b: Int = a()) {}",
+		"php":   "<?php function run($a, $b = a()) {}",
+		"py":    "def run(a, b=a()): pass",
+		"rb":    "def run(a, b = a()); end",
+		"rs":    "fn run(a: i32, b: i32) { let f = |a, b| a; }",
+		"swift": "func run(a: Int, b: Int = a()) { let c = 1, d = 2 }",
+		"ts":    "function run(a: number, b = a()) { let c = 1, d = 2 }",
+		"tsx":   "function run(a: number, b = a()) { let c = 1, d = 2 }",
 	} {
 		t.Run(surface, func(t *testing.T) {
 			t.Parallel()
@@ -307,6 +308,7 @@ func TestLiteralsThatEndTooSoon(t *testing.T) {
 		{"cs", "class A { char c = 'a'; }", "class A { char c = '; }"},
 		{"rs", "const C: char = 'a';", "const C: char = b'"},
 		{"cpp", "char c = 'a';", "char c = '"},
+		{"swift", "let s = \"a\"", "let s = \""},
 	} {
 		if !has(surfaceTree(t, c.surface, c.whole).Root(), complete) {
 			t.Errorf("%s %q has no complete literal", c.surface, c.whole)
@@ -454,11 +456,14 @@ func TestContentIsDroppedForAReason(t *testing.T) {
 func TestCodecsKnowWhatGrammarsAllow(t *testing.T) {
 	t.Parallel()
 	unknown := map[string]string{
-		"java_text of string_literal: string_interpolation":      "a preview that Java took back",
-		"kotlin_text of string_literal: interpolation":           "a case above reads a string with a hole",
-		"kotlin_text of multiline_string_literal: interpolation": "a case above reads a string with a hole",
-		"js_string of string: html_character_reference":          "only an attribute of JSX has one",
-		"js_template of template_string: template_substitution":  "a case above reads a text with a hole",
+		"java_text of string_literal: string_interpolation":                "a preview that Java took back",
+		"kotlin_text of string_literal: interpolation":                     "a case above reads a string with a hole",
+		"kotlin_text of multiline_string_literal: interpolation":           "a case above reads a string with a hole",
+		"swift_text of line_string_literal: interpolated_expression":       "a case above reads a string with a hole",
+		"swift_text of multi_line_string_literal: interpolated_expression": "a case above reads a string with a hole",
+		"swift_text of raw_string_literal: raw_str_interpolation":          "a case above reads a string with a hole",
+		"js_string of string: html_character_reference":                    "only an attribute of JSX has one",
+		"js_template of template_string: template_substitution":            "a case above reads a text with a hole",
 	}
 	used := map[string]bool{}
 	for name := range mappings {

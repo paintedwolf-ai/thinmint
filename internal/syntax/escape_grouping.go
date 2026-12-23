@@ -19,8 +19,10 @@ import (
 // that group to the right, and prefix, the words that the tree has as calls, such
 // as typeof. A kind can have a rank, as Kotlin's infix_expression has. A prefix operator binds more than all of these
 // unless it has a rank, and what comes after an operand, such as a member or a
-// call, binds more than a prefix. Among patterns, not binds more than and, and
-// and more than or. What stands in parentheses stays together.
+// call, binds more than a prefix. With types, the kinds of list that are a type
+// when they are called. Among patterns, not binds more than and, and
+// and more than or. The rank of custom_operator is for the operators that the
+// source declares: beside another operator such an expression is opaque. What stands in parentheses stays together.
 func group(c *converter, it item, given groups, rest *rule) []*Draft {
 	if it.node.chained {
 		return c.plain(it, rest) // the first node groups it
@@ -31,7 +33,9 @@ func group(c *converter, it item, given groups, rest *rule) []*Draft {
 		g := grouping{tight: c.tight(given), patterns: out[0].Kind == Pattern}
 		g.add(out[0], out[0].Span)
 		g.close(0, false)
-		out[0] = g.operand
+		if out[0] = g.operand; g.unranked > 0 && g.infixes > 1 {
+			out[0] = c.opaque(it, "only its declaration tells how tightly an operator binds", []*Draft{g.operand})
+		}
 	}
 	return out
 }
@@ -57,7 +61,9 @@ type tight struct {
 	source []byte
 	ranks  map[string]int
 	right  map[string]bool
-	words  []string // prefix operators that the tree has as calls, as typeof x
+	types  bool              // a called list is a type
+	alone  map[string]string // by their tokens, the operators with one operand
+	words  []string          // prefix operators that the tree has as calls, as typeof x
 }
 
 const (
@@ -78,7 +84,7 @@ func (c *converter) tight(given groups) tight {
 	if c.tights == nil {
 		c.tights = map[uintptr]tight{}
 	}
-	t := tight{source: c.source, ranks: map[string]int{}, right: map[string]bool{}}
+	t := tight{source: c.source, ranks: map[string]int{}, right: map[string]bool{}, alone: map[string]string{}, types: given["types"] != nil}
 	var operators []table
 	for _, name := range given["kinds"] {
 		kinds := c.groups[name]
@@ -89,6 +95,11 @@ func (c *converter) tight(given groups) tight {
 			for _, r := range append(slices.Clone(c.kinds[kind].Cases), c.kinds[kind]) {
 				if ops := r.Set["ops"]; ops != nil && ops.Values != nil {
 					operators = append(operators, ops.Values)
+					for token, op := range ops.Values {
+						if slices.Contains(prefixes, op) {
+							t.alone[token] = op
+						}
+					}
 				}
 			}
 		}
@@ -126,6 +137,7 @@ type link struct {
 	ends        []*Draft // the nodes that end where the last operand does
 	rank        int
 	right       bool
+	unranked    bool // its rank is a guess
 }
 
 // linked has the part that link reads from each kind.
@@ -199,11 +211,11 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		case only(d, PartType) != nil:
 			infix("as")
 			l.first = &value[0]
-		case form == "present" && !after(&value[0]):
-			l.rank, l.first = rankSuffix, &value[0]
-		case form == "present" && value[0].Kind == OperatorNode && value[0].Attrs[AttrOps] == string(OpAttempt) && only(value[0], PartOperands) != nil: // try! x
+		case form == "present" && value[0].Kind == OperatorNode && value[0].Attrs[AttrOps] == string(OpAttempt) && value[0].Span == d.Span && only(value[0], PartOperands) != nil: // try! x
 			prefix("try")
 			l.ends, l.last = append(l.ends, value[0]), &value[0].Parts[PartOperands][0]
+		case form == "present":
+			l.rank, l.first = rankSuffix, &value[0]
 		}
 	case Await:
 		if value := &d.Parts[PartValue][0]; after(value) {
@@ -235,7 +247,8 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 			l.rank, l.first = rankSuffix, &d.Parts[PartCallee][0]
 		case len(arguments) == 2 && arguments[0].Span.Start < callee.Span.Start && callee.Span.Start < arguments[1].Span.Start &&
 			only(arguments[0], PartValue) != nil && only(arguments[1], PartValue) != nil: // a +++ b
-			infix("custom_operator")
+			l.unranked = t.ranks[callee.Attrs[AttrText]] == 0
+			infix(callee.Attrs[AttrText], "custom_operator")
 			l.starts, l.first = append(l.starts, arguments[0]), &arguments[0].Parts[PartValue][0]
 			l.ends, l.last = append(l.ends, arguments[1]), &arguments[1].Parts[PartValue][0]
 		}
@@ -297,6 +310,8 @@ type grouping struct {
 	open     []link
 	operand  *Draft
 	at       Span // of the operand, with its parentheses
+
+	infixes, unranked int // the operators between operands
 }
 
 // add reads an expression that has a span. If the span holds parentheses around
@@ -316,6 +331,12 @@ func (g *grouping) add(d *Draft, at Span) {
 		return
 	}
 	if l.first != nil {
+		if l.rank > g.ranks["?"] && l.rank < rankPrefix {
+			g.infixes++
+		}
+		if l.unranked {
+			g.unranked++
+		}
 		first := *l.first
 		g.add(first, Span{at.Line, at.Column, at.Start, first.Span.End})
 		g.close(l.rank, l.right)
@@ -327,7 +348,14 @@ func (g *grouping) add(d *Draft, at Span) {
 			}
 			d.Span = Span{g.at.Line, g.at.Column, g.at.Start, d.Span.End}
 		}
-		if last := g.ends(l); last != nil {
+		if g.types && l.node.Kind == Call && g.operand.Kind == Collection && l.node.Parts[PartCallee][0] == g.operand {
+			l.node.typed()
+		}
+		last := g.ends(l)
+		if last == nil {
+			last = g.sign(l)
+		}
+		if last != nil {
 			g.add(last, Span{last.Span.Line, last.Span.Column, first.Span.End, at.End})
 			return
 		}
@@ -383,6 +411,47 @@ func (g *grouping) ends(l link) *Draft {
 	open := link{node: from, last: &from.Parts[PartTo][0], ends: []*Draft{from}, rank: g.ranks[".."]}
 	g.open = append(g.open, open)
 	return end
+}
+
+// sign turns a call of an operator into the operator. A grammar can read
+// `a * -(b)` as `(a * -)(b)`. It returns what is left to read.
+func (g *grouping) sign(l link) *Draft {
+	d := l.node
+	op := g.alone[g.operand.Attrs[AttrText]]
+	if op == "" || g.operand.Kind != Name || g.at != g.operand.Span {
+		return nil
+	}
+	var of []*Draft
+	switch arguments, keys := d.Parts[PartArguments], d.Parts[PartKeys]; {
+	case d.Kind == Call && len(d.Parts[PartBlock]) == 0 && len(arguments) == 1 && len(arguments[0].Attrs)+len(arguments[0].Flags) == 0:
+		of = arguments[0].Parts[PartValue]
+	case d.Kind == Index: // ![a] is not an index of !
+		list := &Draft{Kind: Collection, Span: Span{g.at.Line, g.at.Column + g.at.End - g.at.Start, g.at.End, d.Span.End}, Attrs: map[Attr]string{AttrForm: "list"}}
+		for _, key := range keys {
+			list.put(PartEntries, []*Draft{{Kind: Entry, Span: key.Span, Parts: map[Part][]*Draft{PartValue: {key}}}})
+		}
+		of = []*Draft{list}
+	default:
+		return nil
+	}
+	*d = Draft{Kind: OperatorNode, Span: d.Span, Attrs: map[Attr]string{AttrOps: op}, Parts: map[Part][]*Draft{PartOperands: of}}
+	operand := &d.Parts[PartOperands][0]
+	g.open = append(g.open, link{node: d, last: operand, ends: []*Draft{d}, rank: rankPrefix})
+	return *operand
+}
+
+// typed turns a called list into a type, as in [T]() and [K: V](). A grammar
+// can read `a ?? [T]()` as `(a ?? [T])()`.
+func (d *Draft) typed() {
+	list := d.Parts[PartCallee][0]
+	var of []*Draft
+	for _, entry := range list.Parts[PartEntries] {
+		for _, x := range slices.Concat(entry.Parts[PartKey], entry.Parts[PartValue]) {
+			of = append(of, &Draft{Kind: Type, Span: x.Span, Attrs: map[Attr]string{AttrForm: "named"}, Parts: map[Part][]*Draft{PartName: {x}}})
+		}
+	}
+	d.Parts[PartCallee][0] = &Draft{Kind: Type, Span: list.Span, Attrs: map[Attr]string{AttrForm: list.Attrs[AttrForm]}, Parts: map[Part][]*Draft{PartArguments: of}}
+	d.Attrs, d.Flags = map[Attr]string{AttrForm: "construct"}, nil
 }
 
 // signs has the operator that a token is without an operand before it.

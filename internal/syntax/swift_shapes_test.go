@@ -1,0 +1,33 @@
+package syntax_test
+
+// The reading of each comes from the language, not from a run.
+var swiftShapes = []struct{ src, want string }{
+	{"let (a, _) = b", `binding constant declares scope="block" values(name text="b") targets(pattern form="list" parts(pattern form="bind" name="a", pattern form="any"))`},
+	{"switch b { case let .c(a, d): e }", `branch breakable subject(name text="b") arms(arm patterns(pattern form="type" parts(pattern form="bind" name="a", pattern form="bind" name="d") type(type form="named" name(member name(name text="c")))) body(block items(name text="e")))`},
+	{"switch b { case .c(let a, d): e }", `branch breakable subject(name text="b") arms(arm patterns(pattern form="type" parts(pattern form="bind" name="a", pattern form="value" value(name text="d")) type(type form="named" name(member name(name text="c")))) body(block items(name text="e")))`},
+	{"switch b { case let a?: e }", `branch breakable subject(name text="b") arms(arm patterns(pattern form="present" parts(pattern form="bind" name="a")) body(block items(name text="e")))`},
+	{"switch b { case a: e }", `branch breakable subject(name text="b") arms(arm patterns(pattern form="value" value(name text="a")) body(block items(name text="e")))`},
+	{"for (a, b) in c { }", `loop form="each" over(name text="c") target(pattern form="list" parts(pattern form="bind" name="a", pattern form="bind" name="b")) body(block)`},
+	{"if a { }", `branch arms(arm test(name text="a") body(block))`},
+	{"if a, !b { }", `branch arms(arm test(operator ops="and" operands(name text="a", operator ops="not" operands(name text="b"))) body(block))`},
+	{"if let a = b { }", `branch arms(arm test(conversion form="test" value(name text="b") pattern(pattern form="present" parts(pattern form="bind" name="a"))) body(block))`},
+	{"if let a { }", `branch arms(arm test(conversion form="test" value(name text="a") pattern(pattern form="present" parts(pattern form="bind" name="a"))) body(block))`},
+	{"if let a: C = b { }", `branch arms(arm test(conversion form="test" value(name text="b") pattern(pattern form="present" parts(pattern form="bind" name="a" type(type form="named" name(name text="C"))))) body(block))`},
+	{"if case .a(let b) = c { }", `branch arms(arm test(conversion form="test" value(name text="c") pattern(pattern form="type" parts(pattern form="bind" name="b") type(type form="named" name(member name(name text="a"))))) body(block))`},
+	{"if case a = b, let c = d, e == f { }", `branch arms(arm test(operator ops="and" operands(conversion form="test" value(name text="b") pattern(pattern form="value" value(name text="a")), conversion form="test" value(name text="d") pattern(pattern form="present" parts(pattern form="bind" name="c")), operator ops="eq" operands(name text="e", name text="f"))) body(block))`},
+	{"guard let a = b else { return }", `branch binds_after arms(arm test(conversion form="test" value(name text="b") pattern(pattern form="present" parts(pattern form="bind" name="a"))) body(block), arm body(block items(exit form="return")))`},
+	{"while let a = b { }", `loop form="while" tests="before" test(conversion form="test" value(name text="b") pattern(pattern form="present" parts(pattern form="bind" name="a"))) body(block)`},
+	{"repeat { a } while b", `loop form="while" tests="after" test(name text="b") body(block items(name text="a"))`},
+	{"if a { } else if let b { } else { }", `branch arms(arm test(name text="a") body(block), arm body(block items(branch arms(arm test(conversion form="test" value(name text="b") pattern(pattern form="present" parts(pattern form="bind" name="b"))) body(block), arm body(block)))))`},
+	{"a: for b in c { break a }", `block label="a" items(loop form="each" over(name text="c") target(name text="b") body(block items(exit form="break" label="a")))`},
+	{"#if A\nlet a = 1\n#else\nlet a = 2\n#endif", `branch decided="build" arms(arm test(name text="A") body(block items(field const name="a" value(literal complete form="number" number="integer" value="1"))), arm body(block items(field const name="a" value(literal complete form="number" number="integer" value="2"))))`},
+	{"#if os(Linux)\nlet a = 1\n#elseif B\nlet a = 2\n#endif", `branch decided="build" arms(arm test(opaque complete reason="the build decides it" inside(name text="Linux")) body(block items(field const name="a" value(literal complete form="number" number="integer" value="1"))), arm body(block items(branch decided="build" arms(arm test(name text="B") body(block items(field const name="a" value(literal complete form="number" number="integer" value="2")))))))`},
+	{"class C {\n  let z = 0\n  #if A\n  func b() { }\n  #else\n  func c() { }\n  #endif\n  let y = 0\n}", `class form="class" name="C" members(field const name="z" value(literal complete form="number" number="integer" value="0"), branch decided="build" arms(arm test(name text="A") body(block items(function name="b" body(block))), arm body(block items(function name="c" body(block)))), field const name="y" value(literal complete form="number" number="integer" value="0"))`},
+	{"func f() {\n  z()\n  #if A\n  b()\n  #if B\n  c()\n  #endif\n  #else\n  d()\n  #endif\n  y()\n}", `function name="f" body(block items(call form="plain" callee(name text="z"), branch decided="build" arms(arm test(name text="A") body(block items(call form="plain" callee(name text="b"), branch decided="build" arms(arm test(name text="B") body(block items(call form="plain" callee(name text="c")))))), arm body(block items(call form="plain" callee(name text="d")))), call form="plain" callee(name text="y")))`},
+	{"enum E {\n  case a\n  #if A\n  case b\n  #endif\n}", `class copied form="enum" name="E" members(field const static name="a", branch decided="build" arms(arm test(name text="A") body(block items(field const static name="b"))))`},
+	{"#if A\n#endif", `branch decided="build" arms(arm test(name text="A") body(block))`},
+	{"a <> b", "TODO"},
+	{"a <> b + c", "TODO"},
+	{"(a <> b) + c", "TODO"},
+	{"a <> b ? c : d", "TODO"},
+}

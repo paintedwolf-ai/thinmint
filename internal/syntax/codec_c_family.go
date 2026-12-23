@@ -331,13 +331,21 @@ func edges(n *node) (first, last bool) {
 
 func hashesOf(s string) string { return s[:len(s)-len(strings.TrimLeft(s, "#"))] }
 
+// unquoted takes off the first and last byte. An unfinished text can have none.
+func unquoted(t string) string {
+	if len(t) < 2 {
+		return ""
+	}
+	return t[1 : len(t)-1]
+}
+
 func swiftText(l literal) ([]piece, bool) {
 	h := hashesOf(l.text)
 	t := strings.TrimSuffix(l.text[len(h):], h)
 	if b, ok := strings.CutPrefix(t, `"""`); ok && len(t) >= 6 {
 		return one(unescape(closing(strings.TrimSuffix(b, `"""`), indentOf(t, `"""`), true, true), h, swiftEscapes))
 	}
-	return one(unescape(t[1:max(1, len(t)-1)], h, swiftEscapes))
+	return one(unescape(unquoted(t), h, swiftEscapes))
 }
 
 func swiftPart(l literal) ([]piece, bool) {

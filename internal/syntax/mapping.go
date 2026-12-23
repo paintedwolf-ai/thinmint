@@ -71,7 +71,8 @@ type rule struct {
 	Any       []*rule  `doc:"any"`
 	All       []*rule  `doc:"all"`
 	Split     string   `doc:"split"`
-	Holes     bool     `doc:"holes"` // an empty group is a pattern that takes anything
+	Shared    []string `doc:"shared"` // kinds that belong to every group of a split
+	Holes     bool     `doc:"holes"`  // an empty group is a pattern that takes anything
 
 	After  string  `doc:"after"`
 	Before string  `doc:"before"`

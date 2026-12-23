@@ -207,6 +207,18 @@ var surfaces = map[string]*expressions{
 		means: `\+\+|--`,
 	},
 	// C++ standard, [expr], in the order of its grammar.
+	// Swift standard library, operator declarations.
+	"swift": {
+		path: "x.swift", before: "func f() { x = ", after: " }",
+		atoms: []string{"a", "b.c", "f(d)", "1", ".e", "g<T>(d)", "[T]()"},
+		forms: slices.Concat(
+			unary(1, 1, "try ·", "try? ·", "try! ·", "await ·"), choice(2, "· ? · : ·", 3, 0, 2), left(3, "||"), left(4, "&&"), alone(5, "==, !=, ===, !==, <, <=, >, >=, ~="),
+			infixes(6, "??", 7, 6), unary(7, 7, "· as? T", "· as! T", "· as T", "· is T"), alone(8, "..<, ..."), left(9, "+, -, |, ^, &+, &-"), left(10, "*, /, %, &, &*"), alone(11, "<<, >>, &<<, &>>"),
+			unary(12, 13, "!·", "-·", "+·", "~·"), unary(13, 13, "·.m", "·?.m", "·!", "·.g(h)", "·[h]", "·.g<T>(h)"),
+		),
+		// -.a is a member of an operator to the grammar, and !! one operator to the language.
+		means: `[-+~!]\.e|![!?]`,
+	},
 	"cpp": {
 		path: "x.cpp", before: "void f() { x = ", after: "; }",
 		atoms: []string{"a", "b.c", "f(d)", "1", "g<T>(d)", "N::g<T>(d)"},

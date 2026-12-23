@@ -40,5 +40,18 @@ func swiftLabel(l literal) ([]piece, bool) { return one(strings.TrimSuffix(l.tex
 func swiftRegex(l literal) ([]piece, bool) {
 	h := hashesOf(l.text)
 	t := strings.TrimSuffix(l.text[len(h):], h)
-	return one(t[1:max(1, len(t)-1)], len(t) > 1)
+	return one(unquoted(t), len(t) > 1)
+}
+
+// swiftRawPart takes off the quotes, which the grammar gives to the first and the
+// last part of a raw text.
+func swiftRawPart(l literal) ([]piece, bool) {
+	t := strings.TrimPrefix(strings.TrimLeft(l.text, "#"), `"`)
+	if t != l.text && strings.HasPrefix(t, `""`) {
+		return one("", false) // several lines, whose indentation the last one gives
+	}
+	if end := strings.TrimRight(t, "#"); end != t {
+		t = strings.TrimSuffix(end, `"`)
+	}
+	return one(t, true)
 }

@@ -27,9 +27,10 @@ type converter struct {
 
 // item is a grammar node, or a run of siblings.
 type item struct {
-	node *node // nil for a group made by split
-	kids []kid
-	hole bool // an empty group, which holds only the token after it
+	node   *node // nil for a group made by split
+	shared []kid // what a group has in common with the others
+	kids   []kid
+	hole   bool // an empty group, which holds only the token after it
 }
 
 // parse reads source with the file's grammar. An escape can parse the file again
@@ -352,7 +353,7 @@ func (c *converter) text(it item) string {
 // find returns what a selector matches. It marks the nodes on the way, so that
 // what they hold besides can be reported as unread.
 func (c *converter) find(it item, r *rule) []item {
-	it.kids = c.limit(it.kids, r)
+	it.kids = c.limit(slices.Concat(it.shared, it.kids), r)
 	var out []item
 	free := func(k kid) bool { return k.node.claimed == nil }
 	switch {
@@ -462,17 +463,20 @@ func (c *converter) siblings(it item, r *rule) []item {
 
 func (c *converter) split(it item, r *rule) []item {
 	var out []item
-	var group []kid
+	var group, shared []kid
 	for i, k := range it.kids {
 		end := c.is(k.node, []string{r.Split})
 		if !end {
 			group = append(group, k)
+			if c.is(k.node, r.Shared) {
+				shared = append(shared, k)
+			}
 		}
 		switch {
 		case !end && i < len(it.kids)-1:
 			continue
 		case slices.ContainsFunc(group, func(k kid) bool { return k.node.IsNamed() && !k.node.IsExtra() }):
-			out = append(out, item{kids: group})
+			out = append(out, item{kids: group, shared: slices.Clip(shared)})
 		case end && r.Holes:
 			out = append(out, item{kids: []kid{k}, hole: true})
 		}
