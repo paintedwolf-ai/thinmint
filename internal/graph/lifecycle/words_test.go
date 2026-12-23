@@ -139,6 +139,13 @@ var (
 	}
 )
 
+// marks reads the marks of a type that no source names, and in conftest.py.
+func marks(more values) values {
+	out := values{"read_by": []string{"asked"}, "objects": []string{"plugin.None"}, "files": []string{"conftest.py"}}
+	maps.Copy(out, more)
+	return out
+}
+
 // wordBases are the rows that each word is added to.
 var wordBases = map[string]values{
 	"test by call":       {"registers": "test", "by": "call", "title": argument(0), "body": argument(1), "yields": "next"},
@@ -165,12 +172,15 @@ var wordSamples = map[string][]any{
 	"title": {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
 	"convention": {values{"kind": "member"}},
 	"asks":       {argument(0)}, "searched": {[]string{"class", "file"}}, "provides": {"other"},
-	"marks":    {values{"read_by": []string{"marked"}}},
+	"marks":    {values{"declared": values{"option": "marks"}}},
 	"rows":     {filling},
 	"options":  {[]values{{"at": argument(0), "not": []any{}, "then": values{"registers": "suite"}}}},
 	"takes":    {values{"count": 1}},
 	"receiver": {"plugin.Scope"},
 }
+
+// marked is a row whose marks a project can read.
+var marked = values{"by": "annotation", "modifies": []string{"tag"}, "marks": values{"declared": values{"option": "marks"}}}
 
 // parts are the keys inside a key of a row, each with a value and what stands
 // beside it.
@@ -203,15 +213,19 @@ var parts = []struct {
 	{wordBases["rows"], "rows", filling, values{"source": "attached"}},
 	{wordBases["rows"], "rows", filling, values{"source": "generated"}},
 	{wordBases["rows"], "rows", values{"source": "loop"}, values{"source": "values", "at": argument(3)}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"read_by": []string{"marked"}}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"configured": []string{"-m"}}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"declared": values{"option": "marks"}}},
-	{values{"by": "annotation", "modifies": []string{"tag"}, "result": "settles"}, "marks", values{"read_by": []string{"asked"}}, values{"given": values{"mode": "on"}}},
+	{marked, "read", marks(nil), values{"read_by": []string{"marked"}}},
+	{marked, "read", marks(nil), values{"configured": []string{"-m"}}},
+	{wordBases["tag"], "marks", values{"given": values{"mode": "off"}}, values{"declared": values{"option": "marks"}}},
+	{marked, "read", marks(nil), values{"objects": []string{"plugin.Case"}}},
+	{marked, "read", marks(nil), values{"files": []string{"helper.py"}}},
+	{marked, "read", marks(nil), values{"hooks": "later"}},
+	{values{"by": "annotation", "modifies": []string{"tag"}, "result": "settles"}, "marks", values{"declared": values{"option": "marks"}}, values{"given": values{"mode": "on"}}},
 }
 
 // wordFiles stand beside wordSource.
 var wordFiles = map[string]string{
 	"conftest.py": "def f(item):\n    return item.marked('slow')\n",
+	"helper.py":   "import plugin\n\ndef typed(x: plugin.Case):\n    return x.asked('slow')\n\ndef later(y):\n    return y.asked('slow')\n",
 	"setup.cfg":   "[tool]\nopts = -m slow\nmode = on\nmarks =\n  slow(why): takes long\n",
 }
 
@@ -281,7 +295,7 @@ func TestEveryPart(t *testing.T) {
 		}
 	}
 	for key, in := range map[string]reflect.Type{
-		"convention": reflect.TypeFor[frameworks.Convention](), "rows": reflect.TypeFor[frameworks.Rows](), "marks": reflect.TypeFor[frameworks.Marks](),
+		"convention": reflect.TypeFor[frameworks.Convention](), "rows": reflect.TypeFor[frameworks.Rows](), "marks": reflect.TypeFor[frameworks.Marks](), "read": reflect.TypeFor[frameworks.MarkReaders](),
 	} {
 		for i := range in.NumField() {
 			part, _, _ := strings.Cut(in.Field(i).Tag.Get("doc"), ",")
@@ -393,7 +407,13 @@ func wordFacts(t *testing.T, rows ...values) (string, error) {
 	table := func(name string, bind values, names values) {
 		doc := values{"framework": "one", "surfaces": []string{"py"}, "bind": []values{bind}, "names": names}
 		if name == "names" {
-			doc["settings"] = []values{{"file": "setup.cfg", "sections": []string{"tool"}}}
+			doc["settings"], doc["marks"] = []values{{"file": "setup.cfg", "sections": []string{"tool"}}}, marks(nil)
+			for i, row := range rows {
+				if read, ok := row["read"]; ok { // it belongs to the table and not to the row
+					doc["marks"], rows[i] = read, maps.Clone(row)
+					delete(rows[i], "read")
+				}
+			}
 		}
 		text, err := json.Marshal(doc)
 		if err == nil {
