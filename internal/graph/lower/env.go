@@ -185,6 +185,8 @@ type memory struct {
 // about is what the walk knows of a value and the facts do not say.
 type about struct {
 	literal  *syntax.LiteralValue
+	written  bool          // the literal stands where the value is used, and no name leads to it
+	sides    []syntax.Node // the two operands of a comparison
 	runs     *closure
 	class    syntax.Node
 	instance *resolve.Identity   // the type it has in this activation

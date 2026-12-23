@@ -1,0 +1,66 @@
+obligation: "A check of a written constant holds whatever the code under test does."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T405
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/test_a.py --
+def test_a():
+    assert True
+-- py/control/test_a.py --
+def test_a():
+    assert compute()
+-- py/unknown/test_a.py --
+from vendorlib import verify
+
+
+def test_a():
+    verify(1)
+    assert True
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	if 1 != 1 {
+		t.Fatal("impossible")
+	}
+}
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	if compute() != 1 {
+		t.Fatal("wrong")
+	}
+}
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	vendorlib.Verify(t, 1)
+	if 1 != 1 {
+		t.Fatal("impossible")
+	}
+}
