@@ -162,7 +162,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 	for _, m := range result.Matches {
 		data := m.Subject.Data
 		if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
-			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "a check of a function that other code may run"})
+			r.Run.Unknown++ // other code may run the function that it is in
 			continue
 		}
 		rule := m.Rule
