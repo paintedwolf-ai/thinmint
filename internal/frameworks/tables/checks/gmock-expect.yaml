@@ -1,0 +1,7 @@
+# GoogleMock 1.17, gmock-matchers.h. A value stands for Eq(value).
+framework: gmock
+surfaces: [cpp]
+bind: [{import: gmock/gmock.h, space: macro}]
+failure: record
+names:
+  EXPECT_THAT: {effect: check, kind: equal, subject: {argument: 0}, operands: [{matcher: 1, group: gmock}, {expected: 1}, {message: stream}]}

@@ -1,0 +1,64 @@
+# GoogleMock 1.17, gmock-matchers.h. Where a matcher is taken, a value stands for
+# Eq(value). Two iterators, or a pointer and a count, have no row, and neither have the
+# matchers of a pair, which take no argument.
+framework: gmock
+surfaces: [cpp]
+bind: [{import: "::testing"}, {matcher: gmock}]
+names:
+  _: {effect: wildcard}
+  A: {takes: {count: [0]}, effect: wildcard}
+  An: A
+  Eq: {effect: check, kind: equal, operands: [{expected: 0}]}
+  TypedEq: Eq
+  Ne: {effect: check, kind: not_equal, operands: [{expected: 0}]}
+  Lt: {effect: check, kind: lt, operands: [{bound: 0}]}
+  Le: {effect: check, kind: le, operands: [{bound: 0}]}
+  Gt: {effect: check, kind: gt, operands: [{bound: 0}]}
+  Ge: {effect: check, kind: ge, operands: [{bound: 0}]}
+  IsTrue: {effect: check, kind: truthy}
+  IsFalse: {effect: check, kind: falsy}
+  IsNull: {effect: check, kind: absent}
+  NotNull: {effect: check, kind: present}
+  Ref: {effect: check, kind: identity, operands: [{expected: 0}]}
+  # 4 ulps, of a float for FloatEq, which no unit says.
+  DoubleEq: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: {value: 4}, unit: ulps}]}
+  FloatEq: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: {value: 4}}]}
+  DoubleNear: {effect: check, kind: equal, compares: [close], operands: [{expected: 0}, {tolerance: 1, unit: absolute}]}
+  FloatNear: DoubleNear
+  # The text, also of a C string.
+  StrEq: {effect: check, kind: equal, compares: [deep], operands: [{expected: 0}]}
+  StrNe: {effect: check, kind: not_equal, compares: [deep], operands: [{expected: 0}]}
+  StrCaseEq: {effect: check, kind: equal, compares: [deep, ignores_case], operands: [{expected: 0}]}
+  StrCaseNe: {effect: check, kind: not_equal, compares: [deep, ignores_case], operands: [{expected: 0}]}
+  HasSubstr: {effect: check, kind: contains, operands: [{expected: 0}]}
+  StartsWith: {effect: check, kind: prefix, operands: [{expected: 0}]}
+  EndsWith: {effect: check, kind: suffix, operands: [{expected: 0}]}
+  MatchesRegex: {effect: check, kind: pattern, syntax: regex, whole: true, operands: [{expected: 0}]}
+  ContainsRegex: {effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}]}
+  IsEmpty: {effect: check, kind: empty}
+  SizeIs: {effect: check, kind: equal, view: size, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  BeginEndDistanceIs: SizeIs
+  ContainerEq: {effect: check, kind: equal, operands: [{expected: 0}]}
+  # One argument for each element, and none for an empty container.
+  ElementsAre:
+    effect: check
+    kind: empty
+    options: [{at: {argument: 0}, then: {kind: equal, operands: [{matcher: {rest: 0}, group: gmock}, {expected: {rest: 0}}]}}]
+  UnorderedElementsAre:
+    effect: check
+    kind: empty
+    options: [{at: {argument: 0}, then: {kind: equal, compares: [ignores_order], operands: [{matcher: {rest: 0}, group: gmock}, {expected: {rest: 0}}]}}]
+  ElementsAreArray: {takes: {count: [1]}, effect: check, kind: equal, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  UnorderedElementsAreArray: {takes: {count: [1]}, effect: check, kind: equal, compares: [ignores_order], operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  IsSupersetOf: {takes: {count: [1]}, effect: check, kind: superset, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  IsSubsetOf: {takes: {count: [1]}, effect: check, kind: subset, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  Contains: {effect: check, kind: contains, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  Each: {effect: check, kind: equal, each: true, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  Not: {effect: check, kind: not_equal, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  AllOf: {effect: check, kind: equal, joins: and, operands: [{matcher: {rest: 0}, group: gmock}, {expected: {rest: 0}}]}
+  AnyOf: {effect: check, kind: equal, joins: or, operands: [{matcher: {rest: 0}, group: gmock}, {expected: {rest: 0}}]}
+  AnyOfArray: {takes: {count: [1]}, effect: check, kind: one_of, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  Truly: {effect: check, kind: predicate, operands: [{predicate: 0}]}
+  SafeMatcherCast: {effect: check, kind: equal, operands: [{matcher: 0, group: gmock}, {expected: 0}]}
+  MatcherCast: SafeMatcherCast
+  Throws: {effect: check, use: must_fail, accepts_type: subtype, operands: [{failure: {type_argument: 0}}]}

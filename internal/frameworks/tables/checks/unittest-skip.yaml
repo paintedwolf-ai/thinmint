@@ -3,4 +3,4 @@ framework: unittest
 surfaces: [py]
 bind: [{import: unittest}]
 names:
-  SkipTest: {effect: skip, operands: [{message: 0}]}
+  SkipTest: {effect: skip, failure: throw, throws: unittest.SkipTest, operands: [{message: 0}]}

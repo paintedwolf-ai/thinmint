@@ -6,13 +6,21 @@ rules:
   scope.assignment: declares
   scope.closure: reads
   scope.nested: reads
-  scope.hoists: {}
+  scope.hoists: {later: [functions, types, bindings, constants, imports]}
   scope.members: qualified
   scope.files: file
   scope.spaces: []
   scope.implicit: []
+  scope.defaults: around
+  scope.receiver: refers
   scope.redeclares: reuses
-  import.path: {by: package, suffixes: [.py, /__init__.py]}
+  import.path:
+    by: package
+    suffixes: [.py, /__init__.py]
+    # The public names of sys.stdlib_module_names.
+    library:
+      version: "3.14"
+      modules: [abc, annotationlib, antigravity, argparse, array, ast, asyncio, atexit, base64, bdb, binascii, bisect, builtins, bz2, cProfile, calendar, cmath, cmd, code, codecs, codeop, collections, colorsys, compileall, compression, concurrent, configparser, contextlib, contextvars, copy, copyreg, csv, ctypes, curses, dataclasses, datetime, dbm, decimal, difflib, dis, doctest, email, encodings, ensurepip, enum, errno, faulthandler, fcntl, filecmp, fileinput, fnmatch, fractions, ftplib, functools, gc, genericpath, getopt, getpass, gettext, glob, graphlib, grp, gzip, hashlib, heapq, hmac, html, http, idlelib, imaplib, importlib, inspect, io, ipaddress, itertools, json, keyword, linecache, locale, logging, lzma, mailbox, marshal, math, mimetypes, mmap, modulefinder, msvcrt, multiprocessing, netrc, nt, ntpath, nturl2path, numbers, opcode, operator, optparse, os, pathlib, pdb, pickle, pickletools, pkgutil, platform, plistlib, poplib, posix, posixpath, pprint, profile, pstats, pty, pwd, py_compile, pyclbr, pydoc, pydoc_data, pyexpat, queue, quopri, random, re, readline, reprlib, resource, rlcompleter, runpy, sched, secrets, select, selectors, shelve, shlex, shutil, signal, site, smtplib, socket, socketserver, sqlite3, sre_compile, sre_constants, sre_parse, ssl, stat, statistics, string, stringprep, struct, subprocess, symtable, sys, sysconfig, syslog, tabnanny, tarfile, tempfile, termios, textwrap, this, threading, time, timeit, tkinter, token, tokenize, tomllib, trace, traceback, tracemalloc, tty, turtle, turtledemo, types, typing, unicodedata, unittest, urllib, uuid, venv, warnings, wave, weakref, webbrowser, winreg, winsound, wsgiref, xml, xmlrpc, zipapp, zipfile, zipimport, zlib, zoneinfo]
   import.binds: first
   import.conflict: {value: last, function: last, type: last, macro: last}
   import.calls: {}
@@ -25,15 +33,18 @@ rules:
   member.self: {first_parameter: true, base: [super], static: [builtins.staticmethod]}
   member.open: "yes"
   member.dynamic: [__getattr__, __getattribute__]
+  member.enter: "__enter__"
+  member.private: "__"
   member.accessor: declared
   member.promotes: none
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
+  name.replaces: "yes"
   name.suffix: ""
   element.host: none
   pattern.name: binds
-  construct.by: {by: call, constructor: __init__}
+  construct.by: {by: call, constructor: __init__, allocator: __new__, meta: metaclass, maker: __call__}
   value.falsy: ["null", zero, empty_text, empty_collection]
   value.eq: value
   value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: [float, integer, bool], builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}
