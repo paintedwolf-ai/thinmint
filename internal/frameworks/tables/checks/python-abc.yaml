@@ -1,7 +1,6 @@
-# https://docs.python.org/3/library/abc.html
-# These only mark a declaration, or add members that run nothing of a test.
+# https://docs.python.org/3/library/abc.html#abc.abstractmethod. The body can still be called, by super.
 framework: python
 surfaces: [py]
 bind: [{import: abc}]
 names:
-  abstractmethod: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  abstractmethod: {effect: function, marked: same, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}

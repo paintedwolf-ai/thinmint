@@ -1598,10 +1598,19 @@ A step with its own `subject` replaces the chain's subject. Pest's `and($y)` has
 `passed`, or the `difference`. A branch on that value which fails the test is a check
 with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }`.
 
-`verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
+`verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `function`, `scoped_state`,
 `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
 `quantifier`, `reversible`, `nullable`, `pure`, `completes`, `waits` and `recovers` use the
 same bindings and operand sources.
+
+**`function`** is a function of a library that states no check. If it is used as an
+annotation, `marked` says what a call of the marked function or class means afterwards.
+An annotation of a library without a row may put anything else in its place.
+
+| `marked` | Meaning |
+|---|---|
+| `same` | Each call runs the body as it is written. The name, the text and other attributes of the function may have changed, as with `functools.wraps`. |
+| `kept` | A call may give the object of an earlier call, also one from another test. It may run the body or not, and it may fail before that, since the arguments are hashed. |
 
 **`recovers`** says that what a call gives depends on how the code before it ended,
 as Go's `recover` does. The value is unknown. Neither side of a condition on it is

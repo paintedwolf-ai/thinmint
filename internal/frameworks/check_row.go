@@ -9,7 +9,7 @@ import (
 // CheckRow is what a name does to a value or a test: a check, a step of a
 // chain, or another effect.
 type CheckRow struct {
-	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits recovers"`
+	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient function scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits recovers"`
 	Meaning
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
@@ -37,6 +37,8 @@ type CheckRow struct {
 	Holds      string   `doc:"holds" oneof:"all any"`                         // for quantifier: of how many elements the condition must hold
 
 	Doubling
+
+	Marked string `doc:"marked" oneof:"same kept"` // what a call of a declaration under this annotation is
 
 	Takes   *Takes             `doc:"takes"`   // for one of several alternatives
 	Options []Option[CheckRow] `doc:"options"` // what other arguments change
@@ -230,6 +232,7 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.Others != "" && (r.isNot("double", "step") || r.Replaces != nil), "others belongs to a double that is a value, or to a step on it"},
 		{r.Raises && r.Sets != "results", "raises belongs to sets: results"},
 		{r.Once && (r.Sets == "" || r.Sets == "results" || r.Sets == "binding"), "once belongs to what a double does when it is called"},
+		{(r.Effect == "function") != (r.Marked != ""), "marked belongs to a function, which says what it does"},
 		{double && r.isNot("double", "step", "scoped_state", "ambient"), "only what replaces a value says what it replaces, and for how long"},
 	}
 }

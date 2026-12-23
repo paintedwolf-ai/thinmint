@@ -1,11 +1,10 @@
-# https://docs.python.org/3/library/typing.html
-# These only mark a declaration, or add members that run nothing of a test.
+# https://docs.python.org/3/library/typing.html. These are for a type checker, and set at most an
+# attribute. overload has no row, since a call of the function under it raises NotImplementedError.
 framework: python
 surfaces: [py]
 bind: [{import: typing}]
 names:
-  final: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  final: {effect: function, marked: same, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   override: final
-  overload: final
-  no_type_check: final
   runtime_checkable: final
+  no_type_check: final

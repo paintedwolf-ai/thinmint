@@ -224,6 +224,10 @@ func TestLoad(t *testing.T) {
 		{"unknown number", head + "  eq: {effect: step, operands: [{count: none, counts: unknown}]}", "", ""},
 		{"unknown number in a place", head + "  eq: {effect: step, operands: [{count: 0, counts: unknown}]}", "", "in no place"},
 		{"number in no place", head + "  eq: {effect: step, operands: [{count: none}]}", "", "in no place"},
+		{"annotation", head + "  f: {effect: function, marked: kept}", "", ""},
+		{"function that says nothing", head + "  f: {effect: function}", "", "marked belongs to a function"},
+		{"marked check", head + "  eq: {effect: check, kind: equal, marked: same}", "", "marked belongs to a function"},
+		{"unknown mark", head + "  f: {effect: function, marked: twice}", "", `"twice" is not one of same`},
 		{"like nothing", head + "  eq: {effect: check, kind: equal}\nlike: b", "", `no file before this one is "b"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {

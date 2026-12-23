@@ -1,8 +1,10 @@
-# https://docs.python.org/3/library/functools.html
-# These only mark a declaration, or add members that run nothing of a test.
+# https://docs.python.org/3/library/functools.html. total_ordering has no row, since it adds
+# methods that call one of the class.
 framework: python
 surfaces: [py]
 bind: [{import: functools}]
 names:
-  wraps: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
-  total_ordering: wraps
+  # It changes the name, the text and the attributes of the function, and not what a call runs.
+  wraps: {effect: function, marked: same, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  cache: {effect: function, marked: kept, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  lru_cache: cache

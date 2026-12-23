@@ -1,7 +1,7 @@
-# https://docs.python.org/3/library/enum.html
-# These only mark a declaration, or add members that run nothing of a test.
+# https://docs.python.org/3/library/enum.html#enum.unique. Two members with one value fail when the
+# class is made, so nothing gets such a class.
 framework: python
 surfaces: [py]
 bind: [{import: enum}]
 names:
-  unique: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  unique: {effect: function, marked: same, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
