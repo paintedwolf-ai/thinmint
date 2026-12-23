@@ -49,7 +49,7 @@ func (c *climb) wildcards() (Identity, bool) {
 	switch {
 	case ok && c.file.rules.ImportImplicit.Conflicts:
 		return id, true
-	case ok && slices.ContainsFunc(open, func(s supply) bool { return s.id.Outcome == Definite }):
+	case ok && slices.ContainsFunc(open, func(s supply) bool { return s.id.Outcome == Definite || len(s.id.Candidates) > 0 }):
 		return unknown(maySupply), true
 	case ok:
 		for _, s := range open {
@@ -96,10 +96,11 @@ func (s supply) assumption(name string) Assumption {
 }
 
 // supplied is what the wildcards of a file give for a name. If the file also
-// writes the table of its names, and the name in a text, it may replace that.
+// writes the table of its names in a way that may define this name, it may
+// replace that.
 func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) brought {
 	got := q.settled(f, wilds, name, r, at)
-	if got.ok && f.tables[f.root] && q.fileTexts(f).has(name) {
+	if got.ok && tableWrites(q, f).mayWrite(name) {
 		may := got.id.Candidates
 		if got.id.Decl.Valid() {
 			may = []syntax.Node{got.id.Decl}
@@ -202,67 +203,11 @@ func (q *importing) later(open []supply, id Identity, name string, sure bool) Id
 }
 
 // unwritten reports whether nothing in a file itself declares a name or writes
-// it out in a text.
+// it through the table of its names under a known key or dynamic code execution.
 func (q *importing) unwritten(f *file, name string) bool {
 	own := f.scopes[f.root]
-	return own != nil && len(f.tree.Losses()) == 0 && len(own.of(f, name)) == 0 && !q.fileTexts(f).has(name) &&
+	return own != nil && len(f.tree.Losses()) == 0 && len(own.of(f, name)) == 0 && !tableWrites(q, f).writesKnown(name) &&
 		q.submodule(f, name).Reason == absent && len(q.naming.outsideWrites(f.root, name)) == 0
-}
-
-// writtenTexts is what a file writes out, and so could give as a name without a
-// declaration.
-type writtenTexts struct {
-	texts map[string]bool // texts and labels
-	codes []string        // texts that are run as code
-	any   bool            // it runs code that is not known
-}
-
-type fileTextsKey struct{ file *file }
-
-func (s writtenTexts) has(name string) bool {
-	return s.any || s.texts[name] || slices.ContainsFunc(s.codes, func(code string) bool { return strings.Contains(code, name) })
-}
-
-func (q *importing) fileTexts(f *file) writtenTexts {
-	key := fileTextsKey{f}
-	if got, ok := q.uses.Load(key); ok {
-		return got.(writtenTexts)
-	}
-	got, _ := q.uses.LoadOrStore(key, f.spells())
-	return got.(writtenTexts)
-}
-
-func (f *file) spells() writtenTexts {
-	out := writtenTexts{texts: map[string]bool{}}
-	var walk func(syntax.Node)
-	walk = func(n syntax.Node) {
-		switch n.Kind() {
-		case syntax.Opaque:
-			out.any = out.any || !n.Has(syntax.IsComplete)
-			return
-		case syntax.Literal:
-			out.texts[n.Literal().Value] = true
-		case syntax.Argument:
-			out.texts[n.Label()] = true // globals().update(name=value)
-		case syntax.Call:
-			if !slices.Contains(f.rules.ScopeTable.Runs, lastName(n.One(syntax.PartCallee))) {
-				break
-			}
-			for _, a := range n.All(syntax.PartArguments) {
-				if v := a.One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Literal {
-					out.codes = append(out.codes, v.Literal().Value)
-				} else {
-					out.any = true
-				}
-			}
-			return
-		}
-		for _, c := range n.Children() {
-			walk(c)
-		}
-	}
-	walk(f.root)
-	return out
 }
 
 func (f *file) conflict(r role, macro bool) language.Choice {

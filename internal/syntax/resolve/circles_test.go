@@ -2,7 +2,6 @@ package resolve
 
 import (
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 )
@@ -87,33 +86,12 @@ func TestSizeOfACircle(t *testing.T) {
 	}
 }
 
-// Near the step limit, a question in a cycle that exceeds longest must not
-// poison another member of the same cycle whose own cold evaluation succeeds.
-// Cold, forward, reversed, and concurrent queries must agree.
+// In cycle a <-> b, querying a first enters the leaf fan-out and exceeds
+// longest, while querying b first resolves in two steps from b's initial guess.
+// Retaining f.circle on spent answers ensures a's cached tooMuch does not
+// poison b on the same store across forward, reversed, and concurrent queries.
 func TestNearLimitCycleOrderIndependence(t *testing.T) {
 	t.Parallel()
-	// Build a cycle a -> b -> a where a also has a fan-out of longest-1 leaves
-	// so asking a exceeds longest (hits tooMuch), while asking b asks a which
-	// loops back to b? Instead, have a ask b first (putting b in a's circle),
-	// then ask enough leaves to push a over longest; b asks a? No: if b asks a,
-	// b also traverses a's leaves unless b short-circuits or has fewer steps.
-	// Here a asks b (so b is in a's circle) then asks longest leaves (so a hits
-	// tooMuch), while b asks c (which takes 1 step) and a only when needed —
-	// wait: graph.ask evaluates all edges in g.asks[name]! So make a have
-	// longest-2 leaves + b (total > longest when a also triggers a second
-	// attempt via b's guess changing), while b asks a after getting its own?
-	// Even cleaner: custom cycle where a hits tooMuch after visiting b, while
-	// b succeeds cold when entered first (b takes 2 steps and stops once it has
-	// a Definite answer, never asking a? No, b must ask a so store.Load(a) runs!).
-	// Make a visit b (1 step) then fan out into longest leaves (hits tooMuch).
-	// Make b visit a? If b visits a, a visits b (cached/open, 1 step) and STILL
-	// fans out into longest leaves, unless a's fan-out depends on b's answer!
-	// When a is asked first: b returns guess (unknown), so a falls back to its
-	// longest-leaf fan-out and hits tooMuch.
-	// When b is asked first: b resolves its own answer ("b") before asking a?
-	// No: if b asks a first, a sees b's guess (unknown) -> hits tooMuch too.
-	// Instead, have b provide "b" on pass 1 and then ask a on pass 2 (or have a
-	// check b: when b is open with guess="b_first", a returns immediately!).
 	ask := func(q *solver, name string) Identity {
 		var run func(string) Identity
 		run = func(k string) Identity {
@@ -124,7 +102,6 @@ func TestNearLimitCycleOrderIndependence(t *testing.T) {
 			return q.answer(k, first, func() Identity {
 				switch k {
 				case "a":
-					// Ask b first so b is in a's circle.
 					if id := run("b"); id.Outcome == External && id.FullName() == "b" {
 						return id
 					}
@@ -133,11 +110,6 @@ func TestNearLimitCycleOrderIndependence(t *testing.T) {
 					}
 					return Identity{Outcome: External, Members: []string{"a"}}
 				case "b":
-					// Ask a; when b is open, a sees b's guess ("b") and finishes
-					// in 2 steps without touching the leaves. When a is asked
-					// first, b's own body asks a (getting guess=itsOwn) and
-					// returns unknown on pass 1, causing a to touch all leaves
-					// and exceed longest!
 					if id := run("a"); id.Outcome == External {
 						return id
 					}
@@ -228,34 +200,40 @@ func TestNoQuestionIsAnsweredTwice(t *testing.T) {
 	}
 }
 
-// Bindings that refer to each other in layers. The work grows with their
-// number, and not with the number of ways through them.
+// Star-import modules that refer to each other in layers. The work grows with
+// their number, and not with the number of ways through them.
 func TestNoQuestionOfASourceIsAnsweredTwice(t *testing.T) {
 	t.Parallel()
 	const layers = 16
-	for name, c := range map[string]struct{ layer, last string }{
-		"one circle around all": {
-			"if n:\n    f%[1]d = g%[1]d\nelse:\n    f%[1]d = h%[1]d\ng%[1]d = f%[2]d\nh%[1]d = f%[2]d\n",
-			"if n:\n    f%[1]d = f0\nelse:\n    f%[1]d = Tax()\n",
-		},
-		"a circle in each layer": {
-			"if n:\n    f%[1]d = g%[1]d\nelse:\n    f%[1]d = f%[2]d\nif n:\n    g%[1]d = f%[1]d\nelse:\n    g%[1]d = f%[2]d\n",
-			"f%d = Tax()\n",
-		},
-	} {
-		var b strings.Builder
-		b.WriteString("class Tax:\n    def same(self): return self\n")
+	for _, name := range []string{"one circle around all", "a circle in each layer"} {
+		files := map[string]string{
+			"t.py": "from m_0 import *\ntax()  #1\n",
+		}
 		for i := range layers {
-			fmt.Fprintf(&b, c.layer, i, i+1)
+			if name == "one circle around all" {
+				files[fmt.Sprintf("m_%d.py", i)] = fmt.Sprintf("from g_%d import *\nfrom h_%d import *\n", i, i)
+				files[fmt.Sprintf("g_%d.py", i)] = fmt.Sprintf("from m_%d import *\n", i+1)
+				files[fmt.Sprintf("h_%d.py", i)] = fmt.Sprintf("from m_%d import *\n", i+1)
+			} else {
+				files[fmt.Sprintf("m_%d.py", i)] = fmt.Sprintf("from g_%d import *\nfrom m_%d import *\n", i, i+1)
+				files[fmt.Sprintf("g_%d.py", i)] = fmt.Sprintf("from m_%d import *\nfrom m_%d import *\n", i, i+1)
+			}
 		}
-		fmt.Fprintf(&b, c.last, layers)
-		b.WriteString("f0.same()  #1\n")
-		p := project(t, nil, map[string]string{"t.py": b.String()})
+		if name == "one circle around all" {
+			files[fmt.Sprintf("m_%d.py", layers)] = "from m_0 import *\ndef tax(): pass\n"
+		} else {
+			files[fmt.Sprintf("m_%d.py", layers)] = "def tax(): pass\n"
+		}
+		want := fmt.Sprintf("m_%d.py:1 function", layers)
+		if name == "one circle around all" {
+			want = fmt.Sprintf("m_%d.py:2 function", layers)
+		}
+		p := project(t, nil, files)
 		q := p.query()
-		id := q.identity(at(t, p, "t.py", "#1", "f0.same"))
-		if said(id) != "t.py:2 function" || q.tries > 60*layers {
-			t.Errorf("%s: got %s (%s) after %d questions", name, said(id), id.Reason, q.tries)
+		id := q.identity(at(t, p, "t.py", "#1", "tax"))
+		if said(id) != want || q.tries > 60*layers {
+			t.Errorf("%s: got %s (%s) after %d tries, want %s", name, said(id), id.Reason, q.tries, want)
 		}
-		t.Logf("%s: %d questions", name, q.tries)
+		t.Logf("%s: %d tries", name, q.tries)
 	}
 }
