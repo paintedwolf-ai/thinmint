@@ -7,14 +7,12 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
 // literal is what a codec reads. Most need only the text.
 type literal struct {
 	text   string
-	node   *ts.Node
+	node   *node
 	source []byte
 }
 
@@ -23,8 +21,8 @@ type literal struct {
 type piece struct {
 	text string
 	hole bool
-	node *ts.Node // or a node inside the literal, which is converted
-	form string   // instead of the codec's, when the literal's prefix decides it
+	node *node  // or a node inside the literal, which is converted
+	form string // instead of the codec's, when the literal's prefix decides it
 
 	number string // for a number, one of the values of the attribute number
 	typ    string // the type that the source states, by its key in value.types
@@ -57,6 +55,13 @@ func (c codec) decode(l literal) ([]piece, bool) {
 }
 
 var codecs = map[string]codec{
+	"cpp_char":         {"number", cppChar},
+	"cpp_name":         {"text", cppName},
+	"cpp_number":       {"number", cppNumber},
+	"cpp_path":         {"symbol", cppPath},
+	"cpp_string":       {"text", cppString},
+	"cpp_suffix":       {"text", cppSuffix},
+	"cpp_type":         {"text", cppType},
 	"go_string":        {"text", goText},
 	"go_raw":           {"text", goText},
 	"go_rune":          {"number", goNumber},
