@@ -511,6 +511,23 @@ func TestVariableAfterOneOfManyCalls(t *testing.T) {
 	}
 }
 
+// A provider that two others need runs once for a test, and both get its value.
+func TestProviderNeededTwiceRunsOnce(t *testing.T) {
+	x := lowered(t, python("import pytest\n\n@pytest.fixture\ndef base():\n    v = make()\n    assert v.ready\n    yield v\n    assert v.closed\n\n@pytest.fixture\ndef left(base):\n    return base\n\n@pytest.fixture\ndef right(base):\n    return base\n\ndef test_total(left, right):\n    assert left == right\n"))
+	var made int
+	for _, op := range x.Operations {
+		if op.Name == "make" {
+			made++
+		}
+	}
+	if made != 1 || len(x.Checks) != 3 {
+		t.Errorf("the provider ran %d times, and the test has %d checks, want 1 and 3", made, len(x.Checks))
+	}
+	if c := x.Checks[1]; len(c.Operands) != 2 || c.Operands[0] != c.Operands[1] {
+		t.Errorf("both sides are the value of one provider: %v", c.Operands)
+	}
+}
+
 // An expected failure that takes anything is broad, and one that also asks for a
 // message is not.
 func TestBreadthOfAnExpectedFailure(t *testing.T) {
