@@ -65,7 +65,7 @@ func (e *engine) walkClass(n syntax.Node, p place) {
 	for _, base := range n.All(syntax.PartBases) {
 		// A base can take the code that registers the tests.
 		if s.suite.row != nil && s.suite.at == base {
-			if body, _, _ := e.bodyOf(s.suite); body.valid() {
+			if body, _, _ := e.bodyOf(&s.suite); body.valid() {
 				e.walk(body.body(), inside)
 				continue
 			}
@@ -201,10 +201,14 @@ func deferred(fn syntax.Node) bool {
 // await looks for what runs the body of an async test: a row of the test, a mark on
 // it or around it, or a mark that the settings of its runner put on it.
 func (e *engine) await(f *found) {
-	if out := f.result(); out != "" && out != ResultIgnored || !deferred(f.body.node) {
+	out := f.result()
+	if out == ResultSettles || !deferred(f.body.node) {
 		return
 	}
 	reason := "nothing found runs the body of an async test"
+	if out == ResultUnknown {
+		reason = "whether the runner waits for an async test is not known"
+	}
 	for _, t := range e.Tables() {
 		if !slices.Contains(f.frameworks, t.Framework) || !slices.Contains(t.Surfaces, surface(f.decl)) {
 			continue

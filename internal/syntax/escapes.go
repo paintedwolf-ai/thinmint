@@ -17,11 +17,11 @@ func escapeNamed(name string) escape {
 		"go_build_line":   goBuildLine,
 		"rust_token_tree": rustTokenTree,
 		"php_doc_tag":     phpDocTag,
-		"precedence":      precedence,
+		"grouping":        group,
 	}[name]
 }
 
 // escapeGiven has the names of the kinds that an escape can be given.
 var escapeGiven = map[string]*regexp.Regexp{
-	"precedence": regexp.MustCompile(`^(chain|prefix|infix|cast|rank_[1-9][0-9]*)$`),
+	"grouping": regexp.MustCompile(`^(kinds|prefix|right|rank_[1-9][0-9]*)$`),
 }

@@ -7,6 +7,8 @@ surfaces: [py]
 bind:
 - import: unittest.mock
 - import: mock
+# new_callable and spec are taken as given whatever stands there. None would leave the
+# default, and then less is known than could be.
 names:
   patch:
     by: annotation
@@ -16,8 +18,8 @@ names:
     provides: unittest.mock.MagicMock
     options:
     - {at: [{argument: 1}, {argument: new}], not: [], then: {through: context}}
-    - {at: {argument: new_callable}, not: [{literal: "null"}], then: {provides: unittest.mock.patch}}
-    - {at: {argument: spec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+    - {at: {argument: new_callable}, not: [], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec}, not: [], then: {provides: unittest.mock.patch}}
     - {at: {argument: spec_set}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
     - {at: {argument: autospec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
   patch.object:
@@ -28,8 +30,8 @@ names:
     provides: unittest.mock.MagicMock
     options:
     - {at: [{argument: 2}, {argument: new}], not: [], then: {through: context}}
-    - {at: {argument: new_callable}, not: [{literal: "null"}], then: {provides: unittest.mock.patch}}
-    - {at: {argument: spec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+    - {at: {argument: new_callable}, not: [], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec}, not: [], then: {provides: unittest.mock.patch}}
     - {at: {argument: spec_set}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
     - {at: {argument: autospec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
   patch.dict: {by: annotation, modifies: [tag]}

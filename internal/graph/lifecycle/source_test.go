@@ -85,8 +85,8 @@ func TestGoSource(t *testing.T) {
 			"type checker interface{ check(t *testing.T) }\n\nfunc use(c checker, t *testing.T) { c.check(t) }\n\nfunc TestA(t *testing.T) { use(nil, t) }\n",
 			"TestA runs",
 		},
-		"a suite that a test runs":  {shop + "func TestShop(t *testing.T) { suite.Run(t, new(Shop)) }\n", "TestA runs, TestShop runs"},
-		"a suite made in place":     {shop + "func TestShop(t *testing.T) { suite.Run(t, &Shop{}) }\n", "TestA runs, TestShop runs"},
+		"a suite that a test runs":  {shop + "func TestShop(t *testing.T) { suite.Run(t, new(Shop)) }\n", "TestShop runs, TestA runs"},
+		"a suite made in place":     {shop + "func TestShop(t *testing.T) { suite.Run(t, &Shop{}) }\n", "TestShop runs, TestA runs"},
 		"a suite that nothing runs": {shop + "func TestShop(t *testing.T) { new(Shop) }\n", "TestA unknown, TestShop runs"},
 	} {
 		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + c.source})
@@ -102,7 +102,7 @@ func TestAFrameworkInTheTree(t *testing.T) {
 	const source = "package suite\n\nimport \"testing\"\n\ntype Suite struct{}\n\nfunc Run(t *testing.T, s any) {}\n"
 	const tests = "package suite\n\nimport \"testing\"\n\ntype Shop struct{ Suite }\n\nfunc (s *Shop) TestA() {}\n\nfunc TestShop(t *testing.T) { Run(t, &Shop{}) }\n"
 	for module, want := range map[string]string{
-		"github.com/stretchr/testify": "TestA runs, TestShop runs",
+		"github.com/stretchr/testify": "TestShop runs, TestA runs",
 		"example.com/testify":         "TestShop runs",
 	} {
 		if got := under(read(t, map[string]string{"go.mod": "module " + module + "\n", "suite/suite.go": source, "suite/suite_test.go": tests})); got != want {
@@ -523,7 +523,7 @@ func TestWhatAPatchPasses(t *testing.T) {
 		"something outside":            {"mock.patch('requests.get')", mock, true, false},
 		"outside, and it says which":   {"mock.patch('requests.get', new_callable=mock.AsyncMock)", "unittest.mock.patch", false, false},
 		"no constant":                  {"mock.patch(NAME)", "", false, true},
-		"an option that is off":        {"mock.patch('requests.get', autospec=False, new_callable=None)", mock, true, false},
+		"an option that is off":        {"mock.patch('requests.get', autospec=False, spec_set=None)", mock, true, false},
 		"an option that is on":         {"mock.patch('requests.get', autospec=True)", "unittest.mock.patch", false, false},
 		"several at once":              {"mock.patch.multiple('shop', fetch=mock.DEFAULT)", "", false, true},
 	} {
@@ -574,12 +574,12 @@ func TestSubtestsOfASuite(t *testing.T) {
 		source, want string
 		gap          bool
 	}{
-		"in a test":            {"func (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestA runs, TestA>b runs, TestShop runs", false},
+		"in a test":            {"func (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestShop runs, TestA runs, TestA>b runs", false},
 		"in no test":           {"func (s *Shop) help() { s.Run(\"b\", func() {}) }\n", "TestShop runs", false},
-		"in a method it calls": {"func (s *Shop) help() { s.Run(\"b\", func() {}) }\n\nfunc (s *Shop) TestA() { s.help() }\n", "TestA runs, TestA>b runs, TestShop runs", false},
-		"on another object":    {"type Till struct{ suite.Suite }\n\nfunc (s *Till) help() { s.Run(\"b\", func() {}) }\n\nfunc (s *Shop) TestA() { new(Till).help() }\n", "TestA runs, TestShop runs", false},
-		"another method":       {"func (s *Shop) TestA() { s.Walk(\"b\", func() {}) }\n", "TestA runs, TestShop runs", false},
-		"a hook for subtests":  {"func (s *Shop) SetupSubTest() {}\n\nfunc (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestA runs, TestA>b runs, TestShop runs", true},
+		"in a method it calls": {"func (s *Shop) help() { s.Run(\"b\", func() {}) }\n\nfunc (s *Shop) TestA() { s.help() }\n", "TestShop runs, TestA runs, TestA>b runs", false},
+		"on another object":    {"type Till struct{ suite.Suite }\n\nfunc (s *Till) help() { s.Run(\"b\", func() {}) }\n\nfunc (s *Shop) TestA() { new(Till).help() }\n", "TestShop runs, TestA runs", false},
+		"another method":       {"func (s *Shop) TestA() { s.Walk(\"b\", func() {}) }\n", "TestShop runs, TestA runs", false},
+		"a hook for subtests":  {"func (s *Shop) SetupSubTest() {}\n\nfunc (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestShop runs, TestA runs, TestA>b runs", true},
 	} {
 		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + c.source})
 		if got := under(tests); got != c.want {
@@ -706,7 +706,10 @@ func TestSubtestsOfOneHelper(t *testing.T) {
 func TestWhereAssumptionsReach(t *testing.T) {
 	t.Parallel()
 	const head = "import pytest\nfrom unittest import mock\n\n"
-	for name, c := range map[string]struct{ source, want string }{
+	for name, c := range map[string]struct {
+		source string
+		want   resolve.Assumes
+	}{
 		"a mark on the test":   {"@pytest.mark.slow\ndef test_a():\n    pass\n", NoPluginActs},
 		"on its class":         {"@pytest.mark.slow\nclass TestA:\n    def test_a(self):\n        pass\n", NoPluginActs},
 		"on its file":          {"pytestmark = pytest.mark.slow\n\ndef test_a():\n    pass\n", NoPluginActs},
@@ -716,9 +719,9 @@ func TestWhereAssumptionsReach(t *testing.T) {
 		"a double on a class":  {"@mock.patch('requests.get')\nclass TestA:\n    def test_a(self, got):\n        pass\n", ReplacesNoAsync},
 	} {
 		tests := read(t, map[string]string{"test_a.py": head + c.source})
-		got := ""
+		got := resolve.Assumes("")
 		for _, a := range tests[len(tests)-1].Assumed {
-			got += string(a.Reason)
+			got += a.Reason
 		}
 		if got != c.want {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
@@ -743,7 +746,7 @@ names:
 // What a test takes from a provider relies on what finding that provider does.
 func TestAssumptionsOfAProvider(t *testing.T) {
 	t.Parallel()
-	guess := []resolve.Assumption{{Reason: "the package has the name that its path ends with", Name: "plugin"}}
+	guess := []resolve.Assumption{{Reason: resolve.PathNamesPackage, Name: "plugin"}}
 	for _, surface := range []string{"py", "js"} {
 		for name, c := range map[string]struct {
 			takes []string
@@ -757,6 +760,31 @@ func TestAssumptionsOfAProvider(t *testing.T) {
 			if len(tests) != 1 || len(tests[0].Assumed) != c.want {
 				t.Errorf("%s in %s: got %+v", name, surface, tests)
 			}
+		}
+	}
+}
+
+// A test that gives its handle to code that is not known may have subtests that
+// are not found.
+func TestWhereTheHandleGoes(t *testing.T) {
+	t.Parallel()
+	const head = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/other\"\n)\n\nfunc check(t *testing.T) { t.Run(\"a\", func(t *testing.T) {}) }\n\n" +
+		"func each[In any](t *testing.T, in In) { t.Run(\"a\", func(t *testing.T) {}) }\n\n"
+	for name, c := range map[string]struct {
+		body  string
+		tests int
+		gap   bool
+	}{
+		"a function":           {"check(t)", 2, false},
+		"a generic function":   {"each(t, 1)", 2, false},
+		"with its type stated": {"each[int](t, 1)", 2, false},
+		"another module":       {"other.Check(t)", 1, false},
+		"a field":              {"for _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(t)\n\t}", 1, true},
+		"without the handle":   {"for _, c := range []struct{ run func(int) }{{nil}} {\n\t\tc.run(1)\n\t}", 1, false},
+	} {
+		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + "func TestA(t *testing.T) {\n\t" + c.body + "\n}\n"})
+		if len(tests) != c.tests || strings.Contains(gaps(tests[0]), "the handle of the test") != c.gap {
+			t.Errorf("%s: got %q, gaps %q", name, summary(tests), gaps(tests[0]))
 		}
 	}
 }

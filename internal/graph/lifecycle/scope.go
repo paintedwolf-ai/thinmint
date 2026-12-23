@@ -34,7 +34,8 @@ type scope struct {
 	providers []declared
 	lineage   []*scope // a class and its bases, the outermost base first
 	bases     []resolve.Base
-	unread    resolve.Base // the first base that nothing explains
+	unread    resolve.Base         // the first base that nothing explains
+	assumed   []resolve.Assumption // what finding its bases and what runs it relies on
 	gaps      []Gap
 }
 
@@ -106,11 +107,11 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 	}
 	s := &scope{kind: inClass, node: n, name: n.Name(), outer: outer}
 	e.scopes[n] = s
-	classes, outside := e.Lineage(n)
+	classes, outside, assumed := e.Lineage(n)
 	for i := len(classes) - 1; i > 0; i-- {
 		s.lineage = append(s.lineage, e.class(classes[i], nil))
 	}
-	s.lineage, s.bases = append(s.lineage, s), outside
+	s.lineage, s.bases, s.assumed = append(s.lineage, s), outside, assumed
 	for _, b := range n.All(syntax.PartBases) {
 		// The source of a framework can be in the tree too, and keeps its rows.
 		id := e.Identity(b)

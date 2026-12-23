@@ -14,6 +14,22 @@ type teller struct {
 	whole map[string]bool // kinds whose text is read, or that a rule ignores whole
 	item  []string        // the kinds that every is looking at
 	went  map[string]bool // the kinds that the entry being read looks into
+
+	looked  map[string]map[string]bool // the children that a rule names, by kind
+	decoded map[string]map[string]bool // the kinds that a codec reads, by codec
+}
+
+func newTeller(m *mapping, types map[string]nodeType) *teller {
+	return &teller{m: m, types: types, known: map[string]accounted{}, whole: map[string]bool{}, went: map[string]bool{}, looked: map[string]map[string]bool{}, decoded: map[string]map[string]bool{}}
+}
+
+func note(in map[string]map[string]bool, key string, names ...string) {
+	if in[key] == nil {
+		in[key] = map[string]bool{}
+	}
+	for _, n := range names {
+		in[key][n] = true
+	}
 }
 
 func (a *teller) of(kind string) accounted {
@@ -58,12 +74,16 @@ func (a *teller) find(r *rule, at []string) []string {
 		for _, k := range at {
 			a.of(k).fields[r.Field] = true
 			out = append(out, kindsOf(a.types, a.types[k].Fields[r.Field].Types)...)
+			note(a.looked, k, r.Field)
 		}
 	case r.Nested != nil:
 		out = a.find(r.Nested, at)
 		a.find(r.Nested, out)
 	default:
 		out = a.expand(slices.Concat(r.Child, r.Leading, r.Following))
+		for _, k := range at {
+			note(a.looked, k, out...)
+		}
 		for _, x := range slices.Concat(r.Any, r.All) {
 			out = append(out, a.find(x, at)...)
 		}
@@ -125,9 +145,11 @@ func (a *teller) read(r *rule, at []string) {
 	case r.finds() > 0 && r.Any == nil && r.All == nil:
 		if found := a.find(r, at); r.Decode != "" {
 			a.text(found)
+			note(a.decoded, r.Decode, found...)
 		}
 	case r.Decode != "":
 		a.text(at)
+		note(a.decoded, r.Decode, at...)
 	}
 	from := at
 	if r.Every != nil && splits(r.Every) {
@@ -176,7 +198,7 @@ func (m *mapping) ignoredBy(r *rule) map[string]bool {
 // unaccounted lists the tokens that tell two nodes of a kind apart and that no
 // rule reads or ignores, as "kind token".
 func unaccounted(m *mapping, types map[string]nodeType, g *gFile) []string {
-	a := &teller{m: m, types: types, known: map[string]accounted{}, whole: map[string]bool{}}
+	a := newTeller(m, types)
 	for _, kind := range sortedKeys(m.kinds) {
 		r := m.kinds[kind]
 		a.went = map[string]bool{}

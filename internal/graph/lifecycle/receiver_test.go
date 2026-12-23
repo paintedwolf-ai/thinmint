@@ -61,7 +61,7 @@ func TestMembersDeclaredOutsideTheirClass(t *testing.T) {
 // A test that is found through an assumption is still a test, and says so.
 func TestAnAssumptionIsKept(t *testing.T) {
 	t.Parallel()
-	guess := []resolve.Assumption{{Reason: "the package has the name that its path ends with", Name: "plugin"}}
+	guess := []resolve.Assumption{{Reason: resolve.PathNamesPackage, Name: "plugin"}}
 	handle := functionRows[:strings.Index(functionRows, "  Test:")] + "  Test: {registers: test, by: convention, convention: {prefix: Test, kind: function, parameter: plugin.T}}\n"
 	typed := with(st.Func("TestA"), st.P(syntax.PartParameters, st.N(syntax.Parameter, st.P(syntax.PartTarget, st.Name("t")), st.P(syntax.PartType, dotted("plugin.T")))))
 	call := st.Call(dotted("plugin.test"), text("TestA"), arrow(nil))

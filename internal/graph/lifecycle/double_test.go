@@ -75,12 +75,12 @@ func declaredIn(root syntax.Node, name string) syntax.Node {
 	return syntax.Node{}
 }
 
-func (d *double) Functions(n syntax.Node) ([]syntax.Node, bool) {
+func (d *double) Functions(n syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) {
 	if n.Kind() == syntax.Lambda {
-		return []syntax.Node{n}, true
+		return []syntax.Node{n}, true, nil
 	}
 	id := d.Identity(n)
-	return []syntax.Node{id.Decl}, id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function
+	return []syntax.Node{id.Decl}, id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function, id.Assumed
 }
 
 func (d *double) Constant(n syntax.Node) (resolve.Constant, bool) {
@@ -108,7 +108,7 @@ func (d *double) Constant(n syntax.Node) (resolve.Constant, bool) {
 	return out, false
 }
 
-func (d *double) Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base) {
+func (d *double) Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
 	classes, outside := []syntax.Node{class}, []resolve.Base(nil)
 	for _, b := range class.All(syntax.PartBases) {
 		id := d.Identity(b)
@@ -116,10 +116,10 @@ func (d *double) Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base) {
 			outside = append(outside, resolve.Base{At: b, Identity: id})
 			continue
 		}
-		more, out := d.Lineage(id.Decl)
+		more, out, _ := d.Lineage(id.Decl)
 		classes, outside = append(classes, more...), append(outside, out...)
 	}
-	return classes, outside
+	return classes, outside, nil
 }
 
 // run discovers the tests of a file made of these items, with the tables that
@@ -254,11 +254,11 @@ func (d *double) Named(resolve.Identity, string) resolve.Identity       { return
 func (d *double) Path(syntax.Node, string) resolve.Identity             { return resolve.Identity{} }
 
 // Kinds knows only what is written as a literal or a collection.
-func (d *double) Kinds(n syntax.Node) []string {
+func (d *double) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
 	if n.Kind() == syntax.Literal || n.Kind() == syntax.Collection {
-		return []string{n.Attr(syntax.AttrForm)}
+		return []string{n.Attr(syntax.AttrForm)}, nil
 	}
-	return nil
+	return nil, nil
 }
 
 // Type knows a value that is made where it is asked for.

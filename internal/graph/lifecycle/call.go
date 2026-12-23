@@ -166,14 +166,14 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	case (p.inBody || ofInstance(r.origin.Bind)) && (r.registers("hook") || r.registers("provider")):
 		return false // a hook that a test or another hook registers is part of its body
 	case r.registers("test") || r.registers("factory"):
-		if _, stated, known := e.bodyOf(r); p.parent != nil && known && !stated {
+		if _, stated, known := e.bodyOf(&r); p.parent != nil && known && !stated {
 			return false // a statement of the test around it, such as RSpec's skip
 		}
 		e.callTest(n, r, others, open, p)
 	case r.registers("suite"):
 		e.callSuite(n, r, others, open, p)
 	case r.registers("hook") || r.registers("provider"):
-		body, _, known := e.bodyOf(r)
+		body, _, known := e.bodyOf(&r)
 		p.scope.add(declared{role: r, decl: n, body: body, names: e.names(r, n), mark: p.mark, scope: p.scope})
 		if !known {
 			p.scope.gaps = append(p.scope.gaps, Gap{At: n, Reason: "what a hook or provider runs is not known"})
@@ -242,7 +242,7 @@ const unknownLink = "a link on the registration is not known"
 
 func (e *engine) callTest(n syntax.Node, r role, others []role, open syntax.Node, p place) {
 	r = e.assuming(r)
-	body, stated, known := e.bodyOf(r)
+	body, stated, known := e.bodyOf(&r)
 	f := &found{role: r, decl: n, body: body, others: others, place: p}
 	switch {
 	case !known:
@@ -265,7 +265,7 @@ func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Nod
 	if r.row.Within != nil {
 		return // it runs a class that is found where it stands
 	}
-	body, _, known := e.bodyOf(r)
+	body, _, known := e.bodyOf(&r)
 	if !known || !body.valid() {
 		p.scope.gaps = append(p.scope.gaps, Gap{At: n, Reason: "the tests of a suite are not known"})
 		return
