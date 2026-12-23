@@ -198,6 +198,39 @@ func deferred(fn syntax.Node) bool {
 	return fn.Valid() && fn.Has(syntax.IsAsync) && fn.Tree().Surface().Rules.CallAsync == "deferred"
 }
 
+// await looks for what runs the body of an async test: a row of the test, a mark on
+// it or around it, or a mark that the settings of its runner put on it.
+func (e *engine) await(f *found) {
+	if out := f.result(); out != "" && out != ResultIgnored || !deferred(f.body.node) {
+		return
+	}
+	reason := "nothing found runs the body of an async test"
+	for _, t := range e.Tables() {
+		if !slices.Contains(f.frameworks, t.Framework) || !slices.Contains(t.Surfaces, surface(f.decl)) {
+			continue
+		}
+		for _, rows := range t.Lifecycle {
+			for _, r := range rows {
+				if r.Marks == nil || r.Marks.Given == nil || Result(r.Result) != ResultSettles {
+					continue
+				}
+				switch is, alone := e.given(f.decl.Tree().Path(), t.Framework, r.Marks.Given); is {
+				case yes:
+					f.mark.settles = true
+					if !alone {
+						f.id.Assumed = append(slices.Clone(f.id.Assumed), resolve.Assumption{Reason: "the tests are started where the nearest configuration of the runner is", At: f.decl})
+					}
+					return
+				case unsettled:
+					reason = "whether the configuration has something run async tests is not known"
+				}
+			}
+		}
+	}
+	f.mark.unsure = true
+	f.gaps = append(f.gaps, Gap{At: f.decl, Reason: reason})
+}
+
 // register keeps a test and finds the subtests in its body.
 func (e *engine) register(f *found) {
 	for _, r := range append([]role{f.role}, f.others...) {
@@ -206,10 +239,7 @@ func (e *engine) register(f *found) {
 			f.gaps, f.mark = append(f.gaps, unsureGap(m, r)...), f.mark.and(m)
 		}
 	}
-	if out := f.result(); (out == "" || out == ResultIgnored) && deferred(f.body.node) {
-		f.mark.unsure = true
-		f.gaps = append(f.gaps, Gap{At: f.decl, Reason: "nothing found runs the body of an async test"})
-	}
+	e.await(f)
 	if f.unproven {
 		f.mark.unsure = true
 		f.gaps = append(f.gaps, Gap{At: f.decl, Reason: "whether the runner takes this declaration as a test is not known"})

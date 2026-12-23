@@ -641,3 +641,31 @@ func TestAsyncTests(t *testing.T) {
 		}
 	}
 }
+
+// Each call of a function that registers a subtest gives one of its own.
+func TestSubtestsOfOneHelper(t *testing.T) {
+	t.Parallel()
+	const head = "package shop\n\nimport \"testing\"\n\nfunc check(t *testing.T, name string) { t.Run(name, func(t *testing.T) {}) }\n\n"
+	for name, c := range map[string]struct {
+		source string
+		via    string // the lines of the calls, by subtest
+	}{
+		"two tests":      {"func TestA(t *testing.T) { check(t, \"a\") }\n\nfunc TestB(t *testing.T) { check(t, \"b\") }\n", "TestA check(t, \"a\"), TestB check(t, \"b\")"},
+		"one test twice": {"func TestA(t *testing.T) {\n\tcheck(t, \"a\")\n\tcheck(t, \"b\")\n}\n", "TestA check(t, \"a\"), TestA check(t, \"b\")"},
+		"no helper":      {"func TestA(t *testing.T) { t.Run(\"a\", func(t *testing.T) {}) }\n", "TestA "},
+	} {
+		var got []string
+		for _, x := range read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + c.source}) {
+			if x.Parent != nil {
+				var calls []string
+				for _, n := range x.Via {
+					calls = append(calls, written(n))
+				}
+				got = append(got, x.Parent.Name+" "+strings.Join(calls, " > "))
+			}
+		}
+		if s := strings.Join(got, ", "); s != c.via {
+			t.Errorf("%s: got %q, want %q", name, s, c.via)
+		}
+	}
+}
