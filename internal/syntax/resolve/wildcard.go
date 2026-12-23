@@ -12,6 +12,7 @@ import (
 // it gives if it gives the name, or unknown.
 type supply struct {
 	from *decl
+	in   *file // the file whose names it brings, if that is in the tree
 	id   Identity
 	has  bool
 }
@@ -46,10 +47,10 @@ func (c *climb) wildcards() (Identity, bool) {
 		}
 		return id, true
 	case len(open) > 0:
-		id = c.only(c.file, open, c.name)
+		id = c.importing.only(c.file, open, c.name)
 		return id, id.Outcome != Unknown
 	}
-	if c.file.holdsAny() {
+	if c.importing.holdsAny(c.file) {
 		return unknown(unsure), false
 	}
 	return unknown(undeclared), false
@@ -57,8 +58,8 @@ func (c *climb) wildcards() (Identity, bool) {
 
 // only settles a name that nothing but these imports can supply. If none does,
 // the program fails there, so what all of them would give is the answer.
-func (p *Program) only(f *file, open []supply, name string) Identity {
-	if f.rules.ImportConflict.Value != language.Last || f.holdsAny() || len(f.tree.Losses()) > 0 {
+func (q *importing) only(f *file, open []supply, name string) Identity {
+	if f.rules.ImportConflict.Value != language.Last || q.holdsAny(f) || len(f.tree.Losses()) > 0 {
 		return unknown(maySupply)
 	}
 	id, ok := would(open)
@@ -101,7 +102,7 @@ func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syn
 		ids = append(ids, s.id)
 		if last && !w.conditional(at) {
 			if len(open) > 0 {
-				return later(open, ids), nil, true
+				return q.later(open, agree(ids, "several imports supply it"), name, r, len(ids) == 1), nil, true
 			}
 			return agree(ids, "several imports supply it"), nil, true
 		}
@@ -111,7 +112,7 @@ func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syn
 	case len(ids) == 0:
 		return Identity{}, open, false
 	case last && len(open) > 0:
-		return later(open, ids), nil, true
+		return q.later(open, agree(ids, "several imports supply it"), name, r, false), nil, true
 	case last: // only imports that may not run supply it
 		if other, ok := q.implicit(f, name); ok {
 			ids = append(ids, other)
@@ -126,12 +127,68 @@ func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syn
 	return id, nil, true
 }
 
-// later settles a name that some imports supply and that others may supply too.
-func later(open []supply, ids []Identity) Identity {
-	if id, ok := would(open, ids...); ok {
-		return id
+// later settles a name that has a meaning and that imports after it may supply
+// too. If the meaning is sure, a file that nowhere writes the name is assumed
+// not to supply it, although its names are not known in full.
+func (q *importing) later(open []supply, id Identity, name string, r role, sure bool) Identity {
+	var lacking []Assumption
+	rest := slices.DeleteFunc(slices.Clone(open), func(s supply) bool {
+		lacks := sure && s.id.Outcome == Unknown && q.neverNames(s.in, name, r, map[*file]bool{})
+		if lacks {
+			lacking = append(lacking, s.assumption(name))
+		}
+		return lacks
+	})
+	id, ok := would(rest, id)
+	if !ok {
+		return unknown(mayComeLater)
 	}
-	return unknown(mayComeLater)
+	return id.assuming(lacking)
+}
+
+// neverNames reports whether nothing in a file, or in those it takes all names
+// from, declares a name or writes it out in a text.
+func (q *importing) neverNames(f *file, name string, r role, seen map[*file]bool) bool {
+	if f == nil || len(f.tree.Losses()) > 0 {
+		return false
+	}
+	if seen[f] {
+		return true
+	}
+	seen[f] = true
+	own := f.scopes[f.root]
+	if own == nil || len(own.of(f, name)) > 0 || q.spells(f, f.root, name) || q.submodule(f, name).Reason != absent || len(q.naming.outsideWrites(f.root, name)) > 0 {
+		return false
+	}
+	return all(own.wilds, func(w *decl) bool {
+		s, sure := q.supply(f, w, name, r)
+		return !s.has && (sure || q.neverNames(s.in, name, r, seen))
+	})
+}
+
+// spells reports whether a text is a name, or is run as code and has the name in
+// it. An Opaque part can hold anything.
+func (q *importing) spells(f *file, n syntax.Node, name string) bool {
+	switch n.Kind() {
+	case syntax.Opaque:
+		return !n.Has(syntax.IsComplete)
+	case syntax.Literal:
+		if n.Literal().Value == name {
+			return true
+		}
+	case syntax.Argument:
+		if n.Label() == name {
+			return true // globals().update(name=value)
+		}
+	case syntax.Call:
+		if slices.Contains(f.rules.ScopeTable.Runs, lastName(n.One(syntax.PartCallee))) {
+			return !all(n.All(syntax.PartArguments), func(a syntax.Node) bool {
+				v := a.One(syntax.PartValue)
+				return v.Valid() && v.Kind() == syntax.Literal && !strings.Contains(v.Literal().Value, name)
+			})
+		}
+	}
+	return slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return q.spells(f, c, name) })
 }
 
 func (f *file) conflict(r role, macro bool) language.Choice {
@@ -167,6 +224,7 @@ func (q *importing) supply(f *file, w *decl, name string, r role) (s supply, sur
 		return s, false
 	}
 	if other := q.fileOf(of.Decl); of.Decl.Kind() == syntax.Module && of.space == nil && other != nil {
+		s.in = other
 		names, constant := other.exportList()
 		if !constant {
 			s.id = q.memberOf(of, name, r, w.node)

@@ -1000,7 +1000,7 @@ wildcard imports, implicit imports.
   |---|---|---|
   | `error` | The source would be invalid, so nothing is assumed. | types and values in Java, C#, Kotlin, Swift and C++; C++ macros; every name in Rust and Go; JavaScript re-exports |
   | `overloads` | Both would be candidates and the arguments would choose. The identity carries an assumption that names the other import. | functions in Java, C#, Kotlin, Swift and C++ |
-  | `last` | The later import wins. If its names are not known, the name is unknown. | Python, Ruby |
+  | `last` | The later import wins, also over an earlier declaration. If its names are not known, the name is unknown. One case has an answer with an assumption that names the import: the name surely had a meaning before, the file is in the tree, and neither it nor a file it takes all names from writes the name anywhere. | Python, Ruby |
 
   Two known suppliers are unknown, unless the arguments fit only one.
 - A bare name that nothing supplies is external only if the surface declares it

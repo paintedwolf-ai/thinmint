@@ -270,7 +270,7 @@ func (f *file) final(n syntax.Node, name string, r role) sight {
 
 // overtaken settles a name that a scope declares and a later wildcard import
 // may supply as well.
-func (q *importing) overtaken(f *file, id Identity, wilds []*decl, name string, r role) Identity {
+func (q *importing) overtaken(f *file, id Identity, wilds []*decl, name string, r role, sure bool) Identity {
 	if len(wilds) == 0 {
 		return id
 	}
@@ -281,7 +281,7 @@ func (q *importing) overtaken(f *file, id Identity, wilds []*decl, name string, 
 	case ok:
 		return agree([]Identity{id, other}, several)
 	case len(open) > 0:
-		return later(open, []Identity{id})
+		return q.later(open, id, name, r, sure)
 	}
 	return id
 }
