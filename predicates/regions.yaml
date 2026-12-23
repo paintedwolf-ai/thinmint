@@ -157,6 +157,30 @@ predicates:
             as: c
             where:
               fact: [exit_check, ex, c]
+# path.shares_failure(route, other): Both paths go through a handler that took
+# the failure of the same check.
+- name: path.shares_failure
+  params: [{route: Path}, {other: Path}]
+  where:
+    exists:
+      from: route.checks
+      as: c
+      where:
+        all:
+        - exists:
+            from: route.exits
+            as: ex
+            where:
+              all:
+              - fact: [exit_check, ex, c]
+              - fact: [exit_caught, ex]
+        - exists:
+            from: other.exits
+            as: same
+            where:
+              all:
+              - fact: [exit_check, same, c]
+              - fact: [exit_caught, same]
 - name: path.successful
   params:
   - t: Test

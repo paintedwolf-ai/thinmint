@@ -1,0 +1,56 @@
+obligation: "A caught failure ends in success only if no way on from it fails the test."
+pairs:
+- surface: py
+  rule: T624
+  positive:
+    expect: [match]
+    note: "whatever strict gives, the failure is gone"
+  control:
+    expect: [clear]
+    note: "the condition always holds"
+  unknown:
+    expect: [unknown]
+    note: "no source shows strict"
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+from vendor import strict
+
+import shop
+
+
+def test_price():
+    try:
+        assert shop.price(1) == 2
+    except AssertionError as failure:
+        if strict():
+            print(failure)
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+def test_price():
+    try:
+        assert shop.price(1) == 2
+    except AssertionError as failure:
+        if True:
+            raise
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+from vendor import strict
+
+import shop
+
+
+def test_price():
+    try:
+        assert shop.price(1) == 2
+    except AssertionError as failure:
+        if strict():
+            raise

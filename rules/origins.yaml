@@ -2881,6 +2881,16 @@ rules:
       all:
       - call: [path.caught_assertion, item]
       - call: [path.successful, test, item]
+      - any:
+        - fact: [occurs, test, item]
+        - every: # no way on from the same failure fails the test
+            from: test.paths
+            as: other
+            where:
+              any:
+              - not:
+                  call: [path.shares_failure, item, other]
+              - call: [path.successful, test, other]
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
