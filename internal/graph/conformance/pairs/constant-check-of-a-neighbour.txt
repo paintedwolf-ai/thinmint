@@ -1,0 +1,66 @@
+obligation: "A check that always holds counts for the test that it stands in."
+pairs:
+- surface: py
+  rule: T405
+  target: "test_shop.py::test_keep"
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    note: "pytest runs test_other, never code that got self"
+  unknown:
+    expect: [unknown]
+    note: "whoever got self may call sound"
+-- py/positive/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+-- py/positive/test_shop.py --
+import shop
+
+
+class TestShop:
+    def test_keep(self):
+        shop.keep(self)
+        assert True
+
+    def test_other(self):
+        assert shop.keep(2) == 1
+-- py/control/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+-- py/control/test_shop.py --
+import shop
+
+
+class TestShop:
+    def test_keep(self):
+        assert shop.keep(self) == 1
+
+    def test_other(self):
+        assert True
+-- py/unknown/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+-- py/unknown/test_shop.py --
+import shop
+
+
+class TestShop:
+    def test_keep(self):
+        shop.keep(self)
+
+    def sound(self):
+        assert True

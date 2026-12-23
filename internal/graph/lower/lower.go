@@ -52,6 +52,7 @@ type Lowerer struct {
 	meanings
 	summaries *sync.Map // summarized to *summary
 	scan      *lifecycle.Scan
+	framework map[syntax.Node]bool // the functions of the file that it runs by itself
 }
 
 type program struct {
@@ -93,13 +94,36 @@ func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Lo
 
 func with(m meanings) *Lowerer { return &Lowerer{meanings: m, summaries: &sync.Map{}} }
 
+// running is the same with the functions that the framework runs for these tests:
+// the tests, their hooks, and what provides their inputs.
+func (l *Lowerer) running(found []*lifecycle.Test) *Lowerer {
+	out := *l
+	out.framework = map[syntax.Node]bool{}
+	var provides func(inputs []lifecycle.Input)
+	provides = func(inputs []lifecycle.Input) {
+		for _, in := range inputs {
+			out.framework[in.Provider] = true
+			provides(in.Inputs)
+		}
+	}
+	for _, t := range found {
+		out.framework[t.Declaration], out.framework[functionAround(t.Body)] = true, true
+		provides(t.Inputs)
+		for _, h := range slices.Concat(t.Before, t.After) {
+			out.framework[functionAround(h.Body)] = true
+			provides(h.Inputs)
+		}
+	}
+	return &out
+}
+
 // noting is the same with a record of what the answers rely on.
 func (l *Lowerer) noting(on *reliance) *Lowerer {
 	from := l.meanings
 	if r, ok := from.(relying); ok {
 		from = r.meanings
 	}
-	return &Lowerer{relying{from, on}, l.summaries, l.scan}
+	return &Lowerer{relying{from, on}, l.summaries, l.scan, l.framework}
 }
 
 // File lowers the tests of one file. An error names the file and what in it was
@@ -116,6 +140,7 @@ func (l *Lowerer) File(t *syntax.Tree) (tests []*graph.Test, open []lifecycle.Un
 // tests lowers each test with those that it starts. A defect in the reading of
 // one leaves the others as they are.
 func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Test, err error) {
+	l = l.running(found)
 	index, parents := map[*lifecycle.Test]int{}, map[*lifecycle.Test]bool{}
 	started := map[*lifecycle.Test]map[syntax.Node]*lifecycle.Test{} // by the outermost test and the body
 	for i, t := range found {
