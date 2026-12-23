@@ -237,21 +237,23 @@ func TestNamesInsideAModuleThatComputesSome(t *testing.T) {
 // name that it gives only if some code ran does not replace an earlier one.
 func TestLaterImportOfAFileThatCanHoldAnyName(t *testing.T) {
 	t.Parallel()
+	const dynamic = "def __getattr__(name): return name\n"
 	const table = "for key in found: globals()[key] = found[key]\n"
 	later := map[string]string{
-		"silent":   table,
+		"silent":   dynamic,
 		"through":  "from silent import *\n",
-		"computes": "def __getattr__(name): return name\n" + table,
-		"branch":   table + "if key:\n    def sort(): pass\n",
-		"tried":    table + "try:\n    from fast import sort\nexcept ImportError: pass\n",
-		"inside":   table + "def fill():\n    global sort\n    sort = key\n",
-		"deletes":  table + "del sort\n",
+		"computes": dynamic,
+		"writes":   table,
+		"branch":   dynamic + "if key:\n    def sort(): pass\n",
+		"tried":    dynamic + "try:\n    from fast import sort\nexcept ImportError: pass\n",
+		"inside":   dynamic + "def fill():\n    global sort\n    sort = key\n",
+		"deletes":  dynamic + "del sort\n",
 		"text":     table + "globals()['sort'] = key\n",
 		"label":    table + "globals().update(sort=key)\n",
 		"runs":     table + "exec('def sort(): pass')\n",
-		"passes":   "from branch import *\n" + table,
-		"unread":   "from elsewhere import *\n" + table,
-		"set_from": table,
+		"passes":   "from branch import *\n" + dynamic,
+		"unread":   "from elsewhere import *\n" + dynamic,
+		"set_from": dynamic,
 		"listed":   "__all__ = ['other']\n" + table,
 		"sure":     "def sort(): pass\n",
 		"onward":   "from sure import *\n",
