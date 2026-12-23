@@ -412,7 +412,10 @@ def test_unresolved():
 	// (a) & (c) Edited test with BOTH unchanged finding (assert True) AND new finding (assert (1 == 2, 'm')),
 	// plus resolved finding in test_will_fix, plus newly unresolved in test_will_hide,
 	// plus second gating test test_second_gate to test --limit 1 invariance!
-	editedPy := `def test_edited():
+	editedPy := `def compute():
+    return 1
+
+def test_edited():
     assert True
     assert (1 == 2, "msg")
 
