@@ -8,6 +8,7 @@ rules:
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: none
+  scope.types: declaration
   scope.closure: reads
   scope.nested: reads
   scope.hoists: {module: [functions, types], class: [functions, types, bindings, constants]}
@@ -44,6 +45,7 @@ rules:
   member.open: "no"
   member.dynamic: []
   member.setters: []
+  member.names: {}
   member.enter: ""
   member.private: ""
   member.accessor: none

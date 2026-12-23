@@ -121,7 +121,7 @@ func (c *climb) seen(s syntax.Node, got sight) (Identity, bool) {
 		return Identity{Reason: several, Binding: id.Binding, Candidates: []syntax.Node{got.ds[0].node}}, true
 	}
 	if s.Kind() == syntax.Module {
-		id = c.importing.overtaken(c.file, id, c.file.lastWilds(c.wilds, got.ds), c.name, c.role)
+		id = c.importing.overtaken(c.file, id, c.file.lastWilds(c.wilds, got.ds), c.name, c.role, !got.maybe)
 	}
 	if !got.maybe {
 		return id, true
