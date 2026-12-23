@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"slices"
+
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -16,6 +18,7 @@ type place struct {
 
 // exit leaves the function, loop or handler that the source says.
 func (w *walker) exit(n syntax.Node) *graph.Value {
+	before := len(w.out)
 	value := w.eval(n.One(syntax.PartValue))
 	w.eval(n.One(syntax.PartCause))
 	by := n.Attr(syntax.AttrForm)
@@ -23,7 +26,7 @@ func (w *walker) exit(n syntax.Node) *graph.Value {
 	case byReturn:
 		w.leave(leaving{by: by, to: w.returnsFrom(n.Attr(syntax.AttrLeaves)), value: value}, n)
 	case byThrow:
-		w.throw(n, value)
+		w.throw(n, value, before)
 	default:
 		to := w.jumpsTo(n.Label(), by)
 		if to == nil {
@@ -72,8 +75,9 @@ func (p place) labeled(i int) *target {
 	return t
 }
 
-// throw raises a value, or without one what the handler around it caught.
-func (w *walker) throw(n syntax.Node, value *graph.Value) {
+// throw raises a value, or without one what the handler around it caught. The
+// code that made the value starts at an index of the ways out.
+func (w *walker) throw(n syntax.Node, value *graph.Value, made int) {
 	l := leaving{by: byThrow, value: value, failure: failure{unknown: true}}
 	source := n.One(syntax.PartValue)
 	switch {
@@ -87,12 +91,21 @@ func (w *walker) throw(n syntax.Node, value *graph.Value) {
 		if source.Kind() == syntax.Call {
 			source = source.One(syntax.PartCallee)
 		}
-		if id := typed(w.Identity(source)); id.Outcome != resolve.Unknown {
+		if id := w.Identity(source); isType(id) {
 			l.failure = failure{types: []resolve.Identity{id}}
 		}
 		if row := w.Row(source); row != nil && row.Effect == "skip" {
 			l.by = bySkip
 		}
+	}
+	if source.Valid() {
+		l.failure.value = value
+	}
+	if l.failure.unknown {
+		// Something unknown is thrown here. That the code which makes it may throw
+		// something unknown as well adds nothing.
+		kept := slices.DeleteFunc(slices.Clone(w.out[made:]), func(o leaving) bool { return o.exit.Implicit && o.failure.unknown })
+		w.out = append(w.out[:made:made], kept...)
 	}
 	w.leave(l, n)
 }

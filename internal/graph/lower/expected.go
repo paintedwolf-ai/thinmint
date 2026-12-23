@@ -1,0 +1,199 @@
+package lower
+
+import (
+	regex "regexp/syntax"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// failures are the types that a check expects or a row accepts. Without one,
+// any failure will do.
+func (r *reading) failures(s checks.Step) []syntax.Node {
+	var out []syntax.Node
+	for _, o := range s.Operands {
+		if o.Role == frameworks.AsFailure && o.Node.Valid() {
+			out = append(out, alternatives(o.Node)...)
+		}
+	}
+	return out
+}
+
+// alternatives are the types in a list of them, or the one type.
+func alternatives(n syntax.Node) []syntax.Node {
+	if n.Kind() != syntax.Collection {
+		return []syntax.Node{n}
+	}
+	var out []syntax.Node
+	for _, e := range n.All(syntax.PartEntries) {
+		if v := e.One(syntax.PartValue); v.Valid() && e.Attr(syntax.AttrSpread) == "" {
+			out = append(out, alternatives(v)...)
+		} else {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// expected judges the extent of an expected failure. It holds on a path where a
+// failure that it accepts leaves the extent, and fails on every other.
+func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*graph.Value, region *graph.Region) *graph.Value {
+	types := r.failures(s)
+	completed := r.now
+	var held []flow
+	var what failure
+	for _, l := range out {
+		accepts := no
+		if l.thrown() {
+			accepts = min(r.accepts(types, l.failure), r.passes(s.Row.NeverAccepts, types, l.failure), r.fits(s, l.failure))
+		}
+		if accepts != no {
+			held = append(held, r.catch(l, accepts))
+			what = what.or(l.failure)
+		}
+		if accepts != yes {
+			r.out = append(r.out, l.unless(accepts))
+		}
+	}
+	r.now = completed
+	if r.now.live() {
+		r.sometimesIf(len(held) > 0, func() { r.fail(s.At, s.Row, nil) })
+	}
+	r.now = r.join(base, append(held, r.now)...)
+	outer := r.region
+	r.region = region // the check is about what runs in it
+	c := r.newCheck(s.At, string(frameworks.Throws), operands...)
+	r.region = outer
+	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
+		c.Kind = "condition"
+	}
+	c.Fatal = failing(s.Row)
+	r.breadth(c, types, len(asked(s)) > 0 || slices.Contains(s.Unknown, "operands"))
+	caught := r.keep(&graph.Value{Span: c.Span, Kind: "exception"})
+	r.about[caught] = about{failure: &what}
+	if p := s.At.Parent(); p.Kind() != syntax.Block && p.Kind() != syntax.Resource {
+		c.Caught = caught // the test can look at it
+	}
+	r.record(c)
+	if len(asked(s)) > 0 && failing(s.Row) && r.now.live() {
+		r.mayFail(s, c)
+	}
+	return caught
+}
+
+// breadth says which failures an expectation takes. One that asks for more than
+// a type is not broad.
+func (r *reading) breadth(c *graph.Check, types []syntax.Node, asksMore bool) {
+	for _, t := range types {
+		id := r.Identity(t)
+		if r.broad(id) && !asksMore {
+			c.Variant = "root_failure"
+		}
+		c.ExpectedFailures = append(c.ExpectedFailures, typeNamed(id, t))
+	}
+	if len(types) == 0 && !asksMore {
+		c.Variant = "any"
+	}
+}
+
+// typeNamed is the full name of a type. One of the project is told apart by
+// where it stands.
+func typeNamed(id resolve.Identity, t syntax.Node) string {
+	if id.Outcome == resolve.Definite {
+		return id.Decl.Tree().Path() + "#" + id.Decl.Name()
+	}
+	if name := id.FullName(); name != "" {
+		return name
+	}
+	return textOf(t)
+}
+
+// asked are the operands that say what a failure must be besides its type.
+func asked(s checks.Step) []checks.Operand {
+	return slices.DeleteFunc(slices.Clone(s.Operands), func(o checks.Operand) bool {
+		return o.Matcher == nil && o.Role != frameworks.AsExpected
+	})
+}
+
+// fits says whether a failure is what an expectation asks for besides its type.
+// What cannot be compared is left to the check, as the result of any other check
+// is. It is unknown only where the source states both sides.
+func (r *reading) fits(s checks.Step, f failure) verdict {
+	more := asked(s)
+	if len(more) == 0 || !r.constant(f.value) {
+		return yes
+	}
+	if len(more) > 1 || more[0].Matcher != nil || s.Negated || len(s.Compares) > 0 || s.Subject.View != "" {
+		return perhaps
+	}
+	want, got := r.about[r.valueOf(more[0].Node)].literal, r.about[f.value].literal
+	switch {
+	case want == nil:
+		return yes
+	case got == nil:
+		return perhaps
+	}
+	return holdsFor(s.Kind, *got, *want)
+}
+
+// constant says that the source shows all of a value that is thrown: a constant,
+// or a new failure made of constants.
+func (r *reading) constant(v *graph.Value) bool {
+	if v == nil {
+		return false
+	}
+	if r.about[v].failure == nil || v.Origin == nil {
+		return r.about[v].literal != nil
+	}
+	return !slices.ContainsFunc(v.Args, func(x *graph.Value) bool { return r.about[x].literal == nil })
+}
+
+// holdsFor compares a constant with what is asked of it. It is unknown where
+// that depends on more than the two texts.
+func holdsFor(kind frameworks.Kind, got, want syntax.LiteralValue) verdict {
+	answer := func(is bool) verdict {
+		if is {
+			return yes
+		}
+		return no
+	}
+	if kind == frameworks.Equal {
+		is, known := compare("==", got, want)
+		if !known || is && got.Value != want.Value {
+			return perhaps
+		}
+		return answer(is)
+	}
+	if !got.Complete || !want.Complete || got.Form != "text" || want.Form != "text" && want.Form != "pattern" {
+		return perhaps
+	}
+	switch kind {
+	case frameworks.Contains:
+		return answer(strings.Contains(got.Value, want.Value))
+	case frameworks.Pattern:
+		if text, ok := plainText(want.Value); ok {
+			return answer(strings.Contains(got.Value, text))
+		}
+	}
+	return perhaps
+}
+
+// plainText is the text that a pattern stands for if it has just one. Other patterns
+// are not judged, since the languages do not read them alike.
+func plainText(pattern string) (string, bool) {
+	for i, c := range pattern {
+		if c == '\\' && (i+1 == len(pattern) || !strings.ContainsRune(`\.+*?()|[]{}^$-/`, rune(pattern[i+1]))) {
+			return "", false
+		}
+	}
+	re, err := regex.Parse(pattern, 0)
+	if err != nil || re.Op != regex.OpLiteral || re.Flags&regex.FoldCase != 0 {
+		return "", false
+	}
+	return string(re.Rune), true
+}

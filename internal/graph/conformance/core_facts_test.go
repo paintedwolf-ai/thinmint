@@ -401,6 +401,108 @@ func TestCaughtFailureThatTheTestLooksAt(t *testing.T) {
 	}
 }
 
+// The code after an expected failure runs if what is thrown is all that the
+// check asks for.
+func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
+	const always, never, open = "always", "never", "unknown"
+	py := func(expects, thrown string) map[string]string {
+		return python("import pytest\nfrom shop import total, make, Local, message\n\ndef fails(x):\n    raise x\n\ndef test_total():\n    with pytest.raises(" + expects + "):\n        raise " + thrown + "\n    assert total(1) == 2\n")
+	}
+	call := func(expects, thrown string) map[string]string {
+		return python("import pytest\nfrom shop import total\n\ndef fails():\n    raise " + thrown + "\n\ndef test_total():\n    pytest.raises(" + expects + ", fails)\n    assert total(1) == 2\n")
+	}
+	gone := func(check, thrown string) map[string]string {
+		return golang("import (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/require\"\n)\n\nfunc TestTotal(t *testing.T) {\n\trequire." + check + "func() { panic(" + thrown + ") })\n\trequire.Equal(t, 2, total(1))\n}\n")
+	}
+	// The function under test is outside the tree, in it, or in the test file.
+	loaded := func(expects, where string) map[string]string {
+		load := "def load(x):\n    if x < 0:\n        raise ValueError(f'bad {x}')\n    return x\n"
+		files := map[string]string{"test_shop.py": "import pytest\nfrom shop import total\nfrom other import load\n\ndef test_total():\n    with pytest.raises(" + expects + "):\n        load(-1)\n    assert total(1) == 2\n"}
+		switch where {
+		case "tree":
+			files["other.py"] = load
+		case "test":
+			files["test_shop.py"] = strings.Replace(files["test_shop.py"], "from other import load\n", "\n"+load, 1)
+		}
+		return files
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"outside":                             {loaded("ValueError", ""), always},
+		"outside, message":                    {loaded("ValueError, match='bad'", ""), always},
+		"in the tree":                         {loaded("ValueError", "tree"), always},
+		"in the tree, message":                {loaded("ValueError, match='bad'", "tree"), always},
+		"in the test":                         {loaded("ValueError", "test"), always},
+		"in the test, message":                {loaded("ValueError, match='bad'", "test"), always},
+		"in the test, message and other type": {loaded("KeyError, match='bad'", "test"), never},
+
+		"type":                       {py("ValueError", "ValueError('x')"), always},
+		"other type":                 {py("ValueError", "KeyError('x')"), never},
+		"tuple with the type":        {py("(KeyError, ValueError)", "ValueError('x')"), always},
+		"tuple with a base":          {py("(KeyError, Exception)", "ValueError('x')"), always},
+		"tuple without it":           {py("(KeyError, TypeError)", "ValueError('x')"), never},
+		"tuple in a tuple":           {py("(KeyError, (TypeError, ValueError))", "ValueError('x')"), always},
+		"tuple with something else":  {py("(KeyError, *make())", "ValueError('x')"), open},
+		"tuple with an unknown type": {py("(KeyError, make())", "ValueError('x')"), open},
+		"message":                    {py("ValueError, match='y'", "ValueError('x')"), open},
+		"message made at run time":   {py("ValueError, match='y'", "ValueError(message())"), always},
+		"message and another type":   {py("ValueError, match='y'", "KeyError('x')"), never},
+		"message that is null":       {py("ValueError, match=None", "ValueError('x')"), always},
+		"called":                     {call("ValueError", "ValueError('x')"), always},
+		"called, other type":         {call("(KeyError, TypeError)", "ValueError('x')"), never},
+		"called, base in a tuple":    {call("(KeyError, Exception)", "ValueError('x')"), always},
+		"made by a function":         {py("ValueError", "make()"), open},
+
+		"go panic":                {gone("Panics(t, ", "3"), always},
+		"go value":                {gone("PanicsWithValue(t, \"x\", ", "\"x\""), always},
+		"go other value":          {gone("PanicsWithValue(t, \"y\", ", "\"x\""), never},
+		"go other number":         {gone("PanicsWithValue(t, 3, ", "4"), never},
+		"go number and real":      {gone("PanicsWithValue(t, 3, ", "3.0"), open},
+		"go value made elsewhere": {gone("PanicsWithValue(t, \"y\", ", "total(1)"), always},
+		"go message":              {gone("PanicsWithError(t, \"y\", ", "total(1)"), always},
+	} {
+		x := lowered(t, c.files)
+		last := x.Checks[len(x.Checks)-1]
+		got := never
+		for _, p := range x.Paths {
+			if !slices.Contains(p.Checks, last) {
+				continue
+			}
+			if got = always; p.Unknown {
+				got = open
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: the check after it runs: %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+// What a handler takes of a value that nothing is known of is not known.
+func TestHandlerOfAnUnknownFailure(t *testing.T) {
+	for thrown, certain := range map[string]bool{"make_error()": false, "ValueError('x')": true, "local()": false} {
+		x := lowered(t, python("def local():\n    return ValueError('x') if flag() else SystemExit()\n\ndef test_total():\n    try:\n        raise "+thrown+"\n    except Exception:\n        pass\n"))
+		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return p.HasCaughtFailure() && !p.Unknown }); got != certain {
+			t.Errorf("raise %s: a path on which it is surely caught: %v", thrown, got)
+		}
+	}
+}
+
+// An expected failure that takes anything is broad, and one that also asks for a
+// message is not.
+func TestBreadthOfAnExpectedFailure(t *testing.T) {
+	for expects, want := range map[string]string{
+		"Exception": "root_failure", "ValueError": "", "Exception, match='x'": "", "(ValueError, Exception)": "root_failure", "(KeyError, ValueError)": "",
+	} {
+		x := lowered(t, python("import pytest\nfrom shop import total\n\ndef test_total():\n    with pytest.raises("+expects+"):\n        total(1)\n"))
+		if c := x.Checks[0]; c.Kind != "throws" || c.Variant != want {
+			t.Errorf("%s: %s %q, want throws %q", expects, c.Kind, c.Variant, want)
+		}
+	}
+}
+
 // checked says that a check of the test runs on a path.
 func checked(x *graph.Test) bool {
 	return slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return len(p.Checks) > 0 })
