@@ -14,7 +14,7 @@ import (
 // mean. A caller reads these files and passes them to New.
 func Support(name string) bool {
 	base := path.Base(name)
-	return base == "go.mod" || base == "Cargo.toml" || base == "package.json" || compiles(base)
+	return base == "go.mod" || base == "Cargo.toml" || base == "package.json" || base == "pyproject.toml" || base == "setup.cfg" || compiles(base)
 }
 
 // compiles reports whether a file configures a compiler that maps paths.
