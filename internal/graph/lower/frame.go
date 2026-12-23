@@ -273,10 +273,7 @@ func (w *walker) mayRun(c *closure) {
 		return
 	}
 	u := unknown{reason: "a function that other code may run", at: c.node, extent: graph.CallExtent, mayCheck: true}
-	touch := w.Touches(c.node)
-	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
-		u.reach = append(u.reach, w.now.env.get(w.slotOf(b)))
-	}
+	u.reach = w.seenBy(c)
 	w.unknown(u)
 }
 
@@ -335,13 +332,25 @@ func (w *walker) passedOn() map[*graph.Value]bool {
 			if c.called || !c.escaped && !out[c.value] {
 				continue
 			}
-			touch := w.Touches(c.node)
-			for _, b := range slices.Concat(touch.Captures, touch.Reads) {
-				if v := w.now.env.get(w.slotOf(b)); v != nil && w.about[v].runs != nil && !out[v] {
+			for _, v := range w.seenBy(c) {
+				if v != nil && w.about[v].runs != nil && !out[v] {
 					out[v], again = true, true
 				}
 			}
 		}
 	}
+	return out
+}
+
+// seenBy lists what the variables hold that a function uses from around it.
+func (w *state) seenBy(c *closure) []*graph.Value {
+	outer := w.frame
+	w.frame = c.up
+	var out []*graph.Value
+	touch := w.Touches(c.node)
+	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
+		out = append(out, w.now.env.get(w.slotOf(b)))
+	}
+	w.frame = outer
 	return out
 }
