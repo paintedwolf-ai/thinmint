@@ -93,6 +93,7 @@ func Registry() query.Registry {
 	// Flow & Unknown primitives (FM04, FM05).
 	add(FactClassPrimitive, "flow_kind", "FlowEdge", "FlowKind")
 	add(FactClassPrimitive, "records", "Value", "RecordKind")
+	add(FactClassPrimitive, "same_recording", "Value", "Value")
 	add(FactClassPrimitive, "flows_to input_to", "Value", "Value")
 	add(FactClassPrimitive, "unknown_extent", "Unknown", "UnknownExtent")
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
@@ -293,6 +294,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("truncating_loop", qEffect, "branches_and_loops", "Loop zips a dynamic iterable with another sequence without strict length enforcement.", "never")
 	doc("iterated_membership", qEffect, "membership_probes", "Loop checks membership of each iterated element against the operation's result.", "never")
 	doc("records", qValue, "interactions", "Value is what a test double recorded of its calls: the arguments that it got, or only whether and how often it was called.", "no table says which of them the member holds")
+	doc("same_recording", qValue, "interactions", "First double recording observes the same call of the same double as the second recording.", "either value is not a recording or multiple distinct operations reached the double")
 	doc("observes_effect", qEffect, "value_flow", "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
 	// What is not known

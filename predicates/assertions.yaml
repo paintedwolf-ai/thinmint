@@ -40,6 +40,7 @@ predicates:
       - not:
           fact: [check_variant, c, negated]
       - fact: [same, c.subject.double, calls.double]
+      - fact: [same_recording, c.subject, calls]
       - exists:
           from: c.operands
           as: arg
@@ -63,6 +64,7 @@ predicates:
             all:
             - fact: [records, held, arguments]
             - fact: [same, held.double, calls.double]
+            - fact: [same_recording, held, calls]
             - exists:
                 from: c.operands
                 as: operand
@@ -70,6 +72,12 @@ predicates:
                   all:
                   - not:
                       fact: [size, operand]
+                  - not:
+                      all:
+                      - fact: [same, operand, held]
+                      - any:
+                        - fact: [check_operator, c, truthy]
+                        - fact: [check_operator, c, falsy]
                   - call: [value.depends_on, operand, held]
 # check.boundary(c): Check asserts a text prefix or suffix boundary.
 # Returns Unknown on unmodeled condition checks.

@@ -131,6 +131,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `same(T, T)` — Two graph nodes have identical canonical identity. (unknown when: one is what the other's place held before code that may have changed it) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `same_inputs(Operation, Operation)` — Two operations are invoked with statically equivalent arguments. (unknown when: arguments are unmodeled or non-comparable) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `same_operation(Case, Case)` — Two cases invoke the same target operation. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
+- `same_recording(Value, Value)` — First double recording observes the same call of the same double as the second recording. (unknown when: either value is not a recording or multiple distinct operations reached the double) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, cpp]
 - `same_setup(Case, Case)` — Two cases share identical setup steps. (unknown when: never) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `same_spelling(Check)` — Both operands of a binary check have identical source spelling. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `same_state(Operation, Operation)` — Two operations execute under the same modeled receiver/setup state. (unknown when: intervening mutations or unresolved calls obscure state) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]

@@ -1248,4 +1248,33 @@ func TestAPathThatOccurs(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", name, got, c.want)
 		}
 	}
+	// Edge cases: foreign path, skipped test, uncertain alternative, merged path.
+	foreign := &graph.Path{}
+	empty := &graph.Test{}
+	if empty.Occurs(foreign) {
+		t.Errorf("empty test must not report Occurs for a foreign path")
+	}
+	p1 := &graph.Path{}
+	skipped := &graph.Test{Skipped: true, Paths: []*graph.Path{p1}}
+	if skipped.Occurs(p1) {
+		t.Errorf("skipped test must not report Occurs")
+	}
+	maySkip := &graph.Test{MaySkip: true, Paths: []*graph.Path{p1}}
+	if maySkip.Occurs(p1) {
+		t.Errorf("may-skip test must not report Occurs")
+	}
+	merged := &graph.Path{Merged: true}
+	withMerged := &graph.Test{Paths: []*graph.Path{p1, merged}}
+	if withMerged.Occurs(p1) || withMerged.Occurs(merged) {
+		t.Errorf("test with merged path must not report Occurs")
+	}
+	uncertain := &graph.Path{Unknown: true}
+	withUncertain := &graph.Test{Paths: []*graph.Path{p1, uncertain}}
+	if withUncertain.Occurs(p1) {
+		t.Errorf("test with uncertain alternative must not report Occurs")
+	}
+	failingOnly := &graph.Test{Paths: []*graph.Path{{Exits: []*graph.Exit{{Kind: "throw"}}}}}
+	if failingOnly.Occurs(foreign) {
+		t.Errorf("test with only failing paths must not report Occurs for a foreign path")
+	}
 }

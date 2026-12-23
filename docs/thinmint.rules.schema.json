@@ -1423,6 +1423,22 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "same_recording"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "same_setup"
                 },
                 {

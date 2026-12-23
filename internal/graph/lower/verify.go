@@ -84,7 +84,9 @@ func admitsAny(s checks.Step) bool {
 func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.made(at, "member")
 	v.Receiver, v.Records = of, "calls"
-	v.Deps = append(v.Deps, of)
+	if of != nil {
+		v.Deps = append(v.Deps, of)
+	}
 	var within []*graph.Value
 	placed := false
 	for x := of; x != nil && len(within) < 32; {

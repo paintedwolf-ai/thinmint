@@ -637,6 +637,10 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		}
 		return truth(other == v.Records)
 	}
+	if name == "same_recording" {
+		o, _ := other.(*graph.Value)
+		return sameRecording(v, o)
+	}
 	if name == "production_value" {
 		return ofProduction(v, map[*graph.Value]bool{})
 	}
@@ -820,4 +824,56 @@ func ofProduction(v *graph.Value, seen map[*graph.Value]bool) query.Truth {
 		}
 	}
 	return out
+}
+
+func doubleOf(v *graph.Value) *graph.Value {
+	if v == nil {
+		return nil
+	}
+	if v.Records != "" {
+		return v.Receiver
+	}
+	return v
+}
+
+// sameRecording reports whether recorded value a observes the same call of the
+// same double as recorded value b.
+func sameRecording(a, b *graph.Value) query.Truth {
+	if a == nil || b == nil {
+		return query.Unknown
+	}
+	da, db := doubleOf(a), doubleOf(b)
+	if da == nil || db == nil {
+		return query.Unknown
+	}
+	if da != db {
+		return query.False
+	}
+	if a.Unknown || b.Unknown || a.Records == "" || b.Records == "" {
+		return query.Unknown
+	}
+	var firstOp *graph.Operation
+	var firstVal *graph.Value
+	ops := 0
+	for _, dep := range b.Deps {
+		if dep == nil || dep == db {
+			continue
+		}
+		if !slices.Contains(a.Deps, dep) {
+			return query.False
+		}
+		if dep.Origin != nil {
+			if dep.Origin != firstOp {
+				firstOp = dep.Origin
+				ops++
+			}
+		} else if dep != firstVal {
+			firstVal = dep
+			ops++
+		}
+	}
+	if ops > 1 {
+		return query.Unknown
+	}
+	return query.True
 }

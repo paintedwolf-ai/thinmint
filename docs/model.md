@@ -31,15 +31,15 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 Every fact registered in [internal/engine/registry.go](../internal/engine/registry.go) declares an explicit class (no default fallback; unclassified registrations fail `ValidateRegistryClasses`):
 
-- **`primitive`** (77 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
+- **`primitive`** (78 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
 - **`derivable`** (11 facts): remaining composite, recursive, arithmetic, or constraint-domain derivations kept in Go (`production_value`, `complementary`, `lost_oracle`, `independently_constrains`, `observes_effect`, `wide_tolerance`, `independent_expectation`, `nonexact`, `same_setup`, `same_operation`, `distinct_inputs`).
 - **`replay`** (12 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
 
-Total live registered facts: **100** (`77` primitive + `11` derivable + `12` replay).
+Total live registered facts: **101** (`78` primitive + `11` derivable + `12` replay).
 
 ### Complete Live Registry Inventory
 
-#### 1. Primitive Facts (77)
+#### 1. Primitive Facts (78)
 
 | Fact | Signature | Unknown Semantics |
 | --- | --- | --- |
@@ -60,6 +60,7 @@ Total live registered facts: **100** (`77` primitive + `11` derivable + `12` rep
 | `modeled_check` | `(Check)` | `unknown` if `Check.Kind == "condition"` or `Check.Inert`; `true` otherwise |
 | `flow_kind` | `(FlowEdge, FlowKind)` | Never `unknown` (`def_use`, `arg_param`, `receiver_member`, `result_consumer`) |
 | `records` | `(Value, RecordKind)` | `true` if the row of a member says that a double keeps there the arguments of its calls (`arguments`), or only whether and how often it was called (`count`); `unknown` if the row does not say which; `Value.double` is the double |
+| `same_recording` | `(Value, Value)` | `true` if both values record the same double, the first includes every operation result in the second, and at most one operation reached the double; `false` if they record different doubles or the first was taken before a later call; `unknown` if either is not a recording or multiple operations reached the double |
 | `flows_to` | `(Value, Value)` | `true` if the `Test.Flows` backward slice reaches the source by resolved steps; `unknown` if every route crosses the inputs of an unresolved call, or the slice hits an unknown value or the 4096-node bound; `false` otherwise |
 | `input_to` | `(Value, Value)` | `true` if the backward slice reaches the source by any step, including the inputs of an unresolved call; `unknown` if the slice hits an unknown value or the 4096-node bound; `false` otherwise |
 | `unknown_extent` | `(Unknown, UnknownExtent)` | Never `unknown` (`call`, `variable`, `construct`, `declaration`) |
