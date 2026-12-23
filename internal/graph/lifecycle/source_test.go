@@ -839,3 +839,42 @@ func TestFixturesThatShareOthers(t *testing.T) {
 		t.Errorf("got %d levels, %d hooks, gaps %q", depth, len(x.Before), gaps(x))
 	}
 }
+
+// A provider that nothing asks for runs from a file around the test too. It
+// runs by its name, so a nearer one of that name takes its place.
+func TestProvidersThatRunUnasked(t *testing.T) {
+	t.Parallel()
+	const auto = "import pytest\n\n@pytest.fixture(autouse=True)\ndef clean():\n    %s\n"
+	const plain = "import pytest\n\n@pytest.fixture\ndef clean():\n    pass\n\n"
+	const test = "def test_a():\n    pass\n"
+	outer, inner := fmt.Sprintf(auto, "pass"), fmt.Sprintf(auto, "yield")
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"beside the test":        {map[string]string{"shop/test_a.py": outer + "\n" + test}, "shop/test_a.py"},
+		"in a file around":       {map[string]string{"conftest.py": outer, "shop/test_a.py": test}, "conftest.py"},
+		"in another directory":   {map[string]string{"other/conftest.py": outer, "shop/test_a.py": test}, ""},
+		"in a file of no row":    {map[string]string{"helpers.py": outer, "shop/test_a.py": test}, ""},
+		"asked for only":         {map[string]string{"conftest.py": plain, "shop/test_a.py": test}, ""},
+		"a hook, no provider":    {map[string]string{"conftest.py": "def setup_function():\n    pass\n", "shop/test_a.py": test}, ""},
+		"twice, the nearer runs": {map[string]string{"conftest.py": outer, "shop/conftest.py": inner, "shop/test_a.py": test}, "shop/conftest.py after shop/conftest.py"},
+		"replaced beside it":     {map[string]string{"conftest.py": outer, "shop/test_a.py": plain + test}, "shop/test_a.py"},
+		"replaced in the class":  {map[string]string{"shop/test_a.py": outer + "\nclass TestShop:\n    @pytest.fixture\n    def clean(self):\n        yield\n\n    def test_a(self):\n        pass\n"}, "shop/test_a.py after shop/test_a.py"},
+	} {
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "shop/test_a.py", c.files)
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		var got []string
+		for _, h := range tests[0].Before {
+			got = append(got, h.Body.Tree().Path())
+		}
+		for _, h := range tests[0].After {
+			got = append(got, "after "+h.Body.Tree().Path())
+		}
+		if strings.Join(got, " ") != c.want || len(tests[0].Gaps) != 0 {
+			t.Errorf("%s: got %q, gaps %q", name, got, gaps(tests[0]))
+		}
+	}
+}
