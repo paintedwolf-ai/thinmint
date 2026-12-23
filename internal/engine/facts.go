@@ -429,7 +429,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Production {
 				return query.True
 			}
-			if v.Unknown {
+			if v.Unknown || v.MayBeProduction {
 				return query.Unknown
 			}
 			return query.False

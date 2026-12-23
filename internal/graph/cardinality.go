@@ -19,6 +19,21 @@ const (
 	multiple
 )
 
+// Iterates states how many elements a value has. most is negative if there is no
+// known limit.
+func (v *Value) Iterates(least, most int) {
+	switch {
+	case most == 0:
+		v.iterationBound = empty
+	case most == 1 && least == 1:
+		v.iterationBound = once
+	case least > 0:
+		v.iterationBound = multiple
+	default:
+		v.iterationBound = opaque
+	}
+}
+
 func isScalarAssignTarget(lhs *node) bool {
 	if lhs == nil {
 		return false

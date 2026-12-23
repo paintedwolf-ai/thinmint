@@ -200,7 +200,7 @@ func (b *summarizer) row(e checks.Expression) {
 		b.unclear()
 	}
 	for _, s := range e.Steps {
-		if s.Row.Effect == "failure" && s.Row.Failure == "throw" && production(b.fn) {
+		if s.Row.Effect == "failure" && s.Row.Failure == "throw" && b.production(b.fn) {
 			b.out.total, b.out.throws = false, true // what production code throws is no failure that a test states
 			continue
 		}

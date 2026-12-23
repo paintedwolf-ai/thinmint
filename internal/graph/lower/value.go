@@ -271,7 +271,8 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 		parts = append(parts, value)
 	}
 	v := w.derived(n, collectionKind, parts...)
-	v.Type = collectionKind
+	v.Type, v.Name = collectionKind, n.Attr(syntax.AttrForm)
+	v.Iterates(size(v))
 	return v
 }
 

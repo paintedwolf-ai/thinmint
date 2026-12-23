@@ -242,3 +242,63 @@ func TestSubtestIsPartOfItsParent(t *testing.T) {
 		t.Error("a subtest whose body is not known disappears")
 	}
 }
+
+func TestFunctionThatNothingCalls(t *testing.T) {
+	uninvoked := func(files map[string]string) (dead, open bool) {
+		x := lowered(t, files)
+		return slices.ContainsFunc(x.Regions, func(r *graph.Region) bool { return r.Kind == "uninvoked" && len(r.Checks) > 0 }), len(x.Unknowns) > 0
+	}
+	goTest := func(uses string) map[string]string {
+		files := golang("import \"testing\"\n\nfunc TestRun(t *testing.T) {\n\trun := func(n int) { if n != 1 { t.Error(n) } }\n\t" + uses + "\n}\n")
+		files["shop.go"] = "package shop\n\ntype Command struct { Run func(int) }\n\nvar kept func(int)\n\nfunc (c *Command) Set(f func(int)) { c.Run = f }\n\nfunc (c *Command) Execute() { c.Run(1) }\n\nfunc keep(f func(int)) { kept = f }\n"
+		return files
+	}
+	pyTest := func(uses string) map[string]string {
+		return python("def test_run():\n    def run(n):\n        assert n == 1\n    " + uses + "\n")
+	}
+	for name, files := range map[string]map[string]string{
+		"go only named": goTest("_ = 1"),
+		"py only named": pyTest("pass"),
+	} {
+		if dead, _ := uninvoked(files); !dead {
+			t.Errorf("%s: nothing calls it", name)
+		}
+	}
+	for name, files := range map[string]map[string]string{
+		"go in a struct":         goTest("c := &Command{Run: run}\n\tc.Execute()"),
+		"go in a field":          goTest("c := &Command{}\n\tc.Run = run\n\tc.Execute()"),
+		"go by a method":         goTest("c := &Command{}\n\tc.Set(run)\n\tc.Execute()"),
+		"go kept elsewhere":      goTest("keep(run)"),
+		"go in another function": goTest("keep(func(n int) { run(n) })"),
+		"py in a member":         pyTest("shop.run = run"),
+		"py in a list":           pyTest("total([run])"),
+		"py in another function": pyTest("total(lambda n: run(n))"),
+	} {
+		if dead, open := uninvoked(files); dead || !open && !checked(lowered(t, files)) {
+			t.Errorf("%s: reported as never called %v, open %v", name, dead, open)
+		}
+	}
+}
+
+// checked says that a check of the test runs on a path.
+func checked(x *graph.Test) bool {
+	return slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return len(p.Checks) > 0 })
+}
+
+func TestResultsOfACall(t *testing.T) {
+	files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tn, err := total(1)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif len(n) != 2 {\n\t\tt.Fatal(n)\n\t}\n}\n")
+	files["shop.go"] = "package shop\n\nfunc total(n int) ([]int, error) { return nil, nil }\n"
+	x := lowered(t, files)
+	if len(x.Checks) != 2 {
+		t.Fatalf("%d checks", len(x.Checks))
+	}
+	kind := func(v *graph.Value) string {
+		if of := graph.SizeOf(v); of != nil {
+			v = of
+		}
+		return graph.GoResult(v)
+	}
+	if a, b := kind(x.Checks[0].Operands[0]), kind(x.Checks[1].Operands[0]); a != "error" || b != "slice" {
+		t.Errorf("the checks are about %q and %q", a, b)
+	}
+}

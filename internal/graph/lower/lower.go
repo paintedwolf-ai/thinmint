@@ -40,18 +40,23 @@ type meanings interface {
 	Registers(surface string, call resolve.Identity) (row *frameworks.LifecycleRow, argument int)
 	Handle(surface, provided string) bool // whether a provided value can fail the test
 	Row(syntax.Node) *frameworks.CheckRow // of a type or a name that is not called
+	TestCode(syntax.Node) (is, known bool)
 }
 
 // Lowerer lowers the tests of one scan. It is safe for concurrent use.
 type Lowerer struct {
 	meanings
 	summaries *sync.Map // summarized to *summary
+	scan      *lifecycle.Scan
 }
 
 type program struct {
 	*resolve.Program
-	set *frameworks.Set
+	set  *frameworks.Set
+	scan *lifecycle.Scan
 }
+
+func (p program) TestCode(n syntax.Node) (is, known bool) { return p.scan.TestCode(n) }
 
 func (p program) Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool) {
 	return checks.Read(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, call)
@@ -73,12 +78,16 @@ func (p program) Row(n syntax.Node) *frameworks.CheckRow {
 	return row
 }
 
-// New prepares to lower the tests of a program.
-func New(p *resolve.Program, set *frameworks.Set) *Lowerer {
-	return with(program{p, set})
+// New prepares to lower the tests of a program. support holds the files that are
+// not source.
+func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Lowerer {
+	scan := lifecycle.New(p, set, support)
+	l := with(program{p, set, scan})
+	l.scan = scan
+	return l
 }
 
-func with(m meanings) *Lowerer { return &Lowerer{m, &sync.Map{}} }
+func with(m meanings) *Lowerer { return &Lowerer{meanings: m, summaries: &sync.Map{}} }
 
 // noting is the same with a record of what the answers rely on.
 func (l *Lowerer) noting(on *reliance) *Lowerer {
@@ -86,14 +95,13 @@ func (l *Lowerer) noting(on *reliance) *Lowerer {
 	if r, ok := from.(relying); ok {
 		from = r.meanings
 	}
-	return &Lowerer{relying{from, on}, l.summaries}
+	return &Lowerer{relying{from, on}, l.summaries, l.scan}
 }
 
-// File lowers the tests of one file. support holds the files that are not
-// source. An error names the file and means that it was not read. It does not
-// mean that the file has no tests.
-func (l *Lowerer) File(p *resolve.Program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
-	found, open, err := lifecycle.Discover(p, set, support, t)
+// File lowers the tests of one file. An error names the file and means that it
+// was not read. It does not mean that the file has no tests.
+func (l *Lowerer) File(t *syntax.Tree) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
+	found, open, err := l.scan.Discover(t)
 	if err != nil {
 		return nil, nil, err
 	}

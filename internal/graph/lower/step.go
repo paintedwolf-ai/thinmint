@@ -204,6 +204,11 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		v.Ambient = true
 	case "size":
 		v.Kind, v.SizeKind, v.Type = "call", graph.SizeStandard, "number"
+		if of := subject; of != nil {
+			v.SizeOf = of
+		} else if len(op.Arguments) == 1 {
+			v.SizeOf = op.Arguments[0]
+		}
 	}
 	return v
 }
@@ -211,7 +216,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 // size is the number of elements of a value that a check asks for.
 func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.derived(at, "call", of)
-	v.SizeKind, v.Type = graph.SizeStandard, "number"
+	v.SizeKind, v.SizeOf, v.Type = graph.SizeStandard, of, "number"
 	return v
 }
 

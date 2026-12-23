@@ -28,6 +28,7 @@ type role struct {
 	unproven   bool                // whether the runner takes the declaration is open
 	unknown    []string            // fields the source does not settle
 	chosen     []frameworks.Source // places whose value chose an option of the row
+	vague      []string            // fields of the check row that the source does not settle
 }
 
 func (r role) unknownField(name string) bool { return slices.Contains(r.unknown, name) }
@@ -72,7 +73,7 @@ func (e *reader) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity)
 		call = checks.Facts(e.context(), at)
 	}
 	r.row, r.unknown = m.Lifecycle(call)
-	r.check, _ = m.Check(call)
+	r.check, r.vague = m.Check(call)
 	r.chosen = m.Chosen(call)
 	if r.row == nil && r.check == nil {
 		// The arguments fit none of the alternatives, so which one runs is open.

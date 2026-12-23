@@ -340,6 +340,8 @@ const (
 type ValueSemantics struct {
 	ShapeKind  ShapeKind
 	SizeKind   SizeKind
+	SizeOf     *Value  // whose size this is
+	Text       *string // of a literal that is known in full
 	StdKind    StdKind
 	ApproxKind ApproxKind
 }
@@ -410,7 +412,7 @@ type Operation struct {
 	standardContains bool
 	cannotThrow      bool
 	Discarded        bool
-	goResults        []string
+	ResultTypes      []string // of each result: slice, pointer, the full name of a type outside the tree, or empty
 	Membership       *Membership
 	Summary          *Summary
 	Returned         *Value
@@ -425,6 +427,7 @@ type Operation struct {
 	FailureTypes                                []string
 	AlwaysThrows                                bool
 	Production, Pure, Total, MockSetup, Unknown bool
+	MayBeProduction                             bool // it is not known whether it is part of the tests
 }
 
 type Effect struct {
@@ -877,6 +880,9 @@ func literal(v *Value) bool {
 }
 
 func (v *Value) StringValue() (string, bool) {
+	if v != nil && v.Text != nil {
+		return *v.Text, true
+	}
 	if v == nil || v.Kind != "text" || len(v.Raw) < 2 {
 		return "", false
 	}
