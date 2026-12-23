@@ -30,6 +30,12 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		value = value.Args[0] // the call stands for the first of its results
 	}
 	op.Returned = value
+	if value.Kind == collectionKind {
+		least, most := c.size(value)
+		known := c.about[v]
+		known.sized = &extents{least, most}
+		c.about[v] = known
+	}
 	v.Deps = append(v.Deps, value)
 	if v.Type == "" && !value.Unknown {
 		v.Type = value.Type
