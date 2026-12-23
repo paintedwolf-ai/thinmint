@@ -154,9 +154,6 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 	if fn := w.frame.function; !recorded && fn.Valid() && w.production(fn) && !slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.by == byFailure }) {
 		return nil // production code that throws states nothing about the test
 	}
-	if w.handling != nil && !slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.by == byFailure }) {
-		return nil // conditional re-raise in a handler is a failing exit path, not a check
-	}
 	of, held := w.verdict(guard)
 	if of != nil && of.check != nil && !held {
 		// The check has failed on every path that comes here.

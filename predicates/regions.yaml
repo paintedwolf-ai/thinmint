@@ -157,19 +157,6 @@ predicates:
             as: c
             where:
               fact: [exit_check, ex, c]
-# path.catches_check(route, c): The path goes through a handler that took the
-# failure of c.
-- name: path.catches_check
-  params: [{route: Path}, {c: Check}]
-  where:
-    exists:
-      from: route.exits
-      as: ex
-      where:
-        all:
-        - fact: [exit_kind, ex, throw]
-        - fact: [exit_caught, ex]
-        - fact: [exit_check, ex, c]
 - name: path.successful
   params:
   - t: Test
