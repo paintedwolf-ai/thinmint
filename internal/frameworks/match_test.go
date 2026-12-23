@@ -242,6 +242,7 @@ names:
     kind: unknown
     options:
     - {at: {argument: 1}, is: [{name: m.Case.Exact}], then: {kind: contains}}
+    - {at: {argument: 1}, is: [{name: m.Form.Whole}], then: {kind: suffix}}
 `, "")
 	m, _ := s.Row("cs", external("m", "starts"))
 	for name, c := range map[string]struct {
@@ -250,10 +251,11 @@ names:
 		open bool
 	}{
 		"named":              {Value{Present: true, Name: "m.Case.Exact"}, Contains, false},
+		"of another type":    {Value{Present: true, Name: "m.Form.Whole"}, Suffix, false},
 		"another constant":   {Value{Present: true, Name: "m.Case.Other"}, "", true},
 		"a text":             {Value{Present: true, Known: true, Type: "text", Constant: Constant{"text", "why"}}, Prefix, false},
 		"no type, no name":   {Value{Present: true}, "", true},
-		"of a type not text": {Value{Present: true, Type: "object"}, Unmodeled, false},
+		"of a type not text": {Value{Present: true, Type: "object"}, "", true},
 	} {
 		r, unknown := m.Check(Call{Count: 2, Type: func(i int) ArgumentType {
 			if i == 1 {

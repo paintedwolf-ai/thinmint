@@ -1071,7 +1071,8 @@ states a type wherever the other does, and at one more place, or an `integer` wh
 other has a `real`. This is how a language
 chooses an overload. If the more exact one only may fit, both stay. Between two tables
 that have the name, both always stay. A constant that an option of one alternative names
-is what that option says, so it does not fit another that needs a type there.
+is what that option says, so it does not fit another that needs a type there. Within one
+alternative that option also keeps out the others for the same argument.
 
 `options` says what an argument changes:
 
