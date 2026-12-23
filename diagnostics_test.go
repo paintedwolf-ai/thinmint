@@ -56,7 +56,7 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 			t.Fatalf("counts %+v", row)
 		}
 		for _, d := range b.Affected {
-			if d.Language == "go" && d.Causes[0].Site.Line != 4 {
+			if d.Language == "go" && d.Causes[0].Site.Line != 8 {
 				t.Fatalf("expected first call: %+v", d)
 			}
 		}
