@@ -318,6 +318,40 @@ func TestWhatIsNotKnownOfASubtest(t *testing.T) {
 	}
 }
 
+// A check on the values of a row that is not known has an unknown operand, and
+// what holds for every row is not known either.
+func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
+	plan := *pairPlan(t)
+	for name, c := range map[string]struct {
+		rows  string
+		known bool
+		every string // whether one response passes every row (T308)
+	}{
+		"constant rows":     {"{in: 1, most: 9}, {in: 2, most: 8}", true, "match"},
+		"a row with a call": {"{in: 1, most: 9}, {in: 2, most: total(7)}", false, "unknown"},
+	} {
+		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tcases := []struct{ in, most int }{" + c.rows + "}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) >= tc.most {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}\n}\n")
+		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+		checks := 0
+		for _, x := range members(t, files) {
+			for _, check := range x.Checks {
+				checks++
+				for _, o := range check.Operands[1:] {
+					if (o.Kind == "number") != c.known || o.Unknown == c.known {
+						t.Errorf("%s: %s compares with %s %q, unknown %v", name, x.Name, o.Kind, o.Raw, o.Unknown)
+					}
+				}
+			}
+		}
+		if checks == 0 {
+			t.Errorf("%s: no check", name)
+		}
+		if got, detail, r := answer(plan, pair{Surface: "go", Rule: "T308"}, &pairCase{Expect: []string{c.every}, files: files}); got != c.every {
+			t.Errorf("%s: T308 says %s, want %s: %s [%s]", name, got, c.every, detail, r.reasons())
+		}
+	}
+}
+
 func TestFunctionThatNothingCalls(t *testing.T) {
 	uninvoked := func(files map[string]string) (dead, open bool) {
 		x := lowered(t, files)
