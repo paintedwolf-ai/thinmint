@@ -1,0 +1,8 @@
+# https://docs.python.org/3/library/stdtypes.html#string-methods
+framework: python
+surfaces: [py]
+bind: [{provided: builtins.str}]
+names:
+  # With more arguments only a part of the text is compared.
+  startswith: {takes: {count: [1]}, effect: comparison, kind: prefix, subject: receiver, operands: [{expected: 0}], returns: passed}
+  endswith: {takes: {count: [1]}, effect: comparison, kind: suffix, subject: receiver, operands: [{expected: 0}], returns: passed}

@@ -23,7 +23,7 @@ func t621Findings(r *engine.Report) []engine.Finding {
 
 // An unknown call that reaches nothing the claim is about withholds
 // nothing, and the witness names it as assumed to return. Passing the
-// iterable, an alias, the element or a nonempty check defeats the claim.
+// iterable or an alias of it, or a nonempty check, defeats the claim.
 func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 	type surface struct {
 		path, file                       string
@@ -56,7 +56,7 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 			{"unrelated unknown call", build(s.opaque, noop, noop), true},
 			{"iterable passed", build(s.opaque, s.reachIterable, noop), false},
 			{"alias passed", build(s.opaque, s.alias, noop), false},
-			{"element passed", build(s.opaque, noop, s.reachElem), false},
+			{"element passed", build(s.opaque, noop, s.reachElem), true}, // without a round nothing gets it
 			{"nonempty check", build(s.opaque, s.guard, noop), false},
 		}
 		for _, c := range cases {
@@ -137,7 +137,10 @@ func TestGuard(t *testing.T) {
 		{"assert", "assert.Equal(t, 2, got)", false},
 		{"assert", "got == 2", true},
 	} {
-		r := lossScan(t, nil, map[string]string{"guard_test.go": fmt.Sprintf(file, c.pkg, c.guard)})
+		r := lossScan(t, nil, map[string]string{
+			"calc.go":       "package p\n\nfunc compute(x int) int { return x - 1 }\n\nfunc other(x int) int { return x + 1 }\n",
+			"guard_test.go": fmt.Sprintf(file, c.pkg, c.guard),
+		})
 		bypass := slices.ContainsFunc(r.Groups, func(g *engine.Group) bool {
 			return slices.ContainsFunc(g.Findings, func(f engine.Finding) bool { return f.Rule.ID == "T622" })
 		})

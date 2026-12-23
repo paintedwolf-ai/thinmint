@@ -1,0 +1,98 @@
+obligation: "The number of elements says little of a list whose elements the call returns."
+pairs:
+- surface: py
+  rule: T703
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def totals(n):
+    return [n, n + 1]
+-- py/positive/test_a.py --
+from prod import totals
+
+
+def test_a():
+    items = totals(1)
+    assert len(items) == 2
+-- py/control/prod.py --
+def totals(n):
+    return [n, n + 1]
+-- py/control/test_a.py --
+from prod import totals
+
+
+def test_a():
+    items = totals(1)
+    assert items == [1, 2]
+-- py/unknown/prod.py --
+from vendorlib import build
+
+
+def totals(n):
+    return build(n)
+-- py/unknown/test_a.py --
+from prod import totals
+
+
+def test_a():
+    items = totals(1)
+    assert len(items) == 2
+-- go/positive/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+}
+-- go/control/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if items[0] != 1 || items[1] != 2 {
+		t.Fatal("items")
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+import "example.com/vendorlib"
+
+func totals(n int) []int { return vendorlib.Build(n) }
+-- go/unknown/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+}

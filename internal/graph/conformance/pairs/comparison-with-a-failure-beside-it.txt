@@ -1,0 +1,33 @@
+obligation: "A comparison whose other side fails the test decides whether it fails. A comparison that stands alone does not."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "Whether a failure stands beside a comparison is always written in the source."
+-- py/positive/prod.py --
+def total(n):
+    return n + 1
+-- py/positive/test_a.py --
+import pytest
+
+from prod import total
+
+
+def test_a():
+    total(1) == 2
+    assert total(2) == 3
+-- py/control/prod.py --
+def total(n):
+    return n + 1
+-- py/control/test_a.py --
+import pytest
+
+from prod import total
+
+
+def test_a():
+    total(1) == 2 or pytest.fail("wrong")
+    assert total(2) == 3

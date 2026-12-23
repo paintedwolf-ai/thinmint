@@ -1,0 +1,391 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// reading does what the tables say of one call or chain. Each node of it is
+// evaluated once.
+type reading struct {
+	*walker
+	values map[syntax.Node]*graph.Value
+	result *graph.Value // of the function that the row runs
+	unsure bool         // a link before did something that is not followed
+}
+
+func (w *walker) reading() *reading {
+	return &reading{walker: w, values: map[syntax.Node]*graph.Value{}}
+}
+
+// steps does each step in the order of evaluation.
+func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
+	made := make([]*graph.Value, len(e.Steps))
+	for i, s := range e.Steps {
+		if r.unsure {
+			s.Unknown = append(slices.Clone(s.Unknown), "chain")
+		}
+		made[i] = r.step(s)
+		if made[i] != nil && s.At != n {
+			r.values[s.At] = made[i]
+		}
+	}
+	if len(e.Gaps) > 0 {
+		return r.brokenChain(n, e)
+	}
+	if len(e.Steps) == 0 {
+		return nil
+	}
+	s := e.Steps[e.Value.Step]
+	if e.Value.Is == "nothing" && (s.Row.Returns == "nothing" || !valued(s.Row)) {
+		return nil
+	}
+	if v := made[e.Value.Step]; v != nil && (r.about[v].double != nil || r.about[v].answers) {
+		if known := r.about[v]; started(e.Value.Chain) {
+			known.chain = e.Value.Chain
+			r.about[v] = known
+		}
+		return v
+	}
+	if started(e.Value.Chain) {
+		v := r.made(n, "chain")
+		r.about[v] = about{chain: e.Value.Chain, subject: r.values[s.Subject.Node]}
+		return v
+	}
+	if e.Value.Is == "subject" || e.Value.Is == "matched" {
+		return r.values[s.Subject.Node]
+	}
+	if e.Value.Is == "result" {
+		return r.result
+	}
+	if e.Value.Is == "passed" && s.Row.Effect == "check" {
+		return r.passed(n, s)
+	}
+	return made[e.Value.Step]
+}
+
+// valued says that a call has a value even if its row says nothing of it. What
+// checks the test, ends it or writes something has none.
+func valued(r *frameworks.CheckRow) bool {
+	return !slices.Contains([]string{"check", "step", "verify", "failure", "skip", "output"}, r.Effect)
+}
+
+// brokenChain is a chain with a link that has no row. What came before holds.
+// The link and those after it may check the subject.
+func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
+	var reach []*graph.Value
+	for _, s := range e.Steps {
+		reach = append(reach, r.values[s.Subject.Node])
+	}
+	c := call{walker: r.walker, at: n}
+	for _, a := range n.All(syntax.PartArguments) {
+		c.arguments = append(c.arguments, argument{value: r.valueOf(a.One(syntax.PartValue))})
+	}
+	if len(e.Steps) == 0 {
+		if v := r.started(c); v != nil {
+			return v
+		}
+	}
+	v := c.operation()
+	v.Origin.Unknown = true
+	if on := r.heldBy(n); on != nil && on.DoubleAutoMembers {
+		r.perhapsAnother(v)
+	}
+	r.unknown(unknown{reason: "a link without a meaning", at: e.Gaps[0].At, extent: graph.CallExtent, call: v.Origin, reach: append(reach, c.values()...), mayCheck: true, mayExit: true, replaces: true})
+	return v
+}
+
+// valueOf evaluates a node of a call once.
+func (r *reading) valueOf(n syntax.Node) *graph.Value {
+	if !n.Valid() {
+		return nil
+	}
+	v, ok := r.values[n]
+	if !ok {
+		v = r.eval(n)
+		if of := r.about[v]; of.subject != nil {
+			r.unsure = r.unsure || of.chain.Settles != ""
+			v = of.subject // the value is a chain that was started before
+		}
+		r.values[n] = v
+	}
+	return v
+}
+
+func (r *reading) step(s checks.Step) *graph.Value {
+	if s.Subject.Use != "" && s.Subject.Use != "value" || s.Row.Effect == "protects" {
+		v := r.extent(s, func() { r.result = r.subject(s.Subject) })
+		if open(s) {
+			return r.opened(s, r.result, nil)
+		}
+		return v
+	}
+	var subject *graph.Value
+	if s.Subject.Called {
+		subject = r.subject(s.Subject)
+	} else {
+		subject = r.valueOf(s.Subject.Node)
+	}
+	operands := r.operands(s.At, s.Operands)
+	for _, g := range s.Gaps {
+		switch {
+		case g.At == s.At: // what is missing has the place of the call
+		case within(s.At, g.At): // a later link, whose value is that of the chain read here
+			for _, a := range g.At.All(syntax.PartArguments) {
+				r.valueOf(a.One(syntax.PartValue))
+			}
+		default:
+			r.valueOf(g.At)
+		}
+	}
+	if ofDouble(s) {
+		return doubles{r}.step(s, operands)
+	}
+	if s.Kind == frameworks.Interaction {
+		s, subject, operands = r.received(s, subject)
+	}
+	if subject != nil && s.Subject.View == "size" {
+		subject = r.size(s.At, subject)
+	}
+	switch h := r.handled(s); {
+	case h == no:
+		return r.effect(s, subject, operands)
+	case h == perhaps:
+		v := r.effect(s, subject, operands)
+		v.Origin.Unknown = true
+		r.unknown(unknown{reason: "a check through a value that may be another test", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: append(operands, subject), mayCheck: true, mayExit: true})
+		return v
+	}
+	if open(s) {
+		return r.opened(s, subject, operands)
+	}
+	switch s.Row.Effect {
+	case "comparison":
+		return r.compares(s, subject, operands)
+	case "check":
+		if s.Row.Evaluated == "verified" {
+			r.expects(s, subject, operands)
+			return subject
+		}
+		return r.check(s, subject, operands)
+	case "verify":
+		return r.verifies(s, subject)
+	case "step":
+		if s.Row.Returns == "record" {
+			return r.calls(s.At, subject)
+		}
+		return subject
+	case "failure":
+		what := raised(s.Row.Throws)
+		if len(operands) == 1 && s.Operands[0].Role == frameworks.AsArguments && s.Row.Throws == "" {
+			what.value = operands[0]
+		}
+		r.failWith(what, s.At, s.Row, nil)
+		return nil
+	case "skip":
+		r.skip(s)
+		return nil
+	}
+	return r.effect(s, subject, operands)
+}
+
+// operands gives the values that a step compares with. A value that the row
+// states is placed at the call.
+func (r *reading) operands(at syntax.Node, from []checks.Operand) []*graph.Value {
+	var out []*graph.Value
+	for _, o := range from {
+		if o.Matcher != nil {
+			for _, s := range o.Matcher.Steps {
+				out = append(out, r.operands(at, s.Operands)...)
+			}
+			continue
+		}
+		if o.Role == frameworks.AsCall || o.Role == frameworks.AsHandler {
+			continue // it describes a call that is not made, or runs later
+		}
+		if !o.Node.Valid() && o.Value.Form != "" {
+			out = append(out, r.literal(at, syntax.LiteralValue{Form: o.Value.Form, Value: o.Value.Text, Complete: true}))
+			continue
+		}
+		if v := r.valueOf(o.Node); v != nil && o.Role != frameworks.AsMessage && o.Role != frameworks.AsHandle {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// effect records a call whose row describes something other than a check.
+func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
+	c := call{walker: r.walker, at: s.At}
+	for _, v := range append([]*graph.Value{subject}, operands...) {
+		if v != nil {
+			c.arguments = append(c.arguments, argument{value: v})
+		}
+	}
+	v := c.operation()
+	op := v.Origin
+	op.Total = harmless(s.Row)
+	op.Pure = slices.Contains([]string{"ambient", "size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
+	switch s.Row.Effect {
+	case "double", "scoped_state":
+		op.MockSetup = true
+		v.Double = s.Row.Effect == "double"
+	case "pure":
+		if s.Row.Iterates != "" || slices.Contains(s.Unknown, "iterates") {
+			r.iterates(s, v)
+		}
+	case "quantifier":
+		r.quantifies(s, v, subject, operands)
+	case "text":
+		v.Type = "text"
+	case "wildcard":
+		v.Wildcard = true
+	case "ambient":
+		v.Ambient = true
+		op.Total = len(r.rules.OperatorUser) == 0 || !slices.ContainsFunc(op.Arguments, func(a *graph.Value) bool { return r.about[a].literal == nil }) // a name of another type fails
+	case "recovers":
+		r.recover(s.At, v)
+	case "size":
+		v.Kind, v.SizeKind, v.Type = "call", graph.SizeStandard, "number"
+		if of := subject; of != nil {
+			v.SizeOf = of
+		} else if len(op.Arguments) == 1 {
+			v.SizeOf = op.Arguments[0]
+		}
+	}
+	return v
+}
+
+// quantifies says of which elements a condition must hold. A comprehension holds
+// both, if it goes through every element of one value.
+func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []*graph.Value) {
+	v.Type = "bool"
+	over, condition := subject, (*graph.Value)(nil)
+	switch n := s.Subject.Node; {
+	case len(operands) == 1:
+		condition = operands[0]
+		if fns, complete, _ := r.Functions(s.Operands[0].Node); !complete || slices.ContainsFunc(fns, func(fn syntax.Node) bool { return r.summary(fn).acts != no }) {
+			v.Origin.Total, v.Origin.Pure = false, false
+			c := call{walker: r.walker, at: s.At}
+			r.unknown(unknown{reason: "what a condition on each element does", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: c.reachable(v, append(operands, subject)), mayCheck: true, mayExit: true})
+		}
+	case n.Valid() && n.Kind() == syntax.Comprehension && len(n.All(syntax.PartClauses)) == 1 && subject != nil && len(subject.Args) == 2:
+		over, condition = subject.Args[0], subject.Args[1]
+	}
+	if over == nil || condition == nil {
+		return
+	}
+	v.Kind, v.Name = "quantifier", s.Row.Holds
+	v.Args = []*graph.Value{over, condition}
+	v.Deps = slices.Clone(v.Args)
+}
+
+// iterates says how a value goes through the arguments of the call that made it.
+func (r *reading) iterates(s checks.Step, v *graph.Value) {
+	if s.Row.Iterates == "numbers" {
+		if n, ok := r.between(v.Origin.Arguments); ok && !slices.ContainsFunc(s.At.All(syntax.PartArguments), func(a syntax.Node) bool { return a.Attr(syntax.AttrSpread) != "" }) {
+			r.counts(v, n)
+		}
+		return
+	}
+	v.IterKind = map[string]graph.IteratorKind{"first": graph.IteratorPreserving, "shortest": graph.IteratorShortest, "equal": graph.IteratorStrictZip}[s.Row.Iterates]
+	for _, a := range s.At.All(syntax.PartArguments) {
+		if a.Attr(syntax.AttrSpread) != "" || slices.Contains(s.Unknown, "iterates") {
+			v.IterKind, v.IterSources = graph.IteratorUnknown, nil
+			break
+		}
+		if of := r.valueOf(a.One(syntax.PartValue)); of != nil && a.Label() == "" {
+			v.IterSources = append(v.IterSources, of)
+		}
+	}
+	switch {
+	case len(v.IterSources) == 0:
+		v.IterKind = graph.IteratorUnknown
+	case v.IterKind == graph.IteratorPreserving:
+		v.IterSources = v.IterSources[:1]
+	}
+	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
+		v.Iterates(least, most)
+	}
+}
+
+// size is the number of elements of a value that a check asks for.
+func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
+	v := r.derived(at, "call", of)
+	v.SizeKind, v.SizeOf, v.Type = graph.SizeStandard, of, "number"
+	return v
+}
+
+// skip ends the test without a verdict where its condition says so. Any value
+// that is not fixed leaves both ways.
+func (r *reading) skip(s checks.Step) {
+	i := slices.IndexFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsCondition })
+	if s.Row.SkipWhen == "" {
+		r.leave(leaving{by: bySkip, settled: true}, s.At)
+		return
+	}
+	var condition *graph.Value
+	if i >= 0 {
+		condition = r.valueOf(s.Operands[i].Node)
+	}
+	if fn := r.about[condition].runs; fn != nil {
+		condition = call{walker: r.walker, at: s.At}.enter(fn)
+	}
+	if condition == nil {
+		condition = r.made(s.At, "id")
+	}
+	if s.Row.SkipWhen == "unknown" {
+		condition = r.expression(s.At, "holds", condition)
+	}
+	base := r.fork()
+	skipped, rest := r.split(condition)
+	if s.Row.SkipWhen == "false" {
+		skipped, rest = rest, skipped
+	}
+	r.now = skipped
+	r.sometimes(func() { r.leave(leaving{by: bySkip, settled: true}, s.At) })
+	r.now = r.join(base, rest)
+}
+
+// fail does what the failure of a check or of a failing call does.
+func (r *reading) fail(at syntax.Node, row *frameworks.CheckRow, check *graph.Check) {
+	r.failWith(raised(row.Throws), at, row, check)
+}
+
+func (r *reading) failWith(what failure, at syntax.Node, row *frameworks.CheckRow, check *graph.Check) {
+	l := leaving{by: byFailure, failure: what}
+	switch row.Failure {
+	case "record":
+		r.recordFailure(r.span(at), check)
+		return
+	case "throw":
+		if check != nil {
+			l.by = byThrow
+		}
+	case "end_function":
+		l.by, l.to, l.settled = byFailure, r.frame.target, true
+	case "end_test":
+		l.settled = true
+	case "end_process":
+		l.by = byEnd
+	case "unknown":
+		r.mayLeave(l, at, check)
+		r.unknown(unknown{reason: "what a failure does here", at: at, extent: graph.ConstructExtent, jumps: true})
+		return
+	}
+	r.leaveBy(l, at, check)
+}
+
+func (r *reading) leaveBy(l leaving, at syntax.Node, check *graph.Check) {
+	r.leave(l, at)
+	if exits := r.region.Exits; check != nil && len(exits) > 0 {
+		exits[len(exits)-1].Check = check
+	}
+}
+
+// failing tells the rows whose failure stops the code after it.
+func failing(row *frameworks.CheckRow) bool { return row.Failure != "record" }

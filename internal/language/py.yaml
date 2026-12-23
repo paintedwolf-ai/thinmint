@@ -49,6 +49,7 @@ rules:
   member.private: "__"
   member.accessor: declared
   member.promotes: none
+  member.keys: "no"
   member.static: shared
   member.calls: {}
   member.rebinds: []
@@ -66,10 +67,13 @@ rules:
   operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, matmul, div, floor_div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, truth, text, iterate, index]
   call.async: deferred
   loop.single: item
+  binding.success: []
   return.last: none
   failure.types:
     root: builtins.BaseException
     assertion: builtins.AssertionError
+    # https://docs.python.org/3/library/exceptions.html#OSError and #BaseExceptionGroup
+    chosen: [builtins.OSError, builtins.BaseExceptionGroup]
     parents:
       builtins.BaseExceptionGroup: builtins.BaseException
       builtins.GeneratorExit: builtins.BaseException

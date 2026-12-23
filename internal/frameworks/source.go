@@ -161,11 +161,12 @@ const (
 	AsPosition  Role = "position"
 	AsLimit     Role = "limit"
 	AsResult    Role = "result" // what a double is set to give
+	AsMember    Role = "member" // what the member of a double that the label names is set to
 )
 
 // Values lists every role.
 func (Role) Values() []string {
-	return []string{string(AsExpected), string(AsTolerance), string(AsMessage), string(AsFailure), string(AsBound), string(AsCondition), string(AsHandler), string(AsMatcher), string(AsOperator), string(AsPredicate), string(AsArguments), string(AsCall), string(AsHandle), string(AsKey), string(AsCount), string(AsPosition), string(AsLimit), string(AsResult)}
+	return []string{string(AsExpected), string(AsTolerance), string(AsMessage), string(AsFailure), string(AsBound), string(AsCondition), string(AsHandler), string(AsMatcher), string(AsOperator), string(AsPredicate), string(AsArguments), string(AsCall), string(AsHandle), string(AsKey), string(AsCount), string(AsPosition), string(AsLimit), string(AsResult), string(AsMember)}
 }
 
 // DecodeDoc reads an operand from a table.
@@ -251,6 +252,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("others belongs to an expected call or its arguments")
 	case o.Role != AsCall && slices.Contains(o.At, Source{From: "replaced"}):
 		return n.Errorf("replaced is the member of an expected call")
+	case o.Role == AsMember && !slices.Equal(o.At, []Source{{From: "labeled"}}):
+		return n.Errorf("the label of an argument names the member that it sets")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
 	case !slices.Contains([]Role{AsMatcher, AsArguments, AsCall, AsCount, AsTolerance, AsResult}, o.Role) && o.Group != "", o.Role != AsBound && o.Role != AsTolerance && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
