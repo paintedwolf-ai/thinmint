@@ -1,7 +1,7 @@
 surface: tsx
 display: TSX
 extensions: [.tsx]
-unresolved: answers for TypeScript are not reviewed
+unresolved: answers for TSX are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
