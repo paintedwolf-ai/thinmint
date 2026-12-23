@@ -340,9 +340,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name, v.ShapeKind = collectionKind, form, shapeOf(n)
 	v.Iterates(w.size(v))
-	if w.isRecord(n) {
-		w.about[v] = about{record: true}
-	}
+	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n)}
 	all, _ := w.parts(v)
 	for _, p := range all {
 		if p.value != nil && w.about[p.value].literal == nil { // what cannot change needs no note
