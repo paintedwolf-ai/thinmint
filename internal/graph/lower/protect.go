@@ -51,7 +51,7 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 			accepts := no
 			if l.thrown() {
 				accepts = t.accepts(h.All(syntax.PartTypes), l.failure)
-				if accepts == yes && h.One(syntax.PartTest).Valid() {
+				if accepts == yes && (h.One(syntax.PartTest).Valid() || !stated(h)) {
 					accepts = perhaps
 				}
 			}
