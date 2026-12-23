@@ -160,6 +160,7 @@ type memory struct {
 	temps      []*slot // the temporary ones of the current statement
 	holders    map[*graph.Value][]holder
 	guards     map[*graph.Value]*graph.Value // condition guarding a folded value
+	mayDouble  map[*graph.Value]bool         // join values that may hold a double
 	globals    *frame
 	closures   []*closure
 	handed     []*closure // those that other code may run
@@ -208,7 +209,7 @@ type about struct {
 func newMemory() *memory {
 	return &memory{
 		history: newHistory(), choices: numbers{},
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{}, guards: map[*graph.Value]*graph.Value{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{}, guards: map[*graph.Value]*graph.Value{}, mayDouble: map[*graph.Value]bool{},
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},

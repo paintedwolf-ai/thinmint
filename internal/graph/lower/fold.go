@@ -18,29 +18,8 @@ type guarded struct {
 }
 
 // isDoubleValue reports whether v is, represents, or joins a test double.
-// Fails closed past depth 8 so deep join graphs are never misclassified.
 func (w *state) isDoubleValue(v *graph.Value) bool {
-	return w.hasDouble(v, 0)
-}
-
-func (w *state) hasDouble(v *graph.Value, depth int) bool {
-	if v == nil {
-		return false
-	}
-	if depth > 8 {
-		return true
-	}
-	if v.Double || w.about[v].answers || w.about[v].double != nil {
-		return true
-	}
-	if v.Kind == joinKind {
-		for _, d := range v.Deps {
-			if w.hasDouble(d, depth+1) {
-				return true
-			}
-		}
-	}
-	return false
+	return v != nil && (v.Double || w.mayDouble[v] || w.about[v].answers || w.about[v].double != nil)
 }
 
 // peekIdentity resolves n without recording assumptions on w.relies.

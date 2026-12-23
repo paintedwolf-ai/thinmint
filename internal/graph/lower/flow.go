@@ -624,7 +624,14 @@ func (w *ways) joined(values []*graph.Value) *graph.Value {
 			v.Deps = append(v.Deps, x)
 		}
 	}
-	return w.keep(v)
+	out := w.keep(v)
+	for _, x := range values {
+		if x != nil && (x.Double || w.mayDouble[x]) {
+			w.mayDouble[out] = true
+			break
+		}
+	}
+	return out
 }
 
 // split sends each path to the side that a condition has on it. A path on which
