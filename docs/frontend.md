@@ -840,7 +840,8 @@ written in full if several modules supply them, and a file sees its last part.
 built-in type accepts, so Python's `builtins.int` is `[integer, bool]`. `number` is
 one type for whole and fractional numbers, as in JavaScript. A test against a type
 that is not in the map says nothing about the value's kind, and a type name whose
-identity is not established never counts.
+identity is not established never counts. A type stands there only if
+calling it gives such a value or cannot succeed, since a call of a listed type has its kind.
 
 `failure.operations` lists every operation that can fail in some ordinary case. One
 that is left out would become a wrong claim that nothing can fail. `operand_type` is
