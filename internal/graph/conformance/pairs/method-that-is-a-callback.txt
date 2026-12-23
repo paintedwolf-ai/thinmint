@@ -17,6 +17,10 @@ import vendor
 def keep(owner):
     vendor.track(owner)
     return 1
+
+
+def price(x):
+    return x * 2
 -- py/positive/test_shop.py --
 import shop
 
@@ -26,7 +30,7 @@ class TestShop:
         assert x == 1
 
     def test_keep(self):
-        shop.keep(2)
+        shop.price(2)
 -- py/control/shop.py --
 import vendor
 
@@ -34,6 +38,10 @@ import vendor
 def keep(owner):
     vendor.track(owner)
     return 1
+
+
+def price(x):
+    return x * 2
 -- py/control/test_shop.py --
 import shop
 
@@ -43,7 +51,7 @@ class TestShop:
         assert x == 1
 
     def test_keep(self):
-        self.assert_ok(shop.keep(2))
+        self.assert_ok(shop.price(2))
 -- py/unknown/shop.py --
 import vendor
 
@@ -51,6 +59,10 @@ import vendor
 def keep(owner):
     vendor.track(owner)
     return 1
+
+
+def price(x):
+    return x * 2
 -- py/unknown/test_shop.py --
 import shop
 
