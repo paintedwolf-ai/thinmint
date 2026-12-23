@@ -14,6 +14,7 @@ type inputs struct {
 	*engine
 	scopes []*scope // around the test, outermost first
 	active []syntax.Node
+	ran    map[syntax.Node]bool    // the providers that run without being asked for
 	taken  map[syntax.Node][]Input // what each provider takes, which is the same wherever the test asks for it
 	test   *Test                   // which relies on what its providers rely on
 	gaps   *[]Gap

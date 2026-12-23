@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -31,6 +32,19 @@ func (p planned) stage() int {
 // the test comes before what the scopes around it run.
 func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 	var before, after [stages][]Hook
+	in.ran = map[syntax.Node]bool{}
+	for _, name := range e.searchedFiles(surface(f.at)) {
+		for _, s := range slices.Backward(in.outward(f.at.Tree(), name)) {
+			for _, p := range e.hooksOf(s, name, f, in, &t.Gaps) {
+				t.assume(p.role)
+				at := p.stage()
+				before[at] = append(before[at], p.hook)
+				if p.hook.Around.Valid() {
+					after[at] = slices.Insert(after[at], 0, p.hook)
+				}
+			}
+		}
+	}
 	scopes = reaching(scopes)
 	for i, s := range scopes {
 		if s.kind == inClass {
@@ -39,7 +53,7 @@ func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 			}
 		}
 		var early, last [stages][]Hook
-		for _, p := range e.hooksOf(s, f, in, &t.Gaps) {
+		for _, p := range e.hooksOf(s, "", f, in, &t.Gaps) {
 			at := p.stage()
 			if p.row.When != "after" {
 				before[at] = append(before[at], p.hook)
@@ -68,6 +82,28 @@ func (e *engine) addHooks(t *Test, f *found, scopes []*scope, in *inputs) {
 	t.After = slices.Concat(after[forTest], after[forScope])
 }
 
+// searchedFiles lists the names of the files outside the test's own in which
+// rows look for providers.
+func (e *reader) searchedFiles(surface string) []string {
+	if out, ok := e.searches[surface]; ok {
+		return out
+	}
+	out := []string{}
+	for _, m := range e.Registrations(surface) {
+		row, _ := m.Lifecycle(frameworks.Call{})
+		if row == nil || row.Registers != "provider" {
+			continue
+		}
+		for _, where := range row.Searched {
+			if where != inFile && where != inClass && !slices.Contains(out, where) {
+				out = append(out, where)
+			}
+		}
+	}
+	e.searches[surface] = out
+	return out
+}
+
 // reaching leaves out the classes around a class that no row makes a nested
 // suite. The runner treats such a class as if it stood alone.
 func reaching(scopes []*scope) []*scope {
@@ -87,12 +123,16 @@ func reaching(scopes []*scope) []*scope {
 }
 
 // hooksOf lists the hooks of one scope and its bases, without those that a
-// derived class overrides.
-func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned {
+// derived class overrides. Of a file around the test, which has a name here,
+// only the providers count whose rows look into files of that name.
+func (e *engine) hooksOf(s *scope, file string, f *found, in *inputs, gaps *[]Gap) []planned {
 	var out []planned
 	family := s.family()
 	for i, c := range family {
 		for _, d := range c.hooks {
+			if file != "" && !(d.registers("provider") && slices.Contains(d.row.Searched, file)) {
+				continue
+			}
 			if d.mark.never || e.overridden(d, family[i+1:]) || foreign(d, f) && twin(c.hooks, d, f) {
 				continue
 			}
@@ -100,7 +140,21 @@ func (e *engine) hooksOf(s *scope, f *found, in *inputs, gaps *[]Gap) []planned 
 				*gaps = append(*gaps, Gap{At: d.decl, Reason: reason})
 				continue
 			}
-			h := e.hook(d, s, in, gaps)
+			from := s
+			if d.registers("provider") && len(d.row.Searched) > 0 && len(d.names) > 0 {
+				near, reason := in.provider(d.names[0], d.row.Searched, syntax.Node{})
+				switch {
+				case reason != "":
+					*gaps = append(*gaps, Gap{At: d.decl, Reason: reason})
+					continue
+				case in.ran[near.decl]:
+					continue
+				case near.decl != d.decl: // it runs by its name, so the nearest of that name does
+					d, from = near, near.scope
+				}
+				in.ran[d.decl] = true
+			}
+			h := e.hook(d, from, in, gaps)
 			h.Ordered = !d.unknownField("order") && (d.row.Order != "" && !d.first() || alone(c.hooks, d))
 			out = append(out, planned{d, h})
 		}

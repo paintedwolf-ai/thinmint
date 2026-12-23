@@ -83,7 +83,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		}
 	}()
 	e := &engine{
-		reader: &reader{program: s.program, Set: s.set, support: s.support, marks: map[*frameworks.Marks]markReads{}, byName: map[string][]provision{}, calls: map[string]map[string]bool{}},
+		reader: &reader{program: s.program, Set: s.set, support: s.support, marks: map[*frameworks.Marks]markReads{}, byName: map[string][]provision{}, searches: map[string][]string{}, calls: map[string]map[string]bool{}},
 		scopes: map[syntax.Node]*scope{},
 	}
 	top := e.file(t)
@@ -102,11 +102,12 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 type reader struct {
 	program
 	*frameworks.Set
-	support map[string][]byte
-	marks   map[*frameworks.Marks]markReads
-	byName  map[string][]provision     // by surface
-	calls   map[string]map[string]bool // by surface, the names that register when called
-	relied  []resolve.Assumption       // what the constants read since gather started rely on
+	support  map[string][]byte
+	marks    map[*frameworks.Marks]markReads
+	byName   map[string][]provision     // by surface
+	searches map[string][]string        // by surface, the files around a test that can hold its providers
+	calls    map[string]map[string]bool // by surface, the names that register when called
+	relied   []resolve.Assumption       // what the constants read since gather started rely on
 }
 
 // engine collects the tests of a file with their scopes.
