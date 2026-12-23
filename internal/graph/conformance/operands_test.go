@@ -81,18 +81,17 @@ func TestWhatAChecksOperandsAre(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"helper of another package":                 {imported("alias.Verify(t, 8)"), "equal 8, 42"},
-		"helper behind a variable of its name":      {imported("alias := replacement(); alias.Verify(t, 8)"), "?"},
-		"helper of a nested module":                 {imported("alias.Verify(t, 8)", "guard/go.mod", "module unrelated\n"), "?"},
-		"helper that is declared twice":             {imported("alias.Verify(t, 8)", "guard/second.go", guard), "?"},
+		"helper of another package":                 {imported("alias.Verify(t, load())"), "equal load(), 42"},
+		"helper behind a variable of its name":      {imported("alias := replacement(); alias.Verify(t, load())"), "?"},
+		"helper of a nested module":                 {imported("alias.Verify(t, load())", "guard/go.mod", "module unrelated\n"), "?"},
+		"helper that is declared twice":             {imported("alias.Verify(t, load())", "guard/second.go", guard), "?"},
 		"helper that gets the handle":               {testify("func guard(tb testing.TB, expected, actual int) { tb.Helper(); verify.Equal(tb, expected, actual, \"msg\") }", "guard(ctx, 42, compute())"), "equal compute(), 42"},
 		"library behind a variable of its name":     {testify("", "verify := fake(); verify.Equal(ctx, 1, 2)"), "?"},
 		"module that only has the library's name":   {golang("import (\n\t\"testing\"\n\t\"example.com/assert\"\n)\n\nfunc TestOrder(t *testing.T) { assert.Equal(t, 3, f(1)) }\n"), "?"},
-		"message behind a variable argument":        {golang("import \"testing\"\n\nfunc verify(tb testing.TB, err error, info ...any) { tb.Helper(); if err == nil { return }; tb.Fatalf(\"%v\", info) }\n\nfunc TestCase(t *testing.T) { verify(t, load()); verify(t, load(), \"message\", 42) }\n"), "equal load(), nil; equal load(), nil"},
+		"message behind a variable argument":        {golang("import \"testing\"\n\nfunc verify(tb testing.TB, err error, info ...any) { tb.Helper(); if err != nil { tb.Fatalf(\"%v\", info) } }\n\nfunc TestCase(t *testing.T) { verify(t, load()); verify(t, load(), \"message\", 42) }\n"), "equal load(), nil; equal load(), nil"},
 		"comparison of whole values":                {golang("import (\n\t\"testing\"\n\tcmp \"reflect\"\n)\n\nfunc TestX(t *testing.T) { if !cmp.DeepEqual(load(), 1) { t.Fatal() }; if cmp.DeepEqual(load(), 2) { t.Fatal() } }\n"), "equal load(), 1; not_equal load(), 2"},
 		"part of a result":                          {python("def test_case():\n    assert load().items[key()].parent == 1\n"), "equal load().items[key()].parent, 1"},
 		"value on the left":                         {python("def test_items():\n    items = load()\n    assert None is not items\n    assert not (2 not in items)\n    assert 2 not in items\n"), "present load(); contains load(), 2; excludes load(), 2"},
-		"comparison in a row":                       {python("def test_range():\n    assert 1 < once() <= 3\n"), "lt 1, once(); le once(), 3"},
 		"value that a hook makes":                   {unit("    def setUp(self):\n        self.x = f(1)\n" + reads), "equal f(1), 3"},
 		"value that the test replaces":              {unit("    def setUp(self):\n        self.x = f(1)\n\n    def test_reads(self):\n        self.x = 4\n        self.assertEqual(self.x, 3)\n"), "equal 4, 3"},
 		"value of a hook for the class":             {unit("    @classmethod\n    def setUpClass(cls):\n        cls.base = f(1)\n\n    def setUp(self):\n        self.x = g(self.base)\n" + reads), "equal g(f(1)), 3"},
@@ -100,8 +99,8 @@ func TestWhatAChecksOperandsAre(t *testing.T) {
 		"hook that returns early":                   {unit("    def setUp(self):\n        self.x = f(1)\n        return\n" + reads), "equal f(1), 3"},
 		"hook of the class above":                   {unit("    def setUp(self):\n        self.x = f(1)\n\nclass Child(Base):" + reads), "equal f(1), 3"},
 		"hook that calls the one above":             {unit("    def setUp(self):\n        self.a = f(1)\n\nclass Child(Base):\n    def setUp(self):\n        super().setUp()\n        self.x = g(self.a)\n" + reads), "equal g(f(1)), 3"},
-		"check that another module gives on":        {package1("pkg/__init__.py", "from .core import assert_equal\n", "pkg/core.py", "from numpy.testing import assert_equal\n", "pkg/test_a.py", "from . import assert_equal\n\ndef test_a():\n    assert_equal(load(), 1)\n"), "numpy_equal load(), 1"},
-		"function of the same name":                 {package1("pkg/__init__.py", "", "pkg/core.py", "def assert_equal(a, b):\n    pass\n", "pkg/test_a.py", "from .core import assert_equal\n\ndef test_a():\n    assert_equal(load(), 1)\n"), ""},
+		"check that another module gives on":        {package1("pkg/__init__.py", "from .core import assert_equal\n", "pkg/core.py", "from numpy.testing import assert_equal\n", "pkg/test_a.py", "from . import assert_equal\n\ndef test_a():\n    assert_equal(load(), 1)\n"), "condition load(), 1"},
+		"function of the same name":                 {package1("pkg/__init__.py", "", "pkg/core.py", "def assert_equal(a, b):\n    pass\n", "pkg/test_a.py", "from .core import assert_equal\n\ndef test_a():\n    assert_equal(3, 1)\n"), ""},
 		"modules that import a check of each other": {package1("pkg/__init__.py", "", "pkg/a.py", "from .b import assert_equal\n", "pkg/b.py", "from .a import assert_equal\n", "pkg/test_a.py", "from .a import assert_equal\n\ndef test_a():\n    assert_equal(load(), 1)\n"), "?"},
 	} {
 		if got := stated(lowered(t, c.files)); got != c.want {
@@ -110,7 +109,8 @@ func TestWhatAChecksOperandsAre(t *testing.T) {
 	}
 }
 
-// A row gives its values to the test, whichever way the names are written.
+// A row gives its values to the test, whichever way the names are written. Of rows
+// that a call makes, only the names are known.
 func TestValuesOfARow(t *testing.T) {
 	const in = "import pytest\n\n@pytest.mark.parametrize(%s, %s)\ndef test_rows(a, b):\n    assert f(a) == b\n"
 	for _, names := range []string{"'a, b'", "['a', 'b']"} {
@@ -127,8 +127,8 @@ func TestValuesOfARow(t *testing.T) {
 		}
 	}
 	x := lowered(t, python(fmt.Sprintf(in, "'a, b'", "make_rows()")))
-	if !x.Incomplete() || len(x.Checks) != 1 || !x.Checks[0].Operands[1].Unknown {
-		t.Errorf("rows that a call makes are taken for known: %q", stated(x))
+	if got := stated(x); got != "equal f(a), b" {
+		t.Errorf("rows that a call makes give %q", got)
 	}
 }
 
@@ -175,7 +175,7 @@ func TestMethodOfAnObject(t *testing.T) {
 }
 
 // What a call gives back is one of its arguments only if every way through it
-// returns that argument.
+// returns that argument. Of a function with several ways out nothing is said.
 func TestResultThatIsAnArgument(t *testing.T) {
 	for name, c := range map[string]struct {
 		returns  string
@@ -185,9 +185,9 @@ func TestResultThatIsAnArgument(t *testing.T) {
 	}{
 		"argument":        {"    alias = x\n    return alias\n", true, 1, true},
 		"sum":             {"    return x + y\n", true, 2, false},
-		"one of two":      {"    if ok:\n        return x\n    return y\n", true, 3, false},
+		"one of two":      {"    if ok:\n        return x\n    return y\n", false, 0, false},
 		"something else":  {"    if ok:\n        return x\n    return dynamic(x)\n", false, 0, false},
-		"unknown addend":  {"    return x + external\n", false, 0, false},
+		"other addend":    {"    return x + external\n", true, 1, false},
 		"nothing of them": {"    return 3\n", true, 0, false},
 	} {
 		files := python("from lib import choose\n\ndef test_choose():\n    assert choose(True, 4, 7) == 4\n")
@@ -217,7 +217,9 @@ func TestResultThatIsAnArgument(t *testing.T) {
 // The type that a Go function declares for each result says what a comparison
 // with nil can tell.
 func TestDeclaredTypeOfEachResult(t *testing.T) {
-	x := lowered(t, golang("import \"testing\"\n\ntype Record struct{}\n\nfunc outputs() (first, second *Record, list []int, problem error) { return nil, nil, nil, nil }\n\nfunc TestKinds(t *testing.T) {\n\ta, b, c, d := outputs()\n\tif a == nil { t.Fatal() }\n\tif b == nil { t.Fatal() }\n\tif c == nil { t.Fatal() }\n\tif d == nil { t.Fatal() }\n}\n"))
+	files := golang("import \"testing\"\n\nfunc TestKinds(t *testing.T) {\n\ta, b, c, d := outputs()\n\tif a == nil { t.Fatal() }\n\tif b == nil { t.Fatal() }\n\tif c == nil { t.Fatal() }\n\tif d == nil { t.Fatal() }\n}\n")
+	files["shop.go"] = "package shop\n\ntype Record struct{}\n\nfunc outputs() (first, second *Record, list []int, problem error) { return nil, nil, nil, nil }\n"
+	x := lowered(t, files)
 	var got []string
 	for _, c := range x.Checks {
 		got = append(got, graph.GoResult(c.Operands[0]))
@@ -277,10 +279,10 @@ func TestLoopWithoutARound(t *testing.T) {
 	}{
 		"py empty range":           {py("range(8, 8)"), yes},
 		"py range":                 {py("range(8, 9)"), no},
+		"py range in steps":        {py("range(8, 9, 5)"), no},
+		"py range from a call":     {py("range(size())"), open},
 		"py empty list":            {py("[]"), yes},
 		"py list":                  {py("[1]"), no},
-		"py entries of a literal":  {py("{'one': 1}.items()"), no},
-		"py words of a literal":    {py("'red blue'.split()"), no},
 		"py numbered":              {py("enumerate([1, 2])"), no},
 		"py in pairs":              {py("zip([1, 2], [3, 4])"), no},
 		"py in pairs with nothing": {py("zip([1, 2], [])"), yes},

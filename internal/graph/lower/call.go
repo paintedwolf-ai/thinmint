@@ -34,6 +34,12 @@ func (c call) values() []*graph.Value {
 // call reads a call by its row, then by the function of the project it runs.
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
+	if self := w.frame.self; self != nil && namesBase(w.rules, n) {
+		v := w.derived(n, "id", self)
+		v.Unknown, v.AlwaysTruthy = true, true
+		w.about[v] = about{above: self}
+		return v
+	}
 	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		return w.reading().steps(n, e)
 	}
@@ -95,7 +101,7 @@ func (w *walker) prepare(n syntax.Node) call {
 		w.readFrom = nil
 		c.callee, c.from = w.eval(callee), w.readFrom
 		if c.callee != nil && callee.Kind() == syntax.Member && len(c.callee.Args) > 0 {
-			c.receiver = c.callee.Args[0]
+			c.receiver = w.itself(c.callee.Args[0])
 		}
 	}
 	if c.callee != nil {
