@@ -37,6 +37,9 @@ rules:
   member.private: "__"
   member.accessor: declared
   member.promotes: none
+  member.static: shared
+  member.calls: {}
+  member.rebinds: []
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []

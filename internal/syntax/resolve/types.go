@@ -24,8 +24,14 @@ func (q typing) established(n syntax.Node) Identity {
 	}
 	switch n.Kind() {
 	case syntax.Name, syntax.Member:
+		if f.reopens() && f.isSelf(n) {
+			return q.around(f, n).identity()
+		}
 		if class := q.selfClass(f, n); class.Valid() {
-			return Identity{Outcome: Definite, Decl: class, from: current}
+			return Identity{Outcome: Definite, Decl: class, from: current, itself: f.isSelf(n) && f.staticAt(n)}
+		}
+		if f.reopens() && n.Kind() == syntax.Member && n.One(syntax.PartName).Name() == f.rules.Construct.Member {
+			return q.created(f, n)
 		}
 		if t := switched(f, n); t.Valid() {
 			return q.identity(t)
@@ -54,7 +60,7 @@ func (q typing) established(n syntax.Node) Identity {
 	case syntax.Await:
 		if v := n.One(syntax.PartValue); v.Kind() == syntax.Call {
 			if fn := q.identity(v); fn.Outcome == Definite && fn.Decl.Kind() == syntax.Function {
-				return q.result(fn.Decl, 0)
+				return q.waited(fn.Decl)
 			}
 		}
 	}
@@ -137,7 +143,7 @@ func (q *query) declarations(b Binding) []*decl {
 func (q typing) typeOfDecl(d *decl) Identity {
 	switch {
 	case d.typ.Valid():
-		return q.identity(d.typ).as(stated)
+		return q.within(d.typ).as(stated)
 	case d.entered.Valid():
 		return q.entered(d)
 	case d.value.Valid():
@@ -157,6 +163,29 @@ func (q typing) typeOfDecl(d *decl) Identity {
 		return q.element(d)
 	}
 	return unknown(untyped)
+}
+
+// within is the type whose members a value of a type has. Some types pass on the
+// members of what they hold.
+func (q typing) within(t syntax.Node) Identity {
+	id := q.identity(t)
+	passes := q.fileOf(t).rules.MemberSelf.Passes
+	for id.Outcome == External && slices.Contains(passes, id.FullName()) {
+		for t.Attr(syntax.AttrForm) == "pointer" {
+			t = first(t.All(syntax.PartArguments))
+		}
+		given := t.All(syntax.PartArguments)
+		if len(given) != 1 {
+			return unknown(untyped)
+		}
+		of, name := given[0], id.FullName()
+		if id = q.identity(of); id.Outcome == Unknown {
+			return id
+		}
+		id = id.assuming([]Assumption{{Reason: "the type that holds the object has no member of this name", Name: name, At: t}})
+		t = of
+	}
+	return id
 }
 
 // entered is the type of what a resource gives when it is opened.
@@ -211,10 +240,8 @@ func (q typing) typeOfCall(f *file, call syntax.Node, nth int) Identity {
 		return unknown(untyped)
 	}
 	by := f.rules.Construct
-	if callee.Kind() == syntax.Member && slices.Contains(by.By, language.Member) && callee.One(syntax.PartName).Name() == by.Member {
-		if of := q.holder(callee.One(syntax.PartObject)); of.Outcome == External || of.Outcome == Definite && of.Decl.Kind() == syntax.Class {
-			return q.instance(f, of)
-		}
+	if f.reopens() && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.Member {
+		return q.created(f, callee)
 	}
 	given := call.All(syntax.PartArguments)
 	if by.Allocator != "" && len(given) > 0 && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.Allocator {
@@ -241,12 +268,26 @@ func (q typing) typeOfCall(f *file, call syntax.Node, nth int) Identity {
 	return unknown(untyped)
 }
 
+// waited is what waiting for the call of a function gives. Where a call starts
+// at once, the function states the type of what is waited for, and its argument
+// is the type of the result.
+func (q typing) waited(fn syntax.Node) Identity {
+	id := q.result(fn, 0)
+	if q.fileOf(fn).rules.CallAsync != language.Eager || id.Outcome != External {
+		return id
+	}
+	if given := resultOf(fn, 0).All(syntax.PartArguments); len(given) == 1 {
+		return q.identity(given[0])
+	}
+	return unknown(untyped)
+}
+
 // result is the type that a function states for one of its results.
 func (q typing) result(fn syntax.Node, nth int) Identity {
 	if !fn.One(syntax.PartResult).Valid() {
 		return unknown("the function states no result")
 	}
-	return q.identity(resultOf(fn, nth))
+	return q.within(resultOf(fn, nth))
 }
 
 // resultOf is the node of a type that a function states. nth picks one of

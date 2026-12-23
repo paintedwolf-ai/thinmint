@@ -1,0 +1,364 @@
+package resolve
+
+import (
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// modules is the tree that module declarations build out of files. A file that
+// none of them names is the root of a program or library.
+type modules struct {
+	files  map[syntax.Node]string  // the file of a module that is declared without a body
+	above  map[*file][]syntax.Node // the declarations that name a file
+	dirs   map[*file]string        // where the modules of a file are looked for
+	macros map[string]bool         // macros by name: one is seen in files declared after it
+}
+
+const (
+	noModule  = "the tree has no file for the module"
+	noLibrary = "the tree holds the package but not its library"
+	ownCrate  = "the package of this name is the one in the tree"
+)
+
+// grow finds the file of each module. Where a file looks for its modules depends
+// on whether it is a root itself.
+func (p *Program) grow() {
+	m := &modules{files: map[syntax.Node]string{}, above: map[*file][]syntax.Node{}, dirs: map[*file]string{}, macros: map[string]bool{}}
+	p.modules = m
+	var all, rest []*file
+	for _, f := range p.order {
+		if f.rules.ImportPath.By == language.Module {
+			all = append(all, f)
+		}
+	}
+	stands := func(f *file) bool { // for its directory
+		return slices.ContainsFunc(f.rules.ImportPath.Suffixes, func(s string) bool { return s == "/"+path.Base(f.path) })
+	}
+	for _, f := range all {
+		if stands(f) {
+			p.branchOut(f, path.Dir(f.path))
+		} else {
+			rest = append(rest, f)
+		}
+	}
+	// Whatever another file names is no root, so the others are tried as roots first.
+	named := map[string]bool{}
+	for _, f := range rest {
+		for _, n := range f.outlines() {
+			if at := p.fileOfModule(f, n, path.Dir(f.path)); at != f.path {
+				named[at] = true
+			}
+		}
+	}
+	for _, f := range rest {
+		if !named[f.path] && m.dirs[f] == "" {
+			p.branchOut(f, path.Dir(f.path))
+		}
+	}
+}
+
+// branchOut records the modules of a file, and of those below it.
+func (p *Program) branchOut(f *file, dir string) {
+	m := p.modules
+	if m.dirs[f] != "" {
+		return
+	}
+	m.dirs[f] = dir
+	for name, ds := range f.scopeOf(f.root).names {
+		m.macros[name] = m.macros[name] || slices.ContainsFunc(ds, func(d *decl) bool { return d.macro })
+	}
+	for _, n := range f.outlines() {
+		at := p.fileOfModule(f, n, dir)
+		m.files[n] = at
+		other := p.files[at]
+		if other == nil {
+			continue
+		}
+		m.above[other] = append(m.above[other], n)
+		below := path.Dir(at)
+		if f.pathOf(n) == "" && !strings.HasSuffix(at, "/"+n.Name()+other.rules.ImportPath.Suffixes[len(other.rules.ImportPath.Suffixes)-1]) {
+			below = strings.TrimSuffix(at, path.Ext(at))
+		}
+		p.branchOut(other, below)
+	}
+}
+
+func (f *file) scopeOf(n syntax.Node) *scope {
+	if s := f.scopes[n]; s != nil {
+		return s
+	}
+	return &scope{}
+}
+
+// outlines lists the modules that a file declares without a body.
+func (f *file) outlines() []syntax.Node {
+	var out []syntax.Node
+	for _, n := range f.classes {
+		if n.Attr(syntax.AttrForm) == "namespace" && len(n.All(syntax.PartMembers)) == 0 {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// pathOf is the file that an annotation gives to a module.
+func (f *file) pathOf(n syntax.Node) string {
+	for _, a := range n.All(syntax.PartAnnotations) {
+		v := a.One(syntax.PartValue)
+		if !v.Valid() || v.Kind() != syntax.Call || textOf(v.One(syntax.PartCallee)) != f.rules.ImportPath.Stated {
+			continue
+		}
+		if given := v.All(syntax.PartArguments); len(given) == 1 && given[0].One(syntax.PartValue).Kind() == syntax.Literal {
+			return given[0].One(syntax.PartValue).Literal().Value
+		}
+	}
+	return ""
+}
+
+// fileOfModule is the path of the file that holds a module, or empty.
+func (p *Program) fileOfModule(f *file, n syntax.Node, dir string) string {
+	var names []string
+	for up := n.Parent(); up.Valid(); up = up.Parent() {
+		if up.Kind() == syntax.Class {
+			names = append([]string{up.Name()}, names...)
+		}
+	}
+	if stated := f.pathOf(n); stated != "" {
+		if len(names) == 0 {
+			dir = path.Dir(f.path)
+		}
+		return p.inTree(path.Join(dir, path.Join(names...), stated))
+	}
+	for _, suffix := range f.rules.ImportPath.Suffixes {
+		if at := p.inTree(path.Join(dir, path.Join(names...), n.Name()+suffix)); at != "" {
+			return at
+		}
+	}
+	return ""
+}
+
+func (p *Program) inTree(name string) string {
+	if p.paths.files[name] {
+		return name
+	}
+	return ""
+}
+
+// module is the identity of a module that a file declares.
+func (p *Program) module(n syntax.Node) Identity {
+	at, outline := p.modules.files[n]
+	switch {
+	case !outline:
+		return Identity{Outcome: Definite, Decl: n}
+	case at == "":
+		return unknown(noModule)
+	case p.files[at] == nil:
+		return unknown(unloaded)
+	}
+	return Identity{Outcome: Definite, Decl: p.files[at].root}
+}
+
+// moduleAround is the module that holds a node.
+func moduleAround(n syntax.Node) syntax.Node {
+	for n = n.Parent(); n.Valid(); n = n.Parent() {
+		if n.Kind() == syntax.Module || n.Kind() == syntax.Class && n.Attr(syntax.AttrForm) == "namespace" {
+			break
+		}
+	}
+	return n
+}
+
+// modulesAbove lists the modules that a module can be in. A file that several
+// programs name has several.
+func (p *Program) modulesAbove(n syntax.Node) []syntax.Node {
+	if n.Kind() != syntax.Module {
+		return []syntax.Node{moduleAround(n)}
+	}
+	var out []syntax.Node
+	for _, d := range p.modules.above[p.fileOf(n)] {
+		out = append(out, moduleAround(d))
+	}
+	return out
+}
+
+// anchored is the module that a word at the start of a path stands for.
+func (p *Program) anchored(f *file, from syntax.Node, word string) (Identity, bool) {
+	var at []syntax.Node
+	switch words := f.rules.ImportAnchors; {
+	case word == "":
+		return Identity{}, false
+	case word == words.Self:
+		at = []syntax.Node{from}
+	case word == words.Parent:
+		at = p.modulesAbove(from)
+	case word == words.Root:
+		at = p.rootsOf(from, map[syntax.Node]bool{})
+	default:
+		return Identity{}, false
+	}
+	if len(at) == 0 {
+		return unknown(noModule), true
+	}
+	ids := make([]Identity, len(at))
+	for i, n := range at {
+		ids[i] = Identity{Outcome: Definite, Decl: n}
+	}
+	return agree(ids, "several programs hold the module"), true
+}
+
+func (p *Program) rootsOf(n syntax.Node, seen map[syntax.Node]bool) []syntax.Node {
+	root := p.fileOf(n).root
+	if seen[root] {
+		return nil
+	}
+	seen[root] = true
+	above := p.modulesAbove(root)
+	if len(above) == 0 {
+		return []syntax.Node{root}
+	}
+	var out []syntax.Node
+	for _, up := range above {
+		out = append(out, p.rootsOf(up, seen)...)
+	}
+	return out
+}
+
+// along resolves a path from the place where it is written.
+func (q *query) along(f *file, parts []string, at syntax.Node) Identity {
+	if len(parts) == 0 {
+		return unknown("an empty path")
+	}
+	id, ok := q.anchored(f, moduleAround(at), parts[0])
+	if !ok {
+		id, ok = q.lookup(asking{file: f, name: parts[0], at: at, role: typeSpace})
+	}
+	if !ok {
+		return q.crate(f, parts, at)
+	}
+	for _, name := range parts[1:] {
+		id = q.memberOf(id, name, anySpace, at)
+	}
+	return id
+}
+
+// crate resolves a path that starts with the name of another library.
+func (q *query) crate(f *file, parts []string, at syntax.Node) Identity {
+	dirs := q.paths.crates[parts[0]]
+	switch {
+	case len(dirs) == 0:
+		return f.outside(parts)
+	case len(dirs) > 1:
+		return unknown("several packages in the tree have this name")
+	}
+	lib := q.files[path.Join(dirs[0], q.paths.libraries[dirs[0]])]
+	if lib == nil {
+		return unknown(noLibrary)
+	}
+	id := Identity{Outcome: Definite, Decl: lib.root}
+	if !inside(f.path, dirs[0]) {
+		id.Assumed = []Assumption{{Reason: ownCrate, Name: parts[0], At: at}}
+	}
+	for _, name := range parts[1:] {
+		id = q.memberOf(id, name, anySpace, at)
+	}
+	return id
+}
+
+// inModule finds what a module declares, imports or passes on.
+func (q *query) inModule(n syntax.Node, name string, r role, at syntax.Node) Identity {
+	f := q.fileOf(n)
+	if word := f.rules.ImportAnchors.Parent; name == word {
+		id, _ := q.anchored(f, n, name)
+		return id
+	}
+	key := visit{f, n, name}
+	if level, ok := q.visits[key]; ok {
+		q.cycle = min(q.cycle, level-1)
+		return unknown(absent)
+	}
+	q.visits[key] = len(q.active)
+	defer delete(q.visits, key)
+
+	own := f.scopeOf(n)
+	var ds []*decl
+	for _, d := range own.of(f, name) {
+		if f.holds(d, r) && d.from != at {
+			ds = append(ds, d)
+		}
+	}
+	if len(ds) > 0 {
+		return q.pick(ds, asking{file: f, name: name, at: at, role: r})
+	}
+	id, open, ok := q.supplied(f, own.wilds, name, r, syntax.Node{})
+	switch {
+	case ok:
+		return id
+	case len(open) > 0, len(f.tree.Losses()) > 0:
+		return unknown(unsure)
+	}
+	return unknown(absent)
+}
+
+// starred asks the wildcard imports of one scope. They win over what stands
+// further out.
+func (c *climb) starred(s syntax.Node) (Identity, bool) {
+	own := c.file.scopes[s]
+	if own == nil || c.file.rules.ImportPath.By != language.Module {
+		return Identity{}, false
+	}
+	var wilds []*decl
+	for _, w := range own.wilds {
+		if w.from != c.at {
+			wilds = append(wilds, w)
+		}
+	}
+	id, open, ok := c.supplied(c.file, wilds, c.name, c.role, c.at)
+	if !ok && s != moduleAround(c.at) {
+		for _, one := range open {
+			c.doubt = append(c.doubt, one.assumption(c.name))
+		}
+	}
+	return id, ok
+}
+
+// hides reports whether a module keeps to itself all that it has under a name,
+// so that a wildcard import from outside of it does not bring the name.
+func (p *Program) hides(module syntax.Node, name string, from syntax.Node) bool {
+	f := p.fileOf(module)
+	if f.rules.ImportPath.By != language.Module || module.Kind() != syntax.Module && module.Attr(syntax.AttrForm) != "namespace" {
+		return false
+	}
+	ds := f.scopeOf(module).of(f, name)
+	if len(ds) == 0 || !all(ds, func(d *decl) bool {
+		switch d.kind {
+		case imported:
+			return !d.from.Has(syntax.IsReexport)
+		case function, class:
+			return !d.node.Has(syntax.IsPublic)
+		}
+		return false
+	}) {
+		return false
+	}
+	return !p.holdsPlace(module, from, map[syntax.Node]bool{})
+}
+
+// holdsPlace reports whether a node is in a module, or in one inside it.
+func (p *Program) holdsPlace(module, n syntax.Node, seen map[syntax.Node]bool) bool {
+	at := moduleAround(n)
+	if at == module {
+		return true
+	}
+	if seen[at] {
+		return false
+	}
+	seen[at] = true
+	if at.Kind() != syntax.Module {
+		return p.holdsPlace(module, at, seen)
+	}
+	return slices.ContainsFunc(p.modules.above[p.fileOf(at)], func(d syntax.Node) bool { return p.holdsPlace(module, d, seen) })
+}

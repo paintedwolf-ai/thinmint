@@ -68,7 +68,7 @@ func TestCart(t *testing.T) {
 		{"//5", "taxes.Add", "a.go:3 function"},
 		{"//5", "limit", "base.go:7 name"},
 		{"//6", "none.F", "unknown"},
-		{"//7", "t.Errorf", "external testing.T.Errorf assumed"},
+		{"//7", "t.Errorf", "external testing.T.Errorf"},
 		{"//8", "c.Total", "cart.go:7 function"},
 		{"//9", "item.Name", "base.go:5 function"},
 		{"//10", "c.Gone", "unknown"},

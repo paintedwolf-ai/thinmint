@@ -76,24 +76,31 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 		return one, true
 	}
 	asks := q.fileOf(n)
-	if n.Kind() != syntax.Member || !n.One(syntax.PartObject).Valid() || asks.private(id.Decl.Name()) {
+	object, name := n, id.Decl.Name()
+	super, of := false, Identity{}
+	switch home := f.homeOf(id.Decl); {
+	case asks.private(name):
+		return one, true
+	case n.Kind() == syntax.Member && n.One(syntax.PartObject).Valid():
+		object = n.One(syntax.PartObject)
+		class := asks.baseOf(object)
+		if super = class.Valid(); super {
+			of = Identity{Outcome: Definite, Decl: class, from: current}
+		} else {
+			of = q.holder(object)
+		}
+	case home.Kind() == syntax.Class && home.Attr(syntax.AttrForm) != "namespace" && !slices.Contains(asks.rules.MemberSelf.Base, n.Name()):
+		of = Identity{Outcome: Definite, Decl: home, from: current, itself: f.static(&decl{node: id.Decl, from: id.Decl})}
+	default:
 		return one, true
 	}
-	object, name := n.One(syntax.PartObject), n.One(syntax.PartName).Name()
-	class := asks.baseOf(object)
-	super, of := class.Valid(), Identity{}
-	if super {
-		of = Identity{Outcome: Definite, Decl: class, from: current}
-	} else {
-		of = q.holder(object)
-	}
-	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || of.itself || of.from == made {
-		return one, true
+	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || of.itself && of.from != current || of.from == made {
+		return one, !open
 	}
 	h := q.heirs()
-	complete = !h.loose[of.Decl.Name()] && (of.from == current || f.rules.MemberOpen != language.Yes && !open)
+	complete = !h.loose[asks.tree.Surface()] && (of.from == current || f.rules.MemberOpen != language.Yes && !open)
 	for _, class := range append([]syntax.Node{of.Decl}, h.of[of.Decl]...) {
-		steps := q.lineage(class)
+		steps := q.sided(class, of.itself)
 		if super {
 			steps = steps[1+slices.IndexFunc(steps, func(s step) bool { return s.has(of.Decl) }):]
 		}
@@ -108,6 +115,9 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 			}
 		}
 	}
+	if !slices.Contains(fns, id.Decl) {
+		return append(fns, id.Decl), false
+	}
 	return fns, complete
 }
 
@@ -118,16 +128,29 @@ func (s step) has(class syntax.Node) bool {
 // heirs holds the classes that inherit from each class of the tree.
 type heirs struct {
 	of    map[syntax.Node][]syntax.Node
-	loose map[string]bool // the last names of the bases that are not known
+	loose map[*language.Surface]bool // whether a class has a base that is not known, which could be any class
+}
+
+// alone reports whether no class inherits from a class. While the heirs are
+// being listed nobody knows, and what follows from that is not remembered.
+func (q *query) alone(class syntax.Node) bool {
+	if q.listing {
+		q.cycle = -1
+		return false
+	}
+	h := q.heirs()
+	return !h.loose[q.fileOf(class).tree.Surface()] && len(h.of[class]) == 0
 }
 
 func (p *Program) inherit() heirs {
-	h := heirs{map[syntax.Node][]syntax.Node{}, map[string]bool{}}
+	h := heirs{map[syntax.Node][]syntax.Node{}, map[*language.Surface]bool{}}
 	for _, f := range p.order {
 		for _, class := range f.classes {
-			for i, s := range p.query().lineage(class) {
+			q := p.query()
+			q.listing = true
+			for i, s := range q.lineage(class) {
 				if len(s.parts) == 0 && s.base.Outcome == Unknown {
-					h.loose[lastName(s.at)] = true
+					h.loose[f.tree.Surface()] = true
 				}
 				for _, one := range s.parts {
 					if i > 0 {

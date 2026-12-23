@@ -24,9 +24,12 @@ type Program struct {
 	extends map[string][]*added // additions to other types, by the last part of the type's name
 	globals map[string][]*decl  // variables of the whole program
 	members map[string][]*decl  // assignments to members, by the member's name
+	modules *modules
+	refined map[string]bool // members that some file changes for those that ask for it
 
 	answers sync.Map // ask to Identity
-	lines   sync.Map // the node of a class to []step
+	lines   sync.Map // line to []step
+	loads   sync.Map // *file to map[*file]arrival
 	words   func() map[string][]syntax.Node
 	heirs   func() heirs
 }
@@ -42,7 +45,7 @@ type added struct {
 func New(trees []*syntax.Tree, support map[string][]byte, names Names, unread []string) *Program {
 	p := &Program{
 		names: names, files: map[string]*file{}, order: make([]*file, len(trees)),
-		byDir: map[string][]*space{}, extends: map[string][]*added{}, globals: map[string][]*decl{}, members: map[string][]*decl{},
+		byDir: map[string][]*space{}, extends: map[string][]*added{}, globals: map[string][]*decl{}, members: map[string][]*decl{}, refined: map[string]bool{},
 	}
 	parallel(len(trees), func(i int) { p.order[i] = newFile(trees[i]) })
 	slices.SortFunc(p.order, func(a, b *file) int { return strings.Compare(a.path, b.path) })
@@ -54,6 +57,7 @@ func New(trees []*syntax.Tree, support map[string][]byte, names Names, unread []
 	p.paths = newPaths(append(known, unread...), support)
 	p.unread = unread
 	p.link()
+	p.grow()
 	p.rename()
 	p.words = sync.OnceValue(p.index)
 	p.heirs = sync.OnceValue(p.inherit)
@@ -92,6 +96,9 @@ func (p *Program) link() {
 		}
 		for name, ds := range f.members {
 			p.members[name] = append(p.members[name], ds...)
+		}
+		for _, name := range f.refined {
+			p.refined[name] = true
 		}
 		if f.shares() {
 			p.top.within(f.packageName()).declare(f, f.root)

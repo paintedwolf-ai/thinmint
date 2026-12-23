@@ -250,7 +250,6 @@ func Add() {}
 
 === package outside with a version
 is: external github.com/x/yaml/v3.Do
-today: unknown
 --- a.go
 package m
 
@@ -705,6 +704,24 @@ func F() (f func()) {
 }
 --- go.mod
 module ex.com/m
+
+=== package of the language with a version as its last part
+is: external math/rand/v2.IntN
+--- t.go
+package m
+
+import "math/rand/v2"
+
+func F() int { return rand.IntN(3) } //? rand.IntN
+
+=== package from outside with a version as its last part
+is: external example.com/shop/v2.Go
+--- t.go
+package m
+
+import "example.com/shop/v2"
+
+func F() { shop.Go() } //? shop.Go
 
 === later local in a closure, function
 is: b.go:3 function
@@ -1905,3 +1922,19 @@ package main
 func help() {}
 --- go.mod
 module ex.com/m
+
+=== type of a package that also has a file with nothing but its clause
+is: suite/suite.go:3 class
+--- go.mod
+module example.com/shop
+--- suite/doc.go
+// Package suite does things.
+package suite
+--- suite/suite.go
+package suite
+
+type Suite struct{}
+--- suite/suite_test.go
+package suite
+
+type Two struct{ Suite } //? Suite

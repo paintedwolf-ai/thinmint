@@ -63,7 +63,7 @@ func (q *query) imported(f *file, d *decl) Identity {
 			}
 		}
 		id := q.imports(f, imp)
-		if f.rules.ImportPath.By == language.Directory && id.Outcome == External {
+		if f.rules.ImportPath.By == language.Directory && id.Outcome == External && !slices.Contains(f.rules.ImportPath.Library.Modules, id.Module) {
 			return id.assuming([]Assumption{{Reason: "the package has the name that its path ends with", Name: d.name, At: imp}})
 		}
 		return id
@@ -151,7 +151,7 @@ func (q *query) dotted(f *file, parts []string, at syntax.Node) Identity {
 	case language.Declared:
 		return q.stated(f, parts, at)
 	case language.Module:
-		return unknown("paths in a tree of modules are not resolved yet")
+		return q.along(f, parts, at)
 	}
 	return q.path(f, path.Join(parts...))
 }

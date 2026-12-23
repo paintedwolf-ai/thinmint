@@ -7,7 +7,7 @@ rules:
   scope.assignment: assigns
   scope.closure: listed
   scope.nested: none
-  scope.hoists: {class: [functions, types, bindings, constants]}
+  scope.hoists: {class: [functions, types, bindings, constants], itself: true}
   scope.redeclares: none
   scope.defaults: inside
   scope.receiver: refers
@@ -30,6 +30,9 @@ rules:
   member.dynamic: []
   member.accessor: none
   member.promotes: none
+  member.static: shared
+  member.calls: {}
+  member.rebinds: []
   name.path: {separator: "::", root: "::"}
   name.calls: "no"
   name.replaces: "no"

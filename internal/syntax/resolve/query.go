@@ -12,9 +12,10 @@ import (
 // leads back to itself.
 type query struct {
 	*Program
-	active map[ask]int
-	visits map[visit]int
-	cycle  int // the outermost question that an answer had to leave open
+	active  map[ask]int
+	visits  map[visit]int
+	listing bool // the heirs of all classes are being listed
+	cycle   int  // the outermost question that an answer had to leave open
 }
 
 type ask struct {
@@ -79,6 +80,9 @@ func (q *query) resolve(n syntax.Node) Identity {
 		return q.bare(f, n)
 	case syntax.Pattern:
 		if d := f.said[n]; d != nil {
+			if id, ok := q.compared(f, d); ok {
+				return id
+			}
 			return q.declared(f, d)
 		}
 	case syntax.Member:
@@ -123,8 +127,23 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	if parent.Valid() && parent.Kind() == syntax.Member && parent.One(syntax.PartName) == n {
 		return q.identity(parent)
 	}
+	path := f.rules.ImportPath.By == language.Module && parent.Valid() && parent.Kind() == syntax.Member && parent.Has(syntax.IsStatic)
+	if path {
+		if id, ok := q.anchored(f, moduleAround(n), n.Name()); ok {
+			return id
+		}
+	}
 	if f.isSelf(n) {
 		return Identity{Reason: "the current object", Binding: Binding{Scope: f.enclosingClass(n), Name: n.Name()}}
+	}
+	if class := f.enclosingClass(n); class.Valid() && slices.Contains(f.rules.MemberSelf.Type, n.Name()) {
+		if t := class.One(syntax.PartExtends); t.Valid() {
+			return q.identity(t)
+		}
+		return Identity{Outcome: Definite, Decl: class, from: current}
+	}
+	if f.reopens() && slices.Contains(f.rules.MemberSelf.Base, n.Name()) {
+		return q.above(f, n)
 	}
 	if n.Attr(syntax.AttrSpace) == "keyword" {
 		if q.names != nil && q.names.Ambient(f.tree.Surface().Name, n.Name()) {
@@ -145,12 +164,18 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 		return id
 	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
+	if f.reopens() {
+		return q.open(a)
+	}
 	id, ok := q.lookup(a)
 	if !ok && a.role != anySpace {
 		a.role = anySpace
 		if other, found := q.lookup(a); found {
 			return other
 		}
+	}
+	if !ok && path && id.Reason == undeclared {
+		return q.crate(f, []string{n.Name()}, n)
 	}
 	return id
 }
@@ -234,13 +259,16 @@ func (f *file) holds(d *decl, r role) bool {
 	if apart(language.Macro) && d.macro != (r == macroSpace) {
 		return false
 	}
+	if apart(language.Method) && d.home.Valid() && d.home.Kind() == syntax.Class && d.home.Attr(syntax.AttrForm) != "namespace" && r != typeSpace {
+		return (d.kind == function) == (r == functionSpace) || d.kind == class
+	}
 	isType := d.kind == class || d.kind == typeParameter
 	switch {
 	case r == typeSpace:
 		return isType || !apart(language.Type)
 	case isType && apart(language.Type):
 		// A call of a type can make an instance.
-		return r == functionSpace && slices.Contains(f.rules.Construct.By, language.Call)
+		return r == functionSpace && slices.Contains(f.rules.Construct.By, language.Call) && d.node.Attr(syntax.AttrForm) != "namespace"
 	case apart(language.Function):
 		return (d.kind == function) == (r == functionSpace)
 	}

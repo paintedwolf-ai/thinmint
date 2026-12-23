@@ -29,7 +29,13 @@ func (c *climb) wildcards() (Identity, bool) {
 	if ok {
 		return id, true
 	}
+	if c.role == macroSpace && c.modules.macros[c.name] {
+		return unknown("another file declares a macro of this name"), true
+	}
 	id, ok = c.implicit(c.file, c.name)
+	if ok {
+		id = id.rewritten(c.replaced(c.file, id))
+	}
 	switch {
 	case ok && c.file.rules.ImportImplicit.Conflicts:
 		return id, true
@@ -142,8 +148,15 @@ func (f *file) conflict(r role, macro bool) language.Choice {
 // supply asks one wildcard. sure is false if the names of its module are not
 // known in full.
 func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bool) {
-	of := q.imports(f, w.from)
 	s = supply{from: w}
+	key := visit{file: f, node: w.from}
+	if level, ok := q.visits[key]; ok {
+		q.cycle = min(q.cycle, level-1)
+		return s, true // the name is a part of its own path
+	}
+	q.visits[key] = len(q.active)
+	of := q.imports(f, w.from)
+	delete(q.visits, key)
 	switch of.Outcome {
 	case External:
 		if s.id, s.has = q.listed(f, of, name); !s.has {
@@ -166,6 +179,9 @@ func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bo
 		if names == nil && len(other.final(other.root, name, r).ds) == 0 && q.submodule(other, name).Reason != absent {
 			return s, false // a package has a module inside it as a name once something imports that
 		}
+	}
+	if q.hides(of.Decl, name, w.from) {
+		return s, true
 	}
 	s.id = q.memberOf(of, name, r, w.node)
 	s.has = s.id.Reason != absent && s.id.Reason != unsure

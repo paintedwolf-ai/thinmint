@@ -3,6 +3,7 @@ package resolve
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -31,7 +32,14 @@ func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []synt
 			continue
 		}
 		id, hit := q.identity(on), false
+		class, shared := q.sharedBy(on)
+		apart := q.fileOf(on).rules.MemberStatic == language.Apart
 		switch {
+		case shared:
+			hit = !of.itself && of.Outcome == Definite && of.Decl.Kind() == syntax.Class &&
+				slices.ContainsFunc(q.lineage(of.Decl), func(s step) bool { return s.has(class) })
+		case apart && id.names() && !of.itself && of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
+			// a member of the class itself, which its objects do not have
 		case !id.names():
 			hit = id.Binding.Name != "" && id.Binding == q.identity(object).Binding
 		case id.Outcome == External || of.Outcome == External:
@@ -44,6 +52,42 @@ func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []synt
 			hit = id.Decl == of.Decl
 		}
 		if hit {
+			out = append(out, w.said)
+		}
+	}
+	return out
+}
+
+// sharedBy is the class whose objects share the members of an expression, as
+// they do those of Item.prototype.
+func (q *query) sharedBy(n syntax.Node) (syntax.Node, bool) {
+	name := q.fileOf(n).rules.MemberSelf.Shares
+	if name == "" || n.Kind() != syntax.Member || n.One(syntax.PartName).Name() != name || !n.One(syntax.PartObject).Valid() {
+		return syntax.Node{}, false
+	}
+	of := q.identity(n.One(syntax.PartObject))
+	return of.Decl, of.Outcome == Definite && of.Decl.Kind() == syntax.Class
+}
+
+// gave reports whether an assignment is the one that gives a member the value
+// that an identity stands for.
+func (q *query) gave(at syntax.Node, id Identity) bool {
+	if id.Outcome == Definite && q.fileOf(id.Decl).homeOf(id.Decl) == id.Binding.Scope {
+		return false
+	}
+	return id.Binding.Name != "" && id.Binding.Scope.Valid() && id.Binding.Scope.Kind() == syntax.Class && len(q.members[id.Binding.Name]) == 1 && q.members[id.Binding.Name][0].said == at
+}
+
+// replaced lists the assignments to a name that every file sees, through the
+// module that supplies it, as globalThis.fetch = fake does.
+func (q *query) replaced(f *file, id Identity) []syntax.Node {
+	modules := f.rules.ImportImplicit.Modules
+	if len(modules) != 1 || len(id.Members) != 1 {
+		return nil
+	}
+	var out []syntax.Node
+	for _, w := range q.members[id.Members[0]] {
+		if on := w.said.One(syntax.PartObject); on.Valid() && on.Kind() == syntax.Name && on.Name() == modules[0] && !q.identity(on).Decl.Valid() {
 			out = append(out, w.said)
 		}
 	}
