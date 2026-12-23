@@ -39,9 +39,7 @@ func (w closing) uncalled(body syntax.Node) {
 		w.aside(c, end, "")
 	}
 	for i := 0; i < len(w.handed); i++ {
-		// The checks of a function that the test does not hold are not its own.
-		// That it may run is noted, and no rule can be about them.
-		if h := w.handed[i]; !h.called && within(h.node, body) {
+		if h := w.handed[i]; !h.called { // else its checks have run already
 			w.aside(h, end, "uninvoked")
 		}
 	}

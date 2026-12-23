@@ -5,11 +5,13 @@ pairs:
   target: "test_shop.py::test_keep"
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
+    note: "pytest runs test_other, never code that got self"
   unknown:
     expect: [unknown]
-    note: "what sold gives is not known"
+    note: "whoever got self may call sound"
 -- py/positive/shop.py --
 import vendor
 
@@ -53,14 +55,12 @@ def keep(owner):
     vendor.track(owner)
     return 1
 -- py/unknown/test_shop.py --
-import vendor
-
 import shop
 
 
 class TestShop:
     def test_keep(self):
-        assert vendor.sold(self)
+        shop.keep(self)
 
-    def test_other(self):
+    def sound(self):
         assert True
