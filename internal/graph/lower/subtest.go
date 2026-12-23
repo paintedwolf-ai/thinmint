@@ -14,6 +14,7 @@ import (
 // family is a test with the tests that it starts. One walk reads them all, since
 // they share variables and run in order, and each has facts of its own.
 type family struct {
+	outer   *lifecycle.Test                 // the one that starts the others
 	started map[syntax.Node]*lifecycle.Test // by body
 	ran     map[syntax.Node][]*graph.Test
 	members []*graph.Test        // in the order in which they ended

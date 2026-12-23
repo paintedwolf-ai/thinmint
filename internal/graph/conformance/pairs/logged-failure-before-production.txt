@@ -1,0 +1,86 @@
+obligation: "That production code gets a value later does not make an earlier library call of it a result of production code."
+pairs:
+- surface: go
+  rule: T408
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear, unknown]
+    fails: LC07
+  settled: "Which function a call runs is there to read in both."
+-- go/positive/mux.go --
+package mux
+
+import (
+	"bytes"
+	"net/http"
+)
+
+func Match(req *http.Request) bool { return req.URL.Path != "" }
+
+func Write(req *http.Request, to *bytes.Buffer) error { return req.Write(to) }
+-- go/positive/mux_test.go --
+package mux
+
+import (
+	"bytes"
+	"log"
+	"net/http"
+	"testing"
+)
+
+func newRequest(url string) *http.Request {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		panic(err)
+	}
+	var buff bytes.Buffer
+	err = Write(req, &buff)
+	if err != nil {
+		log.Printf("Failed writing HTTP request: %v", err)
+	}
+	return req
+}
+
+func TestMatch(t *testing.T) {
+	req := newRequest("http://localhost/a")
+	if !Match(req) {
+		t.Fatal("no match")
+	}
+}
+-- go/control/mux.go --
+package mux
+
+import "net/http"
+
+func Match(req *http.Request) bool { return req.URL.Path != "" }
+-- go/control/mux_test.go --
+package mux
+
+import (
+	"bytes"
+	"log"
+	"net/http"
+	"testing"
+)
+
+func newRequest(url string) *http.Request {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		panic(err)
+	}
+	var buff bytes.Buffer
+	err = req.Write(&buff)
+	if err != nil {
+		log.Printf("Failed writing HTTP request: %v", err)
+	}
+	return req
+}
+
+func TestMatch(t *testing.T) {
+	req := newRequest("http://localhost/a")
+	if !Match(req) {
+		t.Fatal("no match")
+	}
+}

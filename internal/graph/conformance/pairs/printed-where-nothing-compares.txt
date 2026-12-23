@@ -1,0 +1,48 @@
+obligation: "An example without an output comment is no test. In a test, nothing compares what is printed."
+pairs:
+- surface: go
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "The last comment of the body is always there to read."
+-- go/positive/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+
+func Save(name string) error { return nil }
+-- go/positive/shop_test.go --
+package shop
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestTotal(t *testing.T) {
+	if err := Save("total"); err != nil {
+		fmt.Println(err)
+	}
+	fmt.Println(Total(1))
+}
+-- go/control/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+
+func Save(name string) error { return nil }
+-- go/control/shop_test.go --
+package shop
+
+import (
+	"fmt"
+)
+
+func ExampleTotal() {
+	if err := Save("total"); err != nil {
+		fmt.Println(err)
+	}
+	fmt.Println(Total(1))
+}

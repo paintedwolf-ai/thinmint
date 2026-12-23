@@ -1,0 +1,165 @@
+obligation: "A comparison that only decides what is printed can fail a test that captures what is printed."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: go
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: js
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/shop.py --
+def total(n):
+    return n + 1
+-- py/positive/test_shop.py --
+from shop import total
+
+
+def test_total():
+    if total(1) != 2:
+        print("wrong")
+-- py/control/shop.py --
+def total(n):
+    return n + 1
+-- py/control/test_shop.py --
+from shop import total
+
+
+def test_total(capsys):
+    print(total(1))
+    assert capsys.readouterr().out == "2\n"
+-- py/unknown/shop.py --
+def total(n):
+    return n + 1
+-- py/unknown/test_shop.py --
+from shop import total
+
+
+def test_total(capsys):
+    if total(1) != 2:
+        print("wrong")
+    assert capsys.readouterr().out == ""
+-- go/positive/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+
+func Save(name string) error { return nil }
+-- go/positive/shop_test.go --
+package shop
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestTotal(t *testing.T) {
+	if Total(1) != 2 {
+		fmt.Println("wrong")
+	}
+}
+-- go/control/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+
+func Save(name string) error { return nil }
+-- go/control/shop_test.go --
+package shop
+
+import (
+	"testing"
+)
+
+func TestTotal(t *testing.T) {
+	if Total(1) != 2 {
+		t.Fatal("wrong")
+	}
+}
+-- go/unknown/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+
+func Save(name string) error { return nil }
+-- go/unknown/shop_test.go --
+package shop
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"testing"
+)
+
+func TestTotal(t *testing.T) {
+	was := os.Stdout
+	r, w, _ := os.Pipe()
+	os.Stdout = w
+	if Total(1) != 2 {
+		fmt.Println("wrong")
+	}
+	w.Close()
+	os.Stdout = was
+	if out, _ := io.ReadAll(r); len(out) > 0 {
+		t.Fatal(string(out))
+	}
+}
+-- js/positive/shop.js --
+export function total(n) {
+  return n + 1;
+}
+-- js/positive/shop.test.js --
+import { test } from "vitest";
+import { total } from "./shop.js";
+
+test("total", () => {
+  if (total(1) !== 2) {
+    console.log("wrong");
+  }
+});
+-- js/control/shop.js --
+export function total(n) {
+  return n + 1;
+}
+-- js/control/shop.test.js --
+import { expect, test } from "vitest";
+import { total } from "./shop.js";
+
+test("total", () => {
+  expect(total(1)).toBe(2);
+});
+-- js/unknown/shop.js --
+export function total(n) {
+  return n + 1;
+}
+-- js/unknown/shop.test.js --
+import { expect, test, vi } from "vitest";
+import { total } from "./shop.js";
+
+test("total", () => {
+  const log = vi.spyOn(console, "log");
+  if (total(1) !== 2) {
+    console.log("wrong");
+  }
+  expect(log).not.toHaveBeenCalled();
+});

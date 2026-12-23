@@ -41,7 +41,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	w := &walker{state{
 		Lowerer:   l,
 		relies:    relies,
-		family:    &family{started: started, ran: map[syntax.Node][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
+		family:    &family{outer: t, started: started, ran: map[syntax.Node][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
 		maker:     values,
 		memory:    places,
 		knowledge: knowledge{values, kinds{l.meanings, &surface.Rules, surface.Name}},
