@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
@@ -283,4 +285,46 @@ func TestArgumentsOfDeferredCall(t *testing.T) {
 func TestArgumentsOfSpawnedCall(t *testing.T) {
 	expect(t, late(syntax.Spawn, nil), "truthy g; truthy f; truthy b")
 	expect(t, late(syntax.Spawn, func() draft { return on("skip") }), "truthy g; skip")
+}
+
+func TestLoopThroughArguments(t *testing.T) {
+	defer delete(rows, "zip")
+	two := func() draft {
+		var entries []draft
+		for _, x := range []string{"1", "2"} {
+			entries = append(entries, st.N(syntax.Entry, st.P(syntax.PartValue, st.Lit("number", x))))
+		}
+		return st.N(syntax.Collection, st.A(syntax.AttrForm, "list"), st.P(syntax.PartEntries, entries...))
+	}
+	through := func(value draft) draft {
+		return st.N(syntax.Loop, st.A(syntax.AttrForm, "each"), st.P(syntax.PartOver, value), st.P(syntax.PartTarget, st.Name("item")), st.P(syntax.PartBody, st.Block(on("check", "item"))))
+	}
+	zip := func(values ...draft) draft { return st.Call(st.Name("zip"), values...) }
+	spread := func() draft {
+		return st.Call(st.Name("zip"), st.N(syntax.Argument, st.A(syntax.AttrSpread, "list"), st.P(syntax.PartValue, st.Name("xs"))))
+	}
+	for _, c := range []struct {
+		name, iterates string
+		body           drafts
+		kind           graph.IteratorKind
+		sources, paths int
+		truncating     bool
+	}{
+		{"a value beside written items", "shortest", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorShortest, 2, 2, true},
+		{"written items first", "shortest", drafts{through(zip(two(), st.Name("xs")))}, graph.IteratorShortest, 2, 2, true},
+		{"the value is checked too", "shortest", drafts{through(zip(st.Name("xs"), two())), on("equal", "xs", "a")}, graph.IteratorShortest, 2, 2, false},
+		{"another value is checked too", "shortest", drafts{through(zip(st.Name("xs"), two())), on("equal", "ys", "a")}, graph.IteratorShortest, 2, 2, true},
+		{"two written lists", "shortest", drafts{through(zip(two(), two()))}, graph.IteratorShortest, 2, 1, false},
+		{"values of one size", "equal", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorStrictZip, 2, 2, false},
+		{"the first value", "first", drafts{through(zip(two(), st.Name("start")))}, graph.IteratorPreserving, 1, 1, false},
+		{"a list of values", "shortest", drafts{through(spread())}, graph.IteratorUnknown, 0, 2, false},
+		{"no value", "shortest", drafts{through(zip())}, graph.IteratorUnknown, 0, 2, false},
+	} {
+		rows["zip"] = frameworks.CheckRow{Effect: "pure", Iterates: c.iterates}
+		w := lowered(t, "py", st.Func("test", c.body...))
+		l := w.test.Loops[0]
+		if l.Guard.IterKind != c.kind || len(l.Guard.IterSources) != c.sources || l.Truncating != c.truncating || len(w.test.Paths) != c.paths {
+			t.Errorf("%s: iterates as %v over %d values, truncating %v, on %d paths", c.name, l.Guard.IterKind, len(l.Guard.IterSources), l.Truncating, len(w.test.Paths))
+		}
+	}
 }

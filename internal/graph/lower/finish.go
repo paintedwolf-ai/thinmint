@@ -31,6 +31,7 @@ func (w *state) finish() {
 			p.Unknown, p.Merged = true, true
 		}
 	}
+	w.test.MarkTruncatingLoops()
 	is := w.skipped()
 	w.test.Skipped = w.test.Skipped || is == yes
 	w.test.MaySkip = !w.test.Skipped && is == perhaps

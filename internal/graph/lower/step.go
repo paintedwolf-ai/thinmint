@@ -198,6 +198,10 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	case "double", "scoped_state":
 		op.MockSetup = true
 		v.Double = s.Row.Effect == "double"
+	case "pure":
+		if s.Row.Iterates != "" || slices.Contains(s.Unknown, "iterates") {
+			r.iterates(s, v)
+		}
 	case "text":
 		v.Type = "text"
 	case "wildcard":
@@ -213,6 +217,27 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		}
 	}
 	return v
+}
+
+// iterates says how a value goes through the arguments of the call that made it.
+func (r *reading) iterates(s checks.Step, v *graph.Value) {
+	v.IterKind = map[string]graph.IteratorKind{"first": graph.IteratorPreserving, "shortest": graph.IteratorShortest, "equal": graph.IteratorStrictZip}[s.Row.Iterates]
+	for _, a := range s.At.All(syntax.PartArguments) {
+		if a.Attr(syntax.AttrSpread) != "" || slices.Contains(s.Unknown, "iterates") {
+			v.IterKind, v.IterSources = graph.IteratorUnknown, nil
+			break
+		}
+		if of := r.valueOf(a.One(syntax.PartValue)); of != nil && a.Label() == "" {
+			v.IterSources = append(v.IterSources, of)
+		}
+	}
+	switch {
+	case len(v.IterSources) == 0:
+		v.IterKind = graph.IteratorUnknown
+	case v.IterKind == graph.IteratorPreserving:
+		v.IterSources = v.IterSources[:1]
+	}
+	v.Iterates(size(v))
 }
 
 // size is the number of elements of a value that a check asks for.

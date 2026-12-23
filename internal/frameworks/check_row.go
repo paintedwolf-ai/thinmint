@@ -32,6 +32,7 @@ type CheckRow struct {
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
 	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
+	Iterates   string   `doc:"iterates" oneof:"first shortest equal"` // how the result goes through the arguments
 
 	Doubling
 
@@ -215,6 +216,7 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.Recorded && (r.Failure != "throw" || r.Effect == "skip"), "recorded belongs to what fails by a throw"},
 		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
+		{r.Iterates != "" && r.isNot("pure"), "iterates belongs to effect: pure"},
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},
 		{r.SkipWhen != "" && r.isNot("skip"), "skip_when belongs to effect: skip"},
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},

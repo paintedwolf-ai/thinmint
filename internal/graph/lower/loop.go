@@ -157,7 +157,17 @@ func (l *looping) carried() {
 
 // size bounds how many elements a value has. most is -1 if nothing is known.
 func size(v *graph.Value) (least, most int) {
-	if v == nil || v.Kind != collectionKind {
+	switch {
+	case v == nil:
+		return 0, -1
+	case v.IterKind != graph.IteratorNone && v.IterKind != graph.IteratorUnknown:
+		return shortest(v.IterSources)
+	case v.Text != nil:
+		if *v.Text == "" {
+			return 0, 0
+		}
+		return 1, -1
+	case v.Kind != collectionKind:
 		return 0, -1
 	}
 	for _, a := range v.Args {
@@ -168,8 +178,23 @@ func size(v *graph.Value) (least, most int) {
 	return len(v.Args), len(v.Args)
 }
 
+// shortest is the size of values that are gone through side by side.
+func shortest(values []*graph.Value) (least, most int) {
+	most = -1
+	for i, v := range values {
+		l, m := size(v)
+		if i == 0 || l < least {
+			least = l
+		}
+		if m >= 0 && (most < 0 || m < most) {
+			most = m
+		}
+	}
+	return least, most
+}
+
 func items(v *graph.Value) []*graph.Value {
-	if _, most := size(v); most < 0 {
+	if _, most := size(v); most < 0 || v.Kind != collectionKind {
 		return nil
 	}
 	return v.Args
