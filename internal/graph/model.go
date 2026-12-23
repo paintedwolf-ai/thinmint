@@ -43,7 +43,18 @@ type Test struct {
 	Exits                 []*Exit
 	Flows                 []*FlowEdge
 	Parameters            []*Value
+	Cost                  Cost
 	checkOrder            map[*Check]int
+}
+
+// Cost is what it took to read a test. Work counts values and their inputs,
+// events on paths, and compared choices. A test that another one starts has
+// none of its own, since the two are read together.
+type Cost struct {
+	Work    int
+	Entered int      // the part of it in functions that the test calls
+	Limits  []string // the bounds that the test reached, in order of their names
+	Unread  bool     // a row that was left out, since rows before it reached a bound
 }
 
 // Region is a lexical or dynamic scope inside a test declaration.
@@ -105,8 +116,8 @@ func (t *Test) bodyControlIncomplete() bool {
 // OnModeledPath reports whether c executes on any modeled path of t before a
 // construct unknown. Returns (false, false) when body/control-flow analysis is
 // incomplete, no paths were modeled, or no path is known to reach c and one is
-// unknown or gets there only if a handler takes what it may not take or a call that
-// is not resolved throws.
+// unknown or reaches c only through a doubtful handler or a possible implicit
+// throw.
 func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
@@ -114,7 +125,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	anyUnknown := false
 	for _, p := range t.Paths {
 		if slices.Contains(p.Checks, c) {
-			if !t.doubtfulCatchBefore(p, c) && !t.unresolvedThrowBefore(p, c) {
+			if !t.inDoubt(p, c) {
 				return true, true
 			}
 			anyUnknown = true
@@ -152,16 +163,14 @@ func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 // mayRun says that c is on a path that perhaps does not get to it.
 func (t *Test) mayRun(c *Check) bool {
 	return slices.ContainsFunc(t.Paths, func(p *Path) bool {
-		return slices.Contains(p.Checks, c) && t.doubtfulCatchBefore(p, c) && !t.unresolvedThrowBefore(p, c)
+		return slices.Contains(p.Checks, c) && slices.Contains(p.Doubted, c) && !t.unresolvedThrowBefore(p, c)
 	})
 }
 
-// doubtfulCatchBefore says that p is not certain and that something was caught on
-// it before c. What stands before the catch does run, also on such a path.
-func (t *Test) doubtfulCatchBefore(p *Path, c *Check) bool {
-	return p.Unknown && slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
-		return ex != nil && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c]
-	})
+// inDoubt says that p gets to c only through a doubtful handler or a possible
+// implicit throw.
+func (t *Test) inDoubt(p *Path, c *Check) bool {
+	return slices.Contains(p.Doubted, c) || t.unresolvedThrowBefore(p, c)
 }
 
 // unresolvedThrowBefore says that p gets to c only if an unresolved call throws.
@@ -185,7 +194,7 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		return false, false
 	}
 	for _, p := range t.Paths {
-		if p.Unknown || p.Construct || p.MayCatch || t.unresolvedThrowBefore(p, c) {
+		if p.Unknown || p.Construct || p.MayCatch || t.inDoubt(p, c) {
 			return false, false
 		}
 	}
@@ -574,7 +583,10 @@ type Path struct {
 	// MayCatch marks a path that also stands for paths with the same checks on
 	// which a call failed and a handler took the failure.
 	MayCatch bool
-	Steps    []Span // of the statements that can lead another way
+	// Doubted are the checks on this path reached only through a doubtful
+	// handler or a possible implicit throw.
+	Doubted []*Check
+	Steps   []Span // of the statements that can lead another way
 }
 
 // HasCaughtFailure reports whether the path executed a throw exit that was

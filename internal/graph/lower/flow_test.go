@@ -114,7 +114,7 @@ func TestLoops(t *testing.T) {
 	expect(t, test(func() drafts { return drafts{over(2, on("check", "a"), jump("break")), on("check", "b")} }), "truthy a; truthy b")
 	expect(t, test(func() drafts { return drafts{over(2, jump("continue"), on("check", "a")), on("check", "b")} }), "truthy b")
 	expect(t, test(func() drafts { return drafts{over(2, returns()), on("check", "b")} }), "return")
-	expect(t, test(func() drafts { return drafts{each("xs", on("check", "a")), on("check", "b")} }), "truthy a; truthy b", "truthy b")
+	expect(t, test(func() drafts { return drafts{each("xs", on("check", "a")), on("check", "b")} }), "truthy a; truthy b", "truthy b; unknown")
 }
 
 func TestExpectedFailure(t *testing.T) {
@@ -123,9 +123,9 @@ func TestExpectedFailure(t *testing.T) {
 			return drafts{st.Call(st.Name("raises"), st.Name(kind), lambda(body())), on("check", "b")}
 		})
 	}
-	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "caught throw; throws TypeError; truthy b")
-	expect(t, raising("TypeError", func() draft { return throws("SyntaxError") }), "throw")
-	expect(t, raising("TypeError", func() draft { return on("size", "x") }), "fail")
+	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "throws TypeError; caught throw; truthy b")
+	expect(t, raising("TypeError", func() draft { return throws("SyntaxError") }), "throws TypeError; throw")
+	expect(t, raising("TypeError", func() draft { return on("size", "x") }), "throws TypeError; fail")
 }
 
 func TestExpectationThatAFailedCheckDoesNotMeet(t *testing.T) {
@@ -134,14 +134,14 @@ func TestExpectationThatAFailedCheckDoesNotMeet(t *testing.T) {
 			return drafts{st.Call(st.Name(callee), st.Name("AnyError"), lambda(on(inner, "a"))), on("check", "b")}
 		})
 	}
-	expect(t, around("raises", "assert"), "truthy a; fail", "truthy a; caught throw; throws AnyError; truthy b")
-	expect(t, around("expects", "assert"), "truthy a; fail")
+	expect(t, around("raises", "assert"), "throws AnyError; truthy a; fail", "throws AnyError; truthy a; caught throw; truthy b")
+	expect(t, around("expects", "assert"), "throws AnyError; truthy a; fail")
 	// A call that nothing describes may throw something else.
-	expect(t, around("expects", "other"), "fail", "caught throw; throws AnyError; truthy b")
+	expect(t, around("expects", "other"), "throws AnyError; fail", "throws AnyError; caught throw; truthy b")
 }
 
 func TestCheckOfEachElement(t *testing.T) {
-	expect(t, test(func() drafts { return drafts{on("all", "xs"), on("check", "b")} }), "truthy; truthy b", "truthy b")
+	expect(t, test(func() drafts { return drafts{on("all", "xs"), on("check", "b")} }), "truthy; truthy b", "truthy b; unknown")
 	expect(t, test(func() drafts {
 		return drafts{st.Call(st.Name("all"), list("x")), on("check", "b")}
 	}), "truthy x; truthy b")
@@ -292,6 +292,28 @@ func TestPathLimitOfCaughtFailures(t *testing.T) {
 			if _, known := w.test.AllPathsExitBefore(last); known {
 				t.Errorf("%s: it is certain what comes before the last check", surface)
 			}
+		}
+	}
+}
+
+// When no plain path continues past the handlers, withoutFailures has no plain
+// representative and checks reached only through caught implicit throws stay
+// doubted.
+func TestPathLimitWithoutPlainContinuationStaysDoubted(t *testing.T) {
+	for _, surface := range []string{"js", "py"} {
+		w := lowered(t, surface, test(func() drafts {
+			items := drafts{on("check", "first")}
+			for range 10 {
+				items = append(items, try(st.Block(on("other"), returns()), handler(st.Block())))
+			}
+			return append(items, on("check", "last"))
+		})()...)
+		first, last := w.test.Checks[0], w.test.Checks[1]
+		if on, known := w.test.OnModeledPath(first); !on || !known {
+			t.Errorf("%s: first check: on=%v known=%v, want true, true", surface, on, known)
+		}
+		if on, known := w.test.OnModeledPath(last); on || known {
+			t.Errorf("%s: last check without plain continuation: on=%v known=%v, want false, false", surface, on, known)
 		}
 	}
 }

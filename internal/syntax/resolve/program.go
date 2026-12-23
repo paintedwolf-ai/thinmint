@@ -1,10 +1,12 @@
 package resolve
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"runtime"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 
@@ -35,6 +37,7 @@ type Program struct {
 	answers sync.Map // ask, visit or Binding to final
 	lines   sync.Map // line to []step
 	loads   sync.Map // *file to map[*file]arrival
+	uses    sync.Map // spelled, passesOf or heldIn to remembered
 	words   func() words
 	heirs   func() heirs
 }
@@ -213,6 +216,9 @@ func (p *Program) index() words {
 			}
 		}
 		walk(p.order[i].root)
+		for _, nodes := range here {
+			slices.SortStableFunc(nodes, func(a, b syntax.Node) int { return cmp.Compare(a.Span().Start, b.Span().Start) })
+		}
 		found[i] = here
 	})
 	out := words{all: map[string][]syntax.Node{}, in: map[*syntax.Tree]map[string][]syntax.Node{}, taken: map[string][]syntax.Node{}}
@@ -230,16 +236,27 @@ func (p *Program) index() words {
 	return out
 }
 
-// that lists the nodes that may write the name of a binding. Only the file of a
-// local variable can.
+// that lists the nodes that may write the name of a binding. Those of a local
+// variable stand in its scope.
 func (w words) that(b Binding) []syntax.Node {
+	if !local(b) {
+		return w.all[b.Name]
+	}
+	nodes, at := w.in[b.Scope.Tree()][b.Name], b.Scope.Span()
+	first := sort.Search(len(nodes), func(i int) bool { return nodes[i].Span().Start >= at.Start })
+	after := sort.Search(len(nodes), func(i int) bool { return nodes[i].Span().Start >= at.End })
+	return nodes[first:after]
+}
+
+// local says that only the code in its scope can name a variable.
+func local(b Binding) bool {
 	if b.Scope.Valid() {
 		switch b.Scope.Kind() {
 		case syntax.Function, syntax.Lambda, syntax.Block, syntax.Loop, syntax.Arm, syntax.Comprehension:
-			return w.in[b.Scope.Tree()][b.Name]
+			return true
 		}
 	}
-	return w.all[b.Name]
+	return false
 }
 
 func (p *Program) fileOf(n syntax.Node) *file { return p.files[n.Tree().Path()] }

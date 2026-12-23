@@ -58,6 +58,23 @@ func many[T any](a *arena, v []*T) []*node {
 	}
 	return out
 }
+
+// asksForOne says that a check holds if any one of several conditions holds:
+// a truthy disjunction (a || b) or a falsy conjunction (!(a && b)).
+func asksForOne(c *graph.Check) bool {
+	if len(c.Operands) != 1 || c.Operands[0] == nil || c.Operands[0].Kind != "expression" {
+		return false
+	}
+	op := c.Operands[0].Name
+	switch c.Kind {
+	case "truthy":
+		return op == "or" || op == "||"
+	case "falsy":
+		return op == "and" || op == "&&"
+	}
+	return false
+}
+
 func incomplete(n *node, names ...string) {
 	if n.Incomplete == nil {
 		n.Incomplete = map[string]bool{}
@@ -236,7 +253,7 @@ func (a *arena) wrap(x any) *node {
 				seen[c.Operands[0]] = true
 				subjects = append(subjects, a.wrap(c.Operands[0]))
 			}
-			if c.Kind == "condition" {
+			if c.Kind == "condition" || asksForOne(c) {
 				incomplete(n, "subjects")
 			}
 		}

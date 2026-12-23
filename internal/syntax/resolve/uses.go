@@ -49,16 +49,17 @@ func labeled(n syntax.Node, label string) bool {
 	return false
 }
 
-// Dependencies lists every other file whose names a file can see.
-func (p *Program) Dependencies(path string) []string {
-	f := p.files[path]
-	if f == nil {
+// Visible lists the files whose names a file of a surface can see, by path. Its
+// own files are among them.
+func (p *Program) Visible(surface string) []*syntax.Tree {
+	i := slices.IndexFunc(p.order, func(f *file) bool { return f.tree.Surface().Name == surface })
+	if i < 0 {
 		return nil
 	}
-	var out []string
+	var out []*syntax.Tree
 	for _, other := range p.order {
-		if other != f && f.sees(other) {
-			out = append(out, other.path)
+		if p.order[i].sees(other) {
+			out = append(out, other.tree)
 		}
 	}
 	return out

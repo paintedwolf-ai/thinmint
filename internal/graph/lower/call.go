@@ -180,9 +180,9 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
-	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
+	if s.acts == yes || s.deep && inTest || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		// What fails in a block that expects a failure is asked of each call.
-		if inTest && (fn.node == c.at || !answersFor(c.region)) || c.refuses(c.frameOf(fn)) != "" {
+		if reason, _ := c.refuses(c.frameOf(fn)); inTest && (fn.node == c.at || !answersFor(c.region)) || reason != "" {
 			return c.enter(fn)
 		}
 		return c.through(fn, s)
@@ -398,7 +398,7 @@ func (c call) operation() *graph.Value {
 	v := c.derived(c.at, "call", c.values()...)
 	v.Name, v.Origin, v.Receiver = op.Name, op, c.receiver
 	if c.receiver != nil {
-		v.Deps = append(v.Deps, c.receiver)
+		c.addDeps(v, c.receiver)
 		v.MemberCall = !c.names(c.at.One(syntax.PartCallee).One(syntax.PartObject))
 	}
 	op.Results = []*graph.Value{v}

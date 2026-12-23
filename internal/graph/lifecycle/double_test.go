@@ -1,7 +1,9 @@
 package lifecycle
 
 import (
+	"maps"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 
@@ -276,18 +278,19 @@ func (d *double) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
 // Type knows a value that is made where it is asked for.
 func (d *double) Type(n syntax.Node) resolve.Identity { return d.Identity(n) }
 
-func (d *double) Dependencies(name string) []string {
-	var out []string
-	for other := range d.trees {
-		if other != name {
-			out = append(out, other)
-		}
+func (d *double) Visible(string) []*syntax.Tree {
+	var out []*syntax.Tree
+	for _, name := range slices.Sorted(maps.Keys(d.trees)) {
+		out = append(out, d.trees[name])
 	}
 	return out
 }
 
 // discover reads one tree with a stand-in for the resolver.
 func discover(p program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) ([]*Test, []Unclassified) {
+	if d, ok := p.(*double); ok && d.trees == nil {
+		d.trees = map[string]*syntax.Tree{t.Path(): t}
+	}
 	f := newScan(p, set, support).file(t)
 	if f.err != nil {
 		panic(f.err)

@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -40,17 +41,23 @@ type change struct {
 
 func (c change) returns(t *testing.T, body, rest string) string {
 	t.Helper()
-	in := surrounding[c.surface]
+	return returned(testOf(t, c.surface, body, rest))
+}
+
+// testOf reads the one test that has a body.
+func testOf(t *testing.T, surface, body, rest string) *graph.Test {
+	t.Helper()
+	in := surrounding[surface]
 	lines := strings.Split(strings.TrimSpace(body), "\n")
 	for i := range lines {
 		lines[i] = in.indent + lines[i]
 	}
 	source := strings.NewReplacer("BODY", strings.Join(lines, "\n"), "REST", rest).Replace(in.source)
-	surface, ok := language.ForPath(in.path)
+	lang, ok := language.ForPath(in.path)
 	if !ok {
 		t.Fatalf("no surface for %s", in.path)
 	}
-	tree, err := syntax.Parse(in.path, surface, []byte(source))
+	tree, err := syntax.Parse(in.path, lang, []byte(source))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +70,7 @@ func (c change) returns(t *testing.T, body, rest string) string {
 	if err != nil || len(tests) != 1 {
 		t.Fatalf("%d tests and %v from\n%s", len(tests), err, source)
 	}
-	return returned(tests[0])
+	return tests[0]
 }
 
 // returned says whether the paths of a test end in a return.
@@ -99,6 +106,162 @@ func TestWhatMayHaveChanged(t *testing.T) {
 				t.Errorf("where nothing changed, returns %s, not %s:\n%s", got, c.still, c.control)
 			}
 		})
+	}
+}
+
+// The condition of a loop is one call in the source, however often it is asked.
+func TestConditionIsRecordedOnce(t *testing.T) {
+	for _, times := range []string{"for next(&n) { n++ }", "if next(&n) { n++ }"} {
+		test := testOf(t, "go", "n := 0\n"+times, "func next(n *int) bool { *n++; return *n < 3 }")
+		calls := 0
+		for _, op := range test.Operations {
+			if op.Name == "next" {
+				calls++
+			}
+		}
+		if calls != 1 {
+			t.Errorf("%d calls of next in %s", calls, times)
+		}
+	}
+}
+
+// A loop that counts up to the size of a list says as much of its first round as
+// one that goes through the list.
+func TestCountingSaysWhatGoingThroughSays(t *testing.T) {
+	const rest = "func made() []int { return given }\nvar given []int"
+	for _, list := range []string{"away()", "made()", "given", "[]int{}", "[]int{1, 2}", "append(given, 1)"} {
+		says := func(loop string) string {
+			test := testOf(t, "go", "xs := "+list+"\n"+loop+" { if len(xs) == 7 { t.Fatal() } }", rest)
+			var out []string
+			for _, p := range test.Paths {
+				for _, v := range p.Visits {
+					out = append(out, fmt.Sprint(v.Iterations, p.Unknown))
+				}
+			}
+			slices.Sort(out)
+			return strings.Join(slices.Compact(out), ", ")
+		}
+		through, counted := says("for range xs"), says("for i := 0; i < len(xs); i++")
+		if through != counted || through == "" {
+			t.Errorf("%s: %q through the list, and %q by counting", list, through, counted)
+		}
+	}
+}
+
+// A null return is empty only when the language rule and resolved result type
+// establish empty iteration (Go slice/map), never for channels, array pointers,
+// shadowed nil, or languages where null is not an empty iterable.
+func TestNullCollectionReturn(t *testing.T) {
+	for _, c := range []struct {
+		name, surface, body, rest, want string
+	}{
+		{"go nil slice", "go", "for range fetch() { return }", "func fetch() []error { return nil }", never},
+		{"go nil map", "go", "for range fetch() { return }", "func fetch() map[string]int { return nil }", never},
+		{"go nil channel", "go", "for range fetch() { return }", "func fetch() chan int { return nil }", maybe},
+		{"go nil array pointer", "go", "for range fetch() { return }", "func fetch() *[3]int { return nil }", maybe},
+		{"go shadowed nil slice", "go", "for range fetch() { return }", "var given []error\nfunc fetch() []error { nil := given; return nil }", maybe},
+		{"py None return", "py", "for _ in fetch():\n    return", "def fetch():\n    return None", maybe},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := returned(testOf(t, c.surface, c.body, c.rest)); got != c.want {
+				t.Errorf("returns %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+// Loop uncertainty marks checks whose execution depends on an unproved loop
+// outcome (including a body or continuation after an unknown iterable or a nil
+// channel, which blocks) as unknown under OnModeledPath, without invalidating
+// checks before the loop or checks after a finite iterable.
+func TestLoopUncertaintyPathOrder(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		surface  string
+		body     string
+		rest     string
+		checkIdx int
+		wantOn   bool
+		wantKnow bool
+	}{
+		{"check before uncertain loop", "py", "assert first()\nfor x in unknown():\n    return", "", 0, true, true},
+		{"check in uncertain loop body", "py", "for x in unknown():\n    assert x", "", 0, false, false},
+		{"check in nil channel loop body", "go", "for x := range nilChan() {\n    if x != 1 {\n        t.Fatal(x)\n    }\n}", "func nilChan() chan int { return nil }", 0, false, false},
+		{"check after nil channel empty loop", "go", "for range nilChan() {\n}\nif got() != 1 {\n    t.Fatal()\n}", "func nilChan() chan int { return nil }", 0, false, false},
+		{"check after body that exits", "py", "for x in unknown():\n    return\nassert after()", "", 0, false, false},
+		{"check after finite argv loop", "py", "import sys\nfor x in sys.argv[1:]:\n    pass\nassert after()", "", 0, true, true},
+		{"nested body doubt preserved when loop must run", "py", "for x in [1]:\n    try:\n        other()\n        return\n    except Exception:\n        pass\nassert after()", "", 0, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			x := testOf(t, c.surface, c.body, c.rest)
+			if len(x.Checks) <= c.checkIdx {
+				t.Fatalf("got %d checks", len(x.Checks))
+			}
+			on, known := x.OnModeledPath(x.Checks[c.checkIdx])
+			if on != c.wantOn || known != c.wantKnow {
+				t.Errorf("OnModeledPath = (%v, %v), want (%v, %v)", on, known, c.wantOn, c.wantKnow)
+			}
+		})
+	}
+}
+
+// A non-fatal conjunctive check short-circuits when an earlier operand is false,
+// runs both operands when the earlier operand is true, splits paths when the
+// earlier operand is unknown, and preserves post-check reachability in all cases.
+func TestNonFatalConjunctShortCircuit(t *testing.T) {
+	const rest = "import \"github.com/stretchr/testify/assert\""
+	hasOpOnPath := func(x *graph.Test, name string) bool {
+		return slices.ContainsFunc(x.Paths, func(p *graph.Path) bool {
+			return slices.ContainsFunc(p.Operations, func(op *graph.Operation) bool { return op.Name == name })
+		})
+	}
+	// 1. Short-circuit control: false && right() bypasses right(), post-check still reached.
+	short := testOf(t, "go", "assert.True(t, false && right())\nassert.True(t, after())", rest)
+	if len(short.Checks) != 2 {
+		t.Fatalf("short-circuit: got %d checks, want 2 (false and after)", len(short.Checks))
+	}
+	if hasOpOnPath(short, "right") {
+		t.Error("short-circuit: right() should not run on any path")
+	}
+	if on, known := short.OnModeledPath(short.Checks[1]); !on || !known {
+		t.Errorf("short-circuit: post-check OnModeledPath = (%v, %v), want (true, true)", on, known)
+	}
+
+	// 2. Continuing control: true && right() evaluates and checks right(), post-check reached.
+	cont := testOf(t, "go", "assert.True(t, true && right())\nassert.True(t, after())", rest)
+	if len(cont.Checks) != 3 {
+		t.Fatalf("continuing: got %d checks, want 3 (true, right(), after)", len(cont.Checks))
+	}
+	if !hasOpOnPath(cont, "right") {
+		t.Error("continuing: right() should run on a modeled path")
+	}
+	if on, known := cont.OnModeledPath(cont.Checks[2]); !on || !known {
+		t.Errorf("continuing: post-check OnModeledPath = (%v, %v), want (true, true)", on, known)
+	}
+
+	// 3. Unknown guard: left() && right() splits into a bypass path (no right() op or check)
+	// and a continuing path (both right() op and right() check coincide).
+	unk := testOf(t, "go", "assert.True(t, left() && right())\nassert.True(t, after())", rest)
+	if len(unk.Checks) != 3 {
+		t.Fatalf("unknown guard: got %d checks, want 3 (left(), right(), after)", len(unk.Checks))
+	}
+	leftChk, rightChk, afterChk := unk.Checks[0], unk.Checks[1], unk.Checks[2]
+	sawBypass, sawBoth := false, false
+	for _, p := range unk.Paths {
+		hasL, hasR, hasA := slices.Contains(p.Checks, leftChk), slices.Contains(p.Checks, rightChk), slices.Contains(p.Checks, afterChk)
+		hasROp := slices.ContainsFunc(p.Operations, func(op *graph.Operation) bool { return op.Name == "right" })
+		if hasR != hasROp {
+			t.Errorf("unknown guard: path has right check=%v but right op=%v (must coincide)", hasR, hasROp)
+		}
+		if hasL && !hasR && !hasROp && hasA {
+			sawBypass = true
+		}
+		if hasL && hasR && hasROp && hasA {
+			sawBoth = true
+		}
+	}
+	if !sawBypass || !sawBoth {
+		t.Errorf("unknown guard: sawBypass=%v, sawBoth=%v, want both true", sawBypass, sawBoth)
 	}
 }
 
@@ -243,6 +406,24 @@ var changes = []change{
 		control: "n := 0\nm := 0\ngo func() { for { m = 1 } }()\nif n == 0 { return }", still: always},
 
 	// A loop starts where any iteration before it may have ended.
+	{name: "loop up to nothing", surface: "go",
+		changed: "for i := 0; i < 0; i++ { return }", now: never,
+		control: "for i := 0; i < 8192; i++ { return }", still: always},
+	{name: "loop up to a bound that is not known", surface: "go",
+		changed: "for i := 0; i < bound(); i++ { return }", now: maybe,
+		control: "for i := 0; i < 8192; i++ { return }", still: always},
+	{name: "loop up to the size of a list", surface: "go",
+		changed: "xs := []int{}\nfor i := 0; i < len(xs); i++ { return }", now: never,
+		control: "xs := []int{7}\nfor i := 0; i < len(xs); i++ { return }", still: always},
+	{name: "while up to nothing", surface: "py",
+		changed: "i = 0\nwhile i < 0:\n    return", now: never,
+		control: "i = 0\nwhile i < 3:\n    return", still: always},
+	{name: "condition that writes", surface: "go", rest: "func next(n *int) bool { *n++; return *n < 3 }",
+		changed: "n := 0\nfor next(&n) { return }", now: maybe,
+		control: "n := 0\nfor n < 3 { return }", still: always},
+	{name: "a later round", surface: "go",
+		changed: "for i := 0; i < 3; i++ { if i == 2 { return } }", now: maybe,
+		control: "for i := 0; i < 3; i++ { return }", still: always},
 	{name: "call in a loop that writes", surface: "py",
 		changed: "n = 0\ndef inc():\n    nonlocal n\n    n = 1\nfor x in things():\n    if n == 1:\n        return\n    inc()", now: maybe,
 		control: "n = 0\ndef inc():\n    n = 1\nfor x in things():\n    if n == 1:\n        return\n    inc()", still: never},

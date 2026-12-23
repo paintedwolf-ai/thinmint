@@ -16,24 +16,94 @@ type holding struct {
 	seen  map[Binding]map[syntax.Node]bool
 }
 
+// receipt says which calls got each list, and whether nothing else may change one.
+type receipt struct {
+	calls map[syntax.Node][]syntax.Node
+	ok    bool
+}
+
 // receives gives a list, and each list inside it, the calls that got it. It is
 // false if something else may change a part of it.
 // The call around the place itself counts only if it can have run before.
 func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Constant, bool) {
-	h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
-	if !h.name(b, d.node, []Constant{c}) {
+	got := remember(q.asker, &q.uses, heldIn{b, d.node}, func() receipt {
+		h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
+		held := []Constant{c}
+		// An assignment can be a value itself, as in a = b = [] and f(b := []).
+		ok := h.name(b, d.node, held) && (d.from.Kind() != syntax.Binding || h.use(d.from, held))
+		return receipt{h.calls, ok}
+	})
+	if !got.ok {
 		return Constant{}, false
 	}
-	// An assignment can be a value itself, as in a = b = [] and f(b := []).
-	if d.from.Kind() == syntax.Binding && !h.use(d.from, []Constant{c}) {
-		return Constant{}, false
-	}
+	h := holding{query: q.query, calls: got.calls}
 	if !again(at, d.from) {
-		for of, calls := range h.calls {
-			h.calls[of] = slices.DeleteFunc(calls, func(call syntax.Node) bool { return within(at, call) })
+		h.calls = map[syntax.Node][]syntax.Node{}
+		for of, calls := range got.calls {
+			for _, call := range calls {
+				if !within(at, call) {
+					h.calls[of] = append(h.calls[of], call)
+				}
+			}
 		}
 	}
 	return h.shared(c), true
+}
+
+// Kept lists the calls that get what a class writes in a field, or a list in it.
+// It is false if other code may change that, or if it is no value of which the
+// source shows all.
+func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assumed []Assumption) {
+	q := evaluation{p.query()}
+	f, value := q.fileOf(field), field.One(syntax.PartValue)
+	if f == nil || !value.Valid() {
+		return nil, false, nil
+	}
+	c, ok := q.shown(value)
+	if d := f.declares(field); ok && d != nil {
+		if !changes(c) {
+			return nil, true, q.relied.Items()
+		}
+		h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
+		kept = h.name(d.binding(f.rules), d.node, []Constant{c}) && (d.from.Kind() != syntax.Binding || h.use(d.from, []Constant{c}))
+		for _, got := range h.calls {
+			calls = append(calls, got...)
+		}
+	}
+	return calls, kept, q.relied.Items()
+}
+
+// shown is a literal, a function, a type, or a list of such values.
+func (q evaluation) shown(n syntax.Node) (Constant, bool) {
+	c := Constant{At: n}
+	switch n.Kind() {
+	case syntax.Literal, syntax.Lambda:
+		return c, true
+	case syntax.Name, syntax.Member:
+		id := q.identity(n)
+		return c, id.Outcome == External || id.Outcome == Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class)
+	case syntax.Collection:
+	default:
+		return c, false
+	}
+	c.Items = []Constant{}
+	for _, e := range n.All(syntax.PartEntries) {
+		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
+			return c, false
+		}
+		if key := e.One(syntax.PartKey); key.Valid() {
+			if key.Kind() != syntax.Literal {
+				return c, false
+			}
+			c.Keys = append(c.Keys, Constant{At: key, Literal: key.Literal()})
+		}
+		item, ok := q.shown(e.One(syntax.PartValue))
+		if !ok {
+			return c, false
+		}
+		c.Items = append(c.Items, item)
+	}
+	return c, true
 }
 
 // again reports whether a place can run more often than a declaration. One in
