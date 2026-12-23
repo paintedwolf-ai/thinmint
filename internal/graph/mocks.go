@@ -190,7 +190,7 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 			}
 		}
 	case "java", "kt":
-		if f.resolveJVMDoubleCall(mod, v, o) {
+		if resolveJVMDoubleCall(f, mod, v, o) {
 			return true
 		}
 	case "cs":
@@ -326,7 +326,7 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 // resolveJVMDoubleCall resolves Java and Kotlin Mockito double and wildcard
 // calls through the file's import index rather than file-wide framework labels,
 // rejecting local shadows, receiver variables, and ambiguous wildcard imports.
-func (f *frame) resolveJVMDoubleCall(mod module, v *Value, o *Operation) bool {
+func resolveJVMDoubleCall(f *frame, mod module, v *Value, o *Operation) bool {
 	obj, method := "", stripGenerics(v.Name)
 	if dot := strings.LastIndexByte(v.Name, '.'); dot > 0 {
 		obj = v.Name[:dot]

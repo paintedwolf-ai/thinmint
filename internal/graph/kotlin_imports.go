@@ -93,6 +93,11 @@ func (s source) buildKotlinImports(root *node) *kotlinImportIndex {
 		}
 	}
 
+	collectKotlinLocals(s, root, idx)
+	return idx
+}
+
+func collectKotlinLocals(s source, root *node, idx *kotlinImportIndex) {
 	traverse(root, func(n *node) bool {
 		switch kind(n) {
 		case "class_declaration", "object_declaration":
@@ -111,8 +116,6 @@ func (s source) buildKotlinImports(root *node) *kotlinImportIndex {
 		}
 		return true
 	})
-
-	return idx
 }
 
 // resolveType resolves a simple or qualified Kotlin type name to (owner, simpleName).

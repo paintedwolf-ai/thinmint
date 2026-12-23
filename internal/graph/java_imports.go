@@ -100,6 +100,11 @@ func (s source) buildJavaImports(root *node) *javaImportIndex {
 		}
 	}
 
+	collectJavaLocals(s, root, idx)
+	return idx
+}
+
+func collectJavaLocals(s source, root *node, idx *javaImportIndex) {
 	traverse(root, func(n *node) bool {
 		switch kind(n) {
 		case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration":
@@ -113,8 +118,6 @@ func (s source) buildJavaImports(root *node) *javaImportIndex {
 		}
 		return true
 	})
-
-	return idx
 }
 
 // resolveType resolves a simple or qualified Java type name to its (owner/package, simpleName).
