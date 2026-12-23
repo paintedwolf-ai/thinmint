@@ -27,6 +27,16 @@ names:
     - {at: {argument: 3}, is: [true], then: {compares: [normalized]}}
     - {at: {argument: 4}, is: [true], then: {compares: [ignores_space]}}
     - {at: {argument: 5}, is: [true], then: {compares: [ignores_space]}}
+  - takes: {count: [3, 4, 5, 6], types: [text], names: [expected, actual, ignoreCase, ignoreLineEndingDifferences, ignoreWhiteSpaceDifferences, ignoreAllWhiteSpace]}
+    effect: check
+    kind: equal
+    subject: {argument: 1}
+    operands: [{expected: 0}]
+    options:
+    - {at: {argument: 2}, is: [true], then: {compares: [ignores_case]}}
+    - {at: {argument: 3}, is: [true], then: {compares: [normalized]}}
+    - {at: {argument: 4}, is: [true], then: {compares: [ignores_space]}}
+    - {at: {argument: 5}, is: [true], then: {compares: [ignores_space]}}
   - {takes: {count: [3], types: [any, any, callable], names: [expected, actual, comparer]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}]}
   - {takes: {count: [3], types: [any, any, object], names: [expected, actual, comparer]}, effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}, {arguments: 2}]}
   - {takes: {count: [4], types: [any, any, integer, any], names: [expected, actual, precision, rounding]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2}, {arguments: 3}]}
