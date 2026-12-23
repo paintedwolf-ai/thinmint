@@ -13,15 +13,22 @@ import (
 // scope around it has a say, and a variable is written with a sign in front.
 const sign = "$"
 
-// rooted resolves a name of a class, function or constant.
-func (q *query) rooted(f *file, n syntax.Node) (Identity, bool) {
-	name := n.Name()
+// rootedName is a name that is looked up from the root.
+type rootedName struct {
+	*query
+	file *file
+	node syntax.Node
+}
+
+// resolve finds a class, function or constant.
+func (q rootedName) resolve() (Identity, bool) {
+	f, n, name := q.file, q.node, q.node.Name()
 	if f.rules.NamePath.Root == "" || strings.HasPrefix(name, sign) {
 		return Identity{}, false
 	}
 	r := f.role(n)
 	if slices.ContainsFunc(f.rules.MemberSelf.Type, func(word string) bool { return strings.EqualFold(word, name) }) {
-		return q.selfNamed(f, n), true
+		return q.self(), true
 	}
 	if up := n.Parent(); up.Kind() == syntax.Member && up.Has(syntax.IsStatic) {
 		r = typeSpace // Cart in Cart::save()
@@ -30,7 +37,7 @@ func (q *query) rooted(f *file, n syntax.Node) (Identity, bool) {
 		return unknown(undeclared), true
 	}
 	full, root := f.fullName(n, r)
-	id, found := q.stands(f, full, r, n)
+	id, found := q.stands(full, r)
 	if found && root && len(full) > 1 && id.Decl.Valid() && id.Decl.Tree() != n.Tree() {
 		// Nothing loads a function by its name.
 		id = id.assuming([]Assumption{{Reason: "the file that declares it has run", Name: name, At: id.Decl}})
@@ -39,16 +46,17 @@ func (q *query) rooted(f *file, n syntax.Node) (Identity, bool) {
 		return id, true
 	}
 	// A name that the namespace lacks comes from the root.
-	other, found := q.stands(f, full[len(full)-1:], r, n)
+	other, found := q.stands(full[len(full)-1:], r)
 	if len(full) == 1 || !id.names() || other.Outcome == Unknown {
 		return other, true
 	}
 	return other.assuming([]Assumption{{Reason: "the namespace declares no such name", Name: f.style().join(full...), At: n}}), true
 }
 
-// selfNamed is the class that a word such as self stands for. In a trait it is
+// self is the class that a word such as self stands for. In a trait it is
 // the class that uses it.
-func (q *query) selfNamed(f *file, n syntax.Node) Identity {
+func (q rootedName) self() Identity {
+	f, n := q.file, q.node
 	class := f.enclosingClass(n)
 	switch {
 	case !class.Valid():
@@ -146,8 +154,8 @@ func (f *file) importedAs(home syntax.Node, name string, r role) []string {
 
 // stands gives what the tree declares under a full name. found is false if it
 // declares nothing, and the identity is then one outside the tree.
-func (q *query) stands(f *file, full []string, r role, at syntax.Node) (id Identity, found bool) {
-	last := len(full) - 1
+func (q rootedName) stands(full []string, r role) (id Identity, found bool) {
+	f, at, last := q.file, q.node, len(full)-1
 	if last < 0 {
 		return unknown("an empty name"), true
 	}
@@ -171,7 +179,7 @@ func (q *query) stands(f *file, full []string, r role, at syntax.Node) (id Ident
 	}
 	var ids []Identity
 	for _, d := range ds {
-		if d.from.Tree() == at.Tree() && !q.inEffect(d, at) {
+		if d.from.Tree() == at.Tree() && !inEffect(d, at) {
 			return unknown(unset, d.node), true
 		}
 		id := q.declared(q.fileOf(d.node), d)
@@ -185,7 +193,7 @@ func (q *query) stands(f *file, full []string, r role, at syntax.Node) (id Ident
 
 // inEffect reports whether a declaration can have run where its name is used.
 // A function or class that stands under nothing is there from the start.
-func (q *query) inEffect(d *decl, at syntax.Node) bool {
+func inEffect(d *decl, at syntax.Node) bool {
 	if (d.kind == function || d.kind == class) && !d.elsewhere() && !d.conditional(at) {
 		return true
 	}
