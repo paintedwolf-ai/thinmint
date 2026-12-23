@@ -23,10 +23,10 @@ var built = map[string][]string{
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
 	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run"},
-	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given"},
+	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "record"},
 
 	"replaces": nil, "during": {"block", "test", "open"}, "ends": nil, "gives": nil, "once": nil, "raises": nil,
-	"original": {"called", "not_called"}, "sets": nil,
+	"original": {"called", "not_called"}, "sets": nil, "clears": nil,
 
 	// The reader has followed these, and its steps say what came of them.
 	"subject": nil, "operands": nil, "options": nil, "takes": nil, "negates": nil, "negated": nil,
@@ -49,7 +49,9 @@ var stating = keysOf(reflect.TypeFor[frameworks.Meaning](), "view", "joins", "op
 func lacks(s checks.Step) []string {
 	out := unbuilt(reflect.ValueOf(s.Row).Elem(), slices.Clone(s.Unknown))
 	if !ofDouble(s) {
-		out = named(reflect.ValueOf(s.Row.Doubling), out)
+		doubling := s.Row.Doubling
+		doubling.Clears = false // no number of calls is in the facts
+		out = named(reflect.ValueOf(doubling), out)
 		if s.Row.Gives != "" {
 			out = append(out, "gives")
 		}
@@ -71,6 +73,9 @@ func lacks(s checks.Step) []string {
 		out = append(out, "view")
 	}
 	for _, o := range s.Operands {
+		if s.Kind == frameworks.Interaction && describing(o) {
+			continue
+		}
 		if !slices.Contains(builtRoles, o.Role) || says(o.Row) {
 			out = append(out, "operands")
 		}

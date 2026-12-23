@@ -14,6 +14,7 @@ type response struct {
 	how     string
 	value   *graph.Value
 	settles string
+	set     *graph.Operation // where the value was set
 }
 
 const (
@@ -26,12 +27,15 @@ const (
 func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value) {
 	g := response{how: s.Row.Sets, value: r.givenBy(s), settles: s.Row.Settles}
 	switch {
-	case vague(s) || g.how != "" && g.how != "failure" && g.value == nil, s.Row.Original == "by":
+	case vague(s) || len(s.Gaps) > 0 || g.how != "" && g.how != "failure" && g.value == nil, s.Row.Original == "by":
 		g.how = "unknown"
 	case g.how == "" && s.Row.Original == "called":
 		g.how, g.value = "original", original
 	case g.how == "" && s.Row.Original != "not_called":
 		g.how = "unknown"
+	}
+	if g.how == "value" {
+		g.set = &graph.Operation{Span: r.span(s.At), MockSetup: true, Arguments: []*graph.Value{g.value}}
 	}
 	at := r.memberSlot(on, givesMember)
 	if before := r.now.env.get(at); before != nil && !s.Row.Once {
@@ -185,6 +189,15 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		return yes, nil
 	}
 	v.Origin.Total = g.how != "results"
+	switch {
+	case g.how == "":
+		c.unset(is, v)
+	case g.settles != "":
+	case g.how == "value" && c.about[g.value].answers:
+		return yes, g.value
+	default:
+		v.Origin.Configuration = g.set
+	}
 	if g.value != nil {
 		v.Deps = append(v.Deps, g.value)
 	}
