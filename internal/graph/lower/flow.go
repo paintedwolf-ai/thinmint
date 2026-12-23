@@ -606,7 +606,7 @@ func (w *ways) join(base *env, flows ...flow) flow {
 }
 
 // joinKind is the kind of a value that differs between paths.
-const joinKind = "join"
+const joinKind = graph.JoinKind
 
 func (w *ways) joined(values []*graph.Value) *graph.Value {
 	v := &graph.Value{Kind: joinKind, Unknown: true}
