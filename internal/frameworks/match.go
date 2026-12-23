@@ -30,6 +30,25 @@ type Origin struct {
 // is nil if there is none that fits.
 func (m Match) Check(c Call) (*CheckRow, []string) { return choose[CheckRow](m.checks, c) }
 
+// Optional lists the places where an alternative asks for no argument. A null
+// there is none.
+func (m Match) Optional() []int {
+	var out []int
+	for _, rows := range m.checks {
+		for _, r := range rows {
+			if r.Takes == nil {
+				continue
+			}
+			for i, t := range r.Takes.Types {
+				if t == NoArgument && !slices.Contains(out, i) {
+					out = append(out, i)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // Assigned reports whether the check rows are about an assignment to the name.
 func (m Match) Assigned() bool {
 	return slices.ContainsFunc(m.checks, func(rows []*CheckRow) bool { return slices.ContainsFunc(rows, (*CheckRow).Assigned) })
