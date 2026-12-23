@@ -25,9 +25,7 @@ names:
     by: annotation
     marks:
       read_by: [get_closest_marker, iter_markers, own_markers, keywords]
-      files: [conftest.py]
-      option: -m
-      configured: [pytest.ini, pyproject.toml, setup.cfg, tox.ini]
+      configured: {-m: [pytest.ini, pyproject.toml, setup.cfg, tox.ini]}
   mark.usefixtures: {by: annotation, asks: rest, searched: [class, file, conftest.py]}
   mark.parametrize:
     by: annotation

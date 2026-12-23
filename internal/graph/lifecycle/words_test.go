@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -102,7 +103,7 @@ class Third(plugin.word):
     def six(self):
         pass
 
-plugin.word("t", lambda a, b: a, sys.windows, [[1, 2]], "a, b")
+plugin.word("t", lambda a, b: plugin.unit("in", lambda: 0), sys.windows, [[1, 2]], "a, b")
 plugin.word.quick("q", lambda: 0, sys.windows)
 made = plugin.word("m", lambda: 0, sys.windows)
 made("n", lambda: 0)
@@ -120,6 +121,7 @@ var (
 var (
 	wordNames = values{
 		"Suite":  values{"registers": "suite", "by": "base"},
+		"unit":   values{"registers": "test", "by": "call", "title": argument(0), "body": argument(1)},
 		"case":   values{"registers": "test", "by": "annotation"},
 		"fed":    values{"registers": "test", "by": "annotation", "through": "parameter", "matched": "name", "searched": []string{"class", "file"}},
 		"give":   values{"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name"},
@@ -156,9 +158,9 @@ var wordSamples = map[string][]any{
 	"title": {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
 	"convention": {values{"kind": "member"}},
 	"asks":       {argument(0)}, "searched": {[]string{"class", "file"}}, "provides": {"other"},
-	"marks":   {values{"read_by": []string{"marked"}, "files": []string{"conftest.py"}}},
+	"marks":   {values{"read_by": []string{"marked"}}},
 	"rows":    {filling},
-	"options": {[]values{{"at": argument(0), "set": values{"registers": "suite"}}}},
+	"options": {[]values{{"at": argument(0), "then": values{"registers": "suite"}}}},
 	"takes":   {values{"count": 1}},
 }
 
@@ -192,37 +194,28 @@ var parts = []struct {
 	{wordBases["rows"], "rows", filling, values{"source": "attached"}},
 	{wordBases["rows"], "rows", filling, values{"source": "generated"}},
 	{wordBases["rows"], "rows", values{"source": "loop"}, values{"source": "values", "at": argument(3)}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}, "files": []string{"conftest.py"}}, values{"read_by": []string{"marked"}}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}, "files": []string{"conftest.py"}}, values{"files": []string{"plugin.py"}}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}, "files": []string{"conftest.py"}}, values{"option": "-m", "configured": []string{"setup.cfg"}}},
+	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"read_by": []string{"marked"}}},
+	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"configured": values{"-m": []string{"setup.cfg"}}}},
 }
 
-// wordFiles stand beside wordSource. The marks of one directory say nothing
-// about the tests of another.
+// wordFiles stand beside wordSource.
 var wordFiles = map[string]string{
-	"conftest.py":       "def f(item):\n    return item.marked('slow')\n",
-	"other/conftest.py": "def f(item):\n    return item.asked('slow')\n",
-	"setup.cfg":         "[tool]\nopts = -m slow\n",
+	"conftest.py": "def f(item):\n    return item.marked('slow')\n",
+	"setup.cfg":   "[tool]\nopts = -m slow\n",
 }
 
 // said are words that say what holds without them too.
 var said = map[string]string{
 	"runs all": "each test in a suite runs once", "skip_when false": "TestWhetherATestRuns",
-	"order reversed": "hooks after a test run so without it", "by base": "TestRegistration",
+	"order reversed": "hooks after a test run so without it", "each test": "a hook runs for each test without it",
+	"registers rows": "TestRows", "modifiers public": "TestAMethodThatMustBePublic",
 }
 
 // TestEveryWord goes through all that a row can say, on parsed source. Each word
 // changes what is found or leaves a gap, so none is passed over in silence.
 func TestEveryWord(t *testing.T) {
 	t.Parallel()
-	plain := map[string]string{}
-	for name, base := range wordBases {
-		got, err := wordFacts(t, base)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		plain[name] = got
-	}
+	plain := plainFacts(t)
 	eachWord(t, func(key string, word any) {
 		if _, ok := said[fmt.Sprint(key, " ", first(word))]; ok {
 			return
@@ -230,6 +223,16 @@ func TestEveryWord(t *testing.T) {
 		loaded := false
 		for name, base := range wordBases {
 			row := maps.Clone(base)
+			if fmt.Sprint(base[key]) == fmt.Sprint(word) {
+				// Its own word: the row without it, or one that only tags.
+				if delete(row, key); key == "registers" || key == "by" {
+					row = wordBases["tag"]
+				}
+				if got, err := wordFacts(t, row); err == nil && got != plain[name] {
+					return
+				}
+				continue
+			}
 			row[key] = word
 			got, err := wordFacts(t, row)
 			if loaded = loaded || err == nil; err == nil && got != plain[name] {
@@ -283,37 +286,63 @@ func TestEveryPart(t *testing.T) {
 }
 
 // TestEveryUnknownWord gives the name a second row that differs in one word.
-// What the two do not share is unknown, so the result cannot be that of either.
+// What the two do not share is unknown. So something is in doubt that is not in
+// doubt with the first row alone.
 func TestEveryUnknownWord(t *testing.T) {
 	t.Parallel()
+	plain := plainFacts(t)
 	eachWord(t, func(key string, word any) {
-		if key == "convention" || key == "options" || key == "takes" {
+		switch key {
+		case "convention", "options", "takes":
 			return // each row by convention applies by itself, and the others choose a row
+		case "order":
+			return // the first row has no settled order either
 		}
 		for name, base := range wordBases {
 			row := maps.Clone(base)
 			row[key] = word
-			one, err := wordFacts(t, base)
-			other, wrong := wordFacts(t, row)
-			if err != nil || wrong != nil || one == other || base["by"] != row["by"] {
+			if base["by"] != row["by"] || base["by"] == "convention" {
+				continue
+			}
+			one := plain[name]
+			if other, wrong := wordFacts(t, row); wrong != nil || one == other {
 				continue
 			}
 			got, err := wordFacts(t, base, row)
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			if got == one || got == other {
-				t.Errorf("%s with %s: %v is read as if one of the two rows were alone", name, key, word)
+			if !slices.ContainsFunc(strings.Split(got, "\n"), func(line string) bool {
+				return !strings.Contains(one, line) && inDoubt.MatchString(line)
+			}) {
+				t.Errorf("%s with %s: %v leaves nothing in doubt", name, key, word)
 			}
 		}
 	})
 }
+
+// inDoubt matches a line of facts that says that something is not known.
+var inDoubt = regexp.MustCompile(`^gap |^open | unknown`)
 
 func first(word any) any {
 	if list, ok := word.([]string); ok {
 		return list[0]
 	}
 	return word
+}
+
+// plainFacts are what each row gives by itself.
+func plainFacts(t *testing.T) map[string]string {
+	t.Helper()
+	plain := map[string]string{}
+	for name, base := range wordBases {
+		got, err := wordFacts(t, base)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		plain[name] = got
+	}
+	return plain
 }
 
 // eachWord visits every value that a key of a row lists, or its samples.
@@ -387,7 +416,11 @@ func wordFacts(t *testing.T, rows ...values) (string, error) {
 
 // facts writes a test with everything it holds.
 func facts(x *Test) []string {
-	out := []string{fmt.Sprint(summary([]*Test{x}), " ", x.Framework, " ", written(x.Body), " result ", x.Result, " expects ", len(x.Expects), " prints ", x.Prints != nil)}
+	var when []string
+	for _, c := range x.Runs.When {
+		when = append(when, fmt.Sprint(written(c.At), " is ", c.Is))
+	}
+	out := []string{fmt.Sprint(summary([]*Test{x}), when, " ", x.Framework, " ", written(x.Body), " result ", x.Result, " expects ", len(x.Expects), " prints ", x.Prints != nil)}
 	if x.Lenient != nil {
 		out = append(out, "lenient "+state(*x.Lenient))
 	}

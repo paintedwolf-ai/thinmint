@@ -51,7 +51,9 @@ func (e *reader) names(r role, decl syntax.Node) []string {
 		}
 		nodes, _ := e.source(r.at, s)
 		for _, n := range nodes {
-			out = append(out, e.title(n))
+			if len(out) == 0 || !symbol(n) {
+				out = append(out, e.title(n))
+			}
 		}
 	}
 	if name := declaredName(decl); len(out) == 0 && name != "" {
@@ -59,6 +61,10 @@ func (e *reader) names(r role, decl syntax.Node) []string {
 	}
 	return slices.DeleteFunc(out, func(s string) bool { return s == "" })
 }
+
+// symbol reports whether a node is a symbol such as :slow. Beside a title it is
+// a tag and no part of the name.
+func symbol(n syntax.Node) bool { return n.Kind() == syntax.Literal && n.Literal().Form == "symbol" }
 
 // title is the text of a constant, or the source of anything else.
 func (e *reader) title(n syntax.Node) string {

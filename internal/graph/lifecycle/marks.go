@@ -59,35 +59,30 @@ func (e *reader) around(t *syntax.Tree, name string) []*syntax.Tree {
 	}
 }
 
-// markReads looks through the file, the files that the row names and the
-// configuration, from the directory of the file outward. Any other module can be
-// loaded as a plugin, so it looks through all of them too.
+// markReads looks through every module of the project, since any can be loaded
+// as a plugin, and through the configuration from the directory of the file
+// outward.
 func (e *reader) markReads(t *syntax.Tree, by *frameworks.Marks) markReads {
 	if out, ok := e.marks[by]; ok {
 		return out
 	}
 	out := e.readsIn(t.Root(), by.ReadBy)
-	for _, name := range by.Files {
-		for _, other := range e.around(t, name) {
-			out.add(e.readsIn(other.Root(), by.ReadBy))
-		}
-	}
 	for _, name := range e.Dependencies(t.Path()) {
-		other, ok := e.Tree(name)
-		if !ok || slices.Contains(by.Files, path.Base(name)) {
-			continue // one of those files elsewhere is about the tests there
-		}
-		source := other.Source(other.Root().Span())
-		if slices.ContainsFunc(by.ReadBy, func(member string) bool { return strings.Contains(source, member) }) {
-			out.add(e.readsIn(other.Root(), by.ReadBy))
+		if other, ok := e.Tree(name); ok {
+			source := other.Source(other.Root().Span())
+			if slices.ContainsFunc(by.ReadBy, func(member string) bool { return strings.Contains(source, member) }) {
+				out.add(e.readsIn(other.Root(), by.ReadBy))
+			}
 		}
 	}
-	for dir := path.Dir(t.Path()); by.Option != ""; dir = path.Dir(dir) {
-		for _, name := range by.Configured {
-			out.add(selected(string(e.support[path.Join(dir, name)]), by.Option))
-		}
-		if dir == "." || dir == "/" {
-			break
+	for option, files := range by.Configured {
+		for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
+			for _, name := range files {
+				out.add(selected(string(e.support[path.Join(dir, name)]), option))
+			}
+			if dir == "." || dir == "/" {
+				break
+			}
 		}
 	}
 	e.marks[by] = out

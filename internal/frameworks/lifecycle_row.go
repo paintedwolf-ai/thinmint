@@ -27,8 +27,7 @@ type LifecycleRow struct {
 
 	When     string `doc:"when" oneof:"before after around"`
 	Each     string `doc:"each" oneof:"test scope"`
-	Order    string `doc:"order" oneof:"written reversed"` // among the hooks of one scope
-	First    bool   `doc:"first"`                          // before the scope's other hooks with the same when and each
+	Order    string `doc:"order" oneof:"written reversed first"` // among the hooks of one scope. first: before the others with the same when and each
 	Instance string `doc:"instance" oneof:"test scope"`
 
 	Through  string   `doc:"through" oneof:"field parameter lazy context"`
@@ -61,10 +60,8 @@ type Convention struct {
 // project gives a meaning, and what in the project can read one. A member name
 // is enough for that, since a mark that is read is only unknown.
 type Marks struct {
-	ReadBy     []string `doc:"read_by,required"` // members, with the name of the mark as the first argument
-	Files      []string `doc:"files,required"`   // file names to look for in each directory outward
-	Option     string   `doc:"option"`           // the command line option that selects tests by their marks
-	Configured []string `doc:"configured"`       // the configuration files that can hold it, looked for in the same way
+	ReadBy     []string            `doc:"read_by,required"` // members, with the name of the mark as the first argument
+	Configured map[string][]string `doc:"configured"`       // by the option that selects tests by their marks, the configuration files that can hold it
 }
 
 // Rows says where the rows of a test come from and how they reach it.
@@ -101,7 +98,7 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "" && r.Asks == nil && r.Marks == nil, "a lifecycle row registers, modifies, provides or asks for something"},
 		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
 		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
-		{(r.Order != "" || r.First) && r.Registers != "hook", "only a hook has an order"},
+		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
 		{r.Modifiers != nil && r.By != "annotation" && r.By != "convention", "modifiers belong to a declaration, by: annotation or convention"},
 		{r.Composed && r.By != "annotation", "only an annotation can be composed"},
 		{r.Registers == "rows" && r.Rows == nil, "registers: rows needs rows"},
@@ -111,7 +108,6 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{(r.Matched != "" || r.Provides != "") && r.Through == "", "matched and provides need through"},
 		{r.Searched != nil && r.Matched != "name" && r.Asks == nil, "searched needs matched: name, or asks"},
 		{(r.Asks != nil || r.Marks != nil) && r.By != "annotation", "asks and marks belong to an annotation"},
-		{r.Marks != nil && (r.Marks.Option == "") != (r.Marks.Configured == nil), "option and configured belong together"},
 		{r.Shared && r.Registers != "provider", "only a provider is shared"},
 	} {
 		if f.found {

@@ -1543,19 +1543,19 @@ that code can use.
 annotation that has it. If that one is declared outside the tree, its effect is
 unknown. `title` takes places, and each one present is a name of the test. Any
 other key that takes places uses the first one present, since one argument can
-be passed by position or by label. `within` names the class around the test.
+be passed by position or by label. An argument of a registering call that no row reads
+changes nothing. That rests on the assumption that nothing chooses tests by it, which
+the test records, as for a tag of RSpec. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
 
 `marks` on an annotation row says that a member of its name without a row is a mark
-that only the project gives a meaning, as with pytest's `mark` or RSpec's metadata. By
-itself it changes nothing, and the test runs on the assumption that no installed
-plugin acts on it. `read_by` lists the members that read marks, and `files` where the
-project uses them. `option` and `configured` name the option that selects by marks and
-the configuration files that can hold it, which are read as data. A mark that one of
-them reads leaves unknown whether the test runs. So does any mark if a name there is
-not constant. Any other module of the project can be loaded as a plugin, so each of
-them is searched as well. Only a file named in `files` that stands in another
-directory is left out, since it is about the tests there.
+that only the project gives a meaning, as with pytest's `mark`. By itself it changes
+nothing, and the test runs on the assumption that no installed plugin acts on it.
+`read_by` lists the members that read marks. Any module of the project can be loaded as
+a plugin, so each is searched for them. `configured` gives, for an option that selects
+by marks, the configuration files that can hold it, which are read as data. A mark that
+one of these reads leaves unknown whether the test runs. So does any mark if a name
+there is not constant.
 
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
@@ -1572,9 +1572,9 @@ A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
 one. After-hooks run in reverse, on every exit. An override replaces the base's
 hook of the same name. In a scope, `order` is `written` or `reversed` when the
-framework documents it. `first: true` puts the hooks of a row before the scope's others
-with the same `when` and `each`, wherever they stand. Otherwise it is unknown and matters only if the hooks
-touch the same state. Whether a hook skips the test follows from its body. The
+framework documents it, or `first` when the hooks of a row run before the scope's others
+with the same `when` and `each`, wherever they stand. Without it the order is unknown,
+which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
 body of an `around` hook is split at its `yield` or at the call of its
 parameter.
 
