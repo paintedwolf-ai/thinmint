@@ -9,7 +9,7 @@ import (
 )
 
 func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) *graph.Check {
-	c := &graph.Check{Span: w.span(at), Kind: kind, Expr: textOf(at), Controls: slices.Clone(w.controls)}
+	c := &graph.Check{Span: w.span(at), Kind: kind, Expr: textOf(stated(at)), Controls: slices.Clone(w.controls)}
 	c.Operands = slices.DeleteFunc(operands, func(v *graph.Value) bool { return v == nil })
 	c.CallSite = c.Span
 	if w.frame.site != nil {
@@ -19,6 +19,22 @@ func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) 
 	w.test.SetOrder(c, w.nextOrder())
 	w.region.Checks = append(w.region.Checks, c)
 	return c
+}
+
+// stated is what a check says by itself. Where the language has a statement for
+// it, that is the condition, without the message or what the failure does.
+func stated(at syntax.Node) syntax.Node {
+	switch at.Kind() {
+	case syntax.Arm:
+		if test := at.One(syntax.PartTest); test.Valid() && len(at.All(syntax.PartPatterns)) == 0 {
+			return test
+		}
+	case syntax.Call:
+		if callee := at.One(syntax.PartCallee); callee.Kind() == syntax.Name && callee.Attr(syntax.AttrSpace) == "keyword" && len(at.All(syntax.PartArguments)) > 0 {
+			return at.All(syntax.PartArguments)[0]
+		}
+	}
+	return at
 }
 
 // compared reads a truth check of a comparison as the check it states.
