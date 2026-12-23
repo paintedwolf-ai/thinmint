@@ -25,6 +25,9 @@ rules:
   witness: feasible_path
   risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.
+  unsupported:
+    go: It is not known yet whether the result of a called function can be empty.
+    py: It is not known yet whether the result of a called function can be empty.
   examples:
   - name: py_match
     surface: py
@@ -804,6 +807,9 @@ rules:
   witness: paired_slice
   risk: If the inputs are empty, every modeled assertion passes without invoking its predicate.
   advice: Check a required result or cardinality if the operation must return something.
+  unsupported:
+    go: It is not known yet whether the result of a called function can be empty.
+    py: It is not known yet whether the result of a called function can be empty.
   examples:
   - name: py_match
     surface: py
