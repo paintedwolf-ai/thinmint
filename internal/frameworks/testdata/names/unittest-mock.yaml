@@ -3,7 +3,7 @@ framework: unittest-mock
 version: "CPython 3.15"
 source: https://github.com/python/cpython/blob/3.15/Lib/unittest/mock.py
 lists:
-- tables: [unittest-mock-checks, unittest-patch, unittest-mock, unittest-mock-any]
+- tables: [unittest-mock-checks, unittest-patch, unittest-mock, unittest-mock-patch, unittest-mock-any]
   command: |-
     { sed -n '/^__all__/,/^)/p' mock.py | grep -oE "'\w+'" | tr -d "'"
       grep -oE '^    (def [a-z]\w+|[a-z]\w+ = (_delegating_)?property)|funcopy\.\w+ = _CallList' mock.py |
