@@ -74,7 +74,7 @@ func TestHandlerOfFailedCheck(t *testing.T) {
 	// A throw leaves through the handler. A verdict that ends the test does not.
 	expect(t, test(func() drafts {
 		return drafts{try(st.Block(on("check", "a")), handler(st.Block())), on("check", "b")}
-	}), "truthy a; truthy b", "caught throw; truthy a; truthy b")
+	}), "truthy a; truthy b", "truthy a; caught throw; truthy b")
 	expect(t, test(func() drafts {
 		return drafts{try(st.Block(on("stop")), handler(st.Block())), on("check", "b")}
 	}), "fail")
@@ -91,12 +91,12 @@ func TestHandlerThatMayReport(t *testing.T) {
 	note := func() draft {
 		return st.N(syntax.Binding, st.P(syntax.PartTargets, st.Name("ok")), st.P(syntax.PartValues, st.Lit("bool", "false")))
 	}
-	expect(t, caught(quiet, quiet), "truthy a", "caught throw; truthy a")
+	expect(t, caught(quiet, quiet), "truthy a", "truthy a; caught throw")
 	// What the handler calls may fail the test.
-	expect(t, caught(other(), quiet), "truthy a", "caught throw; truthy a; unknown")
+	expect(t, caught(other(), quiet), "truthy a", "truthy a; caught throw; unknown")
 	// So may a later call that is told of the failure, but not one that is not.
-	expect(t, caught(note, other("ok")), "truthy a", "caught throw; truthy a; unknown")
-	expect(t, caught(quiet, other("a")), "truthy a", "caught throw; truthy a")
+	expect(t, caught(note, other("ok")), "truthy a", "truthy a; caught throw; unknown")
+	expect(t, caught(quiet, other("a")), "truthy a", "truthy a; caught throw")
 }
 
 func TestCleanupReplacesExit(t *testing.T) {
@@ -134,7 +134,7 @@ func TestExpectationThatAFailedCheckDoesNotMeet(t *testing.T) {
 			return drafts{st.Call(st.Name(callee), st.Name("AnyError"), lambda(on(inner, "a"))), on("check", "b")}
 		})
 	}
-	expect(t, around("raises", "assert"), "truthy a; fail", "caught throw; truthy a; throws AnyError; truthy b")
+	expect(t, around("raises", "assert"), "truthy a; fail", "truthy a; caught throw; throws AnyError; truthy b")
 	expect(t, around("expects", "assert"), "truthy a; fail")
 	// A call that nothing describes may throw something else.
 	expect(t, around("expects", "other"), "fail", "caught throw; throws AnyError; truthy b")
