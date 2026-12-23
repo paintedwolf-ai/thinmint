@@ -284,6 +284,9 @@ func TestPathLimitOfCaughtFailures(t *testing.T) {
 			if !slices.ContainsFunc(w.test.Paths, func(p *graph.Path) bool { return p.MayCatch && p.HasCaughtFailure() }) {
 				t.Errorf("%s: no path says that it stands for others", surface)
 			}
+			if on, known := w.test.OnModeledPath(last); !on || !known {
+				t.Errorf("%s: a path without a failure gets to the last check", surface)
+			}
 			if _, known := w.test.AllPathsExitBefore(last); known {
 				t.Errorf("%s: it is certain what comes before the last check", surface)
 			}
