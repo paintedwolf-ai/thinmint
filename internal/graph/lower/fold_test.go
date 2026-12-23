@@ -398,6 +398,17 @@ func TestFoldShortCircuitKnownTrueRunsRight(t *testing.T) {
 	assert.NotZero(t, x)
 }
 
+func TestFoldShortCircuitUndecidedCompound(t *testing.T) {
+	x := 1
+	if flag() {
+		x = 2
+	}
+	if assert.True(t, x == 2 && other() == 3) {
+		x = 3
+	}
+	assert.NotZero(t, x)
+}
+
 func TestFoldNearShortCircuitChecks(t *testing.T) {
 	x := 1
 	if flag() {
@@ -422,56 +433,157 @@ func TestFoldNearShortCircuitBypass(t *testing.T) {
 `
 		tests := lowerPython(t, map[string]string{"p_test.go": src})
 
-		// Known-failing first operand (x == 2) short-circuits before sideEffect()
-		// on every modeled path.
+		// 1. Known-failing first operand (x == 2) short-circuits before sideEffect()
+		// on non-empty modeled paths and reaches both the x == 2 check and NotZero.
 		knownFalse := tests["TestFoldShortCircuitKnownFalseSkipsRight"]
+		if len(knownFalse.Paths) == 0 {
+			t.Fatalf("TestFoldShortCircuitKnownFalseSkipsRight: got 0 paths, want > 0")
+		}
+		var kfEqCheck, kfNotZero *graph.Check
+		for _, c := range knownFalse.Checks {
+			if c.Span.Line == 16 && c.Kind == "equal" {
+				kfEqCheck = c
+			}
+			if c.Span.Line == 19 {
+				kfNotZero = c
+			}
+		}
+		if kfEqCheck == nil || kfNotZero == nil {
+			t.Fatalf("TestFoldShortCircuitKnownFalseSkipsRight: missing expected checks (eq=%v notZero=%v)", kfEqCheck != nil, kfNotZero != nil)
+		}
+		kfReachedEq, kfReachedNZ := false, false
 		for _, p := range knownFalse.Paths {
 			for _, op := range p.Operations {
 				if op.Name == "sideEffect" {
 					t.Errorf("TestFoldShortCircuitKnownFalseSkipsRight: sideEffect() should be bypassed on modeled paths when x == 2 is known false")
 				}
 			}
+			if slices.Contains(p.Checks, kfEqCheck) {
+				kfReachedEq = true
+			}
+			if slices.Contains(p.Checks, kfNotZero) {
+				kfReachedNZ = true
+			}
 		}
-		if len(knownFalse.Checks) < 2 {
-			t.Errorf("TestFoldShortCircuitKnownFalseSkipsRight: got %d checks, want >= 2", len(knownFalse.Checks))
+		if !kfReachedEq || !kfReachedNZ {
+			t.Errorf("TestFoldShortCircuitKnownFalseSkipsRight: reached eq=%v notZero=%v, want both true", kfReachedEq, kfReachedNZ)
 		}
 
-		// Known-true first operand (x == 1) reaches right operand other() == 3
-		// on modeled paths and preserves both check identities.
+		// 2. Known-true first operand (x == 1) executes other() == 3 on modeled paths
+		// and reaches both compound checks plus NotZero.
 		knownTrue := tests["TestFoldShortCircuitKnownTrueRunsRight"]
-		ranOther := false
+		if len(knownTrue.Paths) == 0 {
+			t.Fatalf("TestFoldShortCircuitKnownTrueRunsRight: got 0 paths, want > 0")
+		}
+		var ktLeft, ktRight, ktNotZero *graph.Check
+		for _, c := range knownTrue.Checks {
+			if c.Span.Line == 28 && c.Kind == "equal" {
+				if ktLeft == nil || c.Span.Column < ktLeft.Span.Column {
+					if ktLeft != nil {
+						ktRight = ktLeft
+					}
+					ktLeft = c
+				} else {
+					ktRight = c
+				}
+			}
+			if c.Span.Line == 31 {
+				ktNotZero = c
+			}
+		}
+		if ktLeft == nil || ktRight == nil || ktNotZero == nil {
+			t.Fatalf("TestFoldShortCircuitKnownTrueRunsRight: missing expected checks (left=%v right=%v notZero=%v)", ktLeft != nil, ktRight != nil, ktNotZero != nil)
+		}
+		ktRanOther, ktReachedBoth := false, false
 		for _, p := range knownTrue.Paths {
 			for _, op := range p.Operations {
 				if op.Name == "other" {
-					ranOther = true
+					ktRanOther = true
 				}
 			}
+			if slices.Contains(p.Checks, ktLeft) && slices.Contains(p.Checks, ktRight) && slices.Contains(p.Checks, ktNotZero) {
+				ktReachedBoth = true
+			}
 		}
-		if !ranOther {
-			t.Errorf("TestFoldShortCircuitKnownTrueRunsRight: expected other() to execute when x == 1 is known true")
-		}
-		if len(knownTrue.Checks) < 3 {
-			t.Errorf("TestFoldShortCircuitKnownTrueRunsRight: got %d checks, want >= 3", len(knownTrue.Checks))
+		if !ktRanOther || !ktReachedBoth {
+			t.Errorf("TestFoldShortCircuitKnownTrueRunsRight: ranOther=%v reachedBoth=%v, want both true", ktRanOther, ktReachedBoth)
 		}
 
-		// Short-circuit && of two testify checks: must preserve both the
+		// 3. Undecided folded selection feeding a compound check preserves both
+		// sides of the short-circuit bypass (other() skipped when x == 1, executed
+		// when x == 2) and reaches all check identities.
+		undecided := tests["TestFoldShortCircuitUndecidedCompound"]
+		if len(undecided.Paths) == 0 {
+			t.Fatalf("TestFoldShortCircuitUndecidedCompound: got 0 paths, want > 0")
+		}
+		var uLeft, uRight, uNotZero *graph.Check
+		for _, c := range undecided.Checks {
+			if c.Span.Line == 39 && c.Kind == "equal" {
+				if uLeft == nil || c.Span.Column < uLeft.Span.Column {
+					if uLeft != nil {
+						uRight = uLeft
+					}
+					uLeft = c
+				} else {
+					uRight = c
+				}
+			}
+			if c.Span.Line == 42 {
+				uNotZero = c
+			}
+		}
+		if uLeft == nil || uRight == nil || uNotZero == nil {
+			t.Fatalf("TestFoldShortCircuitUndecidedCompound: missing expected checks (left=%v right=%v notZero=%v)", uLeft != nil, uRight != nil, uNotZero != nil)
+		}
+		var uBypassOther, uRanOther bool
+		for _, p := range undecided.Paths {
+			ran := false
+			for _, op := range p.Operations {
+				if op.Name == "other" {
+					ran = true
+				}
+			}
+			if ran && slices.Contains(p.Checks, uLeft) && slices.Contains(p.Checks, uRight) {
+				uRanOther = true
+			}
+			if !ran && slices.Contains(p.Checks, uLeft) && slices.Contains(p.Checks, uNotZero) {
+				uBypassOther = true
+			}
+		}
+		if !uBypassOther || !uRanOther {
+			t.Errorf("TestFoldShortCircuitUndecidedCompound: bypassOther=%v ranOther=%v, want both true", uBypassOther, uRanOther)
+		}
+
+		// 4. Short-circuit && of two testify checks: must preserve both the
 		// bypass path (first check fails, second skipped) and the path where
-		// both checks execute, plus the failure exit on the first check.
+		// both checks execute, plus the failure exit identifying firstCheck.
 		both := tests["TestFoldNearShortCircuitChecks"]
+		if len(both.Paths) == 0 {
+			t.Fatalf("TestFoldNearShortCircuitChecks: got 0 paths, want > 0")
+		}
 		if len(both.Checks) != 3 {
 			t.Fatalf("TestFoldNearShortCircuitChecks: got %d checks, want 3", len(both.Checks))
 		}
-		var bypassPath, bothChecksPath, firstFailExit bool
-		for _, p := range both.Paths {
-			hasFirst, hasSecond := false, false
-			for _, c := range p.Checks {
-				if c.Span.Line == 39 && c.Span.Column < 30 {
-					hasFirst = true
-				}
-				if c.Span.Line == 39 && c.Span.Column >= 30 {
-					hasSecond = true
+		var firstCheck, secondCheck *graph.Check
+		for _, c := range both.Checks {
+			if c.Span.Line == 50 {
+				if firstCheck == nil || c.Span.Column < firstCheck.Span.Column {
+					if firstCheck != nil {
+						secondCheck = firstCheck
+					}
+					firstCheck = c
+				} else {
+					secondCheck = c
 				}
 			}
+		}
+		if firstCheck == nil || secondCheck == nil {
+			t.Fatalf("TestFoldNearShortCircuitChecks: missing line-50 checks")
+		}
+		var bypassPath, bothChecksPath, firstFailExit bool
+		for _, p := range both.Paths {
+			hasFirst := slices.Contains(p.Checks, firstCheck)
+			hasSecond := slices.Contains(p.Checks, secondCheck)
 			if hasFirst && !hasSecond {
 				bypassPath = true
 			}
@@ -479,7 +591,7 @@ func TestFoldNearShortCircuitBypass(t *testing.T) {
 				bothChecksPath = true
 			}
 			for _, ex := range p.Exits {
-				if ex.Check != nil && ex.Check.Span.Line == 39 && ex.Check.Span.Column < 30 {
+				if ex.Kind == "fail" && ex.Check == firstCheck {
 					firstFailExit = true
 				}
 			}
@@ -488,21 +600,27 @@ func TestFoldNearShortCircuitBypass(t *testing.T) {
 			t.Errorf("TestFoldNearShortCircuitChecks: bypassPath=%v bothChecksPath=%v firstFailExit=%v, want all true", bypassPath, bothChecksPath, firstFailExit)
 		}
 
-		// Short-circuit bypass guard: preserves both the path where ok() is
+		// 5. Short-circuit bypass guard: preserves both the path where ok() is
 		// false (assert.Equal skipped) and the path where assert.Equal runs.
 		bypass := tests["TestFoldNearShortCircuitBypass"]
+		if len(bypass.Paths) == 0 {
+			t.Fatalf("TestFoldNearShortCircuitBypass: got 0 paths, want > 0")
+		}
 		if len(bypass.Checks) != 2 {
 			t.Fatalf("TestFoldNearShortCircuitBypass: got %d checks, want 2", len(bypass.Checks))
 		}
+		var eqCheck *graph.Check
+		for _, c := range bypass.Checks {
+			if c.Span.Line == 61 {
+				eqCheck = c
+			}
+		}
+		if eqCheck == nil {
+			t.Fatalf("TestFoldNearShortCircuitBypass: missing line-61 check")
+		}
 		var skippedCheck, ranCheck bool
 		for _, p := range bypass.Paths {
-			hasEq := false
-			for _, c := range p.Checks {
-				if c.Span.Line == 50 {
-					hasEq = true
-				}
-			}
-			if hasEq {
+			if slices.Contains(p.Checks, eqCheck) {
 				ranCheck = true
 			} else {
 				skippedCheck = true
