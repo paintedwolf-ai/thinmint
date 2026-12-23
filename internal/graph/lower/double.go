@@ -86,12 +86,28 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 			r.standing.promises[v] = yes
 		}
 		r.configure(v, s, nil)
+		r.holds(v, s)
 		return v
 	}
 	if s.Row.During != "" {
 		s.Unknown = append(slices.Clone(s.Unknown), "replaces") // it stands in for something, and does not say what
 	}
 	return r.opened(s, on, operands)
+}
+
+// holds puts what the maker of a double was given into its members. One that takes
+// its members from a type fails for a name that the type does not have.
+func (r doubles) holds(v *graph.Value, s checks.Step) {
+	for _, o := range s.Operands {
+		if o.Role != frameworks.AsMember {
+			continue
+		}
+		r.set(r.memberSlot(v, o.Label), r.valueOf(o.Node))
+		if !v.DoubleAutoMembers {
+			v.Origin.Total = false
+			call{walker: r.walker, at: s.At}.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, s.At, nil)
+		}
+	}
 }
 
 // receiver is the value that a link was reached through.
