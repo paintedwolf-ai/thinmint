@@ -134,11 +134,7 @@ func (w *walker) ending(fn syntax.Node, v *graph.Value) *graph.Value {
 
 // enter runs a function at a call. Its checks and exits belong to the test.
 func (c call) enter(fn *closure) *graph.Value {
-	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
-	if f.site == nil {
-		at := c.span(c.at)
-		f.site = &at
-	}
+	f := c.frameOf(fn)
 	if reason := c.refuses(f); reason != "" {
 		return c.unresolved(reason)
 	}
@@ -158,6 +154,41 @@ func (c call) enter(fn *closure) *graph.Value {
 		c.in("helper", c.at, false, run)
 	}
 	return v
+}
+
+func (c call) frameOf(fn *closure) *frame {
+	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
+	if f.site == nil {
+		at := c.span(c.at)
+		f.site = &at
+	}
+	return f
+}
+
+// through enters a function of the code under test. The call is a fact of the
+// test, and its results stand for what the function gave.
+func (c call) through(fn *closure, s *summary) *graph.Value {
+	op := c.operation().Origin
+	c.describe(op, fn.node, s)
+	gave := c.enter(fn)
+	if gave == nil {
+		return op.Results[0]
+	}
+	all := []*graph.Value{gave}
+	if gave.Kind == collectionKind && gave.Name == "tuple" && len(op.ResultTypes) > 1 && len(gave.Args) == len(op.ResultTypes) {
+		all = gave.Args
+	}
+	op.Returned = all[0]
+	for i, v := range c.results(c.at, op, len(all)) {
+		known := c.about[all[i]]
+		known.stands = all[i]
+		c.about[v] = known
+		v.Deps, v.Unknown, v.AlwaysTruthy = append(v.Deps, all[i]), all[i].Unknown, all[i].AlwaysTruthy
+		if v.Type == "" {
+			v.Type = all[i].Type
+		}
+	}
+	return op.Results[0]
 }
 
 func (w *walker) refuses(f *frame) string {
