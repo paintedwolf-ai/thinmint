@@ -153,7 +153,7 @@ shared:
   grouping:
     escape: grouping
     given:
-      kinds: [as_expression, binary_expression, call_expression, member_expression, non_null_expression, satisfies_expression, subscript_expression, unary_expression, update_expression]
+      kinds: [as_expression, await_expression, binary_expression, call_expression, member_expression, non_null_expression, satisfies_expression, subscript_expression, unary_expression, update_expression]
       prefix: ["'typeof'", "'void'"]
       right: ["'**'"]
       rank_1: ["'??'", "'||'"]
@@ -697,7 +697,10 @@ kinds:
         all:
           - {is: arm, parts: {test: {field: condition}, body: {field: consequence, as: block}}}
           - {is: arm, parts: {body: {field: alternative, as: block}}}
-  await_expression: {is: await, parts: {value: {child: [expression]}}}
+  await_expression:
+    cases:
+      - {when: [{has: {self: true}}], use: grouping}
+      - {is: await, parts: {value: {child: [expression]}}}
   yield_expression:
     cases:
       - {when: [{has: {child: ["'*'"]}}], is: yield, set: {form: each}, parts: {value: {child: [expression]}}}

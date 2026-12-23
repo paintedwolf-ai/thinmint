@@ -16,6 +16,24 @@ groups:
   pattern: ["'_'", literal, negative_literal, captured_pattern, const_block, generic_pattern, macro_invocation, mut_pattern, or_pattern, range_pattern, ref_pattern, reference_pattern, remaining_field_pattern, scoped_identifier, slice_pattern, struct_pattern, tuple_pattern, tuple_struct_pattern]
   type: [abstract_type, array_type, bounded_type, dynamic_type, function_type, generic_type, higher_ranked_trait_bound, macro_invocation, metavariable, never_type, pointer_type, primitive_type, reference_type, removed_trait_bound, scoped_type_identifier, tuple_type, type_identifier, unit_type, bracketed_type]
 shared:
+  # The grammar ends a range before a parenthesis and before -, * and &.
+  grouping:
+    escape: grouping
+    given:
+      kinds: [assignment_expression, await_expression, binary_expression, call_expression, field_expression, index_expression, range_expression, reference_expression, try_expression, type_cast_expression, unary_expression]
+      right: ["'='"]
+      rank_1: ["'='"]
+      rank_2: ["'..'"]
+      rank_3: ["'||'"]
+      rank_4: ["'&&'"]
+      rank_5: ["'!='", "'<'", "'<='", "'=='", "'>'", "'>='"]
+      rank_6: ["'|'"]
+      rank_7: ["'^'"]
+      rank_8: ["'&'"]
+      rank_9: ["'<<'", "'>>'"]
+      rank_10: ["'+'", "'-'"]
+      rank_11: ["'%'", "'*'", "'/'"]
+      rank_12: ["'as'"]
   # An attribute stands before its item as a sibling, or inside an arm, a field of a literal and an argument.
   has_cfg: {in: [{leading: [attribute_item]}, {child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}
   cfg: {any: [{every: {self: true, where: [{has: {leading: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}], at: 2}}]}, is: operator, set: {ops: and}, parts: {operands: {leading: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}}}, {leading: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}]}
@@ -294,6 +312,7 @@ kinds:
   # Expressions
   call_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {field: function}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {when: [{of: {field: function}, kind: [generic_function]}], is: call, set: {form: plain}, parts: {callee: {in: [{field: function}, {field: function}]}, type_arguments: {in: [{field: function}, {field: type_arguments}]}, arguments: {field: arguments}}}
       - {is: call, set: {form: plain}, parts: {callee: {field: function}, arguments: {field: arguments}}}
@@ -301,35 +320,51 @@ kinds:
   generic_function: {field: function, ignores: {type_arguments: they choose types and the function stays the same}}
   field_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {field: value}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: member, parts: {object: {field: value}, name: {every: {field: field}, is: name, set: {text: {from: {item: true}, decode: rust_name}}}}}
   index_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {child: [expression], at: 1}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: index, parts: {object: {child: [expression], at: 1}, keys: {child: [expression], at: 2}}}
   await_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{has: {child: [break_expression]}}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: await, parts: {value: {child: [expression]}}}
   try_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{has: {child: [break_expression]}}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: operator, set: {ops: propagate}, parts: {operands: {child: [expression]}}}
   parenthesized_expression: {transparent: true}
-  unary_expression: {is: operator, set: {ops: {from: {child: ["'-'", "'*'", "'!'"]}, values: {"-": neg, "*": dereference, "!": not}}}, parts: {operands: {child: [expression]}}}
-  reference_expression: {is: operator, set: {ops: address}, parts: {operands: {field: value}}, ignores: {"'const'": a pointer to the same place, "'raw'": a pointer to the same place, mutable_specifier: a write shows it}}
+  unary_expression:
+    cases:
+      - {when: [{has: {self: true}}], use: grouping}
+      - {is: operator, set: {ops: {from: {child: ["'-'", "'*'", "'!'"]}, values: {"-": neg, "*": dereference, "!": not}}}, parts: {operands: {child: [expression]}}}
+  reference_expression:
+    cases:
+      - {when: [{has: {self: true}}], use: grouping}
+      - {is: operator, set: {ops: address}, parts: {operands: {field: value}}, ignores: {"'const'": a pointer to the same place, "'raw'": a pointer to the same place, mutable_specifier: a write shows it}}
   binary_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {field: left}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: operator, set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, "<": lt, "<=": le, ">": gt, ">=": ge, "&&": and, "||": or, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, "|": bit_or, "^": bit_xor, "<<": shl, ">>": shr}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
-  assignment_expression: {is: binding, parts: {targets: {field: left}, values: {field: right}}}
+  assignment_expression:
+    cases:
+      - {when: [{has: {self: true}}], use: grouping}
+      - {is: binding, parts: {targets: {field: left}, values: {field: right}}}
   compound_assignment_expr: {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "%=": mod, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "<<=": shl, ">>=": shr}}}, parts: {targets: {field: left}, values: {field: right}}}
   type_cast_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {field: value}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: conversion, set: {form: cast}, parts: {value: {field: value}, type: {field: type}}}
   range_expression:
     cases:
+      - {when: [{has: {self: true}}], use: grouping}
       - {when: [{has: {child: [break_expression], before: "'..'"}}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {when: [{has: {child: ["'..='"]}}], is: range, set: {inclusive: true}, parts: {from: {child: [expression], before: "'..='"}, to: {child: [expression], after: "'..='"}}}
       - {when: [{has: {child: ["'...'"]}}], is: range, set: {inclusive: true}, parts: {from: {child: [expression], before: "'...'"}, to: {child: [expression], after: "'...'"}}}

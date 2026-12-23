@@ -22,10 +22,10 @@ import (
 // and more than or. What stands in parentheses stays together.
 func group(c *converter, it item, given groups, rest *rule) []*Draft {
 	if it.node.chained {
-		return c.make(it, rest) // the first node groups it
+		return c.plain(it, rest) // the first node groups it
 	}
 	c.chain(it.node, given["kinds"])
-	out := c.make(it, rest)
+	out := c.plain(it, rest)
 	if len(out) == 1 {
 		g := grouping{tight: c.tight(given), patterns: out[0].Kind == Pattern}
 		g.add(out[0], out[0].Span)
@@ -170,6 +170,8 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		case len(operands) == 1 && after(&operands[0]):
 			prefix(map[bool]string{true: "try", false: d.Attrs[AttrOps]}[d.Attrs[AttrOps] == string(OpAttempt)])
 			l.last = &operands[0]
+		case len(operands) == 1: // x?
+			l.rank, l.first = rankSuffix, &operands[0]
 		}
 	case Conversion:
 		value := d.Parts[PartValue]
@@ -196,8 +198,12 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 			l.ends, l.last = append(l.ends, value[0]), &value[0].Parts[PartOperands][0]
 		}
 	case Await:
-		prefix("await")
-		l.last = &d.Parts[PartValue][0]
+		if value := &d.Parts[PartValue][0]; after(value) {
+			prefix("await")
+			l.last = value
+		} else { // x.await
+			l.rank, l.first = rankSuffix, value
+		}
 	case Member:
 		if only(d, PartObject) != nil {
 			l.rank, l.first = rankSuffix, &d.Parts[PartObject][0]
@@ -210,7 +216,7 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		arguments := d.Parts[PartArguments]
 		switch callee := only(d, PartCallee); {
 		case callee == nil:
-		case len(arguments) == 1 && callee.Attrs[AttrSpace] == "keyword" && slices.Contains(t.words, callee.Attrs[AttrText]): // typeof x
+		case len(arguments) == 1 && only(arguments[0], PartValue) != nil && callee.Attrs[AttrSpace] == "keyword" && slices.Contains(t.words, callee.Attrs[AttrText]): // typeof x
 			l.rank, l.last = rankPrefix, &arguments[0].Parts[PartValue][0]
 			l.ends = append(l.ends, arguments[0])
 		case len(arguments) == 1 && callee.Kind == Member && only(callee, PartObject) != nil && t.apart(callee): // a to b
@@ -307,6 +313,10 @@ func (g *grouping) add(d *Draft, at Span) {
 		for _, d := range l.starts {
 			d.Span = Span{g.at.Line, g.at.Column, g.at.Start, d.Span.End}
 		}
+		if last := g.ends(l); last != nil {
+			g.add(last, Span{last.Span.Line, last.Span.Column, first.Span.End, at.End})
+			return
+		}
 	}
 	if l.last == nil {
 		g.operand, g.at = l.node, l.node.Span
@@ -316,6 +326,42 @@ func (g *grouping) add(d *Draft, at Span) {
 	last := (*l.last).Span
 	last.End = at.End
 	g.add(*l.last, last)
+}
+
+// ends gives an open range its end. A grammar can read `a..(b)` as `(a..)(b)`
+// and `a..-b` as `(a..) - b`. It returns what is left to read.
+func (g *grouping) ends(l link) *Draft {
+	from, d := g.operand, l.node
+	if from.Kind != Range || len(from.Parts[PartTo]) > 0 || g.at != from.Span {
+		return nil
+	}
+	var end *Draft
+	switch arguments, operands := d.Parts[PartArguments], d.Parts[PartOperands]; {
+	case d.Kind == Call && len(arguments) == 1 && len(arguments[0].Parts[PartValue]) == 1:
+		end = arguments[0].Parts[PartValue][0]
+	case d.Kind == OperatorNode && len(operands) == 2 && signs[d.Attrs[AttrOps]] != "":
+		at := operands[1].Span
+		sign := g.tokenBefore(from.Span.End, at)
+		end = &Draft{Kind: OperatorNode, Span: Span{sign.Line, sign.Column, sign.Start, at.End}, Attrs: map[Attr]string{AttrOps: signs[d.Attrs[AttrOps]]}, Parts: map[Part][]*Draft{PartOperands: {operands[1]}}}
+	default:
+		return nil
+	}
+	from.put(PartTo, []*Draft{end})
+	open := link{node: from, last: &from.Parts[PartTo][0], ends: []*Draft{from}, rank: g.ranks[".."]}
+	g.open = append(g.open, open)
+	return end
+}
+
+// signs has the operator that a token is without an operand before it.
+var signs = map[string]string{string(OpSub): string(OpNeg), string(OpAdd): string(OpPos), string(OpMul): string(OpDereference), string(OpBitAnd): string(OpAddress)}
+
+// tokenBefore returns the place of the last token between from and an operand,
+// where only parentheses may follow it.
+func (t tight) tokenBefore(from int, operand Span) Span {
+	text := strings.TrimRight(string(t.source[from:operand.Start]), "( \t\r\n")
+	at := from + max(len(text)-1, 0)
+	line := operand.Line - strings.Count(string(t.source[at:operand.Start]), "\n")
+	return Span{Line: line, Column: at - strings.LastIndexByte(string(t.source[:at]), '\n'), Start: at, End: at + 1}
 }
 
 // close gives the open operators that bind more than the next one their operand.

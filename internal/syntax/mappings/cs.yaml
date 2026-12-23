@@ -18,7 +18,7 @@ groups:
   _conditional: [_item, _plain_expression, _name, attribute_list, collection_element, enum_member_declaration, parenthesized_expression]
   _link: [conditional_access_expression, element_access_expression, invocation_expression, member_access_expression]
   # The grammar can take one of these as a whole where only its end belongs.
-  _loose: [_link, as_expression, binary_expression, cast_expression, is_expression, is_pattern_expression, postfix_unary_expression, prefix_unary_expression]
+  _loose: [_link, as_expression, await_expression, binary_expression, cast_expression, is_expression, is_pattern_expression, postfix_unary_expression, prefix_unary_expression]
   # Whatever can stand around parentheses.
   _around: [_plain_expression, _statement, argument, arrow_expression_clause, attribute_argument, expression_element, interpolation, spread_element, switch_expression_arm, variable_declarator, when_clause, where_clause, select_clause, from_clause]
   # These hold one expression.
@@ -128,7 +128,7 @@ shared:
   link: {in: [{field: arguments}, {child: [argument]}]}
   # The grammar reads `x is A && b` as `x is (A && b)`, `not A and B` as
   # `not (A and B)`, and `!a?.b` as `(!a)?.b`.
-  grouping: {escape: grouping, given: {kinds: [_link, and_pattern, as_expression, binary_expression, cast_expression, constant_pattern, is_expression, is_pattern_expression, negated_pattern, or_pattern, postfix_unary_expression, prefix_unary_expression, relational_pattern], right: ["'??'"], rank_1: ["'??'"], rank_2: ["'||'"], rank_3: ["'&&'"], rank_4: ["'|'"], rank_5: ["'^'"], rank_6: ["'&'"], rank_7: ["'!='", "'=='"], rank_8: ["'as'", "'is'", "'<'", "'<='", "'>'", "'>='"], rank_9: ["'<<'", "'>>'", "'>>>'"], rank_10: ["'+'", "'-'"], rank_11: ["'%'", "'*'", "'/'"]}}
+  grouping: {escape: grouping, given: {kinds: [_link, and_pattern, as_expression, await_expression, binary_expression, cast_expression, conditional_expression, constant_pattern, is_expression, is_pattern_expression, negated_pattern, or_pattern, postfix_unary_expression, prefix_unary_expression, relational_pattern], right: ["'?'", "'??'"], rank_1: ["'?'"], rank_2: ["'??'"], rank_3: ["'||'"], rank_4: ["'&&'"], rank_5: ["'|'"], rank_6: ["'^'"], rank_7: ["'&'"], rank_8: ["'!='", "'=='"], rank_9: ["'as'", "'is'", "'<'", "'<='", "'>'", "'>='"], rank_10: ["'<<'", "'>>'", "'>>>'"], rank_11: ["'+'", "'-'"], rank_12: ["'%'", "'*'", "'/'"]}}
 kinds:
   # ---- file
   compilation_unit:
@@ -747,6 +747,9 @@ kinds:
   binary_expression:
     cases:
     - {when: [{has: {all: [{field: left}, {field: right}], where: [{kind: [_loose]}]}}], use: grouping}
+    # The language reads a name with < > before a parenthesis as a call.
+    - {when: [{of: {field: operator}, kind: ["'>'"]}, {of: {field: left}, kind: [binary_expression]}, {of: {in: [{field: left}, {field: operator}]}, kind: ["'<'"]}], opaque: the grammar reads type arguments as a comparison}
+    - {when: [{of: {field: operator}, kind: ["'>'"]}, {of: {field: left}, kind: [generic_name]}], opaque: the grammar reads a shift as type arguments}
     - {is: operator, set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, "<": lt, "<=": le, ">": gt, ">=": ge, "&&": and, "||": or, "??": coalesce, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, "|": bit_or, "^": bit_xor, "<<": shl, ">>": shr, ">>>": ushr}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   conditional_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: consequence}}}, {is: arm, parts: {body: {field: alternative}}}]}}}
   is_expression:
@@ -786,6 +789,7 @@ kinds:
   # A cast to a number or to bool changes the value. Any other cast checks the type.
   cast_expression:
     cases:
+    - {when: [{has: {in: [{field: value}, {child: ["'^'"]}]}}], opaque: "the grammar reads (a[i]) ^ b as a cast to an array"}
     - {when: [{of: {field: type}, word: [bool, byte, char, decimal, double, float, int, long, nint, nuint, sbyte, short, uint, ulong, ushort]}], is: conversion, set: {form: cast}, parts: {value: {field: value}, type: {use: type}}}
     - {is: conversion, set: {form: checked}, parts: {value: {field: value}, type: {use: type}}}
   lambda_expression:
@@ -793,7 +797,10 @@ kinds:
     - {when: [{of: {field: body}, kind: [block]}], is: lambda, set: {async: {has: {use: async}}, returns: self, value: explicit}, parts: {parameters: {field: parameters}, result: {use: type}, body: {field: body}}, ignores: {attribute_list: about the function and no value, preproc_if_in_attribute_list: about the function and no value}}
     - {is: lambda, set: {async: {has: {use: async}}, returns: self, value: last}, parts: {parameters: {field: parameters}, result: {use: type}, body: {field: body}}, ignores: {attribute_list: about the function and no value, preproc_if_in_attribute_list: about the function and no value}}
   anonymous_method_expression: {is: lambda, set: {async: {has: {use: async}}, returns: self, value: explicit}, parts: {parameters: {field: parameters}, body: {child: [block]}}}
-  await_expression: {is: await, parts: {value: {child: [_expression]}}}
+  await_expression:
+    cases:
+    - {when: [{of: {child: [_expression]}, kind: [_loose]}], use: grouping}
+    - {is: await, parts: {value: {child: [_expression]}}}
   ref_expression: {is: operator, set: {ops: address}, parts: {operands: {child: [_expression]}}}
   range_expression: {is: range, parts: {from: {child: [_expression], before: "'..'"}, to: {child: [_expression], after: "'..'"}}}
   typeof_expression: {field: type}
