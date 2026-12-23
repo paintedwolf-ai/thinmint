@@ -46,6 +46,42 @@ func (f *file) left() bool {
 	})
 }
 
+// ignored reports whether no build reads a file with this name.
+func (f *file) ignored() bool {
+	return slices.ContainsFunc(f.rules.ImportPath.Ignored, func(s string) bool { return strings.HasPrefix(path.Base(f.path), s) })
+}
+
+// prune forgets what is declared in an arm that no build with tests has.
+func (f *file) prune() {
+	for _, s := range f.scopes {
+		for name, ds := range s.names {
+			s.names[name] = slices.DeleteFunc(ds, func(d *decl) bool { return f.unbuilt(d.from) })
+		}
+	}
+}
+
+func (f *file) unbuilt(n syntax.Node) bool {
+	for ; n.Valid(); n = n.Parent() {
+		branch := n.Parent()
+		if n.Kind() != syntax.Arm || branch.Attr(syntax.AttrDecided) != "build" {
+			continue
+		}
+		for _, arm := range branch.All(syntax.PartArms) {
+			holds, known := f.built(arm.One(syntax.PartTest))
+			if arm == n {
+				if known && !holds {
+					return true
+				}
+				break
+			}
+			if known && holds {
+				return true // an arm before it is the one that is built
+			}
+		}
+	}
+	return false
+}
+
 // built evaluates a build condition. known is false if it depends on a name
 // that the rules do not give.
 func (f *file) built(test syntax.Node) (holds, known bool) {

@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -225,7 +226,12 @@ func (w walker) entries(n syntax.Node, entries []syntax.Node, home syntax.Node) 
 		}
 		d := &decl{kind: imported, name: name, node: value, said: value, from: n, home: home, entry: e}
 		if w.passesOn(n) {
-			w.exports[name] = d
+			if key := e.One(syntax.PartKey); key.Valid() && !n.One(syntax.PartPath).Valid() {
+				d.name = textOf(key) // the name that the file itself has for it
+			}
+			if home == w.root {
+				w.exports[textOf(value)] = d
+			}
 			w.said[value] = d
 		} else {
 			w.add(d)
@@ -238,6 +244,8 @@ func (w walker) entries(n syntax.Node, entries []syntax.Node, home syntax.Node) 
 func (f *file) passesOn(n syntax.Node) bool {
 	return n.Has(syntax.IsReexport) && f.rules.ImportPath.By != language.Module
 }
+
+var version = regexp.MustCompile(`(^|\.)v[0-9]+$`)
 
 // wholeName is the local name of a whole import that states none.
 func (f *file) wholeName(n syntax.Node) string {
@@ -253,7 +261,14 @@ func (f *file) wholeName(n syntax.Node) string {
 	case language.First:
 		return parts[0]
 	case language.Last:
-		return parts[len(parts)-1]
+		name := parts[len(parts)-1]
+		if !f.rules.ImportPath.Versioned {
+			return name
+		}
+		if name = version.ReplaceAllString(name, ""); name == "" && len(parts) > 1 {
+			return parts[len(parts)-2]
+		}
+		return name
 	}
 	return ""
 }

@@ -300,6 +300,8 @@ func whole(p []piece, ok bool) ([]piece, bool) {
 	return p, ok
 }
 
+var kotlinContent = namesIn("kotlin").kind("string_content")
+
 func parentText(l literal) string { return textOf(l.node.Parent(), l.source) }
 
 // kotlinPart reads one stretch of a string that has other parts. The grammar
@@ -307,7 +309,7 @@ func parentText(l literal) string { return textOf(l.node.Parent(), l.source) }
 func kotlinPart(l literal) ([]piece, bool) {
 	raw := strings.HasPrefix(parentText(l), `"""`)
 	stretch := func(n *node) string {
-		if n == nil || n.Kind() != "string_content" {
+		if !n.is(kotlinContent) {
 			return ""
 		}
 		return textOf(n, l.source)

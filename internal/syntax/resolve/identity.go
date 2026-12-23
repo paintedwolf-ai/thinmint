@@ -63,12 +63,6 @@ type Binding struct {
 	Module, Name string
 }
 
-// Assumption is what an identity relies on without evidence in the source.
-type Assumption struct {
-	Reason, Name string
-	At           syntax.Node
-}
-
 // style is how a surface writes a full name.
 type style struct {
 	root, separator string

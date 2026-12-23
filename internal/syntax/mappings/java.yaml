@@ -197,7 +197,7 @@ kinds:
   formal_parameters: {transparent: true}
   formal_parameter: {is: parameter, parts: {annotations: {use: annotations}, target: {field: name}, type: {use: type}}}
   spread_parameter: {is: parameter, set: {variadic: list}, parts: {annotations: {use: annotations}, target: {in: [{child: [variable_declarator]}, {field: name}]}, type: {child: [_type]}}, ignores: {_annotation: about the type and no value}}
-  receiver_parameter: {transparent: none}
+  receiver_parameter: {transparent: none, ignores: {any: it types the receiver and takes no argument}}
   inferred_parameters: {transparent: true}
   variable_declarator: {transparent: true}
 
@@ -368,7 +368,7 @@ kinds:
     # new int[n][m] is built from its sizes
     - {is: call, set: {form: construct}, parts: {callee: {is: type, set: {form: list}, parts: {arguments: {field: type}}}, arguments: {in: [{field: dimensions, where: [{kind: [dimensions_expr]}]}, {child: [_expression]}], as: argument}}, ignores: {_annotation: about the type and no value}}
   dimensions_expr: {transparent: true}
-  dimensions: {transparent: none}
+  dimensions: {transparent: none, ignores: {_annotation: about the type and no value}}
   array_initializer: {is: collection, set: {form: list}, parts: {entries: {child: [_expression, array_initializer], as: entry}}}
   field_access:
     cases:

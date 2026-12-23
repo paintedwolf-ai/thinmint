@@ -174,3 +174,20 @@ func TestCppConstexprIfIsDecidedByTheBuild(t *testing.T) {
 		})
 	}
 }
+
+// Whether < opens template arguments depends on what stands before it.
+func TestCppShiftAfterLess(t *testing.T) {
+	t.Parallel()
+	for source, want := range map[string]bool{
+		"a < (b) >> (c)": true, "a < b >> c": true, "i < 8 >> 1": true, "N::a < (b) >> (c)": true, "a < (b) >>= (c)": true,
+		"v<T> > 3": false, "a < c": false, "(b) >> (c)": false, "a.b < (c) >> (d)": false, "a < (b >> c)": false,
+	} {
+		lost := false
+		walk(parseCpp(t, "void f() { x = "+source+"; }").Root(), func(n syntax.Node) {
+			lost = lost || n.Kind() == syntax.Opaque || n.Kind() == syntax.Loss
+		})
+		if lost != want {
+			t.Errorf("%s: incomplete is %v", source, lost)
+		}
+	}
+}
