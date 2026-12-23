@@ -87,12 +87,17 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 }
 
 // breadth says which failures an expectation takes. One that asks for more than
-// a type is not broad.
+// a type is not broad. A type that nothing describes may be another name of the
+// root.
 func (r *reading) breadth(c *graph.Check, types []syntax.Node, asksMore bool) {
 	for _, t := range types {
 		id := r.Identity(t)
-		if r.broad(id) && !asksMore {
+		switch {
+		case asksMore:
+		case r.broad(id):
 			c.Variant = "root_failure"
+		case c.Variant == "" && !r.described(id):
+			c.Variant = "unknown_failure"
 		}
 		c.ExpectedFailures = append(c.ExpectedFailures, typeNamed(id, t))
 	}
