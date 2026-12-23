@@ -28,9 +28,7 @@ func (w *knowledge) equality(v *graph.Value) graph.Equality {
 	}
 	of := w.about[v].instance
 	if from := w.about[v].from; of == nil && from.Valid() && from.Kind() == syntax.Call {
-		if id := w.names.Type(from); id.Exact() && len(id.Assumed) == 0 {
-			of = &id
-		}
+		of = w.madeBy(from, maxDepth)
 	}
 	methods := w.rules.OperatorUser[string(syntax.OpEq)]
 	if of == nil || of.Outcome != resolve.Definite || of.Decl.Kind() != syntax.Class || len(methods) == 0 {
@@ -54,4 +52,49 @@ func (w *knowledge) equality(v *graph.Value) graph.Equality {
 		}
 	}
 	return graph.EqualityIdentity
+}
+
+// madeBy is the class of the object that a call makes, itself or in the one
+// function that it calls. It is nil if any way through can give something else.
+func (w *knowledge) madeBy(call syntax.Node, depth int) *resolve.Identity {
+	if id := w.names.Type(call); id.Exact() && len(id.Assumed) == 0 {
+		return &id
+	}
+	fns, complete, assumed := w.names.Functions(call.One(syntax.PartCallee))
+	if !complete || len(fns) != 1 || len(assumed) > 0 || depth == 0 {
+		return nil
+	}
+	fn := fns[0]
+	items := fn.One(syntax.PartBody).All(syntax.PartItems)
+	if fn.Has(syntax.IsAsync) || fn.Has(syntax.IsGenerator) || len(items) == 0 || items[len(items)-1].Kind() != syntax.Exit {
+		return nil
+	}
+	var of *resolve.Identity
+	same := true
+	var walk func(syntax.Node)
+	walk = func(n syntax.Node) {
+		switch {
+		case !same, n.Kind() == syntax.Function, n.Kind() == syntax.Lambda, n.Kind() == syntax.Class:
+			return
+		case n.Kind() == syntax.Yield:
+			same = false
+			return
+		case n.Kind() == syntax.Exit && n.Attr(syntax.AttrForm) == byReturn:
+			var id *resolve.Identity
+			if v := n.One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Call {
+				id = w.madeBy(v, depth-1)
+			}
+			same = id != nil && (of == nil || of.Decl == id.Decl)
+			of = id
+			return
+		}
+		for _, c := range n.Children() {
+			walk(c)
+		}
+	}
+	walk(fn.One(syntax.PartBody))
+	if !same {
+		return nil
+	}
+	return of
 }
