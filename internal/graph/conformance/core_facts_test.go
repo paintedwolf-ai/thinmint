@@ -1249,3 +1249,56 @@ func TestConstantOfAModule(t *testing.T) {
 		}
 	}
 }
+
+// TestBuiltinRunsAMethodOfItsArgument asks what is certain of a builtin that runs
+// a method of what it is given. The method can throw, and it can write.
+func TestBuiltinRunsAMethodOfItsArgument(t *testing.T) {
+	const shop = "class Basket:\n    def __init__(self, n):\n        self.n = n\n\n    def %s(self):\n        self.n += 1\n        raise ValueError(self.n)\n"
+	for _, c := range []struct{ call, method, plain string }{
+		{"len", "__len__", "[1, 2]"},
+		{"str", "__str__", "3"},
+		{"all", "__iter__", "[True, False]"},
+		{"zip", "__iter__", "[1, 2]"},
+		{"enumerate", "__iter__", "[1, 2]"},
+		{"reversed", "__reversed__", "[1, 2]"},
+	} {
+		for argument, certain := range map[string]bool{c.plain: true, "Basket(1)": false, "given()": false} {
+			files := python("from elsewhere import given\nfrom shop import Basket\n\ndef test_it():\n    x = " + argument + "\n    y = " + c.call + "(x)\n    assert y\n")
+			files["shop.py"] = fmt.Sprintf(shop, c.method)
+			ops := lowered(t, files).Operations
+			i := slices.IndexFunc(ops, func(o *graph.Operation) bool { return o.Name == c.call })
+			if i < 0 {
+				t.Errorf("%s(%s): no operation", c.call, argument)
+				continue
+			}
+			if op := ops[i]; op.Total != certain || op.Pure != certain {
+				t.Errorf("%s(%s): total %t, pure %t, want %t for both", c.call, argument, op.Total, op.Pure, certain)
+			}
+		}
+	}
+}
+
+// In Go it is the method String or Error that fmt and an error run. What String
+// throws stays in fmt, so only what it writes counts there.
+func TestTextOfAValueRunsItsMethod(t *testing.T) {
+	const shop = "package shop\n\nvar calls int\n\ntype own struct{}\n\nfunc (own) String() string {\n\tcalls++\n\tpanic(calls)\n}\n\nfunc (own) Error() string {\n\tcalls++\n\tpanic(calls)\n}\n\nfunc failed() error { return own{} }\n"
+	for _, c := range []struct {
+		name, body string
+		throws     bool // what the method throws comes out
+	}{
+		{"fmt.Sprint", "x := fmt.Sprint(own{})", false},
+		{"err.Error", "err := failed()\n\tx := err.Error()", true},
+	} {
+		files := golang("import (\n\t\"fmt\"\n\t\"testing\"\n)\n\nfunc TestIt(t *testing.T) {\n\t" + c.body + "\n\tif x != \"a\" {\n\t\tt.Fatal(fmt.Errorf(x))\n\t}\n}\n")
+		files["shop.go"] = shop
+		ops := lowered(t, files).Operations
+		i := slices.IndexFunc(ops, func(o *graph.Operation) bool { return o.Name == c.name })
+		if i < 0 {
+			t.Errorf("%s: no operation", c.name)
+			continue
+		}
+		if op := ops[i]; op.Pure || c.throws && op.Total {
+			t.Errorf("%s: total %t, pure %t", c.name, op.Total, op.Pure)
+		}
+	}
+}
