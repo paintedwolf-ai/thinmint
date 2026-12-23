@@ -47,6 +47,15 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		"py one object": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def test_a():\n    a = make()\n" + repeat(n, "    if a.f#():\n        assert a.g#()\n") + "    assert a.done\n"}
 		},
+		"py joined doubles that other code gets": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "from unittest.mock import Mock\n\ndef test_a():\n    a = Mock()\n    b = Mock()\n" + repeat(n, "    if flag(#):\n        a = b\n    else:\n        b = a\n") + "    send(a, b)\n    assert a.size == 1\n"}
+		},
+		"py collections of themselves": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    a = [make()]\n" + repeat(n, "    a = [a, a]\n") + "    send([a])\n    assert a == 1\n"}
+		},
+		"py conditions of themselves": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    a = make()\n" + repeat(n, "    a = a and a\n") + "    assert a\n"}
+		},
 		"py members of one object": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def test_a():\n    a = make()\n" + repeat(n, "    a.f#(1)\n    assert a.g#.size == #\n")}
 		},
