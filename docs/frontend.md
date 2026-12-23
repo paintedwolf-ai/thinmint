@@ -873,7 +873,7 @@ counted as a file without tests. A language is listed until every one of its
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
-| `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents | Which failures does a handler accept? |
+| `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
 | `failure.effect` | throw, abort | Does such a failure unwind through handlers and `finally`, or end the process? |
@@ -1610,8 +1610,13 @@ with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }
 
 `verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
 `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
-`quantifier`, `reversible`, `nullable`, `pure`, `completes` and `waits` use the
+`quantifier`, `reversible`, `nullable`, `pure`, `completes`, `waits` and `recovers` use the
 same bindings and operand sources.
+
+**`recovers`** says that what a call gives depends on how the code before it ended,
+as Go's `recover` does. The value is unknown. Neither side of a condition on it is
+certain to be possible, and either may be the handler of a panic. A path that a panic
+was leaving is unknown after the call.
 
 **`skip`** ends the test without a verdict. `skip_when: true`, `false` or
 `unknown` says which value of the operand with the role `condition` skips.

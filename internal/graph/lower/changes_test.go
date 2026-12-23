@@ -7,6 +7,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -55,7 +56,8 @@ func (c change) returns(t *testing.T, body, rest string) string {
 		t.Fatal(err)
 	}
 	set := frameworks.Builtin()
-	l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+	p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+	l := New(p, set, lifecycle.New(p, set, nil))
 	if len(tree.Losses()) > 0 {
 		t.Fatalf("the grammar cannot read\n%s", source)
 	}

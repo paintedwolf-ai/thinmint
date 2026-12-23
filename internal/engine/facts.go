@@ -487,6 +487,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	case *graph.Region:
 		switch name {
 		case "region_kind":
+			if v.MayHandle && x[1].(string) == "handler" {
+				return query.Unknown
+			}
 			return truth(v.Kind == x[1].(string))
 		case "settled":
 			if v.SettledUnknown {

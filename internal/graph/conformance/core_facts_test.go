@@ -571,8 +571,9 @@ func TestCleanupAfterOneOfManyCalls(t *testing.T) {
 		"set on all":  {"n = 1\n\tif bad() {\n\t\treturn\n\t}", false},
 	} {
 		x := lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t"+deferred+c.rest+"\n}\n"))
-		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return !x.IsPathSuccessful(p) }); got != c.fails {
-			t.Errorf("%s: the deferred check fails on a path: %v, want %v", name, got, c.fails)
+		// The failure of a check is no path of its own, so none is left that returned early.
+		if got := !slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return p.Guard == nil || p.TookThen }); got != c.fails {
+			t.Errorf("%s: the deferred check fails after the early return: %v, want %v", name, got, c.fails)
 		}
 	}
 }
@@ -875,5 +876,245 @@ func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
 	}
 	if !found {
 		t.Error("no unresolved call was found")
+	}
+}
+
+// A call that is not resolved reaches what it is given, in whatever way. That
+// it does not reach a value needs a proof.
+func TestWhatAnUnresolvedCallReaches(t *testing.T) {
+	const goHead = "package a\n\nimport \"testing\"\n\ntype Box struct{ part *Box }\n\nfunc TestA(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tbox := &Box{}\n"
+	for name, c := range map[string]struct {
+		python, golang string
+		want           bool
+	}{
+		"an argument":          {"send(a)", "send(a)", true},
+		"in a list":            {"send([b, a])", "send([]any{b, a})", true},
+		"in a list of lists":   {"send([[a]])", "send([][]any{{a}})", true},
+		"the receiver":         {"a.send()", "a.send()", true},
+		"a part of it":         {"send(a.part)", "send(a.part)", true},
+		"a member":             {"box.part = a\n    send(box)", "box.part = a\n\tsend(box)", true},
+		"a member of a member": {"box.part = make()\n    box.part.part = a\n    send(box)", "box.part = &Box{}\n\tbox.part.part = a\n\tsend(box)", true},
+		"in a function":        {"send(lambda: a)", "send(func() any { return a })", true},
+		"inside a function":    {"box.part = a\n    send(lambda: box)", "box.part = a\n\tsend(func() any { return box })", true},
+		"another value":        {"send(b)", "send(b)", false},
+		"a member of another":  {"box.part = a\n    send(b)", "box.part = a\n\tsend(b)", false},
+		"no longer a member":   {"box.part = a\n    box.part = b\n    send(box)", "box.part = a\n\tbox.part = b\n\tsend(box)", false},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"test_a.py": "class Box:\n    pass\n\n\ndef test_a():\n    a = makeA()\n    b = makeB()\n    box = Box()\n    " + c.python + "\n"},
+			"go": {"a_test.go": goHead + "\t" + c.golang + "\n}\n"},
+		} {
+			test := lowered(t, files)
+			reached := false
+			for _, u := range test.Unknowns {
+				if u.Call == nil || strings.HasPrefix(u.Call.Name, "make") {
+					continue
+				}
+				for _, v := range test.Values {
+					if v.Kind == "call" && v.Name == "makeA" {
+						is, perhaps := u.Reaches(v)
+						reached = reached || is || perhaps
+					}
+				}
+			}
+			if reached != c.want {
+				t.Errorf("%s, %s: reached is %t, want %t", surface, name, reached, c.want)
+			}
+		}
+	}
+}
+
+// Nothing comes after a call that always throws.
+func TestCallThatAlwaysThrows(t *testing.T) {
+	for name, c := range map[string]struct {
+		python, golang string
+		want           bool
+	}{
+		"it throws":            {"    raise ValueError('bad')\n", "\tpanic(\"bad\")\n", false},
+		"it calls before":      {"    log(n)\n    raise ValueError('bad')\n", "\tlog(n)\n\tpanic(\"bad\")\n", false},
+		"it throws sometimes":  {"    if n:\n        raise ValueError('bad')\n", "\tif n > 0 {\n\t\tpanic(\"bad\")\n\t}\n", true},
+		"it returns sometimes": {"    if n:\n        return\n    raise ValueError('bad')\n", "\tif n > 0 {\n\t\treturn\n\t}\n\tpanic(\"bad\")\n", true},
+		"it recovers":          {"    try:\n        raise ValueError('bad')\n    except ValueError:\n        pass\n", "\tdefer func() { recover() }()\n\tpanic(\"bad\")\n", true},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"prod.py": "def act(n):\n" + c.python + "\n\ndef total(n):\n    return n + 1\n", "test_a.py": "from prod import act, total\n\n\ndef test_a():\n    act(1)\n    total(1)\n"},
+			"go": {"prod.go": "package a\n\nfunc act(n int) {\n" + c.golang + "}\n\nfunc total(n int) int { return n + 1 }\n", "a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tact(1)\n\ttotal(1)\n}\n"},
+		} {
+			got := slices.ContainsFunc(lowered(t, files).Operations, func(o *graph.Operation) bool { return o.Name == "total" })
+			if got != c.want {
+				t.Errorf("%s, %s: a later call is made: %t, want %t", surface, name, got, c.want)
+			}
+		}
+	}
+}
+
+// What a function that nobody knows makes can be of any type, so a handler for
+// one type takes it perhaps. The test then says which handler that is.
+func TestHandlerOfSomethingUnknown(t *testing.T) {
+	const made = "from shop import bad\nfrom vendor import make_error, Refused\n\n\ndef test_a():\n    try:\n        raise %s\n    except %s:\n        pass\n"
+	for name, c := range map[string]struct {
+		thrown, handler string
+		want            verdictOfHandler
+	}{
+		"a type":                       {"ValueError('x')", "Exception", taken},
+		"what the project makes":       {"bad()", "Exception", taken},
+		"what is not known":            {"make_error()", "Exception", perhapsTaken},
+		"what is not known, by all":    {"make_error()", "BaseException", taken},
+		"a handler that is not known":  {"ValueError('x')", "Refused", perhapsTaken},
+		"a handler of an unlike type":  {"ValueError('x')", "KeyError", notTaken},
+		"one that the project derives": {"bad()", "KeyError", notTaken},
+	} {
+		x := lowered(t, map[string]string{
+			"shop.py":   "def bad():\n    return ValueError('bad')\n",
+			"test_a.py": fmt.Sprintf(made, c.thrown, c.handler),
+		})
+		got := handled(x)
+		if got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+		said := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
+			return u.Reason == "a handler that may not take what is thrown"
+		})
+		if said != (c.want == perhapsTaken) {
+			t.Errorf("%s: the handler is named as unknown: %t", name, said)
+		}
+	}
+}
+
+type verdictOfHandler int
+
+const (
+	notTaken verdictOfHandler = iota
+	taken
+	perhapsTaken
+)
+
+// handled says whether a handler stops what a test throws by itself.
+func handled(x *graph.Test) verdictOfHandler {
+	got := notTaken
+	for _, p := range x.Paths {
+		for _, e := range p.Exits {
+			switch {
+			case !e.Caught || e.Implicit:
+			case p.Unknown:
+				return perhapsTaken
+			default:
+				got = taken
+			}
+		}
+	}
+	return got
+}
+
+// An arm that takes whatever is left is the default, however it is written.
+func TestLastPatternTakesAll(t *testing.T) {
+	const test = "from shop import total\n\n\ndef test_a():\n    n = total(1)\n    match n:\n        case 2:\n            pass\n        case %s:\n            raise AssertionError(n)\n"
+	for last, want := range map[string]string{"_": "equal", "other": "equal", "3": "not_equal", "_ if ready(n)": ""} {
+		x := lowered(t, map[string]string{"shop.py": "def total(n):\n    return n + 1\n", "test_a.py": fmt.Sprintf(test, last)})
+		if want == "" {
+			if slices.ContainsFunc(x.Checks, func(c *graph.Check) bool { return c.Kind == "equal" }) {
+				t.Errorf("case %s: a condition stands on it, and the match counts as an equality", last)
+			}
+			continue
+		}
+		if len(x.Checks) != 1 || x.Checks[0].Kind != want {
+			t.Errorf("case %s: %d checks, want one that is %s", last, len(x.Checks), want)
+		}
+	}
+}
+
+// Some constructors choose a type below their own by the arguments they get.
+func TestTypeThatAConstructorChooses(t *testing.T) {
+	const test = "class Own(OSError):\n    pass\n\n\ndef test_a():\n    parts = read()\n    try:\n        raise %s\n    except %s:\n        pass\n"
+	for name, c := range map[string]struct {
+		thrown, handler string
+		want            verdictOfHandler
+	}{
+		"below, two arguments":            {"OSError(2, 'x')", "FileNotFoundError", perhapsTaken},
+		"below, one argument":             {"OSError('x')", "FileNotFoundError", notTaken},
+		"below, no argument":              {"OSError()", "FileNotFoundError", notTaken},
+		"below, without a call":           {"OSError", "FileNotFoundError", notTaken},
+		"below, any number":               {"OSError(*parts)", "FileNotFoundError", perhapsTaken},
+		"the type itself":                 {"OSError(2, 'x')", "OSError", taken},
+		"above":                           {"OSError(2, 'x')", "Exception", taken},
+		"beside":                          {"OSError(2, 'x')", "ValueError", notTaken},
+		"a class of the project":          {"Own(2, 'x')", "FileNotFoundError", notTaken},
+		"a class of the project, by it":   {"Own(2, 'x')", "Own", taken},
+		"by a class of the project":       {"OSError(2, 'x')", "Own", notTaken},
+		"another type with two arguments": {"LookupError(2, 'x')", "KeyError", notTaken},
+		"a group, by its other parent":    {"BaseExceptionGroup('x', [ValueError()])", "Exception", perhapsTaken},
+		"a group, by what is above both":  {"BaseExceptionGroup('x', [ValueError()])", "BaseException", taken},
+	} {
+		if got := handled(lowered(t, map[string]string{"test_a.py": fmt.Sprintf(test, c.thrown, c.handler)})); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// Above the limit, exits that lead to the same place are one path. What only
+// some of them did is then not known of it.
+func TestExitsThatBecomeOnePath(t *testing.T) {
+	many := func(n int, first, last string) *graph.Test {
+		return lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tn := 0\n\tdefer func() {\n\t\tif n != 1 {\n\t\t\tt.Error(n)\n\t\t}\n\t}()\n"+first+strings.Repeat("\tif flag() {\n\t\treturn\n\t}\n\tif total(1) != 2 {\n\t\tt.Error()\n\t}\n", n)+last+"}\n"))
+	}
+	for name, c := range map[string]struct {
+		first, last string
+		known       bool // the check in the deferred function reads one value on every path
+	}{
+		"set before all": {"\tn = 1\n", "", true},
+		"set after all":  {"", "\tn = 1\n", false},
+	} {
+		x := many(300, c.first, c.last)
+		if len(x.Paths) != 1 {
+			t.Fatalf("%s: %d paths, want the case to be above the limit", name, len(x.Paths))
+		}
+		var deferred *graph.Check
+		for _, k := range x.Checks {
+			if len(k.Operands) == 2 && k.Operands[1].Raw == "1" {
+				deferred = k
+			}
+		}
+		if deferred == nil {
+			t.Fatalf("%s: the deferred check is missing", name)
+		}
+		if got := !deferred.Operands[0].Unknown; got != c.known {
+			t.Errorf("%s: the value in the deferred check is known: %t, want %t", name, got, c.known)
+		}
+		p := x.Paths[0]
+		if !p.Unknown || x.IsPathSuccessful(p) {
+			t.Errorf("%s: the path stands for others that ran other checks, and is not unknown", name)
+		}
+		if n := len(p.Checks); n > 1 {
+			t.Errorf("%s: %d checks are certain on the one path, though some paths left before them", name, n)
+		}
+	}
+}
+
+// What recover gives depends on whether the code before it panicked. Neither
+// side of a condition on it is certain, and the reason says so.
+func TestConditionOnARecoveredFailure(t *testing.T) {
+	const head = "import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n"
+	for name, c := range map[string]struct {
+		body    string
+		certain bool // a path is known to be possible
+	}{
+		"a check if it panicked":    {"\tdefer func() {\n\t\tif r := recover(); r != nil {\n\t\t\tif r != 1 {\n\t\t\t\tt.Error(r)\n\t\t\t}\n\t\t}\n\t}()\n\ttotal(1)\n", false},
+		"a failure if it did not":   {"\tdefer func() {\n\t\tif r := recover(); r == nil {\n\t\t\tt.Fatal(\"no panic\")\n\t\t}\n\t}()\n\ttotal(1)\n", false},
+		"through a variable":        {"\tdefer func() {\n\t\tr := recover()\n\t\tdid := r != nil\n\t\tif did {\n\t\t\tt.Error(r)\n\t\t}\n\t}()\n\ttotal(1)\n", false},
+		"not in a deferred call":    {"\tif r := recover(); r != nil {\n\t\tt.Error(r)\n\t}\n", false},
+		"a panic that it may stop":  {"\tdefer func() { recover() }()\n\tpanic(1)\n", false},
+		"nothing asks":              {"\tdefer func() { recover() }()\n\ttotal(1)\n", true},
+		"another function is asked": {"\tdefer func() {\n\t\tif r := other(); r != nil {\n\t\t\tt.Error(r)\n\t\t}\n\t}()\n\ttotal(1)\n", true},
+	} {
+		x := lowered(t, golang(head+c.body+"}\n"))
+		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return !p.Unknown }); got != c.certain {
+			t.Errorf("%s: a path is certain: %t, want %t", name, got, c.certain)
+		}
+		said := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
+			return u.Reason == "what this gives depends on how the code before it ended"
+		})
+		if want := strings.Contains(c.body, "recover"); said != want {
+			t.Errorf("%s: the reason is given: %t, want %t", name, said, want)
+		}
 	}
 }
