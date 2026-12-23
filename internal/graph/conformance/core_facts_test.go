@@ -445,6 +445,7 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		"tuple with something else":  {py("(KeyError, *make())", "ValueError('x')"), open},
 		"tuple with an unknown type": {py("(KeyError, make())", "ValueError('x')"), open},
 		"message":                    {py("ValueError, match='y'", "ValueError('x')"), open},
+		"message that fits":          {py("ValueError, match='x'", "ValueError('x')"), open},
 		"message made at run time":   {py("ValueError, match='y'", "ValueError(message())"), always},
 		"message and another type":   {py("ValueError, match='y'", "KeyError('x')"), never},
 		"message that is null":       {py("ValueError, match=None", "ValueError('x')"), always},
@@ -474,6 +475,10 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("%s: the check after it runs: %s, want %s", name, got, c.want)
+		}
+		on, known := x.OnModeledPath(last)
+		if on && c.want != always || known && (c.want == open || !on && c.want == always) {
+			t.Errorf("%s: on a modeled path: %v, known: %v, want %s", name, on, known, c.want)
 		}
 	}
 }
