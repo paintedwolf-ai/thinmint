@@ -21,11 +21,16 @@ func (e *engine) assemble(f *found) *Test {
 		Body:        f.body.body(),
 		Runs:        e.narrowed(f.mark).verdict(),
 		Expects:     e.expects(f.mark.expects),
-		Result:      Result(f.row.Result),
+		Prints:      f.prints,
+		Result:      f.result(),
 		Gaps:        f.gaps,
 	}
 	if t.Name == "" {
 		t.Name = f.origin.Name // a registration that gives no title
+	}
+	t.Gaps = append(t.Gaps, f.role.open("through", "matched", "provides")...)
+	for _, r := range f.others {
+		t.Gaps = append(t.Gaps, r.open()...)
 	}
 	if f.mark.lenient != nil {
 		v := f.mark.lenient.verdict()
@@ -69,6 +74,25 @@ func (e *engine) assemble(f *found) *Test {
 	return t
 }
 
+// result says how what the body returns is judged, by the registration or by a
+// mark on it.
+func (f *found) result() Result {
+	var out Result
+	for _, r := range append([]role{f.role}, f.others...) {
+		if r.unknownField("result") {
+			return ResultUnknown
+		}
+		if r.row == nil || r.row.Result == "" {
+			continue
+		}
+		if out != "" && out != Result(r.row.Result) {
+			return ResultUnknown
+		}
+		out = Result(r.row.Result)
+	}
+	return out
+}
+
 // assume keeps what the names of some roles rely on.
 func (t *Test) assume(roles ...role) {
 	for _, r := range roles {
@@ -97,20 +121,54 @@ func (e *engine) within(f *found) []*scope {
 	return nil
 }
 
+// anyFailure is what a mark without a check row expects: some failure. The test
+// fails after its body if none comes.
+var anyFailure = &frameworks.CheckRow{Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Throws}, Use: "must_fail", Failure: "record"}
+
 func (e *engine) expects(roles []role) []checks.Step {
 	var out []checks.Step
 	for _, r := range roles {
-		step := checks.Step{At: r.at, Row: r.check, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
+		step := checks.Step{At: r.at, Row: r.check, Unknown: r.vague, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
 		if r.check != nil {
 			for _, o := range r.check.Operands {
-				if n, _ := e.first(r.at, o.At); n.Valid() {
-					step.Operands = append(step.Operands, checks.Operand{Role: o.Role, Node: n})
+				operand, open := e.operand(r.at, o)
+				if open {
+					step.Gaps = append(step.Gaps, checks.Gap{At: r.at, Reason: "an operand of the expected failure is not known"})
+				} else if operand.Node.Valid() || operand.Value != (frameworks.Constant{}) {
+					step.Operands = append(step.Operands, operand)
+				}
+			}
+			out = append(out, step)
+			continue
+		}
+		step.Row = anyFailure
+		if r.row.By == "annotation" && r.at.Kind() == syntax.Call {
+			for _, a := range r.at.All(syntax.PartArguments) {
+				if v := argumentValue(a); v.Kind() != syntax.Literal || v.Literal().Form != "bool" {
+					step.Gaps = append(step.Gaps, checks.Gap{At: v, Reason: "what an argument says of the expected failure is not known"})
 				}
 			}
 		}
 		out = append(out, step)
 	}
 	return out
+}
+
+// operand reads the first of the places of an operand that holds something.
+func (e *reader) operand(at syntax.Node, o frameworks.Operand) (out checks.Operand, open bool) {
+	out = checks.Operand{Role: o.Role, Row: o}
+	for _, place := range o.At {
+		if place.From == "value" {
+			out.Value = place.Value
+			return out, false
+		}
+		nodes, open := e.source(at, place)
+		if open || len(nodes) > 0 {
+			out.Node = only(nodes)
+			return out, open
+		}
+	}
+	return out, false
 }
 
 // candidates lists the frameworks that the test can belong to: those that its

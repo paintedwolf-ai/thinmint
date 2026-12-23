@@ -1,0 +1,413 @@
+package lifecycle
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
+)
+
+// read finds the tests of parsed source with the real resolver.
+func read(t *testing.T, files map[string]string) []*Test {
+	t.Helper()
+	tests, _, err := discoverIn(t, frameworks.Builtin(), "", files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tests
+}
+
+// discoverIn reads one of some files, or all of them, by the rows of a set.
+func discoverIn(t *testing.T, set *frameworks.Set, only string, files map[string]string) (out []*Test, open []Unclassified, err error) {
+	t.Helper()
+	var trees []*syntax.Tree
+	support := map[string][]byte{}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		surface, ok := language.ForPath(name)
+		if !ok {
+			support[name] = []byte(files[name])
+			continue
+		}
+		tree, err := syntax.Parse(name, surface, []byte(files[name]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		trees = append(trees, tree)
+	}
+	scan := New(resolve.New(trees, support, set, nil), set, support)
+	for _, tree := range trees {
+		if only != "" && tree.Path() != only {
+			continue
+		}
+		tests, more, err := scan.Discover(tree)
+		if err != nil {
+			return nil, nil, err
+		}
+		out, open = append(out, tests...), append(open, more...)
+	}
+	return out, open, nil
+}
+
+func under(tests []*Test) string {
+	var out []string
+	for _, x := range tests {
+		name := x.Name
+		for up := x.Parent; up != nil; up = up.Parent {
+			name = up.Name + ">" + name
+		}
+		out = append(out, name+" "+state(x.Runs))
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestGoSource(t *testing.T) {
+	t.Parallel()
+	const head = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/suite\"\n)\n\n"
+	const shop = "type Shop struct{ suite.Suite }\n\nfunc (s *Shop) TestA() {}\n\n"
+	for name, c := range map[string]struct{ source, want string }{
+		"a helper with a body": {
+			"func check(t *testing.T) { t.Run(\"sub\", func(t *testing.T) {}) }\n\nfunc TestA(t *testing.T) { check(t) }\n",
+			"TestA runs, TestA>sub runs",
+		},
+		"an interface method, which has none": {
+			"type checker interface{ check(t *testing.T) }\n\nfunc use(c checker, t *testing.T) { c.check(t) }\n\nfunc TestA(t *testing.T) { use(nil, t) }\n",
+			"TestA runs",
+		},
+		"a suite that a test runs":  {shop + "func TestShop(t *testing.T) { suite.Run(t, new(Shop)) }\n", "TestA runs, TestShop runs"},
+		"a suite made in place":     {shop + "func TestShop(t *testing.T) { suite.Run(t, &Shop{}) }\n", "TestA runs, TestShop runs"},
+		"a suite that nothing runs": {shop + "func TestShop(t *testing.T) { new(Shop) }\n", "TestA unknown, TestShop runs"},
+	} {
+		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + c.source})
+		if got := under(tests); got != c.want {
+			t.Errorf("%s: got %q", name, got)
+		}
+	}
+}
+
+// The rows of a framework hold in its own source too, by the full name.
+func TestAFrameworkInTheTree(t *testing.T) {
+	t.Parallel()
+	const source = "package suite\n\nimport \"testing\"\n\ntype Suite struct{}\n\nfunc Run(t *testing.T, s any) {}\n"
+	const tests = "package suite\n\nimport \"testing\"\n\ntype Shop struct{ Suite }\n\nfunc (s *Shop) TestA() {}\n\nfunc TestShop(t *testing.T) { Run(t, &Shop{}) }\n"
+	for module, want := range map[string]string{
+		"github.com/stretchr/testify": "TestA runs, TestShop runs",
+		"example.com/testify":         "TestShop runs",
+	} {
+		if got := under(read(t, map[string]string{"go.mod": "module " + module + "\n", "suite/suite.go": source, "suite/suite_test.go": tests})); got != want {
+			t.Errorf("%s: got %q", module, got)
+		}
+	}
+}
+
+// Code that finding tests cannot make sense of must not stop it.
+func TestNamesFromTheRoot(t *testing.T) {
+	t.Parallel()
+	for name, source := range map[string]string{
+		"a.rb": "module Shop\n  Json = ::MultiJSON\n  ::Kernel.puts 'a'\nend\n",
+		"a.rs": "fn f() { ::std::process::id(); let a = ::core::f64::MAX; }\n",
+	} {
+		if tests := read(t, map[string]string{name: source}); len(tests) != 0 {
+			t.Errorf("%s: got %q", name, under(tests))
+		}
+	}
+}
+
+func TestCallsWithoutACallee(t *testing.T) {
+	t.Parallel()
+	if tests := read(t, map[string]string{"a.cpp": "struct A { A(int); };\nint f() { A a(1); A b{2}; return int(3); }\n"}); len(tests) != 0 {
+		t.Errorf("got %+v", tests)
+	}
+}
+
+// A file that cannot be read is an error with its name, and never a file
+// without tests.
+func TestAFileThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	surface, _ := language.ForPath("test_a.py")
+	tree, err := syntax.Parse("test_a.py", surface, []byte("def test_a():\n    check()\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tests, _, err := New(nil, frameworks.Builtin(), nil).Discover(tree); err == nil || !strings.Contains(err.Error(), "test_a.py") || tests != nil {
+		t.Errorf("got %v, %v", tests, err)
+	}
+}
+
+func TestGoExamples(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ body, want, prints string }{
+		"with its output":        {"{\n\tprintln(1)\n\t// Output: 1\n}", "Example_a runs", "1"},
+		"on more lines":          {"{\n\tprintln(1)\n\t// Output:\n\t// 1\n\t// 2\n}", "Example_a runs", "1\n2"},
+		"in any order":           {"{\n\tprintln(1)\n\n\t// Unordered output: 1\n}", "Example_a runs", "1 any"},
+		"that prints nothing":    {"{\n\tprintln(1)\n\t// Output:\n}", "Example_a runs", ""},
+		"with a note beside it":  {"{\n\tprintln(1) // one\n\t// Output: 1\n}", "Example_a runs", "1"},
+		"without a comment":      {"{\n\tprintln(1)\n}", "", ""},
+		"with another comment":   {"{\n\tprintln(1)\n\t// prints 1\n}", "", ""},
+		"and a comment after it": {"{\n\tprintln(1)\n\t// Output: 1\n\n\t// done\n}", "", ""},
+		"with code after it":     {"{\n\t// Output: 1\n\tprintln(1)\n}", "Example_a unknown", ""},
+	} {
+		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": "package shop\n\nfunc Example_a() " + c.body + "\n"})
+		prints := ""
+		if len(tests) == 1 && tests[0].Prints != nil {
+			if prints = tests[0].Prints.Text; tests[0].Prints.AnyOrder {
+				prints += " any"
+			}
+		}
+		if got := under(tests); got != c.want || prints != c.prints {
+			t.Errorf("%s: got %q that prints %q", name, got, prints)
+		}
+	}
+}
+
+// Every escape that a table names exists.
+func TestEscapesOfTheTables(t *testing.T) {
+	t.Parallel()
+	for _, table := range frameworks.Builtin().Tables() {
+		for name, rows := range table.Lifecycle {
+			for _, r := range rows {
+				if r.Convention != nil && r.Convention.Escape != "" && escapes[r.Convention.Escape] == nil {
+					t.Errorf("%s: %s names an escape that does not exist", table.Framework, name)
+				}
+			}
+		}
+	}
+}
+
+func TestPytestMarks(t *testing.T) {
+	t.Parallel()
+	const marked = "import pytest\n\n@pytest.mark.slow\ndef test_a():\n    pass\n"
+	const assumed = "no installed plugin acts on this mark"
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"nothing reads it":            {nil, "test_a runs"},
+		"conftest declares it only":   {map[string]string{"conftest.py": "def pytest_configure(config):\n    config.addinivalue_line('markers', 'slow: x')\n"}, "test_a runs"},
+		"conftest reads it":           {map[string]string{"conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"}, "test_a unknown"},
+		"conftest looks it up":        {map[string]string{"conftest.py": "def f(item):\n    return 'slow' in item.keywords\n"}, "test_a unknown"},
+		"conftest reads another":      {map[string]string{"conftest.py": "def f(item):\n    return item.get_closest_marker('net')\n"}, "test_a runs"},
+		"conftest reads any":          {map[string]string{"conftest.py": "def f(item, name):\n    return item.get_closest_marker(name)\n"}, "test_a unknown"},
+		"a plugin module reads it":    {map[string]string{"tools/marks.py": "def pytest_runtest_setup(item):\n    if item.get_closest_marker('slow'):\n        skip()\n"}, "test_a unknown"},
+		"a module reads another":      {map[string]string{"tools/marks.py": "def pytest_runtest_setup(item):\n    if item.get_closest_marker('net'):\n        skip()\n"}, "test_a runs"},
+		"a module reads any":          {map[string]string{"tools/marks.py": "def pytest_runtest_setup(item):\n    if item.get_closest_marker(NAME):\n        skip()\n"}, "test_a unknown"},
+		"another directory reads it":  {map[string]string{"other/conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"}, "test_a unknown"},
+		"the options select it":       {map[string]string{"pytest.ini": "[pytest]\naddopts = -q -m \"not slow\"\n"}, "test_a unknown"},
+		"options as a list":           {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\"-m\", \"not slow\"]\n"}, "test_a unknown"},
+		"the options select another":  {map[string]string{"pytest.ini": "[pytest]\naddopts = -m 'not net'\n"}, "test_a runs"},
+		"options that cannot be read": {map[string]string{"tox.ini": "[testenv]\ncommands = pytest -m {env:MARKS}\n"}, "test_a unknown"},
+		"a module that python runs":   {map[string]string{"tox.ini": "[testenv]\ncommands = python -m pytest {posargs}\n"}, "test_a runs"},
+	} {
+		files := map[string]string{"tests/test_a.py": marked}
+		maps.Copy(files, c.files)
+		tests := read(t, files)
+		if got := under(tests); got != c.want {
+			t.Errorf("%s: got %q, gaps %q", name, got, gaps(tests[0]))
+		}
+		if a := tests[0].Assumed; len(a) != 1 || a[0].Reason != assumed || a[0].Name != "slow" {
+			t.Errorf("%s: got %+v", name, a)
+		}
+	}
+}
+
+func TestUsefixtures(t *testing.T) {
+	t.Parallel()
+	const db = "import pytest\n\n@pytest.fixture\ndef db():\n    connect()\n    yield\n    close()\n\n"
+	const reason = "which providers the test asks for is not known"
+	for name, c := range map[string]struct {
+		source, gaps  string
+		before, after int
+	}{
+		"on the test":            {"@pytest.mark.usefixtures('db')\ndef test_a():\n    pass\n", "", 1, 1},
+		"on the class":           {"@pytest.mark.usefixtures('db')\nclass TestA:\n    def test_a(self):\n        pass\n", "", 1, 1},
+		"on the file":            {"pytestmark = pytest.mark.usefixtures('db')\n\ndef test_a():\n    pass\n", "", 1, 1},
+		"not asked for":          {"def test_a():\n    pass\n", "", 0, 0},
+		"also as a parameter":    {"@pytest.mark.usefixtures('db')\ndef test_a(db):\n    pass\n", "", 0, 0},
+		"twice":                  {"@pytest.mark.usefixtures('db', 'db')\ndef test_a():\n    pass\n", "", 1, 1},
+		"one of pytest's own":    {"@pytest.mark.usefixtures('tmp_path')\ndef test_a():\n    pass\n", "", 0, 0},
+		"a name that is unknown": {"@pytest.mark.usefixtures(pick())\ndef test_a():\n    pass\n", reason, 0, 0},
+		"a name that is missing": {"@pytest.mark.usefixtures('net')\ndef test_a():\n    pass\n", unsupplied, 0, 0},
+	} {
+		tests := read(t, map[string]string{"test_a.py": db + c.source})
+		if len(tests) != 1 {
+			t.Errorf("%s: got %q", name, under(tests))
+			continue
+		}
+		if got := tests[0]; !got.Runs.Runs || gaps(got) != c.gaps || len(got.Before) != c.before || len(got.After) != c.after {
+			t.Errorf("%s: got %d before and %d after, gaps %q, %+v", name, len(got.Before), len(got.After), gaps(got), got.Runs)
+		}
+	}
+}
+
+// What a hook registers through the object of the test is part of that hook, and
+// says nothing by itself about the other tests of the class.
+func TestACleanupInAHook(t *testing.T) {
+	t.Parallel()
+	const head = "import unittest\n\nclass TestA(unittest.TestCase):\n"
+	const test = "    def test_a(self):\n        pass\n"
+	for name, source := range map[string]string{
+		"in setUp":     "    def setUp(self):\n        self.addCleanup(close)\n\n" + test,
+		"in a helper":  "    def setUp(self):\n        pass\n\n    def help(self):\n        self.addCleanup(close)\n\n" + test,
+		"in no method": "    def setUp(self):\n        pass\n\n" + test,
+	} {
+		tests := read(t, map[string]string{"test_a.py": head + source})
+		if len(tests) != 1 || len(tests[0].Gaps) > 0 || len(tests[0].Before) != 1 || len(tests[0].After) != 0 {
+			t.Errorf("%s: got %q, gaps %q", name, under(tests), gaps(tests[0]))
+		}
+	}
+}
+
+// A class of the project used as a mark: in Python its code can do anything to
+// the test, and one that extends a mark that registers tests registers one too.
+func TestAMarkThatIsAClassOfTheProject(t *testing.T) {
+	t.Parallel()
+	set := chainTables(t, sharedName[:strings.Index(sharedName, "  test:")]+"  fact: {registers: test, by: annotation}\n  Mark: {registers: suite, by: base}\n")
+	for source, want := range map[string]string{
+		"class Own(plugin.fact):\n    pass\n\n@Own\ndef adds():\n    pass\n":         "adds unknown",
+		"class Own(plugin.other):\n    pass\n\n@Own\ndef adds():\n    pass\n":        "",
+		"class Own:\n    pass\n\n@plugin.fact\n@Own\ndef adds():\n    pass\n":        "adds unknown",
+		"class Own:\n    pass\n\n@plugin.fact\ndef adds():\n    pass\n":              "adds runs",
+		"class Own(plugin.fact):\n    pass\n\n@plugin.fact\ndef adds():\n    pass\n": "adds runs",
+	} {
+		tests, _, err := discoverIn(t, set, "", map[string]string{"a.py": "import plugin\n\n" + source})
+		if got := summary(tests); err != nil || got != want {
+			t.Errorf("%s: got %q, %v", source, got, err)
+		}
+	}
+}
+
+// A call whose name does not resolve may register a test, so it is listed.
+func TestACallThatMayRegister(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		source string
+		open   int
+	}{
+		"a bare name":              {"describe 'a' do\n  it 'b' do\n  end\nend\n", 2},
+		"a member with a block":    {"RSpec.describe 'a' do\nend\n", 1},
+		"a member without a block": {"shop.describe 'a'\n", 0},
+		"another name":             {"shelve 'a' do\nend\n", 0},
+	} {
+		tree, err := syntax.Parse("a_spec.rb", st.Surface(t, "rb"), []byte(c.source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tests, open := discover(&nameless{double{trees: map[string]*syntax.Tree{}}}, frameworks.Builtin(), nil, tree)
+		if len(tests) != 0 || len(open) != c.open {
+			t.Errorf("%s: got %q and %d that may be tests", name, summary(tests), len(open))
+		}
+	}
+}
+
+// nameless is a resolver that knows no name.
+type nameless struct{ double }
+
+func (*nameless) Identity(syntax.Node) resolve.Identity { return resolve.Identity{} }
+
+// A row that asks for a public method takes one that the language makes public
+// without a word, and passes over any other.
+func TestAMethodThatMustBePublic(t *testing.T) {
+	t.Parallel()
+	set := chainTables(t, "framework: two\nsurfaces: [java, php]\nbind: [{ambient: true}]\nnames:\n  Shown: {registers: test, by: annotation, modifiers: [public]}\n")
+	for name, c := range map[string]struct{ file, source, want string }{
+		"written":      {"a.java", "class A { @Shown public void adds() {} }", "A/adds runs"},
+		"not written":  {"b.java", "class A { @Shown void adds() {} }", ""},
+		"by default":   {"a.php", "<?php class A { #[Shown] function adds() {} }", "A/adds runs"},
+		"another word": {"b.php", "<?php class A { #[Shown] protected function adds() {} }", ""},
+	} {
+		surface, _ := language.ForPath(c.file)
+		tree, err := syntax.Parse(c.file, surface, []byte(c.source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tests, _ := discover(&double{ambient: []string{"Shown"}, trees: map[string]*syntax.Tree{c.file: tree}}, set, nil, tree)
+		if got := summary(tests); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// An argument of a registration that no row explains can choose the test, so
+// what is said of the test rests on an assumption.
+func TestArgumentsThatNoRowExplains(t *testing.T) {
+	t.Parallel()
+	for source, want := range map[string]string{
+		"it('a') { x }":                                     "a runs:",
+		"it('a', :slow) { x }":                              "a runs: slow",
+		"it('a', :skip) { x }":                              "a never:",
+		"it('a', skip: false) { x }":                        "a unknown:", // the rows for skip disagree
+		"it('a', type: :model, skip: true) { x }":           "a never: type",
+		"describe('S', 'b') { it('a') { x } }":              "S b/a runs:",
+		"describe('S', :slow) { it('a') { x } }":            "S/a runs: slow",
+		"describe('S', :slow) { it('a', net: true) { x } }": "S/a runs: net slow",
+		"it(\"a\", () => { x })":                            "a runs:",
+		"it(\"a\", {skip: true}, () => { x })":              "a never:",
+		"it(\"a\", {tags: [\"slow\"]}, () => { x })":        "a runs: tags",
+		"it(\"a\", {skip: true, tags: [1]}, () => { x })":   "a never: tags",
+	} {
+		file, surface := "a_spec.rb", "rb"
+		d := &double{ambient: []string{"it", "describe"}}
+		if strings.Contains(source, "=>") {
+			file, surface, source = "a.test.ts", "ts", "v."+source
+			d = &double{imports: map[string]string{"v": "vitest"}}
+		}
+		tree, err := syntax.Parse(file, st.Surface(t, surface), []byte(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.trees = map[string]*syntax.Tree{file: tree}
+		tests, _ := discover(d, frameworks.Builtin(), nil, tree)
+		if len(tests) != 1 {
+			t.Errorf("%s: got %q", source, summary(tests))
+			continue
+		}
+		var names []string
+		for _, a := range tests[0].Assumed {
+			names = append(names, a.Name)
+		}
+		slices.Sort(names)
+		if got := strings.TrimSpace(summary(tests) + ": " + strings.Join(names, " ")); got != want {
+			t.Errorf("%s: got %q, want %q", source, got, want)
+		}
+	}
+}
+
+// An expected failure always has a row. What an argument says of the failure and
+// no row reads is a gap, so the failure is not taken for any failure.
+func TestExpectedFailures(t *testing.T) {
+	t.Parallel()
+	const reason = "what an argument says of the expected failure is not known"
+	for name, c := range map[string]struct {
+		file, source string
+		gaps         int
+	}{
+		"xfail":              {"test_a.py", "import pytest\n\n@pytest.mark.xfail(strict=True)\ndef test_a():\n    f()\n", 0},
+		"xfail with a type":  {"test_a.py", "import pytest\n\n@pytest.mark.xfail(strict=True, raises=KeyError)\ndef test_a():\n    f()\n", 1},
+		"expectedFailure":    {"test_a.py", "import unittest\n\nclass A(unittest.TestCase):\n    @unittest.expectedFailure\n    def test_a(self):\n        f()\n", 0},
+		"another annotation": {"test_a.py", "import pytest\n\n@pytest.mark.skipif(x, reason='y')\ndef test_a():\n    f()\n", -1},
+	} {
+		tests := read(t, map[string]string{c.file: c.source})
+		if len(tests) != 1 {
+			t.Fatalf("%s: got %q", name, under(tests))
+		}
+		steps := tests[0].Expects
+		if c.gaps < 0 {
+			if len(steps) != 0 {
+				t.Errorf("%s: expects %+v", name, steps)
+			}
+			continue
+		}
+		if len(steps) != 1 || steps[0].Row == nil || steps[0].Row.Use != "must_fail" || steps[0].Row.Kind != steps[0].Kind {
+			t.Errorf("%s: got %+v", name, steps)
+			continue
+		}
+		if got := steps[0].Gaps; len(got) != c.gaps || c.gaps > 0 && got[0].Reason != reason {
+			t.Errorf("%s: got gaps %+v", name, got)
+		}
+	}
+}

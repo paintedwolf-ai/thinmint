@@ -7,6 +7,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // response is what a double does when it is called: how is a word of the key sets,
@@ -144,7 +145,7 @@ func (c call) answering() (*graph.Value, bool) {
 	}
 	if replaced == no {
 		// The call of the original stands for itself.
-		v.Origin.Production, v.Origin.Target, v.Origin.StableTarget = false, "", ""
+		v.Origin.Production, v.Origin.MayBeProduction, v.Origin.Target, v.Origin.StableTarget = false, false, "", ""
 	}
 	if inner != nil {
 		return inner, true
@@ -280,6 +281,21 @@ func (c call) unclear(v *graph.Value, reason string) {
 	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
 }
 
+// mayBeAnswered notes a call that is not resolved while a double stands. It may
+// call what was replaced, by a name of its own or in a function it is given.
+func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
+	callee := c.at.One(syntax.PartCallee)
+	known := callee.Valid() && c.Identity(callee).Outcome != resolve.Unknown
+	if known && !slices.ContainsFunc(reach, func(v *graph.Value) bool { return c.about[v].runs != nil }) {
+		return
+	}
+	for _, d := range c.standing.begun {
+		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value {
+			d.made.Replacement.Possible = append(d.made.Replacement.Possible, op)
+		}
+	}
+}
+
 // reached says whether a double took the place of the original: not where the
 // original ran inside it.
 func (c call) reached(op *graph.Operation, from int) verdict {
@@ -307,8 +323,9 @@ func (w *state) everywhere(what any) verdict {
 		return perhaps
 	}
 	some, all := false, true
+	seen := map[*event]verdict{}
 	for _, p := range w.now.paths {
-		on := p.last.has(what)
+		on := p.last.has(what, seen)
 		some, all = some || on != no, all && on == yes
 	}
 	switch {
@@ -316,22 +333,6 @@ func (w *state) everywhere(what any) verdict {
 		return yes
 	case some:
 		return perhaps
-	}
-	return no
-}
-
-func (e *event) has(what any) verdict {
-	for ; e != nil; e = e.before {
-		if e.what == what {
-			return yes
-		}
-		if two, ok := e.what.(either); ok {
-			a, b := two[0].has(what), two[1].has(what)
-			if a == b {
-				return a
-			}
-			return perhaps
-		}
 	}
 	return no
 }

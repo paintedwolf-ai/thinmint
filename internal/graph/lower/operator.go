@@ -1,7 +1,10 @@
 package lower
 
 import (
+	"slices"
+
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -84,7 +87,11 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	}
 	switch op {
 	case syntax.OpDiv, syntax.OpFloorDiv, syntax.OpMod:
-		if l := w.about[right].literal; l == nil || !nonzero(*l) {
+		switch is, known := zero(w.about[right].literal); {
+		case known && is && slices.Contains(w.rules.FailureOperations, "divide") && w.rules.FailureEffect != language.Abort:
+			w.leave(leaving{by: byThrow, failure: failure{unknown: true}}, n)
+			return nil
+		case !known || is:
 			w.fails("divide", n)
 		}
 	case syntax.OpAdd, syntax.OpSub, syntax.OpMul:
@@ -97,9 +104,12 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	return w.expression(n, symbol(op), left, right)
 }
 
-func nonzero(l syntax.LiteralValue) bool {
-	is, known := truthOf(l, []string{"zero"})
-	return l.Form == "number" && is && known
+func zero(l *syntax.LiteralValue) (is, known bool) {
+	if l == nil || l.Form != "number" {
+		return false, false
+	}
+	is, known = truthOf(*l, []string{"zero"})
+	return !is, known
 }
 
 // propagate leaves the function with a failure, or has the value without it.

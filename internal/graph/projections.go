@@ -30,6 +30,9 @@ func SizeOf(v *Value) *Value {
 	if v == nil || v.Unknown || v.Origin != nil && v.Origin.Target != "" {
 		return nil
 	}
+	if v.SizeOf != nil {
+		return v.SizeOf
+	}
 	if v.SizeKind != SizeStandard {
 		return nil
 	}

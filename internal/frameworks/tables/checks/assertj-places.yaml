@@ -1,0 +1,17 @@
+# What contains and startsWith take after the value: they limit where it is, or how
+# near. As a part of an equality, they leave it unknown.
+framework: assertj
+surfaces: [java, kt]
+bind:
+- {import: org.assertj.core.api.Assertions}
+- {import: org.assertj.core.api.AssertionsForClassTypes}
+- {import: org.assertj.core.api.BDDAssertions}
+- {base: org.assertj.core.api.WithAssertions}
+- {matcher: assertj-places, equality: true}
+names:
+  atIndex: {effect: check, kind: unknown}
+  within: atIndex
+  withPrecision: atIndex
+  offset: atIndex
+  byLessThan: atIndex
+  withMarginOf: atIndex

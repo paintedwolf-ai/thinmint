@@ -1,0 +1,67 @@
+# Kotest's matchers that thinmint does not model, so that a test with one of them is never
+# taken for a test without checks.
+framework: kotest
+surfaces: [kt]
+bind:
+- {import: io.kotest.matchers.comparables}
+- {import: io.kotest.matchers.doubles}
+- {import: io.kotest.matchers.floats}
+- {import: io.kotest.matchers.ints}
+- {import: io.kotest.matchers.longs}
+- {import: io.kotest.matchers.maps}
+- {import: io.kotest.matchers.ranges}
+- {import: io.kotest.matchers.string}
+- {import: io.kotest.matchers.types}
+- {matcher: kotest}
+names:
+  beBlank: {effect: check, kind: unknown}
+  beEqualComparingTo: beBlank
+  beEven: beBlank
+  beFalsy: beBlank
+  beIn: beBlank
+  beInOpenEndRange: beBlank
+  beInRange: beBlank
+  beLowerCase: beBlank
+  beMultipleOf: beBlank
+  beNaN: beBlank
+  beNegativeInfinity: beBlank
+  beOdd: beBlank
+  bePositiveInfinity: beBlank
+  beTruthy: beBlank
+  beUUID: beBlank
+  beUpperCase: beBlank
+  beWithinPercentageOf: beBlank
+  containADigit: beBlank
+  containAll: beBlank
+  containAnyKeys: beBlank
+  containAnyValues: beBlank
+  containExactly: beBlank
+  containInOrder: beBlank
+  containInOrderWithoutOverlaps: beBlank
+  containOnlyDigits: beBlank
+  containOnlyOnce: beBlank
+  containOnlyWhitespace: beBlank
+  exactly: beBlank
+  exactlyByBits: beBlank
+  haveAnnotation: beBlank
+  haveDigest: beBlank
+  haveKeys: beBlank
+  haveLengthIn: beBlank
+  haveLineCount: beBlank
+  haveSameHashCodeAs: beBlank
+  haveSameLengthAs: beBlank
+  haveValue: beBlank
+  haveValues: beBlank
+  lbeEven: beBlank
+  lbeOdd: beBlank
+  matchAll: beBlank
+  matchExactly: beBlank
+  negative: beBlank
+  negativeL: beBlank
+  nonNegative: beBlank
+  nonNegativeL: beBlank
+  nonPositive: beBlank
+  nonPositiveL: beBlank
+  positive: beBlank
+  positiveL: beBlank
+  strlen: beBlank

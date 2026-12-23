@@ -140,6 +140,13 @@ func TestAcknowledgementsAndGateSemantics(t *testing.T) {
 		t.Fatalf("expected only id-gated to fail gate, got %+v", got)
 	}
 
+	// A finding that takes the meaning of a name for granted does not fail the gate.
+	rep.Groups[0].Findings[0].Assumed = []graph.Assumption{{Reason: "no other import supplies the name", Name: "assertEquals"}}
+	if got := rep.GateFindings(false); len(got) != 0 {
+		t.Fatalf("expected a finding with an assumption not to fail the gate, got %+v", got)
+	}
+	rep.Groups[0].Findings[0].Assumed = nil
+
 	// Pre-existing finding under --changed does not fail gate.
 	rep.baseFindingIDs["id-gated"] = true
 	if got := rep.GateFindings(true); len(got) != 0 {

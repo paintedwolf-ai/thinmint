@@ -47,7 +47,7 @@ func TestMembersDeclaredOutsideTheirClass(t *testing.T) {
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", class("Shop", c.base), method("SetupTest", "Shop"), method("TestA", "Shop"), st.Func("TestB"))
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, memberSuite, functionRows), tree)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, memberSuite, functionRows), nil, tree)
 			if got := summary(tests); got != c.want {
 				t.Errorf("%s in %s: got %q", name, surface, got)
 			}
@@ -78,7 +78,7 @@ func TestAnAssumptionIsKept(t *testing.T) {
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", c.items...)
-			tests, _ := discover(&double{assumed: c.assumed, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, memberSuite, handle, optionRows), tree)
+			tests, _ := discover(&double{assumed: c.assumed, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, memberSuite, handle, optionRows), nil, tree)
 			if len(tests) != 1 || !tests[0].Runs.Runs || !slices.Equal(tests[0].Assumed, c.assumed) {
 				t.Errorf("%s in %s: got %+v", name, surface, tests)
 			}
@@ -119,7 +119,7 @@ func TestASuiteThatACallRuns(t *testing.T) {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", c.here...)
 			trees := map[string]*syntax.Tree{"a": tree, "b": st.File(t, st.Surface(t, surface), "b", c.there...)}
-			tests, _ := discover(&double{trees: trees, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, launchedSuite), tree)
+			tests, _ := discover(&double{trees: trees, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, launchedSuite), nil, tree)
 			if got := summary(tests); got != c.want {
 				t.Errorf("%s in %s: got %q", name, surface, got)
 			}
@@ -164,7 +164,7 @@ func TestASubtestBelongsToItsCaller(t *testing.T) {
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", c.items...)
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin", "t": "plugin.T"}}, chainTables(t, handleRows, handleTests), tree)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin", "t": "plugin.T"}}, chainTables(t, handleRows, handleTests), nil, tree)
 			var got []string
 			for _, x := range tests {
 				name := x.Name
@@ -235,7 +235,7 @@ func TestAnnotationsThatFillParameters(t *testing.T) {
 			}
 			shop := with(class("Shop", []*syntax.Draft{dotted("plugin.Suite")}, with(st.Func("TestA"), takes(params...), on(c.marks...))), on(c.class...))
 			tree := st.File(t, st.Surface(t, surface), "a", shop)
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, givingRows), tree)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, givingRows), nil, tree)
 			var got []string
 			for _, in := range tests[0].Inputs {
 				got = append(got, in.Name+" "+in.Provided)
@@ -266,6 +266,78 @@ func TestAMarkThatCannotBeRead(t *testing.T) {
 		tests, _ := run(t, "py", "test_a.py", with(class("Shop", base, with(st.Func("test_a"), takes("self"), on(c.method...))), on(c.class...)))
 		if got := gaps(tests[0]); got != c.gaps || tests[0].Runs.Runs != (c.gaps == "") {
 			t.Errorf("%s: got %+v, gaps %q", name, tests[0].Runs, got)
+		}
+	}
+}
+
+const firstRows = `framework: two
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  Suite: {registers: suite, by: base}
+  early: {registers: hook, by: annotation, when: before, each: test, order: first}
+  late: {registers: hook, by: annotation, when: before, each: test}
+  leave: {registers: hook, by: annotation, when: after, each: test, order: first}
+  close: {registers: hook, by: annotation, when: after, each: test}
+  only: {registers: hook, by: annotation, when: before, each: test, modifiers: [static]}
+`
+
+// A hook that a row puts first runs before the others of its class, wherever it
+// stands, and one without the modifiers of its row does not run.
+func TestFirstHooksAndModifiers(t *testing.T) {
+	t.Parallel()
+	hook := func(name, mark string, options ...st.Option) *syntax.Draft {
+		return with(st.Func(name, st.Name(name)), append(options, on(dotted("plugin."+mark)))...)
+	}
+	for name, c := range map[string]struct {
+		hooks         []*syntax.Draft
+		before, after string
+	}{
+		"in order":         {[]*syntax.Draft{hook("a", "early"), hook("b", "late")}, "a b", ""},
+		"written later":    {[]*syntax.Draft{hook("b", "late"), hook("a", "early")}, "a b", ""},
+		"after the test":   {[]*syntax.Draft{hook("a", "leave"), hook("b", "close")}, "", "a b"},
+		"with a modifier":  {[]*syntax.Draft{hook("a", "only", st.F(syntax.IsStatic))}, "a", ""},
+		"without modifier": {[]*syntax.Draft{hook("a", "only")}, "", ""},
+	} {
+		for _, surface := range []string{"js", "py"} {
+			items := append(slices.Clone(c.hooks), st.Func("TestA"))
+			tree := st.File(t, st.Surface(t, surface), "a", class("Shop", []*syntax.Draft{dotted("plugin.Suite")}, items...))
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, memberRows, firstRows), nil, tree)
+			names := func(hooks []Hook) string {
+				var out []string
+				for _, h := range hooks {
+					out = append(out, firstName(h.Body))
+				}
+				return strings.Join(out, " ")
+			}
+			if b, a := names(tests[0].Before), names(tests[0].After); b != c.before || a != c.after {
+				t.Errorf("%s in %s: got %q before and %q after", name, surface, b, a)
+			}
+			for _, h := range slices.Concat(tests[0].Before, tests[0].After) {
+				if !h.Ordered {
+					t.Errorf("%s in %s: the place of %s is settled", name, surface, firstName(h.Body))
+				}
+			}
+		}
+	}
+}
+
+const sharedName = `framework: one
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
+`
+
+// An annotation and a call with the same name each take their own row.
+func TestAnAnnotationAndACallOfOneName(t *testing.T) {
+	t.Parallel()
+	mark := strings.Replace(sharedName[:strings.Index(sharedName, "  test:")], "framework: one", "framework: two", 1) + "  test: {registers: test, by: annotation}\n"
+	for _, surface := range []string{"js", "py"} {
+		tree := st.File(t, st.Surface(t, surface), "a", with(st.Func("adds"), on(dotted("plugin.test"))), st.Call(dotted("plugin.test"), text("called"), arrow(nil)))
+		tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, sharedName, mark), nil, tree)
+		if got := summary(tests); got != "adds runs, called runs" || tests[0].Framework != "two" || tests[1].Framework != "one" {
+			t.Errorf("%s: got %q", surface, got)
 		}
 	}
 }

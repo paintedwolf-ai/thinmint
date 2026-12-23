@@ -12,7 +12,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -47,13 +46,16 @@ func readCore(files map[string]string) (*reading, error) {
 	}
 	set := frameworks.Builtin()
 	program := resolve.New(trees, support, set, nil)
-	l := lower.New(program, set)
+	l := lower.New(program, set, support)
 	out := &reading{tests: map[string][]*graph.Test{}}
 	for _, tree := range trees {
-		tests, open := lifecycle.Discover(program, set, tree)
+		tests, open, err := l.File(tree)
+		if err != nil {
+			return nil, err
+		}
 		out.unclassified += len(open)
-		for _, t := range tests {
-			out.tests[tree.Path()] = append(out.tests[tree.Path()], l.Tests(t)...)
+		if len(tests) > 0 {
+			out.tests[tree.Path()] = tests
 		}
 	}
 	return out, nil

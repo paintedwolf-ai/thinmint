@@ -15,10 +15,10 @@ func GoResult(v *Value) string {
 	}
 	o := v.Origin
 	i := slices.Index(o.Results, v)
-	if i < 0 || i >= len(o.goResults) {
+	if i < 0 || i >= len(o.ResultTypes) {
 		return ""
 	}
-	return o.goResults[i]
+	return o.ResultTypes[i]
 }
 
 func (s source) goResults(n *node) []string {

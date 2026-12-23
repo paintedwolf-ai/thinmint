@@ -1,0 +1,11 @@
+# The number of an expected call: library/Mockery/Expectation.php, and library/Mockery/VerificationDirector.php for
+# the calls that were made. atLeast and atMost change the number after them, and have no row.
+framework: mockery
+surfaces: [php]
+bind: [{chain: mockery-received}, {chain: mockery-expected}]
+names:
+  once: {effect: step, operands: [{count: {value: 1}}]}
+  twice: {effect: step, operands: [{count: {value: 2}}]}
+  never: {effect: step, operands: [{count: {value: 0}}]}
+  times:
+  - {takes: {count: [1]}, effect: step, operands: [{count: 0}]}

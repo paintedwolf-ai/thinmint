@@ -1,0 +1,21 @@
+# How far two numbers can be apart. A percentage is of the expected value, which no
+# unit says.
+framework: assertj
+surfaces: [java, kt]
+bind:
+- {import: org.assertj.core.api.Assertions}
+- {import: org.assertj.core.api.AssertionsForClassTypes}
+- {import: org.assertj.core.api.BDDAssertions}
+- {import: org.assertj.core.data.Offset}
+- {import: org.assertj.core.data.Percentage}
+- {base: org.assertj.core.api.WithAssertions}
+- {matcher: assertj-offsets}
+names:
+  within: {effect: step, operands: [{tolerance: 0, unit: absolute, included: true}]}
+  withPrecision: within
+  offset: within
+  withMarginOf: within
+  byLessThan: {effect: step, operands: [{tolerance: 0, unit: absolute, included: false}]}
+  strictOffset: byLessThan
+  withinPercentage: {effect: step, operands: [{tolerance: 0}]}
+  withPercentage: withinPercentage

@@ -9,6 +9,9 @@ import (
 
 // opaque reads source that has no model, by the names and calls inside it.
 func (w *walker) opaque(n syntax.Node) *graph.Value {
+	if n.Kind() == syntax.Loss {
+		w.test.Lose()
+	}
 	return w.unread(n, n.Attr(syntax.AttrReason))
 }
 
@@ -81,6 +84,7 @@ func (c call) unresolved(reason string) *graph.Value {
 		}
 	}
 	reach = c.reachable(v, reach)
+	c.mayBeAnswered(v.Origin, reach)
 	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
 	return v
 }

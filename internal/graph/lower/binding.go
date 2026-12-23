@@ -38,10 +38,27 @@ func (w *walker) binding(n syntax.Node) *graph.Value {
 		for i, t := range targets {
 			w.bind(t, values[i])
 		}
+	} else if len(values) == 1 && values[0] != nil && values[0].Origin != nil && len(values[0].Origin.Results) > 0 && values[0].Origin.Results[0] == values[0] {
+		for i, r := range w.results(n, values[0].Origin, len(targets)) {
+			w.bind(targets[i], r)
+		}
 	} else if len(values) == 1 {
 		binder{w}.unpack(n, targets, values[0])
 	}
 	return values[len(values)-1]
+}
+
+// results gives each of several results of a call a value of its own.
+func (w *walker) results(at syntax.Node, op *graph.Operation, n int) []*graph.Value {
+	for i := len(op.Results); i < n; i++ {
+		v := w.derived(at, "slot", op.Results[0].Args...)
+		v.Origin, v.Unknown = op, op.Unknown
+		if i < len(op.ResultTypes) {
+			v.Type = op.ResultTypes[i]
+		}
+		op.Results = append(op.Results, v)
+	}
+	return op.Results[:n]
 }
 
 func (w *walker) compound(n, target syntax.Node) *graph.Value {
