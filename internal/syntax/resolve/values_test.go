@@ -400,3 +400,66 @@ func writesSized()  { sized["a"] = 1 }
 		}
 	}
 }
+
+// A call that sets a member may state neither the member nor its object. The
+// value then has to say what it takes for granted.
+func TestSetElsewhereIsAssumed(t *testing.T) {
+	for name, c := range map[string]struct {
+		source  string
+		assumed bool
+	}{
+		"arguments from a list": {"setattr(*pair)", true},
+		"another name":          {"put = setattr\nput(shop, name, 5)", true},
+		"passed on":             {"run(setattr, shop, name, 5)", true},
+		"neither is known":      {"def put(m, name): setattr(m, name, 5)", true},
+		"the object is known":   {"class A: pass\nsetattr(A, name, 5)", false},
+		"the name is known":     {"def put(m): setattr(m, 'OTHER', 5)", false},
+		"names of an object":    {"def put(m): vars(m).update(more)", true},
+		"names that are read":   {"def put(m): return vars(m)['LIMIT']", false},
+		"names of the scope":    {"run(globals())", false},
+		"another function":      {"def setattr(*a): pass\nsetattr(*pair)", false},
+	} {
+		p := project(t, nil, map[string]string{
+			"shop.py": "LIMIT = 3\nOTHER = 4\n",
+			"t.py":    "import shop\n" + c.source + "\nprint(shop.LIMIT) #1\n",
+		})
+		k, ok := p.Constant(at(t, p, "t.py", "#1", "shop.LIMIT"))
+		if !ok || k.Literal.Value != "3" {
+			t.Errorf("%s: got %s", name, shown(k, ok))
+		}
+		if got := slices.ContainsFunc(k.Assumed, func(a Assumption) bool { return a.Reason == SetsElsewhere }); got != c.assumed {
+			t.Errorf("%s: assumed %v", name, got)
+		}
+	}
+}
+
+// A double of a framework is found by the table that names it. Here it takes
+// nothing away from what a function is.
+func TestPatchesLeaveFunctions(t *testing.T) {
+	for name, c := range map[string]struct {
+		source  string
+		sure    bool
+		assumed bool
+	}{
+		"monkeypatch":           {"def test(monkeypatch):\n    monkeypatch.setattr(shop, 'limit', fake)", true, false},
+		"monkeypatch by a path": {"def test(monkeypatch):\n    monkeypatch.setattr('shop.limit', fake)", true, false},
+		"patch":                 {"from unittest import mock\n@mock.patch('shop.limit')\ndef test(m): pass", true, false},
+		"patch.object":          {"from unittest.mock import patch\ndef test():\n    with patch.object(shop, 'limit', fake): pass", true, false},
+		"setattr":               {"setattr(shop, 'limit', fake)", false, false},
+		"setattr of anything":   {"setattr(*pair)", true, true},
+	} {
+		p := project(t, nil, map[string]string{
+			"shop.py": "def limit(): return 1\n",
+			"t.py":    "import shop\ndef fake(): return 2\n" + c.source + "\nshop.limit() #1\n",
+		})
+		n := at(t, p, "t.py", "#1", "shop.limit")
+		id := p.Identity(n)
+		fns, sure, assumed := p.Functions(n)
+		if id.Outcome != Definite || len(fns) == 0 || fns[0] != id.Decl || sure != c.sure || len(id.Writes) == 0 != c.sure {
+			t.Errorf("%s: got %s, functions %d, sure %v, writes %d", name, located(id), len(fns), sure, len(id.Writes))
+		}
+		if got := slices.ContainsFunc(assumed, func(a Assumption) bool { return a.Reason == SetsElsewhere }); got != c.assumed {
+			t.Errorf("%s: assumed %v", name, got)
+		}
+	}
+}
