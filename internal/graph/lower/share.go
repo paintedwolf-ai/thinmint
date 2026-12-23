@@ -55,7 +55,10 @@ func (s *sharing) runs(c *graph.Check) verdict {
 	if t.Skipped {
 		return no
 	}
-	if s.perhaps[t] || len(t.Paths) == 0 || slices.ContainsFunc(t.Paths, func(p *graph.Path) bool { return p.Unknown || !slices.Contains(p.Checks, c) }) {
+	misses := func(p *graph.Path) bool { // a path that fails says enough
+		return !slices.Contains(p.Checks, c) && (p.Unknown || p.IsSuccessful() || p.HasExit(bySkip))
+	}
+	if s.perhaps[t] || len(t.Paths) == 0 || slices.ContainsFunc(t.Paths, misses) {
 		return perhaps
 	}
 	return yes

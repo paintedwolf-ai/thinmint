@@ -244,11 +244,11 @@ func (w *walker) uncalled(body syntax.Node) {
 	passed := w.passedOn()
 	for i := 0; i < len(w.closures); i++ {
 		c := w.closures[i]
-		if c.called || c.escaped || c.read || !within(c.node, body) {
+		if c.called || c.read || !within(c.node, body) {
 			continue
 		}
 		c.read = true
-		if passed[c.value] {
+		if c.escaped || passed[c.value] {
 			w.mayRun(c)
 			continue
 		}
@@ -335,7 +335,8 @@ func (w *walker) passedOn() map[*graph.Value]bool {
 			if c.called || !c.escaped && !out[c.value] {
 				continue
 			}
-			for _, b := range w.Touches(c.node).Captures {
+			touch := w.Touches(c.node)
+			for _, b := range slices.Concat(touch.Captures, touch.Reads) {
 				if v := w.now.env.get(w.slotOf(b)); v != nil && w.about[v].runs != nil && !out[v] {
 					out[v], again = true, true
 				}
