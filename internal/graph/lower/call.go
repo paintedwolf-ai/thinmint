@@ -64,8 +64,13 @@ func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 	if b == (resolve.Binding{}) || n.Kind() == syntax.Member && len(w.standing.in[w.slotOf(b)]) == 0 {
 		return checks.Held{}, false
 	}
-	known := w.about[w.now.env.get(w.slotOf(b))]
+	v := w.now.env.get(w.slotOf(b))
+	known := w.about[v]
 	held := checks.Held{Chain: known.chain}
+	if known.instance == nil && !started(known.chain) && !known.from.Valid() {
+		id, ok := w.ofLanguage(v)
+		return checks.Held{Identity: id}, ok
+	}
 	if known.instance != nil {
 		held.Identity = *known.instance
 	}

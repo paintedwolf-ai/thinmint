@@ -138,6 +138,10 @@ var claims = []claim{
 	{"a call that is not known", "py", "T405", "clear", "assert other(1)"},
 	{"a function", "py", "T405", "match", "assert lambda: shop.price(1)"},
 
+	{"every text starts with nothing", "py", "T405", "match", "text = 'abc'\n    assert text.startswith('')"},
+	{"some text starts so", "py", "T405", "clear", "text = 'abc'\n    assert text.startswith('a')"},
+	{"what has the method is not known", "py", "T405", "unknown", "text = other(1)\n    assert text.startswith('')"},
+
 	// A comparison that only decides whether something is written.
 	{"or writes", "py", "T408", "match", "shop.price(60) == 120 or shop.note('wrong')"},
 	{"and writes", "py", "T408", "match", "shop.price(60) != 120 and shop.note('wrong')"},
