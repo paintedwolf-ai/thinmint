@@ -66,6 +66,7 @@ func (w *ways) mixIn(m *wayOut, into *env, s *slot) {
 		w.put(into, s, m.cells[s])
 	case v != nil && !slices.Contains(old.Deps, v):
 		old.Deps = append(old.Deps, v)
+		w.cost.Work++
 		if s.losses != nil {
 			w.put(into, s, old) // it is known again after what the object lost
 		}
