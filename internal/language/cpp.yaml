@@ -1,9 +1,12 @@
 surface: cpp
 display: C++
 extensions: [.cc, .cpp, .cxx, .c++, .h, .hh, .hpp, .hxx]
+unresolved: answers for C++ are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
+  scope.defaults: inside
+  scope.receiver: refers
   scope.closure: listed
   scope.nested: none
   scope.hoists: {class: [functions, types, bindings, constants]}
@@ -23,11 +26,14 @@ rules:
   member.self: {names: [this]}
   member.open: "no"
   member.dynamic: []
+  member.enter: ""
+  member.private: ""
   member.accessor: none
   member.promotes: none
   name.path: {separator: "::", root: "::"}
   name.calls: "no"
   name.case: []
+  name.replaces: "no"
   name.suffix: ""
   element.host: none
   pattern.name: constant
