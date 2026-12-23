@@ -11,8 +11,6 @@ rules:
   scope.nested: none
   scope.hoists: {class: [functions, types, bindings, constants], itself: true}
   scope.redeclares: none
-  scope.defaults: inside
-  scope.receiver: refers
   scope.members: bare
   scope.files: file
   scope.spaces: [macro]
@@ -30,8 +28,6 @@ rules:
   member.enter: ""
   member.private: ""
   member.dynamic: []
-  member.enter: ""
-  member.private: ""
   member.accessor: none
   member.promotes: none
   member.static: shared
@@ -41,7 +37,6 @@ rules:
   name.calls: "no"
   name.replaces: "no"
   name.case: []
-  name.replaces: "no"
   name.suffix: ""
   element.host: none
   pattern.name: constant
