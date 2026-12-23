@@ -76,6 +76,29 @@ predicates:
                   - not:
                       fact: [size, operand]
                   - call: [value.depends_on, operand, held]
+# test.may_check_arguments(t, calls): A call that is not followed got the double
+# of calls, or something of the arguments that the double recorded.
+- name: test.may_check_arguments
+  params: [{t: Test}, {calls: Value}]
+  where:
+    any:
+    - call: [test.reached, t, calls.double]
+    - exists:
+        from: t.values
+        as: held
+        where:
+          all:
+          - fact: [records, held, arguments]
+          - fact: [same, held.double, calls.double]
+          - exists:
+              from: t.unknowns
+              as: open
+              where:
+                exists:
+                  from: open.reach
+                  as: got
+                  where:
+                    call: [value.depends_on, got, held]
 # check.boundary(c): Check asserts a text prefix or suffix boundary.
 # Returns Unknown on unmodeled condition checks.
 # Applicable surfaces: go, py, js, ts, tsx, rs (textBoundary not lowered on

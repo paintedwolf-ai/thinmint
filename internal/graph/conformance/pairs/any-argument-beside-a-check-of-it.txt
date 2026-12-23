@@ -4,7 +4,7 @@ pairs:
   rule: T610
   positive:
     expect: [match]
-    note: "the number of calls says nothing of their arguments"
+    note: "the number of calls says nothing of their arguments, and vendor.log gets nothing of the double"
   control:
     expect: [clear]
     fails: LC07
@@ -22,6 +22,7 @@ def calls(n):
 -- py/positive/test_shop.py --
 from unittest.mock import ANY, Mock
 
+import vendor
 import shop
 
 
@@ -33,6 +34,7 @@ def test_price():
     assert m.call_count == 1
     assert m.call_count == expected
     assert len(m.call_args_list) == 1
+    vendor.log(expected)
 -- py/control/shop.py --
 def price(m):
     m(3)
