@@ -20,15 +20,24 @@ type answerer interface {
 	memberIn(of Identity, name string, r role, at syntax.Node) Identity
 }
 
+// kinship says what classes inherit, have and are given from outside.
+type kinship struct {
+	*asker
+	naming    *query
+	reopening *query
+}
+
 // query passes a question to the part that answers it.
 type query struct {
 	*asker
+	*kinship
 }
 
 func (p *Program) query() *query {
 	ask := &asker{Program: p, solver: newSolver(&p.answers)}
-	q := &query{asker: ask}
+	q := &query{ask, &kinship{asker: ask}}
 	ask.to = q
+	q.kinship.naming, q.kinship.reopening = q, q
 	return q
 }
 

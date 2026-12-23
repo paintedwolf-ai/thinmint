@@ -67,7 +67,7 @@ func options(steps []step, label string) []syntax.Node {
 
 // method is the one function that a class or a base in the tree declares under
 // a name.
-func (q *query) method(class syntax.Node, name string) (syntax.Node, bool) {
+func (q *kinship) method(class syntax.Node, name string) (syntax.Node, bool) {
 	ds, _ := q.search(q.lineage(class), name, functionSpace, q.fileOf(class))
 	if len(ds) != 1 || ds[0].kind != function {
 		return syntax.Node{}, false

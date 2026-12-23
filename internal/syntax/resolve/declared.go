@@ -10,8 +10,8 @@ import (
 // extension is a function that is written with a receiver and imported by its
 // own name. Whether a type outside the tree has a member of that name, which
 // would win, is not known.
-func (q *query) extension(f *file, of Identity, name string, n syntax.Node) Identity {
-	id, _ := q.lookup(asking{file: f, name: name, at: n, role: functionSpace})
+func (q *kinship) extension(f *file, of Identity, name string, n syntax.Node) Identity {
+	id, _ := q.naming.lookup(asking{file: f, name: name, at: n, role: functionSpace})
 	switch id.Outcome {
 	case External:
 		if id.Binding.Name != "" && id.Binding.Module == "" && !id.Binding.Scope.Valid() {
