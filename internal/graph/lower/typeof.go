@@ -100,16 +100,33 @@ func (t truths) targetClass(val *graph.Value, node syntax.Node) (resolve.Identit
 }
 
 // hasCustomClassBehavior reports whether any class in classes has decorators,
-// a metaclass annotation, or a custom __new__ constructor that can alter the
-// runtime instance type or __instancecheck__.
+// a metaclass annotation, or hooks (__new__, __class__, __getattribute__,
+// __instancecheck__, __subclasscheck__) that can alter runtime instance type
+// or isinstance semantics.
 func hasCustomClassBehavior(classes []syntax.Node) bool {
+	isDynamicHook := func(name string) bool {
+		switch name {
+		case "__new__", "__class__", "__getattribute__", "__instancecheck__", "__subclasscheck__":
+			return true
+		}
+		return false
+	}
 	for _, c := range classes {
 		if len(c.All(syntax.PartAnnotations)) > 0 {
 			return true
 		}
 		for _, m := range c.All(syntax.PartMembers) {
-			if m.Kind() == syntax.Function && m.Name() == "__new__" {
-				return true
+			switch m.Kind() {
+			case syntax.Function:
+				if isDynamicHook(m.Name()) {
+					return true
+				}
+			case syntax.Binding:
+				for _, target := range m.All(syntax.PartTargets) {
+					if isDynamicHook(target.Name()) {
+						return true
+					}
+				}
 			}
 		}
 	}
@@ -136,11 +153,11 @@ func (t truths) isInstance(subj *graph.Value, targetID resolve.Identity) verdict
 		}
 		switch targetID.Outcome {
 		case resolve.Definite:
+			if len(outside) > 0 {
+				return perhaps
+			}
 			if slices.Contains(classes, targetID.Decl) {
 				return yes
-			}
-			if slices.ContainsFunc(outside, func(b resolve.Base) bool { return b.Outcome == resolve.Unknown }) {
-				return perhaps
 			}
 			return no
 		case resolve.External:
@@ -152,18 +169,12 @@ func (t truths) isInstance(subj *graph.Value, targetID resolve.Identity) verdict
 			if len(outside) == 0 {
 				return no
 			}
-			// Positive match only when targetName is a direct external base
-			// with an exact unique value form (never guessing across numeric
-			// or bool-compatible external class hierarchies).
-			if len(kinds) == 1 && t.uniqueValueTypeForm(kinds[0]) {
-				for _, b := range outside {
-					if b.Outcome == resolve.Unknown {
-						return perhaps
-					}
-					if b.FullName() == targetName {
-						return yes
-					}
-				}
+			// Positive match only when targetName is the sole external base
+			// with an exact unique value form (never guessing across numeric,
+			// bool-compatible, or multi-base external hierarchies).
+			if len(outside) == 1 && outside[0].Outcome == resolve.External && outside[0].FullName() == targetName &&
+				len(kinds) == 1 && t.uniqueValueTypeForm(kinds[0]) {
+				return yes
 			}
 			return perhaps
 		}

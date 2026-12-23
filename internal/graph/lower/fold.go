@@ -254,17 +254,36 @@ func (b *branching) canFoldExpr(n syntax.Node, assigned map[string]bool) bool {
 	}
 }
 
-// hasVerdictChecks reports whether v (or any composed operand of v) carries
-// check verdicts whose failing arm must be recorded by split.
+// maxVerdictWalk caps the iterative DAG walk in hasVerdictChecks so shared
+// expression DAGs stay bounded and fail closed (skipping folding) on exhaustion.
+const maxVerdictWalk = 64
+
+// hasVerdictChecks reports whether v (or any composed operand reachable from v)
+// carries check verdicts whose failing arm must be recorded by split.
 func (w *state) hasVerdictChecks(v *graph.Value) bool {
 	if v == nil {
 		return false
 	}
-	if of, _ := w.verdict(v); of != nil && len(of.checks) > 0 {
-		return true
-	}
-	if composed(v) {
-		return w.hasVerdictChecks(v.Args[0]) || w.hasVerdictChecks(v.Args[1])
+	stack := []*graph.Value{v}
+	seen := map[*graph.Value]bool{}
+	steps := 0
+	for len(stack) > 0 {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if cur == nil || seen[cur] {
+			continue
+		}
+		seen[cur] = true
+		steps++
+		if steps > maxVerdictWalk {
+			return true
+		}
+		if of, _ := w.verdict(cur); of != nil && len(of.checks) > 0 {
+			return true
+		}
+		if composed(cur) {
+			stack = append(stack, cur.Args[1], cur.Args[0])
+		}
 	}
 	return false
 }

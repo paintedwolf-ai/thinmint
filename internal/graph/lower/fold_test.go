@@ -481,6 +481,35 @@ func TestFoldNearShortCircuitBypass(t *testing.T) {
 			t.Errorf("TestFoldNearShortCircuitBypass: skippedCheck=%v ranCheck=%v, want both true", skippedCheck, ranCheck)
 		}
 	})
+
+	t.Run("hasVerdictChecks stays bounded on shared DAGs and long chains", func(t *testing.T) {
+		// Repeated `x = x and x` builds an exponentially-sharing DAG in O(n)
+		// nodes; hasVerdictChecks must terminate linearly via its visited set
+		// and fail closed when a long chain exceeds maxVerdictWalk.
+		var dag strings.Builder
+		dag.WriteString("def test_dag():\n    x = flag()\n")
+		for range 28 {
+			dag.WriteString("    x = x and x\n")
+		}
+		dag.WriteString("    if x:\n        y = 1\n    else:\n        y = 2\n    assert y == 1\n")
+		gotDag := lowerPython(t, map[string]string{"test_dag.py": dag.String()})["test_dag"]
+		if len(gotDag.Checks) != 1 {
+			t.Errorf("shared DAG test: got %d checks, want 1", len(gotDag.Checks))
+		}
+
+		// Long chain exceeding maxVerdictWalk fails closed (does not fold) and
+		// still reaches a check embedded in one arm.
+		var chain strings.Builder
+		chain.WriteString("package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc TestLongChain(t *testing.T) {\n\tx := assert.Equal(t, a(), 1)\n")
+		for i := range 70 {
+			fmt.Fprintf(&chain, "\tx = x && f(%d)\n", i)
+		}
+		chain.WriteString("\ty := 1\n\tif x {\n\t\ty = 2\n\t}\n\tassert.NotZero(t, y)\n}\n")
+		gotChain := lowerPython(t, map[string]string{"p_test.go": chain.String()})["TestLongChain"]
+		if len(gotChain.Checks) != 2 {
+			t.Errorf("long chain test: got %d checks, want 2", len(gotChain.Checks))
+		}
+	})
 }
 
 func TestKnownTypeIsInstance(t *testing.T) {
@@ -651,6 +680,65 @@ def test_a():
 			"unknown subject": `def test_a():
     x = unknown_val()
     if isinstance(x, dict):
+        assert True
+`,
+			"dynamic __class__ property on subject": `class Target:
+    pass
+
+class Spoofer:
+    @property
+    def __class__(self):
+        return Target
+
+def test_a():
+    if isinstance(Spoofer(), Target):
+        assert True
+`,
+			"__getattribute__ override on subject": `class Target:
+    pass
+
+class Proxy:
+    def __getattribute__(self, name):
+        return Target if name == "__class__" else object.__getattribute__(self, name)
+
+def test_a():
+    if isinstance(Proxy(), Target):
+        assert True
+`,
+			"inherited __class__ hook on base": `class Target:
+    pass
+
+class BaseHook:
+    __class__ = Target
+
+class Derived(BaseHook):
+    pass
+
+def test_a():
+    if isinstance(Derived(), Target):
+        assert True
+`,
+			"external base on subject may supply dynamic hooks": `from elsewhere import ExternalBase
+
+class Target:
+    pass
+
+class Sub(ExternalBase):
+    pass
+
+def test_a():
+    if isinstance(Sub(), Target):
+        assert True
+`,
+			"__new__ returning unrelated instance": `class Target:
+    pass
+
+class Redirect:
+    def __new__(cls):
+        return Target()
+
+def test_a():
+    if isinstance(Redirect(), Target):
         assert True
 `,
 		}
