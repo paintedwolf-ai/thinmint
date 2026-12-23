@@ -1165,7 +1165,9 @@ Each has `takes`: a `count` of arguments, `types` by position, and `block` for w
 the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
 members, `list` for a list or a tuple, `matcher` for a value with a row in the group that the operand at its place names,
-or one that holds such a value, `none` for a parameter without an argument, and `any`. An object or a map that is
+or one that holds such a value, `none` for a parameter without an argument, and `any`.
+A table asks for `none` only if the function takes a null there as no argument. A null
+that is written there then is none, in every alternative of the name, and a default holds. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
 may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
