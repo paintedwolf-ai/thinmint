@@ -236,7 +236,7 @@ func TestVariablesThatTheProjectRewrites(t *testing.T) {
 	t.Parallel()
 	p := project(t, nil, map[string]string{
 		"prod.py": "state = 1\nplain = 1\nfrom_out = 1\nat_load = 1\nat_load = 2\nloose = 1\nother = 1\ndef advance():\n    global state\n    state = 2\n    plain = 3\n",
-		"uses.py": "import prod, lib, sys\nprod.at_load = 3\ndef go(any, box: Box):\n    prod.from_out = 2\n    sys.stdout = any\n    any.loose = 2\n    box.other = 2\nclass Box: pass\n",
+		"uses.py": "import prod, lib, sys\nprod.at_load = 3\nclass Box: pass\ndef go(any, box: Box):\n    prod.from_out = 2\n    sys.stdout = any\n    any.loose = 2\n    box.other = 2\n",
 		"t.py":    "import prod, sys\nprod.state  #1\nprod.plain  #2\nprod.from_out  #3\nprod.at_load  #4\nprod.loose  #5\nprod.other  #6\nsys.stdout  #7\nsys.stderr  #8\n",
 	})
 	for _, c := range []struct {
