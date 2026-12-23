@@ -95,4 +95,4 @@ names:
     options:
     - {at: {argument: 1}, then: {returns: nothing}}
   fail: {takes: {names: [msg]}, effect: failure, operands: [{message: 0}]}
-  skipTest: {takes: {names: [reason]}, effect: skip, operands: [{message: 0}]}
+  skipTest: {takes: {names: [reason]}, effect: skip, failure: throw, throws: unittest.SkipTest, operands: [{message: 0}]}

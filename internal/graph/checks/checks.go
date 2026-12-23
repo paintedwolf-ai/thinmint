@@ -19,7 +19,7 @@ type Expression struct {
 type Step struct {
 	At       syntax.Node
 	Row      *frameworks.CheckRow // never nil
-	States   *frameworks.CheckRow // the matcher's row, if that says what the check accepts
+	States   *frameworks.CheckRow // the row of a matcher or an action, if that says what is accepted or set
 	Unknown  []string             // fields on which the candidate rows differ
 	Gaps     []Gap                // arguments without a meaning
 	Kind     frameworks.Kind      // for a check, after negation

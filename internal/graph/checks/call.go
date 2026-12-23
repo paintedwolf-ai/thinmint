@@ -314,6 +314,12 @@ func (c *call) facts() frameworks.Call {
 			c.claim(f) // the row says what it means here, if anything
 			v := frameworks.Value{Present: f.present, Known: !f.present && !f.open && whole}
 			if len(f.nodes) == 1 {
+				if at.Spelled {
+					if s, ok := c.names.Spelling(f.nodes[0]); ok {
+						v.Known, v.Constant = true, frameworks.Constant{Form: "text", Text: s}
+					}
+					return v
+				}
 				v.Type, v.Failure = c.typeOf(f.nodes[0]), c.failure(f.nodes[0])
 				if k, ok := c.names.Constant(f.nodes[0]); ok && k.Literal.Complete {
 					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}

@@ -1092,6 +1092,20 @@ and it has none that they name, the argument has no meaning. If `callable` is th
 they ask for, the row itself is for every other value, and a value of no known type is
 taken for no function. The check records that assumption.
 
+`matches` stands in place of `is` and is a regular expression, in Go's syntax and not
+anchored, that a text must match. It is only for a rule that the runner documents, and
+the comment names the place. A text that is not constant leaves the fields unknown.
+`spelled: true` beside an argument says that a macro makes a text of what stands there.
+A name that is a macro in the tree is replaced first, as in
+`#define MAYBE_X DISABLED_X`. If it has several definitions, or one in an arm of an
+`#if`, the text is unknown. Without `spelled` a bare name is a variable. In a `call`
+operand it is so the member that is expected, with any arguments, as in
+`EXPECT_CALL(m, Save)`:
+
+```yaml
+- {at: {argument: 1, spelled: true}, matches: ^DISABLED_, then: {modifies: [skip]}}
+```
+
 A key, a list or a text that says nothing where it stands does not load.
 
 A constant in a table keeps its kind, so `true` is not the text `"true"`. A symbol in
@@ -1208,7 +1222,9 @@ So `subject: [block, {argument: 1, applied: true}]` reads both
 the check calls the argument if it is a function and looks at what it returns, and at the
 argument itself if not, as JUnit's `assertTrue` does. A comparison, a negation or a
 literal shows that it is a value. If its type is not known, it is a value on the
-[assumption](#assumptions) "no function is passed here".
+[assumption](#assumptions) "no function is passed here". With `applied: written`
+the expression itself is the code that runs, as in `EXPECT_THROW(f(x), E)`. An exit in
+it, such as a `return`, leaves the function around it.
 
 `view` compares a projection of the subject for this check only: `message`,
 `size`, `type`, `text`, `status` or `file`. `hasMessage("x")` is an equality with
@@ -1276,6 +1292,10 @@ are:
 - A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
+  On a link, `{count: none, counts: unknown}` says that it changes the number in a way
+  that no row states, as gMock's `WillRepeatedly` does. Beside `once: true`, as for
+  `WillOnce`, the first such link leaves the usual number, and a second makes it unknown.
+  A number that the chain states takes the place of both, wherever it stands.
   With `constrains: count`, `count` is the number of checks.
 - `group` on a `count` names the calls that give one, as in `Times(AtLeast(2))` or
   `verify(m, times(2))`. Their rows are steps with a `count` and `counts`, and a range has
@@ -1284,6 +1304,9 @@ are:
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
+- `group` on a `result` names the calls that give one, as in `WillOnce(Return(5))`. Their
+  rows are steps with `sets` and a `result`. Without a row, a function is what a call runs,
+  and anything else is unknown.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `group` on a `tolerance` names the calls that give one, as in `isCloseTo(3.0, within(0.1))`.
@@ -1406,7 +1429,9 @@ message may come first. A constant decides the skip. Anything else leaves both
 paths, and the checks after the call stay live. A callable is judged by its body,
 not by its presence. The row of an exception type can have `effect: skip`, which
 makes a throw of that type a skip. A test is skipped only if every path skips
-before it reaches a check.
+before it reaches a check. Every skip has a [`failure`](#failure) that says how it
+leaves, and `throws` if it throws. It does not take them from the header. After a skip
+with `end_function`, such as `GTEST_SKIP()` in a helper, the test goes on.
 
 **`protects`** makes a call the same region as a `try`. The subject runs,
 `accepts` names the failure types, and an operand with the role `handler` is the
@@ -1464,7 +1489,8 @@ was read before the replacement began.
 
 ### Failure
 
-`failure` says what a failed check, or a call with the effect `failure`, does:
+`failure` says what a failed check, or a call with the effect `failure`, does. For a call
+with the effect `skip` it says how that leaves:
 
 | Value | Meaning | Example |
 |---|---|---|
@@ -1480,6 +1506,10 @@ rows, and a row can have its own. Whether a handler catches the failure follows 
 the bases of that type, and without `throws` it is unknown. `derives` in the header gives
 the bases of the framework's own failure types, in the form of `failure.types`, up to
 ones that the language lists. A type without an entry stays unknown.
+
+`recorded: true` beside `throw` says that the test has failed before the throw, as with
+Catch2's `REQUIRE`. A handler that catches it lets the code go on, and does not save the
+test. A row that states its own `failure` does not take `recorded` from the header.
 
 An exit is one fact with a kind, the region it leaves, a certainty and a span.
 Which spelling produced it is not part of the fact. Where routes join, each keeps

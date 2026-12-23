@@ -35,6 +35,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 			}
 		}
 	}
+	s.inOrder()
 	for _, o := range s.Operands {
 		if slices.Contains(s.Subject.Applied, o.Node) {
 			s.gap(o.Node, "this argument goes to the subject as well")
@@ -194,6 +195,22 @@ func (c *call) after(a syntax.Node) []syntax.Node {
 	return out
 }
 
+// inOrder puts the items of a list back in the order of the source, since those
+// that are matchers have been read before the values.
+func (s *Step) inOrder() {
+	var at []int
+	var items []Operand
+	for i, o := range s.Operands {
+		if o.Item && (o.Role == frameworks.AsMatcher || o.Role == frameworks.AsExpected) {
+			at, items = append(at, i), append(items, o)
+		}
+	}
+	slices.SortStableFunc(items, func(a, b Operand) int { return a.Node.Span().Start - b.Node.Span().Start })
+	for i, o := range items {
+		s.Operands[at[i]] = o
+	}
+}
+
 func (s *Step) gap(at syntax.Node, reason string) { s.Gaps = append(s.Gaps, Gap{at, reason}) }
 
 // byEquality lists the kinds that ask the equality of the language.
@@ -201,6 +218,10 @@ var byEquality = []frameworks.Kind{frameworks.Equal, frameworks.NotEqual, framew
 
 // operand adds what a row's operand holds in this call.
 func (c *call) operand(s *Step, o frameworks.Operand) {
+	if number := (Operand{Role: o.Role, Row: o}); number.open() {
+		s.Operands = append(s.Operands, number)
+		return
+	}
 	for _, at := range o.At {
 		f := c.at(at)
 		if !f.present {
@@ -213,7 +234,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		if o.Type != "" && !c.typed(o, f) {
 			continue
 		}
-		if o.Group != "" && (o.Role == frameworks.AsCount || o.Role == frameworks.AsTolerance) {
+		if o.Group != "" && slices.Contains([]frameworks.Role{frameworks.AsCount, frameworks.AsTolerance, frameworks.AsResult}, o.Role) {
 			c.given(s, o, f)
 			return
 		}
@@ -242,7 +263,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				c.accepts(s, &v)
 			}
 			if o.Role == frameworks.AsCall && !o.Refers {
-				v.Arguments = c.described(s, v)
+				v.Arguments = c.described(s, &v, at)
 			}
 			s.Operands = append(s.Operands, v)
 		}
