@@ -104,7 +104,7 @@ func (r doubles) fill(v *graph.Value, s checks.Step) {
 			continue
 		}
 		r.set(r.memberSlot(v, o.Label), r.valueOf(o.Node))
-		if !v.DoubleAutoMembers {
+		if r.standing.loose[v] {
 			v.Origin.Total = false
 			r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, s.At, nil)
 		}

@@ -22,6 +22,10 @@ var doubled = []struct {
 	{"member given to the maker", "py", "T608", "clear", "c = MagicMock(total=f)\n    assert c.total()"},
 	{"another member than the one given", "py", "T608", "match", "c = MagicMock(total=f)\n    assert c.size()"},
 	{"members given out of sight", "py", "T608", "unknown", "c = MagicMock(**f)\n    assert c.total()"},
+	{"members that a type may fix", "py", "T608", "unknown", "c = MagicMock(spec=f)\n    assert c.total()"},
+	{"members that no type fixes", "py", "T608", "match", "c = MagicMock(spec=None)\n    assert c.total()"},
+	{"members that a type fixes", "py", "T608", "unknown", "c = create_autospec(f)\n    assert c.total()"},
+	{"set where a type fixes the members", "py", "T608", "clear unknown", "c = MagicMock(spec=f)\n    c.total.return_value = 5\n    assert c.total() == 5"},
 	{"set through the result", "py", "T608", "clear", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read()"},
 	{"another member of the result", "py", "T608", "match", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().close()"},
 	{"result set later", "py", "T608", "clear", "c = MagicMock()\n    c.open.return_value.size = 5\n    assert c.open().size"},
@@ -123,7 +127,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
 			files := map[string]string{
 				"shop.py":      "def price(x):\n    return x * 2\n\n\nasync def fetch(x):\n    return x\n",
-				"test_shop.py": "import shop\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, patch\n\n\nasync def test_it():\n    " + c.source + "\n",
+				"test_shop.py": "import shop\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, create_autospec, patch\n\n\nasync def test_it():\n    " + c.source + "\n",
 			}
 			if c.surface == "go" {
 				files = map[string]string{
