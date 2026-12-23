@@ -1,0 +1,71 @@
+obligation: "A failure that a handler takes leaves out the rest of its block, and not what comes after the handler."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+    fails: LC07
+    note: "refuse always raises"
+  control:
+    expect: [clear]
+    note: "the check is behind the handler"
+  unknown:
+    expect: [unknown]
+    note: "vendor.Error may take the failure or not"
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import shop
+
+
+def refuse(x):
+    raise ValueError(x)
+
+
+def test_price():
+    assert shop.price(1) == 2
+    try:
+        x = refuse(1)
+        assert x == 3
+    except ValueError:
+        pass
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+def refuse(x):
+    raise ValueError(x)
+
+
+def test_price():
+    assert shop.price(1) == 2
+    try:
+        x = refuse(1)
+        shop.price(x)
+    except ValueError:
+        pass
+    assert shop.price(2) == 4
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import vendor
+
+import shop
+
+
+def refuse(x):
+    raise ValueError(x)
+
+
+def test_price():
+    assert shop.price(1) == 2
+    try:
+        x = refuse(1)
+        assert x == 3
+    except vendor.Error:
+        pass
