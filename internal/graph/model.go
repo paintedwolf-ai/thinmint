@@ -185,7 +185,7 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		return false, false
 	}
 	for _, p := range t.Paths {
-		if p.Unknown || p.Construct || t.unresolvedThrowBefore(p, c) {
+		if p.Unknown || p.Construct || p.MayCatch || t.unresolvedThrowBefore(p, c) {
 			return false, false
 		}
 	}
@@ -530,14 +530,20 @@ type Path struct {
 	// Merged marks paths that differ only in operations, regions and visits.
 	// Those that are listed happen on all of them, and others may on some.
 	Merged bool
-	Steps  []Span // of the statements that can lead another way
+	// MayCatch marks a path that also stands for paths with the same checks on
+	// which a call failed and a handler took the failure.
+	MayCatch bool
+	Steps    []Span // of the statements that can lead another way
 }
 
 // HasCaughtFailure reports whether the path executed a throw exit that was
-// caught by a handler region.
+// caught by a handler region, or also stands for one that did.
 func (p *Path) HasCaughtFailure() bool {
 	if p == nil {
 		return false
+	}
+	if p.MayCatch {
+		return true
 	}
 	for _, ex := range p.Exits {
 		if ex != nil && ex.Kind == "throw" && ex.Caught {
