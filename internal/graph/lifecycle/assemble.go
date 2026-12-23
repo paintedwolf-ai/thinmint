@@ -45,7 +45,8 @@ func (e *engine) assemble(f *found) *Test {
 			t.Gaps = append(t.Gaps, c.gaps...)
 		}
 	}
-	e.addRows(t, f)
+	t.rely(f.mark.assumed)
+	t.rely(e.gather(func() { e.addRows(t, f) }))
 	in := &inputs{engine: e, scopes: scopes, test: t, gaps: &t.Gaps}
 	t.Inputs = append(in.fields(), in.lazy()...)
 	supplied := rowTargets(t.Rows)
@@ -66,6 +67,7 @@ func (e *engine) assemble(f *found) *Test {
 	}
 	for _, s := range scopes {
 		for _, c := range s.family() {
+			t.rely(c.assumed)
 			t.assume(c.suite)
 			t.assume(c.marks...)
 			for _, d := range c.hooks {
@@ -92,8 +94,11 @@ func (f *found) result() Result {
 		}
 		out = Result(r.row.Result)
 	}
-	if out == "" && f.mark.settles { // by a mark on what is around it
+	switch { // by a mark on what is around it
+	case out == "" && f.mark.settles:
 		return ResultSettles
+	case out == "" && f.mark.maySettle:
+		return ResultUnknown
 	}
 	return out
 }
