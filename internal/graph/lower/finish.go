@@ -21,8 +21,14 @@ func (w *state) finish() {
 	if len(paths) == 0 {
 		paths = incomplete
 	}
+	// No code runs after finish, so path-local value choices are no longer read.
+	// Clearing them keeps final merge linear while preserving histories, exits,
+	// skip verdicts, assumptions, and unresolved branches via likeness.
+	for i := range paths {
+		paths[i].known = nil
+	}
 	h := &histories{both: map[*event]told{}}
-	for _, p := range (merging{&w.ways}).merge(flow{paths, w.now.env}).paths {
+	for _, p := range (merging{&w.ways}).merge(flow{paths, nil}).paths {
 		w.test.Paths = append(w.test.Paths, h.facts(p))
 	}
 	if h.full {

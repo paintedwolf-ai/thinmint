@@ -382,7 +382,9 @@ func (w merging) merge(f flow) flow {
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
 		w.full = true
-		w.tell(unknown{reason: w.atLimit("path limit"), at: w.statement, extent: graph.VariableExtent})
+		if w.tell(unknown{reason: "path limit", at: w.statement, extent: graph.VariableExtent}) {
+			w.atLimit("path limit")
+		}
 	}
 	if w.full {
 		out = w.collapse(out)

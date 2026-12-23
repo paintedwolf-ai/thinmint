@@ -177,7 +177,10 @@ func (w *knowledge) ending(fn syntax.Node, v *graph.Value) *graph.Value {
 // enter runs a function at a call. Its checks and exits belong to the test.
 func (c call) enter(fn *closure) *graph.Value {
 	f := c.frameOf(fn)
-	if reason := c.refuses(f); reason != "" {
+	if reason, limited := c.refuses(f); reason != "" {
+		if limited && c.now.live() {
+			c.atLimit(reason)
+		}
 		return c.unresolved(reason)
 	}
 	fn.called = true
@@ -233,21 +236,21 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 	return op.Results[0]
 }
 
-func (w *ways) refuses(f *frame) string {
+func (w *ways) refuses(f *frame) (reason string, limited bool) {
 	for up := f.caller; up != nil; up = up.caller {
 		if up.function == f.function {
-			return "recursion"
+			return "recursion", false
 		}
 	}
 	switch {
 	case f.depth > maxDepth:
-		return w.atLimit("helper depth limit")
+		return "helper depth limit", true
 	case w.frames >= maxFrames:
-		return w.atLimit("helper call limit")
+		return "helper call limit", true
 	case !f.function.One(syntax.PartBody).Valid():
-		return "a function without a body"
+		return "a function without a body", false
 	}
-	return ""
+	return "", false
 }
 
 // yields counts the places where the code of a function hands over.
