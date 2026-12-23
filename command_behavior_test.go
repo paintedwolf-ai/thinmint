@@ -77,6 +77,7 @@ rules:
 `
 
 func TestCommandBehavior(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	t.Run("formats-agree-on-findings", func(t *testing.T) {
 
@@ -291,6 +292,7 @@ rules:
 }
 
 func TestApprovedCommands(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	specByCmd := map[string][]cli.FlagSpec{}
 	helpByCmd := map[string]map[string]string{}

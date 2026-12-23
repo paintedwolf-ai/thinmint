@@ -100,11 +100,12 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	}
 	reach = append(reach, w.elsewhere(by)...)
 	held := w.inside(reach)
+	looked := map[*graph.Value]bool{}
 	for _, x := range reach {
 		if x == nil {
 			continue
 		}
-		for _, d := range (stage{&c.state}).among(x) {
+		for _, d := range (stage{&c.state}).among(x, looked) {
 			stage{&c.state}.doubted(d, by)
 		}
 		if slices.Contains(arguments, x) {
@@ -125,30 +126,10 @@ func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
 			sees = append(sees, w.runsLater(fn, by)...)
 		}
 	}
-	for _, s := range w.common() {
-		if v := w.now.env.get(s); v != nil {
-			sees = append(sees, v)
+	for _, s := range slices.Clone(w.byFrame[w.globals]) {
+		if s.written && w.now.env.get(s) != nil && len(w.standing.in[s]) == 0 {
 			w.lose(s, by)
 		}
 	}
 	return sees
-}
-
-// common lists the places that the test wrote and that all code can see: the
-// variables outside functions, and the members of what those hold.
-func (w spread) common() (out []*slot) {
-	for _, s := range w.byFrame[w.globals] {
-		switch {
-		case len(w.standing.in[s]) > 0:
-		case s.written:
-			out = append(out, s)
-		default:
-			for _, m := range w.byObject[w.now.env.kept(s)] {
-				if m.written && len(w.standing.in[m]) == 0 {
-					out = append(out, m)
-				}
-			}
-		}
-	}
-	return out
 }

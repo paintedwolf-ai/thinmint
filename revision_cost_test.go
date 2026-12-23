@@ -184,10 +184,7 @@ func scanRevisionExact(t *testing.T, base, working map[string]string, opts engin
 	}
 	write(working)
 	git("add", "--all")
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	r, err := engine.Scan(p, opts)
 	if err != nil {
 		t.Fatal(err)

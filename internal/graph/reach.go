@@ -86,17 +86,38 @@ func (r *reach) At(v *Value) Touch {
 	if w.bounded {
 		t.bounded.add(r.active)
 	}
-	for i := range t.reached { // a certain answer counts over an open one
+	t.settle()
+	return t
+}
+
+// settle lets a certain answer count over an open one.
+func (t Touch) settle() {
+	for i := range t.reached {
 		t.uncertain[i] &^= t.reached[i]
 		t.bounded[i] &^= t.reached[i]
 	}
-	return t
 }
 
 // Of returns what is known of one unknown: whether it touched the value, and if
 // not, whether that is uncertain, and whether the bound is the reason.
 func (t Touch) Of(i int) (reached, uncertain, bounded bool) {
 	return t.reached.has(i), t.uncertain.has(i), t.bounded.has(i)
+}
+
+// Join says which unknowns touched one value or the other.
+func (t Touch) Join(o Touch) Touch {
+	if len(t.reached) == 0 {
+		return o
+	}
+	if len(o.reached) == 0 {
+		return t
+	}
+	out := Touch{reached: slices.Clone(t.reached), uncertain: slices.Clone(t.uncertain), bounded: slices.Clone(t.bounded)}
+	out.reached.add(o.reached)
+	out.uncertain.add(o.uncertain)
+	out.bounded.add(o.bounded)
+	out.settle()
+	return out
 }
 
 // Any returns the same for all unknowns together.

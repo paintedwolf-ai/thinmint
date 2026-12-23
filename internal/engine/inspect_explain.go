@@ -83,7 +83,7 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 			add(u)
 		}
 	}
-	for _, u := range unknowns {
+	for i, u := range unknowns {
 		switch v := raw.(type) {
 		case *constraintObservation:
 			if (v.operation != nil && u.Call == v.operation) || valueAffectedByUnknown(a, v.result, u) || valueAffectedByUnknown(a, v.expected, u) || u.Extent >= graph.ConstructExtent {
@@ -92,7 +92,7 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 		case *graph.Operation:
 			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
 				add(u)
-			} else if info := a.insights(match)[v]; info != nil && slices.Contains(info.incompleteCauses, u) {
+			} else if info := a.insights(match)[v]; info != nil && info.heldOpenBy(i, u) {
 				add(u)
 			} else {
 				for _, res := range v.Results {

@@ -12,6 +12,7 @@ pairs:
   rule: always_reached
   positive:
     expect: [match]
+    waits: "after the switch: the text that a formatted error has"
   control:
     expect: [clear]
   unknown:

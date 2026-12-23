@@ -80,7 +80,12 @@ func decides(v *graph.Value) bool {
 
 // asExpression is the condition under which a check with two operands holds.
 func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
-	if subject == nil || len(operands) != 1 || s.Negated || len(s.Compares) > 0 || s.Subject.View != "" {
+	if subject == nil || len(operands) != 1 || s.Negated || s.Subject.View != "" {
+		return nil
+	}
+	// Two values that differ are not equal either where the types count too.
+	strict := s.Kind == frameworks.Equal && !slices.ContainsFunc(s.Compares, func(c frameworks.Comparison) bool { return c != "deep" && c != "same_type" })
+	if len(s.Compares) > 0 && !strict {
 		return nil
 	}
 	for name, kinds := range comparisons {

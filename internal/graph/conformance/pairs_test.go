@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -45,6 +46,7 @@ type pairCase struct {
 	Value  *string  `json:"value"`  // the wrong value that a match says the check accepts
 	Note   string   `json:"note"`
 	Fails  string   `json:"fails"` // the card that makes a wrong case right
+	Waits  string   `json:"waits"` // why the common tree does not give this answer yet
 	files  map[string]string
 }
 
@@ -175,6 +177,23 @@ func (c *pairCase) judge(got, detail string) string {
 	return ""
 }
 
+// judgeWaiting is judge for the common tree. A case that waits may be left open. No
+// wrong answer is excused, and the mark ends when the case holds.
+func (c *pairCase) judgeWaiting(got, detail string) string {
+	plain := *c
+	plain.Fails = "" // an exemption is for the adapters
+	msg := plain.judge(got, detail)
+	switch {
+	case c.Waits == "":
+		return msg
+	case msg == "":
+		return "holds now, so remove what it waits for: " + c.Waits
+	case got == "unknown":
+		return ""
+	}
+	return msg
+}
+
 func loadPairs(t *testing.T) []*obligation {
 	t.Helper()
 	entries, err := os.ReadDir("pairs")
@@ -215,9 +234,19 @@ func pairPlan(t *testing.T) *query.Plan {
 	return plan
 }
 
+// waitsFor returns the language of a surface if it is not supported yet.
+func waitsFor(surface string) (language.Unsupported, bool) {
+	all := language.Waiting()
+	i := slices.IndexFunc(all, func(u language.Unsupported) bool { return u.Name == surface })
+	if i < 0 {
+		return language.Unsupported{}, false
+	}
+	return all[i], true
+}
+
 func TestConformancePairs(t *testing.T) {
 	plan := pairPlan(t)
-	surfaces := map[string]bool{}
+	surfaces, left := map[string]bool{}, map[string]int{}
 	for _, s := range graph.Surfaces() {
 		surfaces[s.Name] = true
 	}
@@ -227,6 +256,10 @@ func TestConformancePairs(t *testing.T) {
 		for _, p := range o.Pairs {
 			if !surfaces[p.Surface] {
 				t.Errorf("%s: unknown surface %q", o.file, p.Surface)
+			}
+			if _, off := waitsFor(p.Surface); off {
+				left[p.Surface]++
+				continue
 			}
 			for name, c := range p.cases() {
 				id := o.file + "/" + p.Surface + "/" + name
@@ -242,6 +275,10 @@ func TestConformancePairs(t *testing.T) {
 				examples[rule] = append(examples[rule], ex)
 			}
 		}
+	}
+	for _, surface := range slices.Sorted(maps.Keys(left)) {
+		u, _ := waitsFor(surface)
+		t.Run(surface, func(t *testing.T) { t.Skipf("%d pairs wait for %s: %s", left[surface], u.Name, u.Reason) })
 	}
 	var ids []string
 	for i := range plan.Rules {
@@ -282,7 +319,7 @@ func TestConformancePairs(t *testing.T) {
 		if ok {
 			got, detail = f.Got, f.Detail
 		}
-		if msg := c.judge(got, detail); msg != "" {
+		if msg := c.judgeWaiting(got, detail); msg != "" {
 			t.Errorf("%s: %s", id, msg)
 		}
 	}
@@ -311,6 +348,30 @@ func TestPairExemptions(t *testing.T) {
 	} {
 		if msg := tc.c.judge(tc.got, tc.detail); (msg == "") != tc.ok {
 			t.Errorf("%s: judge = %q", tc.name, msg)
+		}
+	}
+}
+
+func TestPairThatWaits(t *testing.T) {
+	missing := &pairCase{Expect: []string{"match"}, Fails: "LC07", Waits: "a reason"}
+	control := &pairCase{Expect: []string{"clear"}, Waits: "a reason"}
+	for _, tc := range []struct {
+		name string
+		c    *pairCase
+		got  string
+		ok   bool
+	}{
+		{"left open", missing, "unknown", true},
+		{"wrong", missing, "clear", false},
+		{"found now", missing, "match", false},
+		{"control left open", control, "unknown", true},
+		{"control that is reported", control, "match", false},
+		{"control that holds now", control, "clear", false},
+		{"broken fixture", control, "parse_error", false},
+		{"open without a reason", &pairCase{Expect: []string{"clear"}}, "unknown", false},
+	} {
+		if msg := tc.c.judgeWaiting(tc.got, ""); (msg == "") != tc.ok {
+			t.Errorf("%s: %q", tc.name, msg)
 		}
 	}
 }

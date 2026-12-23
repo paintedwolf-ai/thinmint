@@ -41,7 +41,7 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 			d.Causes = append(d.Causes, c)
 		}
 	}
-	if d.Checks == 0 && !d.Skipped && !t.ParseLoss() {
+	if d.Checks == 0 && !d.Skipped && !t.Unread() {
 		d.Causes = append(d.Causes, Cause{Reason: "no recognized check", Site: d.Declaration})
 	}
 	for _, chk := range t.Checks {
@@ -58,6 +58,8 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 	switch {
 	case t.ParseLoss():
 		d.Stage = "parse_loss"
+	case t.Failed():
+		d.Stage = "not_read"
 	case d.Skipped:
 		d.Stage = "skipped"
 	case d.Checks == 0:

@@ -7,7 +7,6 @@ pairs:
     note: "pytest-mock makes mocker for each test, so the second test calls the real function"
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
     note: "session_mocker keeps its patches until the run ends, and which tests run after it is not known. The answer is still match, and the finding carries the assumption that no patch outlives its test, so it never gates"

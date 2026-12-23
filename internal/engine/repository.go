@@ -447,7 +447,7 @@ func (s *snapshot) finish() error {
 	}
 	slices.Sort(s.warnings)
 	return s.named.settle(s.root, func(file string) bool {
-		return s.index.Losses(file) == 0 || slices.ContainsFunc(s.lower(file), func(t *graph.Test) bool { return !t.ParseLoss() })
+		return s.index.Losses(file) == 0 || slices.ContainsFunc(s.lower(file), func(t *graph.Test) bool { return !t.Unread() })
 	})
 }
 

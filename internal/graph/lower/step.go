@@ -132,7 +132,13 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	}
 	operands := r.operands(s.At, s.Operands)
 	for _, g := range s.Gaps {
-		if g.At != s.At { // what is missing has the place of the call
+		switch {
+		case g.At == s.At: // what is missing has the place of the call
+		case within(s.At, g.At): // a later link, whose value is that of the chain read here
+			for _, a := range g.At.All(syntax.PartArguments) {
+				r.valueOf(a.One(syntax.PartValue))
+			}
+		default:
 			r.valueOf(g.At)
 		}
 	}
@@ -280,6 +286,12 @@ func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []
 
 // iterates says how a value goes through the arguments of the call that made it.
 func (r *reading) iterates(s checks.Step, v *graph.Value) {
+	if s.Row.Iterates == "numbers" {
+		if n, ok := r.between(v.Origin.Arguments); ok && !slices.ContainsFunc(s.At.All(syntax.PartArguments), func(a syntax.Node) bool { return a.Attr(syntax.AttrSpread) != "" }) {
+			r.counts(v, n)
+		}
+		return
+	}
 	v.IterKind = map[string]graph.IteratorKind{"first": graph.IteratorPreserving, "shortest": graph.IteratorShortest, "equal": graph.IteratorStrictZip}[s.Row.Iterates]
 	for _, a := range s.At.All(syntax.PartArguments) {
 		if a.Attr(syntax.AttrSpread) != "" || slices.Contains(s.Unknown, "iterates") {
@@ -296,7 +308,7 @@ func (r *reading) iterates(s checks.Step, v *graph.Value) {
 	case v.IterKind == graph.IteratorPreserving:
 		v.IterSources = v.IterSources[:1]
 	}
-	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v) {
+	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
 		v.Iterates(least, most)
 	}
 }

@@ -283,7 +283,7 @@ func (a *arena) wrap(x any) *node {
 			if v.Widest() > graph.VariableExtent {
 				incomplete(inner, "operations", "exits")
 			}
-			if !v.ChecksClosed() {
+			if l, ok := inner.Data.(*graph.Loop); !v.ChecksClosed() && !(ok && l.Closed && v.Widest() <= graph.VariableExtent) {
 				incomplete(inner, "checks")
 			}
 		}

@@ -97,7 +97,7 @@ func (w *walker) node(n syntax.Node) *graph.Value {
 	case syntax.Block:
 		return w.blockItems(n)
 	case syntax.Binding:
-		return w.binding(n)
+		return binder{w}.binding(n)
 	case syntax.Branch:
 		return w.branch(n)
 	case syntax.Loop:
@@ -113,11 +113,11 @@ func (w *walker) node(n syntax.Node) *graph.Value {
 	case syntax.Yield:
 		return w.yield(n)
 	case syntax.Lambda:
-		return w.lambda(n)
+		return functions{w}.lambda(n)
 	case syntax.Function:
-		return w.nested(n)
+		return functions{w}.nested(n)
 	case syntax.Class:
-		return w.class(n)
+		return functions{w}.class(n)
 	case syntax.Call:
 		return w.call(n)
 	case syntax.Spawn:
@@ -315,7 +315,15 @@ func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 		}
 		id.Decl = fns[0]
 	}
-	w.declared(v, id, object)
+	w.declared(v, id, w.itself(object))
+}
+
+// itself is the object that a method gets which is called on a value.
+func (w *knowledge) itself(v *graph.Value) *graph.Value {
+	if of := w.about[v].above; of != nil {
+		return of
+	}
+	return v
 }
 
 // shapeOf says whether a collection is written as a sequence that can grow or as
@@ -359,7 +367,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name, v.ShapeKind = collectionKind, form, shapeOf(n)
 	v.Iterates(w.size(v))
-	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n), handed: writtenAsArgument(n) && !slices.ContainsFunc(parts, w.varies)}
+	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n), handed: writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})}
 	all, _ := w.parts(v)
 	for _, p := range all {
 		if p.value != nil && w.about[p.value].literal == nil { // what cannot change needs no note
@@ -386,17 +394,18 @@ func writtenAsArgument(n syntax.Node) bool {
 	return false
 }
 
-// varies says that a value is not made of literals alone.
-func (w *walker) varies(v *graph.Value) bool {
-	switch {
-	case v == nil:
-		return true
-	case w.about[v].literal != nil:
-		return false
-	case v.Kind == collectionKind || v.Kind == pairKind:
-		return slices.ContainsFunc(v.Args, w.varies)
-	}
-	return true
+// varies says that one of some values is not made of literals alone.
+func (w *knowledge) varies(values []*graph.Value, seen map[*graph.Value]bool) bool {
+	return slices.ContainsFunc(values, func(v *graph.Value) bool {
+		switch {
+		case v == nil:
+			return true
+		case seen[v] || w.about[v].literal != nil:
+			return false
+		}
+		seen[v] = true
+		return v.Kind != collectionKind && v.Kind != pairKind || w.varies(v.Args, seen)
+	})
 }
 
 // pair is an entry with a key. A name as a key names a field, but not in a map.

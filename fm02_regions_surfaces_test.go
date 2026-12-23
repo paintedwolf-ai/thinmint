@@ -107,10 +107,7 @@ rules:
 func scanWithProbe(t *testing.T, probePath string, files map[string]string) (*engine.Report, *engine.Report) {
 	t.Helper()
 	scanRevisions(t, map[string]string{"README": "fixture\n"}, files)
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 	probePlan, err := compile(probePath, false)
 	if err != nil {
 		t.Fatal(err)
@@ -1055,10 +1052,7 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 			"helpers.py":   "import os\ndef enabled():\n    return bool(os.environ.get('SLOW'))\ndef compute(x):\n    return x * 1\ndef step_a(x=0):\n    if x:\n        raise ValueError('a')\ndef step_b(x=0):\n    if x:\n        raise ValueError('b')\n",
 			"test_late.py": src,
 		})
-		plan, err := compile("", false)
-		if err != nil {
-			t.Fatal(err)
-		}
+		plan := bundledPlanForTests(t)
 		opts := engine.Options{
 			Severity:    "low",
 			Workers:     1,

@@ -19,8 +19,9 @@ type Span struct {
 type Test struct {
 	DeclarationHash, ContextHash [32]byte
 	HasWrites                    bool
+	MayNotFit                    bool    // it takes a value apart that may have another number of parts, and then fails
 	Writes                       []Write // to elements
-	lost                         bool
+	lost, failed                 bool
 	Framework                    string
 	ReasonSites                  map[string]Span
 	ReasonShapes                 map[string]*CallShape
@@ -144,7 +145,7 @@ func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 		if u.Call != nil && !p.Merged && !slices.Contains(p.Operations, u.Call) {
 			continue
 		}
-		if slices.ContainsFunc(u.Reach, func(v *Value) bool { return !v.TestingHandle }) {
+		if u.gotTested() {
 			return false, false
 		}
 	}
@@ -213,7 +214,7 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 			}
 		}
 	}
-	if perhaps || slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
+	if perhaps || t.MayNotFit || slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
 		return false, false
 	}
 	return false, true
@@ -347,6 +348,10 @@ type Check struct {
 	Message             *Value
 	Original            []string
 }
+
+// PerhapsInert is the variant of an inert check where code that is not known may
+// still fail the test for it.
+const PerhapsInert = "perhaps"
 
 // SizeKind classifies whether an expression has proven standard size semantics.
 type SizeKind uint8
@@ -590,6 +595,7 @@ type Loop struct {
 	Guard   *Value
 	Element *Value
 	Checks  []*Check
+	Closed  bool // Checks lists every check that its body can make
 }
 
 // Extent bounds what an unknown can affect, from narrowest to widest.
@@ -671,6 +677,8 @@ type Unknown struct {
 	MayCheck, MayExit, Jumps bool
 	// MayReplace says that it may put a double in the place of a function.
 	MayReplace bool
+	// OfPath says that it is only the reason why a path is unknown.
+	OfPath bool
 
 	walked *walked // set by Settle
 	place  int     // of this one in walked
@@ -691,8 +699,20 @@ func (t *Test) ParseLoss() bool { return t.lost }
 // Lose marks a declaration that contains or reads parse loss.
 func (t *Test) Lose() { t.lost = true }
 
-// Incomplete reports any unknown of any extent.
-func (t *Test) Incomplete() bool { return len(t.Unknowns) > 0 }
+// Failed reports a declaration whose reading a defect of the analysis stopped.
+func (t *Test) Failed() bool { return t.failed }
+
+// Fail marks a declaration that a defect kept from being read.
+func (t *Test) Fail() { t.failed = true }
+
+// Unread reports a declaration of which no facts are known, for either cause.
+func (t *Test) Unread() bool { return t.lost || t.failed }
+
+// Incomplete reports any unknown of any extent. What makes only a path unknown is
+// left to those who ask about the path.
+func (t *Test) Incomplete() bool {
+	return slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return !u.OfPath })
+}
 
 // Widest returns the widest extent among the unknowns, or zero.
 func (t *Test) Widest() Extent {
@@ -821,17 +841,23 @@ func (v *Value) IsTestingHandle() bool {
 // ChecksClosed reports whether no unknown can hold a check on a value under
 // test. Unknown calls may still receive the testing handle and literals.
 func (t *Test) ChecksClosed() bool {
-	if t.Widest() > VariableExtent {
-		return false
-	}
-	for _, u := range t.Unknowns {
-		for _, v := range u.Reach {
-			if !v.TestingHandle {
-				return false
-			}
+	return t.Widest() <= VariableExtent && HoldNoCheck(t.Unknowns)
+}
+
+// HoldNoCheck says that none of some unknowns got a value under test.
+func HoldNoCheck(unknowns []*Unknown) bool {
+	for _, u := range unknowns {
+		if u.gotTested() {
+			return false
 		}
 	}
 	return true
+}
+
+// gotTested says that code which is not known got a value that a check could be
+// about. A handle and a literal are none.
+func (u *Unknown) gotTested() bool {
+	return slices.ContainsFunc(u.Reach, func(v *Value) bool { return !v.TestingHandle && !literal(v) })
 }
 
 func literal(v *Value) bool {

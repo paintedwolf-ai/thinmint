@@ -32,6 +32,7 @@ func indentLines(s, by string) string {
 // must leave the rule unknown however the obligation is reached. Scanning,
 // explain --rule and rules test must agree.
 func TestCompletenessAgreesAcrossCommands(t *testing.T) {
+	t.Parallel()
 	const production = "package p\n\nfunc compute(n int) int { return n + 1 }\n"
 	declarations := []struct{ name, body string }{
 		{"TestClosed", ""},
@@ -160,6 +161,7 @@ rules:
 // A comparison with an unknown on either side is withheld, and the answer for
 // one base must not serve another.
 func TestCompletenessBelongsToOneComparison(t *testing.T) {
+	t.Parallel()
 	rule := func(id, where string) string {
 		return "- {id: " + id + ", title: t, scope: change, severity: low, claim: cannot_fail, risk: r, advice: a, witness: source_span,\n   select: {from: after.checks, as: x, where: " + where + "}}\n"
 	}
@@ -215,6 +217,7 @@ func TestCompletenessBelongsToOneComparison(t *testing.T) {
 // A universal conclusion that no owner can discharge is an error at the rule,
 // not a silent finding.
 func TestUnguardedUniversalsAreRejectedWithLocation(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const c = ", as: c, where: {fact: [check_operator, c, constant]}}"
 	for _, tc := range []struct{ name, scope, from, where, want string }{

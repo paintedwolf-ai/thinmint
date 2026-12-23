@@ -39,6 +39,28 @@ func TestReachKeepsUnknownsApart(t *testing.T) {
 	}
 }
 
+// What touches one of two values touches both together. That it reaches one is
+// certain, also when it is open for the other.
+func TestJoinKeepsTheCertainAnswer(t *testing.T) {
+	first, second, third := &Value{Kind: "call", Name: "a"}, &Value{Kind: "call", Name: "b"}, &Value{Kind: "call", Name: "c"}
+	reach := newReach([]*Unknown{{Extent: CallExtent, Reach: []*Value{first}}, {Extent: CallExtent, Reach: []*Value{second}}, {Extent: CallExtent, Reach: []*Value{third}}})
+	one := reach.At(&Value{Kind: "call", Deps: []*Value{first}})
+	open := reach.At(&Value{Kind: "call", Unknown: true, Deps: []*Value{second}})
+	for name, both := range map[string]Touch{"one way": one.Join(open), "the other": open.Join(one)} {
+		for i, want := range [][2]bool{{true, false}, {true, false}, {false, true}} {
+			if reached, uncertain, _ := both.Of(i); reached != want[0] || uncertain != want[1] {
+				t.Errorf("%s: unknown %d reached %v, uncertain %v, want %v", name, i, reached, uncertain, want)
+			}
+		}
+	}
+	if reached, _, _ := one.Of(1); reached {
+		t.Error("joining changed one of the two")
+	}
+	if reached, _, _ := (Touch{}).Join(one).Of(0); !reached {
+		t.Error("nothing joined with a value is that value")
+	}
+}
+
 // A test whose unknowns are settled answers as it did before, for each unknown and
 // for all of them, and two tests that differ only in what was asked are the same.
 func TestSettledUnknownsAnswerAsBefore(t *testing.T) {

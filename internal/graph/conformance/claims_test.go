@@ -17,6 +17,16 @@ def load(x):
     return x
 
 
+def label(x) -> str:
+    return "%s" % x
+
+
+def title(x) -> str | None:
+    if x > 9:
+        return None
+    return "%s" % x
+
+
 async def fetch(x):
     return x
 
@@ -135,8 +145,17 @@ var claims = []claim{
 	{"a generator", "py", "T405", "match", "assert shop.lines()"},
 	{"a call that runs", "py", "T405", "clear", "assert shop.price(1)"},
 	{"compared, not awaited", "py", "T405", "clear", "assert shop.fetch(1) == 1"},
-	{"a call that is not known", "py", "T405", "clear", "assert other(1)"},
+	{"a call that is not known", "py", "T405", "unknown", "assert other(1)"},
 	{"a function", "py", "T405", "match", "assert lambda: shop.price(1)"},
+
+	{"every text starts with nothing", "py", "T405", "match", "text = 'abc'\n    assert text.startswith('')"},
+	{"some text starts so", "py", "T405", "clear", "text = 'abc'\n    assert text.startswith('a')"},
+	{"a function that states text", "py", "T405", "match", "text = shop.label(1)\n    assert text.startswith('')"},
+	{"what a function that states text just gave", "py", "T405", "match", "assert shop.label(1).startswith('')"},
+	{"what a replaced function gives", "py", "T405", "unknown", "with patch('shop.label') as label:\n        label.return_value = other(1)\n        assert shop.label(1).startswith('')"},
+	{"a function that states text or nothing", "py", "T405", "unknown", "text = shop.title(1)\n    assert text.startswith('')"},
+	{"text that other code may have replaced", "py", "T405", "unknown", "text = 'abc'\n    def change():\n        nonlocal text\n        text = other(1)\n    other(change)\n    assert text.startswith('')"},
+	{"what has the method is not known", "py", "T405", "unknown", "text = other(1)\n    assert text.startswith('')"},
 
 	// A comparison that only decides whether something is written.
 	{"or writes", "py", "T408", "match", "shop.price(60) == 120 or shop.note('wrong')"},
@@ -157,6 +176,11 @@ var claims = []claim{
 	{"a double for the module from another root", "py", "T609", "unknown", "with patch('src.shop.price', return_value=2):\n        assert shop.price(1) == 2"},
 	{"a double for something else from another root", "py", "T609", "clear", "with patch('src.shop.load', return_value=2):\n        assert shop.price(1) == 2"},
 	{"a double from another root that ended", "py", "T609", "clear", "with patch('src.shop.price', return_value=2):\n        pass\n    assert shop.price(1) == 2"},
+
+	{"runs only", "py", "T702", "match", "shop.price(1)"},
+	{"a pair that a call gives", "py", "T702", "unknown", "a, b = shop.price(1)"},
+	{"a pair that is written", "py", "T702", "match", "a, b = shop.price(1), 2"},
+	{"a part of what a call gives", "py", "T702", "unknown", "for a, b in [shop.price(1)]:\n        pass"},
 
 	{"state of an object", "py", "T702", "clear", "c = shop.Cart()\n    c.add(2)\n    assert c.total() == 1"},
 }

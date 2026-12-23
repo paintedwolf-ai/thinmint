@@ -53,7 +53,7 @@ func (l leaving) unless(accepts verdict) leaving {
 
 // leave ends the current paths. The code that follows is still read, and is not
 // reached.
-func (w *state) leave(l leaving, at syntax.Node) {
+func (w *ways) leave(l leaving, at syntax.Node) {
 	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Order: w.nextOrder(), Unconditional: !w.conditional, Certain: true}
 	w.region.Exits = append(w.region.Exits, l.exit)
 	w.test.Exits = append(w.test.Exits, l.exit)
@@ -68,7 +68,7 @@ func (w *state) leave(l leaving, at syntax.Node) {
 
 // recordFailure notes a failure after which the test goes on. It has no order,
 // because it ends nothing.
-func (w *state) recordFailure(at graph.Span, check *graph.Check) {
+func (w *ways) recordFailure(at graph.Span, check *graph.Check) {
 	w.now.paths = slices.Clone(w.now.paths)
 	w.record(&graph.Exit{Kind: byFailure, Region: w.region, Span: at, Check: check, Unconditional: !w.conditional})
 	for i := range w.now.paths {
@@ -76,7 +76,7 @@ func (w *state) recordFailure(at graph.Span, check *graph.Check) {
 	}
 }
 
-func (w *state) depart(l leaving) {
+func (w *ways) depart(l leaving) {
 	l.flow = w.now
 	if w.now.live() {
 		w.out = append(w.out, l)
@@ -87,7 +87,7 @@ func (w *state) depart(l leaving) {
 // mayLeave keeps a second flow, on which the operation did not complete. That
 // matters only where something looks at how the region is left. The condition
 // that calls complete holds for every other path, and is not repeated.
-func (w *state) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
+func (w *ways) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 	if w.watched == 0 || !w.now.live() || w.version == w.raisedAt && l.failure.unknown {
 		return
 	}
@@ -116,7 +116,7 @@ func (w *state) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 
 // changed notes that a handler could tell the next exit from the one before. A
 // variable that ends with the region a handler belongs to makes no difference.
-func (w *state) changed(s *slot) {
+func (w *ways) changed(s *slot) {
 	if s != nil && s.frame != nil && w.watching.Valid() && s.name.Scope.Valid() && within(s.name.Scope, w.watching) {
 		return
 	}
@@ -124,7 +124,7 @@ func (w *state) changed(s *slot) {
 }
 
 // exits runs code and returns how it is left, apart from reaching its end.
-func (w *state) exits(run func()) []leaving {
+func (w *ways) exits(run func()) []leaving {
 	outer, mixing := w.out, w.mixing
 	w.out, w.mixing = nil, nil
 	run()
@@ -134,7 +134,7 @@ func (w *state) exits(run func()) []leaving {
 }
 
 // watch is exits for code whose operations may fail in a way that matters.
-func (w *state) watch(at syntax.Node, run func()) []leaving {
+func (w *ways) watch(at syntax.Node, run func()) []leaving {
 	before, version := w.watching, w.raisedAt
 	w.watched++
 	w.watching, w.raisedAt = at, -1
@@ -146,7 +146,7 @@ func (w *state) watch(at syntax.Node, run func()) []leaving {
 
 // take brings the exits that want this target back into the current flow, and
 // lets the others leave.
-func (w *state) take(base *env, out []leaving, wants func(*leaving) bool) {
+func (w *ways) take(base *env, out []leaving, wants func(*leaving) bool) {
 	flows := []flow{w.now}
 	for _, l := range out {
 		if wants(&l) {
@@ -163,12 +163,14 @@ func (w *state) take(base *env, out []leaving, wants func(*leaving) bool) {
 type waiting struct {
 	before *waiting
 	exit   *leaving
+	of     *cleaning
 }
 
 // leading is where a path goes after the cleanup. Exits that say nothing more
 // about it than how and what they leave lead to the same place.
 type leading struct {
 	before  *waiting
+	of      *cleaning
 	exit    *leaving // one that says more
 	by      string
 	to      *target
@@ -180,13 +182,13 @@ func (w *waiting) leads() leading {
 	case w == nil:
 		return leading{}
 	case w.exit == nil:
-		return leading{before: w.before, by: "end of the region"}
+		return leading{before: w.before, of: w.of, by: "end of the region"}
 	}
 	x := w.exit
 	if x.value != nil || !x.settled && (len(x.failure.types)+len(x.failure.names) > 0 || x.exit.Check != nil) {
-		return leading{before: w.before, exit: x}
+		return leading{before: w.before, of: w.of, exit: x}
 	}
-	return leading{before: w.before, by: x.by, to: x.to, settled: x.settled}
+	return leading{before: w.before, of: w.of, by: x.by, to: x.to, settled: x.settled}
 }
 
 // cleaning is code that runs on every way out of a region, once.
@@ -197,13 +199,13 @@ type cleaning struct {
 
 // cleanup runs code on every way out of a region. Each path remembers the exit
 // that waits. An exit of the code itself takes its place.
-func (w *state) cleanup(base *env, out []leaving, run func()) {
+func (w *ways) cleanup(base *env, out []leaving, run func()) {
 	c := w.wait(base, out)
 	w.proceed(c, w.exits(run))
 }
 
 // wait brings the ways out of a region together for the code that follows.
-func (w *state) wait(base *env, out []leaving) *cleaning {
+func (w *ways) wait(base *env, out []leaving) *cleaning {
 	c := &cleaning{}
 	for _, l := range out {
 		if l.by == byEnd {
@@ -212,21 +214,21 @@ func (w *state) wait(base *env, out []leaving) *cleaning {
 			c.out = append(c.out, l)
 		}
 	}
-	flows := []flow{push(w.now, nil)}
+	flows := []flow{c.push(w.now, nil)}
 	for i := range c.out {
-		flows = append(flows, push(c.out[i].flow, &c.out[i]))
+		flows = append(flows, c.push(c.out[i].flow, &c.out[i]))
 	}
 	w.now = w.join(base, flows...)
 	return c
 }
 
-func push(f flow, l *leaving) flow {
+func (c *cleaning) push(f flow, l *leaving) flow {
 	made := map[*waiting]*waiting{}
 	f.paths = slices.Clone(f.paths)
 	for i := range f.paths {
 		p := &f.paths[i]
 		if made[p.pending] == nil {
-			made[p.pending] = &waiting{p.pending, l}
+			made[p.pending] = &waiting{p.pending, l, c}
 		}
 		p.pending = made[p.pending]
 	}
@@ -235,7 +237,7 @@ func push(f flow, l *leaving) flow {
 
 // proceed lets the exits that waited go on after the cleanup, which was itself
 // left by inner.
-func (w *state) proceed(c *cleaning, inner []leaving) {
+func (w *ways) proceed(c *cleaning, inner []leaving) {
 	for _, l := range inner {
 		l.flow.paths = slices.Clone(l.flow.paths)
 		for i := range l.flow.paths {
@@ -267,7 +269,7 @@ func (w *state) proceed(c *cleaning, inner []leaving) {
 }
 
 // catch is the flow of a failure after it was caught.
-func (w *state) catch(l leaving, accepts verdict) flow {
+func (w *ways) catch(l leaving, accepts verdict) flow {
 	f := flow{slices.Clone(l.flow.paths), l.flow.env.push()} // the code that went on still reads the other
 	for i := range f.paths {
 		w.recordOn(&f.paths[i], caught{l.exit})
@@ -280,8 +282,18 @@ func (w *state) catch(l leaving, accepts verdict) flow {
 	return f
 }
 
+// mayNotTake gives the reason why the paths on both sides of a handler are open.
+func (w *ways) mayNotTake(at syntax.Node, onlyPaths bool) {
+	w.tell(unknown{reason: "a handler that may not take what is thrown", at: at, extent: graph.VariableExtent, ofPath: onlyPaths})
+}
+
+// opens says that a handler leaves the paths of an exit open.
+func (l leaving) opens(accepts verdict) bool {
+	return accepts == perhaps && (l.exit.Certain || !l.exit.Implicit)
+}
+
 // swallow is catch for a handler that keeps a failed check from the test.
-func (w *state) swallow(l leaving, accepts verdict) flow {
+func (w *ways) swallow(l leaving, accepts verdict) flow {
 	f := w.catch(l, accepts)
 	for i := range f.paths {
 		f.paths[i].handled = true

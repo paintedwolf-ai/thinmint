@@ -120,10 +120,7 @@ func checkRuleEvidence(t *testing.T, c rulePair, f engine.Finding) {
 }
 
 func TestBuiltinRulePairs(t *testing.T) {
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	exerciseRulePairs(t, p, rulePairs())
 }
 

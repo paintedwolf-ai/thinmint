@@ -382,7 +382,8 @@ func TestTF04InertComparisons(t *testing.T) {
 		{
 			name: "python discarded comparison T408",
 			files: map[string]string{
-				"test_i.py": "def test_cmp():\n    value = price(100)\n    value == 120.0\n",
+				"shop.py":   "def price(n):\n    return n * 1.2\n",
+				"test_i.py": "from shop import price\ndef test_cmp():\n    value = price(100)\n    value == 120.0\n",
 			},
 			want: true,
 		},
@@ -403,6 +404,7 @@ func TestTF04InertComparisons(t *testing.T) {
 		{
 			name: "go dropped reflect.DeepEqual T408",
 			files: map[string]string{
+				"i.go":      "package p\nfunc calc(n int) int { return n * 2 }\n",
 				"i_test.go": "package p\nimport (\n\t\"reflect\"\n\t\"testing\"\n)\nfunc TestEq(t *testing.T) {\n\tgot := calc(2)\n\treflect.DeepEqual(got, 4)\n}\n",
 			},
 			want: true,
@@ -410,6 +412,7 @@ func TestTF04InertComparisons(t *testing.T) {
 		{
 			name: "go output-only comparison branch T408",
 			files: map[string]string{
+				"i.go":      "package p\nfunc calc(n int) int { return n * 2 }\n",
 				"i_test.go": "package p\nimport \"testing\"\nfunc TestLog(t *testing.T) {\n\tgot := calc(2)\n\tif got != 4 {\n\t\tt.Logf(\"got %d\", got)\n\t}\n}\n",
 			},
 			want: true,

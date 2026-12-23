@@ -14,8 +14,9 @@ func (p *Program) Type(n syntax.Node) Identity { return p.query().typ(n) }
 type typing struct{ *query }
 
 const (
-	untyped   = "nothing establishes the type"
-	manyTypes = "its values have several types"
+	untyped    = "nothing establishes the type"
+	manyTypes  = "its values have several types"
+	notAsNamed = "the class may give something else than its body names"
 )
 
 func (q typing) established(n syntax.Node) Identity {
@@ -42,6 +43,16 @@ func (q typing) established(n syntax.Node) Identity {
 		}
 	case syntax.Call:
 		return q.typeOfCall(f, n, 0)
+	case syntax.Literal:
+		return q.typeOfLiteral(f, kindsOfLiteral(n.Literal()))
+	case syntax.Template:
+		if !n.One(syntax.PartTag).Valid() {
+			return q.typeOfLiteral(f, []string{"text"})
+		}
+	case syntax.Binding:
+		if v := passedOn(n); v.Valid() {
+			return q.typ(v)
+		}
 	case syntax.Collection:
 		if t := n.One(syntax.PartType); t.Valid() {
 			return q.identity(t).as(made)
@@ -96,6 +107,26 @@ func switched(f *file, n syntax.Node) syntax.Node {
 	return syntax.Node{}
 }
 
+// typeOfLiteral is the one built-in type whose values are first of all of the
+// kind that a literal or a template has. A type that is only a word of the
+// language has no members that a name leads to.
+func (q typing) typeOfLiteral(f *file, kinds []string) Identity {
+	var names []string
+	for name, holds := range f.rules.ValueTypes {
+		if len(kinds) == 1 && len(holds) > 0 && holds[0] == kinds[0] {
+			names = append(names, name)
+		}
+	}
+	if len(names) != 1 {
+		return unknown(untyped)
+	}
+	path := f.splitName(names[0])
+	if len(path) < 2 {
+		return unknown(untyped)
+	}
+	return f.outside(path).as(made)
+}
+
 // typeOfBinding is the type that all values of a variable have in common. It is
 // a question of its own: each value can lead back to the variable.
 func (q typing) typeOfBinding(b Binding) Identity {
@@ -105,7 +136,7 @@ func (q typing) typeOfBinding(b Binding) Identity {
 			if v := d.value; v.Valid() && !d.typ.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
 				continue // its members can only be reached once it has another value
 			}
-			id := q.typeOfDecl(d)
+			id := q.typeOfMember(b, d)
 			if id.Outcome == Unknown && len(ids) > 0 {
 				return unknown(manyTypes)
 			}
@@ -148,6 +179,23 @@ func (q *naming) declarations(b Binding) []*decl {
 		return q.writes(f, ds)
 	}
 	return nil
+}
+
+// typeOfMember is typeOfDecl where the variable can be a member of a class.
+func (q typing) typeOfMember(b Binding, d *decl) Identity {
+	assumed, ok := q.asWritten(b, d)
+	if !ok {
+		return unknown(notAsNamed)
+	}
+	id := q.typeOfDecl(d)
+	if d.value.Valid() && inBody(b, d) {
+		more, ok := q.asItself(id)
+		if !ok {
+			return unknown(notAsNamed)
+		}
+		assumed = also(assumed, more)
+	}
+	return id.assuming(assumed)
 }
 
 func (q typing) typeOfDecl(d *decl) Identity {
@@ -276,7 +324,7 @@ func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity
 	case call.Attr(syntax.AttrForm) == "construct":
 		return q.instance(f, id)
 	case id.Outcome == External && slices.Contains(by.Functions, id.FullName()):
-		return q.identity(first(call.All(syntax.PartArguments))).as(made)
+		return q.allocated(first(call.All(syntax.PartArguments)).One(syntax.PartValue))
 	case id.Outcome == External && nth == 0 && q.names != nil:
 		if name, ok := q.names.Result(f.tree.Surface().Name, id); ok {
 			return f.outside(f.splitName(name)).as(stated)
@@ -293,6 +341,22 @@ func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity
 		return q.result(id.Decl, nth)
 	}
 	return unknown(untyped)
+}
+
+// allocated is the type of what new or make gives for its first argument. A bare
+// name there is a type or, for new, a variable whose value is copied.
+func (q typing) allocated(of syntax.Node) Identity {
+	if of.Kind() != syntax.Type {
+		return q.typ(of)
+	}
+	id := q.identity(of)
+	switch {
+	case id.names() || id.Binding.Name == "":
+		return id.as(made)
+	case of.Attr(syntax.AttrForm) == "named" && len(of.All(syntax.PartArguments)) > 0:
+		return unknown(untyped) // an element of the variable
+	}
+	return q.typeOfBinding(id.Binding).assuming(id.Assumed)
 }
 
 // waited is what waiting for the call of a function gives. Where a call starts

@@ -21,7 +21,7 @@ type verdictOf struct {
 
 // verdict finds the comparison that decides a condition. held is what the
 // condition is when the comparison held.
-func (w *state) verdict(condition *graph.Value) (of *verdictOf, held bool) {
+func (w *knowledge) verdict(condition *graph.Value) (of *verdictOf, held bool) {
 	if condition == nil {
 		return nil, false
 	}
@@ -90,7 +90,7 @@ func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 }
 
 // states writes the meaning of a step into a check, or its opposite.
-func (w *state) states(c *graph.Check, s checks.Step, subject *graph.Value, operands []*graph.Value, opposite bool) {
+func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, operands []*graph.Value, opposite bool) {
 	kind, negated := s.Kind, s.Negated
 	if opposite {
 		other, ok := kind.Negate()
@@ -120,7 +120,7 @@ func (w *state) states(c *graph.Check, s checks.Step, subject *graph.Value, oper
 
 // writtenAs gives the operands of a step as they are written, or nothing where
 // they do not match the values one by one.
-func (w *state) writtenAs(s checks.Step, subject *graph.Value, operands []*graph.Value) []string {
+func (w *knowledge) writtenAs(s checks.Step, subject *graph.Value, operands []*graph.Value) []string {
 	var nodes []syntax.Node
 	var values []*graph.Value
 	if subject != nil && s.Subject.Node.Valid() {
@@ -142,13 +142,13 @@ func (w *state) writtenAs(s checks.Step, subject *graph.Value, operands []*graph
 }
 
 // comparable says that one of two values is less than the other or equal to it.
-func (w *state) comparable(a, b *graph.Value) bool {
+func (w *knowledge) comparable(a, b *graph.Value) bool {
 	return w.ordered(a) && w.ordered(b) && a.Type == b.Type
 }
 
 // ordered says that a value is on one side of every other such value, as NaN is
 // not.
-func (w *state) ordered(v *graph.Value) bool {
+func (w *knowledge) ordered(v *graph.Value) bool {
 	if v == nil {
 		return false
 	}

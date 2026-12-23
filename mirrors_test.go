@@ -83,10 +83,7 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 	}
 	files = supported(t, files)
 	scanRevisions(t, files, files)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	r, err := engine.Scan(p, engine.Options{Severity: "low", Rules: []string{"T602", "T606"}})
 	if err != nil {
 		t.Fatal(err)

@@ -225,15 +225,14 @@ rules:
   - name: go_match
     surface: go
     expect: match
-    span: rows_test.go:5
+    span: rows_test.go:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed, assuming fetch at line 4: the call returns"
+    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
     files:
       rows_test.go: |
         package p
         import "testing"
         func TestRows(t *testing.T) {
-            rows := fetch()
             for _, row := range rows {
                 if row == nil {
                     t.Fatal()

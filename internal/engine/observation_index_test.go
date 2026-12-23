@@ -138,3 +138,31 @@ func TestEscapingEffectIsTheReason(t *testing.T) {
 		})
 	}
 }
+
+// The reasons come in the order in which the analysis met them: what is said of
+// the call, then of the test, then of each unknown, then what no check shows.
+func TestReasonsKeepTheirOrder(t *testing.T) {
+	load := &graph.Value{Kind: "call", Name: "load"}
+	op := &graph.Operation{Name: "compute", Production: true}
+	op.Results = []*graph.Value{{Kind: "call", Origin: op, Unknown: true, Deps: []*graph.Value{load}}}
+	test := &graph.Test{Name: "test_compute", Lang: "py", HasWrites: true, Operations: []*graph.Operation{op}, Unknowns: []*graph.Unknown{
+		{Reason: "far", Extent: graph.CallExtent, Reach: []*graph.Value{{Kind: "call", Name: "other"}}},
+		{Reason: "near", Extent: graph.CallExtent, Reach: []*graph.Value{load}},
+		{Reason: "wide", Extent: graph.ConstructExtent},
+	}}
+	a := newArena()
+	info := a.insights(test)[op]
+	var got []string
+	for _, e := range info.reasons(op) {
+		got = append(got, e.Reason)
+	}
+	want := []string{"what the call returns is not known", "what the call changes is not known", "the test writes to its own values", "inconclusive dependency reach (far)", "no check of what the call returns is known"}
+	if !slices.Equal(got, want) {
+		t.Errorf("reasons %q, want %q", got, want)
+	}
+	for i, held := range []bool{false, true, true} {
+		if info.heldOpenBy(i, test.Unknowns[i]) != held {
+			t.Errorf("unknown %q is a cause: %v, want %v", test.Unknowns[i].Reason, !held, held)
+		}
+	}
+}

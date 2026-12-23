@@ -123,7 +123,7 @@ func TestFourth(t *testing.T) { if value(2) != 3 { t.Fatal("x") } }
 
 func TestFifth(t *testing.T) { if value(3) != 4 { t.Fatal("x") } }
 `
-	lossy := lossScan(t, nil, map[string]string{"five_test.go": strings.Replace(file, "%s", "new(int64(3))", 1)})
+	lossy := lossScan(t, nil, map[string]string{"five_test.go": strings.Replace(file, "%s", "@ 3", 1)})
 	control := lossScan(t, nil, map[string]string{"five_test.go": strings.Replace(file, "%s", "ptr(int64(3))", 1)})
 
 	got, want := diagnosticsByTest(lossy), diagnosticsByTest(control)
@@ -155,7 +155,7 @@ func TestFifth(t *testing.T) { if value(3) != 4 { t.Fatal("x") } }
 // test with valid syntax.
 func TestParseLossEmitsNoFinding(t *testing.T) {
 	const file = "package p\nimport \"testing\"\nfunc TestRows(t *testing.T) { rows := fetch(%s); for _, row := range rows { if row == nil { t.Fatal() } } }\n"
-	lossy := lossScan(t, nil, map[string]string{"rows_test.go": strings.Replace(file, "%s", "new(1)", 1)})
+	lossy := lossScan(t, nil, map[string]string{"rows_test.go": strings.Replace(file, "%s", "@ 1", 1)})
 	control := lossScan(t, nil, map[string]string{"rows_test.go": strings.Replace(file, "%s", "one(1)", 1)})
 	if len(lossy.Groups) != 0 || !slices.Contains(rulesFor(control, "TestRows"), "T621") {
 		t.Fatalf("groups %d, control %v", len(lossy.Groups), rulesFor(control, "TestRows"))
@@ -305,7 +305,7 @@ func TestIgnores(t *testing.T) { if compute(1) != 2 { t.Fatal("x") } }
 `,
 		}
 	}
-	lossy := lossScan(t, nil, files("new(int64(3))"))
+	lossy := lossScan(t, nil, files("@ 3"))
 	control := lossScan(t, nil, files("ptr(int64(3))"))
 	got, want := diagnosticsByTest(lossy), diagnosticsByTest(control)
 	cause, ok := lossCause(got["TestReads"])
@@ -347,7 +347,7 @@ func TestParseLossOnPythonAndRust(t *testing.T) {
 // A declaration with loss on either side of a revision is never paired.
 func TestParseLossIsNeverPaired(t *testing.T) {
 	const file = "package p\nimport \"testing\"\nfunc TestRows(t *testing.T) { rows := fetch(%s); for _, row := range rows { if row == nil { t.Fatal() } } }\n"
-	broken, valid := strings.Replace(file, "%s", "new(1)", 1), strings.Replace(file, "%s", "one(1)", 1)
+	broken, valid := strings.Replace(file, "%s", "@ 1", 1), strings.Replace(file, "%s", "one(1)", 1)
 	edited := strings.Replace(valid, "one(1)", "one(2)", 1)
 	for _, c := range []struct {
 		name         string
@@ -411,8 +411,8 @@ func TestLostValueIsNoConstant(t *testing.T) {
 		holds  bool
 	}{
 		"read":              {"package p\n\nconst limit = 3\n", true},
-		"lost":              {"package p\n\nconst limit = new(int64(3))\n", false},
-		"lost in a package": {"package p\n\nvar limit = new(int64(3))\n", false},
+		"lost":              {"package p\n\nconst limit = @ 3\n", false},
+		"lost in a package": {"package p\n\nvar limit = @ 3\n", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := lossScan(t, nil, map[string]string{"shared.go": c.shared, "use_test.go": use})

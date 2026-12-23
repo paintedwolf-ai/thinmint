@@ -17,17 +17,77 @@ type constraintObservation struct {
 	independent      query.Truth
 	direct           bool
 	uncertain        bool
+	part             part
 }
+
+// part is a part of a result, and the weak thing that a check says of it. The
+// check says no more than that of the whole.
+type part struct {
+	v    *graph.Value
+	kind string // presence, type or cardinality
+}
+
+// says names what the check establishes, and of which part.
+func (o *constraintObservation) says() string {
+	if o.part.v != nil {
+		return o.part.kind + " of " + o.part.v.Raw
+	}
+	return o.kind
+}
+
 type operationInsight struct {
 	observations []*constraintObservation
-	// Either of them leaves open whether more observations exist, so none is
-	// left open without a reason.
-	incompleteCauses []*graph.Unknown
-	incompleteNotes  []UnknownEntry
+	// Whether more observations exist is open if there is a cause, a note or an
+	// unknown that touches a result, so it is never open without a reason.
+	causes []*graph.Unknown // calls that are not followed and may check a result
+	notes  []UnknownEntry
+	// A test can have many operations and unknowns, so what one does to the
+	// other is a bit, and is named only for one who asks.
+	within *graph.Test // set if they count
+	touch  graph.Touch
+	wide   bool
+	before int // how many notes come before those about the unknowns
 }
 
 func (info *operationInsight) complete() bool {
-	return len(info.incompleteCauses) == 0 && len(info.incompleteNotes) == 0
+	return len(info.causes) == 0 && len(info.notes) == 0 && !info.touched()
+}
+
+func (info *operationInsight) touched() bool {
+	if info.within == nil {
+		return false
+	}
+	reached, uncertain := info.touch.Any()
+	return reached || uncertain || info.wide
+}
+
+// heldOpenBy says whether an unknown is a cause. i is its place in the test.
+func (info *operationInsight) heldOpenBy(i int, u *graph.Unknown) bool {
+	return slices.Contains(info.causes, u) || info.within != nil && i < len(info.within.Unknowns) && info.reachedBy(i, u)
+}
+
+func (info *operationInsight) reachedBy(i int, u *graph.Unknown) bool {
+	reached, _, _ := info.touch.Of(i)
+	return reached || u.Extent >= graph.ConstructExtent
+}
+
+// reasons lists every note, in the order in which they were found.
+func (info *operationInsight) reasons(op *graph.Operation) []UnknownEntry {
+	if info.within == nil {
+		return info.notes
+	}
+	out := slices.Clone(info.notes[:info.before])
+	for i, u := range info.within.Unknowns {
+		if info.reachedBy(i, u) {
+			continue
+		}
+		if _, uncertain, bounded := info.touch.Of(i); bounded {
+			out = append(out, UnknownEntry{Reason: "reach traversal bound exhausted", Extent: "operation", Span: op.Span})
+		} else if uncertain {
+			out = append(out, UnknownEntry{Reason: "inconclusive dependency reach (" + u.Reason + ")", Extent: u.Extent.String(), Span: u.Site})
+		}
+	}
+	return append(out, info.notes[info.before:]...)
 }
 
 // leave notes what about an operation is not known.
@@ -36,14 +96,14 @@ func (info *operationInsight) leave(op *graph.Operation, why string) {
 }
 
 func (info *operationInsight) addCause(u *graph.Unknown) {
-	if u != nil && !slices.Contains(info.incompleteCauses, u) {
-		info.incompleteCauses = append(info.incompleteCauses, u)
+	if u != nil && !slices.Contains(info.causes, u) {
+		info.causes = append(info.causes, u)
 	}
 }
 
 func (info *operationInsight) addNote(e UnknownEntry) {
-	if e.Reason != "" && !slices.Contains(info.incompleteNotes, e) {
-		info.incompleteNotes = append(info.incompleteNotes, e)
+	if e.Reason != "" && !slices.Contains(info.notes, e) {
+		info.notes = append(info.notes, e)
 	}
 }
 
@@ -110,6 +170,15 @@ type observationStep struct {
 	v      *graph.Value
 	kind   string
 	direct bool
+	part   part
+}
+
+// under is the step from a part to the object that has it.
+func (s observationStep) under(base *graph.Value, independent bool) observationStep {
+	if weak := s.kind == "presence" || s.kind == "type" || s.kind == "cardinality"; weak && s.direct && independent {
+		s.part = part{s.v, s.kind}
+	}
+	return observationStep{base, "projection", false, s.part}
 }
 
 type observer struct {
@@ -187,13 +256,11 @@ func (b *observer) collect(t *graph.Test) {
 	wide := t.Widest() > graph.VariableExtent
 	for _, op := range t.Operations {
 		info := b.index[op]
-		touches, supported := make([]graph.Touch, 0, len(op.Results)), true
 		for _, v := range op.Results {
-			touch := t.Touched(v)
-			reached, uncertain := touch.Any()
-			touches = append(touches, touch)
-			supported = supported && !wide && !reached && !uncertain
+			info.touch = info.touch.Join(t.Touched(v))
 		}
+		reached, uncertain := info.touch.Any()
+		supported := len(op.Results) == 0 || !wide && !reached && !uncertain
 		if b.budget <= 0 || b.open != nil || !supported {
 			if b.budget <= 0 {
 				info.leave(op, "observation analysis budget exhausted")
@@ -201,37 +268,7 @@ func (b *observer) collect(t *graph.Test) {
 			if b.open != nil {
 				info.addNote(*b.open)
 			}
-			for i, u := range t.Unknowns {
-				if u.Extent >= graph.ConstructExtent {
-					info.addCause(u)
-					continue
-				}
-				var anyBounded, anyUncertain bool
-				var hit bool
-				for _, touch := range touches {
-					reached, uncertain, bounded := touch.Of(i)
-					if reached {
-						info.addCause(u)
-						hit = true
-						break
-					}
-					if bounded {
-						anyBounded = true
-					} else if uncertain {
-						anyUncertain = true
-					}
-				}
-				if !hit {
-					if anyBounded {
-						info.leave(op, "reach traversal bound exhausted")
-					} else if anyUncertain {
-						info.addNote(UnknownEntry{Reason: "inconclusive dependency reach (" + u.Reason + ")", Extent: u.Extent.String(), Span: u.Site})
-					}
-				}
-			}
-			if !supported && info.complete() {
-				info.leave(op, "what may reach the result is not known")
-			}
+			info.within, info.wide, info.before = t, wide, len(info.notes)
 		}
 		if len(info.observations) == 0 {
 			// A known call outside the code under test only passes on what it got.
@@ -261,18 +298,18 @@ func (b *observer) opaqueUses(t *graph.Test) {
 	}
 	for _, v := range t.Values {
 		if v.Origin != nil && v.Origin.Unknown && graph.SizeOf(v) == nil {
-			b.leaveOpen(v.Deps, byCall[v.Origin])
+			b.leaveOpen(v.Deps, byCall[v.Origin], "code that is not followed may check what the call returns", v.Origin.Span)
 		}
-		// A lookup that fails for want of its key is a check of the key.
 		if v.NeedsKey && len(v.Args) > 1 {
-			b.leaveOpen(v.Args[1:], nil)
+			b.leaveOpen(v.Args[1:], nil, "a lookup that fails without its key is a check of the key", v.Span)
 		}
 	}
 }
 
-// leaveOpen notes that code which is not followed may constrain the values, and
-// all that they come from.
-func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown) {
+// leaveOpen says of each call that the values come from that it may be checked in
+// more ways than those that are seen. The reason and its place count where no
+// unknown of the test is the cause.
+func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown, why string, at graph.Span) {
 	queue := slices.Clone(from)
 	for len(queue) > 0 && b.budget > 0 {
 		b.budget--
@@ -283,7 +320,7 @@ func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown) {
 		}
 		if info := b.index[v.Origin]; info != nil {
 			if info.addCause(cause); cause == nil {
-				info.leave(v.Origin, "code that is not followed may check what the call returns")
+				info.addNote(UnknownEntry{Reason: why, Extent: "operation", Span: at})
 			}
 		}
 		if !b.opened[v] {
@@ -291,6 +328,18 @@ func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown) {
 			queue = append(queue, v.Deps...)
 		}
 	}
+}
+
+// outputOf is what is known of how a result of a call depends on its arguments.
+func outputOf(op *graph.Operation, v *graph.Value) *graph.Output {
+	if op.Summary == nil {
+		return nil
+	}
+	i := slices.IndexFunc(op.Summary.Outputs, func(o *graph.Output) bool { return o.Result == v && o.Complete })
+	if i < 0 {
+		return nil
+	}
+	return op.Summary.Outputs[i]
 }
 
 func (b *observer) check(c *graph.Check) {
@@ -323,7 +372,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 	if !subject {
 		kind = "relationship"
 	}
-	work := []observationStep{{actual, kind, subject}}
+	work := []observationStep{{v: actual, kind: kind, direct: subject}}
 	effects := map[*graph.Operation]bool{}
 	for len(work) > 0 && b.budget > 0 {
 		b.budget--
@@ -367,11 +416,11 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			} else {
 				info.leave(op, "a check uses what the call returns, and not as its subject")
 			}
-			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent}
+			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent, part: s.part}
 			info.observations = append(info.observations, o)
 		}
 		if parent := graph.SizeOf(v); parent != nil {
-			work = append(work, observationStep{parent, "cardinality", s.direct})
+			work = append(work, observationStep{parent, "cardinality", s.direct, s.part})
 			continue
 		}
 		next := v.Deps
@@ -379,24 +428,18 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			next = v.Args
 		}
 		if parent := graph.ProjectionBase(v); parent != nil {
-			work = append(work, observationStep{parent, "projection", false})
+			work = append(work, s.under(parent, b.independence(want, v) == query.True))
 		} else if op != nil {
-			// Opaque consumers do not establish a return dependency.
-			next = nil
-			if op.Summary != nil {
-				if !graph.Given("Summary.Outputs") {
-					b.leaveOpen(v.Deps, nil) // the check may constrain them as well
-				}
-				for _, out := range op.Summary.Outputs {
-					if out.Result == v && out.Complete {
-						if out.Identity != nil {
-							work = append(work, observationStep{out.Identity, s.kind, s.direct})
-						} else {
-							next = out.Inputs
-						}
-						break
-					}
-				}
+			switch out := outputOf(op, v); {
+			case out != nil && out.Identity != nil:
+				next = nil
+				work = append(work, observationStep{out.Identity, s.kind, s.direct, s.part})
+			case out != nil:
+				next = out.Inputs
+			case op.Summary != nil || !op.Pure:
+				// Nothing says what the result takes from the arguments.
+				b.leaveOpen(next, nil, "a check reads what another call made of this result, and what that call takes from it is not known", op.Span)
+				next = nil
 			}
 		}
 		if len(next) > b.budget-len(work) {
@@ -404,7 +447,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			break
 		}
 		for _, input := range next {
-			work = append(work, observationStep{input, "relationship", false})
+			work = append(work, observationStep{v: input, kind: "relationship"})
 		}
 	}
 }

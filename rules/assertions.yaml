@@ -1881,26 +1881,39 @@ rules:
     from: test.checks
     as: item
     where:
-      fact: [check_operator, item, inert]
+      all:
+      - fact: [check_operator, item, inert]
+      - any:
+        - not:
+            call: [check.dropped_comparison, item]
+        - call: [check.observes_production, test, item]
   witness: source_span
-  risk: The comparison is evaluated or named without failing the test on mismatch.
+  risk: The comparison or unfinished assertion cannot fail the test, whatever the code under test gives.
   advice: Assert the comparison with the test framework or fail the test on mismatch.
   examples:
   - name: py_match
     surface: py
     expect: match
-    span: test_inert.py:2
+    span: test_inert.py:3
     witness_type: "source_span"
     witness_value: "compute() == 1"
     files:
+      prod.py: |
+        def compute():
+            return 1
       test_inert.py: |
+        from prod import compute
         def test_bare_cmp():
             compute() == 1
   - name: py_control
     surface: py
     expect: clear
     files:
+      prod.py: |
+        def compute():
+            return 1
       test_inert.py: |
+        from prod import compute
         def test_asserted_cmp():
             assert compute() == 1
   - name: go_match
@@ -1910,6 +1923,9 @@ rules:
     witness_type: "source_span"
     witness_value: "compute() != 1"
     files:
+      prod.go: |
+        package p
+        func compute() int { return 1 }
       inert_test.go: |
         package p
         import "testing"
@@ -1922,6 +1938,9 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package p
+        func compute() int { return 1 }
       inert_test.go: |
         package p
         import "testing"
@@ -1933,11 +1952,14 @@ rules:
   - name: js_match
     surface: js
     expect: match
-    span: inert.test.js:2
+    span: inert.test.js:3
     witness_type: "source_span"
     witness_value: "compute() === 1"
     files:
+      prod.js: |
+        export function compute() { return 1; }
       inert.test.js: |
+        import { compute } from "./prod.js";
         test("bare", () => {
           compute() === 1;
         });
@@ -1945,18 +1967,24 @@ rules:
     surface: js
     expect: clear
     files:
+      prod.js: |
+        export function compute() { return 1; }
       inert.test.js: |
+        import { compute } from "./prod.js";
         test("asserted", () => {
           expect(compute()).toBe(1);
         });
   - name: ts_match
     surface: ts
     expect: match
-    span: inert.test.ts:2
+    span: inert.test.ts:3
     witness_type: "source_span"
     witness_value: "compute() === 1"
     files:
+      prod.ts: |
+        export function compute(): number { return 1; }
       inert.test.ts: |
+        import { compute } from "./prod";
         test("bare", () => {
           compute() === 1;
         });
@@ -1964,18 +1992,24 @@ rules:
     surface: ts
     expect: clear
     files:
+      prod.ts: |
+        export function compute(): number { return 1; }
       inert.test.ts: |
+        import { compute } from "./prod";
         test("asserted", () => {
           expect(compute()).toBe(1);
         });
   - name: tsx_match
     surface: tsx
     expect: match
-    span: inert.test.tsx:2
+    span: inert.test.tsx:3
     witness_type: "source_span"
     witness_value: "compute() === 1"
     files:
+      prod.ts: |
+        export function compute(): number { return 1; }
       inert.test.tsx: |
+        import { compute } from "./prod";
         test("bare", () => {
           compute() === 1;
         });
@@ -1983,18 +2017,22 @@ rules:
     surface: tsx
     expect: clear
     files:
+      prod.ts: |
+        export function compute(): number { return 1; }
       inert.test.tsx: |
+        import { compute } from "./prod";
         test("asserted", () => {
           expect(compute()).toBe(1);
         });
   - name: rs_match
     surface: rs
     expect: match
-    span: inert.rs:3
+    span: inert.rs:4
     witness_type: "source_span"
     witness_value: "compute() == 1"
     files:
       inert.rs: |
+        fn compute() -> i32 { 1 }
         #[test]
         fn bare() {
             compute() == 1;
@@ -2004,6 +2042,7 @@ rules:
     expect: clear
     files:
       inert.rs: |
+        fn compute() -> i32 { 1 }
         #[test]
         fn asserted() {
             assert_eq!(compute(), 1);
@@ -2040,24 +2079,32 @@ rules:
     expect: match
     span: InertTests.cs:4
     witness_type: "source_span"
-    witness_value: "Object.Equals(compute(), 1)"
+    witness_value: "Object.Equals(Prod.Compute(), 1)"
     files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute() { return 1; }
+        }
       InertTests.cs: |
         using Xunit;
         public class InertTests {
           [Fact] public void Bare() {
-            Object.Equals(compute(), 1);
+            Object.Equals(Prod.Compute(), 1);
           }
         }
   - name: cs_control
     surface: cs
     expect: clear
     files:
+      Prod.cs: |
+        public class Prod {
+          public static int Compute() { return 1; }
+        }
       InertTests.cs: |
         using Xunit;
         public class InertTests {
           [Fact] public void Asserted() {
-            Assert.Equal(1, compute());
+            Assert.Equal(1, Prod.Compute());
           }
         }
   - name: rb_match
@@ -2087,95 +2134,139 @@ rules:
   - name: php_match
     surface: php
     expect: match
-    span: InertTest.php:5
+    span: tests/InertTest.php:6
     witness_type: "source_span"
-    witness_value: "compute() == 1"
+    witness_value: "Calc::compute() == 1"
     files:
-      InertTest.php: |
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function compute(): int { return 1; }
+        }
+      tests/InertTest.php: |
         <?php
         use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
         class InertTest extends TestCase {
           public function testBare(): void {
-            compute() == 1;
+            Calc::compute() == 1;
           }
         }
   - name: php_control
     surface: php
     expect: clear
     files:
-      InertTest.php: |
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function compute(): int { return 1; }
+        }
+      tests/InertTest.php: |
         <?php
         use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
         class InertTest extends TestCase {
           public function testAsserted(): void {
-            $this->assertEquals(1, compute());
+            $this->assertEquals(1, Calc::compute());
           }
         }
   - name: cpp_match
     surface: cpp
     expect: match
-    span: inert_test.cc:3
+    span: inert_test.cc:5
     witness_type: "source_span"
-    witness_value: "compute() == 1"
+    witness_value: "c.compute() == 1"
     files:
+      calc.h: |
+        struct Calc { int compute() const { return 1; } };
       inert_test.cc: |
         #include <gtest/gtest.h>
+        #include "calc.h"
         TEST(InertSuite, Bare) {
-          compute() == 1;
+          Calc c;
+          c.compute() == 1;
         }
   - name: cpp_control
     surface: cpp
     expect: clear
     files:
+      calc.h: |
+        struct Calc { int compute() const { return 1; } };
       inert_test.cc: |
         #include <gtest/gtest.h>
+        #include "calc.h"
         TEST(InertSuite, Asserted) {
-          EXPECT_EQ(compute(), 1);
+          Calc c;
+          EXPECT_EQ(c.compute(), 1);
         }
   - name: kt_match
     surface: kt
     expect: match
-    span: InertTest.kt:4
+    span: src/test/kotlin/InertTest.kt:5
     witness_type: "source_span"
-    witness_value: "compute() == 1"
+    witness_value: "Calc.compute() == 1"
     files:
-      InertTest.kt: |
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun compute(): Int { return 1 }
+        }
+      src/test/kotlin/InertTest.kt: |
+        package shop
         import org.junit.jupiter.api.Test
         class InertTest {
           @Test fun bare() {
-            compute() == 1
+            Calc.compute() == 1
           }
         }
   - name: kt_control
     surface: kt
     expect: clear
     files:
-      InertTest.kt: |
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun compute(): Int { return 1 }
+        }
+      src/test/kotlin/InertTest.kt: |
+        package shop
         import org.junit.jupiter.api.Test
         import org.junit.jupiter.api.Assertions.assertEquals
         class InertTest {
           @Test fun asserted() {
-            assertEquals(1, compute())
+            assertEquals(1, Calc.compute())
           }
         }
   - name: swift_match
     surface: swift
     expect: match
-    span: InertTests.swift:3
+    span: Tests/ShopTests/InertTests.swift:4
     witness_type: "source_span"
-    witness_value: "compute() == 1"
+    witness_value: "Calc.compute() == 1"
     files:
-      InertTests.swift: |
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func compute() -> Int { return 1 }
+        }
+      Tests/ShopTests/InertTests.swift: |
         import Testing
+        @testable import Shop
         @Test func bare() {
-          compute() == 1
+          Calc.compute() == 1
         }
   - name: swift_control
     surface: swift
     expect: clear
     files:
-      InertTests.swift: |
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func compute() -> Int { return 1 }
+        }
+      Tests/ShopTests/InertTests.swift: |
         import Testing
+        @testable import Shop
         @Test func asserted() {
-          #expect(compute() == 1)
+          #expect(Calc.compute() == 1)
         }

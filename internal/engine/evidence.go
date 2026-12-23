@@ -191,7 +191,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				break
 			}
 			observationSites(v, related)
-			trace := v.kind
+			trace := v.says()
 			if v.check != nil {
 				trace += ", independent expectation = " + string(v.independent)
 			}
@@ -201,6 +201,9 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			}
 			rejKind, groundSpan := rejectingKindForConstraintObservation(a.fileTests, v, alt)
 			assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
+			if v.part.v != nil {
+				assumptions = "Local to this operation and its modeled uses in this test. The alternative stands for " + v.part.v.Raw + " and satisfies every modeled check on it."
+			}
 			groundSite := ""
 			if groundSpan.Path != "" {
 				related(groundSpan)

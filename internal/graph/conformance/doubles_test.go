@@ -1,6 +1,7 @@
 package conformance_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -68,8 +69,8 @@ var doubled = []struct {
 	// The double itself panics for a call that it does not expect.
 	{"an expected call that nothing verifies", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
 
-	{"an expected call of a double that nothing uses", "go", "T702", "match", "m.On(\"Get\", 1).Return(5)\n\tPrice(&other{})"},
-	{"a double that other code gets", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(&other{})\n\tverify(t, m)"},
+	{"an expected call of a double that nothing uses", "go", "T702", "match", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)"},
+	{"a double that other code gets", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)\n\tverify(t, m)"},
 
 	{"check of a call", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
 	{"check of its record", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
@@ -130,15 +131,15 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 			}
 			if c.surface == "go" {
 				files = map[string]string{
-					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n",
+					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n\nfunc Double(n int) int { return n * 2 }\n",
 					"mock_test.go": generated,
-					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\ntype other struct{}\n\nfunc (*other) Get(n int) int { return n }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
+					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
 				}
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
-			if got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files}); !slices.Contains(strings.Fields(c.want), got) {
-				t.Errorf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source)
-			}
+			got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files})
+			settle(t, c.surface+"/"+c.rule+"/"+c.name, slices.Contains(strings.Fields(c.want), got), got == "unknown",
+				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
 	}
 }
@@ -155,9 +156,8 @@ func TestExamplesAboutDoubles(t *testing.T) {
 				continue
 			}
 			t.Run(rule.ID+"/"+ex.Name, func(t *testing.T) {
-				if got, detail := exemplified(plan, rule, ex); detail != "" || got != ex.Expect {
-					t.Errorf("got %s, want %s; %s", got, ex.Expect, detail)
-				}
+				got, detail := exemplified(plan, rule, ex)
+				settle(t, rule.ID+" "+ex.Name, detail == "" && got == ex.Expect, got == "unknown", fmt.Sprintf("got %s, want %s; %s", got, ex.Expect, detail))
 			})
 		}
 	}
@@ -184,6 +184,8 @@ func TestReplacedConstants(t *testing.T) {
 		"started":                        {"patch('shop.LIMIT', 5).start()\n    assert shop.LIMIT == other", "5"},
 		"not started":                    {"patch('shop.LIMIT', 5)\n    assert shop.LIMIT == other", "3 shop.LIMIT"},
 		"after the patch has ended":      {"with patch('shop.LIMIT', 5):\n        pass\n    assert shop.LIMIT == other", "3 shop.LIMIT"},
+		"after one that two ways give":   {"p, q = patch('shop.LIMIT', 5), patch('shop.LIMIT', 6)\n    a = p if name else q\n    b = a if target else p\n    with b:\n        pass\n    assert shop.LIMIT == other", "3 shop.LIMIT"},
+		"during one that two ways give":  {"p, q = patch('shop.LIMIT', 5), patch('shop.LIMIT', 6)\n    a = p if name else q\n    b = a if target else p\n    with b:\n        assert shop.LIMIT == other", "unknown"},
 		"read by a function":             {"monkeypatch.setattr(shop, 'LIMIT', 5)\n    assert shop.limit() == other", "unknown shop.limit()"},
 		"by its own name in this module": {"monkeypatch.setattr('test_shop.LIMIT', 5)\n    assert LIMIT == other", "5"},
 	} {

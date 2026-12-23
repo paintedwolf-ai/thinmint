@@ -77,6 +77,7 @@ func (c *converter) tree(s *language.Surface) (*Tree, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", c.path, err)
 	}
+	c.root = root.node
 	out := c.convert(root)
 	if len(out) != 1 || out[0].Kind != Module {
 		out = []*Draft{{Kind: Module, Span: spanOf(root), Parts: map[Part][]*Draft{PartItems: out}}}
@@ -88,7 +89,7 @@ func (c *converter) tree(s *language.Surface) (*Tree, error) {
 	if err != nil {
 		return nil, err
 	}
-	t.comments = c.comments(root.node)
+	t.comments = c.comments(c.root)
 	return t, nil
 }
 
