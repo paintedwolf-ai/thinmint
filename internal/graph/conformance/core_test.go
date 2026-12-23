@@ -119,11 +119,12 @@ func (r *reading) reasons() string {
 }
 
 // tally counts the cases of a surface, and the pairs of which every case holds.
-type tally struct{ pairs, held, holds, unknown, wrong int }
+type tally struct{ pairs, held, holds, waits, unknown, wrong int }
 
 // TestPairsThroughCommonTree runs the pairs of each surface through the
 // parser, the resolver, the tables, discovery and lowering. An answer that is
-// unknown where the source settles it is counted apart from a wrong one. Cases
+// unknown where the source settles it is counted apart from a wrong one, and one that
+// the pair says it waits for apart from both. Cases
 // that the adapters get right are listed first. Set THINMINT_CORE_SURFACE to
 // see one surface case by case.
 func TestPairsThroughCommonTree(t *testing.T) {
@@ -142,10 +143,12 @@ func TestPairsThroughCommonTree(t *testing.T) {
 			sum, cases, all := totals[p.Surface], p.cases(), true
 			for _, name := range slices.Sorted(maps.Keys(cases)) {
 				c := *cases[name]
-				c.Fails = "" // an exemption is for the adapters
 				got, detail, r := answer(plan, p, &c)
-				msg, kind := c.judge(got, detail), "wrong"
+				msg, kind := c.judgeWaiting(got, detail), "wrong"
 				switch {
+				case msg == "" && c.Waits != "":
+					sum.waits++
+					continue
 				case msg == "":
 					sum.holds++
 					continue
@@ -171,7 +174,7 @@ func TestPairsThroughCommonTree(t *testing.T) {
 	}
 	for _, s := range slices.Sorted(maps.Keys(totals)) {
 		n := totals[s]
-		t.Logf("%s: %d of %d pairs hold; of the cases %d hold, %d are unknown, %d are wrong", s, n.held, n.pairs, n.holds, n.unknown, n.wrong)
+		t.Logf("%s: %d of %d pairs hold; of the cases %d hold, %d wait, %d are unknown, %d are wrong", s, n.held, n.pairs, n.holds, n.waits, n.unknown, n.wrong)
 		if finished[s] && n.held != n.pairs {
 			t.Errorf("%s: every pair must hold", s)
 		}
