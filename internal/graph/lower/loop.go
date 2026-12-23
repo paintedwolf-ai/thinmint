@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // loop reads the body once, for an iteration that stands for all of them. What
@@ -210,8 +211,14 @@ func (l *looping) counter(test syntax.Node) *slot {
 	if !test.Valid() {
 		return nil
 	}
-	asks := l.Touches(test).Reads
-	for _, b := range slices.Concat(l.Touches(l.n).Writes, l.codeOf(l.n).writes) {
+	asks, does := l.Touches(test).Reads, l.codeOf(l.n)
+	writes := slices.Concat(l.writes(), does.writes)
+	for _, c := range does.changes {
+		if c.of == aVariable {
+			writes = append(writes, c.name)
+		}
+	}
+	for _, b := range writes {
 		if !slices.Contains(asks, b) {
 			continue
 		}
@@ -282,12 +289,24 @@ func (l *looping) iteration(base *env, body func()) flow {
 	return l.join(base, append(broken, flow{env: base.push()})...)
 }
 
+// writes lists the variables that one round can leave changed for the next, also
+// those that the loop itself declares, as i in for i := 0; i < 3; i++.
+func (l *looping) writes() []resolve.Binding {
+	out := slices.Clone(l.Touches(l.n).Writes)
+	for _, part := range []syntax.Part{syntax.PartTest, syntax.PartBody, syntax.PartStep} {
+		for _, n := range l.n.All(part) {
+			out = append(out, l.Touches(n).Writes...)
+		}
+	}
+	return out
+}
+
 // carried makes what the loop writes unknown at the start of its body, and what
 // the calls in it do as well.
 func (l *looping) carried() {
 	does := l.codeOf(l.n)
 	seen := map[*slot]bool{}
-	for _, b := range slices.Concat(l.Touches(l.n).Writes, does.writes) {
+	for _, b := range slices.Concat(l.writes(), does.writes) {
 		s := l.slotOf(b)
 		before := l.now.env.get(s)
 		if before == nil || seen[s] {

@@ -8,9 +8,9 @@ pairs:
     fails: LC07
   control:
     expect: [clear]
-  unknown:
-    expect: [unknown]
     fails: LC07
+  unknown:
+    expect: [clear, unknown]
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

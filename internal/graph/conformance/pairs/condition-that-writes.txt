@@ -7,7 +7,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    fails: LC07
+    waits: "after the switch: the value of an addition"
 -- go/positive/a.go --
 package a
 
@@ -17,13 +17,17 @@ package a
 
 import "testing"
 
+func next(n *int) bool {
+	*n++
+	return *n < 3
+}
+
 func TestA(t *testing.T) {
 	n := compute(1)
-	for n < 3 {
+	for next(&n) {
 		if compute(n) != n+1 {
 			t.Fatal()
 		}
-		n = compute(n)
 	}
 }
 -- go/control/a.go --

@@ -131,7 +131,7 @@ func TestCountingSaysWhatGoingThroughSays(t *testing.T) {
 	const rest = "func made() []int { return given }\nvar given []int"
 	for _, list := range []string{"away()", "made()", "given", "[]int{}", "[]int{1, 2}", "append(given, 1)"} {
 		says := func(loop string) string {
-			test := testOf(t, "go", "xs := "+list+"\n"+loop+" { t.Log(xs) }", rest)
+			test := testOf(t, "go", "xs := "+list+"\n"+loop+" { if len(xs) == 7 { t.Fatal() } }", rest)
 			var out []string
 			for _, p := range test.Paths {
 				for _, v := range p.Visits {
@@ -310,8 +310,8 @@ var changes = []change{
 		changed: "i = 0\nwhile i < 0:\n    return", now: never,
 		control: "i = 0\nwhile i < 3:\n    return", still: always},
 	{name: "condition that writes", surface: "go", rest: "func next(n *int) bool { *n++; return *n < 3 }",
-		changed: "n := 2\nfor next(&n) { return }", now: never,
-		control: "n := 0\nfor next(&n) { return }", still: always},
+		changed: "n := 0\nfor next(&n) { return }", now: maybe,
+		control: "n := 0\nfor n < 3 { return }", still: always},
 	{name: "a later round", surface: "go",
 		changed: "for i := 0; i < 3; i++ { if i == 2 { return } }", now: maybe,
 		control: "for i := 0; i < 3; i++ { return }", still: always},
