@@ -18,7 +18,7 @@ type asking struct {
 
 // climb is a lookup on its way from the place outwards.
 type climb struct {
-	*query
+	*naming
 	asking
 	ran    bool // out of a function, whose body runs later
 	inner  bool // out of a comprehension, which does not see the names of a class
@@ -31,8 +31,8 @@ type climb struct {
 const undeclared = "nothing declares or supplies this name"
 
 // lookup finds the first meaning of a name, from the inside out.
-func (q *query) lookup(a asking) (Identity, bool) {
-	c := &climb{query: q, asking: a}
+func (q *naming) lookup(a asking) (Identity, bool) {
+	c := &climb{naming: q, asking: a}
 	id, ok := c.meaning(a.at)
 	return id.assuming(c.doubt), ok
 }
@@ -121,7 +121,7 @@ func (c *climb) seen(s syntax.Node, got sight) (Identity, bool) {
 		return Identity{Reason: several, Binding: id.Binding, Candidates: []syntax.Node{got.ds[0].node}}, true
 	}
 	if s.Kind() == syntax.Module {
-		id = c.overtaken(c.file, id, c.file.lastWilds(c.wilds, got.ds), c.name, c.role)
+		id = c.importing.overtaken(c.file, id, c.file.lastWilds(c.wilds, got.ds), c.name, c.role)
 	}
 	if !got.maybe {
 		return id, true
@@ -171,9 +171,9 @@ func (c *climb) inClass(s syntax.Node, part syntax.Part) (Identity, bool) {
 
 // inherits looks among the members of a class that its body can name.
 func (c *climb) inherits(s syntax.Node) (Identity, bool) {
-	ds, open := c.search(c.lineage(s), c.name, c.role, c.file)
+	ds, open := c.kinship.search(c.kinship.lineage(s), c.name, c.role, c.file)
 	if len(ds) > 0 {
-		return c.among(c.lineage(s), c.name, c.role, c.at, false), true
+		return c.kinship.among(c.kinship.lineage(s), c.name, c.role, c.at, false), true
 	}
 	for i, b := range open {
 		if id, ok := c.listed(c.file, b.Identity, c.name); ok && i == 0 {
@@ -267,7 +267,7 @@ func (c *climb) inDefault(s syntax.Node) bool {
 
 // compared is the constant that a bare name in a pattern stands for. The name
 // declares something only if there is none.
-func (q *query) compared(f *file, d *decl) (Identity, bool) {
+func (q *naming) compared(f *file, d *decl) (Identity, bool) {
 	if !d.compares || f.rules.PatternName != language.Constant || q == nil {
 		return Identity{}, false
 	}

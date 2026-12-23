@@ -137,7 +137,7 @@ const (
 )
 
 // renamed is the function that an alias had when it was made.
-func (q *query) renamed(f *file, d *decl) Identity {
+func (q *reopening) renamed(f *file, d *decl) Identity {
 	given := d.from.All(syntax.PartArguments)
 	v := given[1].One(syntax.PartValue)
 	if v.Kind() != syntax.Literal {
@@ -147,7 +147,7 @@ func (q *query) renamed(f *file, d *decl) Identity {
 	if d.home.Kind() != syntax.Class {
 		return q.fromRoot(f, name, d.from)
 	}
-	return q.opened(q.sided(d.home, f.static(d)), name, d.from)
+	return q.opened(q.kinship.sided(d.home, f.static(d)), name, d.from)
 }
 
 // static reports whether a declaration in a class belongs to the class itself
