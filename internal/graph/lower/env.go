@@ -141,6 +141,7 @@ type memory struct {
 // about is what the walk knows of a value and the facts do not say.
 type about struct {
 	was      *graph.Value // what it was before code may have changed it
+	stands   *graph.Value // what it stands for, as the result of a call that was entered
 	literal  *syntax.LiteralValue
 	written  bool          // the literal stands where the value is used, and no name leads to it
 	sides    []syntax.Node // the two operands of a comparison
