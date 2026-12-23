@@ -146,13 +146,19 @@ func bySetter(n syntax.Node) (s setting, ok bool) {
 	return s, len(args) > 1 || spread
 }
 
-// givenOut is setThrough for the map itself. A function that only reads
-// its names changes nothing.
+// givenOut is setThrough for the map itself. A function that only reads its
+// names changes nothing. A copy leaves the names alone, but what they hold can
+// change through it.
 func (q *naming) givenOut(names syntax.Node, rules language.Names) (setting, bool) {
 	if up := names.Parent(); up.Kind() == syntax.Argument && up.Label() == "" && up.Attr(syntax.AttrSpread) == "" && up.Parent().Kind() == syntax.Call {
 		if callee := up.Parent().One(syntax.PartCallee); callee.Valid() {
-			if id := q.identity(callee); id.Outcome == External && slices.Contains(rules.Lists, id.FullName()) {
+			switch id := q.identity(callee); {
+			case id.Outcome != External:
+			case slices.Contains(rules.Lists, id.FullName()):
 				return setting{}, false
+			case slices.Contains(rules.Values, id.FullName()):
+				_, used := setThrough(up.Parent(), rules, true)
+				return setting{within: true}, used
 			}
 		}
 	}
