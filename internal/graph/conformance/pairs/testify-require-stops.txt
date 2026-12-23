@@ -1,0 +1,57 @@
+obligation: "A failed check of require ends the test, and one of assert does not"
+pairs:
+- surface: go
+  rule: always_reached
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [clear, unknown]
+-- go/positive/x_test.go --
+package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestX(t *testing.T) {
+	got := f(1)
+	require.Equal(t, 1, 2)
+	assert.Equal(t, 3, len(got))
+}
+-- go/control/x_test.go --
+package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestX(t *testing.T) {
+	got := f(1)
+	assert.Equal(t, 1, 2)
+	assert.Equal(t, 3, len(got))
+}
+-- go/unknown/x_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestX(t *testing.T) {
+	got := f(1)
+	check := func() { assert.Equal(t, 1, 2) }
+	if strict() {
+		check = func() { require.Equal(t, 1, 2) }
+	}
+	check()
+	assert.Equal(t, 3, len(got))
+}

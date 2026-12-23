@@ -157,6 +157,11 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 	if len(ds) != 1 || !ds[0].fixed(q.fileOf(ds[0].node)) {
 		return Constant{}, false
 	}
+	assumed, ok := q.asWritten(b, ds[0])
+	if !ok {
+		return Constant{}, false
+	}
+	q.relied = also(q.relied, assumed)
 	c, ok := q.constant(ds[0].value, busy)
 	if !ok || ds[0].kind != constant && q.addressed(ds[0]) {
 		return Constant{}, false
