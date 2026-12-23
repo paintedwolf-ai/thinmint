@@ -59,6 +59,7 @@ type Lowerer struct {
 	meanings
 	summaries *sync.Map // summarized to *summary
 	namings   *sync.Map // what printed.go found, by the question
+	copied    *sync.Map // the node of a type to *copying
 	scan      *lifecycle.Scan
 	framework map[syntax.Node]bool // the functions of the file that it runs by itself
 }
@@ -101,7 +102,7 @@ func New(p *resolve.Program, set *frameworks.Set, scan *lifecycle.Scan) *Lowerer
 }
 
 func with(m meanings) *Lowerer {
-	return &Lowerer{meanings: m, summaries: &sync.Map{}, namings: &sync.Map{}}
+	return &Lowerer{meanings: m, summaries: &sync.Map{}, namings: &sync.Map{}, copied: &sync.Map{}}
 }
 
 // running is the same with the functions that the framework runs for these tests:
@@ -129,7 +130,7 @@ func (l *Lowerer) running(found []*lifecycle.Test) *Lowerer {
 
 // noting is the same with a record of what the answers rely on.
 func (l *Lowerer) noting(on *reliance) *Lowerer {
-	return &Lowerer{relying{l.bare(), on}, l.summaries, l.namings, l.scan, l.framework}
+	return &Lowerer{relying{l.bare(), on}, l.summaries, l.namings, l.copied, l.scan, l.framework}
 }
 
 // bare answers without a record.
