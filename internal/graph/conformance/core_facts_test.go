@@ -297,7 +297,7 @@ func TestWhatIsNotKnownOfASubtest(t *testing.T) {
 		"the handle to what a row holds": {fmt.Sprintf(given, "for _, c := range []struct{ run func(*testing.T) }{{known}} {\n\t\t\tc.run(t)\n\t\t}"), handle},
 		"the handle to a function":       {fmt.Sprintf(given, "known(t)"), ""},
 	} {
-		files := golang("import \"testing\"\n\nfunc known(t *testing.T) {\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n\nfunc TestTotal(t *testing.T) {\n\t"+c.source+"\n\tt.Run(\"two\", func(t *testing.T) {\n\t\tif total(5) != 6 {\n\t\t\tt.Fatal()\n\t\t}\n\t})\n}\n")
+		files := golang("import \"testing\"\n\nfunc known(t *testing.T) {\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n\nfunc TestTotal(t *testing.T) {\n\t" + c.source + "\n\tt.Run(\"two\", func(t *testing.T) {\n\t\tif total(5) != 6 {\n\t\t\tt.Fatal()\n\t\t}\n\t})\n}\n")
 		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
 		all := members(t, files)
 		if len(all) != 3 {
