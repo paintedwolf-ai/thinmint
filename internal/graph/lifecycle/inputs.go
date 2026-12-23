@@ -14,6 +14,7 @@ type inputs struct {
 	*engine
 	scopes []*scope // around the test, outermost first
 	active []syntax.Node
+	test   *Test // which relies on what its providers rely on
 	gaps   *[]Gap
 	noRows bool // rows that are not known may fill any of the parameters
 }
@@ -125,6 +126,7 @@ func (in *inputs) named(p syntax.Node, r role, asking syntax.Node) Input {
 		in.gap(p, reason)
 		return input
 	}
+	in.test.assume(d.role)
 	input.Provided, input.Shared = d.row.Provides, d.row.Shared
 	if !d.decl.Valid() {
 		return input // the framework itself supplies it
@@ -206,6 +208,7 @@ func (in *inputs) typed(p syntax.Node) Input {
 					continue
 				}
 				if args := d.at.All(syntax.PartArguments); len(args) == 1 && in.same(args[0], want) {
+					in.test.assume(d.role)
 					input.Provider, input.Shared = in.Identity(args[0]).Decl, d.row.Shared
 					return input
 				}
