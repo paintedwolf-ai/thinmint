@@ -47,7 +47,7 @@ func (e *engine) assemble(f *found) *Test {
 	}
 	t.rely(f.mark.assumed)
 	t.rely(e.gather(func() { e.addRows(t, f) }))
-	in := &inputs{engine: e, scopes: scopes, test: t, gaps: &t.Gaps}
+	in := &inputs{engine: e, scopes: scopes, test: t, taken: map[syntax.Node][]Input{}, gaps: &t.Gaps}
 	t.Inputs = append(in.fields(), in.lazy()...)
 	supplied := rowTargets(t.Rows)
 	for _, s := range scopes {
