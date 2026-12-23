@@ -1140,3 +1140,36 @@ func TestTablesThatTestsShare(t *testing.T) {
 		}
 	}
 }
+
+// A test of a suite gets its handle from the suite, and what it does with it
+// counts as for any other test.
+func TestTheHandleOfASuite(t *testing.T) {
+	t.Parallel()
+	const head = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/suite\"\n)\n\ntype box struct{}\n\nfunc (b *box) Run(name string, f func(t *testing.T)) {}\n\n" +
+		"type ShopSuite struct{ suite.Suite }\n\nfunc TestShop(t *testing.T) { suite.Run(t, new(ShopSuite)) }\n\n" +
+		"func check(t *testing.T) { t.Run(\"a\", func(t *testing.T) {}) }\n\nfunc open(b *box) { b.Run(\"a\", func(t *testing.T) {}) }\n\n"
+	const own = "func (s *ShopSuite) T() *box { return nil }\n\n"
+	const unknown = "for _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(s.T())\n\t}"
+	for name, c := range map[string]struct {
+		more, body string
+		sub, gap   bool
+	}{
+		"a subtest":                {"", "s.T().Run(\"a\", func(t *testing.T) {})", true, false},
+		"through a variable":       {"", "t := s.T()\n\tt.Run(\"a\", func(t *testing.T) {})", true, false},
+		"in a function":            {"", "check(s.T())", true, false},
+		"in one that is not known": {"", unknown, false, true},
+		"a T of its own":           {own, "s.T().Run(\"a\", func(t *testing.T) {})", false, false},
+		"given, of its own":        {own, "open(s.T())", false, false},
+		"no handle":                {"", "s.T()", false, false},
+	} {
+		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + c.more + "func (s *ShopSuite) TestA() {\n\t" + c.body + "\n}\n"})
+		sub, gap := false, false
+		for _, x := range tests {
+			sub = sub || x.Name == "a"
+			gap = gap || strings.Contains(gaps(x), "the handle of the test")
+		}
+		if sub != c.sub || gap != c.gap || !strings.Contains(summary(tests), "TestA") {
+			t.Errorf("%s: got %q, a gap is %t", name, summary(tests), gap)
+		}
+	}
+}
