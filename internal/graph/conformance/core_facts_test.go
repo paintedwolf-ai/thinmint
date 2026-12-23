@@ -1302,46 +1302,61 @@ func TestResourcePostponedBinding(t *testing.T) {
 
 // TestThrowingOperatorAndAccessorLeavesUnresolved verifies that a user-defined
 // operator or property getter that raises without writing variables produces an
-// unresolved, non-total operation at the expression span and leaves a following
-// check uncertain, while a plain returning control produces no unresolved
-// operation and keeps the following check always reached.
+// unresolved, non-total operation and an Unknown at the expression line (making
+// the test incomplete), while a plain returning control produces no unresolved
+// operation, zero unknowns, and keeps the following check on a modeled path.
 func TestThrowingOperatorAndAccessorLeavesUnresolved(t *testing.T) {
 	for name, c := range map[string]struct {
 		code       string
 		exprLine   int
+		afterLine  int
 		unresolved bool
-		afterReach graph.CheckReached
 	}{
 		"throwing operator": {
 			"class Box:\n    def __eq__(self, other):\n        raise ValueError()\n\ndef test_a():\n    b = Box()\n    b == 1\n    assert 1 == 1\n",
-			7, true, graph.CheckReachedUncertain,
+			7, 8, true,
 		},
 		"plain operator control": {
 			"class Box:\n    def __eq__(self, other):\n        return True\n\ndef test_a():\n    b = Box()\n    b == 1\n    assert 1 == 1\n",
-			7, false, graph.CheckReachedAlways,
+			7, 8, false,
 		},
 		"throwing property": {
 			"class Box:\n    @property\n    def value(self):\n        raise ValueError()\n\ndef test_a():\n    b = Box()\n    _ = b.value\n    assert 1 == 1\n",
-			8, true, graph.CheckReachedUncertain,
+			8, 9, true,
 		},
 		"plain property control": {
 			"class Box:\n    @property\n    def value(self):\n        return 1\n\ndef test_a():\n    b = Box()\n    _ = b.value\n    assert 1 == 1\n",
-			8, false, graph.CheckReachedAlways,
+			8, 9, false,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			x := lowered(t, map[string]string{"test_a.py": c.code})
 			hasUnresolvedAtLine := slices.ContainsFunc(x.Operations, func(op *graph.Operation) bool {
-				return op.Unknown && !op.Total && op.Span.StartLine == c.exprLine
+				return op.Unknown && !op.Total && op.Line == c.exprLine
 			})
 			if hasUnresolvedAtLine != c.unresolved {
 				t.Errorf("unresolved non-total op at line %d = %t, want %t (ops=%v)", c.exprLine, hasUnresolvedAtLine, c.unresolved, x.Operations)
 			}
+			hasUnknownAtLine := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
+				return u.Site.Line == c.exprLine
+			})
+			if hasUnknownAtLine != c.unresolved {
+				t.Errorf("unknown at line %d = %t, want %t (unknowns=%v)", c.exprLine, hasUnknownAtLine, c.unresolved, x.Unknowns)
+			}
+			if x.Incomplete() != c.unresolved {
+				t.Errorf("Incomplete() = %t, want %t (unknowns=%v)", x.Incomplete(), c.unresolved, x.Unknowns)
+			}
 			if !c.unresolved && len(x.Unknowns) != 0 {
 				t.Errorf("control should have no unknowns, got %v", x.Unknowns)
 			}
-			if len(x.Checks) != 1 || x.Checks[0].Reached != c.afterReach {
-				t.Errorf("following check reached=%v, want %v (checks=%v)", x.Checks, c.afterReach, x.Checks)
+			i := slices.IndexFunc(x.Checks, func(k *graph.Check) bool { return k.Line == c.afterLine })
+			if i < 0 {
+				t.Fatalf("no check on line %d (checks=%v)", c.afterLine, x.Checks)
+			}
+			if !c.unresolved {
+				if on, known := x.OnModeledPath(x.Checks[i]); !on || !known {
+					t.Errorf("control check (line %d): on=%v known=%v, want true, true", c.afterLine, on, known)
+				}
 			}
 		})
 	}
@@ -1463,49 +1478,57 @@ func TestCheckOfAFailureRuns(t *testing.T) {
 }
 
 // TestResourceUncertainSuppressionMarksCheckUncertain exercises resource exit
-// suppression and cleanup reachability:
-//   - possible suppression marks a post-block check CheckReachedUncertain while
-//     a check before the block stays CheckReachedAlways,
-//   - definite True reaches the post-block check (CheckReachedAlways),
-//   - definite False and effect=resource propagate (CheckReachedNever),
+// suppression and cleanup reachability using OnModeledPath:
+//   - possible suppression marks a post-block check unknown (false, false) while
+//     a check before the block stays on a modeled path (true, true),
+//   - definite True reaches the post-block check (true, true),
+//   - definite False and effect=resource propagate (false, true),
 //   - a cleanup that raises independently prevents reaching the post-block check.
 func TestResourceUncertainSuppressionMarksCheckUncertain(t *testing.T) {
+	type want struct{ on, known bool }
+	yes, no, open := want{true, true}, want{false, true}, want{false, false}
 	for name, c := range map[string]struct {
 		code       string
-		wantBefore graph.CheckReached
-		wantAfter  graph.CheckReached
+		beforeLine int
+		afterLine  int
+		wantBefore want
+		wantAfter  want
 	}{
 		"possible suppression": {
-			"class Guard:\n    def __enter__(self): return self\n    def __exit__(self, *a): return flag\n\ndef test_a(flag):\n    assert 1 == 1\n    with Guard():\n        raise ValueError()\n    assert 1 == 2\n",
-			graph.CheckReachedAlways, graph.CheckReachedUncertain,
+			"import vendor\n\nclass Guard:\n    def __enter__(self): return self\n    def __exit__(self, *a): return vendor.flag\n\ndef test_a():\n    assert 1 == 1\n    with Guard():\n        raise ValueError()\n    assert 1 == 2\n",
+			8, 11, yes, open,
 		},
 		"definite true absorbs": {
 			"class Guard:\n    def __enter__(self): return self\n    def __exit__(self, *a): return True\n\ndef test_a():\n    assert 1 == 1\n    with Guard():\n        raise ValueError()\n    assert 1 == 2\n",
-			graph.CheckReachedAlways, graph.CheckReachedAlways,
+			6, 9, yes, yes,
 		},
 		"definite false propagates": {
 			"class Guard:\n    def __enter__(self): return self\n    def __exit__(self, *a): return False\n\ndef test_a():\n    assert 1 == 1\n    with Guard():\n        raise ValueError()\n    assert 1 == 2\n",
-			graph.CheckReachedAlways, graph.CheckReachedNever,
+			6, 9, yes, no,
 		},
 		"builtin open resource propagates": {
 			"def test_a():\n    assert 1 == 1\n    with open('a'):\n        raise ValueError()\n    assert 1 == 2\n",
-			graph.CheckReachedAlways, graph.CheckReachedNever,
+			2, 5, yes, no,
 		},
 		"cleanup raises independently": {
 			"class Guard:\n    def __enter__(self): return self\n    def __exit__(self, *a): raise RuntimeError()\n\ndef test_a():\n    assert 1 == 1\n    with Guard():\n        pass\n    assert 1 == 2\n",
-			graph.CheckReachedAlways, graph.CheckReachedNever,
+			6, 9, yes, no,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			x := lowered(t, map[string]string{"test_a.py": c.code})
-			if len(x.Checks) != 2 {
-				t.Fatalf("got %d checks, want 2", len(x.Checks))
+			checkAt := func(line int) *graph.Check {
+				i := slices.IndexFunc(x.Checks, func(k *graph.Check) bool { return k.Line == line })
+				if i < 0 {
+					t.Fatalf("no check on line %d (checks=%v)", line, x.Checks)
+				}
+				return x.Checks[i]
 			}
-			if x.Checks[0].Reached != c.wantBefore {
-				t.Errorf("before check reached=%v, want %v", x.Checks[0].Reached, c.wantBefore)
+			if on, known := x.OnModeledPath(checkAt(c.beforeLine)); on != c.wantBefore.on || known != c.wantBefore.known {
+				t.Errorf("before check (line %d): on=%v known=%v, want %v, %v", c.beforeLine, on, known, c.wantBefore.on, c.wantBefore.known)
 			}
-			if x.Checks[1].Reached != c.wantAfter {
-				t.Errorf("after check reached=%v, want %v", x.Checks[1].Reached, c.wantAfter)
+			if on, known := x.OnModeledPath(checkAt(c.afterLine)); on != c.wantAfter.on || known != c.wantAfter.known {
+				t.Errorf("after check (line %d): on=%v known=%v, want %v, %v", c.afterLine, on, known, c.wantAfter.on, c.wantAfter.known)
 			}
 		})
 	}
