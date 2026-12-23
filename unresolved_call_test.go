@@ -103,3 +103,60 @@ rules:
 		})
 	}
 }
+
+// A result that is handed to such a call may be checked there. The call is the
+// reason why it is not known whether all uses of the result were seen.
+func TestACallLeftOpenIsTheReasonForAResultItReceives(t *testing.T) {
+	rules := filepath.Join(t.TempDir(), "rules.yaml")
+	if err := os.WriteFile(rules, []byte(`schema: thinmint.rules/v1
+rules:
+  - id: P912
+    title: A result of which every use is known
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select: {from: test.operations, as: op, where: {fact: [observations_complete, op]}}
+    witness: source_span
+    risk: Probe.
+    advice: Probe.
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := compile(rules, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const suite = "from shop import charge, total\n\ndef test_charge():\n    amount = total(1)\n    charge(amount)\n    assert amount == 1\n"
+	for name, c := range map[string]struct {
+		charge string
+		want   query.Truth
+	}{
+		"open":     {"import ledger\n\ndef charge(n):\n    ledger.post(n)\n", query.Unknown},
+		"resolved": {"def post(n):\n    return n\n\ndef charge(n):\n    post(n)\n", query.True},
+	} {
+		t.Run(name, func(t *testing.T) {
+			initFactTestRepo(t, map[string]string{"shop.py": c.charge + "\ndef total(n):\n    return n\n", "test_shop.py": suite})
+			why, err := engine.ExplainRule(plan, engine.Options{}, "P912", "test_shop.py::test_charge")
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen := false
+			for _, b := range why.Bindings {
+				if b.Span.Line != 4 {
+					continue
+				}
+				seen = true
+				if b.Truth != c.want {
+					t.Errorf("all uses of the result known: %s, want %s", b.Truth, c.want)
+				}
+				named := len(b.Blocking) == 1 && b.Blocking[0].Call == "charge" && b.Blocking[0].Span.Line == 5
+				if named != (c.want == query.Unknown) || !named && len(b.Blocking) != 0 {
+					t.Errorf("reasons are %+v", b.Blocking)
+				}
+			}
+			if !seen {
+				t.Fatalf("the call of total is missing in %+v", why.Bindings)
+			}
+		})
+	}
+}
