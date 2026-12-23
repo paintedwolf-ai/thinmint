@@ -19,7 +19,8 @@ type paths struct {
 	crates  map[string][]string // directories by the name that other code uses for them
 
 	packages map[string][]string // directories by the name of the package they hold
-	mappings []mapping           // what configurations say of paths without a dot
+	mains    map[string]string   // the file that the manifest of a directory names
+	configs  map[string]config   // what each configuration says of paths without a dot
 }
 
 // root is a directory that holds a module, under the prefix of its import
@@ -54,7 +55,7 @@ func (f found) none() bool {
 }
 
 func newPaths(files []string, support map[string][]byte) *paths {
-	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, packages: map[string][]string{}}
+	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
 	for _, f := range files {
 		ps.files[f] = true
 		ps.byBase[path.Base(f)] = append(ps.byBase[path.Base(f)], f)
@@ -65,6 +66,11 @@ func newPaths(files []string, support map[string][]byte) *paths {
 	for name, data := range support {
 		ps.manifest(name, data)
 	}
+	whole := map[string]config{}
+	for name := range ps.configs {
+		whole[name] = ps.whole(name)
+	}
+	ps.configs = whole
 	slices.SortFunc(ps.roots, func(a, b root) int {
 		if len(a.prefix) != len(b.prefix) {
 			return len(b.prefix) - len(a.prefix)
@@ -79,6 +85,9 @@ func newPaths(files []string, support map[string][]byte) *paths {
 
 // find gives what a path means in a file.
 func (ps *paths) find(by language.Choice, rule language.ImportPath, from, text string) found {
+	if got := ps.mapped(rule, from, text); !got.none() {
+		return got
+	}
 	for _, start := range rule.Configured {
 		if strings.HasPrefix(text, start) {
 			return found{reason: configured}
@@ -86,8 +95,7 @@ func (ps *paths) find(by language.Choice, rule language.ImportPath, from, text s
 	}
 	switch by {
 	case language.Relative:
-		dotted := text == "." || text == ".." || strings.HasPrefix(text, "./") || strings.HasPrefix(text, "../")
-		if rule.By == language.Relative && !dotted {
+		if rule.By == language.Relative && !dotted(text) {
 			if len(ps.packagesOf(text)) > 0 {
 				return found{reason: published}
 			}
@@ -132,6 +140,11 @@ func (ps *paths) at(rule language.ImportPath, base string) found {
 		return found{file: base}
 	}
 	for _, suffix := range rule.Suffixes {
+		if main := ps.mains[base]; main != "" && strings.HasPrefix(suffix, "/") {
+			if got := ps.at(rule, main); got.reason == "" {
+				return got
+			}
+		}
 		if name := path.Clean(base + suffix); suffix != "" && ps.files[name] {
 			return found{file: name}
 		}

@@ -54,7 +54,7 @@ kinds:
         is: entry
         parts:
           key: {use: key}
-          value: {is: function, set: {async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}}, parts: {parameters: {field: parameters}, body: {field: body}}}
+          value: {is: function, set: {own_self: true, async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}}, parts: {parameters: {field: parameters}, body: {field: body}}}
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - when: [{has: {child: ["'get'", "'static get'"]}}]
         is: field

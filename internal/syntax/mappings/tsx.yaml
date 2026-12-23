@@ -228,6 +228,17 @@ shared:
     any:
       - {every: {any: [{field: key}, {field: name}], where: [{kind: [property_identifier]}]}, is: literal, set: {form: text, value: {from: {item: true}}}}
       - {any: [{field: key}, {field: name}]}
+  # The names that a declaration exports, also out of a pattern of one level.
+  exported:
+    all:
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [identifier]}]}]}
+      - {in: [{field: declaration}, {child: [declaration]}, {child: [variable_declarator]}, {field: name, where: [{kind: [identifier]}]}]}
+      - {in: [{field: declaration}, {child: [declaration]}, {field: name}]}
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [object_pattern]}]}, {child: [shorthand_property_identifier_pattern]}]}
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [object_pattern]}]}, {child: [object_assignment_pattern]}, {field: left}]}
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [object_pattern]}]}, {child: [pair_pattern]}, {field: value, where: [{kind: [identifier]}]}]}
+      - {in: [{field: declaration}, {child: [variable_declarator]}, {field: name, where: [{kind: [array_pattern]}]}, {child: [identifier]}]}
+      - {in: [{field: declaration}, {field: name}]}
   own_key: {is: literal, set: {form: text, value: {from: {self: true}}}}
   own_name: {is: name, set: {text: {from: {self: true}}}}
   hidden:
@@ -325,7 +336,12 @@ kinds:
           - is: import
             set: {form: named, reexport: true}
             parts: {names: {every: {in: [{field: declaration}, {field: name}]}, is: entry, parts: {key: {is: name, set: {text: {from: {item: true}}}}, value: {is: name, set: {text: default}}}}}
-      - {when: [{has: {field: declaration}}], field: declaration}
+      - when: [{has: {field: declaration}}]
+        all:
+          - {field: declaration}
+          - is: import
+            set: {form: named, reexport: true}
+            parts: {names: {every: {use: exported}, is: entry, parts: {value: {is: name, set: {text: {from: {item: true}}}}}}}
       - when: [{has: {child: ["'='"]}}]
         is: binding
         parts:
@@ -369,11 +385,11 @@ kinds:
   variable_declarator: {transparent: true}
   function_declaration:
     is: function
-    set: {name: {from: {field: name}}, async: {has: {child: ["'async'"]}}}
+    set: {own_self: true, name: {from: {field: name}}, async: {has: {child: ["'async'"]}}}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   generator_function_declaration:
     is: function
-    set: {name: {from: {field: name}}, async: {has: {child: ["'async'"]}}, generator: true}
+    set: {own_self: true, name: {from: {field: name}}, async: {has: {child: ["'async'"]}}, generator: true}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   function_signature:
     is: function
@@ -452,7 +468,7 @@ kinds:
           key: {use: key}
           value:
             is: function
-            set: {async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}}
+            set: {own_self: true, async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}}
             parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - when: [{has: {child: ["'get'"]}}]

@@ -1,0 +1,2146 @@
+=== function used before it is declared
+is: a.js:3 function
+--- a.js
+limit() //? limit
+
+function limit() {}
+
+=== function declared twice
+is: a.js:3 function
+--- a.js
+function limit() { return 1 }
+limit() //? limit
+function limit() { return 2 }
+
+=== var assigned after the call
+none: undefined at the call
+today: wrong (hoisting)
+--- a.js
+function f() {}
+try {
+  limit() //? limit
+} catch {}
+var limit = f
+
+=== let read before its declaration
+none: ReferenceError
+today: wrong (hoisting)
+--- a.js
+function limit() {}
+{
+  try {
+    limit() //? limit
+  } catch {}
+  let limit = 3
+}
+
+=== let in a block hides
+is: a.js:4 function
+--- a.js
+function limit() {}
+let out
+{
+  function inner() {}
+  let limit = inner
+  limit() //? limit
+}
+
+=== let in a block does not reach out
+is: a.js:1 function
+--- a.js
+function limit() {}
+{
+  let limit = 3
+}
+limit() //? limit
+
+=== var in a block reaches the function
+is: a.js:2 function
+--- a.js
+function limit() {}
+function other() {}
+function run() {
+  if (true) {
+    var limit = other
+  }
+  limit() //? limit
+}
+run()
+
+=== var hides from the start of its function
+is: a.js:6 name
+--- a.js
+function limit() {}
+function run() {
+  try {
+    limit() //? limit
+  } catch {}
+  var limit = 3
+}
+run()
+
+=== var without a value keeps a function
+is: a.js:1 function
+today: wrong (hoisting)
+--- a.js
+function limit() {}
+var limit
+limit() //? limit
+
+=== var with a value replaces a function
+is: a.js:1 function
+today: wrong (hoisting)
+--- a.js
+function other() {}
+var limit = other
+function limit() {}
+limit() //? limit
+
+=== function in a block of a module
+is: a.mjs:1 function
+--- a.mjs
+function limit() {}
+{
+  function limit() {}
+}
+limit() //? limit
+
+=== function in a block of a script
+is: a.cjs:3 function
+today: wrong (hoisting)
+--- a.cjs
+function limit() {}
+{
+  function limit() {}
+}
+limit() //? limit
+
+=== function in a block of a script that asks for strict mode
+is: a.cjs:2 function
+--- a.cjs
+'use strict'
+function limit() {}
+{
+  function limit() {}
+}
+limit() //? limit
+
+=== parameter hides
+is: a.js:3 parameter
+--- a.js
+function limit() {}
+function other() {}
+function run(limit) {
+  limit() //? limit
+}
+run(other)
+
+=== default of a parameter reads an earlier one
+is: a.js:2 parameter
+--- a.js
+function a() {}
+function run(a, b = a()) {} //? a()
+run(() => 1)
+
+=== default of a parameter reads outside
+is: a.js:1 function
+today: wrong (hoisting)
+--- a.js
+function a() {}
+function run(b = a()) { //? a()
+  var a = 3
+}
+run()
+
+=== default of a parameter reads itself
+is: a.js:2 parameter
+--- a.js
+function a() {}
+function run(a = a()) {} //? a()
+try { run() } catch {}
+
+=== name of a function expression
+is: a.js:2 lambda
+--- a.js
+function again() {}
+const run = function again(n) {
+  return n && again(n - 1) //? again
+}
+run(1)
+
+=== name of a function expression does not reach out
+is: a.js:1 function
+--- a.js
+function again() {}
+const run = function again() {}
+again() //? again
+
+=== name of a class expression
+is: a.js:3 class
+--- a.js
+class Item {}
+let made
+const Other = class Item {
+  copy() { return new Item() } //? Item
+}
+new Other().copy()
+
+=== closure reads a later let
+is: a.js:5 function
+--- a.js
+function limit() {}
+function run() {
+  const g = () => rate() //? rate
+  let done
+  function real() {}
+  const rate = real
+  return g()
+}
+run()
+
+=== closure sees the last value of a variable
+is: a.js:2 function
+today: unknown
+--- a.js
+function a() {}
+function b() {}
+let now = a
+const run = () => now() //? now
+now = b
+run()
+
+=== closure runs before and after a change
+none: a.js:1 or a.js:2
+--- a.js
+function a() {}
+function b() {}
+let now = a
+const run = () => now() //? now
+run()
+now = b
+run()
+
+=== variable given again before the call
+is: a.js:2 function
+today: unknown
+--- a.js
+function a() {}
+function b() {}
+let now = a
+now = b
+now() //? now
+
+=== variable given again after the call
+is: a.js:1 function
+today: unknown
+--- a.js
+function a() {}
+function b() {}
+let now = a
+now() //? now
+now = b
+
+=== variable given again on one path
+none: a.js:1 or a.js:2
+--- a.js
+function a() {}
+function b() {}
+function run(flag) {
+  let now = a
+  if (flag) now = b
+  now() //? now
+}
+run(true)
+run(false)
+
+=== variable with a fallback
+is: a.js:4 name
+--- a.js
+function a() {}
+function b() {}
+function run(given) {
+  const now = given || b
+  now() //? now
+}
+run(a)
+run()
+
+=== loop variable hides
+is: a.js:1 function
+--- a.js
+function limit() {}
+for (const limit of [1]) { limit }
+limit() //? limit
+
+=== name of a catch
+is: a.js:5 name
+--- a.js
+function err() {}
+try {
+  throw () => 3
+}
+catch (err) {
+  err() //? err
+}
+
+=== name of a catch does not reach out
+is: a.js:1 function
+--- a.js
+function err() {}
+try { throw 3 } catch (err) { err }
+err() //? err
+
+=== case of a switch shares its block
+none: ReferenceError
+today: wrong (hoisting)
+--- a.js
+function limit() {}
+switch (2) {
+  case 1:
+    let limit = 3
+  case 2:
+    try {
+      limit() //? limit
+    } catch {}
+}
+
+=== label is no variable
+is: a.js:1 function
+--- a.js
+function limit() {}
+limit: for (;;) {
+  limit() //? limit
+  break limit
+}
+
+=== taken out of an object
+is: a.js:2 name
+runs: a.js:1 function
+--- a.js
+function real() {}
+const { price } = { price: real }
+price() //? price
+
+=== taken out of an object under another name
+is: a.js:2 name
+runs: a.js:1 function
+--- a.js
+function real() {}
+const { price: cost } = { price: real }
+cost() //? cost
+
+=== taken out with a default that is not used
+is: a.js:3 pattern
+runs: a.js:1 function
+--- a.js
+function real() {}
+function other() {}
+const { price = other } = { price: real }
+price() //? price
+
+=== taken out with a default that is used
+is: a.js:3 pattern
+runs: a.js:2 function
+--- a.js
+function real() {}
+function other() {}
+const { price = other } = { cost: real }
+price() //? price
+
+=== taken out of a list
+is: a.js:3 name
+runs: a.js:2 function
+--- a.js
+function real() {}
+function other() {}
+const [, second] = [real, other]
+second() //? second
+
+=== two names exchanged
+is: a.js:2 function
+today: unknown
+--- a.js
+function a() {}
+function b() {}
+let x = a, y = b;
+[x, y] = [y, x]
+x() //? x
+
+=== ambient name hidden by a function
+is: a.js:1 function
+--- a.js
+function parseInt() {}
+parseInt('3') //? parseInt
+
+=== ambient name
+is: external globalThis.parseInt
+--- a.js
+parseInt('3') //? parseInt
+
+=== ambient name through globalThis
+is: external globalThis.parseInt
+--- a.js
+globalThis.parseInt('3') //? globalThis.parseInt
+
+=== ambient name of a function hidden in another
+is: external globalThis.parseInt
+--- a.js
+function run() {
+  function parseInt() {}
+  return parseInt('3')
+}
+run()
+parseInt('3') //? parseInt
+
+=== undefined is no function
+is: a.js:1 name
+--- a.js
+const run = undefined
+try {
+  run() //? run
+} catch {}
+
+=== import under its own name
+is: b.js:1 function
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== import under another name
+is: b.js:2 function
+--- a.js
+import { price as cost } from './b.js'
+cost() //? cost
+--- b.js
+export function cost() {}
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== import used before its line
+is: b.js:1 function
+--- a.js
+price() //? price
+import { price } from './b.js'
+--- b.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== export under another name
+is: b.js:1 function
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+function cost() {}
+function other() { return price() }
+export { cost as price }
+const price = 3
+--- package.json
+{"type": "module"}
+
+=== export under a name in quotes
+is: b.js:1 function
+--- a.js
+import { 'the price' as price } from './b.js'
+price() //? price
+--- b.js
+function cost() {}
+export { cost as 'the price' }
+--- package.json
+{"type": "module"}
+
+=== name that the module does not export
+none: SyntaxError
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+function price() {}
+export function other() {}
+--- package.json
+{"type": "module"}
+
+=== export of a const
+is: b.js:1 function
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+function real() {}
+export const price = real
+--- package.json
+{"type": "module"}
+
+=== export of an arrow function
+is: b.js:1 name
+runs: b.js:1 lambda
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+export const price = () => 3
+--- package.json
+{"type": "module"}
+
+=== export out of a pattern
+is: b.js:2 name
+runs: b.js:1 function
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+function real() {}
+export const { price, rest } = { price: real }
+--- package.json
+{"type": "module"}
+
+=== exported variable that its module changes
+is: b.js:2 function
+today: unknown
+--- a.js
+import { now, change } from './b.js'
+change()
+now() //? now
+--- b.js
+function a() {}
+function b() {}
+export let now = a
+export function change() { now = b }
+--- package.json
+{"type": "module"}
+
+=== exported function that its module changes
+is: b.js:2 function
+today: wrong (hoisting)
+--- a.js
+import { now } from './b.js'
+now() //? now
+--- b.js
+export function now() {}
+function b() {}
+now = b
+--- package.json
+{"type": "module"}
+
+=== default function
+is: b.js:1 function
+--- a.js
+import price from './b.js'
+price() //? price
+--- b.js
+export default function cost() {}
+--- package.json
+{"type": "module"}
+
+=== default function without a name
+is: b.js:1 name
+runs: b.js:1 lambda
+--- a.js
+import price from './b.js'
+price() //? price
+--- b.js
+export default function () {}
+--- package.json
+{"type": "module"}
+
+=== default arrow function
+is: b.js:1 name
+runs: b.js:1 lambda
+--- a.js
+import price from './b.js'
+price() //? price
+--- b.js
+export default () => 3
+--- package.json
+{"type": "module"}
+
+=== default class
+is: b.js:1 class
+--- a.js
+import Item from './b.js'
+new Item() //? Item
+--- b.js
+export default class {}
+--- package.json
+{"type": "module"}
+
+=== default of a name
+is: b.js:1 function
+--- a.js
+import price from './b.js'
+price() //? price
+--- b.js
+function cost() {}
+export default cost
+--- package.json
+{"type": "module"}
+
+=== default as a name of a list
+is: b.js:1 function
+--- a.js
+import price from './b.js'
+price() //? price
+--- b.js
+function cost() {}
+export { cost as default }
+--- package.json
+{"type": "module"}
+
+=== default asked for by its name
+is: b.js:1 function
+--- a.js
+import { default as price } from './b.js'
+price() //? price
+--- b.js
+export default function cost() {}
+--- package.json
+{"type": "module"}
+
+=== default is a copy of the value
+is: b.js:4 name
+runs: b.js:1 function
+--- a.js
+import now from './b.js'
+now() //? now
+--- b.js
+function a() {}
+function b() {}
+let now = a
+export default now
+now = b
+--- package.json
+{"type": "module"}
+
+=== default as a name follows the variable
+is: b.js:2 function
+today: unknown
+--- a.js
+import now from './b.js'
+now() //? now
+--- b.js
+function a() {}
+function b() {}
+let now = a
+export { now as default }
+now = b
+--- package.json
+{"type": "module"}
+
+=== default beside a name
+is: b.js:2 function
+--- a.js
+import price, { cost } from './b.js'
+price()
+cost() //? cost
+--- b.js
+export default function price() {}
+export function cost() {}
+--- package.json
+{"type": "module"}
+
+=== default of an object is no set of names
+none: SyntaxError
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+function price() {}
+export default { price }
+--- package.json
+{"type": "module"}
+
+=== member of a default object
+is: b.js:1 function
+today: unknown
+--- a.js
+import shop from './b.js'
+shop.price() //? shop.price
+--- b.js
+function price() {}
+export default { price }
+--- package.json
+{"type": "module"}
+
+=== whole module
+is: b.js:1 function
+--- a.js
+import * as shop from './b.js'
+shop.price() //? shop.price
+--- b.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== default through the whole module
+is: b.js:1 function
+--- a.js
+import * as shop from './b.js'
+shop.default() //? shop.default
+--- b.js
+export default function price() {}
+--- package.json
+{"type": "module"}
+
+=== taken out of the whole module
+is: b.js:1 function
+--- a.js
+import * as shop from './b.js'
+const { price } = shop
+price() //? price
+--- b.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== import that is awaited
+is: a.js:1 name
+runs: b.js:1 function
+--- a.js
+const { price } = await import('./b.js')
+price() //? price
+--- b.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== import that is awaited in a function
+is: b.js:1 function
+today: unknown
+--- a.js
+async function run() {
+  const shop = await import('./b.js')
+  shop.price() //? shop.price
+}
+await run()
+--- b.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== exported again under its name
+is: c.js:1 function
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+export { price } from './c.js'
+--- c.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== exported again is no name of the module
+none: ReferenceError
+--- b.js
+export { price } from './c.js'
+try {
+  price() //? price
+} catch {}
+--- c.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== default exported again under a name
+is: c.js:1 function
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+export { default as price } from './c.js'
+--- c.js
+export default function cost() {}
+--- package.json
+{"type": "module"}
+
+=== name exported again as the default
+is: c.js:1 function
+--- a.js
+import cost from './b.js'
+cost() //? cost
+--- b.js
+export { price as default } from './c.js'
+--- c.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== all exported again
+is: c.js:1 function
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+export * from './c.js'
+--- c.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== all exported again does not hold the default
+none: SyntaxError
+--- a.js
+import price from './b.js'
+price() //? price
+--- b.js
+export * from './c.js'
+--- c.js
+export default function price() {}
+--- package.json
+{"type": "module"}
+
+=== own export before all of another
+is: b.js:2 function
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+export * from './c.js'
+export function price() {}
+--- c.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== two that export one name
+none: SyntaxError
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+export * from './c.js'
+export * from './d.js'
+--- c.js
+export function price() {}
+--- d.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== two that export one function
+is: d.js:1 function
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+export * from './c.js'
+export * from './d.js'
+--- c.js
+export { price } from './d.js'
+--- d.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== all exported again under one name
+is: c.js:1 function
+--- a.js
+import { shop } from './b.js'
+shop.price() //? shop.price
+--- b.js
+export * as shop from './c.js'
+--- c.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== import exported again
+is: c.js:1 function
+--- a.js
+import { cost } from './b.js'
+cost() //? cost
+--- b.js
+import { price } from './c.js'
+export { price as cost }
+--- c.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== modules that import each other
+is: b.js:2 function
+--- a.js
+import { price } from './b.js'
+export function run() { return price() } //? price
+--- b.js
+import { run } from './a.js'
+export function price() {}
+run()
+--- package.json
+{"type": "module"}
+
+=== module that exports itself in a ring
+none: SyntaxError
+--- a.js
+import { price } from './b.js'
+price() //? price
+--- b.js
+export * from './c.js'
+--- c.js
+export * from './b.js'
+--- package.json
+{"type": "module"}
+
+=== default of a library
+is: external path.default
+--- a.js
+import path from 'path'
+path.join('a') //? path
+--- package.json
+{"type": "module"}
+
+=== member of the default of a library
+is: external path.default.join
+--- a.js
+import path from 'path'
+path.join('a') //? path.join
+--- package.json
+{"type": "module"}
+
+=== name of a library
+is: external path.join
+--- a.js
+import { join as glue } from 'path'
+glue('a') //? glue
+--- package.json
+{"type": "module"}
+
+=== name of a library exported again
+is: external path.join
+--- a.js
+import { glue } from './b.js'
+glue('a') //? glue
+--- b.js
+export { join as glue } from 'path'
+--- package.json
+{"type": "module"}
+
+=== name that only a library can supply
+is: external path.join
+today: unknown
+--- a.js
+import { join } from './b.js'
+join('a') //? join
+--- b.js
+export * from 'path'
+--- package.json
+{"type": "module"}
+
+=== name that two libraries could supply
+is: external path.join
+today: unknown
+--- a.js
+import { join } from './b.js'
+join('a') //? join
+--- b.js
+export * from 'os'
+export * from 'path'
+--- package.json
+{"type": "module"}
+
+=== library under the prefix of node
+is: external node:path.join
+--- a.js
+import { join } from 'node:path'
+join('a') //? join
+--- package.json
+{"type": "module"}
+
+=== file with the name of a library
+is: external path.join
+--- a.js
+import { join } from 'path'
+join('a') //? join
+--- path.js
+export function join() {}
+--- package.json
+{"type": "module"}
+
+=== import that a local name hides
+is: a.js:3 function
+--- a.js
+import { price } from './b.js'
+function run() {
+  function price() {}
+  price() //? price
+}
+run()
+--- b.js
+export function price() {}
+--- package.json
+{"type": "module"}
+
+=== member of exports
+is: b.cjs:1 member
+runs: b.cjs:1 lambda
+--- a.cjs
+const shop = require('./b.cjs')
+shop.price() //? shop.price
+--- b.cjs
+exports.price = () => 3
+
+=== member of module.exports
+is: b.cjs:1 function
+--- a.cjs
+const { price } = require('./b.cjs')
+price() //? price
+--- b.cjs
+function price() {}
+module.exports.price = price
+
+=== module.exports is an object
+is: b.cjs:1 function
+--- a.cjs
+const { cost } = require('./b.cjs')
+cost() //? cost
+--- b.cjs
+function price() {}
+module.exports = { cost: price }
+
+=== module.exports is a function
+is: b.cjs:1 member
+runs: b.cjs:1 lambda
+--- a.cjs
+const price = require('./b.cjs')
+price() //? price
+--- b.cjs
+module.exports = function price() {}
+
+=== member of the function that module.exports is
+is: b.cjs:2 function
+today: unknown
+--- a.cjs
+const price = require('./b.cjs')
+price.cost() //? price.cost
+--- b.cjs
+function price() {}
+function cost() {}
+module.exports = price
+module.exports.cost = cost
+
+=== module.exports is a class
+is: b.cjs:1 class
+--- a.cjs
+const Item = require('./b.cjs')
+new Item() //? Item
+--- b.cjs
+module.exports = class Item {}
+
+=== member of exports is lost when module.exports is set
+none: undefined
+--- a.cjs
+const shop = require('./b.cjs')
+try {
+  shop.price() //? shop.price
+} catch {}
+--- b.cjs
+exports.price = () => 3
+module.exports = {}
+
+=== exports given another value
+none: undefined
+--- a.cjs
+const shop = require('./b.cjs')
+try {
+  shop.price() //? shop.price
+} catch {}
+--- b.cjs
+function price() {}
+exports = { price }
+
+=== exports and module.exports set together
+is: b.cjs:1 function
+--- a.cjs
+const shop = require('./b.cjs')
+shop.price() //? shop.price
+--- b.cjs
+function price() {}
+exports = module.exports = {}
+exports.price = price
+
+=== module.exports set twice
+is: b.cjs:2 function
+--- a.cjs
+const now = require('./b.cjs')
+now() //? now
+--- b.cjs
+function a() {}
+function b() {}
+module.exports = a
+module.exports = b
+
+=== module.exports set on one path
+none: b.cjs:1 or b.cjs:2
+--- a.cjs
+const now = require('./b.cjs')
+now() //? now
+--- b.cjs
+function a() {}
+function b() {}
+module.exports = a
+if (process.env.FAST) module.exports = b
+
+=== member of module.exports given again
+is: b.cjs:2 function
+--- a.cjs
+const shop = require('./b.cjs')
+shop.now() //? shop.now
+--- b.cjs
+function a() {}
+function b() {}
+exports.now = a
+exports.now = b
+
+=== module.exports of another module
+is: c.cjs:1 member
+runs: c.cjs:1 lambda
+--- a.cjs
+const shop = require('./b.cjs')
+shop.price() //? shop.price
+--- b.cjs
+module.exports = require('./c.cjs')
+--- c.cjs
+exports.price = function price() {}
+
+=== module.exports that spreads another module
+is: c.cjs:1 member
+runs: c.cjs:1 lambda
+--- a.cjs
+const shop = require('./b.cjs')
+shop.price() //? shop.price
+--- b.cjs
+module.exports = { ...require('./c.cjs') }
+--- c.cjs
+exports.price = function price() {}
+
+=== spread that hides a member
+is: c.cjs:1 member
+runs: c.cjs:1 lambda
+--- a.cjs
+const shop = require('./b.cjs')
+shop.price() //? shop.price
+--- b.cjs
+module.exports = { price() {}, ...require('./c.cjs') }
+--- c.cjs
+exports.price = function price() {}
+
+=== member after a spread
+is: b.cjs:1 function
+--- a.cjs
+const shop = require('./b.cjs')
+shop.price() //? shop.price
+--- b.cjs
+module.exports = { ...require('./c.cjs'), price() {} }
+--- c.cjs
+exports.price = function price() {}
+
+=== member of require
+is: a.cjs:1 name
+runs: b.cjs:1 lambda
+--- a.cjs
+const cost = require('./b.cjs').price
+cost() //? cost
+--- b.cjs
+exports.price = function price() {}
+
+=== require in a function
+is: a.cjs:2 name
+runs: b.cjs:1 lambda
+--- a.cjs
+function run() {
+  const { price } = require('./b.cjs')
+  price() //? price
+}
+run()
+--- b.cjs
+exports.price = function price() {}
+
+=== require of a directory
+is: shop/index.js:1 member
+runs: shop/index.js:1 lambda
+--- a.js
+const shop = require('./shop')
+shop.price() //? shop.price
+--- shop/index.js
+exports.price = function price() {}
+
+=== require of a file before a directory
+is: shop.js:1 member
+runs: shop.js:1 lambda
+--- a.js
+const shop = require('./shop')
+shop.price() //? shop.price
+--- shop.js
+exports.price = function price() {}
+--- shop/index.js
+exports.price = function price() {}
+
+=== require of a directory with a manifest
+is: shop/lib/main.js:1 member
+runs: shop/lib/main.js:1 lambda
+--- a.js
+const shop = require('./shop')
+shop.price() //? shop.price
+--- shop/package.json
+{"main": "lib/main.js"}
+--- shop/index.js
+exports.price = function price() {}
+--- shop/lib/main.js
+exports.price = function price() {}
+
+=== require of a library
+is: external path.join
+--- a.cjs
+const { join } = require('path')
+join('a') //? join
+
+=== whole library by require
+is: external path.join
+--- a.cjs
+const path = require('path')
+path.join('a') //? path.join
+
+=== path that is not constant
+none: whatever file the caller names
+--- a.cjs
+function load(name) {
+  const shop = require('./' + name)
+  shop.price() //? shop.price
+}
+load('b.cjs')
+load('c.cjs')
+--- b.cjs
+exports.price = function price() {}
+--- c.cjs
+exports.price = function price() {}
+
+=== default import of a CommonJS module
+is: b.cjs:1 member
+runs: b.cjs:1 lambda
+--- a.mjs
+import price from './b.cjs'
+price() //? price
+--- b.cjs
+module.exports = function price() {}
+
+=== member of a default import of a CommonJS module
+is: b.cjs:1 member
+runs: b.cjs:1 lambda
+--- a.mjs
+import shop from './b.cjs'
+shop.price() //? shop.price
+--- b.cjs
+exports.price = function price() {}
+
+=== name of a CommonJS module
+is: b.cjs:1 member
+runs: b.cjs:1 lambda
+--- a.mjs
+import { price } from './b.cjs'
+price() //? price
+--- b.cjs
+exports.price = function price() {}
+
+=== default member of a CommonJS module in node
+none: an object in node, b.cjs:2 through a bundler
+--- a.mjs
+import shop from './b.cjs'
+try {
+  shop() //? shop
+} catch {}
+--- b.cjs
+Object.defineProperty(exports, '__esModule', { value: true })
+exports.default = function price() {}
+
+=== require of a module with exports
+is: b.mjs:1 function
+--- a.cjs
+const shop = require('./b.mjs')
+shop.price() //? shop.price
+--- b.mjs
+export function price() {}
+
+=== require of a module with a default
+is: b.mjs:1 function
+--- a.cjs
+const shop = require('./b.mjs')
+shop.default() //? shop.default
+--- b.mjs
+export default function price() {}
+
+=== method of an instance
+is: a.js:2 function
+--- a.js
+class Item {
+  price() {}
+}
+new Item().price() //? new Item().price
+
+=== method of a variable
+is: a.js:2 function
+--- a.js
+class Item {
+  price() {}
+}
+const item = new Item()
+item.price() //? item.price
+
+=== method through this
+is: a.js:2 function
+runs: a.js:2 function
+--- a.js
+class Item {
+  price() {}
+  run() { this.price() } //? this.price
+}
+new Item().run()
+
+=== method through this that a subclass replaces
+is: a.js:2 function
+runs: a.js:6 function
+--- a.js
+class Item {
+  price() {}
+  run() { this.price() } //? this.price
+}
+class Cheap extends Item {
+  price() {}
+}
+new Cheap().run()
+
+=== inherited method
+is: a.js:2 function
+--- a.js
+class Item {
+  price() {}
+}
+class Cheap extends Item {}
+new Cheap().price() //? new Cheap().price
+
+=== method of super
+is: a.js:2 function
+--- a.js
+class Item {
+  price() {}
+}
+class Cheap extends Item {
+  price() { super.price() } //? super.price
+}
+new Cheap().price()
+
+=== base from another module
+is: b.js:2 function
+--- a.js
+import { Item } from './b.js'
+class Cheap extends Item {}
+new Cheap().price() //? new Cheap().price
+--- b.js
+export class Item {
+  price() {}
+}
+--- package.json
+{"type": "module"}
+
+=== base from a library
+is: external events.EventEmitter.emit
+today: unknown
+--- a.js
+import { EventEmitter } from 'events'
+class Shop extends EventEmitter {}
+new Shop().emit('a') //? new Shop().emit
+--- package.json
+{"type": "module"}
+
+=== base that a function gives
+is: a.js:2 function
+today: unknown
+--- a.js
+const mixed = (Base) => class extends Base {
+  price() {}
+}
+class Item extends mixed(Object) {}
+new Item().price() //? new Item().price
+
+=== static method
+is: a.js:2 function
+today: wrong (statics)
+--- a.js
+class Item {
+  static price() {}
+  price() {}
+}
+Item.price() //? Item.price
+
+=== inherited static method
+is: a.js:2 function
+--- a.js
+class Item {
+  static price() {}
+}
+class Cheap extends Item {}
+Cheap.price() //? Cheap.price
+
+=== static method is no member of an instance
+none: undefined
+today: wrong (statics)
+--- a.js
+class Item {
+  static price() {}
+}
+try {
+  new Item().price() //? new Item().price
+} catch {}
+
+=== this in a static method
+is: a.js:2 function
+today: wrong (statics)
+--- a.js
+class Item {
+  static price() {}
+  static run() { this.price() } //? this.price
+  price() {}
+}
+Item.run()
+
+=== private method
+is: a.js:2 function
+--- a.js
+class Item {
+  #price() {}
+  price() { this.#price() } //? this.#price
+}
+new Item().price()
+
+=== private method with the name of one in a subclass
+is: a.js:2 function
+runs: a.js:2 function
+--- a.js
+class Item {
+  #price() {}
+  run() { this.#price() } //? this.#price
+}
+class Cheap extends Item {
+  #price() {}
+}
+new Cheap().run()
+
+=== field that holds a function
+is: a.js:2 field
+runs: a.js:2 lambda
+--- a.js
+class Item {
+  price = () => 3
+}
+new Item().price() //? new Item().price
+
+=== field before a method of the same name
+is: a.js:3 field
+runs: a.js:3 lambda
+--- a.js
+class Item {
+  price() {}
+  price = () => 3
+}
+new Item().price() //? new Item().price
+
+=== field of a base before a method of a subclass
+is: a.js:2 field
+runs: a.js:2 lambda
+today: wrong (members)
+--- a.js
+class Item {
+  price = () => 3
+}
+class Cheap extends Item {
+  price() {}
+}
+new Cheap().price() //? new Cheap().price
+
+=== member set in a constructor
+is: a.js:1 function
+today: wrong (members)
+--- a.js
+function real() {}
+class Item {
+  constructor() { this.price = real }
+  run() { this.price() } //? this.price
+}
+new Item().run()
+
+=== member set in a constructor before a method
+is: a.js:1 function
+--- a.js
+function real() {}
+class Item {
+  constructor() { this.price = real }
+  price() {}
+}
+new Item().price() //? new Item().price
+
+=== member that the caller gives
+is: a.js:4 member
+--- a.js
+function a() {}
+function b() {}
+class Item {
+  constructor(price) { this.price = price }
+  run() { this.price() } //? this.price
+}
+new Item(a).run()
+new Item(b).run()
+
+=== bare name is no member
+is: a.js:1 function
+--- a.js
+function price() {}
+class Item {
+  price() {}
+  run() { price() } //? price
+}
+new Item().run()
+
+=== this in an arrow function of a method
+is: a.js:2 function
+--- a.js
+class Item {
+  price() {}
+  run() { [1].forEach(() => this.price()) } //? this.price
+}
+new Item().run()
+
+=== this in a function of a method
+none: TypeError
+--- a.js
+class Item {
+  price() {}
+  run() {
+    [1].forEach(function () {
+      try {
+        this.price() //? this.price
+      } catch {}
+    })
+  }
+}
+new Item().run()
+
+=== method taken off its object
+is: a.js:4 name
+runs: a.js:2 function
+--- a.js
+class Item {
+  price() {}
+}
+const { price } = new Item()
+price() //? price
+
+=== bound method
+is: a.js:2 function
+--- a.js
+class Item {
+  price() {}
+}
+const item = new Item()
+const price = item.price
+price() //? price
+
+=== method with a computed name
+is: a.js:3 function
+today: unknown
+--- a.js
+const name = 'price'
+class Item {
+  [name]() {}
+}
+new Item().price() //? new Item().price
+
+=== getter that gives a function
+is: a.js:3 field
+runs: a.js:1 function
+--- a.js
+function real() {}
+class Item {
+  get price() { return real }
+}
+new Item().price() //? new Item().price
+
+=== class declared again in a block
+is: a.js:1 class
+--- a.js
+class Item {}
+{
+  class Item {}
+}
+new Item() //? Item
+
+=== class read before its declaration
+none: ReferenceError
+--- a.js
+try {
+  new Item() //? Item
+} catch {}
+class Item {}
+
+=== method on a prototype
+is: a.js:2 member
+runs: a.js:2 lambda
+today: unknown
+--- a.js
+function Item() {}
+Item.prototype.price = function () {}
+new Item().price() //? new Item().price
+
+=== method on the prototype of a class
+is: a.js:2 member
+runs: a.js:2 lambda
+today: unknown
+--- a.js
+class Item {}
+Item.prototype.price = function () {}
+new Item().price() //? new Item().price
+
+=== method of a class replaced on its prototype
+is: a.js:2 function
+written: a.js:5
+today: wrong (members)
+--- a.js
+class Item {
+  price() {}
+}
+function fake() {}
+Item.prototype.price = fake
+new Item().price() //? new Item().price
+
+=== prototype given as an object
+is: a.js:2 function
+today: unknown
+--- a.js
+function Item() {}
+Item.prototype = { price() {} }
+new Item().price() //? new Item().price
+
+=== prototype with another behind it
+is: a.js:2 member
+runs: a.js:2 lambda
+today: unknown
+--- a.js
+function Item() {}
+Item.prototype.price = function () {}
+function Cheap() {}
+Cheap.prototype = Object.create(Item.prototype)
+new Cheap().price() //? new Cheap().price
+
+=== member set in a function that constructs
+is: a.js:1 function
+today: unknown
+--- a.js
+function real() {}
+function Item() { this.price = real }
+new Item().price() //? new Item().price
+
+=== object that a function gives
+is: a.js:2 function
+today: unknown
+--- a.js
+function shop() {
+  return { price() {} }
+}
+shop().price() //? shop().price
+
+=== method of an object
+is: a.js:1 function
+today: unknown
+--- a.js
+const shop = { price() {} }
+shop.price() //? shop.price
+
+=== shorthand member
+is: a.js:1 function
+today: unknown
+--- a.js
+function price() {}
+const shop = { price }
+shop.price() //? shop.price
+
+=== member of an object given twice
+is: a.js:2 function
+today: unknown
+--- a.js
+function a() {}
+function b() {}
+const shop = { now: a, now: b }
+shop.now() //? shop.now
+
+=== member of a member
+is: a.js:1 function
+today: unknown
+--- a.js
+const shop = { tax: { rate() {} } }
+shop.tax.rate() //? shop.tax.rate
+
+=== this in a method of an object
+is: a.js:2 function
+today: unknown
+--- a.js
+const shop = {
+  price() {},
+  run() { this.price() }, //? this.price
+}
+shop.run()
+
+=== this in an arrow function of an object
+none: TypeError
+--- a.mjs
+const shop = {
+  price() {},
+  run: () => {
+    try {
+      this.price() //? this.price
+    } catch {}
+  },
+}
+shop.run()
+
+=== object from Object.assign
+is: a.js:2 function
+today: unknown
+--- a.js
+function a() {}
+function b() {}
+const shop = Object.assign({ now: a }, { now: b })
+shop.now() //? shop.now
+
+=== object from Object.create
+is: a.js:1 function
+today: unknown
+--- a.js
+const base = { price() {} }
+const shop = Object.create(base)
+shop.price() //? shop.price
+
+=== member set later
+is: a.js:3 member
+runs: a.js:3 lambda
+today: unknown
+--- a.js
+function price() {}
+const shop = {}
+shop.price = () => 3
+shop.price() //? shop.price
+
+=== member set through a constant name
+is: a.js:1 function
+today: unknown
+--- a.js
+function real() {}
+const shop = {}
+shop['price'] = real
+shop.price() //? shop.price
+
+=== member replaced
+is: a.js:1 function
+written: a.js:3
+today: unknown
+--- a.js
+const shop = { price() {} }
+function fake() {}
+shop.price = fake
+shop.price() //? shop.price
+
+=== member replaced after the call
+is: a.js:1 function
+today: unknown
+--- a.js
+const shop = { price() {} }
+function fake() {}
+shop.price() //? shop.price
+shop.price = fake
+
+=== member replaced through another name
+is: a.js:1 function
+written: a.js:4
+today: unknown
+--- a.js
+const shop = { price() {} }
+function fake() {}
+const other = shop
+other.price = fake
+shop.price() //? shop.price
+
+=== member replaced by a name that is not constant
+is: a.js:1 function
+written: a.js:4
+today: unknown
+--- a.js
+const shop = { price() {} }
+function fake() {}
+function change(name) {
+  shop[name] = fake
+}
+change('price')
+shop.price() //? shop.price
+
+=== member replaced through Object.assign
+is: a.js:1 function
+written: a.js:3
+today: unknown
+--- a.js
+const shop = { price() {} }
+function fake() {}
+Object.assign(shop, { price: fake })
+shop.price() //? shop.price
+
+=== member replaced through Object.defineProperty
+is: a.js:1 function
+written: a.js:3
+today: unknown
+--- a.js
+const shop = { price() {} }
+function fake() {}
+Object.defineProperty(shop, 'price', { value: fake })
+shop.price() //? shop.price
+
+=== member taken away
+is: a.js:1 function
+written: a.js:2
+today: unknown
+--- a.js
+const shop = { price() {} }
+delete shop.price
+try {
+  shop.price() //? shop.price
+} catch {}
+
+=== member replaced in a test, used in the module
+is: b.cjs:1 member
+runs: b.cjs:1 lambda
+written: a.test.cjs:3
+--- a.test.cjs
+const shop = require('./b.cjs')
+function fake() {}
+shop.price = fake
+shop.run()
+--- b.cjs
+exports.price = function price() {}
+exports.run = () => exports.price() //? exports.price
+
+=== member replaced in a test, function used by its name
+is: b.cjs:1 function
+--- a.test.cjs
+const shop = require('./b.cjs')
+function fake() {}
+shop.price = fake
+shop.run()
+--- b.cjs
+function price() {}
+exports.price = price
+exports.run = () => price() //? price
+
+=== member replaced after it was taken out
+is: a.test.cjs:2 name
+runs: b.cjs:1 lambda
+--- a.test.cjs
+const shop = require('./b.cjs')
+const { price } = shop
+function fake() {}
+shop.price = fake
+price() //? price
+--- b.cjs
+exports.price = function price() {}
+
+=== member of a library replaced
+is: external fs.existsSync
+written: a.cjs:3
+--- a.cjs
+const fs = require('fs')
+function fake() {}
+fs.existsSync = fake
+fs.existsSync('a') //? fs.existsSync
+
+=== member of an ambient object replaced
+is: external globalThis.Date.now
+written: a.js:2
+--- a.js
+function fake() {}
+Date.now = fake
+Date.now() //? Date.now
+
+=== ambient function replaced
+is: external globalThis.fetch
+written: a.js:2
+today: wrong (members)
+--- a.js
+function fake() {}
+globalThis.fetch = fake
+fetch('a') //? fetch
+
+=== method of a class replaced in a test
+is: b.js:2 function
+written: a.test.js:3
+today: wrong (members)
+--- a.test.js
+import { Item } from './b.js'
+function fake() {}
+Item.prototype.price = fake
+new Item().price() //? new Item().price
+--- b.js
+export class Item {
+  price() {}
+}
+--- package.json
+{"type": "module"}
+
+=== method of one object replaced
+is: a.js:2 function
+--- a.js
+class Item {
+  price() {}
+}
+const one = new Item()
+one.price = () => 3
+new Item().price() //? new Item().price
+
+=== entry of a list
+is: a.js:4 name
+runs: a.js:2 function
+--- a.js
+function a() {}
+function b() {}
+const all = [a, b]
+const last = all[1]
+last() //? last
+
+=== entry of an object by a constant name
+is: a.js:2 name
+runs: a.js:1 function
+--- a.js
+const shop = { price() {} }
+const price = shop['price']
+price() //? price
+
+=== function given to a function
+is: a.js:2 parameter
+runs: a.js:1 function
+--- a.js
+function real() {}
+function run(done) { done() } //? done
+run(real)
+
+=== function that a function gives
+is: a.js:3 name
+runs: a.js:1 function
+--- a.js
+function real() {}
+function make() { return real }
+const run = make()
+run() //? run
+
+=== package of a workspace
+is: packages/shop/index.js:1 member
+runs: packages/shop/index.js:1 lambda
+today: unknown
+--- package.json
+{"private": true, "workspaces": ["packages/*"]}
+--- packages/shop/package.json
+{"name": "@my/shop", "main": "index.js"}
+--- packages/shop/index.js
+exports.price = function price() {}
+--- packages/app/package.json
+{"name": "app"}
+--- packages/app/a.js
+const shop = require('@my/shop')
+shop.price() //? shop.price
+
+=== package of a workspace without a main file
+is: packages/shop/index.js:1 member
+runs: packages/shop/index.js:1 lambda
+today: unknown
+--- package.json
+{"private": true, "workspaces": ["packages/*"]}
+--- packages/shop/package.json
+{"name": "shop"}
+--- packages/shop/index.js
+exports.price = function price() {}
+--- packages/app/package.json
+{"name": "app"}
+--- packages/app/a.js
+const shop = require('shop')
+shop.price() //? shop.price
+
+=== file of a package of a workspace
+is: packages/shop/tax.js:1 member
+runs: packages/shop/tax.js:1 lambda
+today: unknown
+--- package.json
+{"private": true, "workspaces": ["packages/*"]}
+--- packages/shop/package.json
+{"name": "shop"}
+--- packages/shop/tax.js
+exports.price = function price() {}
+--- packages/app/a.js
+const shop = require('shop/tax')
+shop.price() //? shop.price
+
+=== package with one entry in exports
+is: packages/shop/lib/main.js:1 member
+runs: packages/shop/lib/main.js:1 lambda
+today: unknown
+--- package.json
+{"private": true, "workspaces": ["packages/*"]}
+--- packages/shop/package.json
+{"name": "shop", "main": "old.js", "exports": "./lib/main.js"}
+--- packages/shop/old.js
+exports.price = function price() {}
+--- packages/shop/lib/main.js
+exports.price = function price() {}
+--- packages/app/a.js
+const shop = require('shop')
+shop.price() //? shop.price
+
+=== package with a file in exports
+is: packages/shop/lib/tax.js:1 member
+runs: packages/shop/lib/tax.js:1 lambda
+today: unknown
+--- package.json
+{"private": true, "workspaces": ["packages/*"]}
+--- packages/shop/package.json
+{"name": "shop", "exports": {".": "./lib/main.js", "./tax": "./lib/tax.js"}}
+--- packages/shop/lib/main.js
+exports.price = function price() {}
+--- packages/shop/lib/tax.js
+exports.price = function price() {}
+--- packages/app/a.js
+const shop = require('shop/tax')
+shop.price() //? shop.price
+
+=== package with a pattern in exports
+is: packages/shop/lib/tax.js:1 member
+runs: packages/shop/lib/tax.js:1 lambda
+today: unknown
+--- package.json
+{"private": true, "workspaces": ["packages/*"]}
+--- packages/shop/package.json
+{"name": "shop", "exports": {"./*": "./lib/*.js"}}
+--- packages/shop/tax.js
+exports.price = function price() {}
+--- packages/shop/lib/tax.js
+exports.price = function price() {}
+--- packages/app/a.js
+const shop = require('shop/tax')
+shop.price() //? shop.price
+
+=== package with conditions in exports, import
+is: packages/shop/a.mjs:1 function
+today: unknown
+--- package.json
+{"private": true, "workspaces": ["packages/*"]}
+--- packages/shop/package.json
+{"name": "shop", "exports": {"import": "./a.mjs", "require": "./a.cjs"}}
+--- packages/shop/a.mjs
+export function price() {}
+--- packages/shop/a.cjs
+exports.price = function price() {}
+--- packages/app/a.mjs
+import { price } from 'shop'
+price() //? price
+
+=== package with conditions in exports, require
+is: packages/shop/a.cjs:1 member
+runs: packages/shop/a.cjs:1 lambda
+today: unknown
+--- package.json
+{"private": true, "workspaces": ["packages/*"]}
+--- packages/shop/package.json
+{"name": "shop", "exports": {"import": "./a.mjs", "require": "./a.cjs"}}
+--- packages/shop/a.mjs
+export function price() {}
+--- packages/shop/a.cjs
+exports.price = function price() {}
+--- packages/app/a.cjs
+const shop = require('shop')
+shop.price() //? shop.price
+
+=== file that exports does not name
+none: ERR_PACKAGE_PATH_NOT_EXPORTED
+--- package.json
+{"private": true, "workspaces": ["packages/*"]}
+--- packages/shop/package.json
+{"name": "shop", "exports": "./main.js"}
+--- packages/shop/main.js
+exports.price = function price() {}
+--- packages/shop/tax.js
+exports.price = function price() {}
+--- packages/app/a.js
+const shop = require('shop/tax')
+shop.price() //? shop.price
+
+=== package that names itself
+is: lib/main.js:1 member
+runs: lib/main.js:1 lambda
+today: unknown
+--- package.json
+{"name": "shop", "exports": "./lib/main.js"}
+--- lib/main.js
+exports.price = function price() {}
+--- a.test.js
+const shop = require('shop')
+shop.price() //? shop.price
+
+=== package that names itself without exports
+none: MODULE_NOT_FOUND
+--- package.json
+{"name": "shop", "main": "./main.js"}
+--- main.js
+exports.price = function price() {}
+--- a.test.js
+const shop = require('shop')
+shop.price() //? shop.price
+
+=== path in imports of the manifest
+is: lib/tax.js:1 member
+runs: lib/tax.js:1 lambda
+today: unknown
+--- package.json
+{"name": "shop", "imports": {"#tax": "./lib/tax.js"}}
+--- lib/tax.js
+exports.price = function price() {}
+--- a.js
+const shop = require('#tax')
+shop.price() //? shop.price
+
+=== pattern in imports of the manifest
+is: lib/tax.js:1 member
+runs: lib/tax.js:1 lambda
+today: unknown
+--- package.json
+{"name": "shop", "imports": {"#lib/*": "./lib/*.js"}}
+--- lib/tax.js
+exports.price = function price() {}
+--- a.js
+const shop = require('#lib/tax')
+shop.price() //? shop.price
+
+=== library under another name in imports
+is: external left-pad.pad
+today: unknown
+--- package.json
+{"name": "shop", "imports": {"#pad": "left-pad"}}
+--- a.js
+const shop = require('#pad')
+shop.pad('a') //? shop.pad
+
+=== module that a test puts another in place of
+is: b.js:1 function
+--- a.test.js
+import { price } from './b.js'
+jest.mock('./b.js', () => ({ price: () => 3 }))
+price() //? price
+--- b.js
+export function price() {}
+--- package.json
+{"type": "module"}
