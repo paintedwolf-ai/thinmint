@@ -359,7 +359,7 @@ from m import *
 globals()["h"] = fake
 h()  #? h
 
-=== star of a name when globals sets another
+=== star of a name when globals sets another and unrelated string matches
 is: m.py:1 function
 --- m.py
 def h(): pass
@@ -367,7 +367,77 @@ def h(): pass
 def fake(): pass
 from m import *
 globals()["other"] = fake
+msg = "h"
 h()  #? h
+
+=== star of a name when globals sets a computed key
+none: m.py:1 or t.py:1
+--- m.py
+def help(): pass
+--- t.py
+def fake(): pass
+from m import *
+globals()[key()] = fake
+help()  #? help
+
+=== star of a name when globals sets a concatenated constant key
+none: m.py:1 or t.py:1
+--- m.py
+def help(): pass
+--- t.py
+def fake(): pass
+from m import *
+globals()["he" + "lp"] = fake
+help()  #? help
+
+=== star of a name when globals updates from unknown mapping
+none: m.py:1 or t.py:1
+--- m.py
+def help(): pass
+--- t.py
+from m import *
+globals().update(unknown_mapping)
+help()  #? help
+
+=== star of a name when globals sets a constant key from another module
+none: m.py:1 or t.py:1
+--- m.py
+def help(): pass
+--- keys.py
+NAME = "he" + "lp"
+--- t.py
+from keys import NAME
+def fake(): pass
+from m import *
+globals()[NAME] = fake
+help()  #? help
+
+=== star of a name when globals sets a different constant key from another module
+is: m.py:1 function
+--- m.py
+def help(): pass
+--- keys.py
+NAME = "other"
+--- t.py
+from keys import NAME
+def fake(): pass
+from m import *
+globals()[NAME] = fake
+msg = "help"
+help()  #? help
+
+=== star of a name when globals sets a dynamic key from another module
+none: m.py:1 or t.py:1
+--- m.py
+def help(): pass
+--- keys.py
+NAME = compute()
+--- t.py
+from keys import NAME
+def fake(): pass
+from m import *
+globals()[NAME] = fake
+help()  #? help
 
 === star of a file that sets the name through globals
 none: m.py:1 or n.py:1
@@ -380,6 +450,43 @@ globals()["h"] = fake
 --- t.py
 from n import *
 h()  #? h
+
+=== star of a file that sets a computed key through globals
+none: m.py:1 or n.py:1
+--- m.py
+def helper(): pass
+--- n.py
+def fake(): pass
+from m import *
+globals()[key()] = fake
+--- t.py
+from n import *
+helper()  #? helper
+
+=== star of a file followed by star of a file with unrelated globals and matching string
+is: m.py:1 function
+--- m.py
+def helper(): pass
+--- n.py
+def fake(): pass
+globals()["other"] = fake
+msg = "helper"
+--- t.py
+from m import *
+from n import *
+helper()  #? helper
+
+=== star of a file followed by star of a file with concatenated globals
+none: m.py:1 or n.py:1
+--- m.py
+def helper(): pass
+--- n.py
+def fake(): pass
+globals()["hel" + "per"] = fake
+--- t.py
+from m import *
+from n import *
+helper()  #? helper
 
 === star with a submodule that nobody imported
 is: external builtins.input
