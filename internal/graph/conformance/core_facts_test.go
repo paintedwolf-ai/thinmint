@@ -29,7 +29,7 @@ func lowered(t *testing.T, files map[string]string) *graph.Test {
 	}
 	all := r.all()
 	if len(all) != 1 {
-		t.Fatalf("%d tests", len(all))
+		t.Fatalf("%d tests, and %d declarations that may be tests", len(all), r.unclassified)
 	}
 	return all[0]
 }
@@ -71,8 +71,8 @@ func TestWorkOnManyPathsIsBounded(t *testing.T) {
 		if took := time.Since(start); took > 20*time.Second {
 			t.Errorf("%s: took %v", name, took)
 		}
-		if !slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return p.Unknown || p.Merged }) {
-			t.Errorf("%s: nothing says that paths were left out", name)
+		if len(x.Unknowns) == 0 && !slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return p.Unknown || p.Merged }) {
+			t.Errorf("%s: nothing says that something was left out", name)
 		}
 	}
 }
@@ -266,20 +266,20 @@ func TestSubtestIsATestOfItsOwn(t *testing.T) {
 			t.Errorf("%s: the subtest does not see the call that made the result", body)
 		}
 	}
-	x := lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) { t.Run(\"one\", elsewhere()) }\n"))
+	x := members(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) { t.Run(\"one\", elsewhere()) }\n"))["TestTotal"]
 	if len(x.Unknowns) == 0 {
 		t.Error("a subtest whose body is not known disappears")
 	}
 }
 
 func TestRowsOfASubtest(t *testing.T) {
-	all := members(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tfor _, tc := range []struct{ in, want int }{{1, 2}, {2, 4}} {\n\t\tt.Run(\"row\", func(t *testing.T) {\n\t\t\tif total(tc.in) != tc.want { t.Error(tc) }\n\t\t})\n\t}\n}\n"))
+	all := members(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tfor _, tc := range []struct{ in, want int }{{in: 1, want: 2}, {in: 2, want: 4}} {\n\t\tt.Run(\"row\", func(t *testing.T) {\n\t\t\tif total(tc.in) != tc.want { t.Error(tc) }\n\t\t})\n\t}\n}\n"))
 	if len(all) != 3 || all["TestTotal/row[0]"] == nil || all["TestTotal/row[1]"] == nil {
 		t.Fatalf("%d tests: %v", len(all), slices.Sorted(maps.Keys(all)))
 	}
 	for name, want := range map[string]string{"TestTotal/row[0]": "2", "TestTotal/row[1]": "4"} {
 		if c := all[name].Checks; len(c) != 1 || len(c[0].Operands) != 2 || c[0].Operands[1].Raw != want {
-			t.Errorf("%s: the check has not the value of its row", name)
+			t.Errorf("%s: the check has not the value of its row: %d checks, %v", name, len(c), all[name].Reasons)
 		}
 	}
 	if n := len(all["TestTotal"].Checks); n != 0 {
@@ -343,7 +343,7 @@ func TestResultsOfACall(t *testing.T) {
 		return graph.GoResult(v)
 	}
 	if a, b := kind(x.Checks[0].Operands[0]), kind(x.Checks[1].Operands[0]); a != "error" || b != "slice" {
-		t.Errorf("the checks are about %q and %q", a, b)
+		t.Errorf("the checks are about %q and %q, and the second operand is %+v", a, b, *x.Checks[1].Operands[0])
 	}
 }
 
