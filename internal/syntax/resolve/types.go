@@ -10,11 +10,14 @@ import (
 // Type is the established type of an expression.
 func (p *Program) Type(n syntax.Node) Identity { return p.query().typ(n) }
 
-func (q *query) typ(n syntax.Node) Identity { return q.once(ask{n, true}, q.established) }
+func (q *query) typ(n syntax.Node) Identity { return q.once(ask{n, true}, typing{q}.established) }
+
+// typing answers what type an expression has.
+type typing struct{ *query }
 
 const untyped = "nothing establishes the type"
 
-func (q *query) established(n syntax.Node) Identity {
+func (q typing) established(n syntax.Node) Identity {
 	f := q.fileOf(n)
 	if f == nil {
 		return unknown("the file is not part of the scan")
@@ -22,7 +25,7 @@ func (q *query) established(n syntax.Node) Identity {
 	switch n.Kind() {
 	case syntax.Name, syntax.Member:
 		if class := q.selfClass(f, n); class.Valid() {
-			return Identity{Outcome: Definite, Decl: class}
+			return Identity{Outcome: Definite, Decl: class, from: current}
 		}
 		if t := switched(f, n); t.Valid() {
 			return q.identity(t)
@@ -34,7 +37,7 @@ func (q *query) established(n syntax.Node) Identity {
 		return q.typeOfCall(f, n, 0)
 	case syntax.Collection:
 		if t := n.One(syntax.PartType); t.Valid() {
-			return q.identity(t)
+			return q.identity(t).as(made)
 		}
 	case syntax.Conversion:
 		switch n.Attr(syntax.AttrForm) {
@@ -87,7 +90,7 @@ func switched(f *file, n syntax.Node) syntax.Node {
 }
 
 // typeOfBinding is the type that all values of a variable, field or parameter have.
-func (q *query) typeOfBinding(b Binding) Identity {
+func (q typing) typeOfBinding(b Binding) Identity {
 	var ids []Identity
 	for _, d := range q.declarations(b) {
 		if v := d.value; v.Valid() && !d.typ.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
@@ -99,8 +102,10 @@ func (q *query) typeOfBinding(b Binding) Identity {
 		return unknown(untyped)
 	}
 	id := agree(ids, "its values have several types")
-	id.Binding = Binding{}
-	return id
+	for _, other := range ids {
+		id.from = min(id.from, other.from)
+	}
+	return id.as(id.from)
 }
 
 // declarations lists what declares and assigns a variable or member.
@@ -110,7 +115,7 @@ func (q *query) declarations(b Binding) []*decl {
 	}
 	f := q.fileOf(b.Scope)
 	if b.Scope.Kind() == syntax.Class {
-		return q.own(q.partsOf(b.Scope), b.Name, anySpace)
+		return q.own(q.partsOf(b.Scope), b.Name, anySpace, f)
 	}
 	declares := func(d *decl) bool { return d.home == b.Scope || d.from == b.Scope }
 	for home := b.Scope; home.Valid(); home = home.Parent() {
@@ -129,10 +134,12 @@ func (q *query) declarations(b Binding) []*decl {
 	return nil
 }
 
-func (q *query) typeOfDecl(d *decl) Identity {
+func (q typing) typeOfDecl(d *decl) Identity {
 	switch {
 	case d.typ.Valid():
-		return q.identity(d.typ)
+		return q.identity(d.typ).as(stated)
+	case d.entered.Valid():
+		return q.entered(d)
 	case d.value.Valid():
 		return q.typ(d.value)
 	case d.nth > 0 && d.whole.Valid() && len(d.keys) == 0:
@@ -144,7 +151,7 @@ func (q *query) typeOfDecl(d *decl) Identity {
 		}
 	case d.kind == parameter && d.said.Valid():
 		if class := q.selfClass(q.fileOf(d.said), d.said); class.Valid() {
-			return Identity{Outcome: Definite, Decl: class}
+			return Identity{Outcome: Definite, Decl: class, from: current}
 		}
 	case d.from.Kind() == syntax.Loop:
 		return q.element(d)
@@ -152,8 +159,20 @@ func (q *query) typeOfDecl(d *decl) Identity {
 	return unknown(untyped)
 }
 
+// entered is the type of what a resource gives when it is opened.
+func (q typing) entered(d *decl) Identity {
+	of := q.typ(d.entered)
+	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || d.from.Parent().Has(syntax.IsAsync) {
+		return unknown(untyped)
+	}
+	if fn, ok := q.method(of.Decl, q.fileOf(d.from).rules.MemberEnter); ok {
+		return q.gives(fn, of)
+	}
+	return unknown(untyped)
+}
+
 // element is the type of what a loop takes from a list whose type says it.
-func (q *query) element(d *decl) Identity {
+func (q typing) element(d *decl) Identity {
 	over := d.from.One(syntax.PartOver)
 	up := d.said.Parent()
 	item := up == d.from && q.fileOf(up).rules.LoopSingle == language.Item || up.Kind() == syntax.Entry && up.One(syntax.PartValue) == d.said
@@ -186,7 +205,7 @@ func (q *query) element(d *decl) Identity {
 
 // typeOfCall is what a call gives: an instance, or what the function says it
 // returns. nth picks one of several results, from 1.
-func (q *query) typeOfCall(f *file, call syntax.Node, nth int) Identity {
+func (q typing) typeOfCall(f *file, call syntax.Node, nth int) Identity {
 	callee := call.One(syntax.PartCallee)
 	if !callee.Valid() {
 		return unknown(untyped)
@@ -194,19 +213,25 @@ func (q *query) typeOfCall(f *file, call syntax.Node, nth int) Identity {
 	by := f.rules.Construct
 	if callee.Kind() == syntax.Member && slices.Contains(by.By, language.Member) && callee.One(syntax.PartName).Name() == by.Member {
 		if of := q.holder(callee.One(syntax.PartObject)); of.Outcome == External || of.Outcome == Definite && of.Decl.Kind() == syntax.Class {
-			return of
+			return q.instance(f, of)
+		}
+	}
+	given := call.All(syntax.PartArguments)
+	if by.Allocator != "" && len(given) > 0 && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.Allocator {
+		if class := q.selfClass(f, given[0].One(syntax.PartValue)); class.Valid() {
+			return Identity{Outcome: Definite, Decl: class, from: current}
 		}
 	}
 	id := q.identity(callee)
 	switch {
 	case call.Attr(syntax.AttrForm) == "construct":
-		id.Binding = Binding{}
-		return id
+		return q.instance(f, id)
+	case id.Outcome == External && slices.Contains(by.Functions, id.FullName()):
+		return q.identity(first(given)).as(made)
 	case id.Outcome != Definite:
 		return unknown(untyped)
 	case id.Decl.Kind() == syntax.Class && slices.Contains(by.By, language.Call):
-		id.Binding = Binding{}
-		return id
+		return q.instance(f, id)
 	case id.Decl.Kind() == syntax.Function:
 		if id.Decl.Has(syntax.IsAsync) && f.rules.CallAsync != language.Inline {
 			return unknown("the call gives something to wait for")
@@ -217,7 +242,7 @@ func (q *query) typeOfCall(f *file, call syntax.Node, nth int) Identity {
 }
 
 // result is the type that a function states for one of its results.
-func (q *query) result(fn syntax.Node, nth int) Identity {
+func (q typing) result(fn syntax.Node, nth int) Identity {
 	if !fn.One(syntax.PartResult).Valid() {
 		return unknown("the function states no result")
 	}

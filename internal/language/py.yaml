@@ -12,6 +12,7 @@ rules:
   scope.spaces: []
   scope.implicit: []
   scope.defaults: around
+  scope.receiver: refers
   scope.redeclares: reuses
   import.path:
     by: package
@@ -43,7 +44,7 @@ rules:
   name.suffix: ""
   element.host: none
   pattern.name: binds
-  construct.by: {by: call, constructor: __init__, allocator: __new__}
+  construct.by: {by: call, constructor: __init__, allocator: __new__, meta: metaclass, maker: __call__}
   value.falsy: ["null", zero, empty_text, empty_collection]
   value.eq: value
   value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: [float, integer, bool], builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}

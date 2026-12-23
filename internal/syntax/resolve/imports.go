@@ -115,7 +115,7 @@ func (q *query) path(f *file, text string) Identity {
 }
 
 // found turns the place that a path names into an identity.
-func (q *query) found(f *file, text string, at found) Identity {
+func (p *Program) found(f *file, text string, at found) Identity {
 	switch {
 	case at.reason != "":
 		return unknown(at.reason)
@@ -124,17 +124,17 @@ func (q *query) found(f *file, text string, at found) Identity {
 	case len(at.many) > 0:
 		id := unknown("the path could name several files")
 		for _, name := range at.many {
-			if other := q.files[name]; other != nil {
+			if other := p.files[name]; other != nil {
 				id.Candidates = append(id.Candidates, other.root)
 			}
 		}
 		return id
 	case at.folder != "" && f.rules.ImportPath.By == language.Directory:
-		return q.packageIn(at.folder)
+		return p.packageIn(at.folder)
 	case at.folder != "":
 		return Identity{Reason: "a directory without a file of its own", dir: at.folder}
 	}
-	other := q.files[at.file]
+	other := p.files[at.file]
 	if other == nil {
 		return unknown(unloaded)
 	}
@@ -147,9 +147,9 @@ func (q *query) found(f *file, text string, at found) Identity {
 
 // packageIn is the namespace that the files of a directory make for others. A
 // file that is only built with the tests makes none.
-func (q *query) packageIn(dir string) Identity {
+func (p *Program) packageIn(dir string) Identity {
 	var id Identity
-	for _, s := range q.byDir[dir] {
+	for _, s := range p.byDir[dir] {
 		i := slices.IndexFunc(s.parts, func(p part) bool { return !p.file.excluded && !p.file.tests() })
 		if i < 0 {
 			continue
