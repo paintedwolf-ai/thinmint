@@ -1,0 +1,7 @@
+# A soft check is reported at the end of the test.
+framework: vitest-matchers-soft
+surfaces: [js, ts, tsx]
+like: vitest-matchers
+bind:
+- chain: vitest-soft
+failure: record
