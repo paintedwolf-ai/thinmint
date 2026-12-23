@@ -100,14 +100,31 @@ func (t truths) targetClass(val *graph.Value, node syntax.Node) (resolve.Identit
 }
 
 // hasCustomClassBehavior reports whether any class in classes has decorators,
-// a metaclass annotation, or hooks (__new__, __class__, __getattribute__,
-// __instancecheck__, __subclasscheck__) that can alter runtime instance type
-// or isinstance semantics.
-func hasCustomClassBehavior(classes []syntax.Node) bool {
-	isDynamicHook := func(name string) bool {
-		switch name {
-		case "__new__", "__class__", "__getattribute__", "__instancecheck__", "__subclasscheck__":
+// a metaclass annotation, an opaque member, or a language-configured dynamic
+// allocator, member-lookup, or type-identity hook.
+func (t truths) hasCustomClassBehavior(classes []syntax.Node) bool {
+	isHook := func(name string) bool {
+		if name == "" {
+			return false
+		}
+		if t.rules.Construct.Allocator != "" && name == t.rules.Construct.Allocator {
 			return true
+		}
+		return slices.Contains(t.rules.MemberDynamic, name) || slices.Contains(t.rules.Construct.Identity, name)
+	}
+	checkMember := func(m syntax.Node) bool {
+		if m.Kind() == syntax.Opaque {
+			return true
+		}
+		if isHook(m.Name()) {
+			return true
+		}
+		if m.Kind() == syntax.Binding {
+			for _, target := range m.All(syntax.PartTargets) {
+				if isHook(target.Name()) {
+					return true
+				}
+			}
 		}
 		return false
 	}
@@ -116,16 +133,14 @@ func hasCustomClassBehavior(classes []syntax.Node) bool {
 			return true
 		}
 		for _, m := range c.All(syntax.PartMembers) {
-			switch m.Kind() {
-			case syntax.Function:
-				if isDynamicHook(m.Name()) {
+			if checkMember(m) {
+				return true
+			}
+		}
+		if body := c.One(syntax.PartBody); body.Valid() {
+			for _, m := range body.All(syntax.PartItems) {
+				if checkMember(m) {
 					return true
-				}
-			case syntax.Binding:
-				for _, target := range m.All(syntax.PartTargets) {
-					if isDynamicHook(target.Name()) {
-						return true
-					}
 				}
 			}
 		}
@@ -140,7 +155,7 @@ func (t truths) isInstance(subj *graph.Value, targetID resolve.Identity) verdict
 	// on user classes that have decorators/metaclasses or external/unknown bases.
 	if targetID.Outcome == resolve.Definite {
 		classes, outside, _ := t.Lineage(targetID.Decl)
-		if len(outside) > 0 || hasCustomClassBehavior(classes) {
+		if len(outside) > 0 || t.hasCustomClassBehavior(classes) {
 			return perhaps
 		}
 	}
@@ -148,7 +163,7 @@ func (t truths) isInstance(subj *graph.Value, targetID resolve.Identity) verdict
 	// 1. Concrete project class instance.
 	if inst := t.about[subj].instance; inst != nil && inst.Outcome == resolve.Definite {
 		classes, outside, _ := t.Lineage(inst.Decl)
-		if hasCustomClassBehavior(classes) {
+		if t.hasCustomClassBehavior(classes) {
 			return perhaps
 		}
 		switch targetID.Outcome {

@@ -317,6 +317,7 @@ type Construct struct {
 	Classes     []string `doc:"classes"`     // types whose instances are classes
 	Maker       string   `doc:"maker"`       // the member of that type which runs when the class is called
 	Values      []string `doc:"values"`      // types whose classes make an object of themselves of each value in their body
+	Identity    []string `doc:"identity"`    // members that can alter runtime type identity or subtype checks
 }
 
 // FailureTypes is the tree of failure types a handler can name.

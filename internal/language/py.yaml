@@ -60,7 +60,7 @@ rules:
   name.suffix: ""
   element.host: none
   pattern.name: binds
-  construct.by: {by: call, constructor: __init__, allocator: __new__, meta: metaclass, maker: __call__, values: [enum.Enum, enum.Flag, enum.IntEnum, enum.IntFlag, enum.ReprEnum, enum.StrEnum]}
+  construct.by: {by: call, constructor: __init__, allocator: __new__, meta: metaclass, maker: __call__, values: [enum.Enum, enum.Flag, enum.IntEnum, enum.IntFlag, enum.ReprEnum, enum.StrEnum], identity: [__class__, __instancecheck__, __subclasscheck__]}
   value.falsy: ["null", zero, empty_text, empty_collection]
   value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: [float, integer, bool], builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}
   value.copies: []
