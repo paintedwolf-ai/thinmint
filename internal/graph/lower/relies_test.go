@@ -3,6 +3,7 @@ package lower
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -13,56 +14,67 @@ import (
 )
 
 // TestSubtestRelianceOwnership exercises the real subtest.run path through
-// Lowerer.noting for: (1) subtest without captured writes (does not leak to
-// parent, and parent reading the same assumption later still records it),
-// (2) subtest with captured writes (propagates to parent), and (3) nested
-// child subtests.
+// Lowerer.noting with enough parent assumptions to activate the map index:
+// (1) subtest without captured writes stays isolated and allows the parent to
+// record the same assumption later, (2) subtest with captured writes propagates
+// its assumptions to the parent, and (3) nested child subtests stay isolated.
 func TestSubtestRelianceOwnership(t *testing.T) {
-	// Python package with wildcard import produces resolver assumptions on name lookup.
-	// Use Go t.Run subtests with an external package import whose package name is assumed.
-	source := `package demo
+	var imports, calls strings.Builder
+	for i := range 18 {
+		fmt.Fprintf(&imports, "\t\"example.com/ext/p%02d\"\n", i)
+		fmt.Fprintf(&calls, "\t_ = p%02d.Work()\n", i)
+	}
+	files := map[string]string{
+		"alpha.go": "package demo\nimport \"example.com/ext/alpha\"\nfunc useAlpha() int { return alpha.Work() }\n",
+		"beta.go":  "package demo\nimport \"example.com/ext/beta\"\nfunc useBeta() int { return beta.Work() }\n",
+		"gamma.go": "package demo\nimport \"example.com/ext/gamma\"\nfunc useGamma() int { return gamma.Work() }\n",
+		"demo_test.go": fmt.Sprintf(`package demo
 
 import (
 	"testing"
-	"example.com/ext/alpha"
-	"example.com/ext/beta"
-	"example.com/ext/gamma"
-)
+%s)
 
 func TestParent(t *testing.T) {
-	// Subtest without captured writes: beta assumption must not leak to parent.
-	t.Run("no-write", func(t *testing.T) {
-		_ = beta.Work()
+%s	t.Run("no-write", func(t *testing.T) {
+		_ = useBeta()
 	})
-	// Subtest with captured write: gamma assumption must propagate to parent.
 	x := 0
 	t.Run("with-write", func(t *testing.T) {
 		x = 1
-		_ = gamma.Work()
+		_ = useGamma()
 	})
-	// Nested child subtests: inner without write stays isolated; outer reads alpha.
 	t.Run("outer", func(t *testing.T) {
 		t.Run("inner-no-write", func(t *testing.T) {
-			_ = alpha.Work()
+			_ = useAlpha()
 		})
 		_ = x
 	})
-	// Parent reading beta after no-write subtest must still record beta's assumption.
-	_ = beta.Work()
+	_ = useBeta()
 }
-`
+`, imports.String(), calls.String()),
+	}
+
 	surface, ok := language.ForPath("demo_test.go")
 	if !ok {
 		t.Fatal("missing go surface")
 	}
-	tree, err := syntax.Parse("demo_test.go", surface, []byte(source))
-	if err != nil {
-		t.Fatal(err)
+	var trees []*syntax.Tree
+	var testTree *syntax.Tree
+	for name, src := range files {
+		tr, err := syntax.Parse(name, surface, []byte(src))
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		trees = append(trees, tr)
+		if name == "demo_test.go" {
+			testTree = tr
+		}
 	}
+	support := map[string][]byte{"go.mod": []byte("module demo\n")}
 	set := frameworks.Builtin()
-	prog := resolve.New([]*syntax.Tree{tree}, map[string][]byte{"go.mod": []byte("module demo\n")}, set, nil)
-	l := New(prog, set, map[string][]byte{"go.mod": []byte("module demo\n")})
-	tests, _, err := l.File(tree)
+	prog := resolve.New(trees, support, set, nil)
+	l := New(prog, set, support)
+	tests, _, err := l.File(testTree)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,10 +83,7 @@ func TestParent(t *testing.T) {
 		byName[tc.Name] = tc
 	}
 	hasName := func(tc *graph.Test, name string) bool {
-		if tc == nil {
-			return false
-		}
-		return slices.ContainsFunc(tc.Assumed, func(a graph.Assumption) bool { return a.Name == name })
+		return tc != nil && slices.ContainsFunc(tc.Assumed, func(a graph.Assumption) bool { return a.Name == name })
 	}
 
 	parent := byName["TestParent"]
@@ -84,13 +93,7 @@ func TestParent(t *testing.T) {
 	inner := byName["TestParent/outer/inner-no-write"]
 	for _, want := range []string{"TestParent", "TestParent/no-write", "TestParent/with-write", "TestParent/outer", "TestParent/outer/inner-no-write"} {
 		if byName[want] == nil {
-			t.Fatalf("missing lowered test %q (got %v)", want, slices.Collect(func(yield func(string) bool) {
-				for k := range byName {
-					if !yield(k) {
-						return
-					}
-				}
-			}))
+			t.Fatalf("missing lowered test %q", want)
 		}
 	}
 
@@ -104,16 +107,19 @@ func TestParent(t *testing.T) {
 		t.Errorf("inner-no-write subtest missing alpha assumption: %v", inner.Assumed)
 	}
 	if hasName(outer, "alpha") {
-		t.Errorf("outer subtest leaked alpha assumption from inner-no-write: %v", outer.Assumed)
+		t.Errorf("outer subtest leaked alpha assumption from inner-no-write")
 	}
 	if hasName(parent, "alpha") {
-		t.Errorf("parent leaked alpha assumption from nested inner-no-write: %v", parent.Assumed)
+		t.Errorf("parent leaked alpha assumption from nested inner-no-write")
 	}
 	if !hasName(parent, "gamma") {
-		t.Errorf("parent missing gamma assumption propagated from with-write: %v", parent.Assumed)
+		t.Errorf("parent missing gamma assumption propagated from with-write")
 	}
 	if !hasName(parent, "beta") {
-		t.Errorf("parent missing beta assumption read after no-write subtest (seen map stale?): %v", parent.Assumed)
+		t.Errorf("parent missing beta assumption read after no-write subtest")
+	}
+	if !hasName(inner, "p00") || !hasName(inner, "p17") {
+		t.Errorf("nested subtest missing inherited parent assumptions")
 	}
 }
 
