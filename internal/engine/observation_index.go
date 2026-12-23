@@ -17,7 +17,24 @@ type constraintObservation struct {
 	independent      query.Truth
 	direct           bool
 	uncertain        bool
+	part             part
 }
+
+// part is a part of a result, and the weak thing that a check says of it. The
+// check says no more than that of the whole.
+type part struct {
+	v    *graph.Value
+	kind string // presence, type or cardinality
+}
+
+// says names what the check establishes, and of which part.
+func (o *constraintObservation) says() string {
+	if o.part.v != nil {
+		return o.part.kind + " of " + o.part.v.Raw
+	}
+	return o.kind
+}
+
 type operationInsight struct {
 	observations     []*constraintObservation
 	complete         bool
@@ -100,6 +117,15 @@ type observationStep struct {
 	v      *graph.Value
 	kind   string
 	direct bool
+	part   part
+}
+
+// under is the step from a part to the object that has it.
+func (s observationStep) under(base *graph.Value, independent bool) observationStep {
+	if weak := s.kind == "presence" || s.kind == "type" || s.kind == "cardinality"; weak && s.direct && independent {
+		s.part = part{s.v, s.kind}
+	}
+	return observationStep{base, "projection", false, s.part}
 }
 
 type observer struct {
@@ -295,7 +321,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 	if !subject {
 		kind = "relationship"
 	}
-	work := []observationStep{{actual, kind, subject}}
+	work := []observationStep{{v: actual, kind: kind, direct: subject}}
 	effects := map[*graph.Operation]bool{}
 	for len(work) > 0 && b.budget > 0 {
 		b.budget--
@@ -339,11 +365,11 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			} else {
 				info.complete = false
 			}
-			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent}
+			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent, part: s.part}
 			info.observations = append(info.observations, o)
 		}
 		if parent := graph.SizeOf(v); parent != nil {
-			work = append(work, observationStep{parent, "cardinality", s.direct})
+			work = append(work, observationStep{parent, "cardinality", s.direct, s.part})
 			continue
 		}
 		next := v.Deps
@@ -351,7 +377,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			next = v.Args
 		}
 		if parent := graph.ProjectionBase(v); parent != nil {
-			work = append(work, observationStep{parent, "projection", false})
+			work = append(work, s.under(parent, b.independence(want, v) == query.True))
 		} else if op != nil {
 			// Opaque consumers do not establish a return dependency.
 			next = nil
@@ -359,7 +385,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 				for _, out := range op.Summary.Outputs {
 					if out.Result == v && out.Complete {
 						if out.Identity != nil {
-							work = append(work, observationStep{out.Identity, s.kind, s.direct})
+							work = append(work, observationStep{out.Identity, s.kind, s.direct, s.part})
 						} else {
 							next = out.Inputs
 						}
@@ -373,7 +399,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			break
 		}
 		for _, input := range next {
-			work = append(work, observationStep{input, "relationship", false})
+			work = append(work, observationStep{v: input, kind: "relationship"})
 		}
 	}
 }
