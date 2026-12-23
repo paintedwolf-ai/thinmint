@@ -105,3 +105,75 @@ func TestRowsAfterTheBound(t *testing.T) {
 		}
 	}
 }
+
+// Late dependency fan-out (verify.go calls), last-step overshoot (finish.go),
+// and subtests reaching the work budget each record the named work limit and
+// mark the test incomplete.
+func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
+	read := func(path, text string, budget int) []*graph.Test {
+		t.Helper()
+		surface, _ := language.ForPath(path)
+		tree, err := syntax.Parse(path, surface, []byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := frameworks.Builtin()
+		l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+		l.budget = budget
+		tests, _, err := l.File(tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tests
+	}
+
+	t.Run("last-step overshoot records work limit", func(t *testing.T) {
+		const text = "def test_a():\n    x = 1\n    assert x == 1\n"
+		full := read("test_a.py", text, maxWork)
+		if len(full) != 1 || full[0].Cost.Work <= 1 {
+			t.Fatalf("unexpected baseline: %+v", full)
+		}
+		// Set budget strictly below final Work so the final step overshoots
+		// without another AST node following it.
+		limited := read("test_a.py", text, full[0].Cost.Work-1)
+		got := limited[0]
+		if !slices.Contains(got.Cost.Limits, workLimit) || !got.Incomplete() || !slices.Contains(got.Reasons, workLimit) {
+			t.Errorf("last-step overshoot not recorded: cost=%+v incomplete=%v reasons=%v", got.Cost, got.Incomplete(), got.Reasons)
+		}
+	})
+
+	t.Run("verify calls fan-out charges late deps and stops at budget", func(t *testing.T) {
+		text := "from unittest.mock import Mock\n\ndef test_a():\n    m = Mock()\n" +
+			strings.Repeat("    m(1)\n", 40) +
+			strings.Repeat("    assert m.call_count == 40\n", 10)
+		full := read("test_a.py", text, maxWork)[0]
+		oneRead := read("test_a.py", "from unittest.mock import Mock\n\ndef test_a():\n    m = Mock()\n"+
+			strings.Repeat("    m(1)\n", 40)+
+			"    assert m.call_count == 40\n", maxWork)[0]
+		if full.Cost.Work <= oneRead.Cost.Work {
+			t.Errorf("late mock.call_count deps did not increase Work: 10 reads=%d, 1 read=%d", full.Cost.Work, oneRead.Cost.Work)
+		}
+		mid := (oneRead.Cost.Work + full.Cost.Work) / 2
+		bounded := read("test_a.py", text, mid)[0]
+		if !slices.Contains(bounded.Cost.Limits, workLimit) || !bounded.Incomplete() {
+			t.Errorf("verify fan-out bypassed work limit: cost=%+v incomplete=%v", bounded.Cost, bounded.Incomplete())
+		}
+	})
+
+	t.Run("subtest work limit propagates to parent and subtest", func(t *testing.T) {
+		text := "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" +
+			"\tt.Run(\"one\", func(t *testing.T) {\n" +
+			strings.Repeat("\t\tif open() != 1 {\n\t\t\tt.Fatal()\n\t\t}\n", 15) +
+			"\t})\n}\n"
+		full := read("a_test.go", text, maxWork)
+		if len(full) != 2 {
+			t.Fatalf("got %d tests, want 2", len(full))
+		}
+		bounded := read("a_test.go", text, full[0].Cost.Work/2)
+		for _, x := range bounded {
+			if !slices.Contains(x.Cost.Limits, workLimit) || !x.Incomplete() {
+				t.Errorf("test %s missing work limit: cost=%+v incomplete=%v", x.Name, x.Cost, x.Incomplete())
+			}
+		}
+	})
+}

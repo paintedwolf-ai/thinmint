@@ -47,6 +47,12 @@ func (m *maker) keep(v *graph.Value) *graph.Value {
 	return v
 }
 
+// addDeps attaches late dependency edges to v and accounts for them in Work.
+func (m *maker) addDeps(v *graph.Value, deps ...*graph.Value) {
+	v.Deps = append(v.Deps, deps...)
+	m.cost.Work += len(deps)
+}
+
 // made is a value of the source without inputs.
 func (m *maker) made(n syntax.Node, kind string) *graph.Value {
 	return m.keep(&graph.Value{Span: m.span(n), Kind: kind, Raw: textOf(n)})
