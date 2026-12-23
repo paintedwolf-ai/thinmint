@@ -20,7 +20,14 @@ func (w spread) mutated(object *graph.Value) {
 // may have written it.
 func (w spread) lose(s *slot, by *graph.Value) {
 	if s.ofLoss {
-		w.loseAll(s.object, by)
+		switch {
+		case s == w.outside:
+			w.loseOutside(by)
+		case s.wrote != nil:
+			w.loseSame(s.wrote, by)
+		default:
+			w.loseAll(s.object, by)
+		}
 		return
 	}
 	before := w.now.env.get(s)

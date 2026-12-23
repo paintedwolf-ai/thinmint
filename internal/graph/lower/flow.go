@@ -445,7 +445,7 @@ func (w *ways) join(base *env, flows ...flow) flow {
 			same = same && values[i] == one
 		}
 		if same {
-			if one != base.get(s) || s.object != nil {
+			if one != base.get(s) || s.losses != nil {
 				w.put(out.env, s, one)
 			}
 			continue
