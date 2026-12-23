@@ -21,6 +21,8 @@ func (q *query) pick(ds []*decl, a asking) Identity {
 		ds = slices.DeleteFunc(slices.Clone(ds), func(d *decl) bool { return d.kind == class }) // it can not be called as well
 	}
 	switch {
+	case len(ds) == 1 && f.ordered() && a.at.Valid() && ds[0].holdsValue():
+		return q.variable(f, ds, a.at) // what was given before or comes later does not count here
 	case len(ds) == 1:
 		return q.declared(f, ds[0])
 	case all(ds, values) && f.rules.ScopeRedeclares == language.New:

@@ -10,8 +10,9 @@ import (
 // to an item or a member of a variable counts as a write to the variable too.
 // So does a write through another name for the same value, and one to a value
 // that another variable may hold: b, after b = [a] or b = f(a). What calls do in
-// turn is not part of it, so in stock.add(a) nothing says that stock holds a. The answer is not complete if a write reaches
-// something that no variable here names, such as what a call returned.
+// turn is not part of it, so in stock.add(a) nothing says that stock holds a.
+// The answer is not complete if a write reaches something that no variable here
+// names, such as what a call returned.
 func (p *Program) Touches(n syntax.Node) Touch {
 	if !n.Valid() {
 		return Touch{}
@@ -195,7 +196,7 @@ func (t *touching) takers(b Binding, named, part bool) {
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
 		}
-		if t.identity(n).Binding != b {
+		if t.bound(n) != b {
 			continue
 		}
 		given := t.takes(n)
@@ -204,7 +205,7 @@ func (t *touching) takers(b Binding, named, part bool) {
 			given = append(given, t.takes(up)...)
 		}
 		for i, to := range given {
-			one, other := to.node, t.identity(to.node).Binding
+			one, other := to.node, t.bound(to.node)
 			switch {
 			case other == (Binding{}):
 				t.out.Complete = t.out.Complete && one.Kind() == syntax.Name // one that declares nothing keeps nothing
@@ -220,10 +221,27 @@ func (t *touching) takers(b Binding, named, part bool) {
 			for of := one.One(syntax.PartObject); of.Valid(); of = of.One(syntax.PartObject) {
 				if id := t.identity(of); id.Binding != (Binding{}) && !id.names() {
 					t.add(id.Binding, false, true, false)
+					if one.Kind() == syntax.Member && !t.holds[id.Binding] {
+						t.holds[id.Binding] = true
+						t.takers(id.Binding, named, false)
+					}
 				}
 			}
 		}
 	}
+}
+
+// bound is the binding of a name or member. A member that no class declares, but
+// that is given to an object of a known class, belongs to that class.
+func (t *touching) bound(n syntax.Node) Binding {
+	id := t.identity(n)
+	if id.Binding != (Binding{}) || n.Kind() != syntax.Member || id.Reason != absent {
+		return id.Binding
+	}
+	if of := t.typ(n.One(syntax.PartObject)); of.Outcome == Definite && of.Decl.Kind() == syntax.Class {
+		return Binding{Scope: of.Decl, Name: n.One(syntax.PartName).Name()}
+	}
+	return Binding{}
 }
 
 // taker is a name or member that is given a value, or if whole is false

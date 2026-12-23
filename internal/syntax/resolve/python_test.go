@@ -224,3 +224,28 @@ runs.price  #10
 		}
 	}
 }
+
+// Names that get their values one by one are what those are.
+func TestPythonNamesInARow(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{"t.py": `def tax(): pass
+def rate(): pass
+def both(): return tax, rate
+
+price, cost = tax, rate
+price()  #1
+cost()  #2
+near, *rest = tax, rate
+near()  #3
+far, off = both()
+far()  #4
+more, less = *[tax], rate
+more()  #5
+price = rate
+price()  #6
+`})
+	expect(t, p, "t.py", []want{
+		{"#1", "price", "t.py:1 function"}, {"#2", "cost", "t.py:2 function"}, {"#3", "near", "t.py:8 name"},
+		{"#4", "far", "t.py:10 name"}, {"#5", "more", "t.py:12 name"}, {"#6", "price", "t.py:2 function"},
+	})
+}
