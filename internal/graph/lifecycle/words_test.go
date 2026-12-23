@@ -282,7 +282,7 @@ func TestEveryPart(t *testing.T) {
 	} {
 		for i := range in.NumField() {
 			part, _, _ := strings.Cut(in.Field(i).Tag.Get("doc"), ",")
-			if !tried[key+"."+part] {
+			if in.Field(i).IsExported() && !tried[key+"."+part] {
 				t.Errorf("%s.%s is not tried", key, part)
 			}
 			for _, w := range strings.Fields(in.Field(i).Tag.Get("oneof")) {

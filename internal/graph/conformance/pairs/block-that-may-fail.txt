@@ -1,7 +1,14 @@
-obligation: "A block that expects a failure is certain to miss it only if all that it does is known not to fail. What stands behind the block may run otherwise."
+obligation: "A block that expects a failure is certain to miss it only if all that it does is known not to fail. Otherwise the test goes on, and what stands behind the block counts."
 pairs:
 - surface: py
-  rule: T409
+  rule: T622
+  settled: "What a block does is always there to read."
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+- surface: go
+  rule: T622
   settled: "What a block does is always there to read."
   positive:
     expect: [match]
@@ -22,8 +29,33 @@ from prod import compute, make
 
 def test_a():
     with pytest.raises(TypeError):
-        name = "a"
-    assert compute(1) == 2
+        make()
+    result = compute(1)
+    if result != 0:
+        assert result == 2
+-- go/positive/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/positive/a_test.go --
+package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestA(t *testing.T) {
+	var m map[string]int
+	require.Panics(t, func() {
+		m["a"] = 1
+	})
+	if result := compute(1); result != 0 {
+		require.Equal(t, 2, result)
+	}
+	_ = m
+}
 -- py/control/prod.py --
 def compute(x):
     return x + 1
@@ -39,5 +71,30 @@ from prod import compute, make
 
 def test_a():
     with pytest.raises(TypeError):
-        make()
-    assert compute(1) == 2
+        name = "a"
+    result = compute(1)
+    if result != 0:
+        assert result == 2
+-- go/control/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestA(t *testing.T) {
+	var m map[string]int
+	require.Panics(t, func() {
+		n := 1
+	})
+	if result := compute(1); result != 0 {
+		require.Equal(t, 2, result)
+	}
+	_ = m
+}

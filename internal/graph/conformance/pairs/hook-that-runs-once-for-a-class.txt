@@ -20,7 +20,7 @@ from prod import compute
 
 class TestRows(unittest.TestCase):
     def setUp(self):
-        self.rows = []
+        self.rows = ["a"]
 
     def test_other(self):
         self.rows.append(1)
@@ -28,7 +28,8 @@ class TestRows(unittest.TestCase):
 
     def test_a(self):
         for row in self.rows:
-            self.assertEqual(compute(1), 2)
+            return
+        self.assertEqual(compute(1), 2)
 -- py/control/prod.py --
 def compute(x):
     return x + 1
@@ -47,9 +48,9 @@ class TestRows(unittest.TestCase):
         self.assertEqual(compute(2), 3)
 
     def test_a(self):
-        self.rows = [1]
         for row in self.rows:
-            self.assertEqual(compute(1), 2)
+            return
+        self.assertEqual(compute(1), 2)
 -- py/unknown/prod.py --
 def compute(x):
     return x + 1
@@ -70,4 +71,5 @@ class TestRows(unittest.TestCase):
 
     def test_a(self):
         for row in self.rows:
-            self.assertEqual(compute(1), 2)
+            return
+        self.assertEqual(compute(1), 2)
