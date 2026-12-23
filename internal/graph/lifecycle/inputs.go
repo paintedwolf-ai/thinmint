@@ -14,7 +14,8 @@ type inputs struct {
 	*engine
 	scopes []*scope // around the test, outermost first
 	active []syntax.Node
-	test   *Test // which relies on what its providers rely on
+	taken  map[syntax.Node][]Input // what each provider takes, which is the same wherever the test asks for it
+	test   *Test                   // which relies on what its providers rely on
 	gaps   *[]Gap
 	noRows bool // rows that are not known may fill any of the parameters
 }
@@ -143,9 +144,14 @@ func (in *inputs) named(p syntax.Node, r role, asking syntax.Node) Input {
 		in.gap(p, "providers take each other")
 		return input
 	}
-	inner := in.within(d.scope)
-	inner.active = append(slices.Clip(in.active), d.decl)
-	input.Inputs = inner.of(d.body, d.role, d.decl, nil)
+	takes, ok := in.taken[d.decl]
+	if !ok {
+		inner := in.within(d.scope)
+		inner.active, inner.noRows = append(slices.Clip(in.active), d.decl), false
+		takes = inner.of(d.body, d.role, d.decl, nil)
+		in.taken[d.decl] = takes
+	}
+	input.Inputs = takes
 	return input
 }
 
