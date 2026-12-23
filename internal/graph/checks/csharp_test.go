@@ -349,7 +349,7 @@ func TestShouldlyRows(t *testing.T) {
 		{`x.ShouldBe(y, ignoreOrder: true)`, "equal deep method ignores_order(x expected:y)"},
 		{`x.ShouldBe("a", StringCompareShould.IgnoreCase)`, "equal ignores_case(x expected:a)"},
 		{`x.ShouldBe("a", y)`, "(x)?"},
-		{`x.ShouldBe("a", "why", StringCompareShould.IgnoreCase)`, "(x expected:a item:why item:IgnoreCase)?"},
+		{`x.ShouldBe("a", "why", StringCompareShould.IgnoreCase)`, "(x)?"},
 		{`x.ShouldNotBe(3)`, "not_equal deep method(x expected:3)"},
 		{`x.ShouldBeSameAs(y)`, "identity(x expected:y)"},
 		{`x.ShouldBeEquivalentTo(y)`, "equal deep(x expected:y)"},
@@ -444,8 +444,8 @@ func arranged(e Expression, ok bool) string {
 		text := check(s)
 		if s.Row.Effect != "check" {
 			text = doubled(Expression{Steps: []Step{s}, Value: Returned{Is: "nothing"}}, true)
-			if others := s.Others(); others != "" {
-				text += " others:" + others
+			if s.Row.Others != "" {
+				text += " others:" + s.Row.Others
 			}
 		}
 		for _, o := range s.Operands {
@@ -480,7 +480,7 @@ func TestNSubstituteRows(t *testing.T) {
 		"result":            {`x.Price(1).Returns(3)`, "double sets value 3 call 1"},
 		"several results":   {`x.Price(1).Returns(3, 4)`, "double sets results 3 4 call 1"},
 		"function":          {`x.Price(1).Returns(c => 3)`, "double sets implementation lambda call 1"},
-		"any arguments":     {`x.Price(1).ReturnsForAnyArgs(3)`, "double sets value ?"},
+		"any arguments":     {`x.Price(1).ReturnsForAnyArgs(3)`, "double sets value ? call 1"},
 		"failure":           {`x.Price(1).Throws(new ArgumentException())`, "double sets failure call call 1"},
 		"received":          {`x.Received().Price(1)`, "interaction(x call:call count least:1) call 1"},
 		"number":            {`x.Received(2).Price(1)`, "interaction(x call:call count:2) call 1"},
@@ -498,6 +498,8 @@ func TestMoqRows(t *testing.T) {
 	readsAs(t, arranged, "cs", csharpFile, names, nil, map[string]reading{
 		"mock":                   {`new Mock<IShop>()`, "double"},
 		"strict":                 {`new Mock<IShop>(MockBehavior.Strict)`, "double others:expected"},
+		"behavior not known":     {`new Mock<IShop>(y)`, "double ?"},
+		"result of a strict one": {`new Mock<IShop>(MockBehavior.Strict).Setup(s => s.Price(1)).Returns(3)`, "double others:expected; double call 1; step sets value 3"},
 		"strict repository":      {`new MockRepository(MockBehavior.Strict).Create<IShop>()`, "step; ?"},
 		"loose repository":       {`new MockRepository(MockBehavior.Loose).Create<IShop>()`, "step; double"},
 		"the double itself":      {`Mock.Of<IShop>()`, "double"},
@@ -508,7 +510,7 @@ func TestMoqRows(t *testing.T) {
 		"once":                   {`Mock.Get(x).Verify(s => s.Price(1), Times.Once())`, "step; interaction(x call:lambda count:1) call 1"},
 		"once, as a function":    {`Mock.Get(x).Verify(s => s.Price(1), Times.Once)`, "step; interaction(x call:lambda count:1) call 1"},
 		"never, with a message":  {`Mock.Get(x).Verify(s => s.Price(1), Times.Never(), "why")`, "step; interaction(x call:lambda count:0 message:why) call 1"},
-		"between":                {`Mock.Get(x).Verify(s => s.Price(1), Times.Between(1, 3, Moq.Range.Inclusive))`, "step; interaction(x call:lambda count least:1 count most:3) call 1"},
+		"between":                {`Mock.Get(x).Verify(s => s.Price(1), Times.Between(1, 3, Range.Inclusive))`, "step; interaction(x call:lambda count least:1 count most:3) call 1"},
 		"between, not known how": {`Mock.Get(x).Verify(s => s.Price(1), Times.Between(1, 3, y))`, "step; interaction(x call:lambda)? call 1"},
 		"verifiable":             {`Mock.Get(x).Setup(s => s.Price(1)).Returns(3).Verifiable()`, "step; double call 1; step sets value 3; verified interaction(x call:lambda count least:1) call 1"},
 		"verifiable, never":      {`Mock.Get(x).Setup(s => s.Price(1)).Verifiable(Times.Never())`, "step; double call 1; verified interaction(x call:lambda count:0) call 1"},
