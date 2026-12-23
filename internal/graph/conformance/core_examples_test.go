@@ -45,7 +45,7 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 func TestExamplesThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	only := os.Getenv("THINMINT_CORE_SURFACE")
-	type sum struct{ holds, unknown, wrong int }
+	type sum struct{ holds, unknown, wrong, matches, found int }
 	totals := map[string]*sum{}
 	var lines []string
 	for _, rule := range plan.Rules {
@@ -58,6 +58,12 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 				totals[key] = &sum{}
 			}
 			got, detail := exemplified(plan, rule, ex)
+			if ex.Expect == "match" {
+				totals[key].matches++
+				if got == "match" || got == "evidence_mismatch" {
+					totals[key].found++
+				}
+			}
 			kind := "wrong"
 			switch {
 			case detail == "" && got == ex.Expect:
@@ -78,7 +84,13 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 	all := sum{}
 	for _, key := range slices.Sorted(maps.Keys(totals)) {
 		n := totals[key]
-		all = sum{all.holds + n.holds, all.unknown + n.unknown, all.wrong + n.wrong}
+		all = sum{holds: all.holds + n.holds, unknown: all.unknown + n.unknown, wrong: all.wrong + n.wrong}
+		switch surface, _, _ := strings.Cut(key, " "); {
+		case n.matches == 0:
+			t.Logf("%s: no example expects a match", key)
+		case n.found == 0 && finished[surface]:
+			t.Errorf("%s: no example matches, so its controls show nothing", key)
+		}
 		if n.unknown+n.wrong > 0 {
 			t.Logf("%s: %d hold, %d unknown, %d wrong", key, n.holds, n.unknown, n.wrong)
 		}

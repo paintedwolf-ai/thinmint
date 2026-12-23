@@ -7,7 +7,7 @@ import (
 
 func TestBypassRequiresTwoSuccessfulAlternatives(t *testing.T) {
 	files := map[string]string{
-		"branch_test.go": `package p
+		"branch_test.go": `package p; import "testing"; import "strings"
 func TestCompare(t *testing.T){
  got:=render()
  if !matches(got,want){

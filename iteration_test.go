@@ -27,7 +27,7 @@ func scanCurrent(t *testing.T, opts engine.Options) *engine.Report {
 func TestLoopAnswers(t *testing.T) {
 	cases := map[string][2]string{
 		"test_answer.py": {"def test_a():\n for x in items():\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
-		"answer_test.go": {`package p
+		"answer_test.go": {`package p; import "testing"
 import s "slices"
 func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
 		"answer.rs": {`#[test] fn probe(){for x in items(){let y=pick(x);assert!(["red","blue"].contains(&y));%s}}`, "assert_eq!(y,x);"},
@@ -112,7 +112,7 @@ func TestIterationShapes(t *testing.T) {
 		"test_single.py": "def test_one():\n for k in keys():\n  assert len(lookup(k))==1\n",
 		"one.test.js":    `it("one",()=>{for(const k of keys()){expect(lookup(k)).toHaveLength(1)}})`,
 		"list.rs":        `#[test] fn one(){for k in keys(){let xs: Vec<i32> = lookup(k); assert_eq!(xs.len(),1);}}`,
-		"list_test.go": `package p
+		"list_test.go": `package p; import "testing"
 func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}}}`,
 	}
 	scanRevisions(t, files, files)
@@ -136,12 +136,12 @@ const Zero=0
 func Inputs()[]int{return append([]int(nil),inputs...)}
 func Colors()[]string{return []string{"blue","red"}}
 func Paint(x int)string{if x==1{return "red"};return "blue"}`,
-		"palette/specific_test.go": `package palette
+		"palette/specific_test.go": `package palette; import "testing"
 func TestMappings(t *testing.T){
  if Paint(1)!="red"{t.Fatal()}
  if Paint(2)!="blue"{t.Fatal()}
 }`,
-		"palette/range_test.go": `package palette_test
+		"palette/range_test.go": `package palette_test; import "testing"
 import ("slices";p "demo.local/check/palette")
 func TestRange(t *testing.T){
  colors:=p.Colors()

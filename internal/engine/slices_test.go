@@ -11,7 +11,7 @@ import (
 
 func TestSliceIdentityAndUncertainty(t *testing.T) {
 	for path, source := range map[string]string{
-		"calc_test.go":  "package calc\nfunc TestX(t *testing.T){a:=input(2); b:=a; if b!=expected(3){t.Fatal()}}",
+		"calc_test.go":  "package calc; import \"testing\"\nfunc TestX(t *testing.T){a:=input(2); b:=a; if b!=expected(3){t.Fatal()}}",
 		"test_calc.py":  "def test_x():\n    a=input(2)\n    b=a\n    assert b==expected(3)\n",
 		"calc.test.js":  "test('x',()=>{ const a=input(2);const b=a;expect(b).toBe(expected(3)) })",
 		"calc.test.ts":  "test('x',()=>{ const a=input(2);const b=a;expect(b).toBe(expected(3)) })",

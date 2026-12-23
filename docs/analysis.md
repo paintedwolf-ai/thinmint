@@ -64,7 +64,8 @@ A path that neither exists nor is tracked, or that lies outside the repository, 
 | ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file or parse loss prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | The declaration is the same and its facts differ, because another place in the repository changed. |
-| file-only | Another test of the file changed, appeared or went away, or one revision of the file could not be read. Some rules compare the tests of a file with each other. |
+| file-only | One revision of the file could not be read. |
+| sibling | The declaration and its facts are the same, and a test that rules compare it with changed, appeared or went away: another case of the same function, or another row of the same table. Only those rules are asked about it, and it is not in the counts of the run. |
 
 [Parse loss](diagnostics.md) on either side prevents pairing. Line shifts, comments and edits that change no fact drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
 

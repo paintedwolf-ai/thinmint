@@ -63,7 +63,7 @@ func (w *state) compared(c *graph.Check, condition *graph.Value) {
 	}
 	if kinds, ok := comparisons[condition.Name]; ok {
 		c.Operands = []*graph.Value{left, right}
-		if !positive && kinds[0].Ordered() && !total(left) {
+		if !positive && kinds[0].Ordered() && !w.comparable(left, right) {
 			c.Kind, c.Variant = string(kinds[0]), "negated" // NaN is on neither side
 			return
 		}

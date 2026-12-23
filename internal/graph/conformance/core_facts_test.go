@@ -324,6 +324,165 @@ func TestFunctionThatNothingCalls(t *testing.T) {
 	}
 }
 
+// A check that fails when a comparison holds states its opposite only where every
+// two values have an order.
+func TestOppositeOfAnOrder(t *testing.T) {
+	for name, c := range map[string]struct{ result, compares, want string }{
+		"int":                     {"int", "x <= 1", "gt "},
+		"int on the right":        {"int", "1 >= x", "lt "},
+		"text":                    {"string", `x <= "a"`, "gt "},
+		"float":                   {"float64", "x <= 1", "le negated"},
+		"the size":                {"[]int", "len(x) < 1", "ge "},
+		"a type over int":         {"count", "x <= 1", "gt "},
+		"a type over float":       {"price", "x <= 1", "le negated"},
+		"a type from elsewhere":   {"other.Count", "x <= 1", "le negated"},
+		"beside an unknown value": {"int", "x <= rest()", "le negated"},
+	} {
+		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tx := total(1)\n\tif " + c.compares + " {\n\t\tt.Fatal(x)\n\t}\n}\n")
+		files["shop.go"] = "package shop\n\nimport \"example.com/other\"\n\ntype price float64\n\ntype count int\n\nvar _ other.Count\n\nfunc total(n int) " + c.result + " { return value }\n"
+		x := lowered(t, files)
+		if len(x.Checks) != 1 || x.Checks[0].Kind+" "+x.Checks[0].Variant != c.want {
+			t.Errorf("%s: got %d checks, want %q: %+v", name, len(x.Checks), c.want, x.Checks)
+		}
+	}
+	for name, c := range map[string]struct{ result, want string }{"int": {" -> int", "gt "}, "float": {" -> float", "le negated"}, "nothing said": {"", "le negated"}} {
+		x := lowered(t, map[string]string{"shop.py": "def total(n)" + c.result + ":\n    return value\n", "test_shop.py": "from shop import total\n\ndef test_total():\n    assert not total(1) <= 1\n"})
+		if len(x.Checks) != 1 || x.Checks[0].Kind+" "+x.Checks[0].Variant != c.want {
+			t.Errorf("py, %s: got %+v, want %q", name, x.Checks, c.want)
+		}
+	}
+}
+
+// A handler that takes the failure of a check hides it, and the path says so.
+func TestCaughtFailureOfACheck(t *testing.T) {
+	for name, c := range map[string]struct {
+		fails, handler string
+		check, caught  bool
+	}{
+		"its type":               {"assert False", "except AssertionError", true, true},
+		"a type above it":        {"assert False", "except Exception", true, true},
+		"any":                    {"assert False", "except", true, true},
+		"another type":           {"assert False", "except ValueError", true, false},
+		"fail and Exception":     {"pytest.fail()", "except Exception", false, false},
+		"fail and BaseException": {"pytest.fail()", "except BaseException", false, true},
+		"fail and any":           {"pytest.fail()", "except", false, true},
+	} {
+		x := lowered(t, map[string]string{"test_shop.py": "import pytest\n\ndef test_total():\n    try:\n        " + c.fails + "\n    " + c.handler + ":\n        pass\n"})
+		caught, check := false, false
+		for _, p := range x.Paths {
+			for _, e := range p.Exits {
+				caught, check = caught || e.Caught, check || e.Check != nil
+			}
+			if x.IsPathSuccessful(p) != c.caught {
+				t.Errorf("%s: a path succeeds: %v", name, !c.caught)
+			}
+		}
+		if caught != c.caught || check != c.check || len(x.Paths) == 0 {
+			t.Errorf("%s: caught %v, of a check %v, on %d paths", name, caught, check, len(x.Paths))
+		}
+	}
+}
+
+// An expected failure that the test names or uses may be checked further.
+func TestCaughtFailureThatTheTestLooksAt(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want bool
+	}{
+		"no name":          {"with pytest.raises(ValueError):\n        total(1)", false},
+		"a name":           {"with pytest.raises(ValueError) as e:\n        total(1)", true},
+		"a call":           {"pytest.raises(ValueError, total, 1)", false},
+		"a call with name": {"e = pytest.raises(ValueError, total, 1)", true},
+	} {
+		x := lowered(t, map[string]string{"test_shop.py": "import pytest\nfrom shop import total\n\ndef test_total():\n    " + c.body + "\n", "shop.py": "def total(n):\n    raise ValueError(n)\n"})
+		if len(x.Checks) != 1 || (x.Checks[0].Caught != nil) != c.want {
+			t.Errorf("%s: %d checks, want that the failure can be looked at: %v", name, len(x.Checks), c.want)
+		}
+	}
+}
+
+// The code after an expected failure runs if what is thrown is all that the
+// check asks for.
+func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
+	const always, never, open = "always", "never", "unknown"
+	py := func(expects, thrown string) map[string]string {
+		return python("import pytest\nfrom shop import total, make, Local, message\n\ndef fails(x):\n    raise x\n\ndef test_total():\n    with pytest.raises(" + expects + "):\n        raise " + thrown + "\n    assert total(1) == 2\n")
+	}
+	call := func(expects, thrown string) map[string]string {
+		return python("import pytest\nfrom shop import total\n\ndef fails():\n    raise " + thrown + "\n\ndef test_total():\n    pytest.raises(" + expects + ", fails)\n    assert total(1) == 2\n")
+	}
+	gone := func(check, thrown string) map[string]string {
+		return golang("import (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/require\"\n)\n\nfunc TestTotal(t *testing.T) {\n\trequire." + check + "func() { panic(" + thrown + ") })\n\trequire.Equal(t, 2, total(1))\n}\n")
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"type":                       {py("ValueError", "ValueError('x')"), always},
+		"other type":                 {py("ValueError", "KeyError('x')"), never},
+		"tuple with the type":        {py("(KeyError, ValueError)", "ValueError('x')"), always},
+		"tuple with a base":          {py("(KeyError, Exception)", "ValueError('x')"), always},
+		"tuple without it":           {py("(KeyError, TypeError)", "ValueError('x')"), never},
+		"tuple in a tuple":           {py("(KeyError, (TypeError, ValueError))", "ValueError('x')"), always},
+		"tuple with something else":  {py("(KeyError, *make())", "ValueError('x')"), open},
+		"tuple with an unknown type": {py("(KeyError, make())", "ValueError('x')"), open},
+		"message":                    {py("ValueError, match='y'", "ValueError('x')"), open},
+		"message made at run time":   {py("ValueError, match='y'", "ValueError(message())"), open},
+		"message and another type":   {py("ValueError, match='y'", "KeyError('x')"), never},
+		"message that is null":       {py("ValueError, match=None", "ValueError('x')"), always},
+		"called":                     {call("ValueError", "ValueError('x')"), always},
+		"called, other type":         {call("(KeyError, TypeError)", "ValueError('x')"), never},
+		"called, base in a tuple":    {call("(KeyError, Exception)", "ValueError('x')"), always},
+		"made by a function":         {py("ValueError", "make()"), open},
+
+		"go panic":                {gone("Panics(t, ", "3"), always},
+		"go value":                {gone("PanicsWithValue(t, \"x\", ", "\"x\""), always},
+		"go other value":          {gone("PanicsWithValue(t, \"y\", ", "\"x\""), never},
+		"go other number":         {gone("PanicsWithValue(t, 3, ", "4"), never},
+		"go number and real":      {gone("PanicsWithValue(t, 3, ", "3.0"), open},
+		"go value made elsewhere": {gone("PanicsWithValue(t, \"y\", ", "total(1)"), open},
+		"go message":              {gone("PanicsWithError(t, \"y\", ", "total(1)"), open},
+	} {
+		x := lowered(t, c.files)
+		last := x.Checks[len(x.Checks)-1]
+		got := never
+		for _, p := range x.Paths {
+			if !slices.Contains(p.Checks, last) {
+				continue
+			}
+			if got = always; p.Unknown {
+				got = open
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: the check after it runs: %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+// What a handler takes of a value that nothing is known of is not known.
+func TestHandlerOfAnUnknownFailure(t *testing.T) {
+	for thrown, certain := range map[string]bool{"make_error()": false, "ValueError('x')": true, "local()": false} {
+		x := lowered(t, python("def local():\n    return ValueError('x') if flag() else SystemExit()\n\ndef test_total():\n    try:\n        raise "+thrown+"\n    except Exception:\n        pass\n"))
+		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return p.HasCaughtFailure() && !p.Unknown }); got != certain {
+			t.Errorf("raise %s: a path on which it is surely caught: %v", thrown, got)
+		}
+	}
+}
+
+// An expected failure that takes anything is broad, and one that also asks for a
+// message is not.
+func TestBreadthOfAnExpectedFailure(t *testing.T) {
+	for expects, want := range map[string]string{
+		"Exception": "root_failure", "ValueError": "", "Exception, match='x'": "", "(ValueError, Exception)": "root_failure", "(KeyError, ValueError)": "",
+	} {
+		x := lowered(t, python("import pytest\nfrom shop import total\n\ndef test_total():\n    with pytest.raises("+expects+"):\n        total(1)\n"))
+		if c := x.Checks[0]; c.Kind != "throws" || c.Variant != want {
+			t.Errorf("%s: %s %q, want throws %q", expects, c.Kind, c.Variant, want)
+		}
+	}
+}
+
 // checked says that a check of the test runs on a path.
 func checked(x *graph.Test) bool {
 	return slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return len(p.Checks) > 0 })
@@ -393,6 +552,34 @@ func TestSubtestCheckThatMayNotRun(t *testing.T) {
 		open := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool { return u.MayCheck })
 		if len(x.Elsewhere) != c.elsewhere || open != c.open {
 			t.Errorf("%s: %d checks elsewhere and open %v, for %v", name, len(x.Elsewhere), open, x.Reasons)
+		}
+	}
+}
+
+func TestValueThatIsReplacedBeforeItIsRead(t *testing.T) {
+	const python, goHead = "from prod import bump\n\n\ndef test_a(rows):\n", "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n"
+	for name, c := range map[string]struct {
+		python, golang string
+		lost           bool
+	}{
+		"replaced":                       {"    got = bump(1)\n    got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tgot = 2\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", true},
+		"in one branch":                  {"    got = bump(1)\n    if ready():\n        got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tif ready() {\n\t\tgot = 2\n\t}\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+		"in a loop":                      {"    got = bump(1)\n    for row in rows:\n        got = row\n    assert got == 2\n", "\tgot := bump(1)\n\tfor _, row := range rows() {\n\t\tgot = row\n\t}\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+		"read in the next round":         {"    last = 0\n    while more(last):\n        last = bump(1)\n    last = 2\n    assert last == 2\n", "\tlast := 0\n\tfor more(last) {\n\t\tlast = bump(1)\n\t}\n\tlast = 2\n\tif last != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+		"read by a function before":      {"    got = bump(1)\n    def show():\n        return got\n    first = show()\n    got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tshow := func() int { return got }\n\tfirst := show()\n\tgot = 2\n\tif got != 2 {\n\t\tt.Fatal(first)\n\t}\n}\n", false},
+		"read by code that may have run": {"    got = bump(1)\n    register(lambda: got)\n    got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tregister(func() int { return got })\n\tgot = 2\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"prod.py": "def bump(n):\n    return n + 1\n", "test_a.py": python + c.python},
+			"go": {"prod.go": "package a\n\nfunc bump(n int) int { return n + 1 }\n", "a_test.go": goHead + c.golang},
+		} {
+			lost := false
+			for _, v := range lowered(t, files).Values {
+				lost = lost || v.Killed
+			}
+			if lost != c.lost {
+				t.Errorf("%s, %s: replaced before it was read is %t", surface, name, lost)
+			}
 		}
 	}
 }

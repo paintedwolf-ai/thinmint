@@ -13,7 +13,7 @@ func process(xs []int) []int{return xs}
 func processMap(xs map[string]int) map[string]int{return xs}
 func ids() []int{return []int{1,2}}
 func total(xs []int) (int, error){return len(xs), nil}`,
-		"list_test.go": `package p
+		"list_test.go": `package p; import "testing"
 func TestSize(t *testing.T){x:=process([]int{1,2});if len(x)!=2{t.Fatal()}}
 func TestOpaque(t *testing.T){x:=opaque([]int{1,2});if len(x)!=2{t.Fatal()}}
 func TestCount(t *testing.T){x:=ids();if len(x)!=2{t.Fatal()}}

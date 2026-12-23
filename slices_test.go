@@ -14,7 +14,7 @@ func TestResultSliceBoundaries(t *testing.T) {
 		"guard/check.go": `package guard
 import "testing"
 func OK(tb testing.TB, e error) {tb.Helper(); if e!=nil {tb.Fatal(e)}}`,
-		"text_test.go": `package demo
+		"text_test.go": `package demo; import "testing"; import "strings"
 import "example.test/demo/guard"
 func TestFragments(t *testing.T) {
  text,err:=format("red")

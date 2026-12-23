@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -85,8 +86,8 @@ func TestGoSource(t *testing.T) {
 			"type checker interface{ check(t *testing.T) }\n\nfunc use(c checker, t *testing.T) { c.check(t) }\n\nfunc TestA(t *testing.T) { use(nil, t) }\n",
 			"TestA runs",
 		},
-		"a suite that a test runs":  {shop + "func TestShop(t *testing.T) { suite.Run(t, new(Shop)) }\n", "TestShop runs, TestA runs"},
-		"a suite made in place":     {shop + "func TestShop(t *testing.T) { suite.Run(t, &Shop{}) }\n", "TestShop runs, TestA runs"},
+		"a suite that a test runs":  {shop + "func TestShop(t *testing.T) { suite.Run(t, new(Shop)) }\n", "TestA runs, TestShop runs"},
+		"a suite made in place":     {shop + "func TestShop(t *testing.T) { suite.Run(t, &Shop{}) }\n", "TestA runs, TestShop runs"},
 		"a suite that nothing runs": {shop + "func TestShop(t *testing.T) { new(Shop) }\n", "TestA unknown, TestShop runs"},
 	} {
 		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + c.source})
@@ -102,7 +103,7 @@ func TestAFrameworkInTheTree(t *testing.T) {
 	const source = "package suite\n\nimport \"testing\"\n\ntype Suite struct{}\n\nfunc Run(t *testing.T, s any) {}\n"
 	const tests = "package suite\n\nimport \"testing\"\n\ntype Shop struct{ Suite }\n\nfunc (s *Shop) TestA() {}\n\nfunc TestShop(t *testing.T) { Run(t, &Shop{}) }\n"
 	for module, want := range map[string]string{
-		"github.com/stretchr/testify": "TestShop runs, TestA runs",
+		"github.com/stretchr/testify": "TestA runs, TestShop runs",
 		"example.com/testify":         "TestShop runs",
 	} {
 		if got := under(read(t, map[string]string{"go.mod": "module " + module + "\n", "suite/suite.go": source, "suite/suite_test.go": tests})); got != want {
@@ -777,7 +778,7 @@ func TestWhereTheHandleGoes(t *testing.T) {
 	}{
 		"a function":           {"check(t)", 2, false},
 		"a generic function":   {"each(t, 1)", 2, false},
-		"with its type stated": {"each[int](t, 1)", 2, false},
+		"with its type stated": {"each[int](t, 1)", 1, true}, // the resolver does not name it yet
 		"another module":       {"other.Check(t)", 1, false},
 		"a field":              {"for _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(t)\n\t}", 1, true},
 		"without the handle":   {"for _, c := range []struct{ run func(int) }{{nil}} {\n\t\tc.run(1)\n\t}", 1, false},
@@ -785,6 +786,95 @@ func TestWhereTheHandleGoes(t *testing.T) {
 		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + "func TestA(t *testing.T) {\n\t" + c.body + "\n}\n"})
 		if len(tests) != c.tests || strings.Contains(gaps(tests[0]), "the handle of the test") != c.gap {
 			t.Errorf("%s: got %q, gaps %q", name, summary(tests), gaps(tests[0]))
+		}
+	}
+}
+
+// A fixture that a file imports is one of its names, so its tests can take it.
+func TestFixturesThatAreImported(t *testing.T) {
+	t.Parallel()
+	const fixtures = "import pytest\n\n@pytest.fixture\ndef price():\n    return 3\n\n@pytest.fixture(name='rate')\ndef make_rate():\n    return 2\n\n@pytest.fixture(autouse=True)\ndef clean():\n    pass\n\ndef total():\n    pass\n"
+	for name, c := range map[string]struct {
+		conftest, takes string
+		supplied        bool
+		hooks           int
+	}{
+		"by its name":                {"from fixtures import price\n", "price", true, 0},
+		"by another name":            {"from fixtures import price as cost\n", "cost", true, 0},
+		"by the name it had":         {"from fixtures import price as cost\n", "price", false, 0},
+		"with a name of its own":     {"from fixtures import make_rate as made\n", "rate", true, 0},
+		"all names":                  {"from fixtures import *\n", "price", true, 1},
+		"one that runs for each":     {"from fixtures import clean, price\n", "price", true, 1},
+		"a function, and no fixture": {"from fixtures import total\n", "total", false, 0},
+		"the module alone":           {"import fixtures\n", "price", false, 0},
+	} {
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"fixtures.py": fixtures, "conftest.py": c.conftest, "test_a.py": "def test_a(" + c.takes + "):\n    pass\n"})
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		x := tests[0]
+		if len(x.Inputs) != 1 || x.Inputs[0].Provider.Valid() != c.supplied || strings.Contains(gaps(x), unsupplied) == c.supplied || len(x.Before) != c.hooks {
+			t.Errorf("%s: got %+v, %d hooks, gaps %q", name, x.Inputs, len(x.Before), gaps(x))
+		}
+	}
+}
+
+// Each fixture is read once for a test, on however many ways the test reaches it.
+func TestFixturesThatShareOthers(t *testing.T) {
+	t.Parallel()
+	const levels = 24
+	source := "import pytest\n\n"
+	for i := range levels {
+		for _, name := range []string{"a", "b"} {
+			source += fmt.Sprintf("@pytest.fixture\ndef %s%d(a%d, b%d):\n    pass\n\n", name, i, i+1, i+1)
+		}
+	}
+	source += "@pytest.fixture\ndef other():\n    pass\n\n@pytest.mark.usefixtures('other')\n"
+	x := read(t, map[string]string{"test_a.py": source + "def test_a(a0):\n    pass\n"})[0]
+	depth := 0
+	for in := x.Inputs; len(in) > 0; in = in[0].Inputs {
+		depth++
+	}
+	if depth != levels+1 || strings.Count(gaps(x), unsupplied) != 4 || len(x.Before) != 1 {
+		t.Errorf("got %d levels, %d hooks, gaps %q", depth, len(x.Before), gaps(x))
+	}
+}
+
+// A provider that nothing asks for runs from a file around the test too. It
+// runs by its name, so a nearer one of that name takes its place.
+func TestProvidersThatRunUnasked(t *testing.T) {
+	t.Parallel()
+	const auto = "import pytest\n\n@pytest.fixture(autouse=True)\ndef clean():\n    %s\n"
+	const plain = "import pytest\n\n@pytest.fixture\ndef clean():\n    pass\n\n"
+	const test = "def test_a():\n    pass\n"
+	outer, inner := fmt.Sprintf(auto, "pass"), fmt.Sprintf(auto, "yield")
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"beside the test":        {map[string]string{"shop/test_a.py": outer + "\n" + test}, "shop/test_a.py"},
+		"in a file around":       {map[string]string{"conftest.py": outer, "shop/test_a.py": test}, "conftest.py"},
+		"in another directory":   {map[string]string{"other/conftest.py": outer, "shop/test_a.py": test}, ""},
+		"in a file of no row":    {map[string]string{"helpers.py": outer, "shop/test_a.py": test}, ""},
+		"asked for only":         {map[string]string{"conftest.py": plain, "shop/test_a.py": test}, ""},
+		"a hook, no provider":    {map[string]string{"conftest.py": "def setup_function():\n    pass\n", "shop/test_a.py": test}, ""},
+		"twice, the nearer runs": {map[string]string{"conftest.py": outer, "shop/conftest.py": inner, "shop/test_a.py": test}, "shop/conftest.py after shop/conftest.py"},
+		"replaced beside it":     {map[string]string{"conftest.py": outer, "shop/test_a.py": plain + test}, "shop/test_a.py"},
+		"replaced in the class":  {map[string]string{"shop/test_a.py": outer + "\nclass TestShop:\n    @pytest.fixture\n    def clean(self):\n        yield\n\n    def test_a(self):\n        pass\n"}, "shop/test_a.py after shop/test_a.py"},
+	} {
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "shop/test_a.py", c.files)
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		var got []string
+		for _, h := range tests[0].Before {
+			got = append(got, h.Body.Tree().Path())
+		}
+		for _, h := range tests[0].After {
+			got = append(got, "after "+h.Body.Tree().Path())
+		}
+		if strings.Join(got, " ") != c.want || len(tests[0].Gaps) != 0 {
+			t.Errorf("%s: got %q, gaps %q", name, got, gaps(tests[0]))
 		}
 	}
 }

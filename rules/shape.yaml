@@ -15,6 +15,8 @@ rules:
   witness: observation_trace
   risk: Replacing a field with a different value of the same type can preserve every modeled check of this result.
   advice: If the operation should preserve or transform data, check the resulting values against the input.
+  unsupported:
+    go: No check of a type is modeled for Go.
   examples:
   - name: js_match
     surface: js
@@ -212,34 +214,6 @@ rules:
         def test_checks_nothing():
             verify()
             compute(1)
-  - name: go_partly_resolved_verify
-    surface: go
-    expect: unknown
-    files:
-      recorder.go: |
-        package shop
-
-        import "testing"
-
-        type Recorder struct{ want, got int }
-
-        func (r *Recorder) Expect(n int) { r.want = n }
-
-        func (r *Recorder) Verify(t testing.TB) {
-          if r.got != r.want {
-            t.Errorf("got %d of %d", r.got, r.want)
-          }
-        }
-      recorder_test.go: |
-        package shop
-
-        import "testing"
-
-        func TestRecorder(t *testing.T) {
-          r := &Recorder{}
-          r.Expect(1)
-          r.Verify(t)
-        }
   - name: py_swallowed_failure_match
     surface: py
     expect: match
@@ -259,22 +233,44 @@ rules:
                     raise AssertionError
             except Exception:
                 pass
-  - name: py_swallowed_unresolved_constructor
+  - name: py_fails_control
     surface: py
-    expect: unknown
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        import pytest
+        from prod import compute
+        def test_only_runs():
+            compute(1)
+            pytest.fail()
+  - name: py_no_effect_match
+    surface: py
+    expect: match
     files:
       prod.py: |
         def compute(x):
             return x + 1
       test_exec.py: |
         from prod import compute
-        def test_swallows():
-            found = compute(1)
-            try:
-                if found != 2:
-                    raise AssertionError("bad")
-            except Exception:
-                pass
+        def test_only_runs():
+            compute(1)
+            compute(1) == 2
+  - name: py_after_return_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_only_runs():
+            compute(1)
+            return
+            assert compute(1) == 2
   - name: rs_unresolved_constructor
     surface: rs
     expect: unknown
@@ -333,6 +329,37 @@ rules:
             compute(1)
             checks.Verify(t)
         }
+  - name: go_fails_control
+    surface: go
+    expect: clear
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            compute(1)
+            t.Fatal()
+        }
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+  - name: go_after_return_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            compute(1)
+            return
+            if compute(1) != 2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
   - name: js_match
     surface: js
     expect: match

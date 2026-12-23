@@ -25,7 +25,7 @@ func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 func TestObservationIdentity(t *testing.T) {
 	cases := map[string]string{
 		"test_order.py": "def test_order():\n x=load()\n y=x\n assert y is not None\n assert y.id == 2\n assert x == y\n",
-		"order_test.go": "package order\nfunc TestOrder(t *testing.T){x:=load(); y:=x; if y==nil{t.Fatal()};if y.id!=2{t.Fatal()};if x!=y{t.Fatal()}}",
+		"order_test.go": "package order; import \"testing\"\nfunc TestOrder(t *testing.T){x:=load(); y:=x; if y==nil{t.Fatal()};if y.id!=2{t.Fatal()};if x!=y{t.Fatal()}}",
 		"order.rs":      "#[test] fn order(){let x=load(); let y=x; assert!(y.is_some()); assert_eq!(y.id,2); assert_eq!(x,y);}",
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
@@ -81,7 +81,7 @@ func TestObservationScope(t *testing.T) {
 }
 
 func TestPossibleWriteCannotProveAConstraint(t *testing.T) {
-	a, g := traceTest(t, "read_test.go", "package read\nfunc TestRead(t *testing.T){x:=box{};fill(&x);if x.id!=2{t.Fatal()}}")
+	a, g := traceTest(t, "read_test.go", "package read; import \"testing\"\nfunc TestRead(t *testing.T){x:=box{};fill(&x);if x.id!=2{t.Fatal()}}")
 	for _, op := range g.Operations {
 		if op.Name == "fill" {
 			info := a.insights(g)[op]

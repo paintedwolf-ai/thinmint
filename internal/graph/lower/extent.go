@@ -1,13 +1,10 @@
 package lower
 
 import (
-	"slices"
-
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // extent runs the subject of a check, and judges how it ends.
@@ -65,79 +62,6 @@ func (r *reading) subject(s checks.Subject) *graph.Value {
 		return c.apply(fn)
 	}
 	return c.unresolved("unresolved call")
-}
-
-// failures are the types that a check expects or a row accepts. Without one,
-// any failure will do.
-func (r *reading) failures(s checks.Step) []syntax.Node {
-	var out []syntax.Node
-	for _, o := range s.Operands {
-		if o.Role == frameworks.AsFailure && o.Node.Valid() {
-			out = append(out, o.Node)
-		}
-	}
-	return out
-}
-
-// expected judges the extent of an expected failure. It holds on a path where a
-// failure that it accepts leaves the extent, and fails on every other.
-func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*graph.Value, region *graph.Region) *graph.Value {
-	types := r.failures(s)
-	completed := r.now
-	var held []flow
-	var what failure
-	for _, l := range out {
-		accepts := no
-		if l.thrown() {
-			accepts = min(r.accepts(types, l.failure), r.passes(s.Row.NeverAccepts, types, l.failure))
-		}
-		if accepts != no {
-			held = append(held, r.catch(l, accepts))
-			what = what.or(l.failure)
-		}
-		if accepts != yes {
-			r.out = append(r.out, l.unless(accepts))
-		}
-	}
-	r.now = completed
-	if r.now.live() {
-		r.sometimesIf(len(held) > 0, func() { r.fail(s.At, s.Row, nil) })
-	}
-	r.now = r.join(base, append(held, r.now)...)
-	outer := r.region
-	r.region = region // the check is about what runs in it
-	c := r.newCheck(s.At, string(s.Kind), operands...)
-	r.region = outer
-	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
-		c.Kind = "condition"
-	}
-	c.Fatal = failing(s.Row)
-	for _, t := range types {
-		id := r.Identity(t)
-		if r.broad(id) {
-			c.Variant = "root_failure"
-		}
-		c.ExpectedFailures = append(c.ExpectedFailures, typeNamed(id, t))
-	}
-	if len(types) == 0 && !slices.Contains(s.Unknown, "operands") {
-		c.Variant = "any"
-	}
-	c.Caught = r.keep(&graph.Value{Span: c.Span, Kind: "exception"})
-	r.about[c.Caught] = about{failure: &what}
-	r.record(c)
-	return c.Caught
-}
-
-// typeNamed is the full name of a type. One of the project is told apart by
-// where it stands.
-func typeNamed(id resolve.Identity, t syntax.Node) string {
-	if id.Outcome == resolve.Definite {
-		return id.Decl.Tree().Path() + "#" + id.Decl.Name()
-	}
-	if name := id.FullName(); name != "" {
-		return name
-	}
-	return textOf(t)
 }
 
 // protected runs what a row says is like a try: suppress, runCatching or the

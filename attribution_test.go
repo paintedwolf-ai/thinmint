@@ -24,7 +24,7 @@ func TestDeclarationChanges(t *testing.T) {
 	}
 	opts := engine.Options{Base: "HEAD", Diagnostics: true, Workers: 1}
 	all := scanCurrent(t, opts)
-	expected := map[string]string{"test_local": "modified", "test_extra": "added", "test_consumer": "dependency", "test_move": "moved", "test_sibling": "file-only", "repeat": "ambiguous", "repeat #2": "ambiguous"}
+	expected := map[string]string{"test_local": "modified", "test_extra": "added", "test_consumer": "dependency", "test_move": "moved", "repeat": "ambiguous", "repeat #2": "ambiguous"}
 	got := map[string]string{}
 	for _, u := range all.Diagnostics {
 		got[u.Test] = u.Change
@@ -35,6 +35,16 @@ func TestDeclarationChanges(t *testing.T) {
 	for _, g := range all.Groups {
 		if g.Change != expected[g.Test] {
 			t.Errorf("wrong group %+v", g)
+		}
+	}
+	for _, g := range all.Groups {
+		if g.Test == "test_sibling" {
+			t.Errorf("a rule about one test reports a test that did not change: %+v", g.Findings)
+		}
+	}
+	for _, f := range all.Resolved {
+		if f.Test == "test_sibling" {
+			t.Errorf("a finding that is still there is reported as resolved: %+v", f)
 		}
 	}
 	opts.Direct = true

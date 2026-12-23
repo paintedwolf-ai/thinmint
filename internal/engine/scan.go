@@ -402,22 +402,9 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 			}
 			continue
 		}
-		r.Run.Tests++
-		r.Run.Languages[t.Lang]++
-		if t.Skipped {
-			r.Run.Skipped++
+		if reason != sibling {
+			r.count(t)
 		}
-		if t.Incomplete() {
-			r.Run.Unresolved++
-			r.Run.Unknowns.Extents[t.Widest().String()]++
-			for _, cause := range t.Reasons {
-				r.Run.Unknowns.Causes[cause]++
-			}
-		}
-		if len(t.Checks) == 0 && !t.Skipped {
-			r.Run.Unrecognized++
-		}
-		r.Run.Checks += len(t.Checks)
 		label := t.Name
 		if label == "" {
 			label = "anonymous"
@@ -432,6 +419,26 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 	return selected, groups, families
 }
 
+// count adds a test to the numbers of the run.
+func (r *Report) count(t *graph.Test) {
+	r.Run.Tests++
+	r.Run.Languages[t.Lang]++
+	if t.Skipped {
+		r.Run.Skipped++
+	}
+	if t.Incomplete() {
+		r.Run.Unresolved++
+		r.Run.Unknowns.Extents[t.Widest().String()]++
+		for _, cause := range t.Reasons {
+			r.Run.Unknowns.Causes[cause]++
+		}
+	}
+	if len(t.Checks) == 0 && !t.Skipped {
+		r.Run.Unrecognized++
+	}
+	r.Run.Checks += len(t.Checks)
+}
+
 func (r *Report) unpaired(t *graph.Test) {
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 }
@@ -440,6 +447,9 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 	domains := fileDomains(tests)
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
+		if g.Change == sibling {
+			continue
+		}
 		if !t.Skipped {
 			a := newArena()
 			a.domains = domains
@@ -654,23 +664,57 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	return ""
 }
 
-// changeReasons gives the reason for each test of a file. Some rules compare the
-// tests of a file with each other, so when one of them changed, appeared or went
-// away, the others can get another answer too.
+// sibling is the reason of a test that is the same, while one that it is compared
+// with is not. Only the rules that compare tests are asked about it.
+const sibling = "sibling"
+
+// changeReasons gives the reason for each test of a file. Some rules compare
+// tests with each other, so when one of them changed, appeared or went away,
+// those it is compared with can get another answer too.
 func changeReasons(tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, reason func(*graph.Test) string) map[*graph.Test]string {
 	out := map[*graph.Test]string{}
 	stay := map[*graph.Test]bool{}
-	touched := false
-	for _, t := range tests {
-		out[t] = reason(t)
-		stay[paired[t]] = true
-		touched = touched || out[t] != ""
-	}
-	touched = touched || slices.ContainsFunc(previous, func(t *graph.Test) bool { return !stay[t] })
-	for t, why := range out {
-		if touched && why == "" {
-			out[t] = "file-only"
+	touched := map[string]bool{}
+	touch := func(t *graph.Test) {
+		for _, key := range comparedAs(t) {
+			touched[key] = true
 		}
+	}
+	for _, t := range tests {
+		prev := paired[t]
+		out[t], stay[prev] = reason(t), true
+		if out[t] != "" {
+			touch(t)
+			touch(prev)
+		}
+	}
+	for _, t := range previous {
+		if !stay[t] {
+			touch(t)
+		}
+	}
+	for t, why := range out {
+		if why == "" && slices.ContainsFunc(comparedAs(t), func(key string) bool { return touched[key] }) {
+			out[t] = sibling
+		}
+	}
+	return out
+}
+
+// comparedAs names the family and the table of a test, alike in both revisions.
+func comparedAs(t *graph.Test) []string {
+	if t == nil {
+		return nil
+	}
+	var out []string
+	if key := bucket(t); key != "" {
+		if op := producer(t).Origin; op != nil && op.StableTarget != "" {
+			key = op.StableTarget // the target holds an offset, which moves
+		}
+		out = append(out, "family\x00"+key)
+	}
+	if len(t.Parameters) > 0 {
+		out = append(out, digest("table", scopedKey(t, ""), string(t.DeclarationHash[:])))
 	}
 	return out
 }

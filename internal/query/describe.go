@@ -147,6 +147,28 @@ func (p *Plan) RuleFacts(id string) []string {
 	return slices.Sorted(maps.Keys(required))
 }
 
+// Words returns the words from closed lists that the rules and predicates ask
+// facts about, each after the name of its fact.
+func (p *Plan) Words() []string {
+	var out []string
+	var walk func(*expression)
+	walk = func(e *expression) {
+		for _, a := range e.args {
+			if e.op == "fact" && a.op == "substitute" {
+				out = append(out, e.name+" "+a.name)
+			}
+			walk(a)
+		}
+	}
+	for _, defs := range []map[string]*expression{p.rules, p.predicates} {
+		for _, root := range defs {
+			walk(root)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 func formatFactLine(name string, sig []string, meta FactMeta, shown []string) string {
 	line := fmt.Sprintf("- `%s(%s)`", name, strings.Join(sig, ", "))
 	if meta.Description != "" {

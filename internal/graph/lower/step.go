@@ -129,7 +129,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	}
 	operands := r.operands(s.At, s.Operands)
 	for _, g := range s.Gaps {
-		r.valueOf(g.At)
+		if g.At != s.At { // what is missing has the place of the call
+			r.valueOf(g.At)
+		}
 	}
 	if ofDouble(s) {
 		return doubles{r}.step(s, operands)
@@ -157,7 +159,11 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	case "step":
 		return subject
 	case "failure":
-		r.fail(s.At, s.Row, nil)
+		what := raised(s.Row.Throws)
+		if len(operands) == 1 && s.Operands[0].Role == frameworks.AsArguments && s.Row.Throws == "" {
+			what.value = operands[0]
+		}
+		r.failWith(what, s.At, s.Row, nil)
 		return nil
 	case "skip":
 		r.skip(s)
@@ -314,11 +320,19 @@ func (r *reading) skip(s checks.Step) {
 
 // fail does what the failure of a check or of a failing call does.
 func (r *reading) fail(at syntax.Node, row *frameworks.CheckRow, check *graph.Check) {
-	l := leaving{by: byFailure, failure: raised(row.Throws)}
+	r.failWith(raised(row.Throws), at, row, check)
+}
+
+func (r *reading) failWith(what failure, at syntax.Node, row *frameworks.CheckRow, check *graph.Check) {
+	l := leaving{by: byFailure, failure: what}
 	switch row.Failure {
 	case "record":
 		r.recordFailure(r.span(at), check)
 		return
+	case "throw":
+		if check != nil {
+			l.by = byThrow
+		}
 	case "end_function":
 		l.by, l.to, l.settled = byFailure, r.frame.target, true
 	case "end_test":

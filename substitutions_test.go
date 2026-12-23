@@ -23,7 +23,7 @@ func TestJointReplacementScope(t *testing.T) {
 		}
 		files["test_"+name+".py"] = body
 	}
-	files["views_test.go"] = `package sample
+	files["views_test.go"] = `package sample; import "testing"; import "strings"
 func TestViews(t *testing.T){
  data:=render("alpha beta")
  if !strings.Contains(data,"alpha"){t.Fatal()}

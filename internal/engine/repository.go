@@ -117,6 +117,8 @@ func excluded(path string) bool {
 
 const fileLimit = 4 << 20
 
+var errMissing = errors.New("missing from the work tree")
+
 // workingFile reads a repository-relative path without following links.
 func (c checkout) workingFile(rel string) ([]byte, error) {
 	if !filepath.IsLocal(filepath.FromSlash(rel)) {
@@ -124,14 +126,20 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 	}
 	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
 		info, e := os.Lstat(c.file(d))
+		if errors.Is(e, os.ErrNotExist) {
+			return nil, errMissing
+		}
 		if e != nil || !info.IsDir() {
 			return nil, fmt.Errorf("unsafe parent")
 		}
 	}
 	name := c.file(rel)
 	info, e := os.Lstat(name)
+	if errors.Is(e, os.ErrNotExist) {
+		return nil, errMissing
+	}
 	if e != nil || !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("missing or nonregular")
+		return nil, fmt.Errorf("nonregular")
 	}
 	if info.Size() > fileLimit {
 		return nil, fmt.Errorf("larger than 4 MiB")

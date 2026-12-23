@@ -335,7 +335,7 @@ func (s *selection) mayHoldTests(root checkout, name string) bool {
 		return false
 	}
 	data, err := root.workingFile(name)
-	if errors.Is(err, os.ErrNotExist) && s.oids[name] != "" {
+	if errors.Is(err, errMissing) && s.oids[name] != "" {
 		data, err = blob(s.oids[name])
 	}
 	if err != nil {

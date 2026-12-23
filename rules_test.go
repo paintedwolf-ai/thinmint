@@ -76,7 +76,7 @@ func rulePairs() []rulePair {
 	loop := func(path, source, guard string) {
 		pairs = append(pairs, rulePair{"T621", path, "", fmt.Sprintf(source, ""), fmt.Sprintf(source, guard)})
 	}
-	loop("rows_test.go", `package p
+	loop("rows_test.go", `package p; import "testing"
 func TestRows(t *testing.T){ rows:=fetch(); %s for _,row:=range rows{if row==nil{t.Fatal()}} }`, "if len(rows)==0{t.Fatal()};")
 	loop("lib.rs", `#[test] fn rows(){let rows=fetch(); %s for row in rows{assert!(row.valid());}}`, "assert_ne!(rows.len(),0);")
 	for _, ext := range []string{"js", "ts", "tsx"} {

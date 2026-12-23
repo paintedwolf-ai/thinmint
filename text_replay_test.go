@@ -10,7 +10,7 @@ import (
 
 func TestReplayText(t *testing.T) {
 	files := map[string]string{
-		"example_test.go": `package p
+		"example_test.go": `package p; import "testing"; import "strings"
 func TestBoundary(t *testing.T){if !strings.HasPrefix(convert("red blue"),"red"){t.Fatal()}}
 `,
 		"text.rs": `#[test] fn boundary(){assert!(convert("red blue").ends_with("blue"));}

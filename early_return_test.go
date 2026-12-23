@@ -9,7 +9,7 @@ import (
 func TestReturnOnObservedResult(t *testing.T) {
 	files := map[string]string{
 		"calc.go": "package p\nfunc next(x int) int { return x+1 }",
-		"calc_test.go": `package p
+		"calc_test.go": `package p; import "testing"
 func TestBypass(t *testing.T){x:=next(3);if x==0{return};if x!=4{t.Fatal()}}
 func TestFailed(t *testing.T){x:=next(3);if x==0{t.Error("missing");return};if x!=4{t.Fatal()}}
 func TestSkip(t *testing.T){x:=next(3);if x==0{t.Skip();return};if x!=4{t.Fatal()}}
