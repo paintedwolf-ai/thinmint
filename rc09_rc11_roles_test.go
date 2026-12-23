@@ -88,10 +88,7 @@ fn unmodeled_escape_expected() {
 ` + failingRS
 	initFactTestRepo(t, map[string]string{"lib.rs": rustSrc})
 
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
@@ -286,10 +283,7 @@ def test_pytest_raises_specific():
 		"test_raises.py": pySrc,
 	})
 
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)

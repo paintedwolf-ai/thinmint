@@ -22,10 +22,7 @@ test("direct",()=>{const keys=["x"];for(const x of keys){expect(keys).toContain(
 test("index",()=>{const keys=["x"];for(const x in keys){expect(keys).toContain(x)}})`,
 	}
 	scanRevisions(t, files, files)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	r, err := engine.Scan(p, engine.Options{Severity: "low", Workers: 1, Rules: []string{"T660", "T661"}})
 	if err != nil {
 		t.Fatal(err)
