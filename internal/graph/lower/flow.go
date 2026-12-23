@@ -123,6 +123,7 @@ type doubted struct{ check *graph.Check }
 type choice struct {
 	before *choice
 	number int // the same for equal lists of choices
+	depth  int
 	of, is *graph.Value
 	truth  bool
 }
@@ -131,7 +132,22 @@ type choice struct {
 func (m *memory) more(c *choice, of, is *graph.Value, truth bool) *choice {
 	out := &choice{before: c, of: of, is: is, truth: truth}
 	out.number = m.choices.of(c.id(), out)
+	if c != nil {
+		out.depth = c.depth + 1
+	}
 	return out
+}
+
+// common is the end that two lists of choices share.
+func (c *choice) common(o *choice) *choice {
+	for c != o {
+		if o == nil || c != nil && c.depth >= o.depth {
+			c = c.before
+		} else {
+			o = o.before
+		}
+	}
+	return c
 }
 
 func (c *choice) id() int {
@@ -289,6 +305,7 @@ func (h *history) without(seen int) bare {
 
 // record adds an event to every path of the current flow.
 func (w *ways) record(what any) {
+	w.cost.Work += len(w.now.paths)
 	for i := range w.now.paths {
 		w.recordOn(&w.now.paths[i], what)
 	}
@@ -300,7 +317,7 @@ func (w *ways) recordOn(p *path, what any) {
 	}
 	p.last = p.last.then(what)
 	switch what.(type) {
-	case *graph.Check, *graph.Exit, caught:
+	case *graph.Check, *graph.Exit, caught, *graph.Visit:
 		p.seen = w.history.after(p.seen, what)
 		w.changed(nil)
 	}
@@ -308,7 +325,7 @@ func (w *ways) recordOn(p *path, what any) {
 
 // on returns what a value is on this path.
 func (p *path) on(v *graph.Value) *graph.Value {
-	for v != nil && v.Kind == joinKind {
+	for v != nil && v.Kind == graph.JoinKind {
 		c := p.choiceOf(v)
 		if c == nil || c.is == nil {
 			return v
@@ -373,7 +390,9 @@ func (w merging) merge(f flow) flow {
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
 		w.full = true
-		w.tell(unknown{reason: "path limit", at: w.statement, extent: graph.VariableExtent})
+		if w.tell(unknown{reason: "path limit", at: w.statement, extent: graph.VariableExtent}) {
+			w.atLimit("path limit")
+		}
 	}
 	if w.full {
 		out = w.collapse(out)
@@ -484,6 +503,13 @@ func (w merging) settle(paths []path) []path {
 		of    *graph.Value
 		after int
 	}
+	if len(paths) < 2 {
+		return paths
+	}
+	end := paths[0].known // no two paths differ from there on
+	for _, p := range paths[1:] {
+		end = end.common(p.known)
+	}
 	at := map[apart]int{}
 	after := numbers{}
 	out := paths[:0:0]
@@ -491,7 +517,8 @@ next:
 	for _, p := range paths {
 		var keys []apart
 		rest := 0
-		for c := p.known; c != nil; c = c.before {
+		for c := p.known; c != end; c = c.before {
+			w.cost.Work++
 			if c.is != nil || c.join() {
 				rest = after.of(rest, c)
 				continue
@@ -515,7 +542,7 @@ next:
 	return out
 }
 
-func (c *choice) join() bool { return c.of != nil && c.of.Kind == joinKind }
+func (c *choice) join() bool { return c.of != nil && c.of.Kind == graph.JoinKind }
 
 func (m *memory) without(c, drop *choice) *choice {
 	if c == drop {
@@ -618,11 +645,8 @@ func (w *ways) join(base *env, flows ...flow) flow {
 	return merging{w}.merge(out)
 }
 
-// joinKind is the kind of a value that differs between paths.
-const joinKind = "join"
-
 func (w *ways) joined(values []*graph.Value) *graph.Value {
-	v := &graph.Value{Kind: joinKind, Unknown: true}
+	v := &graph.Value{Kind: graph.JoinKind, Unknown: true}
 	for _, x := range values {
 		if x == nil {
 			continue
@@ -670,12 +694,14 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 			no.paths = append(no.paths, p)
 		}
 	}
-	if of, held := w.verdict(guard); of != nil && of.check != nil {
+	if of, held := w.verdict(guard); of != nil {
 		failed := &no
 		if !held {
 			failed = &yes
 		}
-		w.failedOn(failed, of.check)
+		for _, c := range of.checks {
+			w.failedOn(failed, c)
+		}
 	}
 	return yes, no
 }

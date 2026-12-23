@@ -61,7 +61,7 @@ func (w *walker) noticed(of resolve.Identity, op string, names []string) bool {
 		if slices.ContainsFunc(outside, func(b resolve.Base) bool { return b.Outcome == resolve.Unknown }) {
 			return true
 		}
-		w.relies.add(resolve.Assumption{Reason: resolve.OperatorPlain, Name: op, At: outside[0].At})
+		w.relies.Add(resolve.Assumption{Reason: resolve.OperatorPlain, Name: op, At: outside[0].At})
 	}
 	return false
 }

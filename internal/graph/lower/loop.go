@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // loop reads the body once, for an iteration that stands for all of them. What
@@ -107,9 +108,14 @@ func (l *looping) single(guard *graph.Value) *graph.Value {
 func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	l.facts.Guard, l.facts.Items = guard, true
 	least, most := l.size(guard)
-	unsure := least == 0 && most != 0 && !l.mayBeEmpty(guard, map[*graph.Value]bool{})
-	if unsure && guard != nil {
-		guard.Iterates(least, most)
+	mayEmpty := least == 0 && most != 0 && l.mayBeEmpty(guard, map[*graph.Value]bool{})
+	unsure := least == 0 && most != 0 && !mayEmpty
+	if guard != nil {
+		if mayEmpty {
+			guard.MayBeEmpty()
+		} else if unsure {
+			guard.Iterates(least, most)
+		}
 	}
 	if unsure {
 		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent, ofPath: true})
@@ -120,11 +126,17 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
 			none.paths[i].unknown = none.paths[i].unknown || unsure
+			none.paths[i].doubted = none.paths[i].doubted || unsure
 			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 		}
 	}
 	if most == 0 {
 		l.now = flow{env: base.push()}
+	} else if unsure {
+		l.now.paths = slices.Clone(l.now.paths)
+		for i := range l.now.paths {
+			l.now.paths[i].doubted = true
+		}
 	}
 	if most != 1 {
 		l.carried()
@@ -146,26 +158,41 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	return ended
 }
 
-// while repeats as long as a condition holds, or without end.
+// while repeats as long as a condition holds, or without end. The condition is
+// asked first with the values from before the loop. That decides whether the body
+// runs at all. What it finds in a later round is not known.
 func (l *looping) while() flow {
 	base := l.fork()
-	l.carried()
 	test := l.n.One(syntax.PartTest)
 	ended := flow{env: base.push()}
 	first := l.n.Attr(syntax.AttrTests) != "after"
-	decide := func() {
+	decide := func() flow {
 		if !test.Valid() && leftOut(l.n) {
-			return
+			return flow{env: base.push()}
 		}
 		l.facts.Guard = l.value(test)
 		yes, no := l.split(l.facts.Guard)
 		if l.n.Attr(syntax.AttrForm) == "until" {
 			yes, no = no, yes
 		}
-		ended, l.now = l.join(base, ended, no), yes
+		l.now = yes
+		return no
 	}
 	if first {
-		decide()
+		counter := l.counter(test)
+		ended = decide()
+		if counter != nil {
+			ended = l.withoutRound(ended, test)
+		}
+		l.carried()
+		if counter != nil {
+			l.facts.Element = l.now.env.get(counter)
+		}
+		if test.Valid() && !hasCall(test) { // a second reading would record its calls twice
+			decide()
+		}
+	} else {
+		l.carried()
 	}
 	l.record(&graph.Visit{Loop: l.facts, Iterations: 1})
 	broken := l.iteration(base, func() {
@@ -174,15 +201,84 @@ func (l *looping) while() flow {
 	for _, s := range l.n.All(syntax.PartStep) {
 		l.run(s)
 	}
-	if test.Valid() || !leftOut(l.n) {
-		if !first {
-			decide()
-		} else {
-			ended = l.join(base, ended, l.now)
-		}
+	switch {
+	case !first:
+		ended = l.join(base, ended, decide())
+	case test.Valid() || !leftOut(l.n):
+		ended = l.join(base, ended, l.now)
 	}
 	l.now = broken
 	return ended
+}
+
+func hasCall(n syntax.Node) bool {
+	return n.Kind() == syntax.Call || slices.ContainsFunc(n.Children(), hasCall)
+}
+
+// counter is the variable that a condition asks for and that the loop changes,
+// if the source shows the value that it starts with.
+func (l *looping) counter(test syntax.Node) *slot {
+	if !test.Valid() {
+		return nil
+	}
+	asks, does := l.Touches(test).Reads, l.codeOf(l.n)
+	writes := slices.Concat(l.writes(), does.writes)
+	for _, c := range does.changes {
+		if c.of == aVariable {
+			writes = append(writes, c.name)
+		}
+	}
+	for _, b := range writes {
+		if !slices.Contains(asks, b) {
+			continue
+		}
+		s := l.slotOf(b)
+		if v := l.now.env.get(s); v != nil && l.about[v].literal != nil {
+			return s
+		}
+	}
+	return nil
+}
+
+// withoutRound is the way on which a loop that counts never runs its body. Where
+// the first value does not decide the condition, the bound answers as a list
+// would that is gone through.
+func (l *looping) withoutRound(none flow, test syntax.Node) flow {
+	none.paths = slices.Clone(none.paths)
+	if none.live() && l.now.live() {
+		least, most, bound := l.upTo(l.facts.Guard)
+		switch {
+		case least > 0:
+			return flow{env: none.env}
+		case most == 0:
+			l.now = flow{env: l.now.env}
+		case !l.mayBeEmpty(bound, map[*graph.Value]bool{}):
+			none = none.doubtful().doubted()
+			l.tell(unknown{reason: "whether a condition holds in the first round", at: test, extent: graph.VariableExtent, ofPath: true})
+		}
+	}
+	for i := range none.paths {
+		l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
+	}
+	return none
+}
+
+// upTo is how often a loop runs that counts from zero up to a bound, and what the
+// bound is: a value, or the list whose size it is. most is below zero if nothing
+// is known.
+func (l *looping) upTo(guard *graph.Value) (least, most int, bound *graph.Value) {
+	if guard == nil || guard.Kind != expressionKind || guard.Name != symbol(syntax.OpLt) || len(guard.Args) != 2 {
+		return 0, -1, nil
+	}
+	bound = guard.Args[1]
+	if bound.SizeOf == nil {
+		return 0, -1, bound
+	}
+	if from, ok := l.whole(guard.Args[0]); !ok || from != 0 {
+		return 0, -1, bound.SizeOf
+	}
+	least, most = l.size(bound.SizeOf)
+	return least, most, bound.SizeOf
 }
 
 // iteration runs a body. A continue reaches its end, and a break is returned.
@@ -203,19 +299,31 @@ func (l *looping) iteration(base *env, body func()) flow {
 	return l.join(base, append(broken, flow{env: base.push()})...)
 }
 
+// writes lists the variables that one round can leave changed for the next, also
+// those that the loop itself declares, as i in for i := 0; i < 3; i++.
+func (l *looping) writes() []resolve.Binding {
+	out := slices.Clone(l.Touches(l.n).Writes)
+	for _, part := range []syntax.Part{syntax.PartTest, syntax.PartBody, syntax.PartStep} {
+		for _, n := range l.n.All(part) {
+			out = append(out, l.Touches(n).Writes...)
+		}
+	}
+	return out
+}
+
 // carried makes what the loop writes unknown at the start of its body, and what
 // the calls in it do as well.
 func (l *looping) carried() {
 	does := l.codeOf(l.n)
 	seen := map[*slot]bool{}
-	for _, b := range slices.Concat(l.Touches(l.n).Writes, does.writes) {
+	for _, b := range slices.Concat(l.writes(), does.writes) {
 		s := l.slotOf(b)
 		before := l.now.env.get(s)
 		if before == nil || seen[s] {
 			continue
 		}
 		seen[s] = true
-		l.set(s, l.keep(&graph.Value{Span: before.Span, Kind: joinKind, Raw: before.Raw, Type: before.Type, Unknown: true, Deps: []*graph.Value{before}}))
+		l.set(s, l.keep(&graph.Value{Span: before.Span, Kind: graph.JoinKind, Raw: before.Raw, Type: before.Type, Unknown: true, Deps: []*graph.Value{before}}))
 	}
 	if len(does.changes) == 0 && !does.open {
 		return
@@ -241,33 +349,29 @@ func (l *looping) carried() {
 	}
 }
 
-// mayBeEmpty says that nothing in the source speaks against a value without
-// elements. That holds for what the test is given and for a call that nothing
-// describes. Where the source has the elements, and only this reading does not
-// follow them, it is not known.
+// mayBeEmpty says that the source shows that a value can have no elements, as
+// the arguments that the test program is started with. Nothing says so of what a call gives that is not read, of what the
+// test is given, or of a name that is not declared.
 func (w *knowledge) mayBeEmpty(v *graph.Value, seen map[*graph.Value]bool) bool {
-	switch {
-	case v == nil || v.Unknown:
+	if v == nil || v.IterKind == graph.IteratorUnknown || seen[v] {
 		return false
-	case seen[v]:
-		return true // or the answer is no already
-	case v.IterKind == graph.IteratorUnknown:
+	}
+	seen[v] = true
+	defer delete(seen, v)
+	switch {
+	case w.about[v].stands != nil:
+		return w.mayBeEmpty(w.about[v].stands, seen)
+	case v.Kind == "comprehension" && len(v.Args) > 0:
+		return w.mayBeEmpty(v.Args[0], seen)
+	case v.Origin != nil && v.Origin.Returned != nil:
+		return w.mayBeEmpty(v.Origin.Returned, seen)
+	case v.Unknown:
 		return false
 	case v.IterKind != graph.IteratorNone:
-		seen[v] = true
 		return !slices.ContainsFunc(v.IterSources, func(of *graph.Value) bool {
 			least, _ := w.size(of)
 			return least == 0 && !w.mayBeEmpty(of, seen)
 		})
-	case v.Kind == "id":
-		return !w.about[v].outside
-	case v.Kind == "comprehension" && len(v.Args) > 0:
-		return w.mayBeEmpty(v.Args[0], seen)
-	case v.Kind != "call" || v.Origin == nil || !v.Origin.Unknown || v.Origin.Target != "":
-		return false
-	case v.Receiver != nil:
-		least, _ := w.size(v.Receiver)
-		return least == 0
 	}
-	return true
+	return w.about[v].anySize
 }

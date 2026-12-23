@@ -291,7 +291,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 func (b binder) write(object *graph.Value, name string, v *graph.Value) {
 	object.Mutated = true
 	b.test.HasWrites = true
-	if object.Kind == joinKind {
+	if object.Kind == graph.JoinKind {
 		for _, d := range object.Deps {
 			spread{&b.state}.mutated(d) // it is one of them
 		}

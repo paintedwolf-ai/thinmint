@@ -197,9 +197,10 @@ type NameRules struct {
 
 // ValueRules say what values are and how they compare.
 type ValueRules struct {
-	Construct   Construct `doc:"construct.by,required"`
-	ValueFalsy  []string  `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
-	ValueCopies []Choice  `doc:"value.copies,required" oneof:"record collection"`
+	Construct      Construct `doc:"construct.by,required"`
+	ValueFalsy     []string  `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
+	ValueCopies    []Choice  `doc:"value.copies,required" oneof:"record collection"`
+	ValueEmptyNull []string  `doc:"value.empty_null,required" oneof:"slice map"`
 	// ValueTypes lists what the values of a built-in type are. A type belongs here
 	// only if a call of it gives such a value or cannot succeed. Date() in JavaScript
 	// gives a text and no date.

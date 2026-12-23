@@ -14,12 +14,13 @@ import (
 type reading struct {
 	*walker
 	values map[syntax.Node]*graph.Value
-	result *graph.Value // of the function that the row runs
-	unsure bool         // a link before did something that is not followed
+	parts  map[syntax.Node][]*graph.Check // of a check that states several things
+	result *graph.Value                   // of the function that the row runs
+	unsure bool                           // a link before did something that is not followed
 }
 
 func (w *walker) reading() *reading {
-	return &reading{walker: w, values: map[syntax.Node]*graph.Value{}}
+	return &reading{walker: w, values: map[syntax.Node]*graph.Value{}, parts: map[syntax.Node][]*graph.Check{}}
 }
 
 // steps does each step in the order of evaluation.
@@ -286,6 +287,9 @@ func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []
 	}
 	v.Kind, v.Name = "quantifier", s.Row.Holds
 	v.Args = []*graph.Value{over, condition}
+	if extra := len(v.Args) - len(v.Deps); extra > 0 {
+		r.cost.Work += extra
+	}
 	v.Deps = slices.Clone(v.Args)
 }
 

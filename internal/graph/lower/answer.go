@@ -166,7 +166,7 @@ func (w *ways) settled(v *graph.Value) (*graph.Value, bool) {
 		}
 		one = is
 	}
-	return one, one != nil && one.Kind != joinKind
+	return one, one != nil && one.Kind != graph.JoinKind
 }
 
 // answer does what the value that stands there does when it is called. It says
@@ -238,7 +238,7 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		v.Origin.Configuration = g.set
 	}
 	if g.value != nil {
-		v.Deps = append(v.Deps, g.value)
+		c.addDeps(v, g.value)
 	}
 	if g.settles == "failure" {
 		c.about[v] = about{later: func() *graph.Value { c.fail(g.value); return nil }}

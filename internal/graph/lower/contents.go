@@ -329,7 +329,7 @@ func (w spread) placed(v, by *graph.Value) (out []*slot) {
 		}
 		if h.root == v {
 			out = append(out, h.slot)
-		} else if h.root.Kind == joinKind {
+		} else if h.root.Kind == graph.JoinKind {
 			w.lose(h.slot, by)
 		}
 	}

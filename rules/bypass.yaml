@@ -28,20 +28,32 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_loop.py:2
+    span: test_loop.py:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 2 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert item
   - name: py_control
     surface: py
     expect: clear
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             assert rows
             for item in rows:
                 assert item
@@ -49,97 +61,169 @@ rules:
     surface: py
     expect: match
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert item == 1
   - name: py_contains_match
     surface: py
     expect: match
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert "a" in item
   - name: py_suffix_match
     surface: py
     expect: match
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert item.endswith("a")
   - name: py_at_least_match
     surface: py
     expect: match
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert item >= 1
   - name: py_below_match
     surface: py
     expect: match
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert item < 1
   - name: py_at_most_match
     surface: py
     expect: match
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert item <= 1
   - name: py_type_match
     surface: py
     expect: match
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert isinstance(item, int)
   - name: py_pattern_match
     surface: py
     expect: match
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
         import re
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert re.search("a", item)
   - name: py_call_match
     surface: py
     expect: match
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 item.assert_called_once()
   - name: py_none_control
     surface: py
     expect: clear
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert item is None
   - name: py_not_equal_control
     surface: py
     expect: clear
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             for item in rows:
                 assert item != 2
   - name: py_other_value_control
     surface: py
     expect: clear
     files:
+      prod.py: |
+        import sys
+        def fetch():
+            return sys.argv[1:]
       test_loop.py: |
+        from prod import fetch
         def test_items():
+            rows = fetch()
             count = 1
             for item in rows:
                 assert count == 1
@@ -164,12 +248,16 @@ rules:
     witness_type: "feasible_path"
     witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       rows_test.go: |
         package p
         import "testing"
         func TestRows(t *testing.T) {
-            for _, row := range rows {
-                if row == nil {
+            for _, row := range fetch() {
+                if row != "a" {
                     t.Fatal()
                 }
             }
@@ -178,6 +266,10 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       rows_test.go: |
         package p
         import "testing"
@@ -187,7 +279,7 @@ rules:
                 t.Fatal()
             }
             for _, row := range rows {
-                if row == nil {
+                if row != "a" {
                     t.Fatal()
                 }
             }
@@ -196,13 +288,17 @@ rules:
     surface: go
     expect: match
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       case_test.go: |
         package p
         import "testing"
         func TestCase(t *testing.T) {
             rows := fetch()
             for _, row := range rows {
-                if row != 1 {
+                if row != "a" {
                     t.Fatal()
                 }
             }
@@ -211,6 +307,10 @@ rules:
     surface: go
     expect: match
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       case_test.go: |
         package p
         import (
@@ -229,6 +329,10 @@ rules:
     surface: go
     expect: match
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       case_test.go: |
         package p
         import (
@@ -247,13 +351,17 @@ rules:
     surface: go
     expect: match
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       case_test.go: |
         package p
         import "testing"
         func TestCase(t *testing.T) {
             rows := fetch()
             for _, row := range rows {
-                if row < 1 {
+                if row < "a" {
                     t.Fatal()
                 }
             }
@@ -262,13 +370,17 @@ rules:
     surface: go
     expect: match
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       case_test.go: |
         package p
         import "testing"
         func TestCase(t *testing.T) {
             rows := fetch()
             for _, row := range rows {
-                if row >= 1 {
+                if row >= "a" {
                     t.Fatal()
                 }
             }
@@ -277,13 +389,17 @@ rules:
     surface: go
     expect: match
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       case_test.go: |
         package p
         import "testing"
         func TestCase(t *testing.T) {
             rows := fetch()
             for _, row := range rows {
-                if row > 1 {
+                if row > "a" {
                     t.Fatal()
                 }
             }
@@ -292,6 +408,9 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package p
+        func fetch() []error { return nil }
       case_test.go: |
         package p
         import "testing"
@@ -307,13 +426,17 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       case_test.go: |
         package p
         import "testing"
         func TestCase(t *testing.T) {
             rows := fetch()
             for _, row := range rows {
-                if row == 2 {
+                if row == "b" {
                     t.Fatal()
                 }
             }
@@ -322,6 +445,10 @@ rules:
     surface: go
     expect: clear
     files:
+      prod.go: |
+        package p
+        import "os"
+        func fetch() []string { return os.Args[1:] }
       case_test.go: |
         package p
         import "testing"

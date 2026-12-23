@@ -32,11 +32,11 @@ type inside struct {
 }
 
 // walk reads a test, and the tests in started that it starts.
-func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started map[syntax.Node]*lifecycle.Test) *walker {
+func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started map[syntax.Node]*lifecycle.Test, budget int) *walker {
 	surface := t.Declaration.Tree().Surface()
-	relies := &reliance{}
+	relies := &resolve.Assumptions{}
 	l = l.noting(relies)
-	values := &maker{&graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}}
+	values := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, about: map[*graph.Value]about{}, budget: budget}
 	places := newMemory()
 	w := &walker{state{
 		Lowerer:   l,
@@ -61,8 +61,9 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	if !body.Valid() {
 		body = t.Declaration
 	}
-	w.relies.add(t.Assumed...)
+	w.relies.Add(t.Assumed...)
 	closing{w}.closes(body)
+	w.test.Cost.Work, w.test.Cost.Entered = w.cost.Work, w.cost.Entered
 	share(w.members, w.perhaps)
 	for _, one := range w.members {
 		one.BuildFlows()
@@ -365,7 +366,40 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		})
 		return
 	}
-	next(t.supplied(in))
+	v := t.supplied(in)
+	if in.Shared && in.Provider.Valid() && in.Through == "field" && t.mayChange(in.Target) {
+		v = t.usedBefore(v, in.Provider)
+	}
+	next(v)
+}
+
+// mayChange says that something in the project may change what a field of a class
+// holds. A call that gets it does, unless its row says that it only reads.
+func (t *trial) mayChange(field syntax.Node) bool {
+	calls, kept, _ := t.Kept(field)
+	return !kept || slices.ContainsFunc(calls, func(call syntax.Node) bool {
+		e, ok := t.asRow(call)
+		return !ok || len(e.Gaps) > 0 || slices.ContainsFunc(e.Steps, func(s checks.Step) bool {
+			return open(s) || !slices.Contains(reads, s.Row.Effect)
+		})
+	})
+}
+
+// reads are the effects of a row that leave alone what a call is given.
+var reads = []string{"check", "comparison", "size", "text", "message", "pure", "quantifier"}
+
+// usedBefore is a value that is made once for several tests. Any test before this
+// one can have changed what is in it, but not which object it is.
+func (t *trial) usedBefore(v *graph.Value, at syntax.Node) *graph.Value {
+	if v == nil {
+		return nil
+	}
+	by := t.made(at, "id")
+	by.Unknown = true
+	s := t.temporary()
+	t.set(s, v)
+	spread{&t.state}.loseMembers(v, by, map[*graph.Value]bool{})
+	return t.now.env.get(s)
 }
 
 // supplied is the value of an input that no function of the project makes.

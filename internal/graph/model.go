@@ -43,7 +43,18 @@ type Test struct {
 	Exits                 []*Exit
 	Flows                 []*FlowEdge
 	Parameters            []*Value
+	Cost                  Cost
 	checkOrder            map[*Check]int
+}
+
+// Cost is what it took to read a test. Work counts values and their inputs,
+// events on paths, and compared choices. A test that another one starts has
+// none of its own, since the two are read together.
+type Cost struct {
+	Work    int
+	Entered int      // the part of it in functions that the test calls
+	Limits  []string // the bounds that the test reached, in order of their names
+	Unread  bool     // a row that was left out, since rows before it reached a bound
 }
 
 // Region is a lexical or dynamic scope inside a test declaration.
@@ -466,19 +477,50 @@ type Value struct {
 	OfProduction, MayBeOfProduction bool
 }
 
-// MayStillBe says that one of two values is what the other's place held before
-// code that may have changed it. They are the same if it did not.
+// JoinKind is the Value.Kind of a control-flow join across paths whose incoming
+// branch values are stored in Value.Deps.
+const JoinKind = "join"
+
+// MayStillBe says that two distinct values may still hold the same underlying
+// value across uncertain writes (Was) or control-flow joins (JoinKind).
 func (v *Value) MayStillBe(o *Value) bool {
-	return v.follows(o) || o.follows(v)
+	if v == nil || o == nil || v == o {
+		return false
+	}
+	if v.Was == nil && v.Kind != JoinKind && o.Was == nil && o.Kind != JoinKind {
+		return false
+	}
+	left := map[*Value]bool{}
+	v.walkOrigins(func(x *Value) bool {
+		left[x] = true
+		return false
+	})
+	return o.walkOrigins(func(x *Value) bool {
+		return left[x]
+	})
 }
 
-func (v *Value) follows(earlier *Value) bool {
+// walkOrigins visits v and every value it may still hold through uncertain
+// writes (Was) or control-flow joins (JoinKind), visiting each node at most
+// once and stopping early when visit returns true.
+func (v *Value) walkOrigins(visit func(*Value) bool) bool {
 	seen := map[*Value]bool{}
-	for x := v.Was; x != nil && !seen[x]; x = x.Was {
-		if x == earlier {
+	for todo := []*Value{v}; len(todo) > 0; {
+		x := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if x == nil || seen[x] {
+			continue
+		}
+		if visit(x) {
 			return true
 		}
 		seen[x] = true
+		if x.Was != nil {
+			todo = append(todo, x.Was)
+		}
+		if x.Kind == JoinKind {
+			todo = append(todo, x.Deps...)
+		}
 	}
 	return false
 }

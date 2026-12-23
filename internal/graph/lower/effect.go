@@ -34,7 +34,7 @@ func (w spread) lose(s *slot, by *graph.Value) {
 	v := w.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: s.title(), Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by}})
 	if before != nil {
 		v.Type = before.Type
-		v.Deps = append(v.Deps, before)
+		w.addDeps(v, before)
 	}
 	v.Was = before
 	w.set(s, v)
@@ -90,7 +90,7 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 	if holds(v) {
 		out = append(out, v.Args...)
 	}
-	if v.Kind == joinKind {
+	if v.Kind == graph.JoinKind {
 		out = append(out, v.Deps...) // it is one of them
 	}
 	if s := w.about[v].address; s != nil && s.object != v {

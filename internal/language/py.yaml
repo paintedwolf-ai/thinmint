@@ -65,6 +65,7 @@ rules:
   value.falsy: ["null", zero, empty_text, empty_collection]
   value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: [float, integer, bool], builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}
   value.copies: []
+  value.empty_null: []
   operator.user:
     eq: [__eq__]
     ne: [__ne__, __eq__]

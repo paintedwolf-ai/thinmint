@@ -111,6 +111,7 @@ rules:
     java.util.concurrent.ConcurrentMap: map
     java.util.concurrent.ConcurrentHashMap: map
   value.copies: []
+  value.empty_null: []
   operator.user: {text: [], iterate: []}
   call.async: none
   loop.single: item

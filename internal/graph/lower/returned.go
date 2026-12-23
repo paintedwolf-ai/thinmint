@@ -40,9 +40,13 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		known := c.about[v]
 		known.sized = &extents{least, most}
 		c.about[v] = known
+	} else if value.Kind == "null" && len(op.ResultTypes) > 0 && slices.Contains(c.rules.ValueEmptyNull, op.ResultTypes[0]) {
+		known := c.about[v]
+		known.sized = &extents{0, 0}
+		c.about[v] = known
 	}
 	op.Summary.Outputs = []*graph.Output{c.output(v, value)}
-	v.Deps = append(v.Deps, value)
+	c.addDeps(v, value)
 	if v.Type == "" && !value.Unknown {
 		v.Type = value.Type
 	}
@@ -91,8 +95,14 @@ func straight(fn syntax.Node, writes bool) (last syntax.Node, ok bool) {
 // plain says that a node only computes a value, and always in the same way.
 func plain(n syntax.Node) bool {
 	switch n.Kind() {
+	case syntax.Comprehension:
+		clauses := n.All(syntax.PartClauses)
+		if len(clauses) != 1 || clauses[0].Kind() != syntax.Loop || clauses[0].One(syntax.PartTest).Valid() {
+			return false
+		}
+		return plain(clauses[0].One(syntax.PartOver)) && plain(n.One(syntax.PartEntry))
 	case syntax.Branch, syntax.Loop, syntax.Exit, syntax.Try, syntax.Resource, syntax.Defer, syntax.Yield, syntax.Lambda, syntax.Function,
-		syntax.Class, syntax.Comprehension, syntax.Await, syntax.Spawn, syntax.Block, syntax.Opaque, syntax.Loss:
+		syntax.Class, syntax.Await, syntax.Spawn, syntax.Block, syntax.Opaque, syntax.Loss:
 		return false
 	}
 	return !slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return !plain(c) })
@@ -102,7 +112,7 @@ func plain(n syntax.Node) bool {
 // the calls inside nor how they can end belong to what the test does.
 func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
-	if c.refuses(f) != "" {
+	if reason, _ := c.refuses(f); reason != "" {
 		return nil
 	}
 	c.frames++

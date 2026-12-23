@@ -173,6 +173,7 @@ rules:
     kotlin.collections.HashMap: map
     kotlin.collections.LinkedHashMap: map
   value.copies: []
+  value.empty_null: []
   operator.user:
     eq: [equals]
     ne: [equals]

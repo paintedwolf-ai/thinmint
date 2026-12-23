@@ -38,11 +38,100 @@ type Assumption struct {
 	At     syntax.Node
 }
 
-func also(list, more []Assumption) []Assumption {
-	for _, a := range more {
-		if !slices.Contains(list, a) {
-			list = append(slices.Clip(list), a)
+const linearDedupLimit = 16
+
+// Assumptions is an owned, deduplicated list of assumptions in first-seen order.
+type Assumptions struct {
+	list []Assumption
+	seen map[Assumption]struct{}
+}
+
+// Add records each assumption not already present, preserving first-seen order.
+func (s *Assumptions) Add(more ...Assumption) {
+	if len(more) == 0 {
+		return
+	}
+	if s.seen == nil && len(s.list)+len(more) > linearDedupLimit {
+		s.seen = make(map[Assumption]struct{}, len(s.list)+len(more))
+		for _, a := range s.list {
+			s.seen[a] = struct{}{}
 		}
+	}
+	if s.seen != nil {
+		for _, a := range more {
+			if _, ok := s.seen[a]; !ok {
+				s.seen[a] = struct{}{}
+				s.list = append(s.list, a)
+			}
+		}
+		return
+	}
+	for _, a := range more {
+		if !slices.Contains(s.list, a) {
+			s.list = append(s.list, a)
+		}
+	}
+}
+
+// Items returns a borrowed read-only view of the recorded assumptions in
+// first-seen order. Callers must not mutate the returned slice or its backing
+// storage, which would desynchronize the internal index.
+func (s *Assumptions) Items() []Assumption { return s.list }
+
+// Len reports how many distinct assumptions are recorded.
+func (s *Assumptions) Len() int { return len(s.list) }
+
+// Truncate discards assumptions from index n onward and returns an independent
+// copy of the removed suffix.
+func (s *Assumptions) Truncate(n int) []Assumption {
+	if n >= len(s.list) {
+		return nil
+	}
+	suffix := slices.Clone(s.list[n:])
+	if s.seen != nil {
+		for _, a := range suffix {
+			delete(s.seen, a)
+		}
+	}
+	s.list = s.list[:n]
+	return suffix
+}
+
+// also merges two immutable assumption slices without mutating list's backing array.
+func also(list, more []Assumption) []Assumption {
+	if len(more) == 0 {
+		return list
+	}
+	copied := false
+	if len(list)+len(more) <= linearDedupLimit {
+		for i, a := range more {
+			if slices.Contains(list, a) {
+				continue
+			}
+			if !copied {
+				out := make([]Assumption, len(list), len(list)+len(more)-i)
+				copy(out, list)
+				list, copied = out, true
+			}
+			list = append(list, a)
+		}
+		return list
+	}
+	seen := make(map[Assumption]struct{}, len(list)+len(more))
+	for _, a := range list {
+		seen[a] = struct{}{}
+	}
+	for i, a := range more {
+		if _, ok := seen[a]; ok {
+			continue
+		}
+		if !copied {
+			out := make([]Assumption, len(list), len(list)+len(more)-i)
+			copy(out, list)
+			list, copied = out, true
+		}
+		seen[a] = struct{}{}
+		list = append(list, a)
 	}
 	return list
 }
@@ -62,6 +151,7 @@ func (id Identity) assumes(reason Assumes) bool {
 // relies on is a part of that answer, and not of the one that led to it.
 func aside[T any](q *asker, answer func() T) T {
 	before := q.relied
+	q.relied = Assumptions{}
 	out := answer()
 	q.relied = before
 	return out
