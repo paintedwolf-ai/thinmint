@@ -7,6 +7,7 @@ pairs:
     fails: LC07
   control:
     expect: [clear]
+    fails: LC07
   unknown:
     expect: [unknown]
 - surface: py
