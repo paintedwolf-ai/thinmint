@@ -7,7 +7,7 @@ pairs:
     fails: LC07
   control:
     expect: [clear]
-    note: "helpers is a module of the tests"
+    note: "test_own is a module of the tests"
   unknown:
     expect: [unknown]
     fails: LC07
@@ -28,11 +28,11 @@ def test_price():
 -- py/control/shop/prices.py --
 LIMIT = 3
 -- py/control/tests/__init__.py --
--- py/control/tests/helpers.py --
+-- py/control/tests/test_own.py --
 OWN = 3
 -- py/control/tests/test_shop.py --
 from shop.prices import LIMIT
-from tests.helpers import OWN
+from tests.test_own import OWN
 
 
 def test_price():
