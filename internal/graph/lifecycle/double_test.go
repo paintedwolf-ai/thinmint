@@ -255,6 +255,8 @@ func (d *double) Kinds(n syntax.Node) []string {
 // Type knows a value that is made where it is asked for.
 func (d *double) Type(n syntax.Node) resolve.Identity { return d.Identity(n) }
 
+func (d *double) Spelling(syntax.Node) (string, bool) { return "", false }
+
 func (d *double) Dependencies(name string) []string {
 	var out []string
 	for other := range d.trees {
