@@ -94,6 +94,12 @@ rules:
 	assertSurfaceControls := func(t *testing.T, files map[string]string, wideName, narrowName, dynamicName, unrelatedName string) {
 		t.Helper()
 		bundled := scanToleranceFixture(t, "", files)
+		if len(bundled.Run.Unsupported) > 0 {
+			if len(bundled.Groups) != 0 {
+				t.Fatalf("unsupported surface unexpectedly reported findings: %+v", bundled.Groups)
+			}
+			return
+		}
 		discovered := map[string]bool{}
 		for _, d := range bundled.Diagnostics {
 			discovered[d.Test] = true

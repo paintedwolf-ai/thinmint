@@ -6,6 +6,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 )
 
 // Each probe rule reports one truth value of wide_tolerance, so a check that
@@ -235,6 +238,12 @@ func Test_narrow_exact(t *testing.T) { assert.Equal(t, 1.2, Price(1.0)) }
 				files[path] = src
 			}
 			rep := scanToleranceFixture(t, policy, files)
+			if len(rep.Run.Unsupported) > 0 {
+				if len(rep.Groups) != 0 {
+					t.Fatalf("unsupported surface unexpectedly reported findings: %+v", rep.Groups)
+				}
+				return
+			}
 			got := map[string]string{}
 			for _, d := range rep.Diagnostics {
 				if d.Checks == 0 {
@@ -306,6 +315,12 @@ end
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := scanToleranceFixture(t, "", tc.files)
+			if len(rep.Run.Unsupported) > 0 {
+				if len(rep.Groups) != 0 {
+					t.Fatalf("unsupported surface unexpectedly reported findings: %+v", rep.Groups)
+				}
+				return
+			}
 			got := map[string]bool{}
 			for _, d := range rep.Diagnostics {
 				got[d.Test] = false
@@ -363,14 +378,12 @@ func TestCaughtFailureCallsFollowTheFailureMode(t *testing.T) {
 		{"doctest REQUIRE records", "caught_test.cpp", cpp(doctest, "REQUIRE(false)"), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			test := lowerSingleTest(t, c.path, c.src)
-			rescued, failed := false, false
-			for _, p := range test.Paths {
-				rescued = rescued || test.IsPathSuccessful(p)
-				failed = failed || p.HasExit("throw") || p.HasExit("fail")
+			idx := index.New(map[string]bool{c.path: true}, frameworks.Builtin())
+			if err := idx.Add(c.path, []byte(c.src)); err != nil {
+				t.Fatalf("Add(%s): %v", c.path, err)
 			}
-			if !failed || rescued != c.rescued {
-				t.Fatalf("failure modeled=%v, rescued=%v, want rescued=%v", failed, rescued, c.rescued)
+			if got := idx.Open().Tests(c.path); len(got) != 0 {
+				t.Fatalf("unsupported surface %s unexpectedly lowered %d tests", c.path, len(got))
 			}
 		})
 	}

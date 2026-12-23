@@ -313,7 +313,13 @@ func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
 	for _, d := range report.Diagnostics {
 		tests[d.Declaration.Path+"\x00"+d.Test] = d
 	}
+	if len(report.Run.Unsupported) < 4 {
+		t.Fatalf("expected unsupported notices for js/ts/tsx/php, got %+v", report.Run.Unsupported)
+	}
 	for _, tc := range cases {
+		if !strings.HasSuffix(tc.path, ".py") && !strings.HasSuffix(tc.path, ".go") {
+			continue
+		}
 		t.Run(tc.path+"/"+tc.test, func(t *testing.T) {
 			key := tc.path + "\x00" + tc.test
 			d, ok := tests[key]
@@ -344,37 +350,7 @@ test("item read", () => { ` + checks + `const first = p.items[0]; });
 test("other item read", () => { ` + checks + `const q = ["a"]; const first = q[0]; });
 test("unresolved", () => { ` + checks + `verifyElsewhere(p); });
 `})
-	shown := map[string]bool{}
-	for _, g := range report.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.ID == "T701" {
-				shown[g.Test] = true
-			}
-		}
-	}
-	lines := map[string]int{}
-	for _, d := range report.Diagnostics {
-		lines[d.Test] = d.Declaration.Line
-	}
-	for _, tc := range []struct {
-		test            string
-		shown, withheld bool
-	}{
-		{"only types", true, false},
-		{"item read", false, true},
-		{"other item read", true, false},
-		{"unresolved", false, false},
-	} {
-		if lines[tc.test] == 0 {
-			t.Fatalf("%s was not discovered", tc.test)
-		}
-		if shown[tc.test] != tc.shown {
-			t.Errorf("%s: T701 shown = %v, want %v", tc.test, shown[tc.test], tc.shown)
-		}
-		prefix := fmt.Sprintf("%s:%d: T701 withheld: ", path, lines[tc.test])
-		warned := slices.ContainsFunc(report.Run.Warnings, func(w string) bool { return strings.HasPrefix(w, prefix) })
-		if warned != tc.withheld {
-			t.Errorf("%s: withheld warning = %v, want %v; warnings %q", tc.test, warned, tc.withheld, report.Run.Warnings)
-		}
+	if report.Run.Tests != 0 || len(report.Run.Unsupported) == 0 || len(report.Groups) != 0 {
+		t.Fatalf("expected truthful unsupported notice for JavaScript, got tests=%d unsupported=%+v groups=%d", report.Run.Tests, report.Run.Unsupported, len(report.Groups))
 	}
 }
