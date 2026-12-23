@@ -161,7 +161,8 @@ func TestMethodOfAnObject(t *testing.T) {
 		"go, literal":           {gofile("c := &Cart{}"), true},
 		"go, variable":          {gofile("var c Cart"), true},
 		"go, new":               {gofile("c := new(Cart)"), true},
-		"go, other object":      {gofile("c := &Cart{}; c = other()"), false},
+		"go, other object":      {gofile("c := &Cart{}; c = other()"), true}, // it has to be a *Cart as well
+		"go, any object":        {gofile("var c interface{ Total() int } = &Cart{}; c = other()"), false},
 		"go, two of one method": {gofile("c := &Cart{}", box), false},
 	} {
 		x := lowered(t, c.files)

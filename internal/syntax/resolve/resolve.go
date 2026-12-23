@@ -27,10 +27,14 @@ type Constant struct {
 	Keys, Items []Constant
 	// Shared lists the calls that received this list or record through a
 	// variable. Any of them could have changed it and what is in it. A call that
-	// received only one of the items is listed there.
+	// received only one of the items is listed there. The call around the place
+	// that was asked about is left out, unless it can have run before.
 	Shared []syntax.Node
 	// Assumed is set on the whole value, and not on what is in it.
 	Assumed []Assumption
+
+	typed bool // a declaration on the way to the value states a type
+	sized bool // and the value was in a variable, which may be of a small type
 }
 
 // Base is a base class that is not in the tree.

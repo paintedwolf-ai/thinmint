@@ -59,6 +59,9 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 		}
 		return fns, complete
 	}
+	if id.Reason == wrapped {
+		return nil, false // it runs what calling the object runs
+	}
 	writes := q.declarations(id.Binding)
 	complete = len(writes) > 0 && id.Outcome != External && !q.addressed(writes[0]) && !q.misses(q.fileOf(n))
 	if len(writes) > 0 {
