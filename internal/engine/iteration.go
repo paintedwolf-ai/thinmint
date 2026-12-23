@@ -47,7 +47,7 @@ func (a *arena) constantIteration(t *graph.Test, l *graph.Loop) (iterationProof,
 	}
 	for _, c := range l.Checks {
 		result, x := iterationAnswer(c, l)
-		if result == nil || result.Kind != "call" || result.Origin == nil || result.Killed || result.Unknown || result.Origin.Configuration != nil || result.Path != l.Path || result.Start < l.Start || result.End > l.End {
+		if result == nil || result.Kind != "call" || result.Origin == nil || result.Killed || result.Unknown || unconfigured(result.Origin) != query.True || result.Path != l.Path || result.Start < l.Start || result.End > l.End {
 			return proof, false
 		}
 		if !slices.ContainsFunc(result.Args, func(v *graph.Value) bool { return a.depends(v, l.Element) == query.True }) {

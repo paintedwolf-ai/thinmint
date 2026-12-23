@@ -97,7 +97,7 @@ func (a *arena) consistent(t *graph.Test, v *graph.Value, x answer) query.Truth 
 				if !ok || subject != v || len(c.Controls) > 0 {
 					return query.Unknown
 				}
-				if v.Type != "text" && properFragment(p, x) {
+				if v.Type != graph.TextType && properFragment(p, x) {
 					return fragmentMembership(v, p)
 				}
 				if result := p.eval(x); result != query.True {

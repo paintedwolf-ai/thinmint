@@ -1,17 +1,17 @@
 package engine
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -31,8 +31,6 @@ type Options struct {
 	BaseAcknowledgements map[string]string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
-	// Front reads the files of an example. Nil means the adapters.
-	Front func(files map[string]string) (map[string][]*graph.Test, error)
 }
 
 func digest(parts ...string) string {
@@ -76,48 +74,12 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	}
 	r := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
 	var current, old *snapshot
-	if base != "" && o.Direct {
-		baseOIDs, baseBad, err := baseTreeOIDs(base)
-		if err != nil {
-			return nil, err
-		}
-		current, e = buildSnapshot("", o.Paths, o.Workers, o.Frameworks, nil, map[string]bool{})
-		if e != nil {
-			return nil, e
-		}
-		curSeeds := map[string]bool{}
-		seedOIDs := map[string]bool{}
-		for p := range current.files {
-			if filepath.Base(p) == "go.mod" {
-				curSeeds[p] = true
-				continue
-			}
-			if graph.TestFile(p) && current.selected[p] && (baseOIDs[p] != current.oids[p] || baseBad[p] != current.bad[p]) {
-				curSeeds[p] = true
-				if oid := current.oids[p]; oid != "" {
-					seedOIDs[oid] = true
-				}
-			}
-		}
-		current.parseWorking(curSeeds, o.Workers)
-		oldSeeds := map[string]bool{}
-		for p, oid := range baseOIDs {
-			if filepath.Base(p) == "go.mod" || curSeeds[p] || (seedOIDs[oid] && !current.tracked[p]) {
-				oldSeeds[p] = true
-			}
-		}
-		for p := range curSeeds {
-			if _, existed := baseOIDs[p]; !existed && graph.TestFile(p) {
-				// A renamed and edited file has no exact match at the base.
-				for q := range baseOIDs {
-					if graph.TestFile(q) && !current.tracked[q] {
-						oldSeeds[q] = true
-					}
-				}
-				break
-			}
-		}
-		old, e = buildSnapshot(base, nil, o.Workers, o.Frameworks, current, oldSeeds)
+	current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil)
+	if e != nil {
+		return nil, e
+	}
+	if base != "" {
+		old, e = snapshotOf(base, nil, o.Workers, o.Frameworks, current)
 		if e != nil {
 			return nil, e
 		}
@@ -127,40 +89,20 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		for _, w := range old.warnings {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
-		if e = current.finish(); e != nil {
-			return nil, e
-		}
-	} else {
-		current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil)
-		if e != nil {
-			return nil, e
-		}
-		if base != "" {
-			old, e = snapshotOf(base, nil, o.Workers, o.Frameworks, current)
-			if e != nil {
-				return nil, e
-			}
-			if e = old.finish(); e != nil {
-				return nil, e
-			}
-			for _, w := range old.warnings {
-				r.Run.Warnings = append(r.Run.Warnings, "base "+w)
-			}
-		}
-		if e = current.finish(); e != nil {
-			return nil, e
-		}
+	}
+	if e = current.finish(); e != nil {
+		return nil, e
 	}
 	r.Run.Files = len(current.files)
 	r.Run.Support = current.support
 	r.Run.Source = current.digest
-	current.recordSelection(&r.Run, o)
 	r.Run.Warnings = append(r.Run.Warnings, current.warnings...)
+	current.recordSelection(&r.Run, o, old)
 	if base == "" {
 		if head, err := commitRevision("HEAD"); err == nil && head != "" {
-			if headOIDs, headBad, err := baseTreeOIDs(head); err == nil {
+			if headOIDs, headBad, err := baseTreeOIDs(head, o.Frameworks); err == nil {
 				for p := range current.files {
-					if graph.TestFile(p) && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
+					if current.code[p].Tests && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
 						r.Run.UncommittedTestChanges = true
 						break
 					}
@@ -169,6 +111,8 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		}
 	}
 	r.analyzeFiles(p, o, current, old)
+	current.nothingAnalyzed(&r.Run, old)
+	r.Run.recordErrors(current, old)
 	r.sortGroups(o)
 	slices.SortFunc(r.Resolved, func(a, b ResolvedFinding) int {
 		if a.Span.Path != b.Span.Path {
@@ -196,7 +140,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	// --explain, --limit) so display filters never suppress gating or fabricate
 	// stale acknowledgements.
 	completeCoverage := o.Base == "" && o.Explain == "" && current.allTestsSelected() &&
-		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0
+		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0 && len(r.Run.Unsupported) == 0 && len(r.Run.Errors) == 0
 	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true
@@ -230,7 +174,7 @@ func movedAway(path string, left map[string]string, current *snapshot) bool {
 func removedDeclarations(old, current *snapshot, left, right map[string]string) map[string]bool {
 	out := map[string]bool{}
 	for path, h := range old.files {
-		if current.tracked[path] || !graph.TestFile(path) || left[h] == path && right[h] != "" {
+		if current.tracked[path] || left[h] == path && right[h] != "" {
 			continue
 		}
 		for _, t := range old.lower(path) {
@@ -264,22 +208,18 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
 	var left, right map[string]string
-	var changed map[string]bool
 	var deferredCompanions []int
 	if old != nil {
 		left, right = uniquePaths(old), uniquePaths(current)
-		changed = changedPaths(old, current)
 	}
 	var work []int
 	for i, path := range paths {
-		if !graph.TestFile(path) {
+		if c := current.code[path]; c.Known && !c.Tests {
 			continue
 		}
-		if old != nil && !changed[path] && !snapshotFileChanged(old, current, path) {
-			if o.Direct || (!current.index.MayDependOn(path, changed) && !old.index.MayDependOn(path, changed)) {
-				deferredCompanions = append(deferredCompanions, i)
-				continue
-			}
+		if old != nil && o.Direct && old.files[path] == current.files[path] && old.bad[path] == current.bad[path] && !snapshotFileChanged(old, current, path) {
+			deferredCompanions = append(deferredCompanions, i)
+			continue
 		}
 		work = append(work, i)
 	}
@@ -296,44 +236,49 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				if len(tests) == 0 {
 					continue
 				}
-				for _, t := range tests {
-					companions[i] = append(companions[i], companionCalls(t)...)
-				}
-				var paired map[*graph.Test]*graph.Test
-				var previous []*graph.Test
-				var moved map[string]bool
-				ambiguousMove := false
-				if old != nil {
-					from := path
-					if h := current.files[path]; old.files[path] != h {
-						candidate, exists := left[h]
-						_, continued := old.files[path]
-						switch {
-						case candidate != "" && right[h] == path && movedAway(candidate, left, current):
-							from = candidate
-						case continued:
-						case exists && !current.tracked[candidate]:
-							ambiguousMove = true
-						default:
-							moved = removed()
-						}
+				part := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+				if part.guarded("comparing the tests of the file", func() {
+					for _, t := range tests {
+						companions[i] = append(companions[i], companionCalls(t)...)
 					}
-					previous = old.lower(from)
-					paired = pairTests(previous, tests)
-					// Byte-identical files preserve declaration order and spans, even
-					// when different test callbacks share the same display name.
-					if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
-						for j, t := range tests {
-							prior := previous[j]
-							if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.ParseLoss() && !t.ParseLoss() {
-								paired[t] = prior
+					var paired map[*graph.Test]*graph.Test
+					var previous []*graph.Test
+					var moved map[string]bool
+					ambiguousMove := false
+					if old != nil {
+						from := path
+						if h := current.files[path]; old.files[path] != h {
+							candidate, exists := left[h]
+							_, continued := old.files[path]
+							switch {
+							case candidate != "" && right[h] == path && movedAway(candidate, left, current):
+								from = candidate
+							case continued:
+							case exists && !current.tracked[candidate]:
+								ambiguousMove = true
+							default:
+								moved = removed()
+							}
+						}
+						previous = old.lower(from)
+						paired = pairTests(previous, tests)
+						// Byte-identical files preserve declaration order and spans, even
+						// when different test callbacks share the same display name.
+						if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
+							for j, t := range tests {
+								prior := previous[j]
+								if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.Unread() && !t.Unread() {
+									paired[t] = prior
+								}
 							}
 						}
 					}
+					part.analyze(p, o, current, old, tests, previous, paired, moved, ambiguousMove)
+				}, tests[0]) {
+					reports[i] = part
+				} else {
+					reports[i] = &Report{Run: Run{Errors: part.Run.Errors}} // the rest is not known to be right
 				}
-				part := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-				part.analyze(p, o, current, old, tests, previous, paired, moved, ambiguousMove)
-				reports[i] = part
 			}
 		}()
 	}
@@ -354,12 +299,19 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		a.Unresolved += b.Unresolved
 		a.Unknown += b.Unknown
 		a.Truncated += b.Truncated
+		for limit, c := range b.cuts {
+			a.addCut(limit, c.first, slices.Collect(maps.Keys(c.tests))...)
+		}
 		a.Warnings = append(a.Warnings, b.Warnings...)
+		a.Errors = append(a.Errors, b.Errors...)
 		for k, v := range b.Unknowns.Extents {
 			a.Unknowns.Extents[k] += v
 		}
 		for k, v := range b.Unknowns.Causes {
 			a.Unknowns.Causes[k] += v
+		}
+		for k, v := range b.Unknowns.Open {
+			a.Unknowns.wait(k, v)
 		}
 		for k, v := range b.Before {
 			a.Before[k] += v
@@ -379,22 +331,15 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 	}
 	if len(deferredCompanions) > 0 && needsCompanions(r.Groups) {
-		if current.parsed != nil {
-			rest := map[string]bool{}
-			for _, i := range deferredCompanions {
-				rest[paths[i]] = true
-			}
-			current.parseWorking(rest, workers)
-			current.lower = current.index.Lowerer(current.tracked)
-		}
 		cjobs := make(chan int)
+		calls := make([]Report, len(paths))
 		for range workers {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
 				for i := range cjobs {
 					for _, t := range current.lower(paths[i]) {
-						companions[i] = append(companions[i], companionCalls(t)...)
+						calls[i].guarded("reading the calls", func() { companions[i] = append(companions[i], companionCalls(t)...) }, t)
 					}
 				}
 			}()
@@ -404,32 +349,11 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		close(cjobs)
 		wg.Wait()
+		for i := range calls {
+			r.Run.Errors = append(r.Run.Errors, calls[i].Run.Errors...)
+		}
 	}
 	r.compareIterationEvidence(companions)
-}
-func changedPaths(old, current *snapshot) map[string]bool {
-	out := map[string]bool{}
-	for p, h := range current.files {
-		if old.files[p] != h || old.bad[p] != current.bad[p] {
-			out[p] = true
-		}
-	}
-	for p, h := range old.files {
-		if current.files[p] != h || old.bad[p] != current.bad[p] {
-			out[p] = true
-		}
-	}
-	for p := range current.tracked {
-		if !old.tracked[p] {
-			out[p] = true
-		}
-	}
-	for p := range old.tracked {
-		if !current.tracked[p] {
-			out[p] = true
-		}
-	}
-	return out
 }
 
 func needsCompanions(groups []*Group) bool {
@@ -452,6 +376,12 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	ids := identify(tests, tests[0].Path)
 	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, moved, ambiguousMove, ids)
 	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups, families, ids)
+	// What was found before a defect stands, but no longer fails a gate.
+	for t := range r.failed {
+		if g := groups[t]; g != nil {
+			g.Incomplete = true
+		}
+	}
 	r.collectGroups(o, selected)
 }
 
@@ -470,20 +400,22 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 	groups := map[*graph.Test]*Group{}
 	counts := map[string]int{}
 	families := map[string][]*graph.Test{}
+	reasons := map[*graph.Test]string{}
+	if old != nil {
+		reasons = changeReasons(tests, previous, paired, func(t *graph.Test) string {
+			if snapshotExpectationRewritten(old, current, t) {
+				return "expectation rewritten"
+			}
+			pk := pairKey(t)
+			return changeReason(old, current, paired[t], t, ambiguousMove || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
+		})
+	}
 	for _, t := range tests {
 		if key := bucket(t); key != "" {
 			families[key] = append(families[key], t)
 		}
 		prev := paired[t]
-		pk := pairKey(t)
-		reason := ""
-		if old != nil {
-			reason = changeReason(old, current, prev, t, ambiguousMove || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
-			if snapshotExpectationRewritten(old, current, t) {
-				reason = "expectation rewritten"
-			}
-		}
-
+		reason := reasons[t]
 		key := scopedKey(t, t.Name)
 		counts[key]++
 		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
@@ -492,22 +424,9 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 			}
 			continue
 		}
-		r.Run.Tests++
-		r.Run.Languages[t.Lang]++
-		if t.Skipped {
-			r.Run.Skipped++
+		if reason != sibling {
+			r.count(t)
 		}
-		if t.Incomplete() {
-			r.Run.Unresolved++
-			r.Run.Unknowns.Extents[t.Widest().String()]++
-			for _, cause := range t.Reasons {
-				r.Run.Unknowns.Causes[cause]++
-			}
-		}
-		if len(t.Checks) == 0 && !t.Skipped {
-			r.Run.Unrecognized++
-		}
-		r.Run.Checks += len(t.Checks)
 		label := t.Name
 		if label == "" {
 			label = "anonymous"
@@ -522,6 +441,26 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 	return selected, groups, families
 }
 
+// count adds a test to the numbers of the run.
+func (r *Report) count(t *graph.Test) {
+	r.Run.Tests++
+	r.Run.Languages[t.Lang]++
+	if t.Skipped {
+		r.Run.Skipped++
+	}
+	if t.Incomplete() {
+		r.Run.Unresolved++
+		r.Run.Unknowns.Extents[t.Widest().String()]++
+		for _, cause := range t.Reasons {
+			r.Run.Unknowns.Causes[cause]++
+		}
+	}
+	if len(t.Checks) == 0 && !t.Skipped {
+		r.Run.Unrecognized++
+	}
+	r.Run.Checks += len(t.Checks)
+}
+
 func (r *Report) unpaired(t *graph.Test) {
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 }
@@ -530,74 +469,91 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 	domains := fileDomains(tests)
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
-		if !t.Skipped {
-			a := newArena()
-			a.domains = domains
-			a.fileTests = tests
-			a.tracked = current.tracked
-			root := a.wrap(t)
-			r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
-			if o.Diagnostics {
-				g.trace = a.operationTrace(t, g)
-			}
-			if a.observationLimit {
-				r.cut(g, "observation limit")
-			}
-			if a.sliceLimit {
-				r.cut(g, "assertion slice limit")
-			}
-			if a.limited {
-				r.cut(g, "check pair limit")
-			}
-		}
-		if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
-			if !prev.Incomplete() && t.Incomplete() {
-				r.NewlyUnresolved = append(r.NewlyUnresolved, UnresolvedChange{
-					Test:    g.Test,
-					Span:    g.Declaration,
-					Reasons: slices.Clone(t.Reasons),
-				})
-			}
-			if snapshotExpectationRewritten(old, current, t) {
-				g.Change = "expectation rewritten"
-			}
-			if change, known := delta(prev, t); !known {
-				if slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.Scope == "change" }) {
-					r.Run.Unknown++
-				}
-			} else if change != nil {
+		r.guarded("evaluating the test", func() {
+			if !t.Skipped {
 				a := newArena()
-				r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
+				a.domains = domains
+				a.fileTests = tests
+				a.tracked = current.tracked
+				root := a.wrap(t)
+				r.collect(g, a, ownRules(p, g, fields{"test": root}, a))
+				if o.Diagnostics {
+					g.trace = a.operationTrace(t, g)
+				}
 				if a.observationLimit {
-					r.cut(g, "observation limit")
+					r.cut(g, query.Cut{Limit: observationLimit})
 				}
 				if a.sliceLimit {
-					r.cut(g, "revision slice limit")
+					r.cut(g, query.Cut{Limit: assertionSliceLimit})
+				}
+				if a.limited {
+					r.cut(g, query.Cut{Limit: checkPairLimit})
 				}
 			}
-		} else if old != nil && g.AmbiguousBase {
-			g.Reasons = append(g.Reasons, "unpaired declaration")
-			r.unpaired(t)
+		}, t)
+		if g.Change == sibling {
+			continue
 		}
+		r.guarded("comparing the revisions", func() {
+			if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
+				if !prev.Incomplete() && t.Incomplete() {
+					r.NewlyUnresolved = append(r.NewlyUnresolved, UnresolvedChange{
+						Test:    g.Test,
+						Span:    g.Declaration,
+						Reasons: slices.Clone(t.Reasons),
+					})
+				}
+				if snapshotExpectationRewritten(old, current, t) {
+					g.Change = "expectation rewritten"
+				}
+				if change, known := delta(prev, t); !known {
+					if slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.Scope == "change" }) {
+						r.undecided(1, query.Gap{Rule: "change", Name: "what the revision changed"})
+					}
+				} else if change != nil {
+					a := newArena()
+					r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
+					if a.observationLimit {
+						r.cut(g, query.Cut{Limit: observationLimit})
+					}
+					if a.sliceLimit {
+						r.cut(g, query.Cut{Limit: revisionSliceLimit})
+					}
+				}
+			} else if old != nil && g.AmbiguousBase {
+				g.Reasons = append(g.Reasons, "unpaired declaration")
+				r.unpaired(t)
+			}
+		}, t)
 	}
 	r.compareFamilies(p, ids, families, groups)
 	r.compareRows(p, ids, tests, groups)
 	if old != nil && len(previous) > 0 {
-		r.compareBase(p, o, fileAt(current, tests, groups), old, previous, paired, selected, ids)
+		r.compareBase(p, o, fileAt(r, current, tests, groups), old, previous, paired, selected, ids)
 	}
 }
 
 func (r *Report) collectGroups(o Options, selected []selectedTest) {
 	for _, item := range selected {
-		r.include(item.group, o)
-		if o.Diagnostics {
-			r.Diagnostics = append(r.Diagnostics, diagnostic(item.group, item.test))
-		}
+		r.guarded("reporting the test", func() {
+			r.include(item.group, o)
+			if o.Diagnostics {
+				r.Diagnostics = append(r.Diagnostics, diagnostic(item.group, item.test))
+			}
+		}, item.test)
 	}
 }
-func (r *Report) cut(g *Group, reason string) {
+
+// cut records that a limit ended work on a test, or on all tests that a claim
+// about several of them covers.
+func (r *Report) cut(g *Group, c query.Cut, covered ...string) {
+	if len(covered) == 0 {
+		covered = []string{g.ID}
+	}
 	r.Run.Truncated++
-	g.Reasons = append(g.Reasons, reason)
+	r.Run.addCut(c.Limit, g.Declaration, covered...)
+	reason := c.String()
+	g.because(reason, string(c.Limit))
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }
 func assignFindingOrdinals(findings []Finding) {
@@ -719,35 +675,112 @@ func (r *Report) applyPresentationFilters(o Options) {
 	}
 	r.Groups = kept
 }
+
+// changeReason says how a test differs from the one it is paired with. Without
+// a difference in its own text or its facts it is empty.
 func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	fileChanged := a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path]
-	if old != nil {
-		if old.Path != t.Path || !slices.Equal(old.Container, t.Container) {
-			return "moved"
-		}
-		if old.DeclarationHash != t.DeclarationHash || old.Skipped != t.Skipped {
-			return "modified"
-		}
-	} else if fileChanged {
-		if ambiguous || a.bad[t.Path] || b.bad[t.Path] {
-			return "ambiguous"
-		}
+	unread := a.bad[t.Path] || b.bad[t.Path]
+	switch {
+	case old == nil && !fileChanged:
+		return ""
+	case old == nil && (ambiguous || unread):
+		return "ambiguous"
+	case old == nil:
 		return "added"
-	}
-	deps := t.Dependencies
-	if old != nil {
-		deps = slices.Concat(deps, old.Dependencies)
-	}
-	for _, p := range deps {
-		if p == t.Path && old != nil && old.ContextHash == t.ContextHash {
-			continue
-		}
-		if a.files[p] != b.files[p] || a.tracked[p] != b.tracked[p] || a.bad[p] != b.bad[p] {
-			return "dependency"
-		}
-	}
-	if fileChanged && (a.bad[t.Path] || b.bad[t.Path] || old.ContextHash != t.ContextHash) {
+	case old.Path != t.Path || !slices.Equal(old.Container, t.Container):
+		return "moved"
+	case old.DeclarationHash != t.DeclarationHash || old.Skipped != t.Skipped:
+		return "modified"
+	case !graph.SameFacts(old, t):
+		return "dependency"
+	case fileChanged && unread:
 		return "file-only"
 	}
 	return ""
+}
+
+// sibling is the reason of a test that is the same, while one that it is compared
+// with is not. Only the rules that look at other tests are asked about it.
+const sibling = "sibling"
+
+// changeReasons gives the reason for each test of a file. Some rules compare
+// tests with each other, so when one of them changed, appeared or went away,
+// those it is compared with can get another answer too.
+func changeReasons(tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, reason func(*graph.Test) string) map[*graph.Test]string {
+	out := map[*graph.Test]string{}
+	stay := map[*graph.Test]bool{}
+	touched := map[string]bool{}
+	touch := func(t *graph.Test) {
+		for _, key := range comparedAs(t) {
+			touched[key] = true
+		}
+	}
+	for _, t := range tests {
+		prev := paired[t]
+		out[t], stay[prev] = reason(t), true
+		if out[t] != "" {
+			touch(t)
+			touch(prev)
+		}
+	}
+	for _, t := range previous {
+		if !stay[t] {
+			touch(t)
+		}
+	}
+	for t, why := range out {
+		if why == "" && slices.ContainsFunc(comparedAs(t), func(key string) bool { return touched[key] }) {
+			out[t] = sibling
+		}
+	}
+	return out
+}
+
+// neighbourFacts are the facts about one test whose answer also depends on the
+// other tests of its file.
+var neighbourFacts = []string{"file_constant"}
+
+// ownRules evaluates the rules about one test. Of a test that is the same as
+// before, only those can answer differently that ask about its neighbours.
+func ownRules(p *query.Plan, g *Group, roots fields, a *arena) query.Result {
+	if g.Change != sibling {
+		return p.Eval("test", roots, a.fact)
+	}
+	var out query.Result
+	for _, id := range p.Asking("test", neighbourFacts...) {
+		if one, err := p.EvalRule(id, "test", roots, a.fact); err == nil {
+			out.Matches = append(out.Matches, one.Matches...)
+			out.Cuts = append(out.Cuts, one.Cuts...)
+			out.Unknown += one.Unknown
+			out.Open = append(out.Open, one.Open...)
+		}
+	}
+	return out
+}
+
+// comparedAs names the family and the table of a test and the functions whose
+// results it checks, alike in both revisions.
+func comparedAs(t *graph.Test) []string {
+	if t == nil {
+		return nil
+	}
+	var out []string
+	if key := bucket(t); key != "" {
+		if op := producer(t).Origin; op != nil && op.StableTarget != "" {
+			key = op.StableTarget // the target holds an offset, which moves
+		}
+		out = append(out, "family\x00"+key)
+	}
+	for _, c := range t.Checks {
+		if v, _, ok := lower(c); ok && v != nil && v.Origin != nil && v.Origin.Production {
+			if key := cmp.Or(v.Origin.StableTarget, v.Origin.Target); key != "" {
+				out = append(out, "result\x00"+key)
+			}
+		}
+	}
+	if len(t.Parameters) > 0 {
+		out = append(out, digest("table", scopedKey(t, ""), string(t.DeclarationHash[:])))
+	}
+	return out
 }

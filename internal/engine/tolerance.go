@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -53,9 +52,9 @@ func allcloseSpec(c *graph.Check) (approximation, query.Truth) {
 	switch c.Variant {
 	case "":
 		a.accepts = withinDelta(expected, tol)
-	case frameworks.Percent:
+	case "percent":
 		a.accepts = withinDelta(expected, math.Abs(expected)*tol/100)
-	case frameworks.DecimalPlaces:
+	case "decimal_places":
 		if tol != math.Trunc(tol) || tol > 15 {
 			return a, query.Unknown
 		}

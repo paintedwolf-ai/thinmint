@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -59,9 +59,10 @@ func unknownEntryFrom(u *graph.Unknown) UnknownEntry {
 }
 
 func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth query.Truth, decisive *query.Step) []UnknownEntry {
-	if truth != query.Unknown || len(match.Unknowns) == 0 {
+	if truth != query.Unknown {
 		return nil
 	}
+	unknowns := a.unknowns(match)
 	// Missing references and budget exhaustion are self-contained causes;
 	// never blame an unrelated call in the declaration.
 	if decisive != nil && (decisive.Op == "ref" || decisive.Op == "budget") {
@@ -76,13 +77,13 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 			out = append(out, e)
 		}
 	}
-	// The unknown that settled the answer is a cause whatever it touches.
-	if decisive != nil && len(decisive.Args) > 0 && a.byID[decisive.Args[0]] != nil {
-		if u, ok := a.byID[decisive.Args[0]].Data.(*graph.Unknown); ok {
+	// What settled the answer is a cause whatever the subject touches.
+	for _, u := range unknowns {
+		if a.blocks(u, decisive) {
 			add(u)
 		}
 	}
-	for _, u := range match.Unknowns {
+	for i, u := range unknowns {
 		switch v := raw.(type) {
 		case *constraintObservation:
 			if (v.operation != nil && u.Call == v.operation) || valueAffectedByUnknown(a, v.result, u) || valueAffectedByUnknown(a, v.expected, u) || u.Extent >= graph.ConstructExtent {
@@ -91,7 +92,7 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 		case *graph.Operation:
 			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
 				add(u)
-			} else if info := a.insights(match)[v]; info != nil && slices.Contains(info.incompleteCauses, u) {
+			} else if info := a.insights(match)[v]; info != nil && info.heldOpenBy(i, u) {
 				add(u)
 			} else {
 				for _, res := range v.Results {
@@ -179,14 +180,14 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 		Test:    match.Name,
 		Skipped: match.Skipped,
 	}
-	for _, u := range match.Unknowns {
+	a := newArena()
+	for _, u := range a.unknowns(match) {
 		rep.Unknowns = append(rep.Unknowns, unknownEntryFrom(u))
 	}
 	if match.Skipped {
 		return rep, nil
 	}
 
-	a := newArena()
 	a.domains = fileDomains(tests)
 	a.fileTests = tests
 	a.tracked = snap.tracked

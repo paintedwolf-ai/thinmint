@@ -18,7 +18,7 @@ func TestReachKeepsUnknownsApart(t *testing.T) {
 	}
 	unknowns[70].Reach[0].Unknown = true
 	open := &Value{Kind: "call", Name: "open", Unknown: true}
-	reach := NewReach(unknowns)
+	reach := newReach(unknowns)
 	for i, u := range unknowns {
 		for j, v := range append(results, open) {
 			reached, uncertain, bounded := reach.At(v).Of(i)
@@ -36,5 +36,65 @@ func TestReachKeepsUnknownsApart(t *testing.T) {
 	}
 	if reached, uncertain, bounded := reach.At(long).Of(0); reached || !uncertain || !bounded {
 		t.Fatalf("a walk that ends at the bound: %v %v %v", reached, uncertain, bounded)
+	}
+}
+
+// What touches one of two values touches both together. That it reaches one is
+// certain, also when it is open for the other.
+func TestJoinKeepsTheCertainAnswer(t *testing.T) {
+	first, second, third := &Value{Kind: "call", Name: "a"}, &Value{Kind: "call", Name: "b"}, &Value{Kind: "call", Name: "c"}
+	reach := newReach([]*Unknown{{Extent: CallExtent, Reach: []*Value{first}}, {Extent: CallExtent, Reach: []*Value{second}}, {Extent: CallExtent, Reach: []*Value{third}}})
+	one := reach.At(&Value{Kind: "call", Deps: []*Value{first}})
+	open := reach.At(&Value{Kind: "call", Unknown: true, Deps: []*Value{second}})
+	for name, both := range map[string]Touch{"one way": one.Join(open), "the other": open.Join(one)} {
+		for i, want := range [][2]bool{{true, false}, {true, false}, {false, true}} {
+			if reached, uncertain, _ := both.Of(i); reached != want[0] || uncertain != want[1] {
+				t.Errorf("%s: unknown %d reached %v, uncertain %v, want %v", name, i, reached, uncertain, want)
+			}
+		}
+	}
+	if reached, _, _ := one.Of(1); reached {
+		t.Error("joining changed one of the two")
+	}
+	if reached, _, _ := (Touch{}).Join(one).Of(0); !reached {
+		t.Error("nothing joined with a value is that value")
+	}
+}
+
+// A test whose unknowns are settled answers as it did before, for each unknown and
+// for all of them, and two tests that differ only in what was asked are the same.
+func TestSettledUnknownsAnswerAsBefore(t *testing.T) {
+	build := func() (*Test, []*Value) {
+		x := &Test{Name: "TestA"}
+		var asked []*Value
+		for i := range 70 {
+			input := &Value{Kind: "call", Name: "load", Unknown: i == 5}
+			x.Unknowns = append(x.Unknowns, &Unknown{Extent: CallExtent, Reach: []*Value{input}})
+			asked = append(asked, &Value{Kind: "call", Name: "use", Deps: []*Value{input}}, &Value{Kind: "call", Name: "free"})
+		}
+		x.Values = asked
+		return x, asked
+	}
+	plain, asked := build()
+	settled, same := build()
+	Settle(settled.Unknowns)
+	for i, v := range asked {
+		reached, uncertain := plain.ReachedState(v)
+		if is, perhaps := settled.ReachedState(same[i]); is != reached || perhaps != uncertain {
+			t.Fatalf("value %d: %v %v, want %v %v", i, is, perhaps, reached, uncertain)
+		}
+		for j, u := range plain.Unknowns {
+			reached, uncertain, bounded := u.ReachesDetail(v)
+			if is, perhaps, ends := settled.Unknowns[j].ReachesDetail(same[i]); is != reached || perhaps != uncertain || ends != bounded {
+				t.Fatalf("unknown %d, value %d: %v %v %v, want %v %v %v", j, i, is, perhaps, ends, reached, uncertain, bounded)
+			}
+		}
+	}
+	if !SameFacts(plain, settled) {
+		t.Error("asking changed the facts of the test")
+	}
+	settled.Unknowns = settled.Unknowns[:1]
+	if reached, _ := settled.ReachedState(same[2]); reached {
+		t.Error("an unknown that the test no longer has still counts")
 	}
 }

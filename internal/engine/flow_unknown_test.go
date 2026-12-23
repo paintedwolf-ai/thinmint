@@ -131,6 +131,8 @@ def test_flow_endpoints():
 
 func TestParsedUnresolvedCallFlowAndUnknownReach(t *testing.T) {
 	src := `
+from away import compute, unknown_consumer
+
 def test_unresolved_consumer():
     seed = 7
     res = compute(seed)
@@ -157,7 +159,7 @@ def test_unresolved_consumer():
 	}
 	var callUnknown *graph.Unknown
 	for _, u := range test.Unknowns {
-		if u.Extent == graph.CallExtent {
+		if u.Extent == graph.CallExtent && u.Call != nil && u.Call.Name != "compute" {
 			callUnknown = u
 			break
 		}
@@ -507,7 +509,7 @@ func TestFlowAndUnknownFactsClassifiedAndDocumented(t *testing.T) {
 		if meta.Class != FactClassPrimitive {
 			t.Fatalf("fact %q class = %q, want %q", name, meta.Class, FactClassPrimitive)
 		}
-		if meta.Description == "" || meta.UnknownWhen == "" || len(meta.Surfaces) == 0 {
+		if meta.Description == "" || meta.UnknownWhen == "" {
 			t.Fatalf("fact %q missing WB06 metadata: %+v", name, meta)
 		}
 	}

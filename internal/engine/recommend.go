@@ -257,11 +257,11 @@ func testPatchesTarget(t *graph.Test, target string) bool {
 			continue
 		}
 		if op.MockSetup || op.Configuration != nil {
-			if op.Target == target || op.PatchTarget == target {
+			if op.Target == target {
 				return true
 			}
 		}
-		if op.PatchTarget != "" && op.PatchTarget == target {
+		if r := op.Replacement; r != nil && slices.ContainsFunc(slices.Concat(r.Answered, r.Possible), func(o *graph.Operation) bool { return o.Target == target }) {
 			return true
 		}
 	}
@@ -272,10 +272,10 @@ func testPatchesTarget(t *graph.Test, target string) bool {
 // positive purity/completeness proof (op.Pure && op.Total, or a complete
 // effect-free summary), a non-unknown result, and literal arguments.
 func pureResolvedCall(op *graph.Operation) bool {
-	if op == nil || op.Unknown || op.Target == "" || len(op.Results) != 1 || op.MockSetup || op.Configuration != nil {
+	if op == nil || op.Unknown || op.Target == "" || len(op.Results) != 1 || op.MockSetup || unconfigured(op) != query.True {
 		return false
 	}
-	pure := (op.Pure && op.Total) || (op.Summary != nil && op.Summary.Complete && len(op.Effects) == 0)
+	pure := (op.Pure && op.Total) || (op.Summary != nil && op.Summary.Complete && effectFree(op) == query.True)
 	if !pure {
 		return false
 	}

@@ -2,6 +2,7 @@ package query
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -30,7 +31,6 @@ func completenessRegistry() Registry {
 		Facts: map[string][]string{
 			"weak": {"Check"}, "used": {"Value"}, "unknown_reaches": {"Unknown", "Value"},
 			"unknown_extent": {"Unknown", "UnknownExtent"}, "testing_handle": {"Value"},
-			"looks_at": {"Check", "Value"}, "same": {"Value", "Value"},
 		},
 		Witnesses: map[string][]string{"source_span": {"Value", "Check", "Path", "Region", "Case"}},
 	}
@@ -147,8 +147,7 @@ func TestCompletenessDeclarationsAreChecked(t *testing.T) {
 		{"unknown scope", completenessRule("test", "family", "test.checks", weak), `invalid about scope "family"`},
 		{"wrong subject", completenessRule("test", "result", "test.checks", weak), `about "result" requires Value or Observation subject, got Check`},
 		{"no test in scope", completenessRule("change", "check", "before.checks", weak), `about "check" requires a scope with test: Test`},
-		{"complete on another type", completenessRule("test", "", "test.checks", "{complete: x}"), "complete requires Test or Value, got Check"},
-		{"value without its test", completenessRule("change", "", "before.values", "{complete: x}"), "complete with a Value requires a rule with test: Test"},
+		{"complete on another type", completenessRule("test", "", "test.checks", "{complete: x}"), "complete requires Test, got Check"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := compileCompleteness(t, tc.src); err == nil || !strings.Contains(err.Error(), tc.want) || !strings.HasPrefix(err.Error(), "rule.yaml:") {
@@ -321,124 +320,54 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 	for _, id := range []string{"gap", "other"} {
 		roots["test"].(*Node).Fields["unknowns"] = []*Node{completenessNode("Unknown", id, map[string]any{"reach": []*Node{}})}
 		r := slow.Eval("test", roots, absent)
-		if hidden := id != "gap"; r.Bounded != hidden || (len(r.Diagnostics) > 0) != hidden || r.Unknown == 0 || len(r.Matches) != 0 {
+		if hidden := id != "gap"; (len(r.Cuts) > 0) != hidden || r.Unknown == 0 || !slices.Contains(r.Open, Gap{"R", "tuple budget"}) || len(r.Matches) != 0 {
 			t.Fatalf("unknown %s: %+v", id, r)
 		}
 	}
 	// A walk that cannot finish is reported, never taken as an answer.
 	roots["test"].(*Node).Fields["unknowns"] = manyUnknowns(maxVisits + 1)
-	if r, _ := plan.EvalRule("R", "test", roots, fact); len(r.Matches) != 0 || r.Unknown == 0 || !r.Bounded || len(r.Diagnostics) == 0 {
+	if r, _ := plan.EvalRule("R", "test", roots, fact); len(r.Matches) != 0 || r.Unknown == 0 || len(r.Cuts) == 0 {
 		t.Fatalf("exhausted obligation gave %+v", r)
 	}
 }
 
-const valuePredicates = `schema: thinmint.rules/v1
-predicates:
-- {name: v.unseen, params: [{t: Test}, {v: Value}], where: {none: {from: t.checks, as: c, where: {call: [v.looks, c, v]}}}}
-- {name: v.looks, params: [{c: Check}, {v: Value}], where: {exists: {from: c.operands, as: o, where: {fact: [same, o, v]}}}}
-- {name: v.either, params: [{t: Test}, {v: Value}], where: {none: {from: t.checks, as: c, where: {any: [{call: [v.looks, c, v]}, {fact: [weak, c]}]}}}}
-`
-
-func compileAboutValue(t *testing.T, where string) (*Plan, error) {
-	t.Helper()
-	return Compile([]Source{{Name: "predicates.yaml", Data: []byte(valuePredicates)}, {Name: "rule.yaml", Data: []byte(completenessRule("test", "", "test.values", where))}}, completenessRegistry())
-}
-
-// complete: with a Value guards a conclusion about that value and no other.
-func TestCompleteValueGuardsOnlyWhatAsksAboutIt(t *testing.T) {
-	none := func(where string) string { return "{none: {from: test.checks, as: c, where: " + where + "}}" }
-	guarded := func(where string) string { return "{all: [{complete: x}, " + where + "]}" }
-	another := func(where string) string {
-		return "{exists: {from: test.values, as: other, where: " + guarded(where) + "}}"
+// An unknown answer without a name sends its reader to look for it by hand.
+func TestEvalRuleNamesWhatIsOpen(t *testing.T) {
+	fact := func(name string, args []any) Truth {
+		if name == "weak" || name == "unknown_extent" && args[1] == "construct" {
+			return True
+		}
+		return False
 	}
-	const apart = "is not shown to ask only about x, use about: checks"
-	for _, tc := range []struct{ name, where, reject string }{
-		{"the value", guarded(none("{fact: [looks_at, c, x]}")), ""},
-		{"negated exists", guarded("{not: {exists: {from: test.checks, as: c, where: {fact: [looks_at, c, x]}}}}"), ""},
-		{"every that does not", guarded("{every: {from: test.checks, as: c, where: {not: {fact: [looks_at, c, x]}}}}"), ""},
-		{"an operand of the check", guarded(none("{exists: {from: c.operands, as: o, where: {fact: [same, o, x]}}}")), ""},
-		{"a part of the value", guarded(none("{exists: {from: x.inputs, as: i, where: {fact: [looks_at, c, i]}}}")), ""},
-		{"another condition besides", guarded(none("{all: [{fact: [weak, c]}, {fact: [looks_at, c, x]}]}")), ""},
-		{"a value that a fact ties to it", guarded(none("{exists: {from: test.values, as: other, where: {all: [{fact: [same, other, x]}, {fact: [looks_at, c, other]}]}}}")), ""},
-		{"through a predicate", guarded("{call: [v.unseen, test, x]}"), ""},
-
-		{"no guard", none("{fact: [looks_at, c, x]}"), "none over Test.checks requires about: checks"},
-		{"guard that is an alternative", "{any: [{complete: x}, " + none("{fact: [looks_at, c, x]}") + "]}", "none over Test.checks requires about: checks"},
-		{"negated guard", "{all: [{not: {complete: x}}, " + none("{fact: [looks_at, c, x]}") + "]}", "none over Test.checks requires about: checks"},
-		{"no value", guarded(none("{fact: [weak, c]}")), "none over Test.checks " + apart},
-		{"the value without the check", guarded(none("{all: [{fact: [weak, c]}, {fact: [used, x]}]}")), "none over Test.checks " + apart},
-		{"another of the same collection", another(none("{fact: [looks_at, c, other]}")), "none over Test.checks " + apart},
-		{"another through a predicate", another("{call: [v.unseen, test, other]}"), "none over Test.checks in v.unseen " + apart},
-		{"any of the same collection", guarded(none("{exists: {from: test.values, as: other, where: {fact: [looks_at, c, other]}}}")), "none over Test.checks " + apart},
-		{"one alternative without the value", guarded(none("{any: [{fact: [looks_at, c, x]}, {fact: [weak, c]}]}")), "none over Test.checks " + apart},
-		{"one alternative in a predicate", guarded("{call: [v.either, test, x]}"), "none over Test.checks in v.either " + apart},
-		{"every that does", guarded("{every: {from: test.checks, as: c, where: {fact: [looks_at, c, x]}}}"), "every over Test.checks " + apart},
-		{"what does not look at it", guarded(none("{not: {fact: [looks_at, c, x]}}")), "none over Test.checks " + apart},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := compileAboutValue(t, tc.where)
-			if tc.reject == "" {
-				if err != nil {
-					t.Fatalf("rejected: %v", err)
-				}
-				return
-			}
-			if err == nil || !strings.Contains(err.Error(), tc.reject) || !strings.HasPrefix(err.Error(), "rule.yaml:4:") {
-				t.Fatalf("got %v, want a rule.yaml:4 error with %q", err, tc.reject)
-			}
-		})
-	}
-}
-
-func TestCompleteValueAnswers(t *testing.T) {
-	plan, err := compileAboutValue(t, "{all: [{complete: x}, {call: [v.unseen, test, x]}]}")
-	if err != nil {
-		t.Fatal(err)
-	}
+	gap := completenessNode("Unknown", "gap", map[string]any{"reach": []*Node{}})
 	for _, tc := range []struct {
-		name    string
-		unknown string // what the test cannot see
-		looks   bool
-		want    Truth
+		name       string
+		incomplete bool
+		unknowns   []*Node
+		want       []string
 	}{
-		{"nothing is hidden", "", false, True},
-		{"an unresolved call elsewhere", "elsewhere", false, True},
-		{"an unknown reaches the value", "reaches", false, Unknown},
-		{"a construct is hidden", "construct", false, Unknown},
-		{"a check looks at it", "", true, False},
-		{"a check looks at it and an unknown reaches it", "reaches", true, False},
+		{"all is known", false, []*Node{}, nil},
+		{"more checks may exist", true, []*Node{}, []string{"test.checks"}},
+		{"a construct is not modeled", false, []*Node{gap}, []string{"complete checks"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			value := completenessNode("Value", "v", map[string]any{"inputs": []*Node{}})
-			check := completenessNode("Check", "c", map[string]any{"operands": []*Node{value}})
-			unknowns := []*Node{}
-			if tc.unknown != "" {
-				unknowns = append(unknowns, completenessNode("Unknown", tc.unknown, map[string]any{"reach": []*Node{}}))
-			}
-			fact := func(name string, args []any) Truth {
-				switch {
-				case name == "same" && tc.looks:
-					return True
-				case name == "unknown_reaches" && args[0].(*Node).ID == "reaches":
-					return True
-				case name == "unknown_reaches" && args[0].(*Node).ID == "construct":
-					return Unknown
-				}
-				return False
-			}
-			roots := map[string]any{"test": completenessNode("Test", "test", map[string]any{"checks": []*Node{check}, "values": []*Node{value}, "unknowns": unknowns})}
-			r, err := plan.EvalRule("R", "test", roots, fact)
+			check := completenessNode("Check", "c", map[string]any{"operands": []*Node{}})
+			root := completenessNode("Test", "test", map[string]any{"checks": []*Node{check}, "unknowns": tc.unknowns})
+			root.Incomplete = map[string]bool{"checks": tc.incomplete}
+			plan, err := Compile([]Source{{Name: "r.yaml", Data: []byte(completenessRule("test", "", "test.checks", "{all: [{complete: test}, {fact: [weak, x]}]}"))}}, completenessRegistry())
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := False
-			if len(r.Matches) == 1 {
-				got = True
-			} else if r.Unknown > 0 {
-				got = Unknown
+			r, err := plan.EvalRule("R", "test", map[string]any{"test": root}, fact)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if got != tc.want {
-				t.Fatalf("got %s, want %s", got, tc.want)
+			var open []string
+			for _, gap := range r.Open {
+				open = append(open, gap.Name)
+			}
+			if !slices.Equal(open, tc.want) || (r.Unknown > 0) != (len(tc.want) > 0) {
+				t.Errorf("%d unknown, open %q, want %q", r.Unknown, open, tc.want)
 			}
 		})
 	}

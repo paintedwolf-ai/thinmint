@@ -1,8 +1,0 @@
-# The suite package only establishes the grouping label. Its assertions run
-# through the assert and require packages.
-framework: testify-suite
-failure_mode: record
-surfaces: [go]
-bind:
-  - import: github.com/stretchr/testify/suite
-    label: testify

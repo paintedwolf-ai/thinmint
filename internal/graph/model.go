@@ -19,8 +19,9 @@ type Span struct {
 type Test struct {
 	DeclarationHash, ContextHash [32]byte
 	HasWrites                    bool
-	MayNotFit                    bool // it takes a value apart that may have another number of parts, and then fails
-	lost                         bool
+	MayNotFit                    bool    // it takes a value apart that may have another number of parts, and then fails
+	Writes                       []Write // to elements
+	lost, failed                 bool
 	Framework                    string
 	ReasonSites                  map[string]Span
 	ReasonShapes                 map[string]*CallShape
@@ -776,7 +777,13 @@ type Unknown struct {
 	MayReplace bool
 	// OfPath says that it is only the reason why a path is unknown.
 	OfPath bool
+
+	walked *walked
+	place  int
 }
+
+// Write stores or removes an element. Without a key it is not known which.
+type Write struct{ Object, Key *Value }
 
 // SetOrder places a check among the others of the test, as they run.
 func (t *Test) SetOrder(c *Check, order int) {
@@ -792,6 +799,15 @@ func (t *Test) ParseLoss() bool { return t.lost }
 
 // Lose marks a declaration that contains or reads parse loss.
 func (t *Test) Lose() { t.lost = true }
+
+// Failed reports a declaration that could not be read because of a defect in thinmint.
+func (t *Test) Failed() bool { return t.failed }
+
+// Fail marks a declaration that could not be read because of a defect in thinmint.
+func (t *Test) Fail() { t.failed = true }
+
+// Unread reports a declaration of which no facts are known, for either cause.
+func (t *Test) Unread() bool { return t.lost || t.failed }
 
 // Incomplete reports any unknown of any extent. What makes only a path unknown is
 // left to those who ask about the path.
@@ -997,144 +1013,3 @@ func (v *Value) format(shape bool) string {
 	return b.String()
 }
 
-// maxReach bounds the values that one walk follows.
-const maxReach = 4096
-
-// Reach answers for a number of unknowns which of them may have touched a value.
-// What each unknown reaches is walked once, and so is what a value comes from,
-// however many unknowns there are. It holds for the values as they were when it was
-// made, so it is for tests that are complete.
-type Reach struct {
-	touched   map[*Value]bitset // the unknowns that reach a value for sure
-	active    bitset            // the unknowns that reach anything
-	uncertain bitset            // those whose own walk met an unknown value or the bound
-	bounded   bitset
-	n         int
-}
-
-// Touch says which unknowns of a Reach touched one value.
-type Touch struct{ reached, uncertain, bounded bitset }
-
-type bitset []uint64
-
-func (b bitset) has(i int) bool { return i/64 < len(b) && b[i/64]&(1<<(i%64)) != 0 }
-func (b bitset) set(i int)      { b[i/64] |= 1 << (i % 64) }
-func (b bitset) any() bool {
-	return slices.ContainsFunc(b, func(word uint64) bool { return word != 0 })
-}
-func (b bitset) add(o bitset) {
-	for i, word := range o {
-		b[i] |= word
-	}
-}
-
-// NewReach walks what the unknowns reach.
-func NewReach(unknowns []*Unknown) *Reach {
-	r := &Reach{touched: map[*Value]bitset{}, n: len(unknowns)}
-	r.active, r.uncertain, r.bounded = r.bits(), r.bits(), r.bits()
-	for i, u := range unknowns {
-		if u == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) || len(u.Reach) == 0 {
-			continue
-		}
-		r.active.set(i)
-		w := walk{seen: map[*Value]bool{}, skip: literal}
-		for _, v := range u.Reach {
-			w.from(v)
-		}
-		for v := range w.seen {
-			if r.touched[v] == nil {
-				r.touched[v] = r.bits()
-			}
-			r.touched[v].set(i)
-		}
-		if w.unknown || w.bounded {
-			r.uncertain.set(i)
-		}
-		if w.bounded {
-			r.bounded.set(i)
-		}
-	}
-	return r
-}
-
-func (r *Reach) bits() bitset { return make(bitset, (r.n+63)/64) }
-
-// At follows what a value comes from. An immutable literal is never reached.
-func (r *Reach) At(v *Value) Touch {
-	if v == nil || literal(v) || !r.active.any() {
-		return Touch{}
-	}
-	t := Touch{reached: r.bits(), uncertain: r.bits(), bounded: r.bits()}
-	w := walk{seen: map[*Value]bool{}}
-	w.from(v)
-	for x := range w.seen {
-		t.reached.add(r.touched[x])
-	}
-	t.uncertain.add(r.uncertain)
-	t.bounded.add(r.bounded)
-	if w.unknown || w.bounded {
-		t.uncertain.add(r.active)
-	}
-	if w.bounded {
-		t.bounded.add(r.active)
-	}
-	for i := range t.reached { // a certain answer counts over an open one
-		t.uncertain[i] &^= t.reached[i]
-		t.bounded[i] &^= t.reached[i]
-	}
-	return t
-}
-
-// Of returns what is known of one unknown: whether it touched the value, and if
-// not, whether that is uncertain, and whether the bound is the reason.
-func (t Touch) Of(i int) (reached, uncertain, bounded bool) {
-	return t.reached.has(i), t.uncertain.has(i), t.bounded.has(i)
-}
-
-// Any returns the same for all unknowns together.
-func (t Touch) Any() (reached, uncertain bool) {
-	reached = t.reached.any()
-	return reached, !reached && t.uncertain.any()
-}
-
-// walk collects the values that a value comes from.
-type walk struct {
-	seen             map[*Value]bool
-	skip             func(*Value) bool
-	unknown, bounded bool
-}
-
-func (w *walk) from(v *Value) {
-	if v == nil || w.seen[v] || w.skip != nil && w.skip(v) {
-		return
-	}
-	if len(w.seen) >= maxReach {
-		w.bounded = true
-		return
-	}
-	w.seen[v] = true
-	w.unknown = w.unknown || v.Unknown
-	for _, d := range v.Deps {
-		w.from(d)
-	}
-}
-
-// ReachesDetail reports whether a call or variable unknown u may have touched v,
-// distinguishing definite reach, inconclusive uncertainty (an unknown value in
-// either backward walk), and the bound of a walk. Shared immutable literals never
-// link unrelated values.
-func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
-	return NewReach([]*Unknown{u}).At(v).Of(0)
-}
-
-// Reaches is ReachesDetail without the bound.
-func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
-	reached, uncertain, _ = u.ReachesDetail(v)
-	return reached, uncertain
-}
-
-// ReachedState reports whether any call or variable unknown definitely reaches
-// v, or whether that is uncertain.
-func (t *Test) ReachedState(v *Value) (reached, uncertain bool) {
-	return NewReach(t.Unknowns).At(v).Any()
-}

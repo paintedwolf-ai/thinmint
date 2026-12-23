@@ -1,0 +1,180 @@
+package engine
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
+
+// Support says which languages thinmint reads and which rules work in each. A
+// rule works in a language if its examples there show it.
+type Support struct {
+	Languages []LanguageSupport
+	Rules     []RuleSupport
+}
+
+type LanguageSupport struct {
+	Name, DisplayName      string
+	Extensions, Frameworks []string
+	Unsupported            string // why thinmint does not read it yet
+	Waiting                int    // rule examples that wait until it does
+}
+
+type RuleSupport struct {
+	ID, Title string
+	Reasons   map[string]string   // by language, why the rule does not work there; no entry if it does
+	Gaps      map[string][]string // by language, what a rule that works there does not find yet
+}
+
+// MeasureSupport runs the examples of every rule in p.
+func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	rep, err := TestRuleExamples(p, Options{Frameworks: set})
+	if err != nil {
+		return nil, err
+	}
+	out := &Support{}
+	waiting := map[string]bool{}
+	for _, w := range language.Waiting() {
+		waiting[w.Name] = true
+		out.Languages = append(out.Languages, LanguageSupport{Name: w.Name, DisplayName: w.DisplayName, Extensions: w.Extensions, Unsupported: w.Reason, Waiting: rep.Waiting[w.Name]})
+	}
+	for _, s := range language.Surfaces() {
+		if waiting[s.Name] {
+			continue
+		}
+		l := LanguageSupport{Name: s.Name, DisplayName: s.DisplayName, Extensions: s.Extensions}
+		for _, t := range set.Tables() {
+			if slices.Contains(t.Surfaces, s.Name) && !slices.Contains(l.Frameworks, t.Framework) {
+				l.Frameworks = append(l.Frameworks, t.Framework)
+			}
+		}
+		slices.Sort(l.Frameworks)
+		out.Languages = append(out.Languages, l)
+	}
+	// The languages that work come first, each group by name.
+	slices.SortFunc(out.Languages, func(a, b LanguageSupport) int {
+		if (a.Unsupported == "") != (b.Unsupported == "") {
+			if a.Unsupported == "" {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.DisplayName, b.DisplayName)
+	})
+	titles := map[string]string{}
+	for _, r := range p.Rules {
+		titles[r.ID] = r.Title
+	}
+	for _, c := range rep.Coverage {
+		r := RuleSupport{ID: c.RuleID, Title: titles[c.RuleID], Reasons: c.Unsupported, Gaps: c.Gaps}
+		for _, surface := range c.Missing {
+			r.Reasons[surface] = "its examples do not show it"
+		}
+		out.Rules = append(out.Rules, r)
+	}
+	slices.SortFunc(out.Rules, func(a, b RuleSupport) int { return strings.Compare(a.ID, b.ID) })
+	return out, nil
+}
+
+func (s *Support) measured() []LanguageSupport {
+	return slices.DeleteFunc(slices.Clone(s.Languages), func(l LanguageSupport) bool { return l.Unsupported != "" })
+}
+
+// works counts the rules that work in a language.
+func (s *Support) works(surface string) int {
+	n := 0
+	for _, r := range s.Rules {
+		if r.Reasons[surface] == "" {
+			n++
+		}
+	}
+	return n
+}
+
+func (l LanguageSupport) extensions() []string {
+	out := make([]string, len(l.Extensions))
+	for i, ext := range l.Extensions {
+		out[i] = "." + strings.TrimPrefix(ext, ".")
+	}
+	return out
+}
+
+// Text is the answer of `thinmint languages`.
+func (s *Support) Text() string {
+	var b strings.Builder
+	for i, l := range s.Languages {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		fmt.Fprintf(&b, "%s (%s)\n  extensions: %s\n", l.DisplayName, l.Name, strings.Join(l.extensions(), ", "))
+		if l.Unsupported != "" {
+			fmt.Fprintf(&b, "  not supported yet: %s\n  rule examples that wait for it: %d\n", l.Unsupported, l.Waiting)
+			continue
+		}
+		fmt.Fprintf(&b, "  frameworks: %s\n  rules: %d of %d\n", strings.Join(l.Frameworks, ", "), s.works(l.Name), len(s.Rules))
+		for _, r := range s.Rules {
+			if reason := r.Reasons[l.Name]; reason != "" {
+				fmt.Fprintf(&b, "    %s does not work: %s\n", r.ID, reason)
+			} else if gaps := r.Gaps[l.Name]; len(gaps) > 0 {
+				fmt.Fprintf(&b, "    %s works, with known gaps: %s\n", r.ID, strings.Join(gaps, " "))
+			}
+		}
+	}
+	return b.String()
+}
+
+// Markdown is the same as tables, for the documentation.
+func (s *Support) Markdown() string {
+	var b strings.Builder
+	row := func(cells ...string) {
+		for i, c := range cells {
+			cells[i] = strings.ReplaceAll(c, "|", "\\|")
+		}
+		b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
+	}
+	code := func(names []string) string {
+		quoted := make([]string, len(names))
+		for i, n := range names {
+			quoted[i] = "`" + n + "`"
+		}
+		return strings.Join(quoted, ", ")
+	}
+	row("Language", "Extensions", "Frameworks", "Status")
+	row("---", "---", "---", "---")
+	for _, l := range s.Languages {
+		names, status := code(l.Frameworks), "supported"
+		if l.Unsupported != "" {
+			names, status = "", "not supported yet: "+l.Unsupported
+		}
+		row(fmt.Sprintf("%s (`%s`)", l.DisplayName, l.Name), code(l.extensions()), names, status)
+	}
+	measured := s.measured()
+	head, line := []string{"Rule"}, []string{"---"}
+	for _, l := range measured {
+		head, line = append(head, l.DisplayName), append(line, "---")
+	}
+	b.WriteByte('\n')
+	row(head...)
+	row(line...)
+	for _, r := range s.Rules {
+		cells := []string{r.ID + " " + r.Title}
+		for _, l := range measured {
+			if reason := r.Reasons[l.Name]; reason != "" {
+				cells = append(cells, "no: "+reason)
+			} else if gaps := r.Gaps[l.Name]; len(gaps) > 0 {
+				cells = append(cells, "yes, with known gaps: "+strings.Join(gaps, " "))
+			} else {
+				cells = append(cells, "yes")
+			}
+		}
+		row(cells...)
+	}
+	return b.String()
+}

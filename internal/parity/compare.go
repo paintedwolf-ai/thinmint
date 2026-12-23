@@ -565,7 +565,7 @@ func parseLossSet(rep *engine.Report) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, a := range rep.DiagnosticsSummary.Affected {
-		if a.Stage == "parse_loss" {
+		if a.Stage == "parse_loss" || a.Stage == "not_read" { // no facts of either are known
 			key := a.Declaration.Path + "::" + a.Test
 			if !seen[key] {
 				seen[key] = true

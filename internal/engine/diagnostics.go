@@ -2,7 +2,6 @@ package engine
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -34,30 +33,21 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 		if site.Path == "" {
 			site = t.Span
 		}
-		// Query warnings contain individual rule IDs and witness counts.
-		// Keep the originals in Run.Warnings, group by cause here.
-		if _, kind, ok := strings.Cut(reason, ": "); ok {
-			if strings.HasSuffix(reason, " withheld: "+kind) {
-				reason = causeUnevaluatedUse
-			}
-			switch kind {
-			case "proof replay failed", "proof display limit reached", "tuple budget exhausted":
-				reason = kind
-			default:
-				if strings.HasSuffix(kind, " additional witnesses omitted") {
-					reason = "witness limit"
-				}
-			}
+		if cause := g.causes[reason]; cause != "" {
+			reason = cause
 		}
 		c := Cause{Reason: reason, Site: site, Shape: t.ReasonShapes[reason]}
 		if !slices.ContainsFunc(d.Causes, func(x Cause) bool { return x.Reason == c.Reason && x.Site == c.Site }) {
 			d.Causes = append(d.Causes, c)
 		}
 	}
-	if d.Checks == 0 && !d.Skipped && !t.ParseLoss() {
+	if d.Checks == 0 && !d.Skipped && !t.Unread() {
 		d.Causes = append(d.Causes, Cause{Reason: "no recognized check", Site: d.Declaration})
 	}
 	for _, chk := range t.Checks {
+		if chk.Kind == "condition" && !slices.ContainsFunc(d.Causes, func(x Cause) bool { return x.Site == chk.Span }) {
+			d.Causes = append(d.Causes, Cause{Reason: "a check whose meaning is not known", Site: chk.Span})
+		}
 		comp, _ := t.CompetingFailure(chk)
 		if t.IsBroadFailure(chk) && comp == nil {
 			c := Cause{Reason: "broad failure, single opaque call", Site: chk.Span}
@@ -71,6 +61,8 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 	switch {
 	case t.ParseLoss():
 		d.Stage = "parse_loss"
+	case t.Failed():
+		d.Stage = "not_read"
 	case d.Skipped:
 		d.Stage = "skipped"
 	case d.Checks == 0:
@@ -114,11 +106,11 @@ func (a *arena) operationTrace(t *graph.Test, g *Group) *operationTrace {
 		if info == nil {
 			continue
 		}
-		if info.complete {
+		if info.complete() {
 			trace.closed++
 		}
 		for _, o := range info.observations {
-			row := OperationObservation{Test: g.Test, Declaration: g.Declaration, Operation: op.Span, Kind: o.kind, Uncertain: o.uncertain, Direct: o.direct, Complete: info.complete, Independent: o.independent, Production: op.Production}
+			row := OperationObservation{Test: g.Test, Declaration: g.Declaration, Operation: op.Span, Kind: o.kind, Uncertain: o.uncertain, Direct: o.direct, Complete: info.complete(), Independent: o.independent, Production: op.Production}
 			if o.check != nil {
 				span := o.check.Span
 				row.Check = &span

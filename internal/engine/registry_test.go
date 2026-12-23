@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -140,37 +140,6 @@ rules:
 	}
 }
 
-func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
-	reg := Registry()
-	conventions := frameworks.Builtin()
-	surfaces := graph.SurfacesWith(conventions)
-	if len(surfaces) == 0 {
-		t.Fatal("expected non-empty surfaces")
-	}
-	seenKeys := map[string]bool{}
-	for _, b := range narrowConstructBindings {
-		if seenKeys[b.key] {
-			t.Errorf("duplicate narrowConstructBindings key %q", b.key)
-		}
-		seenKeys[b.key] = true
-		if b.key != "field:parameters" {
-			base, _, _ := strings.Cut(b.key, ":")
-			if _, ok := reg.Facts[base]; !ok {
-				t.Errorf("narrowConstructBindings key %q references unregistered fact %q", b.key, base)
-			}
-			if _, ok := reg.FactDocs[base]; !ok {
-				t.Errorf("narrowConstructBindings key %q references undocumented fact %q", b.key, base)
-			}
-		}
-		if _, ok := surfaces[0].Capabilities[b.parentCap]; !ok {
-			t.Errorf("narrowConstructBindings key %q references unknown parent capability %q", b.key, b.parentCap)
-		}
-		if res, _ := graph.EvaluateConstructConformance(b.construct, conventions); len(res) == 0 {
-			t.Errorf("narrowConstructBindings key %q references unknown construct %q", b.key, b.construct)
-		}
-	}
-}
-
 func TestCallsResolvedNeedsEveryCallToBeVisible(t *testing.T) {
 	known := func() *graph.Test {
 		return &graph.Test{Lang: "py", Operations: []*graph.Operation{{Name: "compute", Production: true}}}
@@ -218,19 +187,21 @@ func TestRecorder(t *testing.T) {
 		body string
 		want query.Truth
 	}{
-		"callee resolved":        {"r.got = r.want", query.True},
-		"callee partly resolved": {"if r.got != r.want {\n\t\tt.Errorf(\"got %d\", r.got)\n\t}", query.Unknown},
+		"callee resolved":          {"r.got = r.want", query.True},
+		"callee reports a failure": {"if r.got != r.want {\n\t\tt.Errorf(\"got %d\", r.got)\n\t}", query.True},
+		// The package diff is not part of the project.
+		"callee partly resolved": {"diff.Report(t, r.got, r.want)", query.Unknown},
 	} {
-		i := &graph.Index{}
+		i := index.New(nil, nil)
 		for path, source := range map[string]string{
-			"recorder.go":      "package shop\n\nimport \"testing\"\n\ntype Recorder struct{ want, got int }\n\nfunc (r *Recorder) Verify(t testing.TB) {\n\t" + c.body + "\n}\n",
+			"recorder.go":      "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/diff\"\n)\n\nvar _ = diff.Report\n\ntype Recorder struct{ want, got int }\n\nfunc (r *Recorder) Verify(t testing.TB) {\n\t" + c.body + "\n}\n",
 			"recorder_test.go": suite,
 		} {
 			if err := i.Add(path, []byte(source)); err != nil {
 				t.Fatal(err)
 			}
 		}
-		tests := i.Lowerer(nil)("recorder_test.go")
+		tests := i.Open().Tests("recorder_test.go")
 		if len(tests) != 1 {
 			t.Fatalf("%s: %d declarations", name, len(tests))
 		}
