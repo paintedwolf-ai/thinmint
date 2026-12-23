@@ -138,7 +138,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
 			got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files})
-			settle(t, &n, c.surface+"/"+c.rule+"/"+c.name, got, strings.Fields(c.want), slices.Contains(strings.Fields(c.want), got),
+			settle(t, &n, c.surface+"/"+c.rule+"/"+c.name, got, slices.Contains(strings.Fields(c.want), got),
 				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
 	}
@@ -158,7 +158,7 @@ func TestExamplesAboutDoubles(t *testing.T) {
 			}
 			t.Run(rule.ID+"/"+ex.Name, func(t *testing.T) {
 				got, detail := exemplified(plan, rule, ex)
-				if kind := n.count(got, []string{ex.Expect}, detail == "" && got == ex.Expect, ex.Waits); kind != "holds" && kind != "waits" {
+				if kind := n.count(got, detail == "" && got == ex.Expect, ex.Waits); kind != "holds" && kind != "waits" {
 					t.Errorf("%s: got %s, want %s; %s", kind, got, ex.Expect, detail)
 				}
 			})

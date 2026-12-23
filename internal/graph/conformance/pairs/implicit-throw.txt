@@ -7,7 +7,8 @@ pairs:
   control:
     expect: [match]
   unknown:
-    expect: [clear, unknown]
+    expect: [clear]
+    note: "the index may throw, and on that path the check runs"
 - surface: java
   rule: T409
   positive:

@@ -66,7 +66,7 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 			}
 			n := totals[key]
 			got, detail := exemplified(plan, rule, ex)
-			kind := n.count(got, []string{ex.Expect}, detail == "" && got == ex.Expect, ex.Waits)
+			kind := n.count(got, detail == "" && got == ex.Expect, ex.Waits)
 			if ex.Expect == "match" {
 				n.matches++
 				if kind == "waits" || got == "match" || got == "evidence_mismatch" {
@@ -85,7 +85,7 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 	all := tally{}
 	for _, key := range slices.Sorted(maps.Keys(totals)) {
 		n := totals[key]
-		all = tally{holds: all.holds + n.holds, open: all.open + n.open, waits: all.waits + n.waits, unknown: all.unknown + n.unknown, wrong: all.wrong + n.wrong}
+		all = tally{holds: all.holds + n.holds, waits: all.waits + n.waits, unknown: all.unknown + n.unknown, wrong: all.wrong + n.wrong}
 		switch surface, _, _ := strings.Cut(key, " "); {
 		case n.matches == 0:
 			t.Logf("%s: no example expects a match", key)
@@ -117,9 +117,9 @@ var waiting = map[string]string{
 
 // settle counts a case, and fails for one that does not hold, except where it
 // waits and the answer leaves it open. One that holds must not wait.
-func settle(t *testing.T, n *tally, id, got string, wants []string, holds bool, message string) {
+func settle(t *testing.T, n *tally, id, got string, holds bool, message string) {
 	t.Helper()
-	switch n.count(got, wants, holds, waiting[id]) {
+	switch n.count(got, holds, waiting[id]) {
 	case "holds", "waits":
 	default:
 		if holds {

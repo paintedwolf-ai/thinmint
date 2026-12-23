@@ -124,6 +124,15 @@ func TestBuiltinRulePairs(t *testing.T) {
 	exerciseRulePairs(t, p, rulePairs())
 }
 
+func logUnresolved(t *testing.T, r *engine.Report) {
+	t.Helper()
+	for _, d := range r.Diagnostics {
+		if d.Unresolved {
+			t.Logf("%s: %+v", d.Declaration.Path, d.Causes)
+		}
+	}
+}
+
 func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 	t.Helper()
 	pairs = slices.DeleteFunc(slices.Clone(pairs), func(c rulePair) bool { return whereOn(t, c.path, c.id) == nil })
@@ -231,6 +240,7 @@ def enable(obj):
 			t.Fatal(err)
 		}
 		if len(full.Run.Warnings) > 0 || full.Run.Truncated > 0 || full.Run.Unresolved > 0 || len(full.Run.Unknowns.Extents) > 0 || len(full.Run.Unknowns.Causes) > 0 {
+			logUnresolved(t, full)
 			t.Fatalf("incomplete: %+v", full.Run)
 		}
 		report, err := engine.Scan(p, engine.Options{Severity: "low", Base: "HEAD", Diagnostics: true, Workers: 2})
@@ -238,11 +248,7 @@ def enable(obj):
 			t.Fatal(err)
 		}
 		if len(report.Run.Warnings) > 0 || report.Run.Truncated > 0 || report.Run.Unresolved > 0 || len(report.Run.Unknowns.Extents) > 0 || len(report.Run.Unknowns.Causes) > 0 {
-			for _, u := range report.Diagnostics {
-				if u.Unresolved {
-					t.Log(u.Declaration.Path)
-				}
-			}
+			logUnresolved(t, report)
 			t.Fatalf("incomplete: %+v", report.Run)
 		}
 		for _, c := range pairs {

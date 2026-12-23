@@ -105,7 +105,7 @@ func TestCallOnly(t *testing.T) {
 	if f(1) != 2 { t.Fatal("bad") }
 }
 func TestLoss(t *testing.T) {
-	p := new(int64(3))
+	p := @ int64(3)
 	if *p != 3 { t.Fatal("bad") }
 }
 func TestCallAndJump(t *testing.T) {

@@ -3,12 +3,12 @@ pairs:
 - surface: py
   rule: T703
   positive: {expect: [match]}
-  control: {expect: [clear, unknown]}
+  control: {expect: [clear]}
   unknown: {expect: [unknown]}
 - surface: go
   rule: T703
   positive: {expect: [match]}
-  control: {expect: [clear, unknown]}
+  control: {expect: [clear]}
   unknown: {expect: [unknown]}
 -- py/positive/prod.py --
 def load(n):

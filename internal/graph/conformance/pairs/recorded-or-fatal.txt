@@ -7,7 +7,8 @@ pairs:
   control:
     expect: [clear]
   unknown:
-    expect: [clear, unknown]
+    expect: [clear]
+    waits: "after the switch: a call of a variable that holds one of two functions (acafe5c516946f24a)"
 - surface: cpp
   rule: always_reached
   positive:

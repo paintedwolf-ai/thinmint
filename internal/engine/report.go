@@ -11,6 +11,7 @@ type Report struct {
 	Diagnostics           []Diagnostic `json:"-"`
 	baseFindingIDs        map[string]bool
 	unprovenNew           map[string]bool
+	failed                map[*graph.Test]bool // a defect stopped a step of their analysis
 	fullGated             []Finding
 	fullGatedSet          bool
 	Run                   Run                   `json:"run"`

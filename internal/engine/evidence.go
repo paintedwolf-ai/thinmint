@@ -150,12 +150,27 @@ func (r *Report) unanswered(g *Group, result query.Result, covered ...string) {
 	}
 }
 
+// checkOf is the check that a finding is about.
+func checkOf(data any) *graph.Check {
+	switch v := data.(type) {
+	case *graph.Check:
+		return v
+	case *constraintObservation:
+		return v.check
+	}
+	return nil
+}
+
 // collectOwned attaches findings to g under an identity that may span several
 // declarations. The cases are the declarations a family or table claim covers.
 func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result) {
 	r.unanswered(g, result)
 	for _, m := range result.Matches {
 		data := m.Subject.Data
+		if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
+			r.Run.Unknown++ // other code may run the function that it is in
+			continue
+		}
 		rule := m.Rule
 		rule.Examples = nil
 		f := Finding{Binding: a.binding(data), Rule: rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}

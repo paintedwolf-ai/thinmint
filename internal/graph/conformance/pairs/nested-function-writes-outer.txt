@@ -37,7 +37,7 @@ pairs:
   rule: T406
   target: "test_a.py::test_runs"
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
   control:
     expect: [match]
   unknown:
@@ -79,7 +79,7 @@ pairs:
   rule: T406
   target: "a_test.go::TestRuns"
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
   control:
     expect: [match]
   unknown:

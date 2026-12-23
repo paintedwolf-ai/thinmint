@@ -266,7 +266,7 @@ func TestClaimsThroughCommonTree(t *testing.T) {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
 			want := strings.Fields(c.want)
 			got, detail, r := answer(plan, pair{Surface: c.surface, Rule: c.rule}, &pairCase{Expect: want, files: c.files()})
-			settle(t, &n, c.surface+"/"+c.rule+"/"+c.name, got, want, slices.Contains(want, got),
+			settle(t, &n, c.surface+"/"+c.rule+"/"+c.name, got, slices.Contains(want, got),
 				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
 	}

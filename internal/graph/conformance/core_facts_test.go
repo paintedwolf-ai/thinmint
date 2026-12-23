@@ -940,7 +940,7 @@ func TestWhatAnUnresolvedCallReaches(t *testing.T) {
 				}
 			}
 			said := map[bool]string{true: "unknown", false: "clear"} // a call that reaches a value leaves it open
-			settle(t, &tally{}, surface+" reaches "+name, said[reached], []string{said[c.want]}, reached == c.want, fmt.Sprintf("%s, %s: reached is %t, want %t", surface, name, reached, c.want))
+			settle(t, &tally{}, surface+" reaches "+name, said[reached], reached == c.want, fmt.Sprintf("%s, %s: reached is %t, want %t", surface, name, reached, c.want))
 		}
 	}
 }

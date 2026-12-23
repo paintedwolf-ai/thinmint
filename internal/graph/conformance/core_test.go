@@ -127,23 +127,19 @@ func (r *reading) reasons() string {
 }
 
 // tally counts pairs, claims and examples of rules in one way. A case that waits
-// is never among those that hold. Of these, open are the ones left unknown where
-// the case accepts that beside another answer.
-type tally struct{ holds, open, waits, unknown, wrong int }
+// is never among those that hold.
+type tally struct{ holds, waits, unknown, wrong int }
 
 func (n *tally) String() string {
-	return fmt.Sprintf("%d hold (%d of them unknown where that is accepted beside another answer), %d wait, %d are unknown, %d are wrong", n.holds, n.open, n.waits, n.unknown, n.wrong)
+	return fmt.Sprintf("%d hold, %d wait, %d are unknown, %d are wrong", n.holds, n.waits, n.unknown, n.wrong)
 }
 
 // count puts a case under one of them and returns which. A case that holds and
 // still says that it waits is wrong.
-func (n *tally) count(got string, wants []string, holds bool, waits string) string {
+func (n *tally) count(got string, holds bool, waits string) string {
 	switch {
 	case holds && waits == "":
 		n.holds++
-		if got == "unknown" && wants[0] != "unknown" {
-			n.open++
-		}
 		return "holds"
 	case !holds && got == "unknown" && waits != "":
 		n.waits++
@@ -182,10 +178,13 @@ func TestPairsThroughCommonTree(t *testing.T) {
 			n, cases, all := totals[p.Surface], p.cases(), true
 			for _, name := range slices.Sorted(maps.Keys(cases)) {
 				c := *cases[name]
+				if finished[p.Surface] && len(c.Expect) > 1 {
+					t.Errorf("%s/%s/%s: the source settles one answer, and the case accepts %v", o.file, p.Surface, name, c.Expect)
+				}
 				got, detail, r := answer(plan, p, &c)
 				bare := c
 				bare.Waits = ""
-				kind := n.count(got, c.Expect, bare.judgeWaiting(got, detail) == "", c.Waits)
+				kind := n.count(got, bare.judgeWaiting(got, detail) == "", c.Waits)
 				if kind == "holds" || kind == "waits" {
 					continue
 				}

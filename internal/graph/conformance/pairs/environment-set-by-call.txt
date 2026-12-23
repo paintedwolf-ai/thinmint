@@ -5,7 +5,8 @@ pairs:
   positive:
     expect: [match]
   control:
-    expect: [unknown, clear]
+    expect: [unknown]
+    note: "setdefault keeps CI where the machine has it, and it can be empty there"
   unknown:
     expect: [unknown]
 - surface: go
@@ -13,7 +14,8 @@ pairs:
   positive:
     expect: [match]
   control:
-    expect: [unknown, clear]
+    expect: [clear]
+    waits: "after the switch: what the environment holds once the test has set it (a2a975c57a9e67cc1)"
   unknown:
     expect: [unknown]
 -- py/positive/shop.py --

@@ -31,7 +31,7 @@ Each language and framework row has a `stages` map. Its counts partition the dec
 | not_read | A defect in thinmint stopped the reading of the declaration. Its cause says what happened, `run.errors` names the file, and the scan ends with exit code 2. It is never paired across revisions. |
 | skipped | The declaration is skipped. |
 | no_checks | thinmint has no recognized checks. Inspect setup-only parents and unsupported frameworks separately. |
-| assertion_roles | At least one assertion has unresolved semantics. |
+| assertion_roles | At least one assertion has unresolved semantics. A cause names its line. |
 | incomplete_graph | A check is visible but a call, setup or another graph edge remains incomplete. |
 | analysis_limit | Graph construction succeeded but subsequent analysis recorded a limitation. |
 | modeled | No limitation was reported. thinmint can still miss an important weakness. |
