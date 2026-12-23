@@ -289,7 +289,7 @@ func TestRowsOfASubtest(t *testing.T) {
 // What is not known of a subtest is said there, and not of the test beside it.
 func TestWhatIsNotKnownOfASubtest(t *testing.T) {
 	const rows, handle = "the rows of the test are not known", "what a call does with the handle of the test is not known"
-	const each = "for _, tc := range []struct{ in int }{%s} {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) != 2 {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}"
+	const each = "cases := []struct{ in int }{%s}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) != 2 {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}"
 	const given = "t.Run(\"one\", func(t *testing.T) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t\t%s\n\t})"
 	for name, c := range map[string]struct{ source, reason string }{
 		"a table with a call":            {fmt.Sprintf(each, "{in: total(3)}"), rows},
