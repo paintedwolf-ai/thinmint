@@ -1,6 +1,32 @@
+# https://pkg.go.dev/testing. The name after the prefix does not start with a
+# lower case letter, and the one parameter is the handle.
 framework: testing
 surfaces: [go]
 bind:
-- provided: testing.T
+- ambient: true
+# A benchmark is not here, since it has no reason to check anything.
 names:
-  Run: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, through: parameter, matched: position, provides: testing.T}
+  Test:
+    registers: test
+    by: convention
+    convention: {pattern: '^Test(\P{Ll}.*)?$', kind: function, files: ["*_test.go"], parameter: testing.T}
+    through: parameter
+    matched: position
+    provides: testing.T
+  TestMain:
+    registers: hook
+    by: convention
+    convention: {kind: function, files: ["*_test.go"], parameter: testing.M}
+    when: around
+    each: scope
+    through: parameter
+    matched: position
+    provides: testing.M
+  Fuzz:
+    registers: test
+    by: convention
+    convention: {pattern: '^Fuzz(\P{Ll}.*)?$', kind: function, files: ["*_test.go"], parameter: testing.F}
+    through: parameter
+    matched: position
+    provides: testing.F
+  Example: {registers: test, by: convention, convention: {pattern: '^Example(\P{Ll}.*)?$', kind: function, files: ["*_test.go"], escape: go_example_output}}

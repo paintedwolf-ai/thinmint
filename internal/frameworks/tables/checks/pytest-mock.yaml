@@ -1,0 +1,51 @@
+# pytest-mock 3.17, src/pytest_mock/plugin.py: the fixture mocker. Each patch starts at once
+# and lasts until the fixture ends. class_mocker, module_mocker, package_mocker and
+# session_mocker have the same type and outlive the test. A call gives the mock itself, and `with` does not end it.
+# Its classes are those of unittest.mock, whose table binds this value too.
+framework: pytest-mock
+surfaces: [py]
+bind: [{provided: pytest_mock.MockerFixture}]
+names:
+  patch:
+    effect: double
+    replaces: {argument: 0}
+    during: provider
+    original: not_called
+    returns: given
+    gives: unittest-mock
+    members: same
+    operands: [{arguments: [{argument: 3}, {argument: create}]}]
+    options:
+    - {at: [{argument: 1}, {argument: new}], not: [], then: {sets: binding, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: [{argument: 1}, {argument: new}]}]}}
+    - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: wraps}]}}
+    - {at: [{argument: 2}, {argument: spec}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 4}, {argument: spec_set}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 5}, {argument: autospec}], not: [{literal: "null"}, false], then: {members: fixed}}
+  patch.object:
+    effect: double
+    replaces: {object: 0, member: 1}
+    during: provider
+    original: not_called
+    returns: given
+    gives: unittest-mock
+    members: same
+    operands: [{arguments: [{argument: 4}, {argument: create}]}]
+    options:
+    - {at: [{argument: 2}, {argument: new}], not: [], then: {sets: binding, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: [{argument: 2}, {argument: new}]}]}}
+    - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: return_value}]}}
+    - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: wraps}]}}
+    - {at: [{argument: 3}, {argument: spec}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 5}, {argument: spec_set}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 6}, {argument: autospec}], not: [{literal: "null"}, false], then: {members: fixed}}
+  patch.dict: {effect: scoped_state, during: provider, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  # It calls what it replaces, and passes on the value or the exception.
+  spy: {effect: double, replaces: {object: 0, member: 1}, during: provider, original: called, returns: given, gives: unittest-mock, members: fixed}
+  stub: {effect: double, original: not_called, yields: unittest-mock, members: fixed, operands: [{message: name}]}
+  stopall: {effect: double, ends: all}

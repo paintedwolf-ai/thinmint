@@ -1,0 +1,10 @@
+# The macros of similar_asserts.
+framework: similar_asserts
+surfaces: [rs]
+bind:
+- {import: similar_asserts, space: macro}
+failure: throw
+throws: std::any::Any
+names:
+  assert_eq: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  assert_str_eq: assert_eq

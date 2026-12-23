@@ -55,7 +55,7 @@ func TestMappingErrors(t *testing.T) {
 		"kinds given to no escape": {deferred, strings.Replace(deferred, "is:", "given: {a: [block]}, is:", 1)},
 		"unknown kind given":       {"        escape: go_build_line\n", "        escape: go_build_line\n        given: {a: [blocks]}\n"},
 		"word as a separator":      {"separators: [\",\"", "separators: [goto, \",\""},
-		"unreserved word":          {"reserved: [\"_\", nil]", "reserved: [\"_\"]"},
+		"unreserved word":          {"reserved: [\"_\", nil,", "reserved: [\"_\","},
 		"kind twice in a group":    {"    - binary_expression\n", "    - binary_expression\n    - binary_expression\n"},
 		"group in itself":          {"  _type: [_simple_type,", "  _type: [_simple_type, _type,"},
 	} {

@@ -1,0 +1,110 @@
+framework: rspec
+surfaces: [rb]
+bind:
+- ambient: true
+- import: RSpec
+names:
+  describe:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    options:
+    - {at: {argument: skip}, not: [false, {literal: "null"}], then: {modifies: [skip]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, not: [false, {literal: "null"}], then: {modifies: [must_fail]}}
+  context: describe
+  example_group: describe
+  feature: describe
+  xdescribe:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    modifies: [skip]
+  xcontext: xdescribe
+  xfeature: xdescribe
+  fdescribe:
+    registers: suite
+    by: call
+    title: [{argument: 0}, {argument: 1}]
+    body: block
+    modifies: [focus]
+  fcontext: fdescribe
+  ffeature: fdescribe
+  it:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    options:
+    - {at: {argument: skip}, not: [false, {literal: "null"}], then: {modifies: [skip]}}
+    - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
+    - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
+    - {at: {argument: pending}, not: [false, {literal: "null"}], then: {modifies: [must_fail]}}
+  specify: it
+  example: it
+  scenario: it
+  xit:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [skip]
+  xspecify: xit
+  xexample: xit
+  xscenario: xit
+  skip: xit
+  fit:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [focus]
+  fspecify: fit
+  fexample: fit
+  fscenario: fit
+  focus: fit
+  pending:
+    registers: test
+    by: call
+    title: [{argument: 0}]
+    body: block
+    modifies: [must_fail]
+  shared_examples: {registers: suite, by: call, title: {argument: 0}, body: block, modifies: [skip], skip_when: unknown}
+  shared_examples_for: shared_examples
+  shared_context: shared_examples
+  before:
+    registers: hook
+    by: call
+    when: before
+    each: test
+    order: written
+    body: block
+    options:
+    - {at: {argument: 0}, is: [all, context, suite], then: {each: scope}}
+  append_before: before
+  after:
+    registers: hook
+    by: call
+    when: after
+    each: test
+    order: reversed
+    body: block
+    options:
+    - {at: {argument: 0}, is: [all, context, suite], then: {each: scope}}
+  prepend_after: after
+  around:
+    registers: hook
+    by: call
+    when: around
+    each: test
+    order: written
+    body: block
+    options:
+    - {at: {argument: 0}, is: [all, context, suite], then: {each: scope}}
+  let: {registers: provider, by: call, title: {argument: 0}, body: block, through: lazy}
+  let!: {registers: provider, by: call, title: {argument: 0}, body: block, through: lazy, when: before}
+  subject: {registers: provider, by: call, title: [{value: subject}, {argument: 0}], body: block, through: lazy}
+  subject!: {registers: provider, by: call, title: [{value: subject}, {argument: 0}], body: block, through: lazy, when: before}

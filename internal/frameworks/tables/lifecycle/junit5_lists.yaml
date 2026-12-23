@@ -1,0 +1,9 @@
+framework: junit5
+surfaces: [java]
+bind:
+- import: java.util
+names:
+  Arrays.asList: {registers: rows, by: call, rows: {source: values, at: rest, reach: value}}
+  List.of: Arrays.asList
+  Set.of: Arrays.asList
+  stream.Stream.of: Arrays.asList

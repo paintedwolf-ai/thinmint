@@ -15,10 +15,7 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 		"test_first.py": "def test_loop():\n    rows = fetch()\n    for row in rows:\n        assert row.valid()\n\ndef test_vacuous():\n    rows = fetch()\n    assert all(row > 0 for row in rows)\n",
 	}
 	scanRevisions(t, files, files)
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	for _, r := range plan.Rules {
 		if r.Claim != "cannot_fail" && r.Claim != "admits" {
 			t.Fatalf("rule %s missing valid claim class: %q", r.ID, r.Claim)
@@ -71,10 +68,7 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 }
 
 func TestValidationErrorsAreDistinct(t *testing.T) {
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	_, errSev := engine.Scan(plan, engine.Options{Severity: "critical"})
 	_, errWorkers := engine.Scan(plan, engine.Options{Severity: "low", Workers: 9})
 	_, errLimit := engine.Scan(plan, engine.Options{Severity: "low", Limit: -1})
@@ -129,10 +123,7 @@ test("closure", () => {
 `,
 	}
 	scanRevisions(t, files, files)
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	r1, err := engine.Scan(plan, engine.Options{Severity: "low", Workers: 1})
 	if err != nil {
 		t.Fatal(err)

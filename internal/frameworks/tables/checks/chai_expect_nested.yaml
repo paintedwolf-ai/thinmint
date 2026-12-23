@@ -1,0 +1,28 @@
+framework: chai-expect-nested
+surfaces: [js, ts, tsx]
+bind:
+- chain: chai-nested
+throws: chai.AssertionError
+failure: throw
+names:
+  to: {effect: step}
+  be: {effect: step}
+  been: {effect: step}
+  is: {effect: step}
+  and: {effect: step}
+  has: {effect: step}
+  have: {effect: step}
+  with: {effect: step}
+  that: {effect: step}
+  which: {effect: step}
+  at: {effect: step}
+  of: {effect: step}
+  same: {effect: step}
+  but: {effect: step}
+  does: {effect: step}
+  still: {effect: step}
+  also: {effect: step}
+  not: {effect: step, negates: rest}
+  property:
+  - {takes: {count: [1]}, effect: check, kind: has_key, operands: [{key: 0, path: true}], returns: matched, yields: chai}
+  - {takes: {count: [2, 3]}, effect: check, kind: has_key, operands: [{key: 0, path: true}, {expected: 1}, {message: 2}], returns: matched, yields: chai}

@@ -1,0 +1,10 @@
+framework: rust
+surfaces: [rs]
+bind:
+- {import: tokio, space: macro}
+- {import: async_std, space: macro}
+- {import: actix_rt, space: macro}
+- {import: actix_web, space: macro}
+- {import: test_log, space: macro}
+names:
+  test: {registers: test, by: annotation, result: failure}

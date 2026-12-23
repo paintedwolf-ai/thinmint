@@ -1,0 +1,9 @@
+# Kotest's matchers of maps.
+framework: kotest
+surfaces: [kt]
+bind: [{import: io.kotest.matchers.maps}, {matcher: kotest}]
+names:
+  mapcontain: {effect: check, kind: contains, compares: [method], operands: [{key: 0}, {expected: 1}]}
+  haveKey: {effect: check, kind: has_key, compares: [method], operands: [{expected: 0}]}
+  beEmpty: {effect: check, kind: empty}
+  haveSize: {effect: check, kind: equal, view: size, operands: [{expected: 0}]}

@@ -1,0 +1,37 @@
+# pytest 9.2: src/_pytest/raises.py, recwarn.py and outcomes.py. A pattern is searched for.
+# `check` has no meaning here, so a check that asks for it is unknown. exit ends the run,
+# and has no row.
+framework: pytest
+surfaces: [py]
+bind: [{import: pytest}]
+derives: # outcomes.py. `except Exception` catches none of them.
+  _pytest.outcomes.OutcomeException: builtins.BaseException
+  _pytest.outcomes.Failed: _pytest.outcomes.OutcomeException
+  _pytest.outcomes.Skipped: _pytest.outcomes.OutcomeException
+  _pytest.outcomes.XFailed: _pytest.outcomes.Failed
+names:
+  raises:
+    effect: check
+    use: must_fail
+    subject: [block, {argument: 1, applied: true}]
+    operands: [{failure: [{argument: 0}, {argument: expected_exception}], default: builtins.BaseException}]
+    returns: holder
+    yields: pytest-raises
+    options:
+    - at: {argument: match}
+      not: [{literal: "null"}] # AbstractRaises._check_match
+      then: {kind: pattern, syntax: regex, view: message, operands: [{failure: [{argument: 0}, {argument: expected_exception}], default: builtins.BaseException}, {expected: match}]}
+  warns:
+    effect: check
+    use: must_have
+    has: warning
+    subject: [block, {argument: 1, applied: true}]
+    operands: [{expected: [{argument: 0}, {argument: expected_warning}], default: builtins.Warning}]
+  # Any of DeprecationWarning, PendingDeprecationWarning and FutureWarning, which no word says.
+  deprecated_call: {effect: check, kind: unknown, use: must_have, has: warning, subject: [block, {argument: 0, applied: true}]}
+  fail: {takes: {names: [reason, pytrace]}, effect: failure, failure: throw, throws: _pytest.outcomes.Failed, operands: [{message: 0}, {message: 1}]}
+  skip: {takes: {names: [reason, allow_module_level]}, effect: skip, failure: throw, throws: _pytest.outcomes.Skipped, operands: [{message: 0}, {message: 1}]}
+  # It skips if the module is missing or too old, and gives the module otherwise.
+  importorskip: {takes: {names: [modname, minversion, reason, exc_type]}, effect: skip, failure: throw, throws: _pytest.outcomes.Skipped, skip_when: unknown, operands: [{arguments: 0}, {arguments: 1}, {message: 2}, {arguments: 3}]}
+  # In a test it ends the test, which then counts as an expected failure.
+  xfail: {takes: {names: [reason]}, effect: skip, failure: throw, throws: _pytest.outcomes.XFailed, operands: [{message: 0}]}

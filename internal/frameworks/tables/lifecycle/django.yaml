@@ -1,0 +1,17 @@
+# Django's test classes, which are unittest's. Read in Django 5.2.20,
+# django/test/testcases.py.
+framework: unittest
+surfaces: [py]
+bind:
+- import: django.test
+- import: django.test.testcases
+names:
+  SimpleTestCase: {registers: suite, by: base, instance: test}
+  TransactionTestCase: {registers: suite, by: base, instance: test}
+  TestCase: {registers: suite, by: base, instance: test}
+  LiveServerTestCase: {registers: suite, by: base, instance: test}
+  # Whether a database has a feature shows only when the tests run.
+  skipIfDBFeature: {by: annotation, modifies: [skip], skip_when: unknown}
+  skipUnlessDBFeature: {by: annotation, modifies: [skip], skip_when: unknown}
+  skipUnlessAnyDBFeature: {by: annotation, modifies: [skip], skip_when: unknown}
+  tag: {by: annotation, modifies: [tag]}
