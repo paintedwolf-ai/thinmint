@@ -271,6 +271,11 @@ func (b *summarizer) row(e checks.Expression) {
 			b.out.throws = true // what production code throws is no failure that a test states
 			continue
 		}
+		if s.Row.Effect == "protects" {
+			b.out.others = true
+			b.out.callsBack = b.out.callsBack || b.usesParameter(s.At)
+			continue
+		}
 		if !harmless(s.Row) {
 			b.out.acts, b.out.others = yes, true
 		}

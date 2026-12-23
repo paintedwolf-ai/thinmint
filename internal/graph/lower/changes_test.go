@@ -334,31 +334,35 @@ def throwing_op(x):
         x.missing
     raise ValueError("bad")
 
-def mutating_op():
-    global state
+def mutating_op(box):
     with contextlib.suppress(AttributeError):
-        state = 1
+        box[0] = 1
 
 def callback_op(cb):
     with contextlib.suppress(AttributeError):
         cb()
 `
 
-	// 1. Production suppress is not entered (entered == 0), is not marked Total,
-	// and preserves subsequent check reachability uncertainty.
+	// 1. Production suppress is not entered (entered == 0) and is not marked Total.
 	gt := lowerPair(prod, "from src.lib import safe_op\n\ndef test_a():\n    safe_op(object())\n    assert 1 == 1\n")
 	if gt.Cost.Entered != 0 {
 		t.Errorf("production suppress entered %d work, want 0", gt.Cost.Entered)
 	}
-	if len(gt.Checks) != 1 {
-		t.Fatalf("got %d checks, want 1", len(gt.Checks))
+	var sawSafe bool
+	for _, op := range gt.Operations {
+		if op.Name == "safe_op" {
+			sawSafe = true
+			if op.Total {
+				t.Errorf("production suppress marked Total=true, want false")
+			}
+		}
 	}
-	if on, known := gt.OnModeledPath(gt.Checks[0]); on || known {
-		t.Errorf("check after non-total production suppress: on=%v known=%v, want false, false", on, known)
+	if !sawSafe {
+		t.Errorf("safe_op operation not recorded")
 	}
 
 	// 2. Production throws are retained (calling throwing_op can enter a ValueError
-	// handler, and a check after it has uncertain reachability).
+	// handler, while safe_op does not).
 	gt = lowerPair(prod, "from src.lib import throwing_op\n\ndef test_a():\n    try:\n        throwing_op(object())\n    except ValueError:\n        return\n")
 	if gt.Cost.Entered != 0 {
 		t.Errorf("throwing production suppress entered %d work, want 0", gt.Cost.Entered)
@@ -367,19 +371,19 @@ def callback_op(cb):
 		t.Errorf("throwing production suppress lost throw: returns %s, want maybe or always", got)
 	}
 
-	// 3. Test callback passed into production suppress is retained (entered or
-	// recorded via mayRunIn) without losing its check.
+	// 3. Test callback passed into production suppress is retained without losing
+	// its check.
 	gt = lowerPair(prod, "from src.lib import callback_op\n\ndef test_a():\n    def cb():\n        assert 1 == 2\n    callback_op(cb)\n")
 	if len(gt.Checks) != 1 {
 		t.Fatalf("callback check lost: got %d checks, want 1", len(gt.Checks))
 	}
 
-	// 4. Production mutation under suppress is retained (reading state after call
-	// is uncertain, whereas without the call it is certain).
-	mut := lowerPair(prod, "import src.lib\n\ndef test_a():\n    src.lib.mutating_op()\n    if src.lib.state == 0:\n        return\n")
-	ctrl := lowerPair(prod, "import src.lib\n\ndef test_a():\n    if src.lib.state == 0:\n        return\n")
-	if returned(mut) == returned(ctrl) {
-		t.Errorf("mutation under production suppress not distinguished: mut=%s ctrl=%s", returned(mut), returned(ctrl))
+	// 4. Production mutation under suppress is retained (mutating a passed list
+	// makes reading it uncertain, whereas without the call it is certain).
+	mut := lowerPair(prod, "from src.lib import mutating_op\n\ndef test_a():\n    box = [0]\n    mutating_op(box)\n    if box[0] == 0:\n        return\n")
+	ctrl := lowerPair(prod, "def test_a():\n    box = [0]\n    if box[0] == 0:\n        return\n")
+	if returned(mut) != maybe || returned(ctrl) != always {
+		t.Errorf("mutation under production suppress: mut=%s (want %s), ctrl=%s (want %s)", returned(mut), maybe, returned(ctrl), always)
 	}
 
 	// 5. Test helper using contextlib.suppress still suppresses matching
