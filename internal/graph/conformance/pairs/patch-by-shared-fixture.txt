@@ -1,0 +1,55 @@
+obligation: "A patch made through a fixture ends with the fixture, which can be after the test."
+pairs:
+- surface: py
+  rule: equal_to_production
+  positive:
+    expect: [match]
+    note: "pytest-mock makes mocker for each test, so the second test calls the real function"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    note: "session_mocker keeps its patches until the run ends, and which tests run after it is not known"
+    fails: LC07
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import shop
+
+
+def test_fake(mocker):
+    mocker.patch("shop.price", return_value=3)
+    shop.price(5)
+
+
+def test_price():
+    assert shop.price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+def test_fake(mocker):
+    mocker.patch("shop.price", return_value=3)
+    shop.price(5)
+
+
+def test_price():
+    assert 5 * 2 == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import shop
+
+
+def test_fake(session_mocker):
+    session_mocker.patch("shop.price", return_value=3)
+    shop.price(5)
+
+
+def test_price():
+    assert shop.price(5) == 10
