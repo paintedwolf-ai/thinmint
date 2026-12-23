@@ -276,7 +276,7 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 	}
 	switch id.Decl.Kind() {
 	case syntax.Function:
-		v.AlwaysTruthy = true
+		v.AlwaysTruthy = len(id.Decl.All(syntax.PartAnnotations)) == 0 // one can make a property of it
 		w.about[v] = about{runs: &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}}
 	case syntax.Class:
 		v.AlwaysTruthy = true

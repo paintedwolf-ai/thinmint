@@ -56,8 +56,14 @@ func (w *walker) expecting() bool {
 	return at.Kind() != syntax.Try || len(at.All(syntax.PartHandlers)) > 0
 }
 
-// gives says that the last item of a block can be the value of its function.
+// gives says that the last item of a block can be the value of its function, or
+// of the choice that the block is an arm of.
 func (w *walker) gives(block syntax.Node) bool {
+	if arm := block.Parent(); arm.Valid() && arm.Kind() == syntax.Arm {
+		if in := arm.Parent().Parent(); in.Valid() && in.Kind() != syntax.Block {
+			return true
+		}
+	}
 	fn := functionAround(block)
 	return !fn.Valid() || w.ending(fn, &graph.Value{}) != nil
 }

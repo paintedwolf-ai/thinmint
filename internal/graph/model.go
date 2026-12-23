@@ -167,7 +167,7 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 	}
 	for _, p := range t.Paths {
 		for _, ex := range p.Exits {
-			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw") {
+			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw" || ex.Kind == "end") {
 				return true, true
 			}
 		}
