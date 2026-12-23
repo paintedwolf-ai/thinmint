@@ -150,7 +150,7 @@ func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 
 // unresolvedThrowBefore says that p gets to c only if an unresolved call throws.
 func (t *Test) unresolvedThrowBefore(p *Path, c *Check) bool {
-	return p.MayCatch || slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
+	return slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
 		return ex != nil && ex.Implicit && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c] &&
 			slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.Call != nil && u.Call.Span == ex.Span })
 	})
@@ -169,7 +169,7 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		return false, false
 	}
 	for _, p := range t.Paths {
-		if p.Unknown || p.Construct || t.unresolvedThrowBefore(p, c) {
+		if p.Unknown || p.Construct || p.MayCatch || t.unresolvedThrowBefore(p, c) {
 			return false, false
 		}
 	}
