@@ -104,6 +104,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "check_variant", "Check", "CheckVariant")
 	add(FactClassPrimitive, "direct_operands same_spelling root_failure binds_caught single_operand binary_operands has_controls", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
+	add(FactClassDerivable, "production_value", "Value")
 	add(FactClassDerivable, "complementary", "Check", "Value")
 	add(FactClassDerivable, "lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
@@ -116,7 +117,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
-	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle production_value", "Value")
+	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle", "Value")
 	add(FactClassPrimitive, "double_derived", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 	add(FactClassPrimitive, "same_value", "Value", "Value")
