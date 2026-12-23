@@ -164,7 +164,7 @@ func holdsFor(kind frameworks.Kind, got, want syntax.LiteralValue) verdict {
 	}
 	if kind == frameworks.Equal {
 		is, known := compare("==", got, want)
-		if !known || is && got.Value != want.Value {
+		if !known || is && got.Value != want.Value || got.Number != want.Number {
 			return perhaps
 		}
 		return answer(is)

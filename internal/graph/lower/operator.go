@@ -91,6 +91,7 @@ func (w operators) address(n, operand syntax.Node, v *graph.Value) *graph.Value 
 	}
 	if b != (resolve.Binding{}) {
 		to = w.slotOf(b)
+		to.frame.share()
 	} else {
 		w.put(w.now.env, to, v)
 	}

@@ -46,6 +46,7 @@ var said = map[string]string{
 	"returns holder": "it needs yields, and then the value has the chain that yields names",
 	"accepts_type":   "which types a check accepts matters only to a replay, and no rule replays a check of a type",
 	"boxes":          "how a type is boxed matters only to a replay, and no rule replays a check of a type",
+	"view message":   "it differs only for an expected failure: TestExpectedFailureLetsTheTestGoOn",
 	"skip_when":      "it differs only for a skip: TestSkip",
 	"never_accepts":  "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
 	"accepts":        "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
