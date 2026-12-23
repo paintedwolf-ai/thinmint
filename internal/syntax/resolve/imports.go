@@ -135,7 +135,11 @@ func (p *Program) found(f *file, text string, at found) Identity {
 	case at.folder != "" && f.rules.ImportPath.By == language.Directory:
 		return p.packageIn(at.folder)
 	case at.folder != "":
-		return Identity{Reason: "a directory without a file of its own", dir: at.folder}
+		id := Identity{Reason: "a directory without a file of its own", dir: at.folder}
+		if at.assumed != "" {
+			id.Assumed = []Assumption{{Reason: DirectorySearched, Name: at.assumed, At: f.root}}
+		}
+		return id
 	}
 	other := p.files[at.file]
 	if other == nil {

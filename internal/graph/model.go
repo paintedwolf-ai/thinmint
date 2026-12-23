@@ -113,7 +113,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	anyUnknown := false
 	for _, p := range t.Paths {
 		if slices.Contains(p.Checks, c) {
-			if !t.inDoubt(p, c) {
+			if !t.doubtfulCatchBefore(p, c) && !t.inDoubt(p, c) {
 				return true, true
 			}
 			anyUnknown = true
@@ -146,6 +146,21 @@ func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 		}
 	}
 	return true, true
+}
+
+// mayRun says that c is on a path that perhaps does not get to it.
+func (t *Test) mayRun(c *Check) bool {
+	return slices.ContainsFunc(t.Paths, func(p *Path) bool {
+		return slices.Contains(p.Checks, c) && t.doubtfulCatchBefore(p, c) && !t.inDoubt(p, c)
+	})
+}
+
+// doubtfulCatchBefore says that p is not certain and that something was caught on
+// it before c. What stands before the catch does run, also on such a path.
+func (t *Test) doubtfulCatchBefore(p *Path, c *Check) bool {
+	return p.Unknown && slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
+		return ex != nil && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c]
+	})
 }
 
 // inDoubt says that p gets to c only if an unresolved call throws, or by a value
@@ -288,7 +303,7 @@ func (t *Test) IsIdle(c *Check) bool {
 		}
 	}
 	onPath, known := t.OnModeledPath(c)
-	if onPath {
+	if onPath || !known && t.mayRun(c) {
 		return false
 	}
 	if !t.bodyControlIncomplete() {
