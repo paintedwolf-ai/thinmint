@@ -2,7 +2,7 @@ obligation: "Two calls that can panic with the expected value leave open which o
 pairs:
 - surface: go
   rule: T627
-  positive: {expect: [match], fails: LC07}
+  positive: {expect: [match], fails: LC07, waits: "after the switch: which of two calls a recovered panic comes from"}
   control: {expect: [clear]}
   unknown: {expect: [unknown]}
 -- go/positive/shop.go --
