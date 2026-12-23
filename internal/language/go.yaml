@@ -29,6 +29,7 @@ rules:
   member.open: "yes"
   member.dynamic: []
   member.enter: ""
+  member.exit: ""
   member.private: ""
   member.accessor: none
   member.promotes: embedded
@@ -47,7 +48,7 @@ rules:
   value.falsy: []
   value.types: {builtin.bool: bool, builtin.byte: integer, builtin.float32: float, builtin.float64: float, builtin.int: integer, builtin.int16: integer, builtin.int32: integer, builtin.int64: integer, builtin.int8: integer, builtin.rune: integer, builtin.string: text, builtin.uint: integer, builtin.uint16: integer, builtin.uint32: integer, builtin.uint64: integer, builtin.uint8: integer, builtin.uintptr: integer}
   value.copies: [record]
-  operator.user: []
+  operator.user: {}
   call.async: none
   loop.single: key
   binding.success: [index, conversion, receive]

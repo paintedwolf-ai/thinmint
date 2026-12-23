@@ -44,6 +44,7 @@ rules:
   member.open: "no"
   member.dynamic: []
   member.enter: ""
+  member.exit: ""
   member.private: ""
   member.accessor: none
   member.promotes: none
@@ -106,7 +107,7 @@ rules:
     java.util.concurrent.ConcurrentMap: map
     java.util.concurrent.ConcurrentHashMap: map
   value.copies: []
-  operator.user: [text, iterate]
+  operator.user: {text: [], iterate: []}
   call.async: none
   loop.single: item
   binding.success: []

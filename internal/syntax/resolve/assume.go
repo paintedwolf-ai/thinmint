@@ -27,6 +27,7 @@ const (
 	FileNotLoaded     Assumes = "the file that declares it too is not loaded"
 	LibraryNamed      Assumes = "the package of this name is the one in the tree"
 	AnnotationKeeps   Assumes = "the annotation gives back what it marks"
+	OperatorPlain     Assumes = "an operator that a base from outside can define checks and changes nothing"
 )
 
 // Assumption is what an answer relies on without evidence in the source.

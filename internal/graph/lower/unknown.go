@@ -84,6 +84,9 @@ func (c call) unresolved(reason string) *graph.Value {
 			reach = append(reach, r.Origin.Arguments...)
 		}
 	}
+	if c.about[c.callee].instance != nil {
+		reach = append(reach, c.callee) // an object that is called can use what it holds
+	}
 	reach = c.reachable(v, reach)
 	c.mayBeAnswered(v.Origin, reach)
 	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})

@@ -251,7 +251,7 @@ func (k kinds) ofOperator(f *file, n syntax.Node) []string {
 		syntax.OpGt, syntax.OpGe, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpNot,
 	}
 	if all(ops, func(op syntax.Operator) bool { return slices.Contains(compares, op) }) {
-		if known || !slices.ContainsFunc(ops, func(op syntax.Operator) bool { return slices.Contains(f.rules.OperatorUser, string(op)) }) {
+		if known || !slices.ContainsFunc(ops, func(op syntax.Operator) bool { return f.rules.OperatorUser.Has(string(op)) }) {
 			return []string{"bool"}
 		}
 		return nil
@@ -277,7 +277,7 @@ func (k kinds) ofOperator(f *file, n syntax.Node) []string {
 			return []string{"number"}
 		case ops[0] == syntax.OpAdd && only("text"):
 			return []string{"text"}
-		case ops[0] == syntax.OpAdd && only("list") && slices.Contains(f.rules.OperatorUser, "add"):
+		case ops[0] == syntax.OpAdd && only("list") && f.rules.OperatorUser.Has("add"):
 			return []string{"list"}
 		}
 	}

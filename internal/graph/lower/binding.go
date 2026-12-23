@@ -117,7 +117,7 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 	if after == nil {
 		return nil
 	}
-	if slices.Contains(w.rules.OperatorUser, string(op)) {
+	if w.rules.OperatorUser.Has(string(op)) {
 		spread{&w.state}.renew(before, after, nothing) // it may change the object itself
 	}
 	w.bind(target, after)
@@ -271,6 +271,11 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 			r.step(s)
 			return
 		}
+	}
+	if len(b.accessor(t, object, syntax.PartSetter)) > 0 {
+		b.test.HasWrites = true
+		call{walker: b.walker, at: t, arguments: []argument{{value: object}, {value: v}}}.unresolved("a member that code of its class sets")
+		return
 	}
 	name := t.One(syntax.PartName).Name()
 	if s, _ := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
