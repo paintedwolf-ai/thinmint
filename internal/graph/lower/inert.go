@@ -10,6 +10,9 @@ import (
 // dropped records a comparison in the test that is a statement by itself, so
 // nothing asks how it ended.
 func (w *walker) dropped(n syntax.Node, v *graph.Value) {
+	if v == nil || v.Span != w.span(n) { // the value of a part of it, where the rest decides something
+		return
+	}
 	if n.Kind() == syntax.OperatorNode || n.Kind() == syntax.Call {
 		w.inert(n, "discarded", v)
 	}
