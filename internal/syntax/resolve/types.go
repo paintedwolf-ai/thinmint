@@ -37,7 +37,7 @@ func (q typing) established(n syntax.Node) Identity {
 			return q.identity(t)
 		}
 		if id := q.identity(n); !id.names() && id.Binding.Name != "" {
-			return q.typeOfBinding(id.Binding)
+			return q.typeOfBinding(id.Binding).assuming(id.Assumed)
 		}
 	case syntax.Call:
 		return q.typeOfCall(f, n, 0)
@@ -60,7 +60,7 @@ func (q typing) established(n syntax.Node) Identity {
 	case syntax.Await:
 		if v := n.One(syntax.PartValue); v.Kind() == syntax.Call {
 			if fn := q.identity(v); fn.Outcome == Definite && fn.Decl.Kind() == syntax.Function {
-				return q.waited(fn.Decl)
+				return q.waited(fn.Decl).assuming(fn.Assumed)
 			}
 		}
 	}
@@ -168,6 +168,9 @@ func (q typing) typeOfDecl(d *decl) Identity {
 // within is the type whose members a value of a type has. Some types pass on the
 // members of what they hold.
 func (q typing) within(t syntax.Node) Identity {
+	if !t.Valid() {
+		return unknown(untyped)
+	}
 	id := q.identity(t)
 	passes := q.fileOf(t).rules.MemberSelf.Passes
 	for id.Outcome == External && slices.Contains(passes, id.FullName()) {
@@ -182,7 +185,7 @@ func (q typing) within(t syntax.Node) Identity {
 		if id = q.identity(of); id.Outcome == Unknown {
 			return id
 		}
-		id = id.assuming([]Assumption{{Reason: "the type that holds the object has no member of this name", Name: name, At: t}})
+		id = id.assuming([]Assumption{{Reason: HolderLacks, Name: name, At: t}})
 		t = of
 	}
 	return id
@@ -195,7 +198,7 @@ func (q typing) entered(d *decl) Identity {
 		return unknown(untyped)
 	}
 	if fn, ok := q.method(of.Decl, q.fileOf(d.from).rules.MemberEnter); ok {
-		return q.gives(fn, of)
+		return q.gives(fn, of).assuming(of.Assumed)
 	}
 	return unknown(untyped)
 }
@@ -209,9 +212,12 @@ func (q typing) element(d *decl) Identity {
 		return unknown(untyped)
 	}
 	lists := []syntax.Node{over}
+	var assumed []Assumption
 	if over.Kind() == syntax.Name || over.Kind() == syntax.Member {
 		lists = nil
-		for _, w := range q.declarations(q.identity(over).Binding) {
+		of := q.identity(over)
+		assumed = of.Assumed
+		for _, w := range q.declarations(of.Binding) {
 			if w.typ.Valid() {
 				lists = append(lists, w.typ)
 			} else {
@@ -229,7 +235,7 @@ func (q typing) element(d *decl) Identity {
 	if !list.Valid() || list.Kind() != syntax.Type || list.Attr(syntax.AttrForm) != "list" && list.Attr(syntax.AttrForm) != "array" {
 		return unknown(untyped)
 	}
-	return q.identity(first(list.All(syntax.PartArguments)))
+	return q.identity(first(list.All(syntax.PartArguments))).assuming(assumed)
 }
 
 // typeOfCall is what a call gives: an instance, or what the function says it
@@ -250,11 +256,17 @@ func (q typing) typeOfCall(f *file, call syntax.Node, nth int) Identity {
 		}
 	}
 	id := q.identity(callee)
+	return q.called(f, call, id, nth).assuming(id.Assumed)
+}
+
+// called is what a call gives if its callee has this identity.
+func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity {
+	by := f.rules.Construct
 	switch {
 	case call.Attr(syntax.AttrForm) == "construct":
 		return q.instance(f, id)
 	case id.Outcome == External && slices.Contains(by.Functions, id.FullName()):
-		return q.identity(first(given)).as(made)
+		return q.identity(first(call.All(syntax.PartArguments))).as(made)
 	case id.Outcome != Definite:
 		return unknown(untyped)
 	case id.Decl.Kind() == syntax.Class && slices.Contains(by.By, language.Call):

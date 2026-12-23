@@ -18,14 +18,10 @@ const (
 // provides is what a file gives to those that import it by its path: what it
 // states as exported, or what it puts on the object that they get.
 func (q *query) provides(f *file, name string, r role, at syntax.Node) Identity {
-	key := visit{f, name}
-	if level, ok := q.visits[key]; ok {
-		q.cycle = min(q.cycle, level-1)
-		return unknown(absent)
-	}
-	q.visits[key] = len(q.active)
-	defer delete(q.visits, key)
+	return q.passing(visit{file: f, name: name, role: r}, unknown(absent), func() Identity { return q.stating(f, name, r, at) })
+}
 
+func (q *query) stating(f *file, name string, r role, at syntax.Node) Identity {
 	if d := f.exports[name]; d != nil {
 		return q.imported(f, d)
 	}
@@ -175,14 +171,8 @@ func (q *query) handed(id Identity) Identity {
 	case d == nil, d.value.Valid() && d.value.Kind() == syntax.Collection:
 		return id
 	}
-	key := visit{f, ""}
-	if level, ok := q.visits[key]; ok {
-		q.cycle = min(q.cycle, level-1)
-		return unknown("it refers to itself")
-	}
-	q.visits[key] = len(q.active)
-	defer delete(q.visits, key)
-	return q.variable(f, []*decl{d}, syntax.Node{})
+	id, _ = q.answer(visit{file: f}, unknown(itsOwn), false, func() Identity { return q.variable(f, []*decl{d}, syntax.Node{}) })
+	return id
 }
 
 // put is a member of what a file without stated exports gives.
@@ -224,7 +214,7 @@ func (q *query) put(f *file, name string, r role, at syntax.Node) Identity {
 		if rest().Reason != absent {
 			return unknown(several)
 		}
-		id = id.assuming([]Assumption{{Reason: notRun, Name: name, At: got.ds[0].from}})
+		id = id.assuming([]Assumption{{Reason: CodeRan, Name: name, At: got.ds[0].from}})
 	}
 	for _, w := range q.members[name] {
 		if of := q.identity(w.said.One(syntax.PartObject)); !f.gives(w) && of.Outcome == Definite && of.Decl == f.root {

@@ -19,7 +19,6 @@ type supply struct {
 const (
 	mayComeLater = "a later wildcard import may supply it too"
 	maySupply    = "a wildcard import whose names are not known may supply it"
-	mustSupply   = "a wildcard import whose names are not known supplies it"
 )
 
 // wildcards looks among the imports that bring every name of a module, and
@@ -63,7 +62,7 @@ func (p *Program) only(f *file, open []supply, name string, at syntax.Node) Iden
 	if !ok || id.Outcome == Unknown {
 		return unknown(maySupply, id.Candidates...)
 	}
-	return id.assuming([]Assumption{{Reason: mustSupply, Name: name, At: at}})
+	return id.assuming([]Assumption{{Reason: ImportSupplies, Name: name, At: at}})
 }
 
 // would is what imports give if they give a name at all. ok is false if that is
@@ -79,7 +78,7 @@ func would(open []supply, more ...Identity) (id Identity, ok bool) {
 }
 
 func (s supply) assumption(name string) Assumption {
-	return Assumption{Reason: "this import does not supply the name as well", Name: name, At: s.from.node}
+	return Assumption{Reason: ImportLacks, Name: name, At: s.from.node}
 }
 
 // supplied asks each wildcard for a name and settles a conflict by the rule of
@@ -150,13 +149,11 @@ func (f *file) conflict(r role, macro bool) language.Choice {
 func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bool) {
 	s = supply{from: w}
 	key := visit{file: f, node: w.from}
-	if level, ok := q.visits[key]; ok {
-		q.cycle = min(q.cycle, level-1)
+	if at, ok := q.asked[key]; ok {
+		q.rely(at, at)
 		return s, true // the name is a part of its own path
 	}
-	q.visits[key] = len(q.active)
-	of := q.imports(f, w.from)
-	delete(q.visits, key)
+	of, _ := q.answer(key, Identity{}, false, func() Identity { return q.imports(f, w.from) })
 	switch of.Outcome {
 	case External:
 		if s.id, s.has = q.listed(f, of, name); !s.has {

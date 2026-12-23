@@ -786,14 +786,11 @@ give the true answer or unknown.
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |
 | `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. |
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
-| `value.eq` | value, identity, primitive, coerces | What does `eq` compare? `primitive`: identity for objects. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
 | `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
-| `call.order` | left, unspecified | In what order are arguments evaluated? |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
-| `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents | Which failures does a handler accept? |
@@ -851,14 +848,19 @@ starts of paths that a project's configuration gives a meaning, such as `@/`. Su
 a path is unknown, and never external. `bundled` names the directories that hold
 copies of other packages under their import paths, such as Go's `vendor`. `tests`
 lists the ends of file names that are only built with the tests beside them, so an
-importer does not see what they declare. `library` lists the modules that come with
+importer does not see what they declare. `roots`
+names the directories that hold the packages of a project by convention of its tools,
+as `src` does in Python. A package in another directory that is not around the file is
+found too, and that the directory is searched is an assumption. `library` lists the modules that come with
 the language, and the version the list is from. The name of such a package is known.
 With `used`, an import that a file does not use is an error. So the name of a package
 outside the tree is among the names that nothing else in the file explains. If the
 files that import it have only one of those in common, that is its name. Otherwise it
-is an assumption that the path ends with the name. `ignored` lists how the names of files start that no build
-reads. With `versioned`, a last part such as `v2` is a version, and the name stands
-before it. A file of the tree with such a name
+is an assumption that the path ends with the name. `dynamic` lists the functions that load a module
+whose name they are given, so that a file which calls one may load others. `ignored`
+lists how the names of files start that no build
+reads. With `versioned`, a last part such as `v2`, or its end such as `.v2`, is a
+version, and the name stands before it. A file of the tree with such a name
 is meant only if it is in the source root of the importing file. Elsewhere the path
 is unknown.
 
@@ -1030,7 +1032,9 @@ was written.
 
 An identity or an operator can hold on an assumption. The assumption has a
 reason, a name and a span, and belongs to the check or operation that relies on
-it. A report shows it, and a finding that relies on one cannot fail a build.
+it. The reasons are the closed list `resolve.Assumes`. Every answer of the resolver
+carries what it assumes, also a type, a constant and the functions that a call can
+run. A report shows it, and a finding that relies on one cannot fail a build.
 Nothing else in the front end may assume.
 
 An identity is never established by spelling, letter case, file name or the
@@ -1143,7 +1147,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 
 `compares` says how elements or values are matched. It is a set of `loose`,
 `close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`
-and `normalized`. Without it the match is exact, by `value.eq`. Two checks accept
+and `normalized`. Without it the match is exact, by the `eq` of the language. Two checks accept
 the same values only if their kind, `compares`, `view` and operands agree, or if
 the model proves that one implies the other. A length check is `equal` with
 `view: size`.

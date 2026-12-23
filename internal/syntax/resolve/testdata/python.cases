@@ -1436,3 +1436,30 @@ def f(c):
         def g(): return 2
     return g() #? g
 f(0)
+
+=== method replaced through another name for the object
+is: t.py:4 function
+written: t.py:7
+runs: t.py:1 function
+--- t.py
+def fake(): return 2
+
+class S:
+    def run(self): return 1
+s = S()
+t = s
+t.run = fake
+s.run() #? s.run
+
+=== method replaced on another object
+is: t.py:4 function
+runs: t.py:4 function
+--- t.py
+def fake(): return 2
+
+class S:
+    def run(self): return 1
+s = S()
+t = S()
+t.run = fake
+s.run() #? s.run

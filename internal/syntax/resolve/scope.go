@@ -81,6 +81,7 @@ type file struct {
 	joined   bool                  // both names were given the same value
 	added    []*decl               // functions and classes that add members to another type
 	assigned map[string][]*decl    // assignments to names, where assigning does not declare
+	blocked  map[string][]*decl    // functions of blocks, where a script gives them to the names around as well
 	members  map[string][]*decl    // assignments to members, by the member's name
 	globals  []*decl
 	classes  []syntax.Node
@@ -103,7 +104,7 @@ type walker struct{ *file }
 func newFile(t *syntax.Tree) *file {
 	f := &file{
 		tree: t, path: t.Path(), rules: &t.Surface().Rules, root: t.Root(),
-		scopes: map[syntax.Node]*scope{}, mixes: map[syntax.Node][]mix{}, singles: map[string]bool{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, members: map[string][]*decl{},
+		scopes: map[syntax.Node]*scope{}, mixes: map[syntax.Node][]mix{}, singles: map[string]bool{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, blocked: map[string][]*decl{}, members: map[string][]*decl{},
 	}
 	walker{f}.visit(f.root, place{f.root, f.root, syntax.Node{}})
 	for _, add := range f.late {
@@ -149,6 +150,9 @@ func (f *file) add(d *decl) {
 	}
 	if d.said.Valid() {
 		f.said[d.said] = d
+	}
+	if d.kind == function && d.home.Kind() == syntax.Block && len(f.rules.ScopeHoists.Owns) > 0 {
+		f.blocked[d.name] = append(f.blocked[d.name], d)
 	}
 	s := f.scope(d.home)
 	s.names[d.name] = append(s.names[d.name], d)

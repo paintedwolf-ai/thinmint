@@ -285,7 +285,8 @@ func (ps *paths) sourceRoot(rule language.ImportPath, from string) string {
 
 // elsewhere finds a module under a directory that is not around the file, such
 // as src. A package in a directory beside the file's own is the one meant. That
-// the directory of a lone file is searched is an assumption.
+// the directory is searched is an assumption, unless the tools of the language
+// give its name that meaning.
 func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
 	got := ps.below(rule, parts)
 	all := got.many
@@ -307,7 +308,7 @@ func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
 		return found{many: fits}
 	}
 	top, _, _ := strings.Cut(parts, "/")
-	if ps.isPackage(rule, path.Join(dir, top)) {
+	if slices.Contains(rule.Roots, path.Base(dir)) && ps.isPackage(rule, path.Join(dir, top)) {
 		return found{file: fits[0]}
 	}
 	return found{file: fits[0], assumed: dir}
@@ -321,4 +322,22 @@ func (ps *paths) rootOf(rule language.ImportPath, file, parts string) string {
 		}
 	}
 	return path.Dir(file)
+}
+
+// around lists the files that stand for the packages around a module. They run
+// before it.
+func (ps *paths) around(rule language.ImportPath, name string) (out []string) {
+	if rule.By != language.Package {
+		return nil
+	}
+	for dir := path.Dir(name); ; dir = path.Dir(dir) {
+		for _, suffix := range rule.Suffixes {
+			if strings.HasPrefix(suffix, "/") && ps.files[path.Join(dir, suffix)] {
+				out = append(out, path.Join(dir, suffix))
+			}
+		}
+		if dir == "." || dir == "/" {
+			return out
+		}
+	}
 }

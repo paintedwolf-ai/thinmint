@@ -14,7 +14,6 @@ function limit() { return 2 }
 
 === var assigned after the call
 none: undefined at the call
-today: wrong (hoisting)
 --- a.js
 function f() {}
 try {
@@ -24,7 +23,6 @@ var limit = f
 
 === let read before its declaration
 none: ReferenceError
-today: wrong (hoisting)
 --- a.js
 function limit() {}
 {
@@ -68,7 +66,7 @@ function run() {
 run()
 
 === var hides from the start of its function
-is: a.js:6 name
+none: undefined at the call
 --- a.js
 function limit() {}
 function run() {
@@ -81,7 +79,6 @@ run()
 
 === var without a value keeps a function
 is: a.js:1 function
-today: wrong (hoisting)
 --- a.js
 function limit() {}
 var limit
@@ -89,7 +86,7 @@ limit() //? limit
 
 === var with a value replaces a function
 is: a.js:1 function
-today: wrong (hoisting)
+today: unknown
 --- a.js
 function other() {}
 var limit = other
@@ -98,6 +95,7 @@ limit() //? limit
 
 === function in a block of a module
 is: a.mjs:1 function
+today: unknown
 --- a.mjs
 function limit() {}
 {
@@ -107,7 +105,7 @@ limit() //? limit
 
 === function in a block of a script
 is: a.cjs:3 function
-today: wrong (hoisting)
+today: unknown
 --- a.cjs
 function limit() {}
 {
@@ -117,6 +115,7 @@ limit() //? limit
 
 === function in a block of a script that asks for strict mode
 is: a.cjs:2 function
+today: unknown
 --- a.cjs
 'use strict'
 function limit() {}
@@ -137,6 +136,7 @@ run(other)
 
 === default of a parameter reads an earlier one
 is: a.js:2 parameter
+today: unknown
 --- a.js
 function a() {}
 function run(a, b = a()) {} //? a()
@@ -144,7 +144,6 @@ run(() => 1)
 
 === default of a parameter reads outside
 is: a.js:1 function
-today: wrong (hoisting)
 --- a.js
 function a() {}
 function run(b = a()) { //? a()
@@ -153,11 +152,36 @@ function run(b = a()) { //? a()
 run()
 
 === default of a parameter reads itself
-is: a.js:2 parameter
+none: ReferenceError
 --- a.js
 function a() {}
 function run(a = a()) {} //? a()
 try { run() } catch {}
+
+=== assigned before a var that may not run
+none: only the condition decides it
+--- a.js
+function real() {}
+function fake() {}
+function run(c) {
+  x = fake
+  if (c) { var x = real }
+  x() //? x
+}
+run(false)
+
+=== assigned before a var that runs
+is: a.js:1 function
+today: unknown
+--- a.js
+function real() {}
+function fake() {}
+function run() {
+  x = fake
+  var x = real
+  x() //? x
+}
+run()
 
 === name of a function expression
 is: a.js:2 lambda
@@ -292,7 +316,6 @@ err() //? err
 
 === case of a switch shares its block
 none: ReferenceError
-today: wrong (hoisting)
 --- a.js
 function limit() {}
 switch (2) {
@@ -517,7 +540,7 @@ export function change() { now = b }
 
 === exported function that its module changes
 is: b.js:2 function
-today: wrong (hoisting)
+today: unknown
 --- a.js
 import { now } from './b.js'
 now() //? now
@@ -1369,7 +1392,6 @@ new Item().price() //? new Item().price
 
 === static method
 is: a.js:2 function
-today: wrong (statics)
 --- a.js
 class Item {
   static price() {}
@@ -1388,7 +1410,6 @@ Cheap.price() //? Cheap.price
 
 === static method is no member of an instance
 none: undefined
-today: wrong (statics)
 --- a.js
 class Item {
   static price() {}
@@ -1399,7 +1420,6 @@ try {
 
 === this in a static method
 is: a.js:2 function
-today: wrong (statics)
 --- a.js
 class Item {
   static price() {}
@@ -1452,7 +1472,6 @@ new Item().price() //? new Item().price
 === field of a base before a method of a subclass
 is: a.js:2 field
 runs: a.js:2 lambda
-today: wrong (members)
 --- a.js
 class Item {
   price = () => 3
@@ -1464,7 +1483,6 @@ new Cheap().price() //? new Cheap().price
 
 === member set in a constructor
 is: a.js:1 function
-today: wrong (members)
 --- a.js
 function real() {}
 class Item {
@@ -1607,7 +1625,6 @@ new Item().price() //? new Item().price
 === method of a class replaced on its prototype
 is: a.js:2 function
 written: a.js:5
-today: wrong (members)
 --- a.js
 class Item {
   price() {}
@@ -1873,7 +1890,6 @@ Date.now() //? Date.now
 === ambient function replaced
 is: external globalThis.fetch
 written: a.js:2
-today: wrong (members)
 --- a.js
 function fake() {}
 globalThis.fetch = fake
@@ -1882,7 +1898,6 @@ fetch('a') //? fetch
 === method of a class replaced in a test
 is: b.js:2 function
 written: a.test.js:3
-today: wrong (members)
 --- a.test.js
 import { Item } from './b.js'
 function fake() {}

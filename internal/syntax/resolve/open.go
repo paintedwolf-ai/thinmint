@@ -14,7 +14,6 @@ import (
 
 const (
 	otherObject = "the block runs on another object"
-	sameObject  = "the block runs on the same object"
 	mainObject  = "the object that the file itself runs on"
 	byIncluder  = "the class that takes in the module decides it"
 	ownMembers  = "an object of this name has members of its own"
@@ -74,7 +73,7 @@ func (q *query) around(f *file, n syntax.Node) around {
 			case language.No:
 				a.other = true
 			case language.Any:
-				a.assume = append(a.assume, Assumption{Reason: sameObject, At: s})
+				a.assume = append(a.assume, Assumption{Reason: SameObject, At: s})
 			}
 		case syntax.Class:
 			if from != n && slices.Contains(s.All(syntax.PartBases), from) || slices.Contains(s.All(syntax.PartExtends), from) {
@@ -189,7 +188,7 @@ func (q *query) toSelf(f *file, name string, at syntax.Node) Identity {
 			return id.assuming(me.assume)
 		}
 		if id.Reason == fromBase {
-			doubt = append(doubt, Assumption{Reason: "a base that is not known in full does not declare it", Name: name, At: me.class})
+			doubt = append(doubt, Assumption{Reason: BaseLacks, Name: name, At: me.class})
 		}
 		if len(id.Candidates) > 0 {
 			return id
@@ -201,7 +200,7 @@ func (q *query) toSelf(f *file, name string, at syntax.Node) Identity {
 			return unknown(otherObject, id.Decl)
 		}
 		if me.class.Valid() && me.class.Attr(syntax.AttrForm) == "namespace" && !me.static {
-			doubt = append(doubt, Assumption{Reason: "the class that takes in the module does not declare it", Name: name, At: me.class})
+			doubt = append(doubt, Assumption{Reason: ClassLacks, Name: name, At: me.class})
 		}
 		return id.assuming(append(doubt, me.assume...))
 	}
@@ -218,7 +217,7 @@ func (q *query) inBlocks(f *file, name string, at syntax.Node) (Identity, bool) 
 			ds := slices.DeleteFunc(slices.Clone(own.names[name]), func(d *decl) bool { return d.kind != function })
 			if kept, assumed, _ := q.arrive(f, ds, at); len(kept) > 0 {
 				id := q.pick(kept, asking{file: f, name: name, at: at, role: functionSpace})
-				return id.assuming(assumed).assuming([]Assumption{{Reason: "the block makes the members of the object that the code runs on", Name: name, At: n}}), true
+				return id.assuming(assumed).assuming([]Assumption{{Reason: BlockObject, Name: name, At: n}}), true
 			}
 		}
 	}
@@ -353,7 +352,7 @@ func (q *query) constant(a asking) Identity {
 		case id.Outcome != Unknown || len(id.Candidates) > 0:
 			return id
 		case id.Reason == fromBase:
-			doubt = []Assumption{{Reason: "a base that is not known in full does not declare it", Name: a.name, At: inner}}
+			doubt = []Assumption{{Reason: BaseLacks, Name: a.name, At: inner}}
 		}
 	}
 	return q.topmost(f, a.at, a.name).assuming(doubt)
@@ -364,7 +363,7 @@ func (q *query) topmost(f *file, at syntax.Node, name string) Identity {
 	kept, assumed, gone := q.arrive(f, q.outOfClasses(name, constants), at)
 	known, ambient := q.implicit(f, name)
 	switch {
-	case len(kept) > 0 && len(assumed) > 0 && assumed[0].Reason == isLoaded && (ambient || q.misplaced(f, kept[0])):
+	case len(kept) > 0 && len(assumed) > 0 && assumed[0].Reason == FileLoaded && (ambient || q.misplaced(f, kept[0])):
 		if ambient {
 			return known
 		}
@@ -437,7 +436,7 @@ func (q *query) message(f *file, n, object syntax.Node, name string) Identity {
 	if by := f.rules.Construct; name == by.Member && of.itself && of.Outcome == Definite && id.Outcome == Unknown && (id.Reason == absent || id.Reason == fromBase && len(id.Candidates) == 0) {
 		made := Identity{Outcome: External, Members: append(slices.Clone(f.splitName(by.Classes[0])), name), style: f.style()}
 		if id.Reason == fromBase {
-			made.Assumed = []Assumption{{Reason: "a base that is not known in full does not declare it", Name: name, At: object}}
+			made.Assumed = []Assumption{{Reason: BaseLacks, Name: name, At: object}}
 		}
 		return made
 	}

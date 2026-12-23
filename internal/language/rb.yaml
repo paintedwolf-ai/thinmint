@@ -43,14 +43,11 @@ rules:
   pattern.name: binds
   construct.by: {by: member, member: new, constructor: initialize, classes: ["::Class", "::Module", "::Struct"]}
   value.falsy: ["null"]
-  value.eq: value
   value.types: {"::Array": list, "::FalseClass": bool, "::Float": float, "::Hash": map, "::Integer": integer, "::NilClass": "null", "::Numeric": number, "::Rational": number, "::Set": set, "::String": text, "::TrueClass": bool}
   value.copies: []
   operator.user: [eq, ne, lt, le, gt, ge, compare, matches, not_matches, add, sub, mul, div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, text, iterate, index]
-  call.order: left
   call.async: none
   loop.single: item
-  binding.success: []
   return.last: body
   failure.types:
     root: "::Exception"

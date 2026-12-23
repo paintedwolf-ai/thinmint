@@ -10,7 +10,6 @@ import (
 const (
 	unset   = "it has no value here"
 	removed = "it may have been removed"
-	notRun  = "the code that gives it a meaning ran"
 )
 
 // sight is what a place can see of the declarations of a name in one scope.
@@ -103,6 +102,14 @@ func (d *decl) ranBefore(use, home syntax.Node) bool {
 		}
 	}
 	return d.ends() <= use.Span().Start && !apart(d.from, use, home)
+}
+
+// leaks reports whether a function in a block inside a scope may stand for the
+// name outside the block too, as in a script that is not strict.
+func (f *file) leaks(name string, s, at syntax.Node) bool {
+	return len(f.blocked[name]) > 0 && len(f.imports) == 0 && !f.exporting() && slices.ContainsFunc(f.blocked[name], func(d *decl) bool {
+		return within(d.home, s) && d.home != s && !within(at, d.home)
+	})
 }
 
 // ends is where a declaration has taken effect.

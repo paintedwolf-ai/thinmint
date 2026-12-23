@@ -9,7 +9,12 @@ import (
 // list or record of constants, a negative number, joined text, or a name that
 // is given one such value and nothing else.
 func (p *Program) Constant(n syntax.Node) (Constant, bool) {
-	return evaluation{p.query()}.constant(n, map[syntax.Node]bool{})
+	q := evaluation{p.query()}
+	c, ok := q.constant(n, map[syntax.Node]bool{})
+	if ok {
+		c.Assumed = q.relied
+	}
+	return c, ok
 }
 
 // evaluation follows expressions to their values.

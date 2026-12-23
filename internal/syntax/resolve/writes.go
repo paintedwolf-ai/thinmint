@@ -44,7 +44,7 @@ func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []synt
 		case apart && id.names() && !of.itself && of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
 			// a member of the class itself, which its objects do not have
 		case !id.names():
-			hit = id.Binding.Name != "" && id.Binding == q.identity(object).Binding
+			hit = id.Binding.Name != "" && (id.Binding == q.identity(object).Binding || q.source(on) == q.source(object))
 		case id.Outcome == External || of.Outcome == External:
 			hit = id.same(of)
 		case of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
@@ -57,6 +57,25 @@ func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []synt
 		if hit {
 			out = append(out, w.said)
 		}
+	}
+	return out
+}
+
+// source is the first of the variables that hold one object because each got it
+// from the one before, and nothing else ever.
+func (q *query) source(n syntax.Node) Binding {
+	var out Binding
+	for range deepest {
+		id := q.identity(n)
+		if id.names() || id.Binding.Name == "" {
+			break
+		}
+		out = id.Binding
+		ds := q.declarations(out)
+		if len(ds) != 1 || !ds[0].value.Valid() || ds[0].value.Kind() != syntax.Name && ds[0].value.Kind() != syntax.Member {
+			break
+		}
+		n = ds[0].value
 	}
 	return out
 }

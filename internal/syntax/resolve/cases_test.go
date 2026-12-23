@@ -190,7 +190,7 @@ func (s *sample) valued(p *Program, n syntax.Node) (got, state string) {
 		}
 		return got, map[bool]string{true: "right", false: "wrong"}[s.constant == got]
 	case s.kinds != "":
-		kinds := p.Kinds(n)
+		kinds, _ := p.Kinds(n)
 		got = strings.Join(kinds, " ")
 		if len(kinds) == 0 {
 			return got, "unknown"
@@ -229,7 +229,7 @@ func TestCases(t *testing.T) {
 				p := project(t, nil, s.files)
 				n := marked(t, p, s)
 				id := p.Identity(n)
-				fns, complete := p.Functions(n)
+				fns, complete, _ := p.Functions(n)
 				state, value := s.judged(id, fns, complete), ""
 				if s.is == "" && s.none == "" {
 					value, state = s.valued(p, n)

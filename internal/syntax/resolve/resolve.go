@@ -14,6 +14,7 @@ type Names interface {
 type Touch struct {
 	Reads, Writes, Captures []Binding
 	Complete                bool // false if source that is not modeled may touch others
+	Assumed                 []Assumption
 }
 
 // Constant is a literal, or a list or record of constants.
@@ -25,6 +26,8 @@ type Constant struct {
 	// variable. Any of them could have changed it and what is in it. A call that
 	// received only one of the items is listed there.
 	Shared []syntax.Node
+	// Assumed is set on the whole value, and not on what is in it.
+	Assumed []Assumption
 }
 
 // Base is a base class that is not in the tree.

@@ -1,34 +1,12 @@
 package resolve
 
 import (
-	"math"
 	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
-
-// query answers one question and those it leads to. It stops where a question
-// leads back to itself.
-type query struct {
-	*Program
-	active  map[ask]int
-	visits  map[visit]int
-	listing bool // the heirs of all classes are being listed
-	cycle   int  // the outermost question that an answer had to leave open
-}
-
-type ask struct {
-	node syntax.Node
-	typ  bool
-}
-
-const deepest = 400
-
-func (p *Program) query() *query {
-	return &query{Program: p, active: map[ask]int{}, visits: map[visit]int{}, cycle: math.MaxInt}
-}
 
 func unknown(reason string, candidates ...syntax.Node) Identity {
 	return Identity{Reason: reason, Candidates: candidates}
@@ -40,33 +18,6 @@ func unknown(reason string, candidates ...syntax.Node) Identity {
 func (p *Program) Identity(n syntax.Node) Identity { return p.query().identity(n) }
 
 func (q *query) identity(n syntax.Node) Identity { return q.once(ask{n, false}, q.resolve) }
-
-// once remembers an answer, unless it depends on a question that is still open.
-func (q *query) once(a ask, answer func(syntax.Node) Identity) Identity {
-	if !a.node.Valid() {
-		return unknown("nothing is written here")
-	}
-	if got, ok := q.answers.Load(a); ok {
-		return got.(Identity)
-	}
-	if at, ok := q.active[a]; ok {
-		q.cycle = min(q.cycle, at)
-		return unknown("it refers to itself")
-	}
-	at := len(q.active)
-	if at > deepest {
-		q.cycle = -1
-		return unknown("it depends on too many other names")
-	}
-	q.active[a] = at
-	id := q.placed(answer(a.node))
-	delete(q.active, a)
-	if q.cycle >= at {
-		q.cycle = math.MaxInt
-		q.answers.Store(a, id)
-	}
-	return id
-}
 
 func (q *query) resolve(n syntax.Node) Identity {
 	f := q.fileOf(n)

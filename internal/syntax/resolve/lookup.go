@@ -49,13 +49,6 @@ func (c *climb) meaning(from syntax.Node) (Identity, bool) {
 	return id, ok
 }
 
-func (id Identity) assuming(more []Assumption) Identity {
-	if len(more) > 0 && id.Outcome != Unknown {
-		id.Assumed = append(slices.Clone(id.Assumed), more...)
-	}
-	return id
-}
-
 // around looks in the blocks, functions and classes around the name, and in its file.
 func (c *climb) around(from syntax.Node) (Identity, bool) {
 	f := c.file
@@ -124,6 +117,9 @@ func (c *climb) seen(s syntax.Node, got sight) (Identity, bool) {
 		return Identity{}, false
 	}
 	id := c.pick(got.ds, c.asking)
+	if c.file.leaks(c.name, s, c.at) {
+		return Identity{Reason: several, Binding: id.Binding, Candidates: []syntax.Node{got.ds[0].node}}, true
+	}
 	if s.Kind() == syntax.Module {
 		id = c.overtaken(c.file, id, c.file.lastWilds(c.wilds, got.ds), c.name, c.role)
 	}
@@ -148,7 +144,7 @@ func (c *climb) provided(id Identity, ds []*decl) Identity {
 	if !id.names() {
 		return id
 	}
-	return id.assuming([]Assumption{{Reason: notRun, Name: ds[0].name, At: ds[0].from}})
+	return id.assuming([]Assumption{{Reason: CodeRan, Name: ds[0].name, At: ds[0].from}})
 }
 
 func (c *climb) inClass(s syntax.Node, part syntax.Part) (Identity, bool) {
@@ -183,7 +179,7 @@ func (c *climb) inherits(s syntax.Node) (Identity, bool) {
 		if id, ok := c.listed(c.file, b.Identity, c.name); ok && i == 0 {
 			return id, true
 		}
-		c.doubt = append(c.doubt, Assumption{Reason: "a base that is not known in full does not declare it", Name: c.name, At: b.At})
+		c.doubt = append(c.doubt, Assumption{Reason: BaseLacks, Name: c.name, At: b.At})
 	}
 	return Identity{}, false
 }
@@ -235,8 +231,10 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 			early = early || len(c.file.rules.ScopeHoists.Owns) > 0
 			continue // a parameter that comes later
 		}
-		owned := !c.ran && c.role != typeSpace && slices.Contains(c.file.rules.ScopeHoists.Owns, hoisted[d.kind]) && !slices.Contains(c.file.hoists(s), hoisted[d.kind])
-		if owned && (!c.file.before(d, c.at, s) || otherArm(s, d.from, c.at)) {
+		// A name that is hoisted without its value belongs to the scope and has none yet.
+		owned := !c.ran && c.role != typeSpace && slices.Contains(c.file.rules.ScopeHoists.Owns, hoisted[d.kind])
+		ahead := s.Kind() != syntax.Class && c.at.Span().End <= d.from.Span().Start && !shareLoop(d.from, c.at, s)
+		if owned && (ahead || !c.file.before(d, c.at, s) || otherArm(s, d.from, c.at)) {
 			early = true
 		} else if c.file.before(d, c.at, s) {
 			seen = append(seen, d)

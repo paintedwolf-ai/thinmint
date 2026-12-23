@@ -140,7 +140,7 @@ class Odd(Plain):
 		{"#13", "self.shared", "base.py:5 function"},
 		{"#14", "self.shared", "unknown"},
 	})
-	classes, outside := p.Lineage(p.Identity(at(t, p, "test_it.py", "#0", "Base")).Decl)
+	classes, outside, _ := p.Lineage(p.Identity(at(t, p, "test_it.py", "#0", "Base")).Decl)
 	if len(classes) != 1 || len(outside) != 1 || outside[0].FullName() != "unittest.TestCase" {
 		t.Errorf("lineage of Base: %d classes, outside %v", len(classes), outside)
 	}

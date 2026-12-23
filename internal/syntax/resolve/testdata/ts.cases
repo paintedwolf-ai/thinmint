@@ -435,7 +435,6 @@ make().rate() //? make().rate
 
 === method through an awaited result
 is: a.ts:2 function
-today: wrong (members)
 --- a.ts
 class Tax {
   rate() {}
