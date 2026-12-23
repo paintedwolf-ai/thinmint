@@ -26,7 +26,6 @@ var surrounding = map[string]struct{ path, source, indent string }{
 	"go":         {"a_test.go", "package a\n\nimport \"testing\"\n\nREST\n\nfunc TestA(t *testing.T) {\nBODY\n}\n", "\t"},
 	"py":         {"test_a.py", "REST\n\n\ndef test_a():\nBODY\n", "    "},
 	"py recwarn": {"test_a.py", "REST\n\n\ndef test_a(recwarn):\nBODY\n", "    "},
-	"js":         {"a.test.js", "import { test } from 'vitest';\n\nREST\n\ntest('a', () => {\nBODY\n});\n", "  "},
 }
 
 // change is a body in which something may have changed a value, and one that is
@@ -249,9 +248,6 @@ var changes = []change{
 	{name: "attribute with the name of a key", surface: "py",
 		changed: "d = {'items': 1}\nif d.items == 1:\n    return", now: maybe,
 		control: "d = {'items': 1}\nif d['items'] == 1:\n    return", still: always},
-	{name: "member by its key", surface: "js",
-		changed: "const o = {a: 1};\no['a'] = 2;\nif (o.a === 1) { return; }", now: maybe,
-		control: "const o = {a: 1};\no['b'] = 2;\nif (o.a === 1) { return; }", still: always},
 
 	// What one loop variable is.
 	{name: "place in a list", surface: "go",
@@ -284,14 +280,37 @@ var changes = []change{
 		control: "if third(3, *pair()) == 3:\n    return", still: always},
 }
 
+// Where the text keys of a map are its members, both ways to write one lead to
+// the same place.
+func TestMemberByItsKey(t *testing.T) {
+	t.Parallel()
+	after := func(surface, key string) string {
+		o := st.N(syntax.Collection, st.A(syntax.AttrForm, "map"), st.P(syntax.PartEntries,
+			st.N(syntax.Entry, st.P(syntax.PartKey, st.Lit("text", "a")), st.P(syntax.PartValue, st.Lit("number", "1")))))
+		write := st.N(syntax.Binding,
+			st.P(syntax.PartTargets, st.N(syntax.Index, st.P(syntax.PartObject, st.Name("o")), st.P(syntax.PartKeys, st.Lit("text", key)))),
+			st.P(syntax.PartValues, st.Lit("number", "2")))
+		is := st.N(syntax.OperatorNode, st.A(syntax.AttrOps, string(syntax.OpEq)), st.P(syntax.PartOperands, st.Dot(st.Name("o"), "a"), st.Lit("number", "1")))
+		return returned(lowered(t, surface, st.Func("test", st.Let("o", o), write,
+			when(st.N(syntax.Arm, st.P(syntax.PartTest, is), st.P(syntax.PartBody, st.Block(returns())))))).test)
+	}
+	for _, c := range []struct{ surface, key, want string }{
+		{"js", "a", never}, {"js", "b", always}, {"py", "a", maybe}, {"py", "b", maybe},
+	} {
+		if got := after(c.surface, c.key); got != c.want {
+			t.Errorf("%s, after a write of %s: returns %s, not %s", c.surface, c.key, got, c.want)
+		}
+	}
+}
+
 func TestSizeOfALiteral(t *testing.T) {
 	t.Parallel()
 	entry := func(value draft) draft { return st.N(syntax.Entry, st.P(syntax.PartValue, value)) }
 	keyed := func(key, value draft) draft {
 		return st.N(syntax.Entry, st.P(syntax.PartKey, key), st.P(syntax.PartValue, value))
 	}
-	one := func() draft { return st.Number("int", "1") }
-	two := func() draft { return st.Number("int", "2") }
+	one := func() draft { return st.Lit("number", "1") }
+	two := func() draft { return st.Lit("number", "2") }
 	for _, c := range []struct {
 		name, form  string
 		entries     []draft
