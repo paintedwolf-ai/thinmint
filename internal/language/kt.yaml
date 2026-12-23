@@ -122,6 +122,7 @@ rules:
   name.calls: "no"
   name.case: []
   name.replaces: "no"
+  name.assigned: "no"
   name.suffix: ""
   pattern.name: constant
   element.host: none
