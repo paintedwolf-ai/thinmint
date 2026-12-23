@@ -6,6 +6,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // describe names the function an operation ran and what is known of it.
@@ -13,11 +14,39 @@ func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
 	path := fn.Tree().Path()
 	op.Target = path + ":" + strconv.Itoa(fn.Span().Start)
 	op.StableTarget = stableName(fn)
-	op.Production = production(fn)
+	is, known := c.TestCode(fn)
+	op.Production, op.MayBeProduction = known && !is, !known
 	op.Total, op.Pure = s.total, s.acts == no && len(s.writes) == 0
 	op.Summary = &graph.Summary{Span: c.span(fn), Complete: s.acts == no}
+	op.ResultTypes = c.resultTypes(fn)
 	c.throwsAt(op, s)
 	c.depends(fn)
+}
+
+// resultTypes classifies the results that a function declares.
+func (c call) resultTypes(fn syntax.Node) []string {
+	result := fn.One(syntax.PartResult)
+	if !result.Valid() {
+		return nil
+	}
+	types := []syntax.Node{result}
+	if result.Attr(syntax.AttrForm) == "tuple" {
+		types = result.All(syntax.PartArguments)
+	}
+	out := make([]string, len(types))
+	for i, t := range types {
+		switch t.Attr(syntax.AttrForm) {
+		case "list":
+			out[i] = "slice"
+		case "pointer":
+			out[i] = "pointer"
+		case "named":
+			if id := c.Identity(t.One(syntax.PartName)); id.Outcome == resolve.External {
+				out[i] = id.FullName()
+			}
+		}
+	}
+	return out
 }
 
 // depends notes the file that a test reads code from.
@@ -27,8 +56,11 @@ func (c call) depends(fn syntax.Node) {
 	}
 }
 
-// production says that a function is not part of the test code.
-func production(fn syntax.Node) bool { return !graph.TestFile(fn.Tree().Path()) }
+// production says that a function is certainly not part of the test code.
+func (l *Lowerer) production(fn syntax.Node) bool {
+	is, known := l.TestCode(fn)
+	return known && !is
+}
 
 // stableName identifies a function when the lines around it move: by what it is
 // in, its name, how many parameters it takes, and which of several like it.

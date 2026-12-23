@@ -27,6 +27,7 @@ type closure struct {
 	up              *frame
 	self            *graph.Value
 	called, escaped bool
+	value           *graph.Value // what the source holds of it
 }
 
 // functionAround returns the function or lambda that a node is in, or is.
@@ -163,7 +164,7 @@ func (w *walker) refuses(f *frame) string {
 func (w *walker) lambda(n syntax.Node) *graph.Value {
 	v := w.made(n, functionKind)
 	v.AlwaysTruthy = true
-	c := &closure{node: n, up: w.frame}
+	c := &closure{node: n, up: w.frame, value: v}
 	if !n.Has(syntax.IsOwnSelf) {
 		c.self = w.frame.self
 	}
@@ -235,12 +236,18 @@ func (w *walker) handOver(in *inside, v *graph.Value) *graph.Value {
 	return sent
 }
 
-// uncalled reads the functions that the test makes and nothing can run.
-func (w *walker) uncalled() {
+// uncalled reads the functions that the body of a test makes and nothing can
+// run. A function that is part of something else may run there.
+func (w *walker) uncalled(body syntax.Node) {
 	end := w.now
+	passed := w.passedOn()
 	for i := 0; i < len(w.closures); i++ {
 		c := w.closures[i]
-		if c.called || c.escaped {
+		if c.called || c.escaped || !within(c.node, body) {
+			continue
+		}
+		if passed[c.value] {
+			w.mayRun(c)
 			continue
 		}
 		w.now = flow{env: end.env.push()}
@@ -255,4 +262,59 @@ func (w *walker) uncalled() {
 		})
 	}
 	w.now = end
+}
+
+// mayRun leaves the test open where a function that checks something was handed
+// on, and no call that could run it is unknown.
+func (w *walker) mayRun(c *closure) {
+	if w.summary(c.node).acts == no {
+		return
+	}
+	u := unknown{reason: "a function that other code may run", at: c.node, extent: graph.CallExtent, mayCheck: true}
+	touch := w.Touches(c.node)
+	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
+		u.reach = append(u.reach, w.now.env.get(w.slotOf(b)))
+	}
+	w.unknown(u)
+}
+
+// passedOn lists the values that are a part or an argument of something, and the
+// functions that one of those can call.
+func (w *walker) passedOn() map[*graph.Value]bool {
+	out := map[*graph.Value]bool{}
+	add := func(all ...*graph.Value) {
+		for _, v := range all {
+			out[v] = true
+		}
+	}
+	for _, v := range w.test.Values {
+		add(v.Args...)
+		add(v.Deps...)
+		add(v.Receiver)
+	}
+	for _, op := range w.test.Operations {
+		add(op.Arguments...)
+	}
+	for _, u := range w.test.Unknowns {
+		add(u.Reach...)
+	}
+	for _, all := range w.byObject {
+		for _, s := range all {
+			add(w.now.env.get(s))
+		}
+	}
+	for again := true; again; {
+		again = false
+		for _, c := range w.closures {
+			if c.called || !c.escaped && !out[c.value] {
+				continue
+			}
+			for _, b := range w.Touches(c.node).Captures {
+				if v := w.now.env.get(w.slotOf(b)); v != nil && w.about[v].runs != nil && !out[v] {
+					out[v], again = true, true
+				}
+			}
+		}
+	}
+	return out
 }

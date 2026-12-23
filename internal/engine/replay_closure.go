@@ -149,7 +149,7 @@ func acceptsAnyInput(v *graph.Value, kind string) bool {
 			return len(v.Args) == 1
 		}
 	case "call":
-		return graph.SizeOf(v) != nil || v.Origin != nil && (inlinedHelper(v.Origin) || !v.Origin.Production && !v.Origin.Unknown && v.Origin.Total)
+		return graph.SizeOf(v) != nil || v.Origin != nil && (inlinedHelper(v.Origin) || !v.Origin.Production && !v.Origin.MayBeProduction && !v.Origin.Unknown && v.Origin.Total)
 	}
 	return false
 }
@@ -157,5 +157,5 @@ func acceptsAnyInput(v *graph.Value, kind string) bool {
 // inlinedHelper reports a test helper whose checks and values are already part
 // of the test. They are examined on their own, so the call adds nothing.
 func inlinedHelper(op *graph.Operation) bool {
-	return op.Summary != nil && !op.Production && !op.Unknown
+	return op.Summary != nil && !op.Production && !op.MayBeProduction && !op.Unknown
 }

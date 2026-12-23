@@ -46,10 +46,10 @@ func readCore(files map[string]string) (*reading, error) {
 	}
 	set := frameworks.Builtin()
 	program := resolve.New(trees, support, set, nil)
-	l := lower.New(program, set)
+	l := lower.New(program, set, support)
 	out := &reading{tests: map[string][]*graph.Test{}}
 	for _, tree := range trees {
-		tests, open, err := l.File(program, set, support, tree)
+		tests, open, err := l.File(tree)
 		if err != nil {
 			return nil, err
 		}

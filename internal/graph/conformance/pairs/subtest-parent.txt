@@ -2,7 +2,7 @@ obligation: "The parent checks a result its subtest also checks"
 pairs:
 - surface: go
   rule: T703
-  target: "shape_test.go::TestSubject/size"
+  target: "shape_test.go::TestSubject"
   positive:
     expect: [clear]
     fails: LC07
