@@ -829,12 +829,13 @@ func TestFixturesThatShareOthers(t *testing.T) {
 			source += fmt.Sprintf("@pytest.fixture\ndef %s%d(a%d, b%d):\n    pass\n\n", name, i, i+1, i+1)
 		}
 	}
+	source += "@pytest.fixture\ndef other():\n    pass\n\n@pytest.mark.usefixtures('other')\n"
 	x := read(t, map[string]string{"test_a.py": source + "def test_a(a0):\n    pass\n"})[0]
 	depth := 0
 	for in := x.Inputs; len(in) > 0; in = in[0].Inputs {
 		depth++
 	}
-	if depth != levels+1 || strings.Count(gaps(x), unsupplied) != 4 {
-		t.Errorf("got %d levels, gaps %q", depth, gaps(x))
+	if depth != levels+1 || strings.Count(gaps(x), unsupplied) != 4 || len(x.Before) != 1 {
+		t.Errorf("got %d levels, %d hooks, gaps %q", depth, len(x.Before), gaps(x))
 	}
 }
