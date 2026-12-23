@@ -72,18 +72,20 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 		return
 	}
 	kinds := w.rules.ValueTypes[w.Identity(t.One(syntax.PartName)).FullName()]
-	if len(kinds) == 0 {
-		return
+	among := func(words ...string) bool {
+		return len(kinds) > 0 && !slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(words, k) })
 	}
-	word := map[string]string{"text": "text", "bool": "bool", "integer": "number", "float": "number", "number": "number"}
-	for _, k := range kinds {
-		if word[k] == "" || word[k] != word[kinds[0]] {
-			return
-		}
-	}
-	v.Type = word[kinds[0]]
 	known := w.about[v]
-	known.ordered = !slices.ContainsFunc(kinds, func(k string) bool { return k != "integer" && k != "text" })
+	switch {
+	case among("text"):
+		v.Type, known.ordered = "text", true
+	case among("bool"):
+		v.Type = "bool"
+	case among("integer", "bool"): // a truth value is a number in some languages
+		v.Type, known.ordered = "number", true
+	case among("integer", "float", "number", "bool"):
+		v.Type = "number"
+	}
 	w.about[v] = known
 }
 
