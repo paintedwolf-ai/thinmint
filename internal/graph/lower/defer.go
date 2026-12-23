@@ -13,7 +13,7 @@ type deferred struct {
 
 type cleanupCode struct {
 	order int
-	until any // the frame or the target of the block
+	until any // the frame, the target of the block, or afterTest
 	run   func()
 }
 
@@ -23,6 +23,12 @@ func (w *walker) deferUntilEnd(n syntax.Node) *graph.Value {
 	if n.Attr(syntax.AttrUntil) == "block" {
 		code.until = w.block
 	}
+	w.later(code)
+	return nil
+}
+
+// later puts code on every path that is live here, for the end of something.
+func (w *walker) later(code *cleanupCode) {
 	chains := map[*deferred]*deferred{}
 	for i := range w.now.paths {
 		p := &w.now.paths[i]
@@ -32,7 +38,6 @@ func (w *walker) deferUntilEnd(n syntax.Node) *graph.Value {
 		p.defers = chains[p.defers]
 	}
 	w.changed(nil)
-	return nil
 }
 
 // runDeferred runs what the paths deferred until here, the last one first. Code

@@ -12,10 +12,10 @@ import (
 
 // source returns what a call holds at a place. open is set if something there
 // cannot be placed.
-func (e *engine) source(call syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
+func (e *reader) source(call syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
 	switch call.Kind() {
 	case syntax.Call:
-		return checks.At(e.context(), call, s)
+		return checks.At(e.context(), call, nil, s)
 	case syntax.Template:
 		return nil, true // a tag takes the text apart in its own way
 	}
@@ -23,7 +23,7 @@ func (e *engine) source(call syntax.Node, s frameworks.Source) (nodes []syntax.N
 }
 
 // first returns what the first of the places that a call has holds.
-func (e *engine) first(call syntax.Node, places []frameworks.Source) (n syntax.Node, open bool) {
+func (e *reader) first(call syntax.Node, places []frameworks.Source) (n syntax.Node, open bool) {
 	for _, s := range places {
 		if nodes, open := e.source(call, s); open || len(nodes) > 0 {
 			return only(nodes), open
@@ -32,7 +32,7 @@ func (e *engine) first(call syntax.Node, places []frameworks.Source) (n syntax.N
 	return n, false
 }
 
-func (e *engine) context() checks.Context { return checks.Context{Program: e.program, Set: e.Set} }
+func (e *reader) context() checks.Context { return checks.Context{Program: e.program, Set: e.Set} }
 
 // only returns the first of some nodes, or none.
 func only(nodes []syntax.Node) syntax.Node {
@@ -43,7 +43,7 @@ func only(nodes []syntax.Node) syntax.Node {
 }
 
 // names lists the names a role gives a declaration, or its own name.
-func (e *engine) names(r role, decl syntax.Node) []string {
+func (e *reader) names(r role, decl syntax.Node) []string {
 	var out []string
 	for _, s := range r.row.Title {
 		if s.From == "value" {
@@ -51,7 +51,9 @@ func (e *engine) names(r role, decl syntax.Node) []string {
 		}
 		nodes, _ := e.source(r.at, s)
 		for _, n := range nodes {
-			out = append(out, e.title(n))
+			if len(out) == 0 || !symbol(n) {
+				out = append(out, e.title(n))
+			}
 		}
 	}
 	if name := declaredName(decl); len(out) == 0 && name != "" {
@@ -60,8 +62,12 @@ func (e *engine) names(r role, decl syntax.Node) []string {
 	return slices.DeleteFunc(out, func(s string) bool { return s == "" })
 }
 
+// symbol reports whether a node is a symbol such as :slow. Beside a title it is
+// a tag and no part of the name.
+func symbol(n syntax.Node) bool { return n.Kind() == syntax.Literal && n.Literal().Form == "symbol" }
+
 // title is the text of a constant, or the source of anything else.
-func (e *engine) title(n syntax.Node) string {
+func (e *reader) title(n syntax.Node) string {
 	if text, ok := e.constantText(n); ok {
 		return text
 	}
@@ -69,7 +75,7 @@ func (e *engine) title(n syntax.Node) string {
 }
 
 // held is the value that a resolved variable was given, if there is one.
-func (e *engine) held(id resolve.Identity) syntax.Node {
+func (e *reader) held(id resolve.Identity) syntax.Node {
 	n := id.Decl
 	if p := n.Parent(); p.Valid() && n.Kind() != syntax.Field && p.Kind() == syntax.Binding {
 		n = p

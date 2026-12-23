@@ -143,9 +143,11 @@ func (w written) Touches(n syntax.Node) resolve.Touch {
 	return out
 }
 
-func (written) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
-func (written) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
-func (written) Handle(string, string) bool                            { return true }
+func (written) Member(resolve.Identity, syntax.Node) resolve.Identity              { return resolve.Identity{} }
+func (written) Named(resolve.Identity, string) resolve.Identity                    { return resolve.Identity{} }
+func (written) TestCode(syntax.Node) (is, known bool)                              { return true, true }
+func (written) Registers(string, resolve.Identity) (*frameworks.LifecycleRow, int) { return nil, 0 }
+func (written) Handle(string, string) bool                                         { return true }
 
 // rootFailure is a type that covers the failure of the tool in these tests.
 var rootFailure = map[string]string{"py": "builtins.Exception", "js": "globalThis.Error"}
@@ -248,12 +250,12 @@ func lowered(t *testing.T, surface string, items ...draft) *walker {
 	t.Helper()
 	tree := st.File(t, st.Surface(t, surface), "test", items...)
 	fn := tree.Root().All(syntax.PartItems)[0]
-	l := &Lowerer{meanings: written{tree.Root()}}
+	l := with(written{tree.Root()})
 	test := &lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}}
 	for _, p := range fn.All(syntax.PartParameters) {
 		test.Inputs = append(test.Inputs, lifecycle.Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: "test"})
 	}
-	return l.walk(test, nil, 0)
+	return l.walk(test, nil, 0, nil)
 }
 
 // on makes a call of a name with names as arguments.
@@ -277,7 +279,7 @@ func shown(w *walker) []string {
 			visit(c)
 		}
 	}
-	visit(w.meanings.(written).file)
+	visit(w.meanings.(relying).meanings.(written).file)
 	var out []string
 	for _, p := range w.test.Paths {
 		out = append(out, shownPath(w.test, p, names))

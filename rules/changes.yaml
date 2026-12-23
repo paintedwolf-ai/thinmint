@@ -64,6 +64,25 @@ rules:
         from prod import bump
         def test_case():
             assert bump(1) == 2
+  - name: py_ordering_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t501.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) > 1
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t501.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) >= 1
   - name: go_match
     surface: go
     expect: match
@@ -781,6 +800,46 @@ rules:
         def test_case():
             x = bump(1)
             assert x == 2
+  - name: py_skipped_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t502.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t502.py: |
+        import pytest
+        from prod import bump
+        @pytest.mark.skip
+        def test_case():
+            x = bump(1)
+  - name: py_never_checked_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t502.py: |
+        from prod import bump
+        def test_case():
+            bump(1)
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t502.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
   - name: go_match
     surface: go
     expect: match
@@ -1492,6 +1551,27 @@ rules:
         from prod import bump
         def test_case():
             assert bump(2) == 3
+  - name: py_never_checked_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t503.py: |
+        from prod import bump
+        def test_case():
+            bump(1)
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t503.py: |
+        import pytest
+        from prod import bump
+        @pytest.mark.skip
+        def test_case():
+            bump(1)
   - name: go_match
     surface: go
     expect: match
@@ -2232,6 +2312,89 @@ rules:
         def test_case():
             assert bump(1) == 2
             assert bump(3) == 4
+  - name: py_skipped_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+            assert bump(2) == 3
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        import pytest
+        from prod import bump
+        @pytest.mark.skip
+        def test_case():
+            assert bump(1) == 2
+  - name: py_all_removed_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
+  - name: py_none_removed_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            bump(2)
+            assert bump(1) == 2
+  - name: py_weaker_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
+            assert x > 1
+            assert x < 9
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t504.py: |
+        from prod import bump
+        def test_case():
+            x = bump(1)
+            assert x > 1
   - name: go_match
     surface: go
     expect: match
@@ -3775,6 +3938,73 @@ rules:
             if False:
                 return
             assert bump(1) == 2
+  - name: py_bypassed_before_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            if muted:
+                return
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            if muted:
+                return
+            assert bump(1) > 1
+  - name: py_failed_before_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        import pytest
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+            pytest.fail()
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            if muted:
+                return
+            assert bump(1) == 2
+  - name: py_never_checked_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            bump(1)
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            if muted:
+                return
+            assert bump(1) == 2
   - name: go_match
     surface: go
     expect: match
@@ -4506,6 +4736,25 @@ rules:
         from prod import bump
         def test_case():
             assert bump(1) >= 1
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t653.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) > 1
+  - name: py_equality_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t653.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
     files:
       prod.py: |
         def bump(n):

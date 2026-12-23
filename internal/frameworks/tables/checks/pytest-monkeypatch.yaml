@@ -4,8 +4,8 @@ surfaces: [py]
 bind: [{provided: pytest.MonkeyPatch}]
 names:
   setattr:
-  - {takes: {count: [2]}, effect: double, replaces: {argument: 0}, during: test, original: not_called, sets: binding, operands: [{result: [1, name]}]}
-  - {takes: {count: [3, 4]}, effect: double, replaces: {object: 0, member: 1}, during: test, original: not_called, sets: binding, operands: [{result: [2, value]}, {arguments: [3, raising]}]}
+  - {takes: {count: [2], names: [target, name, value, raising]}, effect: double, replaces: {argument: 0}, during: test, original: not_called, sets: binding, operands: [{result: 1}]}
+  - {takes: {count: [3, 4], names: [target, name, value, raising]}, effect: double, replaces: {object: 0, member: 1}, during: test, original: not_called, sets: binding, operands: [{result: 2}, {arguments: 3}]}
   setitem: {effect: scoped_state, during: test, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   delitem: setitem
   setenv: setitem
