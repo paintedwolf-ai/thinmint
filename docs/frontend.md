@@ -1864,6 +1864,18 @@ simulated, so its content is unknown once any test or hook can change it.
 | `attached` | a separate declaration that names the suite, as `INSTANTIATE_TEST_SUITE_P` |
 | `generated` | the framework makes the values. The rows are unknown and the test is one declaration. |
 
+**Each row that can be read is a test of its own**, with the name of the declaration
+and its number. It makes no difference whether an annotation gives the rows or a loop
+around a subtest, as in Go. A table has at most 256 rows, also after tables are
+multiplied. If one row source cannot be read or there are more, the declaration is one
+test, and "the rows of the test are not known" is among its unknowns. So a count of
+tests is a lower bound where that reason stands, and two versions can differ in it
+because a table became readable.
+
+**Not counted:** a Go benchmark with what it starts, since it has no reason to check
+anything, and an example without output that is compared, since Go does not run it. A
+subtest that starts others is one test, and its rows are not split.
+
 Row values reach parameters by `position`, by a list of `names`, or as one
 value. A source that is not a literal, or a `member` that does not resolve to
 one, gives a single test with unknown inputs.
