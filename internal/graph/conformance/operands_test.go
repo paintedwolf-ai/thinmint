@@ -133,7 +133,7 @@ func TestValuesOfARow(t *testing.T) {
 }
 
 // A method is found by the class of its object. An object that may be another
-// one leaves its method open.
+// one leaves its method open, unless the variable has a type.
 func TestMethodOfAnObject(t *testing.T) {
 	const cart = "class BaseCart:\n    def label(self):\n        return 'base'\n\nclass Cart(BaseCart):\n    def total(self):\n        return 1\n"
 	const box = "package shop\n\ntype Cart struct{}\n\nfunc (c *Cart) Total() int { return 2 }\n"
@@ -161,7 +161,7 @@ func TestMethodOfAnObject(t *testing.T) {
 		"go, literal":           {gofile("c := &Cart{}"), true},
 		"go, variable":          {gofile("var c Cart"), true},
 		"go, new":               {gofile("c := new(Cart)"), true},
-		"go, other object":      {gofile("c := &Cart{}; c = other()"), false},
+		"go, other object":      {gofile("c := &Cart{}; c = other()"), true}, // of the same type
 		"go, two of one method": {gofile("c := &Cart{}", box), false},
 	} {
 		x := lowered(t, c.files)

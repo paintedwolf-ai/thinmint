@@ -2,8 +2,8 @@ obligation: "A loop over a number that is a constant of another package runs as 
 pairs:
 - surface: go
   rule: T621
-  positive: {expect: [match]}
-  control: {expect: [clear]}
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear], fails: LC07}
   unknown: {expect: [unknown]}
 -- go/positive/go.mod --
 module example.com/shop
