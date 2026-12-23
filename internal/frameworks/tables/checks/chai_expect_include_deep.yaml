@@ -1,0 +1,26 @@
+framework: chai-expect-include-deep
+surfaces: [js, ts, tsx]
+bind:
+- chain: chai-deep-include
+throws: chai.AssertionError
+failure: throw
+names:
+  to: {effect: step}
+  be: {effect: step}
+  been: {effect: step}
+  is: {effect: step}
+  and: {effect: step}
+  has: {effect: step}
+  have: {effect: step}
+  with: {effect: step}
+  that: {effect: step}
+  which: {effect: step}
+  at: {effect: step}
+  of: {effect: step}
+  same: {effect: step}
+  but: {effect: step}
+  does: {effect: step}
+  still: {effect: step}
+  also: {effect: step}
+  not: {effect: step, negates: rest}
+  members: {effect: check, kind: superset, operands: [{expected: 0}, {message: 1}], compares: [deep]}

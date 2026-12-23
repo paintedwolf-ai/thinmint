@@ -1,0 +1,117 @@
+# Python's unittest.TestCase. Its methods take every argument by position or name.
+framework: unittest
+surfaces: [py]
+bind:
+- base: unittest.TestCase
+- base: unittest.IsolatedAsyncioTestCase
+failure: throw
+throws: builtins.AssertionError
+names:
+  assertTrue: {takes: {names: [expr, msg]}, effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}
+  assertFalse: {takes: {names: [expr, msg]}, effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: 1}]}
+  assertIsNone: {takes: {names: [obj, msg]}, effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}]}
+  assertIsNotNone: {takes: {names: [obj, msg]}, effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}]}
+  assertEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertNotEqual: {takes: {names: [first, second, msg]}, effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertIs: {takes: {names: [expr1, expr2, msg]}, effect: check, kind: identity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertIsNot: {takes: {names: [expr1, expr2, msg]}, effect: check, kind: nonidentity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertLess: {takes: {names: [a, b, msg]}, effect: check, kind: lt, subject: {argument: 0}, operands: [{bound: 1}, {message: 2}]}
+  assertLessEqual: {takes: {names: [a, b, msg]}, effect: check, kind: le, subject: {argument: 0}, operands: [{bound: 1}, {message: 2}]}
+  assertGreater: {takes: {names: [a, b, msg]}, effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: 1}, {message: 2}]}
+  assertGreaterEqual: {takes: {names: [a, b, msg]}, effect: check, kind: ge, subject: {argument: 0}, operands: [{bound: 1}, {message: 2}]}
+  # The container is the subject. The member stands first.
+  assertIn: {takes: {names: [member, container, msg]}, effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertNotIn: {takes: {names: [member, container, msg]}, effect: check, kind: excludes, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  # These also require a type, so they accept no more than equality does.
+  assertListEqual: {takes: {names: [list1, list2, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertTupleEqual: {takes: {names: [tuple1, tuple2, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertSetEqual: {takes: {names: [set1, set2, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertDictEqual: {takes: {names: [d1, d2, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertMultiLineEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  # Elements are compared, and a list can equal a tuple.
+  assertSequenceEqual: {takes: {names: [seq1, seq2, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [loose]}
+  # The same elements the same number of times, in any order.
+  assertCountEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [ignores_order]}
+  assertIsInstance: {takes: {names: [obj, cls, msg]}, effect: check, kind: type, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], accepts_type: subtype}
+  assertNotIsInstance: {takes: {names: [obj, cls, msg]}, effect: check, kind: type, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], accepts_type: subtype, negates: next}
+  # The pattern is searched for, not matched from the start.
+  assertRegex: {takes: {names: [text, expected_regex, msg]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex}
+  assertNotRegex: {takes: {names: [text, unexpected_regex, msg]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex, negates: next}
+  assertStartsWith: {takes: {names: [s, prefix, msg]}, effect: check, kind: prefix, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertNotStartsWith: {takes: {names: [s, prefix, msg]}, effect: check, kind: prefix, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], negates: next}
+  assertEndsWith: {takes: {names: [s, suffix, msg]}, effect: check, kind: suffix, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertNotEndsWith: {takes: {names: [s, suffix, msg]}, effect: check, kind: suffix, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], negates: next}
+  # The difference is rounded to seven places, unless places or delta is given.
+  assertAlmostEqual:
+    takes: {names: [first, second, places, msg, delta]}
+    effect: check
+    kind: equal
+    compares: [close]
+    subject: {argument: 0}
+    operands: [{expected: 1}, {tolerance: 2, unit: places, default: 7}, {message: 3}]
+    options:
+    - at: {argument: 4}
+      not: [{literal: "null"}] # delta is not None
+      then: {operands: [{expected: 1}, {tolerance: 4, unit: absolute}, {message: 3}]}
+  assertNotAlmostEqual:
+    takes: {names: [first, second, places, msg, delta]}
+    effect: check
+    kind: equal
+    compares: [close]
+    negates: next
+    subject: {argument: 0}
+    operands: [{expected: 1}, {tolerance: 2, unit: places, default: 7}, {message: 3}]
+    options:
+    - at: {argument: 4}
+      not: [{literal: "null"}] # delta is not None
+      then: {operands: [{expected: 1}, {tolerance: 4, unit: absolute}, {message: 3}]}
+  assertRaises:
+    effect: check
+    use: must_fail
+    subject: [block, {argument: 1, applied: true}]
+    operands: [{failure: [{argument: 0}, {argument: expected_exception}]}, {message: msg}]
+    returns: holder
+    yields: unittest-raises
+    options:
+    - {at: {argument: 1}, not: [], then: {returns: nothing}} # with a callable it is no context
+  assertRaisesRegex:
+    effect: check
+    kind: pattern
+    syntax: regex
+    view: message
+    use: must_fail
+    subject: [block, {argument: 2, applied: true}]
+    operands: [{failure: [{argument: 0}, {argument: expected_exception}]}, {expected: [{argument: 1}, {argument: expected_regex}]}, {message: msg}]
+    returns: holder
+    yields: unittest-raises
+    options:
+    - {at: {argument: 2}, not: [], then: {returns: nothing}} # with a callable it is no context
+  assertWarns:
+    effect: check
+    use: must_have
+    has: warning
+    subject: [block, {argument: 1, applied: true}]
+    operands: [{expected: [{argument: 0}, {argument: expected_warning}]}, {message: msg}]
+    returns: holder
+    yields: unittest-warns
+    options:
+    - {at: {argument: 1}, not: [], then: {returns: nothing}}
+  # The pattern that the message must match has no meaning here, so it is a gap.
+  assertWarnsRegex:
+    effect: check
+    use: must_have
+    has: warning
+    subject: [block, {argument: 2, applied: true}]
+    operands: [{expected: [{argument: 0}, {argument: expected_warning}]}, {message: msg}]
+    returns: holder
+    yields: unittest-warns
+    options:
+    - {at: {argument: 2}, not: [], then: {returns: nothing}}
+  assertLogs: {effect: check, kind: unknown, subject: block}
+  assertNoLogs: assertLogs
+  assertIsSubclass: {takes: {names: [cls, superclass, msg]}, effect: check, kind: unknown, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertNotIsSubclass: assertIsSubclass
+  assertHasAttr: {takes: {names: [obj, name, msg]}, effect: check, kind: unknown, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertNotHasAttr: assertHasAttr
+  fail: {takes: {names: [msg]}, effect: failure, operands: [{message: 0}]}
+  skipTest: {takes: {names: [reason]}, effect: skip, failure: throw, throws: unittest.SkipTest, operands: [{message: 0}]}

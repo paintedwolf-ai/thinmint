@@ -1,0 +1,20 @@
+# pytest 9.2, src/_pytest/approx.py. It takes part in ==. The larger tolerance holds, but abs
+# given alone is the only one. With both, and with nan_ok, the check is unknown.
+framework: pytest
+surfaces: [py]
+bind: [{import: pytest}, {matcher: pytest, equality: true}]
+names:
+  approx:
+    takes: {names: [expected, rel, abs, nan_ok]}
+    effect: check
+    kind: equal
+    compares: [close]
+    combines: max
+    operands:
+    - {expected: 0}
+    - {tolerance: 1, unit: relative, default: "0.000001"}
+    - {tolerance: 2, unit: absolute, default: "0.000000000001"}
+    options:
+    # ApproxScalar.tolerance: None is no argument.
+    - {at: {argument: 2}, is: [{literal: "null"}], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.000001"}, {tolerance: {value: "0.000000000001"}, unit: absolute}]}}
+    - {at: {argument: 2}, not: [{literal: "null"}], then: {operands: [{expected: 0}, {tolerance: {value: 0}, unit: relative}, {tolerance: 2, unit: absolute}]}}

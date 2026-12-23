@@ -15,6 +15,7 @@ type LifecycleRow struct {
 	Title     []Source `doc:"title"` // each one present is a name
 	Body      []Source `doc:"body"`
 	Within    []Source `doc:"within"`   // names the class around the test
+	Receiver  Receiver `doc:"receiver"` // whose members have bare names in the body
 	Composed  bool     `doc:"composed"` // it also works through another annotation that has it
 	Yields    string   `doc:"yields"`   // the chain that continues here
 	Runs      string   `doc:"runs" oneof:"all one"`
@@ -36,6 +37,7 @@ type LifecycleRow struct {
 	Provides string   `doc:"provides"` // the provided value, whose members have rows
 
 	Rows    *Rows                  `doc:"rows"`
+	Takes   *Takes                 `doc:"takes"`   // for one of several alternatives
 	Options []Option[LifecycleRow] `doc:"options"` // what other arguments change
 	Result  string                 `doc:"result" oneof:"ignored truth failure settles"`
 }
@@ -49,6 +51,7 @@ type Convention struct {
 	Files     []string `doc:"files"`
 	Parameter string   `doc:"parameter"`
 	Base      string   `doc:"base"`
+	Escape    string   `doc:"escape"`  // a lifecycle escape of the syntax package: the check that the declaration carries
 	Without   []string `doc:"without"` // members that rule the declaration out
 }
 
@@ -61,38 +64,48 @@ type Rows struct {
 	Names     []Source `doc:"names"`
 }
 
-func (r *LifecycleRow) takes() *Takes                   { return nil }
+func (r *LifecycleRow) takes() *Takes                   { return r.Takes }
 func (r *LifecycleRow) options() []Option[LifecycleRow] { return r.Options }
+func (r *LifecycleRow) receiver() Receiver              { return r.Receiver }
 
 func (r *LifecycleRow) validate(n *docload.Node) error {
-	switch {
-	case r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "":
-		return n.Errorf("a lifecycle row registers, modifies or provides something")
-	case (r.By == "convention") != (r.Convention != nil):
-		return n.Errorf("by: convention needs a convention, and nothing else takes one")
-	case r.Registers == "hook" && r.When == "", r.When != "" && r.Registers != "hook" && (r.Registers != "provider" || r.When != "before"):
-		return n.Errorf("a hook needs when, and only a provider that runs unasked has when: before")
-	case r.Order != "" && r.Registers != "hook":
-		return n.Errorf("only a hook has an order")
-	case r.Composed && r.By != "annotation":
-		return n.Errorf("only an annotation can be composed")
+	unasked := r.Registers == "provider" && r.When == "before"
+	for _, f := range []fault{
+		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "", "a lifecycle row registers, modifies or provides something"},
+		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
+		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
+		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
+		{r.Composed && r.By != "annotation", "only an annotation can be composed"},
+		{r.Registers == "rows" && r.Rows == nil, "registers: rows needs rows"},
+		{r.Registers == "" && (r.Title != nil || r.Body != nil || r.Within != nil), "title, body and within belong to what is registered"},
+		{(r.SkipWhen == "true" || r.SkipWhen == "false") && r.Condition == nil, "skip_when: true and false need a condition"},
+		{(r.SkipWhen != "" || r.Condition != nil) && r.Registers != "skip" && r.Modifies == nil, "skip_when and condition belong to a skip, or to what a row modifies"},
+		{(r.Matched != "" || r.Provides != "") && r.Through == "", "matched and provides need through"},
+		{r.Searched != nil && r.Matched != "name", "searched needs matched: name"},
+		{r.Shared && r.Registers != "provider", "only a provider is shared"},
+	} {
+		if f.found {
+			return n.Errorf("%s", f.says)
+		}
 	}
 	return nil
 }
 
 // Binding says how code reaches the names of a table. One field is set, and
-// beside it Space if the names are not values, or Equality if the matchers take
-// part in the equality of the language, as unittest.mock.ANY does.
+// beside it Space if the names are not values, From if only some runners supply
+// them, or Equality if the matchers take part in the equality of the language, as
+// unittest.mock.ANY does.
 type Binding struct {
-	Import    string `doc:"import"`
-	Ambient   bool   `doc:"ambient"`
-	Extension string `doc:"extension"`
-	Base      string `doc:"base"`
-	Provided  string `doc:"provided"`
-	Chain     string `doc:"chain"`
-	Matcher   string `doc:"matcher"`
-	Equality  bool   `doc:"equality"`
-	Space     string `doc:"space" oneof:"macro"`
+	Import    string   `doc:"import"`
+	Ambient   bool     `doc:"ambient"`
+	From      []string `doc:"from"` // the runners that supply the ambient names
+	Extension string   `doc:"extension"`
+	Base      string   `doc:"base"`
+	Provided  string   `doc:"provided"`
+	Chain     string   `doc:"chain"`
+	Matcher   string   `doc:"matcher"`
+	Equality  bool     `doc:"equality"`
+	Space     string   `doc:"space" oneof:"macro"`
 }
 
 // DecodeDoc reads a binding from a table.
@@ -101,11 +114,17 @@ func (b *Binding) DecodeDoc(n *docload.Node) error {
 	if err := docload.Into(n, (*fields)(b)); err != nil {
 		return err
 	}
+	if n.Object["ambient"] != nil && !b.Ambient {
+		return n.Errorf("a binding that is not ambient does not say so")
+	}
 	if b.Equality && b.Matcher == "" {
 		return n.Errorf("equality belongs to a matcher")
 	}
+	if b.From != nil && !b.Ambient {
+		return n.Errorf("from belongs to ambient")
+	}
 	ways := n.Keys()
-	ways = slices.DeleteFunc(ways, func(key string) bool { return key == "space" || key == "equality" })
+	ways = slices.DeleteFunc(ways, func(key string) bool { return key == "space" || key == "equality" || key == "from" })
 	if len(ways) != 1 {
 		return n.Errorf("a binding is one way to reach the table")
 	}

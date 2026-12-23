@@ -1,0 +1,13 @@
+# JUnit 5's Assumptions. A failed one ends the test without a verdict.
+framework: junit5
+surfaces: [java]
+bind: [{import: org.junit.jupiter.api.Assumptions}]
+derives:
+  org.opentest4j.TestAbortedException: org.opentest4j.IncompleteExecutionException
+  org.opentest4j.IncompleteExecutionException: java.lang.RuntimeException
+names:
+  assumeTrue: {effect: skip, failure: throw, throws: org.opentest4j.TestAbortedException, skip_when: "false", operands: [{condition: 0}, {message: 1}]}
+  assumeFalse: {effect: skip, failure: throw, throws: org.opentest4j.TestAbortedException, skip_when: "true", operands: [{condition: 0}, {message: 1}]}
+  abort: {effect: skip, failure: throw, throws: org.opentest4j.TestAbortedException, operands: [{message: 0}]}
+  # The test goes on either way.
+  assumingThat: {effect: step, calls_back: when, subject: {argument: 1}, operands: [{condition: 0}]}

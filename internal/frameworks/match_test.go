@@ -24,7 +24,7 @@ func external(module string, members ...string) resolve.Identity {
 func TestRowFollowsTheBinding(t *testing.T) {
 	t.Parallel()
 	s := set(t,
-		"framework: a\nsurfaces: [py, rs]\nbind: [{import: pytest}, {provided: a.T}]\nnames:\n  mark.skip: {effect: skip}\n",
+		"framework: a\nsurfaces: [py, rs]\nbind: [{import: pytest}, {provided: a.T}]\nnames:\n  mark.skip: {effect: skip, failure: end_test}\n",
 		"framework: a\nsurfaces: [py]\nbind: [{ambient: true}]\nnames:\n  setUp: {registers: hook, by: convention, when: before, convention: {kind: function}}\n  it: {registers: test, by: call}\n")
 	for name, c := range map[string]struct {
 		surface string
@@ -126,23 +126,27 @@ names:
     options:
     - {at: {argument: autouse}, is: [true], then: {when: around}}
     - {at: [{argument: 0}, {argument: scope}], is: [module], then: {each: scope}}
-    - {at: {argument: legacy}, then: {each: test, when: after}}
+    - {at: {argument: legacy}, not: [], then: {each: test, when: after}}
 `)
 	m, _ := s.Row("py", external("m", "fixture"))
-	is := func(text string) Value { return Value{Present: true, Known: true, Text: text} }
+	is := func(form, text string) Value {
+		return Value{Present: true, Known: true, Constant: Constant{form, text}}
+	}
 	for name, c := range map[string]struct {
 		values     map[string]Value
 		when, each string
 		unknown    string
 	}{
-		"nothing given":           {nil, "before", "test", ""},
-		"selected":                {map[string]Value{"autouse": is("true")}, "around", "test", ""},
-		"another value":           {map[string]Value{"autouse": is("false")}, "before", "test", ""},
-		"two that differ in keys": {map[string]Value{"autouse": is("true"), "scope": is("module")}, "around", "scope", ""},
-		"not constant":            {map[string]Value{"scope": {Present: true}}, "before", "", "each"},
-		"present is enough":       {map[string]Value{"legacy": {Present: true}}, "after", "test", ""},
-		"perhaps present":         {map[string]Value{"legacy": {}}, "", "test", "when"},
-		"two that disagree":       {map[string]Value{"autouse": is("true"), "legacy": is("1")}, "", "test", "when"},
+		"nothing given":            {nil, "before", "test", ""},
+		"selected":                 {map[string]Value{"autouse": is("bool", "true")}, "around", "test", ""},
+		"another value":            {map[string]Value{"autouse": is("bool", "false")}, "before", "test", ""},
+		"two that differ in keys":  {map[string]Value{"autouse": is("bool", "true"), "scope": is("text", "module")}, "around", "scope", ""},
+		"text of the same letters": {map[string]Value{"autouse": is("text", "true")}, "before", "test", ""},
+		"symbol":                   {map[string]Value{"scope": is("symbol", "module")}, "before", "scope", ""},
+		"not constant":             {map[string]Value{"scope": {Present: true}}, "before", "", "each"},
+		"present is enough":        {map[string]Value{"legacy": {Present: true}}, "after", "test", ""},
+		"perhaps present":          {map[string]Value{"legacy": {}}, "", "test", "when"},
+		"two that disagree":        {map[string]Value{"autouse": is("bool", "true"), "legacy": is("number", "1")}, "", "test", "when"},
 	} {
 		r, unknown := m.Lifecycle(Call{Count: len(c.values), Value: func(at Source) Value {
 			if v, ok := c.values[at.Label]; ok {
@@ -156,6 +160,106 @@ names:
 	}
 	if r, unknown := m.Lifecycle(Call{}); r.When != "before" || unknown != nil {
 		t.Errorf("without a call: got %+v, unknown %v", r, unknown)
+	}
+}
+
+// A pattern asks for a text that is known.
+func TestOptionByAPartOfAText(t *testing.T) {
+	t.Parallel()
+	s := set(t, "", `framework: a
+surfaces: [cpp]
+bind: [{import: m}]
+names:
+  CASE: {registers: test, by: call, options: [{at: {argument: 1}, matches: ^OFF_, then: {modifies: [skip]}}]}
+`)
+	text := func(s string) Value { return Value{Present: true, Known: true, Constant: Constant{"text", s}} }
+	for _, c := range []struct {
+		value   Value
+		skips   bool
+		unknown int
+	}{
+		{text("OFF_a"), true, 0},
+		{text("a"), false, 0},
+		{Value{Present: true}, false, 1},
+		{text("a_OFF_"), false, 0},
+		{Value{Known: true}, false, 0},
+		{Value{Present: true, Known: true, Constant: Constant{"number", "1"}}, false, 0},
+	} {
+		m, _ := s.Row("cpp", external("m", "CASE"))
+		r, unknown := m.Lifecycle(Call{Count: 2, Value: func(Source) Value { return c.value }})
+		if (len(r.Modifies) > 0) != c.skips || len(unknown) != c.unknown {
+			t.Errorf("%+v: got %v, unknown %v", c.value, r.Modifies, unknown)
+		}
+	}
+}
+
+func TestOptionThatAValueSwitchesOff(t *testing.T) {
+	t.Parallel()
+	s := set(t, "", `framework: a
+surfaces: [js]
+bind: [{import: m}]
+names:
+  it:
+    registers: test
+    by: call
+    options:
+    - {at: {argument: skip}, not: [false, {literal: "null"}], then: {modifies: [skip]}}
+`)
+	m, _ := s.Row("js", external("m", "it"))
+	known := func(form, text string) Value {
+		return Value{Present: true, Known: true, Constant: Constant{form, text}}
+	}
+	for name, c := range map[string]struct {
+		value   Value
+		skips   bool
+		unknown int
+	}{
+		"off":          {known("bool", "false"), false, 0},
+		"null":         {known("null", "None"), false, 0},
+		"on":           {known("bool", "true"), true, 0},
+		"zero":         {known("number", "0"), true, 0},
+		"made here":    {Value{Present: true, Made: true}, true, 0},
+		"a reason":     {known("text", "why"), true, 0},
+		"not constant": {Value{Present: true}, false, 1},
+		"not there":    {Value{Known: true}, false, 0},
+		"maybe there":  {Value{}, false, 1},
+	} {
+		r, unknown := m.Lifecycle(Call{Count: 2, Value: func(Source) Value { return c.value }})
+		if (len(r.Modifies) > 0) != c.skips || len(unknown) != c.unknown {
+			t.Errorf("%s: got %v, unknown %v", name, r.Modifies, unknown)
+		}
+	}
+}
+
+func TestOptionsByType(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [py]
+bind: [{import: m}]
+names:
+  Mock:
+    effect: double
+    options:
+    - {at: {argument: x}, type: failure, then: {sets: failure}}
+    - {at: {argument: x}, type: callable, then: {sets: implementation}}
+`, "")
+	m, _ := s.Row("py", external("m", "Mock"))
+	for name, c := range map[string]struct {
+		x             Value
+		sets, unknown string
+	}{
+		"absent":                  {Value{Known: true}, "", ""},
+		"failure":                 {Value{Present: true, Type: "class", Failure: Is}, "failure", ""},
+		"failure of its own type": {Value{Present: true, Failure: Is}, "failure", ""},
+		"function":                {Value{Present: true, Type: "callable", Failure: Not}, "implementation", ""},
+		"type not known":          {Value{Present: true}, "", "sets"},
+		"no failure, not known":   {Value{Present: true, Failure: Not}, "", "sets"},
+		"type of no option":       {Value{Present: true, Type: "integer", Failure: Not}, "", "options"},
+	} {
+		r, unknown := m.Check(Call{Value: func(Source) Value { return c.x }})
+		if r.Sets != c.sets || strings.Join(unknown, " ") != c.unknown {
+			t.Errorf("%s: got sets=%q unknown %v", name, r.Sets, unknown)
+		}
 	}
 }
 
@@ -186,6 +290,7 @@ names:
 	}{
 		"by count":             {Call{Count: 2}, Equal, nil},
 		"by type":              {Call{Count: 3, Type: types("text")}, Equal, nil},
+		"whole number":         {Call{Count: 3, Type: types("integer", "real", "real")}, Identity, nil},
 		"by other types":       {Call{Count: 3, Type: types("real", "real", "real")}, Identity, nil},
 		"types not known":      {Call{Count: 3}, "", []string{"kind", "operands"}},
 		"count not known":      {Call{Count: -1, Type: types("text")}, Equal, []string{"operands"}},
@@ -194,12 +299,327 @@ names:
 	} {
 		r, unknown := m.Check(c.call)
 		if r == nil {
-			r = &CheckRow{Kind: "none"}
+			r = &CheckRow{Meaning: Meaning{Kind: "none"}}
 		} else if r.Failure != "throw" && !slices.Contains(unknown, "failure") {
 			t.Errorf("%s: lost what the alternatives share", name)
 		}
 		if r.Kind != c.kind || !slices.Equal(unknown, c.unknown) {
 			t.Errorf("%s: got %q, unknown %v", name, r.Kind, unknown)
 		}
+	}
+}
+
+// Two alternatives that put a label in different places leave the operands open.
+func TestNamesOfAlternatives(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [kt]
+bind: [{import: m}]
+names:
+  eq:
+  - {takes: {types: [text], names: [want, got]}, effect: check, kind: equal, operands: [{expected: 0}]}
+  - {takes: {types: [any, integer], names: [got, want]}, effect: check, kind: equal, operands: [{expected: 0}]}
+  - {takes: {count: [1], names: [other]}, effect: check, kind: truthy}
+`, "")
+	m, _ := s.Row("kt", external("m", "eq"))
+	for name, c := range map[string]struct {
+		label   string
+		kind    ArgumentType
+		names   []string
+		unknown []string
+	}{
+		"text":          {"want", "text", []string{"want", "got"}, nil},
+		"no known type": {"want", "", []string{"want", "got"}, []string{"subject", "operands"}},
+		"another label": {"other", "", []string{"other"}, nil},
+	} {
+		call := Call{Count: 1, Labels: []string{c.label}}
+		call.Named = func(names []string) Call {
+			at := slices.Index(names, c.label)
+			return Call{Count: 1, Labels: call.Labels, Type: func(i int) ArgumentType {
+				if i != at {
+					return NoArgument
+				}
+				return c.kind
+			}}
+		}
+		r, unknown := m.Check(call)
+		if r == nil || !slices.Equal(r.Takes.Names, c.names) || !slices.Equal(unknown, c.unknown) {
+			t.Errorf("%s: got %+v, unknown %v", name, r, unknown)
+		}
+	}
+}
+
+// The arguments decide between overloads as in the language: the more exact one
+// is meant if it fits for certain.
+func TestMoreExactAlternative(t *testing.T) {
+	t.Parallel()
+	const head = "framework: a\nsurfaces: [kt, java]\nbind: [{import: m}]\nnames:\n"
+	const loose = "{takes: {count: [2]}, effect: check, kind: contains}"
+	const exact = "{takes: {count: [2], types: [text]}, effect: check, kind: pattern}"
+	const other = "{takes: {count: [2], types: [any, text]}, effect: check, kind: prefix}"
+	given := func(list ...ArgumentType) Call {
+		return Call{Count: 2, Type: func(i int) ArgumentType { return list[i] }}
+	}
+	for name, c := range map[string]struct {
+		tables []string
+		call   Call
+		kind   Kind
+		open   bool
+	}{
+		"both fit":               {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("text", "real"), Pattern, false},
+		"in the other order":     {[]string{"  has: [" + exact + ", " + loose + "]\n"}, given("text", "real"), Pattern, false},
+		"the exact one may fit":  {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("", "real"), "", true},
+		"the exact one does not": {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("list", "real"), Contains, false},
+		"neither is more exact":  {[]string{"  has: [" + exact + ", " + other + "]\n"}, given("text", "text"), "", true},
+		"one beats two":          {[]string{"  has: [" + loose + ", " + exact + ", " + other + ", {takes: {count: [2], types: [text, text]}, effect: check, kind: suffix}]\n"}, given("text", "text"), Suffix, false},
+		"in two tables":          {[]string{"  has: [" + loose + "]\n", "  has: [" + exact + "]\n"}, given("text", "real"), "", true},
+	} {
+		files := map[string]string{}
+		for i, rows := range c.tables {
+			files["checks/"+string(rune('a'+i))+".yaml"] = head + rows
+		}
+		s, err := load(tables(files), ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, surface := range []string{"kt", "java"} {
+			m, _ := s.Row(surface, external("m", "has"))
+			if r, unknown := m.Check(c.call); r.Kind != c.kind || slices.Contains(unknown, "kind") != c.open {
+				t.Errorf("%s: got %q, unknown %v", name, r.Kind, unknown)
+			}
+		}
+	}
+}
+
+func TestAlternativeByBlock(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [kt, java]
+bind: [{import: m}]
+names:
+  holds:
+  - {takes: {count: [1], block: false}, effect: check, kind: truthy}
+  - {takes: {count: [0, 1], block: true}, effect: check, use: must_fail}
+  either: {takes: {count: [1]}, effect: check, kind: truthy}
+`, "")
+	for name, c := range map[string]struct {
+		row  string
+		call Call
+		want string
+	}{
+		"without a block":      {"holds", Call{Count: 1}, "truthy"},
+		"with a block":         {"holds", Call{Count: 1, Block: true}, "must_fail"},
+		"count not known":      {"holds", Call{Count: -1}, ""},
+		"no such form":         {"holds", Call{Count: 0}, "none"},
+		"the row does not say": {"either", Call{Count: 1, Block: true}, "truthy"},
+	} {
+		m, _ := s.Row("kt", external("m", c.row))
+		got := "none"
+		if r, _ := m.Check(c.call); r != nil {
+			got = string(r.Kind) + r.Use
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q", name, got)
+		}
+	}
+}
+
+func TestOptionThatChangesTheFailure(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [py]
+bind: [{import: m}]
+throws: m.Failed
+names:
+  soft: {effect: check, kind: equal, failure: throw, options: [{at: {argument: soft}, not: [], then: {failure: record}}]}
+  hard: {effect: check, kind: equal, failure: record, options: [{at: {argument: hard}, not: [], then: {failure: throw}}]}
+`, "")
+	for name, given := range map[string]map[bool]string{"soft": {false: "m.Failed", true: ""}, "hard": {false: "", true: "m.Failed"}} {
+		m, _ := s.Row("py", external("m", name))
+		for present, want := range given {
+			r, unknown := m.Check(Call{Value: func(Source) Value { return Value{Present: present, Known: true} }})
+			if r.Throws != want || unknown != nil {
+				t.Errorf("%s, given %v: got %q, unknown %v", name, present, r.Throws, unknown)
+			}
+		}
+	}
+}
+
+func TestAmbientNamesBelongToARunner(t *testing.T) {
+	t.Parallel()
+	s, err := load(tables(map[string]string{
+		"checks/a.yaml": "framework: a\nsurfaces: [rb]\nbind: [{ambient: true, from: [a]}]\nnames:\n  expect: {effect: step, yields: a}\n",
+		"checks/b.yaml": "framework: b\nsurfaces: [rb]\nbind: [{ambient: true, from: [b]}]\nnames:\n  expect: {effect: step, yields: b}\n",
+		"checks/c.yaml": "framework: c\nsurfaces: [rb]\nbind: [{ambient: true}]\nnames:\n  puts: {effect: output}\n",
+	}), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		name    string
+		runners []string
+		yields  string
+		unknown []string
+		found   bool
+	}{
+		"one runner":        {"expect", []string{"a"}, "a", nil, true},
+		"the other":         {"expect", []string{"b"}, "b", nil, true},
+		"either":            {"expect", []string{"a", "b"}, "", []string{"yields"}, true},
+		"not known":         {"expect", nil, "", []string{"yields"}, true},
+		"a third":           {"expect", []string{"z"}, "", nil, false},
+		"name of no runner": {"puts", []string{"a"}, "", nil, true},
+	} {
+		m, found := s.Row("rb", external("", c.name), c.runners...)
+		if found != c.found {
+			t.Errorf("%s: found %v", name, found)
+			continue
+		}
+		if row, unknown := m.Check(Call{}); found && (row.Yields != c.yields || !slices.Equal(unknown, c.unknown)) {
+			t.Errorf("%s: got %q and unknown %v", name, row.Yields, unknown)
+		}
+	}
+}
+
+func TestLifecycleAlternatives(t *testing.T) {
+	t.Parallel()
+	s := set(t, "", `framework: a
+surfaces: [js]
+bind: [{import: m}]
+names:
+  test:
+  - {takes: {types: [any, callable]}, registers: test, by: call, body: {argument: 1}}
+  - {takes: {types: [any, object]}, registers: test, by: call, body: {argument: 2}}
+`)
+	m, _ := s.Row("js", external("m", "test"))
+	for given, want := range map[ArgumentType]int{"callable": 1, "object": 2, "": -1} {
+		r, unknown := m.Lifecycle(Call{Count: 3, Type: func(int) ArgumentType { return given }})
+		got := -1
+		if len(r.Body) > 0 {
+			got = r.Body[0].Position
+		}
+		if got != want || r.Registers != "test" || slices.Contains(unknown, "body") != (want < 0) {
+			t.Errorf("%q: got body %d, unknown %v", given, got, unknown)
+		}
+	}
+}
+
+// A map that only may be an object is one row that may fit, so all of it is open.
+func TestLifecycleMap(t *testing.T) {
+	t.Parallel()
+	s := set(t, "", "framework: a\nsurfaces: [js]\nbind: [{import: m}]\nnames:\n  test:\n  - {takes: {types: [any, object]}, registers: test, by: call, body: {argument: 2}}\n")
+	m, _ := s.Row("js", external("m", "test"))
+	for given, registers := range map[ArgumentType]string{"object": "test", "map": ""} {
+		r, unknown := m.Lifecycle(Call{Count: 3, Type: func(int) ArgumentType { return given }})
+		if r == nil || r.Registers != registers || slices.Contains(unknown, "registers") != (registers == "") {
+			t.Errorf("%q: got %+v, unknown %v", given, r, unknown)
+		}
+	}
+	if r, _ := m.Lifecycle(Call{Count: 3, Type: func(int) ArgumentType { return "list" }}); r != nil {
+		t.Error("a list is no object")
+	}
+}
+
+func TestHandle(t *testing.T) {
+	t.Parallel()
+	s, err := load(tables(map[string]string{
+		"checks/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{provided: a.T}]\nnames:\n  Fail: {effect: failure}\n",
+		"checks/b.yaml": "framework: a\nsurfaces: [go]\nbind: [{provided: a.Out}]\nnames:\n  Text: {effect: output}\n  Skip: {effect: skip, failure: end_test}\n",
+	}), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for provided, want := range map[string]bool{"a.T": true, "a.Out": false, "a.X": false, "": false} {
+		if s.Handle("go", provided) != want {
+			t.Errorf("%q: got %v", provided, !want)
+		}
+	}
+	if s.Handle("py", "a.T") {
+		t.Error("the table is of another surface")
+	}
+}
+
+func TestBases(t *testing.T) {
+	t.Parallel()
+	s := set(t, "framework: a\nsurfaces: [rb]\nbind: [{import: m}]\nderives: {\"::A\": [\"::Exception\"]}\nnames:\n  eq: {effect: check, kind: equal}\n", "")
+	if bases, ok := s.Bases("rb", "::A"); !ok || !slices.Equal(bases, []string{"::Exception"}) {
+		t.Errorf("got %v, %v", bases, ok)
+	}
+	for _, c := range [][2]string{{"rb", "::B"}, {"py", "::A"}} {
+		if _, ok := s.Bases(c[0], c[1]); ok {
+			t.Errorf("nothing is known of %v", c)
+		}
+	}
+}
+
+func TestReceiver(t *testing.T) {
+	t.Parallel()
+	const head = "framework: a\nsurfaces: [kt]\nbind: [{import: m}]\nnames:\n"
+	s := set(t, head+`  verify: {effect: check, kind: unknown, receiver: m.Scope}
+  same: verify
+  plain: {effect: check, kind: unknown}
+  both: [{takes: {count: [0]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {count: [1]}, effect: check, kind: unknown, receiver: m.Scope}]
+  differ: [{takes: {types: [text]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {types: [any]}, effect: check, kind: unknown, receiver: m.Other}]
+  some: [{takes: {count: [0]}, effect: check, kind: unknown}, {takes: {count: [1]}, effect: check, kind: unknown, receiver: {argument: 0}}]
+  upon: {effect: check, kind: unknown, receiver: receiver}
+  made: {effect: check, kind: unknown, receiver: {type_argument: 0}}
+  test: {effect: check, kind: unknown, receiver: m.Scope}
+`, head+`  spec: {registers: test, by: call, receiver: m.Spec}
+  test: {registers: test, by: call, receiver: m.Spec}
+`)
+	scope, open := Receiver{Type: "m.Scope"}, Receiver{}
+	for _, c := range []struct {
+		surface, module, name string
+		arguments             int
+		want                  Receiver
+		said                  bool
+	}{
+		{"kt", "m", "verify", 0, scope, true},
+		{"kt", "m", "same", 0, scope, true},
+		{"kt", "m", "both", -1, scope, true},
+		{"kt", "m", "spec", 1, Receiver{Type: "m.Spec"}, true},
+		{"kt", "m", "plain", 0, open, false},
+		{"kt", "m", "differ", 1, open, true},
+		{"kt", "m", "some", 0, open, false},
+		{"kt", "m", "some", 1, Receiver{At: Source{From: "argument"}}, true},
+		{"kt", "m", "some", -1, open, true}, // a spread can hold any number
+		{"kt", "m", "upon", 0, Receiver{At: Source{From: "receiver"}}, true},
+		{"kt", "m", "made", 0, Receiver{At: Source{From: "type_argument"}}, true},
+		{"kt", "m", "test", 0, open, true}, // two tables that disagree
+		{"kt", "m", "missing", 0, open, false},
+		{"kt", "n", "verify", 0, open, false},
+		{"java", "m", "verify", 0, open, false},
+	} {
+		id := resolve.Identity{Outcome: resolve.External, Module: c.module, Members: []string{c.name}}
+		if got, said := s.Receiver(c.surface, id, c.arguments); got != c.want || said != c.said {
+			t.Errorf("%+v: got %+v, %v", c, got, said)
+		}
+	}
+}
+
+func TestReceiversOfKotlin(t *testing.T) {
+	t.Parallel()
+	s := Builtin()
+	of := func(module, name string, arguments int) (Receiver, bool) {
+		return s.Receiver("kt", resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{name}}, arguments)
+	}
+	verify, _ := of("io.mockk", "verify", 1)
+	if found, _ := s.Supplies("kt", verify.Type, "withArg"); !found {
+		t.Errorf("%+v has withArg itself", verify)
+	}
+	if found, _ := s.Supplies("kt", verify.Type, "any"); found {
+		t.Errorf("%+v has any from its base", verify)
+	}
+	bases, _ := s.Bases("kt", verify.Type)
+	if len(bases) != 1 {
+		t.Fatalf("got bases %v", bases)
+	}
+	if found, _ := s.Supplies("kt", bases[0], "any"); !found {
+		t.Errorf("%s has any", bases[0])
+	}
+	if r, said := of("io.kotest.assertions", "assertSoftly", 0); said {
+		t.Errorf("assertSoftly { } runs on nothing, got %+v", r)
+	}
+	if r, _ := of("io.kotest.assertions", "assertSoftly", 1); r.At.From != "argument" {
+		t.Errorf("assertSoftly(x) { } runs on x, got %+v", r)
 	}
 }

@@ -1,0 +1,64 @@
+# In src.
+framework: pest
+version: "5.5.0"
+source: https://github.com/pestphp/pest
+lists:
+- tables: [pest]
+  command: |-
+    grep -hoE '^    (abstract |final )*(public|protected) (static )?function \w+' Mixins/Expectation.php Expectation.php |
+      awk '{print $NF}' | sort -u
+  names: >-
+    __call __construct __get and any dd ddUnless ddWhen dump each hasMethod json match not ray
+    sequence toBe toBeAbstract toBeAlpha toBeAlphaNumeric toBeArray toBeBase64 toBeBetween toBeBool
+    toBeCallable toBeCamelCase toBeCasedCorrectly toBeClass toBeClasses toBeDigits toBeDirectory
+    toBeDomain toBeEmail toBeEmpty toBeEnum toBeEnums toBeFalse toBeFalsy toBeFile toBeFinal
+    toBeFloat toBeGreaterThan toBeGreaterThanOrEqual toBeHexadecimal toBeHostname toBeIn
+    toBeInfinite toBeInstanceOf toBeInt toBeIntBackedEnum toBeIntBackedEnums toBeInterface
+    toBeInterfaces toBeInvokable toBeIpAddress toBeIterable toBeJson toBeKebabCase toBeLessThan
+    toBeLessThanOrEqual toBeList toBeLowercase toBeMacAddress toBeNan toBeNull toBeNumeric
+    toBeObject toBeReadableDirectory toBeReadableFile toBeReadonly toBeResource toBeScalar toBeSlug
+    toBeSnakeCase toBeString toBeStringBackedEnum toBeStringBackedEnums toBeStudlyCase toBeTrait
+    toBeTraits toBeTrue toBeTruthy toBeUlid toBeUppercase toBeUrl toBeUsed toBeUsedIn
+    toBeUsedInNothing toBeUuid toBeWritableDirectory toBeWritableFile toContain toContainEqual
+    toContainOnlyInstancesOf toEndWith toEqual toEqualCanonicalizing toEqualWithDelta toExtend
+    toExtendNothing toHaveAttribute toHaveCamelCaseKeys toHaveConstructor toHaveCount
+    toHaveDestructor toHaveFileSystemPermissions toHaveKebabCaseKeys toHaveKey toHaveKeys
+    toHaveLength toHaveLineCountLessThan toHaveMethod toHaveMethods toHaveMethodsDocumented
+    toHavePrefix toHavePrivateMethods toHavePrivateMethodsBesides toHaveProperties
+    toHavePropertiesDocumented toHaveProperty toHaveProtectedMethods toHaveProtectedMethodsBesides
+    toHavePublicMethods toHavePublicMethodsBesides toHaveSameSize toHaveSnakeCaseKeys
+    toHaveStudlyCaseKeys toHaveSuffix toHaveSuspiciousCharacters toImplement toImplementNothing
+    toMatch toMatchArray toMatchConstraint toMatchObject toMatchSnapshot toMatchXmlSchema
+    toOnlyBeUsedIn toOnlyImplement toOnlyUse toStartWith toThrow toUse toUseFloat toUseNothing
+    toUseStrictEquality toUseStrictTypes toUseTrait toUseTraits unless when
+  without:
+    no check: >-
+      __call __construct hasMethod
+    a check of each element or of a part, and what follows it: >-
+      __get any each json match sequence unless when
+    it shows a value, or ends the run: >-
+      dd ddUnless ddWhen dump ray
+    a check of the source, and not of what a test runs: >-
+      toBeAbstract toBeCasedCorrectly toBeClass toBeClasses toBeEnum toBeEnums toBeFinal
+      toBeIntBackedEnum toBeIntBackedEnums toBeInterface toBeInterfaces toBeInvokable toBeReadonly
+      toBeStringBackedEnum toBeStringBackedEnums toBeTrait toBeTraits toBeUsed toBeUsedIn
+      toBeUsedInNothing toExtend toExtendNothing toHaveAttribute toHaveConstructor toHaveDestructor
+      toHaveFileSystemPermissions toHaveLineCountLessThan toHaveMethod toHaveMethods
+      toHaveMethodsDocumented toHavePrefix toHavePrivateMethods toHavePrivateMethodsBesides
+      toHavePropertiesDocumented toHaveProtectedMethods toHaveProtectedMethodsBesides
+      toHavePublicMethods toHavePublicMethodsBesides toHaveSuffix toHaveSuspiciousCharacters
+      toImplement toImplementNothing toOnlyBeUsedIn toOnlyImplement toOnlyUse toUse toUseFloat
+      toUseNothing toUseStrictEquality toUseStrictTypes toUseTrait toUseTraits
+    its negation or its equality has no common meaning: >-
+      toContainEqual toHaveCamelCaseKeys toHaveKebabCaseKeys toHaveKeys toHaveProperties
+      toHaveSnakeCaseKeys toHaveStudlyCaseKeys
+- tables: [pest-expect]
+  command: |-
+    grep -oE '^    function \w+' Functions.php | awk '{print $NF}' | sort -u
+  names: >-
+    afterAll afterEach beforeAll beforeEach covers dataset describe expect fixture it mutates pest
+    test todo uses visit
+  without:
+    about tests and their hooks, in the tables of the lifecycle: >-
+      afterAll afterEach beforeAll beforeEach covers dataset describe fixture it mutates pest test
+      todo uses visit

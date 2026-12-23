@@ -1,0 +1,15 @@
+# In the sources of testify. The rows are those of the checks; the hooks have tables of their own.
+framework: testify-suite
+version: "1.12.1"
+source: https://github.com/stretchr/testify/tree/v1.12.1
+lists:
+- tables: [testify_suite]
+  command: |-
+    grep -oE '^func \(suite \*Suite\) [A-Z]\w*' suite/suite.go | sed 's/.* //' | sort -u
+  names: >-
+    Assert Require Run SetS SetT T
+  without:
+    It gives or sets the testing handle.: >-
+      T SetT SetS
+    It registers a test, and has a row in the lifecycle tables.: >-
+      Run

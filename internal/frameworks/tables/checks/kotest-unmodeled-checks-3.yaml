@@ -1,0 +1,83 @@
+# Kotest's checks that thinmint does not model, so that a test with one of them is never
+# taken for a test without checks.
+framework: kotest
+surfaces: [kt]
+bind:
+- {extension: io.kotest.matchers.ints}
+- {extension: io.kotest.matchers.longs}
+- {extension: io.kotest.matchers.maps}
+- {extension: io.kotest.matchers.string}
+- {extension: io.kotest.matchers.types}
+failure: throw
+throws: kotlin.AssertionError
+names:
+  shouldBeBlank: {effect: check, kind: unknown}
+  shouldBeEven: shouldBeBlank
+  shouldBeFalsy: shouldBeBlank
+  shouldBeInRange: shouldBeBlank
+  shouldBeInteger: shouldBeBlank
+  shouldBeLowerCase: shouldBeBlank
+  shouldBeMultipleOf: shouldBeBlank
+  shouldBeOdd: shouldBeBlank
+  shouldBeSingleLine: shouldBeBlank
+  shouldBeTruthy: shouldBeBlank
+  shouldBeUUID: shouldBeBlank
+  shouldBeUpperCase: shouldBeBlank
+  shouldBeWithinPercentageOf: shouldBeBlank
+  shouldContainADigit: shouldBeBlank
+  shouldContainAll: shouldBeBlank
+  shouldContainAnyKeysOf: shouldBeBlank
+  shouldContainAnyValuesOf: shouldBeBlank
+  shouldContainExactCopies: shouldBeBlank
+  shouldContainExactly: shouldBeBlank
+  shouldContainInOrder: shouldBeBlank
+  shouldContainInOrderWithoutOverlaps: shouldBeBlank
+  shouldContainKeys: shouldBeBlank
+  shouldContainOnlyDigits: shouldBeBlank
+  shouldContainOnlyOnce: shouldBeBlank
+  shouldContainValue: shouldBeBlank
+  shouldContainValues: shouldBeBlank
+  shouldHaveAnnotation: shouldBeBlank
+  shouldHaveDigest: shouldBeBlank
+  shouldHaveKeys: shouldBeBlank
+  shouldHaveLengthIn: shouldBeBlank
+  shouldHaveLineCount: shouldBeBlank
+  shouldHaveSameHashCodeAs: shouldBeBlank
+  shouldHaveSameLengthAs: shouldBeBlank
+  shouldHaveValues: shouldBeBlank
+  shouldMatchAll: shouldBeBlank
+  shouldMatchExactly: shouldBeBlank
+  shouldNotBeBlank: shouldBeBlank
+  shouldNotBeEven: shouldBeBlank
+  shouldNotBeInRange: shouldBeBlank
+  shouldNotBeLowerCase: shouldBeBlank
+  shouldNotBeOdd: shouldBeBlank
+  shouldNotBeSingleLine: shouldBeBlank
+  shouldNotBeUUID: shouldBeBlank
+  shouldNotBeUpperCase: shouldBeBlank
+  shouldNotBeWithinPercentageOf: shouldBeBlank
+  shouldNotContainADigit: shouldBeBlank
+  shouldNotContainAll: shouldBeBlank
+  shouldNotContainAnyKeysOf: shouldBeBlank
+  shouldNotContainAnyValuesOf: shouldBeBlank
+  shouldNotContainExactCopies: shouldBeBlank
+  shouldNotContainExactly: shouldBeBlank
+  shouldNotContainInOrder: shouldBeBlank
+  shouldNotContainInOrderWithoutOverlaps: shouldBeBlank
+  shouldNotContainKeys: shouldBeBlank
+  shouldNotContainOnlyDigits: shouldBeBlank
+  shouldNotContainOnlyOnce: shouldBeBlank
+  shouldNotContainValue: shouldBeBlank
+  shouldNotContainValues: shouldBeBlank
+  shouldNotHaveDigest: shouldBeBlank
+  shouldNotHaveKeys: shouldBeBlank
+  shouldNotHaveLengthBetween: shouldBeBlank
+  shouldNotHaveLengthIn: shouldBeBlank
+  shouldNotHaveLineCount: shouldBeBlank
+  shouldNotHaveMaxLength: shouldBeBlank
+  shouldNotHaveMinLength: shouldBeBlank
+  shouldNotHaveSameHashCodeAs: shouldBeBlank
+  shouldNotHaveSameLengthAs: shouldBeBlank
+  shouldNotHaveValues: shouldBeBlank
+  shouldNotMatchAll: shouldBeBlank
+  shouldNotMatchExactly: shouldBeBlank

@@ -155,6 +155,7 @@ func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
 func (s *Set) Equal(surface string, id resolve.Identity) (m Match, group string, ok bool)
 func (s *Set) Registrations(surface string) []Match // by annotation, base or convention, and supplied by name
 func (s *Set) Supplies(surface, module, member string) (found, macro bool)
+func (s *Set) Extends(surface, module, member string) bool // a member that an import adds to other types
 func (s *Set) Ambient(surface, name string) bool
 
 type Match struct{ From []Origin }
@@ -1050,6 +1051,17 @@ it. Every answer of the resolver carries what it assumes, also a type, a constan
 and the functions that a call can run. A report shows it, and a finding that relies
 on one cannot fail a build.
 
+An operand that a check would ask if it were a matcher or a function holds on an
+assumption too, when nothing shows what it is. It needs none if it, the constant it
+names or its value in the activation is one, or if its type shows that it is none. For a
+function that is any built-in type. A matcher can have the type of the value that it
+stands for, as Mockito's `anyInt()` is an `int`. So the type shows that a value is no
+matcher only where the value is made: a literal, an operation, or an object of a class of
+the project that has only data and whose bases are all read. A class with functions does
+not show it, since several frameworks take any object with the right function. The
+assumption is not made, and the check is unknown, if the value comes from a call that a
+table says returns a matcher, or from the package of the matchers.
+
 The reasons have the type `resolve.Assumes`, and the list is closed. Only three
 packages may assume, and each lists its reasons in one block of constants:
 `resolve` for what a name refers to, `lifecycle` for which tests run and with
@@ -1092,7 +1104,12 @@ names:
 
 `chain` and `matcher` take a name that only joins tables: a row with
 `yields: assertj` produces what a table bound with `chain: assertj` continues.
-Code never interprets that name. A link named `()` is a call of the value itself.
+Code never interprets that name. `from` beside `ambient` names the runners, by the
+`framework` of their lifecycle tables, that supply the names: Ruby's `expect` is
+RSpec's in an RSpec test and Minitest's in a Minitest spec. If the runner is not
+known, or several fit, the rows apply together. A link named `()` is a call of the value itself.
+The longest name with a row counts, up to the first call: `expect.soft(x)` has its own
+row, and is no link on `expect`.
 `equality: true` beside `matcher` says that the group takes part in the equality of
 the language, as `unittest.mock.ANY` does in `==`. A matcher of such a group decides
 the comparison it stands in, also inside a collection. For an identity check it is an
@@ -1101,16 +1118,42 @@ A binding of macros has `space: macro` beside it. A macro needs no assumption th
 nothing else declares the name.
 
 A row belongs to one identity. The same method name on `Assert` and on
-`StringAssert` has two rows. A table may take the rows of another with `like`
-and restate the ones that differ, which is how the snapshot rows of Jest and
-Vitest differ only in `failure`. If a name could belong to more than one table,
+`StringAssert` has two rows. A table may take the rows of another with `like`,
+which names the file of an earlier table without its ending, and restate the ones that differ, which is how the snapshot rows of Jest and
+Vitest differ only in `failure`. `failure` and `throws` in the header hold for the
+rows of checks that do not say, so a table can be `like` another with nothing but its
+header changed. A row that is only a text, as in `Equalf: Equal`, is another name of
+that row, arguments included. If a name could belong to more than one table,
 each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
 
 A list under a name holds alternatives, such as the overloads of `assertEquals`.
-Each has `takes`: a `count` of arguments, `types` by position, or both. `any` is a
-type that every argument has. If only one alternative is left and it only may fit,
-its fields are unknown, since the call can be an overload that the table lacks.
+Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
+the call has a trailing block, which `count` leaves out. The types are
+`text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
+members, `list` for a list or a tuple, `matcher` for a value with a row in the group that the operand at its place names,
+or one that holds such a value, and `any`. An object or a map that is
+written as a literal is an `object`, since its keys are its members. Any other map only
+may be one, and a list is no `object`. If only one alternative is left and it only may fit,
+its fields are unknown, since the call can be an overload that the table lacks. If
+several may fit, the fields on which they agree hold, so the alternatives of a name
+must cover every type that its arguments can have.
+
+`names` in `takes` lists all parameters in order, also for a single row:
+
+```yaml
+assertEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+```
+
+An argument with a label then stands at the position of its name, so operands give only
+the position. A label that is not in the list rules the row out. A function that takes any label,
+such as one with `**kwargs`, has no `names`, and its rows give each place in full:
+`[{argument: 0}, {argument: spec}]`.
+
+Of two alternatives that both fit for certain, one takes the place of the other if it
+states a type wherever the other does, and at one more place. This is how a language
+chooses an overload. If the more exact one only may fit, both stay. Between two tables
+that have the name, both always stay.
 
 `options` says what an argument changes:
 
@@ -1123,8 +1166,41 @@ fixture:
 ```
 
 The fields in `then` replace those of the row if the place in `at` holds one of the
-values in `is`, or holds anything if there is no `is`. They are unknown if that
-cannot be decided, or if two options that apply disagree.
+values in `is` or a value of the type in `type`. With `not` they do for anything there
+but the values it lists, which switch the option off: `{at: {argument: match}, not:
+[{literal: "null"}]}` for `raises(X, match=None)`. An option on an argument needs one of
+these or `matches`, and `not: []` says that every value counts. The values under `not`
+come from the framework's source, since an empty text or 0 can switch an option off too.
+`{literal: "null"}` is the language's own null, and JavaScript's `undefined` is not. A
+value in `is` or `not` can be the full name of a constant, as in `{name:
+System.StringComparison.Ordinal}`. Another constant of the same type is another value,
+and any other name may hold it. They are unknown if that cannot be decided, or if two
+options that apply disagree. The types are those of `takes`, and `failure`: a class of
+the failure types or an instance of one, which is then no `class` or `object`. If
+options ask for the type of an argument and it has none that they name, the argument has
+no meaning. If `callable` is the only type they ask for, the row itself is for every
+other value, and a value of no known type is taken for no function. The check records
+that assumption.
+
+`matches` stands in place of `is` and is a regular expression, in Go's syntax and not
+anchored, that a text must match. It is only for a rule that the runner documents, and
+the comment names the place. A text that is not constant leaves the fields unknown.
+`spelled: true` beside an argument says that a macro makes a text of what stands there.
+A name that is a macro in the tree is replaced first, as in
+`#define MAYBE_X DISABLED_X`. If it has several definitions, or one in an arm of an
+`#if`, the text is unknown. Without `spelled` a bare name is a variable. In a `call`
+operand it is so the member that is expected, with any arguments, as in
+`EXPECT_CALL(m, Save)`:
+
+```yaml
+- {at: {argument: 1, spelled: true}, matches: ^DISABLED_, then: {modifies: [skip]}}
+```
+
+A key, a list or a text that says nothing where it stands does not load.
+
+A constant in a table keeps its kind, so `true` is not the text `"true"`. A symbol in
+the source is written as text. The default of a tolerance is a number, written as text
+if it has a fraction.
 
 An argument that no operand, option or subject claims makes a check unknown. A
 flag such as `ignoreCase` is never overlooked.
@@ -1159,6 +1235,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `within` | `outside` | is between two `bound` operands, each with `included`: whether the bound itself is inside |
 | `contains` | `excludes` | has the operand as an element or part |
 | `has_key` | `lacks_key` | has the operand as a key |
+| `one_of` | `none_of` | equals one of the expected values: one operand that is a list, or several |
 | `subset`, `superset` | none | has only, or at least, the operand's elements or entries. `proper` excludes equality. |
 | `prefix`, `suffix`, `pattern` | none | starts with, ends with or matches the text |
 | `type`, `variant` | none | has that type, or is that case of a union |
@@ -1166,48 +1243,95 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `throws`, `ends_process` | none | fails, or ends the process, when run |
 | `interaction` | none | received the described call |
 | `snapshot` | none | equals a value stored outside the test |
+| `unknown` | none | is not known. It is a check that can fail, and the table says no more. The reading gives the kind as unknown, not as a kind of its own. |
+
+A name needs a row with `kind: unknown` where it would mean something else without
+one, above all on a double whose members are doubles themselves (`members: same`).
+Such a table gives every check of the framework a row.
 
 `compares` says how elements or values are matched. It is a set of `loose`,
-`close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`
-and `normalized`. Without it the match is exact, by the `eq` of the language. Two checks accept
+`close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
+`normalized`, `deep`, `partial`, `ignores_absent`, `same_type`, `same_size`, `identical`, `own`, `method`, `elements` and `culture`. Without it the match is exact,
+by the `eq` of the language. With `deep`, members and elements are compared whatever that `eq` does
+with objects. With `partial`, on a `superset`,
+nested members are compared as `superset` too. A `subset` or `superset` is unknown where
+one side holds an element twice, or may, since only some frameworks count them. With `ignores_absent`, a key that holds the absent value of the language
+counts as missing. With `same_type`, both values must have the same type. With `identical`, elements are matched by
+identity. With `same_size`, on a `superset` or `subset`, lists and sets have the same
+number of elements on both sides, however many members an object has. `own` is the
+framework's own equality, neither stricter nor looser than the `eq` of the language throughout. Known
+of it is only that identical values are equal, unless they may be NaN, and that two
+different constants are not if both are integers, both texts or both truth values. With
+`method`, the equality method that the type declares decides, whatever that `eq` does: that
+of a type in the tree is read, a scalar or a text equals the same value of the same type,
+with a boxed NaN equal to itself, an array equals only itself, and
+of any other type it is known only that identical values are equal, on an assumption.
+Two numbers with the same value are unknown if their types
+differ or are not settled, since a compiler can widen one of them, and two reals that
+differ are unequal only if their types are the same. 0.0 against -0.0 is unknown, since Java
+tells them apart and .NET does not. So is a type in the tree with another comparison that a
+framework can ask first, such as a C# type with `CompareTo` and without `IEquatable<T>`. With `deep` beside `method`, the
+elements of lists and arrays are compared, also of those inside, and the members of an
+object are not. An array inside a list is unknown, since AssertJ and Truth leave it to
+the `equals` of the list, and others compare its elements. With `elements` instead, only the elements of the outer collection are
+compared, each by the other words given, so with `method` an array inside a list equals
+only itself. `deep` and `elements` exclude each other. With `culture`, texts are compared by the rules of the current culture, as .NET
+does in many places. That is exact for two constants of ASCII letters, digits and single
+spaces, and unknown for every other text. `loose`, `identical`, `own` and
+`method` exclude each other. `loose` says that the match accepts more than the `eq` of the language, and not how much.
+
+`each: true` says that every element of the subject must pass. With an empty subject
+nothing is checked. Its negation says that one element fails. Two checks accept
 the same values only if their kind, `compares`, `view` and operands agree, or if
-the model proves that one implies the other. A length check is `equal` with
+the model proves that one implies the other. On a step, `each` holds for the checks after it
+in the chain, also after `joins`, until a step has a subject of its own. A negation before
+such a step says that one element fails, and one after it belongs to the check. A length check is `equal` with
 `view: size`.
 
 `whole: true` on a `pattern` row says that the pattern must match all of the text, and
 `syntax` whether it is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
 `exact`, `subtype` or `supertype`. Without it the check is unknown wherever the
-difference matters.
+difference matters. With `boxes: true`, a primitive has the type of its wrapper.
+`zero: true` on `empty` and `nonempty` counts null, false, zero and a text that
+`value.falsy` lists as empty too.
 
 ### Subject
 
 | Source | The subject is |
 |---|---|
 | `argument: n` | that positional argument, or `argument: label` |
-| `receiver` | the value the name was reached through. On a chain this is the chain's subject. |
-| `block` | the call's trailing block, or the body of the `resource` the call opens |
+| `receiver` | the value the name was reached through. On a chain this is the chain's subject. The subject of a chain that a double begins is the double: the call that made it, or the member that was reached. |
+| `block` | the call's trailing block, or the body of the `resource` the call opens. A check of a value calls the block and looks at what it returns. |
 | `rest` | the statements that follow in the test, as after PHPUnit's `expectException` |
+| `rest: n` | with `use: holds_checks`, every function from position `n`. All run in order, and the check fails after the last one if any failed. |
 | `none` | nothing |
 
 A list gives alternatives, and the first one present is used.
 `applied: true` on an argument passes the arguments after it to that callable.
 So `subject: [block, {argument: 1, applied: true}]` reads both
-`with self.assertRaises(E):` and `self.assertRaises(E, f, 1)`.
+`with self.assertRaises(E):` and `self.assertRaises(E, f, 1)`. With `applied: known`
+the check calls the argument if it is a function and looks at what it returns, and at the
+argument itself if not, as JUnit's `assertTrue` does. A comparison, a negation or a
+literal shows that it is a value. If its type is not known, it is a value on the
+[assumption](#assumptions) "no function is passed here". With `applied: written`
+the expression itself is the code that runs, as in `EXPECT_THROW(f(x), E)`. An exit in
+it, such as a `return`, leaves the function around it.
 
 `view` compares a projection of the subject for this check only: `message`,
 `size`, `type`, `text`, `status` or `file`. `hasMessage("x")` is an equality with
-`view: message`. The next link sees the whole exception again.
+`view: message`. The next link sees the whole exception again. On a step, `view` holds for
+the checks after it, until a step with `joins` or one with a subject of its own.
 
 ### Use
 
 | Use | Meaning |
 |---|---|
 | `value` | The subject's value is compared. This is the default. |
-| `must_fail` | It is run and must fail. An operand can limit how. |
+| `must_fail` | It is run and must fail. An operand can limit how. `accepts_type: exact` takes no subtype of the failure. |
 | `must_not_fail` | It is run and any failure fails the check. |
 | `must_end` | It is run and must end the process. |
 | `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
-| `holds_checks` | It is run and the checks inside count, each with its own meaning. |
+| `holds_checks` | It is run and the checks inside count, each with its own meaning. With `gathers: true` a check that fails inside does not end the block. The call fails when the block ends, or when its resource is closed, if any check failed. Another failure still ends the block. If the resource is never closed, the checks inside are unknown. |
 
 With a use other than `value`, the subject is a callable or a block and is
 lowered as a region of the test. An argument that is not a function in the
@@ -1215,7 +1339,9 @@ source and does not resolve to one is an unknown over that region.
 
 An expected failure has an extent: the block, the rest of the test after it, or
 the whole body. It covers every path from where the extent begins to where it
-ends. It is satisfied only on a path where a failure it accepts leaves the
+ends. `never_accepts` lists failure types that pass through, though an accepted type
+covers them, as the framework's own assertion failure often does. It does not
+apply if the expected type is one of them or derives from one. It is satisfied only on a path where a failure it accepts leaves the
 extent. A path that leaves in another way, by reaching the end, by a return or
 with another failure, fails the check. A failure caught inside the extent does
 not leave it.
@@ -1224,23 +1350,73 @@ not leave it.
 
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
 `message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`,
-`predicate`, `arguments` and `call`. The sources are:
+`predicate`, `arguments`, `call`, `handle`, `key`, `count`, `position`,
+`limit` and `result`. The sources
+are:
 
 | Source | Example |
 |---|---|
 | argument position or label | `assertEquals(3, x)`, `#expect(throws: E.self)` |
+| `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
-| `type_argument: n` | `Assert.Throws<E>(...)` |
+| `labeled` | every argument with a label that no other operand takes |
+| `assigned` | the value assigned to the member that the row names: the 3 in `m.return_value = 3`. The row means nothing where the member is only read. An assignment to several targets, or with an operator, gives no value. |
+| `type_argument: n` | `Assert.Throws<E>(...)`. If it is not written, the language infers it, and the check is unknown. |
 | `link: name` | the 10 in `be_within(1).of(10)` |
 | `stream` | what follows `<<` after a C++ assertion |
 | `value: v` | a constant that the name itself states: the `true` in `toBeTrue()`, the null in `assertNull(x)` |
 
 - `type` limits an operand to arguments whose established type is `text`,
-  `integer`, `real` or `callable`. Two operands may share a position if their
+  one of the types that `takes` knows. Two operands may share a position if their
   types differ. If the argument's type is not established and the choice changes
   the meaning, the check is unknown.
 - An operand can have a list of places, and the first one present is used.
-- `group` on a `matcher` names the group of matchers that it can be.
+- A `member` is absent if its argument is, or if that is a constant or an object
+  written there without it. A spread or a computed key hides it, and of any other
+  argument nothing is known. The members that no operand or option claims make the
+  check unknown, as arguments do.
+- A `handle` is the argument through which the check fails the test. If it holds no
+  testing handle, the check does not fail this test. If that is not known, neither is
+  the effect.
+- A `key` is compared for its presence, beside an `expected` value for what it holds.
+  With `path: true` it is a text that names a key inside a key.
+- A `limit` is a time limit or an interval, and says nothing of what is accepted.
+- `count` and `position` say how many calls, or which one, an `interaction` accepts.
+  `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
+  On a link, `{count: none, counts: unknown}` says that it changes the number in a way
+  that no row states, as gMock's `WillRepeatedly` does. Beside `once: true`, as for
+  `WillOnce`, the first such link leaves the usual number, and a second makes it unknown.
+  A number that the chain states takes the place of both, wherever it stands.
+  With `constrains: count`, `count` is the number of checks.
+- `group` on a `count` names the calls that give one, as in `Times(AtLeast(2))` or
+  `verify(m, times(2))`. Their rows are steps with a `count` and `counts`, and a range has
+  two of them. An argument that is a number is the count itself. Of any other argument
+  without a row in the group the count is not known.
+- `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
+  a `call` it says the same of each argument of the expected call. Those are also asked
+  for matchers that take part in the language's equality, as with Python's `ANY`.
+- `group` on a `result` names the calls that give one, as in `WillOnce(Return(5))`. Their
+  rows are steps with `sets` and a `result`. Without a row, a function is what a call runs,
+  and anything else is unknown.
+- `others` on the `arguments` of an expected call, or on the `call` that holds them, says
+  what a call of the same member with other arguments does. `fail`: it fails the check, whatever other expectations say, as
+  with PHPUnit. `expected`: it fails unless another expectation of the member accepts it,
+  as with Mockery. Without the key it is ignored, as with Jest. A count of zero changes
+  neither of them: the calls that `never()` describes fail, and so do the others. Negation
+  does: with `expected`, a negated check rejects only the calls it describes, as RSpec's
+  `not_to receive(:save).with(3)` does. With `fail` it rejects the others as well,
+  and whether a call with further arguments is one of the others is unknown: PHPUnit's
+  `with(3)` accepts `save(3, 4)`. A framework whose source
+  has not been read for this gets no row for these arguments.
+  A double can say it for all its members: `others: expected`, `fail` or `ignored` on the
+  row that makes it, or on a step that changes it, goes before what the expected call says.
+  A strict mock of Moq rejects what no setup accepts, and a spy of Mockery lets it through.
+  If the double leaves it open, a check that covers later calls is unknown.
+- With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
+  limit is unknown, and so is that of a `tolerance` without a `unit`.
+- `group` on a `tolerance` names the calls that give one, as in `isCloseTo(3.0, within(0.1))`.
+  Their rows are steps with a `tolerance`. `included` says whether a difference of just the
+  tolerance passes. Without it, that one difference is unknown.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
 - `pattern: true` reads the operand as a pattern, as Rust's `matches!` does.
@@ -1253,7 +1429,9 @@ Each operand has a role and a source. The roles are `expected`, `tolerance`,
   operand, and `is(m)` is a row with a `matcher` operand and no kind of its own.
   When an operand can be a matcher or a value, it is a matcher if it is a call
   with a matcher row, and a value if its type is established as something else.
-  Otherwise the check is unknown.
+  A value that holds a matcher of the group in any part, such as an entry of a
+  collection or the start of a longer expression, leaves the check unknown.
+  Otherwise it is a value on an [assumption](#assumptions).
 - An `operator` operand is a symbol, text or operator object that names one of
   the tree's operators. `assert_operator x, :<, 3` is the check `x < 3`.
 - `predicate` with `arguments` is the check that the call of the predicate with
@@ -1262,9 +1440,11 @@ Each operand has a role and a source. The roles are `expected`, `tolerance`,
   states. This is lowering, not a shape.
 - A `call` operand describes a call that is not made: the link after
   `verify(m)`, the lambda body in `Verify(x => x.Run(1))`, the second argument
-  of `EXPECT_CALL`. It must be a single `call` on the double. It yields the
-  double, the member name and the argument values, and never an operation. The
-  check is an `interaction`. Any other expression there is unknown.
+  of `EXPECT_CALL`. It must be a single `call` on the double, or a property of it that is
+  read, which has no arguments. It yields the double, the member name and the argument
+  values, and never an operation. The check is an `interaction`. Any other expression
+  there is unknown, and so is a call that has a row of its own, such as MockK's
+  `x wasNot Called`.
 
 `block` says what an exit in the check's block leaves. With `function`, the
 macro or runner makes a function of the block, and the exit leaves that. With
@@ -1277,6 +1457,8 @@ unknown.
 |---|---|
 | `run` | The check happens when control reaches it. This is the default. |
 | `compile` | The compiler or type checker makes the check. |
+| `end` | The check is made when the test ends, and covers the calls after its statement. |
+| `verified` | As `end`, but only if a `verify` runs. |
 
 A compile-time check protects the build. It holds wherever it is written, so it
 has no region, no path and no order among the other checks, and an exit before it
@@ -1285,16 +1467,40 @@ result at run time. `expectTypeOf(x)` and `static_assert` are examples. The fiel
 belongs to the row that starts a chain and then holds for all its links. A test
 with only compile-time checks is not a test without checks.
 
+A check with `evaluated: end` expects a call before it is made. A path that does not
+reach the statement does not make the check. If something in the source ends it early
+or keeps it from being made, a row says so, and without that row the check is unknown.
+In the chain that such a check yields, or any check of one `call`, each link belongs to
+the one expected call: a step with `call`, `arguments` or `count` limits which calls
+count, and one with `sets` says what they give. A `count` in a link takes the place of
+one that the row states as a `value`. `call: replaced` is what the double of the
+chain replaces, for a number that follows it: the member, as in `shouldReceive("save")->once()`, or
+the `call` that its row describes, as in `Setup(x => x.Save(1)).Verifiable()`. The
+links between the two belong to the expected call as well. A `call` with `refers: declaration` is the name of
+the member, as in `method("save")`. A name that is not constant, no name, two numbers that are
+not a range, or a
+link without a row leave the whole check unknown.
+
+**`effect: verify`** makes the checks with `evaluated: verified`. Its subject is one
+double, as with `mock.verify()`, or `none` for every double of the framework, as with
+`Mockery::close()`. On a type it holds for each test of a class that has the type as
+a base or takes it in as a trait. A check for which no `verify` is known to run is unknown:
+it is neither a check that passes nor one that is missing. Some frameworks fail at the
+call itself if there are too many. A row does not say so, and such a check is unknown too.
+A project that expects calls and never verifies them is a candidate for a rule.
+
 ### Links
 
 A row on a chain can be a check, a step, or both.
 
 | Field | Values |
 |---|---|
+| `gives` | the chain of what a resource binds or a decorator passes on, where that is not what the call returns. `with patch(...) as m` gives a mock, and `patch(...)` returns a patcher. With `sets: binding` the value itself is given. |
+| `members` | beside `yields`, or about the chain in `gives` if there is one. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
 | `negates` | `next`: the next check. `rest`: every later check. |
-| `settles` | `value` or `failure`: the subject becomes what the promise settles to |
+| `settles` | `value` or `failure`: the subject becomes what the promise settles to. `failure` beside `use: must_fail` and `yields`: the links after the check are about what was thrown. |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), or `holder` |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, or `record`: what a double has recorded of its calls, whose content is not known |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.
@@ -1304,9 +1510,15 @@ value holds what the check caught, and `yields` names the chain that reads it, a
 
 `negates` on a row that is itself a check negates that check.
 
+A step that leaves its `effect`, `negates`, `settles`, `joins`, `subject`, `view` or
+`each` open, or
+that has an argument without a meaning, leaves every later check of the chain unknown.
+
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
 kind with `negated` set, and so does a check with a `close` comparison or a
-tolerance.
+tolerance. An order (`lt`, `le`, `gt`, `ge`, `within`, `outside`) also stays, unless
+the subject is known to be an integer or text, since NaN is on neither side. `negated: each` on a `contains` row says that its negation finds none of
+several values, and not only that one is missing.
 
 **A link without a row makes the check unknown from that link on.** Checks
 before it hold. If nothing before it was a check, the whole expression is one
@@ -1319,7 +1531,11 @@ A step with its own `subject` replaces the chain's subject. Pest's `and($y)` has
 
 ### Effects that are not checks
 
-`failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
+**`comparison`** has the fields of a check and fails nothing. It `returns` whether it
+`passed`, or the `difference`. A branch on that value which fails the test is a check
+with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }`.
+
+`verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `scoped_state`,
 `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
 `quantifier`, `reversible`, `nullable`, `pure`, `completes` and `waits` use the
 same bindings and operand sources.
@@ -1331,7 +1547,9 @@ message may come first. A constant decides the skip. Anything else leaves both
 paths, and the checks after the call stay live. A callable is judged by its body,
 not by its presence. The row of an exception type can have `effect: skip`, which
 makes a throw of that type a skip. A test is skipped only if every path skips
-before it reaches a check.
+before it reaches a check. Every skip has a [`failure`](#failure) that says how it
+leaves, and `throws` if it throws. It does not take them from the header. After a skip
+with `end_function`, such as `GTEST_SKIP()` in a helper, the test goes on.
 
 **`protects`** makes a call the same region as a `try`. The subject runs,
 `accepts` names the failure types, and an operand with the role `handler` is the
@@ -1342,6 +1560,21 @@ handler. It covers `contextlib.suppress`, `runCatching`, `catch_unwind` and
 for the elements of the subject, or `when` the operand with the role `condition`
 holds. JUnit's `assumingThat` has `calls_back: when`, and the test goes on either
 way.
+
+**`receiver`** says what a block runs on: a type by its full name, or a place in the
+call, `receiver`, `{argument: 0}` or `{type_argument: 0}`. A bare name in the block is
+looked up among the members of that type or value before imports and before what is declared
+outside the block, and after what is declared inside it. MockK's
+`verify { x.save(any()) }` finds `any` this way, `with(x) { save() }` calls
+`x.save`, and a Ruby block that `x.instance_eval` runs calls the methods of `x`. If the
+call has nothing at that place, as in `run { }` beside `x.run { }`, the block has no
+receiver. If the type of the value is not known, neither is the name, and it is not looked up
+further out. For a type by its name, only a
+member that a table lists for the type, or for one of its bases, has that identity. Any
+other name is looked up further out, on the [assumption](#assumptions) that the type does
+not have it. Lifecycle rows have the field too. If the alternatives that take the call's
+number of arguments state different receivers, or some of them none, the names in the block
+are unknown. An option cannot change it.
 
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
@@ -1362,11 +1595,15 @@ change. Every call records the binding its callee was read from.
 
 | Field | Values |
 |---|---|
-| `replaces` | an operand that names a binding: a dotted path resolved as an import, or an object and a member. One that does not resolve is unknown. |
-| `during` | `block`: the resource, decorated function or class. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
+| `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. Without `member` every member is replaced, as by `mockkObject(Shop)`. One that does not resolve is unknown. A double without `replaces` is a value that the call gives. |
+| `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
-| `sets` | on a row that configures a double: `value`, `once`, `implementation`, `failure` |
+| `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: one for each call, in order, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. What a call after the last of the `results` does is unknown. |
+| `once` | beside `sets`: it holds for one call. Several in a row are used in order. |
+| `raises` | beside `sets: results`: a failure among them is raised. Without it, it is a value like the others. |
+| `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. If the reset may not run, the count is unknown |
+| `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from
 its block. An exit can also skip the statement that starts or ends it. After a
@@ -1378,14 +1615,15 @@ that is not modeled received the double.
 
 What a double does can be set later, through the variable that holds it, the
 member it replaced, or the parameter a decorator passes it to. These are one
-value. A `once` value covers one call, and the calls after it use what was set
+value. What is set with `once` covers one call, and the calls after it use what was set
 before. A configured value wins over the original. A function that a double runs
 calls the original only if it reaches it, through any binding, including one that
 was read before the replacement began.
 
 ### Failure
 
-`failure` says what a failed check, or a call with the effect `failure`, does:
+`failure` says what a failed check, or a call with the effect `failure`, does. For a call
+with the effect `skip` it says how that leaves:
 
 | Value | Meaning | Example |
 |---|---|---|
@@ -1398,12 +1636,46 @@ was read before the replacement began.
 
 `throws` is the full name of the type that is thrown. A table states it for all its
 rows, and a row can have its own. Whether a handler catches the failure follows from
-the bases of that type, and without `throws` it is unknown.
+the bases of that type, and without `throws` it is unknown. `derives` in the header gives
+the bases of the framework's own failure types, in the form of `failure.types`, up to
+ones that the language lists. A type without an entry stays unknown. It also gives the
+bases of the type of a [receiver](#effects-that-are-not-checks), up to a `provided` type
+that the table binds.
+
+`recorded: true` beside `throw` says that the test has failed before the throw, as with
+Catch2's `REQUIRE`. A handler that catches it lets the code go on, and does not save the
+test. A row that states its own `failure` does not take `recorded` from the header.
 
 An exit is one fact with a kind, the region it leaves, a certainty and a span.
 Which spelling produced it is not part of the fact. Where routes join, each keeps
 its own exits and the values it set, and one certain route does not make the
 others certain. A loop runs at least once only over a literal that is not empty.
+
+### New versions of a framework
+
+`internal/frameworks/testdata/names/<framework>.yaml` holds the names that a framework
+itself offers: its `version`, the `source` they are taken from, the `command` that prints
+them, and the tables that cover them. A name without a row stands under `without`, with
+the reason. `TestNames` compares both ways, so a new check shows up as missing, and a row
+for a check that is gone does too.
+
+To move the tables of a framework to another version:
+
+1. Fetch the `source` of the new version and run each `command` in it. Put what it prints
+   in `names`, and set `version`. If the command prints nothing sensible, the source has
+   changed its layout. Correct the command first, against the old version.
+2. Run `go test ./internal/frameworks -run TestNames`. For each name that is missing, read
+   what it does in the source and add a row, or a reason under `without`. If no row can say
+   what it does, `kind: unknown` keeps it a check. Remove the rows that are gone only if no
+   supported version still has them.
+3. Compare the source of the two versions at the places that the comments of the tables
+   name. A check whose meaning has changed between two supported versions leaves the field
+   that differs unknown, since the source of a project does not say which one it uses.
+4. Add a reading of each new or changed row on real source to the tests of the tables in
+   `internal/graph/checks`, with a near-identical one that has another meaning.
+
+A decorator belongs in a table only if a call of the marked function still runs its body,
+once. Otherwise it needs a reason under `without`.
 
 ## Lifecycle
 
@@ -1481,7 +1753,8 @@ test. The table states this with `instance: test` or `instance: scope`.
 | `context` | an object that a hook fills and the body reads | AVA, Go fixtures |
 
 The value is what a provider returns or yields, what the hook assigns, or a
-`provided` value whose members have rows. A provider can take its own inputs the
+`provided` value whose members have rows. If the name of the provided value has a row
+of its own, as `unittest.mock.MagicMock` does, the value is what a call of that name gives. A provider can take its own inputs the
 same way. A row's `searched` lists where providers are looked for: the class, the
 file, or files of a given name in each directory outward. A cycle or two equal
 providers is unknown. A provider with `when: before` also runs for tests that do not

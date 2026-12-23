@@ -1,0 +1,6 @@
+# RSpec's expect, with a value or a block.
+framework: rspec
+surfaces: [rb]
+bind: [{ambient: true, from: [rspec]}]
+names:
+  expect: {effect: step, subject: [block, {argument: 0}], yields: rspec-expect}

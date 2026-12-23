@@ -1,0 +1,13 @@
+# In the sources of testify.
+framework: testify-mock-values
+version: "1.12.1"
+source: https://github.com/stretchr/testify/tree/v1.12.1
+lists:
+- tables: [testify_mock_values]
+  command: |-
+    { grep -hoE '^func [A-Z]\w*' mock/mock.go | sed 's/func //'; grep -oE '^\s+Anything ' mock/mock.go | tr -d ' \t'; } | sort -u
+  names: >-
+    Anything AnythingOfType AssertExpectationsForObjects FunctionalOptions InOrder IsType MatchedBy
+  without:
+    It is a check or asks for an order, and stands for no argument.: >-
+      AssertExpectationsForObjects InOrder
