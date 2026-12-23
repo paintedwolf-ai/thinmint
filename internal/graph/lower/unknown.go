@@ -77,6 +77,7 @@ func contents(n syntax.Node) (u unknown) {
 func (c call) unresolved(reason string) *graph.Value {
 	v := c.operation()
 	v.Origin.Unknown = true
+	v.SizeKind = graph.SizeUnknown
 	reach := c.values()
 	for r := c.receiver; r != nil; r = r.Receiver {
 		reach = append(reach, r)
