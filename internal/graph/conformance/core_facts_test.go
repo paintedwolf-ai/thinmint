@@ -324,6 +324,32 @@ func TestFunctionThatNothingCalls(t *testing.T) {
 	}
 }
 
+// A check that fails when a comparison holds states its opposite only where every
+// two values have an order.
+func TestOppositeOfAnOrder(t *testing.T) {
+	for name, c := range map[string]struct{ result, compares, want string }{
+		"int":               {"int", "x <= 1", "gt "},
+		"int on the right":  {"int", "1 >= x", "lt "},
+		"text":              {"string", `x <= "a"`, "gt "},
+		"float":             {"float64", "x <= 1", "le negated"},
+		"the size":          {"[]int", "len(x) < 1", "ge "},
+		"a type of its own": {"price", "x <= 1", "le negated"},
+	} {
+		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tx := total(1)\n\tif " + c.compares + " {\n\t\tt.Fatal(x)\n\t}\n}\n")
+		files["shop.go"] = "package shop\n\ntype price float64\n\nfunc total(n int) " + c.result + " { return value }\n"
+		x := lowered(t, files)
+		if len(x.Checks) != 1 || x.Checks[0].Kind+" "+x.Checks[0].Variant != c.want {
+			t.Errorf("%s: got %d checks, want %q: %+v", name, len(x.Checks), c.want, x.Checks)
+		}
+	}
+	for name, c := range map[string]struct{ result, want string }{"int": {" -> int", "gt "}, "float": {" -> float", "le negated"}, "nothing said": {"", "le negated"}} {
+		x := lowered(t, map[string]string{"shop.py": "def total(n)" + c.result + ":\n    return value\n", "test_shop.py": "from shop import total\n\ndef test_total():\n    assert not total(1) <= 1\n"})
+		if len(x.Checks) != 1 || x.Checks[0].Kind+" "+x.Checks[0].Variant != c.want {
+			t.Errorf("py, %s: got %+v, want %q", name, x.Checks, c.want)
+		}
+	}
+}
+
 // checked says that a check of the test runs on a path.
 func checked(x *graph.Test) bool {
 	return slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return len(p.Checks) > 0 })
