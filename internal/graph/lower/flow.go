@@ -363,21 +363,30 @@ func (w *state) join(base *env, flows ...flow) flow {
 		first[i] = len(out.paths)
 		out.paths = append(out.paths, f.paths...)
 	}
+	values := make([]*graph.Value, len(live))
+	apart := len(out.paths) <= maxPaths // otherwise the paths become one, which knows no choice
 	for _, s := range changedSlots(base, live) {
-		values := make([]*graph.Value, len(live))
-		same := true
+		one, same := (*graph.Value)(nil), true
 		for i, f := range live {
-			values[i] = f.env.get(s)
-			same = same && values[i] == values[0]
+			if values[i] = f.env.get(s); f.env.unset(s) {
+				continue
+			}
+			if one == nil {
+				one = values[i]
+			}
+			same = same && values[i] == one
 		}
 		if same {
-			if values[0] != base.get(s) {
-				w.put(out.env, s, values[0])
+			if one != base.get(s) {
+				w.put(out.env, s, one)
 			}
 			continue
 		}
 		v := w.joined(values)
 		w.put(out.env, s, v)
+		if !apart {
+			continue
+		}
 		for i, is := range values {
 			end := len(out.paths)
 			if i+1 < len(live) {

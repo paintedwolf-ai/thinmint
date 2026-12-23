@@ -73,7 +73,9 @@ func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node,
 		out := w.expression(n, symbol(op), v)
 		if operand.Kind() == syntax.Name {
 			if b := w.Identity(operand).Binding; b != (resolve.Binding{}) {
-				w.about[out] = about{address: w.slotOf(b)}
+				s := w.slotOf(b)
+				s.frame.share()
+				w.about[out] = about{address: s}
 			}
 		}
 		return out
