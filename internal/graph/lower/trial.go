@@ -118,8 +118,8 @@ func (w *walker) leftOpen(t *lifecycle.Test) {
 }
 
 // callGapUnfollowed records a discovery call gap at DeclarationExtent right at
-// the unfollowed call site so reports, mayLeave, and path withholding (e.g.
-// T622) apply when an unfollowed call receives the test handle.
+// the unfollowed call site so reports, mayLeave, and path withholding apply
+// when an unfollowed call receives the test handle.
 func (w *walker) callGapUnfollowed(at syntax.Node, op *graph.Operation, reach []*graph.Value) {
 	cg := w.callGaps[at]
 	if cg == nil {
