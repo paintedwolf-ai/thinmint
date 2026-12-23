@@ -117,10 +117,14 @@ func (w *ways) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 // changed notes that a handler could tell the next exit from the one before. A
 // variable that ends with the region a handler belongs to makes no difference.
 func (w *ways) changed(s *slot) {
-	if s != nil && s.frame != nil && w.watching.Valid() && s.name.Scope.Valid() && within(s.name.Scope, w.watching) {
-		return
+	if s == nil || !w.unwatched(s) {
+		w.version++
 	}
-	w.version++
+}
+
+// unwatched says that a variable ends with the code whose failures matter now.
+func (w *ways) unwatched(s *slot) bool {
+	return s.frame != nil && w.watching.Valid() && s.name.Scope.Valid() && within(s.name.Scope, w.watching)
 }
 
 // exits runs code and returns how it is left, apart from reaching its end.
