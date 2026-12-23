@@ -25,7 +25,7 @@ type shape struct {
 	attrs map[Attr][]string // the values allowed, nil for any text
 }
 
-const modifiers = " async generator static abstract override open private lazy test_only const"
+const modifiers = " async generator static abstract override open private public lazy test_only const"
 
 // The node set. In a part, * is a list, ! is required and :k allows only the
 // kind k. An attribute without values is a flag, and =text takes any text.
@@ -33,7 +33,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Module:     {"items*", "name=text"},
 	Import:     {"path names*:entry", "reexport form=named|whole|wildcard|static"},
 	Function:   {"annotations*:annotation receiver:parameter type_parameters*:parameter parameters*:parameter result body", "name=text space=macro" + modifiers},
-	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text form=class|interface|enum|object|alias|namespace|extension unscoped" + modifiers},
+	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text form=class|interface|enum|object|alias|namespace|extension unscoped copied equal_members" + modifiers},
 	Field:      {"annotations*:annotation type value getter setter", "name=text delegated" + modifiers},
 	Parameter:  {"annotations*:annotation target type default", "label=text member variadic=list|map by=value|reference|name"},
 	Annotation: {"value!", "target=declaration|enclosing"},

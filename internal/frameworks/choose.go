@@ -240,6 +240,7 @@ type rowType[R any] interface {
 	validate(*docload.Node) error
 	takes() *Takes
 	options() []Option[R]
+	receiver() Receiver
 }
 
 // fitting gives the alternatives of one name that a call can mean, and whether
@@ -428,7 +429,7 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 		if !o.Then.IsObject() {
 			return nil, o.Then.Errorf("then holds the fields that the option changes")
 		}
-		for _, key := range []string{"options", "takes"} {
+		for _, key := range []string{"options", "takes", "receiver"} {
 			if v, ok := o.Then.Field(key); ok {
 				return nil, v.Errorf("an option cannot change %s", key)
 			}

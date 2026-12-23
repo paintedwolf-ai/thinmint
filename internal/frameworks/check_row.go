@@ -30,6 +30,7 @@ type CheckRow struct {
 	SkipWhen   string   `doc:"skip_when" oneof:"true false unknown"`
 	Accepts    []string `doc:"accepts"` // the failure types that protects handles
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
+	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
 
 	Doubling
@@ -104,6 +105,7 @@ func (r *CheckRow) raises(name string) {
 
 func (r *CheckRow) takes() *Takes               { return r.Takes }
 func (r *CheckRow) options() []Option[CheckRow] { return r.Options }
+func (r *CheckRow) receiver() Receiver          { return r.Receiver }
 
 // compared lists the kinds that match elements or values.
 var compared = []Kind{Equal, NotEqual, Lt, Le, Gt, Ge, Within, Outside, Contains, Excludes, HasKey, LacksKey, OneOf, NoneOf, Subset, Superset, Prefix, Suffix, Pattern, Interaction, Snapshot}
