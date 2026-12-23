@@ -29,7 +29,8 @@ type Test struct {
 	Container             []string
 	Syntax                string
 	Skipped, HasSubtests  bool
-	MaySkip               bool // some path skips it, or may
+	MaySkip               bool   // some path skips it, or may
+	Handed                []Span // the functions that other code got from it, and may call
 	Unknowns              []*Unknown
 	Assumed               []Assumption
 	Reasons, Dependencies []string
@@ -70,8 +71,9 @@ type Exit struct {
 	Order         int
 	Unconditional bool
 	Caught        bool
-	Implicit      bool // raised by a call or expression, with no throw statement
-	Certain       bool // it happens whenever control gets here
+	Implicit      bool    // raised by a call or expression, with no throw statement
+	Certain       bool    // it happens whenever control gets here
+	GoesOn        *Region // of a caught exit on a path: where the code runs that comes next
 }
 
 // FlowEdge is a direct value-flow edge between two tracked values.
@@ -253,7 +255,8 @@ func (t *Test) RegionEncloses(target *Region, c *Check) bool {
 
 // ExitPrecedes reports whether ex precedes c in c's region or an enclosing
 // active region (requiring ex.Unconditional for enclosing regions and stopping
-// at handler/cleanup boundaries).
+// at handler/cleanup boundaries). An exit that a path caught precedes each later
+// check in a block that it left, also if a function raised it that the block calls.
 func (t *Test) ExitPrecedes(ex *Exit, c *Check) bool {
 	if t == nil || ex == nil || ex.Region == nil || c == nil {
 		return false
@@ -262,10 +265,29 @@ func (t *Test) ExitPrecedes(ex *Exit, c *Check) bool {
 	if !hasOrd || ex.Order >= ord {
 		return false
 	}
+	if ex.GoesOn != nil {
+		return t.leavesBehind(ex, c)
+	}
 	if slices.Contains(ex.Region.Checks, c) {
 		return true
 	}
 	return ex.Unconditional && t.RegionEncloses(ex.Region, c)
+}
+
+// leavesBehind says that a caught exit left a block that c is in.
+func (t *Test) leavesBehind(ex *Exit, c *Check) bool {
+	at := slices.IndexFunc(t.Regions, func(r *Region) bool { return slices.Contains(r.Checks, c) })
+	if at < 0 {
+		return false
+	}
+	for block := t.Regions[at]; block != nil && block != ex.GoesOn; block = block.Parent {
+		for from := ex.Region; from != nil && from != ex.GoesOn; from = from.Parent {
+			if from == block {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // IsIdle reports whether c is definitely unreachable (in an uninvoked region,
@@ -334,6 +356,7 @@ func (t *Test) CheckOrder(c *Check) int {
 type Check struct {
 	CallSite Span
 	Fatal    bool
+	ByFiles  bool // the files of its package share their names, so others can call a helper it is in
 	Caught   *Value
 	// State changes at a possible write or effectful call.
 	State int

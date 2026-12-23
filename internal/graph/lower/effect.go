@@ -122,6 +122,7 @@ func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.
 	var out []*graph.Value
 	if fn := w.about[v].runs; fn != nil {
 		fn.escaped = true
+		w.test.Handed = append(w.test.Handed, w.span(fn.node))
 		out = w.runsLater(fn, by)
 	}
 	if s := w.about[v].address; s != nil {
