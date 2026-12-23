@@ -264,6 +264,10 @@ func (r *reading) fail(at syntax.Node, row *frameworks.CheckRow, check *graph.Ch
 	case "record":
 		r.recordFailure(r.span(at), check)
 		return
+	case "throw":
+		if check != nil {
+			l.by = byThrow
+		}
 	case "end_function":
 		l.by, l.to, l.settled = byFailure, r.frame.target, true
 	case "end_test":
