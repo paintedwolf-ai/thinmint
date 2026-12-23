@@ -36,7 +36,7 @@ rules:
   member.self: {first_parameter: true, base: [super], static: [builtins.staticmethod], getter: __get__, getters: [builtins.classmethod, builtins.property, builtins.staticmethod, functools.cached_property, functools.partialmethod, functools.singledispatchmethod, types.DynamicClassAttribute]}
   member.open: "yes"
   member.dynamic: [__getattr__, __getattribute__]
-  member.setters: [builtins.setattr]
+  member.setters: [__dict__, builtins.setattr, builtins.vars]
   member.enter: "__enter__"
   member.private: "__"
   member.accessor: declared

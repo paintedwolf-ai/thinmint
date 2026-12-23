@@ -1031,6 +1031,7 @@ module ex.com/m
 
 === record that a deferred method changes later
 constant: [1]
+today: unknown
 --- a.go
 package m
 
@@ -1329,6 +1330,7 @@ module ex.com/m
 
 === number in a list with a method of a copy
 constant: [1]
+today: unknown
 --- a.go
 package m
 

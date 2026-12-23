@@ -82,7 +82,7 @@ func (q *naming) setOnUnknown(b Binding) bool {
 }
 
 // setByName reports whether a call may give a member another value through its
-// name, as setattr(shop, "LIMIT", 5) does. A call that states neither the name
+// name, as setattr(shop, "LIMIT", 5) and vars(shop)["LIMIT"] = 5 do. A call that states neither the name
 // nor the object could set any member, which the answer then assumes it does not.
 func (q *naming) setByName(b Binding) (set bool, assumed []Assumption) {
 	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class && b.Scope.Kind() != syntax.Module {
@@ -90,13 +90,23 @@ func (q *naming) setByName(b Binding) (set bool, assumed []Assumption) {
 	}
 	for _, setter := range q.fileOf(b.Scope).rules.MemberSetters {
 		for _, n := range q.words().all[setter[strings.LastIndex(setter, ".")+1:]] {
-			if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
+			up := n.Parent()
+			member := up.Kind() == syntax.Member && up.One(syntax.PartName) == n
+			if member {
 				n = up
 			}
-			if q.identity(n).FullName() != setter {
+			var object, name syntax.Node
+			switch {
+			case !strings.Contains(setter, "."):
+				if !member {
+					continue
+				}
+				object = n.One(syntax.PartObject)
+			case q.identity(n).FullName() != setter:
 				continue
+			default:
+				object, name = setterArguments(n)
 			}
-			object, name := setterArguments(n)
 			if name.Valid() && name.Kind() == syntax.Literal && name.Literal().Complete {
 				if name.Literal().Value != b.Name {
 					continue
