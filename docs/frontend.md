@@ -218,7 +218,9 @@ type Step struct {
 ```go
 package lifecycle
 
-func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) []*Test
+// Discover also returns the declarations that may be tests. With an error the
+// file was not read, and a report has to name it.
+func Discover(p *resolve.Program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) ([]*Test, []Unclassified, error)
 
 type Test struct {
 	Name, Framework string
@@ -227,9 +229,10 @@ type Test struct {
 	Parent          *Test       // for a subtest
 	Runs            Verdict     // runs, never, or a condition node
 	Before, After   []Hook      // body, scope and certainty of order, as they run
-	Inputs          []Input     // target, through, provider, shared
+	Inputs          []Input     // target, through, provider, shared, and the annotation that passes it
 	Rows            []Row       // values for each input; one frame each
 	Expects         []checks.Step // a failure expected of the whole body
+	Prints          *Printed      // the output that the test must have
 	Result          Result
 	Gaps            []Gap // what is outside the tree: node, missing identity
 }
@@ -1637,11 +1640,18 @@ body, an `init` block or an argument to a base constructor. `by: base` makes a
 class a suite when a base resolves to the bound identity.
 
 `by: convention` states a documented rule of the runner, and all parts it lists
-must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files`,
-`parameter` type, enclosing `base`. With `kind: field` the documented name
+must hold: `prefix` or `pattern` of the declaration's name, `kind`, `files` and
+`parameter` type. An enclosing base is stated by the table's `bind: base`. With `kind: field` the documented name
 is that of a variable or member whose value has the meaning, as with pytest's
 `pytestmark`. A convention is evidence that the runner calls the
 declaration. It says nothing about what the declaration means or tests.
+
+`modifiers` lists what a declaration must also be, by annotation or convention:
+`[public]` where a runner passes over any other method. Without them it registers
+nothing.
+
+`escape` on a convention names a [lifecycle escape](#named-escapes) that must hold
+too, and that can state the output a test must have.
 
 Whether a test runs is `runs`, `never` or a condition. Skip marks, focus on
 another test, class and suite flags, a `decided: build` branch around the
@@ -1657,8 +1667,19 @@ that code can use.
 annotation that has it. If that one is declared outside the tree, its effect is
 unknown. `title` takes places, and each one present is a name of the test. Any
 other key that takes places uses the first one present, since one argument can
-be passed by position or by label. `within` names the class around the test.
+be passed by position or by label. An argument of a registering call that no row reads
+changes nothing. That rests on the assumption that nothing chooses tests by it, which
+the test records, as for a tag of RSpec. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
+
+`marks` on an annotation row says that a member of its name without a row is a mark
+that only the project gives a meaning, as with pytest's `mark`. By itself it changes
+nothing, and the test runs on the assumption that no installed plugin acts on it.
+`read_by` lists the members that read marks. Any module of the project can be loaded as
+a plugin, so each is searched for them. `configured` gives, for an option that selects
+by marks, the configuration files that can hold it, which are read as data. A mark that
+one of these reads leaves unknown whether the test runs. So does any mark if a name
+there is not constant.
 
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
@@ -1675,8 +1696,9 @@ A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
 one. After-hooks run in reverse, on every exit. An override replaces the base's
 hook of the same name. In a scope, `order` is `written` or `reversed` when the
-framework documents it. Otherwise it is unknown and matters only if the hooks
-touch the same state. Whether a hook skips the test follows from its body. The
+framework documents it, or `first` when the hooks of a row run before the scope's others
+with the same `when` and `each`, wherever they stand. Without it the order is unknown,
+which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
 body of an `around` hook is split at its `yield` or at the call of its
 parameter.
 
@@ -1698,7 +1720,9 @@ of its own, as `unittest.mock.MagicMock` does, the value is what a call of that 
 same way. A row's `searched` lists where providers are looked for: the class, the
 file, or files of a given name in each directory outward. A cycle or two equal
 providers is unknown. A provider with `when: before` also runs for tests that do not
-ask for it.
+ask for it. `asks` on an annotation holds the names of providers that the test needs
+without a parameter for them, as pytest's `usefixtures` does. They are looked for in the
+same way. If a name is not constant, the setup is unknown.
 
 State that outlives one test is marked `shared`. This covers scope-level hooks,
 static fields, module variables that are written, and providers with a wider
@@ -1725,8 +1749,11 @@ one, gives a single test with unknown inputs.
 
 `result` says how the framework judges what the body returns: `ignored`, `truth`
 (a property must return true), `failure` (a `Result`, an error or a process
-status can fail the test) or `settles` (a returned promise that rejects fails
-it). A callback such as `done(reason)` is a `provided` value whose call has the
+status can fail the test), `settles` (a returned promise that rejects fails it)
+or `unknown` (the value is judged, and the row cannot say how, as with
+`ExpectedResult` of NUnit). Rows on one test that disagree give `unknown` too.
+From it nothing definite follows, neither that nothing is checked nor that a
+returned value passes. A callback such as `done(reason)` is a `provided` value whose call has the
 effect `failure` when its operand is present. With any value but `ignored`, a
 test without a written check can still fail.
 
