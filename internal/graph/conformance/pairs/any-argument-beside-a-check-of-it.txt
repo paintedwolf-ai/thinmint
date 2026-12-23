@@ -15,6 +15,10 @@ pairs:
 -- py/positive/shop.py --
 def price(m):
     m(3)
+
+
+def calls(n):
+    return n
 -- py/positive/test_shop.py --
 from unittest.mock import ANY, Mock
 
@@ -25,7 +29,10 @@ def test_price():
     m = Mock()
     shop.price(m)
     m.assert_called_once_with(ANY)
+    expected = shop.calls(1)
     assert m.call_count == 1
+    assert m.call_count == expected
+    assert len(m.call_args_list) == 1
 -- py/control/shop.py --
 def price(m):
     m(3)

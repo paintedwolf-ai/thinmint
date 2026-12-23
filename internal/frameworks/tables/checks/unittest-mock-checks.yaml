@@ -24,14 +24,14 @@ names:
   assert_has_awaits: assert_has_calls
   # What it has recorded. called is the check that assert_called makes, as a value.
   called: {effect: comparison, kind: interaction, returns: passed}
-  call_count: {effect: step, returns: record}
-  call_args: call_count
-  call_args_list: call_count
-  mock_calls: call_count
-  method_calls: call_count
+  call_count: {effect: step, returns: count}
+  call_args: {effect: step, returns: arguments}
+  call_args_list: call_args
+  mock_calls: call_args
+  method_calls: call_args
   await_count: call_count
-  await_args: call_count
-  await_args_list: call_count
+  await_args: call_args
+  await_args_list: call_args
   return_value: {effect: step, sets: value, operands: [{result: assigned}]}
   side_effect:
     effect: step

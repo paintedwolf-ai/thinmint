@@ -427,7 +427,10 @@ type Value struct {
 	Kind, Raw, Name, Type, Tracked, Constructed string
 	Args, Deps                                  []*Value
 	Receiver                                    *Value
-	Origin                                      *Operation
+	// Records: what a double, the receiver, keeps here of its calls. The calls
+	// themselves are what an interaction check is about.
+	Records string
+	Origin  *Operation
 	// Killed: another value took its place before anything read it. Mutated: code
 	// may have changed what it holds.
 	Unknown, Killed, Mutated, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
