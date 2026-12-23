@@ -51,6 +51,7 @@ type meanings interface {
 type Lowerer struct {
 	meanings
 	summaries *sync.Map // summarized to *summary
+	copied    *sync.Map // the node of a type to *copying
 	scan      *lifecycle.Scan
 }
 
@@ -91,7 +92,9 @@ func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Lo
 	return l
 }
 
-func with(m meanings) *Lowerer { return &Lowerer{meanings: m, summaries: &sync.Map{}} }
+func with(m meanings) *Lowerer {
+	return &Lowerer{meanings: m, summaries: &sync.Map{}, copied: &sync.Map{}}
+}
 
 // noting is the same with a record of what the answers rely on.
 func (l *Lowerer) noting(on *reliance) *Lowerer {
@@ -99,7 +102,7 @@ func (l *Lowerer) noting(on *reliance) *Lowerer {
 	if r, ok := from.(relying); ok {
 		from = r.meanings
 	}
-	return &Lowerer{relying{from, on}, l.summaries, l.scan}
+	return &Lowerer{relying{from, on}, l.summaries, l.copied, l.scan}
 }
 
 // File lowers the tests of one file. An error names the file and what in it was

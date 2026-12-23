@@ -18,37 +18,72 @@ import (
 // copy.
 type places struct{ *walker }
 
-// copies says whether a place that is given a value has a copy of it.
+// copies says whether a place that is given a value has a copy of it. Of a value that
+// is one of several it is certain if it holds for all of them.
 func (w *state) copies(v *graph.Value) verdict {
 	if v == nil || len(w.rules.ValueCopies) == 0 {
 		return no
 	}
+	found, all := false, perhaps
+	walk(v, func(v *graph.Value) (leadsTo []*graph.Value, more bool) {
+		is, from := w.copiesOne(v)
+		if len(from) > 0 {
+			return from, true
+		}
+		if !found {
+			found, all = true, is
+		} else if is != all {
+			all = perhaps
+		}
+		return nil, all != perhaps
+	})
+	return all
+}
+
+// copiesOne answers for one value, or names those that the answer rests on.
+func (w *state) copiesOne(v *graph.Value) (is verdict, from []*graph.Value) {
 	known := w.about[v]
 	switch {
+	case v == nil:
+		return no, nil
 	case known.stands != nil:
-		return w.copies(known.stands)
+		return perhaps, []*graph.Value{known.stands}
 	case known.literal != nil, known.address != nil, known.runs != nil, known.class.Valid(), v.Kind == functionKind:
-		return no
+		return no, nil
 	case v.Kind == collectionKind:
 		kind := language.Collection
 		if known.record {
 			kind = language.Record
 		}
-		return certainly(slices.Contains(w.rules.ValueCopies, kind))
+		return certainly(slices.Contains(w.rules.ValueCopies, kind)), nil
 	case v.Kind == joinKind && len(v.Deps) > 0:
-		all := w.copies(v.Deps[0])
-		for _, d := range v.Deps[1:] {
-			if w.copies(d) != all {
-				return perhaps
+		return perhaps, v.Deps
+	case known.typ.Valid():
+		return w.copiesType(known.typ), nil
+	case known.was != nil:
+		return perhaps, []*graph.Value{known.was}
+	}
+	return perhaps, nil
+}
+
+// walk visits a value and those that it leads to, each of them once, however many
+// ways lead there. It ends early if a visit wants no more.
+func walk(from *graph.Value, visit func(*graph.Value) (leadsTo []*graph.Value, more bool)) {
+	seen := map[*graph.Value]bool{from: true}
+	for todo := []*graph.Value{from}; len(todo) > 0; {
+		v := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		next, more := visit(v)
+		if !more {
+			return
+		}
+		for _, x := range next {
+			if !seen[x] {
+				seen[x] = true
+				todo = append(todo, x)
 			}
 		}
-		return all
-	case known.typ.Valid():
-		return w.copiesType(known.typ, 0)
-	case known.was != nil:
-		return w.copies(known.was)
 	}
-	return perhaps
 }
 
 func certainly(is bool) verdict {
@@ -58,9 +93,33 @@ func certainly(is bool) verdict {
 	return no
 }
 
-// copiesType says the same of a type. What a type outside the project is, or the
+// copying is what a type says of its values, and what that relies on.
+type copying struct {
+	is     verdict
+	relies reliance
+}
+
+// copiesType says the same of a type. It depends on the source alone.
+func (l *Lowerer) copiesType(t syntax.Node) verdict {
+	if !t.Valid() {
+		return perhaps
+	}
+	known, ok := l.copied.Load(t)
+	if !ok {
+		c := &copying{}
+		c.is = l.noting(&c.relies).readCopies(t, 0)
+		known, _ = l.copied.LoadOrStore(t, c)
+	}
+	c := known.(*copying)
+	if r, ok := l.meanings.(relying); ok {
+		r.add(c.relies.on...)
+	}
+	return c.is
+}
+
+// readCopies does the work of copiesType. What a type outside the project is, or the
 // value behind an interface, is not known.
-func (l *Lowerer) copiesType(t syntax.Node, depth int) verdict {
+func (l *Lowerer) readCopies(t syntax.Node, depth int) verdict {
 	if !t.Valid() || depth > maxDepth {
 		return perhaps
 	}
@@ -85,7 +144,7 @@ func (l *Lowerer) copiesType(t syntax.Node, depth int) verdict {
 	id := l.Identity(t)
 	if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class {
 		if under := id.Decl.One(syntax.PartUnderlying); under.Valid() {
-			return l.copiesType(under, depth+1)
+			return l.readCopies(under, depth+1)
 		}
 		if id.Decl.Attr(syntax.AttrForm) == "class" {
 			return certainly(slices.Contains(copied, language.Record))
@@ -103,7 +162,7 @@ func (w *state) stated(v *graph.Value, t syntax.Node) {
 	if v == nil || !t.Valid() || len(w.rules.ValueCopies) == 0 {
 		return
 	}
-	if known := w.about[v]; !known.typ.Valid() && w.copiesType(t, 0) != perhaps {
+	if known := w.about[v]; !known.typ.Valid() && w.copiesType(t) != perhaps {
 		known.typ = t
 		w.about[v] = known
 	}
