@@ -33,6 +33,7 @@ type Test struct {
 	Assumed               []Assumption
 	Reasons, Dependencies []string
 	Checks                []*Check
+	Elsewhere             []*Check // of a result of this test, in its parent or in a subtest
 	Values                []*Value
 	Operations            []*Operation
 	Loops                 []*Loop
