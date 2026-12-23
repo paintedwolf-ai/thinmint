@@ -22,6 +22,36 @@ func TestDeclarationHash(t *testing.T) {
 			same:   "package shop\n\nimport \"testing\"\n\nvar unused = 1\n\nfunc TestPrice(t *testing.T) {\n\t// the rate\n\tif Rate(1) != 2 { t.Fatal(\"rate\") }\n}\n",
 			other:  "package shop\n\nimport \"testing\"\n\nfunc TestPrice(t *testing.T) {\n\tif Rate(1) != 3 {\n\t\tt.Fatal(\"rate\")\n\t}\n}\n",
 		},
+		"python assertion in a comment": {
+			path:   "test_price.py",
+			before: "def test_price():\n    assert rate(1) == 2\n    assert rate(2) == 4\n",
+			same:   "def test_price():\n    assert rate(1) == 2\n    # and twice\n    assert rate(2) == 4\n",
+			other:  "def test_price():\n    assert rate(1) == 2\n    # assert rate(2) == 4\n",
+		},
+		"go assertion in a comment": {
+			path:   "price_test.go",
+			before: "package shop\n\nimport \"testing\"\n\nfunc TestPrice(t *testing.T) {\n\trate := Rate(1)\n\tif rate != 2 {\n\t\tt.Fatal(rate)\n\t}\n}\n",
+			same:   "package shop\n\nimport \"testing\"\n\nfunc TestPrice(t *testing.T) {\n\trate := Rate(1)\n\tif rate != 2 { // not one\n\t\tt.Fatal(rate)\n\t}\n}\n",
+			other:  "package shop\n\nimport \"testing\"\n\nfunc TestPrice(t *testing.T) {\n\trate := Rate(1)\n\t// if rate != 2 {\n\t//\tt.Fatal(rate)\n\t// }\n}\n",
+		},
+		"go build line": {
+			path:   "price_test.go",
+			before: "//go:build linux\n\npackage shop\n\nimport \"testing\"\n\nfunc TestPrice(t *testing.T) { t.Fatal(Rate(1)) }\n",
+			same:   "// Prices.\n\n//go:build linux\n\npackage shop\n\nimport \"testing\"\n\nfunc TestPrice(t *testing.T) { t.Fatal(Rate(1)) }\n",
+			other:  "//go:build linux && slow\n\npackage shop\n\nimport \"testing\"\n\nfunc TestPrice(t *testing.T) { t.Fatal(Rate(1)) }\n",
+		},
+		"go example output": {
+			path:   "price_test.go",
+			before: "package shop\n\nimport \"fmt\"\n\nfunc ExampleRate() {\n\tfmt.Println(Rate(1))\n\t// Output: 2\n}\n",
+			same:   "package shop\n\nimport \"fmt\"\n\n// ExampleRate shows a price.\nfunc ExampleRate() {\n\tfmt.Println(Rate(1))\n\t// Output: 2\n}\n",
+			other:  "package shop\n\nimport \"fmt\"\n\nfunc ExampleRate() {\n\tfmt.Println(Rate(1))\n\t// Output: 3\n}\n",
+		},
+		"php doc tag": {
+			path:   "PriceTest.php",
+			before: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass PriceTest extends TestCase {\n    /** @group fast */\n    public function testPrice() { $this->assertSame(2, rate(1)); }\n}\n",
+			same:   "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass PriceTest extends TestCase {\n\n    /** @group fast */\n    public function testPrice() { /* the rate */ $this->assertSame(2, rate(1)); }\n}\n",
+			other:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass PriceTest extends TestCase {\n    /** @requires OS Linux */\n    public function testPrice() { $this->assertSame(2, rate(1)); }\n}\n",
+		},
 		"not parsed": {
 			path:   "test_price.py",
 			before: "def test_price():\n    assert rate(1) == 2\n    assert ((1\n",

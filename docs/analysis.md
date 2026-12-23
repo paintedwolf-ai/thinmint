@@ -56,7 +56,7 @@ A path that neither exists nor is tracked, or that lies outside the repository, 
 | Reason | Selection |
 | --- | --- |
 | moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
-| modified | The source of a paired declaration or its skip state changed. Decorators and attributes participate. Comments and formatting do not. |
+| modified | The source of a paired declaration or its skip state changed. Decorators and attributes participate. Formatting does not, and a comment only if it states something, as a build line or the expected output of an example does. |
 | ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file or parse loss prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | The declaration is the same and its facts differ, because another place in the repository changed. |

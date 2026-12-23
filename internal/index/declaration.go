@@ -9,13 +9,29 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// declarationHash identifies what the source of a test says. Comments, layout
-// and the place in the file have no part in it.
+// declarationHash identifies what the source of a test says. Layout and the place
+// in the file have no part in it, and neither has a comment, unless it states
+// something: the output of an example, or when the test is built.
 func declarationHash(t *lifecycle.Test) [32]byte {
 	h := sha256.New()
 	digest(h, t.Declaration)
 	if t.Body.Valid() && !inside(t.Body, t.Declaration) {
 		digest(h, t.Body)
+	}
+	if t.Prints != nil {
+		fmt.Fprintf(h, " prints %q %t", t.Prints.Text, t.Prints.AnyOrder)
+	}
+	for n := t.Declaration; n.Valid(); n = n.Parent() {
+		branch := n.Parent()
+		if n.Kind() != syntax.Arm || !branch.Valid() || branch.Attr(syntax.AttrDecided) != "build" {
+			continue
+		}
+		for _, arm := range branch.All(syntax.PartArms) {
+			fmt.Fprintf(h, " built %t ", arm == n)
+			if when := arm.One(syntax.PartTest); when.Valid() {
+				digest(h, when)
+			}
+		}
 	}
 	return [32]byte(h.Sum(nil))
 }
