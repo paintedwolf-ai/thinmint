@@ -84,7 +84,7 @@ func sameEvidence(a, b engine.Diagnostic) bool {
 
 func lossCause(d engine.Diagnostic) (engine.Cause, bool) {
 	for _, c := range d.Causes {
-		if c.Reason == "parse loss" {
+		if c.Reason == "source that could not be read" {
 			return c, true
 		}
 	}
