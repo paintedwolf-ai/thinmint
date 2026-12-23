@@ -15,6 +15,7 @@ type space struct {
 	outer    *space
 	children map[string]*space
 	parts    []part
+	only     *file // the one file that can ever be in it
 }
 
 // part is one file, namespace or class that declares names of a space.
@@ -87,15 +88,19 @@ func (s *space) declare(f *file, n syntax.Node) {
 }
 
 // folder is the module that a file's directory makes. Files of one directory
-// can belong to two, as a Go package and its external tests do.
+// can belong to two, as a Go package and its external tests do. A file that
+// every build leaves out is a program of its own.
 func (p *Program) folder(f *file) *space {
 	dir, name := path.Dir(f.path), f.root.Attr(syntax.AttrName)
 	for _, s := range p.byDir[dir] {
-		if s.name == name {
+		if s.name == name && (s.only == f || s.only == nil && !f.excluded) {
 			return s
 		}
 	}
 	s := &space{name: name}
+	if f.excluded {
+		s.only = f
+	}
 	p.byDir[dir] = append(p.byDir[dir], s)
 	return s
 }
