@@ -576,3 +576,76 @@ func TestATestWithMarkup(t *testing.T) {
 		}
 	}
 }
+
+// A class can derive from a base that is not in the tree. If no row lists that
+// base, each method with the name of a test is kept as one that may be a test.
+func TestClassesOnABaseOutsideTheTree(t *testing.T) {
+	t.Parallel()
+	const methods = "    def setUp(self):\n        pass\n\n    def test_a(self):\n        self.assertEqual(1, 1)\n"
+	for name, c := range map[string]struct {
+		file, source, want string
+		hooks              int
+		maybe              string // the declarations that may be tests
+	}{
+		"unittest's":                  {"a.py", "import unittest\n\nclass Price(unittest.TestCase):\n" + methods, "Price/test_a runs", 1, ""},
+		"Django's":                    {"a.py", "from django.test import TestCase\n\nclass Price(TestCase):\n" + methods, "Price/test_a runs", 1, ""},
+		"Django's, by its module":     {"a.py", "from django.test import testcases\n\nclass Price(testcases.TransactionTestCase):\n" + methods, "Price/test_a runs", 1, ""},
+		"one that derives from it":    {"a.py", "from rest_framework.test import APITestCase\n\nclass Base(APITestCase):\n    pass\n\nclass Price(Base):\n" + methods, "Price/test_a runs", 1, ""},
+		"another class of Django":     {"a.py", "from django.test import Client\n\nclass Price(Client):\n" + methods, "", 0, "test_a"},
+		"unknown":                     {"a.py", "from shop.testing import Base\n\nclass Price(Base):\n" + methods, "", 0, "test_a"},
+		"unknown, one class above":    {"a.py", "from shop.testing import Base\n\nclass Till(Base):\n    pass\n\nclass Price(Till):\n" + methods, "", 0, "test_a"},
+		"none":                        {"a.py", "class Price:\n" + methods, "", 0, ""},
+		"in the tree":                 {"a.py", "class Base:\n    pass\n\nclass Price(Base):\n" + methods, "", 0, ""},
+		"unknown, with a test's name": {"test_a.py", "from shop.testing import Base\n\nclass TestPrice(Base):\n" + methods, "TestPrice/test_a runs", 0, ""},
+	} {
+		tests, open, err := discoverIn(t, frameworks.Builtin(), "", map[string]string{c.file: c.source})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var maybe []string
+		for _, u := range open {
+			maybe = append(maybe, u.Declaration.Name())
+		}
+		if got := summary(tests); got != c.want || strings.Join(maybe, " ") != c.maybe {
+			t.Errorf("%s: got %q and maybe %q, want %q and %q", name, got, maybe, c.want, c.maybe)
+		}
+		for _, x := range tests {
+			if len(x.Before) != c.hooks {
+				t.Errorf("%s: %d hooks before, want %d", name, len(x.Before), c.hooks)
+			}
+			if name == "unknown, with a test's name" && !strings.Contains(gaps(x), "a base class is outside the tree") {
+				t.Errorf("%s: got gaps %q", name, gaps(x))
+			}
+		}
+	}
+}
+
+// Django prepares data once for a class, and only its TestCase does so.
+func TestDataOfADjangoClass(t *testing.T) {
+	t.Parallel()
+	for base, want := range map[string]int{"TestCase": 1, "TransactionTestCase": 0, "SimpleTestCase": 0} {
+		tests := read(t, map[string]string{"a.py": "from django import test\n\n@test.override_settings(DEBUG=True)\nclass Price(test." + base + "):\n    @classmethod\n    def setUpTestData(cls):\n        pass\n\n    @test.tag('slow')\n    def test_a(self):\n        pass\n\n    @test.skipUnlessDBFeature('x')\n    def test_b(self):\n        pass\n"})
+		if got := summary(tests); got != "Price/test_a runs, Price/test_b unknown" {
+			t.Fatalf("%s: got %q, gaps %q", base, got, gaps(tests[0]))
+		}
+		if before := tests[0].Before; len(before) != want || want == 1 && !before[0].Shared {
+			t.Errorf("%s: got %+v", base, before)
+		}
+	}
+}
+
+// Async tests need a plugin, which a mark or a setting asks for.
+func TestAsyncTests(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ source, want string }{
+		"with a mark":           {"import pytest\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", "test_a runs"},
+		"with a mark on a file": {"import pytest\n\npytestmark = pytest.mark.anyio\n\nasync def test_a():\n    pass\n", "test_a runs"},
+		"in a class":            {"import pytest\n\n@pytest.mark.asyncio(loop_scope='class')\nclass TestA:\n    async def test_a(self):\n        pass\n", "TestA/test_a runs"},
+		"without a mark":        {"async def test_a():\n    pass\n", "test_a runs"},
+		"no test":               {"async def fetch():\n    pass\n", ""},
+	} {
+		if got := summary(read(t, map[string]string{"test_a.py": c.source})); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}

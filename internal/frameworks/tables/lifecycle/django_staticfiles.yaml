@@ -1,0 +1,6 @@
+framework: unittest
+surfaces: [py]
+bind:
+- import: django.contrib.staticfiles.testing
+names:
+  StaticLiveServerTestCase: {registers: suite, by: base, instance: test}
