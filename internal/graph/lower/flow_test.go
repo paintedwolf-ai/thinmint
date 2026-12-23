@@ -328,3 +328,26 @@ func TestLoopThroughArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestComparisonThatNothingAsks(t *testing.T) {
+	rows["print"] = frameworks.CheckRow{Effect: "output"}
+	defer delete(rows, "print")
+	same := func() draft { return op(syntax.OpEq, st.Name("x"), st.Name("y")) }
+	expect(t, test(func() drafts { return drafts{same(), on("check", "b")} }), "inert x,y; truthy b")
+	expect(t, test(func() drafts { return drafts{on("same", "x", "y"), on("check", "b")} }), "inert x,y; truthy b")
+	expect(t, test(func() drafts { return drafts{st.Let("z", same()), on("check", "b")} }), "truthy b")
+	expect(t, test(func() drafts {
+		return drafts{op(syntax.OpEq, st.Lit("number", "1"), st.Lit("number", "2")), on("check", "b")}
+	}), "truthy b")
+	expect(t, test(func() drafts { return drafts{try(st.Block(same(), on("check", "b")), handler(st.Block()))} }), "truthy b")
+	expect(t, test(func() drafts {
+		return drafts{when(arm(st.Block(on("print", "a")), "x")), on("check", "b")}
+	}), "truthy b", "truthy b")
+	compared := func(then ...draft) func() []draft {
+		return test(func() drafts {
+			return drafts{when(st.N(syntax.Arm, st.P(syntax.PartTest, same()), st.P(syntax.PartBody, st.Block(then...)))), on("check", "b")}
+		})
+	}
+	expect(t, compared(on("print", "a")), "inert x,y; truthy b")
+	expect(t, compared(on("print", "a"), on("fail")), "fail", "not_equal x,y; truthy b")
+}
