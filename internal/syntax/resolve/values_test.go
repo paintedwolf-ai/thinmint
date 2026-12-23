@@ -525,6 +525,7 @@ OTHER = ALIAS
 OTHER[0] = 1
 INNER = [[Shop], 1]
 INNER[0][0] = 1
+AGAIN = [Shop]
 use(CLASSES)  #1
 use(NAMED)  #2
 use(GROWS)  #3
@@ -535,11 +536,13 @@ use(SPREAD)  #7
 use(ALIAS)  #8
 use(INNER)  #9
 use(LIMIT)  #10
+for n in range(2):
+    use(AGAIN)  #11
 `, []want{
-			{"#1", "CLASSES", "[<Shop> <make(1)> 3 [2 <Shop>]] shared"}, {"#2", "NAMED", "[a:<Shop> b:1] shared"},
+			{"#1", "CLASSES", "[<Shop> <make(1)> 3 [2 <Shop>]]"}, {"#2", "NAMED", "[a:<Shop> b:1]"},
 			{"#3", "GROWS", "[<Shop>] shared"}, {"#4", "SWAPPED", "unknown"}, {"#5", "GIVEN", "[<Shop>] shared"},
 			{"#6", "TWICE", "unknown"}, {"#7", "SPREAD", "unknown"}, {"#8", "ALIAS", "unknown"}, {"#9", "INNER", "unknown"},
-			{"#10", "LIMIT", "unknown"},
+			{"#10", "LIMIT", "unknown"}, {"#11", "AGAIN", "[<Shop>] shared"},
 		}},
 		"t.js": {`class Shop {}
 const kept = [Shop, make(1), 2];
