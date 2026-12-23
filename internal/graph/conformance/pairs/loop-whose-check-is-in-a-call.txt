@@ -1,0 +1,78 @@
+obligation: "The check of a loop may be in a function that its body calls. If that function is not known, neither is whether the loop checks its elements."
+pairs:
+- surface: py
+  rule: T621
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    waits: "after the switch: what an unresolved call gives to a loop"
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T621
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    waits: "after the switch: what an unresolved call gives to a loop"
+  unknown:
+    expect: [unknown]
+-- py/positive/test_a.py --
+def verify(row):
+    assert row.valid()
+
+
+def test_a():
+    for row in fetch():
+        verify(row)
+-- py/control/test_a.py --
+def verify(row):
+    return None
+
+
+def test_a():
+    for row in fetch():
+        verify(row)
+-- py/unknown/test_a.py --
+def test_a():
+    for row in fetch():
+        verify(row)
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+func verify(t *testing.T, row Row) {
+	if !row.valid() {
+		t.Fatal(row)
+	}
+}
+
+func TestA(t *testing.T) {
+	for _, row := range fetch() {
+		verify(t, row)
+	}
+}
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func verify(t *testing.T, row Row) {}
+
+func TestA(t *testing.T) {
+	for _, row := range fetch() {
+		verify(t, row)
+	}
+}
+-- go/unknown/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for _, row := range fetch() {
+		verify(t, row)
+	}
+}

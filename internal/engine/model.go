@@ -162,6 +162,9 @@ func (a *arena) wrap(x any) *node {
 			n.Fields["regions"] = many(a, v.Regions)
 			n.Fields["exits"] = many(a, v.Exits)
 		}
+		if v.Merged {
+			incomplete(n, "operations", "assumptions", "visits", "regions")
+		}
 	case *graph.Visit:
 		n = a.make("LoopVisit", v)
 		a.field(n, "loop", v.Loop)
@@ -235,7 +238,11 @@ func (a *arena) wrap(x any) *node {
 		index := a.insights(v)
 		var links []*node
 		for _, op := range v.Operations {
-			links = append(links, many(a, index[op].observations)...)
+			for _, o := range index[op].observations {
+				if !slices.Contains(v.Elsewhere, o.check) {
+					links = append(links, a.wrap(o))
+				}
+			}
 			if !index[op].complete {
 				incomplete(n, "constraints")
 			}
@@ -266,7 +273,7 @@ func (a *arena) wrap(x any) *node {
 			if v.Widest() > graph.VariableExtent {
 				incomplete(inner, "operations", "exits")
 			}
-			if !v.ChecksClosed() {
+			if l, ok := inner.Data.(*graph.Loop); !v.ChecksClosed() && !(ok && l.Closed && v.Widest() <= graph.VariableExtent) {
 				incomplete(inner, "checks")
 			}
 		}
@@ -278,19 +285,19 @@ func (a *arena) wrap(x any) *node {
 func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
 	var patches []*node
 	for _, op := range v.Operations {
-		if op.PatchTarget != "" {
+		if op.PatchTarget != "" || op.Replacement != nil {
 			patches = append(patches, a.wrap(op))
 		}
 	}
 	n.Fields["patches"] = patches
-	if v.Widest() > graph.VariableExtent {
+	if v.Widest() > graph.VariableExtent || slices.ContainsFunc(v.Unknowns, func(u *graph.Unknown) bool { return u.MayReplace }) {
 		incomplete(n, "patches")
 	}
 	var checkedOps []*node
 	seenOp := map[*node]bool{}
 	checkedIncomplete := !v.ChecksClosed() || v.Widest() > graph.VariableExtent
 	if checks, ok := n.Fields["checks"].([]*node); ok {
-		for _, cn := range checks {
+		for _, cn := range slices.Concat(checks, many(a, v.Elsewhere)) {
 			sl, ok := cn.Fields["slice"].(*node)
 			if !ok || sl == nil {
 				checkedIncomplete = true
