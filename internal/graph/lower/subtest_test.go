@@ -23,7 +23,7 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 		"nothing":                 {func(*lifecycle.Test) {}, "", graph.Unknown{}, 0},
 		"something":               {func(x *lifecycle.Test) { x.Gaps = []lifecycle.Gap{{At: x.Body, Reason: "a hook"}} }, "a hook", everything, 0},
 		"something without words": {func(x *lifecycle.Test) { x.Gaps = []lifecycle.Gap{{At: x.Body}} }, "something around the test is outside the tree", everything, 0},
-		"values alone":            {func(x *lifecycle.Test) { x.Gaps = []lifecycle.Gap{{At: x.Body, Reason: "rows", Values: true}} }, "rows", graph.Unknown{Extent: graph.VariableExtent}, 0},
+		"what hides nothing":      {func(x *lifecycle.Test) { x.Gaps = []lifecycle.Gap{{At: x.Body, Reason: "rows", Aside: true}} }, "rows", graph.Unknown{Extent: graph.VariableExtent}, 0},
 		"a failure may not count": {func(x *lifecycle.Test) { x.Lenient = &lifecycle.Verdict{Runs: true} }, "a failure may be tolerated", graph.Unknown{Extent: graph.DeclarationExtent}, 0},
 		"every failure counts":    {func(x *lifecycle.Test) { x.Lenient = &lifecycle.Verdict{Never: true} }, "", graph.Unknown{}, 0},
 		"an assumption":           {func(x *lifecycle.Test) { x.Assumed = []resolve.Assumption{{Reason: "a plugin", At: x.Body}} }, "", graph.Unknown{}, 1},

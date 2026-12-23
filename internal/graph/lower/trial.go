@@ -88,7 +88,7 @@ func (w *walker) leftOpen(t *lifecycle.Test) {
 		if reason == "" {
 			reason = "something around the test is outside the tree"
 		}
-		if g.Values {
+		if g.Aside {
 			w.unknown(unknown{reason: reason, at: g.At, extent: graph.VariableExtent})
 			continue
 		}

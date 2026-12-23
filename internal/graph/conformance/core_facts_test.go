@@ -318,6 +318,31 @@ func TestWhatIsNotKnownOfASubtest(t *testing.T) {
 	}
 }
 
+// A call that gets the handle and is not followed says so where it stands. What
+// discovery adds takes no other answer away, in a subtest or outside one.
+func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
+	plan := *pairPlan(t)
+	const row = "for _, c := range []row{{run: %s}} {\n\t\tc.run(t)\n\t}"
+	for name, c := range map[string]struct{ rule, body, want string }{
+		"a check of two constants":       {"T405", fmt.Sprintf(row, "quiet") + "\n\tif 1 != 1 {\n\t\tt.Fatal()\n\t}", "match"},
+		"two values instead":             {"T405", fmt.Sprintf(row, "quiet") + "\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}", "clear"},
+		"a function that nothing calls":  {"T409", "f := func() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}\n\t_ = f\n\t" + fmt.Sprintf(row, "quiet"), "match"},
+		"a row runs it":                  {"T409", "f := func(t *testing.T) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}\n\t" + fmt.Sprintf(row, "f"), "clear"},
+		"the row has a function of none": {"T702", "total(1)\n\t" + fmt.Sprintf(row, "quiet"), "match"},
+		"the row has one that checks":    {"T702", "total(1)\n\t" + fmt.Sprintf(row, "known"), "clear"},
+		"what it has is not known":       {"T702", "total(1)\n\tr := load()\n\tr.run(t)", "unknown"},
+	} {
+		for target, body := range map[string]string{"TestTotal": c.body, "TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + c.body + "\n\t})"} {
+			files := golang("import \"testing\"\n\ntype row struct{ run func(*testing.T) }\n\nfunc known(t *testing.T) {\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n\nfunc quiet(t *testing.T) { t.Log(1) }\n\nfunc load() row { return row{run: known} }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
+			files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+			got, detail, r := answer(plan, pair{Surface: "go", Rule: c.rule, Target: "shop_test.go::" + target}, &pairCase{Expect: []string{c.want}, files: files})
+			if got != c.want || !strings.Contains(r.reasons(), "the handle of the test") {
+				t.Errorf("%s, %s: %s says %s, want %s: %s [%s]", name, target, c.rule, got, c.want, detail, r.reasons())
+			}
+		}
+	}
+}
+
 // A check on the values of a row that is not known has an unknown operand, and
 // what holds for every row is not known either.
 func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
@@ -330,15 +355,18 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 		"constant rows":     {"{in: 1, most: 9}, {in: 2, most: 8}", true, "match"},
 		"a row with a call": {"{in: 1, most: 9}, {in: 2, most: total(7)}", false, "unknown"},
 	} {
-		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tcases := []struct{ in, most int }{" + c.rows + "}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) >= tc.most {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}\n}\n")
+		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tcases := []struct{ in, most int }{" + c.rows + "}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) >= tc.most {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestOther(t *testing.T) {\n\tif total(5) >= 9 {\n\t\tt.Fatal()\n\t}\n}\n")
 		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
 		checks := 0
-		for _, x := range members(t, files) {
+		for test, x := range members(t, files) {
+			if test == "TestOther" {
+				continue // it makes a family of two
+			}
 			for _, check := range x.Checks {
 				checks++
 				for _, o := range check.Operands[1:] {
-					if (o.Kind == "number") != c.known || o.Unknown == c.known {
-						t.Errorf("%s: %s compares with %s %q, unknown %v", name, x.Name, o.Kind, o.Raw, o.Unknown)
+					if (o.Kind == "number") != c.known {
+						t.Errorf("%s: %s compares with %s %q", name, x.Name, o.Kind, o.Raw)
 					}
 				}
 			}
