@@ -1,0 +1,6 @@
+# The arguments of a check of calls that were made: library/Mockery/VerificationDirector.php.
+framework: mockery
+surfaces: [php]
+bind: [{chain: mockery-received}]
+names:
+  with: {effect: step, operands: [{arguments: {rest: 0}, group: mockery}]}

@@ -1,0 +1,18 @@
+# Kotest. An expected value that is a matcher is applied. Any other is compared by
+# Kotest's own equality, in which 1 equals 1L and data classes are equal by member.
+framework: kotest
+surfaces: [kt]
+bind: [{extension: io.kotest.matchers}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  shouldBe: {effect: check, kind: equal, compares: [own], subject: receiver, operands: [{matcher: 0, group: kotest}, {expected: 0}, {message: 1}], returns: subject}
+  shouldNotBe: {effect: check, kind: not_equal, compares: [own], subject: receiver, operands: [{matcher: 0, group: kotest}, {expected: 0}, {message: 1}], returns: subject}
+  # A function here only runs with the value. It checks what its body checks.
+  should:
+  - {takes: {count: [0], block: true}, effect: check, use: holds_checks, subject: block, receiver: receiver}
+  - {takes: {count: [1], types: [callable], block: false}, effect: check, use: holds_checks, subject: {argument: 0}, receiver: receiver}
+  - {takes: {count: [1], types: [any], block: false}, effect: check, subject: receiver, operands: [{matcher: 0, group: kotest}]}
+  shouldHave: {effect: check, subject: receiver, operands: [{matcher: 0, group: kotest}]}
+  shouldNot: {effect: check, negates: next, subject: receiver, operands: [{matcher: 0, group: kotest}]}
+  shouldNotHave: shouldNot

@@ -1,0 +1,6 @@
+# Pest 5.5, src/Functions.php.
+framework: pest
+surfaces: [php]
+bind: [{ambient: true, from: [pest]}]
+names:
+  expect: {takes: {names: [value]}, effect: step, subject: {argument: 0}, yields: pest}

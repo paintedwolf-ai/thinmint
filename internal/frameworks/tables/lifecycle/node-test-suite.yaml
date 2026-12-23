@@ -1,0 +1,8 @@
+framework: node:test
+surfaces: [js, ts, tsx]
+bind:
+- chain: node-suite
+names:
+  only: {modifies: [focus], skip_when: unknown}
+  skip: {modifies: [skip]}
+  todo: {modifies: [lenient]}

@@ -1,0 +1,6 @@
+# mock.ANY equals everything.
+framework: unittest-mock
+surfaces: [py]
+bind: [{import: unittest.mock}, {import: mock}, {provided: pytest_mock.MockerFixture}, {matcher: unittest-mock, equality: true}]
+names:
+  ANY: {effect: wildcard}

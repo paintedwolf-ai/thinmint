@@ -1,0 +1,10 @@
+# https://github.com/mmkal/expect-type. The type checker makes these checks, and
+# nothing happens when they run.
+framework: expect-type
+surfaces: [js, ts, tsx]
+bind:
+- import: expect-type
+- import: vitest
+names:
+  expectTypeOf: {effect: step, subject: [{type_argument: 0}, {argument: 0}], yields: expect-type, evaluated: compile}
+  assertType: {effect: check, kind: type, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], accepts_type: subtype, evaluated: compile}

@@ -320,7 +320,12 @@ func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity
 	case call.Attr(syntax.AttrForm) == "construct":
 		return q.instance(f, id)
 	case id.Outcome == External && slices.Contains(by.Functions, id.FullName()):
-		return q.identity(first(call.All(syntax.PartArguments))).as(made)
+		return q.allocated(first(call.All(syntax.PartArguments)).One(syntax.PartValue))
+	case id.Outcome == External && nth == 0 && q.names != nil:
+		if name, ok := q.names.Result(f.tree.Surface().Name, id); ok {
+			return f.outside(f.splitName(name)).as(stated)
+		}
+		return unknown(untyped)
 	case id.Outcome != Definite:
 		return unknown(untyped)
 	case id.Decl.Kind() == syntax.Class && slices.Contains(by.By, language.Call):
@@ -332,6 +337,22 @@ func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity
 		return q.result(id.Decl, nth)
 	}
 	return unknown(untyped)
+}
+
+// allocated is the type of what new or make gives for its first argument. A bare
+// name there is a type or, for new, a variable whose value is copied.
+func (q typing) allocated(of syntax.Node) Identity {
+	if of.Kind() != syntax.Type {
+		return q.typ(of)
+	}
+	id := q.identity(of)
+	switch {
+	case id.names() || id.Binding.Name == "":
+		return id.as(made)
+	case of.Attr(syntax.AttrForm) == "named" && len(of.All(syntax.PartArguments)) > 0:
+		return unknown(untyped) // an element of the variable
+	}
+	return q.typeOfBinding(id.Binding).assuming(id.Assumed)
 }
 
 // waited is what waiting for the call of a function gives. Where a call starts

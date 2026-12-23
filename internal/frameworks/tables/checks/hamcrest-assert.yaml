@@ -1,0 +1,11 @@
+# Hamcrest's MatcherAssert. With a text and a truth value it checks the second,
+# which looks like a value and its matcher, so that form is not modeled.
+framework: hamcrest
+surfaces: [java]
+bind: [{import: org.hamcrest.MatcherAssert}]
+failure: throw
+throws: java.lang.AssertionError
+names:
+  assertThat:
+  - {takes: {count: [2]}, effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: hamcrest}]}
+  - {takes: {count: [3]}, effect: check, subject: {argument: 1}, operands: [{message: 0}, {matcher: 2, group: hamcrest}]}
