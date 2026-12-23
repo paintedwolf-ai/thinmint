@@ -20,20 +20,20 @@ func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
 	op.Total, op.Pure = s.total, s.acts == no && len(s.writes) == 0
 	op.Summary = &graph.Summary{Span: c.span(fn), Complete: s.acts == no}
 	op.ResultTypes = c.resultTypes(fn)
+	if types := declaredResults(fn); len(types) > 0 && !fn.Has(syntax.IsAsync) {
+		v := op.Results[0]
+		known := c.about[v]
+		known.results = types
+		c.about[v] = known
+		c.typed(v, types[0])
+	}
 	c.throwsAt(op, s)
 	c.depends(fn)
 }
 
 // resultTypes classifies the results that a function declares.
 func (c call) resultTypes(fn syntax.Node) []string {
-	result := fn.One(syntax.PartResult)
-	if !result.Valid() {
-		return nil
-	}
-	types := []syntax.Node{result}
-	if result.Attr(syntax.AttrForm) == "tuple" {
-		types = result.All(syntax.PartArguments)
-	}
+	types := declaredResults(fn)
 	out := make([]string, len(types))
 	for i, t := range types {
 		switch t.Attr(syntax.AttrForm) {
@@ -51,6 +51,40 @@ func (c call) resultTypes(fn syntax.Node) []string {
 		}
 	}
 	return out
+}
+
+// declaredResults lists the types of the results, one for each.
+func declaredResults(fn syntax.Node) []syntax.Node {
+	result := fn.One(syntax.PartResult)
+	switch {
+	case !result.Valid():
+		return nil
+	case result.Attr(syntax.AttrForm) == "tuple":
+		return result.All(syntax.PartArguments)
+	}
+	return []syntax.Node{result}
+}
+
+// typed notes the declared type of a value if it is built into the language. A
+// float has no total order, since NaN is on neither side of anything.
+func (w *walker) typed(v *graph.Value, t syntax.Node) {
+	if form := t.Attr(syntax.AttrForm); form != "" && form != "named" || t.Has(syntax.IsNullable) || !t.One(syntax.PartName).Valid() {
+		return
+	}
+	kinds := w.rules.ValueTypes[w.Identity(t.One(syntax.PartName)).FullName()]
+	if len(kinds) == 0 {
+		return
+	}
+	word := map[string]string{"text": "text", "bool": "bool", "integer": "number", "float": "number", "number": "number"}
+	for _, k := range kinds {
+		if word[k] == "" || word[k] != word[kinds[0]] {
+			return
+		}
+	}
+	v.Type = word[kinds[0]]
+	known := w.about[v]
+	known.ordered = !slices.ContainsFunc(kinds, func(k string) bool { return k != "integer" && k != "text" })
+	w.about[v] = known
 }
 
 // depends notes the file that a test reads code from.
