@@ -577,14 +577,21 @@ func (t *Test) MarkTruncatingLoops() {
 	}
 }
 
+// pathEligibleForUniqueness checks the preconditions shared by SolePassingPath
+// (all passing runs) and AlwaysTaken (all runs): t is not skipped or incomplete,
+// p belongs to t, and p is not synthetic or merged.
+func (t *Test) pathEligibleForUniqueness(p *Path) bool {
+	if t == nil || p == nil || t.Skipped || t.MaySkip || t.bodyControlIncomplete() || p.Construct || p.Merged {
+		return false
+	}
+	return slices.Contains(t.Paths, p)
+}
+
 // AlwaysTaken reports whether each run of t takes p, because p is the sole
 // modeled path of t. Where it is false, the source does not show which path a
 // run takes.
 func (t *Test) AlwaysTaken(p *Path) bool {
-	if t == nil || p == nil || t.Skipped || t.MaySkip || t.bodyControlIncomplete() || p.Unknown || p.Construct || p.Merged {
-		return false
-	}
-	if !slices.Contains(t.Paths, p) {
+	if !t.pathEligibleForUniqueness(p) || p.Unknown {
 		return false
 	}
 	return !slices.ContainsFunc(t.Paths, func(o *Path) bool {
