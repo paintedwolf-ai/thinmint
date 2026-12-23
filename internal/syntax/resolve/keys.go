@@ -8,7 +8,7 @@ import (
 
 // key resolves the name of a field in front of a value, as in C{limit: 1}. It
 // is false for a key that is an expression, as in a map.
-func (q *query) key(f *file, n syntax.Node) (Identity, bool) {
+func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 	entry := n.Parent()
 	if entry.Kind() != syntax.Entry || entry.One(syntax.PartKey) != n || entry.Parent().Kind() != syntax.Collection {
 		return Identity{}, false
@@ -39,7 +39,7 @@ func (q *query) key(f *file, n syntax.Node) (Identity, bool) {
 	case of.Outcome == Unknown || of.Decl.Kind() != syntax.Class:
 		return unknown("the type of the collection is not known"), true
 	}
-	ds := q.own(q.partsOf(of.Decl), n.Name(), valueSpace, f)
+	ds := q.kinship.own(q.partsOf(of.Decl), n.Name(), valueSpace, f)
 	if ds = slices.DeleteFunc(ds, func(d *decl) bool { return d.kind != field }); len(ds) != 1 {
 		return unknown(absent), true
 	}

@@ -129,7 +129,7 @@ func returns(fn syntax.Node) (values []syntax.Node, ok bool) {
 // marked is what the name of a function or class means where its annotations
 // can put something else in its place. One in the tree is read. One outside is
 // assumed to give back what it marks, unless a table or the language has it.
-func (q *query) marked(f *file, d *decl, own Identity) Identity {
+func (q *naming) marked(f *file, d *decl, own Identity) Identity {
 	if f.rules.NameReplaces != language.Yes {
 		return own
 	}
@@ -176,7 +176,7 @@ func (p *Program) known(f *file, id Identity) bool {
 // replaces reads what a function that marks another gives in its place. The
 // identity names nothing if it gives back its first parameter. ok is false if
 // it gives something that no declaration outside of it states.
-func (q *query) replaces(fn syntax.Node) (id Identity, ok bool) {
+func (q *naming) replaces(fn syntax.Node) (id Identity, ok bool) {
 	values, ok := returns(fn)
 	if !ok || len(values) == 0 {
 		return Identity{}, false

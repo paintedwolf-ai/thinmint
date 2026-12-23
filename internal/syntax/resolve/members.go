@@ -75,7 +75,7 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 }
 
 // holder is the module or class that an expression names, or else its type.
-func (q *query) holder(object syntax.Node) Identity {
+func (q *naming) holder(object syntax.Node) Identity {
 	switch object.Kind() {
 	case syntax.Name, syntax.Member, syntax.Type:
 		if id := q.identity(object); id.names() && !gives(q.fileOf(object), object, id) {
@@ -83,7 +83,7 @@ func (q *query) holder(object syntax.Node) Identity {
 			return id
 		}
 	case syntax.Call:
-		if id, ok := q.loaded(q.fileOf(object), object); ok {
+		if id, ok := q.importing.loaded(q.fileOf(object), object); ok {
 			return id
 		}
 	}

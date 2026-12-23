@@ -24,7 +24,7 @@ const (
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
 func (c *climb) wildcards() (Identity, bool) {
-	id, open, ok := c.supplied(c.file, c.wilds, c.name, c.role, c.at)
+	id, open, ok := c.importing.supplied(c.file, c.wilds, c.name, c.role, c.at)
 	if ok {
 		return id, true
 	}
