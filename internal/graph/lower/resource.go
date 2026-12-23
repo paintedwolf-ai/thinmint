@@ -70,7 +70,7 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 		if keeps != no {
 			f := w.swallow(l, yes)
 			if keeps == perhaps {
-				f, open = f.doubtful(), true
+				f, open = f.doubtful().doubted(), true
 			}
 			ended = append(ended, f)
 		}

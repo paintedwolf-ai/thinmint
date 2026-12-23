@@ -52,6 +52,8 @@ func (h *histories) facts(p path) *graph.Path {
 		switch e := what.(type) {
 		case *graph.Check:
 			out.Checks = append(out.Checks, e)
+		case doubted:
+			out.Doubted = append(out.Doubted, e.check)
 		case *graph.Operation:
 			out.Operations = append(out.Operations, e)
 			if e.Unknown {

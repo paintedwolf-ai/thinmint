@@ -1301,37 +1301,212 @@ func TestResourcePostponedBinding(t *testing.T) {
 }
 
 // TestThrowingOperatorAndAccessorLeavesUnresolved verifies that a user-defined
-// operator or property getter that raises without writing variables is recorded
-// as an unresolved call, while a plain returning control is not.
+// operator or property getter that raises without writing variables produces an
+// unresolved, non-total operation at the expression span and leaves a following
+// check uncertain, while a plain returning control produces no unresolved
+// operation and keeps the following check always reached.
 func TestThrowingOperatorAndAccessorLeavesUnresolved(t *testing.T) {
-	hasReason := func(x *graph.Test, sub string) bool {
-		return slices.ContainsFunc(x.Unknowns, func(u graph.Unknown) bool { return strings.Contains(u.Reason, sub) })
-	}
 	for name, c := range map[string]struct {
-		code   string
-		reason string
-		want   bool
+		code       string
+		exprLine   int
+		unresolved bool
+		afterReach graph.CheckReached
 	}{
 		"throwing operator": {
-			"class Box:\n    def __eq__(self, other):\n        raise ValueError()\n\ndef test_a():\n    Box() == 1\n",
-			"operator that a class defines", true,
+			"class Box:\n    def __eq__(self, other):\n        raise ValueError()\n\ndef test_a():\n    b = Box()\n    b == 1\n    assert 1 == 1\n",
+			7, true, graph.CheckReachedUncertain,
 		},
 		"plain operator control": {
-			"class Box:\n    def __eq__(self, other):\n        return True\n\ndef test_a():\n    Box() == 1\n",
-			"operator that a class defines", false,
+			"class Box:\n    def __eq__(self, other):\n        return True\n\ndef test_a():\n    b = Box()\n    b == 1\n    assert 1 == 1\n",
+			7, false, graph.CheckReachedAlways,
 		},
 		"throwing property": {
-			"class Box:\n    @property\n    def value(self):\n        raise ValueError()\n\ndef test_a():\n    Box().value\n",
-			"member that code of its class gives", true,
+			"class Box:\n    @property\n    def value(self):\n        raise ValueError()\n\ndef test_a():\n    b = Box()\n    _ = b.value\n    assert 1 == 1\n",
+			8, true, graph.CheckReachedUncertain,
 		},
 		"plain property control": {
-			"class Box:\n    @property\n    def value(self):\n        return 1\n\ndef test_a():\n    Box().value\n",
-			"member that code of its class gives", false,
+			"class Box:\n    @property\n    def value(self):\n        return 1\n\ndef test_a():\n    b = Box()\n    _ = b.value\n    assert 1 == 1\n",
+			8, false, graph.CheckReachedAlways,
 		},
 	} {
-		x := lowered(t, map[string]string{"test_a.py": c.code})
-		if got := hasReason(x, c.reason); got != c.want {
-			t.Errorf("%s: has %q = %t, want %t (unknowns=%v)", name, c.reason, got, c.want, x.Unknowns)
+		t.Run(name, func(t *testing.T) {
+			x := lowered(t, map[string]string{"test_a.py": c.code})
+			hasUnresolvedAtLine := slices.ContainsFunc(x.Operations, func(op *graph.Operation) bool {
+				return op.Unknown && !op.Total && op.Span.StartLine == c.exprLine
+			})
+			if hasUnresolvedAtLine != c.unresolved {
+				t.Errorf("unresolved non-total op at line %d = %t, want %t (ops=%v)", c.exprLine, hasUnresolvedAtLine, c.unresolved, x.Operations)
+			}
+			if !c.unresolved && len(x.Unknowns) != 0 {
+				t.Errorf("control should have no unknowns, got %v", x.Unknowns)
+			}
+			if len(x.Checks) != 1 || x.Checks[0].Reached != c.afterReach {
+				t.Errorf("following check reached=%v, want %v (checks=%v)", x.Checks, c.afterReach, x.Checks)
+			}
+		})
+	}
+}
+
+// TestCheckOfAFailureRuns verifies execution reachability for expected-failure
+// checks: activation after setup is distinct from accepting a failure,
+// satisfying the check, and continuing beyond it.
+func TestCheckOfAFailureRuns(t *testing.T) {
+	const defs = "import pytest\nimport vendor\nfrom shop import total\n\ndef fails(x):\n    if x < 0:\n        raise ValueError('x')\n    raise RuntimeError('y')\n\ndef boom():\n    raise KeyError('setup')\n\ndef test_total():\n"
+	type want struct{ on, known bool }
+	yes, no, open := want{true, true}, want{false, true}, want{false, false}
+	checkAt := func(t *testing.T, x *graph.Test, line int) *graph.Check {
+		t.Helper()
+		i := slices.IndexFunc(x.Checks, func(k *graph.Check) bool { return k.Line == line })
+		if i < 0 {
+			t.Fatalf("no check on line %d (checks: %v)", line, x.Checks)
 		}
+		return x.Checks[i]
+	}
+	assertReach := func(t *testing.T, x *graph.Test, label string, line int, w want) *graph.Check {
+		t.Helper()
+		k := checkAt(t, x, line)
+		if on, known := x.OnModeledPath(k); on != w.on || known != w.known {
+			t.Errorf("%s (line %d): on=%v known=%v, want %v, %v", label, line, on, known, w.on, w.known)
+		}
+		return k
+	}
+	type probe struct {
+		label string
+		line  int
+		want  want
+	}
+	for name, c := range map[string]struct {
+		body   string
+		probes []probe
+		extra  func(*testing.T, *graph.Test)
+	}{
+		"several failures": {
+			body:   "    with pytest.raises(Exception):\n        fails(1)\n        vendor.work()\n",
+			probes: []probe{{"outer", 14, yes}},
+		},
+		"a check in the block": {
+			body:   "    with pytest.raises(Exception):\n        assert total(1) == 2\n        fails(1)\n",
+			probes: []probe{{"outer", 14, yes}, {"inner assert", 15, yes}},
+		},
+		"setup failure prevents activation": {
+			body:   "    with pytest.raises(boom()):\n        raise ValueError('x')\n",
+			probes: []probe{{"raises", 14, no}},
+		},
+		"nested setup failure leaves outer active and inner unactivated": {
+			body:   "    with pytest.raises(Exception):\n        with pytest.raises(boom()):\n            raise ValueError('x')\n",
+			probes: []probe{{"outer", 14, yes}, {"inner", 15, no}},
+		},
+		"normal completion without throw still executes expected_failure check": {
+			body:   "    with pytest.raises(Exception):\n        x = 1\n    assert total(1) == 2\n",
+			probes: []probe{{"raises", 14, yes}, {"post-outer", 16, no}},
+			extra: func(t *testing.T, x *graph.Test) {
+				c := checkAt(t, x, 14)
+				if exited, known := x.AllPathsExitBefore(c); exited || !known {
+					t.Errorf("AllPathsExitBefore: exited=%v known=%v, want false, true", exited, known)
+				}
+				for _, p := range x.Paths {
+					if nothing, known := x.ChecksNothingOn(p); nothing || !known {
+						t.Errorf("ChecksNothingOn: nothing=%v known=%v, want false, true", nothing, known)
+					}
+				}
+			},
+		},
+		"known matching continues past block": {
+			body:   "    with pytest.raises(ValueError):\n        raise ValueError('x')\n    assert total(1) == 2\n",
+			probes: []probe{{"raises", 14, yes}, {"post-outer", 16, yes}},
+		},
+		"known nonmatching inner skips post-inner and satisfies outer": {
+			body: "    with pytest.raises(Exception):\n        with pytest.raises(KeyError):\n            raise ValueError('x')\n        assert total(1) == 2\n    assert total(2) == 3\n",
+			probes: []probe{
+				{"outer", 14, yes},
+				{"inner", 15, yes},
+				{"post-inner", 17, no},
+				{"post-outer", 18, yes},
+			},
+		},
+		"unresolved inner handler keeps both activations and doubts both post checks": {
+			body: "    with pytest.raises(Exception):\n        with pytest.raises(vendor.Error):\n            raise ValueError('x')\n        assert total(1) == 2\n    assert total(2) == 3\n",
+			probes: []probe{
+				{"outer", 14, yes},
+				{"inner", 15, yes},
+				{"post-inner", 17, open},
+				{"post-outer", 18, open},
+			},
+		},
+		"earlier doubtful handler before block doubts activation": {
+			body:   "    try:\n        raise ValueError('x')\n    except vendor.Error:\n        pass\n    with pytest.raises(Exception):\n        raise RuntimeError('y')\n",
+			probes: []probe{{"raises", 18, open}},
+		},
+		"earlier doubtful handler enclosing block doubts activation": {
+			body:   "    try:\n        raise ValueError('x')\n    except vendor.Error:\n        with pytest.raises(Exception):\n            raise RuntimeError('y')\n",
+			probes: []probe{{"raises", 17, open}},
+		},
+		"doubtful handler inside block keeps outer activation and doubts checks behind it": {
+			body: "    with pytest.raises(Exception):\n        try:\n            raise ValueError('x')\n        except vendor.Error:\n            pass\n        assert total(1) == 2\n    assert total(2) == 3\n",
+			probes: []probe{
+				{"outer", 14, yes},
+				{"post-handler in block", 19, open},
+				{"post-outer", 20, open},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := lowered(t, python(defs+c.body))
+			for _, p := range c.probes {
+				assertReach(t, x, p.label, p.line, p.want)
+			}
+			if c.extra != nil {
+				c.extra(t, x)
+			}
+		})
+	}
+}
+
+// TestResourceUncertainSuppressionMarksCheckUncertain exercises resource exit
+// suppression and cleanup reachability:
+//   - possible suppression marks a post-block check CheckReachedUncertain while
+//     a check before the block stays CheckReachedAlways,
+//   - definite True reaches the post-block check (CheckReachedAlways),
+//   - definite False and effect=resource propagate (CheckReachedNever),
+//   - a cleanup that raises independently prevents reaching the post-block check.
+func TestResourceUncertainSuppressionMarksCheckUncertain(t *testing.T) {
+	for name, c := range map[string]struct {
+		code       string
+		wantBefore graph.CheckReached
+		wantAfter  graph.CheckReached
+	}{
+		"possible suppression": {
+			"class Guard:\n    def __enter__(self): return self\n    def __exit__(self, *a): return flag\n\ndef test_a(flag):\n    assert 1 == 1\n    with Guard():\n        raise ValueError()\n    assert 1 == 2\n",
+			graph.CheckReachedAlways, graph.CheckReachedUncertain,
+		},
+		"definite true absorbs": {
+			"class Guard:\n    def __enter__(self): return self\n    def __exit__(self, *a): return True\n\ndef test_a():\n    assert 1 == 1\n    with Guard():\n        raise ValueError()\n    assert 1 == 2\n",
+			graph.CheckReachedAlways, graph.CheckReachedAlways,
+		},
+		"definite false propagates": {
+			"class Guard:\n    def __enter__(self): return self\n    def __exit__(self, *a): return False\n\ndef test_a():\n    assert 1 == 1\n    with Guard():\n        raise ValueError()\n    assert 1 == 2\n",
+			graph.CheckReachedAlways, graph.CheckReachedNever,
+		},
+		"builtin open resource propagates": {
+			"def test_a():\n    assert 1 == 1\n    with open('a'):\n        raise ValueError()\n    assert 1 == 2\n",
+			graph.CheckReachedAlways, graph.CheckReachedNever,
+		},
+		"cleanup raises independently": {
+			"class Guard:\n    def __enter__(self): return self\n    def __exit__(self, *a): raise RuntimeError()\n\ndef test_a():\n    assert 1 == 1\n    with Guard():\n        pass\n    assert 1 == 2\n",
+			graph.CheckReachedAlways, graph.CheckReachedNever,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := lowered(t, map[string]string{"test_a.py": c.code})
+			if len(x.Checks) != 2 {
+				t.Fatalf("got %d checks, want 2", len(x.Checks))
+			}
+			if x.Checks[0].Reached != c.wantBefore {
+				t.Errorf("before check reached=%v, want %v", x.Checks[0].Reached, c.wantBefore)
+			}
+			if x.Checks[1].Reached != c.wantAfter {
+				t.Errorf("after check reached=%v, want %v", x.Checks[1].Reached, c.wantAfter)
+			}
+		})
 	}
 }
