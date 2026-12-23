@@ -51,7 +51,7 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 	for _, l := range out {
 		accepts := no
 		if l.thrown() {
-			accepts = min(r.accepts(types, l.failure), r.passes(s.Row.NeverAccepts, types, l.failure), r.fits(s, l.failure))
+			accepts = min(r.accepts(types, l.failure), r.passes(s.Row.NeverAccepts, types, l.failure), r.fits(s, l, region))
 		}
 		open = open || l.opens(accepts)
 		if accepts != no {
@@ -133,22 +133,47 @@ func asked(s checks.Step) []checks.Operand {
 // fits says whether a failure is what an expectation asks for besides its type.
 // What cannot be compared is left to the check, as the result of any other check
 // is. It is unknown only where the source states both sides.
-func (r *reading) fits(s checks.Step, f failure) verdict {
-	more := asked(s)
+func (r *reading) fits(s checks.Step, l leaving, extent *graph.Region) verdict {
+	more, f := asked(s), l.failure
 	if len(more) == 0 || !r.constant(f.value) {
 		return yes
+	}
+	if r.about[f.value].literal == nil {
+		if writtenIn(l.exit.Region, extent) && r.misses(s, more, f.value) {
+			return perhaps
+		}
+		return yes // else as after any check, the code behind it is about a test that passed
 	}
 	if len(more) > 1 || more[0].Matcher != nil || s.Negated || len(s.Compares) > 0 || s.Subject.View != "" {
 		return perhaps
 	}
 	want, got := r.about[r.valueOf(more[0].Node)].literal, r.about[f.value].literal
-	switch {
-	case want == nil:
+	if want == nil {
 		return yes
-	case got == nil:
-		return perhaps
 	}
 	return holdsFor(s.Kind, *got, *want)
+}
+
+// writtenIn says that a region is a part of another, and not of what that calls.
+func writtenIn(in, outer *graph.Region) bool {
+	for ; in != nil && in != outer; in = in.Parent {
+		if in.Kind == "helper" {
+			return false
+		}
+	}
+	return in == outer
+}
+
+// misses says that no part of a new failure has the text that is asked of it. How
+// its type makes one text of the parts is not known.
+func (r *reading) misses(s checks.Step, more []checks.Operand, failure *graph.Value) bool {
+	if len(more) > 1 || more[0].Matcher != nil || s.Negated || len(s.Compares) > 0 {
+		return false
+	}
+	want := r.about[r.valueOf(more[0].Node)].literal
+	return want != nil && !slices.ContainsFunc(failure.Args, func(x *graph.Value) bool {
+		return holdsFor(s.Kind, *r.about[x].literal, *want) != no
+	})
 }
 
 // constant says that the source shows all of a value that is thrown: a constant,
