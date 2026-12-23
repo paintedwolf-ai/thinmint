@@ -206,6 +206,79 @@ func TestHoleOfALiteralThatIsNotRead(t *testing.T) {
 	}
 }
 
+// The holes of a heredoc lie below its own children.
+func TestHoleOfAHeredocWithABadEscape(t *testing.T) {
+	t.Parallel()
+	for surface, src := range map[string]string{
+		"php": "<?php $x = <<<A\n\\u{110000} {$o->gone()} b\nA;\n",
+		"rb":  "x = <<A\n\\cx #{gone} b\nA\n",
+	} {
+		root := surfaceTree(t, surface, src).Root()
+		if n := count(root, func(n Node) bool { return n.Kind() == Name && n.Name() == "gone" }); n != 1 {
+			t.Errorf("%s: gone is in the tree %d times", surface, n)
+		}
+		if has(root, func(n Node) bool { return (n.Kind() == Literal || n.Kind() == Template) && n.Has(IsComplete) }) {
+			t.Errorf("%s: a text with a bad escape is complete", surface)
+		}
+	}
+}
+
+func count(n Node, ask func(Node) bool) int {
+	sum := 0
+	if ask(n) {
+		sum++
+	}
+	for _, k := range n.Children() {
+		sum += count(k, ask)
+	}
+	return sum
+}
+
+// Each of several things has its own place, not that of the list that holds them.
+func TestSiblingsHaveTheirOwnPlace(t *testing.T) {
+	t.Parallel()
+	sources := pairSources(t)
+	for surface, src := range map[string]string{
+		"cpp":  "void run(int a, int b = a()) { int c = 1, d = 2; }",
+		"cs":   "class A { void Run(int a, int b = 1) { int c = 1, d = 2; } }",
+		"go":   "package a\nfunc run(a, b int, c ...string) {}\n",
+		"java": "class A { void run(int a, int b) { int c = 1, d = 2; } }",
+		"js":   "function run(a, b = a()) { let c = 1, d = 2 }",
+		"kt":   "fun run(a: Int, b: Int = a()) {}",
+		"php":  "<?php function run($a, $b = a()) {}",
+		"py":   "def run(a, b=a()): pass",
+		"rb":   "def run(a, b = a()); end",
+		"rs":   "fn run(a: i32, b: i32) { let f = |a, b| a; }",
+		"ts":   "function run(a: number, b = a()) { let c = 1, d = 2 }",
+		"tsx":  "function run(a: number, b = a()) { let c = 1, d = 2 }",
+	} {
+		t.Run(surface, func(t *testing.T) {
+			t.Parallel()
+			root := surfaceTree(t, surface, src).Root()
+			if !has(root, func(n Node) bool { return len(n.All(PartParameters)) > 1 }) {
+				t.Error("no list of parameters")
+			}
+			told := map[string]bool{}
+			for _, src := range append([]string{src}, sources[surface]...) {
+				has(surfaceTree(t, surface, src).Root(), func(n Node) bool {
+					for _, p := range n.Parts() {
+						for i, x := range n.All(p) {
+							for _, y := range n.All(p)[:i] {
+								shape := fmt.Sprintf("%s: %s and %s in %s of %s", surface, y.Kind(), x.Kind(), p, n.Kind())
+								if x.Span().Start < y.Span().End && y.Span().Start < x.Span().End && !told[shape] {
+									told[shape] = true
+									t.Errorf("%s overlap: %q and %q", shape, src[y.Span().Start:y.Span().End], src[x.Span().Start:x.Span().End])
+								}
+							}
+						}
+					}
+					return false
+				})
+			}
+		})
+	}
+}
+
 func surfaceTree(t *testing.T, surface, src string) *Tree {
 	t.Helper()
 	i := slices.IndexFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == surface })
