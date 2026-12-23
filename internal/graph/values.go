@@ -353,7 +353,7 @@ func (f *frame) call(v *Value) {
 		v.Type = "array"
 	}
 	o.Membership = f.lookup(target, o)
-	o.goResults = target.goResults
+	o.ResultTypes = target.goResults
 	o.FailureExits = target.failureExits
 	o.FailureTypes = target.failureTypes
 	o.AlwaysThrows = target.alwaysThrows

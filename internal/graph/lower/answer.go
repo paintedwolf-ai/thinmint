@@ -137,7 +137,7 @@ func (c call) answering() (*graph.Value, bool) {
 	}
 	if replaced == no {
 		// The call of the original stands for itself.
-		v.Origin.Production, v.Origin.Target, v.Origin.StableTarget = false, "", ""
+		v.Origin.Production, v.Origin.MayBeProduction, v.Origin.Target, v.Origin.StableTarget = false, false, "", ""
 	}
 	if inner != nil {
 		return inner, true

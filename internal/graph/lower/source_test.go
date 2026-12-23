@@ -145,6 +145,7 @@ func (w written) Touches(n syntax.Node) resolve.Touch {
 
 func (written) Member(resolve.Identity, syntax.Node) resolve.Identity              { return resolve.Identity{} }
 func (written) Named(resolve.Identity, string) resolve.Identity                    { return resolve.Identity{} }
+func (written) TestCode(syntax.Node) (is, known bool)                              { return true, true }
 func (written) Registers(string, resolve.Identity) (*frameworks.LifecycleRow, int) { return nil, 0 }
 func (written) Handle(string, string) bool                                         { return true }
 

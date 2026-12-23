@@ -60,7 +60,11 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.frame = w.globals
 	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}}).run()
-	w.uncalled()
+	body := t.Body
+	if !body.Valid() {
+		body = t.Declaration
+	}
+	w.uncalled(body)
 	w.finish()
 	w.assumed(t.Assumed...)
 	w.test.BuildFlows()
