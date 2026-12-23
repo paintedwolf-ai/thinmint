@@ -140,8 +140,12 @@ func Matcher(in Context, value syntax.Node) (Expression, bool) {
 	return r.read(value, r.equal)
 }
 
-// Facts is what a table needs to know of one call to choose its row.
-func Facts(in Context, one syntax.Node) frameworks.Call { return in.call(one).facts() }
+// Facts is what a table needs to know of one call to choose its row. relied gives
+// what the answers that were asked for assume.
+func Facts(in Context, one syntax.Node) (facts frameworks.Call, relied func() []resolve.Assumption) {
+	c := in.call(one)
+	return c.facts(), func() []resolve.Assumption { return c.relied }
+}
 
 // At finds what a source names in one call, by the names that the row gives its
 // parameters. If open is set, something there cannot be placed.
