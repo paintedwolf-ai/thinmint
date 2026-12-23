@@ -273,3 +273,4 @@ func discover(p program, set *frameworks.Set, support map[string][]byte, t *synt
 	}
 	return f.tests, f.open
 }
+func (d *double) Spelling(syntax.Node) (string, bool) { return "", false }

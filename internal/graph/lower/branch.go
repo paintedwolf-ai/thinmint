@@ -143,6 +143,9 @@ func (b *branching) anyArm(arms []syntax.Node) {
 				b.now.paths[i].unknown = b.now.paths[i].unknown || b.n.Attr(syntax.AttrDecided) == "build"
 			}
 		}
+		if test := arm.One(syntax.PartTest); test.Valid() && b.n.Attr(syntax.AttrDecided) != "build" {
+			b.run(test) // what the arm waits for
+		}
 		b.arm(arm, nil, nil, false)
 		ended = append(ended, b.now)
 		if known {
