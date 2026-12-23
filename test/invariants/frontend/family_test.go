@@ -87,13 +87,14 @@ func TestAssumptionsAreListed(t *testing.T) {
 		n         int
 	}{
 		"listed":                      {"internal/graph/lifecycle", use + listed + returned + "Mark }\n", 0},
+		"listed by checks":            {"internal/graph/checks", use + listed + returned + "Mark }\n", 0},
 		"text where it is made":       {"internal/graph/lifecycle", use + returned + "\"no plugin acts on it\" }\n", 1},
 		"second list":                 {"internal/graph/lifecycle", use + listed + "const Other resolve.Assumes = \"other\"\n", 1},
-		"package that may not assume": {"internal/graph/checks", use + listed, 1},
-		"conversion":                  {"internal/graph/checks", use + "func Why(s string) resolve.Assumes { return resolve.Assumes(s) }\n", 1},
-		"reason that is passed on":    {"internal/graph/checks", use + returned + "resolve.CodeRan }\n", 0},
-		"no reason":                   {"internal/graph/checks", use + "func None(a resolve.Assumes) bool { return a == \"\" }\n", 0},
-		"text of its own":             {"internal/graph/checks", "const Mark = \"no plugin acts on it\"\n", 0},
+		"package that may not assume": {"internal/graph/lower", use + listed, 1},
+		"conversion":                  {"internal/graph/lower", use + "func Why(s string) resolve.Assumes { return resolve.Assumes(s) }\n", 1},
+		"reason that is passed on":    {"internal/graph/lower", use + returned + "resolve.CodeRan }\n", 0},
+		"no reason":                   {"internal/graph/lower", use + "func None(a resolve.Assumes) bool { return a == \"\" }\n", 0},
+		"text of its own":             {"internal/graph/lower", "const Mark = \"no plugin acts on it\"\n", 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
