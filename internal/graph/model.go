@@ -293,6 +293,13 @@ func (t *Test) leavesBehind(ex *Exit, c *Check) bool {
 	return false
 }
 
+// OnlyPerhapsRuns says that c stands outside t, in a function that t gave to other
+// code and that nothing is known to call. It may check for t, but is no check of t.
+func (t *Test) OnlyPerhapsRuns(c *Check) bool {
+	return t != nil && (c.Path != t.Path || c.Start < t.Start || t.End < c.End) &&
+		slices.ContainsFunc(t.Regions, func(r *Region) bool { return r.MayBe == "uninvoked" && t.RegionEncloses(r, c) })
+}
+
 // IsIdle reports whether c is definitely unreachable (in an uninvoked region,
 // or not on any modeled path and preceded by an exit).
 func (t *Test) IsIdle(c *Check) bool {

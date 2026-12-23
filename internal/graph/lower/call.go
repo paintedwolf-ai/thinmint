@@ -294,7 +294,8 @@ func (c call) runsWhatItGets(s *summary, inTest bool) bool {
 }
 
 // mayRunIn leaves the test open where production code that was not entered was
-// given code of the test that checks something, also inside another value.
+// given code of the test that checks something, also inside another value. What
+// the framework runs by itself, such as the other tests of a class, is not that.
 func (w *walker) mayRunIn(given []*graph.Value) {
 	seen := map[*graph.Value]bool{}
 	var look func(v *graph.Value)
@@ -309,7 +310,7 @@ func (w *walker) mayRunIn(given []*graph.Value) {
 		}
 		if id := w.about[v].instance; id != nil && id.Outcome == resolve.Definite {
 			for _, m := range id.Decl.All(syntax.PartMembers) {
-				if m.Kind() == syntax.Function && !w.production(m) {
+				if m.Kind() == syntax.Function && !w.production(m) && !w.framework[m] {
 					w.mayRun(&closure{node: m, up: w.globals, self: v})
 				}
 			}
