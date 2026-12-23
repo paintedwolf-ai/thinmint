@@ -29,7 +29,8 @@ type Test struct {
 	Container             []string
 	Syntax                string
 	Skipped, HasSubtests  bool
-	MaySkip               bool // some path skips it, or may
+	MaySkip               bool   // some path skips it, or may
+	Handed                []Span // the functions that other code got from it, and may call
 	Unknowns              []*Unknown
 	Assumed               []Assumption
 	Reasons, Dependencies []string

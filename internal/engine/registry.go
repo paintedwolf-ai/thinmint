@@ -218,7 +218,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("on_modeled_path", qEarly, "fatality", "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or an unknown path precedes the check")
 	doc("all_paths_exit_before", qEarly, "fatality", "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws")
 	doc("checks_nothing_on", qEarly, "branches_and_loops", "No check runs on the control-flow path.", "the path is unknown or merged, or an unknown call on it gets a value that a check could be about")
-	doc("runs_in_another_test", qEarly, "fatality", "Another test of the file, such as another row or a caller of the same helper, runs the place of the check on a path on which it passes.", "another test of the file may run it, or no test of the file runs it and it is in a helper that other files can call")
+	doc("runs_in_another_test", qEarly, "fatality", "Another test of the file, such as another row or a caller of the same helper, runs the place of the check on a path on which it passes.", "another test of the file may run it, or no test of the file runs it and it is in a helper that other files can call or that a test gives to other code")
 	doc("modeled_check", qEarly, "checks", "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")
 
 	// What a check compares
