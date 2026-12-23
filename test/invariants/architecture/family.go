@@ -49,6 +49,7 @@ var allowedTestFields = map[string]bool{
 	"Elsewhere":       true,
 	"Assumed":         true,
 	"Unknowns":        true,
+	"Writes":          true,
 	"Reasons":         true,
 	"Dependencies":    true,
 	"Checks":          true,
