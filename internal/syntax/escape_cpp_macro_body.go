@@ -452,7 +452,7 @@ func (c *converter) cppRead(text string, from int, root *node) *cppSource {
 		},
 		declares: func(start, end int) bool {
 			first := cppOnly(c.cppParse("{"+text[start:end]+"}"), cppCompound)
-			return first != nil && first.NamedChildCount() > 0 && !c.within(first.NamedChild(0), cppStatement)
+			return first != nil && first.NamedChildCount() > 0 && !c.within(first.NamedChild(0), cppStatements)
 		},
 	}))
 	if s.tree = root; len(s.macros) > 0 || root == nil {

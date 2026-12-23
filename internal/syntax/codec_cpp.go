@@ -18,7 +18,7 @@ var (
 	cppCall, cppArgumentList, cppLambda        = cppNames.kind("call_expression"), cppNames.kind("argument_list"), cppNames.kind("lambda_expression")
 	cppAlias, cppFunction                      = cppNames.kind("alias_declaration"), cppNames.kind("function_declarator")
 	cppDefinition, cppFunctionDefinition       = cppNames.kind("preproc_def"), cppNames.kind("preproc_function_def")
-	cppStatement                               = cppNames.group("statement")
+	cppStatements                              = cppNames.group("statement")
 
 	cppArgumentsField, cppParameters, cppDeclarator = cppNames.field("arguments"), cppNames.field("parameters"), cppNames.field("declarator")
 	cppNameField, cppTypeField, cppValueField       = cppNames.field("name"), cppNames.field("type"), cppNames.field("value")

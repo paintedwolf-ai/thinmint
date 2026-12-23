@@ -19,9 +19,10 @@ type codeNames struct{ kinds, fields, groups []string }
 var namedInCode = map[string]*codeNames{}
 
 func namesIn(grammar string) *codeNames {
-	n := &codeNames{}
-	namedInCode[grammar] = n
-	return n
+	if namedInCode[grammar] == nil {
+		namedInCode[grammar] = &codeNames{}
+	}
+	return namedInCode[grammar]
 }
 
 func (n *codeNames) kind(name string) kindRef {

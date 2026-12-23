@@ -740,6 +740,9 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 		if w.Decode != "" {
 			pieces, ok := codecs[w.Decode].decode(literal{text: text, node: x.node, source: c.source})
 			if !ok || len(pieces) > 1 || len(pieces) == 1 && pieces[0].hole {
+				if x.node != nil {
+					x.node.read = x.node.NamedChildCount() == 0 // the text can hold values
+				}
 				return "", "undecoded text"
 			}
 			text = ""
@@ -783,16 +786,18 @@ func (c *converter) fold(it item, r *rule) *Draft {
 
 // decode reads a literal's text. One with a hole is a template, and one without
 // pieces is nothing.
-func (c *converter) decode(it item, r *rule) []*Draft {
+func (c *converter) decode(it item, r *rule) []*Draft { return c.decodeBy(codecs[r.Decode], it, r) }
+
+func (c *converter) decodeBy(codec codec, it item, r *rule) []*Draft {
 	span := spanOf(it)
-	codec := codecs[r.Decode]
 	pieces, ok := codec.decode(literal{text: c.text(it), node: it.node, source: c.source})
-	ok = codec.knowsAll(it.kids) && ok
 	for _, k := range it.kids {
-		if !broken(k.node) && codec.knowsAll([]kid{k}) {
-			k.node.read = true // the codec has read its text
+		carried := ok || k.node.NamedChildCount() == 0 || slices.ContainsFunc(pieces, func(p piece) bool { return p.node == k.node })
+		if carried && !broken(k.node) && codec.knowsAll([]kid{k}) {
+			k.node.read = true
 		}
 	}
+	ok = codec.knowsAll(it.kids) && ok
 	if ok && len(pieces) == 0 {
 		return nil
 	}

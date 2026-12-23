@@ -26,7 +26,7 @@ var (
 	rustTokenBindingPattern    = rustNames.kind("token_binding_pattern")
 	rustTokenRepetition        = rustNames.kind("token_repetition")
 	rustTokenRepetitionPattern = rustNames.kind("token_repetition_pattern")
-	rustTokenTree              = rustNames.kind("token_tree")
+	rustTokens                 = rustNames.kind("token_tree")
 	rustTokenTreePattern       = rustNames.kind("token_tree_pattern")
 	rustTypeItem               = rustNames.kind("type_item")
 
@@ -139,7 +139,7 @@ func keyworded(root *node, text []byte, from, to int) bool {
 	for n, inside := root, true; n != nil; n = n.after(root, inside) {
 		start, end := n.ByteRange()
 		// The words among tokens are read when the tokens are.
-		inside = n.IsNamed() && int(end) > from && int(start) < to && !n.is(rustTokenTree)
+		inside = n.IsNamed() && int(end) > from && int(start) < to && !n.is(rustTokens)
 		if inside && n.is(rustIdentifier) {
 			if _, found := slices.BinarySearch(strict, string(text[start:end])); found {
 				return true
@@ -374,7 +374,7 @@ func (c *converter) tokens(it item, from, to int) *Draft {
 	keep := func(root *node) {
 		for n, inside := root, true; n != nil; n = n.after(root, inside) {
 			switch {
-			case n.is(rustTokenTree, rustTokenRepetition, rustTokenTreePattern, rustTokenRepetitionPattern, rustTokenBindingPattern):
+			case n.is(rustTokens, rustTokenRepetition, rustTokenTreePattern, rustTokenRepetitionPattern, rustTokenBindingPattern):
 				inside = true
 			default:
 				if inside = false; n.IsNamed() {

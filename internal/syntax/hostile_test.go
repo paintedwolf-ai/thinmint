@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	ts "github.com/tree-sitter/go-tree-sitter"
+
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
@@ -88,6 +90,9 @@ func TestEverySourceHasATree(t *testing.T) {
 			for range 1500 {
 				src := mutated(rng, all)
 				_, err := guarded("a"+s.Extensions[0], func() (*Tree, error) { return parse("a"+s.Extensions[0], s, []byte(src)) })
+				if err == nil {
+					err = codecPanic(s, src)
+				}
 				if err != nil && !failed[err.Error()] {
 					failed[err.Error()] = true
 					t.Errorf("%v in %q", err, src)
@@ -111,6 +116,92 @@ func TestMissingOperands(t *testing.T) {
 			if x := surfaceTree(t, surface, src); !has(x.Root(), func(n Node) bool { return n.Kind() == Loss }) {
 				t.Errorf("%s %q shows no loss", surface, src)
 			}
+		}
+	}
+}
+
+// opened parses a source without converting it.
+func opened(s *language.Surface, src string) (*converter, item, error) {
+	m, err := mappings[s.Name+".yaml"]()
+	if err != nil {
+		return nil, item{}, err
+	}
+	left := leastWork
+	c := &converter{mapping: m, path: "a" + s.Extensions[0], source: []byte(src), left: &left, parser: ts.NewParser()}
+	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
+		return nil, item{}, err
+	}
+	root, err := c.parse(c.source)
+	return c, root, err
+}
+
+// codecPanic runs each codec on what its entry reads, without its guard.
+func codecPanic(s *language.Surface, src string) error {
+	c, root, err := opened(s, src)
+	if err != nil {
+		return err
+	}
+	defer c.parser.Close()
+	for n := root.node; n != nil; n = n.after(root.node, true) {
+		r := c.kinds[kindName(n)]
+		if r == nil || n.depth > maxDepth {
+			continue
+		}
+		if r = c.resolve(c.open(n), r); r.Decode == "" || r.finds() > 0 {
+			continue
+		}
+		if err := func() (err error) {
+			defer func() {
+				if p := recover(); p != nil {
+					err = fmt.Errorf("the codec %s fails: %v", r.Decode, p)
+				}
+			}()
+			codecs[r.Decode].read(literal{text: c.text(item{node: n}), node: n, source: c.source})
+			return nil
+		}(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// A codec that gives up says nothing of the values in its holes.
+func TestHoleOfALiteralThatIsNotRead(t *testing.T) {
+	t.Parallel()
+	give := codec{form: "text", knows: "string_content interpolation"}
+	for name, read := range map[string]func(literal) ([]piece, bool){
+		"early":  func(literal) ([]piece, bool) { return []piece{{}}, false },
+		"panics": func(literal) ([]piece, bool) { panic("out of range") },
+		"reads": func(l literal) ([]piece, bool) {
+			return []piece{{text: "a"}, {node: first(l.node, rubyHole)}}, true
+		},
+	} {
+		i := slices.IndexFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == "rb" })
+		c, root, err := opened(language.Surfaces()[i], `x = "a#{g}"`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.parser.Close()
+		give.read = read
+		it := c.open(first(root.node, kindRef{"string"}))
+		out := keep(c.decodeBy(give, it, &rule{Decode: "ruby_string"}), c.unread(it, nil))
+		count := 0
+		var walk func(d *Draft)
+		walk = func(d *Draft) {
+			if d.Kind == Name && d.Attrs[AttrText] == "g" {
+				count++
+			}
+			for _, children := range d.Parts {
+				for _, x := range children {
+					walk(x)
+				}
+			}
+		}
+		for _, d := range out {
+			walk(d)
+		}
+		if count != 1 {
+			t.Errorf("%s: g is in the tree %d times", name, count)
 		}
 	}
 }
@@ -189,11 +280,11 @@ func TestDroppedContentIsUnread(t *testing.T) {
 func TestUnknownChildOfALiteral(t *testing.T) {
 	t.Parallel()
 	c := codecs["go_string"]
-	kid := func(name string, named bool) kid { return kid{node: &node{symbol: &symbol{name, name, named}}} }
-	if !c.knowsAll([]kid{kid("'\"'", false), kid("escape_sequence", true)}) {
+	child := func(name string, named bool) kid { return kid{node: &node{symbol: &symbol{name, name, named}}} }
+	if !c.knowsAll([]kid{child("'\"'", false), child("escape_sequence", true)}) {
 		t.Error("a child that is listed is unknown")
 	}
-	if c.knowsAll([]kid{kid("escape_sequence", true), kid("interpolation", true)}) {
+	if c.knowsAll([]kid{child("escape_sequence", true), child("interpolation", true)}) {
 		t.Error("a child that is not listed is known")
 	}
 }
