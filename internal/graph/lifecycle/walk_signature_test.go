@@ -16,11 +16,10 @@ import (
 func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 	t.Parallel()
 
-	t.Run("real ts call signature without body", func(t *testing.T) {
+	t.Run("real tsx call signature without body", func(t *testing.T) {
 		t.Parallel()
 		files := map[string]string{
-			"package.json": `{"devDependencies":{"vitest":"^1.0.0"}}`,
-			"a.test.ts": "import { test } from 'vitest'\n\n" +
+			"a.test.tsx": "import { test } from 'vitest'\n\n" +
 				"export interface Formatter {\n" +
 				"  (input: string): string\n" +
 				"}\n" +
