@@ -116,8 +116,19 @@ func TestDefectLeavesTheComparisonOpen(t *testing.T) {
 			if want := (map[string]bool{"test_a": false, "test_b": broken != "", "test_c": false}); fmt.Sprint(unproven) != fmt.Sprint(want) {
 				t.Errorf("not known to be new: %v, want %v", unproven, want)
 			}
-			if e := base.Run.Errors; broken != "" && (len(e) != 1 || !strings.HasPrefix(e[0].Reason, inBase+"test_b")) || broken == "" && len(e) != 0 {
-				t.Errorf("errors %v", e)
+			// The rules about what changed read both revisions, so they fail as well.
+			inBaseOnly := 0
+			for _, e := range base.Run.Errors {
+				reason, was := strings.CutPrefix(e.Reason, inBase)
+				if was {
+					inBaseOnly++
+				}
+				if !strings.HasPrefix(reason, "test_b (line 20)") {
+					t.Errorf("error of another test: %v", e)
+				}
+			}
+			if broken != "" && inBaseOnly != 1 || broken == "" && len(base.Run.Errors) != 0 {
+				t.Errorf("errors %v", base.Run.Errors)
 			}
 		})
 	}
