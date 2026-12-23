@@ -231,9 +231,7 @@ func (c call) apply(fn *closure) *graph.Value {
 // and what is in the values that it can reach. lost says that what the call was
 // given is lost already.
 func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
-	for _, b := range s.writes {
-		spread{&c.state}.lose(c.slotOf(b), by)
-	}
+	c.loseWritten(s, by)
 	spread{&c.state}.done(s.changes, by, func(of changing) []*graph.Value {
 		if of.of != aVariable && lost {
 			return nil

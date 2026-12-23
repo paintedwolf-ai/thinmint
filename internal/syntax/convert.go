@@ -22,6 +22,7 @@ type converter struct {
 	looking bool              // a condition is tested, which reads and takes nothing
 	soFar   []*Draft          // what the fold being read has made
 	top     *rule             // the case of its entry that takes an error
+	root    *node             // of the tree that the file is read from
 	tights  map[uintptr]tight // by the groups that a mapping gives
 }
 
