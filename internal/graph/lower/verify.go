@@ -325,35 +325,8 @@ func (e *expectation) kept(in *state) bool {
 	}) && !slices.ContainsFunc(in.test.Operations, func(op *graph.Operation) bool { return !op.MockSetup && reaches(op, e.double) })
 }
 
-// unverified leaves open the expected calls that a test can end without
-// verifying, if something got the double: that may verify it, and the double
-// itself may have checked the calls that came.
-func (w *walker) unverified() {
-	end := w.now
-	ends := slices.Clone(end.paths)
-	for _, l := range w.out {
-		if !l.exit.Implicit && l.exit.Check == nil {
-			ends = append(ends, l.flow.paths...)
-		}
-	}
-	for _, e := range w.standing.expected {
-		if e.kept(&w.state) {
-			continue
-		}
-		for _, p := range ends {
-			w.now = flow{paths: []path{p}, env: end.env}
-			if w.everywhere(e) == no || slices.ContainsFunc(e.made, func(c *graph.Check) bool { return w.everywhere(c) == yes }) {
-				continue
-			}
-			w.unknown(unknown{reason: "an expected call that nothing is known to verify", at: e.step.At, extent: graph.CallExtent, reach: []*graph.Value{e.double}, mayCheck: true})
-			break
-		}
-	}
-	w.now = end
-}
-
 // settlesAtOnce says that a value is certainly not an async function.
-func (w *state) settlesAtOnce(v *graph.Value) bool {
+func (w *knowledge) settlesAtOnce(v *graph.Value) bool {
 	known := w.about[v]
 	return known.runs != nil && !known.runs.node.Has(syntax.IsAsync) || known.class.Valid() || known.literal != nil
 }

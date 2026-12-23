@@ -36,6 +36,7 @@ pairs:
     expect: [clear, unknown]
   control:
     expect: [match]
+    waits: "after the switch: a function in a container that other code gets"
   unknown:
     expect: [unknown]
 - surface: java

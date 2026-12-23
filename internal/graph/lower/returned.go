@@ -131,10 +131,14 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 
 // computes says that a value follows from literals of one kind by arithmetic or
 // a comparison, which no code of the project takes part in.
-func (w *state) computes(v *graph.Value) bool {
-	form := ""
+func (w *knowledge) computes(v *graph.Value) bool {
+	form, products, seen := "", false, map[*graph.Value]bool{}
 	var only func(*graph.Value) bool
 	only = func(v *graph.Value) bool {
+		if seen[v] {
+			return true // or the answer is no already
+		}
+		seen[v] = true
 		if l := w.about[v].literal; l != nil {
 			same := form == "" || form == l.Form
 			form = l.Form
@@ -143,12 +147,8 @@ func (w *state) computes(v *graph.Value) bool {
 		if v.Kind != expressionKind || len(v.Args) == 0 || !slices.Contains([]string{"+", "-", "*", "==", "!="}, v.Name) {
 			return false
 		}
+		products = products || v.Name == "-" || v.Name == "*"
 		return !slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return !only(a) })
 	}
-	return only(v) && (form == "number" || !contains(v, "-", "*"))
-}
-
-// contains says that one of some operators takes part in a value.
-func contains(v *graph.Value, operators ...string) bool {
-	return v.Kind == expressionKind && (slices.Contains(operators, v.Name) || slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return contains(a, operators...) }))
+	return only(v) && (form == "number" || !products)
 }

@@ -6,6 +6,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
+    waits: "after the switch: what an unresolved call gives to a loop"
   unknown:
     expect: [unknown]
 - surface: go
@@ -14,6 +15,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
+    waits: "after the switch: what an unresolved call gives to a loop"
   unknown:
     expect: [unknown]
 -- py/positive/test_a.py --

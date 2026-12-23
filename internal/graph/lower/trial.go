@@ -36,15 +36,19 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	surface := t.Declaration.Tree().Surface()
 	relies := &reliance{}
 	l = l.noting(relies)
+	values := &maker{&graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}}
+	places := newMemory()
 	w := &walker{state{
-		Lowerer: l,
-		relies:  relies,
-		family:  &family{started: started, ran: map[syntax.Node][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
-		maker:   maker{&graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}},
-		kinds:   kinds{l.meanings, &surface.Rules, surface.Name},
-		now:     flow{paths: []path{{}}, env: &env{}},
-		memory:  newMemory(),
-		bounds:  bounds{reached: map[string]bool{}},
+		Lowerer:   l,
+		relies:    relies,
+		family:    &family{started: started, ran: map[syntax.Node][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
+		maker:     values,
+		memory:    places,
+		knowledge: knowledge{values, kinds{l.meanings, &surface.Rules, surface.Name}},
+		scope: scope{
+			ways:  ways{maker: values, memory: places, now: flow{paths: []path{{}}, env: &env{}}, bounds: bounds{reached: map[string]bool{}}},
+			names: l.meanings,
+		},
 	}}
 	if t.Framework != "" {
 		w.runners = []string{t.Framework}
@@ -58,7 +62,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 		body = t.Declaration
 	}
 	w.relies.add(t.Assumed...)
-	w.closes(body)
+	closing{w}.closes(body)
 	share(w.members, w.perhaps)
 	for _, one := range w.members {
 		one.BuildFlows()
@@ -75,16 +79,6 @@ func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 		w.test.Container = append(w.test.Container, s.Name)
 	}
 	w.test.Span = w.span(t.Declaration)
-}
-
-// closes ends the facts of a test whose code has run.
-func (w *walker) closes(body syntax.Node) {
-	w.members = append(w.members, w.test)
-	w.uncalled(body)
-	w.unverified()
-	w.unused()
-	w.finish()
-	w.assumed()
 }
 
 func (t *trial) run() {
@@ -177,8 +171,10 @@ func (t *trial) replaced(run func()) {
 		} else if a.Kind() != syntax.Name {
 			continue
 		}
-		for _, d := range (stage{&t.state}).among(t.eval(a)) {
-			made = append(made, d)
+		for _, d := range (stage{&t.state}).among(t.eval(a), map[*graph.Value]bool{}) {
+			if !slices.Contains(made, d) {
+				made = append(made, d)
+			}
 			t.filled[a], t.filled[a.Parent()] = d.value, d.value
 		}
 	}

@@ -99,7 +99,7 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 }
 
 // typeTells notes the type outside the project that a function declares for v.
-func (w *walker) typeTells(v *graph.Value, t syntax.Node) {
+func (w *state) typeTells(v *graph.Value, t syntax.Node) {
 	if id, ok := outside(w.Lowerer, t); ok {
 		known := w.about[v]
 		known.declared = &id
@@ -141,7 +141,7 @@ func mayDiffer(w *state, n syntax.Node) bool {
 
 // ofLanguage is the type of a value that the language itself has, whose methods
 // the project cannot change.
-func (w *state) ofLanguage(v *graph.Value) (resolve.Identity, bool) {
+func (w *knowledge) ofLanguage(v *graph.Value) (resolve.Identity, bool) {
 	known := w.about[v]
 	rules := w.rules
 	if v == nil || v.Unknown {
