@@ -1,0 +1,75 @@
+obligation: "A method that checks and is given to other code may check for the test."
+pairs:
+- surface: py
+  rule: T702
+  target: "test_shop.py::test_keep"
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    note: "track may call it"
+-- py/positive/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+
+
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import shop
+
+
+class TestShop:
+    def assert_ok(self, x=1):
+        assert x == 1
+
+    def test_keep(self):
+        shop.price(2)
+-- py/control/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+
+
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+class TestShop:
+    def assert_ok(self, x=1):
+        assert x == 1
+
+    def test_keep(self):
+        self.assert_ok(shop.price(2))
+-- py/unknown/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+
+
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import shop
+
+
+class TestShop:
+    def assert_ok(self, x=1):
+        assert x == 1
+
+    def test_keep(self):
+        shop.keep(self.assert_ok)
