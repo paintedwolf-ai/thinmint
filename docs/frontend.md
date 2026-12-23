@@ -117,7 +117,6 @@ func (p *Program) Type(n syntax.Node) Identity // established type of an express
 func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool)
 func (p *Program) Constant(n syntax.Node) (Constant, bool)
 func (p *Program) Touches(n syntax.Node) Touch // reads, writes and captures inside n
-func (p *Program) Uses(b Binding) []syntax.Node
 func (p *Program) Dependencies(path string) []string
 
 type Identity struct {
@@ -809,6 +808,7 @@ counted as a file without tests. A language is listed until every one of its
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
+| `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package, module, loaded | Which other files share top-level names? |
 | `scope.spaces` | set of function, method, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. With `method`, that holds for the members of a type and not for other names, as in Rust. |
@@ -1803,6 +1803,13 @@ nothing, and the test runs on the assumption that no installed plugin acts on it
 a plugin, so each is searched for them. `configured` lists the options of the runner that
 select tests by marks. A mark that one of these reads leaves unknown whether the test
 runs. So does any mark if a name there is not constant.
+
+`declared` on `marks` says how a project declares a mark as its own, which needs no
+assumption: `option` names the option of the runner that lists them, one to a line, in
+the settings of any directory around the test. `by` is a member that code calls with
+that option and a line, and `in` lists the names of the files around the test that can
+do so. The name ends at the first `:` or `(`. A line that is not constant declares
+nothing. What the project's own code does with the mark stays as unknown as before.
 
 A table can state once for its framework the `settings`: the files that the runner reads
 its configuration from. They stand in the order in which it looks for them in one

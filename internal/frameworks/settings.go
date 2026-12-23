@@ -3,6 +3,8 @@ package frameworks
 import (
 	"errors"
 	"fmt"
+	"path"
+	"slices"
 )
 
 // SettingsFile is a configuration file that the runner of a framework reads. In
@@ -24,6 +26,14 @@ func (s *Set) Settings(framework string) []SettingsFile {
 	return nil
 }
 
+// Configures reports whether the runner of some framework reads its settings
+// from a file. Who reads a project has to pass these files on.
+func (s *Set) Configures(file string) bool {
+	return slices.ContainsFunc(s.tables, func(t *Table) bool {
+		return slices.ContainsFunc(t.Settings, func(f SettingsFile) bool { return f.File == path.Base(file) })
+	})
+}
+
 // settle checks that each framework states its settings once, and that it does so
 // if a row names an option of them.
 func (s *Set) settle() error {
@@ -38,7 +48,7 @@ func (s *Set) settle() error {
 	for _, t := range s.tables {
 		for _, name := range sortedNames(t.Lifecycle) {
 			for _, r := range t.Lifecycle[name] {
-				named := r.Convention != nil && r.Convention.Configured != nil || r.Marks != nil && (r.Marks.Configured != nil || r.Marks.Given != nil)
+				named := r.Convention != nil && r.Convention.Configured != nil || r.Marks != nil && (r.Marks.Configured != nil || r.Marks.Given != nil || r.Marks.Declared != nil)
 				if named && !stated[t.Framework] {
 					errs = append(errs, fmt.Errorf("%s: %s names an option, and no table states the settings of %s", t.Name, name, t.Framework))
 				}

@@ -366,7 +366,7 @@ func (c *converter) text(it item) string {
 func (c *converter) find(it item, r *rule) []item {
 	it.kids = c.limit(it.kids, r)
 	var out []item
-	free := func(k kid) bool { return k.node.claimed == nil }
+	free := func(k kid) bool { return k.node.claimed == nil || !k.node.IsNamed() } // a sibling only passes over a token
 	switch {
 	case r.Self:
 		out = []item{it}
