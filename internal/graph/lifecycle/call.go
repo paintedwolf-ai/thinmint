@@ -84,6 +84,9 @@ func (e *engine) chainRoles(n syntax.Node, depth int) (roles []role, open syntax
 		}
 		id := e.Identity(chain[i].expr)
 		m, ok := e.Row(surface(n), id)
+		if ok {
+			m, ok = m.By("call")
+		}
 		if !ok {
 			m, ok = e.made(surface(n), id, depth)
 		}

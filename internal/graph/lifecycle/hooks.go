@@ -205,7 +205,7 @@ func doubt(d declared, f *found) string {
 func alone(all []declared, d declared) bool {
 	n := 0
 	for _, o := range all {
-		if o.row.When == d.row.When && o.row.Each == d.row.Each {
+		if o.row.When == d.row.When && o.row.Each == d.row.Each && o.row.First == d.row.First {
 			n++
 		}
 	}
