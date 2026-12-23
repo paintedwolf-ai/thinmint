@@ -3,5 +3,5 @@ framework: python
 surfaces: [py]
 bind: [{import: multiprocessing}]
 names:
-  Lock: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  Lock: {effect: resource, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   RLock: Lock

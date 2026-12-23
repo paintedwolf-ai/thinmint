@@ -3,5 +3,5 @@ framework: python
 surfaces: [py]
 bind: [{import: threading}]
 names:
-  Lock: {effect: scoped_state}
+  Lock: {effect: resource}
   RLock: Lock

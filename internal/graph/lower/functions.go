@@ -6,7 +6,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // functions makes the values of functions and classes that a test declares.
@@ -90,10 +89,10 @@ func (w functions) nested(n syntax.Node) *graph.Value {
 	return v
 }
 
-// annotated evaluates what stands on a function or class. The result passes a
-// value to each of them, the nearest first, where the language lets it put
-// something else in its place. What the language itself provides runs nothing of
-// the project, nor does what a row describes so.
+// annotated evaluates what stands on a function or class. Unmodeled decorators
+// leave the decorated value opaque without symbolically entering them, while
+// rows explicitly marked inert are skipped after evaluating any factory
+// arguments.
 func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 	var by []call
 	if w.rules.NameReplaces == language.Yes {
@@ -103,17 +102,16 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 				by = append(by, call{walker: w.walker, at: a, arguments: w.given(a)})
 				continue
 			}
-			if id := w.Identity(value); id.Outcome == resolve.External && slices.Contains(w.rules.ImportImplicit.Modules, id.Module) {
-				continue
-			}
-			if of := value.One(syntax.PartObject); value.Kind() == syntax.Member && of.Kind() == syntax.Name && of.Name() == n.Name() {
-				continue // another part of the same property
-			}
 			named := value
 			if value.Kind() == syntax.Call {
 				named = value.One(syntax.PartCallee)
 			}
 			if r := w.Row(named); r != nil && r.Effect == "none" {
+				if value.Kind() == syntax.Call {
+					for _, arg := range value.All(syntax.PartArguments) {
+						w.value(arg)
+					}
+				}
 				continue
 			}
 			by = append(by, call{walker: w.walker, at: a, callee: w.eval(value)})
@@ -122,11 +120,11 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 	return func(v *graph.Value) *graph.Value {
 		for _, c := range slices.Backward(by) {
 			c.arguments = append([]argument{{value: v}}, c.arguments...)
+			reason := "an unmodeled decorator"
 			if c.at.Kind() == syntax.Opaque {
-				v = c.unresolved(c.at.Attr(syntax.AttrReason))
-				continue
+				reason = c.at.Attr(syntax.AttrReason)
 			}
-			v = c.perform()
+			v = c.unresolved(reason)
 		}
 		return v
 	}

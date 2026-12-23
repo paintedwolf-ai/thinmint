@@ -400,6 +400,94 @@ def callback_op(cb):
 	}
 }
 
+// Decorator factory arguments are evaluated even when the decorator row is
+// inert, non-property same-named decorators run or stay open, and non-inert
+// builtins are not silently skipped as transparent decorators.
+func TestAnnotatedDecoratorSoundness(t *testing.T) {
+	// 1. Inert decorator factory (@functools.wraps(choose())) still evaluates
+	// its argument: mutation, assertion, and throw are observed vs plain control.
+	mut := testOf(t, "py", "global n\nn = 1\n@functools.wraps(choose())\ndef f():\n    pass\nif n == 1:\n    return",
+		"import functools\nn = 0\ndef choose():\n    global n\n    n = 2\n    return lambda: None")
+	plain := testOf(t, "py", "global n\nn = 1\n@functools.wraps(base)\ndef f():\n    pass\nif n == 1:\n    return",
+		"import functools\nn = 0\ndef base():\n    pass")
+	if returned(mut) != never || returned(plain) != always {
+		t.Errorf("factory arg mutation: mut=%s (want %s), plain=%s (want %s)", returned(mut), never, returned(plain), always)
+	}
+
+	checksArg := testOf(t, "py", "@functools.wraps(choose())\ndef f():\n    pass",
+		"import functools\ndef choose():\n    assert 1 == 2\n    return lambda: None")
+	plainNoCheck := testOf(t, "py", "@functools.wraps(base)\ndef f():\n    pass",
+		"import functools\ndef base():\n    pass")
+	if len(checksArg.Checks) != 1 || len(plainNoCheck.Checks) != 0 {
+		t.Errorf("factory arg assertion: got %d checks (want 1), control %d (want 0)", len(checksArg.Checks), len(plainNoCheck.Checks))
+	}
+
+	throwsArg := testOf(t, "py", "try:\n    @functools.wraps(choose())\n    def f():\n        pass\nexcept ValueError:\n    return",
+		"import functools\ndef choose():\n    raise ValueError('boom')")
+	plainNoThrow := testOf(t, "py", "try:\n    @functools.wraps(base)\n    def f():\n        pass\nexcept ValueError:\n    return",
+		"import functools\ndef base():\n    pass")
+	if returned(throwsArg) != always || returned(plainNoThrow) != never {
+		t.Errorf("factory arg throw: throws=%s (want %s), plain=%s (want %s)", returned(throwsArg), always, returned(plainNoThrow), never)
+	}
+
+	// 2. Same-named member decorators (@x.decorate on def x, or @p.setter) are
+	// not skipped by name; unmodeled decorators leave state uncertain without
+	// symbolically entering them, unlike @property.
+	fakeProp := testOf(t, "py", "global n\nn = 1\nx = Maker()\n@x.decorate\ndef x():\n    pass\nif n == 1:\n    return",
+		"n = 0\nclass Maker:\n    def decorate(self, fn):\n        global n\n        n = 2\n        return fn")
+	unmodeledSetter := testOf(t, "py", "global n\nn = 1\nclass A:\n    @property\n    def p(self):\n        return 1\n    @p.setter\n    def p(self, v):\n        pass\nif n == 1:\n    return",
+		"n = 0")
+	plainProp := testOf(t, "py", "global n\nn = 1\nclass A:\n    @property\n    def p(self):\n        return 1\nif n == 1:\n    return",
+		"n = 0")
+	if returned(fakeProp) != maybe || returned(unmodeledSetter) != maybe || returned(plainProp) != always {
+		t.Errorf("same-named decorator: fakeProp=%s (want %s), unmodeledSetter=%s (want %s), plainProp=%s (want %s)",
+			returned(fakeProp), maybe, returned(unmodeledSetter), maybe, returned(plainProp), always)
+	}
+
+	// 3. Builtins that are not modeled as inert decorators (e.g. @eval) are not
+	// silently skipped, unlike @staticmethod.
+	nonInertBuiltin := testOf(t, "py", "@eval\ndef f():\n    pass", "")
+	inertBuiltin := testOf(t, "py", "class A:\n    @staticmethod\n    def f():\n        pass", "")
+	if len(nonInertBuiltin.Unknowns) == 0 || len(inertBuiltin.Unknowns) != 0 {
+		t.Errorf("builtin decorator: @eval unknowns=%d (want >0), @staticmethod unknowns=%d (want 0)", len(nonInertBuiltin.Unknowns), len(inertBuiltin.Unknowns))
+	}
+
+	// 4. An unmodeled class decorator that may replace __exit__ makes the class
+	// opaque both at module level and inside the test, so a failure inside the
+	// with block is not assumed to propagate; undecorated and @typing.final
+	// controls still propagate.
+	const sessionMethods = "    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return None\n"
+	const quietDef = "import typing\ndef quiet(cls):\n    cls.__exit__ = lambda self, *a: True\n    return cls\n"
+	for _, tc := range []struct {
+		name, body, rest, want string
+	}{
+		{"module @quiet", "with Session():\n    raise ValueError()\nreturn", quietDef + "@quiet\nclass Session:\n" + sessionMethods, maybe},
+		{"module undecorated", "with Session():\n    raise ValueError()\nreturn", quietDef + "class Session:\n" + sessionMethods, never},
+		{"module @typing.final", "with Session():\n    raise ValueError()\nreturn", quietDef + "@typing.final\nclass Session:\n" + sessionMethods, never},
+		{"local @quiet", "@quiet\nclass Session:\n" + sessionMethods + "with Session():\n    raise ValueError()\nreturn", quietDef, maybe},
+		{"local undecorated", "class Session:\n" + sessionMethods + "with Session():\n    raise ValueError()\nreturn", quietDef, never},
+		{"local @typing.final", "@typing.final\nclass Session:\n" + sessionMethods + "with Session():\n    raise ValueError()\nreturn", quietDef, never},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := returned(testOf(t, "py", tc.body, tc.rest)); got != tc.want {
+				t.Errorf("%s: returns %s, want %s", tc.name, got, tc.want)
+			}
+		})
+	}
+
+	// 5. threading.Lock is modeled as effect: resource (not scoped_state), so it
+	// propagates failures from its with block without setting MockSetup.
+	lockTest := testOf(t, "py", "with threading.Lock():\n    raise ValueError()\nreturn", "import threading")
+	if got := returned(lockTest); got != never {
+		t.Errorf("threading.Lock with raise: returns %s, want %s", got, never)
+	}
+	for _, op := range lockTest.Operations {
+		if op.MockSetup {
+			t.Errorf("threading.Lock operation %q set MockSetup=true, want false", op.Name)
+		}
+	}
+}
+
 const (
 	goCounter = "type C struct{ n int }\nfunc (c *C) Inc() { c.n++ }\nfunc (c *C) Get() int { return c.n }"
 	pyCounter = "class C:\n    def __init__(self):\n        self.n = 0\n    def inc(self):\n        self.n += 1\n    def get(self):\n        return self.n"
@@ -560,16 +648,16 @@ var changes = []change{
 		changed: "global n\nn = 1\nclass A(Base, sides=4):\n    pass\nif n == 1:\n    return", now: maybe,
 		control: "global n\nn = 1\nclass A(Base):\n    pass\nif n == 1:\n    return", still: always},
 	{name: "function that stands on a class", surface: "py",
-		rest: "def mark(c):\n    raise ValueError()", controlRest: "def mark(c):\n    return c",
-		changed: "@mark\nclass A:\n    pass\nreturn", now: never,
-		control: "@mark\nclass A:\n    pass\nreturn", still: always},
+		rest: "def mark(c):\n    global n\n    n = 2\n    return c", controlRest: "import typing",
+		changed: "global n\nn = 1\n@mark\nclass A:\n    pass\nif n == 1:\n    return", now: maybe,
+		control: "global n\nn = 1\n@typing.final\nclass A:\n    pass\nif n == 1:\n    return", still: always},
 	{name: "function that stands on a method", surface: "py",
-		rest: "def mark(c):\n    raise ValueError()", controlRest: "def mark(c):\n    return c",
-		changed: "class A:\n    @mark\n    def go(self):\n        pass\nreturn", now: never,
-		control: "class A:\n    @mark\n    def go(self):\n        pass\nreturn", still: always},
+		rest: "def mark(c):\n    global n\n    n = 2\n    return c", controlRest: "import typing",
+		changed: "global n\nn = 1\nclass A:\n    @mark\n    def go(self):\n        pass\nif n == 1:\n    return", now: maybe,
+		control: "global n\nn = 1\nclass A:\n    @typing.final\n    def go(self):\n        pass\nif n == 1:\n    return", still: always},
 	{name: "unknown function that stands on a method", surface: "py",
 		changed: "global n\nn = 1\nclass A:\n    @make\n    def p(self):\n        return 1\nif n == 1:\n    return", now: maybe,
-		control: "global n\nn = 1\nclass A:\n    @property\n    def p(self):\n        return 1\n    @p.setter\n    def p(self, v):\n        pass\nif n == 1:\n    return", still: always},
+		control: "global n\nn = 1\nclass A:\n    @property\n    def p(self):\n        return 1\nif n == 1:\n    return", still: always},
 
 	// What a resource does with a failure in its block, and what it gives.
 	{name: "resource whose method returns true", surface: "py",

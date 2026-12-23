@@ -326,9 +326,33 @@ func (w *state) importedLate(id resolve.Identity) bool {
 	})
 }
 
+// replacedByAnnotation reports whether n carries an annotation that can replace
+// it (where the language allows name replacement) and is not explicitly modeled
+// as an inert row.
+func (w *state) replacedByAnnotation(n syntax.Node) bool {
+	if w.rules.NameReplaces != language.Yes {
+		return false
+	}
+	for _, a := range n.All(syntax.PartAnnotations) {
+		value := a.One(syntax.PartValue)
+		if !value.Valid() {
+			return true
+		}
+		named := value
+		if value.Kind() == syntax.Call {
+			named = value.One(syntax.PartCallee)
+		}
+		if r := w.Row(named); r != nil && r.Effect == "none" {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // declared notes that a value is a function or class of the project.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
-	if id.Outcome != resolve.Definite {
+	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
 		return
 	}
 	switch id.Decl.Kind() {
