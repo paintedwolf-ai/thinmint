@@ -175,6 +175,11 @@ var claims = []claim{
 	{"a double for something else from another root", "py", "T609", "clear", "with patch('src.shop.load', return_value=2):\n        assert shop.price(1) == 2"},
 	{"a double from another root that ended", "py", "T609", "clear", "with patch('src.shop.price', return_value=2):\n        pass\n    assert shop.price(1) == 2"},
 
+	{"runs only", "py", "T702", "match", "shop.price(1)"},
+	{"a pair that a call gives", "py", "T702", "unknown", "a, b = shop.price(1)"},
+	{"a pair that is written", "py", "T702", "match", "a, b = shop.price(1), 2"},
+	{"a part of what a call gives", "py", "T702", "unknown", "for a, b in [shop.price(1)]:\n        pass"},
+
 	{"state of an object", "py", "T702", "clear", "c = shop.Cart()\n    c.add(2)\n    assert c.total() == 1"},
 }
 
