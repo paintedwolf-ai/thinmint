@@ -591,6 +591,7 @@ type Loop struct {
 	Guard   *Value
 	Element *Value
 	Checks  []*Check
+	Closed  bool // Checks lists every check that its body can make
 }
 
 // Extent bounds what an unknown can affect, from narrowest to widest.
@@ -819,10 +820,12 @@ func (v *Value) IsTestingHandle() bool {
 // ChecksClosed reports whether no unknown can hold a check on a value under
 // test. Unknown calls may still receive the testing handle and literals.
 func (t *Test) ChecksClosed() bool {
-	if t.Widest() > VariableExtent {
-		return false
-	}
-	for _, u := range t.Unknowns {
+	return t.Widest() <= VariableExtent && HoldNoCheck(t.Unknowns)
+}
+
+// HoldNoCheck says that none of some unknowns got a value under test.
+func HoldNoCheck(unknowns []*Unknown) bool {
+	for _, u := range unknowns {
 		if u.gotTested() {
 			return false
 		}
