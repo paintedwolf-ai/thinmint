@@ -68,6 +68,9 @@ func answers(w *walker) string {
 				is = "double"
 			}
 		}
+		if is == "" && op.Unknown {
+			is = "unknown"
+		}
 		if is != "" && (!slices.Contains(out, is) || is != "unknown") {
 			out = append(out, is)
 		}

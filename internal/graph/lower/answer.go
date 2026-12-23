@@ -3,6 +3,7 @@ package lower
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -73,7 +74,7 @@ func vague(s checks.Step) bool {
 // givenBy is the value that a row says a double gives.
 func (r *reading) givenBy(s checks.Step) *graph.Value {
 	for _, o := range s.Operands {
-		if o.Role != "result" {
+		if o.Role != frameworks.AsResult {
 			continue
 		}
 		if o.Node.Valid() {
