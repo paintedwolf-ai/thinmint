@@ -80,6 +80,13 @@ func (l *Lowerer) takesSelf(rules *language.Rules, fn syntax.Node) bool {
 		})
 }
 
+// namesBase says that a call runs no method, and gives the object as one of the
+// class above: super() in Python.
+func namesBase(rules *language.Rules, n syntax.Node) bool {
+	callee := n.One(syntax.PartCallee)
+	return rules.MemberSelf.FirstParameter && callee.Valid() && callee.Kind() == syntax.Name && slices.Contains(rules.MemberSelf.Base, callee.Name())
+}
+
 // passed is how a call writes an argument.
 type passed struct {
 	label  string

@@ -53,6 +53,18 @@ rules:
         from prod import tag
         def test_transformed():
             assert "ed!" in tag("red")
+  - name: py_untyped_result_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        from store import load
+        def tag(text):
+            return load(text)
+      test_t307.py: |
+        from prod import tag
+        def test_text_or_collection():
+            assert "re" in tag("red")
   - name: go_match
     surface: go
     expect: match
