@@ -187,6 +187,7 @@ func (p *Program) rename() {
 			names[d.name] = append(names[d.name], d)
 		}
 		f.owned = sync.OnceValue(f.listOwned) // it may have asked for the old names
+		f.rows.known.Clear()
 	}
 }
 

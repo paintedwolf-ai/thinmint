@@ -217,7 +217,11 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 	}
 	var seen, later []*decl
 	early, inDefault := false, c.inDefault(s)
-	for _, d := range own.of(c.file, c.name) {
+	ds := own.of(c.file, c.name)
+	if part == "" && !inDefault {
+		ds = c.near(s, own, ds)
+	}
+	for _, d := range ds {
 		if d.from == c.at || !c.file.holds(d, c.role) || c.covered(s, d) || part == syntax.PartOver && d.from == s || inDefault && !d.header {
 			continue
 		}

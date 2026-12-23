@@ -98,6 +98,7 @@ type file struct {
 	exportList func() (names []string, constant bool)
 	calls      func() callList
 	owned      func() map[owner][]*decl
+	rows       rows
 }
 
 // place is where a node stands.
