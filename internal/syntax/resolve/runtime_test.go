@@ -205,6 +205,99 @@ k()  #2
 	}
 }
 
+// A function that computes the names of a module answers a read through the
+// module, and not one inside it. A table that code writes answers both.
+func TestNamesInsideAModuleThatComputesSome(t *testing.T) {
+	t.Parallel()
+	const guarded = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from shop import Cart\n"
+	const reads = "def pay(cart: Cart):\n    cart.total()  #1\n    gone()  #2\n"
+	p := project(t, nil, map[string]string{
+		"shop.py":     "class Cart:\n    def total(self): pass\n",
+		"computes.py": guarded + "def __getattr__(name): return name\n" + reads,
+		"writes.py":   guarded + "for name in ['x']: globals()[name] = 1\n" + reads,
+		"plain.py":    guarded + reads,
+		"t.py":        "import computes, plain\ncomputes.gone()  #3\nplain.gone()  #4\n",
+	})
+	for _, file := range []string{"computes.py", "plain.py"} {
+		expect(t, p, file, []want{{"#1", "cart.total", "shop.py:2 function assumed"}})
+	}
+	expect(t, p, "writes.py", []want{{"#1", "cart.total", "unknown"}})
+	for _, w := range []struct{ file, mark, text, reason string }{
+		{"computes.py", "#2", "gone", undeclared}, {"plain.py", "#2", "gone", undeclared}, {"writes.py", "#2", "gone", unsure},
+		{"t.py", "#3", "computes.gone", unsure}, {"t.py", "#4", "plain.gone", absent},
+	} {
+		if id := p.Identity(at(t, p, w.file, w.mark, w.text)); id.Outcome != Unknown || id.Reason != w.reason {
+			t.Errorf("%s %s: got %s (%s), want unknown (%s)", w.file, w.text, said(id), id.Reason, w.reason)
+		}
+	}
+}
+
+// A module that writes the table of its names can bring any name with a
+// wildcard import. One that it nowhere names is assumed not to come from there. A
+// name that it gives only if some code ran does not replace an earlier one.
+func TestLaterImportOfAFileThatCanHoldAnyName(t *testing.T) {
+	t.Parallel()
+	const table = "for key in found: globals()[key] = found[key]\n"
+	later := map[string]string{
+		"silent":   table,
+		"through":  "from silent import *\n",
+		"computes": "def __getattr__(name): return name\n" + table,
+		"branch":   table + "if key:\n    def sort(): pass\n",
+		"tried":    table + "try:\n    from fast import sort\nexcept ImportError: pass\n",
+		"inside":   table + "def fill():\n    global sort\n    sort = key\n",
+		"deletes":  table + "del sort\n",
+		"text":     table + "globals()['sort'] = key\n",
+		"label":    table + "globals().update(sort=key)\n",
+		"runs":     table + "exec('def sort(): pass')\n",
+		"passes":   "from branch import *\n" + table,
+		"unread":   "from elsewhere import *\n" + table,
+		"set_from": table,
+		"listed":   "__all__ = ['other']\n" + table,
+		"sure":     "def sort(): pass\n",
+		"onward":   "from sure import *\n",
+		"may":      "if len:\n    def sort(): pass\n",
+		"may_try":  "try:\n    from fast import sort\nexcept ImportError: pass\n",
+		"may_pass": "from may import *\n",
+		"may_load": "if len:\n    from sure import *\n",
+	}
+	files := map[string]string{"sets.py": "import set_from\nset_from.sort = len\n"}
+	for name, text := range later {
+		files[name+".py"] = text
+		files["t_"+name+".py"] = "import math\ndef sort(): pass\nfrom " + name + " import *\nsort()  #1\nmath.prod()  #2\n"
+	}
+	files["other.py"] = "import t_silent, t_branch\nt_silent.sort()  #1\nt_branch.sort()  #2\n"
+	files["maybe.py"] = "import sys\nif sys.argv:\n    def sort(): pass\nelse:\n    from fast import sort\nfrom silent import *\nsort()  #1\n"
+	files["own.py"] = "import math\nfrom silent import *\ndef sort(): pass\nsort()  #1\n"
+	files["asks.py"] = "def sort(): pass\nfrom silent import *\ndef __getattr__(name): return name\n"
+	files["reads.py"] = "import asks\nasks.sort()  #1\nasks.gone()  #2\n"
+	p := project(t, nil, files)
+	own := func(name, more string) string { return "t_" + name + ".py:2 function" + more }
+	for name := range later {
+		file := "t_" + name + ".py"
+		switch name {
+		case "silent", "through", "computes":
+			expect(t, p, file, []want{{"#1", "sort", own(name, " assumed")}, {"#2", "math.prod", "external math.prod assumed"}})
+			for _, a := range p.Identity(at(t, p, file, "#1", "sort")).Assumed {
+				if a.Reason != ImportLacks || a.Name != "sort" || a.At.Kind() != syntax.Import {
+					t.Errorf("%s: the assumption is %v", file, a)
+				}
+			}
+		case "listed":
+			expect(t, p, file, []want{{"#1", "sort", own(name, "")}, {"#2", "math.prod", "external math.prod"}})
+		case "sure":
+			expect(t, p, file, []want{{"#1", "sort", "sure.py:1 function"}, {"#2", "math.prod", "external math.prod"}})
+		case "onward":
+			expect(t, p, file, []want{{"#1", "sort", "sure.py:1 function"}})
+		default:
+			expect(t, p, file, []want{{"#1", "sort", "unknown"}})
+		}
+	}
+	expect(t, p, "other.py", []want{{"#1", "t_silent.sort", own("silent", " assumed")}, {"#2", "t_branch.sort", "unknown"}})
+	expect(t, p, "reads.py", []want{{"#1", "asks.sort", "asks.py:1 function assumed"}, {"#2", "asks.gone", "unknown"}})
+	expect(t, p, "maybe.py", []want{{"#1", "sort", "unknown"}})
+	expect(t, p, "own.py", []want{{"#1", "sort", "own.py:3 function"}})
+}
+
 func TestKeysOfLiterals(t *testing.T) {
 	t.Parallel()
 	p := project(t, nil, map[string]string{

@@ -816,6 +816,7 @@ give the true answer or unknown.
 | `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. `later` lists what a function inside sees as well, because it runs when the rest has been declared: all of it in Python, and nothing in Java, where a lambda does not see a local declared below it. `owns` lists what hides an outer name in all of its scope, also where it has no value yet, as `let` does in JavaScript. With `itself`, a local is visible in its own value, as in C++. |
 | `scope.receiver` | declares, refers | What is a type argument of a receiver, as `T` in `func (l L[T])`? `declares`: the name of a type parameter. |
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
+| `scope.types` | declaration, value | What gives a variable its type if it states none? `declaration`: the first value, and later ones have to fit, as in Go. `value`: each value brings its own, so all have to agree. |
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
@@ -833,6 +834,8 @@ give the true answer or unknown.
 | `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. `getter` is the member of a value in a class body that gives what reading its name gives, as `__get__` does, and `getters` lists the types of the standard library that have it. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
+| `member.setters` | list of names | Which functions set the member of an object whose name they are given? |
+| `member.names` | lists of names for module, scope and object, of reads and of values | What gives all the names of something as a map, through which they can be set? `module` gives those of the file around the call, as `globals()` does, `scope` those of the class or file around it, and `object` those of the object it is given. `reads` lists the members of the map that change nothing, and `values` those that give out what the names hold: a list can then change there, and a number keeps its value. Code in a text, as in `exec("LIMIT = 5")`, is not read: a name that only such code sets keeps the value that the source gives it. |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
 | `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
 | `member.static` | shared, apart | Does an object also have the static members of its class? `apart`: neither side has those of the other, as in JavaScript and Ruby. |
@@ -1019,7 +1022,7 @@ wildcard imports, implicit imports.
   |---|---|---|
   | `error` | The source would be invalid, so nothing is assumed. | types and values in Java, C#, Kotlin, Swift and C++; C++ macros; every name in Rust and Go; JavaScript re-exports |
   | `overloads` | Both would be candidates and the arguments would choose. The identity carries an assumption that names the other import. | functions in Java, C#, Kotlin, Swift and C++ |
-  | `last` | The later import wins. If its names are not known, the name is unknown. | Python, Ruby |
+  | `last` | The later import wins, also over an earlier declaration. If its names are not known, the name is unknown. One case has an answer with an assumption that names the import: the name surely had a meaning before, the file is in the tree, and neither it nor a file it takes all names from writes the name anywhere. | Python, Ruby |
 
   Two known suppliers are unknown, unless the arguments fit only one.
 - A bare name that nothing supplies is external only if the surface declares it
@@ -1182,7 +1185,9 @@ Each has `takes`: a `count` of arguments, `types` by position, and `block` for w
 the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
 members, `list` for a list or a tuple, `matcher` for a value with a row in the group that the operand at its place names,
-or one that holds such a value, `none` for a parameter without an argument, and `any`. An object or a map that is
+or one that holds such a value, `none` for a parameter without an argument, and `any`.
+A table asks for `none` only if the function takes a null there as no argument. A null
+that is written there then is none, in every alternative of the name, and a default holds. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
 may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If
@@ -1196,7 +1201,8 @@ assertEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, 
 ```
 
 An argument with a label then stands at the position of its name, so operands give only
-the position. A label that is not in the list rules the row out. A function that takes any label,
+the position. A label that is not in the list rules the row out. A call that gives one parameter
+twice, by place and by name, cannot be made, so its operands are unknown, whatever stands there. A function that takes any label,
 such as one with `**kwargs`, has no `names`, and its rows give each place in full:
 `[{argument: 0}, {argument: spec}]`.
 
@@ -2020,6 +2026,7 @@ framework name or be called from outside its stage.
 | `cpp_macro_body` | syntax | `TEST_CASE("x") {}` and `TEST_F(A, B) {}` are not C++ until the preprocessor runs, so the grammar reads a statement with no `;` and a stray block, or a function with no result type. | Only C++ has a macro whose expansion supplies a declaration's head. The call takes the block that follows as its `block`. |
 | `php_doc_tag` | syntax | `@test` and `@dataProvider rows` in a documentation comment are annotations. | Elsewhere an annotation is syntax. Tags become `annotation` nodes with an ambient name. |
 | `go_build_line` | syntax | A `//go:build` line, or without one the `// +build` lines, and a file name such as `a_linux_arm64_test.go` decide whether the file is built. | No other language states this in comments and in the name of the file. All conditions together become a `decided: build` branch around the items of the file. |
+| `go_new_value` | syntax | Since Go 1.26 `new` takes a value, as in `new("x")` and `new(f())`. The grammar accepts only a type there and loses the code around it. | Only Go has a built-in function whose argument is a type or a value. In a file with a parse error, `new` is spelled as a common name of the same length before each argument that cannot be a type, and the file is parsed again. `new(x)` with a name can be either. It keeps its `type` argument, and the resolver decides from what `x` is. |
 | `grouping` | syntax | The grammar gives an operator the wrong operands, so `!a.isEmpty()` reads as `(!a).isEmpty()`, C#'s `x is A && b` as `x is (A && b)` and Kotlin's `a < b < c` as `a < (b < c)`. | The C#, Kotlin, Rust and TypeScript grammars have such errors and others do not. The first node of an expression groups all of it again, in the order of the source and by the ranks that the mapping gives. What stands in parentheses stays together. |
 | `go_example_output` | lifecycle | The comment `// Output:` that ends an `Example` function is its expected output. | No other framework bound here takes an expected value from a comment. |
 

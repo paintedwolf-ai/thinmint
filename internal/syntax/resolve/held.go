@@ -18,12 +18,57 @@ type holding struct {
 
 // receives gives a list, and each list inside it, the calls that got it. It is
 // false if something else may change a part of it.
-func (q evaluation) receives(b Binding, d *decl, c Constant) (Constant, bool) {
+// The call around the place itself counts only if it can have run before.
+func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Constant, bool) {
 	h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
 	if !h.name(b, d.node, []Constant{c}) {
 		return Constant{}, false
 	}
+	// An assignment can be a value itself, as in a = b = [] and f(b := []).
+	if d.from.Kind() == syntax.Binding && !h.use(d.from, []Constant{c}) {
+		return Constant{}, false
+	}
+	if !again(at, d.from) {
+		for of, calls := range h.calls {
+			h.calls[of] = slices.DeleteFunc(calls, func(call syntax.Node) bool { return within(at, call) })
+		}
+	}
 	return h.shared(c), true
+}
+
+// again reports whether a place can run more often than a declaration. One in
+// the same run of a function cannot, since each run declares it anew.
+func again(at, from syntax.Node) bool {
+	for n := at.Parent(); n.Valid() && !within(from, n); n = n.Parent() {
+		switch n.Kind() {
+		case syntax.Loop:
+			if !within(at, n.One(syntax.PartOver)) {
+				return true
+			}
+		case syntax.Comprehension:
+			if clauses := n.All(syntax.PartClauses); len(clauses) == 0 || !within(at, clauses[0].One(syntax.PartOver)) {
+				return true
+			}
+		case syntax.Function, syntax.Lambda:
+			if within(at, n.One(syntax.PartBody)) {
+				return true
+			}
+		}
+	}
+	around := at.Parent()
+	for up := around; up.Valid() && up.Kind() != syntax.Function && up.Kind() != syntax.Lambda; up = up.Parent() {
+		around = up
+	}
+	return jumpsAfter(around, at)
+}
+
+// jumpsAfter reports whether control can jump away after a place, and so go
+// back to a label in front of it. The tree does not say where a jump leads.
+func jumpsAfter(n, at syntax.Node) bool {
+	if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda || n.Span().End <= at.Span().End {
+		return false
+	}
+	return n.Kind() == syntax.Opaque && n.Has(syntax.IsJumps) || slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return jumpsAfter(c, at) })
 }
 
 func (h holding) shared(c Constant) Constant {
@@ -93,11 +138,18 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 		if by, _ := target(at); by.Valid() {
 			return false
 		}
-		if held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !changes(c) }); len(held) == 0 {
-			return true
-		}
 		up := at.Parent()
 		if !up.Valid() {
+			return true
+		}
+		field := up.Kind() == syntax.Member && h.isField(held, up)
+		if up.Kind() == syntax.Member && !field && h.copies(up, language.Record) {
+			if !h.getsCopy(up) {
+				return false
+			}
+			held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !h.shares(c, true) })
+		}
+		if held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !changes(c) }); len(held) == 0 {
 			return true
 		}
 		switch up.Kind() {
@@ -109,7 +161,9 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 				h.received(call, held)
 				return true
 			}
-			held = h.fields(held, up.One(syntax.PartName).Name())
+			if field {
+				held = h.fields(held, up.One(syntax.PartName).Name())
+			} // a method can change the list for as long as something has it
 		case syntax.Index:
 			if up.One(syntax.PartObject) != at {
 				return true
@@ -138,6 +192,9 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 			if up.One(syntax.PartPattern).Valid() {
 				return false
 			}
+		case syntax.Call:
+			h.received(up, held)
+			return up.One(syntax.PartCallee) == at
 		case syntax.Template, syntax.Range, syntax.Pattern, syntax.Module, syntax.Class:
 			return true
 		case syntax.Loop:
@@ -259,11 +316,15 @@ func (h holding) shares(c Constant, call bool) bool {
 	if !changes(c) {
 		return false
 	}
-	copies := h.fileOf(c.At).rules.ValueCopies
-	if slices.Contains(copies, language.Record) && h.isRecord(c.At) || !call && slices.Contains(copies, language.Collection) {
+	if h.copies(c.At, language.Record) && h.isRecord(c.At) || !call && h.copies(c.At, language.Collection) {
 		return slices.ContainsFunc(c.Items, func(c Constant) bool { return h.shares(c, call) })
 	}
 	return true
+}
+
+// copies reports whether the language of a node copies what it assigns.
+func (q *asker) copies(n syntax.Node, what language.Choice) bool {
+	return slices.Contains(q.fileOf(n).rules.ValueCopies, what)
 }
 
 func (h holding) anyShares(cs []Constant) bool {
@@ -273,35 +334,6 @@ func (h holding) anyShares(cs []Constant) bool {
 // isRecord reports whether a collection is a record itself, and no pointer to one.
 func (h holding) isRecord(n syntax.Node) bool {
 	return n.Attr(syntax.AttrForm) == "record" || h.recordType(n).Valid()
-}
-
-// recordType is what declares the fields of a collection: a class or the type
-// of a record. It is not Valid for anything else.
-func (h holding) recordType(n syntax.Node) syntax.Node {
-	t := n.One(syntax.PartType)
-	if !t.Valid() {
-		entry := n.Parent()
-		if entry.Kind() != syntax.Entry || entry.Parent().Kind() != syntax.Collection || entry.One(syntax.PartKey) == n {
-			return syntax.Node{}
-		}
-		if around := h.shape(entry.Parent()); around.Valid() {
-			if args := around.All(syntax.PartArguments); len(args) > 0 {
-				t = args[len(args)-1]
-			}
-		}
-	}
-	if !t.Valid() || t.Attr(syntax.AttrForm) == "pointer" {
-		return syntax.Node{}
-	}
-	switch t = h.underlying(t); t.Attr(syntax.AttrForm) {
-	case "record":
-		return t
-	case "named":
-		if id := h.identity(t); id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
-			return id.Decl
-		}
-	}
-	return syntax.Node{}
 }
 
 func items(cs []Constant) []Constant {
@@ -315,20 +347,58 @@ func items(cs []Constant) []Constant {
 // fields is what a name selects in each of several records, or any item if
 // nothing says which one that is.
 func (h holding) fields(cs []Constant, name string) []Constant {
-	return each(cs, func(c Constant) int {
-		if len(c.Keys) > 0 {
-			return slices.IndexFunc(c.Keys, func(k Constant) bool { return k.Literal.Value == name })
-		}
-		t := h.recordType(c.At)
-		if !t.Valid() {
-			return -1
-		}
-		declared := slices.DeleteFunc(t.Children(), func(n syntax.Node) bool { return n.Kind() != syntax.Field })
-		if len(declared) != len(c.Items) {
-			return -1
-		}
-		return slices.IndexFunc(declared, func(n syntax.Node) bool { return n.Name() == name })
-	})
+	return each(cs, func(c Constant) int { return h.fieldOf(c, name) })
+}
+
+// fieldOf is the place of a field among the items of a record, or below zero.
+func (h holding) fieldOf(c Constant, name string) int {
+	if c.Items == nil {
+		return -1
+	}
+	t := h.recordType(c.At)
+	if len(c.Keys) > 0 && (t.Valid() || c.At.Attr(syntax.AttrForm) == "record") {
+		return slices.IndexFunc(c.Keys, func(k Constant) bool { return k.Literal.Value == name })
+	}
+	if !t.Valid() {
+		return -1
+	}
+	declared := slices.DeleteFunc(t.Children(), func(n syntax.Node) bool { return n.Kind() != syntax.Field })
+	if len(declared) != len(c.Items) {
+		return -1
+	}
+	return slices.IndexFunc(declared, func(n syntax.Node) bool { return n.Name() == name })
+}
+
+// isField reports whether a member is a field of what is held, and no method.
+func (h holding) isField(held []Constant, member syntax.Node) bool {
+	name := member.One(syntax.PartName).Name()
+	if slices.ContainsFunc(held, func(c Constant) bool { return h.fieldOf(c, name) >= 0 }) {
+		return true
+	}
+	if !h.copies(member, language.Record) {
+		return false
+	}
+	id := h.identity(member)
+	return id.Outcome == Definite && id.Decl.Kind() == syntax.Field
+}
+
+// getsCopy reports whether a method gets a copy of its object, and not a
+// pointer to it.
+func (h holding) getsCopy(member syntax.Node) bool {
+	id := h.identity(member)
+	if id.Outcome != Definite || id.Decl.Kind() != syntax.Function {
+		return false
+	}
+	receiver := id.Decl.One(syntax.PartReceiver)
+	if !receiver.Valid() {
+		return false
+	}
+	t := receiver.One(syntax.PartType)
+	if !t.Valid() || t.Attr(syntax.AttrForm) == "pointer" {
+		return false
+	}
+	of := h.identity(t)
+	return of.Outcome == Definite && of.Decl.Kind() == syntax.Class && of.Decl.Name() == lastName(t) && of.Decl.Attr(syntax.AttrForm) != "alias" // an alias can stand for a pointer
 }
 
 // selected is the same for a key or a place that is written out.

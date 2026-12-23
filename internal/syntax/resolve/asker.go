@@ -100,3 +100,32 @@ func (q *asker) underlying(t syntax.Node) syntax.Node {
 	}
 	return t
 }
+
+// recordType is what declares the fields of a collection: a class or the type
+// of a record. It is not Valid for anything else.
+func (q *asker) recordType(n syntax.Node) syntax.Node {
+	t := n.One(syntax.PartType)
+	if !t.Valid() {
+		entry := n.Parent()
+		if entry.Kind() != syntax.Entry || entry.Parent().Kind() != syntax.Collection || entry.One(syntax.PartKey) == n {
+			return syntax.Node{}
+		}
+		if around := q.shape(entry.Parent()); around.Valid() {
+			if args := around.All(syntax.PartArguments); len(args) > 0 {
+				t = args[len(args)-1]
+			}
+		}
+	}
+	if !t.Valid() || t.Attr(syntax.AttrForm) == "pointer" {
+		return syntax.Node{}
+	}
+	switch t = q.underlying(t); t.Attr(syntax.AttrForm) {
+	case "record":
+		return t
+	case "named":
+		if id := q.identity(t); id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
+			return id.Decl
+		}
+	}
+	return syntax.Node{}
+}

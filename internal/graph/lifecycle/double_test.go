@@ -19,6 +19,7 @@ type double struct {
 	imports map[string]string    // name to module
 	members map[string]string    // name to the module it is a member of
 	ambient []string
+	alias   map[string]string // the name that an import gives to what another file declares
 	trees   map[string]*syntax.Tree
 }
 
@@ -47,8 +48,12 @@ func (d *double) Identity(n syntax.Node) resolve.Identity {
 		if decl := declaredIn(n.Tree().Root(), n.Name()); decl.Valid() {
 			return resolve.Identity{Outcome: resolve.Definite, Decl: decl}
 		}
+		name := n.Name()
+		if as, ok := d.alias[name]; ok {
+			name = as
+		}
 		for _, other := range d.trees {
-			if decl := declaredIn(other.Root(), n.Name()); decl.Valid() {
+			if decl := declaredIn(other.Root(), name); decl.Valid() {
 				return resolve.Identity{Outcome: resolve.Definite, Decl: decl}
 			}
 		}

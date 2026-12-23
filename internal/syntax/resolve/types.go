@@ -49,6 +49,10 @@ func (q typing) established(n syntax.Node) Identity {
 		if !n.One(syntax.PartTag).Valid() {
 			return q.typeOfLiteral(f, []string{"text"})
 		}
+	case syntax.Binding:
+		if v := passedOn(n); v.Valid() {
+			return q.typ(v)
+		}
 	case syntax.Collection:
 		if t := n.One(syntax.PartType); t.Valid() {
 			return q.identity(t).as(made)
@@ -123,12 +127,13 @@ func (q typing) typeOfLiteral(f *file, kinds []string) Identity {
 	return f.outside(path).as(made)
 }
 
-// typeOfBinding is the type that all values of a variable have in common. It is
-// a question of its own: each value can lead back to the variable.
+// typeOfBinding is the type that a variable has from its declaration, or that all
+// its values have in common. It is a question of its own: each value can lead
+// back to the variable.
 func (q typing) typeOfBinding(b Binding) Identity {
 	return q.answer(b, unknown(itsOwn), func() Identity {
 		var ids []Identity
-		for _, d := range q.declarations(b) {
+		for _, d := range q.typed(b) {
 			if v := d.value; v.Valid() && !d.typ.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
 				continue // its members can only be reached once it has another value
 			}
@@ -149,6 +154,22 @@ func (q typing) typeOfBinding(b Binding) Identity {
 		}
 		return id.as(id.from)
 	})
+}
+
+// typed lists what gives a variable its type.
+func (q typing) typed(b Binding) []*decl {
+	ds := q.declarations(b)
+	if !b.Scope.Valid() || q.fileOf(b.Scope).rules.ScopeTypes != language.Decl || len(ds) == 0 {
+		return ds
+	}
+	stating := slices.DeleteFunc(slices.Clone(ds), func(d *decl) bool { return !d.typ.Valid() })
+	switch first := ds[0]; {
+	case len(stating) > 0:
+		return stating // two if the build chooses one of them
+	case b.Scope.Kind() != syntax.Class && (first.value.Valid() || first.whole.Valid() || first.from.Kind() == syntax.Loop):
+		return ds[:1]
+	}
+	return ds
 }
 
 // declarations lists what declares and assigns a variable or member.
@@ -271,7 +292,7 @@ func (q typing) element(d *decl) Identity {
 		lists = nil
 		of := q.identity(over)
 		assumed = of.Assumed
-		for _, w := range q.declarations(of.Binding) {
+		for _, w := range q.typed(of.Binding) {
 			if w.typ.Valid() {
 				lists = append(lists, w.typ)
 			} else {
@@ -320,7 +341,7 @@ func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity
 	case call.Attr(syntax.AttrForm) == "construct":
 		return q.instance(f, id)
 	case id.Outcome == External && slices.Contains(by.Functions, id.FullName()):
-		return q.identity(first(call.All(syntax.PartArguments))).as(made)
+		return q.allocated(first(call.All(syntax.PartArguments)).One(syntax.PartValue))
 	case id.Outcome == External && nth == 0 && q.names != nil:
 		if name, ok := q.names.Result(f.tree.Surface().Name, id); ok {
 			return f.outside(f.splitName(name)).as(stated)
@@ -337,6 +358,22 @@ func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity
 		return q.result(id.Decl, nth)
 	}
 	return unknown(untyped)
+}
+
+// allocated is the type of what new or make gives for its first argument. A bare
+// name there is a type or, for new, a variable whose value is copied.
+func (q typing) allocated(of syntax.Node) Identity {
+	if of.Kind() != syntax.Type {
+		return q.typ(of)
+	}
+	id := q.identity(of)
+	switch {
+	case id.names() || id.Binding.Name == "":
+		return id.as(made)
+	case of.Attr(syntax.AttrForm) == "named" && len(of.All(syntax.PartArguments)) > 0:
+		return unknown(untyped) // an element of the variable
+	}
+	return q.typeOfBinding(id.Binding).assuming(id.Assumed)
 }
 
 // waited is what waiting for the call of a function gives. Where a call starts
