@@ -124,57 +124,101 @@ func (q *query) sided(class syntax.Node, static bool) []step {
 	return steps
 }
 
+// climbed visits each class once, however many ways lead to it. Where types are
+// embedded the shortest way counts, and elsewhere the last one.
 func (q *query) climbed(class syntax.Node, static bool) []step {
 	var steps []step
-	busy := map[line]bool{}
-	var add func(syntax.Node, bool, int, []Assumption)
-	add = func(n syntax.Node, static bool, depth int, assumed []Assumption) {
-		parts := q.partsOf(n)
-		key := line{n, static}
-		if busy[key] || len(parts) == 0 {
-			return
+	seen := map[line]bool{}
+	open := func(s step) (step, bool) {
+		if s.parts = q.partsOf(s.at); len(s.parts) == 0 {
+			return s, false
 		}
-		busy[key] = true
-		defer delete(busy, key)
-		mixed := func(how language.Choice) {
-			for _, m := range mixes(parts, how) {
-				if q.fileOf(m).isSelf(m) {
-					add(n, false, depth+1, assumed)
-				} else if id := q.identity(m); id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
-					add(id.Decl, false, depth+1, also(assumed, id.Assumed))
-				} else {
-					steps = append(steps, step{at: m, base: id, depth: depth + 1, assumed: assumed})
+		key := line{s.parts[0].node, s.static}
+		known := seen[key]
+		seen[key] = true
+		return s, !known
+	}
+	start := step{at: class, static: static}
+	if q.fileOf(class).rules.MemberPromotes == language.Embedded {
+		for ways := []step{start}; len(ways) > 0; ways = ways[1:] {
+			s, ok := ways[0], true
+			if !s.outside() {
+				if s, ok = open(s); ok {
+					before, after := q.next(s)
+					ways = append(slices.Clip(ways), append(before, after...)...)
 				}
 			}
-		}
-		if !static {
-			mixed(language.Before)
-		}
-		steps = append(steps, step{parts: parts, at: n, depth: depth, static: static, assumed: assumed})
-		if static {
-			mixed(language.Class)
-		} else {
-			mixed(language.After)
-		}
-		for _, b := range q.bases(parts) {
-			id := q.identity(b)
-			if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
-				add(id.Decl, static, depth+1, also(assumed, id.Assumed))
-				continue
+			if ok {
+				steps = append(steps, s)
 			}
-			if id.Outcome == Definite {
-				id = unknown("the base is a value")
-			}
-			steps = append(steps, step{at: b, base: id, depth: depth + 1, assumed: assumed})
 		}
-		if q.fileOf(n).reopens() && q.fileOf(n).homeOf(n).Kind() == syntax.Module {
-			if id, ok := q.implicit(q.fileOf(n), n.Name()); ok { // a class of the language that the tree opens
-				steps = append(steps, step{at: n, base: id, depth: depth + 1, assumed: assumed})
-			}
+		return steps
+	}
+	var climb func(step)
+	climb = func(s step) { // from the end, so that the last way comes first
+		if s.outside() {
+			steps = append(steps, s)
+			return
+		}
+		s, ok := open(s)
+		if !ok {
+			return
+		}
+		before, after := q.next(s)
+		for _, one := range slices.Backward(after) {
+			climb(one)
+		}
+		steps = append(steps, s)
+		for _, one := range slices.Backward(before) {
+			climb(one)
 		}
 	}
-	add(class, static, 0, nil)
-	return lastOnly(steps)
+	climb(start)
+	slices.Reverse(steps)
+	return steps
+}
+
+// outside reports whether a step is a base that is not a class of the tree.
+func (s step) outside() bool { return s.base.Outcome != Unknown || s.base.Reason != "" }
+
+// next lists what a class takes its other members from: what comes before the
+// class itself, and what comes after it.
+func (q *query) next(s step) (before, after []step) {
+	f, n := q.fileOf(s.at), s.at
+	from := func(at syntax.Node, id Identity, static bool) step {
+		if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
+			return step{at: id.Decl, depth: s.depth + 1, static: static, assumed: also(s.assumed, id.Assumed)}
+		}
+		return step{at: at, base: id, depth: s.depth + 1, assumed: s.assumed}
+	}
+	mixed := func(how language.Choice) (out []step) {
+		for _, m := range mixes(s.parts, how) {
+			if q.fileOf(m).isSelf(m) {
+				out = append(out, step{at: n, depth: s.depth + 1, assumed: s.assumed})
+			} else {
+				out = append(out, from(m, q.identity(m), false))
+			}
+		}
+		return out
+	}
+	if s.static {
+		after = mixed(language.Class)
+	} else {
+		before, after = mixed(language.Before), mixed(language.After)
+	}
+	for _, b := range q.bases(s.parts) {
+		id := q.identity(b)
+		if id.Outcome == Definite && id.Decl.Kind() != syntax.Class {
+			id = unknown("the base is a value")
+		}
+		after = append(after, from(b, id, s.static))
+	}
+	if f.reopens() && f.homeOf(n).Kind() == syntax.Module {
+		if id, ok := q.implicit(f, n.Name()); ok { // a class of the language that the tree opens
+			after = append(after, step{at: n, base: id, depth: s.depth + 1, assumed: s.assumed})
+		}
+	}
+	return before, after
 }
 
 // leaning lists what a lineage assumes as far as the class that has a declaration.
@@ -183,19 +227,6 @@ func leaning(steps []step, home syntax.Node) (out []Assumption) {
 		out = also(out, s.assumed)
 		if s.has(home) {
 			break
-		}
-	}
-	return out
-}
-
-func lastOnly(steps []step) []step {
-	var out []step
-	for i, s := range steps {
-		again := func(later step) bool {
-			return len(later.parts) > 0 && later.parts[0] == s.parts[0] && later.static == s.static
-		}
-		if len(s.parts) == 0 || !slices.ContainsFunc(steps[i+1:], again) {
-			out = append(out, s)
 		}
 	}
 	return out
