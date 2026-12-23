@@ -130,14 +130,12 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	return v
 }
 
-// isInteger says that a value is certainly a whole number. A division of anything
-// else by zero need not fail: a text can be a format, a fraction can become
-// infinite, and a type of the project does what it says.
+// isInteger says that a value is certainly a whole-number literal. A division
+// of anything else by zero need not fail: a text can be a format, a fraction
+// can become infinite, and a user type does what its operator defines.
 func (w *knowledge) isInteger(v *graph.Value) bool {
-	if _, ok := w.whole(v); ok {
-		return true
-	}
-	return v.Type == "number" && w.about[v].literal == nil && w.about[v].ordered
+	_, ok := w.whole(v)
+	return ok
 }
 
 func zero(l *syntax.LiteralValue) (is, known bool) {
