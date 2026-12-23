@@ -551,7 +551,7 @@ func (t *Test) MarkTruncatingLoops() {
 }
 
 // RunsInAnother reports whether a test of the file other than t runs the place of
-// c on a path on which it passes. The rows of a declaration are different tests,
+// c whenever it passes. The rows of a declaration are different tests,
 // and so are those that call one helper. It is unknown where one of them may run
 // it, and where c is in a helper that a test gives to other code, or that other files
 // can call, and no test here runs it.
@@ -577,7 +577,7 @@ func (t *Test) RunsInAnother(c *Check, file []*Test) (runs, known bool) {
 	return false, !open
 }
 
-// runsPlace reports whether t runs a check at the place of c and passes.
+// runsPlace reports whether t runs a check at the place of c each time it passes.
 func (t *Test) runsPlace(c *Check) (runs, known bool) {
 	if t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
@@ -588,15 +588,22 @@ func (t *Test) runsPlace(c *Check) (runs, known bool) {
 			continue
 		}
 		has = true
+		some, all := false, !t.MaySkip
 		for _, p := range t.Paths {
 			switch {
-			case !slices.Contains(p.Checks, own) || !p.passes():
-			case p.Unknown || p.Construct || t.MaySkip || t.unresolvedThrowBefore(p, own):
+			case !p.passes():
+			case !slices.Contains(p.Checks, own):
+				all = false
+			case p.Unknown || p.Construct || t.unresolvedThrowBefore(p, own):
 				open = true
 			default:
-				return true, true
+				some = true
 			}
 		}
+		if some && all {
+			return true, true
+		}
+		open = open || some // a condition that the source does not settle decides
 		open = open || slices.ContainsFunc(t.Regions, func(r *Region) bool { return r.MayBe != "" && t.RegionEncloses(r, own) })
 	}
 	open = open || has && slices.ContainsFunc(t.Paths, func(p *Path) bool { return p.Unknown || p.Construct })

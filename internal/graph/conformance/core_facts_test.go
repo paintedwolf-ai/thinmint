@@ -1210,6 +1210,7 @@ func TestRunsInAnotherTest(t *testing.T) {
 		runs, known bool
 	}{
 		"another runs it":               {py("check(1, False)", "check(1, True)"), true, true},
+		"another runs it for a value":   {py("check(1, False)", "check(1, vendor.strict())"), false, false},
 		"none runs it":                  {py("check(1, False)", "check(2, False)"), false, true},
 		"another gives it away":         {py("check(1, False)", "vendor.run(check)"), false, false},
 		"this one gives it away":        {py("check(1, False)\n    vendor.run(check)", "check(2, False)"), false, false},

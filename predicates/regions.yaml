@@ -28,11 +28,21 @@ predicates:
   - t: Test
   - c: Check
   where:
-    exists:
-      from: t.exits
-      as: ex
-      where:
-        fact: [precedes_in_region, ex, c]
+    any:
+    - exists:
+        from: t.exits
+        as: ex
+        where:
+          fact: [precedes_in_region, ex, c]
+    - exists: # only a path tells where a caught exit goes on
+        from: t.paths
+        as: p
+        where:
+          exists:
+            from: p.exits
+            as: ex
+            where:
+              fact: [precedes_in_region, ex, c]
 - name: check.in_handler_or_cleanup
   params:
   - t: Test

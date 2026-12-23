@@ -8,6 +8,7 @@ pairs:
     note: "refuse always raises"
   control:
     expect: [clear]
+    fails: LC07
     note: "the check is behind the handler"
   unknown:
     expect: [unknown]

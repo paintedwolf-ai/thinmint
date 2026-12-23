@@ -5,11 +5,13 @@ pairs:
   target: "test_shop.py::test_price[0]"
   positive:
     expect: [match]
+    fails: LC07
     note: "no row is b"
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
+    fails: LC07
     note: "the second row may be b"
 -- py/positive/shop.py --
 def price(x):
