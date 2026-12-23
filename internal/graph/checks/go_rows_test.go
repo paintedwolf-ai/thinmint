@@ -33,6 +33,14 @@ type Shop struct{ suite.Suite }
 
 type Store struct{ mock.Mock }
 
+type Own struct{ suite.Suite }
+
+func (o *Own) T() *Log { return nil }
+
+type Log struct{}
+
+func (l *Log) Fatal(x string) {}
+
 `
 
 // TestGoRows resolves and reads the last statement of each function by the rows
@@ -127,6 +135,10 @@ func TestGoRows(t *testing.T) {
 		test + `y := max(1, x) }`:                                                              "pure",
 		test + `assert.IsType(t, y, x) }`:                                                      "(x handle:t arguments:y)? record, passed",
 		method + `s.Implements((*error)(nil), x) }`:                                            "(x arguments:call)? record, passed",
+		method + `s.T().Fatal("gone") }`:                                                       "failure end_test",
+		method + `t := s.T(); t.Errorf("gone") }`:                                              "failure record",
+		method + `s.T() }`:                                                                     "none",
+		`func (o *Own) TestIt() { o.T().Fatal("gone") }`:                                       "nothing",
 		test + `t.Helper() }`:                                                                  "none",
 		test + `t.Log("a") }`:                                                                  "output",
 		test + `assert.IsIncreasing(t, x) }`:                                                   "(x handle:t)? record, passed",

@@ -105,6 +105,7 @@ package resolve
 type Names interface {
 	Supplies(surface, module, member string) (found, macro bool)
 	Ambient(surface, name string) bool
+	Result(surface string, callee Identity) (name string, ok bool) // the type that a call of it gives
 }
 
 // New links the trees of one scan. support holds files that are not source, by
@@ -157,6 +158,7 @@ func (s *Set) Registrations(surface string) []Match // by annotation, base or co
 func (s *Set) Supplies(surface, module, member string) (found, macro bool)
 func (s *Set) Extends(surface, module, member string) bool // a member that an import adds to other types
 func (s *Set) Ambient(surface, name string) bool
+func (s *Set) Result(surface string, callee resolve.Identity) (name string, ok bool)
 
 type Match struct{ From []Origin }
 type Origin struct {
@@ -1559,6 +1561,12 @@ with `end_function`, such as `GTEST_SKIP()` in a helper, the test goes on.
 `accepts` names the failure types, and an operand with the role `handler` is the
 handler. It covers `contextlib.suppress`, `runCatching`, `catch_unwind` and
 `promise.catch`.
+
+`result_type` on a row of any effect is the full name of the type that a call of
+the name gives, for a function outside the tree: `s.T()` in a suite of testify gives
+`testing.T`. It says nothing of the value. A table with `provided` must describe the
+type on every surface of the row. The resolver uses it, so a declaration in the tree
+always comes first, and an option cannot change it.
 
 **`calls_back`** says when a callee runs a function it is given: `once`, `each`
 for the elements of the subject, or `when` the operand with the role `condition`
