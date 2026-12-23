@@ -60,6 +60,8 @@ type Operand struct {
 	Matcher   *Expression         // when the operand is a matcher
 	Arguments []Operand           // of a call that is described and not made
 	Item      bool                // it is one item of a list that the arguments make up
+
+	linked bool // a link of the chain states it, and not the row of the check
 }
 
 // Join says how a step combines with the check before it.
