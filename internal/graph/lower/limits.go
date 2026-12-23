@@ -19,6 +19,7 @@ type unknown struct {
 	reach                    []*graph.Value
 	mayCheck, mayExit, jumps bool
 	replaces                 bool // it may put something in the place of a function
+	ofPath                   bool // it is only why a path is unknown
 }
 
 // unknown records what is not known. Where no path comes, it can do nothing.
@@ -61,7 +62,7 @@ func (w *ways) tell(u unknown) bool {
 	if u.reason == "" {
 		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", u.at.Tree().Path(), u.at.Kind())) // the test is then lost, with this message
 	}
-	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces}
+	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces, OfPath: u.ofPath}
 	for _, v := range u.reach {
 		if v != nil && w.about[v].literal == nil && !w.about[v].handed && !slices.Contains(out.Reach, v) {
 			out.Reach = append(out.Reach, v)

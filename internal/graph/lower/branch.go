@@ -165,7 +165,7 @@ func (b *branching) anyArm(arms []syntax.Node) {
 		b.now = flow{start.paths, start.env.push()}
 		if !known {
 			if b.n.Attr(syntax.AttrDecided) == "build" {
-				b.tell(unknown{reason: "code that only some builds have", at: arm, extent: graph.VariableExtent})
+				b.tell(unknown{reason: "code that only some builds have", at: arm, extent: graph.VariableExtent, ofPath: true})
 			}
 			b.now.paths = slices.Clone(start.paths)
 			for i := range b.now.paths {

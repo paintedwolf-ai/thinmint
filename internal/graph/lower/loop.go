@@ -111,7 +111,7 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		guard.Iterates(least, most)
 	}
 	if unsure {
-		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent})
+		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent, ofPath: true})
 	}
 	base := l.fork()
 	none := flow{env: base.push()}
