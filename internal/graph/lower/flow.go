@@ -250,8 +250,9 @@ func (w merging) merge(f flow) flow {
 	}
 	at := map[likeness]int{}
 	out := f.paths[:0:0]
+	known := map[*choice]*choice{}
 	for _, p := range f.paths {
-		p.known = w.relevant(f.env, p.known)
+		p.known = w.relevant(f.env, p.known, known)
 		k := w.likeness(p, p.known.id())
 		if i, ok := at[k]; ok {
 			out[i].last, out[i].turned = out[i].last.or(p.last), out[i].turned.or(p.turned)
@@ -378,23 +379,27 @@ func (m *memory) without(c, drop *choice) *choice {
 	return m.more(m.without(c.before, drop), c.of, c.is, c.truth)
 }
 
-// relevant drops the choices about values that nothing holds any more.
-func (m *memory) relevant(e *env, c *choice) *choice {
-	var kept []*choice
-	dropped := false
-	for x := c; x != nil; x = x.before {
-		if m.held(e, x.of) {
-			kept = append(kept, x)
-		} else {
-			dropped = true
+// relevant drops the choices about values that nothing holds any more. Paths
+// share the ends of their lists, and done has what came of each.
+func (m *memory) relevant(e *env, c *choice, done map[*choice]*choice) *choice {
+	var above []*choice
+	x := c
+	for ; x != nil; x = x.before {
+		if _, ok := done[x]; ok {
+			break
 		}
+		above = append(above, x)
 	}
-	if !dropped {
-		return c
-	}
-	var out *choice
-	for _, x := range slices.Backward(kept) {
-		out = m.more(out, x.of, x.is, x.truth)
+	out := done[x]
+	for _, x := range slices.Backward(above) {
+		switch {
+		case !m.held(e, x.of):
+		case out == x.before:
+			out = x
+		default:
+			out = m.more(out, x.of, x.is, x.truth)
+		}
+		done[x] = out
 	}
 	return out
 }
@@ -494,6 +499,9 @@ func (w *state) joined(values []*graph.Value) *graph.Value {
 // it is not known goes to both.
 func (w *state) split(guard *graph.Value) (yes, no flow) {
 	yes.env, no.env = w.now.env.push(), w.now.env.push()
+	if w.dependsOnEnd(guard) {
+		defer func() { yes, no = yes.doubtful(), no.doubtful() }()
+	}
 	if guard == nil {
 		yes.paths, no.paths = slices.Clone(w.now.paths), slices.Clone(w.now.paths)
 		return yes, no
