@@ -323,6 +323,16 @@ func TestPythonLibrary(t *testing.T) {
 		"directory":             {`tempfile.TemporaryDirectory(prefix="a")`, "scoped_state"},
 		"warnings":              {`warnings.catch_warnings(record=True)`, "scoped_state"},
 	})
+	file = strings.Replace(pythonCall, "import pytest", "import hypothesis, pytest", 1)
+	readsAs(t, doubled, "py", file, nil, nil, map[string]reading{
+		"assumption":      {`hypothesis.assume(x > 0)`, "skip"},
+		"rejected":        {`hypothesis.reject()`, "skip"},
+		"note":            {`hypothesis.note("why")`, "output"},
+		"event":           {`hypothesis.event("why", payload=x)`, "output"},
+		"target":          {`hypothesis.target(x, label="size")`, "none"},
+		"no such name":    {`hypothesis.assert_(x)`, "nothing"},
+		"of another name": {`m.assume(x)`, "nothing"},
+	})
 	method := "import unittest\n\nclass TestShop(unittest.TestCase):\n    def test_price(self, f):\n"
 	readsAs(t, doubled, "py", method+"        HERE\n", nil, nil, map[string]reading{
 		"skip in a method": {`self.skipTest("why")`, "skip"},
