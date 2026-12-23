@@ -157,7 +157,7 @@ func (e *engine) supposed(n syntax.Node, s *scope) bool {
 			}
 		}
 		if at.Valid() {
-			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: at, Missing: missing})
+			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: at, Missing: missing, Named: true})
 			return true
 		}
 	}
