@@ -265,7 +265,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
 						for j, t := range tests {
 							prior := previous[j]
-							if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.ParseLoss() && !t.ParseLoss() {
+							if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.Unread() && !t.Unread() {
 								paired[t] = prior
 							}
 						}

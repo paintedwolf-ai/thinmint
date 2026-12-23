@@ -135,7 +135,7 @@ func pairTests(before, after []*graph.Test) map[*graph.Test]*graph.Test {
 		unique := func(tests []*graph.Test) map[string]*graph.Test {
 			m := map[string]*graph.Test{}
 			for _, t := range tests {
-				if t.ParseLoss() || paired[t] {
+				if t.Unread() || paired[t] {
 					continue
 				}
 				k := key(t)

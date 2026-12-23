@@ -28,6 +28,7 @@ Each language and framework row has a `stages` map. Its counts partition the dec
 | Stage | Interpretation |
 | --- | --- |
 | parse_loss | The declaration contains, overlaps or reads a binding from a syntax error or missing node. It is not lowered and is never paired across revisions. |
+| not_read | A defect in thinmint stopped the reading of the declaration. Its cause says what happened, `run.errors` names the file, and the scan ends with exit code 2. It is never paired across revisions. |
 | skipped | The declaration is skipped. |
 | no_checks | thinmint has no recognized checks. Inspect setup-only parents and unsupported frameworks separately. |
 | assertion_roles | At least one assertion has unresolved semantics. |

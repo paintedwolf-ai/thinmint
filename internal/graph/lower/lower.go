@@ -172,7 +172,7 @@ func (l *Lowerer) guarded(t *lifecycle.Test, started map[syntax.Node]*lifecycle.
 func lost(t *lifecycle.Test, why any) *graph.Test {
 	w := &state{maker: maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name}}}
 	w.describes(t, nil, 0)
-	w.test.Lose()
+	w.test.Fail()
 	w.test.Unresolvable(fmt.Sprintf("reading the test failed: %v", why))
 	return w.test
 }

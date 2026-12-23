@@ -20,7 +20,7 @@ type Test struct {
 	DeclarationHash, ContextHash [32]byte
 	HasWrites                    bool
 	Writes                       []Write // to elements
-	lost                         bool
+	lost, failed                 bool
 	Framework                    string
 	ReasonSites                  map[string]Span
 	ReasonShapes                 map[string]*CallShape
@@ -690,6 +690,15 @@ func (t *Test) ParseLoss() bool { return t.lost }
 
 // Lose marks a declaration that contains or reads parse loss.
 func (t *Test) Lose() { t.lost = true }
+
+// Failed reports a declaration whose reading a defect of the analysis stopped.
+func (t *Test) Failed() bool { return t.failed }
+
+// Fail marks a declaration that a defect kept from being read.
+func (t *Test) Fail() { t.failed = true }
+
+// Unread reports a declaration of which no facts are known, for either cause.
+func (t *Test) Unread() bool { return t.lost || t.failed }
 
 // Incomplete reports any unknown of any extent.
 func (t *Test) Incomplete() bool { return len(t.Unknowns) > 0 }
