@@ -322,7 +322,7 @@ func (l *looping) carried() {
 			continue
 		}
 		seen[s] = true
-		l.set(s, l.keep(&graph.Value{Span: before.Span, Kind: joinKind, Raw: before.Raw, Type: before.Type, Unknown: true, Deps: []*graph.Value{before}}))
+		l.set(s, l.keep(&graph.Value{Span: before.Span, Kind: graph.JoinKind, Raw: before.Raw, Type: before.Type, Unknown: true, Deps: []*graph.Value{before}}))
 	}
 	if len(does.changes) == 0 && !does.open {
 		return
