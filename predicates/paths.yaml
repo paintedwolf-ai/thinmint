@@ -1,21 +1,11 @@
 schema: thinmint.rules/v1
 predicates:
-  - name: path.bypasses
-    params: [{route: Path}, {check: Check}]
-    where:
-      not:
-        fact: [contains, route.checks, check]
-
   - name: path.unchecked_success
     params: [{suite_case: Test}, {route: Path}]
     where:
       all:
         - call: [path.successful, suite_case, route]
-        - every:
-            from: suite_case.checks
-            as: check
-            where:
-              call: [path.bypasses, route, check]
+        - fact: [checks_nothing_on, suite_case, route]
 
   - name: check.positive_element
     params: [{c: Check}]

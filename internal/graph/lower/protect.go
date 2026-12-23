@@ -47,6 +47,7 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 		var entering []flow
 		var what failure
 		var rest []leaving
+		open := false
 		for _, l := range out {
 			accepts := no
 			if l.thrown() {
@@ -55,6 +56,7 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 					accepts = perhaps
 				}
 			}
+			open = open || accepts == perhaps && l.exit.Certain
 			if accepts != yes {
 				rest = append(rest, l.unless(accepts))
 			}
@@ -65,6 +67,9 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 		}
 		out = rest
 		t.now = t.join(t.base, append(entering, flow{env: t.base.push()})...)
+		if open {
+			t.unknown(unknown{reason: "a handler that may not take what is thrown", at: h, extent: graph.VariableExtent})
+		}
 		t.handler(h, what)
 		ended = append(ended, t.now)
 	}

@@ -1,0 +1,46 @@
+obligation: "A failure that lets the test go on leaves nothing. Checks after it still run and can report more."
+pairs:
+- surface: go
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "Both the failure and what follows it are written in the source."
+-- go/positive/prod.go --
+package a
+
+func load(n int) int { return n + 1 }
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	got := load(1)
+	if got != 2 {
+		t.Errorf("got %d", got)
+	}
+	return
+	if got != 3 {
+		t.Errorf("got %d", got)
+	}
+}
+-- go/control/prod.go --
+package a
+
+func load(n int) int { return n + 1 }
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	got := load(1)
+	if got != 2 {
+		t.Errorf("got %d", got)
+		if got != 3 {
+			t.Errorf("not %d", got)
+		}
+	}
+}

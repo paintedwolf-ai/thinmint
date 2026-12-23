@@ -18,6 +18,8 @@ type summary struct {
 	callsBack bool    // it calls or hands on a parameter
 	total     bool    // it always completes
 	throws    bool    // a statement of it throws
+	never     bool    // it never completes, since a statement of it throws at its end
+	others    bool    // something besides its own statements may throw, or it may not end
 	defers    bool    // it holds code that runs when it ends
 	generates bool
 	writes    []resolve.Binding // variables outside it
@@ -100,9 +102,10 @@ func (b *summarizer) summarize(fn syntax.Node) *summary {
 		b.cyclic = true
 		return s
 	}
-	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{total: true, generates: fn.Has(syntax.IsGenerator)}}
+	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{generates: fn.Has(syntax.IsGenerator)}}
 	in.Lowerer = b.noting(&in.out.relies)
 	in.read()
+	in.out.total = !in.out.others && !in.out.throws
 	// Inside a cycle the answer depends on where it was entered.
 	if !in.cyclic || b.fn == (syntax.Node{}) {
 		b.summaries.Store(key, in.out)
@@ -122,7 +125,8 @@ func (b *summarizer) read() {
 		b.visit(p)
 	}
 	b.visit(body)
-	b.out.thrown, _ = b.throwing(body)
+	thrown, leaves := b.throwing(body)
+	b.out.thrown, b.out.never = thrown, leaves && ends(body)
 	// What is written in a member or an item is noted with the value that has it.
 	for _, w := range b.Touches(b.fn).Writes {
 		if !within(w.Scope, b.fn) {
@@ -131,11 +135,11 @@ func (b *summarizer) read() {
 	}
 }
 
-func (b *summarizer) unclear() { b.out.acts, b.out.total = max(b.out.acts, perhaps), false }
+func (b *summarizer) unclear() { b.out.acts, b.out.others = max(b.out.acts, perhaps), true }
 
 // include adds what another function does when it may run inside this one.
 func (b *summarizer) include(s *summary) {
-	b.out.acts, b.out.total = max(b.out.acts, s.acts), b.out.total && s.total
+	b.out.acts, b.out.others = max(b.out.acts, s.acts), b.out.others || !s.total
 	b.out.callsBack = b.out.callsBack || s.callsBack
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
 	b.out.relies.add(s.relies.on...)
@@ -167,19 +171,19 @@ func (b *summarizer) visit(n syntax.Node) {
 		if u := contents(n); u.mayCheck || u.jumps {
 			b.unclear()
 		}
-		b.out.total = false
+		b.out.others = true
 	case syntax.Defer:
-		b.out.defers, b.out.total = true, false
+		b.out.defers, b.out.others = true, true
 	case syntax.Yield:
 		b.out.generates = true
 	case syntax.Exit:
 		if n.Attr(syntax.AttrForm) == byThrow {
-			b.out.total, b.out.throws = false, true
+			b.out.throws = true
 		}
 	case syntax.Loop:
-		b.out.total = b.out.total && n.One(syntax.PartOver).Valid()
+		b.out.others = b.out.others || !n.One(syntax.PartOver).Valid()
 	default:
-		b.out.total = b.out.total && !b.mayFail(n)
+		b.out.others = b.out.others || b.mayFail(n)
 	}
 	for _, c := range n.Children() {
 		b.visit(c)
@@ -217,6 +221,9 @@ func (b *summarizer) call(n syntax.Node) {
 		b.unclear()
 		return
 	}
+	if (kinds{names: b, rules: b.rules}).isFailureType(b.Identity(callee)) {
+		return
+	}
 	fns, complete, _ := b.Functions(callee)
 	for _, fn := range fns {
 		s := b.summarize(fn)
@@ -247,11 +254,11 @@ func (b *summarizer) row(e checks.Expression) {
 	}
 	for _, s := range e.Steps {
 		if s.Row.Effect == "failure" && s.Row.Failure == "throw" && b.production(b.fn) {
-			b.out.total, b.out.throws = false, true // what production code throws is no failure that a test states
+			b.out.throws = true // what production code throws is no failure that a test states
 			continue
 		}
 		if !harmless(s.Row) {
-			b.out.acts, b.out.total = yes, false
+			b.out.acts, b.out.others = yes, true
 		}
 	}
 }
