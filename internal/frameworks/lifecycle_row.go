@@ -66,6 +66,15 @@ type Marks struct {
 	ReadBy     []string          `doc:"read_by,required"` // members, with the name of the mark as the first argument
 	Configured []string          `doc:"configured"`       // the options of the runner that select tests by their marks
 	Given      map[string]string `doc:"given"`            // the options that put the mark on every async test, each with the value that does
+	Declared   *Declared         `doc:"declared"`
+}
+
+// Declared says how a project declares a mark as its own: in an option of the
+// runner with one mark to a line, or by a call that adds such a line to it.
+type Declared struct {
+	Option string   `doc:"option,required"`
+	By     string   `doc:"by"` // a member that is called with the option and the line
+	In     []string `doc:"in"` // the names of the files around a test that can call it
 }
 
 // Rows says where the rows of a test come from and how they reach it.

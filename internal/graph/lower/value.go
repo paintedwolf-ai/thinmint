@@ -172,7 +172,7 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 				w.record(w.span(i))
 			}
 			last = w.run(i)
-			if at < len(items)-1 || !w.givesValue(n) {
+			if at < len(items)-1 || !w.valued(n) {
 				w.dropped(i, last)
 			}
 		}
@@ -381,8 +381,12 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 	return w.memberOf(n, o, n.One(syntax.PartName).Name())
 }
 
-// pointee is what a pointer leads to, or the value itself if it is none.
+// pointee is what a pointer leads to, or the value itself if it is none. What a
+// call gave is what the function had.
 func (w *state) pointee(v *graph.Value) *graph.Value {
+	for w.about[v].stands != nil {
+		v = w.about[v].stands
+	}
 	known := w.about[v]
 	if known.address == nil {
 		return v

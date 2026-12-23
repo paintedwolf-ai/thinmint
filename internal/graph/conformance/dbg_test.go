@@ -9,7 +9,7 @@ import (
 )
 
 func TestDebugDump(t *testing.T) {
-	want := strings.Fields(`identity-module-suffix/py/unknown unpacking/py/positive process-exit/go/positive dead-raise/py/control match-alias/py/positive closure-uncalled/py/positive helper-global/py/positive condition-on-the-machine/py/positive`)
+	want := strings.Fields(`fake-behind-interface/go/control expected-failure-asks-for-message/py/positive swallowed-assertion-checks-nothing/py/unknown closure-uncalled/py/control only-match-other/py/unknown unreachable/py/control match-member-name/py/control interval-yield-fixture/py/positive handler-that-an-annotation-takes/py/control handler-that-an-annotation-takes/py/unknown member-length/go/positive go-panics-any-value/go/positive testify-return-value/go/control helper-reports-through-handle-interface/go/control inherited-class-mark/py/control`)
 	for _, o := range loadPairs(t) {
 		for _, w := range want {
 			p := strings.Split(w, "/")
@@ -32,7 +32,7 @@ func TestDebugDump(t *testing.T) {
 }
 
 func TestDebugExamples(t *testing.T) {
-	want := strings.Fields(`T409/py_match T613/py_match T613/go_match T660/go_match T638/py_literal_sequences_control`)
+	want := strings.Fields(`T409/py_handler_unknown T621/go_match T638/py_literal_sequences_control`)
 	for _, r := range pairPlan(t).Rules {
 		for _, ex := range r.Examples {
 			for _, w := range want {
@@ -107,4 +107,11 @@ func dump(x *graph.Test) {
 	for _, u := range x.Unknowns {
 		fmt.Printf(" unknown %s extent=%v reach=%v\n", u.Reason, u.Extent, ids(u.Reach))
 	}
+}
+
+func TestDebugProvider(t *testing.T) {
+	fmt.Println("###### provider")
+	dump(lowered(t, python("import pytest\n\n@pytest.fixture\ndef base():\n    v = make()\n    yield v\n\n@pytest.fixture\ndef left(base):\n    return base\n\n@pytest.fixture\ndef right(base):\n    return base\n\ndef test_total(left, right):\n    assert left == right\n")))
+	fmt.Println("###### deferred")
+	dump(lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tn := 0\n\tdefer func() {\n\t\tif n != 1 {\n\t\t\tt.Error(n)\n\t\t}\n\t}()\n\tif bad() {\n\t\treturn\n\t}\n\tn = 1\n}\n")))
 }

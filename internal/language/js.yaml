@@ -12,6 +12,7 @@ rules:
   scope.files: file
   scope.spaces: []
   scope.implicit: []
+  scope.table: {}
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: reuses
