@@ -25,4 +25,4 @@ names:
   skip: {takes: {names: [reason, allow_module_level]}, effect: skip, failure: throw, throws: _pytest.outcomes.Skipped, operands: [{message: 0}, {message: 1}]}
   # In a test it ends the test, which then counts as an expected failure.
   xfail: {takes: {names: [reason]}, effect: skip, failure: throw, throws: _pytest.outcomes.XFailed, operands: [{message: 0}]}
-  importorskip: {effect: skip, skip_when: unknown}
+  importorskip: {effect: skip, failure: throw, throws: _pytest.outcomes.Skipped, skip_when: unknown}
