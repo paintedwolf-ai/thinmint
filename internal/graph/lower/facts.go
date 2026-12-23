@@ -141,7 +141,7 @@ func mayDiffer(w *state, n syntax.Node) bool {
 
 // ofLanguage is the type of a value that the language itself has, whose methods
 // the project cannot change.
-func (w *state) ofLanguage(v *graph.Value) (resolve.Identity, bool) {
+func (w *knowledge) ofLanguage(v *graph.Value) (resolve.Identity, bool) {
 	known := w.about[v]
 	rules := w.rules
 	if v == nil || v.Unknown {

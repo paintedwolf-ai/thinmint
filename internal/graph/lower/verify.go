@@ -353,7 +353,7 @@ func (w *walker) unverified() {
 }
 
 // settlesAtOnce says that a value is certainly not an async function.
-func (w *state) settlesAtOnce(v *graph.Value) bool {
+func (w *knowledge) settlesAtOnce(v *graph.Value) bool {
 	known := w.about[v]
 	return known.runs != nil && !known.runs.node.Has(syntax.IsAsync) || known.class.Valid() || known.literal != nil
 }

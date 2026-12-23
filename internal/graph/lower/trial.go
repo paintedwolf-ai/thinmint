@@ -39,13 +39,13 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	values := &maker{&graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}}
 	places := newMemory()
 	w := &walker{state{
-		Lowerer: l,
-		relies:  relies,
-		family:  &family{started: started, ran: map[syntax.Node][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
-		maker:   values,
-		memory:  places,
-		kinds:   kinds{l.meanings, &surface.Rules, surface.Name},
-		ways:    ways{maker: values, memory: places, now: flow{paths: []path{{}}, env: &env{}}, bounds: bounds{reached: map[string]bool{}}},
+		Lowerer:   l,
+		relies:    relies,
+		family:    &family{started: started, ran: map[syntax.Node][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
+		maker:     values,
+		memory:    places,
+		knowledge: knowledge{values, kinds{l.meanings, &surface.Rules, surface.Name}},
+		ways:      ways{maker: values, memory: places, now: flow{paths: []path{{}}, env: &env{}}, bounds: bounds{reached: map[string]bool{}}},
 	}}
 	if t.Framework != "" {
 		w.runners = []string{t.Framework}
