@@ -14,7 +14,7 @@ import (
 type program interface {
 	checks.Names
 	Tree(path string) (*syntax.Tree, bool)
-	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base)
+	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
 	Declares(class syntax.Node) []syntax.Node
 	Type(n syntax.Node) resolve.Identity
 	Dependencies(path string) []string
@@ -106,6 +106,7 @@ type reader struct {
 	marks   map[*frameworks.Marks]markReads
 	byName  map[string][]provision     // by surface
 	calls   map[string]map[string]bool // by surface, the names that register when called
+	relied  []resolve.Assumption       // what the constants read since gather started rely on
 }
 
 // engine collects the tests of a file with their scopes.
@@ -115,7 +116,7 @@ type engine struct {
 	found        []*found
 	unclassified []Unclassified
 	focused      []*focus
-	launches     map[syntax.Node]bool // the classes that a call runs as a suite, nil until one is asked for
+	launches     map[syntax.Node][]resolve.Assumption // the classes that a call runs as a suite, with what finding that relies on, nil until one is asked for
 }
 
 // found is a registered test before its surroundings are known in full.
