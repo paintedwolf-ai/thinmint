@@ -8,28 +8,28 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// rows holds what is known of the declarations of each name in a scope.
-type rows struct{ known sync.Map }
+// writings holds what is known of the declarations of each name in a scope.
+type writings struct{ known sync.Map }
 
-type rowKey struct {
+type writingKey struct {
 	of   *scope
 	name string
 }
 
-// row describes the declarations that a scope has of one name.
-type row struct {
+// writing describes the declarations that a scope has of one name.
+type writing struct {
 	ds      []*decl
 	inOrder bool   // each of them starts and ends after the one before
 	sure    []bool // whether it takes effect wherever the code around it runs
 	away    []int  // those that other functions give the name
 }
 
-func (r *rows) of(own *scope, name string, ds []*decl) *row {
-	key := rowKey{own, name}
-	if got, ok := r.known.Load(key); ok && len(got.(*row).ds) == len(ds) {
-		return got.(*row)
+func (r *writings) of(own *scope, name string, ds []*decl) *writing {
+	key := writingKey{own, name}
+	if got, ok := r.known.Load(key); ok && len(got.(*writing).ds) == len(ds) {
+		return got.(*writing)
 	}
-	out := &row{ds: ds, inOrder: true, sure: make([]bool, len(ds))}
+	out := &writing{ds: ds, inOrder: true, sure: make([]bool, len(ds))}
 	for i, d := range ds {
 		if d.header || i > 0 && (d.from.Span().Start < ds[i-1].from.Span().Start || d.ends() < ds[i-1].ends()) {
 			out.inOrder = false
@@ -52,7 +52,7 @@ func (c *climb) near(s syntax.Node, own *scope, ds []*decl) []*decl {
 	if len(ds) < 3 || c.ran || c.hidden || !c.file.ordered() || s.Kind() == syntax.Branch {
 		return ds
 	}
-	r := c.file.rows.of(own, c.name, ds)
+	r := c.file.writings.of(own, c.name, ds)
 	if !r.inOrder {
 		return ds
 	}
