@@ -370,8 +370,7 @@ const { price = other } = { cost: real }
 price() //? price
 
 === taken out of a list
-is: a.js:3 name
-runs: a.js:2 function
+is: a.js:2 function
 --- a.js
 function real() {}
 function other() {}
