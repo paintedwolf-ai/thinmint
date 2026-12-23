@@ -1,6 +1,7 @@
 package syntax_test
 
 import (
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ func TestGoNewOfAValue(t *testing.T) {
 	}
 	for _, value := range []string{
 		`"x"`, "`x`", "1", "-1", "1.5", "'a'", "f()", "a.f(1)", "T{}", "T{a: 1}", "[]int{1}", "map[string]int{}", "struct{ a int }{1}", "&T{}", "a + b", "a == b", "!a", "<-a",
-		"a.b.c", "a[0]", `a["b"]`, "a[1:]", "a.(T)", "[]byte(a)", "func() {}", "func() int { return 1 }()", "(1)", "new(1)", "new(new(T{}))", "new(f(new(T)))", "f[int](1)",
+		"a.b.c", "a[0]", `a["b"]`, "a[i+1]", "a[i](1)", "a[b](1)", "*f()", "(<-a)", "a[1:]", "a.(T)", "[]byte(a)", "func() {}", "func() int { return 1 }()", "(1)", "new(1)", "new(new(T{}))", "new(f(new(T)))", "f[int](1)",
 	} {
 		sources = append(sources, "package p\n\nfunc F() {\n\ta := new("+value+")\n\tg(a, new("+value+"))\n}\n")
 	}
@@ -41,7 +42,7 @@ func TestGoNewOfAValue(t *testing.T) {
 
 // What can be a type stays one, beside a value and without one.
 func TestGoNewOfAType(t *testing.T) {
-	for _, of := range []string{"T", "p.T", "*T", "[]T", "[2]T", "map[string]T", "chan T", "func(T) T", "struct{ a T }", "interface{ F() }", "G[T]", "G[p.T, *T]", "p.G[T]", "(T)"} {
+	for _, of := range []string{"T", "p.T", "*T", "[]T", "[2]T", "map[string]T", "chan T", "func(T) T", "struct{ a T }", "interface{ F() }", "G[T]", "G[p.T, *T]", "G[func()]", "G[[]T, map[T]T]", "[]func() (T, error)", "<-chan T", "chan<- T", "func()", "p.G[T]", "(T)"} {
 		for _, beside := range []string{"", "\tg(new(1))\n"} {
 			tree := parse(t, "package p\n\nfunc F() {\n\tf(new("+of+"))\n"+beside+"}\n")
 			types := 0
@@ -94,5 +95,22 @@ func TestGoNewKeepsTheComments(t *testing.T) {
 	})
 	if count != 1 {
 		t.Errorf("got %d comments on the function", count)
+	}
+}
+
+// Reading an argument to its end takes no stack, and what is too deep is left.
+func TestGoNewOfDeepSource(t *testing.T) {
+	defer debug.SetMaxStack(debug.SetMaxStack(32 << 20))
+	const n = 100_000
+	for name, value := range map[string]string{
+		"calls":    strings.Repeat("new(", n) + "1" + strings.Repeat(")", n),
+		"brackets": strings.Repeat("(", n) + "1" + strings.Repeat(")", n),
+		"indexes":  strings.Repeat("a[", n) + "1" + strings.Repeat("]", n),
+		"pointers": strings.Repeat("*", n) + "f()",
+		"unclosed": strings.Repeat("new(", n),
+	} {
+		if parse(t, "package p\n\nvar a = new("+value+")\n").Root().Kind() != syntax.Module {
+			t.Errorf("%s: no file", name)
+		}
 	}
 }

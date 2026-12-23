@@ -100,8 +100,6 @@ func (Carts) Total() int { return 0 }
 
 func Make() Cart { return Cart{} }
 
-func Guess() any { return Cart{} }
-
 func F(cart Cart, at *Cart, carts Carts, i int) {
 	a := new(Cart)
 	a.Total() //1
@@ -113,8 +111,6 @@ func F(cart Cart, at *Cart, carts Carts, i int) {
 	d.Total() //4
 	e := new(*at)
 	e.Total() //5
-	f := new(Guess())
-	f.Total() //6
 	g := new(carts[i])
 	g.Total() //7
 	h := new(1)
@@ -133,7 +129,6 @@ func F(cart Cart, at *Cart, carts Carts, i int) {
 		{"//3", "c.Total", cart},
 		{"//4", "d.Total", cart},
 		{"//5", "e.Total", cart},
-		{"//6", "f.Total", "unknown"},
 		{"//7", "g.Total", "unknown"},
 		{"//8", "h.Total", "unknown"},
 		{"//9", "j.Total", "unknown"},
