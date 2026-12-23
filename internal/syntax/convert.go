@@ -195,20 +195,27 @@ func (c *converter) convert(it item) []*Draft {
 	switch {
 	case r.Transparent == "none":
 		return c.losses(it)
+	case r.Escape != "":
+		out = escapeNamed(r.Escape)(c, it, r.Given, rest)
+	default:
+		out = c.plain(it, r)
+	}
+	return keep(out, c.unread(it, ignored))
+}
+
+// plain reads a node by an entry or a case without an escape.
+func (c *converter) plain(it item, r *rule) []*Draft {
+	switch {
 	case r.Transparent != "":
-		out = c.children(it)
+		return c.children(it)
 	case r.Opaque != "":
 		d := c.opaque(it, r.Opaque, c.children(it))
 		if r.Jumps {
 			d.Flags = append(d.Flags, IsJumps)
 		}
-		out = []*Draft{d}
-	case r.Escape != "":
-		out = escapeNamed(r.Escape)(c, it, r.Given, rest)
-	default:
-		out = c.make(it, r)
+		return []*Draft{d}
 	}
-	return keep(out, c.unread(it, ignored))
+	return c.make(it, r)
 }
 
 // keep adds what no rule read to the last node made.
