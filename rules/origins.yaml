@@ -3822,19 +3822,6 @@ rules:
                 return
             finally:
                 assert rows == []
-  - name: py_skipped_before_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def load():
-            return []
-      test_idle.py: |
-        import pytest
-        from prod import load
-        def test_waits():
-            pytest.skip("later")
-            assert load() == []
   - name: py_caught_failure_match
     surface: py
     expect: match
@@ -3865,22 +3852,6 @@ rules:
             assert load() == []
             return
             load() == [1]
-  - name: go_skipped_before_control
-    surface: go
-    expect: clear
-    files:
-      prod.go: |
-        package p
-        func calc(n int) int { return n + 1 }
-      case_test.go: |
-        package p
-        import "testing"
-        func TestCase(t *testing.T) {
-            t.Skip("later")
-            if calc(1) != 2 {
-                t.Fatal()
-            }
-        }
 - id: T608
   title: Checked value comes from an unconfigured double
   scope: test

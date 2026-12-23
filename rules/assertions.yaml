@@ -1156,6 +1156,64 @@ rules:
       test_const.py: |
         def test_never_true():
             assert 1 != 1
+  - name: py_different_values_control
+    surface: py
+    expect: clear
+    files:
+      test_const.py: |
+        import unittest
+        class ReportTest(unittest.TestCase):
+            def test_reports_a_failure(self):
+                self.assertEqual(1, 2)
+  - name: py_expected_failure_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def parse(text):
+            if not text:
+                raise ValueError(text)
+            return text
+      test_const.py: |
+        import pytest
+        from prod import parse
+        def test_refuses_empty_text():
+            with pytest.raises(ValueError):
+                parse("")
+  - name: py_place_not_to_reach_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def kind(n):
+            return "even" if n % 2 == 0 else "odd"
+      test_const.py: |
+        import unittest
+        from prod import kind
+        class KindTest(unittest.TestCase):
+            def test_kind(self):
+                if kind(2) != "even":
+                    self.assertTrue(False, "2 is even")
+  - name: go_empty_text_expected_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func diff(a, b string) string {
+            if a == b {
+                return ""
+            }
+            return a + " " + b
+        }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestNoDifference(t *testing.T) {
+            if got := diff("x", "x"); got != "" {
+                t.Fatal(got)
+            }
+        }
   - name: py_nonempty_prefix_control
     surface: py
     expect: clear
