@@ -228,8 +228,8 @@ func (b *observer) opaqueUses(t *graph.Test) {
 				queue = append(queue, item{val: d, cause: u})
 			}
 		}
-		// A lookup can fail for want of its key, which then is a check of the key.
-		if v.ShapeKind == graph.IndexAccess && len(v.Args) > 1 {
+		// A lookup that fails for want of its key is a check of the key.
+		if v.NeedsKey && len(v.Args) > 1 {
 			for _, key := range v.Args[1:] {
 				queue = append(queue, item{val: key})
 			}

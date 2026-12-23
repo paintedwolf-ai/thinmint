@@ -374,6 +374,7 @@ type ValueSemantics struct {
 	ShapeKind  ShapeKind
 	SizeKind   SizeKind
 	SizeOf     *Value  // whose size this is
+	NeedsKey   bool    // an entry that a lookup by key gives, or fails for want of it
 	Text       *string // of a literal that is known in full
 	StdKind    StdKind
 	ApproxKind ApproxKind

@@ -5,11 +5,10 @@ pairs:
   target: "test_shape.py::test_subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
-    expect: [unknown]
+    expect: [clear]
 -- py/positive/prod.py --
 def compute(x):
     return "ok"
