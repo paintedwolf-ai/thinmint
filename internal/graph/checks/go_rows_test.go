@@ -139,6 +139,8 @@ func TestGoRows(t *testing.T) {
 		test + `if strings.EqualFold(got, "a") { } }`:                                          "equal ignores_case(got expected:a), passed",
 		test + `if bytes.Equal(got, want) { } }`:                                               "equal deep(got expected:want), passed",
 		test + `if errors.Is(err, want) { } }`:                                                 "contains(err expected:want), passed",
+		test + `assert.InDeltaSlice(t, y, x, 1) }`:                                             "(x handle:t arguments:y arguments:1)? record, passed",
+		test + `assert.InDeltaMapValues(t, y, x, 1) }`:                                         "equal close deep(x handle:t expected:y tolerance:1) record, passed",
 	} {
 		tree, err := syntax.Parse("shop_test.go", st.Surface(t, "go"), []byte(goFile+source))
 		if err != nil {
