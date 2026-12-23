@@ -112,7 +112,7 @@ func (m *memory) hold(h holder, v *graph.Value, depth int) {
 		return
 	}
 	m.holders[v] = append(m.holders[v], h)
-	if v.Kind == joinKind || v.Kind == expressionKind {
+	if v.Kind == graph.JoinKind || v.Kind == expressionKind {
 		for _, d := range v.Deps {
 			m.hold(h, d, depth+1)
 		}
