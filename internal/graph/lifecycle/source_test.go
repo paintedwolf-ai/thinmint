@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -786,5 +787,54 @@ func TestWhereTheHandleGoes(t *testing.T) {
 		if len(tests) != c.tests || strings.Contains(gaps(tests[0]), "the handle of the test") != c.gap {
 			t.Errorf("%s: got %q, gaps %q", name, summary(tests), gaps(tests[0]))
 		}
+	}
+}
+
+// A fixture that a file imports is one of its names, so its tests can take it.
+func TestFixturesThatAreImported(t *testing.T) {
+	t.Parallel()
+	const fixtures = "import pytest\n\n@pytest.fixture\ndef price():\n    return 3\n\n@pytest.fixture(name='rate')\ndef make_rate():\n    return 2\n\n@pytest.fixture(autouse=True)\ndef clean():\n    pass\n\ndef total():\n    pass\n"
+	for name, c := range map[string]struct {
+		conftest, takes string
+		supplied        bool
+		hooks           int
+	}{
+		"by its name":                {"from fixtures import price\n", "price", true, 0},
+		"by another name":            {"from fixtures import price as cost\n", "cost", true, 0},
+		"by the name it had":         {"from fixtures import price as cost\n", "price", false, 0},
+		"with a name of its own":     {"from fixtures import make_rate as made\n", "rate", true, 0},
+		"all names":                  {"from fixtures import *\n", "price", true, 1},
+		"one that runs for each":     {"from fixtures import clean, price\n", "price", true, 1},
+		"a function, and no fixture": {"from fixtures import total\n", "total", false, 0},
+		"the module alone":           {"import fixtures\n", "price", false, 0},
+	} {
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"fixtures.py": fixtures, "conftest.py": c.conftest, "test_a.py": "def test_a(" + c.takes + "):\n    pass\n"})
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		x := tests[0]
+		if len(x.Inputs) != 1 || x.Inputs[0].Provider.Valid() != c.supplied || strings.Contains(gaps(x), unsupplied) == c.supplied || len(x.Before) != c.hooks {
+			t.Errorf("%s: got %+v, %d hooks, gaps %q", name, x.Inputs, len(x.Before), gaps(x))
+		}
+	}
+}
+
+// Each fixture is read once for a test, on however many ways the test reaches it.
+func TestFixturesThatShareOthers(t *testing.T) {
+	t.Parallel()
+	const levels = 24
+	source := "import pytest\n\n"
+	for i := range levels {
+		for _, name := range []string{"a", "b"} {
+			source += fmt.Sprintf("@pytest.fixture\ndef %s%d(a%d, b%d):\n    pass\n\n", name, i, i+1, i+1)
+		}
+	}
+	x := read(t, map[string]string{"test_a.py": source + "def test_a(a0):\n    pass\n"})[0]
+	depth := 0
+	for in := x.Inputs; len(in) > 0; in = in[0].Inputs {
+		depth++
+	}
+	if depth != levels+1 || strings.Count(gaps(x), unsupplied) != 4 {
+		t.Errorf("got %d levels, gaps %q", depth, gaps(x))
 	}
 }

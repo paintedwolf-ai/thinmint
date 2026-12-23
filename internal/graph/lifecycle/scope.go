@@ -207,10 +207,45 @@ func (e *engine) declareAll(items []syntax.Node, s *scope, m mark) {
 		case syntax.Function, syntax.Field, syntax.Binding:
 			e.declare(n, s, m)
 			e.stops(valueOf(n), s, m)
+		case syntax.Import:
+			e.adopt(n, s, m)
 		case syntax.Exit:
 			e.stops(n.One(syntax.PartValue), s, m)
 		case syntax.Call:
 			e.stops(n, s, m)
+		}
+	}
+}
+
+// adopt adds the providers that an import binds in a file, where the framework
+// looks for them among the names of the file.
+func (e *engine) adopt(n syntax.Node, s *scope, m mark) {
+	if s.kind != inFile {
+		return
+	}
+	take := func(of syntax.Node, as string, relied []resolve.Assumption) {
+		for _, d := range e.file(of.Tree()).providers {
+			if d.decl != of && of.Kind() != syntax.Module || !slices.Contains(d.row.Searched, inFile) {
+				continue
+			}
+			if as != "" && slices.Equal(d.names, []string{declaredName(d.decl)}) {
+				d.names = []string{as}
+			}
+			d.role, d.mark, d.scope = d.assuming(relied...), m.and(d.mark), s
+			s.add(d)
+		}
+	}
+	names := n.All(syntax.PartNames)
+	for _, entry := range names {
+		if value := entry.One(syntax.PartValue); value.Valid() && value.Kind() != syntax.Import {
+			if id := e.Identity(value); id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function {
+				take(id.Decl, value.Name(), id.Assumed)
+			}
+		}
+	}
+	if n.Attr(syntax.AttrForm) == "wildcard" {
+		if id := e.Identity(n); id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Module {
+			take(id.Decl, "", id.Assumed)
 		}
 	}
 }
