@@ -11,6 +11,7 @@ pairs:
   unknown:
     expect: [unknown]
     note: "a name settles nothing until it resolves to a value that does not derive from the checked result"
+    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2

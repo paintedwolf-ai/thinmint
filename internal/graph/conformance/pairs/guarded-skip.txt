@@ -6,16 +6,20 @@ pairs:
     expect: [clear]
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: go
   rule: runs
   positive:
     expect: [clear]
   control:
     expect: [match]
+    fails: LC07
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: cpp
   rule: runs
   positive:

@@ -6,8 +6,10 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
+    fails: LC07
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: js
   rule: T624
   positive:

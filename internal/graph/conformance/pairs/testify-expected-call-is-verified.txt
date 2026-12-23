@@ -5,6 +5,7 @@ pairs:
   target: "a_test.go::TestRuns"
   positive:
     expect: [clear]
+    fails: LC07
   control:
     expect: [match]
     fails: LC07

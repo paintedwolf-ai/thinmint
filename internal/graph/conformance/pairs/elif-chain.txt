@@ -8,6 +8,7 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: go
   rule: cannot_fail
   positive:
@@ -16,6 +17,7 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

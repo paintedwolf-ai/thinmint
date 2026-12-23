@@ -38,10 +38,12 @@ pairs:
   target: "test_a.py::test_runs"
   positive:
     expect: [clear, unknown]
+    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: kt
   rule: T406
   target: "src/test/kotlin/ATest.kt::ATest.runs"

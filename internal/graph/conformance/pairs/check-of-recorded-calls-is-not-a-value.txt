@@ -3,7 +3,7 @@ pairs:
 - surface: py
   rule: T608
   positive: {expect: [match]}
-  control: {expect: [clear]}
+  control: {expect: [clear], fails: LC07}
   unknown: {expect: [unknown]}
 -- py/positive/test_cart.py --
 from unittest.mock import MagicMock

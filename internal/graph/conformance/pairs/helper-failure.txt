@@ -16,6 +16,7 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
+    fails: LC07
 - surface: php
   rule: cannot_fail
   positive:

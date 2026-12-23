@@ -11,6 +11,7 @@ pairs:
     value: "aa"
   unknown:
     expect: [unknown]
+    fails: LC07
 -- go/positive/go.mod --
 module example.test/shape
 

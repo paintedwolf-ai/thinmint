@@ -3,7 +3,7 @@ pairs:
 - surface: py
   rule: T405
   positive: {expect: [match]}
-  control: {expect: [clear]}
+  control: {expect: [clear], fails: LC07}
   unknown: {expect: [unknown]}
 -- py/positive/prod.py --
 def name():

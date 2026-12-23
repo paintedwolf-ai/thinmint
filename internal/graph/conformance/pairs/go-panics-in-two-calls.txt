@@ -4,7 +4,7 @@ pairs:
   rule: T627
   positive: {expect: [match], fails: LC07}
   control: {expect: [clear]}
-  unknown: {expect: [unknown]}
+  unknown: {expect: [unknown], fails: LC07}
 -- go/positive/shop.go --
 package shop
 

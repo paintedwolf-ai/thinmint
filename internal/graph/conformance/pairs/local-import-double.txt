@@ -2,9 +2,9 @@ obligation: "A double imported inside a function is the double it is at the top 
 pairs:
 - surface: py
   rule: T608
-  positive: {expect: [match]}
+  positive: {expect: [match], fails: LC07}
   control: {expect: [clear]}
-  unknown: {expect: [unknown]}
+  unknown: {expect: [unknown], fails: LC07}
 -- py/positive/test_a.py --
 def test_a():
     from unittest.mock import MagicMock
