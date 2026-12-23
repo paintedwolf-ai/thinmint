@@ -41,6 +41,7 @@ func TestPytestRows(t *testing.T) {
 		"raises checked":   {`pytest.raises(ValueError, check=f)`, "must_fail(block failure:ValueError)?"},
 		"warns":            {`pytest.warns(UserWarning)`, "must_have(block expected:UserWarning)"},
 		"numpy warns":      {`testing.assert_warns(UserWarning)`, "must_have(block expected:UserWarning)"},
+		"numpy raises":     {`testing.assert_raises_regex(ValueError, "a+")`, "pattern must_fail(block failure:ValueError expected:a+)"},
 	})
 }
 
@@ -55,6 +56,13 @@ func TestNumpyRows(t *testing.T) {
 		"less":               {`testing.assert_array_less(x, 3)`, "lt(x bound:3)"},
 		"last places":        {`testing.assert_array_max_ulp(x, y, 2)`, "equal close(x expected:y tolerance:2)"},
 		"truth":              {`testing.assert_(x, "why")`, "truthy(x message:why)"},
+		"text":               {`testing.assert_string_equal(x, "a")`, "equal(x expected:a)"},
+		"array to decimals":  {`testing.assert_array_almost_equal(x, 3, 2)`, "equal close(x expected:3 tolerance:2)"},
+		"significant digits": {`testing.assert_approx_equal(x, 3)`, "equal close(x expected:3 tolerance:7)"},
+		"by nulp":            {`testing.assert_array_almost_equal_nulp(x, y)`, "equal close(x expected:y tolerance:1)"},
+		"raises":             {`testing.assert_raises(ValueError, f, 1)`, "must_fail(f applied:1 failure:ValueError)"},
+		"raises a message":   {`testing.assert_raises_regex(ValueError, "a+", f)`, "pattern must_fail(f failure:ValueError expected:a+)"},
+		"no warnings":        {`testing.assert_no_warnings(f)`, "(-)?"},
 	})
 }
 
@@ -69,6 +77,8 @@ func TestMockRows(t *testing.T) {
 		"any argument":     {`Mock().assert_called_with(ANY, key=ANY)`, "interaction(call position:last item:{} item:{})"},
 		"any inside":       {`Mock().assert_called_with([ANY])`, "interaction(call position:last item:collection)?"},
 		"only call":        {`Mock().assert_called_once_with(1)`, "interaction(call count:1 item:1)"},
+		"any call":         {`Mock().assert_any_call(1, key=x)`, "interaction(call item:1 item:x)"},
+		"awaited with":     {`Mock().assert_awaited_with(1)`, "(call item:1)?"},
 		"awaited":          {`Mock().assert_awaited()`, "(call)?"},
 		"several calls":    {`Mock().assert_has_calls([x])`, "(call expected:collection)?"},
 		"another member":   {`Mock().anything()`, ""},
@@ -151,6 +161,13 @@ func TestPythonDoubles(t *testing.T) {
 		"reset with everything":      {`Mock().reset_mock(return_value=True, side_effect=True)`, "double; step sets value clears ?; a mock"},
 		"reset without its value":    {`Mock().reset_mock(return_value=False)`, "double; step clears; a mock"},
 		"reset not known":            {`Mock().reset_mock(side_effect=x)`, "double; step clears ?; a mock"},
+		"configured":                 {`Mock().configure_mock(return_value=3)`, "double; step sets value 3; a mock"},
+		"configured by a member":     {`Mock().configure_mock(**{"save.return_value": 3})`, "double; step ?; a mock"},
+		"given another mock":         {`Mock().attach_mock(m, "save")`, "double; none ?; a mock"},
+		"given a spec":               {`Mock().mock_add_spec(Shop)`, "double; none ?; a mock"},
+		"with the members of a type": {`mock.create_autospec(Shop, return_value=3)`, "double sets value 3"},
+		"patch of a dictionary":      {`mock.patch.dict(x, {"a": 1})`, "scoped_state"},
+		"every patch ended":          {`mock.patch.stopall()`, "double ends all"},
 		"patch":                      {`mock.patch("shop.price")`, "double for shop.price gives unittest-mock with members"},
 		"patch with a value":         {`mock.patch("shop.price", return_value=3)`, "double for shop.price sets value 3 gives unittest-mock with members"},
 		"patch with another":         {`mock.patch("shop.price", f)`, "double for shop.price sets binding f"},
@@ -215,6 +232,36 @@ func TestMonkeypatch(t *testing.T) {
 	}
 }
 
+// TestMocker reads the fixture of pytest-mock, whose patches start at once.
+func TestMocker(t *testing.T) {
+	t.Parallel()
+	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest_mock.MockerFixture"}}
+	for source, want := range map[string]string{
+		`m.patch("shop.price")`:                              "double for shop.price gives unittest-mock with members; given; a mock",
+		`m.patch("shop.price", 3)`:                           "double for shop.price sets binding 3; given",
+		`m.patch("shop.price", return_value=3)`:              "double for shop.price sets value 3 gives unittest-mock with members; given; a mock",
+		`m.patch("shop.price", autospec=True)`:               "double for shop.price gives unittest-mock; given",
+		`m.patch("shop.price", new_callable=f)`:              "double for shop.price gives unittest-mock with members ?; given; a mock",
+		`m.patch("shop.price").assert_called()`:              "double for shop.price gives unittest-mock with members; check interaction; a mock",
+		`m.patch.object(x, "price", side_effect=ValueError)`: "double for x.price sets failure ValueError gives unittest-mock with members; given; a mock",
+		`m.patch.dict(x, {"a": 1})`:                          "scoped_state",
+		`m.spy(x, "price")`:                                  "double for x.price gives unittest-mock; given",
+		`m.spy(x, "price").assert_called_once()`:             "double for x.price gives unittest-mock; check interaction",
+		`m.spy(x, "price", duplicate_iterators=True)`:        "double for x.price gives unittest-mock ?; given",
+		`m.stub(name="price")`:                               "double",
+		`m.Mock(return_value=3)`:                             "double sets value 3; a mock",
+		`m.MagicMock().assert_called()`:                      "double; check interaction; a mock",
+		`m.AsyncMock(return_value=3)`:                        "double sets value 3 settles value; a mock",
+		`m.stopall()`:                                        "double ends all",
+		`m.stop(x)`:                                          "nothing",
+		`m.price()`:                                          "nothing",
+	} {
+		if got := heldReads(t, source, of); got != want {
+			t.Errorf("%s\ngot  %s\nwant %s", source, got, want)
+		}
+	}
+}
+
 // TestProvidedMock reads a mock that a decorator passes as a parameter.
 func TestProvidedMock(t *testing.T) {
 	t.Parallel()
@@ -269,6 +316,9 @@ func TestPythonLibrary(t *testing.T) {
 		"skip":                  {`unittest.SkipTest("why")`, "skip"},
 		"skip without a module": {`pytest.importorskip("numpy", reason="why")`, "skip"},
 		"skip by no parameter":  {`pytest.importorskip("numpy", since=x)`, "?; "},
+		"expected failure":      {`pytest.xfail("why")`, "skip"},
+		"numpy's warnings":      {`testing.suppress_warnings("once")`, "scoped_state"},
+		"numpy's errors":        {`np.errstate(all="ignore")`, "scoped_state"},
 		"file":                  {`open("a", encoding="b")`, "scoped_state"},
 		"directory":             {`tempfile.TemporaryDirectory(prefix="a")`, "scoped_state"},
 		"warnings":              {`warnings.catch_warnings(record=True)`, "scoped_state"},
