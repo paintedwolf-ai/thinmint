@@ -3,6 +3,7 @@ package lower
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -77,7 +78,7 @@ func vague(s checks.Step) bool {
 // givenBy is the value that a row says a double gives.
 func (r *reading) givenBy(s checks.Step) *graph.Value {
 	for _, o := range s.Operands {
-		if o.Role != "result" {
+		if o.Role != frameworks.AsResult {
 			continue
 		}
 		if o.Node.Valid() {
@@ -104,9 +105,11 @@ func (c call) answering() (*graph.Value, bool) {
 	}
 	in := c.standing.in[from]
 	if len(in) == 0 {
-		if sure && c.about[is].answers {
+		if sure && (c.about[is].answers || c.standing.loose[is]) {
 			v := c.operation()
-			c.answer(is, v)
+			if _, inner := c.answer(is, v); inner != nil {
+				return inner, true
+			}
 			return v, true
 		}
 		return nil, false
@@ -171,6 +174,9 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 	}
 	if !known.answers {
 		c.unclear(v, "what stands there is not known")
+		if c.standing.loose[is] {
+			c.another(v, is)
+		}
 		return perhaps, nil
 	}
 	g, promise := c.next(is), c.standing.promises[is]

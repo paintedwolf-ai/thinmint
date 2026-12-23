@@ -17,7 +17,7 @@ var calling = map[string]frameworks.CheckRow{
 	"got":     {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "throw"},
 	"atleast": {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "throw"},
 	"lost":    {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "throw"},
-	"expects": {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "record", Evaluated: "verified"},
+	"awaits":  {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "record", Evaluated: "verified"},
 	"verify":  {Effect: "verify", Failure: "record"},
 	"record":  {Effect: "step", Chaining: frameworks.Chaining{Returns: "record"}},
 }
@@ -62,7 +62,7 @@ func checked(w *walker) string {
 			if o.Wildcard {
 				s += " *"
 			} else {
-				s += " " + o.Raw
+				s += " " + strings.TrimSpace(o.Raw)
 			}
 		}
 		out = append(out, s)
@@ -91,18 +91,18 @@ func TestWhatADoubleReceived(t *testing.T) {
 		"at least once":    {"interaction", func() []draft { return drafts{word("atleast", number(1))} }},
 		"any number":       {"condition", func() []draft { return drafts{word("atleast", number(0))} }},
 		"others fail":      {"condition strict", func() []draft { return drafts{word("got", st.Name("strict"))} }},
-		"expected":         {"?", func() []draft { return drafts{word("expects", st.Name("a"))} }},
-		"expected and met": {"interaction a", func() []draft { return drafts{word("expects", st.Name("a")), word("verify")} }},
+		"expected":         {"?", func() []draft { return drafts{word("awaits", st.Name("a"))} }},
+		"expected and met": {"interaction a", func() []draft { return drafts{word("awaits", st.Name("a")), word("verify")} }},
 		"two expected": {"interaction a, interaction *", func() []draft {
-			return drafts{word("expects", st.Name("a")), word("expects", st.Name("any")), word("verify")}
+			return drafts{word("awaits", st.Name("a")), word("awaits", st.Name("any")), word("verify")}
 		}},
-		"of another double": {"condition ?", func() []draft { return drafts{word("expects", st.Name("a")), on("verify", "other")} }},
-		"verified before":   {"condition ?", func() []draft { return drafts{word("verify"), word("expects", st.Name("a"))} }},
+		"of another double": {"condition ?", func() []draft { return drafts{word("awaits", st.Name("a")), on("verify", "other")} }},
+		"verified before":   {"condition ?", func() []draft { return drafts{word("verify"), word("awaits", st.Name("a"))} }},
 		"verified on one path": {"interaction a ?", func() []draft {
-			return drafts{word("expects", st.Name("a")), given(st.Name("c"), word("verify"))}
+			return drafts{word("awaits", st.Name("a")), given(st.Name("c"), word("verify"))}
 		}},
 		"expected on one path": {"condition a", func() []draft {
-			return drafts{given(st.Name("c"), word("expects", st.Name("a"))), word("verify")}
+			return drafts{given(st.Name("c"), word("awaits", st.Name("a"))), word("verify")}
 		}},
 	} {
 		for _, surface := range []string{"py", "js"} {
@@ -137,7 +137,7 @@ func TestMessageOfACheck(t *testing.T) {
 	for _, surface := range []string{"py", "js"} {
 		w := lowered(t, surface, st.Func("test", st.Call(st.Name("got"), st.Name("m"), text("why")), on("got", "m", "a")))
 		said, silent := w.test.Checks[0], w.test.Checks[1]
-		if said.Message == nil || said.Message.Raw != `"why"` || len(said.Operands) != 1 {
+		if said.Message == nil || strings.TrimSpace(said.Message.Raw) != `"why"` || len(said.Operands) != 1 {
 			t.Errorf("%s: the message is %v, beside %d operands", surface, said.Message, len(said.Operands))
 		}
 		if silent.Message != nil {

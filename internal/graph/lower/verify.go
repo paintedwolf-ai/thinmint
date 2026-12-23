@@ -140,6 +140,10 @@ func (w *walker) recorded(n syntax.Node, object *graph.Value) (*graph.Value, boo
 // members and results of that one are.
 func (w *state) another(v, of *graph.Value) {
 	v.Double, v.DoubleAutoMembers = true, true
+	if w.standing.loose[of] {
+		w.standing.loose[v], v.Unknown = true, true
+		return
+	}
 	w.about[v] = about{answers: true, chain: w.about[of].chain}
 	if p := w.standing.promises[of]; p != no {
 		w.standing.promises[v] = p
@@ -150,10 +154,11 @@ func (w *state) another(v, of *graph.Value) {
 }
 
 // automatic notes that members and results of a double are doubles too.
-func automatic(v *graph.Value, s checks.Step) {
+func (w *state) automatic(v *graph.Value, s checks.Step) {
 	v.Double = true
-	v.DoubleAutoMembers = s.Row.Members == "same" && len(s.Gaps) == 0 && len(s.Unknown) == 0
+	v.DoubleAutoMembers = s.Row.Members == "same"
 	v.DoubleConfigured = s.Row.Sets != ""
+	w.standing.loose[v] = len(s.Gaps) > 0 || len(s.Unknown) > 0
 }
 
 // unset is what a double gives that was told nothing of it: one double for all
