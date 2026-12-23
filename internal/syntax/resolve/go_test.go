@@ -148,3 +148,81 @@ func TestMemberOfWhatACallerPasses(t *testing.T) {
 		t.Errorf("a type without the method: %s, want unknown", said(id))
 	}
 }
+
+// The shortest way to an embedded type decides, also if a longer one leads to
+// it as well.
+func TestGoTypeEmbeddedOnTwoWays(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"go.mod": "module ex.com/m\n",
+		"a.go": `package m
+
+type Base struct{ Rate int }
+
+type Deep struct {
+	Base
+	Rate int
+}
+
+type Middle struct{ Deep }
+
+type Near struct {
+	Base
+	Middle
+}
+
+type Far struct{ Middle }
+
+func F(near Near, far Far) {
+	_ = near.Rate //1
+	_ = far.Rate  //2
+}
+`,
+	})
+	expect(t, p, "a.go", []want{{"//1", "near.Rate", "a.go:3 field"}, {"//2", "far.Rate", "a.go:7 field"}})
+}
+
+// A function with its type arguments is still that function, and an item of a
+// list of functions is none that is known.
+func TestGoTypeArgumentsOfACall(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"go.mod": "module ex.com/m\n",
+		"a.go": `package m
+
+type T struct{}
+
+func each[In any](in In) {}
+func both[A, B any](a A, b B) {}
+
+var list = []func(int){each[int]}
+
+func F(i int) {
+	each[int](1) //1
+	each[any](1) //2
+	each[[]int](nil) //3
+	each[T](T{}) //4
+	both[int, T](1, T{}) //5
+	list[i](1) //6
+	list[0](1) //7
+	table[first](1) //8
+}
+
+const first = "a"
+
+var table = map[string]func(int){}
+`,
+	})
+	for _, w := range []want{
+		{"//1", "each", "a.go:5 function"}, {"//2", "each", "a.go:5 function"}, {"//3", "each", "a.go:5 function"},
+		{"//4", "each", "a.go:5 function"}, {"//5", "both", "a.go:6 function"}, {"//6", "list", "unknown"}, {"//7", "list", "unknown"}, {"//8", "table", "unknown"},
+	} {
+		n := at(t, p, "a.go", w.mark, w.text)
+		for n.Kind() != syntax.Call && n.Parent().Valid() {
+			n = n.Parent()
+		}
+		if got := said(p.Identity(n)); got != w.is {
+			t.Errorf("%s: %s %s, want %s", w.mark, n.Kind(), got, w.is)
+		}
+	}
+}
