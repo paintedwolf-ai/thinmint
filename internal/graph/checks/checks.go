@@ -104,7 +104,6 @@ type Chain struct {
 type Held struct {
 	Identity resolve.Identity // what it is an instance of
 	From     syntax.Node      // the expression that gave the value, if one did
-	PerTest  bool             // a fixture makes it anew for each test
 	Chain    Chain
 }
 
