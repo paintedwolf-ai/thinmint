@@ -269,7 +269,8 @@ immutable.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a Java call, has the span of the text
-that states it. Text is available for two purposes: the decoded value of a
+that states it, as each parameter of a list has its own. An entry that makes several
+nodes from one, such as the two arms of `a ? b : c`, can give them the span of all. Text is available for two purposes: the decoded value of a
 `name` or `literal`, and showing source to a reader. No stage decides anything
 from the text of any other node.
 

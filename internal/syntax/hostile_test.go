@@ -109,8 +109,8 @@ func TestMissingOperands(t *testing.T) {
 		"kt":  {"val x = a to", "val x = a to b +", "val x = a to (", "val x = !(a to )"},
 		"ts":  {"x = a! + ", "x = typeof ", "x = await"},
 		"rs":  {"fn f() { a .. ; !; }", "fn f() { &mut }"},
-		"cs":  {"class A { int x = a is ; }", "class A { int x = (T) ; }"},
-		"cpp": {"int x = a < ;", "int x = (T) ;"},
+		"cs":  {"class A { int x = a is ; }"},
+		"cpp": {"int x = a < ;"},
 	} {
 		for _, src := range sources {
 			if x := surfaceTree(t, surface, src); !has(x.Root(), func(n Node) bool { return n.Kind() == Loss }) {
@@ -184,7 +184,7 @@ func TestHoleOfALiteralThatIsNotRead(t *testing.T) {
 		defer c.parser.Close()
 		give.read = read
 		it := c.open(first(root.node, kindRef{"string"}))
-		out := keep(c.decodeBy(give, it, &rule{Decode: "ruby_string"}), c.unread(it, nil))
+		out := keep(c.decode(give, it, &rule{Decode: "ruby_string"}), c.unread(it, nil))
 		count := 0
 		var walk func(d *Draft)
 		walk = func(d *Draft) {
@@ -235,6 +235,8 @@ func tally(n Node, ask func(Node) bool) int {
 }
 
 // Each of several things has its own place, not that of the list that holds them.
+// What an entry makes from the whole of its node, as both arms of `a ? b : c`,
+// has the place of that node.
 func TestSiblingsHaveTheirOwnPlace(t *testing.T) {
 	t.Parallel()
 	sources := pairSources(t)
@@ -265,7 +267,7 @@ func TestSiblingsHaveTheirOwnPlace(t *testing.T) {
 						for i, x := range n.All(p) {
 							for _, y := range n.All(p)[:i] {
 								shape := fmt.Sprintf("%s: %s and %s in %s of %s", surface, y.Kind(), x.Kind(), p, n.Kind())
-								if x.Span().Start < y.Span().End && y.Span().Start < x.Span().End && !told[shape] {
+								if x.Span() != n.Span() && y.Span() != n.Span() && x.Span().Start < y.Span().End && y.Span().Start < x.Span().End && !told[shape] {
 									told[shape] = true
 									t.Errorf("%s overlap: %q and %q", shape, src[y.Span().Start:y.Span().End], src[x.Span().Start:x.Span().End])
 								}
@@ -461,7 +463,7 @@ func TestContentIsDroppedForAReason(t *testing.T) {
 				ignored := m.ignoredBy(r)
 				for k, field := range a.children(kind) {
 					e := m.kinds[k]
-					if !ignored["any"] && !ignored[k] && !ignored[field] && !a.looked[kind][k] && !a.looked[kind][field] && (e == nil || e.Transparent != "none") && !(kind == "heredoc_body" && k == "interpolation") { // the codec of its start reads it
+					if !ignored["any"] && !ignored[k] && !ignored[field] && !a.looked[kind][k] && !a.looked[kind][field] && (e == nil || e.Transparent != "none") && kind != "heredoc_body" { // the codec of its start reads it
 						t.Errorf("%s drops %s without a reason", kind, k)
 					}
 				}

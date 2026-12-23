@@ -52,8 +52,6 @@ func (n *node) is(kinds ...kindRef) bool {
 	return n != nil && slices.Contains(kinds, kindRef{n.symbol.name})
 }
 
-func (c *converter) within(n *node, g groupRef) bool { return c.is(n, c.groups[g.name]) }
-
 // named checks the names that Go code uses against the grammar.
 func (c *checker) named(n *codeNames) error {
 	if n == nil {

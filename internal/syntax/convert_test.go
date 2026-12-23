@@ -260,7 +260,7 @@ func TestDecode(t *testing.T) {
 			}
 			return strings.Join(out, ", ")
 		}
-		if got := show(conv.decode(it, &rule{Decode: "test"})); got != c.want {
+		if got := show(conv.decode(codecs["test"], it, &rule{Decode: "test"})); got != c.want {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
 		conv.parser.Close()

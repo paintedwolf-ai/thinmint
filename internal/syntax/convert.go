@@ -590,7 +590,7 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			found = c.find(it, r)
 		}
 		for _, x := range found {
-			out = append(out, c.decode(x, r)...)
+			out = append(out, c.decode(codecs[r.Decode], x, r)...)
 		}
 	case r.Is != "":
 		out = append(out, c.build(it, spanOf(it), r))
@@ -789,9 +789,7 @@ func (c *converter) fold(it item, r *rule) *Draft {
 
 // decode reads a literal's text. One with a hole is a template, and one without
 // pieces is nothing.
-func (c *converter) decode(it item, r *rule) []*Draft { return c.decodeBy(codecs[r.Decode], it, r) }
-
-func (c *converter) decodeBy(codec codec, it item, r *rule) []*Draft {
+func (c *converter) decode(codec codec, it item, r *rule) []*Draft {
 	span := spanOf(it)
 	pieces, ok := codec.decode(literal{text: c.text(it), node: it.node, source: c.source})
 	for _, k := range it.kids {
