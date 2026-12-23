@@ -229,11 +229,16 @@ func (s *Scan) Discover(t *syntax.Tree) ([]*Test, []Unclassified, error)
 // TestCode reports whether a place belongs to the tests and not to what they test.
 func (s *Scan) TestCode(n syntax.Node) (is, known bool)
 
+// Settings lists the options in configuration files that change which
+// declarations are tests. The scan does not follow them, so tests can be missing.
+func (s *Scan) Settings() []Setting
+
 type Test struct {
 	Name, Framework string
 	Declaration     syntax.Node
 	Body            syntax.Node // not Valid when it is outside the tree
 	Parent          *Test       // for a subtest
+	Via             []syntax.Node // the calls from the parent to the function that registers it
 	Runs            Verdict     // runs, never, or a condition node
 	Before, After   []Hook      // body, scope and certainty of order, as they run
 	Inputs          []Input     // target, through, provider, shared, and the annotation that passes it
@@ -1736,10 +1741,26 @@ the test records, as for a tag of RSpec. `within` names the class around the tes
 that only the project gives a meaning, as with pytest's `mark`. By itself it changes
 nothing, and the test runs on the assumption that no installed plugin acts on it.
 `read_by` lists the members that read marks. Any module of the project can be loaded as
-a plugin, so each is searched for them. `configured` gives, for an option that selects
-by marks, the configuration files that can hold it, which are read as data. A mark that
-one of these reads leaves unknown whether the test runs. So does any mark if a name
-there is not constant.
+a plugin, so each is searched for them. `configured` lists the options of the runner that
+select tests by marks. A mark that one of these reads leaves unknown whether the test
+runs. So does any mark if a name there is not constant.
+
+A table can state once for its framework the `settings`: the files that the runner reads
+its configuration from. They stand in the order in which it looks for them in one
+directory, each with the `sections` that hold its options. With `needed: true` a file
+without such a section does not count. The files are read as data.
+
+`given` on `marks` lists options that put the mark on every async test, each with the
+value that does. The first file that counts in the nearest directory around the test
+decides, and no other. The mark is there only if this file sets exactly that value as a
+constant. An option that starts with a dash stands in the text of the others and wins
+over them. A file that cannot be read, or a value that is not constant, leaves unknown
+whether the mark is there. A test that is not async gets nothing from it. If a file
+further out says something else, the test records the assumption that the tests are
+started at the nearest one.
+
+`configured` on a `convention` lists the options that replace a part of it. They are not
+followed. The scan lists each one that the project sets, since tests can be missing then.
 
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
@@ -1816,6 +1837,10 @@ From it nothing definite follows, neither that nothing is checked nor that a
 returned value passes. A callback such as `done(reason)` is a `provided` value whose call has the
 effect `failure` when its operand is present. With any value but `ignored`, a
 test without a written check can still fail.
+
+Where a call only prepares an async body (`call.async: deferred`), the body of an
+async test runs only if something waits for it. If no row on the test or around it
+has a `result` other than `ignored`, whether the test runs is unknown.
 
 ### When something is missing
 

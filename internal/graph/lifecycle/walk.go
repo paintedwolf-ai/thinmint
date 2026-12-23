@@ -61,10 +61,11 @@ func (e *engine) walkClass(n syntax.Node, p place) {
 	for _, c := range s.family() {
 		inside.mark = inside.mark.and(c.mark)
 	}
+	inside.mark = inside.mark.and(s.flag)
 	for _, base := range n.All(syntax.PartBases) {
 		// A base can take the code that registers the tests.
 		if s.suite.row != nil && s.suite.at == base {
-			if body, _, _ := e.bodyOf(s.suite); body.valid() {
+			if body, _, _ := e.bodyOf(&s.suite); body.valid() {
 				e.walk(body.body(), inside)
 				continue
 			}
@@ -91,6 +92,7 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 			for _, c := range p.scope.family() {
 				p.mark = p.mark.and(c.mark)
 			}
+			p.mark = p.mark.and(p.scope.flag)
 		}
 	}
 	roles := e.roles(n, p.scope)
@@ -191,6 +193,48 @@ func unsureGap(m mark, r role) []Gap {
 	return []Gap{{At: r.at, Reason: "whether a mark keeps the test from running is not known"}}
 }
 
+// deferred reports whether a call of a function only prepares its body to run.
+func deferred(fn syntax.Node) bool {
+	return fn.Valid() && fn.Has(syntax.IsAsync) && fn.Tree().Surface().Rules.CallAsync == "deferred"
+}
+
+// await looks for what runs the body of an async test: a row of the test, a mark on
+// it or around it, or a mark that the settings of its runner put on it.
+func (e *engine) await(f *found) {
+	out := f.result()
+	if out == ResultSettles || !deferred(f.body.node) {
+		return
+	}
+	reason := "nothing found runs the body of an async test"
+	if out == ResultUnknown {
+		reason = "whether the runner waits for an async test is not known"
+	}
+	for _, t := range e.Tables() {
+		if !slices.Contains(f.frameworks, t.Framework) || !slices.Contains(t.Surfaces, surface(f.decl)) {
+			continue
+		}
+		for _, rows := range t.Lifecycle {
+			for _, r := range rows {
+				if r.Marks == nil || r.Marks.Given == nil || Result(r.Result) != ResultSettles {
+					continue
+				}
+				switch is, alone := e.given(f.decl.Tree().Path(), t.Framework, r.Marks.Given); is {
+				case yes:
+					f.mark.settles = true
+					if !alone {
+						f.role = f.assuming(resolve.Assumption{Reason: StartedAtNearest, Name: declaredName(f.decl), At: f.decl})
+					}
+					return
+				case unsettled:
+					reason = "whether the configuration has something run async tests is not known"
+				}
+			}
+		}
+	}
+	f.mark.unsure = true
+	f.gaps = append(f.gaps, Gap{At: f.decl, Reason: reason})
+}
+
 // register keeps a test and finds the subtests in its body.
 func (e *engine) register(f *found) {
 	for _, r := range append([]role{f.role}, f.others...) {
@@ -199,6 +243,7 @@ func (e *engine) register(f *found) {
 			f.gaps, f.mark = append(f.gaps, unsureGap(m, r)...), f.mark.and(m)
 		}
 	}
+	e.await(f)
 	if f.unproven {
 		f.mark.unsure = true
 		f.gaps = append(f.gaps, Gap{At: f.decl, Reason: "whether the runner takes this declaration as a test is not known"})
