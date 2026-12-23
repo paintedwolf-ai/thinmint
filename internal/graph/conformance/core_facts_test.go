@@ -318,8 +318,8 @@ func TestWhatIsNotKnownOfASubtest(t *testing.T) {
 	}
 }
 
-// A call that gets the handle and is not followed says so where it stands. What
-// discovery adds takes no other answer away, in a subtest or outside one.
+// A call that gets the handle leaves every answer open if nothing says what it
+// does, and none if the walk follows it, in a subtest or outside one.
 func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 	plan := *pairPlan(t)
 	const row = "for _, c := range []row{{run: %s}} {\n\t\tc.run(t)\n\t}"
@@ -330,6 +330,7 @@ func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 		"a row runs it":                  {"T409", "f := func(t *testing.T) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}\n\t" + fmt.Sprintf(row, "f"), "clear"},
 		"the row has a function of none": {"T702", "total(1)\n\t" + fmt.Sprintf(row, "quiet"), "match"},
 		"the row has one that checks":    {"T702", "total(1)\n\t" + fmt.Sprintf(row, "known"), "clear"},
+		"what decides is not known":      {"T622", "if missing(t) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}", "unknown"},
 		"what it has is not known":       {"T702", "total(1)\n\tr := load()\n\tr.run(t)", "unknown"},
 	} {
 		for target, body := range map[string]string{"TestTotal": c.body, "TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + c.body + "\n\t})"} {
@@ -353,7 +354,7 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 		every string // whether one response passes every row (T308)
 	}{
 		"constant rows":     {"{in: 1, most: 9}, {in: 2, most: 8}", true, "match"},
-		"a row with a call": {"{in: 1, most: 9}, {in: 2, most: total(7)}", false, "unknown"},
+		"a row with a call": {"{in: 1, most: 9}, {in: 2, most: total(7)}", false, "no_evaluated_targets"}, // a family has only cases with known inputs
 	} {
 		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tcases := []struct{ in, most int }{" + c.rows + "}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) >= tc.most {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestOther(t *testing.T) {\n\tif total(5) >= 9 {\n\t\tt.Fatal()\n\t}\n}\n")
 		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
