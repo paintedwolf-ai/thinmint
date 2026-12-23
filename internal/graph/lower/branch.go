@@ -227,7 +227,7 @@ func (w *state) either(a, b *graph.Value, at syntax.Node) *graph.Value {
 }
 
 // shortCircuit evaluates the right operand only when the left one requires it.
-func (w *walker) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Value, right func() *graph.Value) *graph.Value {
+func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Value, right func() *graph.Value) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	guard := left
 	if op == syntax.OpCoalesce {

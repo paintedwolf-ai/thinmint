@@ -36,7 +36,7 @@ func (r *reading) matcher(n syntax.Node, e checks.Expression) *graph.Value {
 }
 
 // asks gives the matcher that an operand of an equality is, if it is one.
-func (w *walker) asks(n syntax.Node, v *graph.Value) *graph.Value {
+func (w operators) asks(n syntax.Node, v *graph.Value) *graph.Value {
 	if w.about[v].matcher != nil || n.Kind() != syntax.Name && n.Kind() != syntax.Member {
 		return v
 	}
@@ -48,7 +48,7 @@ func (w *walker) asks(n syntax.Node, v *graph.Value) *graph.Value {
 
 // equality compares two values. A matcher on either side is asked about the
 // other one.
-func (w *walker) equality(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
+func (w operators) equality(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
 	a, b := w.about[left].matcher, w.about[right].matcher
 	inside := w.hasMatcher(left) || w.hasMatcher(right)
 	if a == nil && b == nil && !inside {

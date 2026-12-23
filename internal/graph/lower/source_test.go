@@ -48,7 +48,7 @@ func (w written) scopeOf(scope syntax.Node) map[string]syntax.Node {
 			}
 		case syntax.Binding:
 			for _, t := range n.All(syntax.PartTargets) {
-				if t.Kind() == syntax.Name && (n.Has(syntax.IsDeclares) || locals == "function") {
+				if t.Kind() == syntax.Name && (n.Has(syntax.IsDeclares) || locals == "function") && (locals == "block" || scope.Kind() != syntax.Handler) {
 					declare(t.Name(), t)
 				}
 			}
@@ -294,7 +294,7 @@ func shownPath(t *graph.Test, p *graph.Path, names map[int]string) string {
 		for _, o := range c.Operands {
 			on = append(on, names[o.Span.Start])
 		}
-		entries = append(entries, entry{t.CheckOrder(c), strings.TrimSpace(c.Kind + " " + strings.Join(on, ",") + " " + c.Variant)})
+		entries = append(entries, entry{t.CheckOrder(c), strings.TrimSpace(c.Kind + " " + strings.Join(on, ",") + " " + strings.TrimSuffix(c.Variant, "root_failure"))})
 	}
 	for _, e := range p.Exits {
 		text := string(e.Kind)

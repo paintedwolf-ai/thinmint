@@ -167,6 +167,7 @@ func (m *memory) nextSlot() int {
 
 // memory is what the walk keeps about slots and values.
 type memory struct {
+	readFrom         *slot // where the last member was read
 	history, choices *history
 	slots            map[slot]*slot
 	byFrame          map[*frame][]*slot
