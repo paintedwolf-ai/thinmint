@@ -105,7 +105,7 @@ func (w *walker) inert(n syntax.Node, variant string, v *graph.Value) {
 	} else if v.Name == "!" || !decides(v) {
 		return
 	}
-	if !slices.ContainsFunc(operands, func(o *graph.Value) bool { return o != nil && w.about[o].literal == nil }) {
+	if !slices.ContainsFunc(operands, func(o *graph.Value) bool { return o != nil && (w.about[o].literal == nil || o.OfProduction) }) {
 		return
 	}
 	c := w.newCheck(n, "inert", slices.Clone(operands)...)

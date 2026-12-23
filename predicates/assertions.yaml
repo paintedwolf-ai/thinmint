@@ -16,23 +16,18 @@ predicates:
     any:
     - fact: [check_variant, c, discarded]
     - fact: [check_variant, c, output_only]
-# check.observes_production(t, c): An operand comes from a call of production
-# code. Returns Unknown when nothing says where an operand comes from.
+# check.observes_production(c): An operand comes from a call of production
+# code or from what one of its modules holds. Returns Unknown when nothing says
+# where an operand comes from.
 # Applicable surfaces: all 13.
 - name: check.observes_production
-  params: [{t: Test}, {c: Check}]
+  params: [{c: Check}]
   where:
     exists:
-      from: t.operations
-      as: op
+      from: c.operands
+      as: operand
       where:
-        all:
-        - fact: [production, op]
-        - exists:
-            from: op.results
-            as: result
-            where:
-              call: [value.observes, c, result]
+        fact: [production_value, operand]
 # check.boundary(c): Check asserts a text prefix or suffix boundary.
 # Returns Unknown on unmodeled condition checks.
 # Applicable surfaces: go, py, js, ts, tsx, rs (textBoundary not lowered on

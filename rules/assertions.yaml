@@ -1794,7 +1794,7 @@ rules:
       - any:
         - not:
             call: [check.dropped_comparison, item]
-        - call: [check.observes_production, test, item]
+        - call: [check.observes_production, item]
   witness: source_span
   risk: The comparison or unfinished assertion cannot fail the test, whatever the code under test gives.
   advice: Assert the comparison with the test framework or fail the test on mismatch.
