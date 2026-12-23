@@ -130,6 +130,34 @@ var claims = []claim{
 	{"one call in a function that is given", "py", "T626", "clear", "pytest.raises(Exception, lambda: work(1))"},
 	{"a type that is not known", "py", "T626", "unknown", "with pytest.raises(other.Exception):\n        prep()\n        work(1)"},
 	{"a narrow type of the language", "py", "T626", "clear", "with pytest.raises(ValueError):\n        prep()\n        work(1)"},
+	{"a type that nothing declares", "py", "T626", "unknown", "with pytest.raises(CustomError):\n        prep()\n        work(1)"},
+	{"a known and an unknown type", "py", "T626", "unknown", "with pytest.raises((ValueError, other.Error)):\n        prep()\n        work(1)"},
+	{"the widest and an unknown type", "py", "T626", "match", "with pytest.raises((Exception, other.Error)):\n        prep()\n        work(1)"},
+	{"two narrow types", "py", "T626", "clear", "with pytest.raises((ValueError, KeyError)):\n        prep()\n        work(1)"},
+
+	// A check behind the call that has to fail. Its own failure is no ValueError,
+	// but an unknown type may take it.
+	{"behind a narrow type", "py", "T409", "match", "with pytest.raises(ValueError):\n        x = work(1)\n        assert x == 1"},
+	{"behind two narrow types", "py", "T409", "match", "with pytest.raises((ValueError, KeyError)):\n        x = work(1)\n        assert x == 1"},
+	{"behind the widest type", "py", "T409", "clear", "with pytest.raises(Exception):\n        x = work(1)\n        assert x == 1"},
+	{"behind an outside type", "py", "T409", "unknown", "with pytest.raises(other.Exception):\n        x = work(1)\n        assert x == 1"},
+	{"behind a type that nothing declares", "py", "T409", "unknown", "with pytest.raises(CustomError):\n        x = work(1)\n        assert x == 1"},
+	{"behind a known and an unknown type", "py", "T409", "unknown", "with pytest.raises((ValueError, other.Error)):\n        x = work(1)\n        assert x == 1"},
+
+	// A handler that may take the failure of a check.
+	{"takes every exception", "py", "T624", "match", "try:\n        assert shop.price(1) == 2\n    except Exception:\n        pass"},
+	{"takes a narrow type", "py", "T624", "clear", "try:\n        assert shop.price(1) == 2\n    except ValueError:\n        pass"},
+	{"takes two narrow types", "py", "T624", "clear", "try:\n        assert shop.price(1) == 2\n    except (ValueError, KeyError):\n        pass"},
+	{"takes the failure and an unknown type", "py", "T624", "match", "try:\n        assert shop.price(1) == 2\n    except (AssertionError, other.Error):\n        pass"},
+	{"takes an outside type", "py", "T624", "unknown", "try:\n        assert shop.price(1) == 2\n    except other.Exception:\n        pass"},
+	{"takes a type that nothing declares", "py", "T624", "unknown", "try:\n        assert shop.price(1) == 2\n    except CustomError:\n        pass"},
+	{"takes a known and an unknown type", "py", "T624", "unknown", "try:\n        assert shop.price(1) == 2\n    except (ValueError, other.Error):\n        pass"},
+
+	// The expected failure comes after many checks.
+	{"late, any of two calls", "py", "T626", "match", "x = shop.price(1)\n    " + strings.Repeat("if other:\n        assert x == 2\n    ", 60) + "with pytest.raises(Exception):\n        prep()\n        work(1)"},
+	{"late, one call", "py", "T626", "clear", "x = shop.price(1)\n    " + strings.Repeat("if other:\n        assert x == 2\n    ", 60) + "with pytest.raises(Exception):\n        prep()"},
+	{"late, a narrow type", "py", "T626", "clear", "x = shop.price(1)\n    " + strings.Repeat("if other:\n        assert x == 2\n    ", 60) + "with pytest.raises(ValueError):\n        prep()\n        work(1)"},
+	{"late, a type that is not known", "py", "T626", "unknown", "x = shop.price(1)\n    " + strings.Repeat("if other:\n        assert x == 2\n    ", 60) + "with pytest.raises(other.Exception):\n        prep()\n        work(1)"},
 
 	// A result of the code under test decides whether it is checked.
 	{"returns on a result", "go", "T623", "match", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
