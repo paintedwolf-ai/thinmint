@@ -64,7 +64,7 @@ type Chaining struct {
 	Negated string   `doc:"negated" oneof:"each"`          // for contains: when negated, none of the values is present
 	Settles string   `doc:"settles" oneof:"value failure"` // with sets or on a double: the promise that it gives
 	Joins   string   `doc:"joins" oneof:"and or"`
-	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference result given record"`
+	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference result given record arguments count"`
 	Yields  string   `doc:"yields"`                     // the chain that continues here
 	Gives   string   `doc:"gives"`                      // the chain of what a resource binds or a decorator passes on
 	Members string   `doc:"members" oneof:"same fixed"` // a member without a row is another value of the chain that gives names, or yields

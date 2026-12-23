@@ -85,6 +85,8 @@ func (a *arena) wrap(x any) *node {
 		}
 		if v.Records != "" {
 			a.field(n, "double", v.Receiver)
+		} else { // an interaction check without a record is about the double itself
+			n.Fields["double"] = n
 		}
 		if v.Unknown {
 			incomplete(n, "dependencies", "arguments")
