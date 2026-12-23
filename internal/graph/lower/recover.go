@@ -25,7 +25,7 @@ func (r *reading) recover(at syntax.Node, v *graph.Value) {
 		p.unknown = true
 		on := *p
 		on.pending = p.pending.without(x, made)
-		r.recordOn(&on, caught{x.exit.exit})
+		r.recordOn(&on, caught{exit: x.exit.exit})
 		stopped = append(stopped, on)
 	}
 	r.now.paths = append(r.now.paths, stopped...)
