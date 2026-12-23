@@ -127,6 +127,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	if start.live() {
 		w.now.paths = []path{w.sharedBy(start.paths)}
 	}
+	w.leftOpen(s.Test)
 	if s.row != nil {
 		for _, c := range s.row.Cells {
 			v := s.cell(c, s.row)

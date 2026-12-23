@@ -286,6 +286,38 @@ func TestRowsOfASubtest(t *testing.T) {
 	}
 }
 
+// What is not known of a subtest is said there, and not of the test beside it.
+func TestWhatIsNotKnownOfASubtest(t *testing.T) {
+	const rows, handle = "the rows of the test are not known", "what a call does with the handle of the test is not known"
+	const each = "for _, tc := range []struct{ in int }{%s} {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) != 2 {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}"
+	const given = "t.Run(\"one\", func(t *testing.T) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t\t%s\n\t})"
+	for name, c := range map[string]struct{ source, reason string }{
+		"a table with a call":            {fmt.Sprintf(each, "{in: total(3)}"), rows},
+		"a constant table":               {fmt.Sprintf(each, "{in: 3}"), ""},
+		"the handle to what a row holds": {fmt.Sprintf(given, "for _, c := range []struct{ run func(*testing.T) }{{known}} {\n\t\t\tc.run(t)\n\t\t}"), handle},
+		"the handle to a function":       {fmt.Sprintf(given, "known(t)"), ""},
+	} {
+		files := golang("import \"testing\"\n\nfunc known(t *testing.T) {\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n\nfunc TestTotal(t *testing.T) {\n\t"+c.source+"\n\tt.Run(\"two\", func(t *testing.T) {\n\t\tif total(5) != 6 {\n\t\t\tt.Fatal()\n\t\t}\n\t})\n}\n")
+		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+		all := members(t, files)
+		if len(all) != 3 {
+			t.Errorf("%s: %d tests", name, len(all))
+		}
+		for test, x := range all {
+			if strings.HasPrefix(test, "TestTotal/one") && c.reason != "" {
+				if !slices.Contains(x.Reasons, c.reason) {
+					t.Errorf("%s: %s does not say that %s", name, test, c.reason)
+				}
+			} else if slices.Contains(x.Reasons, rows) || slices.Contains(x.Reasons, handle) {
+				t.Errorf("%s: %s leaves open %q", name, test, x.Reasons)
+			}
+			if test == "TestTotal/two" && len(x.Unknowns) != 0 {
+				t.Errorf("%s: the other subtest leaves open %q", name, x.Reasons)
+			}
+		}
+	}
+}
+
 func TestFunctionThatNothingCalls(t *testing.T) {
 	uninvoked := func(files map[string]string) (dead, open bool) {
 		x := lowered(t, files)
