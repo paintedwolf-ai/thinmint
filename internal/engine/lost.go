@@ -130,7 +130,7 @@ func identicalArguments(old, now *graph.Value) bool {
 // The old equality admits only the reference. Both the reference and a
 // distinct replacement must pass every revised check, including retained ones.
 func replacementPair(t *graph.Test, v, want *graph.Value, variant string) (string, string, bool) {
-	if x, ok := literal(want); ok && x.Kind == "text" && len(x.Raw) <= 4096 && (v.Type == "" || v.Type == "text") {
+	if x, ok := literal(want); ok && x.Kind == "text" && len(x.Raw) <= 4096 && (v.Type == "" || v.Type == graph.TextType) {
 		if alt, ok := revisedTextAlternative(t, v, x.Raw); ok {
 			expected, _ := json.Marshal(x.Raw)
 			candidate, _ := json.Marshal(alt)
@@ -139,7 +139,7 @@ func replacementPair(t *graph.Test, v, want *graph.Value, variant string) (strin
 		return "", "", false
 	}
 	items, ok := sequenceItems(want)
-	if !ok || variant == "reference" || v.Type != "" && v.Type != "collection" {
+	if !ok || variant == "reference" || v.Type != "" && v.Type != graph.CollectionType {
 		return "", "", false
 	}
 	checks := &graph.Test{}

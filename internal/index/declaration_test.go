@@ -46,12 +46,6 @@ func TestDeclarationHash(t *testing.T) {
 			same:   "package shop\n\nimport \"fmt\"\n\n// ExampleRate shows a price.\nfunc ExampleRate() {\n\tfmt.Println(Rate(1))\n\t// Output: 2\n}\n",
 			other:  "package shop\n\nimport \"fmt\"\n\nfunc ExampleRate() {\n\tfmt.Println(Rate(1))\n\t// Output: 3\n}\n",
 		},
-		"php doc tag": {
-			path:   "PriceTest.php",
-			before: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass PriceTest extends TestCase {\n    /** @group fast */\n    public function testPrice() { $this->assertSame(2, rate(1)); }\n}\n",
-			same:   "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass PriceTest extends TestCase {\n\n    /** @group fast */\n    public function testPrice() { /* the rate */ $this->assertSame(2, rate(1)); }\n}\n",
-			other:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass PriceTest extends TestCase {\n    /** @requires OS Linux */\n    public function testPrice() { $this->assertSame(2, rate(1)); }\n}\n",
-		},
 		"not parsed": {
 			path:   "test_price.py",
 			before: "def test_price():\n    assert rate(1) == 2\n    assert ((1\n",

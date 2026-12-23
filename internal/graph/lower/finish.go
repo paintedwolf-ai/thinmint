@@ -31,6 +31,7 @@ func (w *state) finish() {
 			p.Unknown, p.Merged = true, true
 		}
 	}
+	w.test.MarkTruncatingLoops()
 	is := w.skipped()
 	w.test.Skipped = w.test.Skipped || is == yes
 	w.test.MaySkip = !w.test.Skipped && is == perhaps
@@ -77,17 +78,7 @@ func (h *histories) facts(p path) *graph.Path {
 
 // guard names the condition a path depends on, if there is just one.
 func guard(p path, out *graph.Path) {
-	var only *choice
-	for c := p.known; c != nil; c = c.before {
-		if c.is != nil {
-			continue
-		}
-		if only != nil {
-			return
-		}
-		only = c
-	}
-	if only != nil && len(out.Visits) == 0 && !out.HasCaughtFailure() {
-		out.Guard, out.TookThen = only.of, only.truth
+	if p.turned.of != nil && len(out.Visits) == 0 && !out.HasCaughtFailure() {
+		out.Guard, out.TookThen = p.turned.of, p.turned.truth
 	}
 }

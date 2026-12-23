@@ -19,6 +19,7 @@ func (e *engine) assemble(f *found) *Test {
 		Framework:   f.framework(),
 		Declaration: f.decl,
 		Body:        f.body.body(),
+		Via:         f.via,
 		Runs:        e.narrowed(f.mark).verdict(),
 		Expects:     e.expects(f.mark.expects),
 		Prints:      f.prints,
@@ -44,8 +45,9 @@ func (e *engine) assemble(f *found) *Test {
 			t.Gaps = append(t.Gaps, c.gaps...)
 		}
 	}
-	e.addRows(t, f)
-	in := &inputs{engine: e, scopes: scopes, gaps: &t.Gaps}
+	t.rely(f.mark.assumed)
+	t.rely(e.gather(func() { e.addRows(t, f) }))
+	in := &inputs{engine: e, scopes: scopes, test: t, gaps: &t.Gaps}
 	t.Inputs = append(in.fields(), in.lazy()...)
 	supplied := rowTargets(t.Rows)
 	for _, s := range scopes {
@@ -60,12 +62,14 @@ func (e *engine) assemble(f *found) *Test {
 	t.Inputs = append(t.Inputs, in.of(f.body, f.role, f.decl, supplied)...)
 	in.noRows = false
 	e.addHooks(t, f, scopes, in)
-	t.assume(append([]role{f.role}, f.others...)...)
+	for one := f; one != nil; one = one.parent { // a subtest runs only if its parent does
+		t.assume(append([]role{one.role}, one.others...)...)
+	}
 	for _, s := range scopes {
 		for _, c := range s.family() {
+			t.rely(c.assumed)
 			t.assume(c.suite)
-			t.assume(c.rows...)
-			t.assume(c.gives...)
+			t.assume(c.marks...)
 			for _, d := range c.hooks {
 				t.assume(d.role)
 			}
@@ -90,23 +94,18 @@ func (f *found) result() Result {
 		}
 		out = Result(r.row.Result)
 	}
-	return out
-}
-
-// assume keeps what the names of some roles rely on.
-func (t *Test) assume(roles ...role) {
-	for _, r := range roles {
-		for _, a := range r.id.Assumed {
-			if !slices.Contains(t.Assumed, a) {
-				t.Assumed = append(t.Assumed, a)
-			}
-		}
+	switch { // by a mark on what is around it
+	case out == "" && f.mark.settles:
+		return ResultSettles
+	case out == "" && f.mark.maySettle:
+		return ResultUnknown
 	}
+	return out
 }
 
 // within finds the class that an argument puts around the test.
 func (e *engine) within(f *found) []*scope {
-	n, open := e.first(f.at, f.row.Within)
+	n, open := e.first(f.at, f.row.Takes, f.row.Within)
 	if open {
 		f.gaps = append(f.gaps, Gap{At: f.at, Reason: "the class around the test is not known"})
 	}
@@ -131,9 +130,9 @@ func (e *engine) expects(roles []role) []checks.Step {
 		step := checks.Step{At: r.at, Row: r.check, Unknown: r.vague, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
 		if r.check != nil {
 			for _, o := range r.check.Operands {
-				operand, open := e.operand(r.at, o)
+				operand, open := e.operand(r.at, r.check.Takes, o)
 				if open {
-					step.Gaps = append(step.Gaps, checks.Gap{At: r.at, Reason: "an operand of the expected failure is not known"})
+					step.Gaps = append(step.Gaps, checks.Gap{At: r.at, Reason: "which " + string(o.Role) + " is expected is not known"})
 				} else if operand.Node.Valid() || operand.Value != (frameworks.Constant{}) {
 					step.Operands = append(step.Operands, operand)
 				}
@@ -155,14 +154,14 @@ func (e *engine) expects(roles []role) []checks.Step {
 }
 
 // operand reads the first of the places of an operand that holds something.
-func (e *reader) operand(at syntax.Node, o frameworks.Operand) (out checks.Operand, open bool) {
+func (e *reader) operand(at syntax.Node, takes *frameworks.Takes, o frameworks.Operand) (out checks.Operand, open bool) {
 	out = checks.Operand{Role: o.Role, Row: o}
 	for _, place := range o.At {
 		if place.From == "value" {
 			out.Value = place.Value
 			return out, false
 		}
-		nodes, open := e.source(at, place)
+		nodes, open := e.source(at, takes, place)
 		if open || len(nodes) > 0 {
 			out.Node = only(nodes)
 			return out, open

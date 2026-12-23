@@ -10,18 +10,18 @@ import (
 )
 
 const (
-	alwaysTrue  = "def test_a():\n    assert 1 == 1\n"
-	compared    = "from prod import f\ndef test_a():\n    assert f() == 1\n"
-	undecidable = "def test_a():\n    assert ready() and other()\n"
+	ofText      = "def test_a():\n    assert \"a\" == \"a\"\n"
+	ofNumbers   = "def test_a():\n    assert 1 == 1\n"
+	undecidable = "from vendorlib import f\ndef test_a():\n    assert f() == \"a\"\n"
 )
 
-// supportOf runs one rule that finds a check of two literals.
+// supportOf runs one rule that finds a comparison of a text.
 func supportOf(t *testing.T, unsupported, language, match, clear string) *engine.ExampleTestReport {
 	t.Helper()
 	src := `schema: thinmint.rules/v1
 rules:
-- id: Literals
-  title: Both sides are literals
+- id: Texts
+  title: The subject is a text
   scope: test
   severity: low
   claim: cannot_fail
@@ -31,14 +31,13 @@ rules:
     where:
       all:
       - fact: [check_operator, c, equal]
-      - fact: [literal, c.subject]
-      - fact: [literal, c.expected]
+      - fact: [text, c.subject]
   witness: source_span
   risk: Risk.
   advice: Advice.
 ` + unsupported + "  examples:\n"
 	for _, ex := range []struct{ expect, body string }{{"match", match}, {"clear", clear}} {
-		src += fmt.Sprintf("  - {name: %s, surface: %s, expect: %s, files: {test_a.py: %q, prod.py: %q}}\n", ex.expect, language, ex.expect, ex.body, "def f():\n    return 1\n")
+		src += fmt.Sprintf("  - {name: %s, surface: %s, expect: %s, files: {test_a.py: %q}}\n", ex.expect, language, ex.expect, ex.body)
 	}
 	plan, err := query.Compile([]query.Source{{Name: "r.yaml", Data: []byte(src)}}, engine.Registry())
 	if err != nil {
@@ -58,14 +57,14 @@ func TestSupportComesFromExamples(t *testing.T) {
 		supported                       bool
 		failures                        string
 	}{
-		{"both examples hold", "", alwaysTrue, compared, true, ""},
-		{"the match is clear", "", compared, compared, false, "clear missing_surface"},
-		{"the match is unknown", "", undecidable, compared, false, "unknown missing_surface"},
-		{"the control is unknown", "", alwaysTrue, undecidable, false, "unknown missing_surface"},
-		{"the match is unknown, with a reason", reason, undecidable, compared, false, ""},
-		{"the control is unknown, with a reason", reason, alwaysTrue, undecidable, false, ""},
-		{"a reason excuses no false finding", reason, alwaysTrue, alwaysTrue, false, "match"},
-		{"a reason that no longer holds", reason, alwaysTrue, compared, true, "supported"},
+		{"both examples hold", "", ofText, ofNumbers, true, ""},
+		{"the match is clear", "", ofNumbers, ofNumbers, false, "clear missing_surface"},
+		{"the match is unknown", "", undecidable, ofNumbers, false, "unknown missing_surface"},
+		{"the control is unknown", "", ofText, undecidable, false, "unknown missing_surface"},
+		{"the match is unknown, with a reason", reason, undecidable, ofNumbers, false, ""},
+		{"the control is unknown, with a reason", reason, ofText, undecidable, false, ""},
+		{"a reason excuses no false finding", reason, ofText, ofText, false, "match"},
+		{"a reason that no longer holds", reason, ofText, ofNumbers, true, "supported"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := supportOf(t, tc.unsupported, "py", tc.match, tc.clear)
@@ -84,7 +83,7 @@ func TestSupportComesFromExamples(t *testing.T) {
 }
 
 func TestUnsupportedLanguageIsNotMeasured(t *testing.T) {
-	rep := supportOf(t, "", "rb", alwaysTrue, compared)
+	rep := supportOf(t, "", "rb", ofText, ofNumbers)
 	if rep.Unmeasured != 2 || rep.Total != 0 || len(rep.Failures) != 0 || len(rep.Coverage[0].Supported) != 0 {
 		t.Errorf("examples in a language that is not supported yet were counted: %+v", rep)
 	}

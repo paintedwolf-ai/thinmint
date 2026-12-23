@@ -39,7 +39,13 @@ func (w operators) operator(n syntax.Node) *graph.Value {
 		if ops[0] == syntax.OpEq || ops[0] == syntax.OpNe {
 			left, right = w.asks(operands[0], left), w.asks(operands[1], right)
 		}
-		return w.binary(n, ops[0], left, right)
+		v := w.binary(n, ops[0], left, right)
+		if v != nil {
+			known := w.about[v]
+			known.sides = operands
+			w.about[v] = known
+		}
+		return v
 	}
 	return w.chain(n, ops, operands, left)
 }
@@ -101,7 +107,14 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	if op == syntax.OpEq || op == syntax.OpNe {
 		return w.equality(n, op, left, right)
 	}
-	return w.expression(n, symbol(op), left, right)
+	v := w.expression(n, symbol(op), left, right)
+	switch op {
+	case syntax.OpAdd, syntax.OpSub, syntax.OpMul, syntax.OpDiv, syntax.OpMod:
+		if left.Type == right.Type && (left.Type == "number" || op == syntax.OpAdd && left.Type == "text") {
+			v.Type = left.Type
+		}
+	}
+	return v
 }
 
 func zero(l *syntax.LiteralValue) (is, known bool) {

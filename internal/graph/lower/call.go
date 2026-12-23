@@ -132,7 +132,7 @@ func (c call) perform() *graph.Value {
 	}
 	known := c.about[c.callee]
 	if callee := c.at.One(syntax.PartCallee); known.runs == nil && !known.class.Valid() && callee.Valid() {
-		if fns, complete := c.Functions(callee); complete && len(fns) == 1 {
+		if fns, complete, _ := c.Functions(callee); complete && len(fns) == 1 {
 			known.runs = &closure{node: fns[0], up: c.frameAround(fns[0]), self: c.receiver}
 		}
 	}
@@ -188,6 +188,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	if len(c.standing.begun) > 0 {
 		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
 	}
+	c.returns(v, fn, s)
 	for _, b := range s.writes {
 		spread{&c.state}.lose(c.slotOf(b), v)
 	}

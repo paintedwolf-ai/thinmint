@@ -37,10 +37,13 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 	if len(e.Gaps) > 0 {
 		return r.brokenChain(n, e)
 	}
-	if len(e.Steps) == 0 || e.Value.Is == "nothing" {
+	if len(e.Steps) == 0 {
 		return nil
 	}
 	s := e.Steps[e.Value.Step]
+	if e.Value.Is == "nothing" && (s.Row.Returns == "nothing" || !valued(s.Row)) {
+		return nil
+	}
 	if v := made[e.Value.Step]; v != nil && (r.about[v].double != nil || r.about[v].answers) {
 		if known := r.about[v]; started(e.Value.Chain) {
 			known.chain = e.Value.Chain
@@ -63,6 +66,12 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 		return r.passed(n, s)
 	}
 	return made[e.Value.Step]
+}
+
+// valued says that a call has a value even if its row says nothing of it. What
+// checks the test, ends it or writes something has none.
+func valued(r *frameworks.CheckRow) bool {
+	return !slices.Contains([]string{"check", "step", "verify", "failure", "skip", "output"}, r.Effect)
 }
 
 // brokenChain is a chain with a link that has no row. What came before holds.
@@ -193,11 +202,19 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	v := c.operation()
 	op := v.Origin
 	op.Total = harmless(s.Row)
-	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "none", "nullable", "comparison"}, s.Row.Effect)
+	op.Pure = slices.Contains([]string{"size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
 	switch s.Row.Effect {
 	case "double", "scoped_state":
 		op.MockSetup = true
 		v.Double = s.Row.Effect == "double"
+	case "pure":
+		if s.Row.Iterates != "" || slices.Contains(s.Unknown, "iterates") {
+			r.iterates(s, v)
+		}
+	case "quantifier":
+		r.quantifies(s, v, subject, operands)
+	case "text":
+		v.Type = "text"
 	case "wildcard":
 		v.Wildcard = true
 	case "ambient":
@@ -211,6 +228,53 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		}
 	}
 	return v
+}
+
+// quantifies says of which elements a condition must hold. A comprehension holds
+// both, if it goes through every element of one value.
+func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []*graph.Value) {
+	v.Type = "bool"
+	over, condition := subject, (*graph.Value)(nil)
+	switch n := s.Subject.Node; {
+	case len(operands) == 1:
+		condition = operands[0]
+		if fns, complete, _ := r.Functions(s.Operands[0].Node); !complete || slices.ContainsFunc(fns, func(fn syntax.Node) bool { return r.summary(fn).acts != no }) {
+			v.Origin.Total, v.Origin.Pure = false, false
+			c := call{walker: r.walker, at: s.At}
+			r.unknown(unknown{reason: "what a condition on each element does", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: c.reachable(v, append(operands, subject)), mayCheck: true, mayExit: true})
+		}
+	case n.Valid() && n.Kind() == syntax.Comprehension && len(n.All(syntax.PartClauses)) == 1 && subject != nil && len(subject.Args) == 2:
+		over, condition = subject.Args[0], subject.Args[1]
+	}
+	if over == nil || condition == nil {
+		return
+	}
+	v.Kind, v.Name = "quantifier", s.Row.Holds
+	v.Args = []*graph.Value{over, condition}
+	v.Deps = slices.Clone(v.Args)
+}
+
+// iterates says how a value goes through the arguments of the call that made it.
+func (r *reading) iterates(s checks.Step, v *graph.Value) {
+	v.IterKind = map[string]graph.IteratorKind{"first": graph.IteratorPreserving, "shortest": graph.IteratorShortest, "equal": graph.IteratorStrictZip}[s.Row.Iterates]
+	for _, a := range s.At.All(syntax.PartArguments) {
+		if a.Attr(syntax.AttrSpread) != "" || slices.Contains(s.Unknown, "iterates") {
+			v.IterKind, v.IterSources = graph.IteratorUnknown, nil
+			break
+		}
+		if of := r.valueOf(a.One(syntax.PartValue)); of != nil && a.Label() == "" {
+			v.IterSources = append(v.IterSources, of)
+		}
+	}
+	switch {
+	case len(v.IterSources) == 0:
+		v.IterKind = graph.IteratorUnknown
+	case v.IterKind == graph.IteratorPreserving:
+		v.IterSources = v.IterSources[:1]
+	}
+	if least, most := size(v); least > 0 || most == 0 || !r.mayBeEmpty(v) {
+		v.Iterates(least, most)
+	}
 }
 
 // size is the number of elements of a value that a check asks for.

@@ -28,13 +28,13 @@ const (
 // meanings is what the walk asks about the source.
 type meanings interface {
 	Identity(syntax.Node) resolve.Identity
-	Functions(syntax.Node) ([]syntax.Node, bool)
+	Functions(syntax.Node) ([]syntax.Node, bool, []resolve.Assumption)
 	Constant(syntax.Node) (resolve.Constant, bool)
 	Path(at syntax.Node, text string) resolve.Identity
 	Touches(syntax.Node) resolve.Touch
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
 	Named(of resolve.Identity, name string) resolve.Identity
-	Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base)
+	Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption)
 	Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool)
 	Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool)
 	Bases(surface, failure string) ([]string, bool)

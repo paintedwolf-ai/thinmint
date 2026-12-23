@@ -46,7 +46,18 @@ var Family = invariants.Family{Name: "frontend", Invariants: []invariants.Invari
 		},
 		Check: checkJoinNames,
 	},
+	{
+		Name:    "assumptions-are-listed",
+		Claim:   "Only the packages that docs/frontend.md names make assumptions, and each lists its reasons in one block, so a reader finds every reason that an answer can rest on.",
+		Anchors: []invariants.Anchor{invariants.Decl(resolver, "Assumes")},
+		Check:   checkAssumptions,
+	},
 }}
+
+const resolver = "internal/syntax/resolve"
+
+// assuming are the packages that may assume.
+var assuming = []string{resolver, "internal/graph/checks", "internal/graph/lifecycle"}
 
 // constString returns the value of a constant string expression, named or not.
 func constString(p *snib.TypedPackage, expr ast.Expr) (string, bool) {
@@ -171,4 +182,60 @@ func checkJoinNames(r *invariants.Run) {
 		}
 	}
 	r.Expect(files, "graph files")
+}
+
+func checkAssumptions(r *invariants.Run) {
+	reasons := 0
+	for _, p := range r.TypedPackages("internal") {
+		blocks := map[ast.Node]bool{} // of constants that are reasons
+		for i, f := range p.Files {
+			home := path.Dir(f.Rel)
+			var block ast.Node
+			ast.Inspect(p.Syntax()[i], func(n ast.Node) bool {
+				if d, ok := n.(ast.Decl); ok {
+					block = nil
+					if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.CONST {
+						block = g
+					}
+				}
+				made, ok := n.(ast.Expr)
+				if !ok || !makesReason(p, made) {
+					return true
+				}
+				reasons++
+				switch {
+				case !slices.Contains(assuming, home):
+					r.ReportAt(made.Pos(), home, "a package that may not assume makes a reason for it")
+				case block == nil || made.Pos() >= block.End():
+					r.ReportAt(made.Pos(), home, "a reason to assume is not in the list of its package")
+				case !blocks[block] && len(blocks) > 0:
+					r.ReportAt(made.Pos(), home, "a second list of reasons to assume")
+				default:
+					blocks[block] = true
+				}
+				return false
+			})
+		}
+	}
+	r.Expect(reasons, "reasons to assume")
+}
+
+// makesReason reports whether an expression makes a value of the type of
+// reasons, by a text or a conversion. A name only passes one on.
+func makesReason(p *snib.TypedPackage, expr ast.Expr) bool {
+	switch x := expr.(type) {
+	case *ast.BasicLit, *ast.BinaryExpr:
+	case *ast.CallExpr:
+		if !p.Info.Types[x.Fun].IsType() {
+			return false
+		}
+	default:
+		return false
+	}
+	named, ok := p.Info.Types[expr].Type.(*types.Named)
+	if !ok || named.Obj().Name() != "Assumes" || named.Obj().Pkg() == nil || !strings.HasSuffix(named.Obj().Pkg().Path(), resolver) {
+		return false
+	}
+	value := p.Info.Types[expr].Value
+	return value == nil || constant.StringVal(value) != ""
 }

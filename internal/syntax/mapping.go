@@ -208,6 +208,7 @@ type test struct {
 	Count   *int     `doc:"count"`
 	Parent  []string `doc:"parent"`
 	Nearest *nearest `doc:"nearest"`
+	Touches []string `doc:"touches"` // a token right before the node, with nothing between
 }
 
 // DecodeDoc reads a test, which must state something.
@@ -488,7 +489,7 @@ func (r *rule) without(g *grammar, groups map[string][]string) *rule {
 		}
 	}
 	for _, t := range slices.Concat(r.When, r.Where) {
-		t.Kind, t.Parent = slices.DeleteFunc(t.Kind, lacks), slices.DeleteFunc(t.Parent, lacks)
+		t.Kind, t.Parent, t.Touches = slices.DeleteFunc(t.Kind, lacks), slices.DeleteFunc(t.Parent, lacks), slices.DeleteFunc(t.Touches, lacks)
 		if t.Nearest != nil {
 			t.Nearest.Of, t.Nearest.Is = slices.DeleteFunc(t.Nearest.Of, lacks), slices.DeleteFunc(t.Nearest.Is, lacks)
 		}

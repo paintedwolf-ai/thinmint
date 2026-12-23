@@ -106,7 +106,7 @@ func (t *trial) run() {
 		id := resolve.Identity{Outcome: resolve.Definite, Decl: t.Scopes[n-1].Node}
 		t.about[t.self] = about{instance: &id}
 	}
-	t.afterwards(t.Declaration, func() { t.level(t.Before, t.After) })
+	t.afterwards(func() { t.level(t.Before, t.After) })
 	t.printed()
 }
 
@@ -418,7 +418,7 @@ func (t *trial) judge(v *graph.Value) {
 	case lifecycle.ResultTruth:
 		c := t.newCheck(t.Body, "truthy", v)
 		c.Fatal = true
-		compared(c, v)
+		t.compared(c, v)
 		t.record(c)
 	case lifecycle.ResultFailure, lifecycle.ResultSettles, lifecycle.ResultUnknown:
 		if t.about[v].literal == nil {

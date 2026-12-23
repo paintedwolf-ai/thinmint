@@ -162,6 +162,11 @@ func unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
 	}
 	return query.False
 }
+
+// opposites pairs the operators of which one holds when the other fails, if the
+// operands have an order.
+var opposites = map[string]string{"lt": "ge", "ge": "lt", "gt": "le", "le": "gt"}
+
 func (a *arena) fact(name string, x []any) query.Truth {
 	if name == "contains" {
 		return truth(slices.Contains(x[0].([]*node), x[1].(*node)))
@@ -182,7 +187,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Guard != nil && v.Guard.IterKind == graph.IteratorUnknown {
 				return query.Unknown
 			}
-			return given("Loop.Truncating", v.Truncating)
+			return truth(v.Truncating)
 		}
 		return truth(v.Items)
 	case *constraintObservation:
@@ -353,6 +358,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			if v.Kind == "condition" {
 				return query.Unknown
+			}
+			if v.Variant == "negated" && !slices.Contains([]string{"constant", "interaction", "throws"}, v.Kind) {
+				// Not less is not yet greater or equal: a pair may have no order.
+				if opposites[v.Kind] == want {
+					return query.Unknown
+				}
+				return query.False
 			}
 			return truth(v.Kind == want)
 		case "check_variant":
@@ -598,10 +610,10 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "literal":
 		return truth(lit)
 	case "immutable":
-		return truth(lit || v.Kind == "float" || v.Type == "text" || v.Type == "number" || v.Type == "bool")
+		return truth(lit || v.Kind == "float" || v.Type == graph.TextType || v.Type == graph.NumberType || v.Type == graph.BoolType)
 	case "text":
 		switch {
-		case v.Type == "text" || v.Kind == "text":
+		case v.Type == graph.TextType || v.Kind == "text":
 			return query.True
 		case v.Type != "" || lit || v.Kind == "collection" || v.Kind == "closure" || v.Kind == "float":
 			return query.False
@@ -627,9 +639,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		}
 		return truth(graph.SizeOf(v) != nil)
 	case "boolean":
-		return truth(v.Kind == "bool" || v.Type == "bool")
+		return truth(v.Kind == "bool" || v.Type == graph.BoolType)
 	case "number":
-		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
+		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == graph.NumberType)
 	case "wildcard":
 		return truth(v.Wildcard)
 	case "double_derived":

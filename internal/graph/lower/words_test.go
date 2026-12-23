@@ -9,6 +9,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
@@ -38,13 +39,16 @@ var said = map[string]string{
 	"kind unknown":      "the kind says so itself, and a rule gets unknown from it",
 	"kind ends_process": "the kind is what the check states about the process, and nothing after it changes",
 
-	"syntax regex":  "how a pattern is written matters to the replay in the engine, not to what runs",
-	"nulls null":    "how a null is compared matters to the replay in the engine, not to what runs",
-	"accepts_type":  "which types a check accepts matters only to a replay, and no rule replays a check of a type",
-	"boxes":         "how a type is boxed matters only to a replay, and no rule replays a check of a type",
-	"skip_when":     "it differs only for a skip: TestSkip",
-	"never_accepts": "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
-	"accepts":       "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
+	"holds":          "it differs only for a condition on each element: TestConditionOnEachElement",
+	"iterates":       "it differs only for a loop over the result: TestLoopThroughArguments",
+	"syntax regex":   "how a pattern is written matters to the replay in the engine, not to what runs",
+	"nulls null":     "how a null is compared matters to the replay in the engine, not to what runs",
+	"returns holder": "it needs yields, and then the value has the chain that yields names",
+	"accepts_type":   "which types a check accepts matters only to a replay, and no rule replays a check of a type",
+	"boxes":          "how a type is boxed matters only to a replay, and no rule replays a check of a type",
+	"skip_when":      "it differs only for a skip: TestSkip",
+	"never_accepts":  "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
+	"accepts":        "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
 }
 
 // read are the keys that the reader follows. The steps say what came of them.
@@ -158,6 +162,14 @@ func TestEveryRole(t *testing.T) {
 			t.Errorf("%s is neither followed nor unknown", name)
 		}
 	}
+}
+
+func TestDifferenceFromNull(t *testing.T) {
+	null := func() draft { return st.Lit("null", "") }
+	x := func() draft { return st.Name("x") }
+	expect(t, test(func() drafts { return drafts{st.Call(st.Name("check"), op(syntax.OpNe, x(), null()))} }), "present x")
+	expect(t, test(func() drafts { return drafts{st.Call(st.Name("check"), op(syntax.OpNe, null(), x()))} }), "present x")
+	expect(t, test(func() drafts { return drafts{st.Call(st.Name("check"), op(syntax.OpEq, x(), null()))} }), "equal x,")
 }
 
 func TestHowValuesCompare(t *testing.T) {

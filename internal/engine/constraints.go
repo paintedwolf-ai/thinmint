@@ -231,7 +231,8 @@ func (p constraint) eval(x answer) query.Truth {
 }
 
 func lower(c *graph.Check) (*graph.Value, constraint, bool) {
-	if len(c.Operands) == 0 {
+	// A check that is only known to fail when its kind holds has no opposite here.
+	if len(c.Operands) == 0 || c.Variant == "negated" {
 		return nil, constraint{}, false
 	}
 	v := c.Operands[0]
@@ -384,7 +385,7 @@ func (d domain) booleanResult() bool {
 	if d.kind != "bool" {
 		return false
 	}
-	if d.subject.Type == "bool" {
+	if d.subject.Type == graph.BoolType {
 		return true
 	}
 	for _, c := range d.checks {
@@ -507,7 +508,7 @@ func concreteValueType(v *graph.Value) string {
 	}
 	// Only the JavaScript and TypeScript adapter sets this type, for arrays
 	// without a fixed length. Tuples stay untyped.
-	if v.Type == "array" {
+	if v.Type == graph.ArrayType {
 		return "collection"
 	}
 	if v.Type != "" {
@@ -601,7 +602,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 		}
 		return constraint{}, false
 	}
-	if len(c.Operands) == 2 {
+	if len(c.Operands) == 2 && c.Variant != "negated" {
 		if s0 := graph.SizeOf(c.Operands[0]); s0 != nil && graph.SameView(s0, subject) {
 			if op, ok := sizeConstraintOp(c.Kind); ok {
 				if n, ok := literal(c.Operands[1]); ok && n.Kind == "number" {
@@ -703,7 +704,7 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 // unmodeled, or when no bounded candidate passes all constraints. The gap
 // names a use that blocked replay.
 func replayConstraintObservation(a *arena, v *constraintObservation) (answer, replayGap, bool) {
-	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed {
+	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed || v.result.Mutated {
 		return answer{}, replayGap{}, false
 	}
 	var owner *graph.Test

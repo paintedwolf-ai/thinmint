@@ -10,12 +10,10 @@ names:
     title: [{argument: 0}, {argument: 1}]
     body: block
     options:
-    - {at: {argument: skip}, then: {modifies: [skip]}}
-    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: skip}, not: [false, {literal: "null"}], then: {modifies: [skip]}}
     - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
     - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
-    - {at: {argument: pending}, then: {modifies: [must_fail]}}
-    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: pending}, not: [false, {literal: "null"}], then: {modifies: [must_fail]}}
   context: describe
   example_group: describe
   feature: describe
@@ -41,12 +39,10 @@ names:
     title: [{argument: 0}]
     body: block
     options:
-    - {at: {argument: skip}, then: {modifies: [skip]}}
-    - {at: {argument: skip}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: skip}, not: [false, {literal: "null"}], then: {modifies: [skip]}}
     - {at: {argument: 1}, is: [skip], then: {modifies: [skip]}}
     - {at: [{argument: focus}, {argument: 1}], is: [true, focus], then: {modifies: [focus]}}
-    - {at: {argument: pending}, then: {modifies: [must_fail]}}
-    - {at: {argument: pending}, is: [false], then: {modifies: [tag]}}
+    - {at: {argument: pending}, not: [false, {literal: "null"}], then: {modifies: [must_fail]}}
   specify: it
   example: it
   scenario: it
