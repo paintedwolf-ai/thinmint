@@ -340,12 +340,18 @@ func TestDoubleShapes(t *testing.T) {
 		}
 	}
 	meanings(t, nil, map[string]string{
-		`sinon.assert.pass()`:                                    "none",
-		`sinon.assert.fail("a")`:                                 "failure throw",
-		`sinon.createSandbox().assert.called(f)`:                 "none, interaction(f) throw",
-		`sinon.assert.calledWithExactly(f, sinon.match.string)`:  "interaction deep(f item:{equal(- expected:string)}) throw",
-		`sinon.assert.calledWithExactly(f, sinon.match.truthy)`:  "interaction deep(f item:{truthy(-)}) throw",
-		`sinon.assert.calledWithExactly(f, sinon.match.same(x))`: "interaction deep(f item:{equal(- expected:x)}) throw",
+		`sinon.assert.pass()`:                                                    "none",
+		`sinon.assert.fail("a")`:                                                 "failure throw",
+		`sinon.createSandbox().assert.called(f)`:                                 "none, interaction(f) throw",
+		`sinon.assert.calledWithExactly(f, sinon.match.string)`:                  "interaction deep(f item:{equal(- expected:string)}) throw",
+		`sinon.assert.calledWithExactly(f, sinon.match.truthy)`:                  "interaction deep(f item:{truthy(-)}) throw",
+		`sinon.assert.calledWithExactly(f, sinon.match.same(x))`:                 "interaction deep(f item:{equal(- expected:x)}) throw",
+		`sinon.mock(shop).expects("price").withExactArgs(3).twice()`:             "verified interaction(shop call:price item:3 count:2 others:expected) throw",
+		`sinon.mock(shop).expects("price").returns(3)`:                           "verified interaction(shop call:price count:1) throw",
+		`sinon.mock(shop).expects("price").atLeast(2).withArgs(sinon.match.any)`: "verified interaction(shop call:price count:2 item:{} others:expected) throw",
+		`sinon.mock(shop).expects("price").atLeast(1).atMost(2)`:                 "verified interaction(shop call:price count:1 count:2)? throw",
+		`sinon.mock(shop).expects("price").on(shop)`:                             "verified interaction(shop call:price count:1)? throw, ?",
+		`sinon.mock(shop).verify()`:                                              "verify throw",
 	})
 }
 
