@@ -475,3 +475,98 @@ func writesSized()  { sized["a"] = 1 }
 		}
 	}
 }
+
+// itemsOf shows what Entries gives. An item that is no constant is its source.
+func itemsOf(c Constant, ok bool) string {
+	switch {
+	case !ok:
+		return "unknown"
+	case c.Items == nil && c.Literal.Form == "":
+		return "<" + c.At.Tree().Source(c.At.Span()) + ">"
+	case c.Items == nil:
+		return c.Literal.Value
+	}
+	var parts []string
+	for i, item := range c.Items {
+		s := itemsOf(item, true)
+		if i < len(c.Keys) {
+			s = shown(c.Keys[i], true) + ":" + s
+		}
+		parts = append(parts, s)
+	}
+	out := "[" + strings.Join(parts, " ") + "]"
+	if len(c.Shared) > 0 {
+		out += " shared"
+	}
+	return out
+}
+
+func TestEntriesOfAList(t *testing.T) {
+	t.Parallel()
+	for file, c := range map[string]struct {
+		source string
+		wants  []want
+	}{
+		"t.py": {`class Shop: pass
+LIMIT = 3
+CLASSES = [Shop, make(1), LIMIT, [2, Shop]]
+NAMED = {"a": Shop, "b": 1}
+GROWS = [Shop]
+GROWS.append(1)
+SWAPPED = [Shop, 1]
+SWAPPED[0] = 2
+GIVEN = [Shop]
+unknown(GIVEN)
+TWICE = [Shop]
+TWICE = [1]
+SPREAD = [Shop, *others]
+ALIAS = [Shop]
+OTHER = ALIAS
+OTHER[0] = 1
+INNER = [[Shop], 1]
+INNER[0][0] = 1
+use(CLASSES)  #1
+use(NAMED)  #2
+use(GROWS)  #3
+use(SWAPPED)  #4
+use(GIVEN)  #5
+use(TWICE)  #6
+use(SPREAD)  #7
+use(ALIAS)  #8
+use(INNER)  #9
+use(LIMIT)  #10
+`, []want{
+			{"#1", "CLASSES", "[<Shop> <make(1)> 3 [2 <Shop>]] shared"}, {"#2", "NAMED", "[a:<Shop> b:1] shared"},
+			{"#3", "GROWS", "[<Shop>] shared"}, {"#4", "SWAPPED", "unknown"}, {"#5", "GIVEN", "[<Shop>] shared"},
+			{"#6", "TWICE", "unknown"}, {"#7", "SPREAD", "unknown"}, {"#8", "ALIAS", "unknown"}, {"#9", "INNER", "unknown"},
+			{"#10", "LIMIT", "unknown"},
+		}},
+		"t.js": {`class Shop {}
+const kept = [Shop, make(1), 2];
+const grows = [Shop];
+grows.push(1);
+const swapped = [Shop, 1];
+swapped[0] = 2;
+let twice = [Shop];
+twice = [1];
+for (const x of kept) {}  //1
+if (grows) {}  //2
+if (swapped) {}  //3
+if (twice) {}  //4
+`, []want{
+			{"//1", "kept", "[<Shop> <make(1)> 2]"}, {"//2", "grows", "[<Shop>] shared"},
+			{"//3", "swapped", "unknown"}, {"//4", "twice", "unknown"},
+		}},
+	} {
+		p := project(t, rows{}, map[string]string{file: c.source})
+		for _, w := range c.wants {
+			n := at(t, p, file, w.mark, w.text)
+			if got := itemsOf(p.Entries(n)); got != w.is {
+				t.Errorf("%s %s %s: got %s, want %s", file, w.mark, w.text, got, w.is)
+			}
+			if k, ok := p.Constant(n); ok && strings.Contains(w.is, "<") {
+				t.Errorf("%s %s %s: a constant with an item that is none: %s", file, w.mark, w.text, shown(k, ok))
+			}
+		}
+	}
+}

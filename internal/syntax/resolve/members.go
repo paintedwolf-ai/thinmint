@@ -182,29 +182,10 @@ func (q *importing) inSpace(s *space, a asking) Identity {
 	if child := s.children[a.name]; child != nil && len(child.parts) > 0 {
 		return child.identity()
 	}
-	if len(s.parts) > 0 && q.lacks(s.parts[0].file) {
+	if len(s.parts) > 0 && q.unread.beside(s.parts[0].file) {
 		return unknown(unloaded)
 	}
 	return unknown(absent)
-}
-
-// lacks reports whether a file of the directory of f was not read.
-func (p *Program) lacks(f *file) bool {
-	return f.rules.ImportPath.By == language.Directory && slices.ContainsFunc(p.unread, func(name string) bool {
-		return path.Dir(name) == path.Dir(f.path) && slices.Contains(f.tree.Surface().Extensions, path.Ext(name))
-	})
-}
-
-// unreadFor reports whether a file that was not read lies where the names of
-// a path would lead, or has one of them as its own name.
-func (p *Program) unreadFor(f *file, parts []string) bool {
-	return len(parts) > 0 && slices.ContainsFunc(p.unread, func(name string) bool {
-		if !slices.Contains(f.tree.Surface().Extensions, path.Ext(name)) && !suffixed(f.rules.ImportPath, name) {
-			return false
-		}
-		dir := path.Join(parts[:len(parts)-1]...)
-		return slices.Contains(parts, strings.TrimSuffix(path.Base(name), path.Ext(name))) || dir != "" && strings.HasSuffix("/"+path.Dir(name), "/"+dir)
-	})
 }
 
 // suffixed reports whether an import path can mean a file, going by its suffix.

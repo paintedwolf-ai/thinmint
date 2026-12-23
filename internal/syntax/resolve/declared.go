@@ -82,7 +82,7 @@ func (q *importing) stated(f *file, parts []string, at syntax.Node) Identity {
 		}
 		return id
 	}
-	if q.unreadFor(f, parts) {
+	if q.unread.leads(f, parts) {
 		return unknown(unloaded)
 	}
 	return f.outside(parts)

@@ -17,7 +17,7 @@ import (
 type Program struct {
 	names   Names
 	paths   *paths
-	unread  []string
+	unread  unread
 	failed  map[string]string // the files that could not be linked, with the reason
 	linking string            // the file that is being linked
 	files   map[string]*file

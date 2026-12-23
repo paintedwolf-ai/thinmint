@@ -9,7 +9,25 @@ import (
 // list or record of constants, a negative number, joined text, or a name that
 // is given one such value and nothing else.
 func (p *Program) Constant(n syntax.Node) (Constant, bool) {
-	q := evaluation{p.query()}
+	return evaluation{query: p.query()}.whole(n)
+}
+
+// Entries is Constant for a list or record whose items need not be constants,
+// as in [Shop, make(3)]. An item that is none has only At, the expression that
+// gave it its value where the list was made. That the list still has these items
+// is as sure as for a constant one, and says nothing about a change inside them.
+func (p *Program) Entries(n syntax.Node) (Constant, bool) {
+	c, ok := evaluation{query: p.query(), open: true}.whole(n)
+	return c, ok && c.Items != nil
+}
+
+// evaluation follows expressions to their values.
+type evaluation struct {
+	*query
+	open bool // an item of a list can be any expression
+}
+
+func (q evaluation) whole(n syntax.Node) (Constant, bool) {
 	c, ok := q.constant(n, map[syntax.Node]bool{})
 	if ok {
 		c.Assumed = q.relied
@@ -17,8 +35,16 @@ func (p *Program) Constant(n syntax.Node) (Constant, bool) {
 	return c, ok
 }
 
-// evaluation follows expressions to their values.
-type evaluation struct{ *query }
+// item is one value of a list or record.
+func (q evaluation) item(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+	before := q.relied
+	c, ok := q.constant(n, busy)
+	if !ok && q.open && n.Valid() {
+		q.relied = before // the expression itself relies on nothing
+		return Constant{At: n}, true
+	}
+	return c, ok
+}
 
 func (q evaluation) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	if !n.Valid() || busy[n] {
@@ -64,7 +90,7 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 				return Constant{}, false
 			}
 			if at < len(out.Keys) { // the last value of a key counts
-				item, ok := q.constant(e.One(syntax.PartValue), busy)
+				item, ok := q.item(e.One(syntax.PartValue), busy)
 				if !ok {
 					return Constant{}, false
 				}
@@ -75,7 +101,7 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 		} else if len(out.Keys) > 0 {
 			return Constant{}, false
 		}
-		item, ok := q.constant(e.One(syntax.PartValue), busy)
+		item, ok := q.item(e.One(syntax.PartValue), busy)
 		if !ok {
 			return Constant{}, false
 		}

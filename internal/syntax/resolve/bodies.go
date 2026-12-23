@@ -1,7 +1,6 @@
 package resolve
 
 import (
-	"path"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -49,7 +48,7 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 		}
 		if n.Kind() == syntax.Member && q.fileOf(id.Decl).swaps() {
 			others, known := q.replacements(n, id.Binding)
-			complete = complete && known && !q.misses(q.fileOf(n))
+			complete = complete && known && !q.unread.any(q.fileOf(n))
 			for _, d := range others {
 				if d.kind != function {
 					add(q.functions(d.value, seen))
@@ -60,7 +59,7 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 		return fns, complete
 	}
 	writes := q.declarations(id.Binding)
-	complete = len(writes) > 0 && id.Outcome != External && !q.addressed(writes[0]) && !q.misses(q.fileOf(n))
+	complete = len(writes) > 0 && id.Outcome != External && !q.addressed(writes[0]) && !q.unread.any(q.fileOf(n))
 	if len(writes) > 0 {
 		others, known := q.replacements(n, id.Binding)
 		writes, complete = append(slices.Clone(writes), others...), complete && known
@@ -81,12 +80,6 @@ func (d *decl) gives() syntax.Node {
 		return d.node
 	}
 	return d.value
-}
-
-// misses reports whether a file in the language of f was not read. It could
-// give any name that other files see another value.
-func (p *Program) misses(f *file) bool {
-	return slices.ContainsFunc(p.unread, func(name string) bool { return slices.Contains(f.tree.Surface().Extensions, path.Ext(name)) })
 }
 
 // written is the value that an assignment gives to a member.
@@ -189,7 +182,7 @@ func (q *kinship) alone(class syntax.Node) bool {
 func (p *Program) inherit() heirs {
 	h := heirs{map[syntax.Node][]syntax.Node{}, map[*language.Surface]bool{}}
 	for _, f := range p.order {
-		if p.misses(f) {
+		if p.unread.any(f) {
 			h.loose[f.tree.Surface()] = true
 		}
 		for _, class := range f.classes {
