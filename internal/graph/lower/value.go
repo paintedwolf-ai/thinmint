@@ -42,6 +42,11 @@ func (w *walker) eval(n syntax.Node) *graph.Value {
 		}
 		return w.handOver(in, v)
 	}
+	unread := unreadIn(n)
+	if n.Kind() == syntax.Exit {
+		w.opaques(unread) // nothing comes after it
+		unread = nil
+	}
 	var v *graph.Value
 	if skipsSome(n) {
 		v = operators{w}.optionalChain(n, func() *graph.Value { return w.node(n) })
@@ -53,10 +58,27 @@ func (w *walker) eval(n syntax.Node) *graph.Value {
 		known.from = n
 		w.about[v] = known
 	}
-	for _, u := range n.All(syntax.PartUnread) {
+	w.opaques(unread)
+	return v
+}
+
+func (w *walker) opaques(unread []syntax.Node) {
+	for _, u := range unread {
 		w.opaque(u)
 	}
-	return v
+}
+
+// unreadIn lists what no rule read of a node, and of the parts that are not
+// evaluated by themselves.
+func unreadIn(n syntax.Node) []syntax.Node {
+	out := n.All(syntax.PartUnread)
+	for _, c := range n.Children() {
+		switch c.Kind() {
+		case syntax.Arm, syntax.Handler, syntax.Pattern, syntax.Entry, syntax.Argument, syntax.Parameter:
+			out = append(out, unreadIn(c)...)
+		}
+	}
+	return out
 }
 
 // node has one function for each kind.
@@ -414,6 +436,9 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 
 func (w *walker) conversion(n syntax.Node) *graph.Value {
 	value := w.eval(n.One(syntax.PartValue))
+	if s := n.One(syntax.PartSpec); s.Valid() && contents(s).mayCheck {
+		w.eval(s) // the form of the text is an expression too
+	}
 	if value == nil {
 		return nil
 	}
