@@ -64,8 +64,6 @@ var doubled = []struct {
 	{"one argument of an expected call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	{"a call that may come", "go", "T610", "clear", "m.On(\"Get\", mock.Anything).Return(5).Maybe()\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	{"an expected call that nothing verifies", "go", "T610", "clear", "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)"},
-	// The double itself panics for a call that it does not expect.
-	{"any argument of a call", "go", "T610", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", mock.Anything)"},
 	{"one argument of a call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
 	{"one argument of a call that nothing described", "go", "T610", "clear", "Price(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
 	{"never with any argument", "go", "T610", "clear", "Price(nil)\n\tm.AssertNotCalled(t, \"Get\", mock.Anything)"},
@@ -112,6 +110,18 @@ predicates:
               - fact: [exit_kind, ex, throw]
               - not:
                   fact: [exit_caught, ex]
+- name: check.presence
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, present]
+    - fact: [check_operator, c, defined]
+- name: value.depends_on
+  params: [{a: Value}, {b: Value}]
+  where:
+    any:
+    - fact: [same, a, b]
+    - fact: [flows_to, b, a]
 - name: check.of_arguments
   params: [{t: Test}, {c: Check}, {calls: Value}]
   where:
@@ -120,7 +130,8 @@ predicates:
       - fact: [check_operator, c, interaction]
       - not:
           fact: [check_variant, c, negated]
-      - fact: [same, c.subject, calls]
+      - fact: [same, c.subject.double, calls.double]
+      - fact: [same_recording, c.subject, calls]
       - exists:
           from: c.operands
           as: arg
@@ -131,27 +142,34 @@ predicates:
             - not:
                 fact: [wildcard, arg]
     - all:
-      - fact: [modeled_check, c]
       - not:
-          any:
-          - fact: [check_operator, c, present]
-          - fact: [check_operator, c, truthy]
-          - fact: [check_operator, c, length]
-          - fact: [check_operator, c, interaction]
-          - fact: [check_operator, c, expected_failure]
+          fact: [check_operator, c, inert]
+      - not:
+          fact: [check_operator, c, interaction]
+      - not:
+          call: [check.presence, c]
       - exists:
-          from: c.operands
-          as: arg
+          from: t.values
+          as: held
           where:
-            exists:
-              from: t.values
-              as: held
-              where:
-                all:
-                - fact: [records, held, arguments]
-                - fact: [same, held.double, calls.double]
-                - fact: [same_recording, held, calls]
-                - fact: [flows_to, held, arg]
+            all:
+            - fact: [records, held, arguments]
+            - fact: [same, held.double, calls.double]
+            - fact: [same_recording, held, calls]
+            - exists:
+                from: c.operands
+                as: operand
+                where:
+                  all:
+                  - not:
+                      fact: [size, operand]
+                  - not:
+                      all:
+                      - fact: [same, operand, held]
+                      - any:
+                        - fact: [check_operator, c, truthy]
+                        - fact: [check_operator, c, falsy]
+                  - call: [value.depends_on, operand, held]
 rules:
 - id: T610_STAGED
   title: Interaction accepts any arguments (common-tree staged)
@@ -245,6 +263,13 @@ rules:
 			runSingleExample(t, plan, rule, "py", c.name, c.want, files)
 		})
 	}
+	t.Run("go/any argument of a call", func(t *testing.T) {
+		files := map[string]string{
+			"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n",
+			"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\tm.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", mock.Anything)\n}\n",
+		}
+		runSingleExample(t, plan, rule, "go", "any argument of a call", "unknown", files)
+	})
 }
 
 // generated is what mockery writes for the interface of the Go cases.
