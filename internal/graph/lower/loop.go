@@ -241,7 +241,7 @@ func (l *looping) carried() {
 // elements. That holds for what the test is given and for a call that nothing
 // describes. Where the source has the elements, and only this reading does not
 // follow them, it is not known.
-func (w *state) mayBeEmpty(v *graph.Value) bool {
+func (w *knowledge) mayBeEmpty(v *graph.Value) bool {
 	switch {
 	case v == nil || v.Unknown:
 		return false
