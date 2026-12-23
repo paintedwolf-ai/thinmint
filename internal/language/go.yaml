@@ -10,6 +10,7 @@ rules:
   scope.defaults: inside
   scope.receiver: declares
   scope.redeclares: reuses
+  scope.types: declaration
   scope.members: qualified
   scope.files: package
   scope.spaces: []

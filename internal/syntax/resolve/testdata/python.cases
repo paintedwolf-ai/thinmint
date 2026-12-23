@@ -1026,6 +1026,76 @@ def other(): pass
 def h(): pass
 h()  #? h
 
+=== function marked by a class of the project
+none: an object of quiet
+runs: unknown
+--- t.py
+class quiet:
+    def __init__(self, f): self.f = f
+    def __call__(self): return 1
+@quiet
+def check(): raise ValueError()
+check()  #? check
+
+=== function marked by a function that gives it back
+is: t.py:6 function
+--- t.py
+class quiet:
+    def __init__(self, f): self.f = f
+    def __call__(self): return 1
+def keep(f): return f
+@keep
+def check(): raise ValueError()
+check()  #? check
+
+=== function marked by a class, and that by a function that gives another
+is: t.py:5 function
+--- t.py
+class quiet:
+    def __init__(self, f): self.f = f
+    def __call__(self): return 1
+def swap(f): return other
+def other(): pass
+@swap
+@quiet
+def check(): raise ValueError()
+check()  #? check
+
+=== class marked by a class of the project
+none: an object of quiet
+runs: unknown
+--- t.py
+class quiet:
+    def __init__(self, f): self.f = f
+    def __call__(self): return 1
+@quiet
+class Shop: pass
+Shop()  #? Shop
+
+=== method marked by a class of the project
+none: what quiet.__get__ gives
+runs: unknown
+--- t.py
+class quiet:
+    def __init__(self, f): self.f = f
+    def __get__(self, of, kind): return len
+class Shop:
+    @quiet
+    def total(self): return 1
+Shop().total('ab')  #? Shop().total
+
+=== method beside one that is marked by a class
+is: t.py:7 function
+--- t.py
+class quiet:
+    def __init__(self, f): self.f = f
+class Shop:
+    @quiet
+    def total(self): return 1
+
+    def count(self): return 1
+Shop().count()  #? Shop().count
+
 === control: plain function
 is: t.py:1 function
 --- t.py
