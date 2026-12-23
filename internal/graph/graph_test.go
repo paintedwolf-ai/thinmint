@@ -410,3 +410,35 @@ def test_fixed_const():
 		t.Fatalf("fixed_const independent constant should prove nonempty (possible=false, known=true), got possible=%t known=%t", possible, known)
 	}
 }
+
+func hasPathWithEqualCheck(tests []*Test) bool {
+	for _, x := range tests {
+		for _, p := range x.Paths {
+			for _, c := range p.Checks {
+				if c.Kind == "equal" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func hasEqualCallLiteral(tests []*Test, callName, literal string) bool {
+	return hasCheckCallLiteral(tests, "equal", callName, literal)
+}
+
+func hasCheckCallLiteral(tests []*Test, checkKind, callName, literal string) bool {
+	for _, x := range tests {
+		for _, c := range x.Checks {
+			if c.Kind != checkKind || len(c.Operands) < 2 {
+				continue
+			}
+			a, b := c.Operands[0], c.Operands[1]
+			if a != nil && b != nil && a.Name == callName && b.Raw == literal {
+				return true
+			}
+		}
+	}
+	return false
+}

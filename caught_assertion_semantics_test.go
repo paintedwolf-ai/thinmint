@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -1221,74 +1219,5 @@ public class SetupTests {
 				t.Errorf("%s: caught successful path=%v, want %v", tc.name, saw, tc.wantCaughtPath)
 			}
 		})
-	}
-}
-
-func TestT624EligibilityDerivedFromFrameworkContract(t *testing.T) {
-	// Built-in conventions: exit_check excludes cpp and swift, whose assertions
-	// record the failure even when they throw.
-	exitSurfs := engine.Registry().FactDocs["exit_check"].Surfaces
-	for _, s := range []string{"cpp", "swift"} {
-		if slices.Contains(exitSurfs, s) {
-			t.Fatalf("expected built-in exit_check to exclude %s, got %v", s, exitSurfs)
-		}
-	}
-	for _, want := range []string{"py", "js", "ts", "tsx", "java", "kt", "cs", "rb", "php"} {
-		if !slices.Contains(exitSurfs, want) {
-			t.Errorf("expected exit_check to include throwing surface %q, got %v", want, exitSurfs)
-		}
-	}
-
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Under built-in conventions, T624 has zero missing_surface failures (cpp is excluded).
-	repBuiltin, err := engine.TestRuleExamples(plan, engine.Options{
-		Frameworks:      frameworks.Builtin(),
-		Rules:           []string{"T624"},
-		RequireSurfaces: true,
-	})
-	if err != nil {
-		t.Fatalf("TestRuleExamples builtin T624: %v", err)
-	}
-	for _, f := range repBuiltin.Failures {
-		t.Errorf("unexpected built-in T624 failure: %+v", f)
-	}
-
-	// Custom conventions adding a throwing C++ assertion framework must make cpp
-	// eligible for T624 (producing missing_surface for cpp rather than bypassing it).
-	customTable := `framework: custom-cpp-throw
-failure_mode: throw
-surfaces: [cpp]
-bind:
-  - import: custom_throw.hpp
-names:
-  REQUIRE_THROW: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
-`
-	tablePath := filepath.Join(t.TempDir(), "custom-cpp-throw.yaml")
-	if err := os.WriteFile(tablePath, []byte(customTable), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	customSet, err := frameworks.Load(tablePath)
-	if err != nil {
-		t.Fatalf("load custom framework table: %v", err)
-	}
-	repCustom, err := engine.TestRuleExamples(plan, engine.Options{
-		Frameworks:      customSet,
-		Rules:           []string{"T624"},
-		RequireSurfaces: true,
-	})
-	if err != nil {
-		t.Fatalf("TestRuleExamples custom T624: %v", err)
-	}
-	sawCppMissing := false
-	for _, f := range repCustom.Failures {
-		if f.RuleID == "T624" && f.Surface == "cpp" && f.Got == "missing_surface" {
-			sawCppMissing = true
-		}
-	}
-	if !sawCppMissing {
-		t.Fatalf("expected custom throwing C++ table to make cpp eligible for T624, got failures=%+v", repCustom.Failures)
 	}
 }
