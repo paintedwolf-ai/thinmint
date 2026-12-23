@@ -5,6 +5,7 @@ pairs:
   positive:
     expect: [match]
     fails: LC07
+    waits: "after the switch: the type of a part in a replay"
   control:
     expect: [clear]
   unknown:
