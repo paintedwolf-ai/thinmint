@@ -55,6 +55,17 @@ func readCalling(call syntax.Node, name string) (checks.Expression, bool) {
 // checked lists the checks of a test in order, with a star for each argument that
 // accepts everything, and a question mark if more may be checked.
 func checked(w *walker) string {
+	names := map[int]string{}
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
+		if n.Kind() == syntax.Name {
+			names[n.Span().Start] = n.Name()
+		}
+		for _, c := range n.Children() {
+			visit(c)
+		}
+	}
+	visit(w.meanings.(written).file)
 	var out []string
 	for _, c := range w.test.Checks {
 		s := strings.TrimSpace(c.Kind + " " + c.Variant)
@@ -62,7 +73,7 @@ func checked(w *walker) string {
 			if o.Wildcard {
 				s += " *"
 			} else {
-				s += " " + strings.TrimSpace(o.Raw)
+				s += " " + names[o.Span.Start]
 			}
 		}
 		out = append(out, s)
