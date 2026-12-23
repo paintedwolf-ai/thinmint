@@ -1791,6 +1791,9 @@
               "target": {
                 "$ref": "#/$defs/text"
               },
+              "waits": {
+                "$ref": "#/$defs/text"
+              },
               "witness_type": {
                 "$ref": "#/$defs/text"
               },

@@ -29,11 +29,11 @@
 | Rule | Go | Python |
 | --- | --- | --- |
 | T306 Empty output passes | yes | yes |
-| T307 Unchanged argument | yes | no: its examples do not show it |
+| T307 Unchanged argument | yes | yes |
 | T308 One response across cases | yes | yes |
 | T309 One answer across iterations | yes | yes |
 | T404 Reflexive equality | yes | yes |
-| T405 True constant | yes | no: its examples do not show it |
+| T405 True constant | yes | yes |
 | T406 Identical alias comparison | yes | yes |
 | T408 Comparison cannot fail the test | yes | yes |
 | T409 Check runs on no successful path | yes | yes |
@@ -41,23 +41,23 @@
 | T502 Checks disappeared | yes | yes |
 | T503 New skip | yes | yes |
 | T504 Some checks disappeared | yes | yes |
-| T602 Mock echo | no: its examples do not show it | yes |
+| T602 Mock echo | no: A value that Return of testify configures is not recognized in a check yet. | yes |
 | T605 Copied oracle | yes | yes |
 | T606 Mirrored computation | yes | yes |
 | T608 Checked value comes from an unconfigured double | no: testify gives no value for a call that was not configured. It panics. | yes |
 | T609 Subject is replaced by a double | no: Go replaces a function only by assigning to a variable, which is not modeled. | yes |
-| T610 Interaction accepts any arguments | no: its examples do not show it | yes |
+| T610 Interaction accepts any arguments | no: A check of a call that testify recorded is not recognized yet. | yes |
 | T612 Overwritten result | yes | yes |
 | T613 Unchecked write | yes | yes |
 | T614 Only the input is asserted | yes | yes |
-| T621 Checks depend on a nonempty iteration | no: It is not known yet whether the result of a called function can be empty. | no: It is not known yet whether the result of a called function can be empty. |
+| T621 Checks depend on a nonempty iteration | yes, with known gaps: It is not known yet whether the result of a called function can be empty. | yes, with known gaps: It is not known yet whether the result of a called function can be empty. |
 | T622 Conditional bypass | yes | yes |
 | T623 A result can bypass its own equality check | yes | yes |
 | T624 Caught failure | no: A failed check marks the test as failed at once, so nothing can catch the failure. | yes |
 | T625 Universal predicates accept an empty input | no: It is not known yet whether the result of a called function can be empty. | no: It is not known yet whether the result of a called function can be empty. |
-| T626 Any failure satisfies the expectation | no: its examples do not show it | yes |
-| T627 Expected failure does not say which call fails | no: its examples do not show it | yes |
-| T628 A successful path skips every check | no: its examples do not show it | yes |
+| T626 Any failure satisfies the expectation | yes | yes |
+| T627 Expected failure does not say which call fails | no: It is not recognized yet that two calls can panic with the expected value. | yes |
+| T628 A successful path skips every check | no: A check that runs only after a recovered panic is not recognized yet. | yes |
 | T633 Degenerate result | yes | yes |
 | T635 Tolerance admits a different answer | yes | yes |
 | T638 Iteration can stop before the expected items | no: Go has no loop over two sequences at once. | yes |
@@ -69,7 +69,7 @@
 | T660 Lookup supplies its own positive cases | yes | yes |
 | T661 Membership in the iterated collection | yes | yes |
 | T681 Repeating one element satisfies the checks | yes | yes |
-| T701 Result and fields checked only by type | no: No check of a type is modeled for Go. | no: its examples do not show it |
+| T701 Result and fields checked only by type | no: No check of a type is modeled for Go. | no: A check of the type of an item is not recognized yet. |
 | T702 Only execution is checked | yes | yes |
 | T703 Strongest check is presence, type or size | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
