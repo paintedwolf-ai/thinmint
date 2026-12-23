@@ -84,6 +84,58 @@ func TestCart(t *testing.T) {
 	}
 }
 
+// The argument of new is a type or a value, and a name can be either.
+func TestGoNewOfANameOrAValue(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"a.go": `package shop
+
+type Cart struct{}
+
+func (Cart) Total() int { return 0 }
+
+type Carts []Cart
+
+func (Carts) Total() int { return 0 }
+
+func Make() Cart { return Cart{} }
+
+func F(cart Cart, at *Cart, carts Carts, i int) {
+	a := new(Cart)
+	a.Total() //1
+	b := new(cart)
+	b.Total() //2
+	c := new(Cart{})
+	c.Total() //3
+	d := new(Make())
+	d.Total() //4
+	e := new(*at)
+	e.Total() //5
+	g := new(carts[i])
+	g.Total() //7
+	h := new(1)
+	h.Total() //8
+	j := new(gone)
+	j.Total() //9
+	k := new(carts)
+	k.Total() //10
+}
+`,
+	})
+	const cart = "a.go:5 function"
+	expect(t, p, "a.go", []want{
+		{"//1", "a.Total", cart},
+		{"//2", "b.Total", cart},
+		{"//3", "c.Total", cart},
+		{"//4", "d.Total", cart},
+		{"//5", "e.Total", cart},
+		{"//7", "g.Total", "unknown"},
+		{"//8", "h.Total", "unknown"},
+		{"//9", "j.Total", "unknown"},
+		{"//10", "k.Total", "a.go:9 function"},
+	})
+}
+
 // An unused import does not compile, so uses can prove what a package outside
 // the tree is called. Where they leave two names, the path only suggests one.
 func TestGoPackageNames(t *testing.T) {
