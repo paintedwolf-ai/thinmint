@@ -355,6 +355,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(len(v.Original) == 2 && v.Original[0] == v.Original[1])
 		case "check_operator":
 			want := x[1].(string)
+			if v.Kind == "inert" && v.Variant == graph.PerhapsInert {
+				return query.Unknown
+			}
 			if want == "inert" {
 				return truth(v.Kind == "inert")
 			}
@@ -629,6 +632,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "empty_value":
 		return truth(lit && x.empty())
 	case "always_truthy":
+		if !v.AlwaysTruthy && v.Type == "" && v.Origin != nil && v.Origin.Unknown && slices.Contains(v.Origin.Results, v) {
+			return query.Unknown // it may give something that waits
+		}
 		return truth(v.AlwaysTruthy)
 	case "possibly_empty_iterable":
 		possible, known := graph.EmptyIteration(v)
