@@ -63,11 +63,6 @@ func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
 	return false, false
 }
 
-// composed says that a value is a condition made of two others.
-func composed(v *graph.Value) bool {
-	return v.Kind == expressionKind && len(v.Args) == 2 && (v.Name == symbol(syntax.OpAnd) || v.Name == symbol(syntax.OpOr))
-}
-
 // on is what a value is on a path. The result of a call that was entered is what
 // the function had.
 func (w *state) on(p *path, v *graph.Value) *graph.Value {
@@ -75,6 +70,11 @@ func (w *state) on(p *path, v *graph.Value) *graph.Value {
 		v = p.on(w.about[v].stands)
 	}
 	return v
+}
+
+// composed says that a value is a condition made of two others.
+func composed(v *graph.Value) bool {
+	return v.Kind == expressionKind && len(v.Args) == 2 && (v.Name == symbol(syntax.OpAnd) || v.Name == symbol(syntax.OpOr))
 }
 
 // truthOf applies the rule value.falsy to a literal.
