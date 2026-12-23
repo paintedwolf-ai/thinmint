@@ -1,0 +1,85 @@
+# PHPUnit 10 to 13.5, src/Framework/Attributes. A priority changes the order of hooks, which no row can
+# say. TestWith has one row in one argument, and its values are unknown, as are those of a test
+# that depends on another.
+framework: phpunit
+surfaces: [php]
+bind: [{import: \PHPUnit\Framework\Attributes}]
+names:
+  Test: {registers: test, by: annotation, modifiers: [public], instance: test, result: ignored}
+  BeforeClass: {registers: hook, by: annotation, modifiers: [static], when: before, each: scope, first: true}
+  Before: {registers: hook, by: annotation, when: before, each: test, first: true}
+  PreCondition: {registers: hook, by: annotation, when: before, each: test}
+  PostCondition: {registers: hook, by: annotation, when: after, each: test, first: true}
+  After: {registers: hook, by: annotation, when: after, each: test}
+  AfterClass: {registers: hook, by: annotation, modifiers: [static], when: after, each: scope}
+  DataProvider: {by: annotation, modifies: [rows], rows: {source: member, at: {argument: 0}, reach: position}}
+  TestWith: {by: annotation, modifies: [rows], rows: {source: generated}}
+  TestWithJson: TestWith
+  DataProviderExternal: TestWith
+  DataProviderClosure: TestWith
+  Depends: TestWith
+  DependsExternal: TestWith
+  DependsExternalUsingDeepClone: TestWith
+  DependsExternalUsingShallowClone: TestWith
+  DependsOnClass: TestWith
+  DependsOnClassUsingDeepClone: TestWith
+  DependsOnClassUsingShallowClone: TestWith
+  DependsUsingDeepClone: TestWith
+  DependsUsingShallowClone: TestWith
+  RequiresPhp: {by: annotation, modifies: [skip], skip_when: unknown}
+  RequiresClass: RequiresPhp
+  RequiresEnvironmentVariable: RequiresPhp
+  RequiresFunction: RequiresPhp
+  RequiresMethod: RequiresPhp
+  RequiresOperatingSystem: RequiresPhp
+  RequiresOperatingSystemFamily: RequiresPhp
+  RequiresPhpExtension: RequiresPhp
+  RequiresPhpunit: RequiresPhp
+  RequiresPhpunitExtension: RequiresPhp
+  RequiresSetting: RequiresPhp
+  Group: {by: annotation, modifies: [tag]}
+  AllowMockObjectsWithoutExpectations: Group
+  BackupGlobals: Group
+  BackupStaticProperties: Group
+  CoversClass: Group
+  CoversClassesThatExtendClass: Group
+  CoversClassesThatImplementInterface: Group
+  CoversDirectory: Group
+  CoversDirectoryRecursively: Group
+  CoversFile: Group
+  CoversFunction: Group
+  CoversMethod: Group
+  CoversNamespace: Group
+  CoversNothing: Group
+  CoversTrait: Group
+  DisableReturnValueGenerationForTestDoubles: Group
+  DoesNotPerformAssertions: Group
+  ExcludeGlobalVariableFromBackup: Group
+  ExcludeStaticPropertyFromBackup: Group
+  IgnoreDeprecations: Group
+  IgnorePhpunitDeprecations: Group
+  IgnorePhpunitWarnings: Group
+  Large: Group
+  Medium: Group
+  PreserveGlobalState: Group
+  Repeat: Group
+  Retry: Group
+  RunInSeparateProcess: Group
+  RunTestsInSeparateProcesses: Group
+  Small: Group
+  TestDox: Group
+  TestDoxFormatter: Group
+  TestDoxFormatterExternal: Group
+  Ticket: Group
+  UsesClass: Group
+  UsesClassesThatExtendClass: Group
+  UsesClassesThatImplementInterface: Group
+  UsesDirectory: Group
+  UsesDirectoryRecursively: Group
+  UsesFile: Group
+  UsesFunction: Group
+  UsesMethod: Group
+  UsesNamespace: Group
+  UsesTrait: Group
+  WithEnvironmentVariable: Group
+  WithoutErrorHandler: Group

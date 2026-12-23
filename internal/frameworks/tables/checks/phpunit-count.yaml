@@ -1,0 +1,16 @@
+# How many calls PHPUnit's expects() takes: src/Framework/TestCase.php and src/Framework/Assert/Functions.php.
+framework: phpunit
+surfaces: [php]
+bind:
+- {matcher: phpunit-count}
+- base: \PHPUnit\Framework\TestCase
+- import: \PHPUnit\Framework\TestCase
+- import: \PHPUnit\Framework
+names:
+  once: {effect: step, operands: [{count: {value: 1}}]}
+  never: {effect: step, operands: [{count: {value: 0}}]}
+  exactly: {effect: step, operands: [{count: 0}]}
+  atLeastOnce: {effect: step, operands: [{count: {value: 1}, counts: least}]}
+  atLeast: {effect: step, operands: [{count: 0, counts: least}]}
+  atMost: {effect: step, operands: [{count: 0, counts: most}]}
+  any: {effect: step, operands: [{count: {value: 0}, counts: least}]}
