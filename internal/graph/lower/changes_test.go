@@ -170,24 +170,28 @@ func TestNullCollectionReturn(t *testing.T) {
 	}
 }
 
-// Loop uncertainty marks only checks whose continuation depends on the uncertain
-// loop outcome, without invalidating checks before the loop or checks reached
-// independently by both outcomes.
+// Loop uncertainty marks checks whose execution depends on an unproved loop
+// outcome (including a body over an unknown iterable or a nil channel) as
+// unknown under OnModeledPath, without invalidating checks before the loop or
+// checks reached independently by both outcomes.
 func TestLoopUncertaintyPathOrder(t *testing.T) {
 	for _, c := range []struct {
 		name     string
+		surface  string
 		body     string
+		rest     string
 		checkIdx int
 		wantOn   bool
 		wantKnow bool
 	}{
-		{"check before uncertain loop", "assert first()\nfor x in unknown():\n    return", 0, true, true},
-		{"check in uncertain loop body", "for x in unknown():\n    assert x", 0, true, true},
-		{"check after body that exits", "for x in unknown():\n    return\nassert after()", 0, false, false},
-		{"both outcomes reach later check", "for x in unknown():\n    pass\nassert after()", 0, true, true},
+		{"check before uncertain loop", "py", "assert first()\nfor x in unknown():\n    return", "", 0, true, true},
+		{"check in uncertain loop body", "py", "for x in unknown():\n    assert x", "", 0, false, false},
+		{"check in nil channel loop body", "go", "for x := range nilChan() {\n    if x != 1 {\n        t.Fatal(x)\n    }\n}", "func nilChan() chan int { return nil }", 0, false, false},
+		{"check after body that exits", "py", "for x in unknown():\n    return\nassert after()", "", 0, false, false},
+		{"both outcomes reach later check", "py", "for x in unknown():\n    pass\nassert after()", "", 0, true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			x := testOf(t, "py", c.body, "")
+			x := testOf(t, c.surface, c.body, c.rest)
 			if len(x.Checks) <= c.checkIdx {
 				t.Fatalf("got %d checks", len(x.Checks))
 			}
@@ -196,6 +200,15 @@ func TestLoopUncertaintyPathOrder(t *testing.T) {
 				t.Errorf("OnModeledPath = (%v, %v), want (%v, %v)", on, known, c.wantOn, c.wantKnow)
 			}
 		})
+	}
+}
+
+// A non-fatal conjunctive check short-circuits when an earlier operand is false,
+// so the later operand is not recorded on that path.
+func TestNonFatalConjunctShortCircuit(t *testing.T) {
+	x := testOf(t, "go", "assert.True(t, false && other())", "import \"github.com/stretchr/testify/assert\"")
+	if len(x.Checks) != 1 {
+		t.Fatalf("got %d checks, want 1 (second conjunct bypassed)", len(x.Checks))
 	}
 }
 
