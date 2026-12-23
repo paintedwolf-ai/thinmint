@@ -66,9 +66,9 @@ func (w *waiting) failing() *waiting {
 func (w *waiting) without(x *waiting, made map[*waiting]*waiting) *waiting {
 	if made[w] == nil {
 		if w == x {
-			made[w] = &waiting{before: w.before}
+			made[w] = &waiting{before: w.before, of: w.of}
 		} else {
-			made[w] = &waiting{w.before.without(x, made), w.exit}
+			made[w] = &waiting{w.before.without(x, made), w.exit, w.of}
 		}
 	}
 	return made[w]
