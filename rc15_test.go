@@ -39,6 +39,7 @@ rules:
 
 func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	t.Helper()
+	endIfWaiting(t, files)
 	dir := t.TempDir()
 	runGit := func(args ...string) {
 		cmd := exec.Command("git", args...)

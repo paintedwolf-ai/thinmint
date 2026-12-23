@@ -9,7 +9,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // TestCode reports whether a place in the source belongs to the tests and not to
@@ -49,7 +48,7 @@ func (s *Scan) TestCode(n syntax.Node) (is, known bool) {
 		return true, true
 	}
 	open := slices.ContainsFunc(f.open, func(u Unclassified) bool {
-		return u.Missing.Outcome == resolve.Unknown && !onlyInTests(u.Declaration)
+		return !u.Settled() && !onlyInTests(u.Declaration)
 	})
 	return false, !open && len(t.Losses()) == 0
 }

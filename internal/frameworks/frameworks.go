@@ -37,6 +37,7 @@ func (s *Set) Digest() string {
 // lifecycle rows, by the directory it is in.
 type Table struct {
 	Name      string // of its file
+	kind      string // checks or lifecycle
 	Framework string
 	Surfaces  []string
 	Bind      []Binding
@@ -84,26 +85,48 @@ var defaults = func() *Set {
 // Builtin returns the tables that come with thinmint.
 func Builtin() *Set { return defaults }
 
+var kinds = []string{"checks", "lifecycle"}
+
 // load reads checks/*.yaml and lifecycle/*.yaml under root.
 func load(files fs.FS, root string) (*Set, error) {
-	s := &Set{}
-	var errs []error // one for each file, so that its author sees them all
-	h := sha256.New()
-	for _, dir := range []string{"checks", "lifecycle"} {
-		sources, err := read(files, path.Join(root, dir))
+	sources, err := under(files, root)
+	if err != nil {
+		return nil, err
+	}
+	return build(sources)
+}
+
+// under returns the files of each kind of table.
+func under(files fs.FS, root string) (map[string][]docload.Source, error) {
+	out := map[string][]docload.Source{}
+	for _, kind := range kinds {
+		sources, err := read(files, path.Join(root, kind))
 		if err != nil {
 			return nil, err
 		}
+		out[kind] = sources
+	}
+	return out, nil
+}
+
+func build(sources map[string][]docload.Source) (*Set, error) {
+	s := &Set{}
+	var errs []error // one for each file, so that its author sees them all
+	h := sha256.New()
+	for _, kind := range kinds {
 		known := map[string]body{} // by the name of the file, for like
-		for _, src := range sources {
-			fmt.Fprintf(h, "%q%d:%s", path.Join(dir, path.Base(src.Name)), len(src.Data), src.Data)
-			t, err := table(src, dir, known)
+		for _, src := range sources[kind] {
+			fmt.Fprintf(h, "%q%d:%s", path.Join(kind, path.Base(src.Name)), len(src.Data), src.Data)
+			t, err := table(src, kind, known)
 			if err != nil {
 				errs = append(errs, err)
 				continue
 			}
 			s.tables = append(s.tables, t)
 		}
+	}
+	if errs == nil {
+		errs = s.unbound()
 	}
 	if errs != nil {
 		return nil, errors.Join(errs...)
@@ -129,7 +152,10 @@ func table(src docload.Source, dir string, known map[string]body) (*Table, error
 	if err != nil {
 		return nil, err
 	}
-	t.Name = strings.TrimSuffix(path.Base(src.Name), path.Ext(src.Name))
+	t.Name, t.kind = named(src), dir
+	if _, taken := known[t.Name]; taken {
+		return nil, doc.Errorf("there is another table %s/%s", dir, t.Name)
+	}
 	known[t.Name] = b
 	switch {
 	case dir == "checks":

@@ -500,6 +500,7 @@ func TestIndexWritePlainContainerVsUnprovenReceiverAndDynamicKeyControls(t *test
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			endIfWaiting(t, tc.files)
 			idx := index.New(nil, nil)
 			tracked := make(map[string]bool, len(tc.files))
 			for p, src := range tc.files {

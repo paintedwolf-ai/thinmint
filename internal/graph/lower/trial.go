@@ -384,7 +384,7 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 		v.Unknown = true
 		return v
 	}
-	v.AlwaysTruthy = true
+	v.AlwaysTruthy = !slices.Contains(t.rules.OperatorUser, "truth")
 	v.TestingHandle = t.Handle(t.test.Lang, in.Provided)
 	t.about[v] = about{instance: &resolve.Identity{Outcome: resolve.External, Module: in.Provided}}
 	return v

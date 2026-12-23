@@ -33,7 +33,8 @@ type Scan struct {
 	files map[*syntax.Tree]*file
 }
 
-// New prepares a scan. support has the files that are not source, as for the
+// New prepares a scan. support has the files that are not source, with nil for
+// a configuration of a runner that could not be read, and otherwise as for the
 // resolver.
 func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Scan {
 	return newScan(p, set, support)
@@ -83,9 +84,10 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		}
 	}()
 	e := &engine{
-		reader: &reader{program: s.program, Set: s.set, support: s.support, marks: map[*frameworks.Marks]markReads{}, byName: map[string][]provision{}, searches: map[string][]string{}, calls: map[string]map[string]bool{}},
+		reader: &reader{program: s.program, Set: s.set, byName: map[string][]provision{}, searches: map[string][]string{}, calls: map[string]map[string]bool{}},
 		scopes: map[syntax.Node]*scope{},
 	}
+	e.project = newProject(s.program, s.set, s.support, e.constantText)
 	top := e.file(t)
 	e.walk(t.Root(), place{scope: top, mark: top.mark.and(top.flag)})
 	out := make([]*Test, len(e.found))
@@ -102,8 +104,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 type reader struct {
 	program
 	*frameworks.Set
-	support  map[string][]byte
-	marks    map[*frameworks.Marks]markReads
+	project  *project
 	byName   map[string][]provision     // by surface
 	searches map[string][]string        // by surface, the files around a test that can hold its providers
 	calls    map[string]map[string]bool // by surface, the names that register when called
@@ -129,7 +130,9 @@ type found struct {
 	others []role // the other roles on the same declaration or chain
 	gaps   []Gap
 
-	noRows bool // it has rows that cannot be read
+	noRows  bool // it has rows that cannot be read
+	helpers int  // the calls that it and its subtests were followed into
+	cut     bool // some more were not
 }
 
 // place is where the walk is.

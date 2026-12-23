@@ -21,6 +21,7 @@ type LanguageSupport struct {
 	Name, DisplayName      string
 	Extensions, Frameworks []string
 	Unsupported            string // why thinmint does not read it yet
+	Waiting                int    // rule examples that wait until it does
 }
 
 type RuleSupport struct {
@@ -41,7 +42,7 @@ func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
 	waiting := map[string]bool{}
 	for _, w := range language.Waiting() {
 		waiting[w.Name] = true
-		out.Languages = append(out.Languages, LanguageSupport{Name: w.Name, DisplayName: w.DisplayName, Extensions: w.Extensions, Unsupported: w.Reason})
+		out.Languages = append(out.Languages, LanguageSupport{Name: w.Name, DisplayName: w.DisplayName, Extensions: w.Extensions, Unsupported: w.Reason, Waiting: rep.Waiting[w.Name]})
 	}
 	for _, s := range language.Surfaces() {
 		if waiting[s.Name] {
@@ -113,7 +114,7 @@ func (s *Support) Text() string {
 		}
 		fmt.Fprintf(&b, "%s (%s)\n  extensions: %s\n", l.DisplayName, l.Name, strings.Join(l.extensions(), ", "))
 		if l.Unsupported != "" {
-			fmt.Fprintf(&b, "  not supported yet: %s\n", l.Unsupported)
+			fmt.Fprintf(&b, "  not supported yet: %s\n  rule examples that wait for it: %d\n", l.Unsupported, l.Waiting)
 			continue
 		}
 		fmt.Fprintf(&b, "  frameworks: %s\n  rules: %d of %d\n", strings.Join(l.Frameworks, ", "), s.works(l.Name), len(s.Rules))

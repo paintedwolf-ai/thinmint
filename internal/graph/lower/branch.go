@@ -12,7 +12,7 @@ import (
 func (w *walker) branch(n syntax.Node) *graph.Value {
 	b := &branching{walker: w, n: n, base: w.fork(), result: w.temporary()}
 	if s := n.One(syntax.PartSubject); s.Valid() {
-		b.subject = w.eval(s)
+		b.subject = w.value(s)
 	}
 	arms := b.arms()
 	if n.Has(syntax.IsBreakable) || n.Label() != "" {
@@ -52,7 +52,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	certain := make([]bool, len(arms)) // no path goes on without the arm
 	last := -1
 	for i, arm := range arms {
-		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 {
+		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 && leftOut(arm) {
 			last = i
 			continue
 		}
@@ -62,13 +62,21 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		}
 		entered[i], b.now = b.split(guards[i])
 		certain[i] = entered[i].live() && !b.now.live()
+		if i == len(arms)-1 && last < 0 && certain[i] && b.takesAll(arm, guards[i]) {
+			last, guards[i] = i, nil
+		}
 	}
 	var ended []flow
 	var otherwise *graph.Value // the condition that leads to the default
 	if last >= 0 {
-		entered[last] = b.now
+		if !certain[last] {
+			entered[last] = b.now
+		}
 		otherwise = b.otherwise(arms[last], guards)
-		certain[last] = !slices.ContainsFunc(entered, func(f flow) bool { return f.live() && f.env != b.now.env })
+		certain[last] = true
+		for i := range arms {
+			certain[last] = certain[last] && (i == last || !entered[i].live())
+		}
 	} else {
 		b.in("branch", b.n, true, func() {})
 		ended = append(ended, b.now)
@@ -85,7 +93,11 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			avoided = otherwise
 		}
 		if c := b.arm(arm, guards[i], avoided, certain[i]); c != nil {
-			b.recordOnOthers(c, entered[i+1:], ended)
+			stated := guards[i : i+1]
+			if i == last {
+				stated = guards
+			}
+			b.recordOnOthers(c, stated, entered[i+1:], ended)
 		}
 		if arm.Has(syntax.IsFalls) {
 			falling = b.now
@@ -95,6 +107,17 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	}
 	b.now = b.join(b.base, append(ended, falling)...)
 }
+
+// takesAll says that a pattern takes whatever the arms before it leave, as a
+// default does.
+func (b *branching) takesAll(arm syntax.Node, guard *graph.Value) bool {
+	lit := b.about[guard].literal
+	return lit != nil && lit.Form == "bool" && !arm.One(syntax.PartTest).Valid()
+}
+
+// leftOut says that a part which a node lacks is not in the source either, and
+// was not merely left unread.
+func leftOut(n syntax.Node) bool { return len(n.All(syntax.PartUnread)) == 0 }
 
 // otherwise is true where none of the conditions is.
 func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.Value {
@@ -111,12 +134,15 @@ func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.
 }
 
 // recordOnOthers records the check that a failing arm states on the paths that
-// do not take the arm.
-func (b *branching) recordOnOthers(c *graph.Check, groups ...[]flow) {
+// do not take the arm. What the check states is then no choice of the test.
+func (b *branching) recordOnOthers(c *graph.Check, stated []*graph.Value, groups ...[]flow) {
 	for _, flows := range groups {
 		for i := range flows {
 			for j := range flows[i].paths {
 				b.recordOn(&flows[i].paths[j], c)
+				for _, guard := range stated {
+					flows[i].paths[j].turned = flows[i].paths[j].turned.without(guard)
+				}
 			}
 		}
 	}
@@ -260,6 +286,7 @@ func (w *state) either(a, b *graph.Value, at syntax.Node) *graph.Value {
 // shortCircuit evaluates the right operand only when the left one requires it.
 func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Value, right func() *graph.Value) *graph.Value {
 	base, result := w.fork(), w.temporary()
+	defer w.now.turnedBefore()()
 	guard := left
 	if op == syntax.OpCoalesce {
 		guard = w.expression(at, "!=", left, w.null(at))

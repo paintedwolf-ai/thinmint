@@ -23,6 +23,7 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 		"private.test.tsx": "import {test} from '@jest/globals';test('private',()=>{ external(); });",
 		"private.rs":       "#[test] fn private() { external(); }",
 	}
+	src = supported(t, src)
 	scanRevisions(t, src, src)
 	p, err := compile("", false)
 	if err != nil {
@@ -40,13 +41,16 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 		}
 		prev = b
 		for lang, fw := range map[string]string{"go": "testing", "py": "pytest", "js": "node:test", "ts": "vitest", "tsx": "@jest/globals", "rs": "rust-test"} {
+			if len(surfacesOn(lang)) == 0 {
+				continue
+			}
 			row := b.Languages[lang][fw]
 			if row == nil || row.Unresolved != 1 || row.Unrecognized != 1 {
 				t.Fatalf("%s: %+v", lang, b.Languages[lang])
 			}
 		}
 		row := b.Languages["go"]["testing"]
-		if row.Stages["modeled"] != 1 || row.Stages["no_checks"] != 1 || row.Tests != 2 || row.Reasons["unresolved qualified call"] != 1 || len(b.Affected) != 6 {
+		if row.Stages["modeled"] != 1 || row.Stages["no_checks"] != 1 || row.Tests != 2 || row.Reasons["unresolved qualified call"] != 1 || len(b.Affected) != len(src) {
 			t.Fatalf("counts %+v", row)
 		}
 		for _, d := range b.Affected {
@@ -85,7 +89,7 @@ def test_parent():
 }
 
 func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
-	files := map[string]string{"test_readout.py": "def test_readout():\n    assert len(values()) == 2\n    assert 1 == 1\n"}
+	files := map[string]string{"test_readout.py": "from prod import values\n\ndef test_readout():\n    assert len(values()) == 2\n    assert 1 == 1\n", "prod.py": "def values(n=1):\n    return [n, n + 1]\n"}
 	scanRevisions(t, files, files)
 	p, err := compile("", false)
 	if err != nil {
@@ -96,13 +100,13 @@ func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := r.Breakdown()
-	totals := b.Languages["py"]["python-test"]
+	totals := b.Languages["py"]["pytest"]
 	if totals == nil || totals.Checks != 2 || totals.TracedChecks != 1 || totals.Independent != 2 || totals.ClosedOperations != 2 || len(b.Observations) != 2 {
 		t.Fatalf("counts %+v observations %+v", totals, b.Observations)
 	}
 	kinds := map[string]bool{}
 	for _, o := range b.Observations {
-		if o.Check == nil || o.Check.Line != 2 || o.Check.Path != o.Operation.Path || o.Check.Path != o.Declaration.Path {
+		if o.Check == nil || o.Check.Line != 4 || o.Check.Path != o.Operation.Path || o.Check.Path != o.Declaration.Path {
 			t.Fatalf("inconsistent trace %+v", o)
 		}
 		kinds[o.Kind] = true

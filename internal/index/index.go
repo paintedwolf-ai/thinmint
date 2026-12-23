@@ -45,15 +45,28 @@ func New(tracked map[string]bool, set *frameworks.Set) *Index {
 	return x
 }
 
+// Reads reports whether a file says something about the code: it is source, maps
+// import paths, or configures a runner.
+func Reads(path string, set *frameworks.Set) bool {
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	_, source := language.ForPath(path)
+	return source || resolve.Support(path) || set.Configures(path)
+}
+
 // Add reads one file. A file that is neither source nor support is ignored. One
 // that cannot be read stays unknown, and so does what it may declare.
 func (x *Index) Add(path string, data []byte) error {
 	if len(data) > maxFile {
 		return fmt.Errorf("file exceeds %d MiB", maxFile>>20)
 	}
-	if resolve.Support(path) {
+	if resolve.Support(path) || x.set.Configures(path) {
 		x.mu.Lock()
 		defer x.mu.Unlock()
+		if data == nil {
+			data = []byte{} // nil stands for a file that could not be read
+		}
 		x.support[path] = data
 		return nil
 	}
@@ -144,9 +157,19 @@ func (x *Index) Open() *Revision {
 		}
 	}
 	p := resolve.New(slices.Collect(maps.Values(trees)), support, x.set, unread)
-	scan := lifecycle.New(p, x.set, support)
+	settings := maps.Clone(support)
+	for _, path := range x.tracked {
+		if _, read := support[path]; !read && x.set.Configures(path) {
+			settings[path] = nil
+		}
+	}
+	scan := lifecycle.New(p, x.set, settings)
 	return &Revision{trees: trees, scan: scan, lower: lower.New(p, x.set, scan)}
 }
+
+// UnreadSettings lists the configuration files of a runner that were not
+// understood.
+func (r *Revision) UnreadSettings() []string { return r.scan.UnreadSettings() }
 
 // Code says whether a file holds test code.
 type Code struct {
@@ -170,14 +193,17 @@ func (r *Revision) Code(path string) Code {
 	}
 	c := Code{Why: "it could not be parsed in full"}
 	for _, u := range open {
-		if u.Missing.Outcome == resolve.Unknown {
+		if !u.Settled() {
 			at := u.At
 			if !at.Valid() {
 				at = u.Declaration
 			}
 			name, _, _ := strings.Cut(t.Source(at.Span()), "\n")
 			c.Why = fmt.Sprintf("line %d: %.60s is not resolved", at.Span().Line, name)
-			if u.Missing.Reason != "" {
+			switch {
+			case u.Missing.Outcome == resolve.External:
+				c.Why = fmt.Sprintf("line %d: %.60s is from outside the project, and no table describes it", at.Span().Line, name)
+			case u.Missing.Reason != "":
 				c.Why += ": " + u.Missing.Reason
 			}
 			break

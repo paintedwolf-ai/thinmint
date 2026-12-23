@@ -12,6 +12,7 @@ import (
 
 func initIdentityRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
+	endIfWaiting(t, files)
 	dir := t.TempDir()
 	runGit := func(args ...string) {
 		cmd := exec.Command("git", args...)
@@ -807,15 +808,14 @@ def test_b():
 		t.Fatalf("expected a family-scope finding in full scan, got %+v", famFull.Groups)
 	}
 
-	// Edit ONLY test_b (adding a comment inside test_b so only test_b is modified).
+	// Edit only test_b. A comment would not count as an edit.
 	editedFam := `from lib import bump
 
 def test_a():
     assert bump(1) > 0
 
 def test_b():
-    # touched only test_b
-    assert bump(2) > 0
+    assert bump(2) > 0, "only test_b is edited"
 `
 	if err := os.WriteFile(filepath.Join(famDir, "test_fam.py"), []byte(editedFam), 0o644); err != nil {
 		t.Fatal(err)

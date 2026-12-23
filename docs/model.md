@@ -17,7 +17,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 | `Call` | `Operation`, `Check` (framework call) | One invocation of a local helper, production definition, double, or framework API. |
 | `Value` | `Value` | A literal, parameter, binding, projection, or call result with provenance and dependencies. |
 | `Effect` | `Effect` | A state mutation, mock configuration, or interaction observable across calls. |
-| `Role` | Framework table bindings (`internal/graph/frameworks`) | A typed framework table binding attaching check kind, operator, expected failure, settlement, double, wildcard, snapshot, tolerance, ambient read, or skip semantics to a call or attribute. |
+| `Role` | Framework table bindings (`internal/frameworks`) | A typed framework table binding attaching check kind, operator, expected failure, settlement, double, wildcard, snapshot, tolerance, ambient read, or skip semantics to a call or attribute. |
 | `Unknown` | `Unknown` (`Reason`, `Site`, `Extent`, `Call`, `Reach`) | A first-class limitation with `reason`, `site`, `extent` (`call`, `variable`, `construct`, `declaration`, `file`), and affected entities. |
 
 ## Three-Valued Semantics Under Unknown
@@ -54,7 +54,8 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `exit_caught` | `(Exit)` | Never `unknown` (`Exit.Caught`) |
 | `precedes_in_region` | `(Exit, Check)` | `true` if `Exit` executes before `Check` in its region or an enclosing active region (stopping at `handler`/`cleanup`) |
 | `on_modeled_path` | `(Test, Check)` | `true` if `Check` executes on a modeled path before any construct unknown; `unknown` if body control flow is incomplete, no paths are modeled, or an unknown path precedes `Check` |
-| `all_paths_exit_before` | `(Test, Check)` | `true` if every modeled path terminates via `return`/`fail`/`skip`/uncaught `throw` before `Check`; `unknown` if body control flow is incomplete, no paths are modeled, or any path is unknown |
+| `all_paths_exit_before` | `(Test, Check)` | `true` if every modeled path terminates via `return`/`fail`/`skip`/uncaught `throw` before `Check`; `unknown` if body control flow is incomplete, no paths are modeled, or any path is unknown, or a path gets to `Check` only if an unresolved call throws |
+| `checks_nothing_on` | `(Test, Path)` | `true` if no check runs on `Path`; `unknown` if the path is unknown, or an unknown call on it gets a value that a check could be about |
 | `modeled_check` | `(Check)` | `unknown` if `Check.Kind == "condition"` or `Check.Inert`; `true` otherwise |
 | `flow_kind` | `(FlowEdge, FlowKind)` | Never `unknown` (`def_use`, `arg_param`, `receiver_member`, `result_consumer`) |
 | `flows_to` | `(Value, Value)` | `true` if the `Test.Flows` backward slice reaches the source by resolved steps; `unknown` if every route crosses the inputs of an unresolved call, or the slice hits an unknown value or the 4096-node bound; `false` otherwise |

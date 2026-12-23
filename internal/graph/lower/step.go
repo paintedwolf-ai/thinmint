@@ -293,7 +293,7 @@ func (r *reading) iterates(s checks.Step, v *graph.Value) {
 	case v.IterKind == graph.IteratorPreserving:
 		v.IterSources = v.IterSources[:1]
 	}
-	if least, most := size(v); least > 0 || most == 0 || !r.mayBeEmpty(v) {
+	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v) {
 		v.Iterates(least, most)
 	}
 }
@@ -309,11 +309,14 @@ func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
 // that is not fixed leaves both ways.
 func (r *reading) skip(s checks.Step) {
 	i := slices.IndexFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsCondition })
-	if s.Row.SkipWhen == "" || i < 0 {
+	if s.Row.SkipWhen == "" {
 		r.leave(leaving{by: bySkip, settled: true}, s.At)
 		return
 	}
-	condition := r.valueOf(s.Operands[i].Node)
+	var condition *graph.Value
+	if i >= 0 {
+		condition = r.valueOf(s.Operands[i].Node)
+	}
 	if fn := r.about[condition].runs; fn != nil {
 		condition = call{walker: r.walker, at: s.At}.enter(fn)
 	}

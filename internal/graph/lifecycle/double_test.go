@@ -14,7 +14,8 @@ import (
 // double stands in for the resolver. A name is what the file declares first,
 // then an import, then a name that the runner supplies.
 type double struct {
-	assumed []resolve.Assumption // what every import stands on
+	assumed []resolve.Assumption // what every import and every kind of a name stands on
+	kinds   map[string]string    // name to the kind of its value
 	imports map[string]string    // name to module
 	members map[string]string    // name to the module it is a member of
 	ambient []string
@@ -27,6 +28,9 @@ func (d *double) Tree(name string) (*syntax.Tree, bool) {
 }
 
 func (d *double) Identity(n syntax.Node) resolve.Identity {
+	if !n.Valid() { // the callee of a fragment
+		return resolve.Identity{Reason: "nothing is named"}
+	}
 	switch n.Kind() {
 	case syntax.Call:
 		return d.Identity(n.One(syntax.PartCallee))
@@ -253,8 +257,11 @@ func (d *double) Spelling(syntax.Node) (string, bool)                   { return
 func (d *double) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
 func (d *double) Path(syntax.Node, string) resolve.Identity             { return resolve.Identity{} }
 
-// Kinds knows only what is written as a literal or a collection.
+// Kinds knows what is written as a literal or a collection, and the names in kinds.
 func (d *double) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
+	if kind, ok := d.kinds[n.Name()]; ok && n.Kind() == syntax.Name {
+		return []string{kind}, d.assumed
+	}
 	if n.Kind() == syntax.Literal || n.Kind() == syntax.Collection {
 		return []string{n.Attr(syntax.AttrForm)}, nil
 	}

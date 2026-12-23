@@ -25,6 +25,8 @@ func TestAmbientOfAVariableThatTheTestSets(t *testing.T) {
 		"set after":               {nil, []*graph.Operation{call(true, text("CI"), text("1"))}, nil, query.True},
 		"another one set":         {[]*graph.Operation{call(true, text("HOME"), text("1"))}, nil, nil, query.True},
 		"one with a name unknown": {[]*graph.Operation{call(true, &graph.Value{Kind: "name", Unknown: true}, text("1"))}, nil, nil, query.Unknown},
+		"all removed":             {[]*graph.Operation{call(true)}, nil, nil, query.Unknown},
+		"a call of the handle":    {[]*graph.Operation{{MockSetup: true, Results: []*graph.Value{{Receiver: &graph.Value{TestingHandle: true}}}}}, nil, nil, query.True},
 		"passed to another call":  {[]*graph.Operation{call(false, text("CI"))}, nil, nil, query.True},
 		"element written":         {nil, nil, []graph.Write{{Object: outside, Key: text("CI")}}, query.Unknown},
 		"another element":         {nil, nil, []graph.Write{{Object: outside, Key: text("HOME")}}, query.True},

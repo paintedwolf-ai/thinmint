@@ -1,0 +1,51 @@
+obligation: "A check that comes after the call that has to fail runs only when the test fails anyway. A check whose own failure is the one that is expected decides the test."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def add(n):
+    if n < 0:
+        raise ValueError
+    return n
+-- py/positive/test_a.py --
+import pytest
+
+from prod import add
+
+
+def test_a():
+    with pytest.raises(ValueError):
+        got = add(-1)
+        assert got == 1
+-- py/control/prod.py --
+def add(n):
+    return n + 1
+-- py/control/test_a.py --
+import pytest
+
+from prod import add
+
+
+def test_a():
+    with pytest.raises(AssertionError):
+        assert add(1) == 1
+-- py/unknown/prod.py --
+def add(n):
+    return n + 1
+-- py/unknown/test_a.py --
+import pytest
+
+from prod import add
+from kinds import Wrong
+
+
+def test_a():
+    with pytest.raises(Wrong):
+        got = add(1)
+        assert got == 1

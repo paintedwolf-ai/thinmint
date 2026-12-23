@@ -29,7 +29,7 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 	if err != nil {
 		return "error", err.Error()
 	}
-	rep, err := engine.TestRuleExamples(&plan, engine.Options{AllLanguages: true})
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{})
 	switch {
 	case err != nil:
 		return "error", err.Error()

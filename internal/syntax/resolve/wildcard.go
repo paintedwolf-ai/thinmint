@@ -24,7 +24,7 @@ const (
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
 func (c *climb) wildcards() (Identity, bool) {
-	id, open, ok := c.supplied(c.file, c.wilds, c.name, c.role, c.at)
+	id, open, ok := c.importing.supplied(c.file, c.wilds, c.name, c.role, c.at)
 	if ok {
 		return id, true
 	}
@@ -46,15 +46,18 @@ func (c *climb) wildcards() (Identity, bool) {
 		}
 		return id, true
 	case len(open) > 0:
-		id = c.only(c.file, open, c.name, c.at)
+		id = c.only(c.file, open, c.name)
 		return id, id.Outcome != Unknown
+	}
+	if c.file.dynamic(c.file.root) {
+		return unknown(unsure), false
 	}
 	return unknown(undeclared), false
 }
 
 // only settles a name that nothing but these imports can supply. If none does,
 // the program fails there, so what all of them would give is the answer.
-func (p *Program) only(f *file, open []supply, name string, at syntax.Node) Identity {
+func (p *Program) only(f *file, open []supply, name string) Identity {
 	if f.rules.ImportConflict.Value != language.Last || f.dynamic(f.root) || len(f.tree.Losses()) > 0 {
 		return unknown(maySupply)
 	}
@@ -62,7 +65,7 @@ func (p *Program) only(f *file, open []supply, name string, at syntax.Node) Iden
 	if !ok || id.Outcome == Unknown {
 		return unknown(maySupply, id.Candidates...)
 	}
-	return id.assuming([]Assumption{{Reason: ImportSupplies, Name: name, At: at}})
+	return id.assuming([]Assumption{{Reason: ImportSupplies, Name: name, At: open[0].from.node}})
 }
 
 // would is what imports give if they give a name at all. ok is false if that is
@@ -83,7 +86,7 @@ func (s supply) assumption(name string) Assumption {
 
 // supplied asks each wildcard for a name and settles a conflict by the rule of
 // the language. open lists those whose names are not known.
-func (q *query) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) (id Identity, open []supply, ok bool) {
+func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) (id Identity, open []supply, ok bool) {
 	var ids []Identity
 	macro := r == macroSpace
 	last := f.conflict(r, macro) == language.Last
@@ -146,14 +149,14 @@ func (f *file) conflict(r role, macro bool) language.Choice {
 
 // supply asks one wildcard. sure is false if the names of its module are not
 // known in full.
-func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bool) {
+func (q *importing) supply(f *file, w *decl, name string, r role) (s supply, sure bool) {
 	s = supply{from: w}
 	key := visit{file: f, node: w.from}
 	if at, ok := q.asked[key]; ok {
-		q.rely(at, at)
+		q.rely(at)
 		return s, true // the name is a part of its own path
 	}
-	of, _ := q.answer(key, Identity{}, false, func() Identity { return q.imports(f, w.from) })
+	of := q.answer(key, Identity{}, func() Identity { return q.imports(f, w.from) })
 	switch of.Outcome {
 	case External:
 		if s.id, s.has = q.listed(f, of, name); !s.has {

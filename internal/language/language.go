@@ -127,6 +127,16 @@ type ScopeRules struct {
 	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`     // where the default and the type of a parameter are read
 	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"`   // what a type argument of a receiver does
 	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
+
+	ScopeTable Table `doc:"scope.table,required"`
+}
+
+// Table lists the functions through which a file can get names that no source
+// states. Each is written without the table of another place.
+type Table struct {
+	File   []string `doc:"file"`   // give the names of the file as a table, such as globals()
+	Around []string `doc:"around"` // give those of the module or class around the call, such as locals()
+	Runs   []string `doc:"runs"`   // run a text as code there, such as exec(text)
 }
 
 // Hoists lists, for each place, the declarations that are visible before the
@@ -164,6 +174,7 @@ type NameRules struct {
 	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
 	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`
+	MemberKeys     Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
 	MemberStatic   Choice   `doc:"member.static,required" oneof:"shared apart"`
 	// MemberCalls has the functions that change the members of the class around the call.
 	MemberCalls   map[string]Choice `doc:"member.calls,required" oneof:"after before class reader writer accessor alias removes hides both refines uses keeps"`
@@ -180,10 +191,13 @@ type NameRules struct {
 
 // ValueRules say what values are and how they compare.
 type ValueRules struct {
-	Construct   Construct           `doc:"construct.by,required"`
-	ValueFalsy  []string            `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
-	ValueCopies []Choice            `doc:"value.copies,required" oneof:"record collection"`
-	ValueTypes  map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null"` // what the values of a built-in type are
+	Construct   Construct `doc:"construct.by,required"`
+	ValueFalsy  []string  `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
+	ValueCopies []Choice  `doc:"value.copies,required" oneof:"record collection"`
+	// ValueTypes lists what the values of a built-in type are. A type belongs here
+	// only if a call of it gives such a value or cannot succeed. Date() in JavaScript
+	// gives a text and no date.
+	ValueTypes map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null"`
 	// OperatorUser has the operators of the tree, and words for what no operator writes.
 	OperatorUser []string `doc:"operator.user,required" oneof:"eq ne same not_same loose_eq loose_ne lt le gt ge compare in not_in has_key matches not_matches and or coalesce not add sub mul div floor_div mod pow pos matmul ushr neg bit_and bit_or bit_xor bit_not bit_clear shl shr concat address dereference send receive propagate attempt pipe truth text iterate index"`
 }
@@ -192,6 +206,7 @@ type ValueRules struct {
 type RunRules struct {
 	CallAsync         Choice          `doc:"call.async,required" oneof:"eager inline deferred none"`
 	LoopSingle        Choice          `doc:"loop.single,required" oneof:"item key"`
+	BindingSuccess    []string        `doc:"binding.success,required" oneof:"index conversion receive"`
 	ReturnLast        Choice          `doc:"return.last,required" oneof:"none lambda single body"`
 	FailureTypes      FailureTypes    `doc:"failure.types,required"`
 	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test operand_type not_callable"`

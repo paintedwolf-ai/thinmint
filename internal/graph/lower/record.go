@@ -10,7 +10,7 @@ import (
 
 func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) *graph.Check {
 	c := &graph.Check{Span: w.span(at), Kind: kind, Expr: textOf(stated(at)), Controls: slices.Clone(w.controls)}
-	c.Operands = slices.DeleteFunc(operands, func(v *graph.Value) bool { return v == nil })
+	c.Operands = slices.DeleteFunc(slices.Clone(operands), func(v *graph.Value) bool { return v == nil })
 	c.CallSite = c.Span
 	if w.frame.site != nil {
 		c.CallSite = *w.frame.site
@@ -123,7 +123,7 @@ func (w *state) always(at graph.Span, v *graph.Value) bool {
 		is, known := truthOf(*w.about[v].literal, w.rules.ValueFalsy)
 		return known && is
 	case v.Kind == collectionKind:
-		least, _ := size(v)
+		least, _ := w.size(v)
 		return least > 0
 	case v.Kind == expressionKind && v.Name == symbol(syntax.OpOr):
 		return slices.ContainsFunc(v.Args, within)

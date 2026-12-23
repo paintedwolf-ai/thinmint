@@ -1,0 +1,88 @@
+obligation: "A condition that depends on the machine that runs the test can skip every check there. A condition on a value of the test cannot."
+pairs:
+- surface: py
+  rule: T622
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+- surface: go
+  rule: T622
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+-- py/positive/test_a.py --
+import os
+import sys
+
+
+def test_a():
+    if sys.platform == "win32" or os.environ["MODE"] == "fast":
+        return
+    assert compute() == 1
+-- py/control/test_a.py --
+def test_a():
+    mode = "slow"
+    if mode == "fast":
+        return
+    assert compute() == 1
+-- py/unknown/test_a.py --
+from settings import *
+
+
+def test_a():
+    if mode() == "fast":
+        return
+    assert compute() == 1
+-- go/positive/a_test.go --
+package a
+
+import (
+	"os"
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	if os.Getenv("MODE") == "fast" {
+		return
+	}
+	if compute() != 1 {
+		t.Fatal()
+	}
+}
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	mode := "slow"
+	if mode == "fast" {
+		return
+	}
+	if compute() != 1 {
+		t.Fatal()
+	}
+}
+-- go/unknown/a_test.go --
+package a
+
+import (
+	"testing"
+
+	. "example.com/settings"
+)
+
+func TestA(t *testing.T) {
+	if mode() == "fast" {
+		return
+	}
+	if compute() != 1 {
+		t.Fatal()
+	}
+}

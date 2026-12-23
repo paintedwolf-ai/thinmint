@@ -12,14 +12,17 @@ import (
 // step reads the first of these links by its row and adds it to the chain. It
 // returns how many links it used.
 func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resolve.Assumption) int {
+	outer := r.relied
+	r.relied = assumed
+	defer func() { r.relied = outer }()
 	in, row, unknown := r.choose(c, rest, m)
 	if row == nil {
 		c.stop(rest[0].node, "no row of this name takes these arguments")
 		return 1
 	}
-	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares, Assumed: assumed}
-	for _, n := range *in.assumed {
-		s.assume(n, NoFunction)
+	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares}
+	if row.During == "provider" {
+		s.Row, s.Unknown = r.provided(row, rest[0].object, s.Unknown)
 	}
 	if s.Kind == frameworks.Unmodeled {
 		s.Kind = ""
@@ -61,6 +64,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	if row.Effect == "step" && row.Joins != "" && c.notEach {
 		c.together(s.At)
 	}
+	s.rely(r.relied)
 	c.doubt(&s, c.name == "")
 	c.follow(row, s.Subject)
 	if row.Effect == "double" && (row.Returns == "given" || row.Replaces == nil && !c.subject.Node.Valid()) {
@@ -81,6 +85,25 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	c.Value = Returned{Is: returned(row, c.name), Step: len(c.Steps) - 1, Chain: c.Chain}
 	return 1 + len(in.later)
+}
+
+// provided gives a row that holds as long as the value it is reached through the
+// end of that value: the test, if the caller knows it.
+func (r *reader) provided(row *frameworks.CheckRow, through syntax.Node, unknown []string) (*frameworks.CheckRow, []string) {
+	ends := *row
+	if ends.During = "test"; !r.perTest(through) {
+		ends.During, unknown = "", append(slices.Clone(unknown), "during")
+	}
+	return &ends, unknown
+}
+
+func (r *reader) perTest(n syntax.Node) bool {
+	for ; n.Valid(); n = n.One(syntax.PartObject) {
+		if v, ok := r.known(n); ok {
+			return v.PerTest
+		}
+	}
+	return false
 }
 
 // choose picks the row for a link. A row can ask for links after its own, which
@@ -158,7 +181,7 @@ func (c *call) subject(s *Step, on *chain) Subject {
 		}
 		switch {
 		case at.Called:
-			out.Called = c.called(s, out.Node)
+			out.Called = c.function(out.Node)
 		case at.From == "block":
 			out.Called = s.Row.Kind != "" && (out.Use == "" || out.Use == "value")
 		}
@@ -261,7 +284,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				v.Label = label(f.from[i])
 			}
 			if o.Role == frameworks.AsCall && o.Refers {
-				if k, ok := c.names.Constant(n); !ok || k.Literal.Form != "text" {
+				if k, ok := c.constant(n); !ok || k.Literal.Form != "text" {
 					s.gap(n, "the name of the expected call is not constant")
 				}
 			}
@@ -275,7 +298,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				v = by.replaced() // its arguments were read there
 				v.Row.At = o.At
 				s.Gaps = append(s.Gaps, by.Gaps...)
-				s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
+				s.rely(by.Assumed)
 			} else if o.Role == frameworks.AsCall && !o.Refers {
 				v.Arguments = c.described(s, &v, at)
 			}

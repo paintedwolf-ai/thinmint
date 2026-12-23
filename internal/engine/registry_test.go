@@ -187,12 +187,14 @@ func TestRecorder(t *testing.T) {
 		body string
 		want query.Truth
 	}{
-		"callee resolved":        {"r.got = r.want", query.True},
-		"callee partly resolved": {"if r.got != r.want {\n\t\tt.Errorf(\"got %d\", r.got)\n\t}", query.Unknown},
+		"callee resolved":          {"r.got = r.want", query.True},
+		"callee reports a failure": {"if r.got != r.want {\n\t\tt.Errorf(\"got %d\", r.got)\n\t}", query.True},
+		// The package diff is not part of the project.
+		"callee partly resolved": {"diff.Report(t, r.got, r.want)", query.Unknown},
 	} {
 		i := index.New(nil, nil)
 		for path, source := range map[string]string{
-			"recorder.go":      "package shop\n\nimport \"testing\"\n\ntype Recorder struct{ want, got int }\n\nfunc (r *Recorder) Verify(t testing.TB) {\n\t" + c.body + "\n}\n",
+			"recorder.go":      "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/diff\"\n)\n\nvar _ = diff.Report\n\ntype Recorder struct{ want, got int }\n\nfunc (r *Recorder) Verify(t testing.TB) {\n\t" + c.body + "\n}\n",
 			"recorder_test.go": suite,
 		} {
 			if err := i.Add(path, []byte(source)); err != nil {

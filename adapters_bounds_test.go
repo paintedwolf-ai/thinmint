@@ -63,6 +63,7 @@ func diagForTest(rep engine.Report, testSubstr string) (engine.Diagnostic, bool)
 
 func lowerGraphTests(t *testing.T, path, src string) []*graph.Test {
 	t.Helper()
+	endIfWaiting(t, map[string]string{path: src})
 	idx := index.New(nil, nil)
 	if err := idx.Add(path, []byte(src)); err != nil {
 		t.Fatalf("idx.Add(%s): %v", path, err)
@@ -104,6 +105,7 @@ func TestJSResourceBounds(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			endIfWaiting(t, map[string]string{"bounds.test.js": tc.src})
 			done := make(chan time.Duration, 1)
 			go func() {
 				t0 := time.Now()

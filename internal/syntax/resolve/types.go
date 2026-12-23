@@ -10,12 +10,13 @@ import (
 // Type is the established type of an expression.
 func (p *Program) Type(n syntax.Node) Identity { return p.query().typ(n) }
 
-func (q *query) typ(n syntax.Node) Identity { return q.once(ask{n, true}, typing{q}.established) }
-
 // typing answers what type an expression has.
 type typing struct{ *query }
 
-const untyped = "nothing establishes the type"
+const (
+	untyped   = "nothing establishes the type"
+	manyTypes = "its values have several types"
+)
 
 func (q typing) established(n syntax.Node) Identity {
 	f := q.fileOf(n)
@@ -95,33 +96,42 @@ func switched(f *file, n syntax.Node) syntax.Node {
 	return syntax.Node{}
 }
 
-// typeOfBinding is the type that all values of a variable, field or parameter have.
+// typeOfBinding is the type that all values of a variable have in common. It is
+// a question of its own: each value can lead back to the variable.
 func (q typing) typeOfBinding(b Binding) Identity {
-	var ids []Identity
-	for _, d := range q.declarations(b) {
-		if v := d.value; v.Valid() && !d.typ.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
-			continue // its members can only be reached once it has another value
+	return q.answer(b, unknown(itsOwn), func() Identity {
+		var ids []Identity
+		for _, d := range q.declarations(b) {
+			if v := d.value; v.Valid() && !d.typ.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
+				continue // its members can only be reached once it has another value
+			}
+			id := q.typeOfDecl(d)
+			if id.Outcome == Unknown && len(ids) > 0 {
+				return unknown(manyTypes)
+			}
+			if ids = append(ids, id); id.Outcome == Unknown {
+				break
+			}
 		}
-		ids = append(ids, q.typeOfDecl(d))
-	}
-	if len(ids) == 0 {
-		return unknown(untyped)
-	}
-	id := agree(ids, "its values have several types")
-	for _, other := range ids {
-		id.from = min(id.from, other.from)
-	}
-	return id.as(id.from)
+		if len(ids) == 0 {
+			return unknown(untyped)
+		}
+		id := agree(ids, manyTypes)
+		for _, other := range ids {
+			id.from = min(id.from, other.from)
+		}
+		return id.as(id.from)
+	})
 }
 
 // declarations lists what declares and assigns a variable or member.
-func (q *query) declarations(b Binding) []*decl {
+func (q *naming) declarations(b Binding) []*decl {
 	if !b.Scope.Valid() {
 		return nil
 	}
 	f := q.fileOf(b.Scope)
 	if b.Scope.Kind() == syntax.Class {
-		return q.own(q.partsOf(b.Scope), b.Name, anySpace, f)
+		return q.kinship.own(q.partsOf(b.Scope), b.Name, anySpace, f)
 	}
 	declares := func(d *decl) bool { return d.home == b.Scope || d.from == b.Scope }
 	for home := b.Scope; home.Valid(); home = home.Parent() {
@@ -267,6 +277,11 @@ func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity
 		return q.instance(f, id)
 	case id.Outcome == External && slices.Contains(by.Functions, id.FullName()):
 		return q.identity(first(call.All(syntax.PartArguments))).as(made)
+	case id.Outcome == External && nth == 0 && q.names != nil:
+		if name, ok := q.names.Result(f.tree.Surface().Name, id); ok {
+			return f.outside(f.splitName(name)).as(stated)
+		}
+		return unknown(untyped)
 	case id.Outcome != Definite:
 		return unknown(untyped)
 	case id.Decl.Kind() == syntax.Class && slices.Contains(by.By, language.Call):

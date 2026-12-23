@@ -9,7 +9,7 @@ import (
 
 // outsideWrites lists the assignments that reach a name of a file or class
 // through that file or class, as module.name = value does.
-func (q *query) outsideWrites(home syntax.Node, name string) []*decl {
+func (q *naming) outsideWrites(home syntax.Node, name string) []*decl {
 	if home.Kind() == syntax.Module && q.fileOf(home).rules.ImportPath.By == language.Relative {
 		return nil // only what the file exports is replaced
 	}
@@ -27,7 +27,7 @@ func (q *query) outsideWrites(home syntax.Node, name string) []*decl {
 
 // rewrites lists the places that give a member another value: on the module or
 // class it belongs to, or on the variable that a node reads it from.
-func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []syntax.Node {
+func (q *naming) rewrites(n, object syntax.Node, of Identity, name string) []syntax.Node {
 	var out []syntax.Node
 	for _, w := range q.members[name] {
 		on := w.said.One(syntax.PartObject)
@@ -40,7 +40,7 @@ func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []synt
 		switch {
 		case shared:
 			hit = !of.itself && of.Outcome == Definite && of.Decl.Kind() == syntax.Class &&
-				slices.ContainsFunc(q.lineage(of.Decl), func(s step) bool { return s.has(class) })
+				slices.ContainsFunc(q.kinship.lineage(of.Decl), func(s step) bool { return s.has(class) })
 		case apart && id.names() && !of.itself && of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
 			// a member of the class itself, which its objects do not have
 		case !id.names():
@@ -48,7 +48,7 @@ func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []synt
 		case id.Outcome == External || of.Outcome == External:
 			hit = id.same(of)
 		case of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
-			hit = slices.ContainsFunc(q.lineage(of.Decl), func(s step) bool {
+			hit = slices.ContainsFunc(q.kinship.lineage(of.Decl), func(s step) bool {
 				return slices.ContainsFunc(s.parts, func(p part) bool { return p.node == id.Decl })
 			})
 		case of.Outcome == Definite:
@@ -63,7 +63,7 @@ func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []synt
 
 // source is the first of the variables that hold one object because each got it
 // from the one before, and nothing else ever.
-func (q *query) source(n syntax.Node) Binding {
+func (q *naming) source(n syntax.Node) Binding {
 	var out Binding
 	for range deepest {
 		id := q.identity(n)
@@ -82,7 +82,7 @@ func (q *query) source(n syntax.Node) Binding {
 
 // sharedBy is the class whose objects share the members of an expression, as
 // they do those of Item.prototype.
-func (q *query) sharedBy(n syntax.Node) (syntax.Node, bool) {
+func (q *naming) sharedBy(n syntax.Node) (syntax.Node, bool) {
 	name := q.fileOf(n).rules.MemberSelf.Shares
 	if name == "" || n.Kind() != syntax.Member || n.One(syntax.PartName).Name() != name || !n.One(syntax.PartObject).Valid() {
 		return syntax.Node{}, false
@@ -93,7 +93,7 @@ func (q *query) sharedBy(n syntax.Node) (syntax.Node, bool) {
 
 // gave reports whether an assignment is the one that gives a member the value
 // that an identity stands for.
-func (q *query) gave(at syntax.Node, id Identity) bool {
+func (q *naming) gave(at syntax.Node, id Identity) bool {
 	if id.Outcome == Definite && q.fileOf(id.Decl).homeOf(id.Decl) == id.Binding.Scope {
 		return false
 	}
@@ -102,7 +102,7 @@ func (q *query) gave(at syntax.Node, id Identity) bool {
 
 // replaced lists the assignments to a name that every file sees, through the
 // module that supplies it, as globalThis.fetch = fake does.
-func (q *query) replaced(f *file, id Identity) []syntax.Node {
+func (q *naming) replaced(f *file, id Identity) []syntax.Node {
 	modules := f.rules.ImportImplicit.Modules
 	if len(modules) != 1 || len(id.Members) != 1 {
 		return nil
@@ -135,20 +135,21 @@ func saidBy(ds []*decl) []syntax.Node {
 
 // addressed reports whether a pointer to a variable is taken, through which
 // anything could give it another value.
-func (q *query) addressed(d *decl) bool {
-	return slices.ContainsFunc(q.words()[d.name], func(n syntax.Node) bool {
-		at := n
-		for up := at.Parent(); up.Valid() && (up.Kind() == syntax.Member || up.Kind() == syntax.Index); up = up.Parent() {
-			at = up
-		}
-		up := at.Parent()
-		if !up.Valid() || up.Kind() != syntax.OperatorNode || !slices.Contains(up.Ops(), syntax.OpAddress) {
-			return false
-		}
+func (q *naming) addressed(d *decl) bool {
+	return slices.ContainsFunc(q.words().taken[d.name], func(n syntax.Node) bool {
 		if member := n.Parent(); member.Kind() == syntax.Member && member.One(syntax.PartName) == n {
 			return d.home.Kind() == syntax.Module || d.home.Kind() == syntax.Class
 		}
 		f, own := q.fileOf(n), q.fileOf(d.node)
 		return (f == own || d.home.Kind() == syntax.Module && f.sees(own)) && finds(f, n, d)
 	})
+}
+
+// pointed reports whether the address of a name or of a part of it is taken.
+func pointed(n syntax.Node) bool {
+	up := n.Parent()
+	for up.Valid() && (up.Kind() == syntax.Member || up.Kind() == syntax.Index) {
+		up = up.Parent()
+	}
+	return up.Valid() && up.Kind() == syntax.OperatorNode && slices.Contains(up.Ops(), syntax.OpAddress)
 }

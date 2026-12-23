@@ -108,7 +108,7 @@ func run(args []string) error {
 		return err
 	}
 	rest := fs.Args()
-	conventions, err := frameworks.Load(*tables)
+	conventions, err := frameworks.Extended(*tables)
 	if err != nil {
 		return err
 	}
@@ -255,8 +255,12 @@ func run(args []string) error {
 			if rep.Explained > 0 {
 				fmt.Printf("%d differ where the rule says that it does not work\n", rep.Explained)
 			}
-			if rep.Unmeasured > 0 {
-				fmt.Printf("%d not run, in languages that are not supported yet\n", rep.Unmeasured)
+			waiting := 0
+			for _, n := range rep.Waiting {
+				waiting += n
+			}
+			if waiting > 0 {
+				fmt.Printf("%d wait for a language that is not supported yet\n", waiting)
 			}
 			for _, f := range rep.Failures {
 				fmt.Fprintf(os.Stderr, "FAIL %s/%s (%s): expect %s, got %s %s\n", f.RuleID, f.Example, f.Surface, f.Expect, f.Got, f.Detail)
@@ -616,6 +620,13 @@ func describeFrameworks(s *frameworks.Set) string {
 	return b.String()
 }
 
+func callOf(u engine.UnknownEntry) string {
+	if u.Call == "" {
+		return ""
+	}
+	return " " + terminal(u.Call)
+}
+
 func writeFactReport(w io.Writer, rep *engine.FactReport) {
 	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", terminal(rep.Path), terminal(rep.Test), rep.Language, terminal(rep.Span.Path), rep.Span.Line)
 	for _, e := range rep.Entities {
@@ -624,7 +635,7 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 			fmt.Fprintf(w, "  truncated: %s\n", strings.Join(e.TruncatedFacts, ", "))
 		}
 		for _, u := range e.Unknowns {
-			fmt.Fprintf(w, "  unknown: %s (%s, %s:%d)\n", terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
+			fmt.Fprintf(w, "  unknown:%s %s (%s, %s:%d)\n", callOf(u), terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
 		}
 		for _, f := range e.Facts {
 			if f.Arg != "" {
@@ -644,7 +655,7 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 		fmt.Fprintln(w, "\nUnknowns:")
 		for _, u := range rep.Unknowns {
 			if u.Extent != "" {
-				fmt.Fprintf(w, "  %s:%d [%s] %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, terminal(u.Reason))
+				fmt.Fprintf(w, "  %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 			} else {
 				fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
 			}
@@ -731,14 +742,10 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "  unknowns:")
 		for _, u := range rep.Unknowns {
-			call := ""
-			if u.Call != "" {
-				call = " " + terminal(u.Call)
-			}
 			if u.Extent != "" {
-				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, call, terminal(u.Reason))
+				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 			} else {
-				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, call, terminal(u.Reason))
+				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, callOf(u), terminal(u.Reason))
 			}
 		}
 	}

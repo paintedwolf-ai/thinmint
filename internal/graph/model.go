@@ -106,7 +106,8 @@ func (t *Test) bodyControlIncomplete() bool {
 
 // OnModeledPath reports whether c executes on any modeled path of t before a
 // construct unknown. Returns (false, false) when body/control-flow analysis is
-// incomplete, no paths were modeled, or any path is unknown and no path reaches c.
+// incomplete, no paths were modeled, or no path is known to reach c and one is
+// unknown or gets there only if a call that is not resolved throws.
 func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
@@ -114,7 +115,10 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	anyUnknown := false
 	for _, p := range t.Paths {
 		if slices.Contains(p.Checks, c) {
-			return true, true
+			if !t.unresolvedThrowBefore(p, c) {
+				return true, true
+			}
+			anyUnknown = true
 		}
 		if p.Unknown || p.Construct {
 			anyUnknown = true
@@ -124,6 +128,34 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 		return false, false
 	}
 	return false, true
+}
+
+// ChecksNothingOn reports whether no check runs on p. It is unknown where the
+// path makes an unknown call that gets a value a check could be about.
+func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
+	if t == nil || p == nil || t.Widest() > VariableExtent || p.Unknown {
+		return false, false
+	}
+	if len(p.Checks) > 0 {
+		return false, true
+	}
+	for _, u := range t.Unknowns {
+		if u.Call != nil && !p.Merged && !slices.Contains(p.Operations, u.Call) {
+			continue
+		}
+		if slices.ContainsFunc(u.Reach, func(v *Value) bool { return !v.TestingHandle }) {
+			return false, false
+		}
+	}
+	return true, true
+}
+
+// unresolvedThrowBefore says that p gets to c only if an unresolved call throws.
+func (t *Test) unresolvedThrowBefore(p *Path, c *Check) bool {
+	return slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
+		return ex != nil && ex.Implicit && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c] &&
+			slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.Call != nil && u.Call.Span == ex.Span })
+	})
 }
 
 // AllPathsExitBefore reports whether every modeled path of t terminates via
@@ -139,7 +171,7 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		return false, false
 	}
 	for _, p := range t.Paths {
-		if p.Unknown || p.Construct {
+		if p.Unknown || p.Construct || t.unresolvedThrowBefore(p, c) {
 			return false, false
 		}
 	}
@@ -171,7 +203,7 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 	}
 	for _, p := range t.Paths {
 		for _, ex := range p.Exits {
-			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw") {
+			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw" || ex.Kind == "end") {
 				return true, true
 			}
 		}

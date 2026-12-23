@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -188,7 +189,8 @@ func loadPairs(t *testing.T) []*obligation {
 		}
 		o, err := decodeObligation(e.Name(), string(data))
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err) // the others can still say something
+			continue
 		}
 		out = append(out, o)
 	}
@@ -251,12 +253,17 @@ func TestConformancePairs(t *testing.T) {
 	if len(ids) != len(examples) {
 		t.Fatalf("pairs name rules that do not exist: have %v of %d", ids, len(examples))
 	}
-	rep, err := engine.TestRuleExamples(plan, engine.Options{Rules: ids, AllLanguages: true})
+	rep, err := engine.TestRuleExamples(plan, engine.Options{Rules: ids})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Total != len(cases) {
-		t.Fatalf("evaluated %d of %d cases", rep.Total, len(cases))
+	waiting := 0
+	for _, surface := range slices.Sorted(maps.Keys(rep.Waiting)) {
+		t.Logf("%d cases wait for %s", rep.Waiting[surface], surface)
+		waiting += rep.Waiting[surface]
+	}
+	if rep.Total+waiting != len(cases) {
+		t.Fatalf("evaluated %d of %d cases, and %d wait", rep.Total, len(cases), waiting)
 	}
 	wrong := map[string]engine.ExampleFailure{}
 	for _, f := range rep.Failures {
@@ -264,7 +271,11 @@ func TestConformancePairs(t *testing.T) {
 	}
 	for id, c := range cases {
 		got, detail := c.Expect[0], ""
-		if f, ok := wrong[id]; ok {
+		f, ok := wrong[id]
+		if !ok && rep.Waiting[strings.Split(id, "/")[1]] > 0 {
+			continue // its language is not supported yet
+		}
+		if ok {
 			got, detail = f.Got, f.Detail
 		}
 		if msg := c.judge(got, detail); msg != "" {

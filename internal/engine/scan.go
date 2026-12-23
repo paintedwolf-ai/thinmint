@@ -20,7 +20,6 @@ type Options struct {
 	Diagnostics             bool
 	RequireExamples         bool
 	RequireSurfaces         bool
-	AllLanguages            bool // run rule examples in languages that are not supported yet too
 	OrderByClaim            bool
 	Paths                   []string
 	Workers, Limit          int
@@ -101,7 +100,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	current.recordSelection(&r.Run, o, old)
 	if base == "" {
 		if head, err := commitRevision("HEAD"); err == nil && head != "" {
-			if headOIDs, headBad, err := baseTreeOIDs(head); err == nil {
+			if headOIDs, headBad, err := baseTreeOIDs(head, o.Frameworks); err == nil {
 				for p := range current.files {
 					if current.code[p].Tests && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
 						r.Run.UncommittedTestChanges = true

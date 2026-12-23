@@ -134,11 +134,11 @@ func (o options) sets(sections []string, name, value string) (is answer, found b
 // given says whether the settings of a runner put a mark on every async test of a
 // file. The nearest directory with a file that counts decides. alone is false if a
 // directory further out would decide otherwise.
-func (e *reader) given(file, framework string, by map[string]string) (is answer, alone bool) {
+func (p *project) given(file, framework string, by map[string]string) (is answer, alone bool) {
 	is, alone = no, true
 	decided := false
 	for dir := path.Dir(file); ; dir = path.Dir(dir) {
-		if here, counts := e.givenIn(dir, e.Settings(framework), by); counts && !decided {
+		if here, counts := p.givenIn(dir, p.Settings(framework), by); counts && !decided {
 			is, decided = here, true
 		} else if counts && here != is {
 			alone = false
@@ -149,30 +149,82 @@ func (e *reader) given(file, framework string, by map[string]string) (is answer,
 	}
 }
 
-func (e *reader) givenIn(dir string, files []frameworks.SettingsFile, by map[string]string) (is answer, counts bool) {
+func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by map[string]string) (is answer, counts bool) {
+	set, sections, counts := p.settingsIn(dir, files)
+	switch {
+	case !counts:
+		return no, false
+	case set.values == nil:
+		return unsettled, true
+	}
+	var plain answer = no
+	for option, value := range by {
+		switch here, found := set.sets(sections, option, value); {
+		case found && strings.HasPrefix(option, "-"):
+			return here, true // the command line wins over the file
+		case found:
+			plain = here
+		}
+	}
+	return plain, true
+}
+
+// settingsIn reads the first file of a directory that counts, with the sections
+// that hold the options. A file that cannot be read has no values.
+func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set options, sections []string, counts bool) {
 	for _, f := range files {
 		name := path.Join(dir, f.File)
-		data, ok := e.support[name]
+		data, ok := p.support[name]
 		if !ok {
 			continue
+		}
+		if data == nil {
+			return options{}, nil, true
 		}
 		set, ok := readOptions(name, data)
 		if !ok {
-			return unsettled, true
+			return options{}, nil, true
 		}
-		if f.Needed && !slices.ContainsFunc(f.Sections, set.has) {
-			continue
+		if !f.Needed || slices.ContainsFunc(f.Sections, set.has) {
+			return set, f.Sections, true
 		}
-		var plain answer = no
-		for option, value := range by {
-			switch here, found := set.sets(f.Sections, option, value); {
-			case found && strings.HasPrefix(option, "-"):
-				return here, true // the command line wins over the file
-			case found:
-				plain = here
+	}
+	return options{}, nil, false
+}
+
+// UnreadSettings lists the configuration files of a runner whose form is not
+// understood. What they may set stays unknown.
+func (s *Scan) UnreadSettings() []string {
+	var out []string
+	for name, data := range s.support {
+		if data != nil && s.set.Configures(name) {
+			if _, ok := readOptions(name, data); !ok {
+				out = append(out, name)
 			}
 		}
-		return plain, true
 	}
-	return no, false
+	slices.Sort(out)
+	return out
+}
+
+// listText is a text in a TOML list, or a remark, whose quotes are none.
+var listText = regexp.MustCompile(`"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'|#[^\n]*`)
+
+// lines reads an option that holds one entry to a line, or a TOML list of them.
+func (o options) lines(sections []string, name string) []string {
+	for _, s := range sections {
+		v, ok := o.values[s+"."+name]
+		switch {
+		case !ok:
+			continue
+		case !strings.HasPrefix(v.text, "["):
+			return strings.Split(strings.Trim(v.text, `"'`), "\n")
+		}
+		var out []string
+		for _, m := range listText.FindAllStringSubmatch(v.text, -1) {
+			out = append(out, m[1]+m[2])
+		}
+		return out
+	}
+	return nil
 }

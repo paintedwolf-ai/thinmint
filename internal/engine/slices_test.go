@@ -23,7 +23,9 @@ func TestSliceIdentityAndUncertainty(t *testing.T) {
 			if err := idx.Add(path, []byte(source)); err != nil {
 				t.Fatal(err)
 			}
-			tests := idx.Open().Tests(path)
+			open := idx.Open()
+			endIfWaiting(t, open, path)
+			tests := open.Tests(path)
 			if len(tests) != 1 || len(tests[0].Checks) != 1 {
 				t.Fatalf("declarations: %+v", tests)
 			}
@@ -71,7 +73,9 @@ func TestRustSharedReferenceProjectionAndUncertainty(t *testing.T) {
 		if err := idx.Add("mem_test.rs", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Open().Tests("mem_test.rs")
+		open := idx.Open()
+		endIfWaiting(t, open, "mem_test.rs")
+		tests := open.Tests("mem_test.rs")
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test, got %d", len(tests))
 		}

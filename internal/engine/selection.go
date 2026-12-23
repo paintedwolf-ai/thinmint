@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
@@ -127,6 +128,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 // selection matches tracked files against the named paths and counts what each
 // name contributed, so one productive path cannot hide an empty one.
 type selection struct {
+	set      *frameworks.Set
 	names    []string
 	coverage map[string]*coverage
 	// modes holds the index mode of named files and of nonregular entries.
@@ -323,9 +325,9 @@ func (s *selection) otherFile(root checkout, name string) bool {
 			return false
 		}
 		info, err = os.Stat(target)
-		return err == nil && info.Mode().IsRegular() && !input(filepath.ToSlash(target))
+		return err == nil && info.Mode().IsRegular() && !input(filepath.ToSlash(target), s.set)
 	}
-	return info.Mode().IsRegular() && (excluded(name) || s.coverage[name].tracked == 0) && !s.mayHoldTests(root, name) || !info.IsDir() && !input(name)
+	return info.Mode().IsRegular() && (excluded(name) || s.coverage[name].tracked == 0) && !s.mayHoldTests(root, name) || !info.IsDir() && !input(name, s.set)
 }
 
 // mayHoldTests reads one file on its own. A file that is gone from the work tree

@@ -414,8 +414,11 @@ type cppSource struct {
 	tree         *node // nil when it takes too much work
 }
 
+// cppReader reads the macros in source: what they are given and what they hold.
+type cppReader struct{ *converter }
+
 // cppParse returns nil when the work that a file may take is spent.
-func (c *converter) cppParse(text string) *node {
+func (c cppReader) cppParse(text string) *node {
 	root, err := c.read([]byte(text))
 	if err != nil {
 		return nil
@@ -425,7 +428,7 @@ func (c *converter) cppParse(text string) *node {
 
 // cppRead parses text without the macros that begin at or after from. A tree of
 // the text as it is may be known.
-func (c *converter) cppRead(text string, from int, root *node) *cppSource {
+func (c cppReader) cppRead(text string, from int, root *node) *cppSource {
 	s := &cppSource{text: text, toks: cppScan(text)}
 	// Only some questions need the tree of the unmasked text, which is slow to
 	// parse when macros are nested in it.
@@ -463,7 +466,7 @@ func (c *converter) cppRead(text string, from int, root *node) *cppSource {
 
 // cppBroken reports whether the grammar failed on the call there and reading its
 // arguments one by one does better.
-func (c *converter) cppBroken(s *cppSource, root *node, start, end int) bool {
+func (c cppReader) cppBroken(s *cppSource, root *node, start, end int) bool {
 	n := root.around(uint32(start), uint32(end))
 	call := n.is(cppCall) && int(n.StartByte()) == start && int(n.EndByte()) == end
 	if call && !n.HasError() {
@@ -506,7 +509,7 @@ var cppReadings = []struct{ form, before, after string }{
 	{"argument", "m(", ");"}, {"type", "using m=", ";"}, {"parameters", "void m", ";"}, {"block", "", ""}, {"statement", "{", ";}"},
 }
 
-func (c *converter) cppTry(text string, start, end int, form, before, after string) (cppPiece, bool) {
+func (c cppReader) cppTry(text string, start, end int, form, before, after string) (cppPiece, bool) {
 	text = text[start:end]
 	brace, paren := strings.HasPrefix(text, "{"), strings.HasPrefix(text, "(")
 	if form == "block" && !brace || form == "statement" && brace || form == "parameters" && !paren {
@@ -545,7 +548,7 @@ func (c *converter) cppTry(text string, start, end int, form, before, after stri
 }
 
 // cppArguments splits what stands between a macro's brackets.
-func (c *converter) cppArguments(s *cppSource, open, shut int) []cppPiece {
+func (c cppReader) cppArguments(s *cppSource, open, shut int) []cppPiece {
 	if open+1 == shut {
 		return nil
 	}
@@ -584,7 +587,8 @@ func (c *converter) cppArguments(s *cppSource, open, shut int) []cppPiece {
 }
 
 // cppMacroBody reads a file, or the text that a #define gives a name.
-func cppMacroBody(c *converter, it item, _ groups, rest *rule) []*Draft {
+func cppMacroBody(by *converter, it item, _ groups, rest *rule) []*Draft {
+	c := cppReader{by}
 	reread := func() {
 		for _, k := range it.kids {
 			k.node.read = true
@@ -636,7 +640,7 @@ func cppEach(in []*Draft, do func(*Draft)) {
 
 // cppDrafts converts what pick chooses from the masked source and puts the
 // macros back. Its spans are those of the source's own text.
-func (c *converter) cppDrafts(s *cppSource, pick func(root item) []*Draft) []*Draft {
+func (c cppReader) cppDrafts(s *cppSource, pick func(root item) []*Draft) []*Draft {
 	if s.tree == nil {
 		return []*Draft{cppTokens(0, len(s.text), overWork)}
 	}
@@ -710,7 +714,7 @@ func cppTokens(start, end int, reason string) *Draft {
 }
 
 // cppCall makes the call for a macro.
-func (c *converter) cppCall(s *cppSource, m cppMacro) *Draft {
+func (c cppReader) cppCall(s *cppSource, m cppMacro) *Draft {
 	name := s.toks[m.name]
 	d := &Draft{Kind: Call, Span: Span{Start: m.start, End: m.end}, Attrs: map[Attr]string{AttrForm: "macro"}}
 	d.put(PartCallee, []*Draft{{Kind: Name, Span: Span{Start: name.start, End: name.end}, Attrs: map[Attr]string{AttrText: name.text}}})
@@ -761,7 +765,7 @@ func (c *converter) cppCall(s *cppSource, m cppMacro) *Draft {
 	return d
 }
 
-func (c *converter) cppArgument(p cppPiece) []*Draft {
+func (c cppReader) cppArgument(p cppPiece) []*Draft {
 	if p.source == nil {
 		reason := "macro arguments that are no C++"
 		if *c.left < 0 {
@@ -780,7 +784,7 @@ func (c *converter) cppArgument(p cppPiece) []*Draft {
 
 // cppDefine gives a macro's definition the shape of what it stands for: a
 // constant, or a function whose parameters are passed by name.
-func (c *converter) cppDefine(it item) []*Draft {
+func (c cppReader) cppDefine(it item) []*Draft {
 	name, value := it.node.ChildByFieldName(cppNameField), it.node.ChildByFieldName(cppValueField)
 	span := spanOf(it)
 	if len(c.source) >= span.End && span.End > span.Start && c.source[span.End-1] == '\n' {
@@ -822,7 +826,7 @@ func (c *converter) cppDefine(it item) []*Draft {
 }
 
 // cppValue reads the text of a definition as an expression, a type or statements.
-func (c *converter) cppValue(n *node) []*Draft {
+func (c cppReader) cppValue(n *node) []*Draft {
 	from, to := int(n.StartByte()), int(n.EndByte())
 	raw := []byte(string(c.source[from:to]))
 	for i := range raw {

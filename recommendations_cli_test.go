@@ -367,7 +367,9 @@ rules:
 	// - test_edited: already has `assert True` (pre-existing G_LOW finding)
 	// - test_will_fix: has `assert True` (will be fixed -> Resolved)
 	// - test_will_hide: clean test (will become unresolved -> NewlyUnresolved)
-	basePy := `def test_edited():
+	basePy := `from prod import compute
+
+def test_edited():
     assert True
 
 def test_will_fix():
@@ -377,11 +379,13 @@ def test_will_hide():
     x = 1
     assert x == 1
 `
-	if err := os.WriteFile(filepath.Join(dir, "test_suite.py"), []byte(basePy), 0o600); err != nil {
-		t.Fatal(err)
+	for name, source := range map[string]string{"test_suite.py": basePy, "prod.py": "def compute(n=0):\n    return n + 1\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	runGit(t, dir, "init", "-q")
-	runGit(t, dir, "add", "test_suite.py")
+	runGit(t, dir, "add", "test_suite.py", "prod.py")
 	runGit(t, dir, "commit", "-q", "-m", "base")
 	baseSHA := runGit(t, dir, "rev-parse", "HEAD")
 
@@ -412,7 +416,9 @@ def test_unresolved():
 	// (a) & (c) Edited test with BOTH unchanged finding (assert True) AND new finding (assert (1 == 2, 'm')),
 	// plus resolved finding in test_will_fix, plus newly unresolved in test_will_hide,
 	// plus second gating test test_second_gate to test --limit 1 invariance!
-	editedPy := `def test_edited():
+	editedPy := `from prod import compute
+
+def test_edited():
     assert True
     assert (1 == 2, "msg")
 

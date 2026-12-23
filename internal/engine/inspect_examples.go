@@ -58,8 +58,8 @@ type RuleExampleCoverage struct {
 type ExampleTestReport struct {
 	Total  int `json:"total"`
 	Passed int `json:"passed"`
-	// Unmeasured examples are in a language that is not supported yet.
-	Unmeasured int `json:"unmeasured,omitempty"`
+	// Waiting counts by language the examples that wait until it is supported.
+	Waiting map[string]int `json:"waiting,omitempty"`
 	// Explained examples have another outcome than expected on a surface for
 	// which the rule gives a reason.
 	Explained int `json:"explained,omitempty"`
@@ -85,16 +85,16 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		conventions = frameworks.Builtin()
 	}
 	var measured []string
-	unmeasured := map[string]bool{}
+	waits := map[string]bool{}
 	for _, l := range language.Waiting() {
-		unmeasured[l.Name] = !o.AllLanguages
+		waits[l.Name] = true
 	}
 	for _, s := range language.Surfaces() {
-		if !unmeasured[s.Name] {
+		if !waits[s.Name] {
 			measured = append(measured, s.Name)
 		}
 	}
-	rep := &ExampleTestReport{Facts: map[string][]string{}}
+	rep := &ExampleTestReport{Facts: map[string][]string{}, Waiting: map[string]int{}}
 	holds := func(a *arena, surface string) func(string, []any) query.Truth {
 		return func(name string, args []any) query.Truth {
 			truth := a.fact(name, args)
@@ -132,7 +132,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		shown := map[string]bool{}   // the surface has an example
 		differs := map[string]bool{} // an example there has another outcome than expected
 		for _, surface := range slices.Sorted(maps.Keys(rule.Unsupported)) {
-			if !slices.Contains(measured, surface) && !unmeasured[surface] {
+			if !slices.Contains(measured, surface) && !waits[surface] {
 				rep.Total++
 				rep.Failures = append(rep.Failures, ExampleFailure{RuleID: rule.ID, Surface: surface, Expect: "surface", Got: "invalid_surface", Detail: fmt.Sprintf("unknown surface %q", surface)})
 			}
@@ -146,12 +146,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			case "unknown":
 				cov.HasUnknown = true
 			}
-			if unmeasured[ex.Surface] {
-				rep.Unmeasured++
-				continue
-			}
-			rep.Total++
-			shown[ex.Surface] = true
 			fail := func(got, detail string) {
 				differs[ex.Surface] = true
 				rep.Failures = append(rep.Failures, ExampleFailure{
@@ -163,7 +157,13 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					Detail:  detail,
 				})
 			}
-			if !slices.Contains(measured, ex.Surface) {
+			if waits[ex.Surface] {
+				rep.Waiting[ex.Surface]++
+			} else {
+				rep.Total++
+				shown[ex.Surface] = true
+			}
+			if !waits[ex.Surface] && !slices.Contains(measured, ex.Surface) {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
 				continue
 			}
@@ -216,6 +216,12 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			}
 			if failed := open.Failed(); len(failed) > 0 {
 				fail("error", errors.Join(slices.Collect(maps.Values(failed))...).Error())
+				continue
+			}
+			if waits[ex.Surface] {
+				if len(allTests) > 0 {
+					fail("not_waiting", fmt.Sprintf("%d tests found in a language that is not supported yet", len(allTests)))
+				}
 				continue
 			}
 			if len(allTests) == 0 {
@@ -511,7 +517,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 	for _, surfaces := range rep.Facts {
 		slices.Sort(surfaces)
 	}
-	if rep.Total == 0 && rep.Unmeasured == 0 {
+	if rep.Total == 0 && len(rep.Waiting) == 0 {
 		return nil, fmt.Errorf("no rule examples were executed")
 	}
 	return rep, nil

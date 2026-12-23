@@ -12,6 +12,7 @@ import (
 
 func lowerSingleTest(t *testing.T, path, src string) *graph.Test {
 	t.Helper()
+	endIfWaiting(t, map[string]string{path: src})
 	idx := index.New(nil, nil)
 	if err := idx.Add(path, []byte(src)); err != nil {
 		t.Fatal(err)
@@ -277,7 +278,7 @@ func TestCaughtAssertionPythonHandlerCompatibilityAndRethrow(t *testing.T) {
 		}
 	})
 
-	t.Run("assert_false_caught_by_value_error_clears_with_narrow_unknown", func(t *testing.T) {
+	t.Run("assert_false_is_not_caught_by_value_error", func(t *testing.T) {
 		rep := scanBundledForCaught(t, map[string]string{
 			"test_py_narrow.py": `def test_caught_value_error():
     try:
@@ -290,8 +291,28 @@ func TestCaughtAssertionPythonHandlerCompatibilityAndRethrow(t *testing.T) {
 		if hasRule(rep, "T624") {
 			t.Errorf("except ValueError must not claim assert False was caught (T624), groups=%+v", rep.Groups)
 		}
-		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-			t.Errorf("expected explicit narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		// An AssertionError is no ValueError, so the test fails.
+		if d.Unresolved {
+			t.Errorf("which exceptions the handler takes is known, got causes=%+v", d.Causes)
+		}
+	})
+
+	t.Run("assert_false_under_a_class_from_outside_is_unknown", func(t *testing.T) {
+		// The package errors is not part of the project. Refused may be a base of
+		// AssertionError or another name of it.
+		rep := scanBundledForCaught(t, map[string]string{
+			"test_py_outside.py": `from errors import Refused
+
+def test_caught_refused():
+    try:
+        assert False
+    except Refused:
+        pass
+`,
+		})
+		d := requireSingleTest(t, "py/outside", rep, true)
+		if hasRule(rep, "T624") || !d.Unresolved || len(d.Causes) == 0 {
+			t.Errorf("whether the handler takes it is not known, got T624=%v Unresolved=%v causes=%+v", hasRule(rep, "T624"), d.Unresolved, d.Causes)
 		}
 	})
 
@@ -461,10 +482,11 @@ final class XCTestFalseTests: XCTestCase {
 }
 
 func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
-	// 1. Explicit matching vs mismatching non-assertion throws preserve narrow-handler uncertainty.
+	// 1. A handler takes what is raised only if the classes match.
 	for _, tc := range []struct {
-		name string
-		src  string
+		name   string
+		src    string
+		caught bool // that a failed assertion is swallowed
 	}{
 		{
 			name: "explicit_matching_narrow_value_error",
@@ -485,7 +507,7 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 `,
 		},
 		{
-			name: "nested_inner_mismatch_outer_match_preserves_unknown",
+			name: "nested_inner_mismatch_outer_match",
 			src: `def test_nested_narrow_then_broad():
     try:
         try:
@@ -495,16 +517,17 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
     except AssertionError:
         pass
 `,
+			caught: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := scanBundledForCaught(t, map[string]string{"test_nested.py": tc.src})
 			d := requireSingleTest(t, tc.name, rep, false)
-			if hasRule(rep, "T624") {
-				t.Errorf("%s: narrow handler must stay unknown and not claim T624, groups=%+v", tc.name, rep.Groups)
+			if got := hasRule(rep, "T624"); got != tc.caught {
+				t.Errorf("%s: T624 reported=%v, want %v, groups=%+v", tc.name, got, tc.caught, rep.Groups)
 			}
-			if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-				t.Errorf("%s: expected narrow exception handler unknown, got Unresolved=%v causes=%+v", tc.name, d.Unresolved, d.Causes)
+			if d.Unresolved {
+				t.Errorf("%s: which exceptions the handlers take is known, got causes=%+v", tc.name, d.Causes)
 			}
 		})
 	}
@@ -614,19 +637,6 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 }
 
 func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
-	lowerSingle := func(t *testing.T, path, src string) *graph.Test {
-		t.Helper()
-		idx := index.New(nil, nil)
-		if err := idx.Add(path, []byte(src)); err != nil {
-			t.Fatal(err)
-		}
-		tests := idx.Open().Tests(path)
-		if len(tests) != 1 {
-			t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
-		}
-		return tests[0]
-	}
-
 	// 1. raise ValueError() with except AssertionError (assertion-only) vs except Exception (catch-all).
 	t.Run("raise_value_error_with_except_assertion_error_not_caught", func(t *testing.T) {
 		src := `def test_raise_value_error_assertion_handler():
@@ -640,7 +650,7 @@ func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
 		if hasRule(rep, "T624") {
 			t.Errorf("except AssertionError must not claim raise ValueError() was caught (T624), groups=%+v", rep.Groups)
 		}
-		gt := lowerSingle(t, "test_ae.py", src)
+		gt := lowerSingleTest(t, "test_ae.py", src)
 		for _, p := range gt.Paths {
 			if gt.IsPathSuccessful(p) {
 				t.Errorf("except AssertionError on raise ValueError() must not produce a successful path")
@@ -663,7 +673,7 @@ func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
 		if hasRule(rep, "T624") {
 			t.Errorf("explicit raise ValueError() alone must not trigger T624, groups=%+v", rep.Groups)
 		}
-		gt := lowerSingle(t, "test_ex.py", src)
+		gt := lowerSingleTest(t, "test_ex.py", src)
 		sawCaughtSuccess := false
 		for _, p := range gt.Paths {
 			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
@@ -676,7 +686,7 @@ func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
 	})
 
 	// 2. assert False with locally shadowed AssertionError vs builtin AssertionError.
-	t.Run("assert_false_with_shadowed_local_class_assertion_error_abstains", func(t *testing.T) {
+	t.Run("assert_false_is_not_caught_by_a_local_class_of_the_same_name", func(t *testing.T) {
 		src := `class AssertionError(Exception):
     pass
 
@@ -691,10 +701,11 @@ def test_shadowed_class():
 		if hasRule(rep, "T624") {
 			t.Errorf("local class AssertionError must not claim builtin assert False was caught, groups=%+v", rep.Groups)
 		}
-		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-			t.Errorf("shadowed AssertionError class must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		// An assert statement raises the builtin class, whatever the name stands for.
+		if d.Unresolved {
+			t.Errorf("which exceptions the handler takes is known, got causes=%+v", d.Causes)
 		}
-		gt := lowerSingle(t, "test_shadow_cls.py", src)
+		gt := lowerSingleTest(t, "test_shadow_cls.py", src)
 		for _, p := range gt.Paths {
 			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
 				t.Errorf("shadowed AssertionError class must not produce a successful or caught path")
@@ -702,7 +713,7 @@ def test_shadowed_class():
 		}
 	})
 
-	t.Run("assert_false_with_rebound_assertion_error_abstains", func(t *testing.T) {
+	t.Run("assert_false_is_not_caught_by_a_rebound_name", func(t *testing.T) {
 		src := `AssertionError = ValueError
 
 def test_shadowed_assign():
@@ -716,8 +727,9 @@ def test_shadowed_assign():
 		if hasRule(rep, "T624") {
 			t.Errorf("rebound AssertionError must not claim builtin assert False was caught, groups=%+v", rep.Groups)
 		}
-		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-			t.Errorf("rebound AssertionError must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		// An assert statement raises the builtin class, whatever the name stands for.
+		if d.Unresolved {
+			t.Errorf("which exceptions the handler takes is known, got causes=%+v", d.Causes)
 		}
 	})
 
@@ -733,7 +745,7 @@ def test_shadowed_assign():
 		if !hasRule(rep, "T624") {
 			t.Errorf("builtin except AssertionError catching assert False must trigger T624")
 		}
-		gt := lowerSingle(t, "test_builtin_ae.py", src)
+		gt := lowerSingleTest(t, "test_builtin_ae.py", src)
 		sawCaughtSuccess := false
 		for _, p := range gt.Paths {
 			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
@@ -804,7 +816,7 @@ class ImportedCustomTest {
 		if hasRule(rep, "T624") {
 			t.Errorf("except Exception must not catch raise SystemExit(1), groups=%+v", rep.Groups)
 		}
-		gt := lowerSingle(t, "test_sysexit_ex.py", src)
+		gt := lowerSingleTest(t, "test_sysexit_ex.py", src)
 		for _, p := range gt.Paths {
 			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
 				t.Errorf("except Exception on raise SystemExit(1) must not produce a successful or caught path")
@@ -824,7 +836,7 @@ class ImportedCustomTest {
 		if hasRule(rep, "T624") {
 			t.Errorf("explicit raise SystemExit(1) alone must not trigger T624, groups=%+v", rep.Groups)
 		}
-		gt := lowerSingle(t, "test_sysexit_base.py", src)
+		gt := lowerSingleTest(t, "test_sysexit_base.py", src)
 		saw := false
 		for _, p := range gt.Paths {
 			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
@@ -837,7 +849,9 @@ class ImportedCustomTest {
 	})
 
 	t.Run("python_unresolved_raise_under_except_exception_abstains", func(t *testing.T) {
-		src := `def test_unresolved_raise_except_exception():
+		src := `from checks import make_error
+
+def test_unresolved_raise_except_exception():
     try:
         raise make_error()
     except Exception:
@@ -848,7 +862,7 @@ class ImportedCustomTest {
 		if hasRule(rep, "T624") {
 			t.Errorf("except Exception must abstain on unresolved raise make_error(), groups=%+v", rep.Groups)
 		}
-		gt := lowerSingle(t, "test_unres_raise.py", src)
+		gt := lowerSingleTest(t, "test_unres_raise.py", src)
 		for _, p := range gt.Paths {
 			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
 				t.Errorf("except Exception on unresolved raise must not produce a successful or caught path")
@@ -934,7 +948,7 @@ class PhpRootCatchTest extends TestCase {
 		if hasRule(repRoot, "T624") {
 			t.Errorf("explicit throw new \\Error alone must not trigger T624, groups=%+v", repRoot.Groups)
 		}
-		gtRoot := lowerSingle(t, "PhpRootCatchTest.php", rootSrc)
+		gtRoot := lowerSingleTest(t, "PhpRootCatchTest.php", rootSrc)
 		sawRoot := false
 		for _, p := range gtRoot.Paths {
 			if gtRoot.IsPathSuccessful(p) && p.HasCaughtFailure() {
@@ -969,7 +983,7 @@ public class AliasedCatchTests {
 		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
 			t.Errorf("C# aliased Exception must record narrow exception handler unknown")
 		}
-		gt := lowerSingle(t, "AliasedCatchTests.cs", aliasedSrc)
+		gt := lowerSingleTest(t, "AliasedCatchTests.cs", aliasedSrc)
 		for _, p := range gt.Paths {
 			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
 				t.Errorf("C# aliased Exception must not produce a successful caught path")
@@ -993,7 +1007,7 @@ public class SystemCatchTests {
 		if hasRule(repSys, "T624") {
 			t.Errorf("explicit throw new System.Exception alone must not trigger T624, groups=%+v", repSys.Groups)
 		}
-		gtSys := lowerSingle(t, "SystemCatchTests.cs", systemSrc)
+		gtSys := lowerSingleTest(t, "SystemCatchTests.cs", systemSrc)
 		saw := false
 		for _, p := range gtSys.Paths {
 			if gtSys.IsPathSuccessful(p) && p.HasCaughtFailure() {
@@ -1026,7 +1040,7 @@ class NamespacedThrowableTest extends TestCase {
 		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
 			t.Errorf("PHP namespaced unqualified Throwable must record narrow exception handler unknown")
 		}
-		gt := lowerSingle(t, "NamespacedThrowableTest.php", nsSrc)
+		gt := lowerSingleTest(t, "NamespacedThrowableTest.php", nsSrc)
 		for _, p := range gt.Paths {
 			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
 				t.Errorf("PHP namespaced unqualified Throwable must not produce a successful caught path")
@@ -1050,7 +1064,7 @@ class NamespacedRootThrowableTest extends TestCase {
 		if hasRule(repRoot, "T624") {
 			t.Errorf("explicit throw new \\Error alone must not trigger T624, groups=%+v", repRoot.Groups)
 		}
-		gtRoot := lowerSingle(t, "NamespacedRootThrowableTest.php", rootSrc)
+		gtRoot := lowerSingleTest(t, "NamespacedRootThrowableTest.php", rootSrc)
 		saw := false
 		for _, p := range gtRoot.Paths {
 			if gtRoot.IsPathSuccessful(p) && p.HasCaughtFailure() {
@@ -1081,7 +1095,7 @@ end
 		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
 			t.Errorf("Ruby unqualified rescue Exception must record narrow exception handler unknown")
 		}
-		gt := lowerSingle(t, "unqualified_rescue_test.rb", unqualSrc)
+		gt := lowerSingleTest(t, "unqualified_rescue_test.rb", unqualSrc)
 		for _, p := range gt.Paths {
 			if p.HasCaughtFailure() {
 				t.Errorf("Ruby unqualified rescue Exception must not produce a caught failure path")
@@ -1103,7 +1117,7 @@ end
 		if !hasRule(repRoot, "T624") {
 			t.Errorf("Ruby rescue ::Exception must catch assertion failure and trigger T624, groups=%+v", repRoot.Groups)
 		}
-		gtRoot := lowerSingle(t, "root_rescue_test.rb", rootSrc)
+		gtRoot := lowerSingleTest(t, "root_rescue_test.rb", rootSrc)
 		saw := false
 		for _, p := range gtRoot.Paths {
 			if gtRoot.IsPathSuccessful(p) && p.HasCaughtFailure() {

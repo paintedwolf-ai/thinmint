@@ -3,9 +3,10 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"unicode"
 
@@ -35,37 +36,6 @@ rules:
 		t.Fatal(err)
 	}
 	return p
-}
-
-func TestReviewMembershipAndAmbiguousDeclarations(t *testing.T) {
-	files := map[string]string{
-		"test_read.py": "def test_read():\n    assert 'ready' in Path('notes.md').read_text()\n",
-		"same.test.js": "test('duplicate',()=>expect(1).toBe(1)); test('duplicate',()=>expect(2).toBe(2));",
-	}
-	scanRevisions(t, files, map[string]string{"notes.md": "ready"})
-	p := readProbePlan(t)
-	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.Run.Tests != 1 || len(r.Groups) != 1 || !hasRule(r, "XTextCheck") {
-		t.Fatalf("expected only the newly tracked read, got %+v %+v", r.Run, r.Groups)
-	}
-	before, err := engine.Scan(p, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove("notes.md"); err != nil {
-		t.Fatal(err)
-	}
-	// A tracked read depends on index membership, even if absent from disk.
-	after, err := engine.Scan(p, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(before.Groups, after.Groups) {
-		t.Error("read evidence should use the index only")
-	}
 }
 
 func TestExternalRuleIdentityAndReview(t *testing.T) {
@@ -228,21 +198,32 @@ func TestTerminalBoundariesAndRemovedFlags(t *testing.T) {
 	}
 }
 
+// Two tests of one name are told apart, so only the one that changed is selected.
 func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
-	files := map[string]string{
-		"test_cases.py": "def test_dup():\n    assert 'ready' in Path('notes.md').read_text()\n\ndef test_dup():\n    assert 2 == 2\n",
-		"notes.md":      "ready",
-	}
-	scanRevisions(t, files, files)
-	if err := exec.Command("git", "rm", "-q", "--", "notes.md").Run(); err != nil {
-		t.Fatal(err)
-	}
-	p := readProbePlan(t)
-	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 1 {
-		t.Fatalf("wrong impacted declarations: %+v", r.Diagnostics)
+	const suite = "from prod import text\n\ndef test_dup():\n    assert 'ready' in text()\n\ndef test_dup():\n    assert 2 == 2\n"
+	const prod = "def text(n=1):\n    return 'ready' * n\n"
+	for name, c := range map[string]struct {
+		suite, prod string
+		lines       []int // of the tests that are selected
+	}{
+		"neither changes":      {suite, prod + "\ndef other():\n    pass\n", nil},
+		"the first changes":    {strings.Replace(suite, "'ready' in", "'read' in", 1), prod, []int{3}},
+		"the second changes":   {strings.Replace(suite, "2 == 2", "2 == 3", 1), prod, []int{6}},
+		"what the first calls": {suite, "def text(n=1):\n    if n > 3:\n        raise ValueError(n)\n    return 'ready' * n\n", []int{3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scanRevisions(t, map[string]string{"test_cases.py": suite, "prod.py": prod}, map[string]string{"test_cases.py": c.suite, "prod.py": c.prod})
+			r, err := engine.Scan(readProbePlan(t), engine.Options{Base: "HEAD", Severity: "low", Diagnostics: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var lines []int
+			for _, d := range r.Diagnostics {
+				lines = append(lines, d.Declaration.Line)
+			}
+			if !slices.Equal(lines, c.lines) || r.Run.Tests != len(c.lines) {
+				t.Fatalf("tests at lines %v are selected, want %v", lines, c.lines)
+			}
+		})
 	}
 }

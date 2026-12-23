@@ -267,3 +267,25 @@ func TestDecode(t *testing.T) {
 	}
 	delete(codecs, "test")
 }
+
+// A list keeps its empty places, so that what comes after one does not move.
+func TestEmptyPlacesCount(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		surface, source string
+		part            Part
+		places          int
+	}{
+		"names in js":  {"js", "const [, a, , b] = all()", PartParts, 4},
+		"values in js": {"js", "f([, a, , b])", PartEntries, 4},
+		"none empty":   {"js", "f([a, b])", PartEntries, 2},
+		"names in php": {"php", "<?php [, $a, , $b] = all();", PartParts, 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if !has(surfaceTree(t, c.surface, c.source).Root(), func(n Node) bool { return len(n.All(c.part)) == c.places }) {
+				t.Errorf("no list with %d places", c.places)
+			}
+		})
+	}
+}

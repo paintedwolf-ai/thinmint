@@ -16,7 +16,7 @@ const (
 )
 
 // supportOf runs one rule that finds a comparison of a text.
-func supportOf(t *testing.T, unsupported, language, match, clear string) *engine.ExampleTestReport {
+func supportOf(t *testing.T, unsupported, language, file, match, clear string) *engine.ExampleTestReport {
 	t.Helper()
 	src := `schema: thinmint.rules/v1
 rules:
@@ -37,7 +37,7 @@ rules:
   advice: Advice.
 ` + unsupported + "  examples:\n"
 	for _, ex := range []struct{ expect, body string }{{"match", match}, {"clear", clear}} {
-		src += fmt.Sprintf("  - {name: %s, surface: %s, expect: %s, files: {test_a.py: %q}}\n", ex.expect, language, ex.expect, ex.body)
+		src += fmt.Sprintf("  - {name: %s, surface: %s, expect: %s, files: {%s: %q}}\n", ex.expect, language, ex.expect, file, ex.body)
 	}
 	plan, err := query.Compile([]query.Source{{Name: "r.yaml", Data: []byte(src)}}, engine.Registry())
 	if err != nil {
@@ -67,7 +67,7 @@ func TestSupportComesFromExamples(t *testing.T) {
 		{"a reason that no longer holds", reason, ofText, ofNumbers, true, "supported"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rep := supportOf(t, tc.unsupported, "py", tc.match, tc.clear)
+			rep := supportOf(t, tc.unsupported, "py", "test_a.py", tc.match, tc.clear)
 			var got []string
 			for _, f := range rep.Failures {
 				got = append(got, f.Got)
@@ -82,9 +82,20 @@ func TestSupportComesFromExamples(t *testing.T) {
 	}
 }
 
-func TestUnsupportedLanguageIsNotMeasured(t *testing.T) {
-	rep := supportOf(t, "", "rb", ofText, ofNumbers)
-	if rep.Unmeasured != 2 || rep.Total != 0 || len(rep.Failures) != 0 || len(rep.Coverage[0].Supported) != 0 {
-		t.Errorf("examples in a language that is not supported yet were counted: %+v", rep)
+func TestExamplesWaitForTheirLanguage(t *testing.T) {
+	const ruby = "require 'minitest/autorun'\nclass TestA < Minitest::Test\n  def test_a\n    assert_equal 'a', 'a'\n  end\nend\n"
+	for _, tc := range []struct {
+		name, file, body string
+		failures         int
+	}{
+		{"a test in a language that waits", "test_a.rb", ruby, 0},
+		{"a test in a language that is supported", "test_a.py", ofText, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := supportOf(t, "", "rb", tc.file, tc.body, tc.body)
+			if rep.Waiting["rb"] != 2 || rep.Total != 0 || rep.Passed != 0 || len(rep.Failures) != tc.failures || len(rep.Coverage[0].Supported) != 0 {
+				t.Errorf("want 2 waiting examples and %d failures: %+v", tc.failures, rep)
+			}
+		})
 	}
 }

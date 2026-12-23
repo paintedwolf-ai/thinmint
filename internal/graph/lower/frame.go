@@ -36,8 +36,9 @@ type closure struct {
 	up              *frame
 	self            *graph.Value
 	called, escaped bool
-	read            bool         // as one that nothing calls
-	value           *graph.Value // what the source holds of it
+	read            bool                         // as one that nothing calls
+	value           *graph.Value                 // what the source holds of it
+	defaults        map[syntax.Node]*graph.Value // of the parameters, where the declaration evaluates them
 }
 
 // functionAround returns the function or lambda that a node is in, or is.
@@ -133,11 +134,7 @@ func (w *walker) ending(fn syntax.Node, v *graph.Value) *graph.Value {
 
 // enter runs a function at a call. Its checks and exits belong to the test.
 func (c call) enter(fn *closure) *graph.Value {
-	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
-	if f.site == nil {
-		at := c.span(c.at)
-		f.site = &at
-	}
+	f := c.frameOf(fn)
 	if reason := c.refuses(f); reason != "" {
 		return c.unresolved(reason)
 	}
@@ -145,13 +142,53 @@ func (c call) enter(fn *closure) *graph.Value {
 	c.depends(fn.node)
 	c.frames++
 	var v *graph.Value
-	c.in("helper", c.at, false, func() {
+	run := func() {
 		v = c.activate(f, func() *graph.Value {
 			c.pass(fn)
 			return c.bodyOf(fn.node)
 		})
-	})
+	}
+	if fn.node == c.at {
+		run() // it is written where it runs, so nothing is called
+	} else {
+		c.in("helper", c.at, false, run)
+	}
 	return v
+}
+
+func (c call) frameOf(fn *closure) *frame {
+	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
+	if f.site == nil {
+		at := c.span(c.at)
+		f.site = &at
+	}
+	return f
+}
+
+// through enters a function of the code under test. The call is a fact of the
+// test, and its results stand for what the function gave.
+func (c call) through(fn *closure, s *summary) *graph.Value {
+	op := c.operation().Origin
+	c.describe(op, fn.node, s)
+	gave := c.enter(fn)
+	if gave == nil {
+		return op.Results[0]
+	}
+	all := []*graph.Value{gave}
+	if gave.Kind == collectionKind && gave.Name == "tuple" && len(op.ResultTypes) > 1 && len(gave.Args) == len(op.ResultTypes) {
+		all = gave.Args
+	}
+	op.Returned = all[0]
+	for i, v := range c.results(c.at, op, len(all)) {
+		known := c.about[all[i]]
+		known.stands = all[i]
+		c.about[v] = known
+		v.Deps, v.Unknown, v.AlwaysTruthy = append(v.Deps, all[i]), all[i].Unknown, all[i].AlwaysTruthy
+		if v.Type == "" {
+			v.Type = all[i].Type
+		}
+	}
+	return op.Results[0]
 }
 
 func (w *walker) refuses(f *frame) string {
@@ -182,6 +219,16 @@ func (w *walker) lambda(n syntax.Node) *graph.Value {
 	}
 	w.about[v] = about{runs: c}
 	w.closures = append(w.closures, c)
+	if w.rules.ScopeDefaults == language.Around {
+		for _, p := range n.All(syntax.PartParameters) {
+			if d := p.One(syntax.PartDefault); d.Valid() {
+				if c.defaults == nil {
+					c.defaults = map[syntax.Node]*graph.Value{}
+				}
+				c.defaults[p] = w.value(d)
+			}
+		}
+	}
 	return v
 }
 
@@ -196,15 +243,19 @@ func (w *walker) nested(n syntax.Node) *graph.Value {
 	return v
 }
 
-// class reads a class that is declared inside a function. Who calls its members
-// is not followed, so a check in it leaves the test open.
+// class reads a class that is declared inside a function. A static field gets
+// its value there. Who calls the other members is not followed, so a check in one
+// leaves the test open.
 func (w *walker) class(n syntax.Node) *graph.Value {
 	u := unknown{reason: "a class in the test", at: n, extent: graph.CallExtent}
 	for _, m := range n.All(syntax.PartMembers) {
 		may := false
-		if m.Kind() == syntax.Function {
+		switch {
+		case m.Kind() == syntax.Function:
 			may = w.summary(m).acts != no
-		} else {
+		case m.Kind() == syntax.Field && m.Has(syntax.IsStatic):
+			w.eval(m.One(syntax.PartValue))
+		default:
 			may = contents(m).mayCheck
 		}
 		u.mayCheck, u.mayExit = u.mayCheck || may, u.mayExit || may
@@ -215,6 +266,7 @@ func (w *walker) class(n syntax.Node) *graph.Value {
 	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
 		if x := w.now.env.get(w.slotOf(b)); x != nil {
 			u.reach = append(u.reach, x)
+			spread{&w.state}.escape(x, v, map[*graph.Value]bool{}) // the class can keep a function, or hand it on
 		}
 	}
 	if u.mayCheck {
@@ -335,13 +387,16 @@ func (w *walker) passedOn() map[*graph.Value]bool {
 	}
 	for _, all := range w.byObject {
 		for _, s := range all {
-			add(w.now.env.get(s))
+			add(w.now.env.kept(s))
 		}
+	}
+	waits := func(c *closure) bool {
+		return slices.ContainsFunc(w.postponed, func(p *postponed) bool { return p.fn == c && !p.ran })
 	}
 	for again := true; again; {
 		again = false
 		for _, c := range w.closures {
-			if c.called || !c.escaped && !out[c.value] {
+			if !waits(c) && (c.called || !c.escaped && !out[c.value]) {
 				continue
 			}
 			for _, v := range w.seenBy(c) {

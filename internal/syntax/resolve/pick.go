@@ -13,7 +13,7 @@ const (
 )
 
 // pick chooses among declarations that share a name and a scope.
-func (q *query) pick(ds []*decl, a asking) Identity {
+func (q *naming) pick(ds []*decl, a asking) Identity {
 	f := q.fileOf(ds[0].node)
 	values := func(d *decl) bool { return d.holdsValue() && d.home == ds[0].home }
 	ds = withValue(ds)
@@ -21,6 +21,8 @@ func (q *query) pick(ds []*decl, a asking) Identity {
 		ds = slices.DeleteFunc(slices.Clone(ds), func(d *decl) bool { return d.kind == class }) // it can not be called as well
 	}
 	switch {
+	case len(ds) == 1 && f.ordered() && a.at.Valid() && ds[0].holdsValue():
+		return q.variable(f, ds, a.at) // what was given before or comes later does not count here
 	case len(ds) == 1:
 		return q.declared(f, ds[0])
 	case all(ds, values) && f.rules.ScopeRedeclares == language.New:
@@ -161,17 +163,17 @@ func accepts(params, given []syntax.Node) bool {
 }
 
 // declared is the identity that one declaration gives its name.
-func (q *query) declared(f *file, d *decl) Identity {
+func (q *naming) declared(f *file, d *decl) Identity {
 	own := Identity{Outcome: Definite, Decl: d.node, Binding: d.binding(f.rules)}
 	switch d.kind {
 	case imported:
-		id := q.imported(f, d)
+		id := q.importing.imported(f, d)
 		id.Binding = own.Binding
 		return id
 	case removal:
 		return Identity{Reason: removed, Binding: own.Binding}
 	case alias:
-		return q.renamed(f, d)
+		return q.reopening.renamed(f, d)
 	case reworks:
 		return Identity{Reason: remade, Binding: own.Binding}
 	case function:
@@ -221,7 +223,7 @@ func (f *file) sameVariable(d *decl) []*decl {
 }
 
 // writes lists every declaration of a variable and every assignment to it.
-func (q *query) writes(f *file, ds []*decl) []*decl {
+func (q *naming) writes(f *file, ds []*decl) []*decl {
 	out := append(slices.Clone(ds), q.assignments(f, ds[0])...)
 	if ds[0].home.Kind() == syntax.Module && ds[0].kind != constant {
 		out = append(out, q.outsideWrites(ds[0].home, ds[0].name)...)
@@ -231,7 +233,7 @@ func (q *query) writes(f *file, ds []*decl) []*decl {
 
 // variable is the identity of a variable. One that only names something else is
 // that. The declarations are those that a place sees, if one is given.
-func (q *query) variable(f *file, ds []*decl, at syntax.Node) Identity {
+func (q *naming) variable(f *file, ds []*decl, at syntax.Node) Identity {
 	first := ds[0]
 	if at.Valid() && f.ordered() {
 		first = f.sameVariable(first)[0]
@@ -256,7 +258,7 @@ func (q *query) variable(f *file, ds []*decl, at syntax.Node) Identity {
 
 // assignments lists the later assignments to a variable, in every file that
 // can name it.
-func (q *query) assignments(f *file, d *decl) []*decl {
+func (q *naming) assignments(f *file, d *decl) []*decl {
 	if f.rules.ScopeAssignment == language.Declares || d.kind == constant {
 		return nil
 	}
@@ -275,10 +277,38 @@ func (q *query) assignments(f *file, d *decl) []*decl {
 	}
 	var out []*decl
 	for _, other := range files {
-		for _, w := range other.assigned[d.name] {
-			if finds(other, w.said, d) {
-				out = append(out, w)
+		owned := other.owned()
+		if out = append(out, owned[owner{of: d}]...); f.rules.ScopeRedeclares != language.New {
+			out = append(out, owned[owner{home: d.home, name: d.name}]...)
+		}
+		if other.tree != d.node.Tree() {
+			out = append(out, owned[owner{name: d.name}]...)
+		}
+	}
+	return out
+}
+
+// owner is what an assignment writes: one declaration, any of that name in a
+// scope, or without either a variable that its file does not declare.
+type owner struct {
+	of   *decl
+	home syntax.Node
+	name string
+}
+
+// listOwned lists the assignments of a file by the variable they write, without
+// asking what the variable holds.
+func (f *file) listOwned() map[owner][]*decl {
+	out := map[owner][]*decl{}
+	for name, ws := range f.assigned {
+		for _, w := range ws {
+			to := owner{name: name}
+			if ds := inSight(f, name, w.said); len(ds) > 0 && f.rules.ScopeRedeclares == language.New {
+				to = owner{of: ds[len(ds)-1]}
+			} else if len(ds) > 0 {
+				to.home = ds[0].home
 			}
+			out[to] = append(out[to], w)
 		}
 	}
 	return out
@@ -316,7 +346,7 @@ func inSight(f *file, name string, n syntax.Node) []*decl {
 
 // alias gives what a value names, if it does nothing but name a function, a
 // type, a module or something outside the tree.
-func (q *query) alias(w *decl) (Identity, bool) {
+func (q *naming) alias(w *decl) (Identity, bool) {
 	if len(w.keys) == 0 {
 		return q.nameOf(w.value)
 	}
@@ -330,7 +360,7 @@ func (q *query) alias(w *decl) (Identity, bool) {
 	return id, ok
 }
 
-func (q *query) nameOf(v syntax.Node) (Identity, bool) {
+func (q *naming) nameOf(v syntax.Node) (Identity, bool) {
 	if !v.Valid() {
 		return Identity{}, false
 	}
@@ -341,7 +371,7 @@ func (q *query) nameOf(v syntax.Node) (Identity, bool) {
 		id := q.identity(v)
 		return id, id.names() && !gives(q.fileOf(v), v, id)
 	case syntax.Call:
-		return q.loaded(q.fileOf(v), v)
+		return q.importing.loaded(q.fileOf(v), v)
 	}
 	return Identity{}, false
 }

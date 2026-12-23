@@ -4,3 +4,4 @@ surfaces: [go]
 bind: [{import: slices}]
 names:
   ContainsFunc: {effect: quantifier, holds: any, subject: {argument: 0}, operands: [{arguments: 1}]}
+  Contains: {effect: comparison, kind: contains, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}

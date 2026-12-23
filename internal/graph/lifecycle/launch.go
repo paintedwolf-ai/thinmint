@@ -8,7 +8,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-const maxFollowed = 8 // calls between a test and what it registers
+const (
+	maxFollowed = 8    // calls between a test and what it registers
+	maxHelpers  = 5000 // calls that one test and its subtests are followed into
+)
 
 // ofHandle reports whether a name exists only on a value that a running test
 // gets.
@@ -43,6 +46,17 @@ func (e *engine) follow(n syntax.Node, p place) {
 	if !given && !e.ofClass(id.Decl, p.scope) {
 		return
 	}
+	outermost := p.parent
+	for outermost.parent != nil {
+		outermost = outermost.parent
+	}
+	if outermost.helpers++; outermost.helpers > maxHelpers {
+		for f := p.parent; f != nil && !f.cut; f = f.parent { // the ones around it are cut short too
+			f.cut = true
+			f.gaps = append(f.gaps, Gap{At: n, Missing: id, Reason: "the test calls more functions than are followed"})
+		}
+		return
+	}
 	p.calls, p.via, p.direct = append(slices.Clip(p.calls), id.Decl), append(slices.Clip(p.via), n), false
 	e.walk(id.Decl.One(syntax.PartBody), p)
 }
@@ -62,7 +76,7 @@ func (e *engine) isHandle(t syntax.Node, f *found) bool {
 
 // givesHandle reports whether a value is what a test or one around it was given.
 func (e *engine) givesHandle(value syntax.Node, f *found) bool {
-	return value.Valid() && value.Kind() == syntax.Name && provided(e.Type(value), f)
+	return value.Valid() && provided(e.Type(value), f)
 }
 
 func provided(id resolve.Identity, f *found) bool {

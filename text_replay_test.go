@@ -37,6 +37,7 @@ def test_not_edge():
 	if err != nil {
 		t.Fatal(err)
 	}
+	files = supported(t, files)
 	scanRevisions(t, files, files)
 	r, err := engine.Scan(builtin, engine.Options{Rules: []string{"T307"}, Severity: "low"})
 	if err != nil {
@@ -52,7 +53,7 @@ def test_not_edge():
 			}
 		}
 	}
-	for _, lang := range []string{"go", "rs", "py", "js", "ts", "tsx"} {
+	for _, lang := range surfacesOn("go", "rs", "py", "js", "ts", "tsx") {
 		if counts[lang+"/T307"] != 1 {
 			t.Errorf("missing %s: %v", lang, counts)
 		}
@@ -89,7 +90,9 @@ rules:
 			pmCounts[g.Language+"/"+f.Rule.ID]++
 		}
 	}
-	if pmCounts["js/XPatternMessage"]+pmCounts["ts/XPatternMessage"]+pmCounts["tsx/XPatternMessage"] != 3 {
-		t.Error(pmCounts)
+	for _, lang := range surfacesOn("js", "ts", "tsx") {
+		if pmCounts[lang+"/XPatternMessage"] != 1 {
+			t.Errorf("%s: %v", lang, pmCounts)
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 func lowerSingleForExits(t *testing.T, path, src string) *graph.Test {
 	t.Helper()
+	endIfWaiting(t, map[string]string{path: src})
 	idx := index.New(nil, nil)
 	if err := idx.Add(path, []byte(src)); err != nil {
 		t.Fatalf("add %s: %v", path, err)

@@ -63,6 +63,7 @@ it("opaque",()=>{const x=opaque([1,2]);expect(x).toHaveLength(2)})
 it("both",()=>{const x=process([1,2]);expect(x).toHaveLength(2);expect(x[1]).toBe(2)})
 it("hole",()=>{const x=process([1,,2]);expect(x).toHaveLength(3)})`
 	}
+	files = supported(t, files)
 	r := scanRevisions(t, map[string]string{"README": "base"}, files, "T681")
 	seen := map[string]int{}
 	for _, g := range r.Groups {
@@ -84,7 +85,7 @@ it("hole",()=>{const x=process([1,,2]);expect(x).toHaveLength(3)})`
 			}
 		}
 	}
-	for _, lang := range []string{"go", "py", "rs", "js", "ts", "tsx", "typed"} {
+	for _, lang := range append(surfacesOn("go", "py", "rs", "js", "ts", "tsx"), "typed") {
 		if seen[lang] != 1 {
 			t.Errorf("missing %s in %v", lang, seen)
 		}

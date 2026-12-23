@@ -48,10 +48,16 @@ func (e *engine) assemble(f *found) *Test {
 	t.rely(f.mark.assumed)
 	t.rely(e.gather(func() { e.addRows(t, f) }))
 	in := &inputs{engine: e, scopes: scopes, test: t, taken: map[syntax.Node][]Input{}, gaps: &t.Gaps}
-	t.Inputs = append(in.fields(), in.lazy()...)
 	supplied := rowTargets(t.Rows)
+	for _, p := range supplied {
+		in.rows = append(in.rows, parameterName(p))
+	}
+	// Providers are made in this order, and the first that takes one decides what it is made of.
+	hooks := e.unasked(t, f, reaching(scopes), in)
+	asked := e.asked(t, f, reaching(scopes), in)
+	t.Inputs = append(in.fields(), in.lazy()...)
 	for _, s := range scopes {
-		in.of(s.body, role{}, s.node, supplied) // a suite's own parameters have only rows
+		in.of(s.body, role{}, supplied) // a suite's own parameters have only rows
 	}
 	filled := in.filled(f, scopes)
 	for _, i := range filled {
@@ -59,9 +65,15 @@ func (e *engine) assemble(f *found) *Test {
 	}
 	t.Inputs = append(t.Inputs, filled...)
 	in.noRows = f.noRows
-	t.Inputs = append(t.Inputs, in.of(f.body, f.role, f.decl, supplied)...)
+	t.Inputs = append(t.Inputs, in.of(f.body, f.role, supplied)...)
 	in.noRows = false
-	e.addHooks(t, f, scopes, in)
+	for _, p := range asked {
+		if !fedBy(t.Inputs, p.body.node, map[syntax.Node]bool{}) { // it runs only once
+			hooks.around(p)
+		}
+	}
+	t.Before = slices.Concat(hooks.before[:]...)
+	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])
 	for one := f; one != nil; one = one.parent { // a subtest runs only if its parent does
 		t.assume(append([]role{one.role}, one.others...)...)
 	}

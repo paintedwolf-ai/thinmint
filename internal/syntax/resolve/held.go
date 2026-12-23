@@ -57,7 +57,7 @@ func (h holding) name(b Binding, decl syntax.Node, held []Constant) bool {
 	for _, c := range held {
 		seen[c.At] = true
 	}
-	for _, n := range h.words()[b.Name] {
+	for _, n := range h.words().that(b) {
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
 		}
@@ -75,15 +75,15 @@ func (h holding) name(b Binding, decl syntax.Node, held []Constant) bool {
 }
 
 // means reports whether a node reads a variable, or may read it.
-func (q *query) means(n syntax.Node, b Binding, decl syntax.Node) bool {
-	id := q.identity(n)
+func (h holding) means(n syntax.Node, b Binding, decl syntax.Node) bool {
+	id := h.identity(n)
 	switch {
 	case id.Binding == b, id.Decl == decl, slices.Contains(id.Candidates, decl):
 		return true
 	case id.Outcome != Unknown || n.Kind() != syntax.Member || b.Scope.Kind() != syntax.Class:
 		return false
 	}
-	return q.fileOf(n).sees(q.fileOf(b.Scope)) && q.holder(n.One(syntax.PartObject)).Outcome == Unknown
+	return h.fileOf(n).sees(h.fileOf(b.Scope)) && h.holder(n.One(syntax.PartObject)).Outcome == Unknown
 }
 
 // use follows one value outwards from the place that reads it, for as long as
@@ -224,18 +224,18 @@ func (h holding) declares(n syntax.Node) bool {
 }
 
 // byKey reports whether a loop gives only the places of the items.
-func (q *query) byKey(loop syntax.Node) bool {
+func (h holding) byKey(loop syntax.Node) bool {
 	t := loop.One(syntax.PartTarget)
 	if t.Valid() && t.Kind() == syntax.Binding {
 		t = first(t.All(syntax.PartTargets))
 	}
 	binds := loop.Attr(syntax.AttrBinds)
-	return binds == "key" || t.Valid() && t.Kind() != syntax.Entry && q.fileOf(loop).rules.LoopSingle == language.Key
+	return binds == "key" || t.Valid() && t.Kind() != syntax.Entry && h.fileOf(loop).rules.LoopSingle == language.Key
 }
 
 // givesLast reports whether the last expression of a function is its result.
-func (q *query) givesLast(fn syntax.Node) bool {
-	switch q.fileOf(fn).rules.ReturnLast {
+func (h holding) givesLast(fn syntax.Node) bool {
+	switch h.fileOf(fn).rules.ReturnLast {
 	case language.Body:
 		return true
 	case language.Lambda:
@@ -255,13 +255,13 @@ func changes(c Constant) bool {
 
 // shares reports whether a name or call that gets a value can change something
 // that the first holder sees. Some languages copy records or lists.
-func (q *query) shares(c Constant, call bool) bool {
+func (h holding) shares(c Constant, call bool) bool {
 	if !changes(c) {
 		return false
 	}
-	copies := q.fileOf(c.At).rules.ValueCopies
-	if slices.Contains(copies, language.Record) && q.isRecord(c.At) || !call && slices.Contains(copies, language.Collection) {
-		return slices.ContainsFunc(c.Items, func(c Constant) bool { return q.shares(c, call) })
+	copies := h.fileOf(c.At).rules.ValueCopies
+	if slices.Contains(copies, language.Record) && h.isRecord(c.At) || !call && slices.Contains(copies, language.Collection) {
+		return slices.ContainsFunc(c.Items, func(c Constant) bool { return h.shares(c, call) })
 	}
 	return true
 }
@@ -271,20 +271,20 @@ func (h holding) anyShares(cs []Constant) bool {
 }
 
 // isRecord reports whether a collection is a record itself, and no pointer to one.
-func (q *query) isRecord(n syntax.Node) bool {
-	return n.Attr(syntax.AttrForm) == "record" || q.recordType(n).Valid()
+func (h holding) isRecord(n syntax.Node) bool {
+	return n.Attr(syntax.AttrForm) == "record" || h.recordType(n).Valid()
 }
 
 // recordType is what declares the fields of a collection: a class or the type
 // of a record. It is not Valid for anything else.
-func (q *query) recordType(n syntax.Node) syntax.Node {
+func (h holding) recordType(n syntax.Node) syntax.Node {
 	t := n.One(syntax.PartType)
 	if !t.Valid() {
 		entry := n.Parent()
 		if entry.Kind() != syntax.Entry || entry.Parent().Kind() != syntax.Collection || entry.One(syntax.PartKey) == n {
 			return syntax.Node{}
 		}
-		if around := (typing{q}).shape(entry.Parent()); around.Valid() {
+		if around := h.shape(entry.Parent()); around.Valid() {
 			if args := around.All(syntax.PartArguments); len(args) > 0 {
 				t = args[len(args)-1]
 			}
@@ -293,11 +293,11 @@ func (q *query) recordType(n syntax.Node) syntax.Node {
 	if !t.Valid() || t.Attr(syntax.AttrForm) == "pointer" {
 		return syntax.Node{}
 	}
-	switch t = (typing{q}).underlying(t); t.Attr(syntax.AttrForm) {
+	switch t = h.underlying(t); t.Attr(syntax.AttrForm) {
 	case "record":
 		return t
 	case "named":
-		if id := q.identity(t); id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
+		if id := h.identity(t); id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
 			return id.Decl
 		}
 	}
@@ -314,12 +314,12 @@ func items(cs []Constant) []Constant {
 
 // fields is what a name selects in each of several records, or any item if
 // nothing says which one that is.
-func (q *query) fields(cs []Constant, name string) []Constant {
+func (h holding) fields(cs []Constant, name string) []Constant {
 	return each(cs, func(c Constant) int {
 		if len(c.Keys) > 0 {
 			return slices.IndexFunc(c.Keys, func(k Constant) bool { return k.Literal.Value == name })
 		}
-		t := q.recordType(c.At)
+		t := h.recordType(c.At)
 		if !t.Valid() {
 			return -1
 		}

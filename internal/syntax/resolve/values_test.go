@@ -196,6 +196,8 @@ type Item struct{ Price Cents; Tags []string }
 
 func pair() (int, error) { return 1, nil }
 
+func float32(n int) error { return nil }
+
 func run(given interface{}, i Item, f float64) {
 	use(given) //1
 	use(i.Price) //2
@@ -213,13 +215,21 @@ func run(given interface{}, i Item, f float64) {
 		use(v) //9
 	}
 	use(i) //10
+	long := int64(len(i.Tags))
+	use(long) //11
+	either := any(long)
+	use(either) //12
+	hidden := float32(3)
+	use(hidden) //13
+	size := len(i.Tags)
+	use(size) //14
 }
 `,
 	})
 	expectKinds(t, p, "a.go", []want{
 		{"//1", "given", ""}, {"//2", "i.Price", "integer"}, {"//3", "i.Tags", "list"}, {"//4", "f", "float"},
 		{"//5", "n", "integer"}, {"//6", "err", ""}, {"//7", "same", "bool"}, {"//8", "v", "text"},
-		{"//9", "v", ""},
+		{"//9", "v", ""}, {"//11", "long", "integer"}, {"//12", "either", ""}, {"//13", "hidden", ""}, {"//14", "size", ""},
 	})
 }
 
@@ -287,8 +297,99 @@ def item():
 def unclear(thing):
     missing.x = 1
 `,
+		"held.py": `class Box:
+    def __init__(self, of): self.of = of
+def count(of) -> int: return 1
+def view(of): return of
+class Keeper: pass
+
+listed, boxed, viewed, looped = {}, {}, {}, {}
+keyed, chained, stored, named = {}, {}, {}, {}
+free, counted, passed = {}, {}, {}
+listed_in = [listed]
+in_list_too = listed_in
+boxed_in = Box(boxed)
+viewed_in = view(viewed)
+for looped_in in (looped, 1): pass
+keyed_in = {}
+keyed_in["k"] = keyed
+first = second = [chained]
+keeper = Keeper()
+keeper.kept = Box(stored)
+other = [free]
+number = count(counted)
+view(passed)
+whole = {}
+part = whole["b"]
+second_part = part
+class Bag: items = Keeper()
+bag = Bag()
+bag_items = bag.items
+
+def writes_listed(): listed["a"] = 1
+def writes_boxed(): boxed["a"] = 1
+def writes_viewed(): viewed["a"] = 1
+def writes_looped(): looped["a"] = 1
+def writes_keyed(): keyed["a"] = 1
+def writes_chained(): chained["a"] = 1
+def writes_stored(): stored["a"] = 1
+def writes_named(): named["a"] = 1
+def writes_counted(): counted["a"] = 1
+def writes_passed(): passed["a"] = 1
+def writes_a_part(): whole["b"]["a"] = 1
+def writes_an_item(): whole["b"] = 1
+def writes_a_member(): bag.items.x = 1
+`,
+		"one.py": `def one():
+    local = {}
+    kept_in_one = [local]
+    def writes_one(): local["a"] = 1
+    def other():
+        local = {}
+        kept_in_other = [local]
+        def writes_other(): local["a"] = 1
+`,
+		"two.py": `def two():
+    local = {}
+    kept_in_two = [local]
+    def writes_two(): local["a"] = 1
+`,
+		"held.go": `package shop
+
+type box struct{ of map[string]int }
+
+func boxOf(m map[string]int) box { return box{m} }
+func size(m map[string]int) int  { return len(m) }
+
+var inBox, inCall, sized map[string]int
+var literal = box{inBox}
+var called = boxOf(inCall)
+var number = size(sized)
+
+func writesInBox()  { inBox["a"] = 1 }
+func writesInCall() { inCall["a"] = 1 }
+func writesSized()  { sized["a"] = 1 }
+`,
 	})
 	for _, w := range []want{
+		{"held.py", "writes_listed", "r:listed w:in_list_too,listed,listed_in"},
+		{"held.py", "writes_boxed", "r:boxed w:boxed,boxed_in"},
+		{"held.py", "writes_viewed", "r:viewed w:viewed,viewed_in"},
+		{"held.py", "writes_looped", "r:looped w:looped,looped_in"},
+		{"held.py", "writes_keyed", "r:keyed w:keyed,keyed_in"},
+		{"held.py", "writes_chained", "r:chained w:chained,first,second"},
+		{"held.py", "writes_stored", "r:stored w:keeper,kept,stored"},
+		{"held.py", "writes_named", "r:named w:named"},
+		{"held.py", "writes_counted", "r:counted w:counted"},
+		{"held.py", "writes_passed", "r:passed w:passed"},
+		{"held.py", "writes_a_part", "r:whole w:part,second_part,whole incomplete"},
+		{"held.py", "writes_an_item", "r:whole w:whole"},
+		{"held.py", "writes_a_member", "r:bag,items w:bag,bag_items,items incomplete"},
+		{"one.py", "writes_one", "r:local w:kept_in_one,local"}, {"one.py", "writes_other", "r:local w:kept_in_other,local"},
+		{"two.py", "writes_two", "r:local w:kept_in_two,local"},
+		{"held.go", "writesInBox", "r:inBox w:inBox,literal"},
+		{"held.go", "writesInCall", "r:inCall w:called,inCall"},
+		{"held.go", "writesSized", "r:sized w:sized"},
 		{"a.go", "reads", "r:count w:"}, {"a.go", "sets", "r: w:count"}, {"a.go", "adds", "r:count w:count"},
 		{"a.go", "item", "r:table w:table"}, {"a.go", "local", "r: w:"},
 		{"a.py", "reads", "r:count w:"}, {"a.py", "local", "r: w:"}, {"a.py", "sets", "r: w:count"},

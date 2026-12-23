@@ -195,7 +195,6 @@ func TestPytestMarks(t *testing.T) {
 		want  string
 	}{
 		"nothing reads it":            {nil, "test_a runs"},
-		"conftest declares it only":   {map[string]string{"conftest.py": "def pytest_configure(config):\n    config.addinivalue_line('markers', 'slow: x')\n"}, "test_a runs"},
 		"conftest reads it":           {map[string]string{"conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"}, "test_a unknown"},
 		"conftest looks it up":        {map[string]string{"conftest.py": "def f(item):\n    return 'slow' in item.keywords\n"}, "test_a unknown"},
 		"conftest reads another":      {map[string]string{"conftest.py": "def f(item):\n    return item.get_closest_marker('net')\n"}, "test_a runs"},
@@ -765,11 +764,40 @@ func TestAssumptionsOfAProvider(t *testing.T) {
 	}
 }
 
+const pickingRows = `framework: one
+surfaces: [js, py]
+bind: [{ambient: true}]
+names:
+  pick:
+    - {takes: {types: [text, any]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
+    - {takes: {types: [integer, any]}, registers: suite, by: call, body: {argument: 1}}
+`
+
+// A test relies on what the choice of its row does, and on nothing if the
+// source itself settles the choice.
+func TestAssumptionsOfTheChoice(t *testing.T) {
+	t.Parallel()
+	guess := []resolve.Assumption{{Reason: resolve.PathNamesPackage, Name: "plugin"}}
+	for _, surface := range []string{"py", "js"} {
+		for name, c := range map[string]struct {
+			title *syntax.Draft
+			want  int
+		}{"a name": {st.Name("title"), 1}, "a text": {text("a"), 0}} {
+			tree := st.File(t, st.Surface(t, surface), "a", st.Call(st.Name("pick"), c.title, st.N(syntax.Lambda, st.P(syntax.PartBody, st.Block()))))
+			d := &double{ambient: []string{"pick"}, kinds: map[string]string{"title": "text"}, assumed: guess, trees: map[string]*syntax.Tree{"a": tree}}
+			tests, _ := discover(d, chainTables(t, pickingRows), nil, tree)
+			if len(tests) != 1 || len(tests[0].Assumed) != c.want {
+				t.Errorf("%s in %s: got %q, %+v", name, surface, summary(tests), tests)
+			}
+		}
+	}
+}
+
 // A test that gives its handle to code that is not known may have subtests that
 // are not found.
 func TestWhereTheHandleGoes(t *testing.T) {
 	t.Parallel()
-	const head = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/other\"\n)\n\nfunc check(t *testing.T) { t.Run(\"a\", func(t *testing.T) {}) }\n\n" +
+	const head = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/other\"\n)\n\ntype holder struct{ t *testing.T }\n\nfunc check(t *testing.T) { t.Run(\"a\", func(t *testing.T) {}) }\n\n" +
 		"func each[In any](t *testing.T, in In) { t.Run(\"a\", func(t *testing.T) {}) }\n\n"
 	for name, c := range map[string]struct {
 		body  string
@@ -778,9 +806,10 @@ func TestWhereTheHandleGoes(t *testing.T) {
 	}{
 		"a function":           {"check(t)", 2, false},
 		"a generic function":   {"each(t, 1)", 2, false},
-		"with its type stated": {"each[int](t, 1)", 1, true}, // the resolver does not name it yet
+		"with its type stated": {"each[int](t, 1)", 2, false},
 		"another module":       {"other.Check(t)", 1, false},
 		"a field":              {"for _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(t)\n\t}", 1, true},
+		"from a field":         {"h := holder{t}\n\tfor _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(h.t)\n\t}", 1, true},
 		"without the handle":   {"for _, c := range []struct{ run func(int) }{{nil}} {\n\t\tc.run(1)\n\t}", 1, false},
 	} {
 		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + "func TestA(t *testing.T) {\n\t" + c.body + "\n}\n"})
@@ -794,27 +823,39 @@ func TestWhereTheHandleGoes(t *testing.T) {
 func TestFixturesThatAreImported(t *testing.T) {
 	t.Parallel()
 	const fixtures = "import pytest\n\n@pytest.fixture\ndef price():\n    return 3\n\n@pytest.fixture(name='rate')\ndef make_rate():\n    return 2\n\n@pytest.fixture(autouse=True)\ndef clean():\n    pass\n\ndef total():\n    pass\n"
+	const hidden = "import pytest\n\n@pytest.fixture\ndef _price():\n    return 3\n\n@pytest.fixture(autouse=True)\ndef _clean():\n    pass\n"
 	for name, c := range map[string]struct {
 		conftest, takes string
-		supplied        bool
+		want            string // whether it is found, and whether all is known
 		hooks           int
 	}{
-		"by its name":                {"from fixtures import price\n", "price", true, 0},
-		"by another name":            {"from fixtures import price as cost\n", "cost", true, 0},
-		"by the name it had":         {"from fixtures import price as cost\n", "price", false, 0},
-		"with a name of its own":     {"from fixtures import make_rate as made\n", "rate", true, 0},
-		"all names":                  {"from fixtures import *\n", "price", true, 1},
-		"one that runs for each":     {"from fixtures import clean, price\n", "price", true, 1},
-		"a function, and no fixture": {"from fixtures import total\n", "total", false, 0},
-		"the module alone":           {"import fixtures\n", "price", false, 0},
+		"by its name":                {"from fixtures import price\n", "price", "found", 0},
+		"by another name":            {"from fixtures import price as cost\n", "cost", "found", 0},
+		"by the name it had":         {"from fixtures import price as cost\n", "price", "missing", 0},
+		"with a name of its own":     {"from fixtures import make_rate as made\n", "rate", "found", 0},
+		"all names":                  {"from fixtures import *\n", "price", "found", 1},
+		"one that runs for each":     {"from fixtures import clean, price\n", "price", "found", 1},
+		"a function, and no fixture": {"from fixtures import total\n", "total", "missing", 0},
+		"the module alone":           {"import fixtures\n", "price", "missing", 0},
+		"all names, a private one":   {"from hidden import *\n", "_price", "missing", 0},
+		"a private one by its name":  {"from hidden import _price, _clean\n", "_price", "found", 1},
+		"all names that are listed":  {"from listed import *\n", "price", "found", 0},
+		"all names, some not listed": {"from chosen import *\n", "price", "in doubt", 0}, // the resolver does not say that a name is not there
 	} {
-		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"fixtures.py": fixtures, "conftest.py": c.conftest, "test_a.py": "def test_a(" + c.takes + "):\n    pass\n"})
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"fixtures.py": fixtures, "hidden.py": hidden, "listed.py": "import pytest\n\n__all__ = ['price']\n\n@pytest.fixture\ndef price():\n    return 3\n", "chosen.py": "__all__ = ['price']\n" + fixtures, "conftest.py": c.conftest, "test_a.py": "def test_a(" + c.takes + "):\n    pass\n"})
 		if err != nil || len(tests) != 1 {
 			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
 		}
 		x := tests[0]
-		if len(x.Inputs) != 1 || x.Inputs[0].Provider.Valid() != c.supplied || strings.Contains(gaps(x), unsupplied) == c.supplied || len(x.Before) != c.hooks {
-			t.Errorf("%s: got %+v, %d hooks, gaps %q", name, x.Inputs, len(x.Before), gaps(x))
+		got := "found"
+		switch {
+		case !x.Inputs[0].Provider.Valid() && gaps(x) != "":
+			got = "missing"
+		case gaps(x) != "":
+			got = "in doubt"
+		}
+		if got != c.want || len(x.Before) != c.hooks {
+			t.Errorf("%s: got %s, %d hooks, gaps %q", name, got, len(x.Before), gaps(x))
 		}
 	}
 }
@@ -875,6 +916,227 @@ func TestProvidersThatRunUnasked(t *testing.T) {
 		}
 		if strings.Join(got, " ") != c.want || len(tests[0].Gaps) != 0 {
 			t.Errorf("%s: got %q, gaps %q", name, got, gaps(tests[0]))
+		}
+	}
+}
+
+// What a fixture takes is looked up from the test. One that takes its own name
+// gets the next one further out.
+func TestProvidersThatReplaceOthers(t *testing.T) {
+	t.Parallel()
+	const head = "import pytest\n\n"
+	fixture := func(place, name, takes string) string {
+		return "@pytest.fixture\ndef " + name + "(" + takes + "):\n    return '" + place + " " + name + "'\n\n"
+	}
+	class := func(name, body string) string {
+		return "class " + name + ":\n    " + strings.ReplaceAll(strings.TrimSpace(body), "\n", "\n    ") + "\n\n"
+	}
+	const test, method = "def test_a(total):\n    pass\n", "def test_a(self, total):\n    pass\n"
+	total, price, extended := fixture("file", "total", "price"), fixture("file", "price", ""), fixture("file", "price", "price")
+	around := fixture("conftest", "total", "price") + fixture("conftest", "price", "")
+	for name, c := range map[string]struct {
+		conftest, source string
+		want             string // the providers from the test inward
+		gap              bool
+	}{
+		"nothing replaced":             {"", total + price + class("TestShop", method), "file total, file price", false},
+		"class over file":              {"", total + price + class("TestShop", fixture("class", "price", "self")+method), "file total, class price", false},
+		"file over conftest":           {around, price + test, "conftest total, file price", false},
+		"class over file and conftest": {around, price + class("TestShop", fixture("class", "price", "self")+method), "conftest total, class price", false},
+		"three of one name": {around, extended + class("TestShop", fixture("class", "price", "self, price")+method),
+			"conftest total, class price, file price, conftest price", false},
+		"through another":    {around, extended + class("TestShop", fixture("class", "price", "self, total")+method), "conftest total, class price", true},
+		"its own name alone": {"", total + extended + test, "file total, file price", true},
+		"each other":         {"", total + fixture("file", "price", "total") + test, "file total, file price", true},
+		"over one of a base": {"", total + class("Base", fixture("base", "price", "self")) + class("TestShop(Base)", fixture("class", "price", "self, price")+method),
+			"file total, class price", true},
+		"of a base": {"", total + price + class("Base", fixture("base", "price", "self")) + class("TestShop(Base)", method), "file total, base price", false},
+	} {
+		files := map[string]string{"test_a.py": head + c.source}
+		if c.conftest != "" {
+			files["conftest.py"] = head + c.conftest
+		}
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", files)
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		var got []string
+		for at := tests[0].Inputs; len(at) > 0; at = at[0].Inputs {
+			if p := at[0].Provider; p.Valid() {
+				_, says, _ := strings.Cut(p.Tree().Source(p.Span()), "'")
+				says, _, _ = strings.Cut(says, "'")
+				got = append(got, says)
+			}
+		}
+		if strings.Join(got, ", ") != c.want || strings.Contains(gaps(tests[0]), unsupplied) != c.gap {
+			t.Errorf("%s: got %q, gaps %q", name, got, gaps(tests[0]))
+		}
+	}
+}
+
+// Helpers that call each other are reached in more ways than can be read.
+func TestHelpersThatCallEachOther(t *testing.T) {
+	t.Parallel()
+	for n, cut := range map[int]bool{5: false, 8: true} {
+		source := "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tt.Run(\"a\", func(t *testing.T) { f0(t) })\n\tlate(t)\n}\n\nfunc late(t *testing.T) { t.Run(\"b\", func(t *testing.T) {}) }\n"
+		for i := range n {
+			source += fmt.Sprintf("\nfunc f%d(t *testing.T) {\n", i)
+			for j := range n {
+				if j != i {
+					source += fmt.Sprintf("\tf%d(t)\n", j)
+				}
+			}
+			source += "}\n"
+		}
+		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": source})
+		want := 3
+		if cut {
+			want = 2 // the helper after them is not followed, and the test around it says so
+		}
+		if len(tests) != want {
+			t.Fatalf("%d helpers: got %q", n, summary(tests))
+		}
+		for _, x := range tests[:2] {
+			if strings.Contains(gaps(x), "than are followed") != cut {
+				t.Errorf("%d helpers: %s has the gaps %q", n, x.Name, gaps(x))
+			}
+		}
+	}
+}
+
+// A mark that the project declares is its own, so no plugin acts on it.
+func TestMarksThatTheProjectDeclares(t *testing.T) {
+	t.Parallel()
+	const slow = "import pytest\n\n@pytest.mark.slow\ndef test_a():\n    pass\n"
+	const ini, toml = "[pytest]\nmarkers =\n", "[tool.pytest.ini_options]\nmarkers = [\n"
+	conftest := func(line string) string {
+		return "NAME = 'slow'\n\ndef pytest_configure(config):\n    config.addinivalue_line(" + line + ")\n"
+	}
+	for name, c := range map[string]struct {
+		file, source string
+		assumed      bool
+	}{
+		"nowhere":                     {"README.md", "slow", true},
+		"in the settings":             {"pytest.ini", ini + "    net: uses the network\n    slow: takes long\n", false},
+		"with arguments":              {"setup.cfg", "[tool:pytest]\nmarkers =\n    slow(reason): takes long\n", false},
+		"by its name alone":           {"tox.ini", ini + "    slow\n", false},
+		"on the line of the option":   {"pytest.ini", "[pytest]\nmarkers = slow: takes long\n", false},
+		"in a list":                   {"pyproject.toml", toml + "  'net: uses the network',\n  \"slow: takes long\",\n]\n", false},
+		"in a long text":              {"pyproject.toml", "[tool.pytest.ini_options]\nmarkers = \"\"\"\nslow: takes long\n\"\"\"\n", false},
+		"in a remark in a list":       {"pyproject.toml", toml + "  'net',\n  # \"slow: takes long\",\n]\n", true},
+		"another mark":                {"pytest.ini", ini + "    slower: takes long\n    net: slow\n", true},
+		"in another option":           {"pytest.ini", "[pytest]\ntestpaths =\n    slow\n", true},
+		"for another project":         {"other/pytest.ini", ini + "    slow: takes long\n", true},
+		"by a call":                   {"conftest.py", conftest("'markers', 'slow: takes long'"), false},
+		"by a call, with arguments":   {"conftest.py", conftest("\"markers\", \"slow(reason): takes long\""), false},
+		"by a call, a constant name":  {"conftest.py", conftest("'markers', NAME"), false},
+		"by a call, computed":         {"conftest.py", conftest("'markers', name()"), true},
+		"by a call for another":       {"conftest.py", conftest("'markers', 'net: slow'"), true},
+		"by a call, another option":   {"conftest.py", conftest("'testpaths', 'slow'"), true},
+		"by a call in another tree":   {"other/conftest.py", conftest("'markers', 'slow: takes long'"), true},
+		"by a call in any other file": {"shop/helpers.py", conftest("'markers', 'slow: takes long'"), true},
+	} {
+		x := read(t, map[string]string{"shop/test_a.py": slow, c.file: c.source})[0]
+		got := slices.ContainsFunc(x.Assumed, func(a resolve.Assumption) bool { return a.Reason == NoPluginActs })
+		if got != c.assumed || !x.Runs.Runs {
+			t.Errorf("%s: assumed is %t, runs is %t, gaps %q", name, got, x.Runs.Runs, gaps(x))
+		}
+	}
+	both := read(t, map[string]string{"test_a.py": slow, "pytest.ini": ini + "    slow\n", "conftest.py": "def f(item):\n    return item.get_closest_marker('slow')\n"})[0]
+	if both.Runs.Runs || len(both.Assumed) != 0 {
+		t.Errorf("declared, and read by the project: runs is %t, assumed %v", both.Runs.Runs, both.Assumed)
+	}
+}
+
+// A fixture is made once for a test, where it is first needed: by one that runs
+// unasked, then by one that a mark names, then by the parameters in their order.
+func TestTheOrderOfProviders(t *testing.T) {
+	t.Parallel()
+	const head, fixture = "import pytest\n\n", "@pytest.fixture\ndef %s(%s):\n    return '%s'\n\n"
+	conftest := head + fmt.Sprintf(fixture, "total", "", "conftest total")
+	shop := head + fmt.Sprintf(fixture, "total", "price", "file total") + fmt.Sprintf(fixture, "price", "", "file price")
+	auto := strings.Replace(fmt.Sprintf(fixture, "clean", "total", "clean"), "fixture", "fixture(autouse=True)", 1)
+	class := func(mark, takes, params string) string {
+		return mark + "class TestShop:\n    @pytest.fixture\n    def price(self, " + takes + "):\n        return 'class price'\n\n    def test_a(self, " + params + "):\n        pass\n"
+	}
+	const inward = "class price takes conftest total, file total takes class price"
+	const outward = "class price takes file total, file total takes file price"
+	const own = "class price takes file price, file total takes class price"
+	for name, c := range map[string]struct{ source, want string }{
+		"the first parameter":    {class("", "total", "total, price"), inward},
+		"the other one first":    {class("", "total", "price, total"), outward},
+		"one unasked":            {auto + class("", "total", "total, price"), inward},
+		"one unasked, turned":    {auto + class("", "total", "price, total"), inward},
+		"one of a mark":          {class("@pytest.mark.usefixtures('total')\n", "total", "price, total"), inward},
+		"another one of a mark":  {class("@pytest.mark.usefixtures('price')\n", "total", "total, price"), outward},
+		"its own name":           {auto + class("", "price", "total, price"), own},
+		"its own name, turned":   {auto + class("", "price", "price, total"), own},
+		"its own name, no other": {class("", "price", "total, price"), own},
+		"its own, none, turned":  {class("", "price", "price, total"), own},
+	} {
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"conftest.py": conftest, "test_a.py": shop + c.source})
+		if err != nil || len(tests) != 1 || len(tests[0].Gaps) != 0 {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		got := map[string]bool{}
+		says := func(n syntax.Node) string { return strings.Split(n.Tree().Source(n.Span()), "'")[1] }
+		var walk func(from string, inputs []Input)
+		walk = func(from string, inputs []Input) {
+			for _, in := range inputs {
+				if from != "" {
+					got[from+" takes "+says(in.Provider)] = true
+				}
+				walk(says(in.Provider), in.Inputs)
+			}
+		}
+		walk("", tests[0].Inputs)
+		if s := strings.Join(slices.Sorted(maps.Keys(got)), ", "); s != c.want {
+			t.Errorf("%s: got %q, want %q", name, s, c.want)
+		}
+	}
+}
+
+// A name that the rows of a test fill has the value of the row for its fixtures too.
+func TestRowsThatReplaceAProvider(t *testing.T) {
+	t.Parallel()
+	const fixtures = "import pytest\n\n@pytest.fixture\ndef price():\n    return 3\n\n@pytest.fixture\ndef total(price):\n    return price\n\n"
+	const replaced = "a row of the test replaces what a provider takes"
+	for name, c := range map[string]struct {
+		source string
+		gap    bool
+	}{
+		"filled by a row":     {"@pytest.mark.parametrize('price', [1, 2])\ndef test_a(price, total):\n    pass\n", true},
+		"another name filled": {"@pytest.mark.parametrize('rate', [1, 2])\ndef test_a(rate, total):\n    pass\n", false},
+		"no rows":             {"def test_a(price, total):\n    pass\n", false},
+	} {
+		x := read(t, map[string]string{"test_a.py": fixtures + c.source})[0]
+		if strings.Contains(gaps(x), replaced) != c.gap || !c.gap && len(x.Gaps) != 0 {
+			t.Errorf("%s: gaps %q", name, gaps(x))
+		}
+	}
+}
+
+// A table with a name can serve several tests. What registers a test only reads it.
+func TestTablesThatTestsShare(t *testing.T) {
+	t.Parallel()
+	const head = "import pytest\nfrom other import prepare\n\nCASES = [1, 2]\n"
+	const one = "\n@pytest.mark.parametrize('n', CASES)\ndef test_a(n):\n    pass\n"
+	const two = one + "\n@pytest.mark.parametrize('m', CASES)\ndef test_b(m):\n    pass\n"
+	for name, c := range map[string]struct {
+		source string
+		rows   int // of each test, 0 if they are not known
+	}{
+		"one test":                     {head + one, 2},
+		"two tests":                    {head + two, 2},
+		"a fixture and a test":         {head + "\n@pytest.fixture(params=CASES)\ndef other(request):\n    pass\n" + one, 2},
+		"given to an unknown function": {head + "prepare(CASES)\n" + two, 0},
+		"changed before":               {head + "CASES.append(3)\n" + two, 0},
+		"written in place":             {strings.ReplaceAll(head+two, "', CASES", "', [1, 2]"), 2},
+	} {
+		for _, x := range read(t, map[string]string{"test_a.py": c.source}) {
+			if unknown := strings.Contains(gaps(x), "the rows of the test are not known"); len(x.Rows) != c.rows || unknown != (c.rows == 0) {
+				t.Errorf("%s: %s has %d rows, gaps %q", name, x.Name, len(x.Rows), gaps(x))
+			}
 		}
 	}
 }

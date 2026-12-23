@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"slices"
 	"strings"
 	"sync"
 
@@ -93,7 +94,10 @@ type file struct {
 	late     []func() // names whose owner is known only once the whole file is read
 	excluded bool     // no build has the file
 
+	tables     map[syntax.Node]bool // modules and classes that may get names which no source states
 	exportList func() (names []string, constant bool)
+	calls      func() callList
+	owned      func() map[owner][]*decl
 }
 
 // place is where a node stands.
@@ -104,17 +108,19 @@ type walker struct{ *file }
 func newFile(t *syntax.Tree) *file {
 	f := &file{
 		tree: t, path: t.Path(), rules: &t.Surface().Rules, root: t.Root(),
-		scopes: map[syntax.Node]*scope{}, mixes: map[syntax.Node][]mix{}, singles: map[string]bool{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, blocked: map[string][]*decl{}, members: map[string][]*decl{},
+		scopes: map[syntax.Node]*scope{}, mixes: map[syntax.Node][]mix{}, singles: map[string]bool{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, blocked: map[string][]*decl{}, members: map[string][]*decl{}, tables: map[syntax.Node]bool{},
 	}
 	walker{f}.visit(f.root, place{f.root, f.root, syntax.Node{}})
 	for _, add := range f.late {
 		add()
 	}
 	f.assigns()
-	if f.excluded = f.left() || f.ignored(); !f.excluded && len(f.rules.BuildNames) > 0 {
+	if f.excluded = builds(f.rules.BuildNames).leaves(f.root) || f.ignored(); !f.excluded && len(f.rules.BuildNames) > 0 {
 		f.prune()
 	}
 	f.exportList = sync.OnceValues(f.readExports)
+	f.calls = sync.OnceValue(func() callList { return listCalls(f.root, f.rules) })
+	f.owned = sync.OnceValue(f.listOwned)
 	return f
 }
 
@@ -232,11 +238,36 @@ func (w walker) visit(n syntax.Node, at place) {
 		if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Name && w.rules.ImportCalls[callee.Name()] != "" {
 			w.loads = append(w.loads, n)
 		}
+		w.table(n, at)
 		w.reshapes(n, at)
 		w.children(n, at)
 	default:
 		w.children(n, at)
 	}
+}
+
+// table notes a call that gives the names around it as a table, unless it is only
+// read there, or that runs a text. The names that they add can be any.
+func (w walker) table(n syntax.Node, at place) {
+	of, rule := at.function, w.rules.ScopeTable
+	name, given := lastName(n.One(syntax.PartCallee)), len(n.All(syntax.PartArguments))
+	switch {
+	case slices.Contains(rule.File, name) && given == 0:
+		of = w.root
+	case slices.Contains(rule.Around, name) && given == 0:
+	case slices.Contains(rule.Runs, name) && given == 1:
+	default:
+		return
+	}
+	switch up := n.Parent(); up.Kind() {
+	case syntax.OperatorNode:
+		return
+	case syntax.Index:
+		if by, _ := target(up); !by.Valid() {
+			return
+		}
+	}
+	w.tables[of] = true
 }
 
 func only(nodes []syntax.Node) syntax.Node {

@@ -108,7 +108,8 @@ func TestNeighboursInAFile(t *testing.T) {
 	const kept = "from prod import bump\n\ndef test_kept():\n    x = bump(1)\n    assert x > 1\n"
 	const low = "\ndef test_low():\n    assert bump(-9) < 1\n"
 	const high = "\ndef test_low():\n    assert bump(-9) < 9\n"
-	const prod = "def bump(n):\n    return n + 1\n"
+	const prod = "def bump(n):\n    return n + 1\n\ndef free(n=2):\n    return n + 1\n"
+	const alone = "\nfrom prod import free\n\ndef test_alone():\n    assert free() == 3\n"
 	for name, c := range map[string]struct {
 		before, after, other string
 		tests                int // that changed, which the run counts
@@ -118,11 +119,11 @@ func TestNeighboursInAFile(t *testing.T) {
 		"changed":                 {before: kept + low, after: kept + high, tests: 1, found: true},
 		"added":                   {before: kept, after: kept + low, tests: 1},
 		"comment":                 {before: kept, after: "# bounds\n" + kept},
-		"removed in another file": {before: kept, after: kept, other: "from prod import bump\n" + low, tests: 1},
+		"removed in another file": {before: kept, after: kept, other: "from prod import bump\n" + low},
 	} {
 		t.Run(name, func(t *testing.T) {
-			base := map[string]string{"prod.py": prod, "test_kept.py": c.before, "test_other.py": c.other + "\ndef test_alone():\n    assert free() == 3\n"}
-			working := map[string]string{"prod.py": prod, "test_kept.py": c.after, "test_other.py": "\ndef test_alone():\n    assert free() == 3\n"}
+			base := map[string]string{"prod.py": prod, "test_kept.py": c.before, "test_other.py": c.other + alone}
+			working := map[string]string{"prod.py": prod, "test_kept.py": c.after, "test_other.py": alone}
 			r := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 2})
 			if hasRuleForTest(*r, "T633", "test_kept") != c.found {
 				t.Errorf("T633 found is not %v: %+v", c.found, r.Groups)
@@ -136,6 +137,7 @@ func TestNeighboursInAFile(t *testing.T) {
 
 func scanRevisionExact(t *testing.T, base, working map[string]string, opts engine.Options) *engine.Report {
 	t.Helper()
+	endIfWaiting(t, working)
 	dir := t.TempDir()
 	wd, err := os.Getwd()
 	if err != nil {

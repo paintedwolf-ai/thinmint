@@ -109,18 +109,13 @@ func TestLanguagesCommand(t *testing.T) {
 		t.Errorf("languages markdown output mismatch")
 	}
 
-	// A custom table appears in the output for its bound surface.
-	tables := t.TempDir()
-	table := "framework: soup\nsurfaces: [py]\nbind:\n- import: soup\nnames:\n  shout: {effect: output, operands: [{message: {rest: 0}}]}\n"
-	for _, dir := range []string{"checks", "lifecycle"} {
-		if err := os.Mkdir(filepath.Join(tables, dir), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(tables, "checks", "soup.yaml"), []byte(table), 0o600); err != nil {
+	// Custom frameworks file appears in the output for its bound surface.
+	tablePath := filepath.Join(t.TempDir(), "soup.yaml")
+	table := "framework: soup\nsurfaces: [py]\nbind: [{import: soup}]\nnames:\n  assertSoup: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}]}\n"
+	if err := os.WriteFile(tablePath, []byte(table), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	customOut, err := captureStdout(t, func() error { return run([]string{"languages", "--frameworks-file", tables}) })
+	customOut, err := captureStdout(t, func() error { return run([]string{"languages", "--frameworks-file", tablePath}) })
 	if err != nil {
 		t.Fatalf("languages with --frameworks-file failed: %v", err)
 	}

@@ -81,6 +81,7 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
  it("argument",()=>{stub.mockReturnValue("A");expect(stub("B")).toBe("B")})
  it("reset",()=>{stub.mockReturnValue(2);stub.mockReset();expect(stub()).toBe(2)})`
 	}
+	files = supported(t, files)
 	scanRevisions(t, files, files)
 	p, err := compile("", false)
 	if err != nil {
@@ -90,7 +91,13 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Run.Tests != 36 {
+	tests, mirrored, configured := 0, 0, 0
+	for lang, n := range map[string][3]int{"py": {11, 1, 2}, "go": {2, 1, 0}, "rs": {2, 1, 0}, "js": {7, 1, 2}, "ts": {7, 1, 2}, "tsx": {7, 1, 2}} {
+		if len(surfacesOn(lang)) > 0 {
+			tests, mirrored, configured = tests+n[0], mirrored+n[1], configured+n[2]
+		}
+	}
+	if r.Run.Tests != tests {
 		t.Errorf("declarations %d", r.Run.Tests)
 	}
 	counts := map[string]int{}
@@ -106,7 +113,7 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 			}
 		}
 	}
-	if counts["T606"] != 6 || counts["T602"] != 8 {
+	if counts["T606"] != mirrored || counts["T602"] != configured {
 		t.Errorf("unexpected matches %v", counts)
 		for _, g := range r.Groups {
 			t.Log(g.Test, g.Language)

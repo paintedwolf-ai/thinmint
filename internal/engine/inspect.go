@@ -118,12 +118,8 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 		Language: match.Lang,
 		Span:     match.Span,
 	}
-	for _, u := range match.Unknowns {
-		rep.Unknowns = append(rep.Unknowns, UnknownEntry{
-			Reason: u.Reason,
-			Extent: u.Extent.String(),
-			Span:   u.Site,
-		})
+	for _, u := range a.unknowns(match) {
+		rep.Unknowns = append(rep.Unknowns, unknownEntryFrom(u))
 	}
 
 	// Collect all primary entities before evaluating facts so relational facts
@@ -432,13 +428,14 @@ func findTestByName(tests []*graph.Test, want string) *graph.Test {
 }
 
 func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []UnknownEntry {
-	if len(match.Unknowns) == 0 {
+	unknowns := a.unknowns(match)
+	if len(unknowns) == 0 {
 		return nil
 	}
 	var out []UnknownEntry
 	seen := map[UnknownEntry]bool{}
 	add := func(u *graph.Unknown) {
-		e := UnknownEntry{Reason: u.Reason, Extent: u.Extent.String(), Span: u.Site}
+		e := unknownEntryFrom(u)
 		if !seen[e] {
 			seen[e] = true
 			out = append(out, e)
@@ -450,10 +447,10 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 			out = append(out, e)
 		}
 	}
-	for _, u := range match.Unknowns {
+	for _, u := range unknowns {
 		switch v := item.raw.(type) {
 		case *graph.Test:
-			if u.Extent >= graph.ConstructExtent {
+			if hidesCall(u) {
 				add(u)
 			}
 		case *graph.Operation:
