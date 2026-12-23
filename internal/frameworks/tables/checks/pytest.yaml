@@ -28,4 +28,3 @@ names:
   importorskip: {takes: {names: [modname, minversion, reason, exc_type]}, effect: skip, failure: throw, throws: _pytest.outcomes.Skipped, skip_when: unknown, operands: [{arguments: 0}, {arguments: 1}, {message: 2}, {arguments: 3}]}
   # In a test it ends the test, which then counts as an expected failure.
   xfail: {takes: {names: [reason]}, effect: skip, failure: throw, throws: _pytest.outcomes.XFailed, operands: [{message: 0}]}
-  importorskip: {effect: skip, failure: throw, throws: _pytest.outcomes.Skipped, skip_when: unknown}
