@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	pythonNames = namesOf("python")
+	pythonNames = namesIn("python")
 
 	pythonStart, pythonContent, pythonEnd  = pythonNames.kind("string_start"), pythonNames.kind("string_content"), pythonNames.kind("string_end")
 	pythonHole, pythonBrace, pythonEscaped = pythonNames.kind("interpolation"), pythonNames.kind("escape_interpolation"), pythonNames.kind("escape_sequence")

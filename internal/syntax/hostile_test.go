@@ -97,6 +97,24 @@ func TestEverySourceHasATree(t *testing.T) {
 	}
 }
 
+// An operand can be missing where the grammar mends the source.
+func TestMissingOperands(t *testing.T) {
+	t.Parallel()
+	for surface, sources := range map[string][]string{
+		"kt":  {"val x = a to", "val x = a to b +", "val x = a to (", "val x = !(a to )"},
+		"ts":  {"x = a! + ", "x = typeof ", "x = await"},
+		"rs":  {"fn f() { a .. ; !; }", "fn f() { &mut }"},
+		"cs":  {"class A { int x = a is ; }", "class A { int x = (T) ; }"},
+		"cpp": {"int x = a < ;", "int x = (T) ;"},
+	} {
+		for _, src := range sources {
+			if x := surfaceTree(t, surface, src); !has(x.Root(), func(n Node) bool { return n.Kind() == Loss }) {
+				t.Errorf("%s %q shows no loss", surface, src)
+			}
+		}
+	}
+}
+
 func surfaceTree(t *testing.T, surface, src string) *Tree {
 	t.Helper()
 	i := slices.IndexFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == surface })

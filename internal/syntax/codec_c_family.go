@@ -300,7 +300,7 @@ func whole(p []piece, ok bool) ([]piece, bool) {
 	return p, ok
 }
 
-var kotlinContent = namesOf("kotlin").kind("string_content")
+var kotlinContent = namesIn("kotlin").kind("string_content")
 
 func parentText(l literal) string { return textOf(l.node.Parent(), l.source) }
 

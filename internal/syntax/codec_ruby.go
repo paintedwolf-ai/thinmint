@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	rubyNames = namesOf("ruby")
+	rubyNames = namesIn("ruby")
 
 	rubyPlainSymbol, rubyBareString, rubyBareSymbol = rubyNames.kind("simple_symbol"), rubyNames.kind("bare_string"), rubyNames.kind("bare_symbol")
 	rubyHole, rubyContent, rubyEscaped              = rubyNames.kind("interpolation"), rubyNames.kind("string_content"), rubyNames.kind("escape_sequence")

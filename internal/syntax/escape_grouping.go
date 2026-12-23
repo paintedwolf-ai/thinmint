@@ -220,13 +220,14 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		case len(arguments) == 1 && only(arguments[0], PartValue) != nil && callee.Attrs[AttrSpace] == "keyword" && slices.Contains(t.words, callee.Attrs[AttrText]): // typeof x
 			l.rank, l.last = rankPrefix, &arguments[0].Parts[PartValue][0]
 			l.ends = append(l.ends, arguments[0])
-		case len(arguments) == 1 && callee.Kind == Member && only(callee, PartObject) != nil && t.apart(callee): // a to b
+		case len(arguments) == 1 && callee.Kind == Member && only(callee, PartObject) != nil && t.apart(callee) && only(arguments[0], PartValue) != nil: // a to b
 			infix("infix_expression")
 			l.starts, l.first = append(l.starts, callee), &callee.Parts[PartObject][0]
 			l.ends, l.last = append(l.ends, arguments[0]), &arguments[0].Parts[PartValue][0]
 		case !after(&d.Parts[PartCallee][0]):
 			l.rank, l.first = rankSuffix, &d.Parts[PartCallee][0]
-		case len(arguments) == 2 && arguments[0].Span.Start < callee.Span.Start && callee.Span.Start < arguments[1].Span.Start: // a +++ b
+		case len(arguments) == 2 && arguments[0].Span.Start < callee.Span.Start && callee.Span.Start < arguments[1].Span.Start &&
+			only(arguments[0], PartValue) != nil && only(arguments[1], PartValue) != nil: // a +++ b
 			infix("custom_operator")
 			l.starts, l.first = append(l.starts, arguments[0]), &arguments[0].Parts[PartValue][0]
 			l.ends, l.last = append(l.ends, arguments[1]), &arguments[1].Parts[PartValue][0]

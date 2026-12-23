@@ -18,7 +18,7 @@ type codeNames struct{ kinds, fields, groups []string }
 
 var namedInCode = map[string]*codeNames{}
 
-func namesOf(grammar string) *codeNames {
+func namesIn(grammar string) *codeNames {
 	n := &codeNames{}
 	namedInCode[grammar] = n
 	return n
