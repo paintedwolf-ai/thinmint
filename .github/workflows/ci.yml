@@ -38,9 +38,8 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Build
+        id: build
         run: go build ./...
-      - name: Test
-        run: go test -race -count=1 ./...
       - name: Structural budgets
         env:
           THINMINT_BUDGET_ENFORCE: "1"
@@ -62,6 +61,9 @@ jobs:
             exit 1
           fi
           THINMINT_BUDGET_BASE="$base" go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
+      - name: Test # also when the budgets fail, which fails the job by itself
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: go test -race -count=1 ./...
       - name: Generated files
         run: |
           go run . rules schema > "$RUNNER_TEMP/thinmint.rules.schema.json"
