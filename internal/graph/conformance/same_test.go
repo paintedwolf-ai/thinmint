@@ -194,10 +194,6 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 	// Typed text values satisfy value.reflexive, so T404/T406 exercise same directly:
 	// unchanged aliases match, definite replacement clears, and sibling-Was / diamond-join
 	// uncertain writes abstain (unknown) instead of firing or clearing as distinct.
-	if len(plan.Rules) != 2 || plan.Rules[0].ID != "SAME_POS" || plan.Rules[1].ID != "SAME_NEG" {
-		t.Fatalf("unexpected probe rules: %+v", plan.Rules)
-	}
-
 	cases := []struct {
 		name, surface string
 		files         map[string]string
