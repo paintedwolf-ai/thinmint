@@ -64,7 +64,13 @@ func declaredResults(fn syntax.Node) []syntax.Node {
 	case !result.Valid():
 		return nil
 	case result.Attr(syntax.AttrForm) == "tuple":
-		return result.All(syntax.PartArguments)
+		types := result.All(syntax.PartArguments)
+		for i, t := range types {
+			if t.Kind() == syntax.Parameter { // a result with a name
+				types[i] = t.One(syntax.PartType)
+			}
+		}
+		return types
 	}
 	return []syntax.Node{result}
 }
