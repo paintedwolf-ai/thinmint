@@ -140,36 +140,6 @@ rules:
 	}
 }
 
-func TestNarrowConstructBindingsMatchRegisteredFacts(t *testing.T) {
-	reg := Registry()
-	surfaces := graph.SurfacesWith(nil)
-	if len(surfaces) == 0 {
-		t.Fatal("expected non-empty surfaces")
-	}
-	seenKeys := map[string]bool{}
-	for _, b := range narrowConstructBindings {
-		if seenKeys[b.key] {
-			t.Errorf("duplicate narrowConstructBindings key %q", b.key)
-		}
-		seenKeys[b.key] = true
-		if b.key != "field:parameters" {
-			base, _, _ := strings.Cut(b.key, ":")
-			if _, ok := reg.Facts[base]; !ok {
-				t.Errorf("narrowConstructBindings key %q references unregistered fact %q", b.key, base)
-			}
-			if _, ok := reg.FactDocs[base]; !ok {
-				t.Errorf("narrowConstructBindings key %q references undocumented fact %q", b.key, base)
-			}
-		}
-		if _, ok := surfaces[0].Capabilities[b.parentCap]; !ok {
-			t.Errorf("narrowConstructBindings key %q references unknown parent capability %q", b.key, b.parentCap)
-		}
-		if res, _ := graph.EvaluateConstructConformance(b.construct, nil); len(res) == 0 {
-			t.Errorf("narrowConstructBindings key %q references unknown construct %q", b.key, b.construct)
-		}
-	}
-}
-
 func TestCallsResolvedNeedsEveryCallToBeVisible(t *testing.T) {
 	known := func() *graph.Test {
 		return &graph.Test{Lang: "py", Operations: []*graph.Operation{{Name: "compute", Production: true}}}

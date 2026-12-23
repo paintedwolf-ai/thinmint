@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -180,14 +178,13 @@ func ValidateRegistryClasses(r query.Registry) error {
 
 func defaultFactDocs(facts map[string][]string, classes map[string]string) map[string]query.FactMeta {
 	docs := make(map[string]query.FactMeta, len(facts))
-	doc := func(name, question, capID, desc, unknownWhen string) {
+	doc := func(name, question, desc, unknownWhen string) {
 		if _, ok := facts[name]; ok {
 			docs[name] = query.FactMeta{
 				Class:       classes[name],
 				Question:    question,
 				Description: desc,
 				UnknownWhen: unknownWhen,
-				Capability:  capID,
 			}
 		}
 	}
@@ -203,124 +200,116 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	)
 
 	// What can stop a test early
-	doc("equality_branch", qEarly, "branches_and_loops", "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
-	doc("skipped", qEarly, "declarations", "Test declaration is unconditionally marked skipped.", "never")
-	doc("region_kind", qEarly, "branches_and_loops", "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "never")
-	doc("settled", qEarly, "settlement", "Detached region is explicitly awaited, joined, or settled before the test exits.", "channel aliasing, unmodeled synchronization, or audit budget prevents proving whether the region settles")
-	doc("block_region", qEarly, "expected_failures", "Region wraps a multi-statement expected-failure block (e.g., with-statement scope).", "never")
-	doc("region_encloses", qEarly, "branches_and_loops", "Region directly contains or encloses the check without crossing a handler or cleanup boundary.", "check owner is missing")
-	doc("exit_kind", qEarly, "fatality", "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
-	doc("unconditional_exit", qEarly, "fatality", "Control-flow exit executes unconditionally within its enclosing region.", "never")
-	doc("exit_caught", qEarly, "branches_and_loops", "Throw exit is intercepted by a matching exception handler region.", "never")
-	doc("exit_check", qEarly, "fatality", "Throw exit originated from the given assertion check.", "never")
-	doc("precedes_in_region", qEarly, "fatality", "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
-	doc("on_modeled_path", qEarly, "fatality", "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or an unknown path precedes the check")
-	doc("all_paths_exit_before", qEarly, "fatality", "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, or any path is unknown")
-	doc("modeled_check", qEarly, "checks", "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")
+	doc("equality_branch", qEarly, "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
+	doc("skipped", qEarly, "Test declaration is unconditionally marked skipped.", "never")
+	doc("region_kind", qEarly, "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "never")
+	doc("settled", qEarly, "Detached region is explicitly awaited, joined, or settled before the test exits.", "channel aliasing, unmodeled synchronization, or audit budget prevents proving whether the region settles")
+	doc("block_region", qEarly, "Region wraps a multi-statement expected-failure block (e.g., with-statement scope).", "never")
+	doc("region_encloses", qEarly, "Region directly contains or encloses the check without crossing a handler or cleanup boundary.", "check owner is missing")
+	doc("exit_kind", qEarly, "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
+	doc("unconditional_exit", qEarly, "Control-flow exit executes unconditionally within its enclosing region.", "never")
+	doc("exit_caught", qEarly, "Throw exit is intercepted by a matching exception handler region.", "never")
+	doc("exit_check", qEarly, "Throw exit originated from the given assertion check.", "never")
+	doc("precedes_in_region", qEarly, "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
+	doc("on_modeled_path", qEarly, "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or an unknown path precedes the check")
+	doc("all_paths_exit_before", qEarly, "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, or any path is unknown")
+	doc("modeled_check", qEarly, "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")
 
 	// What a check compares
-	doc("check_kind", qCheck, "checks", "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
-	doc("check_operator", qCheck, "checks", "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition (except inert, which is false on real checks)")
-	doc("check_variant", qCheck, "checks", "Check carries the named static variant (always_true, negated, pattern_message, snapshot).", "never")
-	doc("single_operand", qCheck, "checks", "Check has exactly one modeled operand.", "never")
-	doc("binary_operands", qCheck, "checks", "Check has exactly two modeled operands.", "never")
-	doc("has_controls", qCheck, "checks", "Check is guarded by one or more control conditions.", "never")
-	doc("establishes", qCheck, "checks", "Constraint observation establishes the named observation kind on its target operation.", "never")
-	doc("direct_operands", qCheck, "checks", "Check compares its subject and expected operands directly without wrapper projections.", "never")
-	doc("same_spelling", qCheck, "checks", "Both operands of a binary check have identical source spelling.", "never")
-	doc("root_failure", qCheck, "expected_failures", "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
-	doc("binds_caught", qCheck, "expected_failures", "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
-	doc("inspects_caught", qCheck, "expected_failures", "First check depends on the caught failure value bound by the second expected-failure check.", "never")
-	doc("complementary", qCheck, "checks", "Branch guard is written as the direct negation of the check's equality, on the same operands in the same order. False means only that it is not written that way; the branch may still settle the check.", "check is unmodeled or guard/operand is unresolved")
-	doc("accepts_literal", qCheck, "checks", "Check passes when its subject is replaced by the given literal value.", "check or literal operand cannot be lowered or replayed")
-	doc("wide_tolerance", qCheck, "tolerances", "Approximate numeric check uses a tolerance wide enough to admit zero or an input argument.", "tolerance or subject value cannot be evaluated")
-	doc("lost_oracle", qCheck, "checks", "Revised check drops an equality or independent constraint present in the base check.", "check constraints cannot be lowered")
-	doc("independently_constrains", qCheck, "checks", "Check constrains an operation's result independently of the compared expression.", "check or operation dataflow is incomplete")
-	doc("consistent", qCheck, "checks", "Two values are simultaneously consistent with all modeled checks in the test.", "constraints on either value cannot be lowered or replayed")
+	doc("check_kind", qCheck, "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
+	doc("check_operator", qCheck, "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition (except inert, which is false on real checks)")
+	doc("check_variant", qCheck, "Check carries the named static variant (always_true, negated, pattern_message, snapshot).", "never")
+	doc("single_operand", qCheck, "Check has exactly one modeled operand.", "never")
+	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "never")
+	doc("has_controls", qCheck, "Check is guarded by one or more control conditions.", "never")
+	doc("establishes", qCheck, "Constraint observation establishes the named observation kind on its target operation.", "never")
+	doc("direct_operands", qCheck, "Check compares its subject and expected operands directly without wrapper projections.", "never")
+	doc("same_spelling", qCheck, "Both operands of a binary check have identical source spelling.", "never")
+	doc("root_failure", qCheck, "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
+	doc("binds_caught", qCheck, "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
+	doc("inspects_caught", qCheck, "First check depends on the caught failure value bound by the second expected-failure check.", "never")
+	doc("complementary", qCheck, "Branch guard is written as the direct negation of the check's equality, on the same operands in the same order. False means only that it is not written that way; the branch may still settle the check.", "check is unmodeled or guard/operand is unresolved")
+	doc("accepts_literal", qCheck, "Check passes when its subject is replaced by the given literal value.", "check or literal operand cannot be lowered or replayed")
+	doc("wide_tolerance", qCheck, "Approximate numeric check uses a tolerance wide enough to admit zero or an input argument.", "tolerance or subject value cannot be evaluated")
+	doc("lost_oracle", qCheck, "Revised check drops an equality or independent constraint present in the base check.", "check constraints cannot be lowered")
+	doc("independently_constrains", qCheck, "Check constrains an operation's result independently of the compared expression.", "check or operation dataflow is incomplete")
+	doc("consistent", qCheck, "Two values are simultaneously consistent with all modeled checks in the test.", "constraints on either value cannot be lowered or replayed")
 
 	// Where a value came from
-	doc("flow_kind", qValue, "value_flow", "Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer).", "never")
-	doc("flows_to", qValue, "value_flow", "First value flows transitively to the second value within the bounded slice.", "flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound")
-	doc("input_to", qValue, "value_flow", "First value is read while computing the second, including as an argument of an unresolved call.", "backward slice hits an unknown value or the 4096-node bound")
-	doc("same_value", qValue, "value_flow", "Both values denote the same statically known constant or binding.", "never")
-	doc("error_result", qValue, "value_flow", "Value represents an error or exception return slot.", "never")
-	doc("literal", qValue, "value_flow", "Value is a compile-time literal constant.", "never")
-	doc("immutable", qValue, "value_flow", "Value is proven immutable (primitive, literal, or unmutated binding).", "aliasing or mutation cannot be ruled out")
-	doc("killed", qValue, "value_flow", "Binding is overwritten or reassigned before the check site.", "never")
-	doc("text", qValue, "value_flow", "Value has statically established text/string type.", "the value's type is not established")
-	doc("empty_value", qValue, "value_flow", "Literal value is empty (\"\", 0, false, or []).", "never")
-	doc("always_truthy", qValue, "value_flow", "Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine).", "value is unknown")
-	doc("possibly_empty_iterable", qValue, "branches_and_loops", "Iterable value can be empty at runtime according to static iteration bounds.", "iterable cardinality is unmodeled")
-	doc("quantifier_kind", qValue, "universal_quantifiers", "Value is a universal or existential quantifier expression (all or any).", "value is unknown")
-	doc("boolean", qValue, "value_flow", "Value has statically established boolean type.", "never")
-	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
-	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
-	doc("double_derived", qValue, "auto_member_doubles", "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
-	doc("ambient", qValue, "ambient_reads", "Value reads an ambient environment variable or platform flag.", "never")
-	doc("testing_handle", qValue, "declarations", "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
-	doc("collection", qValue, "value_flow", "Value is a lowered collection, array, or map literal expression.", "never")
-	doc("null_literal", qValue, "value_flow", "Value is a null/nil/None/undefined literal.", "never")
-	doc("size", qValue, "size_projections", "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
-	doc("true_literal", qValue, "value_flow", "Value is the boolean literal true.", "never")
-	doc("returned_expression", qValue, "value_flow", "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
-	doc("configured_value", qValue, "interactions", "Value is the return value configured on a test double setup call.", "operation or configuration is unknown, arity is not 1, or either operand is non-literal")
-	doc("direct_observation", qValue, "checks", "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
-	doc("independent_expectation", qValue, "checks", "Constraint observation compares against an expectation independent of the operation's own result.", "expectation provenance is incomplete")
+	doc("flow_kind", qValue, "Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer).", "never")
+	doc("flows_to", qValue, "First value flows transitively to the second value within the bounded slice.", "flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound")
+	doc("input_to", qValue, "First value is read while computing the second, including as an argument of an unresolved call.", "backward slice hits an unknown value or the 4096-node bound")
+	doc("same_value", qValue, "Both values denote the same statically known constant or binding.", "never")
+	doc("error_result", qValue, "Value represents an error or exception return slot.", "never")
+	doc("literal", qValue, "Value is a compile-time literal constant.", "never")
+	doc("immutable", qValue, "Value is proven immutable (primitive, literal, or unmutated binding).", "aliasing or mutation cannot be ruled out")
+	doc("killed", qValue, "Binding is overwritten or reassigned before the check site.", "never")
+	doc("text", qValue, "Value has statically established text/string type.", "the value's type is not established")
+	doc("empty_value", qValue, "Literal value is empty (\"\", 0, false, or []).", "never")
+	doc("always_truthy", qValue, "Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine).", "value is unknown")
+	doc("possibly_empty_iterable", qValue, "Iterable value can be empty at runtime according to static iteration bounds.", "iterable cardinality is unmodeled")
+	doc("quantifier_kind", qValue, "Value is a universal or existential quantifier expression (all or any).", "value is unknown")
+	doc("boolean", qValue, "Value has statically established boolean type.", "never")
+	doc("number", qValue, "Value has statically established numeric type.", "never")
+	doc("wildcard", qValue, "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
+	doc("double_derived", qValue, "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
+	doc("ambient", qValue, "Value reads an ambient environment variable or platform flag.", "never")
+	doc("testing_handle", qValue, "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
+	doc("collection", qValue, "Value is a lowered collection, array, or map literal expression.", "never")
+	doc("null_literal", qValue, "Value is a null/nil/None/undefined literal.", "never")
+	doc("size", qValue, "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
+	doc("true_literal", qValue, "Value is the boolean literal true.", "never")
+	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
+	doc("configured_value", qValue, "Value is the return value configured on a test double setup call.", "operation or configuration is unknown, arity is not 1, or either operand is non-literal")
+	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
+	doc("independent_expectation", qValue, "Constraint observation compares against an expectation independent of the operation's own result.", "expectation provenance is incomplete")
 
 	// What effects or mocks do
-	doc("production", qEffect, "value_flow", "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
-	doc("pure", qEffect, "value_flow", "Operation has no modeled observable side effects.", "callee body or summary is unresolved")
-	doc("total", qEffect, "value_flow", "Operation is summarized as returning normally without throwing.", "callee body or summary is unresolved")
-	doc("mock_setup", qEffect, "interactions", "Operation configures a test double, stub, or mock.", "never")
-	doc("fallible", qEffect, "expected_failures", "Operation is not known total or mock setup, so it may raise or panic.", "never")
-	doc("compatible_failure", qEffect, "expected_failures", "Operation can fail in a way compatible with the expected-failure check contract.", "typed failure contract or callee failure exits are unresolved")
-	doc("multi_failure_exit", qEffect, "expected_failures", "Resolved callee of the operation contains at least two distinct failure exit sites.", "never")
-	doc("same_target", qEffect, "value_flow", "Two operations resolve to the same callee symbol.", "either callee is unresolved")
-	doc("same_inputs", qEffect, "value_flow", "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
-	doc("same_state", qEffect, "value_flow", "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
-	doc("replaces", qEffect, "target_patching", "First operation patches or replaces the target of the second operation.", "target resolution is incomplete")
-	doc("escapes", qEffect, "value_flow", "Side effect escapes the local test scope.", "never")
-	doc("has_subject", qEffect, "value_flow", "Side effect targets a modeled subject value.", "never")
-	doc("item_iteration", qEffect, "branches_and_loops", "Loop iterates over elements of a collection or iterable.", "never")
-	doc("truncating_loop", qEffect, "branches_and_loops", "Loop zips a dynamic iterable with another sequence without strict length enforcement.", "never")
-	doc("iterated_membership", qEffect, "membership_probes", "Loop checks membership of each iterated element against the operation's result.", "never")
-	doc("observes_effect", qEffect, "value_flow", "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
+	doc("production", qEffect, "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
+	doc("pure", qEffect, "Operation has no modeled observable side effects.", "callee body or summary is unresolved")
+	doc("total", qEffect, "Operation is summarized as returning normally without throwing.", "callee body or summary is unresolved")
+	doc("mock_setup", qEffect, "Operation configures a test double, stub, or mock.", "never")
+	doc("fallible", qEffect, "Operation is not known total or mock setup, so it may raise or panic.", "never")
+	doc("compatible_failure", qEffect, "Operation can fail in a way compatible with the expected-failure check contract.", "typed failure contract or callee failure exits are unresolved")
+	doc("multi_failure_exit", qEffect, "Resolved callee of the operation contains at least two distinct failure exit sites.", "never")
+	doc("same_target", qEffect, "Two operations resolve to the same callee symbol.", "either callee is unresolved")
+	doc("same_inputs", qEffect, "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
+	doc("same_state", qEffect, "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
+	doc("replaces", qEffect, "First operation patches or replaces the target of the second operation.", "target resolution is incomplete")
+	doc("escapes", qEffect, "Side effect escapes the local test scope.", "never")
+	doc("has_subject", qEffect, "Side effect targets a modeled subject value.", "never")
+	doc("item_iteration", qEffect, "Loop iterates over elements of a collection or iterable.", "never")
+	doc("truncating_loop", qEffect, "Loop zips a dynamic iterable with another sequence without strict length enforcement.", "never")
+	doc("iterated_membership", qEffect, "Loop checks membership of each iterated element against the operation's result.", "never")
+	doc("observes_effect", qEffect, "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
 	// What is not known
-	doc("observations_complete", qUnknown, "value_flow", "Every downstream use of the operation's result is modeled with no unresolved helper receiving it.", "an unresolved helper receives the operation's result or declaration has construct-wide unknowns")
-	doc("unknown_extent", qUnknown, "declarations", "Unknown entity affects the named scope extent (call, variable, construct, declaration).", "never")
-	doc("unknown_reaches", qUnknown, "value_flow", "Unknown entity reaches the given value directly or through value flow.", "unknown has construct or declaration extent, or target value flow is incomplete")
+	doc("observations_complete", qUnknown, "Every downstream use of the operation's result is modeled with no unresolved helper receiving it.", "an unresolved helper receives the operation's result or declaration has construct-wide unknowns")
+	doc("unknown_extent", qUnknown, "Unknown entity affects the named scope extent (call, variable, construct, declaration).", "never")
+	doc("unknown_reaches", qUnknown, "Unknown entity reaches the given value directly or through value flow.", "unknown has construct or declaration extent, or target value flow is incomplete")
 
 	// What alternative answers pass
-	doc("accepts", qAlt, "checks", "Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success).", "candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive")
-	doc("accepts_iteration", qAlt, "branches_and_loops", "Loop body checks still pass when the iterated collection is empty or constant.", "loop checks or iterable domain cannot be replayed")
-	doc("accepts_sequence", qAlt, "checks", "Modeled sequence checks still pass under a degenerate or reordered sequence.", "sequence constraints cannot be lowered or replayed")
-	doc("accepts_empty_collection", qAlt, "checks", "Modeled checks on a collection result still pass when the collection is empty ([]).", "collection checks cannot be lowered or replayed against []")
-	doc("accepts_family", qAlt, "declared_rows", "All cases in a test family still pass under one shared substitute.", "family constraints cannot be lowered or replayed")
-	doc("accepts_effect", qAlt, "value_flow", "Modeled checks still pass when the operation's side effect is omitted.", "effect observability or checks are incomplete")
-	doc("accepts_before", qAlt, "checks", "Value passes all modeled checks in the base revision of a changed test.", "base revision constraints cannot be lowered or replayed")
-	doc("accepts_after", qAlt, "checks", "Value passes all modeled checks in the revised test.", "revised constraints cannot be lowered or replayed")
-	doc("file_constant", qAlt, "checks", "A single constant satisfies the value's checks across the test file.", "constraints cannot be lowered or candidate budget is exhausted")
-	doc("alternatives", qAlt, "checks", "At least two distinct modeled values satisfy all checks on the value.", "constraints cannot be lowered or candidate budget is exhausted")
+	doc("accepts", qAlt, "Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success).", "candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive")
+	doc("accepts_iteration", qAlt, "Loop body checks still pass when the iterated collection is empty or constant.", "loop checks or iterable domain cannot be replayed")
+	doc("accepts_sequence", qAlt, "Modeled sequence checks still pass under a degenerate or reordered sequence.", "sequence constraints cannot be lowered or replayed")
+	doc("accepts_empty_collection", qAlt, "Modeled checks on a collection result still pass when the collection is empty ([]).", "collection checks cannot be lowered or replayed against []")
+	doc("accepts_family", qAlt, "All cases in a test family still pass under one shared substitute.", "family constraints cannot be lowered or replayed")
+	doc("accepts_effect", qAlt, "Modeled checks still pass when the operation's side effect is omitted.", "effect observability or checks are incomplete")
+	doc("accepts_before", qAlt, "Value passes all modeled checks in the base revision of a changed test.", "base revision constraints cannot be lowered or replayed")
+	doc("accepts_after", qAlt, "Value passes all modeled checks in the revised test.", "revised constraints cannot be lowered or replayed")
+	doc("file_constant", qAlt, "A single constant satisfies the value's checks across the test file.", "constraints cannot be lowered or candidate budget is exhausted")
+	doc("alternatives", qAlt, "At least two distinct modeled values satisfy all checks on the value.", "constraints cannot be lowered or candidate budget is exhausted")
 
 	// How cases or revisions compare
-	doc("same", qCompare, "declarations", "Two graph nodes have identical canonical identity.", "never")
-	doc("contains", qCompare, "declarations", "Collection contains the given graph node.", "collection is incomplete and element is not present")
-	doc("has_subtests", qCompare, "declarations", "Test declaration registers nested subtests.", "never")
-	doc("calls_resolved", qCompare, "declarations", "Every call the test makes, and every call inside those, is resolved, so none can hide a check.", "any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque")
-	doc("explicit_failure", qCompare, "declarations", "A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper.", "body control flow is incomplete or no paths are modeled")
-	doc("nonexact", qCompare, "declared_rows", "Case checks admit more than a single exact expected value.", "case constraints cannot be lowered")
-	doc("same_setup", qCompare, "declared_rows", "Two cases share identical setup steps.", "never")
-	doc("same_operation", qCompare, "declared_rows", "Two cases invoke the same target operation.", "never")
-	doc("distinct_inputs", qCompare, "declared_rows", "Two cases pass distinct literal inputs to their target operation.", "never")
-
-	factSurfs, _ := factEligibility(docs, frameworks.Builtin())
-	for name, meta := range docs {
-		if surfs, ok := factSurfs[name]; ok {
-			meta.Surfaces = surfs
-			docs[name] = meta
-		}
-	}
+	doc("same", qCompare, "Two graph nodes have identical canonical identity.", "never")
+	doc("contains", qCompare, "Collection contains the given graph node.", "collection is incomplete and element is not present")
+	doc("has_subtests", qCompare, "Test declaration registers nested subtests.", "never")
+	doc("calls_resolved", qCompare, "Every call the test makes, and every call inside those, is resolved, so none can hide a check.", "any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque")
+	doc("explicit_failure", qCompare, "A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper.", "body control flow is incomplete or no paths are modeled")
+	doc("nonexact", qCompare, "Case checks admit more than a single exact expected value.", "case constraints cannot be lowered")
+	doc("same_setup", qCompare, "Two cases share identical setup steps.", "never")
+	doc("same_operation", qCompare, "Two cases invoke the same target operation.", "never")
+	doc("distinct_inputs", qCompare, "Two cases pass distinct literal inputs to their target operation.", "never")
 
 	// Never default an unlisted fact to primitive: leave Class empty if absent
 	// from classes so ValidateRegistryClasses fails closed.
@@ -330,121 +319,4 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 		}
 	}
 	return docs
-}
-
-type narrowConstructBinding struct {
-	key       string
-	parentCap string
-	construct string
-}
-
-var narrowConstructBindings = []narrowConstructBinding{
-	{key: "truncating_loop", parentCap: "branches_and_loops", construct: "truncating_loop"},
-	{key: "field:parameters", parentCap: "declared_rows", construct: "parameter_uses"},
-	{key: "exit_caught", parentCap: "branches_and_loops", construct: "handlers"},
-	{key: "region_kind:handler", parentCap: "branches_and_loops", construct: "handlers"},
-	{key: "accepts_sequence", parentCap: "checks", construct: "sequence_literals"},
-	{key: "establishes:type", parentCap: "checks", construct: "typed_observations"},
-	{key: "configured_value", parentCap: "interactions", construct: "configured_doubles"},
-	{key: "wildcard", parentCap: "interactions", construct: "wildcard_interactions"},
-	{key: "block_region", parentCap: "expected_failures", construct: "block_expected_failure"},
-	{key: "collection", parentCap: "value_flow", construct: "collection_literals"},
-}
-
-// factEligibility computes supported surfaces and per-surface exclusion reasons
-// for every registered fact (plus field:parameters and variant/kind-qualified
-// facts) under conventions, intersecting narrow construct conformance with the
-// parent capability.
-func factEligibility(docs map[string]query.FactMeta, conventions *frameworks.Set) (map[string][]string, map[string]map[string]string) {
-	allSurfaces := graph.SurfacesWith(nil)
-	factSurfaces := make(map[string][]string, len(docs)+4)
-	factReasons := make(map[string]map[string]string, len(docs)+4)
-	bindCap := func(key, capID string) {
-		var surfs []string
-		reasons := map[string]string{}
-		for _, s := range allSurfaces {
-			if st, exists := s.Capabilities[capID]; !exists || st.Supported {
-				surfs = append(surfs, s.Name)
-			} else if st.Reason != "" {
-				reasons[s.Name] = st.Reason
-			}
-		}
-		factSurfaces[key] = surfs
-		if len(reasons) > 0 {
-			factReasons[key] = reasons
-		}
-	}
-	for name, meta := range docs {
-		if meta.Capability == "" {
-			continue
-		}
-		bindCap(name, meta.Capability)
-	}
-	bindCap("check_variant:snapshot", "snapshots")
-	bindCap("check_variant:pattern_message", "expected_failures")
-	bindCap("check_operator:prefix", "text_boundaries")
-	bindCap("check_operator:suffix", "text_boundaries")
-	bindCap("check_operator:throws", "expected_failures")
-	for _, b := range narrowConstructBindings {
-		stBySurf := graph.ConstructSupport(b.construct, nil)
-		var surfs []string
-		reasons := map[string]string{}
-		for _, s := range allSurfaces {
-			if pst, ok := s.Capabilities[b.parentCap]; ok && !pst.Supported {
-				if pst.Reason != "" {
-					reasons[s.Name] = pst.Reason
-				}
-				continue
-			}
-			if st, ok := stBySurf[s.Name]; ok && st.Supported {
-				surfs = append(surfs, s.Name)
-			} else if st.Reason != "" {
-				reasons[s.Name] = st.Reason
-			}
-		}
-		factSurfaces[b.key] = surfs
-		if len(reasons) > 0 {
-			factReasons[b.key] = reasons
-		}
-	}
-	// exit_check requires exception handlers plus a throwing assertion contract
-	// from the supplied framework tables (or Python's built-in assert statement).
-	handlerSurfs := graph.ConstructSupport("handlers", nil)
-	var throwSurfs []string
-	throwReasons := map[string]string{}
-	hasCheckMode := func(surface, mode string) bool {
-		return slices.ContainsFunc(conventions.Tables(), func(t *frameworks.Table) bool {
-			if !slices.Contains(t.Surfaces, surface) {
-				return false
-			}
-			for _, rows := range t.Checks {
-				if slices.ContainsFunc(rows, func(r *frameworks.CheckRow) bool { return r.Effect == "check" && r.Failure == mode }) {
-					return true
-				}
-			}
-			return false
-		})
-	}
-	for _, s := range allSurfaces {
-		if hst, ok := handlerSurfs[s.Name]; !ok || !hst.Supported {
-			if hst.Reason != "" {
-				throwReasons[s.Name] = hst.Reason
-			}
-			continue
-		}
-		if s.Name != "py" && !hasCheckMode(s.Name, "throw") {
-			if hasCheckMode(s.Name, "record_throw") {
-				throwReasons[s.Name] = s.Name + " assertions record the failure before throwing, so a handler cannot rescue the test"
-				continue
-			}
-			throwReasons[s.Name] = "no registered " + s.Name + " test framework declares throwing assertions (failure_mode: throw)"
-			continue
-		}
-		throwSurfs = append(throwSurfs, s.Name)
-	}
-	factSurfaces["exit_check"] = throwSurfs
-	if len(throwReasons) > 0 {
-		factReasons["exit_check"] = throwReasons
-	}
-	return factSurfaces, factReasons
 }

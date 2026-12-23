@@ -13,6 +13,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -1110,13 +1111,13 @@ def test_cross_file_helper():
 }
 
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
-	// Every registered fact has a distinct description, actual unknown condition,
-	// capability-matrix surfaces, and both Reference() and ReferenceByQuestion() include them.
+	// Every registered fact has a distinct description and an actual unknown condition,
+	// and both references include them.
 	reg := engine.Registry()
 	seenDesc := map[string]string{}
 	for name := range reg.Facts {
 		meta, ok := reg.FactDocs[name]
-		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" || strings.TrimSpace(meta.UnknownWhen) == "" || meta.Capability == "" || len(meta.Surfaces) == 0 {
+		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" || strings.TrimSpace(meta.UnknownWhen) == "" {
 			t.Errorf("fact %s missing distinct FactDocs fields: %+v", name, meta)
 			continue
 		}
@@ -1128,63 +1129,48 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	if reg.FactDocs["testing_handle"].UnknownWhen != "never" {
 		t.Errorf("two-valued testing_handle must report unknown_when='never', got %q", reg.FactDocs["testing_handle"].UnknownWhen)
 	}
-	byEntity := reg.Reference()
-	byQ := reg.ReferenceByQuestion()
-	for _, want := range []string{"## What can stop a test early", "`on_modeled_path(", "`exit_kind(", "`exit_caught(", "[surfaces:", "(unknown when: never)"} {
+	shown := map[string][]string{"exit_kind": {"go", "py"}}
+	byEntity := reg.Reference(shown)
+	byQ := reg.ReferenceByQuestion(shown)
+	for _, want := range []string{"## What can stop a test early", "`on_modeled_path(", "`exit_kind(", "`exit_caught(", "[shown on: go, py]", "(unknown when: never)"} {
 		if !strings.Contains(byQ, want) {
 			t.Errorf("ReferenceByQuestion missing %q", want)
 		}
 	}
-	for _, want := range []string{"[surfaces:", "(unknown when: never)"} {
+	for _, want := range []string{"[shown on: go, py]", "(unknown when: never)"} {
 		if !strings.Contains(byEntity, want) {
 			t.Errorf("Reference() missing %q", want)
 		}
 	}
 
-	// Derive example obligations from the live catalog and capability matrix.
-	bundled, err := compile("", false)
+	// Every bundled rule answers for every supported language, with examples or a reason.
+	bundled := bundledPlanForTests(t)
+	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{RequireExamples: true, RequireSurfaces: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{RequireExamples: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
+	if len(bundledRep.Failures) != 0 {
 		t.Fatalf("bundled inline examples failed (%d/%d passed): %+v", bundledRep.Passed, bundledRep.Total, bundledRep.Failures)
 	}
 	if len(bundledRep.Coverage) != len(bundled.Rules) {
 		t.Fatalf("coverage length %d != live catalog rules %d", len(bundledRep.Coverage), len(bundled.Rules))
 	}
-	coveredSurfaces := map[string]bool{}
-	migratedRules, unknownRules := 0, 0
+	works := map[string]bool{}
 	for _, cov := range bundledRep.Coverage {
-		if len(cov.SupportedSurfaces) == 0 {
-			t.Errorf("rule %s has empty capability-matrix supported surfaces", cov.RuleID)
-		}
-		if cov.Examples == 0 {
-			t.Errorf("bundled rule %s has no inline examples", cov.RuleID)
-			continue
-		}
-		migratedRules++
-		if !cov.HasMatch || !cov.HasControl || len(cov.CoveredSurfaces) == 0 {
-			t.Errorf("bundled rule %s missing required positive/control pair on a supported surface: %+v", cov.RuleID, cov)
-		}
-		if cov.HasUnknown {
-			unknownRules++
-		}
-		for _, s := range cov.CoveredSurfaces {
-			coveredSurfaces[s] = true
+		for _, s := range cov.Supported {
+			works[s] = true
 		}
 	}
-	wantSurfaces := []string{"go", "py", "js", "ts", "tsx", "rs", "java", "kt", "cs", "rb", "php", "swift", "cpp"}
-	for _, s := range wantSurfaces {
-		if !coveredSurfaces[s] {
-			t.Errorf("registered surface %q has no passing positive+control inline example pair", s)
+	for _, l := range language.Waiting() {
+		if works[l.Name] {
+			t.Errorf("%s is not supported yet, but rules were measured there", l.Name)
 		}
+		works[l.Name] = true
 	}
-	if migratedRules == 0 || unknownRules == 0 {
-		t.Fatalf("unexpected live-catalog coverage: migrated=%d unknown_rules=%d surfaces=%v", migratedRules, unknownRules, coveredSurfaces)
+	for _, s := range language.Surfaces() {
+		if !works[s.Name] {
+			t.Errorf("no rule works in %s, and it is not listed as unsupported", s.Name)
+		}
 	}
 
 	unknownsPreds, err := os.ReadFile("predicates/unknowns.yaml")
@@ -1599,94 +1585,6 @@ rules:
 		}
 		if rep, err := engine.TestRuleExamples(compileOne(t, mkPairRule(true, false)), engine.Options{RequireExamples: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].Got != "missing_control" {
 			t.Fatalf("expected removing control to fail with missing_control, got rep=%+v err=%v", rep, err)
-		}
-
-		// 2. Capability-matrix surface rejection: truncating_loop is lowered on py only.
-		unsupportedSurfaceYAML := `schema: thinmint.rules/v1
-rules:
-  - id: UnsupSurf
-    title: Truncating loop on unsupported surface
-    scope: test
-    severity: low
-    claim: cannot_fail
-    select:
-      from: test.loops
-      as: item
-      where:
-        fact: [truncating_loop, item]
-    witness: typed_value
-    risk: Risk.
-    advice: Advice.
-    examples:
-      - name: go_unsupported
-        surface: go
-        expect: match
-        files:
-          a_test.go: |
-            package p
-            import "testing"
-            func TestX(t *testing.T) {
-                if 1 != 1 { t.Fatal() }
-            }
-`
-		if rep, err := engine.TestRuleExamples(compileOne(t, unsupportedSurfaceYAML), engine.Options{}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "unsupported_surface" {
-			t.Fatalf("expected unsupported_surface failure for truncating_loop on go, got rep=%+v err=%v", rep, err)
-		}
-
-		// 2b. Negated ordinary facts do NOT become positive surface prerequisites:
-		// a rule that excludes truncating loops is legitimately satisfiable on go!
-		negatedFactYAML := `schema: thinmint.rules/v1
-rules:
-  - id: NegOrdinary
-    title: Constant check without a truncating loop
-    scope: test
-    severity: low
-    claim: cannot_fail
-    select:
-      from: test.checks
-      as: item
-      where:
-        all:
-          - fact: [check_operator, item, equal]
-          - fact: [literal, item.subject]
-          - fact: [literal, item.expected]
-          - not:
-              exists:
-                from: test.loops
-                as: loop
-                where:
-                  fact: [truncating_loop, loop]
-    witness: source_span
-    risk: Risk.
-    advice: Advice.
-    examples:
-      - name: go_match
-        surface: go
-        expect: match
-        files:
-          const_test.go: |
-            package p
-            import "testing"
-            func TestConst(t *testing.T) {
-                if 1 != 1 {
-                    t.Fatal("impossible")
-                }
-            }
-      - name: go_control
-        surface: go
-        expect: clear
-        files:
-          const_test.go: |
-            package p
-            import "testing"
-            func TestComputed(t *testing.T) {
-                if compute() != 1 {
-                    t.Fatal("wrong")
-                }
-            }
-`
-		if rep, err := engine.TestRuleExamples(compileOne(t, negatedFactYAML), engine.Options{}); err != nil || rep.Passed != 2 || len(rep.Failures) != 0 {
-			t.Fatalf("expected negated ordinary fact on go to preserve runtime semantics and pass, got rep=%+v err=%v", rep, err)
 		}
 
 		// 3. Structured witness check MUST fail when only f.Evidence prose contains the string

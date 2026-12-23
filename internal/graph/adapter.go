@@ -6,18 +6,14 @@ import (
 	"slices"
 	"strings"
 	"unsafe"
-
-	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 )
 
-// SurfaceInfo describes a registered language surface for capability
-// reporting and tooling.
+// SurfaceInfo describes a registered language surface.
 type SurfaceInfo struct {
 	Name             string
 	DisplayName      string
 	Extensions       []string
 	DefaultFramework string
-	Capabilities     map[string]CapabilityStatus
 }
 
 // adapterFlags groups boolean semantic properties of a language surface.
@@ -238,28 +234,11 @@ func adapterForPath(path string) *adapter {
 	return extensionAdapters[ext]
 }
 
-// Surfaces returns read-only metadata for every registered language surface
-// in registration order, deriving convention capabilities from built-in tables.
+// Surfaces returns every registered language surface in registration order.
 func Surfaces() []SurfaceInfo {
-	return SurfacesWith(nil)
-}
-
-// SurfacesWith returns read-only metadata for every registered language surface
-// with capabilities derived directly from running the conformance suite.
-func SurfacesWith(conventions *fw.Set) []SurfaceInfo {
-	if conventions == nil {
-		conventions = fw.Builtin()
-	}
-	bySurface := conformanceCapabilities(conventions)
 	out := make([]SurfaceInfo, 0, len(adapterOrder))
 	for _, a := range adapterOrder {
-		out = append(out, SurfaceInfo{
-			Name:             a.name,
-			DisplayName:      a.displayName,
-			Extensions:       slices.Clone(a.extensions),
-			DefaultFramework: a.defaultFramework,
-			Capabilities:     cloneSurfaceCapabilities(bySurface[a.name]),
-		})
+		out = append(out, SurfaceInfo{Name: a.name, DisplayName: a.displayName, Extensions: slices.Clone(a.extensions), DefaultFramework: a.defaultFramework})
 	}
 	return out
 }

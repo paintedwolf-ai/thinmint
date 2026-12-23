@@ -3,7 +3,6 @@ package main
 import (
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
 
 	"encoding/json"
@@ -324,7 +323,7 @@ func TestApprovedCommands(t *testing.T) {
 	plan := bundledPlanForTests(t)
 	fwSet := frameworks.Builtin()
 	wantProbe := CommandProbeExpectations{
-		LanguagesMarkdown: graph.CapabilityMatrixMarkdown(nil),
+		LanguagesMarkdown: measuredSupport(t).Markdown(),
 		CatalogDigest:     plan.Digest,
 	}
 	if len(plan.Predicates) > 0 {

@@ -14,9 +14,8 @@ var Family = invariants.Family{
 				invariants.Func("internal/graph/frameworks", "Builtin"),
 			},
 			Check: func(r *invariants.Run) {
-				mat := invariants.Capabilities(r.Corpus)
-				registered := make(map[string]bool, len(mat.Surfaces))
-				for _, s := range mat.Surfaces {
+				registered := map[string]bool{}
+				for _, s := range invariants.Surfaces(r.Corpus) {
 					registered[s.Name] = true
 				}
 				fwSet := invariants.Frameworks(r.Corpus)

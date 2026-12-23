@@ -2,12 +2,15 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -21,26 +24,33 @@ type ExampleFailure struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
-// RuleExampleCoverage reports live-catalog and capability-matrix example
-// coverage for one rule.
+// RuleExampleCoverage says on which surfaces the examples of one rule show it
+// to work. A surface that thinmint does not support yet is in none of the lists.
 type RuleExampleCoverage struct {
-	RuleID              string            `json:"rule_id"`
-	Scope               string            `json:"scope"`
-	Examples            int               `json:"examples"`
-	HasMatch            bool              `json:"has_match"`
-	HasControl          bool              `json:"has_control"`
-	HasUnknown          bool              `json:"has_unknown"`
-	SupportedSurfaces   []string          `json:"supported_surfaces"`
-	UnsupportedSurfaces map[string]string `json:"unsupported_surfaces,omitempty"`
-	CoveredSurfaces     []string          `json:"covered_surfaces,omitempty"`
-	UnknownSurfaces     []string          `json:"unknown_surfaces,omitempty"`
-	MissingSurfaces     []string          `json:"missing_surfaces,omitempty"`
+	RuleID     string `json:"rule_id"`
+	Scope      string `json:"scope"`
+	Examples   int    `json:"examples"`
+	HasMatch   bool   `json:"has_match"`
+	HasControl bool   `json:"has_control"`
+	HasUnknown bool   `json:"has_unknown"`
+	// Supported surfaces have a match and a control, and every example there
+	// has its expected outcome.
+	Supported   []string          `json:"supported"`
+	Unsupported map[string]string `json:"unsupported,omitempty"` // the reason that the rule gives
+	Missing     []string          `json:"missing,omitempty"`     // neither shown to work nor explained
 }
 
 // ExampleTestReport summarizes running inline rule examples in memory.
 type ExampleTestReport struct {
-	Total    int                   `json:"total"`
-	Passed   int                   `json:"passed"`
+	Total  int `json:"total"`
+	Passed int `json:"passed"`
+	// Unmeasured examples are in a language that is not supported yet.
+	Unmeasured int `json:"unmeasured,omitempty"`
+	// Explained examples have another outcome than expected on a surface for
+	// which the rule gives a reason.
+	Explained int `json:"explained,omitempty"`
+	// Facts names the surfaces with an example in which the fact holds.
+	Facts    map[string][]string   `json:"facts,omitempty"`
 	Failures []ExampleFailure      `json:"failures,omitempty"`
 	Coverage []RuleExampleCoverage `json:"coverage,omitempty"`
 }
@@ -49,7 +59,7 @@ type ExampleTestReport struct {
 // without touching disk or executing scanned code. Outcomes (match, clear,
 // unknown) are derived independently for ONLY the selected rule and target
 // declaration under production scope (test, assertion, family, change) and
-// structured witness semantics, checked against the capability matrix.
+// structured witness semantics.
 func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 	for _, id := range o.Rules {
 		if !slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.ID == id }) {
@@ -60,27 +70,36 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	reg := Registry()
-	allSurfaces := graph.SurfacesWith(nil)
-	allSurfaceNames := make([]string, 0, len(allSurfaces))
-	surfaceCaps := map[string]map[string]graph.CapabilityStatus{}
-	for _, s := range allSurfaces {
-		allSurfaceNames = append(allSurfaceNames, s.Name)
-		surfaceCaps[s.Name] = s.Capabilities
+	var measured []string
+	unmeasured := map[string]bool{}
+	for _, l := range language.Waiting() {
+		unmeasured[l.Name] = !o.AllLanguages
 	}
-	factSurfaces, factReasons := factEligibility(reg.FactDocs, conventions)
-	rep := &ExampleTestReport{}
+	for _, s := range language.Surfaces() {
+		if !unmeasured[s.Name] {
+			measured = append(measured, s.Name)
+		}
+	}
+	rep := &ExampleTestReport{Facts: map[string][]string{}}
+	holds := func(a *arena, surface string) func(string, []any) query.Truth {
+		return func(name string, args []any) query.Truth {
+			truth := a.fact(name, args)
+			if truth == query.True && !slices.Contains(rep.Facts[name], surface) {
+				rep.Facts[name] = append(rep.Facts[name], surface)
+			}
+			return truth
+		}
+	}
 	for _, rule := range p.Rules {
 		if len(o.Rules) > 0 && !slices.Contains(o.Rules, rule.ID) {
 			continue
 		}
-		supportedSurfaces, unsupportedSurfaces := p.RuleSurfaceSupport(rule.ID, allSurfaceNames, factSurfaces, factReasons)
 		cov := RuleExampleCoverage{
-			RuleID:              rule.ID,
-			Scope:               rule.Scope,
-			Examples:            len(rule.Examples),
-			SupportedSurfaces:   supportedSurfaces,
-			UnsupportedSurfaces: unsupportedSurfaces,
+			RuleID:      rule.ID,
+			Scope:       rule.Scope,
+			Examples:    len(rule.Examples),
+			Supported:   []string{},
+			Unsupported: map[string]string{},
 		}
 		if o.RequireExamples && len(rule.Examples) == 0 {
 			rep.Total++
@@ -90,13 +109,20 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				Got:    "no_examples",
 				Detail: "rule has no inline examples",
 			})
-			cov.MissingSurfaces = append([]string(nil), supportedSurfaces...)
+			cov.Missing = slices.Clone(measured)
 			rep.Coverage = append(rep.Coverage, cov)
 			continue
 		}
 		surfMatch := map[string]bool{}
 		surfControl := map[string]bool{}
-		surfUnknown := map[string]bool{}
+		shown := map[string]bool{}   // the surface has an example
+		differs := map[string]bool{} // an example there has another outcome than expected
+		for _, surface := range slices.Sorted(maps.Keys(rule.Unsupported)) {
+			if !slices.Contains(measured, surface) && !unmeasured[surface] {
+				rep.Total++
+				rep.Failures = append(rep.Failures, ExampleFailure{RuleID: rule.ID, Surface: surface, Expect: "surface", Got: "invalid_surface", Detail: fmt.Sprintf("unknown surface %q", surface)})
+			}
+		}
 		for _, ex := range rule.Examples {
 			switch ex.Expect {
 			case "match":
@@ -106,8 +132,14 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			case "unknown":
 				cov.HasUnknown = true
 			}
+			if unmeasured[ex.Surface] {
+				rep.Unmeasured++
+				continue
+			}
 			rep.Total++
+			shown[ex.Surface] = true
 			fail := func(got, detail string) {
+				differs[ex.Surface] = true
 				rep.Failures = append(rep.Failures, ExampleFailure{
 					RuleID:  rule.ID,
 					Example: ex.Name,
@@ -117,12 +149,8 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					Detail:  detail,
 				})
 			}
-			if _, ok := surfaceCaps[ex.Surface]; !ok {
+			if !slices.Contains(measured, ex.Surface) {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
-				continue
-			}
-			if ex.Expect == "match" && !slices.Contains(supportedSurfaces, ex.Surface) {
-				fail("unsupported_surface", fmt.Sprintf("surface %q is not supported for rule %s", ex.Surface, rule.ID))
 				continue
 			}
 
@@ -237,7 +265,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.tracked = tracked
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, a.fact)
+					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -272,7 +300,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					family := a.family(famTests)
 					g := &Group{Declaration: famTests[0].Span, Test: famTests[0].Name}
 					roots := fields{"family": family, "families": []*node{family}}
-					res, err := p.EvalRule(rule.ID, "family", roots, a.fact)
+					res, err := p.EvalRule(rule.ID, "family", roots, holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -316,7 +344,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.fileTests = testsByFile[t.Path]
 					a.tracked = tracked
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "change", a.revision(change), a.fact)
+					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -343,6 +371,12 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				got = "match"
 			} else if ruleUnknown {
 				got = "unknown"
+			}
+			if got != ex.Expect && got != "match" && rule.Unsupported[ex.Surface] != "" {
+				// A match is never excused, since it would be a false finding.
+				differs[ex.Surface] = true
+				rep.Explained++
+				continue
 			}
 			if got != ex.Expect {
 				fail(got, "")
@@ -396,19 +430,23 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				surfMatch[ex.Surface] = true
 			} else if ex.Expect == "clear" {
 				surfControl[ex.Surface] = true
-			} else if ex.Expect == "unknown" {
-				surfUnknown[ex.Surface] = true
 			}
 			rep.Passed++
 		}
-		for _, s := range supportedSurfaces {
-			if surfUnknown[s] {
-				cov.UnknownSurfaces = append(cov.UnknownSurfaces, s)
-			}
-			if surfMatch[s] && surfControl[s] {
-				cov.CoveredSurfaces = append(cov.CoveredSurfaces, s)
-			} else {
-				cov.MissingSurfaces = append(cov.MissingSurfaces, s)
+		for _, surface := range measured {
+			works := surfMatch[surface] && surfControl[surface] && !differs[surface]
+			reason := rule.Unsupported[surface]
+			switch {
+			case works && reason != "":
+				rep.Total++
+				rep.Failures = append(rep.Failures, ExampleFailure{RuleID: rule.ID, Surface: surface, Expect: "unsupported", Got: "supported", Detail: "the examples pass, so remove the reason " + strconv.Quote(reason)})
+				cov.Supported = append(cov.Supported, surface)
+			case works:
+				cov.Supported = append(cov.Supported, surface)
+			case reason != "":
+				cov.Unsupported[surface] = reason
+			default:
+				cov.Missing = append(cov.Missing, surface)
 			}
 		}
 		if o.RequireExamples {
@@ -431,34 +469,26 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				})
 			}
 		}
-		if o.RequireSurfaces {
-			for _, surf := range cov.MissingSurfaces {
+		// A bundled rule answers for every surface, a rule of a user for those
+		// that its examples name.
+		for _, surface := range cov.Missing {
+			if o.RequireSurfaces || o.RequireExamples && cov.HasMatch && cov.HasControl && shown[surface] {
 				rep.Total++
 				rep.Failures = append(rep.Failures, ExampleFailure{
 					RuleID:  rule.ID,
-					Surface: surf,
+					Surface: surface,
 					Expect:  "match+clear",
 					Got:     "missing_surface",
-					Detail:  fmt.Sprintf("supported surface %q lacks a passing match+clear pair", surf),
+					Detail:  fmt.Sprintf("surface %q has no passing match and control, and no reason under unsupported", surface),
 				})
-			}
-		} else if o.RequireExamples && cov.HasMatch && cov.HasControl {
-			for _, surf := range supportedSurfaces {
-				if (surfMatch[surf] || surfControl[surf] || surfUnknown[surf]) && !(surfMatch[surf] && surfControl[surf]) {
-					rep.Total++
-					rep.Failures = append(rep.Failures, ExampleFailure{
-						RuleID:  rule.ID,
-						Surface: surf,
-						Expect:  "match+clear",
-						Got:     "missing_surface",
-						Detail:  fmt.Sprintf("surface %q lacks a passing match+clear pair", surf),
-					})
-				}
 			}
 		}
 		rep.Coverage = append(rep.Coverage, cov)
 	}
-	if rep.Total == 0 {
+	for _, surfaces := range rep.Facts {
+		slices.Sort(surfaces)
+	}
+	if rep.Total == 0 && rep.Unmeasured == 0 {
 		return nil, fmt.Errorf("no rule examples were executed")
 	}
 	return rep, nil

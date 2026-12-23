@@ -6,12 +6,48 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
+var bundledSupport = sync.OnceValues(func() (*engine.Support, error) {
+	plan, err := compile("", false)
+	if err != nil {
+		return nil, err
+	}
+	return engine.MeasureSupport(plan, nil)
+})
+
+func measuredSupport(t *testing.T) *engine.Support {
+	t.Helper()
+	s, err := bundledSupport()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// Every language that a bundled example names must be registered, so that a
+// missing entry cannot drop one from the table without notice.
+func TestExampleLanguagesAreRegistered(t *testing.T) {
+	registered := map[string]bool{}
+	for _, l := range measuredSupport(t).Languages {
+		registered[l.Name] = true
+	}
+	missing := map[string]bool{}
+	for _, r := range bundledPlanForTests(t).Rules {
+		for _, ex := range r.Examples {
+			if !registered[ex.Surface] && !missing[ex.Surface] {
+				missing[ex.Surface] = true
+				t.Errorf("examples use the language %q, which is neither supported nor listed as unsupported", ex.Surface)
+			}
+		}
+	}
+}
+
+func TestAnalysisDocSupportCurrent(t *testing.T) {
 	raw, err := os.ReadFile("docs/analysis.md")
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +67,7 @@ func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
 		t.Fatalf("docs/analysis.md missing end marker %q", end)
 	}
 	got := rest[:stop]
-	want := graph.CapabilityMatrixMarkdown(nil)
+	want := measuredSupport(t).Markdown()
 	if got != want {
 		t.Fatalf("docs/analysis.md supported-surfaces table is stale; regenerate with `thinmint languages --format markdown`\ngot:\n%s\nwant:\n%s", got, want)
 	}
@@ -61,7 +97,7 @@ func TestLanguagesCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("languages text failed: %v", err)
 	}
-	if textOut != graph.DescribeLanguages(nil) {
+	if textOut != measuredSupport(t).Text() {
 		t.Errorf("languages text output mismatch")
 	}
 
@@ -69,7 +105,7 @@ func TestLanguagesCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("languages markdown failed: %v", err)
 	}
-	if mdOut != graph.CapabilityMatrixMarkdown(nil) {
+	if mdOut != measuredSupport(t).Markdown() {
 		t.Errorf("languages markdown output mismatch")
 	}
 

@@ -87,7 +87,7 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, out *read
 	if err != nil {
 		return "error", err.Error(), r
 	}
-	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}})
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}, AllLanguages: true})
 	if err != nil {
 		return "error", err.Error(), r
 	}

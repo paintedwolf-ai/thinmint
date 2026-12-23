@@ -9,8 +9,6 @@ type FactMeta struct {
 	Question    string
 	Description string
 	UnknownWhen string
-	Capability  string
-	Surfaces    []string
 }
 
 type Registry struct {
@@ -64,6 +62,7 @@ type Rule struct {
 	Risk           string            `json:"risk"`
 	Advice         string            `json:"advice"`
 	AdviceVariants map[string]string `json:"advice_variants,omitempty"`
+	Unsupported    map[string]string `json:"unsupported,omitempty"` // why the rule does not work on a surface
 	Witness        string            `json:"witness"`
 	Examples       []Example         `json:"examples,omitempty"`
 	Span           Span              `json:"span"`

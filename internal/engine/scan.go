@@ -19,6 +19,7 @@ type Options struct {
 	Diagnostics             bool
 	RequireExamples         bool
 	RequireSurfaces         bool
+	AllLanguages            bool // run rule examples in languages that are not supported yet too
 	OrderByClaim            bool
 	Paths                   []string
 	Workers, Limit          int

@@ -27,7 +27,6 @@ var Family = invariants.Family{Name: "frontend", Invariants: []invariants.Invari
 		Name:  "code-does-not-branch-on-a-surface",
 		Claim: "Go code compares no value with a surface name, so a difference between languages is a declared rule every stage reads the same way.",
 		Exempt: []invariants.Exemption{
-			{Key: "internal/engine", Reason: "LC07: Capability support is decided for each surface in code instead of by the conformance pairs."},
 			{Key: "internal/graph", Reason: "LC07: Lowering and support compare surface names instead of reading language rules."},
 		},
 		Anchors: []invariants.Anchor{

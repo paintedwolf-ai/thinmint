@@ -248,7 +248,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope about severity claim gate risk advice advice_variants select witness examples")
+		s.keys("id title scope about severity claim gate risk advice advice_variants select witness unsupported examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) {
 			s.get("id").fail("invalid rule ID %s", name)
@@ -295,6 +295,18 @@ func (c *compiler) define(s *syntax, kind string) {
 			r.About = ab.str()
 			if !slices.Contains(aboutScopes, r.About) {
 				ab.fail("invalid about scope %q (want %s)", r.About, strings.Join(aboutScopes, ", "))
+			}
+		}
+		if un := s.object["unsupported"]; un != nil {
+			if len(un.object) == 0 {
+				un.fail("unsupported must map a surface to a reason")
+			}
+			r.Unsupported = make(map[string]string, len(un.object))
+			for surface, reason := range un.object {
+				if strings.TrimSpace(reason.str()) == "" {
+					reason.fail("unsupported needs a reason for %s", surface)
+				}
+				r.Unsupported[surface] = reason.str()
 			}
 		}
 		if exNode := s.object["examples"]; exNode != nil {

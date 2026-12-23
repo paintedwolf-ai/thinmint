@@ -72,12 +72,6 @@ func Shared() (*Corpus, error) {
 	return shared.corpus, shared.err
 }
 
-// Matrix holds the registered surfaces and shared capability definitions.
-type Matrix struct {
-	Surfaces     []graph.SurfaceInfo
-	Capabilities []graph.CapabilityInfo
-}
-
 // Registry returns thinmint's fact registry, memoized on c.
 func Registry(c *Corpus) query.Registry {
 	return Part(c, "fact registry", func() (query.Registry, error) {
@@ -100,16 +94,14 @@ func Frameworks(c *Corpus) *frameworks.Set {
 	})
 }
 
-// Capabilities returns the registered surface capability matrix, memoized on c.
-func Capabilities(c *Corpus) Matrix {
-	return Part(c, "capability matrix", func() (Matrix, error) {
-		fw := Frameworks(c)
-		surfaces := graph.SurfacesWith(fw)
-		caps := graph.Capabilities()
-		if len(surfaces) == 0 || len(caps) == 0 {
-			return Matrix{}, fmt.Errorf("capability matrix is empty (%d surfaces, %d capabilities)", len(surfaces), len(caps))
+// Surfaces returns the registered language surfaces, memoized on c.
+func Surfaces(c *Corpus) []graph.SurfaceInfo {
+	return Part(c, "language surfaces", func() ([]graph.SurfaceInfo, error) {
+		surfaces := graph.Surfaces()
+		if len(surfaces) == 0 {
+			return nil, fmt.Errorf("no language surface is registered")
 		}
-		return Matrix{Surfaces: surfaces, Capabilities: caps}, nil
+		return surfaces, nil
 	})
 }
 

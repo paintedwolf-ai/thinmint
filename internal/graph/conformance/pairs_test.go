@@ -152,8 +152,8 @@ func accepts(detail, value string) bool {
 }
 
 // judge says what is wrong with a case, given the outcome the engine reported.
-// An exemption covers a wrong outcome, or a surface that does not support the
-// fact yet. A case that could not be evaluated is always wrong.
+// An exemption covers a wrong outcome. A case that could not be evaluated is
+// always wrong.
 func (c *pairCase) judge(got, detail string) string {
 	if got == "evidence_mismatch" && c.Value != nil {
 		got = "match with another value"
@@ -161,7 +161,7 @@ func (c *pairCase) judge(got, detail string) string {
 			got, detail = "match", ""
 		}
 	}
-	evaluated := slices.Contains(pairOutcomes, got) || got == "match with another value" || got == "unsupported_surface"
+	evaluated := slices.Contains(pairOutcomes, got) || got == "match with another value"
 	right := slices.Contains(c.Expect, got)
 	switch {
 	case !evaluated:
@@ -251,7 +251,7 @@ func TestConformancePairs(t *testing.T) {
 	if len(ids) != len(examples) {
 		t.Fatalf("pairs name rules that do not exist: have %v of %d", ids, len(examples))
 	}
-	rep, err := engine.TestRuleExamples(plan, engine.Options{Rules: ids})
+	rep, err := engine.TestRuleExamples(plan, engine.Options{Rules: ids, AllLanguages: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,8 +289,6 @@ func TestPairExemptions(t *testing.T) {
 		{"wrong outcome", clear, "match", "", false},
 		{"exempt wrong outcome", exempt, "match", "", true},
 		{"stale exemption", exempt, "clear", "", false},
-		{"surface without support", clear, "unsupported_surface", "", false},
-		{"exempt surface without support", exempt, "unsupported_surface", "", true},
 		{"exemption hides no broken fixture", exempt, "parse_error", "", false},
 		{"exemption hides no missing test", exempt, "missing_target", "", false},
 		{"match with the value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative aa"]`, true},

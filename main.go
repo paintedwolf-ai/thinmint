@@ -16,7 +16,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -161,11 +160,18 @@ func run(args []string) error {
 		if !spec.SupportsFormat(*format) {
 			return fmt.Errorf("invalid format")
 		}
-		switch *format {
-		case "text":
-			fmt.Print(graph.DescribeLanguages(nil))
-		case "markdown":
-			fmt.Print(graph.CapabilityMatrixMarkdown(nil))
+		plan, err := compile("", false)
+		if err != nil {
+			return err
+		}
+		support, err := engine.MeasureSupport(plan, conventions)
+		if err != nil {
+			return err
+		}
+		if *format == "markdown" {
+			fmt.Print(support.Markdown())
+		} else {
+			fmt.Print(support.Text())
 		}
 		return nil
 	}
@@ -189,13 +195,21 @@ func run(args []string) error {
 				return errors.New(usage)
 			}
 		}
-		switch order {
-		case "entity":
-			fmt.Print(engine.Registry().Reference())
-		case "question":
-			fmt.Print(engine.Registry().ReferenceByQuestion())
-		default:
+		if order != "entity" && order != "question" {
 			return fmt.Errorf("invalid --by value %q (expected entity or question)", order)
+		}
+		plan, err := compile("", false)
+		if err != nil {
+			return err
+		}
+		rep, err := engine.TestRuleExamples(plan, o)
+		if err != nil {
+			return err
+		}
+		if order == "entity" {
+			fmt.Print(engine.Registry().Reference(rep.Facts))
+		} else {
+			fmt.Print(engine.Registry().ReferenceByQuestion(rep.Facts))
 		}
 		return nil
 	}
@@ -232,6 +246,12 @@ func run(args []string) error {
 			_ = json.NewEncoder(os.Stdout).Encode(rep)
 		} else {
 			fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total)
+			if rep.Explained > 0 {
+				fmt.Printf("%d differ where the rule says that it does not work\n", rep.Explained)
+			}
+			if rep.Unmeasured > 0 {
+				fmt.Printf("%d not run, in languages that are not supported yet\n", rep.Unmeasured)
+			}
 			for _, f := range rep.Failures {
 				fmt.Fprintf(os.Stderr, "FAIL %s/%s (%s): expect %s, got %s %s\n", f.RuleID, f.Example, f.Surface, f.Expect, f.Got, f.Detail)
 			}

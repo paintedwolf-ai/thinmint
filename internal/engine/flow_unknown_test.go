@@ -507,7 +507,7 @@ func TestFlowAndUnknownFactsClassifiedAndDocumented(t *testing.T) {
 		if meta.Class != FactClassPrimitive {
 			t.Fatalf("fact %q class = %q, want %q", name, meta.Class, FactClassPrimitive)
 		}
-		if meta.Description == "" || meta.UnknownWhen == "" || len(meta.Surfaces) == 0 {
+		if meta.Description == "" || meta.UnknownWhen == "" {
 			t.Fatalf("fact %q missing WB06 metadata: %+v", name, meta)
 		}
 	}
