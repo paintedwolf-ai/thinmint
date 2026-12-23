@@ -216,8 +216,8 @@ func (w spread) placed(v, by *graph.Value) (out []*slot) {
 	return out
 }
 
-// reached says that something here leads to a literal.
-func (w *state) reached(v *graph.Value) bool {
+// isHeld says that something here leads to a literal.
+func (w *state) isHeld(v *graph.Value) bool {
 	return w.held(w.now.env, v) || slices.ContainsFunc(w.containers[v], w.reached)
 }
 
