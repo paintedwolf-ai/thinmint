@@ -5,12 +5,17 @@ import "slices"
 // RunsInAnother reports whether a test of the file other than t runs the place of
 // c on a path on which it passes. The rows of a declaration are different tests,
 // and so are those that call one helper. It is unknown where one of them may run
-// it, and where c is in a helper that other files can call and this one does not run.
+// it, and where c is in a helper that a test gives to other code, or that other files
+// can call, and no test here runs it.
 func (t *Test) RunsInAnother(c *Check, file []*Test) (runs, known bool) {
 	within := func(o *Test) bool { return o.Path == c.Path && o.Start <= c.Start && c.End <= o.End }
 	inTest := slices.ContainsFunc(file, within)
 	open := !inTest && (c.ByFiles || t.Path != c.Path)
 	for _, o := range file {
+		// Other code may call it with arguments that no test shows.
+		open = open || o != nil && !o.Skipped && slices.ContainsFunc(o.Handed, func(h Span) bool {
+			return h.Path == c.Path && h.Start <= c.Start && c.End <= h.End
+		})
 		if o == nil || o == t || o.Skipped || inTest && !within(o) {
 			continue
 		}
