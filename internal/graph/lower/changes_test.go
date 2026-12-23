@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -120,6 +121,29 @@ func TestConditionIsRecordedOnce(t *testing.T) {
 		}
 		if calls != 1 {
 			t.Errorf("%d calls of next in %s", calls, times)
+		}
+	}
+}
+
+// A loop that counts up to the size of a list says as much of its first round as
+// one that goes through the list.
+func TestCountingSaysWhatGoingThroughSays(t *testing.T) {
+	const rest = "func made() []int { return given }\nvar given []int"
+	for _, list := range []string{"away()", "made()", "given", "[]int{}", "[]int{1, 2}", "append(given, 1)"} {
+		says := func(loop string) string {
+			test := testOf(t, "go", "xs := "+list+"\n"+loop+" { t.Log(xs) }", rest)
+			var out []string
+			for _, p := range test.Paths {
+				for _, v := range p.Visits {
+					out = append(out, fmt.Sprint(v.Iterations, p.Unknown))
+				}
+			}
+			slices.Sort(out)
+			return strings.Join(slices.Compact(out), ", ")
+		}
+		through, counted := says("for range xs"), says("for i := 0; i < len(xs); i++")
+		if through != counted || through == "" {
+			t.Errorf("%s: %q through the list, and %q by counting", list, through, counted)
 		}
 	}
 }
@@ -279,6 +303,9 @@ var changes = []change{
 	{name: "loop up to a bound that is not known", surface: "go",
 		changed: "for i := 0; i < bound(); i++ { return }", now: maybe,
 		control: "for i := 0; i < 8192; i++ { return }", still: always},
+	{name: "loop up to the size of a list", surface: "go",
+		changed: "xs := []int{}\nfor i := 0; i < len(xs); i++ { return }", now: never,
+		control: "xs := []int{7}\nfor i := 0; i < len(xs); i++ { return }", still: always},
 	{name: "while up to nothing", surface: "py",
 		changed: "i = 0\nwhile i < 0:\n    return", now: never,
 		control: "i = 0\nwhile i < 3:\n    return", still: always},

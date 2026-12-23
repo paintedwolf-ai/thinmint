@@ -223,18 +223,45 @@ func (l *looping) counter(test syntax.Node) *slot {
 	return nil
 }
 
-// withoutRound is the way on which a loop that counts never runs its body. It is
-// open if the first value does not decide the condition.
+// withoutRound is the way on which a loop that counts never runs its body. Where
+// the first value does not decide the condition, the bound answers as a list
+// would that is gone through.
 func (l *looping) withoutRound(none flow, test syntax.Node) flow {
-	if none.live() && l.now.live() {
-		none = none.doubtful()
-		l.tell(unknown{reason: "whether a condition holds in the first round", at: test, extent: graph.VariableExtent, ofPath: true})
-	}
 	none.paths = slices.Clone(none.paths)
+	if none.live() && l.now.live() {
+		least, most, bound := l.upTo(l.facts.Guard)
+		switch {
+		case least > 0:
+			return flow{env: none.env}
+		case most == 0:
+			l.now = flow{env: l.now.env}
+		case !l.mayBeEmpty(bound, map[*graph.Value]bool{}):
+			none = none.doubtful()
+			l.tell(unknown{reason: "whether a condition holds in the first round", at: test, extent: graph.VariableExtent, ofPath: true})
+		}
+	}
 	for i := range none.paths {
 		l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 	}
 	return none
+}
+
+// upTo is how often a loop runs that counts from zero up to a bound, and what the
+// bound is: a value, or the list whose size it is. most is below zero if nothing
+// is known.
+func (l *looping) upTo(guard *graph.Value) (least, most int, bound *graph.Value) {
+	if guard == nil || guard.Kind != expressionKind || guard.Name != symbol(syntax.OpLt) || len(guard.Args) != 2 {
+		return 0, -1, nil
+	}
+	bound = guard.Args[1]
+	if bound.SizeOf == nil {
+		return 0, -1, bound
+	}
+	if from, ok := l.whole(guard.Args[0]); !ok || from != 0 {
+		return 0, -1, bound.SizeOf
+	}
+	least, most = l.size(bound.SizeOf)
+	return least, most, bound.SizeOf
 }
 
 // iteration runs a body. A continue reaches its end, and a break is returned.
