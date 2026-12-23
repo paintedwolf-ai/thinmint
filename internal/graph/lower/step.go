@@ -308,7 +308,7 @@ func (r *reading) iterates(s checks.Step, v *graph.Value) {
 	case v.IterKind == graph.IteratorPreserving:
 		v.IterSources = v.IterSources[:1]
 	}
-	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v) {
+	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
 		v.Iterates(least, most)
 	}
 }

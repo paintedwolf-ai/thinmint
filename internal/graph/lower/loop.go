@@ -106,9 +106,12 @@ func (l *looping) single(guard *graph.Value) *graph.Value {
 func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	l.facts.Guard, l.facts.Items = guard, true
 	least, most := l.size(guard)
-	unsure := least == 0 && most != 0 && !l.mayBeEmpty(guard)
+	unsure := least == 0 && most != 0 && !l.mayBeEmpty(guard, map[*graph.Value]bool{})
 	if unsure && guard != nil {
 		guard.Iterates(least, most)
+	}
+	if unsure {
+		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent})
 	}
 	base := l.fork()
 	none := flow{env: base.push()}
@@ -241,21 +244,24 @@ func (l *looping) carried() {
 // elements. That holds for what the test is given and for a call that nothing
 // describes. Where the source has the elements, and only this reading does not
 // follow them, it is not known.
-func (w *knowledge) mayBeEmpty(v *graph.Value) bool {
+func (w *knowledge) mayBeEmpty(v *graph.Value, seen map[*graph.Value]bool) bool {
 	switch {
 	case v == nil || v.Unknown:
 		return false
+	case seen[v]:
+		return true // or the answer is no already
 	case v.IterKind == graph.IteratorUnknown:
 		return false
 	case v.IterKind != graph.IteratorNone:
+		seen[v] = true
 		return !slices.ContainsFunc(v.IterSources, func(of *graph.Value) bool {
 			least, _ := w.size(of)
-			return least == 0 && !w.mayBeEmpty(of)
+			return least == 0 && !w.mayBeEmpty(of, seen)
 		})
 	case v.Kind == "id":
 		return !w.about[v].outside
 	case v.Kind == "comprehension" && len(v.Args) > 0:
-		return w.mayBeEmpty(v.Args[0])
+		return w.mayBeEmpty(v.Args[0], seen)
 	case v.Kind != "call" || v.Origin == nil || !v.Origin.Unknown || v.Origin.Target != "":
 		return false
 	case v.Receiver != nil:

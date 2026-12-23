@@ -184,6 +184,8 @@ func TestReplacedConstants(t *testing.T) {
 		"started":                        {"patch('shop.LIMIT', 5).start()\n    assert shop.LIMIT == other", "5"},
 		"not started":                    {"patch('shop.LIMIT', 5)\n    assert shop.LIMIT == other", "3 shop.LIMIT"},
 		"after the patch has ended":      {"with patch('shop.LIMIT', 5):\n        pass\n    assert shop.LIMIT == other", "3 shop.LIMIT"},
+		"after one that two ways give":   {"p, q = patch('shop.LIMIT', 5), patch('shop.LIMIT', 6)\n    a = p if name else q\n    b = a if target else p\n    with b:\n        pass\n    assert shop.LIMIT == other", "3 shop.LIMIT"},
+		"during one that two ways give":  {"p, q = patch('shop.LIMIT', 5), patch('shop.LIMIT', 6)\n    a = p if name else q\n    b = a if target else p\n    with b:\n        assert shop.LIMIT == other", "unknown"},
 		"read by a function":             {"monkeypatch.setattr(shop, 'LIMIT', 5)\n    assert shop.limit() == other", "unknown shop.limit()"},
 		"by its own name in this module": {"monkeypatch.setattr('test_shop.LIMIT', 5)\n    assert LIMIT == other", "5"},
 	} {

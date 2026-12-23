@@ -100,11 +100,12 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	}
 	reach = append(reach, w.elsewhere(by)...)
 	held := w.inside(reach)
+	looked := map[*graph.Value]bool{}
 	for _, x := range reach {
 		if x == nil {
 			continue
 		}
-		for _, d := range (stage{&c.state}).among(x) {
+		for _, d := range (stage{&c.state}).among(x, looked) {
 			stage{&c.state}.doubted(d, by)
 		}
 		if slices.Contains(arguments, x) {

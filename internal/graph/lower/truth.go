@@ -28,34 +28,56 @@ func symbol(op syntax.Operator) string {
 
 // truth says whether a value is true in a condition on this path.
 func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
+	return truths{w, p, map[*graph.Value]answered{}}.of(v)
+}
+
+// truths reads conditions that share parts on one path, each part once.
+type truths struct {
+	*state
+	path  *path
+	known map[*graph.Value]answered
+}
+
+type answered struct{ is, known bool }
+
+func (t truths) of(v *graph.Value) (is, known bool) {
+	a, ok := t.known[v]
+	if !ok {
+		a.is, a.known = t.read(t.path, v)
+		t.known[v] = a
+	}
+	return a.is, a.known
+}
+
+func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
 		return c.truth, true
 	}
-	v = w.on(p, v)
+	v = t.on(p, v)
 	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
 		return c.truth, true
 	}
-	if lit := w.about[v].literal; lit != nil {
-		return truthOf(*lit, w.rules.ValueFalsy)
+	if lit := t.about[v].literal; lit != nil {
+		return truthOf(*lit, t.rules.ValueFalsy)
 	}
 	if v.Kind != expressionKind {
 		return v.AlwaysTruthy, v.AlwaysTruthy
 	}
 	switch {
 	case v.Name == "!" && len(v.Args) == 1:
-		is, known = w.truth(p, v.Args[0])
+		is, known = t.of(v.Args[0])
 		return !is, known
 	case composed(v):
 		// The right part decides only where the left one does not.
 		or := v.Name == symbol(syntax.OpOr)
-		if is, known = w.truth(p, v.Args[0]); known && is == or {
+		if is, known = t.of(v.Args[0]); known && is == or {
 			return is, true
 		}
-		right, sure := w.truth(p, v.Args[1])
+		right, sure := t.of(v.Args[1])
 		return right, sure && (known || right == or)
 	case len(v.Args) == 2:
-		a, b := w.on(p, v.Args[0]), w.on(p, v.Args[1])
-		x, y := w.about[a].literal, w.about[b].literal
+		a, b := t.on(p, v.Args[0]), t.on(p, v.Args[1])
+		x, y := t.about[a].literal, t.about[b].literal
 		if x != nil && y != nil {
 			return compare(v.Name, *x, *y)
 		}

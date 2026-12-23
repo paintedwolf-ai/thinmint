@@ -54,6 +54,11 @@ func readCore(files map[string]string) (*reading, error) {
 			return nil, err
 		}
 		out.unclassified += len(open)
+		for _, t := range tests {
+			if len(t.Unknowns) == 0 && slices.ContainsFunc(t.Paths, func(p *graph.Path) bool { return p.Unknown }) {
+				return nil, fmt.Errorf("%s: a path of %s is unknown without a reason", tree.Path(), t.Path)
+			}
+		}
 		if len(tests) > 0 {
 			out.tests[tree.Path()] = tests
 		}
