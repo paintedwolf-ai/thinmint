@@ -92,6 +92,9 @@ func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
 	}
 	v := c.operation()
 	v.Origin.Unknown = true
+	if on := r.heldBy(n); on != nil && on.DoubleAutoMembers {
+		r.perhapsAnother(v)
+	}
 	r.unknown(unknown{reason: "a link without a meaning", at: e.Gaps[0].At, extent: graph.CallExtent, call: v.Origin, reach: append(reach, c.values()...), mayCheck: true, mayExit: true, replaces: true})
 	return v
 }
@@ -136,6 +139,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	if ofDouble(s) {
 		return doubles{r}.step(s, operands)
 	}
+	if s.Kind == frameworks.Interaction {
+		s, subject, operands = r.received(s, subject)
+	}
 	if subject != nil && s.Subject.View == "size" {
 		subject = r.size(s.At, subject)
 	}
@@ -155,8 +161,17 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	case "comparison":
 		return r.compares(s, subject, operands)
 	case "check":
+		if s.Row.Evaluated == "verified" {
+			r.expects(s, subject, operands)
+			return subject
+		}
 		return r.check(s, subject, operands)
+	case "verify":
+		return r.verifies(s, subject)
 	case "step":
+		if s.Row.Returns == "record" {
+			return r.calls(s.At, subject)
+		}
 		return subject
 	case "failure":
 		what := raised(s.Row.Throws)

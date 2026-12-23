@@ -48,10 +48,11 @@ func TestUnchangedTestsOfAChangedFile(t *testing.T) {
 			head + "def test_a():\n    assert bump(1) < 3\ndef test_b():\n    assert bump(2) > 1\ndef test_c():\n    assert other(2) == 4\n",
 			report{tests: 1, changes: map[string]string{"test_c": "modified"}},
 		},
+		// Before, no common value was found, which does not prove that none exists.
 		"the third case went away": {
 			head + "def test_a():\n    assert bump(1) < 3\ndef test_b():\n    assert bump(2) > 1\ndef test_c():\n    assert bump(7) == 8\n",
 			head + "def test_a():\n    assert bump(1) < 3\ndef test_b():\n    assert bump(2) > 1\n",
-			report{family: true, newOne: true, changes: map[string]string{"test_a": "sibling", "test_b": "sibling"}},
+			report{family: true, changes: map[string]string{"test_a": "sibling", "test_b": "sibling"}},
 		},
 		"a helper in the file changed": {
 			head + helper("n + 1") + "def test_calls():\n    assert helper(1) == 2\ndef test_not():\n    assert True\n",
@@ -84,7 +85,7 @@ func TestUnchangedTestsOfAChangedFile(t *testing.T) {
 				for _, f := range g.Findings {
 					if f.Rule.ID == "T308" {
 						family, newOne = true, r.IsNewFinding(g, f.ID)
-					} else if g.Change == "sibling" && f.Rule.Scope == "test" {
+					} else if g.Change == "sibling" && f.Rule.Scope == "test" && f.Rule.ID != "T633" { // T633 asks about the whole file
 						t.Errorf("%s did not change and is reported by %s", g.Test, f.Rule.ID)
 					}
 				}

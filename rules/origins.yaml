@@ -3982,6 +3982,8 @@ rules:
     where:
       all:
       - fact: [check_operator, item, interaction]
+      - not:
+          fact: [check_variant, item, negated]
       - exists:
           from: item.operands
           as: arg

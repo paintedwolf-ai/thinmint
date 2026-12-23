@@ -1103,6 +1103,10 @@ its configuration, a plugin of its own, a declaration or a type, that decides. I
 reaches every claim that relies on it, also through a double or a hook. A claim
 that would be the same without the assumption does not carry it.
 
+The engine adds one reason: a path that passes a call whose end is not known holds
+only if the call returns. This counts for the path that a finding is about and for
+each path that its proof rests on. One function lists what a finding relies on.
+
 An identity is never established by spelling, letter case, file name or the
 framework a file appears to use.
 
@@ -1383,7 +1387,7 @@ not leave it.
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
 `message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`,
 `predicate`, `arguments`, `call`, `handle`, `key`, `count`, `position`,
-`limit` and `result`. The sources
+`limit`, `result` and `member`. The sources
 are:
 
 | Source | Example |
@@ -1412,6 +1416,9 @@ are:
   the effect.
 - A `key` is compared for its presence, beside an `expected` value for what it holds.
   With `path: true` it is a text that names a key inside a key.
+- `{member: labeled}` belongs to what makes a double. Each argument with a label that
+  nothing else takes sets the member of that name, and the other members are what
+  `members` says.
 - A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
@@ -1662,6 +1669,23 @@ value. What is set with `once` covers one call, and the calls after it use what 
 before. A configured value wins over the original. A function that a double runs
 calls the original only if it reaches it, through any binding, including one that
 was read before the replacement began.
+
+The checks of what a double received are `interaction` checks. Their subject is the
+record of the calls, which is a new value at each read and depends on every call that
+may have reached the double. Their other operands are the described arguments, and a
+matcher that accepts everything is a wildcard. The facts hold no number of calls and no
+position, since no rule reads them. A check that accepts any number of calls, and one
+whose row says that other calls make it fail, is unknown.
+
+An expected call with `evaluated: verified` is a check where a `verify` of its double
+runs. If the double may expect it on some paths only, that check is unknown. Where a
+test can end without a `verify`, the expected call leaves it unknown whether the test
+checks anything.
+
+A member of a double with `members: same` and the result of a call that the double was
+told nothing about are doubles like it. Two reads of one member give the same double, as
+do two calls. A member whose row says what is `set` by writing it gives, when it is read,
+what a call of the double gives.
 
 ### Failure
 

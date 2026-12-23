@@ -16,6 +16,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	}
 	c := r.newCheck(s.At, string(s.Kind))
 	c.Fatal = failing(s.Row)
+	c.Message = r.message(s)
 	r.states(c, s, subject, operands, false)
 	known := c.Kind != "condition"
 	condition := subject
@@ -113,9 +114,13 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 			r.now = r.join(base, holds, r.now)
 		}
 	}
-	if !failing(s.Row) || !r.now.live() {
-		return
+	if failing(s.Row) && r.now.live() {
+		r.mayFail(s, c)
 	}
+}
+
+// mayFail notes that a check can end the code around it.
+func (r *reading) mayFail(s checks.Step, c *graph.Check) {
 	l := leaving{by: byThrow, failure: raised(s.Row.Throws)}
 	switch s.Row.Failure {
 	case "end_function":

@@ -101,8 +101,8 @@ func evidence(x any) string {
 			events = append(events, "caught failure")
 		}
 		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
-		for _, op := range v.Assumptions {
-			events = append(events, fmt.Sprintf("assuming %s at line %d returns", clip(op.Name), op.Line))
+		for _, as := range passed(v) {
+			events = append(events, fmt.Sprintf("assuming %s at line %d: %s", as.Name, as.Span.Line, as.Reason))
 		}
 		return strings.Join(events, ", ")
 	}
@@ -472,9 +472,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
 		if path, ok := data.(*graph.Path); ok {
-			for _, op := range path.Assumptions {
-				f.Witness.AssumedCalls = append(f.Witness.AssumedCalls, AssumedCall{Name: clip(op.Name), Span: op.Span})
-			}
 			if len(path.Visits) > 0 {
 				for _, visit := range path.Visits {
 					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
@@ -491,13 +488,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		f.ID = digest(m.Rule.ID, owner, bindingKey(data, f, g.Declaration.Path))
 		f.key, f.cases = f.ID, cases
 		_, f.whole = data.(*[]*graph.Test)
-		for _, t := range cases {
-			for _, as := range t.Assumed {
-				if !slices.Contains(f.Assumed, as) {
-					f.Assumed = append(f.Assumed, as)
-				}
-			}
-		}
+		f.Assumed = a.assumed(data, m.Proof, cases)
 		g.Findings = append(g.Findings, f)
 	}
 }

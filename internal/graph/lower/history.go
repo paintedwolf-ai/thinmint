@@ -24,6 +24,10 @@ type histories struct {
 func (h *histories) of(e, after *event) told {
 	var out told
 	for ; e != after && !h.full; e = e.before {
+		if _, more := e.what.(more); more {
+			out.open = true
+			continue
+		}
 		if _, joins := e.what.(either); !joins {
 			out.events = append(out.events, e.what)
 			h.count(1)
@@ -70,9 +74,13 @@ func (h *histories) count(n int) {
 // has says whether something happened on a history. seen keeps the answers where
 // two paths became one.
 func (e *event) has(what any, seen map[*event]verdict) verdict {
+	absent := no
 	for ; e != nil; e = e.before {
 		if e.what == what {
 			return yes
+		}
+		if _, more := e.what.(more); more {
+			absent = perhaps
 		}
 		two, joins := e.what.(either)
 		if !joins {
@@ -86,7 +94,7 @@ func (e *event) has(what any, seen map[*event]verdict) verdict {
 			}
 			seen[e] = v
 		}
-		return v
+		return max(v, absent)
 	}
-	return no
+	return absent
 }
