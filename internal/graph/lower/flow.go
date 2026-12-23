@@ -17,6 +17,7 @@ type path struct {
 	unknown   bool     // the path may not be possible from some point on
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
 	swallowed bool     // a handler took a failed check
+	handled   bool     // a handler took a failure
 }
 
 // event is something that happened on a path: a *graph.Check, *graph.Operation,
@@ -142,16 +143,16 @@ func (p *path) choiceOf(v *graph.Value) *choice {
 
 // likeness is all that a fact or later code can tell paths apart by.
 type likeness struct {
-	seen, known int
-	defers      *deferred
-	pending     *waiting
-	unknown     bool
-	failed      int
-	swallowed   bool
+	seen, known        int
+	defers             *deferred
+	pending            *waiting
+	unknown            bool
+	failed             int
+	swallowed, handled bool
 }
 
 func (m *memory) likeness(p path, known int) likeness {
-	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.failed, p.swallowed}
+	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.failed, p.swallowed, p.handled}
 }
 
 // merging makes one path of those that nothing later can tell apart.
@@ -214,7 +215,7 @@ func (w merging) collapse(paths []path) []path {
 		}
 		o.last, o.known = o.last.or(p.last), shared(o.known, p.known)
 		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
-		o.swallowed = o.swallowed && p.swallowed
+		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
 	}
 	return out
 }
