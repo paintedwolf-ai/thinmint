@@ -2,6 +2,7 @@ package lower
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"testing"
@@ -80,6 +81,90 @@ func TestWritersBetweenTwoPoints(t *testing.T) {
 		}
 		if n := len(w.test.Values); n > 3*len(all) {
 			t.Errorf("round %d: %d values for %d losses", round, n, len(all))
+		}
+	}
+}
+
+// newWalk is a walk of nothing, with an object that has a member.
+func newWalk() (*state, *slot) {
+	values, places := &maker{test: &graph.Test{}, about: map[*graph.Value]about{}}, newMemory()
+	w := &state{maker: values, memory: places, scope: scope{ways: ways{maker: values, memory: places, now: flow{paths: []path{{}}, env: &env{}}}}}
+	return w, w.memberSlot(w.keep(&graph.Value{Raw: "a"}), "n")
+}
+
+// A place that is known again on one path can come together with a loss from
+// before that on another path, which is the first one of its object.
+func TestLossFromBeforeAPlaceWasKnown(t *testing.T) {
+	w, n := newWalk()
+	call := w.keep(&graph.Value{Raw: "call", Origin: &graph.Operation{}})
+	start := w.now.env
+	w.now.env = start.push()
+	w.loseAt(n.losses, call)
+	lost := w.now.env
+	w.now.env = start.push()
+	w.put(w.now.env, n, w.keep(&graph.Value{Raw: "1"}))
+	w.joinLoss(w.now.env, n.losses, lost, w.now.env)
+	w.now.env.lose(n.losses, w.newLoss(nil, w.now.env.cell(n.losses).loss))
+	got := w.now.env.get(n)
+	if !got.Unknown || len(got.Deps) != 2 || got.Deps[0] != call || got.Deps[1].Raw != "1" {
+		t.Errorf("the member is %+v", got)
+	}
+}
+
+// What a member may be leads to exactly the calls that may have written it since
+// it was known, on some path.
+func TestAMemberLeadsToItsWriters(t *testing.T) {
+	random := rand.New(rand.NewPCG(3, 4))
+	calls := func(v *graph.Value) map[*graph.Value]bool {
+		out, seen := map[*graph.Value]bool{}, map[*graph.Value]bool{}
+		for todo := []*graph.Value{v}; len(todo) > 0; {
+			x := todo[0]
+			if todo = todo[1:]; seen[x] {
+				continue
+			}
+			seen[x] = true
+			if x.Kind == "call" {
+				out[x] = true
+			}
+			todo = append(todo, x.Deps...)
+		}
+		return out
+	}
+	for round := range 200 {
+		w, n := newWalk()
+		w.put(w.now.env, n, w.keep(&graph.Value{Raw: "0"}))
+		var run func(depth int, want map[*graph.Value]bool) map[*graph.Value]bool
+		run = func(depth int, want map[*graph.Value]bool) map[*graph.Value]bool {
+			for range 1 + random.IntN(6) {
+				switch k := random.IntN(8); {
+				case k < 3:
+					by := w.keep(&graph.Value{Kind: "call", Origin: &graph.Operation{}})
+					w.loseAt(n.losses, by)
+					want = maps.Clone(want)
+					want[by] = true
+				case k == 3:
+					w.put(w.now.env, n, w.keep(&graph.Value{Raw: "1"}))
+					want = map[*graph.Value]bool{}
+				case k < 6 && depth < 4:
+					base, both := w.now.env, map[*graph.Value]bool{}
+					var arms []flow
+					for range 2 {
+						w.now = flow{paths: []path{{}}, env: base.push()}
+						maps.Copy(both, run(depth+1, want))
+						arms = append(arms, w.now)
+					}
+					w.now, want = w.join(base, arms...), both
+				default:
+					if got := calls(w.now.env.get(n)); !maps.Equal(got, want) {
+						t.Fatalf("round %d: it leads to %d calls, not to %d", round, len(got), len(want))
+					}
+				}
+			}
+			return want
+		}
+		want := run(0, map[*graph.Value]bool{})
+		if got := calls(w.now.env.get(n)); !maps.Equal(got, want) {
+			t.Fatalf("round %d: in the end it leads to %d calls, not to %d", round, len(got), len(want))
 		}
 	}
 }
