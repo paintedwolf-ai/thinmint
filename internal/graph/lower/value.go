@@ -172,7 +172,7 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 				w.record(w.span(i))
 			}
 			last = w.run(i)
-			if at < len(items)-1 || !w.givesValue(n) {
+			if at < len(items)-1 || !w.valued(n) {
 				w.dropped(i, last)
 			}
 		}
