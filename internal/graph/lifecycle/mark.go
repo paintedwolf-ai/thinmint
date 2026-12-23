@@ -69,7 +69,7 @@ func (e *engine) narrowed(m mark) mark {
 }
 
 // given adds a condition to a mark.
-func (e *engine) given(m mark, at syntax.Node, is bool) mark {
+func (e *reader) given(m mark, at syntax.Node, is bool) mark {
 	switch e.truth(at) {
 	case unsettled:
 		m.when = append(slices.Clip(m.when), Condition{At: at, Is: is})
@@ -110,7 +110,7 @@ func (e *engine) markOf(r role) mark {
 
 // applies says when the test may run beside a mark. For a mark that does not
 // stop the test, holds asks instead when the mark itself applies.
-func (e *engine) applies(r role, holds bool) mark {
+func (e *reader) applies(r role, holds bool) mark {
 	at, _ := e.first(r.at, r.row.Condition)
 	switch {
 	case r.unknownField("skip_when") || r.unknownField("condition") || r.row.SkipWhen == "unknown":
@@ -132,7 +132,7 @@ type reached struct {
 }
 
 // arms says when each arm of a branch is taken.
-func (e *engine) arms(branch syntax.Node, m mark) []reached {
+func (e *reader) arms(branch syntax.Node, m mark) []reached {
 	var out []reached
 	subject := branch.One(syntax.PartSubject).Valid()
 	for _, arm := range branch.All(syntax.PartArms) {
@@ -153,7 +153,7 @@ func (e *engine) arms(branch syntax.Node, m mark) []reached {
 }
 
 // truth evaluates a condition from literals and the names the build settles.
-func (e *engine) truth(n syntax.Node) answer {
+func (e *reader) truth(n syntax.Node) answer {
 	switch n.Kind() {
 	case syntax.Literal:
 		return boolean(n.Literal())
@@ -162,7 +162,7 @@ func (e *engine) truth(n syntax.Node) answer {
 			return settled(value)
 		}
 	case syntax.OperatorNode:
-		return e.combined(n)
+		return combined(n, e.truth)
 	}
 	if c, ok := e.Constant(n); ok {
 		return boolean(c.Literal)
@@ -170,7 +170,8 @@ func (e *engine) truth(n syntax.Node) answer {
 	return unsettled
 }
 
-func (e *engine) combined(n syntax.Node) answer {
+// combined evaluates an operator from what truth says of its operands.
+func combined(n syntax.Node, truth func(syntax.Node) answer) answer {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
 	if len(ops) == 0 {
 		return unsettled
@@ -178,7 +179,7 @@ func (e *engine) combined(n syntax.Node) answer {
 	var stops answer // the operand value that settles the whole
 	switch ops[0] {
 	case syntax.OpNot:
-		return e.truth(operands[0]).not()
+		return truth(operands[0]).not()
 	case syntax.OpAnd:
 		stops = no
 	case syntax.OpOr:
@@ -188,7 +189,7 @@ func (e *engine) combined(n syntax.Node) answer {
 	}
 	out := stops.not()
 	for _, o := range operands {
-		switch e.truth(o) {
+		switch truth(o) {
 		case stops:
 			return stops
 		case unsettled:

@@ -139,7 +139,7 @@ func runWith(t *testing.T, surface, name string, others map[string][]*syntax.Dra
 	}
 	tree := st.File(t, s, name, items...)
 	d.trees[path.Clean(name)] = tree
-	return discover(d, frameworks.Builtin(), tree)
+	return discover(d, frameworks.Builtin(), nil, tree)
 }
 
 func text(s string) *syntax.Draft { return st.Lit("text", s) }
@@ -263,4 +263,13 @@ func (d *double) Dependencies(name string) []string {
 		}
 	}
 	return out
+}
+
+// discover reads one tree with a stand-in for the resolver.
+func discover(p program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) ([]*Test, []Unclassified) {
+	f := newScan(p, set, support).file(t)
+	if f.err != nil {
+		panic(f.err)
+	}
+	return f.tests, f.open
 }

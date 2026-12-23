@@ -1,6 +1,9 @@
 package lifecycle
 
 import (
+	"fmt"
+	"sync"
+
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -17,31 +20,96 @@ type program interface {
 	Dependencies(path string) []string
 }
 
-// Discover returns the tests of a file in source order, and the declarations
-// that may be tests.
-func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclassified) {
-	return discover(p, set, t)
+// Scan finds the tests of a program. It reads each file once and is safe for use
+// by several goroutines.
+type Scan struct {
+	program program
+	set     *frameworks.Set
+	support map[string][]byte
+
+	mu    sync.Mutex
+	files map[*syntax.Tree]*file
 }
 
-func discover(p program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclassified) {
-	e := &engine{program: p, Set: set, scopes: map[syntax.Node]*scope{}, byName: map[string][]provision{}}
-	file := e.file(t)
-	e.walk(t.Root(), place{scope: file, mark: file.mark})
+// New prepares a scan. support has the files that are not source, as for the
+// resolver.
+func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Scan {
+	return newScan(p, set, support)
+}
+
+func newScan(p program, set *frameworks.Set, support map[string][]byte) *Scan {
+	return &Scan{program: p, set: set, support: support, files: map[*syntax.Tree]*file{}}
+}
+
+// file is what the walk of one file found.
+type file struct {
+	once     sync.Once
+	tests    []*Test
+	open     []Unclassified
+	prepares []syntax.Node // its hooks and providers
+	named    bool          // its path is one that a runner reads
+	err      error
+}
+
+// Discover returns the tests of a file in source order, and the declarations
+// that may be tests. With an error nothing is known of the file, which is not
+// the same as a file without tests. It must be reported as not read.
+//
+// A test in source that the parser did not understand is not found. The caller
+// has those places from Losses of the tree.
+func (s *Scan) Discover(t *syntax.Tree) (tests []*Test, open []Unclassified, err error) {
+	f := s.file(t)
+	return f.tests, f.open, f.err
+}
+
+func (s *Scan) file(t *syntax.Tree) *file {
+	s.mu.Lock()
+	f := s.files[t]
+	if f == nil {
+		f = &file{}
+		s.files[t] = f
+	}
+	s.mu.Unlock()
+	f.once.Do(func() { s.read(f, t) })
+	return f
+}
+
+func (s *Scan) read(f *file, t *syntax.Tree) {
+	defer func() {
+		if r := recover(); r != nil {
+			f.tests, f.open, f.err = nil, nil, fmt.Errorf("%s: finding tests failed: %v", t.Path(), r)
+		}
+	}()
+	e := &engine{
+		reader: &reader{program: s.program, Set: s.set, support: s.support, marks: map[*frameworks.Marks]markReads{}, byName: map[string][]provision{}, calls: map[string]map[string]bool{}},
+		scopes: map[syntax.Node]*scope{},
+	}
+	top := e.file(t)
+	e.walk(t.Root(), place{scope: top, mark: top.mark})
 	out := make([]*Test, len(e.found))
 	made := map[*found]*Test{}
-	for i, f := range e.found {
-		out[i] = e.assemble(f)
-		out[i].Parent = made[f.parent]
-		made[f] = out[i]
+	for i, one := range e.found {
+		out[i] = e.assemble(one)
+		out[i].Parent = made[one.parent]
+		made[one] = out[i]
 	}
-	return out, e.unclassified
+	f.tests, f.open, f.prepares, f.named = out, e.unclassified, e.prepares(t), e.namedForTests(t)
 }
 
-type engine struct {
+// reader says what the rows make of a place in the source. It knows no tests.
+type reader struct {
 	program
 	*frameworks.Set
+	support map[string][]byte
+	marks   map[*frameworks.Marks]markReads
+	byName  map[string][]provision     // by surface
+	calls   map[string]map[string]bool // by surface, the names that register when called
+}
+
+// engine collects the tests of a file with their scopes.
+type engine struct {
+	*reader
 	scopes       map[syntax.Node]*scope // files and classes, also those of other files
-	byName       map[string][]provision // by surface
 	found        []*found
 	unclassified []Unclassified
 	focused      []*focus
