@@ -47,6 +47,9 @@ func TestHookOrder(t *testing.T) {
 	}
 	unit := []*syntax.Draft{dotted("unittest.TestCase")}
 	yielding := with(st.Func("db", st.Name("open"), st.N(syntax.Yield)), on(st.Call(dotted("pytest.fixture"), label("autouse", flag("true")))))
+	unasked := func(body ...*syntax.Draft) *syntax.Draft {
+		return with(st.Func("db", body...), takes("patch"), on(st.Call(dotted("pytest.fixture"), label("autouse", flag("true")))))
+	}
 	for name, c := range map[string]struct {
 		surface       string
 		items         []*syntax.Draft
@@ -85,6 +88,16 @@ func TestHookOrder(t *testing.T) {
 			block("describe", texts("A"), hook("before", "other")), block("describe", texts("B"), block("it", texts("c"))),
 		}, "", ""},
 		"a provider that yields": {"py", []*syntax.Draft{yielding, st.Func("test_a")}, "open~", "open~"},
+		"a provider that calls its parameter": {"py", []*syntax.Draft{
+			unasked(st.Call(dotted("patch.setattr"), text("price"))), st.Func("test_a"),
+		}, "patch", ""},
+		"one that also yields": {"py", []*syntax.Draft{
+			unasked(st.Call(dotted("patch.setattr"), text("price")), st.N(syntax.Yield)), st.Func("test_a"),
+		}, "patch~", "patch~"},
+		"a hook that calls its parameter": {"rb", []*syntax.Draft{
+			with(st.Call(st.Name("around")), st.P(syntax.PartBlock, with(st.N(syntax.Lambda, st.P(syntax.PartBody, st.Block(st.Name("open"), st.Call(dotted("example.run"))))), takes("example")))),
+			block("it", texts("a")),
+		}, "open~", "open~"},
 	} {
 		tests, _ := run(t, c.surface, "test_a."+c.surface, c.items...)
 		if len(tests) != 1 {

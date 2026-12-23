@@ -1877,8 +1877,10 @@ hook of the same name. In a scope, `order` is `written` or `reversed` when the
 framework documents it, or `first` when the hooks of a row run before the scope's others
 with the same `when` and `each`, wherever they stand. Without it the order is unknown,
 which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
-body of an `around` hook is split at its `yield` or at the call of its
-parameter.
+body of an `around` hook, and of a provider that also cleans up, is split where it runs
+the test. `runs_at` says where: at its `yield`, as in a fixture of pytest, or where it
+uses its only `parameter`, as in `around` of RSpec and `TestMain` of Go. A provider
+without such a place runs before the test.
 
 A constructor is a before-hook when the framework makes an instance for each
 test. The table states this with `instance: test` or `instance: scope`.
