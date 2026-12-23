@@ -90,7 +90,7 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 	if holds(v) {
 		out = append(out, v.Args...)
 	}
-	if v.Kind == joinKind {
+	if v.Kind == graph.JoinKind {
 		out = append(out, v.Deps...) // it is one of them
 	}
 	if s := w.about[v].address; s != nil && s.object != v {

@@ -74,7 +74,9 @@ func (e *engine) walkClass(n syntax.Node, p place) {
 	}
 	for _, m := range n.All(syntax.PartMembers) {
 		if m.Kind() == syntax.Function && m.Name() == "" {
-			e.walk(m.One(syntax.PartBody), inside) // an initializer
+			if body := m.One(syntax.PartBody); body.Valid() {
+				e.walk(body, inside) // an initializer
+			}
 			continue
 		}
 		e.walk(m, inside)
