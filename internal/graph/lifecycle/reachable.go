@@ -18,14 +18,14 @@ const farthest = 200
 // Its members have common names, so the name of a member says nothing.
 type carriers struct {
 	*project
-	by     *frameworks.Marks
+	by     *frameworks.MarkReaders
 	trees  []*syntax.Tree
 	values []string // the names under which the runner supplies one
 	loads  map[*syntax.Tree]bool
 	uses   map[string][]syntax.Node
 }
 
-func newCarriers(p *project, by *frameworks.Marks, surface string, trees []*syntax.Tree) *carriers {
+func newCarriers(p *project, by *frameworks.MarkReaders, surface string, trees []*syntax.Tree) *carriers {
 	c := &carriers{project: p, by: by, trees: trees, loads: map[*syntax.Tree]bool{}, uses: map[string][]syntax.Node{}}
 	for _, m := range p.Registrations(surface) {
 		if row, _ := m.Lifecycle(frameworks.Call{}); row != nil && slices.Contains(by.Objects, row.Provides) {
@@ -44,12 +44,13 @@ func (c *carriers) carries(n syntax.Node) bool {
 	if is, known := c.typed(n); known {
 		return is
 	}
-	return c.reached(n, map[syntax.Node]bool{})
+	seen := map[any]bool{}
+	return c.reached(n, seen) || c.kept(n, seen)
 }
 
-// hands reports whether an argument can be a test or hold one.
-func (c *carriers) hands(n syntax.Node, seen map[syntax.Node]bool) bool {
-	if _, constant := c.text(n); constant {
+// hands reports whether a value that code passes on can be a test or hold one.
+func (c *carriers) hands(n syntax.Node, seen map[any]bool) bool {
+	if _, constant := c.text(n); constant || n.Kind() == syntax.Literal {
 		return false
 	}
 	is, _ := c.typed(n)
@@ -73,7 +74,7 @@ func (c *carriers) object(id resolve.Identity) bool {
 
 // reached reports whether the runner calls the code around a place, or code
 // that does and has a test hands one to it.
-func (c *carriers) reached(n syntax.Node, seen map[syntax.Node]bool) bool {
+func (c *carriers) reached(n syntax.Node, seen map[any]bool) bool {
 	if c.loaded(n.Tree()) {
 		return true
 	}
@@ -118,7 +119,7 @@ func (c *carriers) hooks(n syntax.Node) bool {
 
 // handed reports whether some code hands a test to a function or class. Its
 // name decides, since what an object of unknown type calls is unknown too.
-func (c *carriers) handed(declaration syntax.Node, seen map[syntax.Node]bool) bool {
+func (c *carriers) handed(declaration syntax.Node, seen map[any]bool) bool {
 	if seen[declaration] || declaration.Name() == "" {
 		return false
 	}
@@ -163,4 +164,126 @@ func (c *carriers) named(name string) []syntax.Node {
 	}
 	c.uses[name] = out
 	return out
+}
+
+// kept reports whether an object comes from a place where some code keeps a test:
+// a member, a variable outside the function, or something that one of them holds.
+// The name of the place decides, as for a function.
+func (c *carriers) kept(n syntax.Node, seen map[any]bool) bool {
+	switch n.Kind() {
+	case syntax.Literal, syntax.Lambda:
+		return false
+	case syntax.Member:
+		return c.keeps(n.One(syntax.PartName).Name(), seen) || c.kept(n.One(syntax.PartObject), seen)
+	case syntax.Name:
+		fn := functionOf(n)
+		if fn.Valid() && parameterNamed(fn.All(syntax.PartParameters), n.Name()).Valid() {
+			return false // who calls the function decides
+		}
+		if from := boundTo(fn, n.Name()); from != nil && !fromOutside(fn, n.Name()) {
+			return slices.ContainsFunc(from, func(v syntax.Node) bool { return c.keptOnce(v, seen) })
+		}
+		return c.keeps(n.Name(), seen)
+	case syntax.Call:
+		if id := c.Identity(n.One(syntax.PartCallee)); id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function && c.keptOnce(id.Decl.One(syntax.PartBody), seen) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(n.Children(), func(child syntax.Node) bool { return c.kept(child, seen) })
+}
+
+func (c *carriers) keptOnce(n syntax.Node, seen map[any]bool) bool {
+	if !n.Valid() || seen[n] {
+		return false
+	}
+	seen[n] = true
+	return c.kept(n, seen)
+}
+
+// keeps reports whether code puts something that can be a test under a name, or
+// into what has the name.
+func (c *carriers) keeps(name string, seen map[any]bool) bool {
+	if seen[name] || name == "" {
+		return false
+	}
+	seen[name] = true
+	if len(seen) > farthest {
+		return true
+	}
+	return slices.ContainsFunc(c.named(name), func(use syntax.Node) bool {
+		if fn := functionOf(use); use.Kind() == syntax.Name && fn.Valid() && parameterNamed(fn.All(syntax.PartParameters), name).Valid() {
+			return false
+		}
+		return slices.ContainsFunc(putInto(use), func(v syntax.Node) bool { return c.hands(argumentValue(v), seen) })
+	})
+}
+
+// putInto lists the values that a statement puts into a place, or that a call gets
+// beside it or as a member of it.
+func putInto(place syntax.Node) []syntax.Node {
+	for n := place; ; n = n.Parent() {
+		up := n.Parent()
+		if !up.Valid() {
+			return nil
+		}
+		switch up.Kind() {
+		case syntax.Binding:
+			if slices.Contains(up.All(syntax.PartTargets), n) {
+				return up.All(syntax.PartValues)
+			}
+			return nil
+		case syntax.Call:
+			if up.One(syntax.PartCallee) == place {
+				return nil
+			}
+			return slices.DeleteFunc(up.All(syntax.PartArguments), func(a syntax.Node) bool { return a == n })
+		case syntax.Member, syntax.Index:
+			if up.One(syntax.PartObject) != n {
+				return nil
+			}
+		case syntax.Argument:
+		default:
+			return nil
+		}
+	}
+}
+
+// functionOf returns the function that a place is in.
+func functionOf(n syntax.Node) syntax.Node {
+	for n = n.Parent(); n.Valid() && n.Kind() != syntax.Function; n = n.Parent() {
+	}
+	return n
+}
+
+// boundTo lists what a function gives a variable of its own.
+func boundTo(n syntax.Node, name string) []syntax.Node {
+	if !n.Valid() {
+		return nil
+	}
+	var out []syntax.Node
+	is := func(target syntax.Node) bool { return holdsName(target, name) }
+	switch {
+	case n.Kind() == syntax.Binding && slices.ContainsFunc(n.All(syntax.PartTargets), is):
+		out = append(out, n.All(syntax.PartValues)...)
+	case n.Kind() == syntax.Loop && is(n.One(syntax.PartTarget)):
+		out = append(out, n.One(syntax.PartOver))
+	}
+	for _, child := range n.Children() {
+		out = append(out, boundTo(child, name)...)
+	}
+	return out
+}
+
+// fromOutside reports whether a function says that a variable is not its own.
+func fromOutside(n syntax.Node, name string) bool {
+	return n.Kind() == syntax.Binding && n.Attr(syntax.AttrScope) != "" && slices.ContainsFunc(n.All(syntax.PartTargets), func(t syntax.Node) bool { return holdsName(t, name) }) ||
+		slices.ContainsFunc(n.Children(), func(child syntax.Node) bool { return fromOutside(child, name) })
+}
+
+// holdsName reports whether a target binds the name, alone or among others.
+func holdsName(target syntax.Node, name string) bool {
+	if !target.Valid() || target.Kind() == syntax.Member || target.Kind() == syntax.Index {
+		return false
+	}
+	return target.Kind() == syntax.Name && target.Name() == name || slices.ContainsFunc(target.Children(), func(n syntax.Node) bool { return holdsName(n, name) })
 }

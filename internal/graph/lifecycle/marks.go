@@ -18,12 +18,12 @@ type project struct {
 	*frameworks.Set
 	scan     *Scan
 	text     func(syntax.Node) (string, bool) // the constant text of an expression
-	reads    map[*frameworks.Marks]markReads
+	reads    map[*frameworks.MarkReaders]markReads
 	declared map[declaring][]string
 }
 
 func newProject(s *Scan, text func(syntax.Node) (string, bool)) *project {
-	return &project{program: s.program, Set: s.set, scan: s, text: text, reads: map[*frameworks.Marks]markReads{}, declared: map[declaring][]string{}}
+	return &project{program: s.program, Set: s.set, scan: s, text: text, reads: map[*frameworks.MarkReaders]markReads{}, declared: map[declaring][]string{}}
 }
 
 // markReads is what the project reads of its own marks.
@@ -53,7 +53,7 @@ func (e *reader) ownMark(value syntax.Node, id resolve.Identity) (role, bool) {
 		return role{}, false
 	}
 	row := frameworks.LifecycleRow{By: r.row.By, Modifies: []string{"tag"}}
-	if reads := e.project.markReads(value.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
+	if reads := e.project.markReads(value.Tree(), r.origin.Framework); reads.any || slices.Contains(reads.names, name) {
 		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
 	}
 	marks := r.row.Marks
@@ -88,7 +88,7 @@ func (p *project) declaredMarks(t *syntax.Tree, framework string, by *frameworks
 			break
 		}
 	}
-	for _, name := range by.Files {
+	for _, name := range p.Marks(framework).Files {
 		files := around(p, t, name)
 		if path.Base(t.Path()) == name {
 			files = append(files, t)
@@ -134,7 +134,7 @@ func (e *reader) readMark(r role) role {
 		return r
 	}
 	name := r.id.Members[len(r.id.Members)-1]
-	if reads := e.project.markReads(r.at.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
+	if reads := e.project.markReads(r.at.Tree(), r.origin.Framework); reads.any || slices.Contains(reads.names, name) {
 		row := *r.row
 		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
 		r.row = &row
@@ -158,7 +158,8 @@ func around(p program, t *syntax.Tree, name string) []*syntax.Tree {
 // markReads looks through every module of the project, since any can be loaded
 // as a plugin, and through the configuration from the directory of the file
 // outward.
-func (p *project) markReads(t *syntax.Tree, framework string, by *frameworks.Marks) markReads {
+func (p *project) markReads(t *syntax.Tree, framework string) markReads {
+	by := p.Marks(framework)
 	if out, ok := p.reads[by]; ok {
 		return out
 	}

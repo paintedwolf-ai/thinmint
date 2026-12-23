@@ -1830,15 +1830,17 @@ the test records, as for a tag of RSpec. `within` names the class around the tes
 `marks` on an annotation row says that a member of its name without a row is a mark
 that only the project gives a meaning, as with pytest's `mark`. By itself it changes
 nothing, and the test runs on the assumption that no installed plugin acts on it.
-`read_by` lists the members that read marks. Any module of the project can be loaded as
-a plugin, so each is searched for them. Such a name can be common, so the object counts.
+
+How marks are read is stated once for a framework, as `marks` beside the names of one of
+its tables. `read_by` lists the members that read them. Any module of the project can be
+loaded as a plugin, so each is searched. Such a name can be common, so the object counts.
 `objects` lists the types that have these members or lead to an object that has them. If
-the type is not known, the object counts where the runner calls the code, and where such
-code can hand it on by a call. `files` lists the names of the files that the runner
-loads as its own code, and `hooks` how the names of the functions begin that it calls.
-`configured` lists the options of the runner that select tests by marks. A mark that one
-of these reads leaves unknown whether the test runs. So does any mark if a name there is
-not constant.
+the type is not known, the object counts where the runner calls the code, where such code
+can hand it on by a call, and where it can keep it under a name that the object is read
+from. `files` lists the names of the files that the runner loads as its own code, and
+`hooks` how the names of the functions begin that it calls. `configured` lists the options
+of the runner that select tests by marks. A mark that one of these reads leaves unknown
+whether the test runs. So does any mark if a name there is not constant.
 
 `declared` on `marks` says how a project declares a mark as its own, which needs no
 assumption: `option` names the option of the runner that lists them, one to a line, in

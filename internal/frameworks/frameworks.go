@@ -32,6 +32,7 @@ type Table struct {
 	Throws    string                 // the type that a failing check raises
 	Derives   map[string][]string    // the bases of the framework's own failure types, and of what it provides
 	Settings  []SettingsFile         // one table of a framework states them
+	Marks     *MarkReaders           // and these
 	Checks    map[string][]*CheckRow // more than one are alternatives
 	Lifecycle map[string][]*LifecycleRow
 }
@@ -47,6 +48,7 @@ type header struct {
 	Throws    string              `doc:"throws"` // for the rows of checks that throw and do not say what
 	Derives   map[string][]string `doc:"derives"`
 	Settings  []SettingsFile      `doc:"settings"`
+	Marks     *MarkReaders        `doc:"marks"`
 	Failure   *docload.Node       `doc:"failure"`  // for what can fail and does not say
 	Recorded  *docload.Node       `doc:"recorded"` // beside failure
 	Names     *docload.Node       `doc:"names"`    // with like, only the rows that differ
@@ -239,7 +241,7 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 			return nil, body{}, err
 		}
 	}
-	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws, Derives: b.derives, Settings: h.Settings}, b, nil
+	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws, Derives: b.derives, Settings: h.Settings, Marks: h.Marks}, b, nil
 }
 
 // derived checks that every type with bases leads to a failure type that the

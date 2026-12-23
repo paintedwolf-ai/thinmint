@@ -17,7 +17,7 @@ type sight struct {
 	launches answered[map[syntax.Node][]resolve.Assumption] // the classes that a call runs as a suite, with what finding that relies on
 
 	mu    sync.Mutex
-	marks map[*frameworks.Marks]*answered[markReads]
+	marks map[*frameworks.MarkReaders]*answered[markReads]
 }
 
 // answered is what the first who asks finds.
@@ -45,7 +45,7 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 	name := t.Surface().Name
 	out := s.sights[name]
 	if out == nil {
-		out = &sight{trees: s.program.Visible(name), beside: map[string][]*syntax.Tree{}, marks: map[*frameworks.Marks]*answered[markReads]{}}
+		out = &sight{trees: s.program.Visible(name), beside: map[string][]*syntax.Tree{}, marks: map[*frameworks.MarkReaders]*answered[markReads]{}}
 		for _, one := range out.trees {
 			dir := path.Dir(one.Path())
 			out.beside[dir] = append(out.beside[dir], one)
@@ -56,7 +56,7 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 }
 
 // marksReadBy lists the marks that the code looks at.
-func (s *sight) marksReadBy(by *frameworks.Marks, find func() markReads) markReads {
+func (s *sight) marksReadBy(by *frameworks.MarkReaders, find func() markReads) markReads {
 	s.mu.Lock()
 	one := s.marks[by]
 	if one == nil {
