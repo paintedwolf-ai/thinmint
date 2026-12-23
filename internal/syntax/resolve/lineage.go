@@ -11,10 +11,11 @@ import (
 
 // step is one class of a lineage, or a base that is not in the tree.
 type step struct {
-	parts []part
-	at    syntax.Node // where it is named
-	base  Identity    // set if parts is empty
-	depth int
+	parts   []part
+	at      syntax.Node  // where it is named
+	base    Identity     // set if parts is empty
+	assumed []Assumption // that the class inherits from it at all
+	depth   int
 	// static says that the step gives the members of the class itself, where an
 	// object does not have them.
 	static bool
@@ -29,8 +30,9 @@ type line struct {
 // Lineage lists a class and the bases it inherits from, in the order members
 // are looked up. outside holds the bases that are not in the tree, or that do
 // not resolve.
-func (p *Program) Lineage(class syntax.Node) (classes []syntax.Node, outside []Base) {
+func (p *Program) Lineage(class syntax.Node) (classes []syntax.Node, outside []Base, assumed []Assumption) {
 	for _, s := range p.query().lineage(class) {
+		assumed = also(assumed, s.assumed)
 		for _, one := range s.parts {
 			classes = append(classes, one.node)
 		}
@@ -38,7 +40,7 @@ func (p *Program) Lineage(class syntax.Node) (classes []syntax.Node, outside []B
 			outside = append(outside, Base{At: s.at, Identity: s.base})
 		}
 	}
-	return classes, outside
+	return classes, outside, assumed
 }
 
 // Declares lists the members of a class itself, including those that another
@@ -115,10 +117,18 @@ func (q *query) sided(class syntax.Node, static bool) []step {
 	if got, ok := q.lines.Load(line{class, static}); ok {
 		return got.([]step)
 	}
+	steps := aside(q, func() []step { return q.climbed(class, static) })
+	if q.closed() {
+		q.lines.Store(line{class, static}, steps)
+	}
+	return steps
+}
+
+func (q *query) climbed(class syntax.Node, static bool) []step {
 	var steps []step
 	busy := map[line]bool{}
-	var add func(syntax.Node, bool, int)
-	add = func(n syntax.Node, static bool, depth int) {
+	var add func(syntax.Node, bool, int, []Assumption)
+	add = func(n syntax.Node, static bool, depth int, assumed []Assumption) {
 		parts := q.partsOf(n)
 		key := line{n, static}
 		if busy[key] || len(parts) == 0 {
@@ -129,18 +139,18 @@ func (q *query) sided(class syntax.Node, static bool) []step {
 		mixed := func(how language.Choice) {
 			for _, m := range mixes(parts, how) {
 				if q.fileOf(m).isSelf(m) {
-					add(n, false, depth+1)
+					add(n, false, depth+1, assumed)
 				} else if id := q.identity(m); id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
-					add(id.Decl, false, depth+1)
+					add(id.Decl, false, depth+1, also(assumed, id.Assumed))
 				} else {
-					steps = append(steps, step{at: m, base: id, depth: depth + 1})
+					steps = append(steps, step{at: m, base: id, depth: depth + 1, assumed: assumed})
 				}
 			}
 		}
 		if !static {
 			mixed(language.Before)
 		}
-		steps = append(steps, step{parts: parts, at: n, depth: depth, static: static})
+		steps = append(steps, step{parts: parts, at: n, depth: depth, static: static, assumed: assumed})
 		if static {
 			mixed(language.Class)
 		} else {
@@ -149,26 +159,33 @@ func (q *query) sided(class syntax.Node, static bool) []step {
 		for _, b := range q.bases(parts) {
 			id := q.identity(b)
 			if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
-				add(id.Decl, static, depth+1)
+				add(id.Decl, static, depth+1, also(assumed, id.Assumed))
 				continue
 			}
 			if id.Outcome == Definite {
 				id = unknown("the base is a value")
 			}
-			steps = append(steps, step{at: b, base: id, depth: depth + 1})
+			steps = append(steps, step{at: b, base: id, depth: depth + 1, assumed: assumed})
 		}
 		if q.fileOf(n).reopens() && q.fileOf(n).homeOf(n).Kind() == syntax.Module {
 			if id, ok := q.implicit(q.fileOf(n), n.Name()); ok { // a class of the language that the tree opens
-				steps = append(steps, step{at: n, base: id, depth: depth + 1})
+				steps = append(steps, step{at: n, base: id, depth: depth + 1, assumed: assumed})
 			}
 		}
 	}
-	add(class, static, 0)
-	steps = lastOnly(steps)
-	if q.cycle == math.MaxInt {
-		q.lines.Store(line{class, static}, steps)
+	add(class, static, 0, nil)
+	return lastOnly(steps)
+}
+
+// leaning lists what a lineage assumes as far as the class that has a declaration.
+func leaning(steps []step, home syntax.Node) (out []Assumption) {
+	for _, s := range steps {
+		out = also(out, s.assumed)
+		if s.has(home) {
+			break
+		}
 	}
-	return steps
+	return out
 }
 
 func lastOnly(steps []step) []step {
@@ -238,7 +255,10 @@ func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl,
 		}
 		own := q.own(s.parts, name, r, to)
 		if q.fileOf(s.at).rules.MemberStatic == language.Apart {
-			own = slices.DeleteFunc(own, func(d *decl) bool { return q.fileOf(d.node).static(d) != s.static })
+			own = slices.DeleteFunc(own, func(d *decl) bool {
+				space := d.home.Valid() && d.home.Attr(syntax.AttrForm) == "namespace" // no object is made of it
+				return !space && q.fileOf(d.node).static(d) != s.static
+			})
 		}
 		if len(own) > 0 {
 			ds = append(ds, own...)

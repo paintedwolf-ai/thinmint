@@ -48,7 +48,6 @@ rules:
   pattern.name: binds
   construct.by: {by: keyword, constructor: constructor}
   value.falsy: ["null", zero, nan, empty_text]
-  value.eq: primitive
   value.types:
     string: text
     number: number
@@ -61,10 +60,8 @@ rules:
     globalThis.Buffer: bytes
   value.copies: []
   operator.user: [loose_eq, loose_ne, lt, le, gt, ge, add, sub, mul, div, mod, pow, shl, shr, ushr, bit_and, bit_or, bit_xor, bit_not, neg, pos, text, iterate]
-  call.order: left
   call.async: eager
   loop.single: item
-  binding.success: []
   return.last: none
   failure.types:
     root: unknown

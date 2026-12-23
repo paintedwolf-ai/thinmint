@@ -97,8 +97,12 @@ func agree(ids []Identity, reason string) Identity {
 			out.Candidates = append(out.Candidates, id.Decl)
 		}
 	}
-	if same || len(ids) == 1 {
-		return ids[0]
+	if !same && len(ids) > 1 {
+		return out
+	}
+	out = ids[0]
+	for _, id := range ids[1:] {
+		out = out.assuming(id.Assumed)
 	}
 	return out
 }
@@ -293,9 +297,10 @@ func finds(f *file, n syntax.Node, d *decl) bool {
 	return ds[0].home == d.home
 }
 
-// inSight lists the declarations of a variable that its own file shows at a node.
+// inSight lists the declarations of a variable that its own file shows at a
+// node. Where a scope owns its names, one belongs to it before it has a value too.
 func inSight(f *file, name string, n syntax.Node) []*decl {
-	c := &climb{asking: asking{file: f, name: name, at: n, role: valueSpace}}
+	c := &climb{asking: asking{file: f, name: name, at: n, role: valueSpace}, ran: len(f.rules.ScopeHoists.Owns) > 0}
 	from := n
 	for s := n.Parent(); s.Valid(); from, s = s, s.Parent() {
 		if s.Kind() == syntax.Class {
