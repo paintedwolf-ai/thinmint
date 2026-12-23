@@ -4,6 +4,7 @@ pairs:
   rule: T409
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
   unknown:
@@ -18,10 +19,11 @@ package a
 import "testing"
 
 func TestA(t *testing.T) {
-	for range []int{} {
-		if compute(1) != 2 {
-			t.Fatal()
-		}
+	for range [3]int{} {
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
 	}
 }
 -- go/control/a.go --
@@ -34,10 +36,11 @@ package a
 import "testing"
 
 func TestA(t *testing.T) {
-	for range [3]int{} {
-		if compute(1) != 2 {
-			t.Fatal()
-		}
+	for range []int{} {
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
 	}
 }
 -- go/unknown/a.go --
@@ -53,8 +56,9 @@ func TestA(t *testing.T) {
 	xs := []int{}
 	fill(&xs)
 	for range xs {
-		if compute(1) != 2 {
-			t.Fatal()
-		}
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
 	}
 }

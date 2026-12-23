@@ -190,7 +190,7 @@ func (c call) enter(fn *closure) *graph.Value {
 		v = c.activate(f, func() *graph.Value {
 			c.pass(fn, self)
 			if r := fn.node.One(syntax.PartReceiver); alias && r.Valid() {
-				if s := c.placeAt(r.One(syntax.PartTarget)); s != nil {
+				if s := (places{c.walker}).placeAt(r.One(syntax.PartTarget)); s != nil {
 					s.alias = true
 				}
 			}

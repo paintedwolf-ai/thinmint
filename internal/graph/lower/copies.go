@@ -14,6 +14,10 @@ import (
 // got it from each other share one value until something writes to it through one
 // of them. That place then gets a value of its own.
 
+// places finds the places that expressions name, and keeps those apart that hold a
+// copy.
+type places struct{ *walker }
+
 // copies says whether a place that is given a value has a copy of it.
 func (w *state) copies(v *graph.Value) verdict {
 	if v == nil || len(w.rules.ValueCopies) == 0 {
@@ -182,7 +186,7 @@ func (l *Lowerer) unnamed(t syntax.Node) syntax.Node {
 
 // placeAt is the slot that an expression names, if that is certain. The
 // expression was evaluated before, so this only looks.
-func (w *walker) placeAt(n syntax.Node) *slot {
+func (w places) placeAt(n syntax.Node) *slot {
 	switch n.Kind() {
 	case syntax.Name:
 		if b := w.Identity(n).Binding; b != (resolve.Binding{}) {
@@ -214,7 +218,7 @@ func (w *walker) placeAt(n syntax.Node) *slot {
 }
 
 // leadsTo is where the pointer that an expression names leads.
-func (w *walker) leadsTo(n syntax.Node) *slot {
+func (w places) leadsTo(n syntax.Node) *slot {
 	if s := w.placeAt(n); s != nil {
 		v := w.inPlace(s)
 		for v != nil && w.about[v].stands != nil {
@@ -226,7 +230,7 @@ func (w *walker) leadsTo(n syntax.Node) *slot {
 }
 
 // at is the object that an expression names, through a pointer if it has one.
-func (w *walker) at(n syntax.Node) *graph.Value {
+func (w places) at(n syntax.Node) *graph.Value {
 	s := w.placeAt(n)
 	if s == nil {
 		return nil
@@ -239,7 +243,7 @@ func (w *walker) at(n syntax.Node) *graph.Value {
 }
 
 // inPlace is what a slot holds, or the element of a literal that has that place.
-func (w *walker) inPlace(s *slot) *graph.Value {
+func (w places) inPlace(s *slot) *graph.Value {
 	v := w.now.env.get(s)
 	if v == nil && s.object != nil {
 		v = w.entryOf(s.object, s.member)
@@ -249,7 +253,7 @@ func (w *walker) inPlace(s *slot) *graph.Value {
 
 // writtenAt is the slot of the object that a write to n goes to: what n names, or
 // where the pointer in it leads.
-func (w *walker) writtenAt(n syntax.Node) *slot {
+func (w places) writtenAt(n syntax.Node) *slot {
 	if s := w.leadsTo(n); s != nil {
 		return s
 	}
@@ -259,7 +263,7 @@ func (w *walker) writtenAt(n syntax.Node) *slot {
 // ownAt gives the object that an expression names a value that no other place
 // has, and that value. Where the type is not known, or the place is not, shared
 // is true if another place may have the same object.
-func (w *walker) ownAt(n syntax.Node, object *graph.Value) (own *graph.Value, shared bool) {
+func (w places) ownAt(n syntax.Node, object *graph.Value) (own *graph.Value, shared bool) {
 	is := w.copies(object)
 	if is == no {
 		return object, false
@@ -287,7 +291,7 @@ func (w *walker) ownAt(n syntax.Node, object *graph.Value) (own *graph.Value, sh
 }
 
 // wholeOf is the object that a part belongs to, if a write to the part writes it.
-func (w *walker) wholeOf(n syntax.Node) syntax.Node {
+func (w places) wholeOf(n syntax.Node) syntax.Node {
 	switch n.Kind() {
 	case syntax.Member, syntax.Index:
 		if w.leadsTo(n) == nil {
@@ -298,7 +302,7 @@ func (w *walker) wholeOf(n syntax.Node) syntax.Node {
 }
 
 // hasOther says that an object is in a place other than s, or may be.
-func (w *walker) hasOther(object *graph.Value, s *slot) bool {
+func (w places) hasOther(object *graph.Value, s *slot) bool {
 	if s != nil && s.object == nil && w.someOf[object] != nil {
 		return true // the collection that it was read from has it too
 	}
@@ -308,7 +312,7 @@ func (w *walker) hasOther(object *graph.Value, s *slot) bool {
 }
 
 // others lists the slots other than s that have an object here, or may have it.
-func (w *walker) others(object *graph.Value, s *slot) (out []*slot) {
+func (w places) others(object *graph.Value, s *slot) (out []*slot) {
 	for _, v := range append([]*graph.Value{object}, w.standIns[object]...) {
 		for _, h := range w.holders[v] {
 			switch {
@@ -324,7 +328,7 @@ func (w *walker) others(object *graph.Value, s *slot) (out []*slot) {
 
 // separate gives a place its own value for an object that other places have too.
 // If a pointer leads into the object, the others get the new value.
-func (w *walker) separate(object *graph.Value, s *slot) (own *graph.Value, shared bool) {
+func (w places) separate(object *graph.Value, s *slot) (own *graph.Value, shared bool) {
 	if !w.about[object].pinned {
 		own = w.copyOf(object)
 		w.keeps(s, own)
@@ -347,16 +351,16 @@ func (w *walker) separate(object *graph.Value, s *slot) (own *graph.Value, share
 
 // keeps puts a value in a place. A literal that the place is in no longer says
 // what it holds.
-func (w *walker) keeps(s *slot, v *graph.Value) {
+func (w places) keeps(s *slot, v *graph.Value) {
 	if s.object != nil && s.object.Kind == collectionKind {
-		binder{w}.write(s.object, s.member, v)
+		binder{w.walker}.write(s.object, s.member, v)
 		return
 	}
 	w.set(s, v)
 }
 
 // copyOf is another value that holds the same.
-func (w *walker) copyOf(v *graph.Value) *graph.Value {
+func (w places) copyOf(v *graph.Value) *graph.Value {
 	c := *v
 	c.Args, c.Deps = slices.Clone(v.Args), append(slices.Clone(v.Deps), v)
 	known := w.about[v]
@@ -380,13 +384,13 @@ func (w *walker) copyOf(v *graph.Value) *graph.Value {
 }
 
 // uncertain is what a place has after a write that may have gone to another.
-func (w *walker) uncertain(v, object *graph.Value) *graph.Value {
+func (w places) uncertain(v, object *graph.Value) *graph.Value {
 	by := cmp.Or(v, object)
 	return w.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: by.Raw, Type: by.Type, Unknown: true, Deps: slices.DeleteFunc([]*graph.Value{v, object}, func(x *graph.Value) bool { return x == nil })})
 }
 
 // pointerTo is a pointer to a place that holds v.
-func (w *walker) pointerTo(at syntax.Node, s *slot, v *graph.Value) *graph.Value {
+func (w places) pointerTo(at syntax.Node, s *slot, v *graph.Value) *graph.Value {
 	out := w.expression(at, symbol(syntax.OpAddress), v)
 	if s == nil {
 		s = w.memberSlot(out, "*")
@@ -400,7 +404,7 @@ func (w *walker) pointerTo(at syntax.Node, s *slot, v *graph.Value) *graph.Value
 
 // pointsTo makes the result of a call a pointer to a copy of its argument, if that
 // is a value and no type.
-func (w *walker) pointsTo(at syntax.Node, v *graph.Value) {
+func (w places) pointsTo(at syntax.Node, v *graph.Value) {
 	n := at.All(syntax.PartArguments)[0].One(syntax.PartValue)
 	if n.Kind() == syntax.Type {
 		return
@@ -419,7 +423,7 @@ func (w *walker) pointsTo(at syntax.Node, v *graph.Value) {
 
 // partFor is the place of a part of an object, for a pointer that leads there.
 // From then on the object has to stay the same one.
-func (w *walker) partFor(n syntax.Node, v *graph.Value) *slot {
+func (w places) partFor(n syntax.Node, v *graph.Value) *slot {
 	up := w.wholeOf(n)
 	if !up.Valid() || w.placeAt(n) == nil {
 		return nil
@@ -470,14 +474,14 @@ func (c call) receives(fn *closure) (self *graph.Value, alias bool) {
 		}
 		return fn.self, false
 	}
-	is := c.copies(fn.self)
+	on, is := places{c.walker}, c.copies(fn.self)
 	if is == no {
 		return fn.self, false
 	}
 	if callee := c.at.One(syntax.PartCallee); is == yes && callee.Valid() && callee.Kind() == syntax.Member {
-		if on := callee.One(syntax.PartObject); on.Valid() && c.walker.at(on) == fn.self {
-			if s := c.writtenAt(on); s != nil {
-				return c.pointerTo(on, s, fn.self), false
+		if object := callee.One(syntax.PartObject); object.Valid() && on.at(object) == fn.self {
+			if s := on.writtenAt(object); s != nil {
+				return on.pointerTo(object, s, fn.self), false
 			}
 		}
 	}

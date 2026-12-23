@@ -90,9 +90,9 @@ func (w operators) address(n, operand syntax.Node, v *graph.Value) *graph.Value 
 			to = w.slotOf(b)
 		}
 	} else {
-		to = w.partFor(operand, v)
+		to = places{w.walker}.partFor(operand, v)
 	}
-	return w.pointerTo(n, to, v)
+	return places{w.walker}.pointerTo(n, to, v)
 }
 
 func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
