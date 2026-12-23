@@ -409,7 +409,6 @@ module ex.com/m
 
 === kind of a conversion
 kinds: float
-today: unknown
 --- a.go
 package m
 

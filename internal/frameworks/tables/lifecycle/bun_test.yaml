@@ -1,0 +1,24 @@
+# The members of `test`, in any order. A todo test runs only with --todo.
+framework: bun
+surfaces: [js, ts, tsx]
+bind:
+- chain: bun-test
+names:
+  only: {modifies: [focus]}
+  skip: {modifies: [skip]}
+  todo: {modifies: [skip]}
+  failing: {modifies: [must_fail]}
+  fails: {modifies: [must_fail]}
+  concurrent: {modifies: [tag]}
+  serial: {modifies: [tag]}
+  if: {modifies: [skip], skip_when: "false", condition: {argument: 0}}
+  runIf: if
+  skipIf: {modifies: [skip], skip_when: "true", condition: {argument: 0}}
+  todoIf: skipIf
+  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
+  for: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: value}}
+  extend: {modifies: [tag], yields: bun-test}
+  # An object is what extend is given on a test that extend made.
+  ():
+  - {takes: {count: [1], types: [object]}, modifies: [tag], yields: bun-test}
+  - {takes: {count: [1, 2, 3]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, yields: bun-test}

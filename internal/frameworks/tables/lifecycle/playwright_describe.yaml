@@ -1,0 +1,20 @@
+framework: playwright
+surfaces: [js, ts, tsx]
+bind:
+- chain: playwright-describe
+names:
+  only:
+  - {takes: {types: [callable]}, registers: suite, by: call, body: {argument: 0}, modifies: [focus]}
+  - {takes: {types: [text, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [focus]}
+  - {takes: {types: [text, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}, modifies: [focus]}
+  skip:
+  - {takes: {types: [callable]}, registers: suite, by: call, body: {argument: 0}, modifies: [skip]}
+  - {takes: {types: [text, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [skip]}
+  - {takes: {types: [text, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}, modifies: [skip]}
+  fixme: skip
+  serial:
+  - {takes: {count: [0]}, modifies: [tag], yields: playwright-describe}
+  - {takes: {types: [callable]}, registers: suite, by: call, body: {argument: 0}}
+  - {takes: {types: [text, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}
+  - {takes: {types: [text, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}}
+  parallel: serial

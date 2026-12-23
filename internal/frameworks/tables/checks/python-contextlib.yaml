@@ -1,0 +1,7 @@
+# https://docs.python.org/3/library/contextlib.html
+framework: python
+surfaces: [py]
+bind: [{import: contextlib}]
+names:
+  suppress: {effect: protects, subject: block, operands: [{failure: {rest: 0}}]}
+  nullcontext: {takes: {names: [enter_result]}, effect: scoped_state, operands: [{arguments: 0}]}

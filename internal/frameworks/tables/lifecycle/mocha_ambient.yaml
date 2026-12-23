@@ -1,0 +1,11 @@
+# The same names without an import. More than one runner supplies them.
+framework: mocha
+surfaces: [js, ts, tsx]
+like: mocha
+bind:
+- ambient: true
+names:
+  it: {yields: web-test}
+  xit: {yields: web-test}
+  describe: {yields: web-suite}
+  xdescribe: {yields: web-suite}

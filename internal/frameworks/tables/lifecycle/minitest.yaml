@@ -1,0 +1,7 @@
+framework: minitest
+surfaces: [rb]
+bind:
+- import: Minitest
+names:
+  Test: {registers: suite, by: base, instance: test}
+  Unit.TestCase: Test

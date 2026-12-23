@@ -1,0 +1,73 @@
+# Matchers, actions and counts are functions outside namespace internal, or made by MATCHER.
+framework: gmock
+version: "1.17.0"
+source: https://github.com/google/googletest/tree/v1.17.0
+lists:
+- tables: [gmock-assert, gmock-expect, gmock-call]
+  command: |-
+    grep -hoE '^ *# *define +(ASSERT|EXPECT|ON)_[A-Z]+' *.h | grep -oE '[A-Z_]+$' | sort -u
+  names: >-
+    ASSERT_THAT EXPECT_CALL EXPECT_THAT ON_CALL
+- tables: [gmock-matchers]
+  command: |-
+    awk '/^namespace internal/{i=1} !i; /^}.*namespace internal/{i=0}' gmock-matchers.h gmock-more-matchers.h ../../../googletest/include/gtest/gtest-matchers.h |
+      grep -oE '^(MATCHER(_P[0-9]*)?\([A-Z]\w+|const .* _ =|([A-Za-z][^(]*[ *&])?[A-Z][A-Za-z]*\()' | sed -E 's/^MATCHER[^(]*\(//; s/ =$//' |
+      grep -oE '([A-Z][A-Za-z]*|_)\(?$' | tr -d '(' | sort -u
+  names: >-
+    A Address AllArgs AllOf AllOfArray An AnyOf AnyOfArray AnyWith Args BeginEndDistanceIs
+    Conditional ContainerEq Contains ContainsRegex DescribeMatcher DistanceFrom DoubleEq
+    DoubleNear Each ElementsAre ElementsAreArray EndsWith Eq ExplainMatchResult Field
+    FieldsAre FloatEq FloatNear Ge Gt HasSubstr IsEmpty IsFalse IsNan IsNull IsSubsetOf
+    IsSupersetOf IsTrue Key Le Lt MakeMatcher MakePolymorphicMatcher MatcherCast Matches
+    MatchesRegex NanSensitiveDoubleEq NanSensitiveDoubleNear NanSensitiveFloatEq
+    NanSensitiveFloatNear Ne Not NotNull Optional Pair Pointee Pointer Pointwise Property
+    Ref ResultOf SafeMatcherCast SizeIs StartsWith StrCaseEq StrCaseNe StrEq StrNe Throws
+    ThrowsMessage Truly TypedEq UnorderedElementsAre UnorderedElementsAreArray
+    UnorderedPointwise Value VariantWith WhenDynamicCastTo WhenSorted WhenSortedBy _
+  without:
+    what it accepts depends on a part, an order or a type that no row can say, so its check is unknown: >-
+      Address AllArgs AllOfArray AnyWith Args Conditional DistanceFrom Field FieldsAre
+      IsNan Key NanSensitiveDoubleEq NanSensitiveDoubleNear NanSensitiveFloatEq
+      NanSensitiveFloatNear Optional Pair Pointee Pointer Pointwise Property ResultOf
+      ThrowsMessage UnorderedPointwise VariantWith WhenDynamicCastTo WhenSorted
+      WhenSortedBy
+    it makes or uses a matcher and is none: >-
+      DescribeMatcher ExplainMatchResult MakeMatcher MakePolymorphicMatcher Matches Value
+- tables: [gmock-action]
+  command: |-
+    awk '/^namespace internal/{i=1} !i; /^}.*namespace internal/{i=0}' gmock-actions.h gmock-more-actions.h |
+      grep -oE '^(MATCHER(_P[0-9]*)?\([A-Z]\w+|const .* _ =|([A-Za-z][^(]*[ *&])?[A-Z][A-Za-z]*\()' | sed -E 's/^MATCHER[^(]*\(//; s/ =$//' |
+      grep -oE '([A-Z][A-Za-z]*|_)\(?$' | tr -d '(' | sort -u
+  names: >-
+    Assign ByMove ByRef DeleteArg DoAll DoDefault IgnoreResult Invoke InvokeArgument
+    InvokeWithoutArgs MakeAction MakePolymorphicAction Rethrow Return ReturnArg ReturnNew
+    ReturnNull ReturnPointee ReturnRef ReturnRefOfCopy ReturnRoundRobin SaveArg
+    SaveArgByMove SaveArgPointee SetArgPointee SetArgReferee SetArgumentPointee
+    SetArrayArgument SetErrnoAndReturn Throw WithArg WithArgs WithoutArgs
+  without:
+    the result it gives, or that it gives none, is not modeled yet: >-
+      Assign DeleteArg DoAll DoDefault IgnoreResult InvokeArgument Rethrow ReturnArg
+      ReturnNew ReturnNull ReturnPointee ReturnRoundRobin SaveArg SaveArgByMove
+      SaveArgPointee SetArgPointee SetArgReferee SetArgumentPointee SetArrayArgument
+      SetErrnoAndReturn WithArg WithArgs WithoutArgs
+    it helps to write an action and is none: >-
+      ByMove ByRef MakeAction MakePolymorphicAction
+- tables: [gmock-count]
+  command: |-
+    awk '/^namespace internal/{i=1} !i; /^}.*namespace internal/{i=0}' gmock-cardinalities.h |
+      grep -oE '^(MATCHER(_P[0-9]*)?\([A-Z]\w+|const .* _ =|([A-Za-z][^(]*[ *&])?[A-Z][A-Za-z]*\()' | sed -E 's/^MATCHER[^(]*\(//; s/ =$//' |
+      grep -oE '([A-Z][A-Za-z]*|_)\(?$' | tr -d '(' | sort -u
+  names: >-
+    AnyNumber AtLeast AtMost Between Exactly MakeCardinality
+  without:
+    it makes a count from an object of the project: >-
+      MakeCardinality
+- tables: [gmock-expected, gmock-default]
+  command: |-
+    grep -hoE '^  (TypedExpectation|OnCallSpec)& [A-Z][A-Za-z]+' gmock-spec-builders.h | grep -oE '[A-Za-z]+$' | sort -u
+  names: >-
+    After Description InSequence RetiresOnSaturation Times WillByDefault WillOnce
+    WillRepeatedly With
+  without:
+    the chain goes on, and what it adds is not modeled: >-
+      After Description InSequence RetiresOnSaturation With

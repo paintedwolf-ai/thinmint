@@ -1,0 +1,8 @@
+# A suite runs only where a call to Run names it.
+framework: testify-suite
+surfaces: [go]
+bind:
+- import: github.com/stretchr/testify/suite
+names:
+  Suite: {registers: suite, by: base, instance: scope}
+  Run: {registers: suite, by: call, within: {argument: 1}}

@@ -1,0 +1,15 @@
+# What monkeypatch.context() gives. Everything is undone when its block ends.
+framework: pytest
+surfaces: [py]
+bind: [{chain: pytest-monkeypatch-context}]
+names:
+  setattr:
+  - {takes: {count: [2], names: [target, name, value, raising]}, effect: double, replaces: {argument: 0}, during: block, original: not_called, sets: binding, operands: [{result: 1}]}
+  - {takes: {count: [3, 4], names: [target, name, value, raising]}, effect: double, replaces: {object: 0, member: 1}, during: block, original: not_called, sets: binding, operands: [{result: 2}, {arguments: 3}]}
+  setitem: {effect: scoped_state, during: block, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  delitem: setitem
+  setenv: setitem
+  delenv: setitem
+  syspath_prepend: setitem
+  chdir: setitem
+  undo: {effect: double, ends: all}
