@@ -1174,3 +1174,24 @@ func TestProviderThatYieldsAtSeveralPlaces(t *testing.T) {
 		}
 	}
 }
+
+// TestReasonOfAPath asks what a loop of open length says of its test. It is why
+// one path is unknown, and no gap in what the test holds.
+func TestReasonOfAPath(t *testing.T) {
+	for name, c := range map[string]struct {
+		code       string
+		incomplete bool
+	}{
+		"open length":     {"for x in ITEMS:\n        assert x", false},
+		"known length":    {"for x in [1]:\n        assert x", false},
+		"unresolved call": {"for x in ITEMS:\n        assert away(x)", true},
+	} {
+		x := lowered(t, map[string]string{"test_a.py": "from vendorlib import away\nITEMS = list(range(3))\n\ndef test_a():\n    " + c.code + "\n"})
+		if name == "open length" && !slices.Contains(x.Reasons, "how many elements a value has") {
+			t.Errorf("%s: the reasons are %q", name, x.Reasons)
+		}
+		if x.Incomplete() != c.incomplete {
+			t.Errorf("%s: incomplete is %t", name, x.Incomplete())
+		}
+	}
+}
