@@ -9,6 +9,7 @@ pairs:
   control:
     expect: [clear]
     fails: LC07
+    waits: "LC04: the type of a result that depends on what the function was given"
   unknown:
     expect: [unknown]
 - surface: go

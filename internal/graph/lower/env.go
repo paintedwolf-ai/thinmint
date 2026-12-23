@@ -169,6 +169,7 @@ type about struct {
 	read     bool          // a name that holds it was read
 	record   bool          // a literal of a structure
 	sized    *extents      // how many elements it has, though they may have changed
+	plain    bool          // a collection of the language, though what is in it may have changed
 	results  []syntax.Node // the types that the function declares for each result
 	ordered  bool          // every two values of its type have an order
 	runs     *closure

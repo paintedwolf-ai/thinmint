@@ -27,6 +27,11 @@ func lambda(body ...draft) draft {
 	return st.N(syntax.Lambda, st.A(syntax.AttrValue, "explicit"), st.P(syntax.PartBody, st.Block(body...)))
 }
 
+// sizeOfList is a call that cannot fail, whatever the types of a project define.
+func sizeOfList() draft {
+	return st.Call(st.Name("size"), st.N(syntax.Collection, st.A(syntax.AttrForm, "list")))
+}
+
 func jump(form string) draft { return st.N(syntax.Exit, st.A(syntax.AttrForm, form)) }
 
 func opaque(flags ...syntax.Flag) draft {
@@ -66,7 +71,7 @@ func TestHandlerOfUnresolvedCall(t *testing.T) {
 		return drafts{try(st.Block(on("other")), handler(st.Block(on("check", "a")))), on("check", "b")}
 	}), "truthy b", "caught throw; truthy a; truthy b")
 	expect(t, test(func() drafts {
-		return drafts{try(st.Block(on("size", "x")), handler(st.Block(on("check", "a")))), on("check", "b")}
+		return drafts{try(st.Block(sizeOfList()), handler(st.Block(on("check", "a")))), on("check", "b")}
 	}), "truthy b")
 }
 
@@ -125,7 +130,7 @@ func TestExpectedFailure(t *testing.T) {
 	}
 	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "caught throw; throws TypeError; truthy b")
 	expect(t, raising("TypeError", func() draft { return throws("SyntaxError") }), "throw")
-	expect(t, raising("TypeError", func() draft { return on("size", "x") }), "fail")
+	expect(t, raising("TypeError", func() draft { return sizeOfList() }), "fail")
 }
 
 func TestExpectationThatAFailedCheckDoesNotMeet(t *testing.T) {

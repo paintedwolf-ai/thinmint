@@ -130,7 +130,7 @@ func TestHandlerOfOneTypeAroundCall(t *testing.T) {
 		return drafts{try(st.Block(on("other")), handler(st.Block(on("check", "a")), "TypeError")), on("check", "b")}
 	}), "truthy b", "caught throw; truthy a; truthy b")
 	expect(t, test(func() drafts {
-		return drafts{try(st.Block(on("size", "x")), handler(st.Block(on("check", "a")), "TypeError")), on("check", "b")}
+		return drafts{try(st.Block(sizeOfList()), handler(st.Block(on("check", "a")), "TypeError")), on("check", "b")}
 	}), "truthy b")
 	expect(t, test(func() drafts {
 		return drafts{try(st.Block(on("check", "a")), handler(st.Block(), "Mystery")), on("check", "b")}

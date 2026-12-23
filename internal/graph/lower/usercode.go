@@ -167,8 +167,8 @@ func (w *state) ofItself(v *graph.Value, deep bool, seen map[*graph.Value]bool) 
 		return !deep || !v.Unknown && all(v.Args)
 	case v.Kind == pairKind || v.Kind == spreadKind:
 		return all(v.Args)
-	case w.about[v].sized != nil:
-		return !deep // a list that has changed
+	case w.about[v].plain, w.about[v].sized != nil:
+		return !deep
 	}
 	return false
 }
