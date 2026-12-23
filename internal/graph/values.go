@@ -411,9 +411,12 @@ func (f *frame) call(v *Value) {
 		plan.apply(child, o)
 		v.iterationBound = opaque
 		if len(child.ret) == 1 && plan.guard < 0 && !valueMayDependOnAny(child.ret[0], v.Args, 0) {
-			if child.ret[0].iterationBound == mayBeEmpty || startsWith(child.ret[0]) {
+			switch {
+			case child.ret[0].iterationBound == mayBeEmpty || startsWith(child.ret[0]):
 				v.iterationBound = mayBeEmpty
-			} else {
+			case nilEmptyCollection(v, child.ret[0]):
+				v.iterationBound = empty
+			default:
 				v.iterationBound = iterations(child.ret[0])
 			}
 		}
