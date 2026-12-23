@@ -229,8 +229,8 @@ kinds:
   visibility_modifier: {transparent: none, ignores: {"'public'": it is the default}}
   variance_modifier: {transparent: none, ignores: {any: the compiler alone checks it}}
   reification_modifier: {transparent: none}
-  type_modifiers: {transparent: none}
-  type_parameter_modifiers: {transparent: none}
+  type_modifiers: {transparent: none, ignores: {annotation: about the type and no value}}
+  type_parameter_modifiers: {transparent: none, ignores: {annotation: about the type and no value}}
 
   # ---- statements
   assignment:
@@ -443,7 +443,7 @@ kinds:
   type_parameters: {transparent: true}
   type_parameter: {is: parameter, parts: {target: {child: [identifier]}, type: {child: [_type]}}}
   type_constraints: {transparent: none}
-  type_constraint: {transparent: none}
+  type_constraint: {transparent: none, ignores: {any: a bound changes no value}}
   type_arguments: {transparent: true}
   type_projection: {child: [_type]}
   user_type: {is: type, set: {form: named}, parts: {name: {is: member, fold: {child: [identifier]}}, arguments: {in: [{child: [type_arguments]}, {child: [type_projection]}]}}}

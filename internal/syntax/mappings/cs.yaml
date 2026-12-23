@@ -202,7 +202,7 @@ kinds:
   primary_constructor_base_type: {is: call, set: {form: construct}, parts: {callee: {field: type}, arguments: {in: [{child: [argument_list]}, {child: [argument]}]}}}
   type_parameter_list: {transparent: true}
   type_parameter: {is: parameter, parts: {target: {field: name}}, ignores: {attribute_list: about the type and no value, preproc_if_in_attribute_list: about the type and no value, "'in'": it says how the type varies, "'out'": it says how the type varies}}
-  type_parameter_constraints_clause: {transparent: none}
+  type_parameter_constraints_clause: {transparent: none, ignores: {identifier: a bound changes no value}}
   type_parameter_constraint: {transparent: none, ignores: {any: a bound changes no value}}
   constructor_constraint: {transparent: none}
 
@@ -244,7 +244,7 @@ kinds:
   accessor_declaration:
     cases:
     # The language writes and reads the value.
-    - {when: [{lacks: {field: body}}], transparent: none}
+    - {when: [{lacks: {field: body}}], transparent: none, ignores: {any: the language writes and reads the value}}
     - when: [{of: {field: name}, kind: ["'get'"]}]
       is: function
       set: {private: {has: {child: [modifier], where: [{word: [private]}]}}}
@@ -255,7 +255,7 @@ kinds:
       parts: {annotations: {all: [{use: annotations}, {use: annotation_branches}]}, parameters: {is: parameter, parts: {target: {is: name, set: {text: value}}}}, body: {any: [{use: effect_body}, {use: body}]}}
       ignores: {name: the part says it, attribute_list: about the parameter}
   indexer_declaration: {opaque: an index runs code}
-  explicit_interface_specifier: {transparent: none}
+  explicit_interface_specifier: {transparent: none, ignores: {any: a call through the interface finds the member by its name}}
   constructor_declaration:
     is: function
     set: {name: <init>, private: {has: {use: private}}, public: {has: {use: public}}, static: {has: {use: static}}}

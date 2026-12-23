@@ -451,8 +451,8 @@ func (c *converter) cppRead(text string, from int, root *node) *cppSource {
 			return missing[at]
 		},
 		declares: func(start, end int) bool {
-			first := cppOnly(c.cppParse("{"+text[start:end]+"}"), "compound_statement")
-			return first != nil && first.NamedChildCount() > 0 && !strings.HasSuffix(first.NamedChild(0).Kind(), "_statement")
+			first := cppOnly(c.cppParse("{"+text[start:end]+"}"), cppCompound)
+			return first != nil && first.NamedChildCount() > 0 && !c.within(first.NamedChild(0), cppStatement)
 		},
 	}))
 	if s.tree = root; len(s.macros) > 0 || root == nil {
@@ -465,7 +465,7 @@ func (c *converter) cppRead(text string, from int, root *node) *cppSource {
 // arguments one by one does better.
 func (c *converter) cppBroken(s *cppSource, root *node, start, end int) bool {
 	n := root.around(uint32(start), uint32(end))
-	call := n.Kind() == "call_expression" && int(n.StartByte()) == start && int(n.EndByte()) == end
+	call := n.is(cppCall) && int(n.StartByte()) == start && int(n.EndByte()) == end
 	if call && !n.HasError() {
 		return false
 	}
@@ -485,8 +485,8 @@ func cppMissing(root *node, out map[int]bool) {
 }
 
 // cppOnly returns n's only named child if it has that kind.
-func cppOnly(n *node, kind string) *node {
-	if n == nil || n.NamedChildCount() != 1 || n.NamedChild(0).Kind() != kind {
+func cppOnly(n *node, kind kindRef) *node {
+	if n == nil || n.NamedChildCount() != 1 || !n.NamedChild(0).is(kind) {
 		return nil
 	}
 	return n.NamedChild(0)
@@ -519,24 +519,24 @@ func (c *converter) cppTry(text string, start, end int, form, before, after stri
 	root := p.source.tree
 	switch form {
 	case "arguments", "argument":
-		call := cppOnly(cppOnly(root, "expression_statement"), "call_expression")
+		call := cppOnly(cppOnly(root, cppExpression), cppCall)
 		if call == nil {
 			break
 		}
-		list := call.ChildByFieldName("arguments")
-		if list != nil && list.Kind() == "argument_list" && int(list.EndByte()) == len(p.source.masked)-1 && (form == "arguments" || list.NamedChildCount() == 1) {
+		list := call.ChildByFieldName(cppArgumentsField)
+		if list.is(cppArgumentList) && int(list.EndByte()) == len(p.source.masked)-1 && (form == "arguments" || list.NamedChildCount() == 1) {
 			p.held = list
 		}
 	case "type":
-		if a := cppOnly(root, "alias_declaration"); a != nil {
-			p.held = a.ChildByFieldName("type")
+		if a := cppOnly(root, cppAlias); a != nil {
+			p.held = a.ChildByFieldName(cppTypeField)
 		}
 	case "parameters":
-		if d := cppOnly(root, "declaration"); d != nil && d.ChildByFieldName("declarator").Kind() == "function_declarator" {
-			p.held = d.ChildByFieldName("declarator").ChildByFieldName("parameters")
+		if d := cppOnly(root, cppDeclaration); d != nil && d.ChildByFieldName(cppDeclarator).is(cppFunction) {
+			p.held = d.ChildByFieldName(cppDeclarator).ChildByFieldName(cppParameters)
 		}
 	default:
-		p.held = cppOnly(root, "compound_statement")
+		p.held = cppOnly(root, cppCompound)
 	}
 	if root.HasError() || p.held == nil {
 		return cppPiece{}, false
@@ -590,7 +590,7 @@ func cppMacroBody(c *converter, it item, _ groups, rest *rule) []*Draft {
 			k.node.read = true
 		}
 	}
-	if k := it.node.Kind(); k == "preproc_def" || k == "preproc_function_def" {
+	if it.node.is(cppDefinition, cppFunctionDefinition) {
 		reread()
 		return c.cppDefine(it)
 	}
@@ -731,7 +731,7 @@ func (c *converter) cppCall(s *cppSource, m cppMacro) *Draft {
 		const before = "auto m=[]"
 		r := c.cppRead(before+s.text[from:to]+";", len(before), nil)
 		got := c.cppDrafts(r, func(root item) []*Draft {
-			if n := first(root.node, "lambda_expression"); n != nil && !root.node.HasError() {
+			if n := first(root.node, cppLambda); n != nil && !root.node.HasError() {
 				return c.convert(c.open(n))
 			}
 			return nil
@@ -781,7 +781,7 @@ func (c *converter) cppArgument(p cppPiece) []*Draft {
 // cppDefine gives a macro's definition the shape of what it stands for: a
 // constant, or a function whose parameters are passed by name.
 func (c *converter) cppDefine(it item) []*Draft {
-	name, value := it.node.ChildByFieldName("name"), it.node.ChildByFieldName("value")
+	name, value := it.node.ChildByFieldName(cppNameField), it.node.ChildByFieldName(cppValueField)
 	span := spanOf(it)
 	if len(c.source) >= span.End && span.End > span.Start && c.source[span.End-1] == '\n' {
 		span.End--
@@ -791,22 +791,24 @@ func (c *converter) cppDefine(it item) []*Draft {
 	if value != nil {
 		body = c.cppValue(value)
 	}
-	if it.node.Kind() == "preproc_def" {
+	if it.node.is(cppDefinition) {
 		d := &Draft{Kind: Binding, Span: span, Flags: []Flag{IsDeclares, IsConstant}, Attrs: map[Attr]string{AttrScope: "module"}, Parts: map[Part][]*Draft{PartTargets: {label}}}
 		d.put(PartValues, body)
 		return []*Draft{d}
 	}
 	d := &Draft{Kind: Function, Span: span, Attrs: map[Attr]string{AttrName: label.Attrs[AttrText], AttrSpace: "macro"}}
-	params := it.node.ChildByFieldName("parameters")
+	params := it.node.ChildByFieldName(cppParameters)
 	for i := range params.ChildCount() {
 		k := params.Child(i)
 		p := &Draft{Kind: Parameter, Span: spanOf(item{node: k}), Attrs: map[Attr]string{AttrBy: "name"}}
-		switch k.Kind() {
-		case "identifier":
+		switch {
+		case k.is(cppIdentifier):
 			p.put(PartTarget, []*Draft{{Kind: Name, Span: p.Span, Attrs: map[Attr]string{AttrText: textOf(k, c.source)}}})
-		case "...":
+		case k.is(cppEllipsis):
 			p.Attrs[AttrVariadic] = "list"
 			p.put(PartTarget, []*Draft{{Kind: Name, Span: p.Span, Attrs: map[Attr]string{AttrText: "__VA_ARGS__"}}})
+		case k.IsNamed() && !k.IsExtra():
+			p = c.opaque(item{node: k}, "a parameter of a macro of an unknown form", nil)
 		default:
 			continue
 		}

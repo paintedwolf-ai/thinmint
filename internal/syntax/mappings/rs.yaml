@@ -99,7 +99,7 @@ kinds:
       - {transparent: true}
   inner_attribute_item:
     cases:
-      - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}, {parent: [source_file]}], transparent: none}
+      - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}, {parent: [source_file]}], transparent: none, ignores: {attribute: the branch around the file has the condition}}
       - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}], opaque: a build condition on the block or module around it}
       - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg_attr]}]}]}}], child: [attribute]}
       - {child: [attribute], set: {target: enclosing}}
@@ -144,7 +144,7 @@ kinds:
       - {use: mod}
   declaration_list: {transparent: true, ignores: {attribute_item: a lint mark on the next item}}
   foreign_mod_item: {field: body, ignores: {"'unsafe'": the compiler alone checks it, extern_modifier: the calling convention changes no value, visibility_modifier: valid source uses only what it may see}}
-  extern_modifier: {transparent: none}
+  extern_modifier: {transparent: none, ignores: {string_literal: the calling convention changes no value}}
   extern_crate_declaration:
     cases:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: crate}}}}}}, ignores: {crate: the kind says it, visibility_modifier: valid source uses only what it may see}}
@@ -235,7 +235,7 @@ kinds:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: function}}}}}}}
       - {use: function}
   function_modifiers: {transparent: none}
-  visibility_modifier: {transparent: none}
+  visibility_modifier: {transparent: none, ignores: {any: valid source uses only what it may see}}
   parameters: {transparent: true}
   parameter:
     cases:
@@ -249,18 +249,18 @@ kinds:
   type_parameters: {transparent: true}
   type_parameter: {is: parameter, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, target: {every: {field: name}, is: name, set: {text: {from: {item: true}, decode: rust_name}, space: type}}, type: {field: bounds}, default: {field: default_type}}}
   const_parameter: {is: parameter, parts: {target: {field: name}, type: {field: type}, default: {field: value}}}
-  lifetime_parameter: {transparent: none}
+  lifetime_parameter: {transparent: none, ignores: {bounds: a bound changes no value}}
   where_clause: {transparent: none}
-  where_predicate: {transparent: none}
+  where_predicate: {transparent: none, ignores: {any: a bound changes no value}}
   trait_bounds:
     cases:
       - {when: [{of: {child: [type]}, count: 1}], child: [type], ignores: {lifetime: a lifetime changes no value}}
       - {is: type, set: {form: intersection}, parts: {arguments: {child: [type]}}, ignores: {lifetime: a lifetime changes no value}}
   higher_ranked_trait_bound: {field: type, ignores: {type_parameters: it lists only lifetimes}}
-  removed_trait_bound: {transparent: none}
+  removed_trait_bound: {transparent: none, ignores: {any: a bound changes no value}}
   for_lifetimes: {transparent: none}
-  lifetime: {transparent: none}
-  use_bounds: {transparent: none}
+  lifetime: {transparent: none, ignores: {identifier: a lifetime changes no value}}
+  use_bounds: {transparent: none, ignores: {type_identifier: it lists what the type captures}}
 
   # Statements
   let_declaration:
