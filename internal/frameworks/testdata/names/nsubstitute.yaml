@@ -1,0 +1,39 @@
+# Both versions stand side by side, each in a directory with its name and version, and a name of
+# either is listed.
+framework: nsubstitute
+version: "5.3.0 and 6.2.0"
+source: https://github.com/nsubstitute/NSubstitute
+lists:
+- tables: [nsubstitute-calls, nsubstitute-results]
+  command: |-
+    grep -hE '^\s+(static )?public static ' NSubstitute-{5.3.0,6.2.0}/src/NSubstitute/SubstituteExtensions*.cs NSubstitute-{5.3.0,6.2.0}/src/NSubstitute/Extensions/*.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    AtLeastOne ClearReceivedCalls ClearSubstitute Configure DidNotReceive
+    DidNotReceiveWithAnyArgs Exactly None Protected Received ReceivedCalls ReceivedWithAnyArgs
+    Returns ReturnsForAll ReturnsForAnyArgs ReturnsNull ReturnsNullForAnyArgs Throws
+    ThrowsAsync ThrowsAsyncForAnyArgs ThrowsForAnyArgs When WhenForAnyArgs Within
+  without:
+    is a set-up that no row reads: >-
+      AtLeastOne Configure Exactly None Protected ReturnsForAll WhenForAnyArgs Within
+- tables: [nsubstitute-args]
+  command: |-
+    grep -hE '^\s+(static )?public ' NSubstitute-{5.3.0,6.2.0}/src/NSubstitute/Arg.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    Any Do Invoke InvokeDelegate Is Same
+- tables: [nsubstitute-when]
+  command: |-
+    grep -hE '^\s+(static )?public ' NSubstitute-{5.3.0,6.2.0}/src/NSubstitute/Core/WhenCalled.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    CallBase Do DoNotCallBase Throw Throws
+  without:
+    is a set-up that no row reads: >-
+      Do DoNotCallBase

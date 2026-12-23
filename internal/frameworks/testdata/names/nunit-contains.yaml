@@ -1,0 +1,9 @@
+# NUnit's Contains, https://github.com/nunit/nunit 3.14.0 and 5.0.0.
+framework: nunit
+surfaces: [cs]
+bind: [{import: NUnit.Framework.Contains}, {matcher: nunit}]
+names:
+  Item: {effect: check, kind: contains, compares: [deep, method], operands: [{expected: 0}], yields: nunit-constraint}
+  Substring: {effect: check, kind: contains, compares: [culture], operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [culture, ignores_case]}}], yields: nunit-constraint}
+  Key: {effect: check, kind: has_key, operands: [{key: 0}], options: [{at: {link: WithValue}, then: {compares: [deep, method], operands: [{key: 0}, {expected: {link: WithValue}}]}}], yields: nunit-constraint}
+  Value: {effect: check, kind: unknown, operands: [{arguments: 0}], yields: nunit-constraint}

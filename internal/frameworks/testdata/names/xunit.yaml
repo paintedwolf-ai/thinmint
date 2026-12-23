@@ -1,0 +1,28 @@
+# Both versions stand side by side, each in a directory with its name and version, and a name of
+# either is listed. xunit-4.0.4 is the third generation, whose packages have that version.
+framework: xunit
+version: "2.9.3 and 4.0.4"
+source: https://github.com/xunit/assert.xunit
+lists:
+- tables: [xunit]
+  command: |-
+    grep -hE '^\s+(static )?public static ' xunit-{2.9.3,4.0.4}/*Asserts*.cs xunit-{2.9.3,4.0.4}/Assert*.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    All AllAsync Collection CollectionAsync Contains Distinct DoesNotContain DoesNotMatch
+    Empty EndsWith Equal Equals Equivalent EquivalentWithExclusions Fail False InRange
+    IsAssignableFrom IsNotAssignableFrom IsNotType IsType Matches Multiple MultipleAsync
+    NotEmpty NotEqual NotInRange NotNull NotRaisedAny NotRaisedAnyAsync NotSame NotStrictEqual
+    Null OverrideMaxEnumerableLength OverrideMaxObjectDepth OverrideMaxObjectMemberCount
+    OverrideMaxStringLength ProperSubset ProperSuperset PropertyChanged PropertyChangedAsync
+    Raises RaisesAny RaisesAnyAsync RaisesAsync ReferenceEquals Same Single Skip SkipUnless
+    SkipWhen StartsWith StrictEqual Subset Superset Throws ThrowsAny ThrowsAnyAsync
+    ThrowsAsync True
+  without:
+    sets how a message is written: >-
+      OverrideMaxEnumerableLength OverrideMaxObjectDepth OverrideMaxObjectMemberCount
+      OverrideMaxStringLength
+    is of another type in these files, or no check: >-
+      Equals ReferenceEquals

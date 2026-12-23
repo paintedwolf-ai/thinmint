@@ -1,0 +1,61 @@
+# Both versions stand side by side, each in a directory with its name and version, and a name of
+# either is listed.
+framework: mstest
+version: "3.11.1 and 4.5.3"
+source: https://github.com/microsoft/testfx
+lists:
+- tables: [mstest]
+  command: |-
+    grep -hE '^\s+(static )?public ' testfx-{3.11.1,4.5.3}/src/TestFramework/TestFramework/Assertions/Assert.cs testfx-{3.11.1,4.5.3}/src/TestFramework/TestFramework/Assertions/Assert.*.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u | grep -v InterpolatedStringHandler$
+  names: >-
+    ActualType AddOrGetExisting AddValueFormatter AppendFormatted AppendLiteral AreAllDistinct
+    AreAllNotNull AreAllOfType AreEqual AreEquivalent AreNotEqual AreNotEquivalent AreNotSame
+    AreNotSequenceEqual AreSame AreSequenceEqual Contains ContainsAll ContainsSingle
+    CreateFailingState CreateNoExceptionState CreateNotFailingState CreateStringPreviews
+    CreateWrongTypeState CultureName DoesNotContain DoesNotContainAll DoesNotEndWith
+    DoesNotMatchRegex DoesNotStartWith EndsWith Equals ExceptionThrown Fail FailAction
+    FailureKind HasCount Inconclusive Index IsEmpty IsExactInstanceOfType IsFalse
+    IsGreaterThan IsGreaterThanOrEqualTo IsInRange IsInstanceOfType IsLessThan
+    IsLessThanOrEqualTo IsNegative IsNotEmpty IsNotExactInstanceOfType IsNotInstanceOfType
+    IsNotNull IsNull IsPositive IsTrue MatchesRegex NonGenericEqualityComparerAdapter Pattern
+    ReferenceEquals Regex ReplaceNullChars Scope StartsWith That Throws ThrowsAsync
+    ThrowsExactly ThrowsExactlyAsync ThrowsException ThrowsExceptionAsync TryGet TypeMismatch
+  without:
+    is about messages: >-
+      AddValueFormatter ReplaceNullChars
+    is of another type in these files, or no check: >-
+      ActualType AddOrGetExisting AppendFormatted AppendLiteral CreateFailingState
+      CreateNoExceptionState CreateNotFailingState CreateStringPreviews CreateWrongTypeState
+      CultureName Equals ExceptionThrown FailAction FailureKind Index
+      NonGenericEqualityComparerAdapter Pattern ReferenceEquals Regex TryGet TypeMismatch
+- tables: [mstest-string]
+  command: |-
+    grep -hE '^\s+(static )?public ' testfx-{3.11.1,4.5.3}/src/TestFramework/TestFramework/Assertions/StringAssert*.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    Contains DoesNotMatch EndsWith Equals Matches ReferenceEquals StartsWith That
+  without:
+    gives the place where extensions are added: >-
+      That
+    is of another type in these files, or no check: >-
+      Equals ReferenceEquals
+- tables: [mstest-collection]
+  command: |-
+    grep -hE '^\s+(static )?public ' testfx-{3.11.1,4.5.3}/src/TestFramework/TestFramework/Assertions/CollectionAssert*.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    AllItemsAreInstancesOfType AllItemsAreNotNull AllItemsAreUnique AreEqual AreEquivalent
+    AreNotEqual AreNotEquivalent Contains DoesNotContain Equals IsNotSubsetOf IsSubsetOf
+    ReferenceEquals That
+  without:
+    gives the place where extensions are added: >-
+      That
+    is of another type in these files, or no check: >-
+      Equals ReferenceEquals

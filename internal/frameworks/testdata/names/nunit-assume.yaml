@@ -1,0 +1,11 @@
+# NUnit's Assume, https://github.com/nunit/nunit 3.14.0 and 5.0.0. If it does not hold, the test
+# ends without a verdict.
+framework: nunit
+surfaces: [cs]
+bind: [{import: NUnit.Framework.Assume}]
+names:
+  That:
+  - {takes: {count: [1]}, effect: skip, operands: [{condition: 0}], skip_when: "false", failure: throw, throws: NUnit.Framework.InconclusiveException}
+  - {takes: {types: [any, text]}, effect: skip, operands: [{condition: 0}, {message: {rest: 1}}], skip_when: "false", failure: throw, throws: NUnit.Framework.InconclusiveException}
+  - {takes: {count: [2], types: [any, callable]}, effect: skip, operands: [{condition: 0}, {message: 1}], skip_when: "false", failure: throw, throws: NUnit.Framework.InconclusiveException}
+  - {takes: {types: [any, matcher]}, effect: skip, operands: [{arguments: 0}, {arguments: 1}, {message: {rest: 2}}], skip_when: unknown, failure: throw, throws: NUnit.Framework.InconclusiveException}

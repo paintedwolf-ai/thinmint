@@ -1,0 +1,95 @@
+# Both versions stand side by side, each in a directory with its name and version, and a name of
+# either is listed.
+framework: moq
+version: "4.20.72 and 4.21.0"
+source: https://github.com/devlooped/moq
+lists:
+- tables: [moq-mock]
+  command: |-
+    { grep -hE '^\s+(static )?public ' moq-{4.20.72,4.21.0}/src/Moq/Mock.cs moq-{4.20.72,4.21.0}/src/Moq/Mock?1.cs moq-{4.20.72,4.21.0}/src/Moq/Obsolete/Mock.Generic.Legacy.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u; grep -ohE 'Clear\(' moq-{4.20.72,4.21.0}/src/Moq/IInvocationList.cs | sort -u | sed 's/^/Invocations./; s/.$//'; }
+  names: >-
+    As Behavior CallBase DefaultValue DefaultValueProvider Expect ExpectGet ExpectSet Get
+    Invocations Invocations.Clear Mock Name Object Raise RaiseAsync SetReturnsDefault Setup
+    SetupAdd SetupAllProperties SetupGet SetupProperty SetupRemove SetupSequence SetupSet
+    Setups Switches Verify VerifyAdd VerifyAll VerifyGet VerifyNoOtherCalls VerifyRemove
+    VerifySet When
+  without:
+    is static, and stands in the table for the namespace: >-
+      Get
+    sets up what no row reads, so it is unknown: >-
+      Behavior DefaultValue DefaultValueProvider Expect ExpectGet ExpectSet Mock Name Raise
+      RaiseAsync SetReturnsDefault SetupAllProperties SetupProperty Setups Switches When
+- tables: [moq-setup]
+  command: |-
+    grep -hE '^\s+(public )?(static )?(void|[A-Z][^=;(]*) [A-Z]\w*(<[^()]*>)?\(' $(ls moq-{4.20.72,4.21.0}/src/Moq/Language/*.cs | grep -v Sequential) moq-{4.20.72,4.21.0}/src/Moq/Obsolete/IOccurrence.cs moq-{4.20.72,4.21.0}/src/Moq/*ReturnsExtensions*.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    AtMost AtMostOnce CallBase Callback DelayedException DelayedResult GetDelay Raises Returns
+    ReturnsAsync Setup SetupGet SetupSet Throws ThrowsAsync Verifiable
+  without:
+    runs beside the result, and is unknown because no row reads it: >-
+      Callback Raises
+    gives no setup: >-
+      DelayedException DelayedResult GetDelay Setup SetupGet SetupSet
+- tables: [moq-sequence]
+  command: |-
+    grep -hE '^\s+(public )?(static )?(void|[A-Z][^=;(]*) [A-Z]\w*(<[^()]*>)?\(' moq-{4.20.72,4.21.0}/src/Moq/Language/ISetupSequential*.cs moq-{4.20.72,4.21.0}/src/Moq/SequenceExtensions.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    CallBase Pass PassAsync Returns ReturnsAsync Throws ThrowsAsync
+  without:
+    gives nothing, once: >-
+      Pass PassAsync
+- tables: [moq-protected]
+  command: |-
+    grep -hE '^\s+(public )?(static )?(void|[A-Z][^=;(]*) [A-Z]\w*(<[^()]*>)?\(' moq-{4.20.72,4.21.0}/src/Moq/Protected/IProtected*Mock.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    As Setup SetupGet SetupProperty SetupSequence SetupSet Verify VerifyGet VerifySet
+  without:
+    sets up what no row reads, so it is unknown: >-
+      As SetupGet SetupProperty SetupSequence SetupSet
+- tables: [moq-repository]
+  command: |-
+    grep -hE '^\s+(static )?public ' moq-{4.20.72,4.21.0}/src/Moq/MockRepository.cs moq-{4.20.72,4.21.0}/src/Moq/Obsolete/MockFactory.cs moq-{4.20.72,4.21.0}/src/Moq/Linq/MockRepository.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    CallBase Create DefaultValue DefaultValueProvider MockFactory MockRepository Of OneOf
+    Switches Verify VerifyAll VerifyNoOtherCalls
+  without:
+    sets up what no row reads, so it is unknown: >-
+      CallBase DefaultValue DefaultValueProvider MockFactory MockRepository Of OneOf Switches
+- tables: [moq-times]
+  command: |-
+    grep -hE '^\s+(static )?public ' moq-{4.20.72,4.21.0}/src/Moq/Times.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    AtLeast AtLeastOnce AtMost AtMostOnce Between Deconstruct Equals Exactly Never Once
+    Validate
+  without:
+    is no number of calls: >-
+      Deconstruct Equals Validate
+- tables: [moq-extensions]
+  command: |-
+    grep -hE '^\s+(static )?public static ' moq-{4.20.72,4.21.0}/src/Moq/MockExtensions.cs moq-{4.20.72,4.21.0}/src/Moq/Obsolete/MockExtensions.cs moq-{4.20.72,4.21.0}/src/Moq/Protected/ProtectedExtension.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    Protected Reset ResetCalls
+  without:
+    is obsolete and only for the calls: >-
+      ResetCalls

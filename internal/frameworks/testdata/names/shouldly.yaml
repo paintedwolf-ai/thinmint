@@ -1,0 +1,36 @@
+# In a directory with its name and version.
+framework: shouldly
+version: "4.3.0"
+source: https://github.com/shouldly/shouldly
+lists:
+- tables: [shouldly]
+  command: |-
+    grep -hE '^\s+(static )?public static ' $(find shouldly-4.3.0/src/Shouldly/ShouldlyExtensionMethods/ -name "*.cs") |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    ShouldAllBe ShouldBe ShouldBeAssignableTo ShouldBeDecoratedWith ShouldBeEmpty
+    ShouldBeEquivalentTo ShouldBeFalse ShouldBeGreaterThan ShouldBeGreaterThanOrEqualTo
+    ShouldBeInOrder ShouldBeInRange ShouldBeLessThan ShouldBeLessThanOrEqualTo
+    ShouldBeNegative ShouldBeNull ShouldBeNullOrEmpty ShouldBeNullOrWhiteSpace ShouldBeOfType
+    ShouldBeOfTypes ShouldBeOneOf ShouldBePositive ShouldBeSameAs ShouldBeSubsetOf
+    ShouldBeTrue ShouldBeUnique ShouldContain ShouldContainKey ShouldContainKeyAndValue
+    ShouldContainWithoutWhitespace ShouldEndWith ShouldHaveFlag ShouldHaveSingleItem
+    ShouldMatch ShouldMatchApproved ShouldNotBe ShouldNotBeAssignableTo ShouldNotBeEmpty
+    ShouldNotBeInRange ShouldNotBeNull ShouldNotBeNullOrEmpty ShouldNotBeNullOrWhiteSpace
+    ShouldNotBeOfType ShouldNotBeOneOf ShouldNotBeSameAs ShouldNotContain ShouldNotContainKey
+    ShouldNotContainValueForKey ShouldNotEndWith ShouldNotHaveFlag ShouldNotMatch
+    ShouldNotStartWith ShouldNotThrow ShouldNotThrowAsync ShouldSatisfyAllConditions
+    ShouldStartWith ShouldThrow ShouldThrowAsync
+- tables: [shouldly-should]
+  command: |-
+    grep -hE '^\s+(static )?public static ' shouldly-4.3.0/src/Shouldly/ShouldStaticClasses/*.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    CompleteIn HaveProperty NotThrow NotThrowAsync Throw ThrowAsync
+  without:
+    is of another type in these files, or no check: >-
+      HaveProperty

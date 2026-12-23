@@ -1,0 +1,123 @@
+# Both versions stand side by side, each in a directory with its name and version, and a name of
+# either is listed.
+framework: nunit
+version: "3.14.0 and 5.0.0"
+source: https://github.com/nunit/nunit
+lists:
+- tables: [nunit, nunit-classic]
+  command: |-
+    grep -hE '^\s+(static )?public ' nunit-{3.14.0,5.0.0}/src/NUnitFramework/framework/Assert.cs nunit-{3.14.0,5.0.0}/src/NUnitFramework/framework/Assert.*.cs nunit-5.0.0/src/NUnitFramework/nunit.framework.legacy/Assert*.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    AreEqual AreNotEqual AreNotSame AreSame AssertionScope ByVal Catch CatchAsync Charlie
+    Contains Dispose DoesNotThrow DoesNotThrowAsync EnterMultipleScope Equals Fail False
+    Greater GreaterOrEqual HasFailuresInScope Ignore Inconclusive IsAssignableFrom IsEmpty
+    IsFalse IsInstanceOf IsNaN IsNotAssignableFrom IsNotEmpty IsNotInstanceOf IsNotNull IsNull
+    IsTrue Less LessOrEqual Multiple MultipleAsync Negative NotNull NotZero Null Pass Positive
+    ReferenceEquals That ThatAsync Throws ThrowsAsync True Warn Zero
+  without:
+    is of another type in these files, or no check: >-
+      AssertionScope ByVal Charlie Dispose Equals HasFailuresInScope ReferenceEquals
+- tables: [nunit-string]
+  command: |-
+    grep -hE '^\s+(static )?public ' {nunit-3.14.0/src/NUnitFramework/framework/,nunit-5.0.0/src/NUnitFramework/nunit.framework.legacy/}StringAssert.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    AreEqualIgnoringCase AreNotEqualIgnoringCase Contains DoesNotContain DoesNotEndWith
+    DoesNotMatch DoesNotStartWith EndsWith Equals IsMatch IsNotNullNorEmpty
+    IsNotNullNorWhiteSpace IsNullOrEmpty IsNullOrWhiteSpace ReferenceEquals StartsWith
+  without:
+    is of another type in these files, or no check: >-
+      Equals ReferenceEquals
+- tables: [nunit-collection]
+  command: |-
+    grep -hE '^\s+(static )?public ' nunit-3.14.0/src/NUnitFramework/framework/CollectionAssert.cs nunit-5.0.0/src/NUnitFramework/nunit.framework.legacy/CollectionAssert.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    AllItemsAreInstancesOfType AllItemsAreNotNull AllItemsAreUnique AreEqual AreEquivalent
+    AreNotEqual AreNotEquivalent Contains DoesNotContain Equals IsEmpty IsNotEmpty
+    IsNotSubsetOf IsNotSupersetOf IsOrdered IsSubsetOf IsSupersetOf ReferenceEquals
+  without:
+    is of another type in these files, or no check: >-
+      Equals ReferenceEquals
+- tables: [nunit-file]
+  command: |-
+    grep -hE '^\s+(static )?public ' nunit-3.14.0/src/NUnitFramework/framework/{File,Directory}Assert.cs nunit-5.0.0/src/NUnitFramework/nunit.framework.legacy/{File,Directory}Assert.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    AreEqual AreNotEqual DoesNotExist Equals Exists ReferenceEquals
+  without:
+    is of another type in these files, or no check: >-
+      Equals ReferenceEquals
+- tables: [nunit-contains]
+  command: |-
+    grep -hE '^\s+(static )?public ' nunit-{3.14.0,5.0.0}/src/NUnitFramework/framework/Contains.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    Item Key Substring Value
+- tables: [nunit-throws]
+  command: |-
+    grep -hE '^\s+(static )?public ' nunit-{3.14.0,5.0.0}/src/NUnitFramework/framework/Throws.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    ArgumentException ArgumentNullException Exception InnerException InstanceOf
+    InvalidOperationException Nothing TargetInvocationException TypeOf
+- tables: [nunit-constraint]
+  command: |-
+    grep -hE '^\s+(static )?public ' nunit-{3.14.0,5.0.0}/src/NUnitFramework/framework/{Is,Has,Does}.cs nunit-{3.14.0,5.0.0}/src/NUnitFramework/framework/Constraints/*Constraint.cs nunit-{3.14.0,5.0.0}/src/NUnitFramework/framework/Constraints/{ConstraintExpression,ItemsConstraintExpression}.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u | grep -v Constraint$
+  names: >-
+    ActualException After All And AndConstraintResult AnyOf Append ApplyTo ApplyToAsync
+    ApplyToEnumerable Arguments AsCollection Ascending AssignableFrom AssignableTo AtLeast
+    AtMost Attribute AttributeNotFoundConstraintResult BinarySerializable Builder By
+    CaseInsensitive ClipStrings CollectionOrderedConstraintResult
+    CollectionSubsetConstraintResult CollectionSupersetConstraintResult Comparer ComparerName
+    ComparingProperties ConstraintExpression Contain ContainKey ContainValue Contains
+    ContainsSubstring Count Days Default DelegatingConstraintResult Descending Description
+    Direction DisplayName Empty EndWith EndsWith EqualTo Equals EquivalentTo Even Exactly
+    ExceptionTypeConstraintResult Exist Expected FailurePoints False GetHashCode GreaterThan
+    GreaterThanOrEqualTo HasCountProperty HasFailurePoints Hours IgnoreCase IgnoreDirectories
+    IgnoreFiles IgnoreLineEndingFormat IgnoreWhiteSpace IgnoringLineEndingFormat
+    IgnoringWhiteSpace InRange InnerException InstanceOf ItemAt Items
+    ItemsConstraintExpression Length LessThan LessThanOrEqualTo Match Matches Member Message
+    MilliSeconds Milliseconds Minutes MultipleOf NUnitStringEqualityComparer NaN Negative No
+    NoClip None Not Null Odd One Or Ordered OrderingStep Percent PollEvery Positive Property
+    PropertyName Resolve RespectCase SameAs SamePath SamePathOrUnder Seconds Some StartWith
+    StartsWith StringContaining StringEnding StringMatching StringStarting SubPathOf SubsetOf
+    SupersetOf Then ThrowsConstraintResult ThrowsExceptionConstraintResult Ticks Tolerance
+    True TypeOf Ulps Unique UniqueItemsConstraintResult Using UsingPropertiesComparer
+    WhiteSpace With WithDimensionedDelayInterval WithRawDelayInterval WithRawPollingInterval
+    WithSameOffset WithValue Within XmlSerializable Zero objectArguments
+  without:
+    no kind says what it accepts, so it is unknown: >-
+      Append Attribute InnerException ItemAt Property
+    changes the constraint before it, which is unknown unless its row names the link: >-
+      After AsCollection Ascending By Days Descending Hours IgnoreCase IgnoreDirectories
+      IgnoreFiles IgnoreLineEndingFormat IgnoreWhiteSpace IgnoringLineEndingFormat
+      IgnoringWhiteSpace Items Milliseconds Minutes NoClip Percent RespectCase Seconds Then
+      Ticks Ulps Using UsingPropertiesComparer WithSameOffset WithValue Within
+    gives no constraint: >-
+      ActualException AndConstraintResult ApplyTo ApplyToAsync ApplyToEnumerable Arguments
+      AttributeNotFoundConstraintResult Builder CaseInsensitive ClipStrings
+      CollectionOrderedConstraintResult CollectionSubsetConstraintResult
+      CollectionSupersetConstraintResult Comparer ComparerName ComparingProperties
+      ConstraintExpression DelegatingConstraintResult Description Direction DisplayName Equals
+      ExceptionTypeConstraintResult Expected FailurePoints GetHashCode HasCountProperty
+      HasFailurePoints ItemsConstraintExpression MilliSeconds NUnitStringEqualityComparer
+      OrderingStep PollEvery PropertyName Resolve ThrowsConstraintResult
+      ThrowsExceptionConstraintResult Tolerance UniqueItemsConstraintResult
+      WithDimensionedDelayInterval WithRawDelayInterval WithRawPollingInterval objectArguments

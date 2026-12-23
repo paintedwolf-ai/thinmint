@@ -1,0 +1,8 @@
+# NUnit's Warn, https://github.com/nunit/nunit 3.14.0 and 5.0.0. It reports, and the test passes
+# either way.
+framework: nunit
+surfaces: [cs]
+bind: [{import: NUnit.Framework.Warn}]
+names:
+  If: {effect: output, operands: [{arguments: {rest: 0}}]}
+  Unless: If

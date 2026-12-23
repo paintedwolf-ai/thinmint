@@ -1,0 +1,99 @@
+# The constraints of NUnit, https://github.com/nunit/nunit 3.14.0 and 5.0.0: the links after Is,
+# Has and Does, and after And, Or and With. Numbers of different types are compared by their
+# values, and texts are looked into by the rules of the culture. Property, InnerException,
+# ItemAt, Attribute, After, Using, Percent and Ulps have no row, so a chain with one of them is
+# not known.
+framework: nunit
+surfaces: [cs]
+bind: [{chain: nunit-constraint}]
+names:
+  Not: {effect: step, negates: next}
+  "No": Not
+  And: {effect: step, joins: and}
+  With: And
+  Or: {effect: step, joins: or}
+  # What follows is asked of every element.
+  All: {effect: step, each: true}
+  # The size, or the message, up to the next And.
+  Count: {effect: step, view: size}
+  Length: Count
+  Message: {effect: step, view: message}
+  # What follows is asked of some, none or so many of the elements.
+  Some: {effect: check, kind: unknown, returns: nothing, options: [{at: {link: EqualTo}, then: {kind: contains, compares: [deep, method], operands: [{expected: {link: EqualTo}}]}}]}
+  None: {effect: check, kind: unknown, returns: nothing, options: [{at: {link: EqualTo}, then: {kind: excludes, compares: [deep, method], operands: [{expected: {link: EqualTo}}]}}]}
+  Exactly: {effect: check, kind: unknown, operands: [{arguments: 0}], returns: nothing, options: [{at: {link: Items}, then: {kind: equal, view: size, operands: [{expected: 0}]}}]}
+  One: {effect: check, kind: unknown, returns: nothing, options: [{at: {link: Items}, then: {kind: equal, view: size, operands: [{expected: {value: 1}}]}}]}
+  "Null": {effect: check, kind: absent}
+  "True": {effect: check, kind: truthy}
+  "False": {effect: check, kind: falsy}
+  Empty: {effect: check, kind: empty}
+  Zero: {effect: check, kind: equal, operands: [{expected: {value: 0}}]}
+  Positive: {effect: check, kind: gt, operands: [{bound: {value: 0}}]}
+  Negative: {effect: check, kind: lt, operands: [{bound: {value: 0}}]}
+  NaN: {effect: check, kind: unknown}
+  Default: NaN
+  Unique: NaN
+  Ordered: NaN
+  Even: NaN
+  Odd: NaN
+  WhiteSpace: NaN
+  XmlSerializable: NaN
+  BinarySerializable: NaN
+  Exist: NaN
+  MultipleOf: {effect: check, kind: unknown, operands: [{arguments: 0}]}
+  SamePath: MultipleOf
+  SamePathOrUnder: MultipleOf
+  SubPathOf: MultipleOf
+  ContainValue: MultipleOf
+  # Collections are compared by their elements.
+  EqualTo:
+    effect: check
+    kind: equal
+    compares: [deep, method]
+    operands: [{expected: 0}]
+    options:
+    - {at: {link: Within}, then: {compares: [close], operands: [{expected: 0}, {tolerance: {link: Within}, unit: absolute}]}}
+    - {at: {link: IgnoreCase}, then: {compares: [deep, culture, ignores_case]}}
+    - {at: {link: IgnoreWhiteSpace}, then: {compares: [deep, ignores_space]}}
+    - {at: {link: IgnoreLineEndingFormat}, then: {compares: [deep, normalized]}}
+    - {at: {link: AsCollection}, then: {compares: [deep, method]}}
+    - {at: {link: NoClip}, then: {compares: [deep, method]}}
+  SameAs: {effect: check, kind: identity, operands: [{expected: 0}]}
+  AnyOf: {effect: check, kind: one_of, compares: [deep, method], operands: [{expected: {rest: 0}}]}
+  EquivalentTo: {effect: check, kind: equal, compares: [ignores_order, deep, method], operands: [{expected: 0}]}
+  SubsetOf: {effect: check, kind: subset, compares: [deep, method], operands: [{expected: 0}]}
+  SupersetOf: {effect: check, kind: superset, compares: [deep, method], operands: [{expected: 0}]}
+  GreaterThan: {effect: check, kind: gt, operands: [{bound: 0}]}
+  GreaterThanOrEqualTo: {effect: check, kind: ge, operands: [{bound: 0}]}
+  AtLeast: {effect: check, kind: ge, operands: [{bound: 0}]}
+  LessThan: {effect: check, kind: lt, operands: [{bound: 0}]}
+  LessThanOrEqualTo: {effect: check, kind: le, operands: [{bound: 0}]}
+  AtMost: {effect: check, kind: le, operands: [{bound: 0}]}
+  InRange: {effect: check, kind: within, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}
+  TypeOf: {effect: check, kind: type, accepts_type: exact, operands: [{expected: [{type_argument: 0}, {argument: 0}]}]}
+  InstanceOf: {effect: check, kind: type, accepts_type: subtype, operands: [{expected: [{type_argument: 0}, {argument: 0}]}]}
+  AssignableTo: {effect: check, kind: type, accepts_type: subtype, operands: [{expected: [{type_argument: 0}, {argument: 0}]}]}
+  AssignableFrom: {effect: check, kind: type, accepts_type: supertype, operands: [{expected: [{type_argument: 0}, {argument: 0}]}]}
+  # A text is looked for in a text, or among the elements of a collection of texts.
+  Contain:
+  - {takes: {types: [text]}, effect: check, kind: contains, compares: [culture], operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [culture, ignores_case]}}]}
+  - {takes: {types: [any]}, effect: check, kind: contains, compares: [deep, method], operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [deep, culture, ignores_case]}}]}
+  Contains: Contain
+  Member: {effect: check, kind: contains, compares: [deep, method], operands: [{expected: 0}]}
+  ContainKey: {effect: check, kind: has_key, operands: [{key: 0}], options: [{at: {link: WithValue}, then: {compares: [deep, method], operands: [{key: 0}, {expected: {link: WithValue}}]}}]}
+  Substring: {effect: check, kind: contains, compares: [culture], operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [culture, ignores_case]}}]}
+  ContainsSubstring: Substring
+  StringContaining: Substring
+  StartWith: {effect: check, kind: prefix, compares: [culture], operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [culture, ignores_case]}}]}
+  StartsWith: StartWith
+  StringStarting: StartWith
+  EndWith: {effect: check, kind: suffix, compares: [culture], operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [culture, ignores_case]}}]}
+  EndsWith: EndWith
+  StringEnding: EndWith
+  Match: {effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [ignores_case]}}]}
+  StringMatching: Match
+  Matches:
+  - {takes: {types: [text]}, effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [ignores_case]}}]}
+  - {takes: {types: [pattern]}, effect: check, kind: pattern, syntax: regex, operands: [{expected: 0}], options: [{at: {link: IgnoreCase}, then: {compares: [ignores_case]}}]}
+  - {takes: {types: [callable]}, effect: check, kind: predicate, operands: [{predicate: 0}]}
+  - {takes: {types: [matcher]}, effect: check, operands: [{matcher: 0, group: nunit}]}

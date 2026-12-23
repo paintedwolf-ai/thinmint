@@ -1,0 +1,140 @@
+# Both versions stand side by side, each in a directory with its name and version, and a name of
+# either is listed.
+framework: fluentassertions
+version: "7.2.2 and 8.12.1"
+source: https://github.com/fluentassertions/fluentassertions
+lists:
+- tables: [fluentassertions-checks]
+  command: |-
+    grep -hE '^\s+(static )?public ' $(find fluentassertions-{7.2.2,8.12.1}/Src/FluentAssertions/ -name "*Assertions.cs" -o -name "*AssertionsBase.cs" -o -name "*AssertionsExtensions.cs" | grep -v /Exception) fluentassertions-{7.2.2,8.12.1}/Src/FluentAssertions/And*Constraint.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u | grep -v Assertions
+  names: >-
+    After AllBe AllBeAssignableTo AllBeEquivalentTo AllBeOfType AllSatisfy And AndConstraint
+    AndWhichConstraint Be BeAbsolute BeAbstract BeAfter BeAnArray BeApproximately
+    BeAssignableTo BeAsync BeAtLeast BeBaseOf BeBefore BeBinarySerializable BeBool BeCloseTo
+    BeDataContractSerializable BeDecoratedWith BeDecoratedWithOrInherit BeDefined
+    BeDerivedFrom BeEmpty BeEqualTo BeEquivalentTo BeExactly BeFalse BeGreaterOrEqualTo
+    BeGreaterThan BeGreaterThanOrEqualTo BeIn BeInAscendingOrder BeInDescendingOrder
+    BeInNamespace BeInRange BeJsonSerializable BeLessOrEqualTo BeLessThan BeLessThanOrEqualTo
+    BeLocalDate BeLowerCased BeMoreThan BeNaN BeNegative BeNull BeNullOrEmpty
+    BeNullOrWhiteSpace BeNumeric BeOfType BeOnOrAfter BeOnOrBefore BeOneOf BeOrderedBy
+    BePositive BeProperSubsetOf BeProperSupersetOf BeRankedEquallyTo BeReadOnly BeReadable
+    BeRedirection BeRelative BeSameAs BeSameDateAs BeSealed BeSeekable BeSignedWithPublicKey
+    BeStatic BeString BeSubsetOf BeSuccessful BeSupersetOf BeTrue BeUnderNamespace BeUnsigned
+    BeUpperCased BeUtcDate BeVirtual BeWithin BeWritable BeWriteOnly BeXmlSerializable Before
+    CompleteWithinAsync Contain ContainAll ContainAny ContainEquivalentOf
+    ContainInConsecutiveOrder ContainInOrder ContainItemsAssignableTo ContainKey ContainKeys
+    ContainLine ContainMatch ContainSingle ContainValue ContainValues CurrentAssertionChain
+    DefineType EndWith EndWithEquivalentOf Equal HaveAccessModifier HaveAttribute
+    HaveAttributeWithNamespace HaveAttributeWithValue HaveBufferSize HaveClientError
+    HaveColumn HaveColumns HaveConstructor HaveCount HaveCountGreaterOrEqualTo
+    HaveCountGreaterThan HaveCountGreaterThanOrEqualTo HaveCountLessOrEqualTo
+    HaveCountLessThan HaveCountLessThanOrEqualTo HaveDay HaveDefaultConstructor HaveElement
+    HaveElementAt HaveElementPreceding HaveElementSucceeding HaveElementWithNamespace
+    HaveElementWithValue HaveError HaveExplicitConversionOperator HaveExplicitMethod
+    HaveExplicitProperty HaveFlag HaveFragment HaveHost HaveHour HaveHours
+    HaveImplicitConversionOperator HaveIndexer HaveInnerText HaveLength HaveLineCount
+    HaveMethod HaveMillisecond HaveMilliseconds HaveMinute HaveMinutes HaveMonth HaveOffset
+    HavePath HavePort HavePosition HaveProperty HaveQueryParameter HaveRoot HaveRowCount
+    HaveSameCount HaveSameNameAs HaveSameValueAs HaveScheme HaveSecond HaveSeconds
+    HaveServerError HaveStatusCode HaveTable HaveTableCount HaveTables HaveValue HaveYear
+    Implement Imply IntersectWith Match MatchEquivalentOf MatchRegex Monitor NotBe
+    NotBeAbstract NotBeAfter NotBeAnArray NotBeApproximately NotBeAssignableTo NotBeAsync
+    NotBeBaseOf NotBeBefore NotBeBool NotBeCloseTo NotBeDecoratedWith
+    NotBeDecoratedWithOrInherit NotBeDefined NotBeDerivedFrom NotBeEmpty NotBeEqualTo
+    NotBeEquivalentTo NotBeExactly NotBeFalse NotBeIn NotBeInAscendingOrder
+    NotBeInDescendingOrder NotBeInNamespace NotBeInRange NotBeLocalDate NotBeLowerCased
+    NotBeNaN NotBeNull NotBeNullOrEmpty NotBeNullOrWhiteSpace NotBeNumeric NotBeOfType
+    NotBeOnOrAfter NotBeOnOrBefore NotBeRankedEquallyTo NotBeReadOnly NotBeReadable
+    NotBeSameAs NotBeSameDateAs NotBeSealed NotBeSeekable NotBeStatic NotBeString
+    NotBeSubsetOf NotBeTrue NotBeUnderNamespace NotBeUpperCased NotBeUtcDate NotBeVirtual
+    NotBeWritable NotBeWriteOnly NotCompleteWithinAsync NotContain NotContainAll NotContainAny
+    NotContainEquivalentOf NotContainInConsecutiveOrder NotContainInOrder
+    NotContainItemsAssignableTo NotContainKey NotContainKeys NotContainLine NotContainMatch
+    NotContainNulls NotContainValue NotContainValues NotEndWith NotEndWithEquivalentOf
+    NotEqual NotHaveAccessModifier NotHaveAttribute NotHaveAttributeWithValue
+    NotHaveBufferSize NotHaveConstructor NotHaveCount NotHaveDay NotHaveDefaultConstructor
+    NotHaveElement NotHaveElementWithValue NotHaveExplicitConversionOperator
+    NotHaveExplicitMethod NotHaveExplicitProperty NotHaveFlag NotHaveFragment NotHaveHost
+    NotHaveHour NotHaveHours NotHaveImplicitConversionOperator NotHaveIndexer NotHaveLength
+    NotHaveLineCount NotHaveMethod NotHaveMillisecond NotHaveMilliseconds NotHaveMinute
+    NotHaveMinutes NotHaveMonth NotHaveOffset NotHavePath NotHavePort NotHavePosition
+    NotHaveProperty NotHaveQueryParameter NotHaveSameCount NotHaveSameNameAs
+    NotHaveSameValueAs NotHaveScheme NotHaveSecond NotHaveSeconds NotHaveStatusCode
+    NotHaveValue NotHaveYear NotImplement NotIntersectWith NotMatch NotMatchEquivalentOf
+    NotMatchRegex NotRaise NotRaisePropertyChangeFor NotReference NotReturn NotReturnVoid
+    NotStartWith NotStartWithEquivalentOf NotThrow NotThrowAfter NotThrowAfterAsync
+    NotThrowAsync OnlyContain OnlyHaveUniqueItems Raise RaisePropertyChangeFor Reference
+    Return ReturnVoid Satisfy SatisfyRespectively Should SimpleBinder StartWith
+    StartWithEquivalentOf Subject SubjectMethods SubjectProperties ThenBeInAscendingOrder
+    ThenBeInDescendingOrder Throw ThrowAsync ThrowExactly ThrowExactlyAsync ThrowWithinAsync
+    Which WithResult
+  without:
+    no kind says what it accepts, so it is unknown: >-
+      After AllBe AllBeAssignableTo AllBeEquivalentTo AllBeOfType AndConstraint
+      AndWhichConstraint BeAbsolute BeAbstract BeAnArray BeAsync BeAtLeast BeBaseOf
+      BeBinarySerializable BeBool BeDataContractSerializable BeDecoratedWith
+      BeDecoratedWithOrInherit BeDefined BeDerivedFrom BeExactly BeIn BeInAscendingOrder
+      BeInDescendingOrder BeInNamespace BeJsonSerializable BeLocalDate BeLowerCased BeMoreThan
+      BeNaN BeNullOrEmpty BeNullOrWhiteSpace BeNumeric BeOrderedBy BeRankedEquallyTo
+      BeReadOnly BeReadable BeRedirection BeRelative BeSameDateAs BeSealed BeSeekable
+      BeSignedWithPublicKey BeStatic BeString BeSuccessful BeUnderNamespace BeUnsigned
+      BeUpperCased BeUtcDate BeVirtual BeWithin BeWritable BeWriteOnly BeXmlSerializable
+      Before ContainAll ContainAny ContainInConsecutiveOrder ContainInOrder
+      ContainItemsAssignableTo ContainKeys ContainLine ContainMatch ContainValue ContainValues
+      CurrentAssertionChain DefineType HaveAccessModifier HaveAttribute
+      HaveAttributeWithNamespace HaveAttributeWithValue HaveBufferSize HaveClientError
+      HaveColumn HaveColumns HaveConstructor HaveDay HaveDefaultConstructor HaveElement
+      HaveElementAt HaveElementPreceding HaveElementSucceeding HaveElementWithNamespace
+      HaveElementWithValue HaveError HaveExplicitConversionOperator HaveExplicitMethod
+      HaveExplicitProperty HaveFlag HaveFragment HaveHost HaveHour HaveHours
+      HaveImplicitConversionOperator HaveIndexer HaveInnerText HaveLineCount HaveMethod
+      HaveMillisecond HaveMilliseconds HaveMinute HaveMinutes HaveMonth HaveOffset HavePath
+      HavePort HavePosition HaveProperty HaveQueryParameter HaveRoot HaveRowCount
+      HaveSameCount HaveSameNameAs HaveSameValueAs HaveScheme HaveSecond HaveSeconds
+      HaveServerError HaveStatusCode HaveTable HaveTableCount HaveTables HaveYear Implement
+      Imply IntersectWith Monitor NotBeAbstract NotBeAnArray NotBeAsync NotBeBaseOf NotBeBool
+      NotBeDecoratedWith NotBeDecoratedWithOrInherit NotBeDefined NotBeDerivedFrom
+      NotBeExactly NotBeFalse NotBeIn NotBeInAscendingOrder NotBeInDescendingOrder
+      NotBeInNamespace NotBeLocalDate NotBeLowerCased NotBeNaN NotBeNullOrWhiteSpace
+      NotBeNumeric NotBeRankedEquallyTo NotBeReadOnly NotBeReadable NotBeSameDateAs
+      NotBeSealed NotBeSeekable NotBeStatic NotBeString NotBeSubsetOf NotBeTrue
+      NotBeUnderNamespace NotBeUpperCased NotBeUtcDate NotBeVirtual NotBeWritable
+      NotBeWriteOnly NotCompleteWithinAsync NotContainAll NotContainAny
+      NotContainInConsecutiveOrder NotContainInOrder NotContainItemsAssignableTo
+      NotContainKeys NotContainLine NotContainMatch NotContainNulls NotContainValue
+      NotContainValues NotHaveAccessModifier NotHaveAttribute NotHaveAttributeWithValue
+      NotHaveBufferSize NotHaveConstructor NotHaveDay NotHaveDefaultConstructor NotHaveElement
+      NotHaveElementWithValue NotHaveExplicitConversionOperator NotHaveExplicitMethod
+      NotHaveExplicitProperty NotHaveFlag NotHaveFragment NotHaveHost NotHaveHour NotHaveHours
+      NotHaveImplicitConversionOperator NotHaveIndexer NotHaveLength NotHaveLineCount
+      NotHaveMethod NotHaveMillisecond NotHaveMilliseconds NotHaveMinute NotHaveMinutes
+      NotHaveMonth NotHaveOffset NotHavePath NotHavePort NotHavePosition NotHaveProperty
+      NotHaveQueryParameter NotHaveSameCount NotHaveSameNameAs NotHaveSameValueAs
+      NotHaveScheme NotHaveSecond NotHaveSeconds NotHaveStatusCode NotHaveYear NotImplement
+      NotIntersectWith NotRaise NotRaisePropertyChangeFor NotReference NotReturn NotReturnVoid
+      NotThrowAfter NotThrowAfterAsync OnlyHaveUniqueItems Raise RaisePropertyChangeFor
+      Reference Return ReturnVoid Should SimpleBinder SubjectMethods SubjectProperties
+      ThenBeInAscendingOrder ThenBeInDescendingOrder WithResult
+- tables: [fluentassertions-failure]
+  command: |-
+    grep -hE '^\s+(static )?public ' fluentassertions-{7.2.2,8.12.1}/Src/FluentAssertions/Specialized/ExceptionAssertions.cs fluentassertions-{7.2.2,8.12.1}/Src/FluentAssertions/ExceptionAssertionsExtensions.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u | grep -v Assertions
+  names: >-
+    And Execute Where Which WithInnerException WithInnerExceptionExactly WithMessage
+    WithParameterName WithoutMessage
+  without:
+    is not public: >-
+      Execute
+- tables: [fluentassertions-actions]
+  command: |-
+    grep -hE '^\s+(static )?public static ' fluentassertions-{7.2.2,8.12.1}/Src/FluentAssertions/FluentActions.cs |
+      sed 's/ where .*//' | grep -vE ' (class|record|struct|enum|interface|delegate|operator|event|const|override) ' |
+      sed -E 's/\[[^]]*\] ?//g; s/(=>|= |\{|\().*//; s/<[^<>]*>//g; s/<[^<>]*>//g; s/[ ;]+$//' |
+      grep -oE '\w+$' | sort -u
+  names: >-
+    Awaiting Enumerating Invoking
