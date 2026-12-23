@@ -19,6 +19,7 @@ type trial struct {
 	row    *lifecycle.Row
 	self   *graph.Value                 // the object that the test and its hooks belong to
 	filled map[syntax.Node]*graph.Value // what an annotation passes to the test
+	given  map[syntax.Node]*graph.Value // what each provider gave, which runs once for a test
 }
 
 // inside is what a function runs where it hands over control: at one node, or
@@ -51,7 +52,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	w.describes(t, row, index)
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.frame = w.globals
-	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}}).run()
+	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}, given: map[syntax.Node]*graph.Value{}}).run()
 	body := t.Body
 	if !body.Valid() {
 		body = t.Declaration
@@ -350,7 +351,14 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		return
 	}
 	if fn := in.Provider; fn.Valid() && (fn.Kind() == syntax.Function || fn.Kind() == syntax.Lambda) {
-		t.provider(in, next)
+		if v, ok := t.given[in.Provider]; ok {
+			next(v)
+			return
+		}
+		t.provider(in, func(v *graph.Value) *graph.Value {
+			t.given[in.Provider] = v
+			return next(v)
+		})
 		return
 	}
 	next(t.supplied(in))
