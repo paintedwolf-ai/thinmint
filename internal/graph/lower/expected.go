@@ -176,16 +176,16 @@ func holdsFor(kind frameworks.Kind, got, want syntax.LiteralValue) verdict {
 	case frameworks.Contains:
 		return answer(strings.Contains(got.Value, want.Value))
 	case frameworks.Pattern:
-		if text, ok := plain(want.Value); ok {
+		if text, ok := plainText(want.Value); ok {
 			return answer(strings.Contains(got.Value, text))
 		}
 	}
 	return perhaps
 }
 
-// plain is the text that a pattern stands for if it has just one. Other patterns
+// plainText is the text that a pattern stands for if it has just one. Other patterns
 // are not judged, since the languages do not read them alike.
-func plain(pattern string) (string, bool) {
+func plainText(pattern string) (string, bool) {
 	for i, c := range pattern {
 		if c == '\\' && (i+1 == len(pattern) || !strings.ContainsRune(`\.+*?()|[]{}^$-/`, rune(pattern[i+1]))) {
 			return "", false

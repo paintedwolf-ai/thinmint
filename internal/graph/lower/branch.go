@@ -12,7 +12,7 @@ import (
 func (w *walker) branch(n syntax.Node) *graph.Value {
 	b := &branching{walker: w, n: n, base: w.fork(), result: w.temporary()}
 	if s := n.One(syntax.PartSubject); s.Valid() {
-		b.subject = w.eval(s)
+		b.subject = w.value(s)
 	}
 	arms := b.arms()
 	if n.Has(syntax.IsBreakable) || n.Label() != "" {
@@ -52,11 +52,14 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	certain := make([]bool, len(arms)) // no path goes on without the arm
 	last := -1
 	for i, arm := range arms {
-		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 {
+		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 && leftOut(arm) {
 			last = i
 			continue
 		}
 		guards[i] = b.condition(arm)
+		if len(arms) == 1 && b.onlyOutput(arm) {
+			b.inert(arm.One(syntax.PartTest), "output_only", guards[i])
+		}
 		entered[i], b.now = b.split(guards[i])
 		certain[i] = entered[i].live() && !b.now.live()
 	}
@@ -82,7 +85,11 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			avoided = otherwise
 		}
 		if c := b.arm(arm, guards[i], avoided, certain[i]); c != nil {
-			b.recordOnOthers(c, entered[i+1:], ended)
+			stated := guards[i : i+1]
+			if i == last {
+				stated = guards
+			}
+			b.recordOnOthers(c, stated, entered[i+1:], ended)
 		}
 		if arm.Has(syntax.IsFalls) {
 			falling = b.now
@@ -92,6 +99,10 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	}
 	b.now = b.join(b.base, append(ended, falling)...)
 }
+
+// leftOut says that a part which a node lacks is not in the source either, and
+// was not merely left unread.
+func leftOut(n syntax.Node) bool { return len(n.All(syntax.PartUnread)) == 0 }
 
 // otherwise is true where none of the conditions is.
 func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.Value {
@@ -108,12 +119,15 @@ func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.
 }
 
 // recordOnOthers records the check that a failing arm states on the paths that
-// do not take the arm.
-func (b *branching) recordOnOthers(c *graph.Check, groups ...[]flow) {
+// do not take the arm. What the check states is then no choice of the test.
+func (b *branching) recordOnOthers(c *graph.Check, stated []*graph.Value, groups ...[]flow) {
 	for _, flows := range groups {
 		for i := range flows {
 			for j := range flows[i].paths {
 				b.recordOn(&flows[i].paths[j], c)
+				for _, guard := range stated {
+					flows[i].paths[j].turned = flows[i].paths[j].turned.without(guard)
+				}
 			}
 		}
 	}

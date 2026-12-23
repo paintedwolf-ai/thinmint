@@ -1,0 +1,24 @@
+obligation: "A comparison of two literals that are written in the check says nothing about a result. A name in their place does not make the check constant."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/test_a.py --
+def test_a():
+    assert 'ok' == "ok"
+-- py/control/test_a.py --
+def test_a():
+    expected = "ok"
+    assert expected == "ok"
+-- py/unknown/test_a.py --
+from vendorlib import verify
+
+
+def test_a():
+    verify(compute())
+    assert 'ok' == "ok"
