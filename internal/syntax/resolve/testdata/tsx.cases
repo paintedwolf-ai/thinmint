@@ -1,0 +1,85 @@
+=== component
+is: a.tsx:1 function
+--- a.tsx
+function Shop() { return null }
+const page = <Shop /> //? Shop
+
+=== component from another file
+is: b.tsx:1 function
+--- a.tsx
+import { Shop } from './b'
+const page = <Shop price={3} /> //? Shop
+--- b.tsx
+export function Shop() { return null }
+
+=== component of a namespace
+is: b.tsx:1 function
+--- a.tsx
+import * as ui from './b'
+const page = <ui.Shop /> //? ui.Shop
+--- b.tsx
+export function Shop() { return null }
+
+=== element that no name can mean
+none: the element span
+--- a.tsx
+function span() { return null }
+const page = <span /> //? span
+
+=== element whose name starts with a small letter
+none: the element shopPage
+--- a.tsx
+function shopPage() { return null }
+const page = <shopPage /> //? shopPage
+
+=== element with a dash
+none: the element my-shop
+--- a.tsx
+const my = 4, shop = 3
+const page = <my-shop /> //? my-shop
+
+=== handler of an element
+is: a.tsx:1 function
+--- a.tsx
+function real() {}
+function Shop(p: any) { return null }
+const page = <Shop onDone={real} /> //? real
+
+=== handler that is a parameter
+is: a.tsx:1 name
+--- a.tsx
+function Shop({ onDone }: any) {
+  return <button onClick={onDone} /> //? onDone
+}
+Shop({ onDone() {} })
+
+=== component in a variable
+is: a.tsx:1 function
+--- a.tsx
+function Shop() { return null }
+const Page = Shop
+const page = <Page /> //? Page
+
+=== generic arrow function
+is: a.tsx:1 name
+runs: a.tsx:1 lambda
+--- a.tsx
+const same = <T,>(x: T) => x
+same(3) //? same
+
+=== default component
+is: b.tsx:1 name
+runs: b.tsx:1 lambda
+--- a.tsx
+import Shop from './b'
+const page = <Shop /> //? Shop
+--- b.tsx
+export default function () { return null }
+
+=== import between ts and tsx
+is: b.ts:1 function
+--- a.tsx
+import { price } from './b'
+const page = <p>{price()}</p> //? price
+--- b.ts
+export function price() { return 3 }
