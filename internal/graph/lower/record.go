@@ -160,7 +160,7 @@ var comparisons = map[string][2]frameworks.Kind{
 	">": {frameworks.Gt, frameworks.Le}, ">=": {frameworks.Ge, frameworks.Lt},
 }
 
-func (w *state) sometimesIf(is bool, run func()) {
+func (w *ways) sometimesIf(is bool, run func()) {
 	if is {
 		w.sometimes(run)
 	} else {
