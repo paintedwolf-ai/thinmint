@@ -253,3 +253,128 @@ cost()  #8
 		{"#7", "price", "t.py:2 function"}, {"#8", "cost", "t.py:3 function"},
 	})
 }
+
+// A literal has the built-in type for its kind, if there is only one.
+func TestPythonTypeOfALiteral(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{"t.py": `def run(on):
+    text = "abc"
+    text.startswith("")  #1
+    "abc".startswith("")  #2
+    number = 7
+    number.bit_length()  #3
+    raw = b"abc"
+    raw.startswith(b"")  #4
+    either = "abc"
+    if on: either = 7
+    either.real  #5
+    maybe = None
+    if on: maybe = "abc"
+    maybe.startswith("")  #6
+    f"{on}".startswith("")  #7
+    maker = make()
+    maker.startswith("")  #8
+`})
+	expect(t, p, "t.py", []want{
+		{"#1", "text.startswith", "external builtins.str.startswith"}, {"#2", `"abc".startswith`, "external builtins.str.startswith"},
+		{"#3", "number.bit_length", "external builtins.int.bit_length"}, {"#4", "raw.startswith", "unknown"},
+		{"#5", "either.real", "unknown"}, {"#6", "maybe.startswith", "external builtins.str.startswith"},
+		{"#7", `f"{on}".startswith`, "external builtins.str.startswith"}, {"#8", "maker.startswith", "unknown"},
+	})
+}
+
+// A class body names values. The type of the class can turn them into something
+// else, and so can the value itself when it is read.
+func TestPythonValueInAClass(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{"t.py": `from enum import Enum, IntEnum
+from unittest import TestCase
+from lib import Model, Field
+Lost = make()
+class Box:
+    def go(self): pass
+class Meta(type): pass
+class Base:
+    text = "abc"
+    box = Box()
+class Below(Base): pass
+class Case(TestCase):
+    text = "abc"
+    box = Box()
+class Named(Enum): pass
+class Color(Named):
+    text = "abc"
+    box = Box()
+class Level(IntEnum):
+    text: str = "abc"
+class Row(Model):
+    text = "abc"
+    box = Box()
+    said: Box = make()
+    def __init__(self): self.own = Box()
+class Astray(Lost):
+    text = "abc"
+    box = Box()
+class Made(metaclass=Meta):
+    text = "abc"
+    box = Box()
+class Reads:
+    def __get__(self, of, kind): return 1
+    def go(self): pass
+class Reads2(Reads): pass
+class Cached(property):
+    def go(self): pass
+class Outside(Field):
+    def go(self): pass
+class Fails(Exception):
+    def go(self): pass
+class Shop:
+    reads = Reads2()
+    cached = Cached()
+    outside = Outside()
+    fails = Fails()
+    def __init__(self): self.own = Reads2()
+Base.text.upper()  #1
+Below().box.go()  #2
+Case().text.upper()  #3
+Case.box.go()  #4
+Color.text.upper()  #5
+Color.box.go()  #6
+Level.text.upper()  #7
+Row.text.upper()  #8
+Row().box.go()  #9
+Row().said.go()  #10
+Row().own.go()  #11
+Astray.text.upper()  #12
+Astray.box.go()  #13
+Made.box.go()  #14
+Shop.reads.go()  #15
+Shop().cached.go()  #16
+Shop().outside.go()  #17
+Shop().fails.go()  #18
+Shop().own.go()  #19
+`})
+	const upper, box = "external builtins.str.upper", "t.py:6 function"
+	expect(t, p, "t.py", []want{
+		{"#1", "Base.text.upper", upper}, {"#2", "Below().box.go", box},
+		{"#3", "Case().text.upper", upper}, {"#4", "Case.box.go", box},
+		{"#5", "Color.text.upper", "unknown"}, {"#6", "Color.box.go", "unknown"}, {"#7", "Level.text.upper", "unknown"},
+		{"#8", "Row.text.upper", upper + " assumed"}, {"#9", "Row().box.go", box + " assumed"},
+		{"#10", "Row().said.go", box}, {"#11", "Row().own.go", box},
+		{"#12", "Astray.text.upper", "unknown"}, {"#13", "Astray.box.go", "unknown"}, {"#14", "Made.box.go", "unknown"},
+		{"#15", "Shop.reads.go", "unknown"}, {"#16", "Shop().cached.go", "unknown"},
+		{"#17", "Shop().outside.go", "t.py:39 function assumed"}, {"#18", "Shop().fails.go", "t.py:41 function"},
+		{"#19", "Shop().own.go", "t.py:34 function"},
+	})
+	for _, c := range []struct {
+		mark, text  string
+		fixed       bool
+		assumptions int
+	}{{"#1", "Base.text", true, 0}, {"#3", "Case().text", true, 0}, {"#5", "Color.text", false, 0}, {"#8", "Row.text", true, 1}, {"#12", "Astray.text", false, 0}} {
+		n := at(t, p, "t.py", c.mark, c.text)
+		value, ok := p.Constant(n)
+		if kinds, assumed := p.Kinds(n); ok != c.fixed || len(kinds) > 0 != c.fixed || len(assumed) != c.assumptions || ok && len(value.Assumed) != c.assumptions {
+			t.Errorf("%s: constant %v %v, kinds %v %v", c.text, ok, value.Assumed, kinds, assumed)
+		}
+	}
+}
