@@ -234,9 +234,7 @@ func (b *observer) opaqueUses(t *graph.Test) {
 		}
 		// A lookup that fails for want of its key is a check of the key.
 		if v.NeedsKey && len(v.Args) > 1 {
-			for _, key := range v.Args[1:] {
-				queue = append(queue, item{val: key})
-			}
+			b.leaveOpen(v.Args[1:], nil)
 		}
 	}
 }

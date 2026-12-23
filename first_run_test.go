@@ -98,12 +98,16 @@ func TestValidationErrorsAreDistinct(t *testing.T) {
 func TestRunUnknownsByWidestExtentAndCause(t *testing.T) {
 	files := map[string]string{
 		"extents_test.go": `package p
-import "testing"
+import (
+	"testing"
+	"example.com/away"
+)
+func f(n int) int { return n + 1 }
 func TestClean(t *testing.T) {
 	if 1 != 1 { t.Fatal("bad") }
 }
 func TestCallOnly(t *testing.T) {
-	setup("start")
+	away.Setup("start")
 	if f(1) != 2 { t.Fatal("bad") }
 }
 func TestLoss(t *testing.T) {
@@ -111,7 +115,12 @@ func TestLoss(t *testing.T) {
 	if *p != 3 { t.Fatal("bad") }
 }
 `,
-		"test_construct.py": `def test_ctx():
+		"test_construct.py": `from away import opened
+
+def f(n):
+    return n + 1
+
+def test_ctx():
     with opened():
         assert f(1) == 2
 

@@ -11,14 +11,18 @@ import (
 func TestDiagnosticsTrackDeclarationsRegardlessOfFindings(t *testing.T) {
 	src := map[string]string{
 		"private_test.go": `package fixture
-import "testing"
+import (
+	"testing"
+	"example.com/outside"
+)
+func value() int { return 4 }
 func TestPrivate(t *testing.T) {
  outside.Unknown()
  outside.Another()
 }
 func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 `,
-		"test_private.py":  "from pytest import mark\ndef test_private():\n    unknown()\n",
+		"test_private.py":  "from pytest import mark\nfrom away import unknown\ndef test_private():\n    unknown()\n",
 		"private.test.js":  "import {test} from 'node:test';test('private',()=>{ external(); });",
 		"private.test.ts":  "import {test} from 'vitest';test('private',()=>{ external(); });",
 		"private.test.tsx": "import {test} from '@jest/globals';test('private',()=>{ external(); });",
@@ -51,7 +55,7 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 			}
 		}
 		row := b.Languages["go"]["testing"]
-		if row.Stages["modeled"] != 1 || row.Stages["no_checks"] != 1 || row.Tests != 2 || row.Reasons["unresolved qualified call"] != 1 || len(b.Affected) != len(src) {
+		if row.Stages["modeled"] != 1 || row.Stages["no_checks"] != 1 || row.Tests != 2 || row.Reasons["unresolved call"] != 1 || len(b.Affected) != len(src) {
 			t.Fatalf("counts %+v", row)
 		}
 		for _, d := range b.Affected {

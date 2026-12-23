@@ -354,17 +354,17 @@ func TestSuiteLabelsStayDistinctAcrossAdapters(t *testing.T) {
 	}
 }
 
-func TestContainerWalkLimitIsReported(t *testing.T) {
+func TestHelperDepthLimitIsReported(t *testing.T) {
 	nested := func(depth int) map[string]string {
-		body := "if true != true { t.Fatal() }"
-		for range depth {
-			body = "t.Run(\"d\", func(t *testing.T) { " + body + " })"
+		body := "package m\n\nimport \"testing\"\n\nfunc helper0(t *testing.T) {\n\tif 1 != 1 {\n\t\tt.Fatal()\n\t}\n}\n"
+		for i := range depth {
+			body += fmt.Sprintf("\nfunc helper%d(t *testing.T) { helper%d(t) }\n", i+1, i)
 		}
-		return map[string]string{"go.mod": "module example.test/m\n", "m_test.go": "package m\nimport \"testing\"\nfunc TestA(t *testing.T) { " + body + " }\n"}
+		return map[string]string{"go.mod": "module example.test/m\n", "m_test.go": body + fmt.Sprintf("\nfunc TestA(t *testing.T) { helper%d(t) }\n", depth)}
 	}
 	for depth, limited := range map[int]bool{3: false, 60: true} {
 		rep := newIdentityRepo(t, nested(depth)).scan(engine.Options{})
-		if got := rep.Run.Unknowns.Causes["container walk budget exceeded"] > 0; got != limited {
+		if got := rep.Run.Unknowns.Causes["helper depth limit"] > 0; got != limited {
 			t.Fatalf("depth %d: reported limit %v, want %v: %+v", depth, got, limited, rep.Run.Unknowns)
 		}
 	}
