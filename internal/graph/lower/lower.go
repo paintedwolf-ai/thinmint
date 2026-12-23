@@ -6,7 +6,10 @@ package lower
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -162,11 +165,27 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 func (l *Lowerer) guarded(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Test) (own []*graph.Test, ran map[syntax.Node][]*graph.Test, err error) {
 	defer func() {
 		if at := recover(); at != nil {
-			own, ran, err = []*graph.Test{lost(t, at)}, nil, fmt.Errorf("%v", at)
+			own, ran, err = []*graph.Test{lost(t, at)}, nil, fmt.Errorf("%v%s", at, struck())
 		}
 	}()
 	own, ran = l.runs(t, started)
 	return own, ran, nil
+}
+
+// struck names the line of a defect. It is asked while the program recovers.
+func struck() string {
+	at := make([]uintptr, 32)
+	frames := runtime.CallersFrames(at[:runtime.Callers(2, at)])
+	for failed := false; ; {
+		f, more := frames.Next()
+		inside := strings.HasPrefix(f.Function, "runtime.")
+		if failed && !inside {
+			return fmt.Sprintf(" (%s:%d)", filepath.Base(f.File), f.Line)
+		}
+		if failed = failed || f.Function == "runtime.gopanic"; !more {
+			return ""
+		}
+	}
 }
 
 // lost is a test that was found and could not be read.
@@ -174,7 +193,7 @@ func lost(t *lifecycle.Test, why any) *graph.Test {
 	w := &state{maker: maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name}}}
 	w.describes(t, nil, 0)
 	w.test.Lose()
-	w.test.Unresolvable(fmt.Sprintf("reading the test failed: %v", why))
+	w.test.Unresolvable(fmt.Sprintf("reading the test failed: %v%s", why, struck()))
 	return w.test
 }
 
