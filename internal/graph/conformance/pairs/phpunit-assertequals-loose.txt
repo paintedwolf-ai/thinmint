@@ -1,0 +1,42 @@
+obligation: "A loose comparison accepts a value of another type."
+pairs:
+- surface: php
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- php/positive/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertSame("3", $got);
+    $this->assertEquals(3, $got);
+  }
+}
+-- php/control/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertSame("3", $got);
+    $this->assertSame(3, $got);
+  }
+}
+-- php/unknown/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = f(1);
+    $this->assertSame("3", $got);
+    $this->assertEquals(g(), $got);
+  }
+}
