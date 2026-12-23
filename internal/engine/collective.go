@@ -27,22 +27,24 @@ func (r *Report) compareRows(p *query.Plan, ids *identities, tests []*graph.Test
 			r.cut(group, "table exceeds pair limit")
 			continue
 		}
-		a := newArena()
-		family := a.family(cases)
-		if a.sliceLimit {
-			r.cut(group, "table slice limit")
-		}
-		result := p.Eval("table", fields{"tables": []*node{family}}, a.fact)
-		matches := result.Matches
-		result.Matches = nil
-		r.collect(group, a, result)
-		for _, m := range matches {
-			owner, covered := claimOwner(m.Subject.Data, ids.tables[t.Span], cases, func(t *graph.Test) string { return ids.tests[t] })
-			r.collectOwned(group, owner, covered, a, query.Result{Matches: []query.Match{m}})
-		}
-		if a.observationLimit {
-			r.cut(group, "observation limit")
-		}
+		r.guarded("comparing the rows of the table", func() {
+			a := newArena()
+			family := a.family(cases)
+			if a.sliceLimit {
+				r.cut(group, "table slice limit")
+			}
+			result := p.Eval("table", fields{"tables": []*node{family}}, a.fact)
+			matches := result.Matches
+			result.Matches = nil
+			r.collect(group, a, result)
+			for _, m := range matches {
+				owner, covered := claimOwner(m.Subject.Data, ids.tables[t.Span], cases, func(t *graph.Test) string { return ids.tests[t] })
+				r.collectOwned(group, owner, covered, a, query.Result{Matches: []query.Match{m}})
+			}
+			if a.observationLimit {
+				r.cut(group, "observation limit")
+			}
+		}, cases...)
 	}
 }
 
@@ -63,34 +65,36 @@ func (r *Report) compareFamilies(p *query.Plan, ids *identities, families map[st
 			r.cut(g, "family exceeds pair limit")
 			continue
 		}
-		a := newArena()
-		family := a.family(tests)
-		if a.sliceLimit {
-			r.cut(g, "family slice limit")
-		}
-		result := p.Eval("family", fields{"family": family, "families": []*node{family}}, a.fact)
-		if a.observationLimit {
-			r.cut(g, "observation limit")
-		}
-		// Never attach evidence to an unrelated first member of the bucket.
-		matches := result.Matches
-		result.Matches = nil
-		r.collect(g, a, result)
-		for _, m := range matches {
-			anchor := g
-			switch v := m.Subject.Data.(type) {
-			case *casePair:
-				if anchor = groups[v.a]; anchor == nil {
-					anchor = groups[v.b]
+		r.guarded("comparing the tests of one function", func() {
+			a := newArena()
+			family := a.family(tests)
+			if a.sliceLimit {
+				r.cut(g, "family slice limit")
+			}
+			result := p.Eval("family", fields{"family": family, "families": []*node{family}}, a.fact)
+			if a.observationLimit {
+				r.cut(g, "observation limit")
+			}
+			// Never attach evidence to an unrelated first member of the bucket.
+			matches := result.Matches
+			result.Matches = nil
+			r.collect(g, a, result)
+			for _, m := range matches {
+				anchor := g
+				switch v := m.Subject.Data.(type) {
+				case *casePair:
+					if anchor = groups[v.a]; anchor == nil {
+						anchor = groups[v.b]
+					}
+				case *graph.Test:
+					anchor = groups[v]
 				}
-			case *graph.Test:
-				anchor = groups[v]
+				if anchor == nil {
+					continue
+				}
+				owner, cases := claimOwner(m.Subject.Data, ids.family(tests), tests, func(t *graph.Test) string { return ids.tests[t] })
+				r.collectOwned(anchor, owner, cases, a, query.Result{Matches: []query.Match{m}})
 			}
-			if anchor == nil {
-				continue
-			}
-			owner, cases := claimOwner(m.Subject.Data, ids.family(tests), tests, func(t *graph.Test) string { return ids.tests[t] })
-			r.collectOwned(anchor, owner, cases, a, query.Result{Matches: []query.Match{m}})
-		}
+		}, tests...)
 	}
 }

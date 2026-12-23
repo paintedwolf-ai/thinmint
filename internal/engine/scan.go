@@ -236,44 +236,49 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				if len(tests) == 0 {
 					continue
 				}
-				for _, t := range tests {
-					companions[i] = append(companions[i], companionCalls(t)...)
-				}
-				var paired map[*graph.Test]*graph.Test
-				var previous []*graph.Test
-				var moved map[string]bool
-				ambiguousMove := false
-				if old != nil {
-					from := path
-					if h := current.files[path]; old.files[path] != h {
-						candidate, exists := left[h]
-						_, continued := old.files[path]
-						switch {
-						case candidate != "" && right[h] == path && movedAway(candidate, left, current):
-							from = candidate
-						case continued:
-						case exists && !current.tracked[candidate]:
-							ambiguousMove = true
-						default:
-							moved = removed()
-						}
+				part := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+				if part.guarded("comparing the tests of the file", func() {
+					for _, t := range tests {
+						companions[i] = append(companions[i], companionCalls(t)...)
 					}
-					previous = old.lower(from)
-					paired = pairTests(previous, tests)
-					// Byte-identical files preserve declaration order and spans, even
-					// when different test callbacks share the same display name.
-					if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
-						for j, t := range tests {
-							prior := previous[j]
-							if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.Unread() && !t.Unread() {
-								paired[t] = prior
+					var paired map[*graph.Test]*graph.Test
+					var previous []*graph.Test
+					var moved map[string]bool
+					ambiguousMove := false
+					if old != nil {
+						from := path
+						if h := current.files[path]; old.files[path] != h {
+							candidate, exists := left[h]
+							_, continued := old.files[path]
+							switch {
+							case candidate != "" && right[h] == path && movedAway(candidate, left, current):
+								from = candidate
+							case continued:
+							case exists && !current.tracked[candidate]:
+								ambiguousMove = true
+							default:
+								moved = removed()
+							}
+						}
+						previous = old.lower(from)
+						paired = pairTests(previous, tests)
+						// Byte-identical files preserve declaration order and spans, even
+						// when different test callbacks share the same display name.
+						if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
+							for j, t := range tests {
+								prior := previous[j]
+								if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.Unread() && !t.Unread() {
+									paired[t] = prior
+								}
 							}
 						}
 					}
+					part.analyze(p, o, current, old, tests, previous, paired, moved, ambiguousMove)
+				}, tests[0]) {
+					reports[i] = part
+				} else {
+					reports[i] = &Report{Run: Run{Errors: part.Run.Errors}} // the rest is not known to be right
 				}
-				part := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-				part.analyze(p, o, current, old, tests, previous, paired, moved, ambiguousMove)
-				reports[i] = part
 			}
 		}()
 	}
@@ -295,6 +300,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		a.Unknown += b.Unknown
 		a.Truncated += b.Truncated
 		a.Warnings = append(a.Warnings, b.Warnings...)
+		a.Errors = append(a.Errors, b.Errors...)
 		for k, v := range b.Unknowns.Extents {
 			a.Unknowns.Extents[k] += v
 		}
@@ -323,13 +329,14 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	}
 	if len(deferredCompanions) > 0 && needsCompanions(r.Groups) {
 		cjobs := make(chan int)
+		calls := make([]Report, len(paths))
 		for range workers {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
 				for i := range cjobs {
 					for _, t := range current.lower(paths[i]) {
-						companions[i] = append(companions[i], companionCalls(t)...)
+						calls[i].guarded("reading the calls", func() { companions[i] = append(companions[i], companionCalls(t)...) }, t)
 					}
 				}
 			}()
@@ -339,6 +346,9 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		close(cjobs)
 		wg.Wait()
+		for i := range calls {
+			r.Run.Errors = append(r.Run.Errors, calls[i].Run.Errors...)
+		}
 	}
 	r.compareIterationEvidence(companions)
 }
@@ -450,72 +460,78 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 	domains := fileDomains(tests)
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
-		if !t.Skipped {
-			a := newArena()
-			a.domains = domains
-			a.fileTests = tests
-			a.tracked = current.tracked
-			root := a.wrap(t)
-			r.collect(g, a, ownRules(p, g, fields{"test": root}, a))
-			if o.Diagnostics {
-				g.trace = a.operationTrace(t, g)
-			}
-			if a.observationLimit {
-				r.cut(g, "observation limit")
-			}
-			if a.sliceLimit {
-				r.cut(g, "assertion slice limit")
-			}
-			if a.limited {
-				r.cut(g, "check pair limit")
-			}
-		}
-		if g.Change == sibling {
-			continue
-		}
-		if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
-			if !prev.Incomplete() && t.Incomplete() {
-				r.NewlyUnresolved = append(r.NewlyUnresolved, UnresolvedChange{
-					Test:    g.Test,
-					Span:    g.Declaration,
-					Reasons: slices.Clone(t.Reasons),
-				})
-			}
-			if snapshotExpectationRewritten(old, current, t) {
-				g.Change = "expectation rewritten"
-			}
-			if change, known := delta(prev, t); !known {
-				if slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.Scope == "change" }) {
-					r.undecided(1, query.Gap{Rule: "change", Name: "what the revision changed"})
-				}
-			} else if change != nil {
+		r.guarded("evaluating the test", func() {
+			if !t.Skipped {
 				a := newArena()
-				r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
+				a.domains = domains
+				a.fileTests = tests
+				a.tracked = current.tracked
+				root := a.wrap(t)
+				r.collect(g, a, ownRules(p, g, fields{"test": root}, a))
+				if o.Diagnostics {
+					g.trace = a.operationTrace(t, g)
+				}
 				if a.observationLimit {
 					r.cut(g, "observation limit")
 				}
 				if a.sliceLimit {
-					r.cut(g, "revision slice limit")
+					r.cut(g, "assertion slice limit")
+				}
+				if a.limited {
+					r.cut(g, "check pair limit")
 				}
 			}
-		} else if old != nil && g.AmbiguousBase {
-			g.Reasons = append(g.Reasons, "unpaired declaration")
-			r.unpaired(t)
+		}, t)
+		if g.Change == sibling {
+			continue
 		}
+		r.guarded("comparing the revisions", func() {
+			if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
+				if !prev.Incomplete() && t.Incomplete() {
+					r.NewlyUnresolved = append(r.NewlyUnresolved, UnresolvedChange{
+						Test:    g.Test,
+						Span:    g.Declaration,
+						Reasons: slices.Clone(t.Reasons),
+					})
+				}
+				if snapshotExpectationRewritten(old, current, t) {
+					g.Change = "expectation rewritten"
+				}
+				if change, known := delta(prev, t); !known {
+					if slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.Scope == "change" }) {
+						r.undecided(1, query.Gap{Rule: "change", Name: "what the revision changed"})
+					}
+				} else if change != nil {
+					a := newArena()
+					r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
+					if a.observationLimit {
+						r.cut(g, "observation limit")
+					}
+					if a.sliceLimit {
+						r.cut(g, "revision slice limit")
+					}
+				}
+			} else if old != nil && g.AmbiguousBase {
+				g.Reasons = append(g.Reasons, "unpaired declaration")
+				r.unpaired(t)
+			}
+		}, t)
 	}
 	r.compareFamilies(p, ids, families, groups)
 	r.compareRows(p, ids, tests, groups)
 	if old != nil && len(previous) > 0 {
-		r.compareBase(p, o, fileAt(current, tests, groups), old, previous, paired, selected, ids)
+		r.compareBase(p, o, fileAt(r, current, tests, groups), old, previous, paired, selected, ids)
 	}
 }
 
 func (r *Report) collectGroups(o Options, selected []selectedTest) {
 	for _, item := range selected {
-		r.include(item.group, o)
-		if o.Diagnostics {
-			r.Diagnostics = append(r.Diagnostics, diagnostic(item.group, item.test))
-		}
+		r.guarded("reporting the test", func() {
+			r.include(item.group, o)
+			if o.Diagnostics {
+				r.Diagnostics = append(r.Diagnostics, diagnostic(item.group, item.test))
+			}
+		}, item.test)
 	}
 }
 func (r *Report) cut(g *Group, reason string) {

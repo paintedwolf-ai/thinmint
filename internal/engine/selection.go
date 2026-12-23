@@ -65,7 +65,7 @@ func (s *snapshot) nothingAnalyzed(run *Run, old *snapshot) {
 	for _, u := range run.Unsupported {
 		files += u.Files
 	}
-	if files == 0 || run.Tests > 0 || len(run.UnanalyzedPaths) > 0 {
+	if files == 0 || run.Tests > 0 || len(run.Errors) > 0 || len(run.UnanalyzedPaths) > 0 {
 		return
 	}
 	for path, c := range s.code {
@@ -202,6 +202,8 @@ func (s *selection) read(file string, code index.Code, read bool) {
 	})
 }
 
+const inBase = "in the base revision: "
+
 // recordErrors lists the files in which thinmint itself failed. Such a failure is
 // a defect in thinmint and says nothing about the tests.
 func (r *Run) recordErrors(current, old *snapshot) {
@@ -215,7 +217,7 @@ func (r *Run) recordErrors(current, old *snapshot) {
 		}
 	}
 	add(current, "")
-	add(old, "in the base revision: ")
+	add(old, inBase)
 	for _, e := range r.Errors {
 		r.Warnings = append(r.Warnings, e.ScannerError())
 	}
