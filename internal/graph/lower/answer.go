@@ -2,6 +2,7 @@ package lower
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -293,6 +294,27 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 	for _, d := range c.standing.begun {
 		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value {
 			d.made.Replacement.Possible = append(d.made.Replacement.Possible, op)
+		}
+	}
+}
+
+// mayBeReplaced doubts a call while a double stands for a function outside the
+// project whose full name ends in that of the function called. From another
+// root, the same module has such a name.
+func (c call) mayBeReplaced(made []*graph.Operation) {
+	callee := c.at.One(syntax.PartCallee)
+	if len(c.standing.begun) == 0 || !callee.Valid() {
+		return
+	}
+	name := c.Identity(callee).FullName()
+	for _, d := range c.standing.begun {
+		if name == "" || !strings.HasSuffix(d.away, "."+name) || c.now.env.get(d.at) != d.value {
+			continue
+		}
+		for _, op := range made {
+			if op.Span == c.span(c.at) {
+				d.made.Replacement.Possible = append(d.made.Replacement.Possible, op)
+			}
 		}
 	}
 }
