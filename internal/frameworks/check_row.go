@@ -71,7 +71,7 @@ type Chaining struct {
 // Doubling is what a name replaces, and for how long.
 type Doubling struct {
 	Replaces *Target `doc:"replaces"`
-	During   string  `doc:"during" oneof:"block test provider until open"`
+	During   string  `doc:"during" oneof:"block test until open"`
 	Ends     string  `doc:"ends" oneof:"this all"`
 	Original string  `doc:"original" oneof:"called not_called by"`
 	Sets     string  `doc:"sets" oneof:"value results implementation failure binding original"`
