@@ -126,10 +126,6 @@ func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
 			sees = append(sees, w.runsLater(fn, by)...)
 		}
 	}
-	for _, s := range slices.Clone(w.byFrame[w.globals]) {
-		if s.written && w.now.env.get(s) != nil && len(w.standing.in[s]) == 0 {
-			w.lose(s, by)
-		}
-	}
+	w.loseOutside(by)
 	return sees
 }
