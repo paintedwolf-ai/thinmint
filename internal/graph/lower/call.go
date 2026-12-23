@@ -63,6 +63,10 @@ func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
 
 // holds says what a variable has in this activation.
 func (w *state) holds(n syntax.Node) (checks.Held, bool) {
+	if n.Kind() == syntax.Call {
+		id, ok := willGive(w, n)
+		return checks.Held{Identity: id}, ok
+	}
 	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
 		return checks.Held{}, false
 	}
@@ -72,16 +76,14 @@ func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 	}
 	v := w.now.env.get(w.slotOf(b))
 	known := w.about[v]
-	held := checks.Held{Chain: known.chain}
-	if known.instance == nil && !started(known.chain) && !known.from.Valid() {
-		id, ok := w.ofLanguage(v)
-		return checks.Held{Identity: id}, ok
-	}
-	if known.instance != nil {
+	held := checks.Held{Chain: known.chain, From: known.from, PerTest: known.perTest}
+	typed := known.instance != nil
+	if typed {
 		held.Identity = *known.instance
+	} else if id, ok := w.ofLanguage(v); ok && !started(known.chain) {
+		held.Identity, typed = id, true
 	}
-	held.From = known.from
-	return held, known.instance != nil || started(known.chain) || known.from.Valid()
+	return held, typed || started(known.chain) || known.from.Valid()
 }
 
 // started says that a value continues a chain.
