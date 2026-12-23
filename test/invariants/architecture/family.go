@@ -32,7 +32,6 @@ var allowedCheckFields = map[string]bool{
 
 var allowedTestFields = map[string]bool{
 	"DeclarationHash": true,
-	"ContextHash":     true,
 	"HasWrites":       true,
 	"lost":            true,
 	"Framework":       true,

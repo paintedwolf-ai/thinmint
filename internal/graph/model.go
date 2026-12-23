@@ -17,13 +17,13 @@ type Span struct {
 }
 
 type Test struct {
-	DeclarationHash, ContextHash [32]byte
-	HasWrites                    bool
-	MayNotFit                    bool // it takes a value apart that may have another number of parts, and then fails
-	lost, failed                 bool
-	Framework                    string
-	ReasonSites                  map[string]Span
-	ReasonShapes                 map[string]*CallShape
+	DeclarationHash [32]byte
+	HasWrites       bool
+	MayNotFit       bool // it takes a value apart that may have another number of parts, and then fails
+	lost, failed    bool
+	Framework       string
+	ReasonSites     map[string]Span
+	ReasonShapes    map[string]*CallShape
 	Span
 	Name, Lang            string
 	Container             []string
