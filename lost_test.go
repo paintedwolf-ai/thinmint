@@ -59,7 +59,8 @@ it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)}
 }
 
 func TestSequenceRevisionRequiresPreservation(t *testing.T) {
-	base, now := map[string]string{}, map[string]string{}
+	const prod = "def render(n):\n    return [n, n + 1]\n\ndef other(n):\n    return [n + 1, n]\n\ndef enabled(n=1):\n    return n > 0\n"
+	base, now := map[string]string{"prod.py": prod}, map[string]string{"prod.py": prod}
 	for name, body := range map[string]string{
 		"membership":   "assert 1 in x",
 		"presence":     "assert x is not None",
@@ -73,7 +74,8 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 		"guarded":      "if enabled():\n        assert len(x)==2",
 	} {
 		file := "test_" + name + ".py"
-		head := "def test_" + name + "():\n    x = render(1)\n    "
+		// The package checks is not part of the project.
+		head := "from checks import verify\nfrom prod import enabled, other, render\n\ndef test_" + name + "():\n    x = render(1)\n    "
 		base[file] = head + "assert x == [1,2]\n"
 		now[file] = head + body + "\n"
 	}
@@ -128,7 +130,8 @@ it("exact",()=>{const y=sort([2,1]); expect(y).toContain(1); expect(y).toEqual([
 }
 
 func TestRevisionReplaysAllTextChecks(t *testing.T) {
-	base, now := map[string]string{}, map[string]string{}
+	const prod = "def render(n):\n    return 'g' + 'o' * (n + 1) + 'd'\n"
+	base, now := map[string]string{"prod.py": prod}, map[string]string{"prod.py": prod}
 	for name, checks := range map[string]string{
 		"partial":   "assert len(s) == 4\n    assert 'oo' in s",
 		"fixed":     "assert len(s) == 4\n    assert 'good' in s",
@@ -137,7 +140,7 @@ func TestRevisionReplaysAllTextChecks(t *testing.T) {
 		"retained":  "assert len(s) == 4\n    assert s == 'good'",
 	} {
 		file := "test_" + name + ".py"
-		head := "def test_" + name + "():\n    s = render(1)\n    "
+		head := "from prod import render\n\ndef test_" + name + "():\n    s = render(1)\n    "
 		base[file] = head + "assert s == 'good'\n"
 		now[file] = head + checks + "\n"
 	}

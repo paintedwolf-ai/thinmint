@@ -193,14 +193,17 @@ func (r *Revision) Code(path string) Code {
 	}
 	c := Code{Why: "it could not be parsed in full"}
 	for _, u := range open {
-		if u.Missing.Outcome == resolve.Unknown {
+		if !u.Settled() {
 			at := u.At
 			if !at.Valid() {
 				at = u.Declaration
 			}
 			name, _, _ := strings.Cut(t.Source(at.Span()), "\n")
 			c.Why = fmt.Sprintf("line %d: %.60s is not resolved", at.Span().Line, name)
-			if u.Missing.Reason != "" {
+			switch {
+			case u.Missing.Outcome == resolve.External:
+				c.Why = fmt.Sprintf("line %d: %.60s is from outside the project, and no table describes it", at.Span().Line, name)
+			case u.Missing.Reason != "":
 				c.Why += ": " + u.Missing.Reason
 			}
 			break

@@ -279,7 +279,7 @@ func TestCaughtAssertionPythonHandlerCompatibilityAndRethrow(t *testing.T) {
 		}
 	})
 
-	t.Run("assert_false_caught_by_value_error_clears_with_narrow_unknown", func(t *testing.T) {
+	t.Run("assert_false_is_not_caught_by_value_error", func(t *testing.T) {
 		rep := scanBundledForCaught(t, map[string]string{
 			"test_py_narrow.py": `def test_caught_value_error():
     try:
@@ -292,8 +292,9 @@ func TestCaughtAssertionPythonHandlerCompatibilityAndRethrow(t *testing.T) {
 		if hasRule(rep, "T624") {
 			t.Errorf("except ValueError must not claim assert False was caught (T624), groups=%+v", rep.Groups)
 		}
-		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-			t.Errorf("expected explicit narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		// An AssertionError is no ValueError, so the test fails.
+		if d.Unresolved {
+			t.Errorf("which exceptions the handler takes is known, got causes=%+v", d.Causes)
 		}
 	})
 
@@ -463,10 +464,11 @@ final class XCTestFalseTests: XCTestCase {
 }
 
 func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
-	// 1. Explicit matching vs mismatching non-assertion throws preserve narrow-handler uncertainty.
+	// 1. A handler takes what is raised only if the classes match.
 	for _, tc := range []struct {
-		name string
-		src  string
+		name   string
+		src    string
+		caught bool // that a failed assertion is swallowed
 	}{
 		{
 			name: "explicit_matching_narrow_value_error",
@@ -487,7 +489,7 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 `,
 		},
 		{
-			name: "nested_inner_mismatch_outer_match_preserves_unknown",
+			name: "nested_inner_mismatch_outer_match",
 			src: `def test_nested_narrow_then_broad():
     try:
         try:
@@ -497,16 +499,17 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
     except AssertionError:
         pass
 `,
+			caught: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := scanBundledForCaught(t, map[string]string{"test_nested.py": tc.src})
 			d := requireSingleTest(t, tc.name, rep, false)
-			if hasRule(rep, "T624") {
-				t.Errorf("%s: narrow handler must stay unknown and not claim T624, groups=%+v", tc.name, rep.Groups)
+			if got := hasRule(rep, "T624"); got != tc.caught {
+				t.Errorf("%s: T624 reported=%v, want %v, groups=%+v", tc.name, got, tc.caught, rep.Groups)
 			}
-			if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-				t.Errorf("%s: expected narrow exception handler unknown, got Unresolved=%v causes=%+v", tc.name, d.Unresolved, d.Causes)
+			if d.Unresolved {
+				t.Errorf("%s: which exceptions the handlers take is known, got causes=%+v", tc.name, d.Causes)
 			}
 		})
 	}
@@ -678,7 +681,7 @@ func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
 	})
 
 	// 2. assert False with locally shadowed AssertionError vs builtin AssertionError.
-	t.Run("assert_false_with_shadowed_local_class_assertion_error_abstains", func(t *testing.T) {
+	t.Run("assert_false_is_not_caught_by_a_local_class_of_the_same_name", func(t *testing.T) {
 		src := `class AssertionError(Exception):
     pass
 
@@ -693,8 +696,9 @@ def test_shadowed_class():
 		if hasRule(rep, "T624") {
 			t.Errorf("local class AssertionError must not claim builtin assert False was caught, groups=%+v", rep.Groups)
 		}
-		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-			t.Errorf("shadowed AssertionError class must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		// An assert statement raises the builtin class, whatever the name stands for.
+		if d.Unresolved {
+			t.Errorf("which exceptions the handler takes is known, got causes=%+v", d.Causes)
 		}
 		gt := lowerSingle(t, "test_shadow_cls.py", src)
 		for _, p := range gt.Paths {
@@ -704,7 +708,7 @@ def test_shadowed_class():
 		}
 	})
 
-	t.Run("assert_false_with_rebound_assertion_error_abstains", func(t *testing.T) {
+	t.Run("assert_false_is_not_caught_by_a_rebound_name", func(t *testing.T) {
 		src := `AssertionError = ValueError
 
 def test_shadowed_assign():
@@ -718,8 +722,9 @@ def test_shadowed_assign():
 		if hasRule(rep, "T624") {
 			t.Errorf("rebound AssertionError must not claim builtin assert False was caught, groups=%+v", rep.Groups)
 		}
-		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-			t.Errorf("rebound AssertionError must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		// An assert statement raises the builtin class, whatever the name stands for.
+		if d.Unresolved {
+			t.Errorf("which exceptions the handler takes is known, got causes=%+v", d.Causes)
 		}
 	})
 
@@ -839,7 +844,9 @@ class ImportedCustomTest {
 	})
 
 	t.Run("python_unresolved_raise_under_except_exception_abstains", func(t *testing.T) {
-		src := `def test_unresolved_raise_except_exception():
+		src := `from checks import make_error
+
+def test_unresolved_raise_except_exception():
     try:
         raise make_error()
     except Exception:

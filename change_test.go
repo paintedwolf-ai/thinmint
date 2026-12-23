@@ -258,11 +258,13 @@ func TestRevisionIntegerDifferential(t *testing.T) {
 
 func TestRevisionPartialAndOverlappingEvidence(t *testing.T) {
 	r := scanRevisions(t, map[string]string{
-		"test_broken.py": "def test_old():\n    assert result() == 3\ninvalid (\n",
-		"test_range.py":  "def test_range():\n    x = result()\n    assert x >= 2\n    assert x <= 6\n",
+		"prod.py":        "def result(n=4):\n    return n + 1\n",
+		"test_broken.py": "from prod import result\n\ndef test_old():\n    assert result() == 3\ninvalid (\n",
+		"test_range.py":  "from prod import result\n\ndef test_range():\n    x = result()\n    assert x >= 2\n    assert x <= 6\n",
 	}, map[string]string{
-		"test_broken.py": "def test_old():\n    assert result() >= 2\n",
-		"test_range.py":  "def test_range():\n    x = result()\n    assert x >= 2\n",
+		"prod.py":        "def result(n=4):\n    return n + 1\n",
+		"test_broken.py": "from prod import result\n\ndef test_old():\n    assert result() >= 2\n",
+		"test_range.py":  "from prod import result\n\ndef test_range():\n    x = result()\n    assert x >= 2\n",
 	}, "T501", "T502", "T504", "T653")
 	if len(r.Run.Warnings) == 0 || len(r.Groups) != 1 || r.Groups[0].Test != "test_range" || len(r.Groups[0].Findings) != 1 || r.Groups[0].Findings[0].Rule.ID != "T653" {
 		t.Fatalf("expected a single supported change, run %+v, groups %+v", r.Run, r.Groups)

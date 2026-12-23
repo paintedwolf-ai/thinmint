@@ -530,11 +530,9 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 		})
 	}
 
-	// Isolated narrow Python catch (identical `pass` body to broad `except Exception: pass`,
-	// no opaque call): path is Unknown with an attributable ConstructExtent reason and site
-	// on the scan report, so neither P_REACHABLE nor P_UNREACHABLE fires, P_ON_SUCCESSFUL_PATH
-	// does not fire, and T409 clears — contrasted with the broad catch control which is complete.
-	t.Run("python/narrow_catch_pass_unknown", func(t *testing.T) {
+	// A handler that takes what is raised lets the test go on, and so the check is
+	// reached. If the class it names is not known, that is not known either.
+	t.Run("python/narrow_catch_pass", func(t *testing.T) {
 		broadSrc := `def test_broad_catch_pass():
     x = 1
     try:
@@ -562,30 +560,25 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 `
 		nRep, nProbe := scanWithProbe(t, probePath, map[string]string{"test_narrow.py": narrowSrc})
 		nd := requireSingleTest(t, "python/narrow_catch_pass", nRep, true)
-		if !nd.Unresolved {
-			t.Errorf("narrow catch pass: expected Unresolved=true in scan diagnostics, got stage=%s causes=%+v", nd.Stage, nd.Causes)
+		if nd.Unresolved || !hasRule(nProbe, "P_ON_SUCCESSFUL_PATH") || !hasRule(nProbe, "P_REACHABLE") || hasRule(nRep, "T409") {
+			t.Errorf("narrow catch pass: expected a complete test with P_ON_SUCCESSFUL_PATH and P_REACHABLE without T409, got causes=%+v", nd.Causes)
 		}
-		hasAttrCause := false
-		for _, c := range nd.Causes {
-			if c.Reason == "narrow exception handler" && c.Site.Path == "test_narrow.py" && c.Site.Line == 3 {
-				hasAttrCause = true
-				break
-			}
-		}
-		if !hasAttrCause {
-			t.Errorf("narrow catch pass: expected attributable cause 'narrow exception handler' at test_narrow.py:3, got causes=%+v", nd.Causes)
-		}
-		if nRep.Run.Unknowns.Causes["narrow exception handler"] == 0 || nRep.Run.Unknowns.Extents["construct"] == 0 {
-			t.Errorf("narrow catch pass: expected scan summary Unknowns to record construct / narrow exception handler, got %+v", nRep.Run.Unknowns)
-		}
-		if hasRule(nRep, "T409") {
-			t.Errorf("narrow catch pass: must not fire T409")
-		}
-		if hasRule(nProbe, "P_ON_SUCCESSFUL_PATH") {
-			t.Errorf("narrow catch pass: unknown path must not satisfy P_ON_SUCCESSFUL_PATH")
-		}
-		if hasRule(nProbe, "P_REACHABLE") || hasRule(nProbe, "P_UNREACHABLE") {
-			t.Errorf("narrow catch pass: reachability must stay unknown (neither P_REACHABLE nor P_UNREACHABLE)")
+
+		// The package lib is not part of the project.
+		openSrc := `from lib import Refused
+
+def test_open_catch_pass():
+    x = 1
+    try:
+        raise ValueError("boom")
+    except Refused:
+        pass
+    assert x == 1
+`
+		oRep, oProbe := scanWithProbe(t, probePath, map[string]string{"test_open.py": openSrc})
+		od := requireSingleTest(t, "python/open_catch_pass", oRep, true)
+		if !od.Unresolved || hasRule(oRep, "T409") || hasRule(oProbe, "P_ON_SUCCESSFUL_PATH") || hasRule(oProbe, "P_REACHABLE") || hasRule(oProbe, "P_UNREACHABLE") {
+			t.Errorf("open catch pass: whether the check is reached must stay unknown, got Unresolved=%v causes=%+v", od.Unresolved, od.Causes)
 		}
 	})
 
@@ -653,6 +646,8 @@ class TryFailTest extends TestCase {
 	// checks reachable.
 	t.Run("python/dynamic_parametrize_keeps_reachable", func(t *testing.T) {
 		src := `import pytest
+from sizes import f, make_sizes
+
 @pytest.mark.xfail
 @pytest.mark.parametrize("n", make_sizes())
 def test_dynamic_xfail(n):

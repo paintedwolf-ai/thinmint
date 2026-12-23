@@ -85,7 +85,7 @@ def test_parent():
 }
 
 func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
-	files := map[string]string{"test_readout.py": "def test_readout():\n    assert len(values()) == 2\n    assert 1 == 1\n"}
+	files := map[string]string{"test_readout.py": "from prod import values\n\ndef test_readout():\n    assert len(values()) == 2\n    assert 1 == 1\n", "prod.py": "def values(n=1):\n    return [n, n + 1]\n"}
 	scanRevisions(t, files, files)
 	p, err := compile("", false)
 	if err != nil {
@@ -96,13 +96,13 @@ func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := r.Breakdown()
-	totals := b.Languages["py"]["python-test"]
+	totals := b.Languages["py"]["pytest"]
 	if totals == nil || totals.Checks != 2 || totals.TracedChecks != 1 || totals.Independent != 2 || totals.ClosedOperations != 2 || len(b.Observations) != 2 {
 		t.Fatalf("counts %+v observations %+v", totals, b.Observations)
 	}
 	kinds := map[string]bool{}
 	for _, o := range b.Observations {
-		if o.Check == nil || o.Check.Line != 2 || o.Check.Path != o.Operation.Path || o.Check.Path != o.Declaration.Path {
+		if o.Check == nil || o.Check.Line != 4 || o.Check.Path != o.Operation.Path || o.Check.Path != o.Declaration.Path {
 			t.Fatalf("inconsistent trace %+v", o)
 		}
 		kinds[o.Kind] = true

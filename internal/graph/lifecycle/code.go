@@ -49,7 +49,7 @@ func (s *Scan) TestCode(n syntax.Node) (is, known bool) {
 		return true, true
 	}
 	open := slices.ContainsFunc(f.open, func(u Unclassified) bool {
-		return u.Missing.Outcome == resolve.Unknown && !onlyInTests(u.Declaration)
+		return !u.Settled() && !onlyInTests(u.Declaration)
 	})
 	return false, !open && len(t.Losses()) == 0
 }
