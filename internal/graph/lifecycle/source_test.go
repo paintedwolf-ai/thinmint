@@ -769,7 +769,7 @@ func TestAssumptionsOfAProvider(t *testing.T) {
 // are not found.
 func TestWhereTheHandleGoes(t *testing.T) {
 	t.Parallel()
-	const head = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/other\"\n)\n\nfunc check(t *testing.T) { t.Run(\"a\", func(t *testing.T) {}) }\n\n" +
+	const head = "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/other\"\n)\n\ntype holder struct{ t *testing.T }\n\nfunc check(t *testing.T) { t.Run(\"a\", func(t *testing.T) {}) }\n\n" +
 		"func each[In any](t *testing.T, in In) { t.Run(\"a\", func(t *testing.T) {}) }\n\n"
 	for name, c := range map[string]struct {
 		body  string
@@ -781,7 +781,7 @@ func TestWhereTheHandleGoes(t *testing.T) {
 		"with its type stated": {"each[int](t, 1)", 1, true}, // the resolver does not name it yet
 		"another module":       {"other.Check(t)", 1, false},
 		"a field":              {"for _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(t)\n\t}", 1, true},
-		"from a field":         {"h := struct{ t *testing.T }{t}\n\tfor _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(h.t)\n\t}", 1, true},
+		"from a field":         {"h := holder{t}\n\tfor _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(h.t)\n\t}", 1, true},
 		"without the handle":   {"for _, c := range []struct{ run func(int) }{{nil}} {\n\t\tc.run(1)\n\t}", 1, false},
 	} {
 		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + "func TestA(t *testing.T) {\n\t" + c.body + "\n}\n"})
@@ -818,7 +818,7 @@ func TestFixturesThatAreImported(t *testing.T) {
 			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
 		}
 		x := tests[0]
-		if len(x.Inputs) != 1 || x.Inputs[0].Provider.Valid() != c.supplied || strings.Contains(gaps(x), unsupplied) == c.supplied || len(x.Before) != c.hooks {
+		if len(x.Inputs) != 1 || x.Inputs[0].Provider.Valid() != c.supplied || (gaps(x) == "") != c.supplied || len(x.Before) != c.hooks {
 			t.Errorf("%s: got %+v, %d hooks, gaps %q", name, x.Inputs, len(x.Before), gaps(x))
 		}
 	}
