@@ -1,9 +1,13 @@
 package main
 
 import (
+	"path"
+	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestTF10ExpectedFailure(t *testing.T) {
@@ -17,7 +21,7 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			name: "T626 pytest.raises(Exception) with competing argument call reports",
 			rule: "T626",
 			files: map[string]string{
-				"test_ef.py": "import pytest\n\ndef test_broad():\n    with pytest.raises(Exception):\n        work(make_item(), -1)\n",
+				"test_ef.py": "import pytest\n\ndef test_broad():\n    with pytest.raises(Exception):\n        work(make_item())\n",
 			},
 			want: true,
 		},
@@ -31,7 +35,7 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "T626 pytest.raises(Exception) single opaque call withholds",
+			name: "T626 pytest.raises(Exception) single call clears",
 			rule: "T626",
 			files: map[string]string{
 				"test_ef.py": "import pytest\n\ndef test_single_opaque():\n    with pytest.raises(Exception):\n        work(-1)\n",
@@ -66,12 +70,12 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			name: "T626 bare toThrow() with competing call reports",
 			rule: "T626",
 			files: map[string]string{
-				"ef.test.ts": "test('broad', () => {\n  expect(() => work(makeItem(), -1)).toThrow();\n});\n",
+				"ef.test.ts": "test('broad', () => {\n  expect(() => work(makeItem())).toThrow();\n});\n",
 			},
 			want: true,
 		},
 		{
-			name: "T626 bare toThrow() single opaque call withholds",
+			name: "T626 bare toThrow() single call clears",
 			rule: "T626",
 			files: map[string]string{
 				"ef.test.ts": "test('single opaque', () => {\n  expect(() => work(-1)).toThrow();\n});\n",
@@ -103,7 +107,7 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "T626 rust #[should_panic] single opaque call withholds",
+			name: "T626 rust #[should_panic] single call clears",
 			rule: "T626",
 			files: map[string]string{
 				"lib.rs": "#[test]\n#[should_panic]\nfn single_opaque() { work(-1); }\n",
@@ -163,6 +167,11 @@ func TestTF10ExpectedFailure(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			for name, body := range tc.files {
+				if tc.rule != "T628" && len(tc.files) == 1 {
+					tc.files[name] = body + map[string]string{".py": failingPy, ".ts": failingTS, ".rs": failingRS}[path.Ext(name)]
+				}
+			}
 			r := lossScan(t, nil, tc.files)
 			if got := hasRule(r, tc.rule); got != tc.want {
 				t.Fatalf("hasRule(%s) = %v, want %v (groups=%d, warnings=%v)", tc.rule, got, tc.want, len(r.Groups), r.Run.Warnings)
@@ -524,5 +533,46 @@ func TestIndexWritePlainContainerVsUnprovenReceiverAndDynamicKeyControls(t *test
 				t.Fatalf("Tests=%d hasRule(T613)=%v, want 1 and false", r.Run.Tests, hasRule(r, "T613"))
 			}
 		})
+	}
+}
+
+// A broad expectation proves nothing about a call thinmint cannot follow, so
+// the answer is unknown and is counted. It is clear only when the competing
+// call cannot fail.
+func TestCompetingFailureNeedsAKnownFailure(t *testing.T) {
+	only := *bundledPlanForTests(t)
+	only.Rules = slices.DeleteFunc(slices.Clone(only.Rules), func(r query.Rule) bool { return r.ID != "T626" })
+	fixtures := map[string]struct{ test, failing, total string }{
+		"py": {"import pytest\n\ndef test_broad():\n    with pytest.raises(Exception):\n        work(prep())\n", failingPy, "\ndef prep():\n    return 1\n\ndef work(x):\n    if x < 0:\n        raise ValueError('work')\n    return x\n"},
+		"js": {"test('broad', () => {\n  expect(() => work(prep())).toThrow();\n});\n", failingTS, "\nfunction prep() { return 1; }\nfunction work(x) { if (x < 0) { throw new Error('work'); } return x; }\n"},
+		"rs": {"#[test]\n#[should_panic]\nfn broad() { work(prep()); }\n", failingRS, "\nfn prep() -> i32 { 1 }\nfn work(x: i32) -> i32 { if x < 0 { panic!(\"work\"); } x }\n"},
+	}
+	fixtures["ts"], fixtures["tsx"] = fixtures["js"], fixtures["js"]
+	names := map[string]string{"py": "test_ef.py", "js": "ef.test.js", "ts": "ef.test.ts", "tsx": "ef.test.tsx", "rs": "lib.rs"}
+	for surface, f := range fixtures {
+		for _, tc := range []struct {
+			name, definitions string
+			findings          int
+			unknown           bool
+		}{
+			{"known failure", f.failing, 1, false},
+			{"cannot fail", f.total, 0, false},
+			{"unresolved", "", 0, true},
+		} {
+			t.Run(surface+" "+tc.name, func(t *testing.T) {
+				initFactTestRepo(t, map[string]string{names[surface]: f.test + tc.definitions})
+				r, err := engine.Scan(&only, engine.Options{Severity: "low"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				found := 0
+				for _, g := range r.Groups {
+					found += len(g.Findings)
+				}
+				if found != tc.findings || (r.Run.Unknown > 0) != tc.unknown {
+					t.Errorf("%d findings and %d unknown, want %d and unknown %t", found, r.Run.Unknown, tc.findings, tc.unknown)
+				}
+			})
+		}
 	}
 }
