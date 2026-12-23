@@ -413,7 +413,7 @@ type Operation struct {
 	standardContains bool
 	cannotThrow      bool
 	Discarded        bool
-	ResultTypes      []string // of each result: slice, pointer, the full name of a type outside the tree, or empty
+	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
 	Membership       *Membership
 	Summary          *Summary
 	Returned         *Value
