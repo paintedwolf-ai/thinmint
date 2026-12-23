@@ -543,10 +543,12 @@ func TestSubtestsOfASuite(t *testing.T) {
 		source, want string
 		gap          bool
 	}{
-		"in a test":           {"func (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestA runs, TestShop runs, b runs", false},
-		"in no test":          {"func (s *Shop) help() { s.Run(\"b\", func() {}) }\n", "TestShop runs", false},
-		"another method":      {"func (s *Shop) TestA() { s.Walk(\"b\", func() {}) }\n", "TestA runs, TestShop runs", false},
-		"a hook for subtests": {"func (s *Shop) SetupSubTest() {}\n\nfunc (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestA runs, TestShop runs, b runs", true},
+		"in a test":            {"func (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestA runs, TestShop runs, b runs", false},
+		"in no test":           {"func (s *Shop) help() { s.Run(\"b\", func() {}) }\n", "TestShop runs", false},
+		"in a method it calls": {"func (s *Shop) help() { s.Run(\"b\", func() {}) }\n\nfunc (s *Shop) TestA() { s.help() }\n", "TestA runs, TestShop runs, b runs", false},
+		"on another object":    {"type Till struct{ suite.Suite }\n\nfunc (s *Till) help() { s.Run(\"b\", func() {}) }\n\nfunc (s *Shop) TestA() { new(Till).help() }\n", "TestA runs, TestShop runs", false},
+		"another method":       {"func (s *Shop) TestA() { s.Walk(\"b\", func() {}) }\n", "TestA runs, TestShop runs", false},
+		"a hook for subtests":  {"func (s *Shop) SetupSubTest() {}\n\nfunc (s *Shop) TestA() { s.Run(\"b\", func() {}) }\n", "TestA runs, TestShop runs, b runs", true},
 	} {
 		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + c.source})
 		if got := under(tests); got != c.want {
