@@ -18,4 +18,9 @@ names:
   any: {effect: quantifier, holds: any, subject: {argument: 0}}
   len: {effect: size, subject: {argument: 0}}
   open: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
-  print: {effect: output, operands: [{message: {rest: 0}}, {message: labeled}]}
+  print:
+    effect: output
+    stream: stdout
+    seen_by: [sys.stdout, sys.stderr, builtins.print, builtins, contextlib.redirect_stdout, contextlib.redirect_stderr, pytest.CaptureFixture]
+    operands: [{message: {rest: 0}}, {message: labeled}]
+    options: [{at: {argument: file}, not: [], then: {stream: given}}]

@@ -116,10 +116,10 @@ func (c call) answering() (*graph.Value, bool) {
 		}
 		return nil, false
 	}
-	why := "a double may answer this call"
+	why, left := "a double may answer this call", false
 	for _, d := range in {
 		if d.why != "" && is == d.value {
-			sure, why = false, d.why
+			sure, why, left = false, d.why, true
 		}
 	}
 	original := in[0].first
@@ -127,7 +127,11 @@ func (c call) answering() (*graph.Value, bool) {
 		return nil, false
 	}
 	v := c.operation()
-	if fn := c.about[original].runs; fn != nil {
+	fn := c.about[original].runs
+	if fn == nil {
+		fn = c.about[original].names
+	}
+	if fn != nil && !left {
 		c.describe(v.Origin, fn.node, c.summary(fn.node))
 	}
 	v.Origin.Total, v.Origin.Pure = false, false

@@ -35,6 +35,7 @@ type Program struct {
 	answers sync.Map // ask, visit or Binding to final
 	lines   sync.Map // line to []step
 	loads   sync.Map // *file to map[*file]arrival
+	sets    sync.Map // *language.Rules to map[string][]setting
 	words   func() words
 	heirs   func() heirs
 }

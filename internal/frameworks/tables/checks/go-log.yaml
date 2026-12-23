@@ -11,6 +11,6 @@ names:
   Panic: {effect: failure, operands: [{message: {rest: 0}}], failure: throw}
   Panicf: Panic
   Panicln: Panic
-  Print: {effect: output, operands: [{message: {rest: 0}}]}
+  Print: {effect: output, stream: stderr, seen_by: [log.SetOutput, log.Default, log.New], operands: [{message: {rest: 0}}]}
   Printf: Print
   Println: Print

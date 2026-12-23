@@ -2,6 +2,8 @@ package resolve
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,5 +178,44 @@ func TestNamedImportBeforeStaticWildcards(t *testing.T) {
 	id := p.Identity(at(t, p, "shop/ATest.java", "//1", "Test"))
 	if said(id) != "external org.junit.jupiter.api.Test" || len(id.Assumed) > 0 {
 		t.Errorf("got %s (%s), assumed %v", said(id), id.Reason, id.Assumed)
+	}
+}
+
+func TestReplacesWhatRunsTogether(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"go.mod":        "module ex.com/m\n",
+		"a_test.go":     "package m\n\nimport \"ex.com/m/b\"\n",
+		"main_test.go":  "package m_test\n\nimport \"os\"\n\nfunc set() { os.Stdout = nil }\n",
+		"b/b.go":        "package b\n\nimport \"os\"\n\nvar out = os.Stdout\n",
+		"b/b_test.go":   "package b\n",
+		"c/c.go":        "package c\n",
+		"py/a.py":       "import sys\nsys.stdout.write('x')\n",
+		"py/b.py":       "import a\nimport sys\nsys.stdout = None\n",
+		"py/by_text.py": "import sys\nset(sys, 'stdout', None)\nset('sys.stdout', None)\nset(sys, 'argv', None)\n",
+		"py/by_call.py": "from contextlib import redirect_stdout as to\nwith to(x):\n    pass\n",
+		"py/address.py": "import sys\nout = sys.stdout\nout = None\n",
+	})
+	files, complete := p.Together("a_test.go")
+	if got := strings.Join(slices.Sorted(maps.Keys(files)), " "); got != "a_test.go b/b.go main_test.go" || !complete {
+		t.Errorf("a_test.go runs with %s, complete %v", got, complete)
+	}
+	for file, want := range map[string]int{"main_test.go": 1, "b/b.go": 0, "py/a.py": 0, "py/b.py": 1, "py/by_text.py": 2, "py/by_call.py": 1, "py/address.py": 0} {
+		tree, _ := p.Tree(file)
+		got := 0
+		var walk func(syntax.Node)
+		walk = func(n syntax.Node) {
+			if p.Replaces(n, []string{"os.Stdout", "sys.stdout", "contextlib.redirect_stdout"}) {
+				got++
+				return
+			}
+			for _, c := range n.Children() {
+				walk(c)
+			}
+		}
+		walk(tree.Root())
+		if got != want {
+			t.Errorf("%s replaces the output in %d places, want %d", file, got, want)
+		}
 	}
 }

@@ -40,10 +40,11 @@ func (s *Scan) Patches(language string) []Patch {
 // calls.
 type patching struct {
 	*engine
-	lasting []string               // the types of what ends its patches when it ends itself
-	holders map[syntax.Node]string // the parameters that hold such a value, made for more than one test, with its type
-	shared  bool                   // the function is a provider that runs once for several tests
-	tests   syntax.Node            // where they run inside it, if they do
+	lasting []string                   // the types of what ends its patches when it ends itself
+	holders map[syntax.Node]string     // the parameters that hold such a value, made for more than one test, with its type
+	made    map[resolve.Binding]string // the variables that hold one that the body makes
+	shared  bool                       // the function is a provider that runs once for several tests
+	tests   syntax.Node                // where they run inside it, if they do
 	found   []Patch
 }
 
@@ -52,7 +53,7 @@ type patching struct {
 func (e *engine) outlasting(t *syntax.Tree, tests []*Test) []Patch {
 	p := &patching{engine: e, lasting: e.EndWithProvider(surface(t.Root()))}
 	for _, x := range tests {
-		p.holders, p.shared, p.tests = map[syntax.Node]string{}, false, syntax.Node{}
+		p.holders, p.made, p.shared, p.tests = map[syntax.Node]string{}, nil, false, syntax.Node{}
 		for _, in := range x.Inputs {
 			if in.Shared && in.Target.Valid() && in.Target.Tree() == t {
 				p.hold(in.Target, in.Provided, in.Provider)
@@ -72,7 +73,7 @@ func (e *engine) outlasting(t *syntax.Tree, tests []*Test) []Patch {
 				continue
 			}
 			seen[d.decl] = true
-			p.holders = map[syntax.Node]string{}
+			p.holders, p.made = map[syntax.Node]string{}, map[resolve.Binding]string{}
 			if d.row.Matched == "name" {
 				in := &inputs{engine: e, scopes: s.chain(), active: []declared{d}}
 				for _, a := range d.body.parameters() {
@@ -113,25 +114,71 @@ func (p *patching) hold(at syntax.Node, provided string, provider syntax.Node) {
 }
 
 // hands is the type of such a value that a body gives to those that ask for it.
-func (p *patching) hands(n syntax.Node) string {
-	if !n.Valid() {
-		return ""
-	}
-	switch n.Kind() {
-	case syntax.Function, syntax.Lambda, syntax.Class:
-		return ""
-	case syntax.Yield, syntax.Exit:
-		if v := n.One(syntax.PartValue); v.Valid() {
-			return p.ends(p.Type(v))
+func (p *patching) hands(body syntax.Node) string {
+	made, given := map[resolve.Binding]string{}, ""
+	var look func(n syntax.Node)
+	look = func(n syntax.Node) {
+		switch n.Kind() {
+		case syntax.Function, syntax.Lambda, syntax.Class:
+			return
+		case syntax.Call:
+			p.keeps(n, made)
+		case syntax.Yield, syntax.Exit:
+			if v := n.One(syntax.PartValue); v.Valid() && given == "" {
+				given = p.gives(v, made)
+			}
 		}
+		for _, c := range n.Children() {
+			look(c)
+		}
+	}
+	if body.Valid() {
+		look(body)
+	}
+	return given
+}
+
+// maker is the type of such a value if a call makes one, and otherwise empty.
+func (p *patching) maker(n syntax.Node) string {
+	if n.Kind() != syntax.Call {
 		return ""
 	}
-	for _, c := range n.Children() {
-		if t := p.hands(c); t != "" {
+	if t := p.ends(p.Identity(n.One(syntax.PartCallee))); t != "" {
+		return t
+	}
+	return p.ends(p.Type(n))
+}
+
+// keeps notes the variable that holds what a call makes. It is false if no
+// variable does.
+func (p *patching) keeps(n syntax.Node, made map[resolve.Binding]string) bool {
+	t, at := p.maker(n), n.Parent()
+	if t == "" || at.Kind() != syntax.Binding {
+		return false
+	}
+	targets := at.All(syntax.PartTargets)
+	if len(targets) != 1 || targets[0].Kind() != syntax.Name {
+		return false
+	}
+	b := p.Identity(targets[0]).Binding
+	if b == (resolve.Binding{}) {
+		return false
+	}
+	made[b] = t
+	return true
+}
+
+// gives is the type of such a value that a body hands on.
+func (p *patching) gives(v syntax.Node, made map[resolve.Binding]string) string {
+	if v.Kind() == syntax.Name {
+		if t := made[p.Identity(v).Binding]; t != "" {
 			return t
 		}
 	}
-	return ""
+	if t := p.maker(v); t != "" {
+		return t
+	}
+	return p.ends(p.Type(v))
 }
 
 // holds is the type of a name that makes patches for longer than a test, or
@@ -140,15 +187,17 @@ func (p *patching) holds(n syntax.Node) string {
 	if n.Kind() != syntax.Name {
 		return ""
 	}
-	if decl := p.Identity(n).Decl; decl.Valid() {
-		for h, t := range p.holders {
-			if decl == h || decl == h.One(syntax.PartTarget) {
-				return t
-			}
+	id := p.Identity(n)
+	for h, t := range p.holders {
+		if id.Decl.Valid() && (id.Decl == h || id.Decl == h.One(syntax.PartTarget)) {
+			return t
 		}
 	}
 	if !p.shared {
 		return ""
+	}
+	if t := p.made[id.Binding]; t != "" {
+		return t
 	}
 	return p.ends(p.Type(n))
 }
@@ -178,8 +227,12 @@ func (p *patching) look(n syntax.Node) {
 	case syntax.Type:
 		return
 	case syntax.Name, syntax.Member:
-		given := n.Parent().Kind() == syntax.Yield || n.Parent().Kind() == syntax.Exit
-		if p.holds(n) != "" && !(given && p.ends(p.Type(n)) != "") || p.shared && p.ends(p.Identity(n)) != "" {
+		if in := n.Parent().Kind(); in == syntax.Yield || in == syntax.Exit || in == syntax.Binding && slices.Contains(n.Parent().All(syntax.PartTargets), n) {
+			if p.gives(n, p.made) != "" {
+				return // whoever gets it is asked as well
+			}
+		}
+		if p.holds(n) != "" || p.shared && p.ends(p.Identity(n)) != "" {
 			p.found = append(p.found, Patch{At: n}) // what is done with it is not read
 			return
 		}
@@ -220,8 +273,9 @@ func (p *patching) call(n syntax.Node) bool {
 		return checks.Held{Identity: resolve.Identity{Outcome: resolve.External, Module: held}}, true
 	}
 	read, ok := checks.Read(in, n)
-	if !ok && !(p.shared && p.ends(p.Type(n)) != "") {
-		return false
+	if !ok {
+		in := n.Parent().Kind()
+		return p.shared && (p.keeps(n, p.made) || p.maker(n) != "" && (in == syntax.Yield || in == syntax.Exit))
 	}
 	for _, s := range read.Steps {
 		if held != "" && slices.Contains(s.Unknown, "during") || held == "" && p.shared && s.Row.Replaces != nil {

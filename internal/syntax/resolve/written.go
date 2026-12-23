@@ -3,6 +3,7 @@ package resolve
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -11,10 +12,13 @@ import (
 // a base or in any file. known is false if an object that nothing identifies
 // gets a member of this name.
 func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool) {
-	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class {
+	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class && b.Scope.Kind() != syntax.Module {
 		return nil, true
 	}
 	f := q.fileOf(b.Scope)
+	if b.Scope.Kind() == syntax.Module {
+		return nil, f.rules.ImportPath.By != language.Package || len(q.setOnUnknown(b)) == 0 // a module is a value there
+	}
 	of := Identity{Outcome: Definite, Decl: b.Scope, itself: f.ordered()}
 	if n.Kind() == syntax.Member {
 		if of = q.holder(n.One(syntax.PartObject)); of.Outcome != Definite || of.Decl.Kind() != syntax.Class {
@@ -65,4 +69,38 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 		}
 	}
 	return out, known
+}
+
+// setOnUnknown lists the assignments of a member of this name to an object that
+// nothing identifies. The object can be the module or one of the class.
+func (q *naming) setOnUnknown(b Binding) []syntax.Node {
+	var out []syntax.Node
+	for _, w := range q.members[b.Name] {
+		on := w.said.One(syntax.PartObject)
+		if on.Valid() && q.fileOf(w.said).sees(q.fileOf(b.Scope)) && q.holder(on).Outcome == Unknown {
+			out = append(out, w.said)
+		}
+	}
+	return out
+}
+
+// replaceable adds to a function, a class or an import the places that may put
+// something else under its name in a module or class.
+func (q *naming) replaceable(f *file, id Identity) Identity {
+	var at []syntax.Node
+	if home := id.Binding.Scope; home.Valid() && home.Kind() == syntax.Module {
+		at = saidBy(q.outsideWrites(home, id.Binding.Name))
+	}
+	return q.unplaced(f, id.rewritten(at))
+}
+
+// unplaced adds those that state no object that is known, or the name only as text.
+func (q *naming) unplaced(f *file, id Identity) Identity {
+	b := id.Binding
+	var at []syntax.Node
+	if b.Scope.Valid() && (b.Scope.Kind() == syntax.Module && f.rules.ImportPath.By == language.Package || b.Scope.Kind() == syntax.Class && f.swaps()) {
+		at = q.setOnUnknown(b)
+	}
+	named, assumed := q.setByName(b, false)
+	return id.rewritten(append(at, named...)).assuming(assumed)
 }
