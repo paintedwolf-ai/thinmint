@@ -163,7 +163,7 @@ func (e *engine) asked(t *Test, f *found, scopes []*scope, in *inputs) []planned
 				switch {
 				case reason != "":
 					t.Gaps = append(t.Gaps, Gap{At: n, Reason: reason})
-				case d.decl.Valid() && !d.unasked() && !fedBy(t.Inputs, d) && !slices.ContainsFunc(out, func(p planned) bool { return p.decl == d.decl }):
+				case d.decl.Valid() && !d.unasked() && !fedBy(t.Inputs, d.body.node, map[syntax.Node]bool{}) && !slices.ContainsFunc(out, func(p planned) bool { return p.decl == d.decl }):
 					out = append(out, planned{d, e.hook(d, d.scope, in, &t.Gaps)})
 				}
 			}
@@ -178,8 +178,15 @@ func (d declared) first() bool { return d.row.Order == "first" }
 // unasked reports whether a provider runs for every test in its reach.
 func (d declared) unasked() bool { return d.row.When != "" }
 
-func fedBy(inputs []Input, d declared) bool {
-	return slices.ContainsFunc(inputs, func(i Input) bool { return i.Provider == d.body.node || fedBy(i.Inputs, d) })
+// fedBy reports whether some inputs take a provider, themselves or through others.
+func fedBy(inputs []Input, provider syntax.Node, seen map[syntax.Node]bool) bool {
+	return slices.ContainsFunc(inputs, func(i Input) bool {
+		if i.Provider == provider || !i.Provider.Valid() || seen[i.Provider] {
+			return i.Provider == provider
+		}
+		seen[i.Provider] = true
+		return fedBy(i.Inputs, provider, seen)
+	})
 }
 
 // foreign reports whether a hook belongs only to other frameworks than the test.
