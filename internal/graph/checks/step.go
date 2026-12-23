@@ -90,11 +90,10 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 // provided gives a row that holds as long as the value it is reached through the
 // end of that value: the test, if the caller knows it.
 func (r *reader) provided(row *frameworks.CheckRow, through syntax.Node, unknown []string) (*frameworks.CheckRow, []string) {
-	ends := *row
-	if ends.During = "test"; !r.perTest(through) {
-		ends.During, unknown = "", append(slices.Clone(unknown), "during")
+	if !r.perTest(through) {
+		return r.set.Until(row, ""), append(slices.Clone(unknown), "during")
 	}
-	return &ends, unknown
+	return r.set.Until(row, "test"), unknown
 }
 
 func (r *reader) perTest(n syntax.Node) bool {
@@ -455,7 +454,7 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	}
 	given := c.given
 	if row.Gives != "" && row.Sets != "binding" {
-		given = &Chain{name: row.Gives, members: row.Members == "same"}
+		given = &Chain{state: state{name: row.Gives, members: row.Members == "same"}}
 		defer func() { c.given = given }()
 	}
 	switch {

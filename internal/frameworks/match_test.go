@@ -263,6 +263,36 @@ names:
 	}
 }
 
+// TestOneRowForOneAnswer asks calls that differ in what decides, and in what
+// does not.
+func TestOneRowForOneAnswer(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [py]
+bind: [{import: m}]
+names:
+  eq: {effect: check, kind: equal, options: [{at: {argument: 1}, is: [true], then: {kind: identity}}]}
+`, "")
+	m, _ := s.Row("py", external("m", "eq"))
+	ask := func(v Value) *CheckRow {
+		r, _ := m.Check(Call{Value: func(Source) Value { return v }})
+		return r
+	}
+	is := func(text string) Value {
+		return Value{Present: true, Known: true, Constant: Constant{Form: "bool", Text: text}}
+	}
+	yes, no, open := ask(is("true")), ask(is("false")), ask(Value{Present: true})
+	if yes.Kind != Identity || no.Kind != Equal || open.Kind != "" {
+		t.Errorf("got %q, %q and %q", yes.Kind, no.Kind, open.Kind)
+	}
+	if ask(is("true")) != yes || ask(Value{Known: true}) != no || ask(Value{Present: true}) != open {
+		t.Error("the same answer has several rows")
+	}
+	if s.Until(yes, "test").During != "test" || yes.During != "" || s.Until(yes, "test") != s.Until(yes, "test") {
+		t.Error("a row with another end is not one row beside the first")
+	}
+}
+
 func TestAlternatives(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a

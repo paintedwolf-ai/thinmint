@@ -1,7 +1,6 @@
 package lower
 
 import (
-	"reflect"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -52,13 +51,13 @@ func (w *walker) call(n syntax.Node) *graph.Value {
 // asRow gives the meaning that the tables have for a call.
 func (w *state) asRow(n syntax.Node) (checks.Expression, bool) {
 	e, ok := w.Read(w.runners, w.holds, n)
-	return judged(e), ok
+	return w.judged(e), ok
 }
 
 // asMatcher reads a value that an equality asks.
 func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
 	e, ok := w.Matcher(w.runners, w.holds, n)
-	return judged(e), ok && len(e.Steps)+len(e.Gaps) > 0
+	return w.judged(e), ok && len(e.Steps)+len(e.Gaps) > 0
 }
 
 // holds says what a variable has in this activation.
@@ -79,14 +78,11 @@ func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 	typed := known.instance != nil
 	if typed {
 		held.Identity = *known.instance
-	} else if id, ok := w.ofLanguage(v); ok && !started(known.chain) {
+	} else if id, ok := w.ofLanguage(v); ok && !known.chain.Started() {
 		held.Identity, typed = id, true
 	}
-	return held, typed || started(known.chain) || known.from.Valid()
+	return held, typed || known.chain.Started() || known.from.Valid()
 }
-
-// started says that a value continues a chain.
-func started(c checks.Chain) bool { return !reflect.ValueOf(c).IsZero() }
 
 // memberIdentity resolves a member through what the object holds here.
 func (w *state) memberIdentity(n syntax.Node, object *graph.Value) resolve.Identity {

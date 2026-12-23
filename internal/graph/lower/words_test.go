@@ -133,6 +133,10 @@ func eachWord(in reflect.Type, at []int, visit func(key, word string, at []int, 
 	}
 }
 
+// builtOperand are the fields of an operand that the lowering follows, or that
+// the reader has.
+var builtOperand = []string{"Role", "At", "Type", "Group", "Unit", "Default"}
+
 // TestEveryRole does the same for the operands of a check.
 func TestEveryRole(t *testing.T) {
 	for _, role := range frameworks.Role("").Values() {
@@ -140,12 +144,12 @@ func TestEveryRole(t *testing.T) {
 			continue
 		}
 		s := stepWith(frameworks.Operand{}, frameworks.Role(role))
-		if len(lacks(s)) == 0 {
+		if len(with(nil).lacks(s)) == 0 {
 			t.Errorf("a %s is neither followed nor unknown", role)
 		}
 	}
-	if s := stepWith(frameworks.Operand{}, frameworks.AsExpected); len(lacks(s)) != 0 {
-		t.Errorf("an expected value is followed, and not unknown for %v", lacks(s))
+	if s := stepWith(frameworks.Operand{}, frameworks.AsExpected); len(with(nil).lacks(s)) != 0 {
+		t.Errorf("an expected value is followed, and not unknown for %v", with(nil).lacks(s))
 	}
 	for i := range reflect.TypeFor[frameworks.Operand]().NumField() {
 		var o frameworks.Operand
@@ -159,7 +163,7 @@ func TestEveryRole(t *testing.T) {
 			f.Set(reflect.New(f.Type().Elem()))
 		}
 		name := reflect.TypeFor[frameworks.Operand]().Field(i).Name
-		if !f.IsZero() && !slices.Contains(builtOperand, name) && len(lacks(stepWith(o, frameworks.AsExpected))) == 0 {
+		if !f.IsZero() && !slices.Contains(builtOperand, name) && len(with(nil).lacks(stepWith(o, frameworks.AsExpected))) == 0 {
 			t.Errorf("%s is neither followed nor unknown", name)
 		}
 	}

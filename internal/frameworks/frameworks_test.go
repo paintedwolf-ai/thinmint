@@ -96,6 +96,7 @@ func TestLoad(t *testing.T) {
 		{"failure of a lifecycle table", "", strings.Replace(head, "names:", "failure: throw\nnames:", 1) + "  T: {registers: test, by: call}", "are about checks"},
 		{"no alternatives", head + "  eq: []", "", "this is empty"},
 		{"option that changes nothing", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, not: [], then: ignores_case}]}", "", "then holds the fields"},
+		{"option without a field", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, not: [], then: {}}]}", "", "then holds the fields"},
 		{"option for no value", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, is: [], then: {proper: true}}]}", "", "this is empty"},
 		{"alternative that takes anything", head + "  eq: {takes: {}, effect: check, kind: equal}", "", "this is empty"},
 		{"more types than arguments", head + "  eq: {takes: {count: [1], types: [any, text]}, effect: check, kind: equal}", "", "types for more arguments"},

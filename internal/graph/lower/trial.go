@@ -284,7 +284,7 @@ func (t *trial) body() {
 		t.inputsOf(f, func() { v = t.activate(f, func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) }) })
 		t.judge(v)
 	}
-	for _, s := range judged(checks.Expression{Steps: t.Expects}).Steps {
+	for _, s := range t.judged(checks.Expression{Steps: t.Expects}).Steps {
 		body := run
 		run = func() { t.reading().extent(s, body) }
 	}

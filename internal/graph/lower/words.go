@@ -37,23 +37,44 @@ var built = map[string][]string{
 // builtRoles are the operands whose role the lowering gives a meaning.
 var builtRoles = []frameworks.Role{frameworks.AsExpected, frameworks.AsTolerance, frameworks.AsMessage, frameworks.AsFailure, frameworks.AsCondition, frameworks.AsHandler, frameworks.AsHandle, frameworks.AsMatcher, frameworks.AsMember}
 
-// builtOperand are the fields of an operand that the lowering follows, or that
-// the reader has. A tolerance is compared with its unit and default in tolerant.
-var builtOperand = []string{"Role", "At", "Type", "Group", "Unit", "Default"}
-
 // stating are the keys that say only what a check accepts. Without them the
 // check still runs where it stands, and what it means is not known. How a value
 // iterates has a fact of its own for what is not known.
 var stating = keysOf(reflect.TypeFor[frameworks.Meaning](), "iterates", "view", "joins", "operands", "matcher", "chain")
 
+// omitted is what of a row the lowering does not follow, whatever the step.
+type omitted struct {
+	row      []string
+	doubling []string // where the step is of no double
+	meaning  []string // of the row of a matcher
+}
+
+// omits works that out once for each row that the tables give.
+func (l *Lowerer) omits(row *frameworks.CheckRow) *omitted {
+	if known, ok := l.omitted.Load(row); ok {
+		return known.(*omitted)
+	}
+	doubling := row.Doubling
+	doubling.Clears = doubling.Clears && row.Effect != "step" // no number of calls is in the facts
+	known, _ := l.omitted.LoadOrStore(row, &omitted{
+		row:      unbuilt(reflect.ValueOf(row).Elem(), nil),
+		doubling: named(reflect.ValueOf(doubling), nil),
+		meaning:  unbuilt(reflect.ValueOf(row.Meaning), nil),
+	})
+	return known.(*omitted)
+}
+
 // lacks lists the keys of a step that the lowering does not follow, and those
 // that the source leaves open.
-func lacks(s checks.Step) []string {
-	out := unbuilt(reflect.ValueOf(s.Row).Elem(), slices.Clone(s.Unknown))
+func (l *Lowerer) lacks(s checks.Step) []string {
+	omits := l.omits(s.Row)
+	out := append(slices.Clip(s.Unknown), omits.row...)
 	if !ofDouble(s) {
-		doubling := s.Row.Doubling
-		doubling.Clears = doubling.Clears && s.Row.Effect != "step" // no number of calls is in the facts
-		out = named(reflect.ValueOf(doubling), out)
+		for _, key := range omits.doubling {
+			if !slices.Contains(out, key) {
+				out = append(out, key)
+			}
+		}
 		if s.Row.Gives != "" {
 			out = append(out, "gives")
 		}
@@ -61,12 +82,12 @@ func lacks(s checks.Step) []string {
 			out = append(out, "returns")
 		}
 	} else {
-		out = slices.DeleteFunc(out, func(key string) bool {
-			return key == "settles" || key == "effect" && started(s.Gives)
+		out = slices.DeleteFunc(slices.Clone(out), func(key string) bool {
+			return key == "settles" || key == "effect" && s.Gives.Started()
 		})
 	}
 	if s.States != nil {
-		out = unbuilt(reflect.ValueOf(s.States).Elem().FieldByName("Meaning"), out)
+		out = append(out, l.omits(s.States).meaning...)
 	}
 	if s.Kind == frameworks.Interaction && s.Others() == "fail" {
 		out = append(out, "others")
@@ -91,15 +112,11 @@ func lacks(s checks.Step) []string {
 	return out
 }
 
-// says reports whether a row says more of an operand than the lowering follows.
+// says reports whether a row says more of an operand than the lowering follows,
+// or than the reader has. A tolerance is compared with its unit and default in
+// tolerant.
 func says(o frameworks.Operand) bool {
-	v := reflect.ValueOf(o)
-	for i := range v.NumField() {
-		if !v.Field(i).IsZero() && !slices.Contains(builtOperand, v.Type().Field(i).Name) {
-			return true
-		}
-	}
-	return false
+	return o.Pattern || o.Refers || o.Included != nil || o.Format != "" || o.Counts != "" || o.Others != "" || o.Path
 }
 
 // named lists the keys that a part of a row states.
@@ -147,15 +164,18 @@ func keysOf(t reflect.Type, more ...string) []string {
 	return more
 }
 
+// anyCheck stands for the row of a check that no table gives one.
+var anyCheck = &frameworks.CheckRow{Effect: "check"}
+
 // judged marks what the lowering does not follow in the steps of an expression.
-func judged(e checks.Expression) checks.Expression {
+func (l *Lowerer) judged(e checks.Expression) checks.Expression {
 	for i, s := range e.Steps {
 		if s.Row == nil {
-			s.Row, s.Unknown = &frameworks.CheckRow{Effect: "check"}, append(slices.Clone(s.Unknown), "effect")
+			s.Row, s.Unknown = anyCheck, append(slices.Clone(s.Unknown), "effect")
 			e.Steps = slices.Clone(e.Steps)
 			e.Steps[i] = s
 		}
-		if missing := lacks(s); len(missing) > len(s.Unknown) {
+		if missing := l.lacks(s); len(missing) > len(s.Unknown) {
 			e.Steps = slices.Clone(e.Steps)
 			e.Steps[i].Unknown = missing
 		}

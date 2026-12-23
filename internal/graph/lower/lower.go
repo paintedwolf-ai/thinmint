@@ -51,6 +51,7 @@ type meanings interface {
 type Lowerer struct {
 	meanings
 	summaries *sync.Map // summarized to *summary
+	omitted   *sync.Map // *frameworks.CheckRow to *omitted
 	scan      *lifecycle.Scan
 }
 
@@ -58,16 +59,59 @@ type program struct {
 	*resolve.Program
 	set  *frameworks.Set
 	scan *lifecycle.Scan
+	read *sync.Map // question to *readOnce
 }
 
 func (p program) TestCode(n syntax.Node) (is, known bool) { return p.scan.TestCode(n) }
 
+// question is a node that is read for its meaning in the tables.
+type question struct {
+	node    syntax.Node
+	runners string
+	matcher bool
+}
+
+// readOnce is a reading for which the caller knew nothing of any node that it
+// asked about. It holds for every caller that knows as little of them, and all
+// share it, so nobody writes to it.
+type readOnce struct {
+	is    checks.Expression
+	ok    bool
+	asked []syntax.Node
+}
+
 func (p program) Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool) {
-	return checks.Read(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, call)
+	return p.once(question{call, strings.Join(runners, " "), false}, runners, known, checks.Read)
 }
 
 func (p program) Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool) {
-	return checks.Matcher(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: known}, value)
+	return p.once(question{value, strings.Join(runners, " "), true}, runners, known, checks.Matcher)
+}
+
+func (p program) once(q question, runners []string, known checks.Known, read func(checks.Context, syntax.Node) (checks.Expression, bool)) (checks.Expression, bool) {
+	if a, ok := p.read.Load(q); ok {
+		a := a.(*readOnce)
+		if known == nil || !slices.ContainsFunc(a.asked, func(n syntax.Node) bool { _, ok := known(n); return ok }) {
+			return a.is, a.ok
+		}
+	}
+	var asked []syntax.Node
+	more := false
+	is, ok := read(checks.Context{Program: p.Program, Set: p.set, Runners: runners, Known: func(n syntax.Node) (checks.Held, bool) {
+		if !slices.Contains(asked, n) {
+			asked = append(asked, n)
+		}
+		if known == nil {
+			return checks.Held{}, false
+		}
+		held, ok := known(n)
+		more = more || ok
+		return held, ok
+	}}, q.node)
+	if !more {
+		p.read.Store(q, &readOnce{is, ok, asked})
+	}
+	return is, ok
 }
 
 func (p program) Bases(surface, failure string) ([]string, bool) {
@@ -86,12 +130,14 @@ func (p program) Row(n syntax.Node) *frameworks.CheckRow {
 // not source.
 func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Lowerer {
 	scan := lifecycle.New(p, set, support)
-	l := with(program{p, set, scan})
+	l := with(program{p, set, scan, &sync.Map{}})
 	l.scan = scan
 	return l
 }
 
-func with(m meanings) *Lowerer { return &Lowerer{meanings: m, summaries: &sync.Map{}} }
+func with(m meanings) *Lowerer {
+	return &Lowerer{meanings: m, summaries: &sync.Map{}, omitted: &sync.Map{}}
+}
 
 // noting is the same with a record of what the answers rely on.
 func (l *Lowerer) noting(on *reliance) *Lowerer {
@@ -99,7 +145,7 @@ func (l *Lowerer) noting(on *reliance) *Lowerer {
 	if r, ok := from.(relying); ok {
 		from = r.meanings
 	}
-	return &Lowerer{relying{from, on}, l.summaries, l.scan}
+	return &Lowerer{relying{from, on}, l.summaries, l.omitted, l.scan}
 }
 
 // File lowers the tests of one file. An error names the file and what in it was

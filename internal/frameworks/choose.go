@@ -1,6 +1,7 @@
 package frameworks
 
 import (
+	"encoding/binary"
 	"reflect"
 	"regexp"
 	"slices"
@@ -252,53 +253,141 @@ type rowType[R any] interface {
 // fitting gives the alternatives of one name that a call can mean, and whether
 // one of them fits for certain. Of two that do, the more exact one is meant.
 func fitting[R any, P rowType[R]](alternatives []*R, c Call) (fit []*R, sure bool) {
-	var certain []*R
+	var few [8]answer
+	fits := few[:0]
 	for _, r := range alternatives {
-		if P(r).takes().fits(c) == yes {
-			certain = append(certain, r)
+		a := P(r).takes().fits(c)
+		fits, sure = append(fits, a), sure || a == yes
+	}
+	for i, r := range alternatives {
+		beaten := func() bool {
+			for j, o := range alternatives {
+				if j != i && fits[j] == yes && P(o).takes().beats(P(r).takes()) {
+					return true
+				}
+			}
+			return false
+		}
+		if fits[i] == maybe || fits[i] == yes && !beaten() {
+			fit = append(fit, r)
 		}
 	}
-	for _, r := range alternatives {
-		switch P(r).takes().fits(c) {
-		case maybe:
-			fit = append(fit, r)
-		case yes:
-			if !slices.ContainsFunc(certain, func(o *R) bool { return o != r && P(o).takes().beats(P(r).takes()) }) {
-				fit = append(fit, r)
+	return fit, sure
+}
+
+// told is an alternative that fits, and what the call says of its options.
+type told[R any] struct {
+	row     *R
+	holds   []answer // of each option
+	untyped bool
+}
+
+// rows is what a set keeps of the choices that were made. What a call says of a
+// row has few forms, so each is worked out once, and one row stands for it.
+type rows struct {
+	numbers map[any]uint32
+	chosen  sync.Map // the numbers and the answers, as a text, to a choice
+	until   sync.Map // ending to its row
+}
+
+// choice is a row that was chosen. All who get it share it, so nobody writes to it.
+type choice[R any] struct {
+	row     *R
+	unknown []string
+}
+
+// number gives each row of the tables one.
+func (s *Set) number() {
+	s.rows = &rows{numbers: map[any]uint32{}}
+	for _, t := range s.tables {
+		for _, name := range sortedNames(t.Checks) {
+			for _, r := range t.Checks[name] {
+				s.rows.numbers[r] = uint32(len(s.rows.numbers))
+			}
+		}
+		for _, name := range sortedNames(t.Lifecycle) {
+			for _, r := range t.Lifecycle[name] {
+				s.rows.numbers[r] = uint32(len(s.rows.numbers))
 			}
 		}
 	}
-	return fit, certain != nil
 }
 
 // choose gives the row for one call: the alternatives that fit, with their
 // options applied. It names the fields that the source leaves open or on which
-// the rows differ, and leaves them empty, but for the operands that all have. It is nil if no row fits. If one row
-// is left and it only may fit, the call can be an overload that the table does
-// not list, and everything it says is unknown. names holds the alternatives of
-// the name in each table that has it.
-func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
-	var fit []*R
-	open := map[string]bool{}
-	sure := false
+// the rows differ, and leaves them empty, but for the operands that all have. It
+// is nil if no row fits. If one row is left and it only may fit, the call can be
+// an overload that the table does not list, and everything it says is unknown.
+// names holds the alternatives of the name in each table that has it.
+func choose[R any, P rowType[R]](known *rows, names [][]*R, c Call) (*R, []string) {
+	var fit []told[R]
+	sure, moved := false, false
 	for _, alternatives := range names {
 		rows, certain := fitting[R, P](alternatives, c)
 		sure = sure || certain
 		for _, r := range rows {
-			r, unknown := apply[R, P](r, c.by(P(r).takes()))
-			fit = append(fit, r)
-			for _, key := range unknown {
-				open[key] = true
-			}
+			fit = append(fit, ask[R, P](r, c.by(P(r).takes())))
+			moved = moved || !P(r).takes().places(P(fit[0].row).takes(), c.Labels)
 		}
 	}
 	if fit == nil {
 		return nil, nil
 	}
+	var few [64]byte
+	key := append(few[:0], bit(sure)|bit(moved)<<1)
+	for _, t := range fit {
+		key = binary.LittleEndian.AppendUint32(key, known.numbers[t.row])
+		key = append(key, bit(t.untyped))
+		for _, a := range t.holds {
+			key = append(key, byte(a))
+		}
+	}
+	text := string(key)
+	if made, ok := known.chosen.Load(text); ok {
+		made := made.(*choice[R])
+		return made.row, made.unknown
+	}
+	row, unknown := combine[R, P](fit, sure, moved)
+	made, _ := known.chosen.LoadOrStore(text, &choice[R]{row, slices.Clip(unknown)})
+	return made.(*choice[R]).row, made.(*choice[R]).unknown
+}
+
+func bit(is bool) byte {
+	if is {
+		return 1
+	}
+	return 0
+}
+
+// ask asks a call about the options of a row.
+func ask[R any, P rowType[R]](r *R, c Call) told[R] {
+	options := P(r).options()
+	if len(options) == 0 {
+		return told[R]{row: r}
+	}
+	t := told[R]{row: r, holds: make([]answer, len(options))}
+	for i := range options {
+		t.holds[i] = options[i].holds(c)
+	}
+	t.untyped = untyped(options, t.holds, c)
+	return t
+}
+
+// combine makes the row of a choice. moved says that the alternatives do not
+// place the labelled arguments alike.
+func combine[R any, P rowType[R]](from []told[R], sure, moved bool) (*R, []string) {
+	var fit []*R
+	open := map[string]bool{}
+	for _, t := range from {
+		r, unknown := apply[R, P](t)
+		fit = append(fit, r)
+		for _, key := range unknown {
+			open[key] = true
+		}
+	}
 	out := *fit[0]
 	var unknown []string
 	placed := P(&out).takes()
-	moved := slices.ContainsFunc(fit, func(r *R) bool { return !P(r).takes().places(placed, c.Labels) })
 	if moved {
 		open["subject"], open["operands"] = true, true
 	}
@@ -335,10 +424,11 @@ func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 	return &out, unknown
 }
 
-// apply returns r with the options that hold, and the fields that depend on one
-// that may hold or on two that disagree. Of open operands it leaves those that
-// stay whatever holds.
-func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
+// apply returns a row with the options that hold, and the fields that depend on
+// one that may hold or on two that disagree. Of open operands it leaves those
+// that stay whatever holds.
+func apply[R any, P rowType[R]](t told[R]) (*R, []string) {
+	r := t.row
 	out := *r
 	var unknown []string
 	for _, f := range fields[R]() {
@@ -347,8 +437,8 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 		var set *R
 		var others []reflect.Value
 		for _, want := range []answer{yes, maybe} {
-			for _, o := range P(r).options() {
-				if !slices.Contains(o.sets, key) || o.holds(c) != want {
+			for i, o := range P(r).options() {
+				if !slices.Contains(o.sets, key) || t.holds[i] != want {
 					continue
 				}
 				now := r
@@ -373,7 +463,7 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 			}
 		}
 	}
-	if untyped(P(r).options(), c) {
+	if t.untyped {
 		unknown = append(unknown, "options")
 	}
 	return &out, unknown
@@ -399,13 +489,16 @@ func shared(list reflect.Value, others []reflect.Value) {
 
 // untyped reports whether an argument that is chosen by its type has none that
 // an option names.
-func untyped[R any](options []Option[R], c Call) bool {
-	for _, o := range options {
-		if o.Type == "" || o.only || o.holds(c) != no {
+func untyped[R any](options []Option[R], holds []answer, c Call) bool {
+	for i, o := range options {
+		if o.Type == "" || o.only || holds[i] != no {
 			continue
 		}
-		same := func(x Option[R]) bool { return x.Type != "" && slices.Equal(x.At, o.At) && x.holds(c) != no }
-		if o.place(c).Present && !slices.ContainsFunc(options, same) {
+		named := false // another type that an option names there
+		for j, x := range options {
+			named = named || x.Type != "" && holds[j] != no && slices.Equal(x.At, o.At)
+		}
+		if !named && o.place(c).Present {
 			return true
 		}
 	}
@@ -484,7 +577,7 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 			}
 			options[i].pattern = pattern
 		}
-		if !o.Then.IsObject() {
+		if !o.Then.IsObject() || len(o.Then.Object) == 0 {
 			return nil, o.Then.Errorf("then holds the fields that the option changes")
 		}
 		for _, key := range []string{"options", "takes", "receiver", "result_type"} {
