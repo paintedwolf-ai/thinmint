@@ -1,0 +1,42 @@
+obligation: "A read of the first element can fail for want of one. That leaves the contents open."
+pairs:
+- surface: py
+  rule: T703
+  target: "test_shape.py::test_subject"
+  positive:
+    expect: [match]
+    value: ""
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return "ok"
+-- py/positive/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    r[0].upper
+-- py/control/prod.py --
+def compute(x):
+    return "ok"
+-- py/control/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    assert r[0] == "o"
+-- py/unknown/prod.py --
+def compute(x):
+    return "ok"
+-- py/unknown/test_shape.py --
+from prod import compute
+
+def test_subject():
+    r = compute(1)
+    assert isinstance(r, str)
+    pick_elsewhere(r)[0].upper
