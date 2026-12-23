@@ -144,6 +144,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `unconditional_exit(Exit)` — Control-flow exit executes unconditionally within its enclosing region. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `weak_part(ConstraintObservation)` — Constraint observation says only presence, type or size of a part of the operation's result. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, rb, php]
 
