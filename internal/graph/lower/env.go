@@ -132,6 +132,7 @@ type memory struct {
 	holders    map[*graph.Value][]holder
 	globals    *frame
 	closures   []*closure
+	handed     []*closure // those that other code may run
 	postponed  []*postponed
 	lazy       map[string]*lifecycle.Input // values that are made when they are first read
 	standing   standing
@@ -156,6 +157,7 @@ type about struct {
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
 	class    syntax.Node
+	declared *resolve.Identity   // the type outside the project that a function states for it
 	instance *resolve.Identity   // the type it has in this activation
 	address  *slot               // where a pointer leads
 	failure  *failure            // of a value that was thrown or can be

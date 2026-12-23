@@ -64,8 +64,13 @@ func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 	if b == (resolve.Binding{}) || n.Kind() == syntax.Member && len(w.standing.in[w.slotOf(b)]) == 0 {
 		return checks.Held{}, false
 	}
-	known := w.about[w.now.env.get(w.slotOf(b))]
+	v := w.now.env.get(w.slotOf(b))
+	known := w.about[v]
 	held := checks.Held{Chain: known.chain}
+	if known.instance == nil && !started(known.chain) && !known.from.Valid() {
+		id, ok := w.ofLanguage(v)
+		return checks.Held{Identity: id}, ok
+	}
 	if known.instance != nil {
 		held.Identity = *known.instance
 	}
@@ -182,6 +187,7 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
 		given := append(c.values(), c.receiver)
+		c.mayRunIn(given) // before what it holds is lost
 		if s.hides {
 			c.reachable(v, given)
 		} else {
@@ -192,7 +198,6 @@ func (c call) apply(fn *closure) *graph.Value {
 			}
 		}
 		c.leaves(v, fn.node, s, s.hides)
-		c.mayRunIn(given)
 		c.gaveUp(s)
 		return v
 	}
@@ -278,7 +283,7 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 // with a function of the test is left open as well.
 func (c call) runsWhatItGets(s *summary, inTest bool) bool {
 	return slices.ContainsFunc(append(c.values(), c.receiver), func(v *graph.Value) bool {
-		return c.active(v) && (inTest || s.acts != perhaps || v.TestingHandle)
+		return c.acts(v, inTest, map[*graph.Value]bool{nil: true}) && (inTest || s.acts != perhaps || v.TestingHandle)
 	})
 }
 
@@ -312,20 +317,23 @@ func (w *walker) mayRunIn(given []*graph.Value) {
 	}
 }
 
-// active says that a value can act for the test when code receives it: a
-// function, a value that the framework supplies, an object of a class in the
-// test code, or anything that holds one of these.
-func (w *state) active(v *graph.Value) bool { return w.acts(v, map[*graph.Value]bool{nil: true}) }
-
-func (w *state) acts(v *graph.Value, seen map[*graph.Value]bool) bool {
+// acts says that a value can act for the test when code receives it: a function
+// or an object of a class of the test, a handle, a double, or what holds one of
+// these. Code of the test is followed with any function and any object.
+func (w *state) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool {
 	if seen[v] {
 		return false
 	}
 	seen[v] = true
+	ofTest := func(n syntax.Node) bool { return inTest || !w.production(n) }
 	known := w.about[v]
-	of := known.instance
-	return v.TestingHandle || known.runs != nil || of != nil && (!of.Decl.Valid() || !w.production(of.Decl)) ||
-		slices.ContainsFunc(w.heldBy(v), func(x *graph.Value) bool { return w.acts(x, seen) })
+	if v.TestingHandle || known.runs != nil && ofTest(known.runs.node) {
+		return true
+	}
+	if of := known.instance; of != nil && (of.Decl.Valid() && !w.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double)) {
+		return true
+	}
+	return slices.ContainsFunc(w.heldBy(v), func(x *graph.Value) bool { return w.acts(x, inTest, seen) })
 }
 
 // postpone reads a call whose body runs only when its value is used.

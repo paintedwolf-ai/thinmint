@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// noMatch is for a comparison that is no echo. T602 leaves it open as long as it
-// also asks whether the literal on the other side came from a double.
-const noMatch = "clear unknown"
-
 // doubled are small files about doubles, with the rule that reads them and its
 // answer. Each group has a control that differs in one place.
 var doubled = []struct {
@@ -27,7 +23,7 @@ var doubled = []struct {
 	{"member read where a type fixes the members", "py", "T608", "unknown", "c = create_autospec(f)\n    assert c.size"},
 	{"members that a type fixes, at once", "py", "T608", "unknown", "assert create_autospec(f).total()"},
 	{"members that a type fixes", "py", "T608", "unknown", "c = create_autospec(f)\n    assert c.total()"},
-	{"set where a type fixes the members", "py", "T608", "clear unknown", "c = MagicMock(spec=f)\n    c.total.return_value = 5\n    assert c.total() == 5"},
+	{"set where a type fixes the members", "py", "T608", "clear", "c = MagicMock(spec=f)\n    c.total.return_value = 5\n    assert c.total() == 5"},
 	{"set through the result", "py", "T608", "clear", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read()"},
 	{"another member of the result", "py", "T608", "match", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().close()"},
 	{"result set later", "py", "T608", "clear", "c = MagicMock()\n    c.open.return_value.size = 5\n    assert c.open().size"},
@@ -43,13 +39,13 @@ var doubled = []struct {
 	{"echo through the result", "py", "T602", "match", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read() == 5"},
 	{"echo of a double in a member", "py", "T602", "match", "c = MagicMock(total=MagicMock(return_value=5))\n    assert c.total() == 5"},
 	{"awaited echo", "py", "T602", "match", "c = AsyncMock(return_value=5)\n    assert await c() == 5"},
-	{"echo that is not awaited", "py", "T602", noMatch, "c = AsyncMock(return_value=5)\n    assert c() == 5"},
+	{"echo that is not awaited", "py", "T602", "clear", "c = AsyncMock(return_value=5)\n    assert c() == 5"},
 	{"member of an async double", "py", "T602", "match", "c = AsyncMock()\n    c.get.return_value = 5\n    assert await c.get() == 5"},
-	{"member that is not awaited", "py", "T602", noMatch, "c = AsyncMock()\n    c.get.return_value = 5\n    assert c.get() == 5"},
+	{"member that is not awaited", "py", "T602", "clear", "c = AsyncMock()\n    c.get.return_value = 5\n    assert c.get() == 5"},
 	{"patched function", "py", "T602", "match", "with patch('shop.price') as p:\n        p.return_value = 5\n        assert shop.price(1) == 5"},
 	{"patched async function", "py", "T602", "unknown", "with patch('shop.fetch') as p:\n        p.return_value = 5\n        assert shop.fetch(1) == 5"},
 	{"patched function of another package", "py", "T602", "unknown", "with patch('other.fetch') as p:\n        p.return_value = 5\n        assert p(1) == 5"},
-	{"another value", "py", "T602", noMatch, "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 6"},
+	{"another value", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 6"},
 	{"echo beside a check of the call", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5\n    c.total.assert_called_once()"},
 	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
 
@@ -62,23 +58,27 @@ var doubled = []struct {
 
 	{"any argument of an expected call", "go", "T610", "match", "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	{"one argument of an expected call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
-	{"a call that may come", "go", "T610", noMatch, "m.On(\"Get\", mock.Anything).Return(5).Maybe()\n\tPrice(m)\n\tm.AssertExpectations(t)"},
-	{"an expected call that nothing verifies", "go", "T610", noMatch, "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)"},
+	{"a call that may come", "go", "T610", "clear", "m.On(\"Get\", mock.Anything).Return(5).Maybe()\n\tPrice(m)\n\tm.AssertExpectations(t)"},
+	{"an expected call that nothing verifies", "go", "T610", "clear", "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)"},
 	{"any argument of a call", "go", "T610", "match", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", mock.Anything)"},
-	{"one argument of a call", "go", "T610", noMatch, "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
+	{"one argument of a call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
 	{"one argument of a call that nothing described", "go", "T610", "clear", "Price(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
 	{"never with any argument", "go", "T610", "clear", "Price(nil)\n\tm.AssertNotCalled(t, \"Get\", mock.Anything)"},
 	{"an expected call that is verified", "go", "T702", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
-	{"an expected call that nothing verifies", "go", "T702", noMatch, "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
+	// The double itself panics for a call that it does not expect.
+	{"an expected call that nothing verifies", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
+
+	{"an expected call of a double that nothing uses", "go", "T702", "match", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)"},
+	{"a double that other code gets", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)\n\tverify(t, m)"},
 
 	{"check of a call", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
 	{"check of its record", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
 	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    shop.price(c)"},
-	{"check without what it compares with", "py", "T702", noMatch, "c = MagicMock()\n    unittest.TestCase().assertEqual(shop.price(c))"},
-	{"check of an awaited call", "py", "T702", noMatch, "c = AsyncMock()\n    shop.price(c)\n    c.put.assert_awaited_once_with(1)"},
-	{"any argument of an awaited call", "py", "T610", "match unknown", "c = AsyncMock()\n    await c.put(1)\n    c.put.assert_awaited_once_with(ANY)"},
-	{"generated, verified by its maker", "go", "T702", noMatch, "s := NewMockSource(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
-	{"generated out of sight", "go", "T702", noMatch, "s := NewMockOther(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
+	{"check without what it compares with", "py", "T702", "clear", "c = MagicMock()\n    unittest.TestCase().assertEqual(shop.price(c))"},
+	{"check of an awaited call", "py", "T702", "clear", "c = AsyncMock()\n    shop.price(c)\n    c.put.assert_awaited_once_with(1)"},
+	{"any argument of an awaited call", "py", "T610", "match", "c = AsyncMock()\n    await c.put(1)\n    c.put.assert_awaited_once_with(ANY)"},
+	{"generated, verified by its maker", "go", "T702", "clear", "s := NewMockSource(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
+	{"generated out of sight", "go", "T702", "unknown", "s := NewMockOther(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
 }
 
 // generated is what mockery writes for the interface of the Go cases.
@@ -130,7 +130,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 			}
 			if c.surface == "go" {
 				files = map[string]string{
-					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n",
+					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n\nfunc Double(n int) int { return n * 2 }\n",
 					"mock_test.go": generated,
 					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
 				}

@@ -19,6 +19,7 @@ type Span struct {
 type Test struct {
 	DeclarationHash, ContextHash [32]byte
 	HasWrites                    bool
+	MayNotFit                    bool // it takes a value apart that may have another number of parts, and then fails
 	lost                         bool
 	Framework                    string
 	ReasonSites                  map[string]Span
@@ -51,7 +52,7 @@ type Region struct {
 	Variant        string
 	Settled        bool
 	SettledUnknown bool
-	MayHandle      bool // a branch that runs after a failure, or perhaps without one
+	MayBe          string // another kind that it perhaps is: a branch a handler, a function uninvoked
 	Parent         *Region
 	Span           Span
 	Order          int
@@ -209,7 +210,7 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 			}
 		}
 	}
-	if perhaps || slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
+	if perhaps || t.MayNotFit || slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
 		return false, false
 	}
 	return false, true
@@ -343,6 +344,10 @@ type Check struct {
 	Message             *Value
 	Original            []string
 }
+
+// PerhapsInert is the variant of an inert check where code that is not known may
+// still fail the test for it.
+const PerhapsInert = "perhaps"
 
 // SizeKind classifies whether an expression has proven standard size semantics.
 type SizeKind uint8
@@ -782,91 +787,6 @@ func (t *Test) callUnknownWithShape(reason string, site Span, op *Operation, inp
 		}
 	}
 	t.Record(u)
-}
-
-// ReachesDetail reports whether a call or variable unknown u may have touched v,
-// distinguishing definite reach, inconclusive uncertainty (an unknown value in
-// either backward walk), and traversal bound exhaustion (4096 nodes). Immutable
-// literals are never reached.
-func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
-	if u == nil || v == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) || len(u.Reach) == 0 {
-		return false, false, false
-	}
-	if literal(v) {
-		return false, false, false
-	}
-	touched := map[*Value]bool{}
-	var mark func(*Value)
-	mark = func(x *Value) {
-		if x == nil || touched[x] || literal(x) {
-			return
-		}
-		if len(touched) >= 4096 {
-			bounded = true
-			uncertain = true
-			return
-		}
-		touched[x] = true
-		if x.Unknown {
-			uncertain = true
-		}
-		for _, d := range x.Deps {
-			mark(d)
-		}
-	}
-	for _, r := range u.Reach {
-		mark(r)
-	}
-	seen := map[*Value]bool{}
-	var dep func(*Value) bool
-	dep = func(x *Value) bool {
-		if x == nil || seen[x] {
-			return false
-		}
-		if len(seen) >= 4096 {
-			bounded = true
-			uncertain = true
-			return false
-		}
-		seen[x] = true
-		if touched[x] {
-			return true
-		}
-		if x.Unknown {
-			uncertain = true
-		}
-		return slices.ContainsFunc(x.Deps, dep)
-	}
-	if dep(v) {
-		return true, false, false
-	}
-	return false, uncertain, bounded
-}
-
-// Reaches reports whether a call or variable unknown u may have touched v.
-// It marks non-literal backward dependencies of u.Reach (so shared immutable
-// literals never link unrelated values) and checks whether v depends on any
-// marked node. Both traversals are bounded at 4096 nodes; uncertain is true if
-// either walk hit the bound or encountered an unknown value before matching.
-func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
-	reached, uncertain, _ = u.ReachesDetail(v)
-	return reached, uncertain
-}
-
-// ReachedState reports whether any call or variable unknown definitely reaches
-// v, or whether reachability is uncertain due to an unknown intermediate value
-// or traversal bound. A definite hit dominates uncertainty.
-func (t *Test) ReachedState(v *Value) (reached, uncertain bool) {
-	for _, u := range t.Unknowns {
-		r, unc := u.Reaches(v)
-		if r {
-			return true, false
-		}
-		if unc {
-			uncertain = true
-		}
-	}
-	return false, uncertain
 }
 
 // Reached reports whether a call or variable unknown definitely touched v.
