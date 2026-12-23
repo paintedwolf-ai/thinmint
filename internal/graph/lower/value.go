@@ -483,6 +483,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	w.fails("key", n)
 	v := w.derived(n, "member", append([]*graph.Value{object}, keys...)...)
 	v.ShapeKind = graph.IndexAccess
+	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
 	if ok {
 		w.discover(w.memberSlot(object, name), v)
 	} else {
