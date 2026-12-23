@@ -104,6 +104,10 @@ func (e *engine) expects(roles []role) []checks.Step {
 		step := checks.Step{At: r.at, Row: r.check, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
 		if r.check != nil {
 			for _, o := range r.check.Operands {
+				if i := slices.IndexFunc(o.At, func(at frameworks.Source) bool { return at.From == "value" }); i >= 0 {
+					step.Operands = append(step.Operands, checks.Operand{Role: o.Role, Row: o, Value: o.At[i].Value})
+					continue
+				}
 				if n, _ := e.first(r.at, o.At); n.Valid() {
 					step.Operands = append(step.Operands, checks.Operand{Role: o.Role, Node: n})
 				}

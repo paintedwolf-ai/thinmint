@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,16 +21,17 @@ func readPHP(t *testing.T, source string) []*Test {
 	d := &double{
 		imports: map[string]string{"TestCase": `\PHPUnit\Framework\TestCase`, `\LogicException`: `\LogicException`},
 		ambient: strings.Fields("it test todo describe beforeEach afterEach beforeAll afterAll @test @before @dataProvider @requires"),
+		members: map[string]string{},
 		trees:   map[string]*syntax.Tree{tree.Path(): tree},
 	}
-	for _, name := range strings.Fields("After AfterClass Before DataProvider Group RequiresPhp Test TestWith") {
-		d.imports[name] = `\PHPUnit\Framework\Attributes\` + name
+	for _, name := range strings.Fields("After AfterClass Before BeforeClass DataProvider Group PostCondition RequiresPhp Test TestWith") {
+		d.members[name] = `\PHPUnit\Framework\Attributes`
 	}
 	tests, _ := discover(d, frameworks.Builtin(), nil, tree)
 	return tests
 }
 
-const phpunitFile = "<?php\nnamespace Shop\\Tests;\n\nuse PHPUnit\\Framework\\TestCase;\nuse PHPUnit\\Framework\\Attributes\\{After, AfterClass, Before, DataProvider, Group, RequiresPhp, Test, TestWith};\n\n"
+const phpunitFile = "<?php\nnamespace Shop\\Tests;\n\nuse PHPUnit\\Framework\\TestCase;\nuse PHPUnit\\Framework\\Attributes\\{After, AfterClass, Before, BeforeClass, DataProvider, Group, PostCondition, RequiresPhp, Test, TestWith};\n\n"
 
 // TestPHPUnitTests finds the tests of a class.
 func TestPHPUnitTests(t *testing.T) {
@@ -48,7 +50,7 @@ func TestPHPUnitTests(t *testing.T) {
 		"base in the file":        {"abstract class Base extends TestCase { public function testA() {} } class A extends Base {}", "testA runs"},
 		"provider that is public": {"class A extends TestCase { #[DataProvider('rows')] public function testA($x) {} public static function rows() { return [[1]]; } }", "testA runs"},
 	} {
-		if got := under(readPHP(t, phpunitFile + c.class)); got != c.want {
+		if got := under(readPHP(t, phpunitFile+c.class)); got != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", name, got, c.want)
 		}
 	}
@@ -78,17 +80,21 @@ func TestPHPUnitHooks(t *testing.T) {
 	t.Parallel()
 	const body = " public function testA() {} }"
 	for name, c := range map[string]struct{ class, want string }{
-		"templates":        {"class A extends TestCase { protected function setUp(): void { a; } protected function tearDown(): void { b; }" + body, "a | b"},
-		"attribute":        {"class A extends TestCase { protected function setUp(): void { a; } #[Before] protected function more() { b; }" + body, "b a | "},
-		"after":            {"class A extends TestCase { #[After] protected function more() { b; } protected function tearDown(): void { a; }" + body, " | a b"},
-		"tag":              {"class A extends TestCase { protected function setUp(): void { a; } /** @before */ protected function more() { b; }" + body, "b a | "},
-		"two attributes":   {"class A extends TestCase { #[Before] protected function one() { a; } #[Before] protected function two() { b; }" + body, "a? b? | "},
-		"of the class":     {"class A extends TestCase { public static function setUpBeforeClass(): void { a; } protected function setUp(): void { b; }" + body, "a b | "},
-		"class, no static": {"class A extends TestCase { #[AfterClass] public function more() { a; }" + body, " | "},
-		"replaced":         {"abstract class Base extends TestCase { protected function setUp(): void { a; } } class A extends Base { protected function setUp(): void { b; }" + body, "b | "},
-		"from the base":    {"abstract class Base extends TestCase { protected function setUp(): void { a; } } class A extends Base {" + body, "a | "},
+		"templates":      {"class A extends TestCase { protected function setUp(): void { a; } protected function tearDown(): void { b; }" + body, "a | b"},
+		"attribute":      {"class A extends TestCase { protected function setUp(): void { a; } #[Before] protected function more() { b; }" + body, "b a | "},
+		"after":          {"class A extends TestCase { #[After] protected function more() { b; } protected function tearDown(): void { a; }" + body, " | a b"},
+		"tag":            {"class A extends TestCase { protected function setUp(): void { a; } /** @before */ protected function more() { b; }" + body, "b a | "},
+		"two attributes": {"class A extends TestCase { #[Before] protected function one() { a; } #[Before] protected function two() { b; }" + body, "a? b? | "},
+		"of the class":   {"class A extends TestCase { public static function setUpBeforeClass(): void { a; } protected function setUp(): void { b; }" + body, "a b | "},
+		"each beside its template": {"class A extends TestCase { public static function setUpBeforeClass(): void { b; } #[BeforeClass] public static function i() { a; } protected function setUp(): void { d; } #[Before] protected function j() { c; }" +
+			" #[After] protected function k() { f; } protected function tearDown(): void { e; } #[AfterClass] public static function l() { h; } public static function tearDownAfterClass(): void { g; }" + body, "a b c d | e f g h"},
+		// The check runs before tearDown. The rows do not say so, and so the place of both is open.
+		"check behind the test": {"class A extends TestCase { protected function tearDown(): void { b; } #[PostCondition] protected function more() { a; } #[After] protected function last() { c; }" + body, " | b? a? c"},
+		"class, no static":      {"class A extends TestCase { #[AfterClass] public function more() { a; }" + body, " | "},
+		"replaced":              {"abstract class Base extends TestCase { protected function setUp(): void { a; } } class A extends Base { protected function setUp(): void { b; }" + body, "b | "},
+		"from the base":         {"abstract class Base extends TestCase { protected function setUp(): void { a; } } class A extends Base {" + body, "a | "},
 	} {
-		if got := hooked(readPHP(t, phpunitFile + c.class)); got != c.want {
+		if got := hooked(readPHP(t, phpunitFile+c.class)); got != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", name, got, c.want)
 		}
 	}
@@ -107,7 +113,7 @@ func rowsOf(tests []*Test) string {
 		}
 		out = append(out, strings.Join(cells, ","))
 	}
-	if len(tests[0].Gaps) > 0 {
+	if slices.ContainsFunc(tests[0].Gaps, func(g Gap) bool { return g.Reason == "the rows of the test are not known" }) {
 		out = append(out, "?")
 	}
 	return strings.Join(out, " ")
@@ -116,14 +122,14 @@ func rowsOf(tests []*Test) string {
 func TestPHPUnitData(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ class, want string }{
-		"provider":          {"#[DataProvider('rows')] public function testA($x, $y) {} public static function rows() { return [[1, 2], [3, 4]]; }", "1,2 3,4"},
-		"rows with names":   {"#[DataProvider('rows')] public function testA($x) {} public static function rows() { return ['one' => [1], 'two' => [2]]; }", "1 2"},
-		"yields":            {"#[DataProvider('rows')] public function testA($x) {} public static function rows() { yield [1]; yield 'two' => [2]; }", "1 2"},
-		"tag":               {"/** @dataProvider rows */ public function testA($x) {} public function rows() { return [[1]]; }", "1"},
-		"provider unknown":  {"#[DataProvider('rows')] public function testA($x) {}", "?"},
+		"provider":           {"#[DataProvider('rows')] public function testA($x, $y) {} public static function rows() { return [[1, 2], [3, 4]]; }", "1,2 3,4"},
+		"rows with names":    {"#[DataProvider('rows')] public function testA($x) {} public static function rows() { return ['one' => [1], 'two' => [2]]; }", "1 2"},
+		"yields":             {"#[DataProvider('rows')] public function testA($x) {} public static function rows() { yield [1]; yield 'two' => [2]; }", "1 2"},
+		"tag":                {"/** @dataProvider rows */ public function testA($x) {} public function rows() { return [[1]]; }", "1"},
+		"provider unknown":   {"#[DataProvider('rows')] public function testA($x) {}", "?"},
 		"row in an argument": {"#[TestWith([1, 2])] public function testA($x, $y) {}", "?"},
 	} {
-		if got := rowsOf(readPHP(t, phpunitFile + "class A extends TestCase { " + c.class + " }")); got != c.want {
+		if got := rowsOf(readPHP(t, phpunitFile+"class A extends TestCase { "+c.class+" }")); got != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", name, got, c.want)
 		}
 	}
@@ -132,40 +138,41 @@ func TestPHPUnitData(t *testing.T) {
 func TestPestTests(t *testing.T) {
 	t.Parallel()
 	for source, want := range map[string]string{
-		"it('a', function () {});":                                     "a runs",
-		"test('a', fn () => f());":                                     "a runs",
-		"todo('a');":                                                   "a never",
-		"describe('s', function () { it('a', function () {}); });":     "a runs",
-		"it('a', function () {})->skip();":                             "a never",
-		"it('a', function () {})->skip('why');":                        "a never",
-		"it('a', function () {})->skip(false);":                        "a runs",
-		"it('a', function () {})->skip($x);":                           "a when",
-		"it('a', function () {})->skipOnWindows();":                    "a unknown",
-		"it('a', function () {})->group('g')->todo();":                 "a never",
-		"it('a', function () {}); it('b', function () {})->only();":    "a never, b runs",
+		"it('a', function () {});": "a runs",
+		"test('a', fn () => f());": "a runs",
+		"todo('a');":               "a never",
+		"describe('s', function () { it('a', function () {}); });":         "a runs",
+		"it('a', function () {})->skip();":                                 "a never",
+		"it('a', function () {})->skip('why');":                            "a never",
+		"it('a', function () {})->skip(false);":                            "a runs",
+		"it('a', function () {})->skip($x);":                               "a unknown",
+		"it('a', function () {})->skip($x > 3);":                           "a unknown",
+		"it('a', function () {})->skipOnWindows();":                        "a unknown",
+		"it('a', function () {})->group('g')->todo();":                     "a never",
+		"it('a', function () {}); it('b', function () {})->only();":        "a never, b runs",
 		"describe('s', function () { it('a', function () {}); })->skip();": "a never",
-		"namespace A; it('a', function () {});":                        "a runs",
-		"function it($a, $b) {} it('a', function () {});":              "",
+		"namespace A; it('a', function () {});":                            "a runs",
+		"function it($a, $b) {} it('a', function () {});":                  "",
 	} {
-		if got := under(readPHP(t, "<?php\n" + source)); got != want {
+		if got := under(readPHP(t, "<?php\n"+source)); got != want {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}
 	}
 	for source, want := range map[string]string{
-		"beforeEach(function () { a; }); it('a', function () {}); afterEach(function () { b; });":                                    "a | b",
+		"beforeEach(function () { a; }); it('a', function () {}); afterEach(function () { b; });":                                  "a | b",
 		"beforeEach(function () { a; }); describe('s', function () { beforeEach(function () { b; }); it('a', function () {}); });": "a b | ",
 	} {
-		if got := hooked(readPHP(t, "<?php\n" + source)); got != want {
+		if got := hooked(readPHP(t, "<?php\n"+source)); got != want {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}
 	}
 	for source, want := range map[string]string{
-		"it('a', function ($x) {})->with([1, 2]);":              "1 2",
+		"it('a', function ($x) {})->with([1, 2]);":               "1 2",
 		"it('a', function ($x, $y) {})->with([[1, 2], [3, 4]]);": "1,2 3,4",
-		"it('a', function ($x) {})->with('names');":             "?",
-		"it('a', function ($x, $y) {})->with([1], [2]);":        "?",
+		"it('a', function ($x) {})->with('names');":              "?",
+		"it('a', function ($x, $y) {})->with([1], [2]);":         "?",
 	} {
-		if got := rowsOf(readPHP(t, "<?php\n" + source)); got != want {
+		if got := rowsOf(readPHP(t, "<?php\n"+source)); got != want {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}
 	}
@@ -175,7 +182,7 @@ func TestPestTests(t *testing.T) {
 		"it('a', function () {})->fails();":                               1,
 		"it('a', function () {});":                                        -1,
 	} {
-		tests, got := readPHP(t, "<?php\n" + source), -1
+		tests, got := readPHP(t, "<?php\n"+source), -1
 		if len(tests) == 1 && len(tests[0].Expects) == 1 {
 			got = len(tests[0].Expects[0].Operands)
 		}
