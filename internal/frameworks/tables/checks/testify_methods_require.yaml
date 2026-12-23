@@ -1,0 +1,7 @@
+framework: testify-methods-require
+surfaces: [go]
+like: testify-methods
+bind:
+- chain: testify-require
+- import: github.com/stretchr/testify/require.Assertions
+failure: end_test

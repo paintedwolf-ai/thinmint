@@ -1,0 +1,7 @@
+# https://pkg.go.dev/errors#Is. The errors that err wraps are its parts.
+framework: go-errors
+surfaces: [go]
+bind:
+- import: errors
+names:
+  Is: {effect: comparison, kind: contains, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}

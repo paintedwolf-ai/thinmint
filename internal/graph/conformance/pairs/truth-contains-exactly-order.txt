@@ -1,0 +1,42 @@
+obligation: "Truth's containsExactly asks for the order only with inOrder."
+pairs:
+- surface: java
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- java/positive/XTest.java --
+import org.junit.jupiter.api.Test;
+import static com.google.common.truth.Truth.assertThat;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got).isEqualTo(java.util.List.of("b", "a"));
+    assertThat(got).containsExactly("a", "b");
+  }
+}
+-- java/control/XTest.java --
+import org.junit.jupiter.api.Test;
+import static com.google.common.truth.Truth.assertThat;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got).isEqualTo(java.util.List.of("b", "a"));
+    assertThat(got).containsExactly("a", "b").inOrder();
+  }
+}
+-- java/unknown/XTest.java --
+import org.junit.jupiter.api.Test;
+import static com.google.common.truth.Truth.assertThat;
+class XTest {
+  @Test void x() {
+    var got = f(1);
+    assertThat(got).isEqualTo(java.util.List.of("b", "a"));
+    assertThat(got).containsExactly("a", g());
+  }
+}

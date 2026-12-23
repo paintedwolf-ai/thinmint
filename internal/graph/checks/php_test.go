@@ -108,6 +108,7 @@ func TestPestRows(t *testing.T) {
 		"between":                    {`expect($x)->toBeBetween(1, 3)`, "within($x bound:1 bound:3)"},
 		"class thrown":               {`expect(fn () => f())->toThrow(\LogicException::class)`, "must_fail(lambda failure:\\LogicException)"},
 		"class and message":          {`expect(fn () => f())->toThrow(\LogicException::class, 'no')`, "contains must_fail(lambda failure:\\LogicException expected:no)"},
+		"class without a message":    {`expect(fn () => f())->toThrow(\LogicException::class, null)`, "must_fail(lambda failure:\\LogicException)"},
 		"class or message":           {`expect(fn () => f())->toThrow('no')`, "?"},
 		"nothing thrown":             {`expect(fn () => f())->not->toThrow(\LogicException::class)`, "not must_fail(lambda failure:\\LogicException)"},
 		"expectation of the project": {`expect($x)->toShine()`, "?"},

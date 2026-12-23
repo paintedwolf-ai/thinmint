@@ -1,0 +1,13 @@
+# What the checks of a mock accept in the place of an argument. AnythingOfType and IsType
+# take a type as text or as a value.
+framework: testify-mock-values
+surfaces: [go]
+bind:
+- import: github.com/stretchr/testify/mock
+- matcher: testify-mock
+names:
+  Anything: {effect: wildcard}
+  AnythingOfType: {effect: check, kind: unknown, operands: [{arguments: 0}]}
+  IsType: AnythingOfType
+  FunctionalOptions: {effect: check, kind: unknown, operands: [{arguments: {rest: 0}}]}
+  MatchedBy: {effect: check, kind: predicate, operands: [{predicate: 0}]}

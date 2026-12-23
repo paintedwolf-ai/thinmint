@@ -1,0 +1,9 @@
+# https://pkg.go.dev/fmt
+framework: go-fmt
+surfaces: [go]
+bind:
+- import: fmt
+names:
+  Print: {effect: output, operands: [{message: {rest: 0}}]}
+  Printf: Print
+  Println: Print

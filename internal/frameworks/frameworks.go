@@ -147,13 +147,15 @@ func read(files fs.FS, dir string) ([]docload.Source, error) {
 }
 
 // stated rejects what is written and says nothing: an empty list, object or
-// text. Only a constant can be an empty text.
+// text. Only a constant can be an empty text, and only not can list nothing.
 func stated(n *docload.Node, key string) error {
 	text, isText := n.Text()
 	switch {
+	case key == "not" && n.IsList() && len(n.List) == 0:
+		return nil
 	case n.Object != nil && len(n.Object) == 0, n.List != nil && len(n.List) == 0:
 		return n.Errorf("this is empty")
-	case isText && text == "" && !slices.Contains([]string{"value", "default", "is"}, key):
+	case isText && text == "" && !slices.Contains([]string{"value", "default", "is", "not"}, key):
 		return n.Errorf("this text is empty")
 	}
 	for _, x := range n.List {

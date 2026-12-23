@@ -1,0 +1,8 @@
+# https://jestjs.io/docs/mock-function-api#replaced-properties
+framework: jest-replaced
+surfaces: [js, ts, tsx]
+bind:
+- chain: jest-replaced
+names:
+  replaceValue: {effect: double, sets: binding, operands: [{result: 0}]}
+  restore: {effect: double, ends: this, returns: nothing}
