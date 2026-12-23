@@ -332,7 +332,7 @@ func (w stage) among(v *graph.Value, seen map[*graph.Value]bool) []*double {
 		return []*double{d}
 	}
 	var out []*double
-	if v.Kind == joinKind {
+	if v.Kind == graph.JoinKind {
 		for _, x := range v.Deps {
 			for _, d := range w.among(x, seen) {
 				if !slices.Contains(out, d) {
