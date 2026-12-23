@@ -51,7 +51,7 @@ type Region struct {
 	Variant        string
 	Settled        bool
 	SettledUnknown bool
-	MayHandle      bool // a branch that runs after a failure, or perhaps without one
+	MayBe          string // another kind that it perhaps is: a branch a handler, a function uninvoked
 	Parent         *Region
 	Span           Span
 	Order          int

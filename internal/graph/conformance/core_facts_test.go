@@ -942,7 +942,9 @@ func TestCallThatAlwaysThrows(t *testing.T) {
 			"py": {"prod.py": "def act(n):\n" + c.python + "\n\ndef total(n):\n    return n + 1\n", "test_a.py": "from prod import act, total\n\n\ndef test_a():\n    act(1)\n    total(1)\n"},
 			"go": {"prod.go": "package a\n\nfunc act(n int) {\n" + c.golang + "}\n\nfunc total(n int) int { return n + 1 }\n", "a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tact(1)\n\ttotal(1)\n}\n"},
 		} {
-			got := slices.ContainsFunc(lowered(t, files).Operations, func(o *graph.Operation) bool { return o.Name == "total" })
+			got := slices.ContainsFunc(lowered(t, files).Paths, func(p *graph.Path) bool {
+				return slices.ContainsFunc(p.Operations, func(o *graph.Operation) bool { return o.Name == "total" })
+			})
 			if got != c.want {
 				t.Errorf("%s, %s: a later call is made: %t, want %t", surface, name, got, c.want)
 			}
@@ -1117,6 +1119,34 @@ func TestConditionOnARecoveredFailure(t *testing.T) {
 		})
 		if want := strings.Contains(c.body, "recover"); said != want {
 			t.Errorf("%s: the reason is given: %t, want %t", name, said, want)
+		}
+	}
+}
+
+// A check that is sure to fail ends the test, also where nothing looks at how.
+func TestCheckThatIsSureToFail(t *testing.T) {
+	for name, c := range map[string]struct {
+		python, golang string
+		want           bool // the rest runs
+	}{
+		"it fails":           {"    n = 1\n    assert n == 2\n", "\tn := 1\n\tif n != 2 {\n\t\tt.Fatal(n)\n\t}\n", false},
+		"it holds":           {"    n = 1\n    assert n == 1\n", "\tn := 1\n\tif n != 1 {\n\t\tt.Fatal(n)\n\t}\n", true},
+		"it is not known":    {"    n = make()\n    assert n == 2\n", "\tn := make2()\n\tif n != 2 {\n\t\tt.Fatal(n)\n\t}\n", true},
+		"it fails and stays": {"", "\tn := 1\n\tif n != 2 {\n\t\tt.Error(n)\n\t}\n", true},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"test_a.py": "def test_a():\n" + c.python + "    total(1)\n"},
+			"go": {"a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + c.golang + "\ttotal(1)\n}\n"},
+		} {
+			if surface == "py" && c.python == "" {
+				continue // each failed check ends a test in Python
+			}
+			got := slices.ContainsFunc(lowered(t, files).Paths, func(p *graph.Path) bool {
+				return slices.ContainsFunc(p.Operations, func(o *graph.Operation) bool { return o.Name == "total" })
+			})
+			if got != c.want {
+				t.Errorf("%s, %s: the rest runs: %t, want %t", surface, name, got, c.want)
+			}
 		}
 	}
 }

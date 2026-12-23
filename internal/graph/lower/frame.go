@@ -301,8 +301,8 @@ func (w *walker) handOver(in *inside, v *graph.Value) *graph.Value {
 	return sent
 }
 
-// uncalled reads the functions that the body of a test makes and nothing can
-// run. A function that is part of something else may run there.
+// uncalled reads the functions that the body of a test makes and nothing calls.
+// Of one that other code has, it is not known whether it runs.
 func (w *walker) uncalled(body syntax.Node) {
 	end := w.now
 	passed := w.passedOn()
@@ -316,22 +316,34 @@ func (w *walker) uncalled(body syntax.Node) {
 			w.mayRun(c)
 			continue
 		}
-		w.now = flow{env: end.env.push()}
-		w.exits(func() {
-			w.in("uninvoked", c.node, true, func() {
-				f := &frame{function: c.node, up: c.up, caller: w.globals, self: c.self}
-				w.activate(f, func() *graph.Value {
-					call{walker: w, at: c.node}.pass(c)
-					return w.bodyOf(c.node)
-				})
-			})
-		})
+		w.aside(c, end, "")
+	}
+	for i := 0; i < len(w.handed); i++ {
+		w.aside(w.handed[i], end, "uninvoked")
 	}
 	w.now = end
 }
 
-// mayRun leaves the test open where a function that checks something was handed
-// on, and no call that could run it is unknown.
+// aside reads a function whose checks are on no path of the test.
+func (w *walker) aside(c *closure, end flow, mayBe string) {
+	kind := "uninvoked"
+	if mayBe != "" {
+		kind = "helper"
+	}
+	w.now = flow{env: end.env.push()}
+	w.exits(func() {
+		w.in(kind, c.node, true, func() {
+			w.region.MayBe = mayBe
+			f := &frame{function: c.node, up: c.up, caller: w.globals, self: c.self}
+			w.activate(f, func() *graph.Value {
+				call{walker: w, at: c.node}.pass(c)
+				return w.bodyOf(c.node)
+			})
+		})
+	})
+}
+
+// mayRun says that other code has a function and may call it.
 func (w *walker) mayRun(c *closure) {
 	if w.summary(c.node).acts == no {
 		return
@@ -339,6 +351,9 @@ func (w *walker) mayRun(c *closure) {
 	u := unknown{reason: "a function that other code may run", at: c.node, extent: graph.CallExtent, mayCheck: true}
 	u.reach = w.seenBy(c)
 	w.unknown(u)
+	if !slices.ContainsFunc(w.handed, func(h *closure) bool { return h.node == c.node }) {
+		w.handed = append(w.handed, c)
+	}
 }
 
 // postponed is a call whose body runs when its value is used.
