@@ -37,6 +37,30 @@ func (r relying) kept(id resolve.Identity) resolve.Identity {
 
 func (r relying) Identity(n syntax.Node) resolve.Identity { return r.kept(r.meanings.Identity(n)) }
 
+func (r relying) Functions(n syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) {
+	fns, complete, assumed := r.meanings.Functions(n)
+	r.add(assumed...)
+	return fns, complete, assumed
+}
+
+func (r relying) Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
+	classes, outside, assumed := r.meanings.Lineage(class)
+	r.add(assumed...)
+	return classes, outside, assumed
+}
+
+func (r relying) Constant(n syntax.Node) (resolve.Constant, bool) {
+	c, ok := r.meanings.Constant(n)
+	r.add(c.Assumed...)
+	return c, ok
+}
+
+func (r relying) Touches(n syntax.Node) resolve.Touch {
+	t := r.meanings.Touches(n)
+	r.add(t.Assumed...)
+	return t
+}
+
 func (r relying) Path(at syntax.Node, text string) resolve.Identity {
 	return r.kept(r.meanings.Path(at, text))
 }
@@ -76,7 +100,7 @@ func (r relying) steps(e checks.Expression) {
 func (w *walker) assumed(from ...resolve.Assumption) {
 	w.relies.add(from...)
 	for _, a := range w.relies.on {
-		out := graph.Assumption{Reason: a.Reason, Name: a.Name}
+		out := graph.Assumption{Reason: string(a.Reason), Name: a.Name}
 		if a.At.Valid() {
 			out.Span = w.span(a.At)
 		}

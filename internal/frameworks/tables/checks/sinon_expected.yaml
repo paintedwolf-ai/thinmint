@@ -1,0 +1,27 @@
+# What an expectation says of the calls it takes: lib/sinon/mock-expectation.js. Each call goes to an
+# expectation that accepts it, or fails at once. withArgs accepts more arguments, and what
+# on() asks of `this` has no row.
+framework: sinon-mock
+surfaces: [js, ts, tsx]
+bind:
+- chain: sinon-expected
+failure: throw
+names:
+  never: {effect: step, operands: [{count: {value: 0}}]}
+  once: {effect: step, operands: [{count: {value: 1}}]}
+  twice: {effect: step, operands: [{count: {value: 2}}]}
+  thrice: {effect: step, operands: [{count: {value: 3}}]}
+  exactly: {effect: step, operands: [{count: 0}]}
+  atLeast: {effect: step, operands: [{count: 0, counts: least}]}
+  atMost: {effect: step, operands: [{count: 0, counts: most}]}
+  withArgs: {effect: step, operands: [{arguments: {rest: 0}, group: sinon, others: expected}]}
+  withExactArgs: withArgs
+  returns: {effect: step, sets: value, operands: [{result: 0}]}
+  resolves:
+  - {takes: {count: [1]}, effect: step, sets: value, operands: [{result: 0}], settles: value}
+  rejects:
+  - {takes: {count: [1]}, effect: step, sets: value, operands: [{result: 0}], settles: failure}
+  throws:
+  - {takes: {count: [0]}, effect: step, sets: failure}
+  - {takes: {count: [1]}, effect: step, sets: failure, operands: [{result: 0}]}
+  callsFake: {effect: step, sets: implementation, operands: [{result: 0}]}

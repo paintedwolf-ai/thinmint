@@ -42,6 +42,7 @@ type Table struct {
 	Bind      []Binding
 	Throws    string                 // the type that a failing check raises
 	Derives   map[string][]string    // the bases of the framework's own failure types, and of what it provides
+	Settings  []SettingsFile         // one table of a framework states them
 	Checks    map[string][]*CheckRow // more than one are alternatives
 	Lifecycle map[string][]*LifecycleRow
 }
@@ -56,6 +57,7 @@ type header struct {
 	Bind      []Binding           `doc:"bind,required"`
 	Throws    string              `doc:"throws"` // for the rows of checks that throw and do not say what
 	Derives   map[string][]string `doc:"derives"`
+	Settings  []SettingsFile      `doc:"settings"`
 	Failure   *docload.Node       `doc:"failure"`  // for what can fail and does not say
 	Recorded  *docload.Node       `doc:"recorded"` // beside failure
 	Names     *docload.Node       `doc:"names"`    // with like, only the rows that differ
@@ -105,6 +107,9 @@ func load(files fs.FS, root string) (*Set, error) {
 	}
 	if errs != nil {
 		return nil, errors.Join(errs...)
+	}
+	if err := s.settle(); err != nil {
+		return nil, err
 	}
 	s.index()
 	s.digest = hex.EncodeToString(h.Sum(nil))
@@ -162,13 +167,15 @@ func read(files fs.FS, dir string) ([]docload.Source, error) {
 }
 
 // stated rejects what is written and says nothing: an empty list, object or
-// text. Only a constant can be an empty text.
+// text. Only a constant can be an empty text, and only not can list nothing.
 func stated(n *docload.Node, key string) error {
 	text, isText := n.Text()
 	switch {
+	case key == "not" && n.IsList() && len(n.List) == 0:
+		return nil
 	case n.Object != nil && len(n.Object) == 0, n.List != nil && len(n.List) == 0:
 		return n.Errorf("this is empty")
-	case isText && text == "" && !slices.Contains([]string{"value", "default", "is"}, key):
+	case isText && text == "" && !slices.Contains([]string{"value", "default", "is", "not"}, key):
 		return n.Errorf("this text is empty")
 	}
 	for _, x := range n.List {
@@ -221,7 +228,7 @@ func open(doc *docload.Node, known map[string]body) (*Table, body, error) {
 			return nil, body{}, err
 		}
 	}
-	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws, Derives: b.derives}, b, nil
+	return &Table{Framework: h.Framework, Surfaces: h.Surfaces, Bind: h.Bind, Throws: b.throws, Derives: b.derives, Settings: h.Settings}, b, nil
 }
 
 // derived checks that every type with bases leads to a failure type that the

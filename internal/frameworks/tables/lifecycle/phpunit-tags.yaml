@@ -1,0 +1,39 @@
+# The tags in documentation comments that PHPUnit 9.6 to 11 reads: src/Util/Annotation/DocBlock.php and
+# src/Util/Test.php. A tag that PHPUnit does not know means nothing to it.
+framework: phpunit
+surfaces: [php]
+bind: [{ambient: true}]
+names:
+  "@test": {registers: test, by: annotation, modifiers: [public], instance: test, result: ignored}
+  "@beforeClass": {registers: hook, by: annotation, modifiers: [static], when: before, each: scope, order: first}
+  "@before": {registers: hook, by: annotation, when: before, each: test, order: first}
+  "@preCondition": {registers: hook, by: annotation, when: before, each: test}
+  "@postCondition": {registers: hook, by: annotation, when: after, each: test, order: first}
+  "@after": {registers: hook, by: annotation, when: after, each: test}
+  "@afterClass": {registers: hook, by: annotation, modifiers: [static], when: after, each: scope}
+  "@dataProvider": {by: annotation, modifies: [rows], rows: {source: member, at: {argument: 0}, reach: position}}
+  "@testWith": {by: annotation, modifies: [rows], rows: {source: generated}}
+  "@depends": "@testWith"
+  "@requires": {by: annotation, modifies: [skip], skip_when: unknown}
+  "@group": {by: annotation, modifies: [tag]}
+  "@author": "@group"
+  "@backupGlobals": "@group"
+  "@backupStaticAttributes": "@group"
+  "@covers": "@group"
+  "@coversDefaultClass": "@group"
+  "@coversNothing": "@group"
+  "@doesNotPerformAssertions": "@group"
+  "@large": "@group"
+  "@medium": "@group"
+  "@param": "@group"
+  "@preserveGlobalState": "@group"
+  "@return": "@group"
+  "@runInSeparateProcess": "@group"
+  "@runTestsInSeparateProcesses": "@group"
+  "@see": "@group"
+  "@small": "@group"
+  "@testdox": "@group"
+  "@throws": "@group"
+  "@ticket": "@group"
+  "@uses": "@group"
+  "@var": "@group"

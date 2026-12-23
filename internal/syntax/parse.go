@@ -13,6 +13,21 @@ import (
 // Parse reads a file into the common tree. Source that does not parse gives a
 // tree with losses and no error.
 func Parse(path string, s *language.Surface, src []byte) (*Tree, error) {
+	return guarded(path, func() (*Tree, error) { return parse(path, s, src) })
+}
+
+// guarded turns a panic into the error of its file, so that one file cannot end
+// the scan of the others.
+func guarded(path string, read func() (*Tree, error)) (t *Tree, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			t, err = nil, fmt.Errorf("%s: reading this file failed inside the scanner: %v", path, r)
+		}
+	}()
+	return read()
+}
+
+func parse(path string, s *language.Surface, src []byte) (*Tree, error) {
 	load, ok := mappings[s.Name+".yaml"]
 	if !ok {
 		return nil, fmt.Errorf("there is no mapping for %s", s.DisplayName)

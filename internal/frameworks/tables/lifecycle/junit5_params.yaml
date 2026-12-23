@@ -16,7 +16,8 @@ names:
     modifies: [rows]
     rows: {source: text, at: [{argument: 0}, {argument: value}], separator: ",", reach: position}
     options:
-    - {at: [{argument: delimiter}, {argument: delimiterString}, {argument: textBlock}, {argument: nullValues}, {argument: emptyValue}, {argument: quoteCharacter}, {argument: useHeadersInDisplayName}], then: {rows: {source: generated}}}
+    - {at: [{argument: delimiter}, {argument: delimiterString}, {argument: textBlock}, {argument: nullValues}, {argument: emptyValue}, {argument: quoteCharacter}], not: [], then: {rows: {source: generated}}}
+    - {at: {argument: useHeadersInDisplayName}, not: [false], then: {rows: {source: generated}}}
   provider.MethodSource: {by: annotation, modifies: [rows], rows: {source: member, at: [{argument: 0}, {argument: value}], reach: position}}
   provider.FieldSource: provider.MethodSource
   provider.EnumSource: {by: annotation, modifies: [rows], rows: {source: generated}}

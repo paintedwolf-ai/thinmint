@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"path"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -23,14 +24,18 @@ type scope struct {
 	body      callable // of a suite that a call registers
 	suite     role     // what makes a class or call a suite, if anything
 	mark      mark
-	rows      []role // annotations that supply rows to each test
-	asks      []role // annotations that name providers
-	gives     []role // annotations that fill a parameter of each test
+	flags     []declared // fields whose value says whether the tests run
+	flag      mark       // what the flags of the scope and its bases come to
+	marks     []role     // all annotations of it
+	rows      []role     // annotations that supply rows to each test
+	asks      []role     // annotations that name providers
+	gives     []role     // annotations that fill a parameter of each test
 	hooks     []declared
 	providers []declared
 	lineage   []*scope // a class and its bases, the outermost base first
 	bases     []resolve.Base
-	unread    resolve.Base // the first base that nothing explains
+	unread    resolve.Base         // the first base that nothing explains
+	assumed   []resolve.Assumption // what finding its bases and what runs it relies on
 	gaps      []Gap
 }
 
@@ -80,6 +85,15 @@ func (e *engine) file(t *syntax.Tree) *scope {
 	s := &scope{kind: inFile, node: root}
 	e.scopes[root] = s
 	e.declareAll(root.All(syntax.PartItems), s, mark{})
+	e.settle(s)
+	if t.Surface().Rules.ImportPath.By == "directory" { // the files of a directory run together
+		for _, name := range e.Dependencies(t.Path()) {
+			if other, ok := e.Tree(name); ok && path.Dir(name) == path.Dir(t.Path()) {
+				s.lineage = append(s.lineage, e.file(other))
+			}
+		}
+		s.lineage = append(s.lineage, s)
+	}
 	return s
 }
 
@@ -93,11 +107,11 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 	}
 	s := &scope{kind: inClass, node: n, name: n.Name(), outer: outer}
 	e.scopes[n] = s
-	classes, outside := e.Lineage(n)
+	classes, outside, assumed := e.Lineage(n)
 	for i := len(classes) - 1; i > 0; i-- {
 		s.lineage = append(s.lineage, e.class(classes[i], nil))
 	}
-	s.lineage, s.bases = append(s.lineage, s), outside
+	s.lineage, s.bases, s.assumed = append(s.lineage, s), outside, assumed
 	for _, b := range n.All(syntax.PartBases) {
 		// The source of a framework can be in the tree too, and keeps its rows.
 		id := e.Identity(b)
@@ -122,7 +136,30 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 		s.gaps = append(s.gaps, Gap{At: n, Reason: "nothing found in the tree runs this suite"})
 	}
 	e.declareAll(e.members(n), s, mark{})
+	e.settle(s)
 	return s
+}
+
+// settle reads the flags of a scope. A class takes a flag of its bases that it
+// does not set itself.
+func (e *engine) settle(s *scope) {
+	var seen []string
+	for _, c := range slices.Backward(s.family()) {
+		for _, d := range slices.Backward(c.flags) {
+			name := declaredName(d.decl)
+			if d.mark.never || slices.Contains(seen, name) {
+				continue
+			}
+			seen = append(seen, name)
+			m := e.markOf(d.role)
+			foreign := s.kind == inFile || s.suite.row != nil && len(shared(s.suite.frameworks, d.frameworks)) == 0
+			if d.mark.unsure || len(d.mark.when) > 0 || foreign && m.never {
+				m = mark{unsure: true} // or another runner takes the tests, and does not read the flag
+			}
+			s.flag = s.flag.and(m)
+			s.gaps = append(s.gaps, unsureGap(m, d.role)...)
+		}
+	}
 }
 
 // readBase applies what a base outside the tree makes of a class.
@@ -169,6 +206,11 @@ func (e *engine) declareAll(items []syntax.Node, s *scope, m mark) {
 			}
 		case syntax.Function, syntax.Field, syntax.Binding:
 			e.declare(n, s, m)
+			e.stops(valueOf(n), s, m)
+		case syntax.Exit:
+			e.stops(n.One(syntax.PartValue), s, m)
+		case syntax.Call:
+			e.stops(n, s, m)
 		}
 	}
 }
@@ -182,7 +224,10 @@ func (e *engine) declare(n syntax.Node, s *scope, m mark) {
 		if r.unknownField("registers") {
 			s.gaps = append(s.gaps, Gap{At: r.at, Reason: "whether a declaration runs around the tests is not known"})
 		}
-		if c := r.row.Convention; c != nil && c.Kind == "field" {
+		if c := r.row.Convention; c != nil && c.Kind == "field" && r.row.Condition != nil {
+			s.flags = append(s.flags, declared{role: r, decl: n, mark: m})
+			continue
+		} else if c != nil && c.Kind == "field" {
 			listed := e.listed(n)
 			missing, unsure := openGaps(listed)
 			s.gaps, s.mark = append(s.gaps, missing...), s.mark.and(unsure)
@@ -191,7 +236,40 @@ func (e *engine) declare(n syntax.Node, s *scope, m mark) {
 			}
 			continue
 		}
-		s.add(declared{role: r, decl: n, body: callableOf(n), names: e.names(r, n), mark: m, scope: s})
+		s.add(declared{role: r, decl: n, body: callableOf(n), names: e.names(r, n), mark: m.and(e.markOf(r)), scope: s})
+	}
+}
+
+// stops reads a skip that a file makes while it is loaded, which m says when it
+// reaches. No test of the file runs then.
+func (e *engine) stops(n syntax.Node, s *scope, m mark) {
+	if s.kind != inFile || !n.Valid() || m.never {
+		return
+	}
+	name := n
+	if n.Kind() == syntax.Call {
+		name = n.One(syntax.PartCallee)
+	}
+	if name.Kind() != syntax.Name && name.Kind() != syntax.Member {
+		return
+	}
+	id := e.Identity(name)
+	row, ok := e.Row(surface(n), id)
+	if !ok {
+		return
+	}
+	r := e.roleOf(row, n, id)
+	if r.check == nil || r.check.Effect != "skip" {
+		return
+	}
+	switch {
+	case m.unsure || len(m.when) > 1 || r.check.SkipWhen != "" || len(r.vague) > 0:
+		s.mark.unsure = true
+		s.gaps = append(s.gaps, Gap{At: n, Reason: "whether the file skips its tests is not known"})
+	case len(m.when) == 1:
+		s.mark = s.mark.and(mark{when: []Condition{{At: m.when[0].At, Is: !m.when[0].Is}}})
+	default:
+		s.mark.never = true
 	}
 }
 
@@ -211,6 +289,7 @@ func (s *scope) annotate(e *engine, r role) {
 		return
 	}
 	m := e.markOf(r)
+	s.marks = append(s.marks, r)
 	s.gaps, s.mark = append(s.gaps, unsureGap(m, r)...), s.mark.and(m)
 	s.gaps = append(s.gaps, r.open()...)
 	if r.row.Rows != nil || r.unknownField("rows") {

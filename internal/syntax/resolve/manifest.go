@@ -11,7 +11,7 @@ import (
 func (ps *paths) manifest(name string, data []byte) {
 	dir := path.Dir(name)
 	if compiles(path.Base(name)) {
-		ps.mapped(dir, data)
+		ps.configured(name, data)
 		return
 	}
 	switch path.Base(name) {
@@ -20,15 +20,18 @@ func (ps *paths) manifest(name string, data []byte) {
 	case "go.mod":
 		ps.roots = append(ps.roots, goModules(dir, string(data))...)
 	case "Cargo.toml":
-		if crate := crateName(string(data)); crate != "" {
+		if crate, library := crateName(string(data)); crate != "" {
 			ps.crates[crate] = append(ps.crates[crate], dir)
+			ps.libraries[dir] = library
 		}
 	}
 }
 
-// crateName is the name that other code uses for the library of a manifest.
-func crateName(data string) string {
-	section, crate := "", ""
+// crateName is the name that other code uses for the library of a manifest, and
+// the file of the library.
+func crateName(data string) (crate, library string) {
+	section := ""
+	library = "src/lib.rs"
 	for _, line := range strings.Split(data, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "[") {
@@ -36,16 +39,24 @@ func crateName(data string) string {
 			continue
 		}
 		key, value, ok := strings.Cut(line, "=")
-		if !ok || strings.TrimSpace(key) != "name" {
+		if !ok {
 			continue
 		}
 		value, _, _ = strings.Cut(value, "#")
-		value = strings.ReplaceAll(strings.Trim(strings.TrimSpace(value), `"'`), "-", "_")
+		value = strings.Trim(strings.TrimSpace(value), `"'`)
+		switch key = strings.TrimSpace(key); {
+		case key == "path" && section == "lib":
+			library = path.Clean(value)
+			continue
+		case key != "name":
+			continue
+		}
+		value = strings.ReplaceAll(value, "-", "_")
 		if section == "lib" || section == "package" && crate == "" {
 			crate = value
 		}
 	}
-	return crate
+	return crate, library
 }
 
 // goModules reads the module of a go.mod and those it replaces.
