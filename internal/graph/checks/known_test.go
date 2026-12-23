@@ -11,20 +11,17 @@ import (
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
-const hamcrestTest = `package shop;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.is;
-class Box { int size; }
-class Small extends Box { int depth; }
-class Busy { int size; boolean matches(Object o) { return true; } }
-class Late extends Busy { int depth; }
-class Far extends com.acme.Base { int size; }
-interface Shape { int SIDES = 3; }
-class ShopTest {
-  Box made() { return null; }
-  void test(Object x, Box box, Shape shape, String text, Object any) {
-    HERE;
-  }
+const jestTest = `import {expect} from "@jest/globals";
+import {Base} from "acme";
+class Box { size = 0; }
+class Small extends Box { depth = 0; }
+class Busy { size = 0; asymmetricMatch(o: unknown): boolean { return true; } }
+class Late extends Busy { depth = 0; }
+class Far extends Base { size = 0; }
+const three = 3;
+function count(): number { return 3; }
+function test(x: unknown, box: Box, text: string, other: unknown) {
+  HERE;
 }
 `
 
@@ -36,13 +33,20 @@ fun test(m: Shop, n: Int) {
 }
 `
 
-// typed gets the names of a framework from what a file imports, and the types from
-// the resolver.
+// typed gets the names of a framework from what a file imports, and everything else
+// from the resolver.
 type typed struct {
 	Names
 	program *resolve.Program
 }
 
+func (w typed) Identity(n syntax.Node) resolve.Identity {
+	if id := w.Names.Identity(n); id.Outcome != resolve.Unknown {
+		return id
+	}
+	return w.program.Identity(n)
+}
+func (w typed) Constant(n syntax.Node) (resolve.Constant, bool) { return w.program.Constant(n) }
 func (w typed) Type(n syntax.Node) resolve.Identity { return w.program.Type(n) }
 func (w typed) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
 	return w.program.Kinds(n)
@@ -52,31 +56,32 @@ func (w typed) Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []reso
 	return w.program.Lineage(class)
 }
 
-// TestAssumesNoMatcher reads values whose types show that they are no matchers,
-// and others that a matcher could still be.
+// TestAssumesNoMatcher reads values that are made in place and whose types show that
+// they are no matchers, and others that could be one.
 func TestAssumesNoMatcher(t *testing.T) {
 	t.Parallel()
 	names := map[string]Names{
-		"java": through("java", "", "org.hamcrest.MatcherAssert", "org.hamcrest.Matchers"),
-		"kt":   extended("kt", "io.mockk", "io.mockk.MockKVerificationScope", "io.mockk.MockKMatcherScope"),
+		"ts": through("ts", "", "@jest/globals"),
+		"kt": extended("kt", "io.mockk", "io.mockk.MockKVerificationScope", "io.mockk.MockKMatcherScope"),
 	}
 	for _, c := range []struct {
 		surface, file, source string
 		assumed               bool
 	}{
-		{"java", hamcrestTest, `assertThat(x, is(3))`, false},
-		{"java", hamcrestTest, `assertThat(x, is(text))`, false},
-		{"java", hamcrestTest, `assertThat(x, is(new Box()))`, false},
-		{"java", hamcrestTest, `assertThat(x, is(new Small()))`, false},
-		{"java", hamcrestTest, `assertThat(x, is(box))`, false},
-		{"java", hamcrestTest, `assertThat(x, is(made()))`, false},
-		{"java", hamcrestTest, `assertThat(x, is(any))`, true},
-		{"java", hamcrestTest, `assertThat(x, is(shape))`, true},
-		{"java", hamcrestTest, `assertThat(x, is(new Busy()))`, true},
-		{"java", hamcrestTest, `assertThat(x, is(new Late()))`, true},
-		{"java", hamcrestTest, `assertThat(x, is(new Far()))`, true},
-		{"java", hamcrestTest, `assertThat(x, is(new com.acme.Box()))`, true},
-		// The result of any() has the type of the argument that it stands for.
+		{"ts", jestTest, `expect(x).toEqual(3)`, false},
+		{"ts", jestTest, `expect(x).toEqual(three)`, false},
+		{"ts", jestTest, `expect(x).toEqual("a" + "b")`, false},
+		{"ts", jestTest, `expect(x).toEqual([3])`, false},
+		{"ts", jestTest, `expect(x).toEqual(new Box())`, false},
+		{"ts", jestTest, `expect(x).toEqual(new Small())`, false},
+		{"ts", jestTest, `expect(x).toEqual(new Busy())`, true},
+		{"ts", jestTest, `expect(x).toEqual(new Late())`, true},
+		{"ts", jestTest, `expect(x).toEqual(new Far())`, true},
+		{"ts", jestTest, `expect(x).toEqual(new Base())`, true},
+		{"ts", jestTest, `expect(x).toEqual(other)`, true},
+		{"ts", jestTest, `expect(x).toEqual(text)`, true},
+		{"ts", jestTest, `expect(x).toEqual(box)`, true},
+		{"ts", jestTest, `expect(x).toEqual(count())`, true},
 		{"kt", mockkTest, `verify { m.save(3) }`, false},
 		{"kt", mockkTest, `verify { m.save(count()) }`, true},
 		{"kt", mockkTest, `verify { m.save(n) }`, true},
@@ -107,7 +112,7 @@ type loaded struct{ fake }
 var onLoad = []resolve.Assumption{{Reason: resolve.FileLoaded, Name: "shop"}}
 
 func (loaded) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
-	if n.Kind() == syntax.Name && n.Name() == "y" {
+	if n.Kind() == syntax.Call && n.One(syntax.PartCallee).Name() == "made" {
 		return []string{"text"}, onLoad
 	}
 	return fake{}.Kinds(n)
@@ -122,7 +127,7 @@ func TestReliesOnTheResolver(t *testing.T) {
 		source draft
 		want   bool
 	}{
-		"value that could be a matcher": {then(on("chain.expect", x()), "matches", on("m.is", st.Name("y"))), true},
+		"value that could be a matcher": {then(on("chain.expect", x()), "matches", on("m.is", st.Call(st.Name("made")))), true},
 		"value whose type is written":   {then(on("chain.expect", x()), "matches", on("m.is", text("y"))), false},
 	} {
 		tree := st.File(t, st.Surface(t, "py"), "x", c.source)
@@ -134,12 +139,12 @@ func TestReliesOnTheResolver(t *testing.T) {
 			t.Errorf("%s: relies on the file: %v", name, got)
 		}
 	}
-	one := st.File(t, st.Surface(t, "py"), "x", on("call.differs", num("3"), st.Name("y"))).Root().One(syntax.PartItems)
+	one := st.File(t, st.Surface(t, "py"), "x", on("call.differs", num("3"), st.Call(st.Name("made")))).Root().One(syntax.PartItems)
 	f, relied := Facts(Context{Program: loaded{}, Set: load(t)}, one)
 	if f.Type(0); len(relied()) != 0 {
 		t.Errorf("the type of a number relies on %v", relied())
 	}
 	if f.Type(1); !slices.Equal(relied(), onLoad) {
-		t.Errorf("the type of y relies on %v", relied())
+		t.Errorf("the type of the call relies on %v", relied())
 	}
 }
