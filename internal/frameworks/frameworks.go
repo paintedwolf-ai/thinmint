@@ -3,8 +3,11 @@
 package frameworks
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"path"
@@ -19,6 +22,15 @@ import (
 type Set struct {
 	tables []*Table
 	places map[string]map[string][]place // by surface and the last part of a name
+	digest string
+}
+
+// Digest identifies the content of the tables. Nil means the built-in ones.
+func (s *Set) Digest() string {
+	if s == nil {
+		s = defaults
+	}
+	return s.digest
 }
 
 // Table binds rows to the names of one framework. It holds check rows or
@@ -102,9 +114,11 @@ func under(files fs.FS, root string) (map[string][]docload.Source, error) {
 func build(sources map[string][]docload.Source) (*Set, error) {
 	s := &Set{}
 	var errs []error // one for each file, so that its author sees them all
+	h := sha256.New()
 	for _, kind := range kinds {
 		known := map[string]body{} // by the name of the file, for like
 		for _, src := range sources[kind] {
+			fmt.Fprintf(h, "%q%d:%s", path.Join(kind, path.Base(src.Name)), len(src.Data), src.Data)
 			t, err := table(src, kind, known)
 			if err != nil {
 				errs = append(errs, err)
@@ -123,6 +137,7 @@ func build(sources map[string][]docload.Source) (*Set, error) {
 		return nil, err
 	}
 	s.index()
+	s.digest = hex.EncodeToString(h.Sum(nil))
 	return s, nil
 }
 
