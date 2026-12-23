@@ -32,6 +32,7 @@ type carrierIndex struct {
 type carriers struct {
 	*project
 	by          *frameworks.MarkReaders
+	surface     string
 	trees       []*syntax.Tree
 	values      []string // the names under which the runner supplies one
 	conventions []fixtureConvention
@@ -41,7 +42,7 @@ type carriers struct {
 }
 
 func newCarriers(p *project, by *frameworks.MarkReaders, surface string, trees []*syntax.Tree) *carriers {
-	c := &carriers{project: p, by: by, trees: trees, loads: map[*syntax.Tree]bool{}}
+	c := &carriers{project: p, by: by, surface: surface, trees: trees, loads: map[*syntax.Tree]bool{}}
 	for _, m := range p.Registrations(surface) {
 		row, _ := m.Lifecycle(frameworks.Call{})
 		if row == nil {
@@ -126,11 +127,33 @@ func (c *carriers) given(fn, p syntax.Node) bool {
 }
 
 // receivesFixtures reports whether fn is eligible to receive runner-injected
-// fixture parameters by name (annotated, or matching a fixture-injecting test
-// convention).
+// fixture parameters by name: it carries a fixture/test-injection annotation
+// (or an unresolved annotation that cannot be ruled out), or matches a
+// fixture-injecting test convention.
 func (c *carriers) receivesFixtures(fn syntax.Node) bool {
-	if len(fn.All(syntax.PartAnnotations)) > 0 {
-		return true
+	for _, a := range fn.All(syntax.PartAnnotations) {
+		if a.Kind() != syntax.Annotation {
+			continue
+		}
+		name := a.One(syntax.PartValue)
+		if name.Kind() == syntax.Call {
+			name = name.One(syntax.PartCallee)
+		}
+		if !name.Valid() {
+			continue
+		}
+		id := c.Identity(name)
+		if m, ok := c.Row(c.surface, id); ok {
+			if m, ok = m.By("annotation"); ok {
+				if row, _ := m.Lifecycle(frameworks.Call{}); row != nil && row.Through == "parameter" && row.Matched == "name" {
+					return true
+				}
+			}
+			continue
+		}
+		if id.Outcome == resolve.Unknown {
+			return true
+		}
 	}
 	in := enclosing(fn)
 	for _, conv := range c.conventions {
@@ -341,9 +364,21 @@ func (c *carriers) setBy() *places {
 			find(child)
 		}
 	}
+	var findInEligible func(syntax.Node)
+	findInEligible = func(n syntax.Node) {
+		if n.Kind() == syntax.Function && slices.ContainsFunc(n.All(syntax.PartParameters), func(p syntax.Node) bool { return c.given(n, p) }) {
+			find(n)
+			return
+		}
+		for _, child := range n.Children() {
+			findInEligible(child)
+		}
+	}
 	for _, t := range c.trees {
 		if c.loaded(t) {
 			find(t.Root())
+		} else {
+			findInEligible(t.Root())
 		}
 	}
 	return c.places

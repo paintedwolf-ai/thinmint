@@ -382,9 +382,37 @@ func TestMarkCarrierResolutionAndIsolation(t *testing.T) {
 			},
 			"test_a runs",
 		},
+		"decorated non-fixture function named request": {
+			map[string]string{
+				"web.py":   "def route(fn):\n    return fn\n",
+				"views.py": "from web import route\n\n@route\ndef handle(request):\n    return request.keywords\n",
+			},
+			"test_a runs",
+		},
+		"decorated non-fixture dynamic call with request": {
+			map[string]string{
+				"web.py":    "def route(fn):\n    return fn\n",
+				"helper.py": "def inspect(x):\n    return x.get_closest_marker('slow')\n",
+				"views.py":  "from web import route\nimport helper\n\n@route\ndef handle(request):\n    return getattr(helper, pick())(request)\n",
+			},
+			"test_a runs",
+		},
 		"fixture function named request": {
 			map[string]string{
 				"fixtures.py": "import pytest\n\n@pytest.fixture\ndef fix(request):\n    return request.node.keywords\n",
+			},
+			"test_a unknown",
+		},
+		"aliased fixture decorator named request": {
+			map[string]string{
+				"fixtures.py": "from pytest import fixture as fx\n\n@fx\ndef fix(request):\n    return request.node.keywords\n",
+			},
+			"test_a unknown",
+		},
+		"fixture invokes helper via dynamic callee": {
+			map[string]string{
+				"helper.py":   "def inspect(x):\n    return x.get_closest_marker('slow')\n",
+				"fixtures.py": "import pytest\nimport helper\n\n@pytest.fixture\ndef fix(request):\n    return getattr(helper, pick())(request.node)\n",
 			},
 			"test_a unknown",
 		},
