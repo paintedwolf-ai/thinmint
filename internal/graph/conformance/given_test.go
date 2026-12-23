@@ -16,7 +16,38 @@ import (
 
 // without lists, for a surface, the facts that its language cannot have, with
 // the reason.
-var without = map[string]map[string]string{}
+var without = map[string]map[string]string{
+	"py": {
+		"Region.SettledUnknown": "Python starts code beside the test by a call, and no table has a row for one",
+		"Test.Elsewhere":        noPart,
+		"Test.HasSubtests":      noPart,
+		"Value.TestingHandle":   "Python has no object that a test gets to fail through",
+	},
+	"go": {
+		"Check.ExpectedFailures":    "Go expects a panic by its value and not by a type",
+		"Loop.Truncating":           noPairs,
+		"Operation.AsyncResponse":   "Go has no calls that wait to be awaited",
+		"Operation.Configuration":   noDouble,
+		"Operation.FailureTypes":    "Go throws a value, and its type is not looked at",
+		"Operation.Replacement":     noDouble,
+		"Test.MayNotFit":            "the compiler counts the values that an assignment gets",
+		"Test.Parameters":           "a row of Go is an element of a loop, or an input that the engine makes",
+		"Value.Awaited":             "Go has no calls that wait to be awaited",
+		"Value.Double":              noDouble,
+		"Value.DoubleAutoMembers":   noDouble,
+		"Value.DoubleConfigured":    noDouble,
+		"Value.IterKind":            noPairs,
+		"Value.IterSources":         noPairs,
+		"ValueSemantics.ApproxKind": "a tolerance of Go is an argument of the check and no value",
+		"ValueSemantics.NeedsKey":   "a key that a map of Go does not have gives the zero value",
+	},
+}
+
+const (
+	noPart   = "no table has a row by which a test of Python starts another"
+	noPairs  = "no table has a row for a function of Go that goes through several values side by side"
+	noDouble = "a double of testify is a type that the test declares, and no row makes one"
+)
 
 // TestLoweringGivesEveryFact guards the readers of facts. One that lowering
 // never sets reads as a no, so a rule that needs it would find nothing and say
@@ -174,6 +205,36 @@ const (
 // spoken are sources for words that the examples and pairs do not need.
 var spoken = map[string][]map[string]string{
 	"py": {
+		{"test_a.py": `import pytest
+from unittest.mock import AsyncMock
+
+from lib import fetch
+from shop import price
+
+
+def test_caught():
+    with pytest.raises(ValueError) as e:
+        price(0)
+    assert str(e.value) == "zero"
+
+
+def test_not_awaited():
+    load = AsyncMock(return_value=5)
+    got = load()
+    assert got == 5
+
+
+@pytest.mark.asyncio
+async def test_awaited():
+    assert await fetch() == price(1)
+`, "shop.py": `def price(x):
+    if x == 0:
+        raise ValueError("zero")
+    return x * 2
+
+
+rate = = 2
+`},
 		{"test_a.py": `import unittest
 
 
@@ -200,6 +261,32 @@ class TestA(unittest.TestCase):
 `},
 	},
 	"go": {
+		{"a_test.go": `package a
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/suite"
+)
+
+type PriceSuite struct{ suite.Suite }
+
+func (s *PriceSuite) TestPrice() { s.Equal(4, price(2)) }
+
+func TestPrices(t *testing.T) { suite.Run(t, new(PriceSuite)) }
+
+func TestA(t *testing.T) {
+	rates := map[string]int{}
+	rates["a"] = 1
+	assert.Equal(t, 2, price(rates["a"]), "the price of a")
+}
+`, "price.go": `package a
+
+func price(x int) int { return x * 2 }
+
+var rate = = 2
+`},
 		{"a_test.go": `package a
 
 import (
