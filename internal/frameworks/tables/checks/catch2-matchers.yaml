@@ -1,4 +1,4 @@
-# Catch2 3 and 2, matchers/*.hpp. A second argument for the case has no row. Several names
+# Catch2 3.16 and 2.13, matchers/*.hpp. A second argument for the case has no row. Several names
 # take a text, an element or a whole container, with another meaning for each, so they only
 # have rows for a text and a number.
 framework: catch2

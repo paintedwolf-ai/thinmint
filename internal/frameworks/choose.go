@@ -13,7 +13,8 @@ import (
 // Call is what the source says of the arguments of one call. The zero value is
 // a name without a call.
 type Call struct {
-	Count int                             // of the arguments, or -1 if it is not known
+	Count int                             // of the arguments without a trailing block, or -1 if it is not known
+	Block bool                            // there is a trailing block
 	Type  func(position int) ArgumentType // empty if it is not established
 	Value func(at Source) Value
 }
@@ -23,12 +24,24 @@ type Value struct {
 	Present  bool // something is there
 	Known    bool // that is all there is to know: Constant is the value, or nothing is there
 	Constant Constant
+	Type     ArgumentType // empty if it is not established
+	Failure  Settled      // whether it is a failure or a class of failures
 }
+
+// Settled is a yes or no that can be open.
+type Settled uint8
+
+const (
+	Open Settled = iota
+	Not
+	Is
+)
 
 // Option changes fields of a row when a call holds something.
 type Option[R any] struct {
-	At []Source   `doc:"at,required"`
-	Is []Constant `doc:"is"` // the values that select it. Without them, being present does.
+	At   []Source     `doc:"at,required"`
+	Is   []Constant   `doc:"is"`   // the values that select it. Without them, a type or a pattern, being present does.
+	Type ArgumentType `doc:"type"` // the type that selects it
 	// Matches selects by a part of a text. It is only for a rule that a runner
 	// documents, such as DISABLED_ before the name of a test.
 	Matches string        `doc:"matches"`
@@ -43,6 +56,7 @@ type Option[R any] struct {
 type Takes struct {
 	Count []int          `doc:"count"`
 	Types []ArgumentType `doc:"types"` // by position
+	Block *bool          `doc:"block"` // whether there is a trailing block
 }
 
 type answer uint8
@@ -56,6 +70,9 @@ const (
 func (t *Takes) fits(c Call) answer {
 	if t == nil {
 		return yes
+	}
+	if t.Block != nil && *t.Block != c.Block {
+		return no
 	}
 	out := yes
 	switch {
@@ -83,19 +100,48 @@ func (t *Takes) fits(c Call) answer {
 	return out
 }
 
-func (o Option[R]) holds(c Call) answer {
+// beats reports whether t states a type wherever o does, and at one more place
+// where o takes anything. That is how a language chooses an overload.
+func (t *Takes) beats(o *Takes) bool {
+	more := false
+	for i := range max(len(t.Types), len(o.Types)) {
+		mine, other := t.at(i), o.at(i)
+		if mine == AnyType && other != AnyType {
+			return false
+		}
+		more = more || mine != AnyType && other == AnyType
+	}
+	return more
+}
+
+func (t *Takes) at(position int) ArgumentType {
+	if position < len(t.Types) {
+		return t.Types[position]
+	}
+	return AnyType
+}
+
+// place is the first of the option's places that holds something.
+func (o Option[R]) place(c Call) Value {
 	if c.Value == nil {
-		return no
+		return Value{Known: true}
 	}
 	var v Value
-	for _, at := range o.At { // the first one present
+	for _, at := range o.At {
 		if v = c.Value(at); v.Present || !v.Known {
 			break
 		}
 	}
+	return v
+}
+
+func (o Option[R]) holds(c Call) answer {
+	v := o.place(c)
 	switch {
 	case !v.Present && v.Known:
 		return no
+	case v.Present && o.Type != "":
+		return v.has(o.Type)
 	case v.Present && o.Is == nil && o.pattern == nil:
 		return yes
 	case !v.Known:
@@ -108,6 +154,19 @@ func (o Option[R]) holds(c Call) answer {
 	return no
 }
 
+// has reports whether a value is of a type. A failure is of no other type.
+func (v Value) has(want ArgumentType) answer {
+	switch {
+	case want == FailureType:
+		return [...]answer{Open: maybe, Not: no, Is: yes}[v.Failure]
+	case v.Failure == Is || v.Type != "" && v.Type != want:
+		return no
+	case v.Failure == Open || v.Type == "":
+		return maybe
+	}
+	return yes
+}
+
 // rowType is implemented by both kinds of row.
 type rowType[R any] interface {
 	*R
@@ -116,25 +175,47 @@ type rowType[R any] interface {
 	options() []Option[R]
 }
 
+// fitting gives the alternatives of one name that a call can mean, and whether
+// one of them fits for certain. Of two that do, the more exact one is meant.
+func fitting[R any, P rowType[R]](alternatives []*R, c Call) (fit []*R, sure bool) {
+	var certain []*R
+	for _, r := range alternatives {
+		if P(r).takes().fits(c) == yes {
+			certain = append(certain, r)
+		}
+	}
+	for _, r := range alternatives {
+		switch P(r).takes().fits(c) {
+		case maybe:
+			fit = append(fit, r)
+		case yes:
+			if !slices.ContainsFunc(certain, func(o *R) bool { return o != r && P(o).takes().beats(P(r).takes()) }) {
+				fit = append(fit, r)
+			}
+		}
+	}
+	return fit, certain != nil
+}
+
 // choose gives the row for one call: the alternatives that fit, with their
 // options applied. It names the fields that the source leaves open or on which
 // the rows differ, and leaves them empty. It is nil if no row fits. If one row
 // is left and it only may fit, the call can be an overload that the table does
-// not list, and everything it says is unknown.
-func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
+// not list, and everything it says is unknown. names holds the alternatives of
+// the name in each table that has it.
+func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 	var fit []*R
 	open := map[string]bool{}
 	sure := false
-	for _, r := range rows {
-		fits := P(r).takes().fits(c)
-		if fits == no {
-			continue
-		}
-		sure = sure || fits == yes
-		r, unknown := apply[R, P](r, c)
-		fit = append(fit, r)
-		for _, key := range unknown {
-			open[key] = true
+	for _, alternatives := range names {
+		rows, certain := fitting[R, P](alternatives, c)
+		sure = sure || certain
+		for _, r := range rows {
+			r, unknown := apply[R, P](r, c)
+			fit = append(fit, r)
+			for _, key := range unknown {
+				open[key] = true
+			}
 		}
 	}
 	if fit == nil {
@@ -154,6 +235,9 @@ func choose[R any, P rowType[R]](rows []*R, c Call) (*R, []string) {
 			f.SetZero()
 			unknown = append(unknown, key)
 		}
+	}
+	if open["options"] {
+		unknown = append(unknown, "options")
 	}
 	return &out, unknown
 }
@@ -191,7 +275,25 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 			unknown = append(unknown, key)
 		}
 	}
+	if untyped(P(r).options(), c) {
+		unknown = append(unknown, "options")
+	}
 	return &out, unknown
+}
+
+// untyped reports whether an argument that is chosen by its type has none that
+// an option names.
+func untyped[R any](options []Option[R], c Call) bool {
+	for _, o := range options {
+		if o.Type == "" || o.holds(c) != no {
+			continue
+		}
+		same := func(x Option[R]) bool { return x.Type != "" && slices.Equal(x.At, o.At) && x.holds(c) != no }
+		if o.place(c).Present && !slices.ContainsFunc(options, same) {
+			return true
+		}
+	}
+	return false
 }
 
 // fields gives the key and the place of each field of a row, in order.
@@ -218,6 +320,9 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 	if t := P(r).takes(); t != nil && t.Count != nil && slices.Max(t.Count) < len(t.Types) {
 		return nil, n.Errorf("takes has types for more arguments than it counts")
 	}
+	if t := P(r).takes(); t != nil && slices.Contains(t.Types, FailureType) {
+		return nil, n.Errorf("only an option asks whether an argument is a failure")
+	}
 	options := P(r).options()
 	plain := &docload.Node{Span: n.Span, Object: map[string]*docload.Node{}}
 	for key, v := range n.Object {
@@ -226,13 +331,13 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 		}
 	}
 	for i, o := range options {
+		if o.Is != nil && o.Type != "" || o.Matches != "" && (o.Is != nil || o.Type != "") || o.Type == AnyType {
+			return nil, o.Then.Errorf("an option asks for values, for one type or for a pattern")
+		}
 		if o.Matches != "" {
 			pattern, err := regexp.Compile(o.Matches)
 			if err != nil {
 				return nil, n.Errorf("matches: %v", err)
-			}
-			if o.Is != nil {
-				return nil, n.Errorf("an option selects by is or by matches")
 			}
 			options[i].pattern = pattern
 		}

@@ -49,7 +49,7 @@ func TestSpelledArgument(t *testing.T) {
 		}
 		at := frameworks.Source{From: "argument", Position: 1, Spelled: call.One(syntax.PartCallee).Name() == "TEST"}
 		got := "?"
-		if v := newCall(&reader{names: fake{}, surface: "cpp"}, link{node: call, arguments: call.All(syntax.PartArguments)}).facts().Value(at); v.Known {
+		if v := newCall(&reader{names: fake{}, set: frameworks.Builtin(), surface: "cpp", known: func(syntax.Node) (Held, bool) { return Held{}, false }}, link{node: call, arguments: call.All(syntax.PartArguments)}).facts().Value(at); v.Known {
 			got = v.Constant.Text
 		}
 		if got != c.want {

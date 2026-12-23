@@ -76,12 +76,31 @@ func (c *call) at(s frameworks.Source) found {
 		return holds(block(c.node), c.node.One(syntax.PartBlock))
 	case "link":
 		return c.linked(s.Label)
+	case "assigned":
+		return assigned(c.node)
 	case "stream":
 		return c.linked(string(syntax.OpShl))
 	case "value":
 		return found{present: true}
 	}
 	return found{}
+}
+
+// assigned finds the value that is assigned to a name. An assignment to several
+// names, or with an operator, leaves it open.
+func assigned(n syntax.Node) found {
+	p, parted := n.Parent(), false
+	for p.Valid() && slices.Contains([]syntax.Kind{syntax.Pattern, syntax.Collection, syntax.Entry}, p.Kind()) {
+		n, p, parted = p, p.Parent(), true
+	}
+	if !p.Valid() || p.Kind() != syntax.Binding || !slices.Contains(p.All(syntax.PartTargets), n) {
+		return found{}
+	}
+	values := p.All(syntax.PartValues)
+	if len(p.All(syntax.PartTargets)) != 1 || len(values) != 1 || len(p.Ops()) > 0 || parted {
+		return found{open: true}
+	}
+	return holds(values[0])
 }
 
 func holds(n syntax.Node, from ...syntax.Node) found {
@@ -228,6 +247,7 @@ func (c *call) facts() frameworks.Call {
 	}
 	return frameworks.Call{
 		Count: count,
+		Block: c.node.Kind() == syntax.Call && c.node.One(syntax.PartBlock).Valid(),
 		Type: func(position int) frameworks.ArgumentType {
 			if position >= len(positional) {
 				return ""
@@ -243,7 +263,10 @@ func (c *call) facts() frameworks.Call {
 					if s, ok := c.names.Spelling(f.nodes[0]); ok {
 						v.Known, v.Constant = true, frameworks.Constant{Form: "text", Text: s}
 					}
-				} else if k, ok := c.names.Constant(f.nodes[0]); ok && k.Literal.Complete {
+					return v
+				}
+				v.Type, v.Failure = c.typeOf(f.nodes[0]), c.failure(f.nodes[0])
+				if k, ok := c.names.Constant(f.nodes[0]); ok && k.Literal.Complete {
 					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
 				}
 			}
@@ -252,7 +275,7 @@ func (c *call) facts() frameworks.Call {
 	}
 }
 
-var argumentTypes = map[string]frameworks.ArgumentType{"float": "real", "number": "real"}
+var argumentTypes = map[string]frameworks.ArgumentType{"float": "real", "number": "real", "tuple": "list"}
 
 // typeOf is empty if the type is not established, or can be several. A type that
 // no table can name is still known to be none of those.
@@ -305,9 +328,5 @@ func (r *reader) class(n syntax.Node) bool {
 	if id.Outcome == resolve.Definite {
 		return id.Decl.Kind() == syntax.Class
 	}
-	types, name := n.Tree().Surface().Rules.FailureTypes, id.FullName()
-	if _, ok := r.set.Bases(r.surface, name); ok {
-		return true
-	}
-	return name != "" && (name == types.Root || len(types.Parents[name]) > 0)
+	return r.listed(id.FullName(), n)
 }

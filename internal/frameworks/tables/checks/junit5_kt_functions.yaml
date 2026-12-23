@@ -1,0 +1,37 @@
+# The functions that JUnit 5 has for Kotlin. A type is the type argument, and the
+# code under test stands last. One collection of functions has no row.
+framework: junit5
+surfaces: [kt]
+bind: [{import: org.junit.jupiter.api}]
+failure: throw
+throws: org.opentest4j.AssertionFailedError
+derives:
+  org.opentest4j.AssertionFailedError: kotlin.AssertionError
+  org.opentest4j.MultipleFailuresError: kotlin.AssertionError
+names:
+  assertNull: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: [1, block]}]}
+  assertNotNull: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: [1, block]}]}
+  assertInstanceOf: {effect: check, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}, {message: [1, block]}], returns: subject}
+  assertThrows:
+  - {takes: {block: true}, effect: check, use: must_fail, accepts_type: subtype, subject: block, operands: [{failure: {type_argument: 0}}, {message: 0}], returns: failure}
+  - {takes: {count: [1], block: false}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], block: false}, effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 1}, operands: [{failure: {type_argument: 0}}, {message: 0}], returns: failure}
+  assertThrowsExactly:
+  - {takes: {block: true}, effect: check, use: must_fail, accepts_type: exact, subject: block, operands: [{failure: {type_argument: 0}}, {message: 0}], returns: failure}
+  - {takes: {count: [1], block: false}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}, operands: [{failure: {type_argument: 0}}], returns: failure}
+  - {takes: {count: [2], block: false}, effect: check, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: {type_argument: 0}}, {message: 0}], returns: failure}
+  assertDoesNotThrow:
+  - {takes: {block: true}, effect: check, use: must_not_fail, subject: block, operands: [{message: 0}], returns: result}
+  - {takes: {count: [1], block: false}, effect: check, use: must_not_fail, subject: {argument: 0}, returns: result}
+  - {takes: {count: [2], block: false}, effect: check, use: must_not_fail, subject: {argument: 1}, operands: [{message: 0}], returns: result}
+  # A failure of the function is a failure of the test, whatever time it took.
+  assertTimeout:
+  - {takes: {block: true}, effect: check, use: must_have, has: time, subject: block, operands: [{limit: 0}, {message: 1}], returns: result}
+  - {takes: {count: [2], block: false}, effect: check, use: must_have, has: time, subject: {argument: 1}, operands: [{limit: 0}], returns: result}
+  - {takes: {count: [3], block: false}, effect: check, use: must_have, has: time, subject: {argument: 2}, operands: [{limit: 0}, {message: 1}], returns: result}
+  # This one runs the function in another thread and stops it.
+  assertTimeoutPreemptively: assertTimeout
+  assertAll:
+  - {takes: {types: [text]}, effect: check, use: holds_checks, subject: {rest: 1}, operands: [{message: 0}], throws: org.opentest4j.MultipleFailuresError}
+  - {takes: {types: [callable]}, effect: check, use: holds_checks, subject: {rest: 0}, throws: org.opentest4j.MultipleFailuresError}
+  fail: {effect: failure, operands: [{message: [{rest: 0}, block]}]}

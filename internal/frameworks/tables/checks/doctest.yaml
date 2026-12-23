@@ -7,6 +7,8 @@ bind:
 names:
   FAIL: {effect: failure, failure: throw, recorded: true, throws: "::doctest::detail::TestFailureException", operands: [{message: {rest: 0}}]}
   FAIL_CHECK: {effect: failure, failure: record, operands: [{message: {rest: 0}}]}
+  ADD_FAIL_AT: {effect: failure, failure: throw, recorded: true, throws: "::doctest::detail::TestFailureException", operands: [{message: {rest: 0}}]}
+  ADD_FAIL_CHECK_AT: {effect: failure, failure: record, operands: [{message: {rest: 0}}]}
   MESSAGE: {effect: none, operands: [{message: {rest: 0}}]}
   INFO: MESSAGE
   CAPTURE: MESSAGE
@@ -59,3 +61,23 @@ names:
   DOCTEST_WARN_THROWS_WITH_AS_MESSAGE: WARN
   DOCTEST_WARN_NOTHROW: WARN
   DOCTEST_WARN_NOTHROW_MESSAGE: WARN
+  DOCTEST_ADD_FAIL_AT: ADD_FAIL_AT
+  DOCTEST_ADD_FAIL_CHECK_AT: ADD_FAIL_CHECK_AT
+  ADD_MESSAGE_AT: MESSAGE
+  DOCTEST_ADD_MESSAGE_AT: MESSAGE
+  FAST_WARN_EQ: WARN
+  DOCTEST_FAST_WARN_EQ: WARN
+  FAST_WARN_NE: WARN
+  DOCTEST_FAST_WARN_NE: WARN
+  FAST_WARN_LT: WARN
+  DOCTEST_FAST_WARN_LT: WARN
+  FAST_WARN_LE: WARN
+  DOCTEST_FAST_WARN_LE: WARN
+  FAST_WARN_GT: WARN
+  DOCTEST_FAST_WARN_GT: WARN
+  FAST_WARN_GE: WARN
+  DOCTEST_FAST_WARN_GE: WARN
+  FAST_WARN_UNARY: WARN
+  DOCTEST_FAST_WARN_UNARY: WARN
+  FAST_WARN_UNARY_FALSE: WARN
+  DOCTEST_FAST_WARN_UNARY_FALSE: WARN

@@ -1,4 +1,4 @@
-# Catch2 3 and 2, catch_test_macros.hpp and catch_matchers.hpp. REQUIRE records a failure
+# Catch2 3.16 and 2.13, catch_test_macros.hpp and catch_matchers.hpp. REQUIRE records a failure
 # and throws, so a test that catches everything has still failed.
 # With CATCH_CONFIG_PREFIX_ALL every name starts with CATCH_. A condition is one argument,
 # although the macro takes several for the sake of commas in it.
@@ -37,6 +37,8 @@ names:
   REQUIRE_THAT: {effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: catch2}]}
   STATIC_REQUIRE: {effect: check, kind: truthy, evaluated: compile, subject: {argument: 0}}
   STATIC_REQUIRE_FALSE: {effect: check, kind: falsy, evaluated: compile, subject: {argument: 0}}
+  # Made by the compiler, or when it runs with CATCH_CONFIG_RUNTIME_STATIC_REQUIRE.
+  STATIC_REQUIRE_THAT: {effect: check, evaluated: compile, subject: {argument: 0}, operands: [{matcher: 1, group: catch2}]}
   CATCH_REQUIRE: REQUIRE
   CATCH_REQUIRE_FALSE: REQUIRE_FALSE
   CATCH_REQUIRE_THROWS: REQUIRE_THROWS
@@ -47,3 +49,4 @@ names:
   CATCH_REQUIRE_THAT: REQUIRE_THAT
   CATCH_STATIC_REQUIRE: STATIC_REQUIRE
   CATCH_STATIC_REQUIRE_FALSE: STATIC_REQUIRE_FALSE
+  CATCH_STATIC_REQUIRE_THAT: STATIC_REQUIRE_THAT

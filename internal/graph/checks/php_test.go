@@ -5,37 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
-	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
-
-// ambient resolves a bare name as one that a runner supplies.
-type ambient struct{ fake }
-
-func (ambient) Identity(n syntax.Node) resolve.Identity {
-	if n.Kind() == syntax.Call {
-		n = n.One(syntax.PartCallee)
-	}
-	if n.Kind() != syntax.Name {
-		return resolve.Identity{}
-	}
-	return resolve.Identity{Outcome: resolve.External, Members: []string{n.Name()}}
-}
-
-// phpunit reads an expression in a method of a PHPUnit test case or a Pest test.
-func phpunit(t *testing.T) func(draft) (Expression, bool) {
-	set := frameworks.Builtin()
-	known := func(n syntax.Node) (Held, bool) {
-		return Held{Identity: resolve.Identity{Outcome: resolve.External, Members: []string{`\PHPUnit\Framework\TestCase`}}}, n.Name() == "$this"
-	}
-	return func(source draft) (Expression, bool) {
-		tree := st.File(t, st.Surface(t, "php"), "x", source)
-		r := &reader{names: ambient{}, set: set, surface: "php", runners: []string{"pest"}, known: known}
-		return r.read(tree.Root().One(syntax.PartItems), set.Row)
-	}
-}
 
 // phpNames stands for the resolver, which does not answer for PHP yet.
 type phpNames struct{ fake }
@@ -143,13 +115,11 @@ func TestPestRows(t *testing.T) {
 // arguments, one passes exactly when the other fails.
 func TestPHPUnitTwins(t *testing.T) {
 	t.Parallel()
-	read := phpunit(t)
 	shape := func(name string, arguments int) (string, Step) {
-		var a []draft
-		for _, n := range []string{"$a", "$b", "$c", "$d"}[:arguments] {
-			a = append(a, st.Name(n))
-		}
-		e, ok := read(on("$this."+name, a...))
+		var e Expression
+		var ok bool
+		source := "$this->" + name + "(" + strings.Join([]string{"$a", "$b", "$c", "$d"}[:arguments], ", ") + ")"
+		readsAs(t, func(read Expression, is bool) string { e, ok = read, is; return "" }, "php", phpunitCase, phpNames{}, nil, map[string]reading{name: {source: source}})
 		if !ok || len(e.Steps) != 1 || len(e.Gaps)+len(e.Steps[0].Gaps)+len(e.Steps[0].Unknown) > 0 {
 			t.Errorf("%s with %d arguments is not known: %s", name, arguments, said(e, ok))
 			return "", Step{}
