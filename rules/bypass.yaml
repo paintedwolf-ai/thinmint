@@ -227,7 +227,7 @@ rules:
     expect: match
     span: rows_test.go:5
     witness_type: "feasible_path"
-    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed, assuming fetch at line 4 returns"
+    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed, assuming fetch at line 4: the call returns"
     files:
       rows_test.go: |
         package p
