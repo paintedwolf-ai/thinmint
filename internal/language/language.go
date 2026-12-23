@@ -15,7 +15,8 @@ type Surface struct {
 	Name        string   `doc:"surface,required"`
 	DisplayName string   `doc:"display,required"`
 	Extensions  []string `doc:"extensions,required"`
-	Unresolved  string   `doc:"unresolved"` // why the resolver answers unknown for every name, until it reads them
+	Unsupported string   `doc:"unsupported"` // why no test in this language is analyzed yet, in words for a user
+	Unresolved  string   `doc:"unresolved"`  // why the resolver answers unknown for every name, until it reads them
 	Rules       Rules    `doc:"rules,required"`
 }
 

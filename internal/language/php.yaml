@@ -1,6 +1,7 @@
 surface: php
 display: PHP
 extensions: [.php]
+unsupported: names that come from namespaces are not resolved yet
 unresolved: names of the root and of namespaces are not joined yet
 rules:
   scope.locals: function

@@ -27,6 +27,16 @@ func TestSurfaces(t *testing.T) {
 	}
 }
 
+// A surface whose names are all unknown cannot answer for any test.
+func TestUnresolvedSurfaceIsUnsupported(t *testing.T) {
+	t.Parallel()
+	for _, s := range Surfaces() {
+		if s.Unresolved != "" && s.Unsupported == "" {
+			t.Errorf("%s resolves no name and does not say that it is unsupported", s.Name)
+		}
+	}
+}
+
 // A surface that leaves a rule out would otherwise get a value nobody chose.
 func TestEveryRuleIsStated(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,7 @@
 surface: java
 display: Java
 extensions: [.java]
+unsupported: how names are resolved has not been reviewed yet
 unresolved: answers for Java are not reviewed
 rules:
   scope.locals: block

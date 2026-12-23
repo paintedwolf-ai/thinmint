@@ -772,6 +772,10 @@ states a value for every rule. The resolver and the lowering read them through
 surface. A surface has it until its cases in `internal/syntax/resolve/testdata`
 give the true answer or unknown.
 
+`unsupported` states, for a user, why a surface is not analyzed. `thinmint
+languages` and the report of a scan show it. A surface has it until every one of
+its [conformance pairs](#conformance-pairs) holds.
+
 | Rule | Values | Question |
 |---|---|---|
 | `scope.locals` | block, function | How far does a local reach? |
