@@ -65,13 +65,11 @@ func declaredResults(fn syntax.Node) []syntax.Node {
 	return []syntax.Node{result}
 }
 
-// typed notes the declared type of a value if it is built into the language. A
-// float has no total order, since NaN is on neither side of anything.
+// typed notes the declared type of a value if it is built into the language, or
+// a type of the project over one that is. A float has no total order, since NaN
+// is on neither side of anything.
 func (w *walker) typed(v *graph.Value, t syntax.Node) {
-	if form := t.Attr(syntax.AttrForm); form != "" && form != "named" || t.Has(syntax.IsNullable) || !t.One(syntax.PartName).Valid() {
-		return
-	}
-	kinds := w.rules.ValueTypes[w.Identity(t.One(syntax.PartName)).FullName()]
+	kinds := w.builtIn(t, 0)
 	among := func(words ...string) bool {
 		return len(kinds) > 0 && !slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(words, k) })
 	}
@@ -87,6 +85,29 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 		v.Type = "number"
 	}
 	w.about[v] = known
+}
+
+// builtIn is what the values of a named type are, in the words of the language
+// rules.
+func (l *Lowerer) builtIn(t syntax.Node, depth int) []string {
+	if !t.Valid() || depth > maxDepth || t.Has(syntax.IsNullable) {
+		return nil
+	}
+	if form := t.Attr(syntax.AttrForm); t.Kind() == syntax.Type && form != "" && form != "named" {
+		return nil
+	}
+	name := t
+	if t.Kind() == syntax.Type {
+		name = t.One(syntax.PartName)
+	}
+	if !name.Valid() {
+		return nil
+	}
+	id := l.Identity(name)
+	if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class {
+		return l.builtIn(id.Decl.One(syntax.PartUnderlying), depth+1)
+	}
+	return name.Tree().Surface().Rules.ValueTypes[id.FullName()]
 }
 
 // depends notes the file that a test reads code from.
