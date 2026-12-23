@@ -47,8 +47,7 @@ type looping struct {
 // end and leaves the flow of a break in now.
 func (l *looping) each(over syntax.Node) flow {
 	guard := l.eval(over)
-	at := l.span(over)
-	l.facts.Collection = &at
+	l.facts.Collection = l.collectionAt(over)
 	l.fails("iterate", over)
 	return l.repeat(guard, func() {
 		if t := l.n.One(syntax.PartTarget); t.Valid() {
