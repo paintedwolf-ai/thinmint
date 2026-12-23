@@ -11,6 +11,7 @@ rules:
   scope.nested: none
   scope.hoists: {class: [functions, types, bindings, constants], itself: true}
   scope.redeclares: none
+  scope.types: declaration
   scope.members: bare
   scope.files: file
   scope.spaces: [macro]

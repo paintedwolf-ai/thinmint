@@ -128,6 +128,8 @@ type ScopeRules struct {
 	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"`   // what a type argument of a receiver does
 	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
 
+	ScopeTypes Choice `doc:"scope.types,required" oneof:"declaration value"` // what gives a variable that states no type its type
+
 	ScopeTable Table `doc:"scope.table,required"`
 }
 

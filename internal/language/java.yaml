@@ -8,6 +8,7 @@ rules:
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: none
+  scope.types: declaration
   scope.closure: reads
   scope.nested: reads
   scope.hoists: {module: [functions, types], class: [functions, types, bindings, constants]}
