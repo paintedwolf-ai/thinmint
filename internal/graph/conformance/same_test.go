@@ -74,6 +74,10 @@ rules:
 		t.Fatal(err)
 	}
 
+	if len(plan.Rules) != 2 || plan.Rules[0].ID != "SAME_POS" || plan.Rules[1].ID != "SAME_NEG" {
+		t.Fatalf("unexpected probe rules: %+v", plan.Rules)
+	}
+
 	cases := []struct {
 		name, surface    string
 		files            map[string]string
@@ -163,7 +167,6 @@ rules:
 		},
 	}
 
-	ran := 0
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, rule := range plan.Rules {
@@ -172,12 +175,8 @@ rules:
 					want = tc.wantNeg
 				}
 				runSingleExample(t, plan, rule, tc.surface, tc.name+"_"+rule.ID, want, tc.files)
-				ran++
 			}
 		})
-	}
-	if ran != len(cases)*2 {
-		t.Fatalf("ran %d probe evaluations, want %d", ran, len(cases)*2)
 	}
 }
 
@@ -195,6 +194,10 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 	// Typed text values satisfy value.reflexive, so T404/T406 exercise same directly:
 	// unchanged aliases match, definite replacement clears, and sibling-Was / diamond-join
 	// uncertain writes abstain (unknown) instead of firing or clearing as distinct.
+	if len(plan.Rules) != 2 || plan.Rules[0].ID != "SAME_POS" || plan.Rules[1].ID != "SAME_NEG" {
+		t.Fatalf("unexpected probe rules: %+v", plan.Rules)
+	}
+
 	cases := []struct {
 		name, surface string
 		files         map[string]string
@@ -239,15 +242,10 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 		},
 	}
 
-	ran := 0
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			runSingleExample(t, plan, t404, tc.surface, tc.name+"_T404", tc.want404, tc.files)
 			runSingleExample(t, plan, t406, tc.surface, tc.name+"_T406", tc.want406, tc.files)
-			ran += 2
 		})
-	}
-	if ran != len(cases)*2 {
-		t.Fatalf("ran %d real-rule evaluations, want %d", ran, len(cases)*2)
 	}
 }
