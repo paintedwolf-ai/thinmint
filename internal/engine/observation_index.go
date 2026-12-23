@@ -154,22 +154,30 @@ func (b *observer) collect(t *graph.Test) {
 	if b.budget <= 0 {
 		a.observationLimit = true
 	}
+	reach, wide := graph.NewReach(t.Unknowns), t.Widest() > graph.VariableExtent
 	for _, op := range t.Operations {
 		info := b.index[op]
-		if b.budget <= 0 || !b.closed || slices.ContainsFunc(op.Results, func(v *graph.Value) bool { return !t.Supports(v) }) {
+		touches, supported := make([]graph.Touch, 0, len(op.Results)), true
+		for _, v := range op.Results {
+			touch := reach.At(v)
+			reached, uncertain := touch.Any()
+			touches = append(touches, touch)
+			supported = supported && !wide && !reached && !uncertain
+		}
+		if b.budget <= 0 || !b.closed || !supported {
 			info.complete = false
 			if b.budget <= 0 {
 				info.addNote(UnknownEntry{Reason: "observation analysis budget exhausted", Extent: "operation", Span: op.Span})
 			}
-			for _, u := range t.Unknowns {
+			for i, u := range t.Unknowns {
 				if u.Extent >= graph.ConstructExtent {
 					info.addCause(u)
 					continue
 				}
 				var anyBounded, anyUncertain bool
 				var hit bool
-				for _, r := range op.Results {
-					reached, uncertain, bounded := u.ReachesDetail(r)
+				for _, touch := range touches {
+					reached, uncertain, bounded := touch.Of(i)
 					if reached {
 						info.addCause(u)
 						hit = true
