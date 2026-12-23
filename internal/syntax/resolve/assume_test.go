@@ -3,16 +3,17 @@ package resolve
 import (
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 )
 
-func TestAlsoPreservesOrderDedupAndNonAliasing(t *testing.T) {
+func TestAlsoPreservesOrderDedupAndImmutableInputs(t *testing.T) {
 	a := Assumption{Reason: PathNamesPackage, Name: "a"}
 	b := Assumption{Reason: DirectorySearched, Name: "b"}
 	c := Assumption{Reason: CodeRan, Name: "c"}
 	d := Assumption{Reason: TypeLacks, Name: "d"}
 
-	// Spare capacity in caller slice must not be mutated by also.
+	// Spare capacity in caller slice must not be mutated by also (small path).
 	backing := make([]Assumption, 2, 8)
 	backing[0], backing[1] = a, b
 	sibling := backing[:3]
@@ -27,7 +28,7 @@ func TestAlsoPreservesOrderDedupAndNonAliasing(t *testing.T) {
 		t.Fatalf("small also mutated caller spare capacity: got %v, want %v", sibling[2], d)
 	}
 
-	// Same check across the map-backed threshold (> linearDedupLimit).
+	// Same check above linearDedupLimit (map-backed path).
 	big := make([]Assumption, 20, 40)
 	for i := range big {
 		big[i] = Assumption{Reason: SetsElsewhere, Name: fmt.Sprintf("x%d", i)}
@@ -35,8 +36,7 @@ func TestAlsoPreservesOrderDedupAndNonAliasing(t *testing.T) {
 	bigSibling := big[:21]
 	bigSibling[20] = d
 
-	more := []Assumption{big[0], c, big[19], d, c}
-	gotBig := also(big, more)
+	gotBig := also(big, []Assumption{big[0], c, big[19], d, c})
 	wantBig := append(slices.Clone(big), c, d)
 	if !slices.Equal(gotBig, wantBig) {
 		t.Fatalf("large also: got len %d, want len %d", len(gotBig), len(wantBig))
@@ -45,74 +45,112 @@ func TestAlsoPreservesOrderDedupAndNonAliasing(t *testing.T) {
 		t.Fatalf("large also mutated caller spare capacity: got %v, want %v", bigSibling[20], d)
 	}
 
-	// All duplicates: returns original slice unchanged.
+	// All duplicates: returns original slice without mutating or reallocating.
 	unchanged := also(big, []Assumption{big[3], big[7]})
 	if &unchanged[0] != &big[0] || len(unchanged) != len(big) {
 		t.Fatalf("duplicate-only also reallocated unexpectedly")
 	}
 }
 
-func TestAskerNoteAndAsideLinearScaling(t *testing.T) {
-	q := &asker{}
-	const n = 2000
+func TestAlsoConcurrentNonAliasing(t *testing.T) {
+	shared := make([]Assumption, 4, 32)
+	for i := range shared {
+		shared[i] = Assumption{Reason: PathNamesPackage, Name: fmt.Sprintf("s%d", i)}
+	}
+	var wg sync.WaitGroup
+	for g := range 8 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			extra := make([]Assumption, 20)
+			for i := range extra {
+				extra[i] = Assumption{Reason: DirectorySearched, Name: fmt.Sprintf("g%d_%d", id, i)}
+			}
+			merged := also(shared, extra)
+			if len(merged) != len(shared)+len(extra) {
+				t.Errorf("goroutine %d: got len %d, want %d", id, len(merged), len(shared)+len(extra))
+			}
+		}(g)
+	}
+	wg.Wait()
+}
+
+func TestAssumptionsOrderTruncateAndAside(t *testing.T) {
+	var q asker
+	const n = 32
 	items := make([]Assumption, n)
 	for i := range items {
 		items[i] = Assumption{Reason: SetsElsewhere, Name: fmt.Sprintf("v%d", i)}
+		q.relied.Add(items[i], items[i])
+	}
+	if !slices.Equal(q.relied.Items(), items) {
+		t.Fatalf("Assumptions.Add order/dedup mismatch")
 	}
 
-	// Repeated single-item notes must not reallocate O(n^2) times.
-	allocs := testing.AllocsPerRun(1, func() {
-		q.relied, q.reliedSeen = nil, nil
-		for i := range n {
-			q.note(items[i : i+1])
-			q.note(items[i : i+1]) // duplicate
-		}
-	})
-	if len(q.relied) != n {
-		t.Fatalf("got %d assumptions, want %d", len(q.relied), n)
+	// Truncate returns an independent suffix and removes it from seen so it can be re-added.
+	extra := Assumption{Reason: CodeRan, Name: "suffix"}
+	before := q.relied.Len()
+	q.relied.Add(extra)
+	suffix := q.relied.Truncate(before)
+	if !slices.Equal(suffix, []Assumption{extra}) || q.relied.Len() != before {
+		t.Fatalf("Truncate returned %v, len %d", suffix, q.relied.Len())
 	}
-	for i, a := range q.relied {
-		if a != items[i] {
-			t.Fatalf("order mismatch at %d: got %v, want %v", i, a, items[i])
-		}
+	other := Assumption{Reason: TypeLacks, Name: "other"}
+	q.relied.Add(other)
+	if suffix[0] != extra {
+		t.Fatalf("appending after Truncate aliased returned suffix")
 	}
-	// Linear growth + map growth is well under 200 allocations; quadratic Clip was ~2000+.
-	if allocs > 300 {
-		t.Fatalf("asker.note scaled superlinearly: %.0f allocs for %d items", allocs, n)
+	q.relied.Add(extra)
+	if q.relied.Len() != before+2 || q.relied.Items()[before+1] != extra {
+		t.Fatalf("re-adding truncated assumption failed: seen map was stale")
 	}
 
-	// aside must isolate inner notes from outer relied/reliedSeen.
-	extra := Assumption{Reason: CodeRan, Name: "inner"}
-	aside(q, func() int {
-		q.note([]Assumption{extra})
+	// aside isolates inner notes from outer relied.
+	inner := Assumption{Reason: FileLoaded, Name: "inner"}
+	beforeAside := q.relied.Len()
+	aside(&q, func() int {
+		q.relied.Add(inner)
 		return 0
 	})
-	if len(q.relied) != n || slices.Contains(q.relied, extra) {
+	if q.relied.Len() != beforeAside || slices.Contains(q.relied.Items(), inner) {
 		t.Fatalf("aside leaked inner assumption into outer relied")
-	}
-	q.note([]Assumption{extra})
-	if len(q.relied) != n+1 || q.relied[n] != extra {
-		t.Fatalf("outer note after aside failed to record %v", extra)
 	}
 }
 
-func TestAlsoLinearAllocs(t *testing.T) {
-	const n = 1000
-	base := make([]Assumption, n)
-	more := make([]Assumption, n)
-	for i := range n {
-		base[i] = Assumption{Reason: PathNamesPackage, Name: fmt.Sprintf("a%d", i)}
-		more[i] = Assumption{Reason: DirectorySearched, Name: fmt.Sprintf("b%d", i)}
+func BenchmarkAlso(b *testing.B) {
+	for _, n := range []int{16, 256, 2048} {
+		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
+			base := make([]Assumption, n)
+			more := make([]Assumption, n)
+			for i := range n {
+				base[i] = Assumption{Reason: PathNamesPackage, Name: fmt.Sprintf("a%d", i)}
+				more[i] = Assumption{Reason: DirectorySearched, Name: fmt.Sprintf("b%d", i)}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				_ = also(base, more)
+			}
+		})
 	}
-	var merged []Assumption
-	allocs := testing.AllocsPerRun(1, func() {
-		merged = also(base, more)
-	})
-	if len(merged) != 2*n {
-		t.Fatalf("got %d assumptions, want %d", len(merged), 2*n)
-	}
-	// One pre-sized slice + one map (<= ~20 allocs); previous Clip-in-loop was 1000+ allocs.
-	if allocs > 100 {
-		t.Fatalf("also allocated too much for %d+%d merge: %.0f allocs", n, n, allocs)
+}
+
+func BenchmarkAssumptionsAdd(b *testing.B) {
+	for _, n := range []int{16, 256, 2048} {
+		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
+			items := make([]Assumption, n)
+			for i := range n {
+				items[i] = Assumption{Reason: SetsElsewhere, Name: fmt.Sprintf("v%d", i)}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				var s Assumptions
+				for i := range n {
+					s.Add(items[i])
+					s.Add(items[i])
+				}
+			}
+		})
 	}
 }

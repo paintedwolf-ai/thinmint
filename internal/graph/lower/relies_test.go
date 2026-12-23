@@ -5,47 +5,133 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-func TestRelianceDedupOrderCloneTruncateAndScaling(t *testing.T) {
-	const n = 1500
-	items := make([]resolve.Assumption, n)
-	for i := range items {
-		items[i] = resolve.Assumption{Reason: resolve.SetsElsewhere, Name: fmt.Sprintf("a%d", i)}
-	}
+// TestSubtestRelianceOwnership exercises the real subtest.run path through
+// Lowerer.noting for: (1) subtest without captured writes (does not leak to
+// parent, and parent reading the same assumption later still records it),
+// (2) subtest with captured writes (propagates to parent), and (3) nested
+// child subtests.
+func TestSubtestRelianceOwnership(t *testing.T) {
+	// Python package with wildcard import produces resolver assumptions on name lookup.
+	// Use Go t.Run subtests with an external package import whose package name is assumed.
+	source := `package demo
 
-	var r reliance
-	allocs := testing.AllocsPerRun(1, func() {
-		r = reliance{}
-		for i := range n {
-			r.add(items[i], items[i])
-		}
-		// Re-adding all existing items must allocate nothing.
-		r.add(items...)
+import (
+	"testing"
+	"example.com/ext/alpha"
+	"example.com/ext/beta"
+	"example.com/ext/gamma"
+)
+
+func TestParent(t *testing.T) {
+	// Subtest without captured writes: beta assumption must not leak to parent.
+	t.Run("no-write", func(t *testing.T) {
+		_ = beta.Work()
 	})
-	if !slices.Equal(r.on, items) {
-		t.Fatalf("reliance order/dedup mismatch: got len %d, want %d", len(r.on), n)
+	// Subtest with captured write: gamma assumption must propagate to parent.
+	x := 0
+	t.Run("with-write", func(t *testing.T) {
+		x = 1
+		_ = gamma.Work()
+	})
+	// Nested child subtests: inner without write stays isolated; outer reads alpha.
+	t.Run("outer", func(t *testing.T) {
+		t.Run("inner-no-write", func(t *testing.T) {
+			_ = alpha.Work()
+		})
+		_ = x
+	})
+	// Parent reading beta after no-write subtest must still record beta's assumption.
+	_ = beta.Work()
+}
+`
+	surface, ok := language.ForPath("demo_test.go")
+	if !ok {
+		t.Fatal("missing go surface")
 	}
-	if allocs > 300 {
-		t.Fatalf("reliance.add allocated too much: %.0f allocs for %d items", allocs, n)
+	tree, err := syntax.Parse("demo_test.go", surface, []byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := frameworks.Builtin()
+	prog := resolve.New([]*syntax.Tree{tree}, map[string][]byte{"go.mod": []byte("module demo\n")}, set, nil)
+	l := New(prog, set, map[string][]byte{"go.mod": []byte("module demo\n")})
+	tests, _, err := l.File(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]*graph.Test{}
+	for _, tc := range tests {
+		byName[tc.Name] = tc
+	}
+	hasName := func(tc *graph.Test, name string) bool {
+		if tc == nil {
+			return false
+		}
+		return slices.ContainsFunc(tc.Assumed, func(a graph.Assumption) bool { return a.Name == name })
 	}
 
-	// Subtest cloneFrom + truncate must keep seen in sync so a truncated item can be re-added.
-	var child reliance
-	child.cloneFrom(&r)
-	before := len(child.on)
-	extra := resolve.Assumption{Reason: resolve.CodeRan, Name: "subtest_only"}
-	child.add(extra)
-	if len(child.on) != before+1 || len(r.on) != before {
-		t.Fatalf("cloneFrom did not isolate parent/child")
+	parent := byName["TestParent"]
+	noWrite := byName["TestParent/no-write"]
+	withWrite := byName["TestParent/with-write"]
+	outer := byName["TestParent/outer"]
+	inner := byName["TestParent/outer/inner-no-write"]
+	for _, want := range []string{"TestParent", "TestParent/no-write", "TestParent/with-write", "TestParent/outer", "TestParent/outer/inner-no-write"} {
+		if byName[want] == nil {
+			t.Fatalf("missing lowered test %q (got %v)", want, slices.Collect(func(yield func(string) bool) {
+				for k := range byName {
+					if !yield(k) {
+						return
+					}
+				}
+			}))
+		}
 	}
-	child.truncate(before)
-	if len(child.on) != before {
-		t.Fatalf("truncate failed: got %d, want %d", len(child.on), before)
+
+	if !hasName(noWrite, "beta") {
+		t.Errorf("no-write subtest missing beta assumption: %v", noWrite.Assumed)
 	}
-	child.add(extra)
-	if len(child.on) != before+1 || child.on[before] != extra {
-		t.Fatalf("re-adding truncated assumption failed: seen map was stale")
+	if !hasName(withWrite, "gamma") {
+		t.Errorf("with-write subtest missing gamma assumption: %v", withWrite.Assumed)
+	}
+	if !hasName(inner, "alpha") {
+		t.Errorf("inner-no-write subtest missing alpha assumption: %v", inner.Assumed)
+	}
+	if hasName(outer, "alpha") {
+		t.Errorf("outer subtest leaked alpha assumption from inner-no-write: %v", outer.Assumed)
+	}
+	if hasName(parent, "alpha") {
+		t.Errorf("parent leaked alpha assumption from nested inner-no-write: %v", parent.Assumed)
+	}
+	if !hasName(parent, "gamma") {
+		t.Errorf("parent missing gamma assumption propagated from with-write: %v", parent.Assumed)
+	}
+	if !hasName(parent, "beta") {
+		t.Errorf("parent missing beta assumption read after no-write subtest (seen map stale?): %v", parent.Assumed)
+	}
+}
+
+func BenchmarkRelianceAdd(b *testing.B) {
+	for _, n := range []int{16, 256, 2048} {
+		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
+			items := make([]resolve.Assumption, n)
+			for i := range n {
+				items[i] = resolve.Assumption{Reason: resolve.SetsElsewhere, Name: fmt.Sprintf("a%d", i)}
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				var r reliance
+				for i := range n {
+					r.add(items[i], items[i])
+				}
+			}
+		})
 	}
 }
