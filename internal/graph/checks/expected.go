@@ -39,7 +39,7 @@ func (s Step) Others() string {
 func (s *Step) limit(by Step) {
 	if by.Row.Sets == "" {
 		s.Gaps = append(s.Gaps, by.Gaps...)
-		s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
+		s.rely(by.Assumed)
 		if len(by.Unknown) > 0 {
 			s.gap(by.At, "what this link says of the expected call is open")
 		}
@@ -150,14 +150,14 @@ func (c *call) accepts(s *Step, o *Operand) {
 			return
 		}
 	}
-	if o.Row.Group == "" || c.typeOf(from) != "" || c.simple(from) {
+	if o.Row.Group == "" || c.plain(from, o.Row.Group) && (o.Role != frameworks.AsArguments || c.inPlace(from)) {
 		return
 	}
 	if c.set.Near(c.surface, o.Row.Group, c.names.Identity(from)) {
 		s.gap(o.Node, "this can be a matcher")
 		return
 	}
-	s.assume(o.Node, NoMatcher)
+	s.rely([]resolve.Assumption{taken(o.Node, NoMatcher)})
 }
 
 // described gives the arguments of a call that a row describes and that is not
@@ -231,7 +231,7 @@ func (c *call) given(s *Step, o frameworks.Operand, f found) {
 	case ok && len(m.Steps) == 1 && len(m.Gaps) == 0 && m.Steps[0].has(o.Role):
 		by := m.Steps[0]
 		s.Gaps = append(s.Gaps, by.Gaps...)
-		s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
+		s.rely(by.Assumed)
 		if len(by.Unknown) > 0 {
 			s.gap(n, "what this call gives is open")
 		}
