@@ -56,7 +56,7 @@ var Family = invariants.Family{Name: "frontend", Invariants: []invariants.Invari
 const resolver = "internal/syntax/resolve"
 
 // assuming are the packages that may assume.
-var assuming = []string{resolver, "internal/graph/lifecycle"}
+var assuming = []string{resolver, "internal/graph/checks", "internal/graph/lifecycle"}
 
 // constString returns the value of a constant string expression, named or not.
 func constString(p *snib.TypedPackage, expr ast.Expr) (string, bool) {
