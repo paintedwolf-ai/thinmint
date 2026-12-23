@@ -18,7 +18,7 @@ const (
 // provides is what a file gives to those that import it by its path: what it
 // states as exported, or what it puts on the object that they get.
 func (q *query) provides(f *file, name string, r role, at syntax.Node) Identity {
-	return q.passing(visit{file: f, name: name, role: r}, unknown(absent), func() Identity { return q.stating(f, name, r, at) })
+	return q.answer(visit{file: f, name: name, role: r, at: at}, unknown(absent), func() Identity { return q.stating(f, name, r, at) })
 }
 
 func (q *query) stating(f *file, name string, r role, at syntax.Node) Identity {
@@ -138,7 +138,7 @@ func (f *file) last() (d *decl, ok bool) {
 	if len(f.whole) == 0 {
 		return nil, true
 	}
-	got := reaching(f.whole, syntax.Node{}, f.root, true)
+	got := f.reaching(f.whole, syntax.Node{}, f.root, true)
 	if got.maybe || len(got.ds) != 1 {
 		return nil, false
 	}
@@ -171,7 +171,7 @@ func (q *query) handed(id Identity) Identity {
 	case d == nil, d.value.Valid() && d.value.Kind() == syntax.Collection:
 		return id
 	}
-	id, _ = q.answer(visit{file: f}, unknown(itsOwn), false, func() Identity { return q.variable(f, []*decl{d}, syntax.Node{}) })
+	id = q.answer(visit{file: f}, unknown(itsOwn), func() Identity { return q.variable(f, []*decl{d}, syntax.Node{}) })
 	return id
 }
 
@@ -208,7 +208,7 @@ func (q *query) put(f *file, name string, r role, at syntax.Node) Identity {
 	if len(ds) == 0 {
 		return rest()
 	}
-	got := reaching(ds, syntax.Node{}, f.root, true)
+	got := f.reaching(ds, syntax.Node{}, f.root, true)
 	id := q.variable(f, got.ds, syntax.Node{})
 	if got.maybe {
 		if rest().Reason != absent {

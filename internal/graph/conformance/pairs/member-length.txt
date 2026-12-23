@@ -1,0 +1,158 @@
+obligation: "The length of a result's member says nothing about its contents."
+pairs:
+- surface: py
+  rule: T703
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+- surface: ts
+  rule: T703
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+class Cart:
+    def __init__(self, items):
+        self.items = items
+def load():
+    return Cart(["a", "b"])
+-- py/positive/test_a.py --
+from prod import load
+
+
+def test_a():
+    cart = load()
+    assert len(cart.items) == 2
+-- py/control/prod.py --
+class Cart:
+    def __init__(self, items):
+        self.items = items
+def load():
+    return Cart(["a", "b"])
+-- py/control/test_a.py --
+from prod import load
+
+
+def test_a():
+    cart = load()
+    assert len(cart.items) == 2
+    assert cart.items == ["a", "b"]
+-- py/unknown/prod.py --
+class Cart:
+    def __init__(self, items):
+        self.items = items
+def load():
+    return Cart(["a", "b"])
+-- py/unknown/test_a.py --
+from prod import load
+
+
+def test_a():
+    cart = load()
+    assert len(cart.items) == 2
+    vendor_verify(cart)
+-- ts/positive/prod.ts --
+export function load(): { items: string[] } {
+  return { items: ["a", "b"] };
+}
+-- ts/positive/a.test.ts --
+import { load } from "./prod";
+test("loads", () => {
+  const cart = load();
+  expect(cart.items).toHaveLength(2);
+});
+-- ts/control/prod.ts --
+export function load(): { items: string[] } {
+  return { items: ["a", "b"] };
+}
+-- ts/control/a.test.ts --
+import { load } from "./prod";
+test("loads", () => {
+  const cart = load();
+  expect(cart.items).toHaveLength(2);
+  expect(cart.items).toEqual(["a", "b"]);
+});
+-- ts/unknown/prod.ts --
+export function load(): { items: string[] } {
+  return { items: ["a", "b"] };
+}
+-- ts/unknown/a.test.ts --
+import { load } from "./prod";
+test("loads", () => {
+  const cart = load();
+  expect(cart.items).toHaveLength(2);
+  vendorVerify(cart);
+});
+-- go/positive/prod.go --
+package p
+
+type Cart struct{ Items []string }
+
+func load() Cart { return Cart{Items: []string{"a", "b"}} }
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	cart := load()
+	if len(cart.Items) != 2 {
+		t.Fatal()
+	}
+}
+-- go/control/prod.go --
+package p
+
+type Cart struct{ Items []string }
+
+func load() Cart { return Cart{Items: []string{"a", "b"}} }
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	cart := load()
+	if len(cart.Items) != 2 {
+		t.Fatal()
+	}
+	if cart.Items[0] != "a" {
+		t.Fatal()
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+type Cart struct{ Items []string }
+
+func load() Cart { return Cart{Items: []string{"a", "b"}} }
+-- go/unknown/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	cart := load()
+	if len(cart.Items) != 2 {
+		t.Fatal()
+	}
+	vendorVerify(t, cart)
+}
