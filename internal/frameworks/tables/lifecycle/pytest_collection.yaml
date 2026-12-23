@@ -12,6 +12,12 @@ settings:
 - {file: pyproject.toml, sections: [tool.pytest, tool.pytest.ini_options], needed: true}
 - {file: tox.ini, sections: [pytest], needed: true}
 - {file: setup.cfg, sections: ["tool:pytest"], needed: true}
+marks:
+  read_by: [get_closest_marker, iter_markers, own_markers, keywords]
+  objects: [pytest.Item, pytest.Function, pytest.Collector, pytest.Class, pytest.Module, pytest.Session, pytest.FixtureRequest, _pytest.nodes.Node, _pytest.nodes.Item, _pytest.python.Function, _pytest.fixtures.FixtureRequest]
+  files: [conftest.py]
+  hooks: pytest_
+  configured: [-m]
 names:
   test function:
     registers: test

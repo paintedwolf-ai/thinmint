@@ -87,8 +87,8 @@ func (e *engine) file(t *syntax.Tree) *scope {
 	e.declareAll(root.All(syntax.PartItems), s, mark{})
 	e.settle(s)
 	if t.Surface().Rules.ImportPath.By == "directory" { // the files of a directory run together
-		for _, name := range e.Dependencies(t.Path()) {
-			if other, ok := e.Tree(name); ok && path.Dir(name) == path.Dir(t.Path()) {
+		for _, other := range e.scan.sight(t).beside[path.Dir(t.Path())] {
+			if other != t {
 				s.lineage = append(s.lineage, e.file(other))
 			}
 		}
