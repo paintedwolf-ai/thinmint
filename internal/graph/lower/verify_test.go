@@ -12,7 +12,7 @@ import (
 
 // calling gives a meaning to the calls about what a double received. The first
 // argument is the double, a number is how many calls there are, and the rest is
-// what they are called with. The name any stands for every value.
+// what they are called with. A text is the message. The name any stands for every value.
 var calling = map[string]frameworks.CheckRow{
 	"got":     {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "throw"},
 	"atleast": {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Interaction}, Failure: "throw"},
@@ -40,6 +40,8 @@ func readCalling(call syntax.Node, name string) (checks.Expression, bool) {
 			if name == "atleast" {
 				o.Row.Counts = "least"
 			}
+		case v.Kind() == syntax.Literal && v.Literal().Form == "text":
+			o.Role = frameworks.AsMessage
 		case v.Kind() == syntax.Name && v.Name() == "any":
 			o.Matcher = &checks.Expression{Steps: []checks.Step{{At: v, Row: &frameworks.CheckRow{Effect: "wildcard"}}}}
 		case v.Kind() == syntax.Name && v.Name() == "strict":
@@ -127,6 +129,19 @@ func TestRecordOfADouble(t *testing.T) {
 		w = lowered(t, surface, st.Func("test", on("act", "other"), st.Call(st.Name("equal"), record(), st.Name("a"))))
 		if n := len(w.test.Checks[0].Operands[0].Deps); n != 0 {
 			t.Errorf("%s: a record depends on %d calls that never had the double", surface, n)
+		}
+	}
+}
+
+func TestMessageOfACheck(t *testing.T) {
+	for _, surface := range []string{"py", "js"} {
+		w := lowered(t, surface, st.Func("test", st.Call(st.Name("got"), st.Name("m"), text("why")), on("got", "m", "a")))
+		said, silent := w.test.Checks[0], w.test.Checks[1]
+		if said.Message == nil || said.Message.Raw != `"why"` || len(said.Operands) != 1 {
+			t.Errorf("%s: the message is %v, beside %d operands", surface, said.Message, len(said.Operands))
+		}
+		if silent.Message != nil {
+			t.Errorf("%s: an argument is no message", surface)
 		}
 	}
 }
