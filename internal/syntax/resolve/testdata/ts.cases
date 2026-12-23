@@ -879,3 +879,14 @@ is: a.ts:1 class
 --- a.ts
 type Item = Readonly<{ price: number }>
 let shown: Item //? Item
+
+=== declared field that is assigned later
+is: a.ts:2 field
+written: a.ts:4
+--- a.ts
+class Item {
+  private open = false
+  run() { return this.open } //? this.open
+  close() { this.open = false }
+}
+new Item().run()

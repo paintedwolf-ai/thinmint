@@ -316,8 +316,17 @@ func (q *query) replacedBy(steps []step, ds []*decl, name string, object bool) (
 			body = append(body, d)
 		}
 	}
-	if len(body) == 0 || slices.ContainsFunc(body, func(d *decl) bool { return d.holdsValue() || d.kind == field }) {
+	if len(body) == 0 || slices.ContainsFunc(body, (*decl).holdsValue) {
 		return ds, nil
+	}
+	if slices.ContainsFunc(body, func(d *decl) bool { return d.kind == field }) {
+		var said []*decl
+		for _, d := range ds {
+			if !slices.Contains(body, d) {
+				said = append(said, d)
+			}
+		}
+		return halves(body), saidBy(said)
 	}
 	if !q.fileOf(body[0].node).swaps() {
 		return body, nil
@@ -334,6 +343,16 @@ func (q *query) replacedBy(steps []step, ds []*decl, name string, object bool) (
 		return set, nil
 	}
 	return body, saidBy(set)
+}
+
+// halves drops the setter of a field that has a getter of its own beside it.
+func halves(ds []*decl) []*decl {
+	if !slices.ContainsFunc(ds, func(d *decl) bool { return d.node.One(syntax.PartGetter).Valid() }) {
+		return ds
+	}
+	return slices.DeleteFunc(slices.Clone(ds), func(d *decl) bool {
+		return d.node.One(syntax.PartSetter).Valid() && !d.node.One(syntax.PartGetter).Valid()
+	})
 }
 
 // constructs reports whether a node is in the constructor that runs for a class.

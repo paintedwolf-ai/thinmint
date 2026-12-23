@@ -1,0 +1,19 @@
+=== declared field that the constructor assigns
+is: Item.java:2 field
+written: Item.java:3
+--- Item.java
+class Item {
+  private int price;
+  Item(int price) { this.price = price; }
+  int cost() { return this.price; } //? this.price
+}
+
+=== declared field that a method assigns
+is: Item.java:2 field
+written: Item.java:3
+--- Item.java
+class Item {
+  private int price = 3;
+  void mark(int price) { this.price = price; }
+  int cost() { return this.price; } //? this.price
+}

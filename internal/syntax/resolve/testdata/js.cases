@@ -2195,3 +2195,15 @@ function run() { price() } //? price
 const price = real
 function real() {}
 run()
+
+=== member with a getter and a setter that is assigned
+is: a.js:2 field
+written: a.js:5
+--- a.js
+class Item {
+  get price() { return this.kept }
+  set price(value) { this.kept = value }
+  run() { return this.price } //? this.price
+  mark(value) { this.price = value }
+}
+new Item().run()
