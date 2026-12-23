@@ -228,7 +228,12 @@ func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity 
 	switch {
 	case ok:
 		return id
-	case len(open) > 0, len(f.tree.Losses()) > 0, f.dynamic(f.root):
+	case len(open) > 0:
+		if id = q.only(f, open, name, at); id.Outcome != Unknown {
+			return id
+		}
+		return unknown(unsure, id.Candidates...)
+	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
 		return unknown(unsure)
 	}
 	return unknown(absent)

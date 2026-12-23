@@ -196,7 +196,7 @@ func (q *query) overtaken(f *file, id Identity, wilds []*decl, name string, r ro
 	case ok:
 		return agree([]Identity{id, other}, several)
 	case len(open) > 0:
-		return unknown(mayComeLater, id.Decl)
+		return later(open, []Identity{id})
 	}
 	return id
 }
