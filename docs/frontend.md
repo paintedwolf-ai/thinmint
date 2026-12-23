@@ -57,7 +57,8 @@ package language
 type Surface struct {
 	Name, DisplayName string
 	Extensions        []string
-	Rules             Rules // one typed field for each language rule
+	Unresolved        string // why the resolver gives no answer for the surface, or empty
+	Rules             Rules  // one typed field for each language rule
 }
 
 func Surfaces() []*Surface // in a fixed order
@@ -346,10 +347,10 @@ Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
 `concat`, `address`, `dereference`, `send`, `receive`, `propagate`, `attempt`,
 `pipe`. What `eq` compares is a language rule.
 
-Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
-`override`, `open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or
-class is `public` if the language makes it so where the source writes nothing, as in
-PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
+Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
+`open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or class is
+`public` if the language makes it so where the source writes nothing, as in PHP,
+Kotlin and a Java interface. Only surfaces that have the word set it.
 
 ### What the constructs mean
 
@@ -599,14 +600,13 @@ longer than 10,000 characters, or one that the language cannot hold, is not `com
 ### Conditions
 
 `when` tests structure only. `has` and `lacks` take a selector, `kind` tests the
-kind a selector finds, `count` compares how many nodes it finds, `parent`
-names grammar kinds, and `nearest: {of, is}` asks whether the closest ancestor
-among `of` is one of `is`. `touches` names tokens, one of which ends right where the
-node starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following` see every
-sibling, whichever node takes it. The one test on text is `word`. It
-accepts only words listed in the file's `reserved` list, each a word of the
-language that the grammar parses as an identifier, such as Kotlin's `null` and
-`break`. A
+kind a selector finds, `count` compares how many nodes it finds, `parent` names
+grammar kinds, and `nearest: {of, is}` asks whether the closest ancestor among `of`
+is one of `is`. `touches` names tokens, one of which ends right where the node
+starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following`
+see every sibling, whichever node takes it. The one test on text is `word`. It
+accepts only words listed in the file's `reserved` list, each a word of the language
+that the grammar parses as an identifier, such as Kotlin's `null` and `break`. A
 condition cannot name a function, a framework or a user's identifier.
 
 ### Checks on a mapping
