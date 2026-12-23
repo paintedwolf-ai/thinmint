@@ -126,6 +126,26 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	return false, true
 }
 
+// ChecksNothingOn reports whether no check runs on p. It is unknown where the
+// path makes an unknown call that gets a value a check could be about.
+func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
+	if t == nil || p == nil || t.Widest() > VariableExtent || p.Unknown {
+		return false, false
+	}
+	if len(p.Checks) > 0 {
+		return false, true
+	}
+	for _, u := range t.Unknowns {
+		if u.Call != nil && !p.Merged && !slices.Contains(p.Operations, u.Call) {
+			continue
+		}
+		if slices.ContainsFunc(u.Reach, func(v *Value) bool { return !v.TestingHandle }) {
+			return false, false
+		}
+	}
+	return true, true
+}
+
 // unresolvedThrowBefore says that p gets to c only if an unresolved call throws.
 func (t *Test) unresolvedThrowBefore(p *Path, c *Check) bool {
 	return slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
@@ -147,7 +167,7 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		return false, false
 	}
 	for _, p := range t.Paths {
-		if p.Unknown || p.Construct {
+		if p.Unknown || p.Construct || t.unresolvedThrowBefore(p, c) {
 			return false, false
 		}
 	}

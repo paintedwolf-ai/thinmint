@@ -61,10 +61,7 @@ predicates:
           fact: [on_modeled_path, t, c]
       - any:
         - call: [check.after_exit, t, c]
-        - all:
-          - not:
-              call: [check.in_handler_or_cleanup, t, c]
-          - fact: [all_paths_exit_before, t, c]
+        - fact: [all_paths_exit_before, t, c]
 # check.left_before(t, c): Every successful path leaves the block that the check
 # is in before it gets there, such as by the failure that the block expects. A
 # check that always fails there decides the test, as the mark of a missing throw.

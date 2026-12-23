@@ -146,12 +146,17 @@ func (c call) enter(fn *closure) *graph.Value {
 	c.depends(fn.node)
 	c.frames++
 	var v *graph.Value
-	c.in("helper", c.at, false, func() {
+	run := func() {
 		v = c.activate(f, func() *graph.Value {
 			c.pass(fn)
 			return c.bodyOf(fn.node)
 		})
-	})
+	}
+	if fn.node == c.at {
+		run() // it is written where it runs, so nothing is called
+	} else {
+		c.in("helper", c.at, false, run)
+	}
 	return v
 }
 
