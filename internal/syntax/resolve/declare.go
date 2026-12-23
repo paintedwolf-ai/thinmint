@@ -226,7 +226,12 @@ func (w walker) entries(n syntax.Node, entries []syntax.Node, home syntax.Node) 
 		}
 		d := &decl{kind: imported, name: name, node: value, said: value, from: n, home: home, entry: e}
 		if w.passesOn(n) {
-			w.exports[name] = d
+			if key := e.One(syntax.PartKey); key.Valid() && !n.One(syntax.PartPath).Valid() {
+				d.name = textOf(key) // the name that the file itself has for it
+			}
+			if home == w.root {
+				w.exports[textOf(value)] = d
+			}
 			w.said[value] = d
 		} else {
 			w.add(d)
