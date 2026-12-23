@@ -108,6 +108,12 @@ func marked(t *testing.T, p *Program, s *sample) syntax.Node {
 			(!call || n.Parent().Kind() == syntax.Call && n.Parent().One(syntax.PartCallee) == n):
 			found = n
 		}
+		if n.Kind() == syntax.Call && int(span.Start) >= start && int(span.End) <= stop && strings.TrimSuffix(source[span.Start:span.End], "()") == text { // the word is the whole call
+			found = n.One(syntax.PartCallee)
+		}
+		if n.Kind() == syntax.Pattern && n.Name() == text && int(span.Start) >= start && int(span.End) <= stop && !found.Valid() {
+			found = n
+		}
 		for _, c := range n.Children() {
 			walk(c)
 		}

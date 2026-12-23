@@ -14,20 +14,20 @@ import (
 type Files struct {
 	paths *paths
 	all   []string
-	seen  map[*language.Surface][]string
+	seen  map[string][]string
 	byDir map[string][]string
 }
 
 // NewFiles prepares the lookups by path. support is the same as for New.
 func NewFiles(tracked []string, support map[string][]byte) *Files {
-	fs := &Files{paths: newPaths(tracked, support), all: slices.Sorted(slices.Values(tracked)), seen: map[*language.Surface][]string{}, byDir: map[string][]string{}}
+	fs := &Files{paths: newPaths(tracked, support), all: slices.Sorted(slices.Values(tracked)), seen: map[string][]string{}, byDir: map[string][]string{}}
 	for _, name := range fs.all {
 		fs.byDir[path.Dir(name)] = append(fs.byDir[path.Dir(name)], name)
 	}
 	for _, s := range language.Surfaces() {
 		for _, name := range fs.all {
 			if slices.Contains(s.Extensions, path.Ext(name)) || suffixed(s.Rules.ImportPath, name) {
-				fs.seen[s] = append(fs.seen[s], name)
+				fs.seen[s.Name] = append(fs.seen[s.Name], name)
 			}
 		}
 	}
@@ -36,14 +36,15 @@ func NewFiles(tracked []string, support map[string][]byte) *Files {
 
 // Needs lists the paths that the meaning of a tree can depend on directly, in
 // order. It asks only where files are and never what they hold, so it can list
-// too many but none too few. Where files state their own names, that is every
+// too many. It does not list a file that changes the tree from outside, as one
+// that gives a member another value does. Where files state their own names, that is every
 // file of the surfaces that the tree can see. All such trees get the same
 // slice, which can hold the tree itself and must not be changed.
 func (fs *Files) Needs(t *syntax.Tree) []string {
 	f := newFile(t)
 	by := f.rules.ImportPath.By
 	if by != language.Package && by != language.Relative && by != language.Directory {
-		return fs.seen[t.Surface()]
+		return fs.seen[t.Surface().Name]
 	}
 	n := &need{Files: fs, file: f, out: map[string]bool{}, dirs: map[string]bool{}}
 	n.walk(f.root)

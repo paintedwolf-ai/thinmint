@@ -17,6 +17,7 @@ const (
 type sight struct {
 	ds    []*decl
 	maybe bool // it is possible that none of them ran
+	early bool // the scope owns the name, and the place is before its declaration
 	spent bool // the scope owns the name, and it has no value at the place
 }
 
@@ -49,6 +50,10 @@ func reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 			straight = append(straight, d)
 			continue
 		}
+		if later && use.Valid() && len(straight) > 0 && callsBetween(straight[len(straight)-1], d) {
+			straight, sure = append(straight, d), true
+			continue
+		}
 		straight, sure = []*decl{d}, true
 	}
 	out := sight{ds: append(straight, other...), maybe: !sure}
@@ -56,6 +61,34 @@ func reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 		return sight{spent: true}
 	}
 	return out
+}
+
+// callsBetween reports whether the code between two declarations of one file
+// calls something. A function that runs then still sees the first of them.
+func callsBetween(a, b *decl) bool {
+	if a.from.Tree() != b.from.Tree() {
+		return false
+	}
+	rules := &a.from.Tree().Surface().Rules
+	from, to := a.ends(), b.ends()
+	var calls func(syntax.Node) bool
+	calls = func(n syntax.Node) bool {
+		span := n.Span()
+		if span.End <= from || span.Start >= to || n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+			return false
+		}
+		if rules.NameCalls == language.Yes && span.Start >= from && (n.Kind() == syntax.Member || n.Kind() == syntax.Name && n.Parent().Kind() != syntax.Call && !capital(n.Name()) && rules.MemberCalls[n.Name()] == "") {
+			return true
+		}
+		if n.Kind() == syntax.Call && span.Start >= from && span.End <= to {
+			name := lastName(n.One(syntax.PartCallee))
+			if rules.MemberCalls[name] == "" && rules.ImportCalls[name] == "" {
+				return true
+			}
+		}
+		return slices.ContainsFunc(n.Children(), calls)
+	}
+	return calls(a.from.Tree().Root())
 }
 
 // ranBefore reports whether a declaration stands before a place, and not in an

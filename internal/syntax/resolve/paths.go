@@ -12,11 +12,12 @@ import (
 // paths finds the files that import paths name. It knows only where files are,
 // so it also works before they are parsed.
 type paths struct {
-	files   map[string]bool
-	folders map[string]bool     // directories that hold a file at any depth
-	byBase  map[string][]string // files by their last element
-	roots   []root              // module prefixes from manifests, the longest first
-	crates  map[string][]string // directories by the name that other code uses for them
+	files     map[string]bool
+	folders   map[string]bool     // directories that hold a file at any depth
+	byBase    map[string][]string // files by their last element
+	roots     []root              // module prefixes from manifests, the longest first
+	crates    map[string][]string // directories by the name that other code uses for them
+	libraries map[string]string   // the file of the library that a directory holds, from there
 
 	packages map[string][]string // directories by the name of the package they hold
 	mappings []mapping           // what configurations say of paths without a dot
@@ -54,7 +55,7 @@ func (f found) none() bool {
 }
 
 func newPaths(files []string, support map[string][]byte) *paths {
-	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, packages: map[string][]string{}}
+	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, libraries: map[string]string{}, packages: map[string][]string{}}
 	for _, f := range files {
 		ps.files[f] = true
 		ps.byBase[path.Base(f)] = append(ps.byBase[path.Base(f)], f)
@@ -103,7 +104,11 @@ func (ps *paths) find(by language.Choice, rule language.ImportPath, from, text s
 			return found{file: at}
 		}
 	}
-	return ps.below(rule, text)
+	got := ps.below(rule, text)
+	if top, _, _ := strings.Cut(text, "/"); !got.none() && by == language.Root && slices.Contains(rule.Library.Modules, top) {
+		return found{reason: library}
+	}
+	return got
 }
 
 // at finds the file that a path names, where a suffix can be missing or stand

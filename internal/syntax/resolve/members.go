@@ -48,21 +48,28 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 	if !object.Valid() {
 		return q.absolute(f, n, name)
 	}
+	if f.reopens() {
+		return q.message(f, n, object, name)
+	}
 	if class := f.baseOf(object); class.Valid() {
-		if steps := q.lineage(class); len(steps) > 1 {
+		if steps := q.sided(class, f.staticAt(n)); len(steps) > 1 {
 			return q.among(steps[1:], name, memberRole(n), n, false)
 		}
 		return unknown(absent)
 	}
 	of := q.holder(object)
-	id := q.memberOf(of, name, memberRole(n), n)
+	r := memberRole(n)
+	if r == anySpace && !n.Has(syntax.IsStatic) && slices.Contains(f.rules.ScopeSpaces, language.Method) {
+		r = valueSpace
+	}
+	id := q.memberOf(of, name, r, n)
 	if id.Outcome != Definite && f.rules.ImportPath.By == language.Declared && !q.identity(object).names() {
 		if other := q.extension(f, of, name, n); other.Outcome != Unknown {
 			return other
 		}
 	}
 	if id.names() {
-		id = id.rewritten(q.rewrites(n, object, of, name))
+		id = id.rewritten(slices.DeleteFunc(q.rewrites(n, object, of, name), func(at syntax.Node) bool { return at == id.Decl || q.gave(at, id) }))
 	}
 	return id
 }
@@ -71,7 +78,7 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 func (q *query) holder(object syntax.Node) Identity {
 	switch object.Kind() {
 	case syntax.Name, syntax.Member, syntax.Type:
-		if id := q.identity(object); id.names() {
+		if id := q.identity(object); id.names() && !gives(q.fileOf(object), object, id) {
 			id.itself = true
 			return id
 		}
@@ -88,6 +95,12 @@ func (q *query) holder(object syntax.Node) Identity {
 
 // absolute resolves a name that is written with the root in front.
 func (q *query) absolute(f *file, n syntax.Node, name string) Identity {
+	if f.reopens() {
+		return q.topmost(f, n, name)
+	}
+	if f.rules.ImportPath.By == language.Module {
+		return q.crate(f, []string{name}, n)
+	}
 	if f.rules.NamePath.Root == "" {
 		return unknown("the object is not written")
 	}
@@ -135,10 +148,18 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 			return q.inSpace(q.folder(other), asking{file: other, name: name, at: at, role: r})
 		case language.Relative:
 			return q.provides(other, name, r, at)
+		case language.Module:
+			return q.inModule(of.Decl, name, r, at)
 		}
 		return q.attribute(other, name, q.exported(other, name, r, at), at)
 	case syntax.Class:
-		steps := q.lineage(of.Decl)
+		if of.Decl.Attr(syntax.AttrForm) == "namespace" && q.fileOf(of.Decl).rules.ImportPath.By == language.Module {
+			return q.inModule(of.Decl, name, r, at)
+		}
+		steps := q.sided(of.Decl, of.itself)
+		if q.fileOf(of.Decl).reopens() {
+			return q.opened(steps, name, at)
+		}
 		if f := q.fileOf(at); f.private(name) {
 			class := f.enclosingClass(at)
 			steps = slices.DeleteFunc(slices.Clone(steps), func(s step) bool { return !s.has(class) })
@@ -146,7 +167,7 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 				return unknown(absent)
 			}
 		}
-		return q.among(steps, name, r, at, !of.itself)
+		return q.among(steps, name, r, at, !of.itself && (of.from == made || of.from == current && q.alone(of.Decl)))
 	}
 	return unknown(noMembers)
 }
@@ -193,12 +214,13 @@ func (p *Program) unreadFor(f *file, parts []string) bool {
 
 type visit struct {
 	file *file
+	node syntax.Node // a module inside the file
 	name string
 }
 
 // exported is what a file gives to those that import it.
 func (q *query) exported(f *file, name string, r role, at syntax.Node) Identity {
-	key := visit{f, name}
+	key := visit{file: f, name: name}
 	if level, ok := q.visits[key]; ok {
 		q.cycle = min(q.cycle, level-1)
 		return q.submodule(f, name) // from . import tax in the package that holds tax
@@ -295,7 +317,8 @@ func (q *query) among(steps []step, name string, r role, at syntax.Node, object 
 }
 
 // settled separates what a class declares from what methods assign to their
-// object. An object gets the value that the constructor always gives it. Any
+// object. One of exactly this class gets the value that the constructor always
+// gives it, and one of a class below can have another constructor. Any
 // other assignment may have replaced what the class declares.
 func (q *query) settled(steps []step, ds []*decl, name string, object bool) (kept []*decl, writes []syntax.Node) {
 	var body []*decl
@@ -368,8 +391,14 @@ func (q *query) own(parts []part, name string, r role, to *file) []*decl {
 		}
 		out = append(out, q.assignedTo(p, name)...)
 	}
-	for _, a := range q.added(parts) {
+	more := q.added(parts)
+	// What a type adds on its own account wins over what it adds to conform to a base.
+	slices.SortStableFunc(more, func(a, b *added) int { return len(a.node.All(syntax.PartBases)) - len(b.node.All(syntax.PartBases)) })
+	for _, a := range more {
 		if a.kind == class {
+			if len(out) > 0 && len(a.node.All(syntax.PartBases)) > 0 {
+				break
+			}
 			out = append(out, a.file.named(a.node, name, r)...)
 		} else if a.name == name && a.file.holds(a.decl, r) {
 			out = append(out, a.decl.at(parts[0].node))
@@ -403,7 +432,18 @@ func (q *query) selfClass(f *file, n syntax.Node) syntax.Node {
 		return syntax.Node{}
 	}
 	if f.isSelf(n) {
-		return f.enclosingClass(n)
+		if f.reopens() {
+			return q.around(f, n).class
+		}
+		class := f.enclosingClass(n)
+		if class.Valid() && class.One(syntax.PartExtends).Valid() {
+			of := q.identity(class.One(syntax.PartExtends))
+			if of.Outcome != Definite || of.Decl.Kind() != syntax.Class {
+				return syntax.Node{}
+			}
+			return of.Decl
+		}
+		return class
 	}
 	if !f.rules.MemberSelf.FirstParameter {
 		return syntax.Node{}
@@ -413,15 +453,15 @@ func (q *query) selfClass(f *file, n syntax.Node) syntax.Node {
 		return syntax.Node{} // or it was given another value
 	}
 	fn := ds[0].home
-	if class := f.homeOf(fn); fn.Kind() == syntax.Function && class.Kind() == syntax.Class && !q.static(f, fn) &&
+	if class := f.homeOf(fn); fn.Kind() == syntax.Function && class.Kind() == syntax.Class && !q.unbound(f, fn) &&
 		first(fn.All(syntax.PartParameters)) == ds[0].from {
 		return class
 	}
 	return syntax.Node{}
 }
 
-// static reports whether a function in a class body gets no object.
-func (q *query) static(f *file, fn syntax.Node) bool {
+// unbound reports whether a function in a class body gets no object.
+func (q *query) unbound(f *file, fn syntax.Node) bool {
 	return fn.Has(syntax.IsStatic) || slices.ContainsFunc(fn.All(syntax.PartAnnotations), func(a syntax.Node) bool {
 		return slices.Contains(f.rules.MemberSelf.Static, q.identity(a).FullName())
 	})

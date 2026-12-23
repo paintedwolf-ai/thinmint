@@ -15,6 +15,15 @@ type step struct {
 	at    syntax.Node // where it is named
 	base  Identity    // set if parts is empty
 	depth int
+	// static says that the step gives the members of the class itself, where an
+	// object does not have them.
+	static bool
+}
+
+// line is a class as its objects have it, or as it is itself.
+type line struct {
+	class  syntax.Node
+	static bool
 }
 
 // Lineage lists a class and the bases it inherits from, in the order members
@@ -96,25 +105,51 @@ func (p *Program) partsOf(class syntax.Node) []part {
 
 // lineage lists a class and its bases. A base that several share stands after
 // all of them.
-func (q *query) lineage(class syntax.Node) []step {
-	if got, ok := q.lines.Load(class); ok {
+func (q *query) lineage(class syntax.Node) []step { return q.sided(class, false) }
+
+// sided is the lineage of the objects of a class, or of the class itself where
+// the two have different members.
+func (q *query) sided(class syntax.Node, static bool) []step {
+	f := q.fileOf(class)
+	static = static && f != nil && f.rules.MemberStatic == language.Apart
+	if got, ok := q.lines.Load(line{class, static}); ok {
 		return got.([]step)
 	}
 	var steps []step
-	busy := map[syntax.Node]bool{}
-	var add func(syntax.Node, int)
-	add = func(n syntax.Node, depth int) {
+	busy := map[line]bool{}
+	var add func(syntax.Node, bool, int)
+	add = func(n syntax.Node, static bool, depth int) {
 		parts := q.partsOf(n)
-		if busy[n] || len(parts) == 0 {
+		key := line{n, static}
+		if busy[key] || len(parts) == 0 {
 			return
 		}
-		busy[n] = true
-		defer delete(busy, n)
-		steps = append(steps, step{parts: parts, at: n, depth: depth})
+		busy[key] = true
+		defer delete(busy, key)
+		mixed := func(how language.Choice) {
+			for _, m := range mixes(parts, how) {
+				if q.fileOf(m).isSelf(m) {
+					add(n, false, depth+1)
+				} else if id := q.identity(m); id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
+					add(id.Decl, false, depth+1)
+				} else {
+					steps = append(steps, step{at: m, base: id, depth: depth + 1})
+				}
+			}
+		}
+		if !static {
+			mixed(language.Before)
+		}
+		steps = append(steps, step{parts: parts, at: n, depth: depth, static: static})
+		if static {
+			mixed(language.Class)
+		} else {
+			mixed(language.After)
+		}
 		for _, b := range q.bases(parts) {
 			id := q.identity(b)
 			if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
-				add(id.Decl, depth+1)
+				add(id.Decl, static, depth+1)
 				continue
 			}
 			if id.Outcome == Definite {
@@ -122,11 +157,16 @@ func (q *query) lineage(class syntax.Node) []step {
 			}
 			steps = append(steps, step{at: b, base: id, depth: depth + 1})
 		}
+		if q.fileOf(n).reopens() && q.fileOf(n).homeOf(n).Kind() == syntax.Module {
+			if id, ok := q.implicit(q.fileOf(n), n.Name()); ok { // a class of the language that the tree opens
+				steps = append(steps, step{at: n, base: id, depth: depth + 1})
+			}
+		}
 	}
-	add(class, 0)
+	add(class, static, 0)
 	steps = lastOnly(steps)
 	if q.cycle == math.MaxInt {
-		q.lines.Store(class, steps)
+		q.lines.Store(line{class, static}, steps)
 	}
 	return steps
 }
@@ -134,7 +174,9 @@ func (q *query) lineage(class syntax.Node) []step {
 func lastOnly(steps []step) []step {
 	var out []step
 	for i, s := range steps {
-		again := func(later step) bool { return len(later.parts) > 0 && later.parts[0] == s.parts[0] }
+		again := func(later step) bool {
+			return len(later.parts) > 0 && later.parts[0] == s.parts[0] && later.static == s.static
+		}
 		if len(s.parts) == 0 || !slices.ContainsFunc(steps[i+1:], again) {
 			out = append(out, s)
 		}
@@ -183,6 +225,9 @@ func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl,
 		steps = slices.Clone(steps)
 		slices.SortStableFunc(steps, func(a, b step) int { return a.depth - b.depth })
 	}
+	if ds := q.ownFields(steps, name, r, to); len(ds) > 0 {
+		return ds, nil
+	}
 	for _, s := range steps {
 		if s.depth > depth {
 			break
@@ -191,13 +236,43 @@ func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl,
 			open = append(open, Base{At: s.at, Identity: s.base})
 			continue
 		}
-		if own := q.own(s.parts, name, r, to); len(own) > 0 {
+		own := q.own(s.parts, name, r, to)
+		if q.fileOf(s.at).rules.MemberStatic == language.Apart {
+			own = slices.DeleteFunc(own, func(d *decl) bool { return q.fileOf(d.node).static(d) != s.static })
+		}
+		if len(own) > 0 {
 			ds = append(ds, own...)
 			if !embedded {
 				break
 			}
 			depth = s.depth
 		}
+		for _, p := range s.parts {
+			if at := slices.IndexFunc(p.node.All(syntax.PartMembers), func(m syntax.Node) bool { return m.Kind() == syntax.Opaque }); at >= 0 {
+				open = append(open, Base{At: p.node.All(syntax.PartMembers)[at], Identity: unknown("a part of the class is not modeled")})
+			}
+		}
 	}
 	return ds, open
+}
+
+// ownFields lists the fields that an object has itself. Where objects and
+// classes have their members apart, those win over every method, also over one
+// of a class further down.
+func (q *query) ownFields(steps []step, name string, r role, to *file) []*decl {
+	if q.fileOf(steps[0].at).rules.MemberStatic != language.Apart || steps[0].static {
+		return nil
+	}
+	for i, s := range steps {
+		if len(s.parts) == 0 {
+			return nil // it can have a field too, and is asked in its turn
+		}
+		own := slices.DeleteFunc(q.own(s.parts, name, r, to), func(d *decl) bool {
+			return d.kind != field || d.from.Kind() != syntax.Field || q.fileOf(d.node).static(d)
+		})
+		if len(own) > 0 && i > 0 {
+			return own
+		}
+	}
+	return nil
 }

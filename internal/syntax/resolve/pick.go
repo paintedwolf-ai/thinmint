@@ -16,6 +16,10 @@ const (
 func (q *query) pick(ds []*decl, a asking) Identity {
 	f := q.fileOf(ds[0].node)
 	values := func(d *decl) bool { return d.holdsValue() && d.home == ds[0].home }
+	ds = withValue(ds)
+	if a.role == functionSpace && slices.Contains(f.rules.ScopeSpaces, language.Type) && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function }) {
+		ds = slices.DeleteFunc(slices.Clone(ds), func(d *decl) bool { return d.kind == class }) // it can not be called as well
+	}
 	switch {
 	case len(ds) == 1:
 		return q.declared(f, ds[0])
@@ -31,11 +35,31 @@ func (q *query) pick(ds []*decl, a asking) Identity {
 			return q.declared(q.fileOf(fits[0].node), fits[0])
 		}
 	}
+	if !f.ordered() && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == variable }) && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function }) {
+		id := unknown(reworked)
+		for _, d := range ds {
+			id.Candidates = append(id.Candidates, d.node)
+		}
+		return id
+	}
 	var ids []Identity
 	for _, d := range live(ds, f) {
 		ids = append(ids, q.declared(q.fileOf(d.node), d))
 	}
 	return agree(ids, several)
+}
+
+// withValue drops a variable that is only named beside a function: it keeps the
+// function. One with a value replaces it, wherever the function stands, if the
+// language has functions before all else.
+func withValue(ds []*decl) []*decl {
+	if all(ds, func(d *decl) bool { return d.kind != function }) || all(ds, func(d *decl) bool { return d.kind != variable }) {
+		return ds
+	}
+	named := func(d *decl) bool {
+		return d.kind == variable && d.from.Kind() == syntax.Binding && len(d.from.All(syntax.PartValues)) == 0
+	}
+	return slices.DeleteFunc(slices.Clone(ds), named)
 }
 
 func all[T any](list []T, holds func(T) bool) bool {
@@ -45,7 +69,7 @@ func all[T any](list []T, holds func(T) bool) bool {
 // live drops the declarations that a later one always replaces. Where they take
 // effect in order, only those that reach the place are left already.
 func live(ds []*decl, f *file) []*decl {
-	if f.rules.ScopeRedeclares != language.Reuses || f.ordered() {
+	if !ds[0].macro && f.rules.ScopeRedeclares != language.Reuses || f.ordered() {
 		return ds
 	}
 	for i := len(ds) - 1; i > 0; i-- {
@@ -142,12 +166,24 @@ func (q *query) declared(f *file, d *decl) Identity {
 		return id
 	case removal:
 		return Identity{Reason: removed, Binding: own.Binding}
+	case alias:
+		return q.renamed(f, d)
+	case reworks:
+		return Identity{Reason: remade, Binding: own.Binding}
 	case function:
+		if len(q.assignments(f, d)) > 0 {
+			return Identity{Reason: reworked, Binding: own.Binding, Candidates: []syntax.Node{d.node}}
+		}
 		if d.home.Kind() == syntax.Module {
 			own = own.rewritten(saidBy(q.outsideWrites(d.home, d.name)))
 		}
 		return q.marked(f, d, own)
 	case class:
+		if d.node.Attr(syntax.AttrForm) == "namespace" && f.rules.ImportPath.By == language.Module {
+			id := q.module(d.node)
+			id.Binding = own.Binding
+			return id
+		}
 		if d.node.Attr(syntax.AttrForm) == "alias" {
 			if id := q.identity(first(d.node.All(syntax.PartBases))); id.Outcome != Unknown {
 				id.Binding = own.Binding
@@ -298,7 +334,7 @@ func (q *query) nameOf(v syntax.Node) (Identity, bool) {
 		return Identity{Outcome: Definite, Decl: v}, true
 	case syntax.Name, syntax.Member:
 		id := q.identity(v)
-		return id, id.names()
+		return id, id.names() && !gives(q.fileOf(v), v, id)
 	case syntax.Call:
 		return q.loaded(q.fileOf(v), v)
 	}

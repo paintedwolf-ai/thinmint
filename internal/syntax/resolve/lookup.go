@@ -73,9 +73,15 @@ func (c *climb) around(from syntax.Node) (Identity, bool) {
 				return id, true
 			}
 			if s.Attr(syntax.AttrForm) == "namespace" && f.rules.ImportPath.By == language.Module {
+				if id, ok := c.starred(s); ok {
+					return id, true
+				}
 				return Identity{}, false // a module sees nothing of the module around it
 			}
 		} else if id, ok := c.seen(s, c.visible(s, part)); ok {
+			return id, true
+		}
+		if id, ok := c.starred(s); ok {
 			return id, true
 		}
 		switch s.Kind() {
@@ -109,6 +115,9 @@ func (c *climb) outside(s, from syntax.Node) bool {
 func (c *climb) seen(s syntax.Node, got sight) (Identity, bool) {
 	owns := s.Kind() == syntax.Function || s.Kind() == syntax.Lambda
 	if got.spent && owns {
+		return unknown(unset), true
+	}
+	if got.early {
 		return unknown(unset), true
 	}
 	if got.spent || len(got.ds) == 0 {
@@ -211,18 +220,35 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		}
 	}
 	var seen, later []*decl
+	early, inDefault := false, c.inDefault(s)
 	for _, d := range own.of(c.file, c.name) {
-		if !c.file.holds(d, c.role) || c.covered(s, d) || part == syntax.PartOver && d.from == s {
+		if d.from == c.at || !c.file.holds(d, c.role) || c.covered(s, d) || part == syntax.PartOver && d.from == s || inDefault && !d.header {
 			continue
 		}
 		if s.Kind() == syntax.Class && part != "" && !d.header {
 			continue
 		}
-		if c.file.before(d, c.at, s) {
+		if _, constant := c.compared(c.file, d); constant {
+			continue
+		}
+		if inDefault && d.kind == parameter && d.from.Span().End > c.at.Span().Start {
+			early = early || len(c.file.rules.ScopeHoists.Owns) > 0
+			continue // a parameter that comes later
+		}
+		owned := !c.ran && c.role != typeSpace && slices.Contains(c.file.rules.ScopeHoists.Owns, hoisted[d.kind]) && !slices.Contains(c.file.hoists(s), hoisted[d.kind])
+		if owned && (!c.file.before(d, c.at, s) || otherArm(s, d.from, c.at)) {
+			early = true
+		} else if c.file.before(d, c.at, s) {
 			seen = append(seen, d)
 		} else if slices.Contains(c.file.rules.ScopeHoists.Later, hoisted[d.kind]) {
 			later = append(later, d)
 		}
+	}
+	if early && len(seen) == 0 {
+		return sight{early: true}
+	}
+	if n := len(seen); n > 1 && seen[n-1].macro {
+		seen = live(seen, c.file)
 	}
 	switch {
 	case c.file.ordered() && len(seen)+len(later) > 0:
@@ -231,6 +257,38 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		return sight{ds: later}
 	}
 	return sight{ds: seen}
+}
+
+// inDefault reports whether the place is in the default of a parameter of a
+// function, which sees no name of the body.
+func (c *climb) inDefault(s syntax.Node) bool {
+	return (s.Kind() == syntax.Function || s.Kind() == syntax.Lambda) && slices.ContainsFunc(s.All(syntax.PartParameters), func(p syntax.Node) bool {
+		return within(c.at, p.One(syntax.PartDefault))
+	})
+}
+
+// compared is the constant that a bare name in a pattern stands for. The name
+// declares something only if there is none.
+func (q *query) compared(f *file, d *decl) (Identity, bool) {
+	if !d.compares || f.rules.PatternName != language.Constant || q == nil {
+		return Identity{}, false
+	}
+	id, ok := q.lookup(asking{file: f, name: d.name, at: d.from, role: valueSpace})
+	switch {
+	case !ok:
+		return Identity{}, false
+	case id.Outcome == External:
+		return id, true
+	case id.Outcome != Definite:
+		return Identity{}, false
+	}
+	in := id.Decl.Parent()
+	return id, id.Decl.Kind() == syntax.Class || in.Valid() && in.Kind() == syntax.Binding && in.Has(syntax.IsConstant)
+}
+
+// otherArm reports whether two places are in different arms of a branch.
+func otherArm(branch, a, b syntax.Node) bool {
+	return branch.Kind() == syntax.Branch && !slices.ContainsFunc(branch.All(syntax.PartArms), func(arm syntax.Node) bool { return within(a, arm) && within(b, arm) })
 }
 
 // of lists what a node declares for a name, also where case does not matter.
@@ -269,6 +327,9 @@ var hoisted = map[declKind]language.Choice{
 // before reports whether a declaration has its effect where a name is used.
 // Where a function owns its locals, a name has one meaning in all of it.
 func (f *file) before(d *decl, use, s syntax.Node) bool {
+	if d.macro {
+		return d.from.Span().End <= use.Span().Start
+	}
 	if d.header || f.rules.ScopeLocals == language.Function && f.rules.NameCalls != language.Yes ||
 		slices.Contains(f.hoists(s), hoisted[d.kind]) {
 		return true
@@ -280,6 +341,9 @@ func (f *file) before(d *decl, use, s syntax.Node) bool {
 	case syntax.Binding, syntax.Import:
 		if f.rules.ScopeAssignment == language.Declares {
 			return d.node.Span().Start <= at
+		}
+		if f.rules.ScopeHoists.Itself {
+			return d.node.Span().End <= at
 		}
 		return declared.End <= at
 	}

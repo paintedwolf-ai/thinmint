@@ -6,6 +6,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -44,8 +45,20 @@ func project(t *testing.T, tables rows, files map[string]string) *Program {
 	return New(trees, support, tables, nil)
 }
 
-func surfaceOf(name string) *language.Surface {
+// answering has every surface as if its names were resolved already, so that
+// the cases say what the resolver answers before anything else can use it.
+var answering = sync.OnceValue(func() []*language.Surface {
+	var out []*language.Surface
 	for _, s := range language.Surfaces() {
+		one := *s
+		one.Unresolved = ""
+		out = append(out, &one)
+	}
+	return out
+})
+
+func surfaceOf(name string) *language.Surface {
+	for _, s := range answering() {
 		if slices.Contains(s.Extensions, path.Ext(name)) {
 			return s
 		}

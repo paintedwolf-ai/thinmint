@@ -90,6 +90,20 @@ const (
 	Body        Choice = "body"
 	Around      Choice = "around"
 	Throw       Choice = "throw"
+	Shared      Choice = "shared"
+	Apart       Choice = "apart"
+	After       Choice = "after"
+	Before      Choice = "before"
+	Reader      Choice = "reader"
+	Writer      Choice = "writer"
+	Accessor    Choice = "accessor"
+	Alias       Choice = "alias"
+	Removes     Choice = "removes"
+	Hides       Choice = "hides"
+	Both        Choice = "both"
+	Refines     Choice = "refines"
+	Uses        Choice = "uses"
+	Keeps       Choice = "keeps"
 	Abort       Choice = "abort"
 )
 
@@ -111,7 +125,7 @@ type ScopeRules struct {
 	ScopeHoists     Hoists   `doc:"scope.hoists,required"`
 	ScopeMembers    Choice   `doc:"scope.members,required" oneof:"bare qualified"`
 	ScopeFiles      Choice   `doc:"scope.files,required" oneof:"file package module loaded"`
-	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function type macro instance"`
+	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function method type macro instance"`
 	ScopeImplicit   []string `doc:"scope.implicit,required"`                           // the names a lambda without parameters supplies
 	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`     // where the default and the type of a parameter are read
 	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"`   // what a type argument of a receiver does
@@ -125,6 +139,8 @@ type Hoists struct {
 	Class    []Choice `doc:"class" oneof:"functions types bindings constants imports"`
 	Function []Choice `doc:"function" oneof:"functions types bindings constants imports"` // what a function owns apart from its blocks
 	Block    []Choice `doc:"block" oneof:"functions types bindings constants imports"`
+	Owns     []Choice `doc:"owns" oneof:"functions types bindings constants imports"`  // hide what is further out before they have a value
+	Itself   bool     `doc:"itself"`                                                   // a local is visible in its own value
 	Later    []Choice `doc:"later" oneof:"functions types bindings constants imports"` // visible only to a function inside, which runs later
 }
 
@@ -151,13 +167,18 @@ type NameRules struct {
 	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
 	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`
-	NamePath       NamePath `doc:"name.path,required"`
-	NameCalls      Choice   `doc:"name.calls,required" oneof:"yes no"`
-	NameCase       []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case
-	NameReplaces   Choice   `doc:"name.replaces,required" oneof:"yes no"`            // whether an annotation can put something else in place of what it marks
-	NameSuffix     string   `doc:"name.suffix,required"`                             // empty when annotations have none
-	ElementHost    Choice   `doc:"element.host,required" oneof:"lower none"`         // which element names never refer to a local
-	PatternName    Choice   `doc:"pattern.name,required" oneof:"binds constant"`
+	MemberStatic   Choice   `doc:"member.static,required" oneof:"shared apart"`
+	// MemberCalls has the functions that change the members of the class around the call.
+	MemberCalls   map[string]Choice `doc:"member.calls,required" oneof:"after before class reader writer accessor alias removes hides both refines uses keeps"`
+	MemberRebinds []string          `doc:"member.rebinds,required"` // functions that run a block on another object
+
+	NamePath     NamePath `doc:"name.path,required"`
+	NameCalls    Choice   `doc:"name.calls,required" oneof:"yes no"`
+	NameCase     []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case
+	NameReplaces Choice   `doc:"name.replaces,required" oneof:"yes no"`            // whether an annotation can put something else in place of what it marks
+	NameSuffix   string   `doc:"name.suffix,required"`                             // empty when annotations have none
+	ElementHost  Choice   `doc:"element.host,required" oneof:"lower none"`         // which element names never refer to a local
+	PatternName  Choice   `doc:"pattern.name,required" oneof:"binds constant"`
 }
 
 // ValueRules say what values are and how they compare.
@@ -192,6 +213,9 @@ type ImportPath struct {
 	Bundled    []string            `doc:"bundled"`    // directories that hold copies of other packages by their paths
 	Configured []string            `doc:"configured"` // starts of a path that the project's configuration gives a meaning
 	Tests      []string            `doc:"tests"`      // ends of the names of files that are only built with the tests beside them
+	Ignored    []string            `doc:"ignored"`    // starts of the names of files that no build reads
+	Versioned  bool                `doc:"versioned"`  // a last part such as v2 is a version, and the part before it the name
+	Stated     string              `doc:"stated"`     // the annotation that names the file of a module
 	Library    Library             `doc:"library"`
 }
 
@@ -245,6 +269,8 @@ type Self struct {
 	Base           []string `doc:"base"`
 	Type           []string `doc:"type"`
 	FirstParameter bool     `doc:"first_parameter"`
+	Passes         []string `doc:"passes"` // types that pass the members of what they hold on
+	Shares         string   `doc:"shares"` // the member of a class that holds what its objects share
 	Static         []string `doc:"static"` // annotations that make a method without an object
 }
 
@@ -256,6 +282,7 @@ type Construct struct {
 	Constructor string   `doc:"constructor"` // the declaration that runs, such as initialize
 	Allocator   string   `doc:"allocator"`   // a declaration that can give another object, such as __new__
 	Meta        string   `doc:"meta"`        // the option of a class that names the type of the class itself
+	Classes     []string `doc:"classes"`     // types whose instances are classes
 	Maker       string   `doc:"maker"`       // the member of that type which runs when the class is called
 }
 

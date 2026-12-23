@@ -178,7 +178,7 @@ class Config:
     def run(self): pass
 --- t.py
 from base import Config
-class Config(Config): 
+class Config(Config):
     pass
 Config().run()  #? Config().run
 
@@ -1363,3 +1363,50 @@ def h(): pass
 --- t.py
 import p
 p.a #? p.a
+
+=== function defined again after a call that reaches the first
+none: t.py:1, then t.py:5
+--- t.py
+def g(): return 1
+def f():
+    return g()  #? g
+f()
+def g(): return 2
+
+=== function defined again before any call
+is: t.py:4 function
+--- t.py
+def g(): return 1
+def f():
+    return g()  #? g
+def g(): return 2
+f()
+
+=== method that a class below a computed base replaces
+is: t.py:3 function
+runs: t.py:8 function
+--- t.py
+def extra(c): return c
+class A:
+    def run(self): return 1
+    def go(self):
+        return self.run()  #? self.run
+
+class B(extra(A)):
+    def run(self): return 2
+B().go()
+
+=== method that only one constructor replaces, in a class with another below it
+is: t.py:5 function
+written: t.py:4
+--- t.py
+def other(): return 1
+class A:
+    def __init__(self):
+        self.run = other
+    def run(self): return 2
+    def go(self):
+        return self.run()  #? self.run
+class B(A):
+    def __init__(self): pass
+B().go()

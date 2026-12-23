@@ -20,6 +20,8 @@ const (
 	class
 	imported
 	removal
+	alias   // another name for a function of the class
+	reworks // a call that may put something else in place of a function
 )
 
 // decl is one place that gives a name a meaning. A variable has one for each
@@ -43,6 +45,8 @@ type decl struct {
 	compares bool
 	// header says that the name is seen in the whole declaration and is no member.
 	header bool
+	// both says that a function belongs to the objects and to the class itself.
+	both bool
 }
 
 func (d *decl) binding(rules *language.Rules) Binding {
@@ -77,6 +81,10 @@ type file struct {
 	members  map[string][]*decl    // assignments to members, by the member's name
 	globals  []*decl
 	classes  []syntax.Node
+	mixes    map[syntax.Node][]mix // types whose members a class takes in
+	singles  map[string]bool       // names of objects that get members of their own
+	refined  []string              // members that a file changes for those that ask for it
+	refines  bool                  // it asks for them
 
 	late     []func() // names whose owner is known only once the whole file is read
 	excluded bool     // no build has the file
@@ -92,13 +100,15 @@ type walker struct{ *file }
 func newFile(t *syntax.Tree) *file {
 	f := &file{
 		tree: t, path: t.Path(), rules: &t.Surface().Rules, root: t.Root(),
-		scopes: map[syntax.Node]*scope{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, members: map[string][]*decl{},
+		scopes: map[syntax.Node]*scope{}, mixes: map[syntax.Node][]mix{}, singles: map[string]bool{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, members: map[string][]*decl{},
 	}
 	walker{f}.visit(f.root, place{f.root, f.root, syntax.Node{}})
 	for _, add := range f.late {
 		add()
 	}
-	f.excluded = f.left()
+	if f.excluded = f.left() || f.ignored(); !f.excluded && len(f.rules.BuildNames) > 0 {
+		f.prune()
+	}
 	f.exportList = sync.OnceValues(f.readExports)
 	return f
 }
@@ -192,7 +202,7 @@ func (w walker) visit(n syntax.Node, at place) {
 			w.children(n, at) // the parameters and the body share one scope
 			return
 		}
-		if at.block.Kind() == syntax.Branch && at.block.Attr(syntax.AttrDecided) == "build" {
+		if up := at.block; up.Kind() == syntax.Branch && (up.Attr(syntax.AttrDecided) == "build" || n.Parent().Kind() == syntax.Arm && n.Parent().Parent() == up) {
 			w.children(n, at)
 			return
 		}
@@ -206,10 +216,15 @@ func (w walker) visit(n syntax.Node, at place) {
 	case syntax.Conversion:
 		w.targets(n.One(syntax.PartPattern), &decl{from: n, home: w.home("", at), compares: true})
 		w.children(n, at)
+	case syntax.Name:
+		if w.reopens() && w.rules.MemberCalls[n.Name()] == language.Both && at.function.Kind() == syntax.Class && n.Parent().Kind() != syntax.Call {
+			w.late = append(w.late, func() { w.shared(at.function, n, nil) })
+		}
 	case syntax.Call:
 		if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Name && w.rules.ImportCalls[callee.Name()] != "" {
 			w.loads = append(w.loads, n)
 		}
+		w.reshapes(n, at)
 		w.children(n, at)
 	default:
 		w.children(n, at)
@@ -248,6 +263,9 @@ func (w walker) function(n syntax.Node, at place) {
 	if extends {
 		d.typ = receiver.One(syntax.PartType)
 		w.added = append(w.added, d)
+	}
+	if at.function.Kind() == syntax.Function && w.reopens() {
+		d.home = w.instance(at)
 	}
 	if !extends || at.class.Valid() || w.rules.ImportPath.By == language.Declared {
 		w.add(d)
@@ -312,6 +330,13 @@ func (w walker) class(n syntax.Node, at place) {
 	d := &decl{kind: class, name: n.Name(), node: n, from: n, home: w.home("", at)}
 	if n.Attr(syntax.AttrForm) == "extension" {
 		d.typ = n.One(syntax.PartExtends)
+		if w.reopens() && at.class.Valid() && w.isSelf(d.typ.One(syntax.PartName)) {
+			w.children(n, place{n, at.class, at.class})
+			return
+		}
+		if name := lastName(d.typ); w.reopens() && !capital(name) {
+			w.singles[name] = true
+		}
 		w.added = append(w.added, d)
 	} else {
 		w.add(d)
@@ -357,8 +382,13 @@ func (w walker) branch(n syntax.Node, at place) {
 	}
 	outer := w.nested(n, at)
 	w.optional(n.One(syntax.PartSubject), outer)
+	// Arms that all run on into the next share one scope.
+	one := all(n.All(syntax.PartArms), func(a syntax.Node) bool { return a.Has(syntax.IsFalls) })
 	for _, arm := range n.All(syntax.PartArms) {
 		inner := w.nested(arm, at)
+		if one {
+			inner = w.nested(n, at)
+		}
 		tests := inner
 		if n.Has(syntax.IsBindsAfter) {
 			tests = at

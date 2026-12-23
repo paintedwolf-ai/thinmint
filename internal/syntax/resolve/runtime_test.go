@@ -230,7 +230,7 @@ var g = struct{ limit int }{limit: 1} //7
 		{"//2", "limit", "a.go:6 field"},
 		{"//3", "limit", "a.go:5 name"},
 		{"//4", "limit", "a.go:6 field"},
-		{"//5", "Timeout", "external net/http.Client.Timeout assumed"},
+		{"//5", "Timeout", "external net/http.Client.Timeout"},
 		{"//6", "limit", "unknown"},
 		{"//7", "limit", "a.go:15 field"},
 	})
