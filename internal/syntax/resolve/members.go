@@ -238,14 +238,15 @@ func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identi
 	if id := q.submodule(f, name); id.Reason != absent {
 		return id
 	}
-	id, open, ok := q.supplied(f, wilds, name, r, syntax.Node{})
+	got := q.supplied(f, wilds, name, r, syntax.Node{})
 	switch {
-	case ok:
-		return id
+	case got.ok:
+		return got.id
 	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
 		return unknown(unsure)
-	case len(open) > 0:
-		if id = q.only(f, open, name); id.Outcome != Unknown {
+	case len(got.open) > 0:
+		id := q.only(f, got.open, name)
+		if id.Outcome != Unknown {
 			return id
 		}
 		return unknown(unsure, id.Candidates...)

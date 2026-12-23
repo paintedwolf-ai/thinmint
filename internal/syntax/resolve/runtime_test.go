@@ -233,7 +233,8 @@ func TestNamesInsideAModuleThatComputesSome(t *testing.T) {
 }
 
 // A module that writes the table of its names can bring any name with a
-// wildcard import. One that it nowhere names is assumed not to come from there.
+// wildcard import. One that it nowhere names is assumed not to come from there. A
+// name that it gives only if some code ran does not replace an earlier one.
 func TestLaterImportOfAFileThatCanHoldAnyName(t *testing.T) {
 	t.Parallel()
 	const table = "for key in found: globals()[key] = found[key]\n"
@@ -253,6 +254,12 @@ func TestLaterImportOfAFileThatCanHoldAnyName(t *testing.T) {
 		"set_from": table,
 		"listed":   "__all__ = ['other']\n" + table,
 		"sure":     "def sort(): pass\n",
+		"twice":    "if len:\n    def sort(): pass\ndef sort(): pass\n",
+		"onward":   "from sure import *\n",
+		"may":      "if len:\n    def sort(): pass\n",
+		"may_try":  "try:\n    from fast import sort\nexcept ImportError: pass\n",
+		"may_pass": "from may import *\n",
+		"may_load": "if len:\n    from sure import *\n",
 	}
 	files := map[string]string{"sets.py": "import set_from\nset_from.sort = len\n"}
 	for name, text := range later {
@@ -280,6 +287,10 @@ func TestLaterImportOfAFileThatCanHoldAnyName(t *testing.T) {
 			expect(t, p, file, []want{{"#1", "sort", own(name, "")}, {"#2", "math.prod", "external math.prod"}})
 		case "sure":
 			expect(t, p, file, []want{{"#1", "sort", "sure.py:1 function"}, {"#2", "math.prod", "external math.prod"}})
+		case "twice":
+			expect(t, p, file, []want{{"#1", "sort", "twice.py:3 function"}})
+		case "onward":
+			expect(t, p, file, []want{{"#1", "sort", "sure.py:1 function"}})
 		default:
 			expect(t, p, file, []want{{"#1", "sort", "unknown"}})
 		}

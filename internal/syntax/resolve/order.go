@@ -274,14 +274,14 @@ func (q *importing) overtaken(f *file, id Identity, wilds []*decl, name string, 
 	if len(wilds) == 0 {
 		return id
 	}
-	other, open, ok := q.supplied(f, wilds, name, r, syntax.Node{})
+	other := q.supplied(f, wilds, name, r, syntax.Node{})
 	switch {
-	case ok && !all(wilds, func(w *decl) bool { return w.conditional(syntax.Node{}) }):
-		return other
-	case ok:
-		return agree([]Identity{id, other}, several)
-	case len(open) > 0:
-		return q.later(open, id, name, r, sure)
+	case other.sure:
+		return other.id
+	case other.ok:
+		return agree([]Identity{id, other.id}, several)
+	case len(other.open) > 0:
+		return q.later(other.open, id, name, r, sure)
 	}
 	return id
 }
