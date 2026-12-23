@@ -53,7 +53,8 @@ class Cart:
     def total(self):
         return len(self.items)
 `
-	pyHead = `from unittest.mock import patch
+	pyHead = `import os
+from unittest.mock import patch
 
 import pytest
 import shop
@@ -70,6 +71,12 @@ def work(x):
     if x < 0:
         raise ValueError("work")
     return x
+
+
+def late():
+    if os.environ.get("LATE"):
+        raise ValueError("late")
+    return os.environ.get("NAME")
 
 
 def plain(x):
@@ -137,12 +144,12 @@ var claims = []claim{
 
 	// A check behind the call that has to fail. Its own failure is no ValueError,
 	// but an unknown type may take it.
-	{"behind a narrow type", "py", "T409", "match", "with pytest.raises(ValueError):\n        x = work(shop.price(-1))\n        assert x == 1"},
-	{"behind two narrow types", "py", "T409", "match", "with pytest.raises((ValueError, KeyError)):\n        x = work(shop.price(-1))\n        assert x == 1"},
-	{"behind the widest type", "py", "T409", "clear", "with pytest.raises(Exception):\n        x = work(shop.price(-1))\n        assert x == 1"},
-	{"behind an outside type", "py", "T409", "unknown", "with pytest.raises(other.Exception):\n        x = work(shop.price(-1))\n        assert x == 1"},
-	{"behind a type that nothing declares", "py", "T409", "unknown", "with pytest.raises(CustomError):\n        x = work(shop.price(-1))\n        assert x == 1"},
-	{"behind a known and an unknown type", "py", "T409", "unknown", "with pytest.raises((ValueError, other.Error)):\n        x = work(shop.price(-1))\n        assert x == 1"},
+	{"behind a narrow type", "py", "T409", "match", "with pytest.raises(ValueError):\n        x = late()\n        assert x == 1"},
+	{"behind two narrow types", "py", "T409", "match", "with pytest.raises((ValueError, KeyError)):\n        x = late()\n        assert x == 1"},
+	{"behind the widest type", "py", "T409", "clear", "with pytest.raises(Exception):\n        x = late()\n        assert x == 1"},
+	{"behind an outside type", "py", "T409", "unknown", "with pytest.raises(other.Exception):\n        x = late()\n        assert x == 1"},
+	{"behind a type that nothing declares", "py", "T409", "unknown", "with pytest.raises(CustomError):\n        x = late()\n        assert x == 1"},
+	{"behind a known and an unknown type", "py", "T409", "unknown", "with pytest.raises((ValueError, other.Error)):\n        x = late()\n        assert x == 1"},
 	{"behind a call that never fails", "py", "T409", "clear", "with pytest.raises(ValueError):\n        x = work(1)\n        assert x == 1"},
 
 	// A handler that may take the failure of a check.
