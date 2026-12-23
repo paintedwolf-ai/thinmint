@@ -1221,9 +1221,9 @@ func TestResourceMayFail(t *testing.T) {
 	}
 }
 
-// TestCheckOfAFailureRuns verifies Contract 1 execution reachability for
-// expected-failure checks: activation after setup is distinct from accepting a
-// failure, satisfying the check, and continuing beyond it.
+// TestCheckOfAFailureRuns verifies execution reachability for expected-failure
+// checks: activation after setup is distinct from accepting a failure,
+// satisfying the check, and continuing beyond it.
 func TestCheckOfAFailureRuns(t *testing.T) {
 	const defs = "import pytest\nimport vendor\nfrom shop import total\n\ndef fails(x):\n    if x < 0:\n        raise ValueError('x')\n    raise RuntimeError('y')\n\ndef boom():\n    raise KeyError('setup')\n\ndef test_total():\n"
 	type want struct{ on, known bool }

@@ -281,8 +281,10 @@ func (w *ways) catch(l leaving, accepts verdict) flow {
 			f.paths[i].doubted = true
 		}
 	}
-	// Whether a call throws what the handler takes is open like every failure
-	// of a call. It leaves nothing on the path unknown.
+	// A possible implicit throw keeps the path modeled (p.unknown stays false),
+	// but checks reached only after catching it are marked doubted so they are
+	// not proven to run. A doubtful catch of an explicit throw also marks the
+	// path itself unknown.
 	if accepts == perhaps && !l.exit.Implicit {
 		return f.doubtful().doubted()
 	}
