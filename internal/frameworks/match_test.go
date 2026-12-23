@@ -272,6 +272,8 @@ surfaces: [py]
 bind: [{import: m}]
 names:
   eq: {effect: check, kind: equal, options: [{at: {argument: 1}, is: [true], then: {kind: identity}}]}
+  same: eq
+  zero: {effect: check, kind: empty, options: [{at: {argument: 1}, is: [true], then: {kind: absent}}]}
 `, "")
 	m, _ := s.Row("py", external("m", "eq"))
 	ask := func(v Value) *CheckRow {
@@ -287,6 +289,11 @@ names:
 	}
 	if ask(is("true")) != yes || ask(Value{Known: true}) != no || ask(Value{Present: true}) != open {
 		t.Error("the same answer has several rows")
+	}
+	// A second name for a row does not make the next row look like it.
+	zero, _ := s.Row("py", external("m", "zero"))
+	if r, _ := zero.Check(Call{Value: func(Source) Value { return is("true") }}); r.Kind != Absent {
+		t.Errorf("another row gives %q", r.Kind)
 	}
 	if s.Until(yes, "test").During != "test" || yes.During != "" || s.Until(yes, "test") != s.Until(yes, "test") {
 		t.Error("a row with another end is not one row beside the first")
