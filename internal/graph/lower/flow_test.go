@@ -336,7 +336,7 @@ func TestConditionOnEachElement(t *testing.T) {
 		return st.N(syntax.Loop, st.A(syntax.AttrForm, "each"), st.P(syntax.PartOver, st.Name("xs")), st.P(syntax.PartTarget, st.Name("x")))
 	}
 	of := func(clauses ...draft) draft {
-		return st.N(syntax.Comprehension, st.A(syntax.AttrForm, "lazy"), st.P(syntax.PartClauses, clauses...), st.P(syntax.PartEntry, op(syntax.OpGt, st.Name("x"), st.Lit("number", "0"))))
+		return st.N(syntax.Comprehension, st.A(syntax.AttrForm, "lazy"), st.P(syntax.PartClauses, clauses...), st.P(syntax.PartEntry, st.N(syntax.Entry, st.P(syntax.PartValue, op(syntax.OpGt, st.Name("x"), st.Lit("number", "0"))))))
 	}
 	for _, c := range []struct {
 		name, kind string
@@ -358,21 +358,21 @@ func TestComparisonThatNothingAsks(t *testing.T) {
 	rows["print"] = frameworks.CheckRow{Effect: "output"}
 	defer delete(rows, "print")
 	same := func() draft { return op(syntax.OpEq, st.Name("x"), st.Name("y")) }
-	expect(t, test(func() drafts { return drafts{same(), on("check", "b")} }), "inert x,y; truthy b")
-	expect(t, test(func() drafts { return drafts{on("same", "x", "y"), on("check", "b")} }), "inert x,y; truthy b")
+	expect(t, test(func() drafts { return drafts{same(), on("check", "b")} }), "inert x,y discarded; truthy b")
+	expect(t, test(func() drafts { return drafts{on("same", "x", "y"), on("check", "b")} }), "inert x,y discarded; truthy b")
 	expect(t, test(func() drafts { return drafts{st.Let("z", same()), on("check", "b")} }), "truthy b")
 	expect(t, test(func() drafts {
 		return drafts{op(syntax.OpEq, st.Lit("number", "1"), st.Lit("number", "2")), on("check", "b")}
 	}), "truthy b")
-	expect(t, test(func() drafts { return drafts{try(st.Block(same(), on("check", "b")), handler(st.Block()))} }), "truthy b")
+	expect(t, test(func() drafts { return drafts{try(st.Block(same(), on("check", "b")), handler(st.Block()))} }), "caught throw", "caught throw; truthy b", "truthy b")
 	expect(t, test(func() drafts {
 		return drafts{when(arm(st.Block(on("print", "a")), "x")), on("check", "b")}
-	}), "truthy b", "truthy b")
+	}), "truthy b")
 	compared := func(then ...draft) func() []draft {
 		return test(func() drafts {
 			return drafts{when(st.N(syntax.Arm, st.P(syntax.PartTest, same()), st.P(syntax.PartBody, st.Block(then...)))), on("check", "b")}
 		})
 	}
-	expect(t, compared(on("print", "a")), "inert x,y; truthy b")
+	expect(t, compared(on("print", "a")), "inert x,y output_only; truthy b")
 	expect(t, compared(on("print", "a"), on("fail")), "fail", "not_equal x,y; truthy b")
 }
