@@ -1,0 +1,49 @@
+# Pest's src/PendingCalls/TestCall.php, whose methods a describe block passes on to its tests. A call that
+# is not there goes to the test case or to expect(), and it has no row.
+framework: pest
+surfaces: [php]
+bind: [{chain: pest-test}, {chain: pest-suite}]
+names:
+  only: {modifies: [focus]}
+  todo: {modifies: [skip]}
+  # A text is a message, and the test is always skipped.
+  skip:
+  - {takes: {count: [0]}, modifies: [skip]}
+  - {takes: {count: [1, 2], types: [text]}, modifies: [skip]}
+  - {takes: {count: [1, 2], types: [any]}, modifies: [skip], skip_when: "true", condition: {argument: 0}}
+  skipOnCI: {modifies: [skip], skip_when: unknown}
+  skipLocally: skipOnCI
+  skipOnPhp: skipOnCI
+  skipOnWindows: skipOnCI
+  skipOnMac: skipOnCI
+  skipOnLinux: skipOnCI
+  onlyOnWindows: skipOnCI
+  onlyOnMac: skipOnCI
+  onlyOnLinux: skipOnCI
+  throws: {modifies: [must_fail]}
+  fails: throws
+  throwsIf: {modifies: [must_fail], skip_when: "true", condition: {argument: 0}}
+  throwsUnless: {modifies: [must_fail], skip_when: "false", condition: {argument: 0}}
+  # Several arguments, or several links, are combined.
+  with:
+  - {takes: {count: [1]}, modifies: [rows], rows: {source: values, at: {argument: 0}, reach: position}}
+  - {takes: {count: [2, 3, 4]}, modifies: [rows], rows: {source: generated}}
+  depends: {modifies: [rows], rows: {source: generated}}
+  group: {modifies: [tag]}
+  assignee: group
+  covers: group
+  coversClass: group
+  coversFunction: group
+  coversNothing: group
+  coversTrait: group
+  done: group
+  flaky: group
+  issue: group
+  note: group
+  pr: group
+  references: group
+  repeat: group
+  see: group
+  throwsNoExceptions: group
+  ticket: group
+  wip: group

@@ -1,0 +1,10 @@
+# Mockery 1.6, library/Mockery.php. The second argument of mock(), which gives results, has no
+# meaning here, and neither has a text, since "alias:" and "overload:" replace the class itself.
+framework: mockery
+surfaces: [php]
+bind: [{import: \Mockery}]
+names:
+  mock:
+  - {takes: {count: [0]}, effect: double, yields: mockery-mock}
+  - {takes: {count: [1], types: [class]}, effect: double, operands: [{arguments: 0}], yields: mockery-mock}
+  spy: mock

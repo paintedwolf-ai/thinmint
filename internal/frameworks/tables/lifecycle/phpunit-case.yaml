@@ -1,0 +1,14 @@
+# PHPUnit 9.6 to 13.5: src/Util/Test.php for what is a test, src/Framework/TestCase.php and
+# src/Runner/HookMethod/HookMethodCollection.php for the order of the hooks. A method with an attribute or
+# tag Before runs ahead of setUp, and one with After runs behind tearDown.
+framework: phpunit
+surfaces: [php]
+bind: [{base: \PHPUnit\Framework\TestCase}]
+names:
+  test: {registers: test, by: convention, convention: {prefix: test, kind: member}, modifiers: [public], instance: test, result: ignored}
+  setUpBeforeClass: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
+  setUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test}
+  assertPreConditions: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test}
+  assertPostConditions: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, first: true}
+  tearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, first: true}
+  tearDownAfterClass: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope, first: true}
