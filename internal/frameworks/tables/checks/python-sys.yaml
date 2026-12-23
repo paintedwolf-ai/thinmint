@@ -4,3 +4,4 @@ surfaces: [py]
 bind: [{import: sys}]
 names:
   exit: {effect: failure, failure: throw, throws: builtins.SystemExit, operands: [{message: 0}]}
+  platform: {effect: ambient}
