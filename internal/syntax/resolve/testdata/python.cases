@@ -1954,3 +1954,47 @@ class D: pass
 def fake(self): return 2
 for name in ["go"]: setattr(D, name, fake)
 B().go() #? B().go
+
+=== method of an object whose class is replaced
+is: shop.py:2 function
+written: t.py:5
+runs: t.py:4 function
+--- t.py
+import shop
+class Fake:
+    # the class that takes its place
+    def go(self): return 2
+setattr(shop, "Cart", Fake)
+shop.Cart().go() #? shop.Cart().go
+--- shop.py
+class Cart:
+    def go(self): return 1
+
+=== method of an object in a variable whose class is replaced
+is: shop.py:2 function
+written: t.py:4
+runs: t.py:3 function
+--- t.py
+import shop
+class Fake:
+    def go(self): return 2
+shop.Cart = Fake
+cart = shop.Cart()
+cart.go() #? cart.go
+--- shop.py
+class Cart:
+    def go(self): return 1
+
+=== method of an object when another class is replaced
+is: shop.py:2 function
+runs: shop.py:2 function
+--- t.py
+import shop
+class Fake:
+    def go(self): return 2
+setattr(shop, "Order", Fake)
+shop.Cart().go() #? shop.Cart().go
+--- shop.py
+class Cart:
+    def go(self): return 1
+class Order: pass

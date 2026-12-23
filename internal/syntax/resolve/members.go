@@ -69,6 +69,7 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 		}
 	}
 	if id.names() {
+		id = id.rewritten(of.Writes) // what replaces a class or module brings members of its own
 		id = id.rewritten(slices.DeleteFunc(q.rewrites(n, object, of, name), func(at syntax.Node) bool { return at == id.Decl || q.gave(at, id) }))
 	}
 	return id
