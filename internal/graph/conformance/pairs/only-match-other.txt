@@ -8,7 +8,7 @@ pairs:
   control:
     expect: [match]
   unknown:
-    expect: [clear]
+    expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):
     return "ok"
