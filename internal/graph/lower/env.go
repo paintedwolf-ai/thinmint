@@ -29,7 +29,7 @@ type slot struct {
 }
 
 // slotOf returns the slot of a variable in the activation that owns it.
-func (w *state) slotOf(b resolve.Binding) *slot {
+func (w *scope) slotOf(b resolve.Binding) *slot {
 	return w.slot(slot{frame: w.owner(b), name: b})
 }
 

@@ -112,7 +112,7 @@ func (w *ways) exhausted() bool {
 
 // variables lists the slots of the frames that the current code sees and that
 // hold something, in the order of their first use.
-func (w *state) variables() []*slot {
+func (w *scope) variables() []*slot {
 	var out []*slot
 	for f := w.frame; f != nil; f = f.up {
 		for _, s := range w.byFrame[f] {
