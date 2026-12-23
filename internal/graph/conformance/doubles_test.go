@@ -60,6 +60,16 @@ var doubled = []struct {
 	{"echo after clearing the calls", "js", "T602", "match", "const c = vi.fn().mockReturnValue(5);\n  c.mockClear();\n  expect(c()).toBe(5);"},
 	{"echo after clearing what is set", "js", "T602", noMatch, "const c = vi.fn().mockReturnValue(5);\n  c.mockReset();\n  expect(c()).toBe(5);"},
 
+	{"any argument of an expected call", "go", "T610", "match", "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
+	{"one argument of an expected call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
+	{"a call that may come", "go", "T610", noMatch, "m.On(\"Get\", mock.Anything).Return(5).Maybe()\n\tPrice(m)\n\tm.AssertExpectations(t)"},
+	{"an expected call that nothing verifies", "go", "T610", noMatch, "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)"},
+	{"any argument of a call", "go", "T610", "match", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", mock.Anything)"},
+	{"one argument of a call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
+	{"never with any argument", "go", "T610", "clear", "Price(nil)\n\tm.AssertNotCalled(t, \"Get\", mock.Anything)"},
+	{"an expected call that is verified", "go", "T702", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
+	{"an expected call that nothing verifies", "go", "T702", noMatch, "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
+
 	{"check of a call", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
 	{"check of its record", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
 	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    shop.price(c)"},
@@ -72,6 +82,12 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 			files := map[string]string{
 				"shop.py":      "def price(x):\n    return x * 2\n\n\nasync def fetch(x):\n    return x\n",
 				"test_shop.py": "import shop\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, patch\n\n\nasync def test_it():\n    " + c.source + "\n",
+			}
+			if c.surface == "go" {
+				files = map[string]string{
+					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n",
+					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := new(store)\n\t" + c.source + "\n}\n",
+				}
 			}
 			if c.surface == "js" {
 				files = map[string]string{"shop.test.js": "import { expect, test, vi } from 'vitest';\ntest('it', () => {\n  " + c.source + "\n});\n"}

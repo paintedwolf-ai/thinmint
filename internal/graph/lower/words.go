@@ -66,6 +66,9 @@ func lacks(s checks.Step) []string {
 	if s.States != nil {
 		out = unbuilt(reflect.ValueOf(s.States).Elem().FieldByName("Meaning"), out)
 	}
+	if s.Kind == frameworks.Interaction && s.Others() == "fail" {
+		out = append(out, "others")
+	}
 	if s.Joined == checks.JoinOr {
 		out = append(out, "joins")
 	}
