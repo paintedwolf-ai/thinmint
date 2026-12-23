@@ -4,6 +4,11 @@
 framework: pytest
 surfaces: [py]
 bind: [{import: pytest}]
+derives: # outcomes.py. `except Exception` catches none of them.
+  _pytest.outcomes.OutcomeException: builtins.BaseException
+  _pytest.outcomes.Failed: _pytest.outcomes.OutcomeException
+  _pytest.outcomes.Skipped: _pytest.outcomes.OutcomeException
+  _pytest.outcomes.XFailed: _pytest.outcomes.Failed
 names:
   raises:
     effect: check
