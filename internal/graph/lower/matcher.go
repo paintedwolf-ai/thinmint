@@ -72,7 +72,7 @@ func (w operators) equality(n syntax.Node, op syntax.Operator, left, right *grap
 }
 
 // hasMatcher says that a value holds a matcher somewhere inside.
-func (w *state) hasMatcher(v *graph.Value) bool {
+func (w *knowledge) hasMatcher(v *graph.Value) bool {
 	return v != nil && holds(v) && slices.ContainsFunc(v.Args, func(a *graph.Value) bool {
 		return a != nil && (w.about[a].matcher != nil || a.Wildcard || w.hasMatcher(a))
 	})
@@ -80,7 +80,7 @@ func (w *state) hasMatcher(v *graph.Value) bool {
 
 // plainly says that a way to compare gives what plain equality does for a value
 // written in the source. No rule replays a check against any other value.
-func (w *state) plainly(by frameworks.Comparison, v *graph.Value) bool {
+func (w *knowledge) plainly(by frameworks.Comparison, v *graph.Value) bool {
 	switch by {
 	case "deep", "same_type", "identical", "own", "method":
 	default:
