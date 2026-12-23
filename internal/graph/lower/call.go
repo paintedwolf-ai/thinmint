@@ -451,7 +451,7 @@ func (w *walker) spawn(n syntax.Node) *graph.Value {
 
 // changedBeside lists what code that ran beside the test wrote to places that
 // the test can see. When it writes them is not known.
-func (w *walker) changedBeside(base *env, n syntax.Node) (out []*slot) {
+func (w *scope) changedBeside(base *env, n syntax.Node) (out []*slot) {
 	visible := func(s *slot) bool {
 		if s.frame == nil {
 			return s.ofLoss || s.object != nil && base.get(s) != nil
@@ -468,7 +468,7 @@ func (w *walker) changedBeside(base *env, n syntax.Node) (out []*slot) {
 			out = append(out, s)
 		}
 	}
-	for _, b := range w.Touches(n).Writes {
+	for _, b := range w.names.Touches(n).Writes {
 		if s := w.slotOf(b); !slices.Contains(out, s) {
 			out = append(out, s)
 		}

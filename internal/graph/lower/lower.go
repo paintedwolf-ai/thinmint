@@ -191,7 +191,7 @@ func struck() string {
 // lost is a test that was found and could not be read.
 func lost(t *lifecycle.Test, why any) *graph.Test {
 	test := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name}}
-	w := &state{maker: test, ways: ways{maker: test}}
+	w := &state{maker: test, scope: scope{ways: ways{maker: test}}}
 	w.describes(t, nil, 0)
 	w.test.Lose()
 	w.test.Unresolvable(fmt.Sprintf("reading the test failed: %v%s", why, struck()))

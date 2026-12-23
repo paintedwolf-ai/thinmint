@@ -489,11 +489,11 @@ func (w *walker) passedOn() map[*graph.Value]bool {
 }
 
 // seenBy lists what the variables hold that a function uses from around it.
-func (w *state) seenBy(c *closure) []*graph.Value {
+func (w *scope) seenBy(c *closure) []*graph.Value {
 	outer := w.frame
 	w.frame = c.up
 	var out []*graph.Value
-	touch := w.Touches(c.node)
+	touch := w.names.Touches(c.node)
 	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
 		out = append(out, w.now.env.get(w.slotOf(b)))
 	}
