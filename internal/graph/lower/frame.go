@@ -103,7 +103,8 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 }
 
 // missed takes out the paths on which a function ended before it handed over. Who
-// waited for that fails, also where the function returned.
+// waited for that fails, also where the function returned. A return after it is
+// the end of the function, and what waits goes on as it would have.
 func (w *ways) missed(base *env, c *cleaning, left []leaving, f *frame) (passed, before []leaving) {
 	apart := func(of flow) (came, not flow) {
 		came.env, not.env = of.env, of.env.push()
@@ -117,10 +118,14 @@ func (w *ways) missed(base *env, c *cleaning, left []leaving, f *frame) (passed,
 		return came, not
 	}
 	now, not := apart(w.now)
-	ended := []flow{not}
+	over, ended := []flow{now}, []flow{not}
 	for _, l := range left {
 		came, not := apart(l.flow)
-		if came.live() {
+		switch {
+		case !came.live():
+		case l.to == f.target:
+			over = append(over, came)
+		default:
 			on := l
 			on.flow = came
 			passed = append(passed, on)
@@ -139,7 +144,7 @@ func (w *ways) missed(base *env, c *cleaning, left []leaving, f *frame) (passed,
 			w.leave(leaving{by: byThrow, failure: failure{unknown: true}}, f.function)
 		}
 	})...)
-	w.now = now
+	w.now = w.join(base, over...)
 	return passed, before
 }
 
