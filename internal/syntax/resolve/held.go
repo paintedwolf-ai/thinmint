@@ -54,7 +54,7 @@ func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Co
 // It is false if other code may change that, or if it is no value of which the
 // source shows all.
 func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assumed []Assumption) {
-	q := evaluation{p.query()}
+	q := evaluation{query: p.query()}
 	f, value := q.fileOf(field), field.One(syntax.PartValue)
 	if f == nil || !value.Valid() {
 		return nil, false, nil

@@ -374,7 +374,7 @@ func (q *reopening) topmost(f *file, at syntax.Node, name string) Identity {
 		return known
 	case gone:
 		return unknown(unset)
-	case len(q.unread) > 0 && q.unreadFor(f, []string{name}):
+	case q.unread.leads(f, []string{name}):
 		return unknown(unloaded)
 	}
 	return unknown(undeclared)

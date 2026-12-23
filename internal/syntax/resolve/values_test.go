@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -472,6 +473,183 @@ func writesSized()  { sized["a"] = 1 }
 	} {
 		if got := touched(t, p, w.mark, w.text); got != w.is {
 			t.Errorf("%s %s: got %s, want %s", w.mark, w.text, got, w.is)
+		}
+	}
+}
+
+// itemsOf shows what Entries gives. An item that is no constant is its source.
+func itemsOf(c Constant, ok bool) string {
+	switch {
+	case !ok:
+		return "unknown"
+	case c.Items == nil && c.Literal.Form == "":
+		return "<" + c.At.Tree().Source(c.At.Span()) + ">"
+	case c.Items == nil:
+		return c.Literal.Value
+	}
+	var parts []string
+	for i, item := range c.Items {
+		s := itemsOf(item, true)
+		if i < len(c.Keys) {
+			s = shown(c.Keys[i], true) + ":" + s
+		}
+		parts = append(parts, s)
+	}
+	out := "[" + strings.Join(parts, " ") + "]"
+	if len(c.Shared) > 0 {
+		out += " shared"
+	}
+	return out
+}
+
+func TestEntriesOfAList(t *testing.T) {
+	t.Parallel()
+	for file, c := range map[string]struct {
+		source string
+		wants  []want
+	}{
+		"t.py": {`class Shop: pass
+LIMIT = 3
+CLASSES = [Shop, make(1), LIMIT, [2, Shop]]
+NAMED = {"a": Shop, "b": 1}
+EMPTY = []
+BADKEY = {Shop: 1}
+GROWS = [Shop]
+GROWS.append(1)
+SWAPPED = [Shop, 1]
+SWAPPED[0] = 2
+GIVEN = [Shop]
+unknown(GIVEN)
+TWICE = [Shop]
+TWICE = [1]
+SPREAD = [Shop, *others]
+ALIAS = [Shop]
+OTHER = ALIAS
+OTHER[0] = 1
+INNER = [[Shop], 1]
+INNER[0][0] = 1
+AGAIN = [Shop]
+use(CLASSES)  #1
+use(NAMED)  #2
+use(GROWS)  #3
+use(SWAPPED)  #4
+use(GIVEN)  #5
+use(TWICE)  #6
+use(SPREAD)  #7
+use(ALIAS)  #8
+use(INNER)  #9
+use(LIMIT)  #10
+for n in range(2):
+    use(AGAIN)  #11
+use(EMPTY)  #12
+use(BADKEY)  #13
+`, []want{
+			{"#1", "CLASSES", "[<Shop> <make(1)> 3 [2 <Shop>]]"}, {"#2", "NAMED", "[a:<Shop> b:1]"},
+			{"#3", "GROWS", "[<Shop>] shared"}, {"#4", "SWAPPED", "unknown"}, {"#5", "GIVEN", "[<Shop>] shared"},
+			{"#6", "TWICE", "unknown"}, {"#7", "SPREAD", "unknown"}, {"#8", "ALIAS", "unknown"}, {"#9", "INNER", "unknown"},
+			{"#10", "LIMIT", "unknown"}, {"#11", "AGAIN", "[<Shop>] shared"},
+			{"#12", "EMPTY", "[]"}, {"#13", "BADKEY", "unknown"},
+		}},
+		"t.js": {`class Shop {}
+const kept = [Shop, make(1), 2];
+const grows = [Shop];
+grows.push(1);
+const swapped = [Shop, 1];
+swapped[0] = 2;
+let twice = [Shop];
+twice = [1];
+for (const x of kept) {}  //1
+if (grows) {}  //2
+if (swapped) {}  //3
+if (twice) {}  //4
+`, []want{
+			{"//1", "kept", "[<Shop> <make(1)> 2]"}, {"//2", "grows", "[<Shop>] shared"},
+			{"//3", "swapped", "unknown"}, {"//4", "twice", "unknown"},
+		}},
+	} {
+		p := project(t, rows{}, map[string]string{file: c.source})
+		for _, w := range c.wants {
+			n := at(t, p, file, w.mark, w.text)
+			if got := itemsOf(p.Entries(n)); got != w.is {
+				t.Errorf("%s %s %s: got %s, want %s", file, w.mark, w.text, got, w.is)
+			}
+			if k, ok := p.Constant(n); ok && strings.Contains(w.is, "<") {
+				t.Errorf("%s %s %s: a constant with an item that is none: %s", file, w.mark, w.text, shown(k, ok))
+			}
+		}
+	}
+}
+
+// Speculative constant folding of a partially evaluated non-constant item must
+// roll back its assumptions cleanly (including from the promoted map index) so
+// it neither leaks them nor suppresses a later successful reuse of the same
+// assumption.
+func TestEntriesTruncatesFailedItemAssumptions(t *testing.T) {
+	t.Parallel()
+	var shop, items strings.Builder
+	for i := range 18 {
+		fmt.Fprintf(&shop, "A%d = %d\n", i, i)
+		fmt.Fprintf(&items, "shop.A%d, ", i)
+	}
+	shop.WriteString("TARGET = 99\n")
+	prefix := items.String()
+	p := project(t, nil, map[string]string{
+		"shop.py": shop.String(),
+		"t.py": fmt.Sprintf(`import shop
+setattr(*pair)
+WITHOUT_REUSE = [%sshop.TARGET + make(1)]
+WITH_LATER_REUSE = [%sshop.TARGET + make(1), shop.TARGET]
+REVERSED_ORDER = [shop.TARGET, %sshop.TARGET + make(1)]
+use(WITHOUT_REUSE)  #1
+use(WITH_LATER_REUSE)  #2
+use(REVERSED_ORDER)  #3
+`, prefix, prefix, prefix),
+	})
+	assumedNames := func(c Constant) map[string]bool {
+		got := map[string]bool{}
+		for _, a := range c.Assumed {
+			if a.Reason == SetsElsewhere {
+				got[a.Name] = true
+			}
+		}
+		return got
+	}
+	without, ok := p.Entries(at(t, p, "t.py", "#1", "WITHOUT_REUSE"))
+	if !ok || len(without.Items) != 19 {
+		t.Fatalf("WITHOUT_REUSE: ok=%v len=%d", ok, len(without.Items))
+	}
+	withoutNames := assumedNames(without)
+	for i := range 18 {
+		name := fmt.Sprintf("A%d", i)
+		if !withoutNames[name] {
+			t.Errorf("WITHOUT_REUSE missing assumption for %s", name)
+		}
+	}
+	if withoutNames["TARGET"] {
+		t.Errorf("WITHOUT_REUSE leaked SetsElsewhere for TARGET from failed item")
+	}
+
+	later, ok := p.Entries(at(t, p, "t.py", "#2", "WITH_LATER_REUSE"))
+	if !ok || len(later.Items) != 20 {
+		t.Fatalf("WITH_LATER_REUSE: ok=%v len=%d", ok, len(later.Items))
+	}
+	laterNames := assumedNames(later)
+	if !laterNames["TARGET"] {
+		t.Errorf("WITH_LATER_REUSE suppressed SetsElsewhere for TARGET after failed item rollback (len=%d)", len(later.Assumed))
+	}
+
+	reversed, ok := p.Entries(at(t, p, "t.py", "#3", "REVERSED_ORDER"))
+	if !ok || len(reversed.Items) != 20 {
+		t.Fatalf("REVERSED_ORDER: ok=%v len=%d", ok, len(reversed.Items))
+	}
+	reversedNames := assumedNames(reversed)
+	if !reversedNames["TARGET"] {
+		t.Errorf("REVERSED_ORDER missing SetsElsewhere for TARGET")
+	}
+	for i := range 18 {
+		name := fmt.Sprintf("A%d", i)
+		if !laterNames[name] || !reversedNames[name] {
+			t.Errorf("missing assumption for %s (later=%v reversed=%v)", name, laterNames[name], reversedNames[name])
 		}
 	}
 }
