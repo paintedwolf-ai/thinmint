@@ -8,7 +8,7 @@ import (
 // ProjectionBase follows only the selected receiver. The index expression
 // may depend on a different operation and is not itself projected.
 func ProjectionBase(v *Value) *Value {
-	if v == nil || v.Unknown || v.Killed {
+	if v == nil || v.Unknown || v.Killed || v.Mutated {
 		return nil
 	}
 	if v.Kind == "member" && (len(v.Args) == 1 || v.ShapeKind == IndexAccess && len(v.Args) == 2) || v.Kind == "expression" && v.ShapeKind == IndexAccess && v.Name == "index" && len(v.Args) == 2 {

@@ -1,0 +1,74 @@
+obligation: "A result that another value replaced before anything read it is lost. A result whose member is written is still there."
+pairs:
+- surface: py
+  rule: T612
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+- surface: go
+  rule: T612
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+-- py/positive/prod.py --
+def bump(n):
+    return n + 1
+-- py/positive/test_a.py --
+from prod import bump
+
+
+def test_a():
+    got = bump(1)
+    got = 2
+    assert got == 2
+-- py/control/prod.py --
+class Box:
+    pass
+
+
+def make():
+    return Box()
+-- py/control/test_a.py --
+from prod import make
+
+
+def test_a():
+    box = make()
+    box.size = 2
+    assert box.size == 2
+-- go/positive/prod.go --
+package a
+
+func bump(n int) int { return n + 1 }
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	got := bump(1)
+	got = 2
+	if got != 2 {
+		t.Fatal(got)
+	}
+}
+-- go/control/prod.go --
+package a
+
+type box struct{ size int }
+
+func build() *box { return &box{} }
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	b := build()
+	b.size = 2
+	if b.size != 2 {
+		t.Fatal(b.size)
+	}
+}
