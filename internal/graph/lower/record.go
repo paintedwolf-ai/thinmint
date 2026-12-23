@@ -22,7 +22,7 @@ func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) 
 }
 
 // compared reads a truth check of a comparison as the check it states.
-func compared(c *graph.Check, condition *graph.Value) {
+func (w *state) compared(c *graph.Check, condition *graph.Value) {
 	positive := true
 	for condition != nil && condition.Kind == expressionKind && condition.Name == "!" && len(condition.Args) == 1 {
 		condition, positive = condition.Args[0], !positive
@@ -35,10 +35,16 @@ func compared(c *graph.Check, condition *graph.Value) {
 		at = 1
 	}
 	c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Truthy, frameworks.Falsy}[at]), []*graph.Value{condition}
+	if w.constant(c, condition, positive) {
+		return
+	}
 	if condition.Kind != expressionKind || len(condition.Args) != 2 {
 		return
 	}
 	left, right := condition.Args[0], condition.Args[1]
+	if sides := w.about[condition].sides; len(sides) == 2 {
+		c.Original = w.spelled(sides, condition.Args)
+	}
 	if kinds, ok := comparisons[condition.Name]; ok {
 		c.Operands = []*graph.Value{left, right}
 		if !positive && kinds[0].Ordered() && !total(left) {
@@ -48,9 +54,68 @@ func compared(c *graph.Check, condition *graph.Value) {
 		c.Kind = string(kinds[at])
 	} else if condition.Name == symbol(syntax.OpIn) {
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Contains, frameworks.Excludes}[at]), []*graph.Value{right, left}
+		slices.Reverse(c.Original)
 	} else if condition.Name == symbol(syntax.OpNotIn) {
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Excludes, frameworks.Contains}[at]), []*graph.Value{right, left}
+		slices.Reverse(c.Original)
 	}
+}
+
+// constant reads a truth check whose outcome the source itself writes down.
+func (w *state) constant(c *graph.Check, condition *graph.Value, positive bool) bool {
+	known := w.about[condition]
+	literal := known.written && known.literal.Form == "bool" && known.literal.Complete && encloses(c.Span, condition.Span)
+	if !literal && !w.always(c.Span, condition) {
+		return false
+	}
+	c.Kind, c.Variant = "constant", ""
+	switch {
+	case !positive:
+		c.Variant = "negated"
+	case !literal:
+		c.Variant = "always_true"
+	}
+	return true
+}
+
+// always says that a condition written inside a place is true whatever the code
+// under test does. A value that a name leads to is not written there.
+func (w *state) always(at graph.Span, v *graph.Value) bool {
+	if v == nil || !encloses(at, v.Span) {
+		return false
+	}
+	within := func(a *graph.Value) bool { return w.always(at, a) }
+	switch {
+	case w.about[v].written:
+		is, known := truthOf(*w.about[v].literal, w.rules.ValueFalsy)
+		return known && is
+	case v.Kind == collectionKind:
+		least, _ := size(v)
+		return least > 0
+	case v.Kind == expressionKind && v.Name == symbol(syntax.OpOr):
+		return slices.ContainsFunc(v.Args, within)
+	case v.Kind == expressionKind && v.Name == symbol(syntax.OpAnd):
+		return !slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return !within(a) })
+	}
+	return false
+}
+
+func encloses(outer, inner graph.Span) bool {
+	return outer.Path == inner.Path && outer.Start <= inner.Start && inner.End <= outer.End
+}
+
+// spelled gives the operands of a check as they are written. A literal that is
+// written there has the text that its value has, whatever the quotes are.
+func (w *state) spelled(nodes []syntax.Node, values []*graph.Value) []string {
+	out := make([]string, 0, len(nodes))
+	for i, n := range nodes {
+		if w.about[values[i]].written && n.Kind() == syntax.Literal {
+			out = append(out, values[i].Raw)
+		} else {
+			out = append(out, textOf(n))
+		}
+	}
+	return out
 }
 
 // comparisons gives the check that a comparison in a truth check states, and
