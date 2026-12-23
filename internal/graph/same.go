@@ -47,7 +47,7 @@ func SameFacts(a, b *Test) bool {
 
 // notFacts are the fields that no rule reads: they say what text a test was made
 // from, and not what it does.
-var notFacts = map[string]bool{"DeclarationHash": true, "ContextHash": true, "Dependencies": true}
+var notFacts = map[string]bool{"DeclarationHash": true, "Dependencies": true}
 
 // pointee is what a pointer points at. A struct and its first field have the
 // same address.
