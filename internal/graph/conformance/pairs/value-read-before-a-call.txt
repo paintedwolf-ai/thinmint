@@ -32,7 +32,7 @@ import prod
 
 def test_state():
     before = prod.state
-    prod.advance()
+    prod.state = "other"
     assert prod.state == before
 -- py/unknown/prod.py --
 state = "new"

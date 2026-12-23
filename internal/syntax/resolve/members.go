@@ -17,6 +17,10 @@ const (
 	noMembers = "a value whose members are not known"
 )
 
+// Exact says that a type is that of an object made there, and not one that a
+// class below it can have as well.
+func (id Identity) Exact() bool { return id.Outcome == Definite && id.from == made }
+
 // Lacks says that what a member was asked of does not declare it.
 func (id Identity) Lacks() bool { return id.Outcome == Unknown && id.Reason == absent }
 

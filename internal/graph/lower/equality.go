@@ -27,9 +27,10 @@ func (w *knowledge) equality(v *graph.Value) graph.Equality {
 		return graph.EqualityOfType
 	}
 	of := w.about[v].instance
-	for x := v; of == nil && x.Origin != nil && x.Origin.Returned != nil && len(x.Origin.Results) > 0 && x == x.Origin.Results[0]; {
-		x = x.Origin.Returned // what a call gave is what its function made
-		of = w.about[x].instance
+	if from := w.about[v].from; of == nil && from.Valid() && from.Kind() == syntax.Call {
+		if id := w.names.Type(from); id.Exact() && len(id.Assumed) == 0 {
+			of = &id
+		}
 	}
 	methods := w.rules.OperatorUser[string(syntax.OpEq)]
 	if of == nil || of.Outcome != resolve.Definite || of.Decl.Kind() != syntax.Class || len(methods) == 0 {
