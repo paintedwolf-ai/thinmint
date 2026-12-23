@@ -1032,10 +1032,16 @@ was written.
 
 An identity or an operator can hold on an assumption. The assumption has a
 reason, a name and a span, and belongs to the check or operation that relies on
-it. The reasons are the closed list `resolve.Assumes`. Every answer of the resolver
-carries what it assumes, also a type, a constant and the functions that a call can
-run. A report shows it, and a finding that relies on one cannot fail a build.
-Nothing else in the front end may assume.
+it. Every answer of the resolver carries what it assumes, also a type, a constant
+and the functions that a call can run. A report shows it, and a finding that relies
+on one cannot fail a build.
+
+The reasons have the type `resolve.Assumes`, and the list is closed. Only two
+packages may assume, and each lists its reasons in one block of constants:
+`resolve` for what a name refers to, and `lifecycle` for which tests run and with
+what. An assumption never replaces reading: where the project can say it, as in
+its configuration, a plugin of its own or a declaration, that decides. It reaches
+every claim that relies on it, also through a double or a hook.
 
 An identity is never established by spelling, letter case, file name or the
 framework a file appears to use.

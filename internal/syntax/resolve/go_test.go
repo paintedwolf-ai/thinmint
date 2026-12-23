@@ -126,3 +126,25 @@ func TestGoPackageNames(t *testing.T) {
 		})
 	}
 }
+
+// What a parameter of an interface type holds is the caller's to know. The
+// member then leads to the method of what was passed.
+func TestMemberOfWhatACallerPasses(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"go.mod":    "module ex.com/m\n",
+		"prod.go":   "package p\n\ntype Store interface{ Save(n int) error }\n\nfunc run(s Store) error {\n\treturn s.Save(3) //1\n}\n",
+		"a_test.go": "package p\n\ntype kept struct{ last int }\n\nfunc (k *kept) Save(n int) error { k.last = n; return nil }\n\ntype other struct{}\n\nfunc test() {\n\tk := &kept{}\n\trun(k) //2\n\to := other{}\n\trun(o) //3\n}\n",
+	})
+	call := at(t, p, "prod.go", "//1", "s.Save")
+	if fns, complete, _ := p.Functions(call); complete || len(fns) > 0 {
+		t.Errorf("without the caller: %d functions, complete %v; any type can be behind the interface", len(fns), complete)
+	}
+	id := p.Member(p.Type(at(t, p, "a_test.go", "//2", "k")), call)
+	if id.Outcome != Definite || id.Decl.Tree().Path() != "a_test.go" || id.Decl.Kind() != syntax.Function {
+		t.Errorf("with what the caller passes: %s (%s), want the method of kept", said(id), id.Reason)
+	}
+	if id := p.Member(p.Type(at(t, p, "a_test.go", "//3", "o")), call); id.Outcome != Unknown {
+		t.Errorf("a type without the method: %s, want unknown", said(id))
+	}
+}
