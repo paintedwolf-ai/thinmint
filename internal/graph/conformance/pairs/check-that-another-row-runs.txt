@@ -5,12 +5,12 @@ pairs:
   target: "test_shop.py::test_price[0]"
   positive:
     expect: [match]
-    note: "every price fails, so the check never runs"
+    note: "no row is b"
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    note: "whether the second row gets to the check depends on vendor.Error"
+    note: "the second row may be b"
 -- py/positive/shop.py --
 def price(x):
     return x * 2
@@ -20,19 +20,12 @@ import pytest
 import shop
 
 
-def price_of(x):
-    if x < 0:
-        raise ValueError('negative')
-    return shop.price(x)
-
-
-@pytest.mark.parametrize("x", [-1, -2])
-def test_price(x):
-    try:
-        y = price_of(x)
-        assert y == 4
-    except ValueError:
-        pass
+@pytest.mark.parametrize('kind', ['a', 'c'])
+def test_price(kind):
+    assert shop.price(1) == 2
+    if kind != 'b':
+        return
+    assert shop.price(2) == 4
 -- py/control/shop.py --
 def price(x):
     return x * 2
@@ -42,42 +35,26 @@ import pytest
 import shop
 
 
-def price_of(x):
-    if x < 0:
-        raise ValueError('negative')
-    return shop.price(x)
-
-
-@pytest.mark.parametrize("x", [-1, 2])
-def test_price(x):
-    try:
-        y = price_of(x)
-        assert y == 4
-    except ValueError:
-        pass
+@pytest.mark.parametrize('kind', ['a', 'b'])
+def test_price(kind):
+    assert shop.price(1) == 2
+    if kind != 'b':
+        return
+    assert shop.price(2) == 4
 -- py/unknown/shop.py --
 def price(x):
     return x * 2
 -- py/unknown/test_shop.py --
+import os
+
 import pytest
-import vendor
 
 import shop
 
 
-def price_of(x):
-    if x < 0:
-        raise ValueError('negative')
-    return shop.price(x)
-
-
-@pytest.mark.parametrize("x", [-1, 2])
-def test_price(x):
-    if x > 0:
-        with pytest.raises(vendor.Error):
-            raise ValueError('x')
-    try:
-        y = price_of(x)
-        assert y == 4
-    except ValueError:
-        pass
+@pytest.mark.parametrize('kind', ['a', os.environ.get('KIND')])
+def test_price(kind):
+    assert shop.price(1) == 2
+    if kind != 'b':
+        return
+    assert shop.price(2) == 4
