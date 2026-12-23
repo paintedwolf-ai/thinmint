@@ -1,0 +1,57 @@
+obligation: "A check that one row runs is not dead for the others."
+pairs:
+- surface: py
+  rule: T409
+  target: "test_shop.py::test_price[0]"
+  positive:
+    expect: [match]
+    note: "no row is b"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    note: "the second row may be b"
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import pytest
+
+import shop
+
+
+@pytest.mark.parametrize('kind', ['a', 'c'])
+def test_price(kind):
+    assert shop.price(1) == 2
+    if kind == 'b':
+        assert shop.price(2) == 4
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import pytest
+
+import shop
+
+
+@pytest.mark.parametrize('kind', ['a', 'b'])
+def test_price(kind):
+    assert shop.price(1) == 2
+    if kind == 'b':
+        assert shop.price(2) == 4
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import os
+
+import pytest
+
+import shop
+
+
+@pytest.mark.parametrize('kind', ['a', os.environ.get('KIND')])
+def test_price(kind):
+    assert shop.price(1) == 2
+    if kind == 'b':
+        assert shop.price(2) == 4
