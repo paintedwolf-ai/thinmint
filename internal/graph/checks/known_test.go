@@ -91,7 +91,11 @@ func TestAssumesNoMatcher(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e, ok := Read(Context{Program: typed{names[c.surface], resolve.New([]*syntax.Tree{tree}, nil, set, nil)}, Set: set}, expressionAt(tree.Root(), strings.Index(c.file, "HERE")))
+		p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+		if failed := p.Failed(); len(failed)+len(tree.Losses()) > 0 {
+			t.Fatalf("the file is not linked: %v %v", failed, tree.Losses())
+		}
+		e, ok := Read(Context{Program: typed{names[c.surface], p}, Set: set}, expressionAt(tree.Root(), strings.Index(c.file, "HERE")))
 		if !ok || len(e.Steps) == 0 || e.Steps[len(e.Steps)-1].Row.Effect != "check" {
 			t.Errorf("%s: not read: %+v", c.source, e)
 			continue
@@ -102,6 +106,11 @@ func TestAssumesNoMatcher(t *testing.T) {
 		}
 		if got := slices.ContainsFunc(s.Assumed, func(a resolve.Assumption) bool { return a.Reason == NoMatcher }); got != c.assumed {
 			t.Errorf("%s: assumes that it is no matcher: %v", c.source, got)
+			for _, a := range s.Assumed {
+				constant, ok := p.Constant(a.At)
+				kinds, _ := p.Kinds(a.At)
+				t.Logf("%s %s: %+v, type %+v, kinds %v, constant %v %v", a.At.Kind(), a.Reason, p.Identity(a.At), p.Type(a.At), kinds, ok, constant.Literal)
+			}
 		}
 	}
 }
