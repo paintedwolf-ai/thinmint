@@ -175,6 +175,7 @@ type about struct {
 	sized    *extents      // how many elements it has, though they may have changed
 	results  []syntax.Node // the types that the function declares for each result
 	ordered  bool          // every two values of its type have an order
+	whole    bool          // its type has only whole numbers
 	runs     *closure
 	class    syntax.Node
 	above    *graph.Value        // the object that this names as one of a class above its own

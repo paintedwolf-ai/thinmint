@@ -53,13 +53,20 @@ func (l *looping) each(over syntax.Node) flow {
 	}
 	l.facts.Collection = l.collectionAt(over)
 	l.fails("iterate", over)
-	spread{&l.state}.wentThrough(guard)
-	return l.repeat(guard, func() {
+	left := spread{&l.state}.wentThrough(guard)
+	ended := l.repeat(guard, func() {
 		if t := l.n.One(syntax.PartTarget); t.Valid() {
 			l.place(t, guard)
 		}
 		l.eval(l.n.One(syntax.PartBody))
 	})
+	if left != guard {
+		broken := l.now
+		l.now = ended
+		spread{&l.state}.usedUp(left)
+		ended, l.now = l.now, broken
+	}
+	return ended
 }
 
 // place gives the targets of a loop the element, its key, or both.
@@ -111,6 +118,7 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	if unsure && guard != nil {
 		guard.Iterates(least, most)
 	}
+	doubted := unsure && l.mayDiffer(guard, map[*graph.Value]bool{})
 	if unsure {
 		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent, ofPath: true})
 	}
@@ -120,11 +128,20 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
 			none.paths[i].unknown = none.paths[i].unknown || unsure
+			if doubted {
+				none.paths[i].turned = &turn{guard, false, none.paths[i].turned}
+			}
 			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 		}
 	}
 	if most == 0 {
 		l.now = flow{env: base.push()}
+	}
+	if doubted {
+		l.now.paths = slices.Clone(l.now.paths)
+		for i := range l.now.paths {
+			l.now.paths[i].turned = &turn{guard, true, l.now.paths[i].turned}
+		}
 	}
 	if most != 1 {
 		l.carried()

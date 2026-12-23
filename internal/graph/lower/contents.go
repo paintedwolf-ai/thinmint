@@ -355,15 +355,25 @@ func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 func goesOnce(v *graph.Value) bool { return v.IterKind != graph.IteratorNone }
 
 // wentThrough notes that code goes through a value. How much of it is left after
-// that is not known.
-func (w spread) wentThrough(v *graph.Value) {
+// that is not known. It returns what is left.
+func (w spread) wentThrough(v *graph.Value) *graph.Value {
 	if v == nil || !goesOnce(v) {
-		return
+		return v
 	}
 	for _, of := range v.IterSources {
 		w.wentThrough(of)
 	}
-	w.stale(v, v, nothing, nil, nil)
+	return w.stale(v, v, nothing, nil, nil)
+}
+
+// usedUp notes that nothing is left of a value that can be gone through once.
+func (w spread) usedUp(left *graph.Value) {
+	if now := w.stale(left, left, nothing, nil, nil); now != left {
+		known := w.about[now]
+		known.sized = &extents{}
+		w.about[now] = known
+		now.Iterates(0, 0)
+	}
 }
 
 // forget drops what the paths know of the truth of an object, if that depends on

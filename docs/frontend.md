@@ -921,8 +921,10 @@ copies of other packages under their import paths, such as Go's `vendor`. `tests
 lists the ends of file names that are only built with the tests beside them, so an
 importer does not see what they declare. `roots`
 names the directories that hold the packages of a project by convention of its tools,
-as `src` does in Python. A package in another directory that is not around the file is
-found too, and that the directory is searched is an assumption. `library` lists the modules that come with
+as `src` does in Python. The directory of the outermost package of a file is searched. A
+package in another directory is found too, and that the directory is searched is an
+assumption. It is none for a directory around the file whose `pyproject.toml`,
+`setup.cfg` or `setup.py` installs what is there. `library` lists the modules that come with
 the language, and the version the list is from. The name of such a package is known.
 With `used`, an import that a file does not use is an error. So the name of a package
 outside the tree is among the names that nothing else in the file explains. If the

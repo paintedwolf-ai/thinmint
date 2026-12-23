@@ -139,10 +139,10 @@ func (b *branching) recordOnOthers(c *graph.Check, stated []*graph.Value, groups
 	for _, flows := range groups {
 		for i := range flows {
 			for j := range flows[i].paths {
-				b.recordOn(&flows[i].paths[j], c)
 				for _, guard := range stated {
 					flows[i].paths[j].turned = flows[i].paths[j].turned.without(guard)
 				}
+				b.recordOn(&flows[i].paths[j], c)
 			}
 		}
 	}

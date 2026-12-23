@@ -90,7 +90,7 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 	case among("bool"):
 		v.Type = "bool"
 	case among("integer", "bool"): // a truth value is a number in some languages
-		v.Type, known.ordered = "number", true
+		v.Type, known.ordered, known.whole = "number", true, true
 	case among("integer", "float", "number", "bool"):
 		v.Type = "number"
 	}
