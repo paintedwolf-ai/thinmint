@@ -759,8 +759,8 @@ disappear.
 `Unknown.Extent` names the widest of these for a reader. A gap of discovery
 is `declaration`, and goes to its own test and not to the one around it or beside
 it. The rows of a loop only open the values of its variable, so that gap is
-`variable`. A call that gets the handle is `variable` when lowering follows it,
-and `call` when lowering reaches the call without following it. An opaque value is
+`variable`. So is the one about a call that gets the handle, if the lowering can follow
+the call. An opaque value is
 `call` if it has a call inside or is not `complete`, and `variable` otherwise.
 An opaque statement or arm is `construct`. An opaque parameter, annotation,
 modifier or class member is `declaration`. An opaque import or module item is
