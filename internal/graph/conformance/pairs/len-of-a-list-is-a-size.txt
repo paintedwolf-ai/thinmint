@@ -10,6 +10,16 @@ pairs:
   positive: {expect: [match]}
   control: {expect: [clear]}
   settled: "The package itself says whether len is its own."
+- surface: js
+  rule: is_size
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+- surface: rs
+  rule: is_size
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
 -- py/positive/test_a.py --
 def test_size():
     xs = [1, 2]
@@ -55,4 +65,53 @@ func TestSize(t *testing.T) {
 	if b.len() != 2 {
 		t.Fatal()
 	}
+}
+-- js/positive/a.test.js --
+test("size", () => {
+  const xs = [1, 2];
+  expect(xs.length).toBe(2);
+});
+-- js/control/a.test.js --
+class Box {
+  length() {
+    return 2;
+  }
+}
+test("size", () => {
+  const b = new Box();
+  expect(b.length()).toBe(2);
+});
+-- js/unknown/a.test.js --
+import { load } from "vendorlib";
+test("size", () => {
+  const xs = load();
+  expect(xs.length).toBe(2);
+});
+-- rs/positive/tests/a.rs --
+#[test]
+fn size() {
+    let xs: Vec<i32> = vec![1, 2];
+    assert_eq!(xs.len(), 2);
+}
+-- rs/control/tests/a.rs --
+struct Row;
+
+impl Row {
+    fn len(&self) -> usize {
+        2
+    }
+}
+
+#[test]
+fn size() {
+    let b = Row;
+    assert_eq!(b.len(), 2);
+}
+-- rs/unknown/tests/a.rs --
+use vendorlib::load;
+
+#[test]
+fn size() {
+    let xs = load();
+    assert_eq!(xs.len(), 2);
 }
