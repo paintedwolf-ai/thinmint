@@ -126,7 +126,7 @@ names:
     options:
     - {at: {argument: autouse}, is: [true], then: {when: around}}
     - {at: [{argument: 0}, {argument: scope}], is: [module], then: {each: scope}}
-    - {at: {argument: legacy}, then: {each: test, when: after}}
+    - {at: {argument: legacy}, not: [], then: {each: test, when: after}}
 `)
 	m, _ := s.Row("py", external("m", "fixture"))
 	is := func(form, text string) Value {
@@ -189,6 +189,44 @@ names:
 		r, unknown := m.Lifecycle(Call{Count: 2, Value: func(Source) Value { return c.value }})
 		if (len(r.Modifies) > 0) != c.skips || len(unknown) != c.unknown {
 			t.Errorf("%+v: got %v, unknown %v", c.value, r.Modifies, unknown)
+		}
+	}
+}
+
+func TestOptionThatAValueSwitchesOff(t *testing.T) {
+	t.Parallel()
+	s := set(t, "", `framework: a
+surfaces: [js]
+bind: [{import: m}]
+names:
+  it:
+    registers: test
+    by: call
+    options:
+    - {at: {argument: skip}, not: [false, {literal: "null"}], then: {modifies: [skip]}}
+`)
+	m, _ := s.Row("js", external("m", "it"))
+	known := func(form, text string) Value {
+		return Value{Present: true, Known: true, Constant: Constant{form, text}}
+	}
+	for name, c := range map[string]struct {
+		value   Value
+		skips   bool
+		unknown int
+	}{
+		"off":          {known("bool", "false"), false, 0},
+		"null":         {known("null", "None"), false, 0},
+		"on":           {known("bool", "true"), true, 0},
+		"zero":         {known("number", "0"), true, 0},
+		"made here":    {Value{Present: true, Made: true}, true, 0},
+		"a reason":     {known("text", "why"), true, 0},
+		"not constant": {Value{Present: true}, false, 1},
+		"not there":    {Value{Known: true}, false, 0},
+		"maybe there":  {Value{}, false, 1},
+	} {
+		r, unknown := m.Lifecycle(Call{Count: 2, Value: func(Source) Value { return c.value }})
+		if (len(r.Modifies) > 0) != c.skips || len(unknown) != c.unknown {
+			t.Errorf("%s: got %v, unknown %v", name, r.Modifies, unknown)
 		}
 	}
 }
@@ -393,8 +431,8 @@ surfaces: [py]
 bind: [{import: m}]
 throws: m.Failed
 names:
-  soft: {effect: check, kind: equal, failure: throw, options: [{at: {argument: soft}, then: {failure: record}}]}
-  hard: {effect: check, kind: equal, failure: record, options: [{at: {argument: hard}, then: {failure: throw}}]}
+  soft: {effect: check, kind: equal, failure: throw, options: [{at: {argument: soft}, not: [], then: {failure: record}}]}
+  hard: {effect: check, kind: equal, failure: record, options: [{at: {argument: hard}, not: [], then: {failure: throw}}]}
 `, "")
 	for name, given := range map[string]map[bool]string{"soft": {false: "m.Failed", true: ""}, "hard": {false: "", true: "m.Failed"}} {
 		m, _ := s.Row("py", external("m", name))

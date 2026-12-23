@@ -26,7 +26,7 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 		}
 		inside := c.mentions(n, start, map[syntax.Node]bool{})
 		switch {
-		case !inside && (c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0): // a value
+		case !inside && (c.typeOf(from) != "" || c.simple(from)): // a value
 		case inside || !s.takesValue(o) || c.set.Near(c.surface, o.Group, c.names.Identity(from)):
 			c.claim(own)
 			c.matchers[n] = true
@@ -50,7 +50,7 @@ func (c *call) matches(n syntax.Node, group string) frameworks.Settled {
 	switch {
 	case c.mentions(n, c.group(group), map[syntax.Node]bool{}):
 		return frameworks.Is
-	case c.typeOf(from) != "" || len(c.names.Kinds(from)) > 0:
+	case c.typeOf(from) != "" || c.simple(from):
 		return frameworks.Not
 	}
 	return frameworks.Open
@@ -76,9 +76,17 @@ func (r *reader) mentions(n syntax.Node, start find, seen map[syntax.Node]bool) 
 	return slices.ContainsFunc(parts, func(p syntax.Node) bool { return r.mentions(p, start, seen) })
 }
 
-// NoMatcher is the reason of the assumption that a value of no known type is
-// none that the check would ask.
-const NoMatcher = "no matcher is passed here"
+// What a check assumes of a value of no known type.
+const (
+	NoMatcher  resolve.Assumes = "no matcher is passed here"
+	NoFunction resolve.Assumes = "no function is passed here"
+)
+
+// simple reports whether a value is known to have a built-in type.
+func (r *reader) simple(n syntax.Node) bool {
+	kinds, _ := r.names.Kinds(n)
+	return len(kinds) > 0
+}
 
 // takesValue reports whether the row reads what is no matcher as a value.
 func (s *Step) takesValue(matcher frameworks.Operand) bool {
@@ -162,10 +170,6 @@ func (e *Expression) single() (Step, bool) {
 	return last, last.Row.Effect == "check"
 }
 
-// NoFunction is the reason of the assumption that a value of no known type is
-// none that the check would call.
-const NoFunction = "no function is passed here"
-
 // tests are the operators that give a truth value and never a function.
 var tests = []syntax.Operator{
 	syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
@@ -189,7 +193,7 @@ func (c *call) function(n syntax.Node) (is, assumed bool) {
 	switch t := c.typeOf(from); {
 	case t == "callable":
 		return true, false
-	case t != "" || len(c.names.Kinds(from)) > 0, from.Kind() == syntax.Conversion && from.Attr(syntax.AttrForm) == "test",
+	case t != "" || c.simple(from), from.Kind() == syntax.Conversion && from.Attr(syntax.AttrForm) == "test",
 		from.Kind() == syntax.OperatorNode && slices.Contains(tests, from.Ops()[0]):
 		return false, false
 	}
@@ -216,7 +220,7 @@ func (c *call) eitherSide(s *Step) {
 }
 
 // assume records what the reading of a value stands on.
-func (s *Step) assume(n syntax.Node, reason string) {
+func (s *Step) assume(n syntax.Node, reason resolve.Assumes) {
 	name := ""
 	if n.Kind() == syntax.Name {
 		name = n.Name()

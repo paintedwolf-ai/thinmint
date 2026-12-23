@@ -1059,6 +1059,12 @@ it. Every answer of the resolver carries what it assumes, also a type, a constan
 and the functions that a call can run. A report shows it, and a finding that relies
 on one cannot fail a build.
 
+An operand that a check would ask if it were a matcher or a function holds on an
+assumption too, when nothing shows what it is. It needs none if it, the constant it
+names or its value in the activation is one, or is known to be of another type. It is
+not made, and the check is unknown, if the value comes from a call that a table says
+returns a matcher, or from the package of the matchers.
+
 The reasons have the type `resolve.Assumes`, and the list is closed. Only three
 packages may assume, and each lists its reasons in one block of constants:
 `resolve` for what a name refers to, `lifecycle` for which tests run and with
@@ -1067,12 +1073,6 @@ function. An assumption never replaces reading: where the project can say it, as
 its configuration, a plugin of its own, a declaration or a type, that decides. It
 reaches every claim that relies on it, also through a double or a hook. A claim
 that would be the same without the assumption does not carry it.
-
-An operand that a check would ask if it were a matcher holds on an assumption too,
-when nothing shows what it is: "no matcher is passed here". It needs none if it, the
-constant it names or its value in the activation is a matcher, or is known to be of
-another type. It is not made, and the check is unknown, if the value comes from a
-call that a table says returns a matcher, or from the package of the matchers.
 
 An identity is never established by spelling, letter case, file name or the
 framework a file appears to use.
@@ -1169,15 +1169,21 @@ fixture:
 ```
 
 The fields in `then` replace those of the row if the place in `at` holds one of the
-values in `is`, a value of the type in `type`, or anything if there is neither. A value in
-`is` can be the full name of a constant, as in `{name: System.StringComparison.Ordinal}`.
-Another constant of the same type is another value, and any other name may hold it. They
-are unknown if that cannot be decided, or if two options that apply disagree. The
-types are those of `takes`, and `failure`: a class of the failure types or an instance
-of one, which is then no `class` or `object`. If options ask for the type of an argument
-and it has none that they name, the argument has no meaning. If `callable` is the only type
-they ask for, the row itself is for every other value, and a value of no known type is
-taken for no function. The check records that assumption.
+values in `is` or a value of the type in `type`. With `not` they do for anything there
+but the values it lists, which switch the option off: `{at: {argument: match}, not:
+[{literal: "null"}]}` for `raises(X, match=None)`. An option on an argument needs one of
+these or `matches`, and `not: []` says that every value counts. The values under `not`
+come from the framework's source, since an empty text or 0 can switch an option off too.
+`{literal: "null"}` is the language's own null, and JavaScript's `undefined` is not. A
+value in `is` or `not` can be the full name of a constant, as in `{name:
+System.StringComparison.Ordinal}`. Another constant of the same type is another value,
+and any other name may hold it. They are unknown if that cannot be decided, or if two
+options that apply disagree. The types are those of `takes`, and `failure`: a class of
+the failure types or an instance of one, which is then no `class` or `object`. If
+options ask for the type of an argument and it has none that they name, the argument has
+no meaning. If `callable` is the only type they ask for, the row itself is for every
+other value, and a value of no known type is taken for no function. The check records
+that assumption.
 
 `matches` stands in place of `is` and is a regular expression, in Go's syntax and not
 anchored, that a text must match. It is only for a rule that the runner documents, and
@@ -1249,7 +1255,7 @@ Such a table gives every check of the framework a row.
 `compares` says how elements or values are matched. It is a set of `loose`,
 `close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
 `normalized`, `deep`, `partial`, `ignores_absent`, `same_type`, `same_size`, `identical`, `own`, `method`, `elements` and `culture`. Without it the match is exact,
-by the `eq` of the language. With `deep`, members and elements are compared whatever the `eq` of the language does
+by the `eq` of the language. With `deep`, members and elements are compared whatever that `eq` does
 with objects. With `partial`, on a `superset`,
 nested members are compared as `superset` too. A `subset` or `superset` is unknown where
 one side holds an element twice, or may, since only some frameworks count them. With `ignores_absent`, a key that holds the absent value of the language
@@ -1259,7 +1265,7 @@ number of elements on both sides, however many members an object has. `own` is t
 framework's own equality, neither stricter nor looser than the `eq` of the language throughout. Known
 of it is only that identical values are equal, unless they may be NaN, and that two
 different constants are not if both are integers, both texts or both truth values. With
-`method`, the equality method that the type declares decides, whatever the `eq` of the language does: that
+`method`, the equality method that the type declares decides, whatever that `eq` does: that
 of a type in the tree is read, a scalar or a text equals the same value of the same type,
 with a boxed NaN equal to itself, an array equals only itself, and
 of any other type it is known only that identical values are equal, on an assumption.
@@ -1269,7 +1275,8 @@ differ are unequal only if their types are the same. 0.0 against -0.0 is unknown
 tells them apart and .NET does not. So is a type in the tree with another comparison that a
 framework can ask first, such as a C# type with `CompareTo` and without `IEquatable<T>`. With `deep` beside `method`, the
 elements of lists and arrays are compared, also of those inside, and the members of an
-object are not. With `elements` instead, only the elements of the outer collection are
+object are not. An array inside a list is unknown, since AssertJ and Truth leave it to
+the `equals` of the list, and others compare its elements. With `elements` instead, only the elements of the outer collection are
 compared, each by the other words given, so with `method` an array inside a list equals
 only itself. `deep` and `elements` exclude each other. With `culture`, texts are compared by the rules of the current culture, as .NET
 does in many places. That is exact for two constants of ASCII letters, digits and single
@@ -1469,8 +1476,9 @@ or keeps it from being made, a row says so, and without that row the check is un
 In the chain that such a check yields, or any check of one `call`, each link belongs to
 the one expected call: a step with `call`, `arguments` or `count` limits which calls
 count, and one with `sets` says what they give. A `count` in a link takes the place of
-one that the row states as a `value`. `call: replaced` is the member that the double of the
-chain replaces, for a number that follows it as in `shouldReceive("save")->once()`. The
+one that the row states as a `value`. `call: replaced` is what the double of the
+chain replaces, for a number that follows it: the member, as in `shouldReceive("save")->once()`, or
+the `call` that its row describes, as in `Setup(x => x.Save(1)).Verifiable()`. The
 links between the two belong to the expected call as well. A `call` with `refers: declaration` is the name of
 the member, as in `method("save")`. A name that is not constant, no name, two numbers that are
 not a range, or a
@@ -1590,7 +1598,7 @@ change. Every call records the binding its callee was read from.
 
 | Field | Values |
 |---|---|
-| `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. One that does not resolve is unknown. |
+| `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. Without `member` every member is replaced, as by `mockkObject(Shop)`. One that does not resolve is unknown. A double without `replaces` is a value that the call gives. |
 | `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
