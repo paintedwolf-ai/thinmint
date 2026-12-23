@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"bytes"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -301,7 +302,8 @@ func (g *grouping) add(d *Draft, at Span) {
 		return
 	}
 	l, ok := g.link(d)
-	if !ok || g.has(at.Start, d.Span.Start, "(") || g.has(d.Span.End, at.End, ")") {
+	if !ok || g.has(at.Start, d.Span.Start, "(") || g.has(at.Start, d.Span.Start, "<") || // <T as Trait>::name
+		g.has(d.Span.End, at.End, ")") {
 		g.operand, g.at = d, at
 		return
 	}
@@ -311,6 +313,10 @@ func (g *grouping) add(d *Draft, at Span) {
 		g.close(l.rank, l.right)
 		*l.first = g.operand
 		for _, d := range l.starts {
+			if d != l.node && d.Span.End <= g.operand.Span.End { // it only holds the operand
+				d.Span = g.operand.Span
+				continue
+			}
 			d.Span = Span{g.at.Line, g.at.Column, g.at.Start, d.Span.End}
 		}
 		if last := g.ends(l); last != nil {
@@ -323,9 +329,28 @@ func (g *grouping) add(d *Draft, at Span) {
 		return
 	}
 	g.open = append(g.open, l)
-	last := (*l.last).Span
-	last.End = at.End
-	g.add(*l.last, last)
+	g.add(*l.last, g.around((*l.last).Span, at.End))
+}
+
+// around widens the place of an operand to an end, and to the parentheses that
+// close before that end.
+func (t tight) around(operand Span, end int) Span {
+	closed := strings.Count(t.code(operand.End, end), ")")
+	at := operand.Start
+	for i := at - 1; i >= 0 && closed > 0 && strings.IndexByte("( \t\r\n", t.source[i]) >= 0; i-- {
+		if t.source[i] == '(' {
+			at, closed = i, closed-1
+		}
+	}
+	s := t.place(at, operand)
+	s.End = end
+	return s
+}
+
+// place is an offset shortly before a node, with its line and column.
+func (t tight) place(at int, before Span) Span {
+	line := before.Line - strings.Count(string(t.source[at:before.Start]), "\n")
+	return Span{Line: line, Column: at - bytes.LastIndexByte(t.source[:at], '\n'), Start: at}
 }
 
 // ends gives an open range its end. A grammar can read `a..(b)` as `(a..)(b)`
@@ -342,7 +367,7 @@ func (g *grouping) ends(l link) *Draft {
 	case d.Kind == OperatorNode && len(operands) == 2 && signs[d.Attrs[AttrOps]] != "":
 		at := operands[1].Span
 		sign := g.tokenBefore(from.Span.End, at)
-		end = &Draft{Kind: OperatorNode, Span: Span{sign.Line, sign.Column, sign.Start, at.End}, Attrs: map[Attr]string{AttrOps: signs[d.Attrs[AttrOps]]}, Parts: map[Part][]*Draft{PartOperands: {operands[1]}}}
+		end = &Draft{Kind: OperatorNode, Span: Span{sign.Line, sign.Column, sign.Start, d.Span.End}, Attrs: map[Attr]string{AttrOps: signs[d.Attrs[AttrOps]]}, Parts: map[Part][]*Draft{PartOperands: {operands[1]}}}
 	default:
 		return nil
 	}
@@ -360,8 +385,9 @@ var signs = map[string]string{string(OpSub): string(OpNeg), string(OpAdd): strin
 func (t tight) tokenBefore(from int, operand Span) Span {
 	text := strings.TrimRight(string(t.source[from:operand.Start]), "( \t\r\n")
 	at := from + max(len(text)-1, 0)
-	line := operand.Line - strings.Count(string(t.source[at:operand.Start]), "\n")
-	return Span{Line: line, Column: at - strings.LastIndexByte(string(t.source[:at]), '\n'), Start: at, End: at + 1}
+	s := t.place(at, operand)
+	s.End = at + 1
+	return s
 }
 
 // close gives the open operators that bind more than the next one their operand.
@@ -374,6 +400,10 @@ func (g *grouping) close(rank int, right bool) {
 		g.open = g.open[:len(g.open)-1]
 		*l.last = g.operand
 		for _, d := range l.ends {
+			if d != l.node && d.Span.Start >= g.operand.Span.Start { // it only holds the operand
+				d.Span = g.operand.Span
+				continue
+			}
 			d.Span.End = g.at.End
 		}
 		g.operand, g.at = l.node, l.node.Span

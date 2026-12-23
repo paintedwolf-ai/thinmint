@@ -350,6 +350,8 @@ kinds:
   binary_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
+      # The grammar reads `a..<T as U>::f()` as comparisons with `a..`.
+      - {when: [{of: {field: operator}, kind: ["'<'"]}, {of: {field: left}, kind: [range_expression]}, {lacks: {in: [{field: left}, {child: [expression], after: "'..'"}]}}, {lacks: {in: [{field: left}, {child: ["'..='", "'...'"]}]}}], opaque: the grammar reads a path as a comparison with an open range}
       - {when: [{of: {field: left}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
       - {is: operator, set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, "<": lt, "<=": le, ">": gt, ">=": ge, "&&": and, "||": or, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, "|": bit_or, "^": bit_xor, "<<": shl, ">>": shr}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   assignment_expression:
