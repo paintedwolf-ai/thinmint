@@ -122,10 +122,13 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 	if len(types) == 0 && !slices.Contains(s.Unknown, "operands") {
 		c.Variant = "any"
 	}
-	c.Caught = r.keep(&graph.Value{Span: c.Span, Kind: "exception"})
-	r.about[c.Caught] = about{failure: &what}
+	caught := r.keep(&graph.Value{Span: c.Span, Kind: "exception"})
+	r.about[caught] = about{failure: &what}
+	if p := s.At.Parent(); p.Kind() != syntax.Block && p.Kind() != syntax.Resource {
+		c.Caught = caught // the test can look at it
+	}
 	r.record(c)
-	return c.Caught
+	return caught
 }
 
 // typeNamed is the full name of a type. One of the project is told apart by
