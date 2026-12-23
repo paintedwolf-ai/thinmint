@@ -76,7 +76,7 @@ func TestSurfaceErrors(t *testing.T) {
 		"extension with two dots":     {"go.yaml", "extensions: [.go]", "extensions: [.x.go]"},
 		"extension twice":             {"go.yaml", "extensions: [.go]", "extensions: [.go, .go]"},
 		"choice twice":                {"go.yaml", "value.copies: [record]", "value.copies: [record, record]"},
-		"unknown operator":            {"go.yaml", "operator.user: []", "operator.user: [plus]"},
+		"unknown operator":            {"go.yaml", "operator.user: {}", "operator.user: {plus: []}"},
 		"type without values":         {"go.yaml", "builtin.bool: bool", "builtin.bool: []"},
 		"member without its name":     {"rb.yaml", "by: member, member: new", "by: member"},
 		"name of a member not used":   {"rb.yaml", "by: member, member: new", "by: call, member: new"},

@@ -70,9 +70,12 @@ func (w *walker) leavesTraces(fn syntax.Node) bool {
 	return s.acts == yes || s.acts == perhaps && !w.production(fn) || s.hides || len(s.changes) > 0 || len(s.writes) > 0
 }
 
+// accessors reads the members of objects that are code of a class.
+type accessors struct{ *walker }
+
 // accessor says that a member of an object of the project is code of its class,
 // which runs when the member is read or written.
-func (w *walker) accessor(n syntax.Node, object *graph.Value, part syntax.Part) (runs []syntax.Node) {
+func (w accessors) accessor(n syntax.Node, object *graph.Value, part syntax.Part) (runs []syntax.Node) {
 	of := w.classOf(object)
 	if of == nil || n.Kind() != syntax.Member || w.rules.MemberAccessor == language.None {
 		return nil
@@ -92,7 +95,7 @@ func (w *walker) accessor(n syntax.Node, object *graph.Value, part syntax.Part) 
 
 // reads gives the value of a member that is read by code of the project which
 // does more than give it.
-func (w *walker) reads(n syntax.Node, object *graph.Value) *graph.Value {
+func (w accessors) reads(n syntax.Node, object *graph.Value) *graph.Value {
 	if !slices.ContainsFunc(w.accessor(n, object, syntax.PartGetter), w.leavesTraces) {
 		return nil
 	}

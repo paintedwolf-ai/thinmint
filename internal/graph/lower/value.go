@@ -505,7 +505,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		w.discover(s, v)
 		return v
 	}
-	if v := w.reads(n, object); v != nil {
+	if v := (accessors{w}).reads(n, object); v != nil {
 		return v
 	}
 	w.fails("null_member", n)
