@@ -1,6 +1,8 @@
 package lifecycle
 
 import (
+	"fmt"
+
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -18,13 +20,27 @@ type program interface {
 }
 
 // Discover returns the tests of a file in source order, and the declarations
-// that may be tests.
-func Discover(p *resolve.Program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclassified) {
-	return discover(p, set, t)
+// that may be tests. With an error nothing is known of the file, which is not
+// the same as a file without tests. It must be reported as not read. support has
+// the files that are not source, as for the resolver.
+//
+// A test in source that the parser did not understand is not found. The caller
+// has those places from Losses of the tree.
+func Discover(p *resolve.Program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) (tests []*Test, open []Unclassified, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			tests, open, err = nil, nil, fmt.Errorf("%s: finding tests failed: %v", t.Path(), r)
+		}
+	}()
+	tests, open = discover(p, set, support, t)
+	return tests, open, nil
 }
 
-func discover(p program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclassified) {
-	e := &engine{program: p, Set: set, scopes: map[syntax.Node]*scope{}, byName: map[string][]provision{}}
+func discover(p program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) ([]*Test, []Unclassified) {
+	e := &engine{
+		reader: &reader{program: p, Set: set, support: support, marks: map[*frameworks.Marks]markReads{}, byName: map[string][]provision{}, calls: map[string]map[string]bool{}},
+		scopes: map[syntax.Node]*scope{},
+	}
 	file := e.file(t)
 	e.walk(t.Root(), place{scope: file, mark: file.mark})
 	out := make([]*Test, len(e.found))
@@ -37,11 +53,20 @@ func discover(p program, set *frameworks.Set, t *syntax.Tree) ([]*Test, []Unclas
 	return out, e.unclassified
 }
 
-type engine struct {
+// reader says what the rows make of a place in the source. It knows no tests.
+type reader struct {
 	program
 	*frameworks.Set
+	support map[string][]byte
+	marks   map[*frameworks.Marks]markReads
+	byName  map[string][]provision     // by surface
+	calls   map[string]map[string]bool // by surface, the names that register when called
+}
+
+// engine collects the tests of a file with their scopes.
+type engine struct {
+	*reader
 	scopes       map[syntax.Node]*scope // files and classes, also those of other files
-	byName       map[string][]provision // by surface
 	found        []*found
 	unclassified []Unclassified
 	focused      []*focus

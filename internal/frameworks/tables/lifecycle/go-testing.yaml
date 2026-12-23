@@ -20,3 +20,4 @@ names:
     through: parameter
     matched: position
     provides: testing.F
+  Example: {registers: test, by: convention, convention: {pattern: '^Example(\P{Ll}.*)?$', kind: function, files: ["*_test.go"], escape: go_example_output}}

@@ -10,4 +10,6 @@ names:
   setUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
   asyncSetUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
   asyncTearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
+  addCleanup: {registers: hook, by: call, when: after, each: test, order: reversed, body: {argument: 0}} # after tearDown
+  addClassCleanup: {registers: hook, by: call, when: after, each: scope, order: reversed, body: {argument: 0}}
   tearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
