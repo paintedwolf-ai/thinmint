@@ -8,12 +8,14 @@ import (
 
 // Touches lists the bindings read, written and captured inside a node. A write
 // to an item or a member of a variable counts as a write to the variable too.
-// What the calls inside do in turn is not part of it.
+// So does a write through another name for the same value. What the calls inside
+// do in turn is not part of it. The answer is not complete if a write reaches
+// something that no variable here names, such as what a call returned.
 func (p *Program) Touches(n syntax.Node) Touch {
 	if !n.Valid() {
 		return Touch{}
 	}
-	t := &touching{query: p.query(), root: n}
+	t := &touching{query: p.query(), root: n, seen: map[Binding]bool{}}
 	t.out.Complete = true
 	t.walk(n, n.Kind() == syntax.Lambda || n.Kind() == syntax.Function)
 	return t.out
@@ -23,6 +25,7 @@ type touching struct {
 	*query
 	root syntax.Node
 	out  Touch
+	seen map[Binding]bool // the variables whose value something here changes
 }
 
 // walk visits a part. later says that it belongs to a function, which runs at
@@ -32,9 +35,18 @@ func (t *touching) walk(n syntax.Node, later bool) {
 	case syntax.Opaque, syntax.Loss:
 		t.out.Complete = t.out.Complete && n.Has(syntax.IsComplete)
 	case syntax.Lambda, syntax.Function:
+		if n != t.root {
+			t.declared(n, later)
+		}
 		later = true
+	case syntax.Class, syntax.Import:
+		t.declared(n, later)
 	case syntax.Name, syntax.Pattern, syntax.Member:
 		t.name(n, later)
+	case syntax.Index, syntax.OperatorNode:
+		if by, _ := target(n); by.Valid() {
+			t.owner(n)
+		}
 	case syntax.Binding:
 		if len(n.All(syntax.PartValues)) == 0 && !n.Has(syntax.IsDeclares) && !n.Has(syntax.IsRemoves) && n.Attr(syntax.AttrScope) != "" {
 			return // it only says where a name lives
@@ -45,23 +57,66 @@ func (t *touching) walk(n syntax.Node, later bool) {
 	}
 }
 
+// declared notes a function, class or import that gives a name outside a value.
+func (t *touching) declared(n syntax.Node, later bool) {
+	if d := t.fileOf(n).declares(n); d != nil && !t.within(d.home) {
+		t.add(d.binding(t.fileOf(n).rules), false, true, later)
+	}
+}
+
+// declares is what a function, class or import that names itself declares.
+func (f *file) declares(n syntax.Node) *decl {
+	made := func(d *decl) bool { return d.node == n }
+	if i := slices.IndexFunc(f.imports, made); i >= 0 && f.imports[i].name != "" {
+		return f.imports[i]
+	}
+	for at := n.Parent(); at.Valid(); at = at.Parent() {
+		if s := f.scopes[at]; s != nil {
+			if i := slices.IndexFunc(s.names[n.Name()], made); i >= 0 {
+				return s.names[n.Name()][i]
+			}
+		}
+	}
+	return nil
+}
+
 func (t *touching) name(n syntax.Node, later bool) {
 	f := t.fileOf(n)
 	up := n.Parent()
 	if n.Kind() == syntax.Name && up.Valid() && up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 		return
 	}
+	if d := f.said[n]; d != nil && d.kind == imported {
+		if !t.within(d.home) {
+			t.add(d.binding(f.rules), false, true, later)
+		}
+		return
+	}
 	if n.Kind() == syntax.Pattern && f.said[n] == nil {
 		return
 	}
-	write, read := writes(n)
-	b := t.identity(n).Binding
-	if b == (Binding{}) {
-		if write {
+	by, depth := target(n)
+	id := t.identity(n)
+	if id.Binding == (Binding{}) {
+		if by.Valid() {
 			t.out.Complete = false // it writes something, and nothing says what
 		}
 		return
 	}
+	t.add(id.Binding, !by.Valid() || depth > 0 || by.Attr(syntax.AttrOp) != "", by.Valid(), later)
+	switch {
+	case n.Kind() == syntax.Member && by.Valid():
+		t.owner(n)
+	case !by.Valid() || depth == 0 || id.names():
+	case depth > 1:
+		t.out.Complete = false // a part of it can be known elsewhere too
+		t.others(id.Binding, false)
+	default:
+		t.others(id.Binding, up.Kind() == syntax.Member && t.identity(up).Binding != (Binding{}))
+	}
+}
+
+func (t *touching) add(b Binding, read, write, later bool) {
 	if t.within(b.Scope) || !b.Scope.Valid() && !write { // nothing in the tree changes a name from outside it
 		return
 	}
@@ -81,6 +136,135 @@ func (t *touching) name(n syntax.Node, later bool) {
 	}
 }
 
+// owner looks for the value that a write to an item or member changes, where
+// no name states it.
+func (t *touching) owner(n syntax.Node) {
+	of := n.One(syntax.PartObject)
+	if n.Kind() == syntax.OperatorNode {
+		of = first(n.All(syntax.PartOperands))
+	}
+	if !of.Valid() {
+		return
+	}
+	switch of.Kind() {
+	case syntax.Name, syntax.Member, syntax.Index:
+	default:
+		t.changed(of)
+	}
+}
+
+// others notes the other names of a value that something here changes: those
+// that the variable got it from, and those that got it from the variable.
+// named says that the part that is written has a binding of its own.
+func (t *touching) others(b Binding, named bool) {
+	if t.seen[b] {
+		return
+	}
+	t.seen[b] = true
+	ds := t.declarations(b)
+	if len(ds) == 0 {
+		t.out.Complete = false
+	}
+	for _, d := range ds {
+		switch {
+		case d.kind == parameter:
+			t.out.Complete = t.out.Complete && named
+		case d.value.Valid():
+			t.changed(d.value)
+		case d.whole.Valid():
+			t.changed(d.whole)
+		case d.from.Kind() == syntax.Loop:
+			t.changed(d.from.One(syntax.PartOver))
+		case d.from.Kind() == syntax.Binding && len(d.from.All(syntax.PartValues)) == 0:
+		case d.kind == field && !d.node.One(syntax.PartValue).Valid():
+		default:
+			t.out.Complete = false
+		}
+	}
+	for _, n := range t.words()[b.Name] {
+		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
+			n = up
+		}
+		if t.identity(n).Binding != b {
+			continue
+		}
+		for _, to := range takers(n) {
+			if other := t.identity(to).Binding; other != (Binding{}) {
+				t.add(other, false, true, false)
+				t.others(other, named)
+			}
+		}
+	}
+}
+
+// takers lists the names and members that are given the value of an expression.
+func takers(at syntax.Node) []syntax.Node {
+	for up := at.Parent(); up.Valid(); at, up = up, up.Parent() {
+		switch up.Kind() {
+		case syntax.OperatorNode:
+			switch operator(up) {
+			case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce, syntax.OpAddress:
+				continue
+			}
+		case syntax.Conversion:
+			if up.One(syntax.PartValue) == at && !up.One(syntax.PartPattern).Valid() {
+				continue
+			}
+		case syntax.Binding:
+			values, targets := up.All(syntax.PartValues), up.All(syntax.PartTargets)
+			if i := slices.Index(values, at); i >= 0 && len(values) == len(targets) && (targets[i].Kind() == syntax.Name || targets[i].Kind() == syntax.Member) {
+				return targets[i : i+1]
+			}
+		}
+		break
+	}
+	return nil
+}
+
+// changed notes the variables that hold a value, or something it is a part of.
+func (t *touching) changed(v syntax.Node) {
+	switch v.Kind() {
+	case syntax.Literal, syntax.Collection, syntax.Comprehension, syntax.Template, syntax.Lambda, syntax.Function:
+		return
+	case syntax.Name, syntax.Member:
+		id := t.identity(v)
+		switch {
+		case id.Binding == (Binding{}):
+			t.out.Complete = t.out.Complete && id.names()
+		default:
+			t.add(id.Binding, false, true, false)
+			if !id.names() {
+				t.others(id.Binding, false)
+			}
+		}
+		if of := v.One(syntax.PartObject); v.Kind() == syntax.Member && of.Valid() {
+			t.changed(of)
+		}
+		return
+	case syntax.Index:
+		t.changed(v.One(syntax.PartObject))
+		return
+	case syntax.OperatorNode:
+		switch operator(v) {
+		case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce, syntax.OpAddress, syntax.OpDereference:
+			for _, o := range v.All(syntax.PartOperands) {
+				t.changed(o)
+			}
+			return
+		}
+	case syntax.Conversion:
+		if of := v.One(syntax.PartValue); of.Valid() {
+			t.changed(of)
+			return
+		}
+	case syntax.Call:
+		if of := t.typ(v); of.Outcome != Unknown && of.from == made {
+			return
+		}
+	}
+	t.out.Complete = false
+}
+
 func (t *touching) within(scope syntax.Node) bool {
 	for ; scope.Valid(); scope = scope.Parent() {
 		if scope == t.root {
@@ -90,41 +274,60 @@ func (t *touching) within(scope syntax.Node) bool {
 	return false
 }
 
-// writes reports how a name is used: as a target, or through an item or member
-// that is one. A compound assignment also reads.
-func writes(n syntax.Node) (write, read bool) {
-	at := n
-	inner := false
-	for {
-		up := at.Parent()
-		if !up.Valid() {
-			return false, true
-		}
+// target finds the construct that gives a name a value, and how many items and
+// members lie between: none in n = 1, one in n.a = 1 and in *n = 1. It is not
+// Valid if the name is only read.
+func target(n syntax.Node) (by syntax.Node, depth int) {
+	none := syntax.Node{}
+	for at, up := n, n.Parent(); up.Valid(); at, up = up, up.Parent() {
+		held := false
 		switch up.Kind() {
 		case syntax.Index, syntax.Member:
 			if up.One(syntax.PartObject) != at {
-				return false, true
+				return none, 0
 			}
-			inner = true
-		case syntax.Pattern, syntax.Entry:
-			if inner || up.One(syntax.PartKey) == at && up.Parent().Kind() != syntax.Loop {
-				return false, true
+			depth++
+			continue
+		case syntax.OperatorNode:
+			if operator(up) != syntax.OpDereference {
+				return none, 0
 			}
-		case syntax.Binding:
-			target := slices.Contains(up.All(syntax.PartTargets), at)
-			return target, !target || inner || up.Attr(syntax.AttrOp) != ""
-		case syntax.Loop, syntax.Handler, syntax.Parameter:
-			target := up.One(syntax.PartTarget) == at
-			return target, !target || inner
-		case syntax.Arm:
-			target := slices.Contains(up.All(syntax.PartPatterns), at)
-			return target, !target
+			depth++
+			continue
+		case syntax.Pattern:
+			if !slices.Contains(up.All(syntax.PartParts), at) {
+				return none, 0
+			}
+			continue
+		case syntax.Entry:
+			if up.One(syntax.PartKey) == at && up.Parent().Kind() != syntax.Loop && up.Parent().Kind() != syntax.Binding {
+				return none, 0
+			}
+			continue
 		case syntax.Conversion:
-			target := up.One(syntax.PartPattern) == at
-			return target, !target
-		default:
-			return false, true
+			if up.One(syntax.PartValue) == at && !up.One(syntax.PartPattern).Valid() && depth > 0 {
+				continue
+			}
+			held = up.One(syntax.PartPattern) == at && depth == 0
+		case syntax.Binding:
+			held = slices.Contains(up.All(syntax.PartTargets), at)
+		case syntax.Loop, syntax.Handler, syntax.Parameter:
+			held = up.One(syntax.PartTarget) == at
+		case syntax.Arm:
+			held = slices.Contains(up.All(syntax.PartPatterns), at)
 		}
-		at = up
+		if held {
+			return up, depth
+		}
+		return none, 0
 	}
+	return none, 0
+}
+
+// operator is the one operator of a node, or empty.
+func operator(n syntax.Node) syntax.Operator {
+	if ops := n.Ops(); len(ops) == 1 {
+		return ops[0]
+	}
+	return ""
 }

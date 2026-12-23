@@ -1410,3 +1410,29 @@ class A:
 class B(A):
     def __init__(self): pass
 B().go()
+
+=== override below a base with another name
+is: t.py:3 function
+runs: t.py:7 function
+--- t.py
+import random
+class A:
+    def run(self): return 1
+    def f(self): return self.run() #? self.run
+Z = A if random else object
+class B(Z):
+    def run(self): return 2
+B().f()
+
+=== def in an arm that returned before
+is: t.py:6 function
+today: unknown
+--- t.py
+def f(c):
+    if c:
+        def g(): return 1
+        return g()
+    else:
+        def g(): return 2
+    return g() #? g
+f(0)

@@ -165,16 +165,27 @@ func (s *sample) judged(id Identity, fns []syntax.Node, complete bool) string {
 	return "right"
 }
 
+// earlier leaves out the call around the place itself, which comes later, and
+// reports whether another call got the list or a part of it.
+func earlier(c Constant, at syntax.Node) (Constant, bool) {
+	c.Shared = slices.DeleteFunc(slices.Clone(c.Shared), func(call syntax.Node) bool { return within(at, call) })
+	got := len(c.Shared) > 0
+	c.Items = slices.Clone(c.Items)
+	for i := range c.Items {
+		item, more := earlier(c.Items[i], at)
+		c.Items[i], got = item, got || more
+	}
+	return c, got
+}
+
 // valued compares what is said of a value with what it is. A list that calls
 // received is not said to be fixed.
 func (s *sample) valued(p *Program, n syntax.Node) (got, state string) {
 	switch {
 	case s.constant != "":
 		c, ok := p.Constant(n)
-		c.Shared = slices.DeleteFunc(slices.Clone(c.Shared), func(call syntax.Node) bool { // the one at the place comes later
-			return call.Span().Start <= n.Span().Start && n.Span().End <= call.Span().End
-		})
-		if got = shown(c, ok); !ok || len(c.Shared) > 0 {
+		c, received := earlier(c, n)
+		if got = shown(c, ok); !ok || received {
 			return got, map[bool]string{true: "right", false: "unknown"}[s.constant == "varies"]
 		}
 		return got, map[bool]string{true: "right", false: "wrong"}[s.constant == got]
@@ -193,6 +204,10 @@ func (s *sample) valued(p *Program, n syntax.Node) (got, state string) {
 	}
 	got = strings.Join(names, " ")
 	switch {
+	case s.writes == "unknown":
+		return got, map[bool]string{true: "wrong", false: "right"}[touch.Complete]
+	case s.writes == "nothing":
+		return got, map[bool]string{true: "right", false: "unknown"}[touch.Complete && got == ""]
 	case all(strings.Fields(s.writes), func(name string) bool { return slices.Contains(names, name) }):
 		return got, "right"
 	case !touch.Complete:
