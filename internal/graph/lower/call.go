@@ -165,7 +165,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
-	if s.acts == yes || written || s.throws && inTest || s.callsBack && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
+	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
 		return c.enter(fn)
 	}
 	fn.called = true
@@ -256,9 +256,19 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 }
 
 // active says that a value can act for the test when code receives it: a
-// function, or a value that the framework supplies.
-func (w *state) active(v *graph.Value) bool {
-	return v != nil && (v.TestingHandle || w.about[v].runs != nil || w.about[v].instance != nil)
+// function, a value that the framework supplies, an object of a class in the
+// test code, or anything that holds one of these.
+func (w *state) active(v *graph.Value) bool { return w.acts(v, map[*graph.Value]bool{nil: true}) }
+
+func (w *state) acts(v *graph.Value, seen map[*graph.Value]bool) bool {
+	if seen[v] {
+		return false
+	}
+	seen[v] = true
+	known := w.about[v]
+	of := known.instance
+	return v.TestingHandle || known.runs != nil || of != nil && (!of.Decl.Valid() || !w.production(of.Decl)) ||
+		slices.ContainsFunc(w.heldBy(v), func(x *graph.Value) bool { return w.acts(x, seen) })
 }
 
 // postpone reads a call whose body runs only when its value is used.
