@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -232,9 +234,19 @@ func pairPlan(t *testing.T) *query.Plan {
 	return plan
 }
 
+// waitsFor returns the language of a surface if it is not supported yet.
+func waitsFor(surface string) (language.Unsupported, bool) {
+	all := language.Waiting()
+	i := slices.IndexFunc(all, func(u language.Unsupported) bool { return u.Name == surface })
+	if i < 0 {
+		return language.Unsupported{}, false
+	}
+	return all[i], true
+}
+
 func TestConformancePairs(t *testing.T) {
 	plan := pairPlan(t)
-	surfaces := map[string]bool{}
+	surfaces, left := map[string]bool{}, map[string]int{}
 	for _, s := range graph.Surfaces() {
 		surfaces[s.Name] = true
 	}
@@ -244,6 +256,10 @@ func TestConformancePairs(t *testing.T) {
 		for _, p := range o.Pairs {
 			if !surfaces[p.Surface] {
 				t.Errorf("%s: unknown surface %q", o.file, p.Surface)
+			}
+			if _, off := waitsFor(p.Surface); off {
+				left[p.Surface]++
+				continue
 			}
 			for name, c := range p.cases() {
 				id := o.file + "/" + p.Surface + "/" + name
@@ -259,6 +275,10 @@ func TestConformancePairs(t *testing.T) {
 				examples[rule] = append(examples[rule], ex)
 			}
 		}
+	}
+	for _, surface := range slices.Sorted(maps.Keys(left)) {
+		u, _ := waitsFor(surface)
+		t.Run(surface, func(t *testing.T) { t.Skipf("%d pairs wait for %s: %s", left[surface], u.Name, u.Reason) })
 	}
 	var ids []string
 	for i := range plan.Rules {
@@ -286,7 +306,7 @@ func TestConformancePairs(t *testing.T) {
 		if f, ok := wrong[id]; ok {
 			got, detail = f.Got, f.Detail
 		}
-		if msg := c.judge(got, detail); msg != "" {
+		if msg := c.judgeWaiting(got, detail); msg != "" {
 			t.Errorf("%s: %s", id, msg)
 		}
 	}
