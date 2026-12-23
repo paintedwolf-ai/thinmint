@@ -36,7 +36,7 @@ func (w spread) lose(s *slot, by *graph.Value) {
 		v.Type = before.Type
 		v.Deps = append(v.Deps, before)
 	}
-	w.about[v] = about{was: before}
+	w.about[v] = about{was: before, keeps: w.about[before].keeps.and(w.about[by].keeps)}
 	w.set(s, v)
 }
 
@@ -98,6 +98,12 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 	}
 	if x := w.about[v].stands; x != nil {
 		out = append(out, x)
+	}
+	keeps := w.about[v].keeps
+	for _, h := range append(slices.Clip(keeps.of), keeps.own) {
+		if h != nil {
+			out = append(out, h.values...)
+		}
 	}
 	for _, s := range w.byObject[v] {
 		if x := w.now.env.kept(s); x != nil {

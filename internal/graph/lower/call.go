@@ -231,14 +231,35 @@ func (c call) apply(fn *closure) *graph.Value {
 // and what is in the values that it can reach. lost says that what the call was
 // given is lost already.
 func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
+	given := &handed{}
+	c.nowKeeps(by, func(k keeping) keeping { k.own = given; return k })
 	c.loseWritten(s, by)
+	var changed []*graph.Value
 	spread{&c.state}.done(s.changes, by, func(of changing) []*graph.Value {
+		values, _ := c.changedBy(of, fn)
+		changed = append(changed, values...)
 		if of.of != aVariable && lost {
 			return nil
 		}
-		values, _ := c.changedBy(of, fn)
 		return values
 	})
+	for _, v := range append(c.values(), c.receiver) {
+		if v != nil && c.about[v].literal == nil && !slices.Contains([]string{"text", "number", "bool"}, v.Type) {
+			given.values = append(given.values, v)
+		}
+	}
+	for _, v := range changed {
+		if v != nil && v != by {
+			c.nowKeeps(v, func(k keeping) keeping { return k.and(c.about[by].keeps) })
+		}
+	}
+}
+
+// nowKeeps changes what is noted about what a value may hold.
+func (c call) nowKeeps(v *graph.Value, change func(keeping) keeping) {
+	known := c.about[v]
+	known.keeps = change(known.keeps)
+	c.about[v] = known
 }
 
 // changedBy gives the values that a change in a function is about, and whether
@@ -374,7 +395,9 @@ func (c call) construct(class syntax.Node) *graph.Value {
 	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
 	made := c.Named(id, c.rules.Construct.Constructor)
 	if made.Outcome == resolve.Definite && made.Decl.Kind() == syntax.Function {
-		c.apply(&closure{node: made.Decl, up: c.globals, self: v})
+		if gave := c.apply(&closure{node: made.Decl, up: c.globals, self: v}); gave != nil {
+			c.nowKeeps(v, func(k keeping) keeping { return k.and(c.about[gave].keeps) })
+		}
 	}
 	return v
 }

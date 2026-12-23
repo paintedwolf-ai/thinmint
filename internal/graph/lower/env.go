@@ -188,6 +188,26 @@ type about struct {
 	answers  bool                // it is a double, and answers when it is called
 	given    *response           // it says what a double gives
 	perTest  bool                // the framework makes it anew for each test
+	keeps    keeping
+}
+
+// handed is what a call that was not entered was given. It is empty until what
+// the call changes is lost, since the call does not change it by keeping it.
+type handed struct{ values []*graph.Value }
+
+// keeping is what a value may hold because a call that was not entered gave or
+// changed it.
+type keeping struct {
+	own *handed // of the call that this is the result of
+	of  []*handed
+}
+
+// and is what the value may hold after another call changed it.
+func (k keeping) and(by keeping) keeping {
+	if by.own != nil && !slices.Contains(k.of, by.own) {
+		k.of = append(slices.Clone(k.of), by.own)
+	}
+	return k
 }
 
 func newMemory() *memory {
