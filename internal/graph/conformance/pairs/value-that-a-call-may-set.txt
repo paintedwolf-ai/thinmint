@@ -1,0 +1,53 @@
+obligation: "A variable that a function of the project writes may have had that value before the call."
+pairs:
+- surface: py
+  rule: T406
+  positive: {expect: [match], fails: LC07, waits: "after the switch: the type of a variable of a module"}
+  control: {expect: [clear]}
+  unknown:
+    expect: [unknown]
+    fails: LC07
+    note: "advance sets a value that the state may have already, for example after another test"
+-- py/positive/prod.py --
+state = "new"
+
+
+def advance():
+    return "done"
+-- py/positive/test_state.py --
+import prod
+
+
+def test_state():
+    before = prod.state
+    prod.advance()
+    assert prod.state == before
+-- py/control/prod.py --
+state = "new"
+
+
+def advance():
+    return "done"
+-- py/control/test_state.py --
+import prod
+
+
+def test_state():
+    before = prod.state
+    prod.state = "other"
+    assert prod.state == before
+-- py/unknown/prod.py --
+state = "new"
+
+
+def advance():
+    global state
+    state = "done"
+-- py/unknown/test_state.py --
+import prod
+
+
+def test_state():
+    before = prod.state
+    prod.advance()
+    assert prod.state == before
