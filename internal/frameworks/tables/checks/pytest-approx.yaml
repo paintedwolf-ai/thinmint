@@ -1,11 +1,12 @@
-# pytest 9.2, src/_pytest/approx.py. It takes part in ==. The larger tolerance holds, but abs
-# given alone is the only one. With both, and with nan_ok, the check is unknown.
+# pytest 9.2, src/_pytest/approx.py, ApproxScalar.tolerance. It takes part in ==. The larger
+# tolerance holds, but abs given without rel is the only one. None is no argument.
 framework: pytest
 surfaces: [py]
 bind: [{import: pytest}, {matcher: pytest, equality: true}]
 names:
   approx:
-    takes: {names: [expected, rel, abs, nan_ok]}
+  # without rel
+  - takes: {names: [expected, rel, abs, nan_ok], types: [any, none]}
     effect: check
     kind: equal
     compares: [close]
@@ -15,6 +16,19 @@ names:
     - {tolerance: 1, unit: relative, default: "0.000001"}
     - {tolerance: 2, unit: absolute, default: "0.000000000001"}
     options:
-    # ApproxScalar.tolerance: None is no argument.
     - {at: {argument: 2}, is: [{literal: "null"}], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.000001"}, {tolerance: {value: "0.000000000001"}, unit: absolute}]}}
-    - {at: {argument: 2}, not: [{literal: "null"}], then: {operands: [{expected: 0}, {tolerance: {value: 0}, unit: relative}, {tolerance: 2, unit: absolute}]}}
+    - {at: {argument: 2}, not: [{literal: "null"}], then: {operands: [{expected: 0}, {tolerance: {value: 0}, unit: relative}, {tolerance: 2, unit: absolute, default: "0.000000000001"}]}}
+    # Any value but False lets NaN equal NaN, for which there is no word.
+    - {at: {argument: 3}, not: [false], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.000001"}, {tolerance: 2, unit: absolute, default: "0.000000000001"}, {arguments: 3}]}}
+  # with rel
+  - takes: {names: [expected, rel, abs, nan_ok]}
+    effect: check
+    kind: equal
+    compares: [close]
+    combines: max
+    operands:
+    - {expected: 0}
+    - {tolerance: 1, unit: relative, default: "0.000001"}
+    - {tolerance: 2, unit: absolute, default: "0.000000000001"}
+    options:
+    - {at: {argument: 3}, not: [false], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.000001"}, {tolerance: 2, unit: absolute, default: "0.000000000001"}, {arguments: 3}]}}

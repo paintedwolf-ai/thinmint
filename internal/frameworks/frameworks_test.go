@@ -20,6 +20,7 @@ func tables(files map[string]string) fstest.MapFS {
 func TestLoad(t *testing.T) {
 	t.Parallel()
 	const head = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nnames:\n"
+	const set = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nsettings: [{file: a.ini, sections: [a]}]\nnames:\n"
 	for _, c := range []struct{ name, checks, lifecycle, err string }{
 		{"rows", head + "  eq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, type: real}]}", head + "  T: {registers: test, by: call}", ""},
 		{"matcher without a kind", head + "  that: {effect: check, operands: [{matcher: 1}]}", "", ""},
@@ -34,6 +35,8 @@ func TestLoad(t *testing.T) {
 		{"unit of something else", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, unit: ulps}]}", "", "unit to a tolerance"},
 		{"syntax of an equality", head + "  eq: {effect: check, kind: equal, syntax: regex}", "", "belong to kind: pattern"},
 		{"alternatives without a choice", head + "  eq: [{effect: check, kind: equal}, {effect: check, kind: equal}]", "", "an alternative needs takes"},
+		{"option without an argument", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, type: none, then: {kind: truthy}}]}", "", "an option asks for"},
+		{"operand without an argument", head + "  eq: {effect: check, kind: equal, operands: [{expected: 1, type: none}]}", "", "only an alternative"},
 		{"option that breaks the row", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, not: [], then: {kind: equals}}]}", "", `"equals" is not one of`},
 		{"option for anything", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, then: {kind: empty}}]}", "", "lists under not the values that switch it off"},
 		{"option for anything but null", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, not: [{literal: \"null\"}], then: {kind: empty}}]}", "", ""},
@@ -45,6 +48,21 @@ func TestLoad(t *testing.T) {
 		{"macros", strings.Replace(head, "{import: m}", "{import: m, space: macro}", 1) + "  eq: {effect: check, kind: equal}", "", ""},
 		{"space alone", strings.Replace(head, "{import: m}", "{space: macro}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
 		{"order of a test", "", head + "  T: {registers: test, by: call, order: written}", "only a hook has an order"},
+		{"first of a test", "", head + "  T: {registers: test, by: call, order: first}", "only a hook has an order"},
+		{"hook that is public and first", "", head + "  T: {registers: hook, by: annotation, when: before, order: first, modifiers: [public]}", ""},
+		{"modifiers of a call", "", head + "  T: {registers: test, by: call, modifiers: [public]}", "modifiers belong to a declaration"},
+		{"providers by name", "", head + "  T: {by: annotation, asks: rest, searched: [file]}", ""},
+		{"providers of a call", "", head + "  T: {registers: test, by: call, asks: rest}", "belong to an annotation"},
+		{"marks", "", set + "  T: {by: annotation, marks: {read_by: [get], configured: [-m], given: {mode: auto}}}", ""},
+		{"marks that a project declares", "", set + "  T: {by: annotation, marks: {read_by: [get], declared: {option: marks, by: add, in: [a.py]}}}", ""},
+		{"marks declared without an option", "", set + "  T: {by: annotation, marks: {read_by: [get], declared: {by: add}}}", "option"},
+		{"marks declared without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], declared: {option: marks}}}", "no table states the settings of a"},
+		{"marks that nothing reads", "", set + "  T: {by: annotation, marks: {configured: [-m]}}", "read_by"},
+		{"option without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], configured: [-m]}}", "no table states the settings of a"},
+		{"mark that an option gives, without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], given: {mode: auto}}}", "no table states the settings of a"},
+		{"option of a convention, without settings", "", head + "  T: {registers: test, by: convention, convention: {kind: function, configured: [names]}}", "no table states the settings of a"},
+		{"settings without sections", "", strings.Replace(set, ", sections: [a]", "", 1) + "  T: {registers: test, by: call}", "sections"},
+		{"settings in two tables", set + "  eq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}]}", set + "  T: {registers: test, by: call}", "another table states the settings of a"},
 		{"provider that runs after", "", head + "  T: {registers: provider, by: call, when: after}", "only a provider that runs unasked"},
 		{"thrown without a throw", head + "  eq: {effect: check, kind: equal, failure: record, throws: m.E}", "", "throws belongs to failure: throw"},
 		{"holder", head + "  raises: {effect: check, use: must_fail, returns: holder, yields: info}", "", ""},
@@ -319,5 +337,15 @@ func TestEveryFileReportsItsError(t *testing.T) {
 	}), ".")
 	if err == nil || !strings.Contains(err.Error(), "checks/a.yaml") || !strings.Contains(err.Error(), "lifecycle/c.yaml") || strings.Contains(err.Error(), "checks/b.yaml") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// Who reads a project asks which files the runners read their settings from.
+func TestConfigures(t *testing.T) {
+	t.Parallel()
+	for file, want := range map[string]bool{"pytest.ini": true, "shop/pyproject.toml": true, "pytest.ini/a.txt": false, "README.md": false} {
+		if got := Builtin().Configures(file); got != want {
+			t.Errorf("%s: got %t", file, got)
+		}
 	}
 }

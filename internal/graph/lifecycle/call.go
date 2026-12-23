@@ -1,0 +1,379 @@
+package lifecycle
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+const called = "()" // the link that calls what a row yields
+
+// step is one part of a chain such as a.b(1).c: a name, a member, or a call.
+type step struct {
+	name string
+	expr syntax.Node // what is resolved to find the row of the chain up to here
+	node syntax.Node // the call of that part, or the part itself if nothing calls it
+}
+
+// steps splits a chain, the start first.
+func steps(n syntax.Node) []step {
+	var out []step
+	for {
+		on := n
+		if n.Kind() == syntax.Call {
+			on = n.One(syntax.PartCallee)
+		}
+		if on.Valid() && on.Kind() == syntax.Template {
+			if n.Kind() == syntax.Call {
+				out = append(out, step{called, n, n})
+			}
+			n, on = on, on.One(syntax.PartTag)
+		}
+		switch {
+		case !on.Valid():
+			return nil
+		case on.Kind() == syntax.Call:
+			out = append(out, step{called, n, n})
+			n = on
+			continue
+		case on.Kind() != syntax.Member:
+			out = append(out, step{"", on, n})
+			slices.Reverse(out)
+			return out
+		}
+		object := on.One(syntax.PartObject)
+		if !object.Valid() { // a name from the root, as ::Shop
+			out = append(out, step{"", on, n})
+			slices.Reverse(out)
+			return out
+		}
+		out = append(out, step{on.One(syntax.PartName).Name(), on, n})
+		n = object
+	}
+}
+
+// callRoles reads the rows of a chain. It starts at the longest part that has a
+// row and takes each further part as a link. open is the first link without a
+// row.
+func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) { return e.chainRoles(n, 0) }
+
+// made gives the rows for calling a variable that holds what a chain yields, as
+// in const test = base.extend(options). It is lost if what the chain yields is
+// not known.
+func (e *reader) made(surface string, id resolve.Identity, depth int) (m frameworks.Match, ok, lost bool) {
+	if id.Outcome != resolve.Definite || depth > maxComposed {
+		return m, false, false
+	}
+	value := e.held(id)
+	if !value.Valid() || value.Kind() != syntax.Call {
+		return m, false, false
+	}
+	roles, open := e.chainRoles(value, depth+1)
+	if len(roles) == 0 || open.Valid() {
+		return m, false, false
+	}
+	chain := ""
+	for _, r := range roles {
+		if next := yields(r); next != "" || r.unknownField("yields") {
+			chain, lost = next, r.unknownField("yields")
+		}
+	}
+	m, ok = e.Link(surface, chain, called)
+	return m, ok, lost
+}
+
+func (e *reader) chainRoles(n syntax.Node, depth int) (roles []role, open syntax.Node) {
+	chain := steps(n)
+	for i := len(chain) - 1; i >= 0; i-- {
+		if chain[i].name == called {
+			continue
+		}
+		id := e.Identity(chain[i].expr)
+		m, ok := e.Row(surface(n), id)
+		if ok {
+			m, ok = m.By("call")
+		}
+		if !ok {
+			var lost bool
+			if m, ok, lost = e.made(surface(n), id, depth); lost {
+				return []role{{at: n, id: id, unknown: []string{"registers"}}}, open
+			}
+		}
+		if !ok {
+			continue
+		}
+		// The arguments belong to the call that ends the names.
+		at := slices.IndexFunc(chain[i:], func(s step) bool { return s.node.Kind() != syntax.Member && s.node.Kind() != syntax.Name })
+		if at < 0 {
+			return nil, open
+		}
+		return e.linkRoles(e.roleOf(m, chain[i+at].node, id), chain[i+1:])
+	}
+	return nil, open
+}
+
+func (e *reader) linkRoles(start role, links []step) (roles []role, open syntax.Node) {
+	roles = append(roles, start)
+	chain := yields(start)
+	for _, l := range links {
+		m, ok := e.Link(surface(l.node), chain, l.name)
+		if !ok {
+			return roles, l.node
+		}
+		r := e.roleOf(m, l.node, resolve.Identity{})
+		roles = append(roles, r)
+		// A plain link goes on with the same chain. A call makes something new.
+		if next := yields(r); next != "" || l.name == called {
+			chain = next
+		}
+	}
+	return roles, open
+}
+
+func yields(r role) string {
+	if r.row == nil {
+		return ""
+	}
+	return r.row.Yields
+}
+
+// walkCall handles a call that a row explains. It is false for any other.
+func (e *engine) walkCall(n syntax.Node, p place) bool {
+	roles, open := e.callRoles(n)
+	if len(roles) == 0 {
+		e.looksRegistering(n)
+		e.follow(n, p)
+		return false
+	}
+	if of := roles[0].origin.Bind; p.parent == nil && (ofHandle(of) || ofInstance(of) && roles[0].registers("test")) {
+		return false // only a test that runs can register what its handle or object offers
+	}
+	i := len(roles) - 1 // the last one registers, as with each(rows)(name, body)
+	for i >= 0 && (roles[i].row == nil || roles[i].row.By != "call" || roles[i].registers("rows")) {
+		i--
+	}
+	if i < 0 {
+		e.mayRegister(n, roles)
+		return e.walkCallback(n, roles, p)
+	}
+	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)
+	switch {
+	case e.mayRegister(n, []role{r}):
+		return false
+	case (p.inBody || ofInstance(r.origin.Bind)) && (r.registers("hook") || r.registers("provider")):
+		return false // a hook that a test or another hook registers is part of its body
+	case r.registers("test") || r.registers("factory"):
+		if _, stated, known := e.bodyOf(&r); p.parent != nil && known && !stated {
+			return false // a statement of the test around it, such as RSpec's skip
+		}
+		e.callTest(n, r, others, open, p)
+	case r.registers("suite"):
+		e.callSuite(n, r, others, open, p)
+	case r.registers("hook") || r.registers("provider"):
+		body, _, known := e.bodyOf(&r)
+		p.scope.add(declared{role: r, decl: n, body: body, names: e.names(r, n), mark: p.mark, scope: p.scope})
+		if !known {
+			p.scope.gaps = append(p.scope.gaps, Gap{At: n, Reason: "what a hook or provider runs is not known"})
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// looksRegistering keeps a call that registers a test if the name it calls is
+// the one that a row means, where the source does not settle that. A member
+// counts only if the call holds code to run, since any type can have a member
+// with that name.
+func (e *engine) looksRegistering(n syntax.Node) {
+	if n.Kind() != syntax.Call {
+		return
+	}
+	if up := n.Parent(); up.Kind() == syntax.Call && up.One(syntax.PartCallee) == n || up.Kind() == syntax.Member {
+		return // the whole chain has been asked
+	}
+	chain := steps(n)
+	for i, s := range slices.Backward(chain) {
+		name := s.name
+		if i == 0 && s.expr.Kind() == syntax.Name {
+			name = s.expr.Name()
+		}
+		if name == called || !e.registering(surface(n))[name] || i > 0 && !holdsCode(n) {
+			continue
+		}
+		if id := e.Identity(s.expr); id.Outcome == resolve.Unknown {
+			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: s.expr, Missing: id})
+			return
+		}
+	}
+}
+
+func holdsCode(n syntax.Node) bool {
+	return n.One(syntax.PartBlock).Valid() || slices.ContainsFunc(n.All(syntax.PartArguments), func(a syntax.Node) bool { return callableOf(argumentValue(a)).valid() })
+}
+
+// registering lists the last parts of the names whose call registers a test or
+// a suite.
+func (e *reader) registering(surface string) map[string]bool {
+	if out, ok := e.calls[surface]; ok {
+		return out
+	}
+	out := map[string]bool{}
+	for _, t := range e.Tables() {
+		if !slices.Contains(t.Surfaces, surface) {
+			continue
+		}
+		for name, rows := range t.Lifecycle {
+			if slices.ContainsFunc(rows, func(r *frameworks.LifecycleRow) bool {
+				return r.By == "call" && slices.Contains([]string{"test", "suite", "factory"}, r.Registers)
+			}) {
+				out[name[strings.LastIndexAny(name, ".:")+1:]] = true
+			}
+		}
+	}
+	e.calls[surface] = out
+	return out
+}
+
+const unknownLink = "a link on the registration is not known"
+
+func (e *engine) callTest(n syntax.Node, r role, others []role, open syntax.Node, p place) {
+	r = e.assuming(r)
+	body, stated, known := e.bodyOf(&r)
+	f := &found{role: r, decl: n, body: body, others: others, place: p}
+	switch {
+	case !known:
+		f.gaps = append(f.gaps, Gap{At: r.at, Reason: "the function that the test runs is not known"})
+	case !stated:
+		f.mark.never = true // there is nothing to run
+	}
+	if r.unfit {
+		f.mark.unsure = true
+		f.gaps = append(f.gaps, Gap{At: n, Reason: "the arguments fit no documented form of the call"})
+	}
+	if open.Valid() {
+		f.mark.unsure = true
+		f.gaps = append(f.gaps, Gap{At: open, Reason: unknownLink})
+	}
+	e.register(f)
+}
+
+func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Node, p place) {
+	if r.row.Within != nil {
+		return // it runs a class that is found where it stands
+	}
+	body, _, known := e.bodyOf(&r)
+	if !known || !body.valid() {
+		p.scope.gaps = append(p.scope.gaps, Gap{At: n, Reason: "the tests of a suite are not known"})
+		return
+	}
+	r = e.assuming(r)
+	s := &scope{kind: inSuite, node: n, name: joined(e.names(r, syntax.Node{})), outer: p.scope, suite: r, body: body}
+	for _, o := range append([]role{r}, others...) {
+		s.annotate(e, o)
+	}
+	if open.Valid() {
+		s.mark.unsure = true
+		s.gaps = append(s.gaps, Gap{At: open, Reason: unknownLink})
+	}
+	inside := place{scope: s, mark: p.mark.and(s.mark), loops: p.loops, parent: p.parent, direct: true}
+	e.walkAll(body.body().All(syntax.PartItems), inside)
+}
+
+// assuming records what a registration holds that no row explains, such as the
+// tags of RSpec. A project can choose its tests by them.
+func (e *reader) assuming(r role) role {
+	if r.at.Kind() != syntax.Call {
+		return r
+	}
+	places := slices.Concat(r.row.Title, r.row.Body, r.row.Within, r.row.Condition, r.row.Asks, r.chosen)
+	if r.row.Rows != nil {
+		places = slices.Concat(places, r.row.Rows.At, r.row.Rows.Names)
+	}
+	explained := map[syntax.Node]bool{}
+	for i, at := range places {
+		nodes, _ := e.source(r.at, r.row.Takes, at)
+		for _, n := range nodes {
+			if i == 0 || i >= len(r.row.Title) || !symbol(n) {
+				explained[n] = true
+			}
+		}
+	}
+	if r.check != nil {
+		for _, o := range r.check.Operands {
+			for _, at := range o.At {
+				nodes, _ := e.source(r.at, r.check.Takes, at)
+				for _, n := range nodes {
+					explained[n] = true
+				}
+			}
+		}
+	}
+	r.id.Assumed = slices.Clone(r.id.Assumed)
+	for _, a := range r.at.All(syntax.PartArguments) {
+		r.id.Assumed = append(r.id.Assumed, e.unexplained(argumentValue(a), a.Label(), explained)...)
+	}
+	return r
+}
+
+// unexplained lists the parts of an argument that no row reads: the argument, or
+// the entries of one that holds options by name.
+func (e *reader) unexplained(n syntax.Node, label string, explained map[syntax.Node]bool) []resolve.Assumption {
+	if explained[n] {
+		return nil
+	}
+	if n.Kind() == syntax.Collection {
+		var out []resolve.Assumption
+		named := true
+		for _, entry := range n.All(syntax.PartEntries) {
+			key := syntax.Node{}
+			if entry.Kind() == syntax.Entry {
+				key = entry.One(syntax.PartKey)
+			}
+			if named = named && key.Valid(); !named {
+				break
+			}
+			if !explained[entry.One(syntax.PartValue)] {
+				out = append(out, assumedOf(entry.One(syntax.PartValue), e.title(key)))
+			}
+		}
+		if named {
+			return out
+		}
+	}
+	if label == "" {
+		label = e.title(n)
+	}
+	return []resolve.Assumption{assumedOf(n, label)}
+}
+
+func assumedOf(n syntax.Node, name string) resolve.Assumption {
+	return resolve.Assumption{Reason: NothingSelects, Name: name, At: n}
+}
+
+// walkCallback walks the function that a call runs for each element.
+func (e *engine) walkCallback(n syntax.Node, roles []role, p place) bool {
+	last := roles[len(roles)-1]
+	if last.check == nil || last.check.CallsBack != "each" {
+		return false
+	}
+	for _, child := range n.Children() {
+		value := child
+		if child.Kind() == syntax.Argument {
+			value = child.One(syntax.PartValue)
+		}
+		if value.Kind() != syntax.Lambda {
+			inside := p
+			inside.direct = false
+			e.walk(child, inside)
+			continue
+		}
+		inside := p
+		inside.loops = append(slices.Clip(p.loops), n)
+		e.walk(value.One(syntax.PartBody), inside)
+	}
+	return true
+}

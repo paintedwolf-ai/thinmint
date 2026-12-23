@@ -1,0 +1,20 @@
+framework: junit4
+surfaces: [java, kt]
+bind:
+- import: org.junit
+names:
+  Test:
+    registers: test
+    by: annotation
+    instance: test
+    result: ignored
+    options:
+    - {at: {argument: expected}, not: [], then: {modifies: [must_fail]}}
+  Before: {registers: hook, by: annotation, when: before, each: test}
+  After: {registers: hook, by: annotation, when: after, each: test}
+  BeforeClass: {registers: hook, by: annotation, when: before, each: scope}
+  AfterClass: {registers: hook, by: annotation, when: after, each: scope}
+  Rule: {registers: hook, by: annotation, when: around, each: test}
+  ClassRule: {registers: hook, by: annotation, when: around, each: scope}
+  Ignore: {by: annotation, modifies: [skip]}
+  FixMethodOrder: {by: annotation, modifies: [tag]}

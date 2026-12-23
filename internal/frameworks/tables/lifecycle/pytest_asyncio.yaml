@@ -1,0 +1,16 @@
+framework: pytest
+surfaces: [py]
+bind:
+- import: pytest_asyncio
+names:
+  fixture:
+    registers: provider
+    by: annotation
+    title: [{argument: name}]
+    through: parameter
+    matched: name
+    searched: [class, file, conftest.py]
+    options:
+    - {at: {argument: scope}, is: [class, module, package, session], then: {shared: true}}
+    - {at: {argument: autouse}, is: [true], then: {when: before}}
+    - {at: {argument: params}, not: [{literal: "null"}], then: {rows: {source: values, at: {argument: params}}}}

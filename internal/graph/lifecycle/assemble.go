@@ -1,0 +1,207 @@
+package lifecycle
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+func joined(names []string) string { return strings.Join(names, " ") }
+
+// assemble gives a found test everything that its scopes hold for it.
+func (e *engine) assemble(f *found) *Test {
+	scopes := append(f.scope.chain(), e.within(f)...)
+	t := &Test{
+		Name:        joined(e.names(f.role, f.decl)),
+		Framework:   f.framework(),
+		Declaration: f.decl,
+		Body:        f.body.body(),
+		Via:         f.via,
+		Runs:        e.narrowed(f.mark).verdict(),
+		Expects:     e.expects(f.mark.expects),
+		Prints:      f.prints,
+		Result:      f.result(),
+		Gaps:        f.gaps,
+	}
+	if t.Name == "" {
+		t.Name = f.origin.Name // a registration that gives no title
+	}
+	t.Gaps = append(t.Gaps, f.role.open("through", "matched", "provides")...)
+	for _, r := range f.others {
+		t.Gaps = append(t.Gaps, r.open()...)
+	}
+	if f.mark.lenient != nil {
+		v := f.mark.lenient.verdict()
+		t.Lenient = &v
+	}
+	for _, s := range scopes {
+		if s.kind != inFile {
+			t.Scopes = append(t.Scopes, Scope{Node: s.node, Name: s.name})
+		}
+		for _, c := range s.family() {
+			t.Gaps = append(t.Gaps, c.gaps...)
+		}
+	}
+	t.rely(f.mark.assumed)
+	t.rely(e.gather(func() { e.addRows(t, f) }))
+	in := &inputs{engine: e, scopes: scopes, test: t, taken: map[syntax.Node][]Input{}, gaps: &t.Gaps}
+	supplied := rowTargets(t.Rows)
+	for _, p := range supplied {
+		in.rows = append(in.rows, parameterName(p))
+	}
+	// Providers are made in this order, and the first that takes one decides what it is made of.
+	hooks := e.unasked(t, f, reaching(scopes), in)
+	asked := e.asked(t, f, reaching(scopes), in)
+	t.Inputs = append(in.fields(), in.lazy()...)
+	for _, s := range scopes {
+		in.of(s.body, role{}, supplied) // a suite's own parameters have only rows
+	}
+	filled := in.filled(f, scopes)
+	for _, i := range filled {
+		supplied = append(supplied, i.Target)
+	}
+	t.Inputs = append(t.Inputs, filled...)
+	in.noRows = f.noRows
+	t.Inputs = append(t.Inputs, in.of(f.body, f.role, supplied)...)
+	in.noRows = false
+	for _, p := range asked {
+		if !fedBy(t.Inputs, p.body.node, map[syntax.Node]bool{}) { // it runs only once
+			hooks.around(p)
+		}
+	}
+	t.Before = slices.Concat(hooks.before[:]...)
+	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])
+	for one := f; one != nil; one = one.parent { // a subtest runs only if its parent does
+		t.assume(append([]role{one.role}, one.others...)...)
+	}
+	for _, s := range scopes {
+		for _, c := range s.family() {
+			t.rely(c.assumed)
+			t.assume(c.suite)
+			t.assume(c.marks...)
+			for _, d := range c.hooks {
+				t.assume(d.role)
+			}
+		}
+	}
+	return t
+}
+
+// result says how what the body returns is judged, by the registration or by a
+// mark on it.
+func (f *found) result() Result {
+	var out Result
+	for _, r := range append([]role{f.role}, f.others...) {
+		if r.unknownField("result") {
+			return ResultUnknown
+		}
+		if r.row == nil || r.row.Result == "" {
+			continue
+		}
+		if out != "" && out != Result(r.row.Result) {
+			return ResultUnknown
+		}
+		out = Result(r.row.Result)
+	}
+	switch { // by a mark on what is around it
+	case out == "" && f.mark.settles:
+		return ResultSettles
+	case out == "" && f.mark.maySettle:
+		return ResultUnknown
+	}
+	return out
+}
+
+// within finds the class that an argument puts around the test.
+func (e *engine) within(f *found) []*scope {
+	n, open := e.first(f.at, f.row.Takes, f.row.Within)
+	if open {
+		f.gaps = append(f.gaps, Gap{At: f.at, Reason: "the class around the test is not known"})
+	}
+	if !n.Valid() {
+		return nil
+	}
+	id := e.Identity(n)
+	if id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
+		return []*scope{e.class(id.Decl, f.scope)}
+	}
+	f.gaps = append(f.gaps, Gap{At: n, Missing: id, Reason: "the class around the test is outside the tree"})
+	return nil
+}
+
+// anyFailure is what a mark without a check row expects: some failure. The test
+// fails after its body if none comes.
+var anyFailure = &frameworks.CheckRow{Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Throws}, Use: "must_fail", Failure: "record"}
+
+func (e *engine) expects(roles []role) []checks.Step {
+	var out []checks.Step
+	for _, r := range roles {
+		step := checks.Step{At: r.at, Row: r.check, Unknown: r.vague, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
+		if r.check != nil {
+			for _, o := range r.check.Operands {
+				operand, open := e.operand(r.at, r.check.Takes, o)
+				if open {
+					step.Gaps = append(step.Gaps, checks.Gap{At: r.at, Reason: "which " + string(o.Role) + " is expected is not known"})
+				} else if operand.Node.Valid() || operand.Value != (frameworks.Constant{}) {
+					step.Operands = append(step.Operands, operand)
+				}
+			}
+			out = append(out, step)
+			continue
+		}
+		step.Row = anyFailure
+		if r.row.By == "annotation" && r.at.Kind() == syntax.Call {
+			for _, a := range r.at.All(syntax.PartArguments) {
+				if v := argumentValue(a); v.Kind() != syntax.Literal || v.Literal().Form != "bool" {
+					step.Gaps = append(step.Gaps, checks.Gap{At: v, Reason: "what an argument says of the expected failure is not known"})
+				}
+			}
+		}
+		out = append(out, step)
+	}
+	return out
+}
+
+// operand reads the first of the places of an operand that holds something.
+func (e *reader) operand(at syntax.Node, takes *frameworks.Takes, o frameworks.Operand) (out checks.Operand, open bool) {
+	out = checks.Operand{Role: o.Role, Row: o}
+	for _, place := range o.At {
+		if place.From == "value" {
+			out.Value = place.Value
+			return out, false
+		}
+		nodes, open := e.source(at, takes, place)
+		if open || len(nodes) > 0 {
+			out.Node = only(nodes)
+			return out, open
+		}
+	}
+	return out, false
+}
+
+// candidates lists the frameworks that the test can belong to: those that its
+// own registration and each suite around it have in common.
+func (f *found) candidates() []string {
+	out := f.frameworks
+	for _, s := range f.scope.chain() {
+		if s.kind == inSuite {
+			out = shared(out, s.suite.frameworks)
+		}
+	}
+	return out
+}
+
+// framework is empty unless one framework is established.
+func (f *found) framework() string {
+	if all := f.candidates(); len(all) == 1 {
+		return all[0]
+	}
+	return ""
+}
+
+func shared(a, b []string) []string {
+	return slices.DeleteFunc(slices.Clone(a), func(s string) bool { return !slices.Contains(b, s) })
+}
