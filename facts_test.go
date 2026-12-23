@@ -1104,13 +1104,13 @@ def test_cross_file_helper():
 }
 
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
-	// Every registered fact has a distinct description, actual unknown condition,
-	// capability-matrix surfaces, and both Reference() and ReferenceByQuestion() include them.
+	// Every registered fact has a distinct description and an actual unknown condition,
+	// and both Reference() and ReferenceByQuestion() include them.
 	reg := engine.Registry()
 	seenDesc := map[string]string{}
 	for name := range reg.Facts {
 		meta, ok := reg.FactDocs[name]
-		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" || strings.TrimSpace(meta.UnknownWhen) == "" || meta.Capability == "" || len(meta.Surfaces) == 0 {
+		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" || strings.TrimSpace(meta.UnknownWhen) == "" {
 			t.Errorf("fact %s missing distinct FactDocs fields: %+v", name, meta)
 			continue
 		}
@@ -1124,58 +1124,44 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	}
 	byEntity := reg.Reference()
 	byQ := reg.ReferenceByQuestion()
-	for _, want := range []string{"## What can stop a test early", "`on_modeled_path(", "`exit_kind(", "`exit_caught(", "[surfaces:", "(unknown when: never)"} {
+	for _, want := range []string{"## What can stop a test early", "`on_modeled_path(", "`exit_kind(", "`exit_caught(", "(unknown when: never)"} {
 		if !strings.Contains(byQ, want) {
 			t.Errorf("ReferenceByQuestion missing %q", want)
 		}
 	}
-	for _, want := range []string{"[surfaces:", "(unknown when: never)"} {
-		if !strings.Contains(byEntity, want) {
-			t.Errorf("Reference() missing %q", want)
-		}
+	if !strings.Contains(byEntity, "(unknown when: never)") {
+		t.Errorf("Reference() missing %q", "(unknown when: never)")
 	}
 
-	// Derive example obligations from the live catalog and capability matrix.
+	// Every bundled rule answers for every supported language, with examples or a reason.
 	bundled := bundledPlanForTests(t)
-	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{RequireExamples: true})
+	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{RequireExamples: true, RequireSurfaces: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
+	if len(bundledRep.Failures) != 0 {
 		t.Fatalf("bundled inline examples failed (%d/%d passed): %+v", bundledRep.Passed, bundledRep.Total, bundledRep.Failures)
 	}
 	if len(bundledRep.Coverage) != len(bundled.Rules) {
 		t.Fatalf("coverage length %d != live catalog rules %d", len(bundledRep.Coverage), len(bundled.Rules))
 	}
-	coveredSurfaces := map[string]bool{}
-	migratedRules, unknownRules := 0, 0
+	works := map[string]bool{}
 	for _, cov := range bundledRep.Coverage {
-		if len(cov.SupportedSurfaces) == 0 {
-			t.Errorf("rule %s has empty capability-matrix supported surfaces", cov.RuleID)
+		for _, s := range cov.Supported {
+			works[s] = true
 		}
-		if cov.Examples == 0 {
-			t.Errorf("bundled rule %s has no inline examples", cov.RuleID)
+	}
+	waiting := map[string]bool{}
+	for _, l := range language.Waiting() {
+		waiting[l.Name] = true
+	}
+	for _, s := range language.Surfaces() {
+		if waiting[s.Name] {
 			continue
 		}
-		migratedRules++
-		if !cov.HasMatch || !cov.HasControl || len(cov.CoveredSurfaces) == 0 {
-			t.Errorf("bundled rule %s missing required positive/control pair on a supported surface: %+v", cov.RuleID, cov)
+		if !works[s.Name] {
+			t.Errorf("supported surface %q has no passing positive+control inline example pair", s.Name)
 		}
-		if cov.HasUnknown {
-			unknownRules++
-		}
-		for _, s := range cov.CoveredSurfaces {
-			coveredSurfaces[s] = true
-		}
-	}
-	wantSurfaces := []string{"go", "py", "js", "ts", "tsx", "rs", "java", "kt", "cs", "rb", "php", "swift", "cpp"}
-	for _, s := range wantSurfaces {
-		if !coveredSurfaces[s] {
-			t.Errorf("registered surface %q has no passing positive+control inline example pair", s)
-		}
-	}
-	if migratedRules == 0 || unknownRules == 0 {
-		t.Fatalf("unexpected live-catalog coverage: migrated=%d unknown_rules=%d surfaces=%v", migratedRules, unknownRules, coveredSurfaces)
 	}
 
 	unknownsPreds, err := os.ReadFile("predicates/unknowns.yaml")

@@ -20,11 +20,13 @@ the result.
 
 | Field | Meaning |
 |---|---|
-| `framework` | Unique table name. |
+| `framework` | Framework name shared across its check and lifecycle tables. |
 | `surfaces` | [Language surfaces](analysis.md#supported-surfaces) the table applies to. |
-| `bind` | One or more structures that establish the framework. Each names exactly one of `import`, `global`, `qualifier`, `receiver`, `handle`, `member` or `macro`. |
-| `names` | Name to entry. A name has no meaning without a binding. |
-| `unlisted` | Optional entry for names the table does not list. Receiver and qualifier bindings apply it only to names starting with their `prefix`. |
+| `bind` | One or more bindings establishing how code reaches the table's names. Each sets exactly one of `import`, `ambient` (optionally scoped with `from`), `extension`, `base`, `provided`, `chain`, or `matcher` (optionally with `equality: true`), plus optional `space: macro`. |
+| `like` | Optional name of an earlier table of the same kind whose rows this table inherits and overrides. |
+| `failure`, `recorded`, `throws`, `derives` | Default failure semantics, recorded-failure behavior, thrown exception type, and exception/type hierarchy for checks in the table. |
+| `settings`, `marks` | Optional runner configuration files and mark readers (in lifecycle tables). |
+| `names` | Name-to-row definitions. A name has no meaning without a binding. |
 
 Choose the narrowest binding that identifies the framework. A broad
 receiver convention can also match unrelated project methods. Verify
