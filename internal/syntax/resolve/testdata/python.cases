@@ -1919,3 +1919,27 @@ import shop
 class Fake: pass
 shop.Cart = Fake
 shop.new()
+
+=== method of a base that setattr replaces by a name in a variable
+is: t.py:2 function
+written: t.py:5
+runs: t.py:4 function
+--- t.py
+class A:
+    def go(self): return 1
+class B(A): pass
+def fake(self): return 2
+for name in ["go"]: setattr(A, name, fake)
+class C(B): pass
+C().go() #? C().go
+
+=== method when a name in a variable replaces one of another class
+is: t.py:2 function
+--- t.py
+class A:
+    def go(self): return 1
+class B(A): pass
+class D: pass
+def fake(self): return 2
+for name in ["go"]: setattr(D, name, fake)
+B().go() #? B().go
