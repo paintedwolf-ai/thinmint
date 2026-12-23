@@ -184,7 +184,7 @@ func (q typing) typeOfMember(b Binding, d *decl) Identity {
 		return unknown(notAsNamed)
 	}
 	id := q.typeOfDecl(d)
-	if b.Scope.Kind() == syntax.Class && d.value.Valid() && d.said.Kind() != syntax.Member {
+	if d.value.Valid() && inBody(b, d) {
 		more, ok := q.asItself(id)
 		if !ok {
 			return unknown(notAsNamed)
