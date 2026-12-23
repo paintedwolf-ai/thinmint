@@ -9,7 +9,7 @@ import (
 )
 
 func TestDebugDump(t *testing.T) {
-	want := strings.Fields(`fake-behind-interface/go/control expected-failure-asks-for-message/py/positive swallowed-assertion-checks-nothing/py/unknown closure-uncalled/py/control only-match-other/py/unknown unreachable/py/control match-member-name/py/control interval-yield-fixture/py/positive handler-that-an-annotation-takes/py/control handler-that-an-annotation-takes/py/unknown member-length/go/positive go-panics-any-value/go/positive testify-return-value/go/control helper-reports-through-handle-interface/go/control inherited-class-mark/py/control`)
+	want := strings.Fields(`expected-failure-asks-for-message/go/positive handler-that-an-annotation-takes/py/unknown inherited-class-mark/py/control interval-yield-fixture/py/positive testify-return-value/go/control known-library-verification-is-a-check/go/positive helper-global/py/positive unreachable/py/positive dead-raise/py/control go-recover-without-a-panic/go/positive testify-any-argument/go/control every-row-skipped/py/positive loop-over-call/go/positive own-method-is-no-prefix-check/py/positive build-constraint/go/positive`)
 	for _, o := range loadPairs(t) {
 		for _, w := range want {
 			p := strings.Split(w, "/")

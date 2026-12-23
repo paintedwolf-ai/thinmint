@@ -15,7 +15,8 @@ type inputs struct {
 	scopes []*scope                // around the test, outermost first
 	active []declared              // the providers being made, outermost first
 	ran    map[syntax.Node]bool    // the providers that run without being asked for
-	taken  map[syntax.Node][]Input // what each provider takes, which is the same wherever the test asks for it
+	taken  map[syntax.Node][]Input // what each provider takes. It is made once, and the first that takes it decides
+	rows   []string                // the names that the rows of the test fill, also for its providers
 	test   *Test                   // which relies on what its providers rely on
 	gaps   *[]Gap
 	noRows bool // rows that are not known may fill any of the parameters
@@ -132,6 +133,10 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 // named finds the provider with the name of a parameter.
 func (in *inputs) named(p syntax.Node, r role) Input {
 	input := Input{Target: p, Name: parameterName(p), Through: "parameter"}
+	if len(in.active) > 0 && slices.Contains(in.rows, input.Name) {
+		in.gap(p, "a row of the test replaces what a provider takes")
+		return input
+	}
 	d, reason := in.provider(input.Name, r.row.Searched)
 	if reason != "" {
 		in.gap(p, reason)

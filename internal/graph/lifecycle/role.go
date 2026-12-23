@@ -70,8 +70,9 @@ func (e *reader) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity)
 		}
 	}
 	var call frameworks.Call
+	relied := func() []resolve.Assumption { return nil }
 	if at.Kind() == syntax.Call {
-		call = checks.Facts(e.context(), at)
+		call, relied = checks.Facts(e.context(), at)
 	}
 	r.row, r.unknown = m.Lifecycle(call)
 	r.check, r.vague = m.Check(call)
@@ -81,7 +82,7 @@ func (e *reader) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity)
 		r.row, r.unknown = m.Lifecycle(frameworks.Call{Count: -1})
 		r.unfit = r.row != nil
 	}
-	return r
+	return r.assuming(relied()...) // after the rows have asked for what they need
 }
 
 func (e *reader) constantText(n syntax.Node) (string, bool) {
