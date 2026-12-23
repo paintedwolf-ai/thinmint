@@ -1067,7 +1067,8 @@ such as one with `**kwargs`, has no `names`, and its rows give each place in ful
 `[{argument: 0}, {argument: spec}]`.
 
 Of two alternatives that both fit for certain, one takes the place of the other if it
-states a type wherever the other does, and at one more place. This is how a language
+states a type wherever the other does, and at one more place, or an `integer` where the
+other has a `real`. This is how a language
 chooses an overload. If the more exact one only may fit, both stay. Between two tables
 that have the name, both always stay.
 
