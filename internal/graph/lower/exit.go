@@ -94,6 +94,11 @@ func (w *state) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 	if l.failure.unknown {
 		w.raisedAt = w.version
 	}
+	anything := check == nil && l.by == byThrow && l.failure.unknown && l.value == nil
+	if anything && w.mix() {
+		return
+	}
+	before := flow{slices.Clone(w.now.paths), w.now.env}
 	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Check: check, Implicit: check == nil, Order: w.nextOrder()}
 	l.flow = flow{slices.Clone(w.now.paths), w.now.env}
 	for i := range l.flow.paths {
@@ -103,6 +108,10 @@ func (w *state) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 	}
 	w.out = append(w.out, l)
 	w.now.env = w.now.env.push()
+	if anything {
+		w.mixing = &mixed{at: len(w.out) - 1, exit: l.exit, last: before, cells: map[*slot]*graph.Value{}}
+		w.out[w.mixing.at].flow.env = before.env.push()
+	}
 }
 
 // changed notes that a handler could tell the next exit from the one before. A
@@ -116,11 +125,11 @@ func (w *state) changed(s *slot) {
 
 // exits runs code and returns how it is left, apart from reaching its end.
 func (w *state) exits(run func()) []leaving {
-	outer := w.out
-	w.out = nil
+	outer, mixing := w.out, w.mixing
+	w.out, w.mixing = nil, nil
 	run()
 	inner := w.out
-	w.out = outer
+	w.out, w.mixing = outer, mixing
 	return inner
 }
 
