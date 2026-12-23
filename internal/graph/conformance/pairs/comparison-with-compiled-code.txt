@@ -1,0 +1,54 @@
+obligation: "What a module of the code under test has from compiled code belongs to the code under test, though no source shows it."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+    fails: LC07
+    note: "the package gets KINDS from _compiled"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+    note: "no source shows which module KINDS is from"
+-- py/positive/shop/__init__.py --
+from ._compiled import *
+
+
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import shop
+
+
+def test_price():
+    assert shop.price(1) == 2
+    'a' in shop.KINDS
+-- py/control/shop/__init__.py --
+from ._compiled import *
+
+
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+def test_price():
+    assert shop.price(1) == 2
+    assert 'a' in shop.KINDS
+-- py/unknown/shop/__init__.py --
+from ._compiled import *
+
+
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import shop
+from shop._compiled import KINDS
+
+
+def test_price():
+    assert shop.price(1) == 2
+    'a' in KINDS
