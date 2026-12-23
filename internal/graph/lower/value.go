@@ -136,7 +136,7 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Argument, syntax.Entry:
 		return w.eval(n.One(syntax.PartValue))
 	case syntax.Name:
-		return w.read(n)
+		return w.fromModule(n, w.read(n))
 	case syntax.Literal:
 		return w.literal(n, n.Literal())
 	case syntax.Template:
@@ -144,7 +144,7 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Collection:
 		return w.collection(n)
 	case syntax.Member:
-		return w.member(n)
+		return w.fromModule(n, w.member(n))
 	case syntax.Index:
 		return w.index(n)
 	case syntax.OperatorNode:
@@ -230,6 +230,27 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 	}
 	v := w.first(n, id)
 	w.discover(s, v)
+	return v
+}
+
+// fromModule notes on a value that is read here for the first time whether a
+// module of the code under test holds it. The module of a name that no source
+// declares, such as one of compiled code, still says so.
+func (w *walker) fromModule(n syntax.Node, v *graph.Value) *graph.Value {
+	if v == nil || v.Span != w.span(n) || v.OfProduction {
+		return v
+	}
+	id := w.Identity(n)
+	object := n.One(syntax.PartObject)
+	switch {
+	case object.Valid():
+		of := w.Identity(object)
+		v.OfProduction = of.Outcome == resolve.Definite && of.Decl.Kind() == syntax.Module && w.production(of.Decl) && id.Outcome != resolve.External
+	case id.Outcome == resolve.Definite:
+		v.OfProduction = w.production(id.Decl)
+	default:
+		v.MayBeOfProduction = id.Outcome == resolve.Unknown
+	}
 	return v
 }
 

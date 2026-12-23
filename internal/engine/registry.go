@@ -116,7 +116,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
-	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle", "Value")
+	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle production_value", "Value")
 	add(FactClassPrimitive, "double_derived", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 	add(FactClassPrimitive, "same_value", "Value", "Value")
@@ -259,6 +259,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
 	doc("double_derived", qValue, "auto_member_doubles", "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
 	doc("ambient", qValue, "ambient_reads", "Value reads an ambient environment variable or platform flag.", "an unresolved call gave the value")
+	doc("production_value", qValue, "value_flow", "Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it.", "a call that the value comes from is not resolved, or no source shows what a name stands for")
 	doc("testing_handle", qValue, "declarations", "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
 	doc("collection", qValue, "value_flow", "Value is a lowered collection, array, or map literal expression.", "never")
 	doc("null_literal", qValue, "value_flow", "Value is a null/nil/None/undefined literal.", "never")

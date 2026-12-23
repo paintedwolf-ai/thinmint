@@ -1,0 +1,52 @@
+obligation: "A function of compiled code belongs to the code under test, though no source shows it."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+    note: "the source shows price"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+    note: "promote may come from _compiled"
+-- py/positive/shop/__init__.py --
+from ._compiled import *
+
+
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import shop
+
+
+def test_price():
+    assert shop.price(1) == 2
+    shop.price(2) == 5
+-- py/control/shop/__init__.py --
+from ._compiled import *
+
+
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import shop
+
+
+def test_price():
+    assert shop.price(1) == 2
+    assert shop.promote(2) == 5
+-- py/unknown/shop/__init__.py --
+from ._compiled import *
+
+
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import shop
+
+
+def test_price():
+    assert shop.price(1) == 2
+    shop.promote(2) == 5

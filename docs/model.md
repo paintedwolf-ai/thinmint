@@ -96,6 +96,7 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `number` | `(Value)` | `unknown` if `Value.Unknown` |
 | `wildcard` | `(Value)` | `unknown` if `Value.Unknown` |
 | `ambient` | `(Value)` | Never `unknown` (framework table ambient-read role) |
+| `production_value` | `(Value)` | `true` if a call of the code under test gave `Value` or one of its modules holds it, also if the test computed with it; `unknown` if a call that it comes from is not resolved or no source shows what a name stands for |
 | `testing_handle` | `(Value)` | Never `unknown` (resolved framework testing handle role, e.g., `*testing.T`) |
 | `double_derived` | `(Value)` | `unknown` if `Value.Unknown` or producing `Value.Origin.Unknown` (distinguishes missing `Origin == nil` from unresolved `Origin.Unknown`) |
 | `quantifier_kind` | `(Value, QuantifierKind)` | `unknown` if `Value.Unknown` (`all`/`any`) |
