@@ -210,8 +210,8 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		if len(cols) < 3 || !strings.HasPrefix(cols[0], "100") {
 			s.bad[path] = true
 			s.warnings = append(s.warnings, path+": nonregular entry")
-			if conventions.Configures(path) {
-				tracked[path] = true // the runner follows it, so what it sets is not known
+			if input(path, conventions) {
+				tracked[path] = true // others follow a link, so what it says is not known
 			}
 			continue
 		}
@@ -256,6 +256,15 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	}
 	if err := named.missing(root); err != nil {
 		return nil, err
+	}
+	if rev == "" {
+		warning, err := untrackedSource(conventions)
+		if err != nil {
+			return nil, err
+		}
+		if warning != "" {
+			s.warnings = append(s.warnings, warning)
+		}
 	}
 	files := index.New(tracked, conventions)
 	if workers == 0 {
@@ -335,6 +344,30 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
 	s.index, s.workers = files, workers
 	return s, nil
+}
+
+// untrackedSource says how many files the scan would read if Git tracked them.
+// What they define or change is not seen.
+func untrackedSource(set *frameworks.Set) (string, error) {
+	list, err := git("ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	if err != nil {
+		return "", err
+	}
+	var found []string
+	for _, file := range strings.Split(list, "\x00") {
+		if file != "" && !excluded(file) && input(file, set) {
+			found = append(found, file)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", nil
+	case 1:
+		return found[0] + ": not tracked by Git, so it was not read", nil
+	case 2:
+		return found[0] + " and " + found[1] + ": not tracked by Git, so they were not read", nil
+	}
+	return fmt.Sprintf("%s, %s and %d more files: not tracked by Git, so they were not read", found[0], found[1], len(found)-2), nil
 }
 
 // baseTreeOIDs reads only the tree metadata for base (no blobs, no parsing).

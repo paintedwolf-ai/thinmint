@@ -37,7 +37,7 @@ Use `thinmint scan --changed HEAD` for a working-tree review.
 
 Path arguments name literal files and directories and resolve from the working directory. Reports, finding IDs and acknowledgement lookups use paths relative to the repository root, so a finding has the same ID wherever the scan starts. Without arguments, a scan from a subdirectory reports that directory. Support definitions always come from the whole repository. thinmint requires a Git work tree and exits 2 outside one.
 
-Only files tracked by Git are read, including staged additions. Anything inside a directory named `.git`, `.venv`, `node_modules`, `target`, `testdata`, `third_party` or `vendor` is excluded.
+Only files tracked by Git are read, including staged additions. Anything inside a directory named `.git`, `.venv`, `node_modules`, `target`, `testdata`, `third_party` or `vendor` is excluded. A name from there counts as defined outside the project. Every scan reads all other files of the project, also when paths or `--changed` limit which tests it reports. A warning names source files that Git neither tracks nor ignores.
 
 Each named path has one of three outcomes:
 
