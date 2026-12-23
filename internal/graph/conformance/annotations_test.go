@@ -115,3 +115,26 @@ func TestFunctionThatManagesABlock(t *testing.T) {
 		}
 	}
 }
+
+// TestAbstractClassThatIsMade asks for the failure of making an object of a class
+// that has an abstract method left. A test that expects it can pass.
+func TestAbstractClassThatIsMade(t *testing.T) {
+	const shape = "import abc\nimport pytest\nfrom elsewhere import Other\n\nclass A(abc.ABC):\n    @abc.abstractmethod\n    def make(self):\n        return [1]\n\nclass Left(A):\n    def other(self):\n        return [1]\n\nclass Written(A):\n    def make(self):\n        return [1]\n\nclass Unread(A, Other):\n    pass\n\ndef test_it():\n"
+	for _, class := range []string{"A", "Left", "Unread"} {
+		x := lowered(t, python(shape+"    with pytest.raises(TypeError):\n        "+class+"()\n"))
+		passes := false
+		for _, p := range x.Paths {
+			passes = passes || x.IsPathSuccessful(p)
+		}
+		if !passes {
+			t.Errorf("%s(): making it is taken as certain to work", class)
+		}
+	}
+	x := lowered(t, python(shape+"    c = Written().make()\n    assert c[0] == 1\n"))
+	if len(x.Checks) != 1 {
+		t.Fatalf("%d checks", len(x.Checks))
+	}
+	if x.Checks[0].Operands[0].Unknown {
+		t.Error("a class that writes the method is made as usual, but what it gives is unknown")
+	}
+}
