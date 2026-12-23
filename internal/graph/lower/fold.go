@@ -18,7 +18,7 @@ type guarded struct {
 }
 
 // isDoubleValue reports whether v is, represents, or joins a test double.
-func (w *state) isDoubleValue(v *graph.Value) bool {
+func (w *ways) isDoubleValue(v *graph.Value) bool {
 	return v != nil && (v.Double || w.mayDouble[v] || w.about[v].answers || w.about[v].double != nil)
 }
 

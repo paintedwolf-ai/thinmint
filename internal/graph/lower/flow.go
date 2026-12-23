@@ -626,7 +626,7 @@ func (w *ways) joined(values []*graph.Value) *graph.Value {
 	}
 	out := w.keep(v)
 	for _, x := range values {
-		if x != nil && (x.Double || w.mayDouble[x]) {
+		if w.isDoubleValue(x) {
 			w.mayDouble[out] = true
 			break
 		}

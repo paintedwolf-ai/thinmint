@@ -208,13 +208,22 @@ type about struct {
 
 func newMemory() *memory {
 	return &memory{
-		history: newHistory(), choices: numbers{},
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{}, guards: map[*graph.Value]*graph.Value{}, mayDouble: map[*graph.Value]bool{},
-		lazy:     map[string]*lifecycle.Input{},
-		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
-		globals:  &frame{},
-		wrote:    map[*summary]*writings{},
-		outside:  &slot{ofLoss: true},
-		depends:  map[*graph.Value]bool{},
+		history:    newHistory(),
+		choices:    numbers{},
+		slots:      map[slot]*slot{},
+		byFrame:    map[*frame][]*slot{},
+		byObject:   map[*graph.Value][]*slot{},
+		losses:     map[*graph.Value]*slot{},
+		containers: map[*graph.Value][]*graph.Value{},
+		someOf:     map[*graph.Value]*graph.Value{},
+		holders:    map[*graph.Value][]holder{},
+		guards:     map[*graph.Value]*graph.Value{},
+		mayDouble:  map[*graph.Value]bool{},
+		lazy:       map[string]*lifecycle.Input{},
+		standing:   standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
+		globals:    &frame{},
+		wrote:      map[*summary]*writings{},
+		outside:    &slot{ofLoss: true},
+		depends:    map[*graph.Value]bool{},
 	}
 }
