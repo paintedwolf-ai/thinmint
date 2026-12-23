@@ -314,7 +314,7 @@ func (c *climb) starred(s syntax.Node) (Identity, bool) {
 			wilds = append(wilds, w)
 		}
 	}
-	id, open, ok := c.supplied(c.file, wilds, c.name, c.role, c.at)
+	id, open, ok := c.importing.supplied(c.file, wilds, c.name, c.role, c.at)
 	if !ok && s != moduleAround(c.at) {
 		for _, one := range open {
 			c.doubt = append(c.doubt, one.assumption(c.name))
