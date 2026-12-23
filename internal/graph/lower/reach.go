@@ -60,7 +60,7 @@ func (b *summarizer) target(t, in syntax.Node) {
 			b.mark(changing{of: itself}) // a member that is named without its object
 			return
 		}
-		if op := in.Attr(syntax.AttrOp); op != "" && slices.Contains(b.rules.OperatorUser, op) {
+		if op := in.Attr(syntax.AttrOp); op != "" && b.rules.OperatorUser.Has(op) {
 			b.roots(t, false) // the type can change the object in place
 		}
 	case syntax.Type, syntax.Literal:

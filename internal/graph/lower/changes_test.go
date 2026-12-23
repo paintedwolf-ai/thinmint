@@ -26,6 +26,7 @@ const (
 var surrounding = map[string]struct{ path, source, indent string }{
 	"go":         {"a_test.go", "package a\n\nimport \"testing\"\n\nREST\n\nfunc TestA(t *testing.T) {\nBODY\n}\n", "\t"},
 	"py":         {"test_a.py", "REST\n\n\ndef test_a():\nBODY\n", "    "},
+	"py class":   {"test_a.py", "REST\n    def test_a(self):\nBODY\n", "        "},
 	"py recwarn": {"test_a.py", "REST\n\n\ndef test_a(recwarn):\nBODY\n", "    "},
 }
 
@@ -40,6 +41,11 @@ type change struct {
 }
 
 func (c change) returns(t *testing.T, body, rest string) string {
+	t.Helper()
+	return returned(c.lowers(t, body, rest))
+}
+
+func (c change) lowers(t *testing.T, body, rest string) *graph.Test {
 	t.Helper()
 	in := surrounding[c.surface]
 	lines := strings.Split(strings.TrimSpace(body), "\n")
@@ -65,7 +71,7 @@ func (c change) returns(t *testing.T, body, rest string) string {
 	if err != nil || len(tests) != 1 {
 		t.Fatalf("%d tests and %v from\n%s", len(tests), err, source)
 	}
-	return returned(tests[0])
+	return tests[0]
 }
 
 // returned says whether the paths of a test end in a return.
@@ -101,6 +107,32 @@ func TestWhatMayHaveChanged(t *testing.T) {
 				t.Errorf("where nothing changed, returns %s, not %s:\n%s", got, c.still, c.control)
 			}
 		})
+	}
+}
+
+// An argument of a class goes to code that can change the class. It has no value
+// of its own, as a decorator has.
+func TestArgumentOfAClassLeavesItOpen(t *testing.T) {
+	for head, open := range map[string]bool{
+		"(Shape, sides=4)":     true,
+		"(Shape, metaclass=M)": true,
+		"(Shape, **options)":   true,
+		"(Shape)":              false,
+		"":                     false,
+	} {
+		test := change{surface: "py"}.lowers(t, "class Square"+head+":\n    pass\nassert Square() is not None",
+			"options = {}\nclass M(type):\n    pass\nclass Shape:\n    pass")
+		said := slices.ContainsFunc(test.Unknowns, func(u *graph.Unknown) bool { return u.Reason == "a class argument can change the class" })
+		if said != open {
+			t.Errorf("class Square%s: its argument leaves it open: %v, not %v", head, said, open)
+		}
+	}
+	// A class around the tests is made before they run, by the same code.
+	for head, open := range map[string]bool{"(Base, sides=4)": true, "(Base)": false} {
+		in := change{surface: "py class"}.lowers(t, "assert 1 == 1", "class Base:\n    pass\n\n\nclass TestB"+head+":")
+		if said := len(in.Unknowns) > 0; said != open {
+			t.Errorf("class TestB%s: open %v, not %v", head, said, open)
+		}
 	}
 }
 
@@ -215,6 +247,102 @@ var changes = []change{
 		controlRest: pyCounter + "\n    def twice(self):\n        self.get()\n        self.get()",
 		changed:     "c = C()\nc.n = 1\nc.twice()\nif c.n == 1:\n    return", now: maybe,
 		control: "c = C()\nc.n = 1\nc.twice()\nif c.n == 1:\n    return", still: always},
+
+	// An operator, a text and a member can run code of a class.
+	{name: "operator that changes its object", surface: "py",
+		rest: "class Box:\n    def __iadd__(self, o):\n        self.n = 2\n        return self", controlRest: "class Box:\n    def __iadd__(self, o):\n        return self",
+		changed: "b = Box()\nb.n = 1\nc = b\nb += 1\nif c.n == 1:\n    return", now: maybe,
+		control: "b = Box()\nb.n = 1\nc = b\nb += 1\nif c.n == 1:\n    return", still: always},
+	{name: "comparison that changes its object", surface: "py",
+		rest: "class Box:\n    def __eq__(self, o):\n        self.n = 2", controlRest: "class Box:\n    def __eq__(self, o):\n        return o.n == 1",
+		changed: "b = Box()\nb.n = 1\nb == 3\nif b.n == 1:\n    return", now: maybe,
+		control: "b = Box()\nb.n = 1\nb == 3\nif b.n == 1:\n    return", still: always},
+	{name: "operator of a base that changes the object", surface: "py",
+		rest: "class Box:\n    def __add__(self, o):\n        self.n = 2\nclass Sub(Box):\n    pass", controlRest: "class Box:\n    def __add__(self, o):\n        return 2\nclass Sub(Box):\n    pass",
+		changed: "b = Sub()\nb.n = 1\nb + 3\nif b.n == 1:\n    return", now: maybe,
+		control: "b = Sub()\nb.n = 1\nb + 3\nif b.n == 1:\n    return", still: always},
+	{name: "text that changes its object", surface: "py",
+		rest: "class Box:\n    def __str__(self):\n        self.n = 2", controlRest: "class Box:\n    def __str__(self):\n        return ''",
+		changed: "b = Box()\nb.n = 1\nstr(b)\nif b.n == 1:\n    return", now: maybe,
+		control: "b = Box()\nb.n = 1\nstr(b)\nif b.n == 1:\n    return", still: always},
+	{name: "text in a template that changes its object", surface: "py",
+		rest: "class Box:\n    def __str__(self):\n        self.n = 2", controlRest: "class Box:\n    def __str__(self):\n        return ''",
+		changed: "b = Box()\nb.n = 1\nf'{b}'\nif b.n == 1:\n    return", now: maybe,
+		control: "b = Box()\nb.n = 1\nf'{b}'\nif b.n == 1:\n    return", still: always},
+	{name: "member that code of the class sets", surface: "py",
+		rest: "class Box:\n    @property\n    def n(self):\n        return self.m\n    @n.setter\n    def n(self, v):\n        self.m = v + 1", controlRest: "class Box:\n    pass",
+		changed: "b = Box()\nb.n = 1\nif b.n == 1:\n    return", now: maybe,
+		control: "b = Box()\nb.n = 1\nif b.n == 1:\n    return", still: always},
+	{name: "member that code of the class gives", surface: "py",
+		rest: "class Box:\n    k = 0\n    @property\n    def n(self):\n        self.k += 1\n        return self.k", controlRest: "class Box:\n    @property\n    def n(self):\n        return 1",
+		changed: "b = Box()\na = b.n\nif a == b.n:\n    return", now: maybe,
+		control: "b = Box()\na = b.n\nif a == b.n:\n    return", still: maybe},
+	{name: "annotation with a row", surface: "py",
+		rest:    "import dataclasses\nimport make",
+		changed: "global n\nn = 1\n@make.dataclass\nclass A:\n    n: int = 0\nif n == 1:\n    return", now: maybe,
+		control: "global n\nn = 1\n@dataclasses.dataclass\nclass A:\n    n: int = 0\nif n == 1:\n    return", still: always},
+
+	// What stands on a function or class, and in the head of a class, is code.
+	{name: "class that stands on a function", surface: "py",
+		rest:    "class Q:\n    def __init__(self, f):\n        self.f = f\n    def __call__(self):\n        return 1",
+		changed: "@Q\ndef get():\n    return 2\nif get() == 2:\n    return", now: maybe,
+		control: "def get():\n    return 2\nif get() == 2:\n    return", still: always},
+	{name: "call in the head of a class", surface: "py",
+		rest: "def base():\n    raise ValueError()", controlRest: "def base():\n    return object",
+		changed: "class A(base()):\n    pass\nreturn", now: never,
+		control: "class A(base()):\n    pass\nreturn", still: always},
+	{name: "argument of a class", surface: "py",
+		rest: "class Base:\n    def __init_subclass__(cls, sides=0):\n        global n\n        n = sides", controlRest: "class Base:\n    pass",
+		changed: "global n\nn = 1\nclass A(Base, sides=4):\n    pass\nif n == 1:\n    return", now: maybe,
+		control: "global n\nn = 1\nclass A(Base):\n    pass\nif n == 1:\n    return", still: always},
+	{name: "function that stands on a class", surface: "py",
+		rest: "def mark(c):\n    raise ValueError()", controlRest: "def mark(c):\n    return c",
+		changed: "@mark\nclass A:\n    pass\nreturn", now: never,
+		control: "@mark\nclass A:\n    pass\nreturn", still: always},
+	{name: "function that stands on a method", surface: "py",
+		rest: "def mark(c):\n    raise ValueError()", controlRest: "def mark(c):\n    return c",
+		changed: "class A:\n    @mark\n    def go(self):\n        pass\nreturn", now: never,
+		control: "class A:\n    @mark\n    def go(self):\n        pass\nreturn", still: always},
+	{name: "unknown function that stands on a method", surface: "py",
+		changed: "global n\nn = 1\nclass A:\n    @make\n    def p(self):\n        return 1\nif n == 1:\n    return", now: maybe,
+		control: "global n\nn = 1\nclass A:\n    @property\n    def p(self):\n        return 1\n    @p.setter\n    def p(self, v):\n        pass\nif n == 1:\n    return", still: always},
+
+	// What a resource does with a failure in its block, and what it gives.
+	{name: "resource whose method returns true", surface: "py",
+		rest: "class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return True", controlRest: "class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        print(a)",
+		changed: "with Q():\n    raise ValueError()\nreturn", now: always,
+		control: "with Q():\n    raise ValueError()\nreturn", still: never},
+	{name: "resource whose method decides", surface: "py",
+		rest: "class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return a[0] is ValueError", controlRest: "class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return False",
+		changed: "with Q():\n    raise ValueError()\nreturn", now: maybe,
+		control: "with Q():\n    raise ValueError()\nreturn", still: never},
+	{name: "resource with the method of its base", surface: "py",
+		rest: "class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return True\nclass R(Q):\n    pass", controlRest: "class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return None\nclass R(Q):\n    pass",
+		changed: "r = R()\nwith r:\n    raise ValueError()\nreturn", now: always,
+		control: "r = R()\nwith r:\n    raise ValueError()\nreturn", still: never},
+	{name: "resource that nothing describes", surface: "py",
+		changed: "with make():\n    raise ValueError()\nreturn", now: maybe,
+		control: "with open('a'):\n    raise ValueError()\nreturn", still: never},
+	{name: "file in a variable", surface: "py",
+		changed: "f = make('a')\nwith f:\n    raise ValueError()\nreturn", now: maybe,
+		control: "f = open('a')\nwith f:\n    raise ValueError()\nreturn", still: never},
+	{name: "lock", surface: "py",
+		rest:    "import make\nimport threading",
+		changed: "lock = make.Lock()\nwith lock:\n    raise ValueError()\nreturn", now: maybe,
+		control: "lock = threading.Lock()\nwith lock:\n    raise ValueError()\nreturn", still: never},
+	{name: "what a resource gives", surface: "py",
+		rest:        "class Box:\n    def __enter__(self):\n        return make()\n    def __exit__(self, *a):\n        pass",
+		controlRest: "class Box:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        pass",
+		changed:     "b = Box()\nb.n = 1\nwith b as c:\n    if c.n == 1:\n        return", now: maybe,
+		control: "b = Box()\nb.n = 1\nwith b as c:\n    if c.n == 1:\n        return", still: always},
+	{name: "resource that writes when it is closed", surface: "py",
+		rest: "class Box:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        self.n = 2", controlRest: "class Box:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        print(a)",
+		changed: "b = Box()\nb.n = 1\nwith b:\n    pass\nif b.n == 1:\n    return", now: maybe,
+		control: "b = Box()\nb.n = 1\nwith b:\n    pass\nif b.n == 1:\n    return", still: always},
+	{name: "resource that fails when it is opened", surface: "py",
+		rest: "class Box:\n    def __enter__(self):\n        raise ValueError()\n    def __exit__(self, *a):\n        pass", controlRest: "class Box:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        pass",
+		changed: "with Box():\n    return", now: never,
+		control: "with Box():\n    return", still: always},
 
 	// Code that is not known can write what stands outside the functions.
 	{name: "variable outside the functions", surface: "go", rest: "var n int",

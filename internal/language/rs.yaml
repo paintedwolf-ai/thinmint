@@ -142,6 +142,7 @@ rules:
   member.setters: []
   member.names: {}
   member.enter: ""
+  member.exit: ""
   member.private: ""
   member.accessor: none
   member.promotes: none
@@ -185,7 +186,7 @@ rules:
     "std::collections::BTreeMap": map
     "std::collections::HashSet": set
     "std::collections::BTreeSet": set
-  operator.user: [eq, ne, lt, le, gt, ge, add, sub, mul, div, mod, bit_and, bit_or, bit_xor, shl, shr, not, neg, dereference, text, iterate]
+  operator.user: {eq: [], ne: [], lt: [], le: [], gt: [], ge: [], add: [], sub: [], mul: [], div: [], mod: [], bit_and: [], bit_or: [], bit_xor: [], shl: [], shr: [], not: [], neg: [], dereference: [], text: [], iterate: []}
   call.async: deferred
   loop.single: item
   binding.success: []

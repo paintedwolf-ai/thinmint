@@ -1,0 +1,61 @@
+obligation: "An operator that a class defines runs its method. One that only compares leaves the test as it is, and one that checks leaves it open."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/shop.py --
+class Price:
+    def __init__(self, n):
+        self.n = n
+
+    def __eq__(self, other):
+        return self.n == other.n
+-- py/positive/test_a.py --
+from shop import Price
+
+
+def test_a():
+    got = Price(1)
+    got == Price(2)
+    return
+    assert got.n == 1
+-- py/control/shop.py --
+class Price:
+    def __init__(self, n):
+        self.n = n
+
+    def __eq__(self, other):
+        return self.n == other.n
+-- py/control/test_a.py --
+from shop import Price
+
+
+def test_a():
+    got = Price(1)
+    got == Price(2)
+    assert got.n == 1
+-- py/unknown/shop.py --
+class Price:
+    def __init__(self, n):
+        self.n = n
+
+    def __eq__(self, other):
+        return self.n == other.n
+-- py/unknown/test_a.py --
+from shop import Price
+
+
+class Wanted:
+    def __eq__(self, other):
+        assert other.n == 1
+        return True
+
+
+def test_a():
+    Wanted() == Price(1)

@@ -859,6 +859,7 @@ counted as a file without tests. A language is listed until every one of its
 | `member.setters` | list of names | Which functions set the member of an object whose name they are given? |
 | `member.names` | lists of names for module, scope and object, of reads and of values | What gives all the names of something as a map, through which they can be set? `module` gives those of the file around the call, as `globals()` does, `scope` those of the class or file around it, and `object` those of the object it is given. `reads` lists the members of the map that change nothing, and `values` those that give out what the names hold: a list can then change there, and a number keeps its value. Code in a text, as in `exec("LIMIT = 5")`, is not read: a name that only such code sets keeps the value that the source gives it. |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
+| `member.exit` | a member, or none | Can a resource keep a failure from leaving its block? With `__exit__`, it does if that member returns a true value. Otherwise every failure leaves the block. |
 | `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
 | `member.static` | shared, apart | Does an object also have the static members of its class? `apart`: neither side has those of the other, as in JavaScript and Ruby. |
 | `member.calls` | function names, each with after, before, class, reader, writer, accessor, alias, removes, hides, both, refines, uses or keeps | Which functions change the members of the class around the call? `after` and `before`: the members of another type join behind or in front of its own. `class`: they join those of the class itself. `both`: a function also belongs to the class itself. `hides`: the name is gone in the bases too. `refines` and `uses`: members that only some files see. `keeps`: the call changes no member. |
@@ -875,7 +876,7 @@ counted as a file without tests. A language is listed until every one of its
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
-| `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
+| `operator.user` | operators, with truth, text, iterate and index, each with a list of methods | Which operators can a type define, and which of its methods may run for each? An empty list says that the names are not known. An operator on an object of a class of the project is then an unresolved call. |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
@@ -1001,7 +1002,8 @@ depends on the operands:
 | Operands | Facts |
 |---|---|
 | The types are established and built in | The built-in meaning. |
-| A type resolves to a definition in the tree | The operator is a call, and the lowering enters it. |
+| A type resolves to a definition in the tree | If the method checks nothing and changes nothing, as for the last row. Otherwise the operator is an unresolved call. |
+| A type has a base outside the tree | The same, with the assumption that an operator of the base checks and changes nothing. |
 | Not established | The result depends on both operands. A check keeps the kind that was written. The operator may throw. |
 
 In the last case the facts also assume that the operator does not change state

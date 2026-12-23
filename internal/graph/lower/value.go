@@ -140,7 +140,9 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Literal:
 		return w.literal(n, n.Literal())
 	case syntax.Template:
-		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
+		parts := w.all(n.All(syntax.PartParts))
+		w.overloaded(n, "text", parts...)
+		return w.expression(n, "interpolate", parts...)
 	case syntax.Collection:
 		return w.collection(n)
 	case syntax.Member:
@@ -262,9 +264,7 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 		v.Unknown = true
 		return v
 	}
-	if c, ok := w.Constant(n); ok && c.Literal.Complete {
-		v := w.literal(n, c.Literal)
-		v.Unknown = v.Unknown || w.replaced && id.Decl.Valid() && !id.Decl.Has(syntax.IsConstant)
+	if v := w.constant(n, id); v != nil {
 		return v
 	}
 	v := w.made(n, "id")
@@ -273,6 +273,18 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	known := w.about[v]
 	known.outside = id.Decl.Valid()
 	w.about[v] = known
+	return v
+}
+
+// constant is the value of a name or member that has one for the whole program,
+// unless a double may stand there.
+func (w *state) constant(n syntax.Node, id resolve.Identity) *graph.Value {
+	c, ok := w.Constant(n)
+	if !ok || !c.Literal.Complete {
+		return nil
+	}
+	v := w.literal(n, c.Literal)
+	v.Unknown = v.Unknown || w.replaced && id.Decl.Valid() && !id.Decl.Has(syntax.IsConstant)
 	return v
 }
 
@@ -515,6 +527,15 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		w.discover(s, v)
 		return v
 	}
+	if v := (accessors{w}).reads(n, object); v != nil {
+		return v
+	}
+	if n.Kind() == syntax.Member && !object.Unknown && w.about[object].instance == nil && !w.importedLate(w.Identity(n.One(syntax.PartObject))) {
+		if v := w.constant(n, w.Identity(n)); v != nil {
+			w.discover(s, v)
+			return v
+		}
+	}
 	w.fails("null_member", n)
 	w.fails("member", n)
 	v := w.derived(n, "member", object)
@@ -537,6 +558,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	given := object
 	object = w.pointee(object)
 	keys := w.all(n.All(syntax.PartKeys))
+	w.overloaded(n, "index", object)
 	var held *graph.Value
 	name, ok := w.keyName(keys)
 	if ok {
