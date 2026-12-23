@@ -37,6 +37,7 @@ type Program struct {
 	loads   sync.Map // *file to map[*file]arrival
 	words   func() words
 	heirs   func() heirs
+	rings   func() map[*file]*ring
 }
 
 type added struct {
@@ -100,7 +101,7 @@ func linked(trees []*syntax.Tree, support map[string][]byte, names Names, unread
 	p.heirs = sync.OnceValue(p.inherit)
 	p.settle()
 	p.rename()
-	p.heirs = sync.OnceValue(p.inherit)
+	p.heirs, p.rings = sync.OnceValue(p.inherit), sync.OnceValue(p.listRings)
 	return p, ""
 }
 

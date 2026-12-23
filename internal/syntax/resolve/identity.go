@@ -41,6 +41,11 @@ type Identity struct {
 	Writes     []syntax.Node // members, as in m.now = f, that give the same name another value
 	Placed     []Assumption  // Definite: what the full name relies on, and nothing else does
 
+	// These are about the file that gives this for a name. It has the name
+	// whatever part of its code ran. Or neither it nor a file whose names it
+	// takes writes the name.
+	certain, silent bool
+
 	from   origin
 	itself bool // a class as it is, and not an object of it
 

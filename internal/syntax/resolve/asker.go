@@ -23,6 +23,7 @@ type asker struct {
 	*solver
 	to      answerer
 	listing bool         // the heirs of all classes are being listed
+	tracing bool         // the rings are being listed
 	relied  []Assumption // what the outermost answers assume
 }
 

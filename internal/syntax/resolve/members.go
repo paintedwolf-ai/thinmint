@@ -217,11 +217,30 @@ func (q *importing) exported(f *file, name string, r role, at syntax.Node) Ident
 	if f.rules.ImportConflict.Function != language.Overloads {
 		at = f.root // only the arguments of a call tell overloads apart
 	}
-	// from . import tax, in the package that holds tax, gives the file.
-	return q.answer(visit{file: f, name: name, role: r, at: at}, q.submodule(f, name), func() Identity { return q.foundIn(f, name, r, at) })
+	if ring := q.ringOf(f); ring != nil {
+		return q.together(ring, f, name, r)
+	}
+	return q.answer(visit{file: f, name: name, role: r, at: at}, q.before(f, name), func() Identity { return q.foundIn(f, name, r, at) })
+}
+
+// before is what a file gives for a name while its imports are still followed.
+// from . import tax, in the package that holds tax, gives the file.
+func (q *importing) before(f *file, name string) Identity {
+	id := q.submodule(f, name)
+	id.certain, id.silent = false, id.Reason == absent
+	return id
 }
 
 func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identity {
+	id, silent := q.lookedUp(f, name, r, at)
+	id.certain = id.Reason != absent && id.Reason != unsure && q.certainly(f, name, r)
+	id.silent = silent && q.unwritten(f, name)
+	return id
+}
+
+// lookedUp also reports whether all files whose names this one takes are silent
+// on the name, or do not have it.
+func (q *importing) lookedUp(f *file, name string, r role, at syntax.Node) (id Identity, silent bool) {
 	var wilds, ds []*decl
 	if own := f.scopes[f.root]; own != nil {
 		for _, d := range own.of(f, name) {
@@ -233,25 +252,27 @@ func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identi
 	}
 	if len(ds) > 0 {
 		id := q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
-		return q.overtaken(f, id, f.lastWilds(wilds, ds), name, r, !f.final(f.root, name, r).maybe)
+		return q.overtaken(f, id, f.lastWilds(wilds, ds), name, r, !f.final(f.root, name, r).maybe), false
 	}
 	if id := q.submodule(f, name); id.Reason != absent {
-		return id
+		return id, false
 	}
 	got := q.supplied(f, wilds, name, r, syntax.Node{})
+	if got.ok {
+		return got.id, false
+	}
+	silent = all(got.open, func(s supply) bool { return s.in != nil && s.id.silent })
 	switch {
-	case got.ok:
-		return got.id
 	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
-		return unknown(unsure)
+		return unknown(unsure), silent
 	case len(got.open) > 0:
 		id := q.only(f, got.open, name)
 		if id.Outcome != Unknown {
-			return id
+			return id, false
 		}
-		return unknown(unsure, id.Candidates...)
+		return unknown(unsure, id.Candidates...), silent
 	}
-	return unknown(absent)
+	return unknown(absent), silent
 }
 
 // submodule is a file or directory inside a package, if f is the file that
