@@ -112,7 +112,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 // default does.
 func (b *branching) takesAll(arm syntax.Node, guard *graph.Value) bool {
 	lit := b.about[guard].literal
-	return lit != nil && lit.Form == "bool" && !arm.One(syntax.PartTest).Valid()
+	return lit != nil && lit.Form == "bool" && lit.Value == "true" && !arm.One(syntax.PartTest).Valid()
 }
 
 // leftOut says that a part which a node lacks is not in the source either, and

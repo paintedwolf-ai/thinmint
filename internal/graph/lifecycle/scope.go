@@ -368,7 +368,7 @@ func (e *engine) listed(n syntax.Node) []role {
 // of t to the root.
 func (e *engine) outward(t *syntax.Tree, name string) []*scope {
 	var out []*scope
-	for _, other := range e.around(t, name) {
+	for _, other := range around(e, t, name) {
 		out = append(out, e.file(other))
 	}
 	return out

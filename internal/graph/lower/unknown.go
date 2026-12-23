@@ -99,6 +99,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		reach = append(reach, w.escape(x, by, map[*graph.Value]bool{})...)
 	}
 	reach = append(reach, w.elsewhere(by)...)
+	held := w.inside(reach)
 	for _, x := range reach {
 		if x == nil {
 			continue
@@ -112,7 +113,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 			w.loseMembers(x, by, map[*graph.Value]bool{})
 		}
 	}
-	return reach
+	return append(reach, held...)
 }
 
 // elsewhere loses what other code can change without being given it: what the
