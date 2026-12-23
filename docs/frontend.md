@@ -255,7 +255,7 @@ type Test struct {
 	Expects         []checks.Step // a failure expected of the whole body
 	Prints          *Printed      // the output that the test must have
 	Result          Result
-	Gaps            []Gap // what is not known: node, missing identity, whether it opens only values
+	Gaps            []Gap // what is not known: node, missing identity, whether it hides something by itself
 }
 ```
 
@@ -758,8 +758,9 @@ disappear.
 
 `Unknown.Extent` names the widest of these for a reader. A gap of discovery
 is `declaration`, and goes to its own test and not to the one around it or beside
-it. The rows of a loop only open the values of its variable, so that gap is
-`variable`. An opaque value is
+it. It is `variable` if it hides no check and ends no test by itself: the rows of a
+loop only open the values of its variable, and a call that gets the handle and is not
+followed is an unknown of its own where the test makes it. An opaque value is
 `call` if it has a call inside or is not `complete`, and `variable` otherwise.
 An opaque statement or arm is `construct`. An opaque parameter, annotation,
 modifier or class member is `declaration`. An opaque import or module item is
