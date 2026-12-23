@@ -262,7 +262,7 @@ names:
 func TestAlternativesByName(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a
-surfaces: [cs]
+surfaces: [java]
 bind: [{import: m}]
 names:
   starts:
@@ -274,7 +274,7 @@ names:
     - {at: {argument: 1}, is: [{name: m.Case.Exact}], then: {kind: contains}}
     - {at: {argument: 1}, is: [{name: m.Form.Whole}], then: {kind: suffix}}
 `, "")
-	m, _ := s.Row("cs", external("m", "starts"))
+	m, _ := s.Row("java", external("m", "starts"))
 	for name, c := range map[string]struct {
 		x    Value
 		kind Kind
