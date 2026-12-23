@@ -19,8 +19,9 @@ type slot struct {
 	object *graph.Value
 	member string
 
-	first   *graph.Value // what it holds on a path that has not written it
-	written bool         // the walk has seen a write
+	first    *graph.Value // what it holds on a path that has not written it
+	written  bool         // the walk has seen a write
+	declared bool         // the first write is its declaration, and nothing reads it before
 }
 
 // slotOf returns the slot of a variable in the activation that owns it.
