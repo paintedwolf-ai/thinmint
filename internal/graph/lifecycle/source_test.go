@@ -1086,3 +1086,28 @@ func TestRowsThatReplaceAProvider(t *testing.T) {
 		}
 	}
 }
+
+// A table with a name can serve several tests. What registers a test only reads it.
+func TestTablesThatTestsShare(t *testing.T) {
+	t.Parallel()
+	const head = "import pytest\nfrom other import prepare\n\nCASES = [1, 2]\n"
+	const one = "\n@pytest.mark.parametrize('n', CASES)\ndef test_a(n):\n    pass\n"
+	const two = one + "\n@pytest.mark.parametrize('m', CASES)\ndef test_b(m):\n    pass\n"
+	for name, c := range map[string]struct {
+		source string
+		rows   int // of each test, 0 if they are not known
+	}{
+		"one test":                     {head + one, 2},
+		"two tests":                    {head + two, 2},
+		"a fixture and a test":         {head + "\n@pytest.fixture(params=CASES)\ndef other(request):\n    pass\n" + one, 2},
+		"given to an unknown function": {head + "prepare(CASES)\n" + two, 0},
+		"changed before":               {head + "CASES.append(3)\n" + two, 0},
+		"written in place":             {strings.ReplaceAll(head+two, "', CASES", "', [1, 2]"), 2},
+	} {
+		for _, x := range read(t, map[string]string{"test_a.py": c.source}) {
+			if unknown := strings.Contains(gaps(x), "the rows of the test are not known"); len(x.Rows) != c.rows || unknown != (c.rows == 0) {
+				t.Errorf("%s: %s has %d rows, gaps %q", name, x.Name, len(x.Rows), gaps(x))
+			}
+		}
+	}
+}
