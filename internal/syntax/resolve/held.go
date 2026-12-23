@@ -24,6 +24,10 @@ func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Co
 	if !h.name(b, d.node, []Constant{c}) {
 		return Constant{}, false
 	}
+	// An assignment can be a value itself, as in a = b = [] and f(b := []).
+	if d.from.Kind() == syntax.Binding && !h.use(d.from, []Constant{c}) {
+		return Constant{}, false
+	}
 	if !again(at, d.from) {
 		for of, calls := range h.calls {
 			h.calls[of] = slices.DeleteFunc(calls, func(call syntax.Node) bool { return within(at, call) })
