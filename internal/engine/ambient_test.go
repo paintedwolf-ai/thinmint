@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -91,6 +92,10 @@ func TestAmbientDirectEnvironAssignmentLowered(t *testing.T) {
 			src:  "import os\ndef test_env(k):\n    os.environ[k] = '1'\n    assert os.getenv('CI') == '1'\n",
 			want: query.Unknown,
 		},
+		"write after read (conservative)": {
+			src:  "import os\ndef test_env():\n    assert os.getenv('CI') == '1'\n    os.environ['CI'] = '1'\n",
+			want: query.Unknown,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			idx := index.New(map[string]bool{"test_env.py": true}, nil)
@@ -106,19 +111,18 @@ func TestAmbientDirectEnvironAssignmentLowered(t *testing.T) {
 			if len(gt.Writes) == 0 {
 				t.Fatalf("expected Test.Writes to record os.environ assignment, got empty")
 			}
-			var read *graph.Value
+			var reads []*graph.Value
 			for _, v := range gt.Values {
-				if v.Ambient {
-					read = v
-					break
+				if v.Ambient && v.Origin != nil && strings.Contains(v.Origin.Name, "getenv") {
+					reads = append(reads, v)
 				}
 			}
-			if read == nil {
-				t.Fatalf("expected ambient value from os.getenv('CI')")
+			if len(reads) != 1 {
+				t.Fatalf("expected 1 ambient os.getenv call value, got %d", len(reads))
 			}
 			a := newArena()
 			a.wrap(gt)
-			if got := a.fact("ambient", []any{a.wrap(read)}); got != tc.want {
+			if got := a.fact("ambient", []any{a.wrap(reads[0])}); got != tc.want {
 				t.Errorf("%s: ambient = %s, want %s", name, got, tc.want)
 			}
 		})

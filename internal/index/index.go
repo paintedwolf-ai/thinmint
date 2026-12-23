@@ -176,7 +176,24 @@ func (r *Revision) UnreadSettings() []string { return r.scan.UnreadSettings() }
 // Code says whether a file holds test code.
 type Code struct {
 	Tests, Known bool
-	Why          string // what kept it from being known
+	Why          string   // what kept the file or any declaration in it from being known
+	Discovered   int      // resolved test declarations discovered in this file
+	OpenSites    []string // sorted declaration spans of unsettled discoveries in this file
+}
+
+// DiscoveryChanged reports whether discovery in this file lost resolved tests
+// or gained unsettled declarations relative to an earlier revision, without
+// comparing human-readable reason strings.
+func (c Code) DiscoveryChanged(next Code) bool {
+	if next.Discovered < c.Discovered {
+		return true
+	}
+	for _, site := range next.OpenSites {
+		if !slices.Contains(c.OpenSites, site) {
+			return true
+		}
+	}
+	return false
 }
 
 // Code tells test code from other source. When a file has unsettled
@@ -194,40 +211,54 @@ func (r *Revision) Code(path string) Code {
 		return Code{Why: err.Error()}
 	}
 	openWhy := ""
+	var openSites []string
 	for _, u := range open {
 		if !u.Settled() {
 			at := u.At
 			if !at.Valid() {
 				at = u.Declaration
 			}
-			// What is open may be in another file, such as the base of a base class.
-			place := fmt.Sprintf("line %d", at.Span().Line)
-			if at.Tree() != t {
-				place += " of " + at.Tree().Path()
+			decl := u.Declaration
+			if !decl.Valid() {
+				decl = at
 			}
-			name, _, _ := strings.Cut(at.Tree().Source(at.Span()), "\n")
-			openWhy = fmt.Sprintf("%s: %.60s is not resolved", place, name)
-			switch {
-			case u.Missing.Outcome == resolve.External:
-				openWhy = fmt.Sprintf("%s: %.60s is from outside the project, and no table describes it", place, name)
-			case u.Missing.Reason != "":
-				openWhy += ": " + u.Missing.Reason
+			if decl.Valid() {
+				sp := decl.Span()
+				site := fmt.Sprintf("%d-%d", sp.Start, sp.End)
+				if !slices.Contains(openSites, site) {
+					openSites = append(openSites, site)
+				}
 			}
-			break
+			if openWhy == "" {
+				// What is open may be in another file, such as the base of a base class.
+				place := fmt.Sprintf("line %d", at.Span().Line)
+				if at.Tree() != t {
+					place += " of " + at.Tree().Path()
+				}
+				name, _, _ := strings.Cut(at.Tree().Source(at.Span()), "\n")
+				openWhy = fmt.Sprintf("%s: %.60s is not resolved", place, name)
+				switch {
+				case u.Missing.Outcome == resolve.External:
+					openWhy = fmt.Sprintf("%s: %.60s is from outside the project, and no table describes it", place, name)
+				case u.Missing.Reason != "":
+					openWhy += ": " + u.Missing.Reason
+				}
+			}
 		}
 	}
+	slices.Sort(openSites)
 	is, known := r.scan.TestCode(t.Root())
 	if known || len(tests) > 0 {
 		hasTests := is || len(tests) > 0
 		if openWhy != "" {
-			return Code{Tests: hasTests, Known: false, Why: openWhy}
+			return Code{Tests: hasTests, Known: false, Why: openWhy, Discovered: len(tests), OpenSites: openSites}
 		}
-		return Code{Tests: hasTests, Known: true}
+		return Code{Tests: hasTests, Known: true, Discovered: len(tests)}
 	}
 	if openWhy != "" {
-		return Code{Why: openWhy}
+		return Code{Why: openWhy, Discovered: len(tests), OpenSites: openSites}
 	}
-	return Code{Why: "it could not be parsed in full"}
+	return Code{Why: "it could not be parsed in full", Discovered: len(tests)}
 }
 
 // Tests lowers the tests of a file. Code says when they could not be found, and
