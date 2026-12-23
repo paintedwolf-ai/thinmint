@@ -173,7 +173,7 @@ func (w operators) skipsNull(n syntax.Node, object *graph.Value) {
 	}
 	present, absent := w.split(w.expression(n, "!=", object, w.null(n)))
 	w.now = absent
-	w.depart(leaving{by: byBreak, to: w.chains[len(w.chains)-1]})
+	w.depart(leaving{by: byBreak, to: w.chains[len(w.chains)-1], exit: &graph.Exit{Kind: byBreak}}) // inside an expression it is no fact
 	w.now = present
 }
 
