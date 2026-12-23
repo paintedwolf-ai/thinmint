@@ -95,7 +95,6 @@ module ex.com/m
 
 === list changed through a slice of it
 constant: varies
-today: wrong (17 constants)
 --- a.go
 package m
 
@@ -410,7 +409,6 @@ module ex.com/m
 
 === kind of a conversion
 kinds: float
-today: unknown
 --- a.go
 package m
 
@@ -476,7 +474,6 @@ module ex.com/m
 
 === writes through a pointer
 writes: p
-today: wrong (19 touches)
 --- a.go
 package m
 
@@ -490,7 +487,6 @@ module ex.com/m
 
 === writes through a pointer to a record
 writes: p
-today: wrong (19 touches)
 --- a.go
 package m
 
@@ -564,7 +560,6 @@ module ex.com/m
 
 === writes through an address
 writes: n
-today: wrong (19 touches)
 --- a.go
 package m
 
@@ -605,6 +600,254 @@ var n = R{[]int{0}}
 
 func f() { //? f
 	n.v[0] = 1
+}
+--- go.mod
+module ex.com/m
+
+=== table of records that a loop gives to calls
+constant: [[a [1]]]
+--- a.go
+package m
+
+type R struct {
+	n string
+	v []int
+}
+
+func give(R) {}
+
+func grow(v []int) { v[0] = 2 }
+
+func use(...any) {}
+
+func F() {
+	cases := []R{{"a", []int{1}}}
+	for _, c := range cases {
+		use(c.n)
+	}
+	use(cases) //? cases
+}
+--- go.mod
+module ex.com/m
+
+=== table whose rows are copied and set
+constant: [[a 1]]
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	type S struct {
+		n string
+		v int
+	}
+	cases := []S{{"a", 1}}
+	for _, c := range cases {
+		use(c)
+	}
+	use(cases) //? cases
+}
+--- go.mod
+module ex.com/m
+
+=== table of pointers whose rows are given to calls
+constant: varies
+--- a.go
+package m
+
+func use(...any) {}
+
+func F() {
+	type S struct{ v int }
+	set := func(s *S) { s.v = 2 }
+	cases := []*S{{1}}
+	for _, c := range cases {
+		set(c)
+	}
+	use(cases) //? cases
+}
+--- go.mod
+module ex.com/m
+
+=== table whose list a call changes
+constant: varies
+--- a.go
+package m
+
+type R struct {
+	n string
+	v []int
+}
+
+func give(R) {}
+
+func grow(v []int) { v[0] = 2 }
+
+func use(...any) {}
+
+func F() {
+	cases := []R{{"a", []int{1}}}
+	for _, c := range cases {
+		grow(c.v)
+	}
+	use(cases) //? cases
+}
+--- go.mod
+module ex.com/m
+
+=== table whose rows hold a list that a call changes
+constant: varies
+--- a.go
+package m
+
+type R struct {
+	n string
+	v []int
+}
+
+func give(R) {}
+
+func grow(v []int) { v[0] = 2 }
+
+func use(...any) {}
+
+func F() {
+	set := func(r R) { r.v[0] = 2 }
+	cases := []R{{"a", []int{1}}}
+	for _, c := range cases {
+		set(c)
+	}
+	use(cases) //? cases
+}
+--- go.mod
+module ex.com/m
+
+=== table that a loop reads by its places
+constant: [[a [1]]]
+--- a.go
+package m
+
+type R struct {
+	n string
+	v []int
+}
+
+func give(R) {}
+
+func grow(v []int) { v[0] = 2 }
+
+func use(...any) {}
+
+func F() {
+	cases := []R{{"a", []int{1}}}
+	for i := range cases {
+		use(i)
+	}
+	use(cases) //? cases
+}
+--- go.mod
+module ex.com/m
+
+=== table changed by its places
+constant: varies
+--- a.go
+package m
+
+type R struct {
+	n string
+	v []int
+}
+
+func give(R) {}
+
+func grow(v []int) { v[0] = 2 }
+
+func use(...any) {}
+
+func F() {
+	cases := []R{{"a", []int{1}}}
+	for i := range cases {
+		cases[i].n = "b"
+	}
+	use(cases) //? cases
+}
+--- go.mod
+module ex.com/m
+
+=== list passed on through a loop variable
+constant: varies
+--- a.go
+package m
+
+type R struct {
+	n string
+	v []int
+}
+
+func give(R) {}
+
+func grow(v []int) { v[0] = 2 }
+
+func use(...any) {}
+
+func F() {
+	cases := []R{{"a", []int{1}}}
+	for _, c := range cases {
+		c.v[0] = 2
+	}
+	use(cases) //? cases
+}
+--- go.mod
+module ex.com/m
+
+=== writes to a new array
+writes: nothing
+--- a.go
+package m
+
+func f() { //? f
+	var r [1]int
+	r[0] = 1
+}
+--- go.mod
+module ex.com/m
+
+=== writes through a pointer that a call gives
+writes: unknown
+--- a.go
+package m
+
+func get() *int { return new(int) }
+
+func f() { //? f
+	*get() = 1
+}
+--- go.mod
+module ex.com/m
+
+=== writes through a parameter
+writes: unknown
+--- a.go
+package m
+
+func f(p *int) { //? f
+	*p = 1
+}
+--- go.mod
+module ex.com/m
+
+=== writes in the arms of a switch
+writes: nothing
+--- a.go
+package m
+
+const n = 1
+
+func f() { //? f
+	switch 1 {
+	case n:
+	}
 }
 --- go.mod
 module ex.com/m

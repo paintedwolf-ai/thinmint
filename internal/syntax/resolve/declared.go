@@ -10,8 +10,8 @@ import (
 // extension is a function that is written with a receiver and imported by its
 // own name. Whether a type outside the tree has a member of that name, which
 // would win, is not known.
-func (q *query) extension(f *file, of Identity, name string, n syntax.Node) Identity {
-	id, _ := q.lookup(asking{file: f, name: name, at: n, role: functionSpace})
+func (q *kinship) extension(f *file, of Identity, name string, n syntax.Node) Identity {
+	id, _ := q.naming.lookup(asking{file: f, name: name, at: n, role: functionSpace})
 	switch id.Outcome {
 	case External:
 		if id.Binding.Name != "" && id.Binding.Module == "" && !id.Binding.Scope.Valid() {
@@ -29,13 +29,13 @@ func (q *query) extension(f *file, of Identity, name string, n syntax.Node) Iden
 	default:
 		return id
 	}
-	return id.assuming([]Assumption{{Reason: "the type of the object has no member of this name", Name: name, At: n}})
+	return id.assuming([]Assumption{{Reason: TypeLacks, Name: name, At: n}})
 }
 
 // packaged resolves a name that is written in full, from its package on. The
 // first part has to be a word that nothing else declares, and that starts a
 // package which the file imports from or that the tree holds.
-func (q *query) packaged(f *file, n syntax.Node) (Identity, bool) {
+func (q *importing) packaged(f *file, n syntax.Node) (Identity, bool) {
 	if f.rules.ImportPath.By != language.Declared || f.rules.NamePath.Root != "" {
 		return Identity{}, false
 	}
@@ -52,14 +52,14 @@ func (q *query) packaged(f *file, n syntax.Node) (Identity, bool) {
 		if id = q.stated(f, parts, n); id.Outcome != External {
 			return id, id.Outcome == Definite
 		} else if q.identity(start).Reason == maySupply {
-			id = id.assuming([]Assumption{{Reason: "no wildcard import supplies the name", Name: parts[0], At: start}})
+			id = id.assuming([]Assumption{{Reason: NoImportSupplies, Name: parts[0], At: start}})
 		}
 		return id, true
 	}
 	return Identity{}, false
 }
 
-func (q *query) startsPackage(f *file, name string) bool {
+func (q *importing) startsPackage(f *file, name string) bool {
 	starts := func(full string) bool { parts := f.splitName(full); return len(parts) > 0 && parts[0] == name }
 	return q.top.children[name] != nil || slices.ContainsFunc(f.rules.ImportImplicit.Modules, starts) ||
 		slices.ContainsFunc(f.imports, func(d *decl) bool {
@@ -70,7 +70,7 @@ func (q *query) startsPackage(f *file, name string) bool {
 
 // stated resolves a path whose parts are packages and types that files declare,
 // wherever those files are.
-func (q *query) stated(f *file, parts []string, at syntax.Node) Identity {
+func (q *importing) stated(f *file, parts []string, at syntax.Node) Identity {
 	for i := len(parts); i > 0; i-- {
 		s := q.top.find(parts[:i])
 		if s == nil || len(s.parts) == 0 {

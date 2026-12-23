@@ -1,0 +1,53 @@
+# JUnit 5's Assertions. The expected value stands first and the message last. A
+# message or a condition can also be a function that JUnit calls.
+framework: junit5
+surfaces: [java]
+bind: [{import: org.junit.jupiter.api.Assertions}]
+failure: throw
+throws: org.opentest4j.AssertionFailedError
+derives:
+  org.opentest4j.AssertionFailedError: java.lang.AssertionError
+  org.opentest4j.MultipleFailuresError: java.lang.AssertionError
+names:
+  assertTrue: {effect: check, kind: truthy, subject: {argument: 0, applied: known}, operands: [{message: 1}]}
+  assertFalse: {effect: check, kind: falsy, subject: {argument: 0, applied: known}, operands: [{message: 1}]}
+  assertNull: {effect: check, kind: absent, subject: {argument: 0}, operands: [{message: 1}]}
+  assertNotNull: {effect: check, kind: present, subject: {argument: 0}, operands: [{message: 1}]}
+  assertSame: {effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertNotSame: {effect: check, kind: nonidentity, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  # A third argument is the message, or how far two reals may be apart.
+  assertEquals:
+  - {takes: {count: [2]}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {count: [3], types: [any, any, text]}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, callable]}, effect: check, kind: equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, real]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - {takes: {count: [4]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}]}
+  assertNotEquals:
+  - {takes: {count: [2]}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {count: [3], types: [any, any, text]}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, callable]}, effect: check, kind: not_equal, compares: [method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, real]}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - {takes: {count: [4]}, effect: check, kind: not_equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}]}
+  # Elements, and those of arrays inside.
+  assertArrayEquals:
+  - {takes: {count: [2]}, effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}]}
+  - {takes: {count: [3], types: [any, any, text]}, effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, callable]}, effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  - {takes: {count: [3], types: [any, any, real]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}]}
+  - {takes: {count: [4]}, effect: check, kind: equal, compares: [close], subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: 3}]}
+  assertIterableEquals: {effect: check, kind: equal, compares: [deep, method], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  # An expected line can also be a pattern, or say how many lines to pass over.
+  assertLinesMatch: {effect: check, kind: equal, compares: [loose], subject: {argument: 1}, operands: [{expected: 0}, {message: 2}]}
+  assertInstanceOf: {effect: check, kind: type, accepts_type: subtype, boxes: true, subject: {argument: 1}, operands: [{expected: 0}, {message: 2}], returns: subject}
+  assertThrows: {effect: check, use: must_fail, accepts_type: subtype, subject: {argument: 1}, operands: [{failure: 0}, {message: 2}], returns: failure}
+  assertThrowsExactly: {effect: check, use: must_fail, accepts_type: exact, subject: {argument: 1}, operands: [{failure: 0}, {message: 2}], returns: failure}
+  assertDoesNotThrow: {effect: check, use: must_not_fail, subject: {argument: 0}, operands: [{message: 1}], returns: result}
+  # A failure of the function is a failure of the test, whatever time it took.
+  assertTimeout: {effect: check, use: must_have, has: time, subject: {argument: 1}, operands: [{limit: 0}, {message: 2}], returns: result}
+  # This one runs the function in another thread and stops it.
+  assertTimeoutPreemptively: assertTimeout
+  # A text stands first if there is one. One collection of functions has no row.
+  assertAll:
+  - {takes: {types: [text]}, effect: check, use: holds_checks, subject: {rest: 1}, operands: [{message: 0}], throws: org.opentest4j.MultipleFailuresError}
+  - {takes: {types: [callable]}, effect: check, use: holds_checks, subject: {rest: 0}, throws: org.opentest4j.MultipleFailuresError}
+  fail: {effect: failure, operands: [{message: {rest: 0}}]}

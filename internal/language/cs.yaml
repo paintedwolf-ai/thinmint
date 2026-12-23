@@ -15,6 +15,7 @@ rules:
   scope.files: package
   scope.spaces: [type]
   scope.implicit: []
+  scope.table: {}
   import.path: {by: declared, suffixes: [.cs]}
   import.binds: none
   import.conflict: {value: error, function: overloads, type: error, macro: error}
@@ -30,6 +31,9 @@ rules:
   member.private: ""
   member.accessor: declared
   member.promotes: none
+  member.static: shared
+  member.calls: {}
+  member.rebinds: []
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
@@ -39,7 +43,6 @@ rules:
   pattern.name: constant
   construct.by: {by: keyword, constructor: <init>}
   value.falsy: []
-  value.eq: primitive
   value.types:
     sbyte: integer
     System.SByte: integer
@@ -97,10 +100,8 @@ rules:
     System.Tuple: tuple
   value.copies: []
   operator.user: [eq, ne, lt, le, gt, ge, add, sub, mul, div, mod, shl, shr, ushr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, truth, text, iterate, index]
-  call.order: left
   call.async: eager
   loop.single: item
-  binding.success: []
   return.last: none
   failure.types:
     root: System.Exception

@@ -1,0 +1,166 @@
+obligation: "A loop over the result of a call runs no iteration when that result is empty."
+pairs:
+- surface: py
+  rule: T621
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: ts
+  rule: T621
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T621
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def totals(rows):
+    return [r + 1 for r in rows]
+-- py/positive/test_a.py --
+from prod import totals
+
+
+def test_a(rows):
+    for item in totals(rows):
+        assert item > 0
+-- py/control/prod.py --
+def totals(rows):
+    return [1, 2]
+-- py/control/test_a.py --
+from prod import totals
+
+
+def test_a(rows):
+    for item in totals(rows):
+        assert item > 0
+-- py/unknown/prod.py --
+def totals(rows):
+    return [r + 1 for r in rows]
+-- py/unknown/test_a.py --
+from prod import totals
+
+
+def test_a(rows):
+    for item in totals(rows):
+        assert item > 0
+    vendor_verify(rows)
+-- ts/positive/prod.ts --
+export function totals(rows: number[]): number[] {
+  return rows.map((r) => r + 1);
+}
+-- ts/positive/a.test.ts --
+import { totals } from "./prod";
+import { rows } from "./rows";
+test("totals", () => {
+  for (const item of totals(rows)) {
+    expect(item).toBeGreaterThan(0);
+  }
+});
+-- ts/control/prod.ts --
+export function totals(rows: number[]): number[] {
+  return [1, 2];
+}
+-- ts/control/a.test.ts --
+import { totals } from "./prod";
+import { rows } from "./rows";
+test("totals", () => {
+  for (const item of totals(rows)) {
+    expect(item).toBeGreaterThan(0);
+  }
+});
+-- ts/unknown/prod.ts --
+export function totals(rows: number[]): number[] {
+  return rows.map((r) => r + 1);
+}
+-- ts/unknown/a.test.ts --
+import { totals } from "./prod";
+import { rows } from "./rows";
+test("totals", () => {
+  for (const item of totals(rows)) {
+    expect(item).toBeGreaterThan(0);
+  }
+  vendorVerify(rows);
+});
+-- go/positive/prod.go --
+package p
+
+var rows []int
+
+func totals(rows []int) []int {
+	var out []int
+	for _, r := range rows {
+		out = append(out, r+1)
+	}
+	return out
+}
+-- go/positive/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for _, item := range totals(rows) {
+		if item <= 0 {
+			t.Fatal()
+		}
+	}
+}
+-- go/control/prod.go --
+package p
+
+var rows []int
+
+func totals(rows []int) []int {
+	return []int{1, 2}
+}
+-- go/control/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for _, item := range totals(rows) {
+		if item <= 0 {
+			t.Fatal()
+		}
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+var rows []int
+
+func totals(rows []int) []int {
+	var out []int
+	for _, r := range rows {
+		out = append(out, r+1)
+	}
+	return out
+}
+-- go/unknown/a_test.go --
+package p
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for _, item := range totals(rows) {
+		if item <= 0 {
+			t.Fatal()
+		}
+	}
+	vendorVerify(t, rows)
+}

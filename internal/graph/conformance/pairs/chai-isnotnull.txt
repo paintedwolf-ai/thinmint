@@ -1,0 +1,33 @@
+obligation: "The check tells null from undefined."
+pairs:
+- surface: js
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import { assert } from "chai";
+test("x", () => {
+  const got = f(1);
+  assert.strictEqual(got, undefined);
+  assert.isNotNull(got);
+})
+-- js/control/x.test.js --
+import { assert } from "chai";
+test("x", () => {
+  const got = f(1);
+  assert.strictEqual(got, undefined);
+  assert.exists(got);
+})
+-- js/unknown/x.test.js --
+import { assert } from "chai";
+test("x", () => {
+  const got = f(1);
+  assert.strictEqual(got, g());
+  assert.isNotNull(got);
+})

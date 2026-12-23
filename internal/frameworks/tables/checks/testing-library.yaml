@@ -1,0 +1,62 @@
+# https://testing-library.com/docs/queries/about. get and find throw if nothing matches,
+# so they are checks. query does not, although it throws if a query for one element
+# matches several.
+framework: testing-library
+surfaces: [js, ts, tsx]
+bind:
+- import: "@testing-library/dom.screen"
+- import: "@testing-library/react.screen"
+- import: "@testing-library/preact.screen"
+- import: "@testing-library/vue.screen"
+- import: "@testing-library/svelte.screen"
+- chain: testing-library
+failure: throw
+names:
+  getByRole: {effect: check, kind: predicate, subject: none, operands: [{arguments: {rest: 0}}], returns: matched}
+  queryByRole: {effect: none, operands: [{arguments: {rest: 0}}]}
+  getAllByRole: getByRole
+  findByRole: getByRole
+  findAllByRole: getByRole
+  queryAllByRole: queryByRole
+  getByLabelText: getByRole
+  getAllByLabelText: getByRole
+  findByLabelText: getByRole
+  findAllByLabelText: getByRole
+  queryByLabelText: queryByRole
+  queryAllByLabelText: queryByRole
+  getByPlaceholderText: getByRole
+  getAllByPlaceholderText: getByRole
+  findByPlaceholderText: getByRole
+  findAllByPlaceholderText: getByRole
+  queryByPlaceholderText: queryByRole
+  queryAllByPlaceholderText: queryByRole
+  getByText: getByRole
+  getAllByText: getByRole
+  findByText: getByRole
+  findAllByText: getByRole
+  queryByText: queryByRole
+  queryAllByText: queryByRole
+  getByDisplayValue: getByRole
+  getAllByDisplayValue: getByRole
+  findByDisplayValue: getByRole
+  findAllByDisplayValue: getByRole
+  queryByDisplayValue: queryByRole
+  queryAllByDisplayValue: queryByRole
+  getByAltText: getByRole
+  getAllByAltText: getByRole
+  findByAltText: getByRole
+  findAllByAltText: getByRole
+  queryByAltText: queryByRole
+  queryAllByAltText: queryByRole
+  getByTitle: getByRole
+  getAllByTitle: getByRole
+  findByTitle: getByRole
+  findAllByTitle: getByRole
+  queryByTitle: queryByRole
+  queryAllByTitle: queryByRole
+  getByTestId: getByRole
+  getAllByTestId: getByRole
+  findByTestId: getByRole
+  findAllByTestId: getByRole
+  queryByTestId: queryByRole
+  queryAllByTestId: queryByRole

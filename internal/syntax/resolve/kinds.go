@@ -9,11 +9,14 @@ import (
 
 // Kinds lists what the value of an expression can be, in the words of the rule
 // value.types. It is empty if the type is not established or is not built in.
-func (p *Program) Kinds(n syntax.Node) []string {
+func (p *Program) Kinds(n syntax.Node) (names []string, assumed []Assumption) {
 	k := kinds{p.query(), map[syntax.Node]bool{}}
 	out := slices.Clone(k.of(n))
 	slices.Sort(out)
-	return slices.Compact(out)
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return slices.Compact(out), k.relied
 }
 
 type kinds struct {
@@ -62,7 +65,13 @@ func (k kinds) of(n syntax.Node) []string {
 			return k.ofType(t)
 		}
 		if id := k.identity(n); !id.names() && id.Binding.Name != "" {
-			return k.ofBinding(id.Binding)
+			known := k.declarations(id.Binding)
+			for _, w := range id.Writes {
+				if !slices.ContainsFunc(known, func(d *decl) bool { return d.said == w }) {
+					return nil
+				}
+			}
+			return k.ofBinding(n, id.Binding)
 		}
 	}
 	return nil
@@ -103,9 +112,17 @@ func kindsOfLiteral(l syntax.LiteralValue) []string {
 }
 
 // ofBinding joins the kinds of every value that a variable is given.
-func (k kinds) ofBinding(b Binding) []string {
+func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 	var out []string
-	for _, d := range k.declarations(b) {
+	ds := k.declarations(b)
+	if slices.ContainsFunc(ds, func(d *decl) bool { return !d.typ.Valid() && !d.keeps() }) {
+		others, known := k.replacements(n, b)
+		if !known {
+			return nil
+		}
+		ds = append(slices.Clone(ds), others...)
+	}
+	for _, d := range ds {
 		var one []string
 		switch {
 		case d.typ.Valid():
@@ -116,7 +133,7 @@ func (k kinds) ofBinding(b Binding) []string {
 		case d.value.Valid():
 			one = k.of(d.value)
 		case d.nth > 0 && d.whole.Valid() && d.whole.Kind() == syntax.Call:
-			if id := k.identity(d.whole); id.Outcome == Definite && id.Decl.Kind() == syntax.Function {
+			if id := k.identity(d.whole); id.runs() {
 				one = k.ofType(resultOf(id.Decl, d.nth))
 			}
 		}
@@ -128,6 +145,13 @@ func (k kinds) ofBinding(b Binding) []string {
 	return out
 }
 
+// runs reports whether an identity is a function, and nothing that marks it can
+// have put another in its place.
+func (id Identity) runs() bool {
+	return id.Outcome == Definite && id.Decl.Kind() == syntax.Function &&
+		!id.assumes(AnnotationKeeps)
+}
+
 func (k kinds) ofCall(f *file, n syntax.Node) []string {
 	callee := n.One(syntax.PartCallee)
 	if !callee.Valid() {
@@ -136,11 +160,10 @@ func (k kinds) ofCall(f *file, n syntax.Node) []string {
 	id := k.identity(callee)
 	switch {
 	case id.Outcome == External:
-		// Naming a built-in type makes a value of it.
-		if n.Attr(syntax.AttrForm) == "construct" || slices.Contains(f.rules.Construct.By, language.Call) {
-			return f.rules.ValueTypes[id.FullName()]
-		}
-	case id.Outcome == Definite && id.Decl.Kind() == syntax.Function:
+		// A call of a built-in type makes a value of it, also where a class is not
+		// made by a call, as with int64(x) in Go.
+		return f.rules.ValueTypes[id.FullName()]
+	case id.runs():
 		if !id.Decl.Has(syntax.IsAsync) || f.rules.CallAsync == language.Inline {
 			return k.ofType(resultOf(id.Decl, 0))
 		}

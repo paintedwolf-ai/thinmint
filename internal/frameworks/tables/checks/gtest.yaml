@@ -1,0 +1,18 @@
+# GoogleTest 1.17, gtest.h. A fatal failure and a skip return from the function they
+# stand in. A skipped test that has also failed is a failed test.
+framework: gtest
+surfaces: [cpp]
+bind:
+- {import: gtest/gtest.h, space: macro}
+- {import: gmock/gmock.h, space: macro}
+names:
+  FAIL: {effect: failure, failure: end_function, operands: [{message: stream}]}
+  GTEST_FAIL: FAIL
+  FAIL_AT: {effect: failure, failure: end_function, operands: [{message: {rest: 0}}, {message: stream}]}
+  GTEST_FAIL_AT: FAIL_AT
+  ADD_FAILURE: {effect: failure, failure: record, operands: [{message: stream}]}
+  ADD_FAILURE_AT: {effect: failure, failure: record, operands: [{message: {rest: 0}}, {message: stream}]}
+  GTEST_SKIP: {effect: skip, failure: end_function, operands: [{message: stream}]}
+  SUCCEED: {effect: none, operands: [{message: stream}]}
+  GTEST_SUCCEED: SUCCEED
+  SCOPED_TRACE: {effect: none, operands: [{message: 0}]}

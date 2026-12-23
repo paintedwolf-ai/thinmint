@@ -1,0 +1,7 @@
+# https://pkg.go.dev/reflect#DeepEqual
+framework: go-reflect
+surfaces: [go]
+bind:
+- import: reflect
+names:
+  DeepEqual: {effect: comparison, kind: equal, subject: {argument: 0}, operands: [{expected: 1}], compares: [deep, same_type], returns: passed}

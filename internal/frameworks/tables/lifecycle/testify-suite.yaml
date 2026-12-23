@@ -1,0 +1,14 @@
+# https://pkg.go.dev/github.com/stretchr/testify/suite. One instance serves every
+# test of the suite, so its fields are shared.
+framework: testify-suite
+surfaces: [go]
+bind:
+- base: github.com/stretchr/testify/suite.Suite
+names:
+  Test: {registers: test, by: convention, convention: {prefix: Test, kind: member}}
+  SetupSuite: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
+  TearDownSuite: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope}
+  SetupTest: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
+  BeforeTest: SetupTest
+  AfterTest: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
+  TearDownTest: AfterTest
