@@ -3955,11 +3955,26 @@ rules:
             any:
             - fact: [same, arg, item.subject]
             - fact: [wildcard, arg]
-      - none:
-          from: test.checks
-          as: other
+      - exists:
+          from: test.paths
+          as: p
           where:
-            call: [check.of_arguments, test, other, item.subject]
+            all:
+            - fact: [contains, p.checks, item]
+            - call: [path.successful, test, p]
+            - none:
+                from: p.checks
+                as: other
+                where:
+                  call: [check.of_arguments, test, other, item.subject]
+      - any:
+        - not:
+            call: [test.may_check_arguments, test, item.subject]
+        - none: # unknown where a call that is not followed may check
+            from: test.checks
+            as: other
+            where:
+              call: [check.of_arguments, test, other, item.subject]
   witness: paired_slice
   risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
   advice: Match at least one concrete argument passed to the collaborator.
