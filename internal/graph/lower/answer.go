@@ -73,7 +73,7 @@ func vague(s checks.Step) bool {
 // givenBy is the value that a row says a double gives.
 func (r *reading) givenBy(s checks.Step) *graph.Value {
 	for _, o := range s.Operands {
-		if o.Role != "result" {
+		if o.Role != frameworks.AsResult {
 			continue
 		}
 		if o.Node.Valid() {

@@ -37,7 +37,13 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 	if len(e.Gaps) > 0 {
 		return r.brokenChain(n, e)
 	}
-	if len(e.Steps) == 0 || e.Value.Is == "nothing" {
+	if len(e.Steps) == 0 {
+		return nil
+	}
+	if e.Value.Is == "nothing" {
+		if last := len(e.Steps) - 1; hasValue(e.Steps[last].Row) {
+			return made[last]
+		}
 		return nil
 	}
 	s := e.Steps[e.Value.Step]
@@ -63,6 +69,11 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 		return r.passed(n, s)
 	}
 	return made[e.Value.Step]
+}
+
+// hasValue says that a call has a value that its row does not describe.
+func hasValue(r *frameworks.CheckRow) bool {
+	return r.Returns == "" && !slices.Contains([]string{"check", "failure", "skip", "step", "protects"}, r.Effect)
 }
 
 // brokenChain is a chain with a link that has no row. What came before holds.
