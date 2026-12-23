@@ -7,7 +7,7 @@ bind:
 failure: record
 names:
   "On":
-  - {effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: 0, refers: declaration}, {arguments: {rest: 1}, group: testify-mock, others: expected}, {count: {value: 1}, counts: least}], yields: testify-expected}
+  - {effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: 0, refers: declaration}, {arguments: {rest: 1}, group: testify-mock, others: expected}, {count: {value: 1}, counts: least}], compares: [deep, same_type], yields: testify-expected}
   AssertExpectations: {effect: verify, subject: receiver}
   AssertNumberOfCalls: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {count: 2}], returns: passed}
   AssertCalled: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {matcher: {rest: 2}, group: testify-mock}, {arguments: {rest: 2}}], compares: [deep, same_type], returns: passed}
