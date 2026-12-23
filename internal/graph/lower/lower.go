@@ -27,7 +27,6 @@ const (
 	maxFrames   = 512 // helper calls
 	maxNodes    = 100_000
 	maxWork     = 8_000_000   // with the tests that it starts
-	maxRows     = 3           // that reach maxWork, of one test
 	maxDeclWork = 3 * maxWork // cumulative across all rows of one test
 
 	valueCost = 8 // of a value, beside a step on one path
@@ -265,18 +264,15 @@ func outermost(t *lifecycle.Test) *lifecycle.Test {
 // the tests that it started, by body.
 func (l *Lowerer) runs(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Test) (own []*graph.Test, ran map[syntax.Node][]*graph.Test) {
 	ran = map[syntax.Node][]*graph.Test{}
-	full, spent := 0, 0
+	spent := 0
 	one := func(row *lifecycle.Row, index int) {
-		if full == maxRows || spent >= l.declBudget {
+		if spent >= l.declBudget {
 			own = append(own, unread(t, row, index))
 			return
 		}
 		limit := min(l.budget, l.declBudget-spent)
 		w := l.walk(t, row, index, started, limit)
 		spent += w.test.Cost.Work
-		if slices.Contains(w.test.Cost.Limits, workLimit) {
-			full++
-		}
 		for body, all := range w.ran {
 			ran[body] = append(ran[body], all...)
 		}
