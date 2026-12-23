@@ -18,8 +18,8 @@ import (
 // without it.
 func TestEveryOperandIsFoundOrMissed(t *testing.T) {
 	t.Parallel()
-	means := []string{"message", "tolerance", "limit", "failure", "arguments", "count"} // the same without it
-	places := map[string]bool{                                                          // whether a call plainly has none
+	means := []string{"message", "tolerance", "limit", "failure", "arguments", "count", "member"} // the same without it
+	places := map[string]bool{                                                                    // whether a call plainly has none
 		"{argument: 5}": true, "{argument: late}": true, "{argument: 5, member: m}": true, "{rest: 5}": true, "labeled": true, "{link: late}": true,
 		"block": false, "stream": false, "assigned": false, "replaced": false, "{type_argument: 0}": false,
 	}
@@ -47,7 +47,7 @@ func TestEveryOperandIsFoundOrMissed(t *testing.T) {
 				}
 			}
 		}
-		if read < 5 {
+		if read < 5 && role != "member" { // only a label names a member
 			t.Errorf("the tables take a %s at only %d places", role, read)
 		}
 	}
@@ -60,6 +60,8 @@ func oneRow(t *testing.T, role, place string) *frameworks.Set {
 	switch role {
 	case "result":
 		states = "effect: step, sets: value, subject: {argument: 0}"
+	case "member":
+		states = "effect: double"
 	case "count", "position":
 		states = "effect: check, kind: interaction, subject: {argument: 0}"
 	case "condition":
