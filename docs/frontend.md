@@ -1197,7 +1197,7 @@ difference matters. With `boxes: true`, a primitive has the type of its wrapper.
 | Source | The subject is |
 |---|---|
 | `argument: n` | that positional argument, or `argument: label` |
-| `receiver` | the value the name was reached through. On a chain this is the chain's subject. |
+| `receiver` | the value the name was reached through. On a chain this is the chain's subject. The subject of a chain that a double begins is the double: the call that made it, or the member that was reached. |
 | `block` | the call's trailing block, or the body of the `resource` the call opens. A check of a value calls the block and looks at what it returns. |
 | `rest` | the statements that follow in the test, as after PHPUnit's `expectException` |
 | `rest: n` | with `use: holds_checks`, every function from position `n`. All run in order, and the check fails after the last one if any failed. |
@@ -1286,6 +1286,14 @@ are:
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
+- `others` on the `arguments` of an expected call, or on the `call` that holds them, says
+  what a call of the same member with other arguments does. `fail`: it fails the check, whatever other expectations say, as
+  with PHPUnit. `expected`: it fails unless another expectation of the member accepts it,
+  as with Mockery. Without the key it is ignored, as with Jest. A count of zero changes
+  neither of them: the calls that `never()` describes fail, and so do the others. Negation
+  does: with `expected`, a negated check rejects only the calls it describes, as RSpec's
+  `not_to receive(:save).with(3)` does. With `fail` it rejects the others as well. A framework whose source
+  has not been read for this gets no row for these arguments.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
