@@ -17,6 +17,15 @@ type supply struct {
 	has  bool
 }
 
+// brought is what several wildcard imports give for a name. sure is false if a
+// name of the same scope or an earlier one can still hold.
+type brought struct {
+	id   Identity
+	open []supply // those whose names are not known
+	ok   bool
+	sure bool
+}
+
 const (
 	mayComeLater = "a later wildcard import may supply it too"
 	maySupply    = "a wildcard import whose names are not known may supply it"
@@ -25,14 +34,15 @@ const (
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
 func (c *climb) wildcards() (Identity, bool) {
-	id, open, ok := c.importing.supplied(c.file, c.wilds, c.name, c.role, c.at)
-	if ok {
-		return id, true
+	got := c.importing.supplied(c.file, c.wilds, c.name, c.role, c.at)
+	if got.ok {
+		return got.id, true
 	}
+	open := got.open
 	if c.role == macroSpace && c.modules.macros[c.name] {
 		return unknown("another file declares a macro of this name"), true
 	}
-	id, ok = c.implicit(c.file, c.name)
+	id, ok := c.implicit(c.file, c.name)
 	if ok {
 		id = id.rewritten(c.replaced(c.file, id))
 	}
@@ -86,8 +96,9 @@ func (s supply) assumption(name string) Assumption {
 }
 
 // supplied asks each wildcard for a name and settles a conflict by the rule of
-// the language. open lists those whose names are not known.
-func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) (id Identity, open []supply, ok bool) {
+// the language.
+func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) brought {
+	var open []supply
 	var ids []Identity
 	macro := r == macroSpace
 	last := f.conflict(r, macro) == language.Last
@@ -100,31 +111,52 @@ func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syn
 			continue
 		}
 		ids = append(ids, s.id)
-		if last && !w.conditional(at) {
+		if last && !w.conditional(at) && q.surely(s, name, r, map[*file]bool{}) {
 			if len(open) > 0 {
-				return q.later(open, agree(ids, "several imports supply it"), name, r, len(ids) == 1), nil, true
+				return brought{id: q.later(open, agree(ids, "several imports supply it"), name, r, len(ids) == 1), ok: true, sure: true}
 			}
-			return agree(ids, "several imports supply it"), nil, true
+			return brought{id: agree(ids, "several imports supply it"), ok: true, sure: true}
 		}
 		macro = macro || s.id.Outcome == Definite && s.id.Decl.Attr(syntax.AttrSpace) == "macro"
 	}
 	switch {
 	case len(ids) == 0:
-		return Identity{}, open, false
+		return brought{open: open}
 	case last && len(open) > 0:
-		return q.later(open, agree(ids, "several imports supply it"), name, r, false), nil, true
+		return brought{id: q.later(open, agree(ids, "several imports supply it"), name, r, false), ok: true}
 	case last: // only imports that may not run supply it
 		if other, ok := q.implicit(f, name); ok {
 			ids = append(ids, other)
 		}
 	}
-	id = agree(ids, "several imports supply it")
+	id := agree(ids, "several imports supply it")
 	if f.conflict(r, macro) == language.Overloads {
 		for _, s := range open {
 			id = id.assuming([]Assumption{s.assumption(name)})
 		}
 	}
-	return id, nil, true
+	return brought{id: id, ok: true}
+}
+
+// surely reports whether a file has a name whatever part of its code ran.
+func (q *importing) surely(s supply, name string, r role, seen map[*file]bool) bool {
+	f := s.in
+	if !s.has || f == nil {
+		return s.has
+	}
+	if seen[f] {
+		return false
+	}
+	seen[f] = true
+	got := f.final(f.root, name, r)
+	if len(got.ds) > 0 && !got.maybe || q.submodule(f, name).Outcome == Definite {
+		return true
+	}
+	own := f.scopes[f.root]
+	return own != nil && slices.ContainsFunc(own.wilds, func(w *decl) bool {
+		inner, _ := q.supply(f, w, name, r)
+		return !w.conditional(syntax.Node{}) && q.surely(inner, name, r, seen)
+	})
 }
 
 // later settles a name that has a meaning and that imports after it may supply
