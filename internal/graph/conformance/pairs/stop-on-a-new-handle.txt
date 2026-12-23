@@ -1,0 +1,70 @@
+obligation: "A check on a testing.T that the test makes says nothing about the test, unless its failure stops the goroutine."
+pairs:
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- go/positive/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	assert.Equal(&testing.T{}, []int{1, 2}, items)
+}
+-- go/control/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	require.Equal(t, []int{1, 2}, items)
+}
+-- go/unknown/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	require.Equal(&testing.T{}, []int{1, 2}, items)
+}

@@ -398,7 +398,7 @@ func (w places) pointerTo(at syntax.Node, s *slot, v *graph.Value) *graph.Value 
 	}
 	s.frame.share()
 	known := w.about[v]
-	w.about[out] = about{address: s, instance: known.instance, failure: known.failure, from: known.from}
+	w.about[out] = about{address: s, instance: known.instance, failure: known.failure, from: known.from, apart: known.apart}
 	return out
 }
 
@@ -415,6 +415,9 @@ func (w places) pointsTo(at syntax.Node, v *graph.Value) {
 		return
 	case syntax.Name, syntax.Member:
 		if id := w.Identity(n); id.Outcome != resolve.Definite || id.Decl.Kind() == syntax.Class || id.Decl.Kind() == syntax.Module {
+			known := w.about[v]
+			known.apart = w.isHandle(id)
+			w.about[v] = known
 			return
 		}
 	}
@@ -426,6 +429,12 @@ func (w places) pointsTo(at syntax.Node, v *graph.Value) {
 	known := w.about[v]
 	known.address = s
 	w.about[v] = known
+}
+
+// isHandle says that a type is the one of the handles that a framework gives to
+// its tests.
+func (w places) isHandle(t resolve.Identity) bool {
+	return t.Outcome == resolve.External && w.Handle(w.test.Lang, t.FullName())
 }
 
 // partFor is the place of a part of an object, for a pointer that leads there.

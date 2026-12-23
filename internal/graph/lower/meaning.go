@@ -156,9 +156,13 @@ func (w *knowledge) ordered(v *graph.Value) bool {
 	return known.ordered || v.SizeOf != nil || known.literal != nil && known.literal.Complete && (known.literal.Form == "number" || known.literal.Form == "text")
 }
 
-// handled says whether a call that names the test's handle acts on this test. A
-// value that is certainly something else does not.
-func (r *reading) handled(s checks.Step) verdict {
+// handled says whether a call that names the test's handle acts on this test, and
+// gives what it names instead. A value that is certainly something else does not.
+// What stops the test does so through any handle, since it ends the goroutine.
+func (r *reading) handled(s checks.Step) (verdict, *graph.Value) {
+	if v := r.madeReceiver(s.At); v != nil && !failing(s.Row) {
+		return perhaps, v // the condition for it is not in what the handle knows
+	}
 	for _, o := range s.Operands {
 		if o.Role != frameworks.AsHandle {
 			continue
@@ -166,11 +170,47 @@ func (r *reading) handled(s checks.Step) verdict {
 		v := r.valueOf(o.Node)
 		switch {
 		case v != nil && v.TestingHandle:
-		case v != nil && r.about[v].literal != nil:
-			return no
+		case v != nil && r.about[v].literal != nil, v != nil && r.about[v].apart && !failing(s.Row) && s.Row.Effect != "step":
+			return no, v
 		default:
-			return perhaps
+			return perhaps, v
 		}
 	}
-	return yes
+	return yes, nil
+}
+
+// madeReceiver is the handle that a method is called on, if the code made it.
+func (r *reading) madeReceiver(at syntax.Node) *graph.Value {
+	callee := at.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Member || !callee.One(syntax.PartObject).Valid() {
+		return nil
+	}
+	w := places{r.walker}
+	s := w.placeAt(callee.One(syntax.PartObject))
+	if s == nil {
+		return nil
+	}
+	if v := w.inPlace(s); v != nil && r.about[v].apart {
+		return v
+	}
+	return nil
+}
+
+// besides records a check that cannot fail this test. The test can still ask how
+// it ended: by the value that it gives, or by its handle.
+func (r *reading) besides(s checks.Step, handle, subject *graph.Value, operands []*graph.Value) *graph.Value {
+	var v *graph.Value
+	if asked := !s.At.Parent().Valid() || s.At.Parent().Kind() != syntax.Block; asked && s.Row.Returns == "passed" && !s.Row.Each && s.Kind != frameworks.Interaction {
+		v = r.compares(s, subject, operands)
+	} else {
+		v = r.effect(s, subject, operands)
+	}
+	if r.about[handle].apart {
+		found := r.memberSlot(handle, "failed")
+		if before := r.now.env.get(found); before != nil {
+			v.Deps = append(v.Deps, before)
+		}
+		r.put(r.now.env, found, v)
+	}
+	return v
 }

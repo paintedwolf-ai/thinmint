@@ -151,13 +151,13 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	if subject != nil && s.Subject.View == "size" {
 		subject = r.size(s.At, subject)
 	}
-	switch h := r.handled(s); {
-	case h == no:
-		return r.effect(s, subject, operands)
-	case h == perhaps:
+	switch h, handle := r.handled(s); h {
+	case no:
+		return r.besides(s, handle, subject, operands)
+	case perhaps:
 		v := r.effect(s, subject, operands)
 		v.Origin.Unknown = true
-		r.unknown(unknown{reason: "a check through a value that may be another test", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: append(operands, subject), mayCheck: true, mayExit: true})
+		r.unknown(unknown{reason: "a check through a value that may be another test", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: append(operands, subject, handle), mayCheck: true, mayExit: true})
 		return v
 	}
 	if open(s) {

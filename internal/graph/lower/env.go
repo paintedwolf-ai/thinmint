@@ -192,6 +192,7 @@ type about struct {
 	answers  bool                // it is a double, and answers when it is called
 	given    *response           // it says what a double gives
 	perTest  bool                // the framework makes it anew for each test
+	apart    bool                // a handle of a test that the code made itself, so no test runs with it
 }
 
 func newMemory() *memory {
