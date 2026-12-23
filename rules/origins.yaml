@@ -2914,7 +2914,9 @@ rules:
       all:
       - not:
           fact: [check_operator, item, inert]
-      - call: [check.idle, test, item]
+      - any:
+        - call: [check.idle, test, item]
+        - call: [check.only_where_it_fails, test, item]
       - exists:
           from: test.paths
           as: p

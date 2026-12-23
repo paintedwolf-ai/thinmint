@@ -65,6 +65,35 @@ predicates:
           - not:
               call: [check.in_handler_or_cleanup, t, c]
           - fact: [all_paths_exit_before, t, c]
+# check.only_where_it_fails(t, c): Every path that runs the check fails for
+# another reason, such as an expected failure that did not come, and nothing
+# looks at a failure of the check itself.
+- name: check.only_where_it_fails
+  params:
+  - t: Test
+  - c: Check
+  where:
+    all:
+    - exists:
+        from: t.paths
+        as: p
+        where:
+          fact: [contains, p.checks, c]
+    - every:
+        from: t.paths
+        as: p
+        where:
+          all:
+          - any:
+            - not:
+                fact: [contains, p.checks, c]
+            - not:
+                call: [path.successful, t, p]
+          - none:
+              from: p.exits
+              as: ex
+              where:
+                fact: [exit_check, ex, c]
 - name: check.reachable
   params:
   - t: Test
