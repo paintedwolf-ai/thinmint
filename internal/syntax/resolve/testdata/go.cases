@@ -16,6 +16,220 @@ func F() {
 --- go.mod
 module ex.com/m
 
+=== variable given a value made from itself
+is: a.go:7 function
+--- a.go
+package m
+
+type L struct{}
+
+func (l L) A() L { return l }
+
+func (l L) End() {}
+
+type M struct{}
+
+func (m M) End() {}
+
+func F() {
+	x := L{}
+	x = x.A()
+	x.End() //? x.End
+}
+--- go.mod
+module ex.com/m
+
+=== variable given a value of a type that is not known
+is: a.go:7 function
+--- a.go
+package m
+
+type L struct{}
+
+func (l L) A() L { return l }
+
+func (l L) End() {}
+
+type M struct{}
+
+func (m M) End() {}
+
+func G(pick func() L) {
+	x := L{}
+	x = pick()
+	x.End() //? x.End
+}
+--- go.mod
+module ex.com/m
+
+=== variable whose first value is not known
+none: the source does not say what lib.New gives
+--- a.go
+package m; import "ex.com/lib"
+
+type L struct{}
+
+func (l L) A() L { return l }
+
+func (l L) End() {}
+
+type M struct{}
+
+func (m M) End() {}
+
+func F() {
+	x := lib.New()
+	x = L{}
+	x.End() //? x.End
+}
+--- go.mod
+module ex.com/m
+
+=== variable of an interface type that holds a struct
+is: a.go:9 function
+runs: a.go:7 function
+--- a.go
+package m
+
+type L struct{}
+
+func (l L) A() L { return l }
+
+func (l L) End() {}
+
+type I interface{ End() }
+
+func F() {
+	var x I = L{}
+	x.End() //? x.End
+}
+--- go.mod
+module ex.com/m
+
+=== variable of an interface type given a struct later
+is: a.go:9 function
+runs: a.go:7 function
+--- a.go
+package m
+
+type L struct{}
+
+func (l L) A() L { return l }
+
+func (l L) End() {}
+
+type I interface{ End() }
+
+func F() {
+	var x I
+	x = L{}
+	x.End() //? x.End
+}
+--- go.mod
+module ex.com/m
+
+=== variable that := gives a value again
+is: a.go:7 function
+--- a.go
+package m
+
+type L struct{}
+
+func (l L) A() L { return l }
+
+func (l L) End() {}
+
+type M struct{}
+
+func (m M) End() {}
+
+func pick() (L, error) { return L{}, nil }
+
+func F() {
+	x := L{}
+	x, err := pick()
+	_ = err
+	x.End() //? x.End
+}
+--- go.mod
+module ex.com/m
+
+=== parameter that := gives a value again
+is: a.go:7 function
+--- a.go
+package m
+
+type L struct{}
+
+func (l L) A() L { return l }
+
+func (l L) End() {}
+
+type M struct{}
+
+func (m M) End() {}
+
+func F(x L, pick func() (L, error)) {
+	x, err := pick()
+	_ = err
+	x.End() //? x.End
+}
+--- go.mod
+module ex.com/m
+
+=== variable of an inner block with another type
+is: a.go:11 function
+--- a.go
+package m
+
+type L struct{}
+
+func (l L) A() L { return l }
+
+func (l L) End() {}
+
+type M struct{}
+
+func (m M) End() {}
+
+func F() {
+	x := L{}
+	{
+		x := M{}
+		x.End() //? x.End
+	}
+	x = x.A()
+}
+--- go.mod
+module ex.com/m
+
+=== variable after an inner block with another type
+is: a.go:7 function
+--- a.go
+package m
+
+type L struct{}
+
+func (l L) A() L { return l }
+
+func (l L) End() {}
+
+type M struct{}
+
+func (m M) End() {}
+
+func F() {
+	x := L{}
+	{
+		x := M{}
+		x.End()
+	}
+	x = x.A()
+	x.End() //? x.End
+}
+--- go.mod
+module ex.com/m
+
 === parameter given a new value by :=
 is: a.go:7 parameter
 --- a.go
