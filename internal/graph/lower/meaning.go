@@ -72,7 +72,10 @@ func (w *state) verdict(condition *graph.Value) (of *verdictOf, held bool) {
 
 // compares gives the value of a comparison that fails nothing by itself.
 func (r *reading) compares(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
-	v := r.effect(s, subject, operands)
+	v := subject // the record of a double is what it is compared with
+	if s.Kind != frameworks.Interaction {
+		v = r.effect(s, subject, operands)
+	}
 	r.about[v] = about{verdict: &verdictOf{step: s, subject: subject, operands: operands, difference: s.Row.Returns == "difference"}}
 	return v
 }

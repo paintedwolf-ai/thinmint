@@ -120,6 +120,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	if ofDouble(s) {
 		return doubles{r}.step(s, operands)
 	}
+	if s.Kind == frameworks.Interaction {
+		s, subject, operands = r.received(s, subject)
+	}
 	if subject != nil && s.Subject.View == "size" {
 		subject = r.size(s.At, subject)
 	}
@@ -141,6 +144,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	case "check":
 		return r.check(s, subject, operands)
 	case "step":
+		if s.Row.Returns == "record" {
+			return r.calls(s.At, subject)
+		}
 		return subject
 	case "failure":
 		r.fail(s.At, s.Row, nil)
