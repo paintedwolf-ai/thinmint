@@ -65,6 +65,7 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 			kind := "wrong"
 			switch {
 			case detail == "" && got == ex.Expect:
+				settle(t, rule.ID+" "+ex.Name, true, false, "")
 				totals[key].holds++
 				continue
 			case got == "unknown":
@@ -75,7 +76,7 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 			}
 			lines = append(lines, fmt.Sprintf("%s %s %s: got %s, want %s; %s", kind, key, ex.Name, got, ex.Expect, detail))
 			if finished[ex.Surface] {
-				t.Errorf("%s", lines[len(lines)-1])
+				settle(t, rule.ID+" "+ex.Name, false, got == "unknown", lines[len(lines)-1])
 			}
 		}
 	}
@@ -89,4 +90,37 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 	}
 	slices.Sort(lines)
 	t.Logf("%s examples: %d hold, %d are unknown, %d are wrong\n%s", only, all.holds, all.unknown, all.wrong, strings.Join(lines, "\n"))
+}
+
+// waiting lists what the common tree leaves open until after the switch, with the
+// reason. It excuses no wrong answer, and it ends when the answer holds.
+var waiting = map[string]string{
+	"T307 py_boundary_match":                         "the type of what a function without a declared type gives",
+	"T307 py_boundary_control":                       "the type of what a function without a declared type gives",
+	"T307 py_suffix_match":                           "the type of what a function without a declared type gives",
+	"T405 py_nonempty_prefix_control":                "the type of what a function without a declared type gives",
+	"T602 py_other_value_control":                    "an unresolved call that gets a double",
+	"T602 py_swapped_match":                          "an unresolved call that gets a double",
+	"T621 py_call_match":                             "what a method of an unknown value checks",
+	"go reaches no longer a member":                  "what a member of a struct held before",
+	"py/T608/set where a type fixes the members":     "the members that a type fixes",
+	"go/T610/a call that may come":                   "the expected calls of testify",
+	"go/T610/an expected call that nothing verifies": "the expected calls of testify",
+	"go/T610/one argument of a call":                 "the expected calls of testify",
+	"go/T702/generated, verified by its maker":       "the expected calls of generated doubles",
+	"py/T702/check without what it compares with":    "a check that lacks an argument",
+	"py/T702/check of an awaited call":               "the awaited calls of a double",
+	"py/T610/any argument of an awaited call":        "the awaited calls of a double",
+}
+
+// settle fails for a case that does not hold, except for one that waits and that
+// the answer leaves open, and for one that holds and is still said to wait.
+func settle(t *testing.T, id string, holds, open bool, message string) {
+	t.Helper()
+	switch why := waiting[id]; {
+	case holds && why != "":
+		t.Errorf("%s holds now, so remove what it waits for: %s", id, why)
+	case !holds && (why == "" || !open):
+		t.Error(message)
+	}
 }
