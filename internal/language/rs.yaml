@@ -1,0 +1,190 @@
+surface: rs
+display: Rust
+extensions: [.rs]
+unresolved: the tree of modules is not built yet
+rules:
+  scope.locals: block
+  scope.assignment: assigns
+  scope.closure: shares
+  scope.nested: none
+  scope.hoists: {module: [functions, types, bindings, constants, imports], class: [functions, types, bindings, constants], block: [functions, types, constants, imports]}
+  scope.defaults: inside
+  scope.receiver: refers
+  scope.redeclares: new
+  scope.members: qualified
+  scope.files: file
+  scope.spaces: [type, macro]
+  scope.implicit: []
+  import.path: {by: module, suffixes: [.rs, /mod.rs]}
+  import.binds: last
+  import.conflict: {value: error, function: error, type: error, macro: error}
+  import.calls: {}
+  import.anchors: {root: crate, self: self, parent: super}
+  import.exports: {}
+  import.fallback: []
+  import.implicit:
+    ambient:
+      - std::marker::Copy
+      - std::marker::Send
+      - std::marker::Sized
+      - std::marker::Sync
+      - std::marker::Unpin
+      - std::ops::Drop
+      - std::ops::Fn
+      - std::ops::FnMut
+      - std::ops::FnOnce
+      - std::ops::AsyncFn
+      - std::ops::AsyncFnMut
+      - std::ops::AsyncFnOnce
+      - std::mem::drop
+      - std::mem::align_of
+      - std::mem::align_of_val
+      - std::mem::size_of
+      - std::mem::size_of_val
+      - std::boxed::Box
+      - std::borrow::ToOwned
+      - std::clone::Clone
+      - std::cmp::Eq
+      - std::cmp::Ord
+      - std::cmp::PartialEq
+      - std::cmp::PartialOrd
+      - std::convert::AsMut
+      - std::convert::AsRef
+      - std::convert::From
+      - std::convert::Into
+      - std::convert::TryFrom
+      - std::convert::TryInto
+      - std::default::Default
+      - std::iter::DoubleEndedIterator
+      - std::iter::ExactSizeIterator
+      - std::iter::Extend
+      - std::iter::FromIterator
+      - std::iter::IntoIterator
+      - std::iter::Iterator
+      - std::future::Future
+      - std::future::IntoFuture
+      - std::fmt::Debug
+      - std::hash::Hash
+      - std::option::Option
+      - std::option::Option::None
+      - std::option::Option::Some
+      - std::result::Result
+      - std::result::Result::Err
+      - std::result::Result::Ok
+      - std::string::String
+      - std::string::ToString
+      - std::vec::Vec
+      - std::primitive::bool
+      - std::primitive::char
+      - std::primitive::f32
+      - std::primitive::f64
+      - std::primitive::i8
+      - std::primitive::i16
+      - std::primitive::i32
+      - std::primitive::i64
+      - std::primitive::i128
+      - std::primitive::isize
+      - std::primitive::str
+      - std::primitive::u8
+      - std::primitive::u16
+      - std::primitive::u32
+      - std::primitive::u64
+      - std::primitive::u128
+      - std::primitive::usize
+      - std::prelude::v1::bench
+      - std::prelude::v1::derive
+      - std::prelude::v1::global_allocator
+      - std::prelude::v1::test
+      - std::prelude::v1::test_case
+      - std::assert
+      - std::assert_eq
+      - std::assert_ne
+      - std::cfg
+      - std::cfg_select
+      - std::column
+      - std::compile_error
+      - std::concat
+      - std::dbg
+      - std::debug_assert
+      - std::debug_assert_eq
+      - std::debug_assert_ne
+      - std::env
+      - std::eprint
+      - std::eprintln
+      - std::file
+      - std::format
+      - std::format_args
+      - std::include
+      - std::include_bytes
+      - std::include_str
+      - std::is_x86_feature_detected
+      - std::line
+      - std::matches
+      - std::module_path
+      - std::option_env
+      - std::panic
+      - std::print
+      - std::println
+      - std::stringify
+      - std::thread_local
+      - std::todo
+      - std::try
+      - std::unimplemented
+      - std::unreachable
+      - std::vec
+      - std::write
+      - std::writeln
+  member.self: {names: [self], type: [Self]}
+  member.open: "yes"
+  member.dynamic: []
+  member.enter: ""
+  member.private: ""
+  member.accessor: none
+  member.promotes: none
+  name.path: {separator: "::"}
+  name.calls: "no"
+  name.case: []
+  name.replaces: "no"
+  name.suffix: ""
+  element.host: none
+  pattern.name: constant
+  construct.by: {by: [literal, call]}
+  value.falsy: []
+  value.eq: value
+  value.copies: [record, collection]
+  value.types:
+    "std::primitive::str": text
+    "std::primitive::char": integer
+    "std::string::String": text
+    "std::primitive::bool": bool
+    "std::primitive::i8": integer
+    "std::primitive::i16": integer
+    "std::primitive::i32": integer
+    "std::primitive::i64": integer
+    "std::primitive::i128": integer
+    "std::primitive::isize": integer
+    "std::primitive::u8": integer
+    "std::primitive::u16": integer
+    "std::primitive::u32": integer
+    "std::primitive::u64": integer
+    "std::primitive::u128": integer
+    "std::primitive::usize": integer
+    "std::primitive::f32": float
+    "std::primitive::f64": float
+    "std::vec::Vec": list
+    "std::collections::VecDeque": list
+    "std::collections::LinkedList": list
+    "std::collections::HashMap": map
+    "std::collections::BTreeMap": map
+    "std::collections::HashSet": set
+    "std::collections::BTreeSet": set
+  operator.user: [eq, ne, lt, le, gt, ge, add, sub, mul, div, mod, bit_and, bit_or, bit_xor, shl, shr, not, neg, dereference, text, iterate]
+  call.order: left
+  call.async: deferred
+  loop.single: item
+  binding.success: []
+  return.last: body
+  failure.types: {root: std::any::Any}
+  failure.operations: [index, key, divide, overflow]
+  failure.effect: throw
+  build.names: {test: true}

@@ -1,0 +1,270 @@
+package resolve
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// Type is the established type of an expression.
+func (p *Program) Type(n syntax.Node) Identity { return p.query().typ(n) }
+
+func (q *query) typ(n syntax.Node) Identity { return q.once(ask{n, true}, typing{q}.established) }
+
+// typing answers what type an expression has.
+type typing struct{ *query }
+
+const untyped = "nothing establishes the type"
+
+func (q typing) established(n syntax.Node) Identity {
+	f := q.fileOf(n)
+	if f == nil {
+		return unknown("the file is not part of the scan")
+	}
+	switch n.Kind() {
+	case syntax.Name, syntax.Member:
+		if class := q.selfClass(f, n); class.Valid() {
+			return Identity{Outcome: Definite, Decl: class, from: current}
+		}
+		if t := switched(f, n); t.Valid() {
+			return q.identity(t)
+		}
+		if id := q.identity(n); !id.names() && id.Binding.Name != "" {
+			return q.typeOfBinding(id.Binding)
+		}
+	case syntax.Call:
+		return q.typeOfCall(f, n, 0)
+	case syntax.Collection:
+		if t := n.One(syntax.PartType); t.Valid() {
+			return q.identity(t).as(made)
+		}
+	case syntax.Conversion:
+		switch n.Attr(syntax.AttrForm) {
+		case "cast", "checked":
+			return q.identity(n.One(syntax.PartType))
+		case "present":
+			return q.typ(n.One(syntax.PartValue))
+		}
+	case syntax.OperatorNode:
+		through := []syntax.Operator{syntax.OpAddress, syntax.OpDereference}
+		if ops, operands := n.Ops(), n.All(syntax.PartOperands); len(ops) == 1 && len(operands) == 1 && slices.Contains(through, ops[0]) {
+			return q.typ(operands[0])
+		}
+	case syntax.Await:
+		if v := n.One(syntax.PartValue); v.Kind() == syntax.Call {
+			if fn := q.identity(v); fn.Outcome == Definite && fn.Decl.Kind() == syntax.Function {
+				return q.result(fn.Decl, 0)
+			}
+		}
+	}
+	return unknown(untyped)
+}
+
+// switched is the type that a name has inside one arm of a branch that declares
+// it and chooses by its type, as in switch v := x.(type). An arm for several
+// types leaves the type as it was.
+func switched(f *file, n syntax.Node) syntax.Node {
+	if n.Kind() != syntax.Name {
+		return syntax.Node{}
+	}
+	ds := inSight(f, n.Name(), n)
+	if len(ds) != 1 || ds[0].from.Kind() != syntax.Binding {
+		return syntax.Node{}
+	}
+	branch := ds[0].from.Parent()
+	if branch.Kind() != syntax.Branch || branch.One(syntax.PartSubject) != ds[0].from {
+		return syntax.Node{}
+	}
+	arm := n.Parent()
+	for arm.Valid() && arm.Parent() != branch {
+		arm = arm.Parent()
+	}
+	if !arm.Valid() || arm.Kind() != syntax.Arm {
+		return syntax.Node{}
+	}
+	if patterns := arm.All(syntax.PartPatterns); len(patterns) == 1 && patterns[0].Attr(syntax.AttrForm) == "type" {
+		return patterns[0].One(syntax.PartType)
+	}
+	return syntax.Node{}
+}
+
+// typeOfBinding is the type that all values of a variable, field or parameter have.
+func (q typing) typeOfBinding(b Binding) Identity {
+	var ids []Identity
+	for _, d := range q.declarations(b) {
+		if v := d.value; v.Valid() && !d.typ.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
+			continue // its members can only be reached once it has another value
+		}
+		ids = append(ids, q.typeOfDecl(d))
+	}
+	if len(ids) == 0 {
+		return unknown(untyped)
+	}
+	id := agree(ids, "its values have several types")
+	for _, other := range ids {
+		id.from = min(id.from, other.from)
+	}
+	return id.as(id.from)
+}
+
+// declarations lists what declares and assigns a variable or member.
+func (q *query) declarations(b Binding) []*decl {
+	if !b.Scope.Valid() {
+		return nil
+	}
+	f := q.fileOf(b.Scope)
+	if b.Scope.Kind() == syntax.Class {
+		return q.own(q.partsOf(b.Scope), b.Name, anySpace, f)
+	}
+	declares := func(d *decl) bool { return d.home == b.Scope || d.from == b.Scope }
+	for home := b.Scope; home.Valid(); home = home.Parent() {
+		s := f.scopes[home]
+		if s == nil || !slices.ContainsFunc(s.names[b.Name], declares) {
+			continue
+		}
+		var ds []*decl
+		for _, d := range s.names[b.Name] {
+			if declares(d) {
+				ds = append(ds, d)
+			}
+		}
+		return q.writes(f, ds)
+	}
+	return nil
+}
+
+func (q typing) typeOfDecl(d *decl) Identity {
+	switch {
+	case d.typ.Valid():
+		return q.identity(d.typ).as(stated)
+	case d.entered.Valid():
+		return q.entered(d)
+	case d.value.Valid():
+		return q.typ(d.value)
+	case d.nth > 0 && d.whole.Valid() && len(d.keys) == 0:
+		if d.whole.Kind() == syntax.Call {
+			return q.typeOfCall(q.fileOf(d.whole), d.whole, d.nth)
+		}
+		if d.nth == 1 && d.whole.Kind() == syntax.Conversion {
+			return q.typ(d.whole)
+		}
+	case d.kind == parameter && d.said.Valid():
+		if class := q.selfClass(q.fileOf(d.said), d.said); class.Valid() {
+			return Identity{Outcome: Definite, Decl: class, from: current}
+		}
+	case d.from.Kind() == syntax.Loop:
+		return q.element(d)
+	}
+	return unknown(untyped)
+}
+
+// entered is the type of what a resource gives when it is opened.
+func (q typing) entered(d *decl) Identity {
+	of := q.typ(d.entered)
+	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || d.from.Parent().Has(syntax.IsAsync) {
+		return unknown(untyped)
+	}
+	if fn, ok := q.method(of.Decl, q.fileOf(d.from).rules.MemberEnter); ok {
+		return q.gives(fn, of)
+	}
+	return unknown(untyped)
+}
+
+// element is the type of what a loop takes from a list whose type says it.
+func (q typing) element(d *decl) Identity {
+	over := d.from.One(syntax.PartOver)
+	up := d.said.Parent()
+	item := up == d.from && q.fileOf(up).rules.LoopSingle == language.Item || up.Kind() == syntax.Entry && up.One(syntax.PartValue) == d.said
+	if !over.Valid() || !item {
+		return unknown(untyped)
+	}
+	lists := []syntax.Node{over}
+	if over.Kind() == syntax.Name || over.Kind() == syntax.Member {
+		lists = nil
+		for _, w := range q.declarations(q.identity(over).Binding) {
+			if w.typ.Valid() {
+				lists = append(lists, w.typ)
+			} else {
+				lists = append(lists, w.value)
+			}
+		}
+	}
+	if len(lists) != 1 || !lists[0].Valid() {
+		return unknown(untyped)
+	}
+	list := lists[0]
+	if list.Kind() == syntax.Collection {
+		list = list.One(syntax.PartType)
+	}
+	if !list.Valid() || list.Kind() != syntax.Type || list.Attr(syntax.AttrForm) != "list" && list.Attr(syntax.AttrForm) != "array" {
+		return unknown(untyped)
+	}
+	return q.identity(first(list.All(syntax.PartArguments)))
+}
+
+// typeOfCall is what a call gives: an instance, or what the function says it
+// returns. nth picks one of several results, from 1.
+func (q typing) typeOfCall(f *file, call syntax.Node, nth int) Identity {
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return unknown(untyped)
+	}
+	by := f.rules.Construct
+	if callee.Kind() == syntax.Member && slices.Contains(by.By, language.Member) && callee.One(syntax.PartName).Name() == by.Member {
+		if of := q.holder(callee.One(syntax.PartObject)); of.Outcome == External || of.Outcome == Definite && of.Decl.Kind() == syntax.Class {
+			return q.instance(f, of)
+		}
+	}
+	given := call.All(syntax.PartArguments)
+	if by.Allocator != "" && len(given) > 0 && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.Allocator {
+		if class := q.selfClass(f, given[0].One(syntax.PartValue)); class.Valid() {
+			return Identity{Outcome: Definite, Decl: class, from: current}
+		}
+	}
+	id := q.identity(callee)
+	switch {
+	case call.Attr(syntax.AttrForm) == "construct":
+		return q.instance(f, id)
+	case id.Outcome == External && slices.Contains(by.Functions, id.FullName()):
+		return q.identity(first(given)).as(made)
+	case id.Outcome != Definite:
+		return unknown(untyped)
+	case id.Decl.Kind() == syntax.Class && slices.Contains(by.By, language.Call):
+		return q.instance(f, id)
+	case id.Decl.Kind() == syntax.Function:
+		if id.Decl.Has(syntax.IsAsync) && f.rules.CallAsync != language.Inline {
+			return unknown("the call gives something to wait for")
+		}
+		return q.result(id.Decl, nth)
+	}
+	return unknown(untyped)
+}
+
+// result is the type that a function states for one of its results.
+func (q typing) result(fn syntax.Node, nth int) Identity {
+	if !fn.One(syntax.PartResult).Valid() {
+		return unknown("the function states no result")
+	}
+	return q.identity(resultOf(fn, nth))
+}
+
+// resultOf is the node of a type that a function states. nth picks one of
+// several, from 1, and 0 means the only one.
+func resultOf(fn syntax.Node, nth int) syntax.Node {
+	t := fn.One(syntax.PartResult)
+	if !t.Valid() || t.Kind() != syntax.Type || t.Attr(syntax.AttrForm) != "tuple" {
+		if nth > 1 {
+			return syntax.Node{}
+		}
+		return t
+	}
+	parts := t.All(syntax.PartArguments)
+	if nth < 1 || nth > len(parts) {
+		return syntax.Node{}
+	}
+	if t = parts[nth-1]; t.Kind() == syntax.Parameter {
+		t = t.One(syntax.PartType)
+	}
+	return t
+}

@@ -315,7 +315,7 @@ func (r *reader) yamlNode(n *yaml.Node, depth int) *Node {
 		for i := 0; i < len(n.Content); i += 2 {
 			k := r.yamlNode(n.Content[i], depth+1)
 			key, ok := k.Scalar.(string)
-			if !ok || key == "<<" {
+			if !ok || n.Content[i].ShortTag() == "!!merge" {
 				k.fail("expected string key, no merge keys")
 			}
 			s.put(key, r.yamlNode(n.Content[i+1], depth+1))

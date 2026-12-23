@@ -1,0 +1,38 @@
+// Package resolve answers which declaration a name refers to, across the files
+// of one scan. docs/frontend.md describes how.
+package resolve
+
+import "github.com/paintedwolf-ai/thinmint/internal/syntax"
+
+// Names is what the resolver asks the framework tables.
+type Names interface {
+	Supplies(surface, module, member string) (found, macro bool)
+	Ambient(surface, name string) bool
+}
+
+// Touch is what a part of the source does to bindings outside it.
+type Touch struct {
+	Reads, Writes, Captures []Binding
+	Complete                bool // false if source that is not modeled may touch others
+}
+
+// Constant is a literal, or a list or record of constants.
+type Constant struct {
+	At          syntax.Node
+	Literal     syntax.LiteralValue
+	Keys, Items []Constant
+	// Shared lists the calls that received this list or record through a
+	// variable. Any of them could have changed it.
+	Shared []syntax.Node
+}
+
+// Base is a base class that is not in the tree.
+type Base struct {
+	At syntax.Node // the type or call that names it
+	Identity
+}
+
+// Macro gives the macro that a function is really a use of. TEST(a, b) { } reads
+// as a function without a result until the preprocessor runs. The outcome is
+// Unknown if it could be either. It is false for an ordinary function.
+func (p *Program) Macro(function syntax.Node) (Identity, bool) { return Identity{}, false }
