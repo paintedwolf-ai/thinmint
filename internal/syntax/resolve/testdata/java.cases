@@ -519,7 +519,6 @@ class A implements Job, Task {
 === anonymous class replaces a method
 is: shop/A.java:4 function
 runs: shop/A.java:7 function
-today: wrong (an object is taken for its class)
 --- shop/A.java
 package shop;
 

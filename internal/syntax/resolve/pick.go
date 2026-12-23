@@ -295,7 +295,7 @@ func (q *query) nameOf(v syntax.Node) (Identity, bool) {
 	}
 	switch v.Kind() {
 	case syntax.Class, syntax.Function:
-		return Identity{Outcome: Definite, Decl: v}, true
+		return Identity{Outcome: Definite, Decl: v}, !onlyObject(v)
 	case syntax.Name, syntax.Member:
 		id := q.identity(v)
 		return id, id.names()
@@ -303,6 +303,11 @@ func (q *query) nameOf(v syntax.Node) (Identity, bool) {
 		return q.loaded(q.fileOf(v), v)
 	}
 	return Identity{}, false
+}
+
+// onlyObject reports whether a class is written where its only object is made.
+func onlyObject(class syntax.Node) bool {
+	return class.Kind() == syntax.Class && class.Attr(syntax.AttrForm) == "object" && class.Name() == ""
 }
 
 // names reports whether an identity is a thing with a name of its own, and not

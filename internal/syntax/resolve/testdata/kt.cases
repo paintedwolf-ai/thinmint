@@ -548,7 +548,6 @@ fun main() {
 === object expression replaces a member
 is: shop/A.kt:4 function
 runs: shop/A.kt:9 function
-today: wrong (an object is taken for its class)
 --- shop/A.kt
 package shop
 
