@@ -291,11 +291,11 @@ func (q *importing) moduleHas(f *file, n syntax.Node, name string, r role, at sy
 	if len(ds) > 0 {
 		return q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
 	}
-	id, open, ok := q.supplied(f, own.wilds, name, r, syntax.Node{})
+	got := q.supplied(f, own.wilds, name, r, syntax.Node{})
 	switch {
-	case ok:
-		return id
-	case len(open) > 0, len(f.tree.Losses()) > 0:
+	case got.ok:
+		return got.id
+	case len(got.open) > 0, len(f.tree.Losses()) > 0:
 		return unknown(unsure)
 	}
 	return unknown(absent)
@@ -314,13 +314,13 @@ func (c *climb) starred(s syntax.Node) (Identity, bool) {
 			wilds = append(wilds, w)
 		}
 	}
-	id, open, ok := c.importing.supplied(c.file, wilds, c.name, c.role, c.at)
-	if !ok && s != moduleAround(c.at) {
-		for _, one := range open {
+	got := c.importing.supplied(c.file, wilds, c.name, c.role, c.at)
+	if !got.ok && s != moduleAround(c.at) {
+		for _, one := range got.open {
 			c.doubt = append(c.doubt, one.assumption(c.name))
 		}
 	}
-	return id, ok
+	return got.id, got.ok
 }
 
 // hides reports whether a module keeps to itself all that it has under a name,
