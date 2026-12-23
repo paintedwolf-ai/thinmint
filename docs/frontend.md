@@ -571,7 +571,8 @@ binding and a branch.
 - a constant
 - `from: s`, the text of what a selector finds, decoded if `decode` names a codec
 - `from: s` with `values`, a table from the grammar's tokens to values. A token the
-  table does not list makes the node `opaque`.
+  table does not list makes the node `opaque`. `any_case: true` finds the token
+  whatever the case of its ASCII letters, as PHP reads its own words.
 - `has: s` or `lacks: s`, for an attribute that is true or false
 
 On a selector without `is`, `set` adds to the node that was found.
@@ -606,7 +607,8 @@ is one of `is`. `touches` names tokens, one of which ends right where the node
 starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following`
 see every sibling, whichever node takes it. The one test on text is `word`. It
 accepts only words listed in the file's `reserved` list, each a word of the language
-that the grammar parses as an identifier, such as Kotlin's `null` and `break`. A
+that the grammar parses as an identifier, such as Kotlin's `null` and `break`.
+With `any_case: true` the case of their ASCII letters does not matter. A
 condition cannot name a function, a framework or a user's identifier.
 
 ### Checks on a mapping

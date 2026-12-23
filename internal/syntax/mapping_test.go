@@ -142,6 +142,9 @@ func TestKeysWithoutAMeaning(t *testing.T) {
 		"any that stays at the node":    {body("{in: [{any: [{child: [block]}, {self: true}]}]}"), body("{in: [{any: [{child: [block]}, {child: [_expression]}]}]}")},
 		"every that stays at the node":  {body("{every: {self: true}, cases: [{item: true}]}"), body("{every: {self: true}, cases: [{in: [{item: true}, {child: [_expression]}]}]}")},
 		"count of the node itself":      {"{cases: [{when: [{count: 1}], transparent: true}" + last, "{cases: [{when: [{of: {child: [_expression]}, count: 1}], transparent: true}" + last},
+		"any case of nothing":           {body("{child: [_expression], set: {name: {from: {child: [identifier]}, any_case: true}}}"), body("{child: [_expression], set: {name: {from: {child: [identifier]}}}}")},
+		"any case without a letter":     {body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {_: a}, any_case: true}}}"), body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {_a: a}, any_case: true}}}")},
+		"one word in two cases":         {body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {a: b, A: c}, any_case: true}}}"), body("{child: [_expression], set: {name: {from: {child: [identifier]}, values: {a: b, A: c}}}}")},
 		"value that is never found": {"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function, dfeer: block}}}, parts: {body: {child: [_expression]}}}",
 			"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function}}}, parts: {body: {child: [_expression]}}}"},
 	} {
