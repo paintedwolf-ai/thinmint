@@ -723,7 +723,7 @@ func (f *frame) run(events []event) {
 				continue
 			}
 			if on, _, ok := strings.Cut(v.Name, "."); ok && f.vars[on] != nil && f.vars[on].Double {
-				continue // a double runs no code that could check
+				continue // a plain double runs no code that could check. A spy runs the real code, and is not told apart here.
 			}
 			if v.Origin == nil || (v.Origin.Unknown && (v.Origin.Summary == nil || v.Origin.Production)) {
 				reason := "unresolved call"
