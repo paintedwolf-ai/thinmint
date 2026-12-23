@@ -96,8 +96,11 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, out *read
 	if err != nil {
 		return "error", err.Error(), r
 	}
-	if len(rep.Failures) == 0 {
+	switch {
+	case len(rep.Failures) == 0 && rep.Passed == 1:
 		return c.Expect[0], "", r
+	case len(rep.Failures) == 0:
+		return "not counted", "the case neither failed nor passed", r
 	}
 	return rep.Failures[0].Got, rep.Failures[0].Detail, r
 }
@@ -123,7 +126,8 @@ func (r *reading) reasons() string {
 }
 
 // tally counts the cases of a surface, and the pairs of which every case holds.
-type tally struct{ pairs, held, holds, waits, unknown, wrong int }
+// Of the cases that hold, open are those left unknown where the pair also accepts that.
+type tally struct{ pairs, held, holds, open, waits, unknown, wrong int }
 
 // TestPairsThroughCommonTree runs the pairs of each surface through the
 // parser, the resolver, the tables, discovery and lowering. An answer that is
@@ -155,6 +159,9 @@ func TestPairsThroughCommonTree(t *testing.T) {
 					continue
 				case msg == "":
 					sum.holds++
+					if got == "unknown" && c.Expect[0] != "unknown" {
+						sum.open++
+					}
 					continue
 				case got == "unknown":
 					sum.unknown++
@@ -178,7 +185,7 @@ func TestPairsThroughCommonTree(t *testing.T) {
 	}
 	for _, s := range slices.Sorted(maps.Keys(totals)) {
 		n := totals[s]
-		t.Logf("%s: %d of %d pairs hold; of the cases %d hold, %d wait, %d are unknown, %d are wrong", s, n.held, n.pairs, n.holds, n.waits, n.unknown, n.wrong)
+		t.Logf("%s: %d of %d pairs hold; of the cases %d hold (%d of them unknown where that is accepted beside another answer), %d wait, %d are unknown, %d are wrong", s, n.held, n.pairs, n.holds, n.open, n.waits, n.unknown, n.wrong)
 		if finished[s] && n.held != n.pairs {
 			t.Errorf("%s: every pair must hold", s)
 		}

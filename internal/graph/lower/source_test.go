@@ -156,6 +156,7 @@ func (written) Bases(surface, failure string) ([]string, bool) {
 	return []string{rootFailure[surface]}, failure == "tool.Failed"
 }
 func (written) Row(syntax.Node) *frameworks.CheckRow { return nil }
+func (written) Rewritten(resolve.Binding) bool       { return false }
 func (written) Lineage(c syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
 	return []syntax.Node{c}, nil, nil
 }

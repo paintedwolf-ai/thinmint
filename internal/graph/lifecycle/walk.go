@@ -138,7 +138,7 @@ func (e *engine) unexplained(n syntax.Node, roles []role) {
 func (e *engine) supposed(n syntax.Node, s *scope) bool {
 	for _, r := range e.provisions(surface(n)) {
 		c := r.row.Convention
-		if c == nil || r.row.Registers != "test" || !named(n, r.origin.Name, c) || !inFiles(n.Tree().Path(), c.Files) {
+		if c == nil || r.row.Registers != "test" || !c.Fits(r.origin.Name, declaredName(n)) || !inFiles(n.Tree().Path(), c.Files) {
 			continue
 		}
 		bases := boundBases(r.origin.Bind)

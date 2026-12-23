@@ -1,7 +1,6 @@
 package lower
 
 import (
-	"cmp"
 	"math"
 	"slices"
 
@@ -9,13 +8,15 @@ import (
 )
 
 // loss says that code may have changed every member that an object had at some
-// point, or everything that is written outside the functions. A place gets its
+// point, everything that is written outside the functions, or what one function
+// writes there. A place gets its
 // unknown value when it is next read, so a call costs the same however many
 // places there are.
 type loss struct {
 	at     int // after which point of the walk a member is known again
 	by     *graph.Value
 	before []*loss // on other paths there can be several
+	way
 	values map[lostValue]*graph.Value
 	spares map[spared]bool // the places that kept what they had
 	ways   *ways
@@ -48,12 +49,64 @@ func (w *state) loseAll(object, by *graph.Value) {
 		return
 	}
 	s := w.lossOf(object)
-	l := &loss{at: w.tick(), by: by, ways: &w.ways}
-	if last := w.now.env.cell(s).loss; last != nil {
-		l.before = []*loss{last}
-	}
-	w.now.env.lose(s, l)
+	w.loseAt(s, by)
 	w.changed(s)
+}
+
+// loseAt puts a loss behind the last one of a slot.
+func (w *state) loseAt(s *slot, by *graph.Value) {
+	if last := w.now.env.cell(s).loss; last != nil {
+		w.now.env.lose(s, w.newLoss(by, last))
+		return
+	}
+	w.now.env.lose(s, w.newLoss(by))
+}
+
+// writings is what one function writes outside the functions.
+type writings struct {
+	slot   *slot
+	places []*slot
+}
+
+// loseWritten makes unknown what a function writes that was not entered. A call
+// costs the same however much that is.
+func (w *state) loseWritten(s *summary, by *graph.Value) {
+	of := w.wrote[s]
+	if of == nil {
+		of = &writings{slot: &slot{at: w.nextSlot(), ofLoss: true}}
+		of.slot.wrote = of
+		for _, b := range s.writes {
+			if p := w.slotOf(b); w.owner(b) == w.globals && !slices.Contains(of.places, p) {
+				of.places = append(of.places, p)
+				p.also = &others{of.slot, p.also}
+			}
+		}
+		w.wrote[s] = of
+	}
+	for _, b := range s.writes {
+		if w.owner(b) != w.globals {
+			spread{w}.lose(w.slotOf(b), by)
+		}
+	}
+	w.loseSame(of, by)
+}
+
+// loseSame loses the same places again.
+func (w *state) loseSame(of *writings, by *graph.Value) {
+	if len(of.places) == 0 {
+		return
+	}
+	w.loseAt(of.slot, by)
+	for _, p := range of.places {
+		if p.first == nil && w.now.env.cell(p).slot == nil {
+			spread{w}.lose(p, by) // nothing says yet what it was
+		} else if p.written == 0 {
+			p.written = w.tick()
+		}
+	}
+	if slices.ContainsFunc(of.places, func(p *slot) bool { return !w.unwatched(p) }) {
+		w.changed(nil)
+	}
 }
 
 // tick is the next point of the walk.
@@ -70,22 +123,18 @@ func (w *state) loseOutside(by *graph.Value) {
 	places, changes := false, false
 	for _, s := range w.byFrame[w.globals] {
 		v, _, lost := w.now.env.last(s)
-		if v == nil || s.written == 0 || s.stood > 0 {
+		if v == nil || s.stood > 0 || !w.canChange(s) {
 			continue
 		}
 		places, changes = true, changes || !w.unwatched(s)
-		if lost == nil && (w.about[v].was == nil || !v.Unknown) {
+		if lost == nil && (v.Was == nil || !v.Unknown) {
 			known = append(known, s)
 		}
 	}
 	if !places {
 		return
 	}
-	l := &loss{at: w.tick(), by: by, ways: &w.ways}
-	if last := w.now.env.cell(w.outside).loss; last != nil {
-		l.before = []*loss{last}
-	}
-	w.now.env.lose(w.outside, l)
+	w.loseAt(w.outside, by)
 	for _, s := range known {
 		w.now.env.get(s)
 	}
@@ -94,14 +143,27 @@ func (w *state) loseOutside(by *graph.Value) {
 	}
 }
 
-// losable gives the points between which a loss is one for a place that was known
-// from some point on. A variable that nothing has written, or in which a double
-// can stand, keeps what it has.
-func (s *slot) losable(from int) (after, before int) {
+// canChange says that code which the walk does not see can write a variable
+// outside the functions, because the test or the project does.
+func (w *state) canChange(s *slot) bool {
+	if s.written == 0 && s.changes == notAsked {
+		s.changes = unwritten
+		if w.Rewritten(s.name) {
+			s.changes = mayChange
+		}
+	}
+	return s.written > 0 || s.changes == mayChange
+}
+
+// losable gives the points between which a loss of a slot is one for a place that
+// was known from some point on. Where code that nothing describes ran, a variable
+// that nothing in the test or the project writes, or in which a double can stand,
+// keeps what it has.
+func (of *slot) losable(s *slot, from int) (after, before int) {
 	switch {
-	case s.object != nil:
+	case s.object != nil || of.wrote != nil:
 		return from, math.MaxInt
-	case s.written == 0:
+	case s.written == 0 && s.changes != mayChange:
 		return 0, 0
 	case s.stood > 0:
 		return max(from, s.written), s.stood
@@ -111,16 +173,16 @@ func (s *slot) losable(from int) (after, before int) {
 
 // reaches says that a place lost what it had from some point on. Each loss keeps
 // a no, so that the next one asks only for itself.
-func (l *loss) reaches(s *slot, from int) bool {
+func (l pending) reaches(s *slot, from int) bool {
 	if s.object != nil {
 		return true
 	}
-	after, before := s.losable(from)
+	after, before := l.of.losable(s, from)
 	if after >= before || l.at <= after {
 		return false
 	}
 	key, seen := spared{s, from}, map[*loss]bool{}
-	for todo := []*loss{l}; len(todo) > 0; {
+	for todo := []*loss{l.loss}; len(todo) > 0; {
 		x := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		if seen[x] || x.at <= after || x.spares[key] {
@@ -139,53 +201,43 @@ func (l *loss) reaches(s *slot, from int) bool {
 	return false
 }
 
-// value is what a member is after a loss, from a point on and with what it was
-// before.
-func (l *loss) value(s *slot, was *graph.Value, from int) *graph.Value {
-	key := lostValue{s, was}
+// value is what a place is after losses, from a point on and with what it was
+// before. The first of them is the last.
+func value(lost []pending, s *slot, was *graph.Value, from int) *graph.Value {
+	l, key := lost[0].loss, lostValue{s, was}
 	if v := l.values[key]; v != nil {
 		return v
 	}
-	writers := l.writers(s, from)
-	v := &graph.Value{Span: writers[0].Span, Kind: "id", Raw: s.title(), Type: was.Type, Unknown: true, PossibleWriter: writers[0].Origin, Deps: append(writers, was)}
+	var by []writer
+	for _, p := range lost {
+		by = append(by, p.between(p.of.losable(s, from))...)
+	}
+	lastFirst(by)
+	if len(by) == 0 { // known again on one path, and lost before that on another
+		x := l
+		for x.by == nil {
+			x = x.before[0]
+		}
+		by = []writer{{x.by, x.by, x.at}}
+	}
+	last := by[0].last
+	v := &graph.Value{Span: last.Span, Kind: "id", Raw: s.title(), Type: was.Type, Unknown: true, PossibleWriter: last.Origin}
+	for _, x := range by {
+		v.Deps = append(v.Deps, x.all)
+	}
+	v.Deps = append(v.Deps, was)
 	if l.values == nil {
 		l.values = map[lostValue]*graph.Value{}
 	}
 	l.values[key] = l.ways.keep(v)
-	l.ways.about[v] = about{was: was}
+	v.Was = was
 	return v
 }
 
-// writers lists what may have changed a place after a point, the last first.
-func (l *loss) writers(s *slot, from int) []*graph.Value {
-	after, before := s.losable(from)
-	seen := map[*loss]bool{}
-	var all []*loss
-	for todo := []*loss{l}; len(todo) > 0; {
-		x := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if seen[x] || x.at <= after {
-			continue
-		}
-		seen[x] = true
-		if x.by != nil && x.at < before {
-			all = append(all, x)
-		}
-		todo = append(todo, x.before...)
-	}
-	if len(all) == 0 { // known again on one path, and lost before that on another
-		for x := l; ; x = x.before[0] {
-			if x.by != nil {
-				return []*graph.Value{x.by}
-			}
-		}
-	}
-	slices.SortFunc(all, func(a, b *loss) int { return cmp.Compare(b.at, a.at) })
-	out := make([]*graph.Value, len(all))
-	for i, x := range all {
-		out[i] = x.by
-	}
-	return out
+// pending is a loss that a place has not been read after, and the slot of it.
+type pending struct {
+	*loss
+	of *slot
 }
 
 // joinLoss gives a flow the losses of all that become one. What was lost on one
@@ -200,18 +252,18 @@ func (w *ways) joinLoss(into *env, s *slot, from ...*env) {
 	if len(all) == 0 || len(all) == 1 && into.cell(s).loss == all[0] {
 		return
 	}
-	into.lose(s, &loss{at: w.tick(), before: all, ways: w})
+	into.lose(s, w.newLoss(nil, all...))
 }
 
 // widest is the one of several values that says all of them, if each of the
 // others is what it was before code may have changed it.
 func (w *ways) widest(values ...*graph.Value) *graph.Value {
 	for _, v := range values {
-		if v == nil || w.about[v].was == nil {
+		if v == nil || v.Was == nil {
 			continue
 		}
 		earlier := map[*graph.Value]bool{}
-		for x := v; x != nil && !earlier[x]; x = w.about[x].was {
+		for x := v; x != nil && !earlier[x]; x = x.Was {
 			earlier[x] = true
 		}
 		if !slices.ContainsFunc(values, func(o *graph.Value) bool { return !earlier[o] }) {
