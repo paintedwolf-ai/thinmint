@@ -1,0 +1,10 @@
+# Django's TestCase.setUpClass calls it once for the class. Where the database has
+# no transactions it runs before each test.
+framework: unittest
+surfaces: [py]
+bind:
+- base: django.test.TestCase
+- base: django.test.testcases.TestCase
+- base: rest_framework.test.APITestCase
+names:
+  setUpTestData: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
