@@ -287,8 +287,71 @@ def item():
 def unclear(thing):
     missing.x = 1
 `,
+		"held.py": `class Box:
+    def __init__(self, of): self.of = of
+def count(of) -> int: return 1
+def view(of): return of
+class Keeper: pass
+
+listed, boxed, viewed, looped = {}, {}, {}, {}
+keyed, chained, stored, named = {}, {}, {}, {}
+free, counted, passed = {}, {}, {}
+listed_in = [listed]
+in_list_too = listed_in
+boxed_in = Box(boxed)
+viewed_in = view(viewed)
+for looped_in in (looped, 1): pass
+keyed_in = {}
+keyed_in["k"] = keyed
+first = second = [chained]
+keeper = Keeper()
+keeper.kept = Box(stored)
+other = [free]
+number = count(counted)
+view(passed)
+
+def writes_listed(): listed["a"] = 1
+def writes_boxed(): boxed["a"] = 1
+def writes_viewed(): viewed["a"] = 1
+def writes_looped(): looped["a"] = 1
+def writes_keyed(): keyed["a"] = 1
+def writes_chained(): chained["a"] = 1
+def writes_stored(): stored["a"] = 1
+def writes_named(): named["a"] = 1
+def writes_counted(): counted["a"] = 1
+def writes_passed(): passed["a"] = 1
+`,
+		"held.go": `package shop
+
+type box struct{ of map[string]int }
+
+func boxOf(m map[string]int) box { return box{m} }
+func size(m map[string]int) int  { return len(m) }
+
+var inBox, inCall, sized map[string]int
+var literal = box{inBox}
+var called = boxOf(inCall)
+var number = size(sized)
+
+func writesInBox()  { inBox["a"] = 1 }
+func writesInCall() { inCall["a"] = 1 }
+func writesSized()  { sized["a"] = 1 }
+`,
 	})
 	for _, w := range []want{
+		{"held.py", "writes_listed", "r:listed w:in_list_too,listed,listed_in"},
+		{"held.py", "writes_boxed", "r:boxed w:boxed,boxed_in"},
+		{"held.py", "writes_viewed", "r:viewed w:viewed,viewed_in"},
+		{"held.py", "writes_looped", "r:looped w:looped,looped_in"},
+		{"held.py", "writes_keyed", "r:keyed w:keyed,keyed_in"},
+		{"held.py", "writes_chained", "r:chained w:chained,first,second"},
+		{"held.py", "writes_stored", "r:stored w:keeper,kept,stored"},
+		{"held.py", "writes_named", "r:named w:named"},
+		{"held.py", "writes_counted", "r:counted w:counted"},
+		{"held.py", "writes_passed", "r:passed w:passed"},
+		{"held.go", "writesInBox", "r:inBox w:inBox,literal"},
+		{"held.go", "writesInCall", "r:inCall w:called,inCall"},
+		{"held.go", "writesSized", "r:sized w:sized"},
 		{"a.go", "reads", "r:count w:"}, {"a.go", "sets", "r: w:count"}, {"a.go", "adds", "r:count w:count"},
 		{"a.go", "item", "r:table w:table"}, {"a.go", "local", "r: w:"},
 		{"a.py", "reads", "r:count w:"}, {"a.py", "local", "r: w:"}, {"a.py", "sets", "r: w:count"},

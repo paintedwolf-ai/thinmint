@@ -32,7 +32,7 @@ type Program struct {
 	packages map[string]string // the names of packages outside the tree, by path
 	refined  map[string]bool   // members that some file changes for those that ask for it
 
-	answers sync.Map // ask to Identity
+	answers sync.Map // ask or visit to final
 	lines   sync.Map // line to []step
 	loads   sync.Map // *file to map[*file]arrival
 	words   func() map[string][]syntax.Node

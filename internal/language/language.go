@@ -127,6 +127,8 @@ type ScopeRules struct {
 	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`     // where the default and the type of a parameter are read
 	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"`   // what a type argument of a receiver does
 	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
+
+	ScopeTable map[string]Choice `doc:"scope.table,required" oneof:"file around"` // functions that give names as a table, and whose names
 }
 
 // Hoists lists, for each place, the declarations that are visible before the

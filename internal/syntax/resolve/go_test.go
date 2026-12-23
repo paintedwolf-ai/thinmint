@@ -148,3 +148,36 @@ func TestMemberOfWhatACallerPasses(t *testing.T) {
 		t.Errorf("a type without the method: %s, want unknown", said(id))
 	}
 }
+
+// The shortest way to an embedded type decides, also if a longer one leads to
+// it as well.
+func TestGoTypeEmbeddedOnTwoWays(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"go.mod": "module ex.com/m\n",
+		"a.go": `package m
+
+type Base struct{ Rate int }
+
+type Deep struct {
+	Base
+	Rate int
+}
+
+type Middle struct{ Deep }
+
+type Near struct {
+	Base
+	Middle
+}
+
+type Far struct{ Middle }
+
+func F(near Near, far Far) {
+	_ = near.Rate //1
+	_ = far.Rate  //2
+}
+`,
+	})
+	expect(t, p, "a.go", []want{{"//1", "near.Rate", "a.go:3 field"}, {"//2", "far.Rate", "a.go:7 field"}})
+}

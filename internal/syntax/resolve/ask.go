@@ -2,6 +2,7 @@ package resolve
 
 import (
 	"math"
+	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -14,13 +15,15 @@ type query struct {
 	runs   []int            // the number of the attempt at each of them
 	kept   map[any]answered // answers that hold as long as a question around them is open
 	guess  map[any]Identity // what a question that led back to itself was taken to give
+	tied   []any            // the questions whose answers rely on one that is still open
 	tries  int
-	steps  int
 	missed bool // a guess was wrong
 
-	// The outermost and the innermost open question that the current answer
-	// relies on.
-	low, high int
+	steps, most int  // the questions behind the outermost one, now and at the most
+	depth       int  // how deep one of them stood
+	spent       bool // there were too many
+
+	low int // the outermost open question that the current answer relies on
 
 	listing bool         // the heirs of all classes are being listed
 	relied  []Assumption // what the outermost answers assume
@@ -31,23 +34,36 @@ type ask struct {
 	typ  bool
 }
 
-// visit asks what a file or a module gives for a name.
+// visit asks what a file or a module gives for a name, or for a wildcard import.
 type visit struct {
 	file *file
-	node syntax.Node // a module inside the file
+	node syntax.Node // a module inside the file, or the import
 	name string
 	role role
+	at   syntax.Node // the place that asks, where that can change the answer
 }
 
+// answered is an answer that relies on a question that is still open.
 type answered struct {
-	id        Identity
-	low, high int
-	at, try   int // it holds during this attempt at the question of this depth, or always if at is negative
+	id      Identity
+	at, try int // it holds during this attempt at the question of this depth, the outermost that it relies on
+}
+
+// final is an answer that relies on nothing open. It is remembered for every
+// query. So that no answer depends on what was asked before, a remembered one
+// counts as many questions as a new one, and is not used inside its own circle:
+// a new one would be found another way there.
+type final struct {
+	id           Identity
+	steps, depth int   // the most that finding it took
+	circle       []any // the questions that led to it and to which it led
+	wide         bool  // there are too many of those to list
 }
 
 const (
-	deepest  = 600
-	longest  = 200_000 // questions behind one answer
+	deepest  = 2_000
+	longest  = 20_000 // questions behind one answer, where one that relies on nothing open is one
+	widest   = 2_000
 	attempts = 12
 	nobody   = math.MaxInt
 
@@ -57,107 +73,172 @@ const (
 )
 
 func (p *Program) query() *query {
-	return &query{Program: p, asked: map[any]int{}, kept: map[any]answered{}, guess: map[any]Identity{}, low: nobody, high: -1}
+	return &query{Program: p, asked: map[any]int{}, kept: map[any]answered{}, guess: map[any]Identity{}, low: nobody}
 }
 
-// rely notes that the current answer depends on open questions.
-func (q *query) rely(low, high int) { q.low, q.high = min(q.low, low), max(q.high, high) }
+// rely notes that the current answer depends on the open question of a depth.
+// None can be answered for good after it has relied on one below 0.
+func (q *query) rely(at int) { q.low = min(q.low, at) }
 
 // closed reports whether nothing that is still open can change the answer.
 func (q *query) closed() bool { return q.low == nobody }
 
-// once remembers an answer for every query, unless it depends on a question
-// that is still open.
+// once answers a question about one node.
 func (q *query) once(a ask, answer func(syntax.Node) Identity) Identity {
 	if !a.node.Valid() {
 		return unknown("nothing is written here")
 	}
-	id, ok := Identity{}, false
-	if got, found := q.answers.Load(a); found {
-		id, ok = got.(Identity), true
-	}
-	if !ok {
-		var final bool
-		id, final = q.answer(a, unknown(itsOwn), false, func() Identity { return q.placed(answer(a.node)) })
-		if final {
-			q.answers.Store(a, id)
-		}
-	}
+	id := q.answer(a, unknown(itsOwn), func() Identity { return q.placed(answer(a.node)) })
 	if len(q.runs) == 0 && id.Outcome != Unknown {
 		q.relied = also(q.relied, id.Assumed)
 	}
 	return id
 }
 
-// among modules that pass on each other's names, a name is what the first of
-// them that has it gives. So the search starts from none, and is repeated until
-// no module gives more than it was taken to.
-func (q *query) passing(v visit, first Identity, answer func() Identity) Identity {
-	id, _ := q.answer(v, first, true, answer)
-	return id
-}
-
-// answer gives first where the question is open already. repeat tries again
-// with what came out, if that is something else. final says that the answer
-// depends on nothing that is open.
-func (q *query) answer(key any, first Identity, repeat bool, answer func() Identity) (id Identity, final bool) {
+// answer takes a question that is open already to give first, and tries again
+// with what came out until that is no news. So a value that several places give
+// each other is unknown until one of them has it from elsewhere, and a name that
+// modules pass on to each other is absent until one of them has it. A question
+// that takes too many others is unknown, and those inside it are left to be
+// asked on their own.
+func (q *query) answer(key any, first Identity, answer func() Identity) Identity {
 	if at, ok := q.asked[key]; ok {
-		q.rely(at, at)
-		if !repeat {
-			return first, false
-		}
+		q.rely(at)
 		if _, ok := q.guess[key]; !ok {
 			q.guess[key] = first
 		}
-		return q.guess[key], false
-	}
-	if k, ok := q.kept[key]; ok && (k.at < 0 || k.at < len(q.runs) && q.runs[k.at] == k.try) {
-		q.rely(k.low, k.high)
-		return k.id, k.low == nobody
+		return q.guess[key]
 	}
 	at := len(q.runs)
-	if q.steps++; q.steps > longest || at > deepest {
-		q.rely(-1, -1)
-		return unknown(tooMuch), false
+	if got, ok := q.answers.Load(key); ok {
+		if f := got.(final); at == 0 {
+			return f.id
+		} else if !q.inside(f) {
+			return q.reuse(f)
+		}
 	}
-	low, high, missed := q.low, q.high, q.missed
+	if k, ok := q.kept[key]; ok && (k.at < 0 || k.at < at && q.runs[k.at] == k.try) {
+		q.rely(k.at)
+		return k.id
+	}
+	if at == 0 {
+		q.steps, q.most, q.depth, q.spent, q.tied = 0, 0, 0, false, nil
+	}
+	if q.spent || q.steps >= longest || at > deepest {
+		return q.exceeded()
+	}
+	before, most, tied := q.steps, q.most, len(q.tied)
+	low, missed, depth := q.low, q.missed, q.depth
+	q.steps++
+	q.most, q.depth = q.steps, at
 	q.asked[key] = at
 	q.runs = append(q.runs, 0)
+	id := q.attempt(key, at, answer)
+	delete(q.asked, key)
+	q.runs = q.runs[:at]
+	f := final{id: id, steps: q.most - before, depth: q.depth - at}
+	if q.spent && at == 0 {
+		q.low, f.id, f.steps = nobody, unknown(tooMuch), longest+1
+		id = f.id
+	}
+	if q.low >= at {
+		f.circle, f.wide = q.untie(key, tied)
+		if q.spent {
+			f.circle, f.wide = nil, false // one that leads here takes too many as well
+		}
+		q.answers.LoadOrStore(key, f)
+		q.steps = before + 1
+		q.low, q.missed = nobody, false
+	} else {
+		q.keep(key, id, at)
+	}
+	q.most, q.depth = max(most, q.most), max(depth, q.depth)
+	q.low, q.missed = min(low, q.low), missed || q.missed
+	return id
+}
+
+// attempt answers an open question, again and again while a guess was wrong.
+func (q *query) attempt(key any, at int, answer func() Identity) Identity {
 	for i := 0; ; i++ {
 		q.tries++
 		q.runs[at] = q.tries
-		q.low, q.high, q.missed = nobody, -1, false
-		id = answer()
-		if g, ok := q.guess[key]; repeat && ok && !g.equal(id) {
+		q.low, q.missed = nobody, false
+		id := answer()
+		if g, ok := q.guess[key]; ok && !g.equal(id) {
 			q.guess[key] = id
 			q.missed = true
 		}
 		if !q.missed || q.low < at {
-			break
+			return id
 		}
 		if i == attempts {
-			id = unknown(unstable)
-			break
+			return unknown(unstable)
 		}
 	}
-	delete(q.asked, key)
-	q.runs = q.runs[:at]
-	if final = q.low >= at; final {
-		q.low, q.high, q.missed = nobody, -1, false
+}
+
+// keep remembers an answer for as long as what it relies on stays the same.
+func (q *query) keep(key any, id Identity) {
+	q.tied = append(q.tied, key)
+	if q.spent {
+		return
 	}
-	q.high = min(q.high, at-1)
-	k := answered{id: id, low: q.low, high: q.high, at: q.high}
-	if repeat && k.low >= 0 && !final {
-		k.high, k.at = k.low, k.low
-	}
+	k := answered{id: id, at: q.low}
 	if k.at >= 0 {
 		k.try = q.runs[k.at]
 	}
 	q.kept[key] = k
-	q.low, q.high, q.missed = min(low, k.low), max(high, k.high), missed || q.missed
-	return id, final
 }
 
+// untie closes a circle: nothing in it relies on an open question any more.
+func (q *query) untie(key any, from int) (circle []any, wide bool) {
+	delete(q.guess, key)
+	seen := map[any]bool{key: true}
+	for _, k := range q.tied[from:] {
+		if !seen[k] {
+			seen[k] = true
+			circle = append(circle, k)
+			delete(q.guess, k)
+		}
+	}
+	q.tied = q.tied[:from]
+	if len(circle) > widest {
+		return nil, true
+	}
+	return circle, false
+}
+
+// inside reports whether a question of the circle of an answer is open.
+func (q *query) inside(f final) bool {
+	return f.wide || slices.ContainsFunc(f.circle, func(k any) bool { _, open := q.asked[k]; return open })
+}
+
+// reuse takes a remembered answer for a question inside another.
+func (q *query) reuse(f final) Identity {
+	if q.spent || q.steps+f.steps > longest || len(q.runs)+f.depth > deepest {
+		return q.exceeded()
+	}
+	q.most, q.depth = max(q.most, q.steps+f.steps), max(q.depth, len(q.runs)+f.depth)
+	q.steps++
+	return f.id
+}
+
+// exceeded gives up the outermost question.
+func (q *query) exceeded() Identity {
+	q.spent = true
+	q.rely(-1)
+	return unknown(tooMuch)
+}
+
+// equal reports whether two answers say the same, and rely on the same.
 func (id Identity) equal(other Identity) bool {
-	return id.Outcome == other.Outcome && id.Decl == other.Decl && id.Reason == other.Reason && id.dir == other.dir && id.FullName() == other.FullName()
+	return id.Outcome == other.Outcome && id.Decl == other.Decl && id.Reason == other.Reason && id.dir == other.dir && id.FullName() == other.FullName() &&
+		id.Binding == other.Binding && id.from == other.from && id.itself == other.itself &&
+		alike(id.Assumed, other.Assumed) && alike(id.Placed, other.Placed) && alike(id.Candidates, other.Candidates) && alike(id.Writes, other.Writes)
+}
+
+// alike reports whether two lists hold the same, in any order.
+func alike[T comparable](a, b []T) bool {
+	holds := func(list []T) func(T) bool { return func(v T) bool { return slices.Contains(list, v) } }
+	return all(a, holds(b)) && all(b, holds(a))
 }

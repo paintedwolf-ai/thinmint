@@ -117,7 +117,6 @@ func (p *Program) Type(n syntax.Node) Identity // established type of an express
 func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool)
 func (p *Program) Constant(n syntax.Node) (Constant, bool)
 func (p *Program) Touches(n syntax.Node) Touch // reads, writes and captures inside n
-func (p *Program) Uses(b Binding) []syntax.Node
 func (p *Program) Dependencies(path string) []string
 
 type Identity struct {
@@ -769,6 +768,7 @@ give the true answer or unknown.
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
+| `scope.table` | function names, each with file or around | Which functions give names as a table that can be written to, as Python's `globals` does, and is it the table of the file or of the module or class around the call? A file or class that does more than read it may have any name. So a name that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package, module, loaded | Which other files share top-level names? |
 | `scope.spaces` | set of function, method, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. With `method`, that holds for the members of a type and not for other names, as in Rust. |
