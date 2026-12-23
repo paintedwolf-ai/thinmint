@@ -1,0 +1,7 @@
+# GoogleTest 1.17, gtest.h.
+framework: gtest
+surfaces: [cpp]
+bind: [{import: "::testing"}]
+names:
+  StaticAssertTypeEq: {effect: check, kind: type, accepts_type: exact, evaluated: compile, subject: {type_argument: 1}, operands: [{expected: {type_argument: 0}}]}
+  Test.RecordProperty: {effect: none, operands: [{message: {rest: 0}}]}

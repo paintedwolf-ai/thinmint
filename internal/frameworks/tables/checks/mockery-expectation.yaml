@@ -1,8 +1,12 @@
 # What a double of Mockery gives: library/Mockery/Expectation.php.
 framework: mockery
 surfaces: [php]
-bind: [{chain: mockery-expectation}]
+bind: [{chain: mockery-expectation}, {chain: mockery-expected}]
 names:
+  # ExpectationDirector::findExpectation asks every expectation of the method, and a call that none
+  # accepts throws.
+  with: {effect: step, operands: [{arguments: {rest: 0}, group: mockery, others: expected}]}
+  withAnyArgs: {effect: step}
   andReturn:
   - {takes: {count: [0]}, effect: step, sets: value}
   - {takes: {count: [1]}, effect: step, sets: value, operands: [{result: 0}]}
