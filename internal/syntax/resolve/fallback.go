@@ -61,7 +61,7 @@ func (q *query) selfNamed(f *file, n syntax.Node) Identity {
 		return id
 	}
 	id.from = current
-	if up := n.Parent(); up.Kind() == syntax.Member && memberRole(up) != functionSpace {
+	if up := n.Parent(); up.Kind() == syntax.Member && f.memberRole(up) != functionSpace {
 		h, name := q.heirs(), up.One(syntax.PartName).Name()
 		if h.loose[class.Name()] || slices.ContainsFunc(h.of[class], func(below syntax.Node) bool { return len(q.fileOf(below).named(below, name, anySpace)) > 0 }) {
 			return unknown("a class below may declare the member again")
@@ -118,9 +118,12 @@ func (f *file) importedAs(home syntax.Node, name string, r role) []string {
 			continue
 		}
 		for _, d := range ds {
-			space := ""
-			if d.entry.Valid() {
-				space = d.entry.Attr(syntax.AttrSpace)
+			space, entry := "", d.entry
+			if up := d.from.Parent(); up.Kind() == syntax.Entry {
+				entry = up // use A\{function B\c}
+			}
+			if entry.Valid() {
+				space = entry.Attr(syntax.AttrSpace)
 			}
 			if d.kind != imported || space != want {
 				continue
@@ -149,7 +152,7 @@ func (q *query) stands(f *file, full []string, r role, at syntax.Node) (id Ident
 		return unknown("an empty name"), true
 	}
 	var ds []*decl
-	if s := q.top.find(full[:last]); s != nil {
+	if s := q.top.find(f, full[:last]); s != nil {
 		for _, p := range s.parts {
 			if own := p.file.scopes[p.node]; own != nil {
 				for _, d := range own.of(p.file, full[last]) {

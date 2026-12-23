@@ -202,6 +202,7 @@ const (
 	functionSpace
 	typeSpace
 	macroSpace
+	dataSpace // all but functions, for a member
 )
 
 func (f *file) role(n syntax.Node) role {
@@ -236,6 +237,9 @@ func (f *file) holds(d *decl, r role) bool {
 	}
 	if apart(language.Macro) && d.macro != (r == macroSpace) {
 		return false
+	}
+	if r == dataSpace {
+		return d.kind != function
 	}
 	isType := d.kind == class || d.kind == typeParameter
 	switch {

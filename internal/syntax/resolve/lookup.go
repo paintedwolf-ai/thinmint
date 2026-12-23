@@ -149,7 +149,7 @@ func (c *climb) inClass(s syntax.Node, part syntax.Part) (Identity, bool) {
 	switch {
 	case s.Attr(syntax.AttrForm) == "namespace":
 		if len(got.ds) == 0 {
-			got.ds = c.sharedIn(c.top.find(c.file.fullOf(s)))
+			got.ds = c.sharedIn(c.top.find(c.file, c.file.fullOf(s)))
 		}
 	case header:
 	case len(got.ds) > 0 && got.ds[0].header:
@@ -322,7 +322,7 @@ func (p *Program) spaces(f *file) []*space {
 	case !f.shares():
 		return nil
 	}
-	s := p.top.find(f.packageName())
+	s := p.top.find(f, f.packageName())
 	out := []*space{s}
 	for s != nil && s.outer != nil && f.rules.ScopeFiles != language.Package {
 		s = s.outer

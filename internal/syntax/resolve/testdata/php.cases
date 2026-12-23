@@ -534,3 +534,136 @@ is: external \B\g
 namespace Shop;
 use function A\f, B\g;
 g(); //? g
+
+=== longer name of a function in a group
+is: external \Lib\Text\run
+--- a.php
+<?php
+namespace Shop;
+use Lib\{Cart, function Text\run};
+run(); //? run
+
+=== static property that a method has the name of
+is: a.php:3 field
+--- a.php
+<?php
+final class Cart {
+    private static $ready = 1;
+    static function ready() {}
+    static function run() { return self::$ready; } //? self::$ready
+}
+
+=== property that only a method has the name of
+none: Warning, undefined property
+--- a.php
+<?php
+final class Cart {
+    function save() {}
+    function run() { return $this->save; } //? $this->save
+}
+
+=== method called while its name is a property that __get answers
+is: a.php:4 function
+--- a.php
+<?php
+final class Cart {
+    function __get($name) { return 3; }
+    function save() {}
+    function run() { return $this->save(); } //? $this->save
+}
+
+=== self in capitals
+is: a.php:3 function
+--- a.php
+<?php
+final class Cart {
+    static function make() {}
+    static function run() { SELF::make(); } //? SELF::make
+}
+
+=== parent in capitals
+is: a.php:3 function
+today: wrong (words of PHP in any case, LC02)
+--- a.php
+<?php
+class Cart {
+    function save() {}
+}
+class Big extends Cart {
+    function save() { Parent::save(); } //? Parent::save
+}
+
+=== namespace in another case
+is: b.php:3 function
+--- a.php
+<?php
+namespace Tests;
+require __DIR__ . '/b.php';
+\SHOP\Run(); //? \SHOP\Run
+--- b.php
+<?php
+namespace Shop;
+function run() {}
+
+=== base in another case
+is: a.php:2 function
+--- a.php
+<?php
+class Cart { function save() {} }
+final class Big extends CART {
+    function run() { $this->save(); } //? $this->save
+}
+
+=== property in another case
+none: Warning, undefined property
+--- a.php
+<?php
+final class Cart {
+    public $limit = 3;
+    function run() { return $this->Limit; } //? $this->Limit
+}
+
+=== constant of a class in another case
+none: Error, undefined constant
+--- a.php
+<?php
+final class Cart {
+    const LIMIT = 3;
+    static function run() { return self::limit; } //? self::limit
+}
+
+=== variable in another case
+none: Warning, undefined variable
+--- a.php
+<?php
+$run = function () {};
+$Run(); //? $Run
+
+=== namespaced constant in another case of its namespace
+constant: 3
+--- a.php
+<?php
+namespace Shop {
+    const LIMIT = 3;
+}
+namespace Tests {
+    echo \SHOP\LIMIT; //? \SHOP\LIMIT
+}
+
+=== property that is called, beside a method of its name
+is: a.php:3 field
+--- a.php
+<?php
+final class Cart {
+    public $save = 'strlen';
+    function save() {}
+    function run() { return ($this->save)('a'); } //? $this->save
+}
+
+=== method that only a base outside the tree can have
+none: no declaration in the tree, so the call may do anything
+--- a.php
+<?php
+final class CartTest extends \PHPUnit\Framework\TestCase {
+    function testSave() { $this->expectDeprecation(); } //? $this->expectDeprecation
+}

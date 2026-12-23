@@ -61,7 +61,7 @@ func (q *query) packaged(f *file, n syntax.Node) (Identity, bool) {
 
 func (q *query) startsPackage(f *file, name string) bool {
 	starts := func(full string) bool { parts := f.splitName(full); return len(parts) > 0 && parts[0] == name }
-	return q.top.children[name] != nil || slices.ContainsFunc(f.rules.ImportImplicit.Modules, starts) ||
+	return q.top.children[f.spaceKey(name)] != nil || slices.ContainsFunc(f.rules.ImportImplicit.Modules, starts) ||
 		slices.ContainsFunc(f.imports, func(d *decl) bool {
 			parts := f.split(d.from.One(syntax.PartPath))
 			return len(parts) > 0 && parts[0] == name
@@ -72,7 +72,7 @@ func (q *query) startsPackage(f *file, name string) bool {
 // wherever those files are.
 func (q *query) stated(f *file, parts []string, at syntax.Node) Identity {
 	for i := len(parts); i > 0; i-- {
-		s := q.top.find(parts[:i])
+		s := q.top.find(f, parts[:i])
 		if s == nil || len(s.parts) == 0 {
 			continue
 		}

@@ -39,24 +39,29 @@ func (f *file) splitName(name string) []string {
 	return strings.FieldsFunc(name, func(r rune) bool { return strings.ContainsRune(f.rules.NamePath.Separator, r) })
 }
 
-func (s *space) within(names []string) *space {
+func (s *space) within(f *file, names []string) *space {
 	for _, name := range names {
-		child := s.children[name]
+		key := f.spaceKey(name)
+		child := s.children[key]
 		if child == nil {
 			if s.children == nil {
 				s.children = map[string]*space{}
 			}
 			child = &space{name: name, outer: s}
-			s.children[name] = child
+			s.children[key] = child
 		}
 		s = child
 	}
 	return s
 }
 
-func (s *space) find(names []string) *space {
+// spaceKey is the key of a package or namespace. It ignores case where the names of
+// classes do.
+func (f *file) spaceKey(name string) string { return f.folded(class, name) }
+
+func (s *space) find(f *file, names []string) *space {
 	for _, name := range names {
-		if s = s.children[name]; s == nil {
+		if s = s.children[f.spaceKey(name)]; s == nil {
 			return nil
 		}
 	}
@@ -81,7 +86,7 @@ func (s *space) declare(f *file, n syntax.Node) {
 	for name, ds := range own.names {
 		for _, d := range ds {
 			if d.kind == class && d.name == name {
-				s.within(f.splitName(name)).declare(f, d.node)
+				s.within(f, f.splitName(name)).declare(f, d.node)
 			}
 		}
 	}

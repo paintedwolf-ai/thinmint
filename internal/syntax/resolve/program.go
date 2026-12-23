@@ -94,7 +94,7 @@ func (p *Program) link() {
 			p.members[name] = append(p.members[name], ds...)
 		}
 		if f.shares() {
-			p.top.within(f.packageName()).declare(f, f.root)
+			p.top.within(f, f.packageName()).declare(f, f.root)
 		}
 		if f.rules.ImportPath.By == language.Directory {
 			s := p.folder(f)

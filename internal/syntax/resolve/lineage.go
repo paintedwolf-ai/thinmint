@@ -79,7 +79,7 @@ func (p *Program) partsOf(class syntax.Node) []part {
 		return nil
 	}
 	if f.shares() && f.open(class) {
-		if s := p.top.find(f.fullOf(class)); s != nil {
+		if s := p.top.find(f, f.fullOf(class)); s != nil {
 			var out []part
 			for _, p := range s.parts {
 				if p.node.Kind() == syntax.Class {
