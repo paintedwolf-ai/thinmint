@@ -76,6 +76,9 @@ type file struct {
 	loads    []syntax.Node         // calls to a function that may load a file
 	exports  map[string]*decl      // names that the file only passes on
 	passes   []*decl               // wildcard imports that the file only passes on
+	whole    []*decl               // assignments to what the file gives as a whole
+	apart    bool                  // the short name of that object was given another value
+	joined   bool                  // both names were given the same value
 	added    []*decl               // functions and classes that add members to another type
 	assigned map[string][]*decl    // assignments to names, where assigning does not declare
 	members  map[string][]*decl    // assignments to members, by the member's name
@@ -106,6 +109,7 @@ func newFile(t *syntax.Tree) *file {
 	for _, add := range f.late {
 		add()
 	}
+	f.assigns()
 	if f.excluded = f.left() || f.ignored(); !f.excluded && len(f.rules.BuildNames) > 0 {
 		f.prune()
 	}

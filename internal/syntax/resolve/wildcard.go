@@ -235,6 +235,9 @@ func (p *Program) implicit(f *file, name string) (Identity, bool) {
 		id := f.outside(parts)
 		if len(parts) == 1 && len(rule.Modules) == 1 && f.rules.NamePath.Root == "" {
 			id = Identity{Outcome: External, Module: rule.Modules[0], Members: parts, style: f.style()}
+			if name == rule.Modules[0] {
+				id.Members = nil
+			}
 		}
 		id.Binding = Binding{Module: id.Module, Name: name}
 		return id, true

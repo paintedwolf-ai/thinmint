@@ -11,7 +11,7 @@ import (
 func (ps *paths) manifest(name string, data []byte) {
 	dir := path.Dir(name)
 	if compiles(path.Base(name)) {
-		ps.mapped(dir, data)
+		ps.configured(name, data)
 		return
 	}
 	switch path.Base(name) {
