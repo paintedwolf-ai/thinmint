@@ -1,0 +1,41 @@
+obligation: "Unpacking a value of unknown length can fail. Unpacking a written tuple of the right length cannot."
+pairs:
+- surface: py
+  rule: cannot_fail
+  positive:
+    expect: [clear, unknown]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    a, b = compute(1)
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    a, b = compute(1), 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import pair
+
+
+def test_a():
+    a, b = pair()
+    compute(1)

@@ -1,0 +1,178 @@
+obligation: "A failure written in a called helper can fail the test."
+pairs:
+- surface: py
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: php
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+def verify(v):
+    if v != 2:
+        raise AssertionError('x')
+
+
+def test_a():
+    verify(compute(1))
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+def verify(v):
+    if v != 2:
+        return None
+
+
+def test_a():
+    verify(compute(1))
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import bail
+def verify(v):
+    if v != 2:
+        bail(v)
+
+
+def test_a():
+    verify(compute(1))
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+func verify(t *testing.T, v int) {
+	if v != 2 {
+		t.Fatal("x")
+	}
+}
+
+func TestA(t *testing.T) {
+	verify(t, compute(1))
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+func verify(t *testing.T, v int) {
+	if v != 2 {
+		return
+	}
+}
+
+func TestA(t *testing.T) {
+	verify(t, compute(1))
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+	"example.com/vendorlib"
+)
+func verify(t *testing.T, v int) {
+	if v != 2 {
+		vendorlib.Bail(t)
+	}
+}
+
+func TestA(t *testing.T) {
+	verify(t, compute(1))
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- php/positive/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/positive/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  private function verify(int $v): void {
+    if ($v !== 2) {
+      throw new \Exception('x');
+    }
+  }
+  public function testA(): void {
+    $this->verify(Prod::compute(1));
+  }
+}
+-- php/control/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/control/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  private function verify(int $v): void {
+    if ($v !== 2) {
+      return;
+    }
+  }
+  public function testA(): void {
+    $this->verify(Prod::compute(1));
+  }
+}
+-- php/unknown/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/unknown/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  private function verify(int $v): void {
+    if ($v !== 2) {
+      \Vendorlib\bail($v);
+    }
+  }
+  public function testA(): void {
+    $this->verify(Prod::compute(1));
+  }
+}

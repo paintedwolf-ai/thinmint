@@ -107,9 +107,16 @@ func TestTF06ExecutionOnlyT702(t *testing.T) {
 		{
 			name: "rust bare call without expect_err triggers T702",
 			files: map[string]string{
-				"lib.rs": "fn parse(s: &str) -> Result<i32, &str> { if s.is_empty() { Err(\"empty\") } else { Ok(1) } }\n#[test]\nfn bare_call() {\n    let _ = parse(\"\");\n}\n",
+				"lib.rs": "const EMPTY: Result<i32, i32> = Err(1);\nfn parse() -> Result<i32, i32> { EMPTY }\n#[test]\nfn bare_call() {\n    let _ = parse();\n}\n",
 			},
 			want: true,
+		},
+		{
+			name: "rust bare call that reaches an unresolved constructor withholds T702",
+			files: map[string]string{
+				"lib.rs": "fn parse(s: &str) -> Result<i32, &str> { if s.is_empty() { Err(\"empty\") } else { Ok(1) } }\n#[test]\nfn bare_call() {\n    let _ = parse(\"\");\n}\n",
+			},
+			want: false,
 		},
 		{
 			name: "go dynamic t.Run loop container clears T702",
