@@ -192,20 +192,10 @@ func (t *touching) others(b Binding, named bool) {
 // takers notes the variables that are given a value, or one that may hold it.
 // With part, a part of the value changed, and those that were given a part count.
 func (t *touching) takers(b Binding, named, part bool) {
-	for _, n := range t.words().that(b) {
-		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
-			n = up
-		}
-		if t.bound(n) != b {
-			continue
-		}
-		given := t.takes(n)
-		if by, depth := target(n); depth == 0 && by.Valid() && by.Kind() == syntax.Binding {
-			given = append(given, t.takes(by)...) // a = b = [] gives a what it gives b
-		}
-		own := len(given)
-		for up := n.Parent(); part && up.One(syntax.PartObject) == n; n, up = up, up.Parent() {
-			given = append(given, t.takes(up)...)
+	for _, use := range t.passes(b) {
+		given, own := use.whole, len(use.whole)
+		if part {
+			given = slices.Concat(use.whole, use.parts)
 		}
 		for i, to := range given {
 			one, other := to.node, t.bound(to.node)
