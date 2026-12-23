@@ -85,7 +85,7 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 	files = supported(t, files)
 	t.Run("undeclared", func(t *testing.T) {
 		bare := map[string]string{"test_bare.py": "def test_configured():\n    stub=Mock(return_value=\"A\")\n    observed=stub(\"B\")\n    assert \"A\"==observed\n"}
-		staysOpen(t, scanRevisions(t, bare, bare, "T602"), "T602")
+		staysOpen(t, scanRevisions(t, map[string]string{"README": "x\n"}, bare, "T602"), "T602")
 	})
 	scanRevisions(t, files, files)
 	p := bundledPlanForTests(t)
