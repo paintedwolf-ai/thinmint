@@ -1,0 +1,74 @@
+obligation: "A call that is expected with On is checked only where AssertExpectations runs."
+pairs:
+- surface: go
+  rule: T702
+  target: "a_test.go::TestRuns"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/mock"
+)
+
+type store struct{ mock.Mock }
+
+func TestRuns(t *testing.T) {
+	m := &store{}
+	m.On("Save", 3).Return(nil)
+	compute(1)
+	m.AssertExpectations(t)
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/mock"
+)
+
+type store struct{ mock.Mock }
+
+func TestRuns(t *testing.T) {
+	m := &store{}
+	m.On("Save", 3).Return(nil)
+	compute(1)
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"example.com/other"
+	"github.com/stretchr/testify/mock"
+)
+
+type store struct{ mock.Mock }
+
+func TestRuns(t *testing.T) {
+	m := &store{}
+	m.On("Save", 3).Return(nil)
+	compute(1)
+	other.Verify(t, m)
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }

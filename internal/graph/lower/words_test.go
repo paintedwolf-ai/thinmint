@@ -12,19 +12,39 @@ import (
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
-// said are words that say what holds without them too.
+// said are words that change nothing in the small test below, each with the
+// reason. A word that needs another test to show has its name there.
 var said = map[string]string{
-	"effect none": "", "effect output": "a call that does nothing to the test",
-	"use value": "", "evaluated run": "", "block function": "", "failure throw": "",
-	"syntax regex": "how the engine reads a pattern", "nulls null": "how the engine reads a null",
-	"kind unknown": "", "kind ends_process": "",
-	"accepts_type": "no rule replays a check of a type", "boxes": "no rule replays a check of a type",
-	"skip_when": "TestSkip", "never_accepts": "TestNeverAccepts", "accepts": "TestHandlerOfOneTypeAroundCall",
-	"combines max": "TestMatcherInEquality", "compares": "TestHowValuesCompare",
-	"failure end_function": "TestHandlerOfFailedCheck", "failure end_test": "TestHandlerOfFailedCheck",
-	"throws": "TestExpectationThatAFailedCheckDoesNotMeet", "returns failure": "TestExpectedFailure",
-	"joins and": "two checks", "returns chain": "",
-	"effect text": "a pure call", "effect message": "a pure call", "effect nullable": "a pure call",
+	"effect none":     "it is the row without an effect, one of those that the others are compared with",
+	"effect output":   "what a call prints cannot fail the test",
+	"effect text":     "it is a call without an effect on the test, and the text is of use only to its reader",
+	"effect message":  "it is a call without an effect on the test, and the message is of use only to its reader",
+	"effect nullable": "it is a call without an effect on the test, and its result can be null as any other",
+
+	"failure throw":        "it is what the row of a check has here already",
+	"failure end_function": "it differs only if the check fails inside a handler: TestHandlerOfFailedCheck",
+	"failure end_test":     "it differs only if the check fails inside a handler: TestHandlerOfFailedCheck",
+	"throws":               "it differs only where a failure is expected: TestExpectationThatAFailedCheckDoesNotMeet",
+
+	"use value":       "a value that is used as such is what a step without the word has",
+	"evaluated run":   "a value that is evaluated before the call is what a step without the word has",
+	"block function":  "a function as the block of a call is what a step without the word has",
+	"returns chain":   "the chain itself is followed in checks, and no step follows here",
+	"returns failure": "it differs only if the check expects a failure: TestExpectedFailure",
+	"joins and":       "both parts must hold, and each is a check of its own",
+	"combines max":    "it differs only if two matchers are combined: TestMatcherInEquality",
+	"compares":        "it differs only for values that are equal and not the same: TestHowValuesCompare",
+
+	"kind unknown":      "the kind says so itself, and a rule gets unknown from it",
+	"kind ends_process": "the kind is what the check states about the process, and nothing after it changes",
+
+	"syntax regex":  "how a pattern is written matters to the replay in the engine, not to what runs",
+	"nulls null":    "how a null is compared matters to the replay in the engine, not to what runs",
+	"accepts_type":  "which types a check accepts matters only to a replay, and no rule replays a check of a type",
+	"boxes":         "how a type is boxed matters only to a replay, and no rule replays a check of a type",
+	"skip_when":     "it differs only for a skip: TestSkip",
+	"never_accepts": "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
+	"accepts":       "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
 }
 
 // read are the keys that the reader follows. The steps say what came of them.
