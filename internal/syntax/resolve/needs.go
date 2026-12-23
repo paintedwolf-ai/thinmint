@@ -76,15 +76,8 @@ func (n *need) folder(dir string) {
 
 // above adds the files that stand for the packages around a module.
 func (n *need) above(name string) {
-	for dir := path.Dir(name); ; dir = path.Dir(dir) {
-		for _, suffix := range n.file.rules.ImportPath.Suffixes {
-			if strings.HasPrefix(suffix, "/") && n.paths.files[path.Join(dir, suffix)] {
-				n.out[path.Join(dir, suffix)] = true
-			}
-		}
-		if dir == "." || dir == "/" {
-			return
-		}
+	for _, up := range n.paths.around(n.file.rules.ImportPath, name) {
+		n.out[up] = true
 	}
 }
 

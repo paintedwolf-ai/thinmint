@@ -27,7 +27,6 @@ console.log(n) //? n
 
 === var read before its value
 constant: varies
-today: wrong (hoisting)
 --- a.js
 function run() {
   console.log(n) //? n

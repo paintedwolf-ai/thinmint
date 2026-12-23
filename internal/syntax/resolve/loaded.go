@@ -9,8 +9,6 @@ import (
 )
 
 const (
-	isLoaded  = "the file is loaded"
-	notLoaded = "the file that declares it too is not loaded"
 	elsewhere = "a library with the name of the file is loaded"
 )
 
@@ -32,6 +30,12 @@ func (q *query) arrivals(f *file) map[*file]arrival {
 	if got, ok := q.loads.Load(f); ok {
 		return got.(map[*file]arrival)
 	}
+	out := aside(q, func() map[*file]arrival { return q.running(f) })
+	q.loads.Store(f, out)
+	return out
+}
+
+func (q *query) running(f *file) map[*file]arrival {
 	out := map[*file]arrival{f: {}}
 	var follow func(*file)
 	follow = func(from *file) {
@@ -51,7 +55,6 @@ func (q *query) arrivals(f *file) map[*file]arrival {
 		}
 	}
 	follow(f)
-	q.loads.Store(f, out)
 	return out
 }
 
@@ -118,13 +121,13 @@ func (q *query) arrive(f *file, ds []*decl, at syntax.Node) (kept []*decl, assum
 	switch {
 	case len(outside) == 0:
 	case len(kept) > 0:
-		assumed = []Assumption{{Reason: notLoaded, Name: ds[0].name, At: outside[0].node}}
+		assumed = []Assumption{{Reason: FileNotLoaded, Name: ds[0].name, At: outside[0].node}}
 	default:
 		kept = outside
 		if one := q.fileOf(outside[0].node); all(outside, func(d *decl) bool { return q.fileOf(d.node) == one }) && all(outside, func(d *decl) bool { return !q.mayRun(one, d.from) }) {
 			kept = outside[len(outside)-1:]
 		}
-		assumed = []Assumption{{Reason: isLoaded, Name: ds[0].name, At: q.fileOf(outside[0].node).root}}
+		assumed = []Assumption{{Reason: FileLoaded, Name: ds[0].name, At: q.fileOf(outside[0].node).root}}
 	}
 	return kept, assumed, false
 }

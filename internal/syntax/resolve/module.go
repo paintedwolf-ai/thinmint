@@ -21,7 +21,6 @@ type modules struct {
 const (
 	noModule  = "the tree has no file for the module"
 	noLibrary = "the tree holds the package but not its library"
-	ownCrate  = "the package of this name is the one in the tree"
 )
 
 // grow finds the file of each module. Where a file looks for its modules depends
@@ -39,6 +38,7 @@ func (p *Program) grow() {
 		return slices.ContainsFunc(f.rules.ImportPath.Suffixes, func(s string) bool { return s == "/"+path.Base(f.path) })
 	}
 	for _, f := range all {
+		p.linking = f.path
 		if stands(f) {
 			p.branchOut(f, path.Dir(f.path))
 		} else {
@@ -48,6 +48,7 @@ func (p *Program) grow() {
 	// Whatever another file names is no root, so the others are tried as roots first.
 	named := map[string]bool{}
 	for _, f := range rest {
+		p.linking = f.path
 		for _, n := range f.outlines() {
 			if at := p.fileOfModule(f, n, path.Dir(f.path)); at != f.path {
 				named[at] = true
@@ -55,6 +56,7 @@ func (p *Program) grow() {
 		}
 	}
 	for _, f := range rest {
+		p.linking = f.path
 		if !named[f.path] && m.dirs[f] == "" {
 			p.branchOut(f, path.Dir(f.path))
 		}
@@ -260,7 +262,7 @@ func (q *query) crate(f *file, parts []string, at syntax.Node) Identity {
 	}
 	id := Identity{Outcome: Definite, Decl: lib.root}
 	if !inside(f.path, dirs[0]) {
-		id.Assumed = []Assumption{{Reason: ownCrate, Name: parts[0], At: at}}
+		id.Assumed = []Assumption{{Reason: LibraryNamed, Name: parts[0], At: at}}
 	}
 	for _, name := range parts[1:] {
 		id = q.memberOf(id, name, anySpace, at)
@@ -275,14 +277,10 @@ func (q *query) inModule(n syntax.Node, name string, r role, at syntax.Node) Ide
 		id, _ := q.anchored(f, n, name)
 		return id
 	}
-	key := visit{f, n, name}
-	if level, ok := q.visits[key]; ok {
-		q.cycle = min(q.cycle, level-1)
-		return unknown(absent)
-	}
-	q.visits[key] = len(q.active)
-	defer delete(q.visits, key)
+	return q.passing(visit{f, n, name, r}, unknown(absent), func() Identity { return q.moduleHas(f, n, name, r, at) })
+}
 
+func (q *query) moduleHas(f *file, n syntax.Node, name string, r role, at syntax.Node) Identity {
 	own := f.scopeOf(n)
 	var ds []*decl
 	for _, d := range own.of(f, name) {

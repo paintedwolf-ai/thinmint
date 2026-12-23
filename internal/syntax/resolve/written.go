@@ -11,7 +11,7 @@ import (
 // a base or in any file. known is false if an object that nothing identifies
 // gets a member of this name.
 func (q *query) replacements(n syntax.Node, b Binding) (out []*decl, known bool) {
-	if b.Scope.Kind() != syntax.Class {
+	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class {
 		return nil, true
 	}
 	f := q.fileOf(b.Scope)

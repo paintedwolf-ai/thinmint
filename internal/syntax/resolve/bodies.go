@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"path"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -10,8 +11,10 @@ import (
 // Functions lists the functions that can run where an expression is called. A
 // method runs as the class of the object has it, which can be below the class
 // that is known. complete is false if there may be others.
-func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool) {
-	return p.query().functions(n, map[syntax.Node]bool{})
+func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool, assumed []Assumption) {
+	q := p.query()
+	fns, complete = q.functions(n, map[syntax.Node]bool{})
+	return fns, complete, q.relied
 }
 
 func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []syntax.Node, complete bool) {
@@ -37,25 +40,53 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 	id := q.identity(n)
 	if id.Outcome == Definite && id.Decl.Kind() == syntax.Function {
 		fns, complete = q.bodies(n, id)
-		if slices.ContainsFunc(id.Assumed, func(a Assumption) bool { return a.Reason == keeps }) {
+		if id.assumes(AnnotationKeeps) {
 			complete = false
 		}
 		for _, w := range id.Writes {
 			add(q.functions(q.written(w), seen))
 			complete = false // the assignment may not have run
 		}
+		if n.Kind() == syntax.Member && q.fileOf(id.Decl).swaps() {
+			others, known := q.replacements(n, id.Binding)
+			complete = complete && known && !q.misses(q.fileOf(n))
+			for _, d := range others {
+				if d.kind != function {
+					add(q.functions(d.value, seen))
+					complete = false
+				}
+			}
+		}
 		return fns, complete
 	}
 	writes := q.declarations(id.Binding)
-	complete = len(writes) > 0 && id.Outcome != External
+	complete = len(writes) > 0 && id.Outcome != External && !q.addressed(writes[0]) && !q.misses(q.fileOf(n))
+	if len(writes) > 0 {
+		others, known := q.replacements(n, id.Binding)
+		writes, complete = append(slices.Clone(writes), others...), complete && known
+	}
 	for _, w := range writes {
-		add(q.functions(w.value, seen))
+		add(q.functions(w.gives(), seen))
 	}
 	for _, w := range id.Writes {
 		add(q.functions(q.written(w), seen))
 		complete = false
 	}
 	return fns, complete
+}
+
+// gives is the function or the expression that a declaration gives its name.
+func (d *decl) gives() syntax.Node {
+	if d.kind == function {
+		return d.node
+	}
+	return d.value
+}
+
+// misses reports whether a file in the language of f was not read. It could
+// give any name that other files see another value.
+func (p *Program) misses(f *file) bool {
+	return slices.ContainsFunc(p.unread, func(name string) bool { return slices.Contains(f.tree.Surface().Extensions, path.Ext(name)) })
 }
 
 // written is the value that an assignment gives to a member.
@@ -105,6 +136,9 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 	complete = !h.loose[asks.tree.Surface()] && (of.from == current || f.rules.MemberOpen != language.Yes && !open)
 	for _, class := range append([]syntax.Node{of.Decl}, h.of[of.Decl]...) {
 		steps := q.sided(class, of.itself)
+		for _, s := range steps {
+			q.relied = also(q.relied, s.assumed)
+		}
 		if super {
 			steps = steps[1+slices.IndexFunc(steps, func(s step) bool { return s.has(of.Decl) }):]
 		}
@@ -125,6 +159,12 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 	return fns, complete
 }
 
+// swaps reports whether an assignment to a member can put something else in the
+// place of a method. It cannot where methods and variables have names of their own.
+func (f *file) swaps() bool {
+	return f.rules.MemberPromotes != language.Embedded && !slices.Contains(f.rules.ScopeSpaces, language.Function) && !slices.Contains(f.rules.ScopeSpaces, language.Method)
+}
+
 func (s step) has(class syntax.Node) bool {
 	return slices.ContainsFunc(s.parts, func(p part) bool { return p.node == class })
 }
@@ -139,7 +179,7 @@ type heirs struct {
 // being listed nobody knows, and what follows from that is not remembered.
 func (q *query) alone(class syntax.Node) bool {
 	if q.listing {
-		q.cycle = -1
+		q.rely(-1, -1)
 		return false
 	}
 	h := q.heirs()
@@ -149,6 +189,9 @@ func (q *query) alone(class syntax.Node) bool {
 func (p *Program) inherit() heirs {
 	h := heirs{map[syntax.Node][]syntax.Node{}, map[*language.Surface]bool{}}
 	for _, f := range p.order {
+		if p.misses(f) {
+			h.loose[f.tree.Surface()] = true
+		}
 		for _, class := range f.classes {
 			q := p.query()
 			q.listing = true

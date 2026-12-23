@@ -20,20 +20,21 @@ type importer struct {
 func (p *Program) settle() {
 	var files []*importer
 	for _, f := range p.order {
+		p.linking = f.path
 		if f.rules.ImportPath.Used {
 			if u := p.importer(f); u != nil {
 				files = append(files, u)
 			}
 		}
 	}
-	p.settled = map[string]string{}
+	p.packages = map[string]string{}
 	for more := true; more; {
 		more = false
 		could := map[string][]string{}
 		for _, u := range files {
 			free := slices.DeleteFunc(slices.Clone(u.free), func(name string) bool {
 				for path := range u.imports {
-					if p.settled[path] == name {
+					if p.packages[path] == name {
 						return true
 					}
 				}
@@ -48,8 +49,8 @@ func (p *Program) settle() {
 			}
 		}
 		for path, names := range could {
-			if len(names) == 1 && p.settled[path] == "" {
-				p.settled[path] = names[0]
+			if len(names) == 1 && p.packages[path] == "" {
+				p.packages[path] = names[0]
 				more = true
 			}
 		}

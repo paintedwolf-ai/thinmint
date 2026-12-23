@@ -61,7 +61,7 @@ func TestCart(t *testing.T) {
 `,
 	})
 	expect(t, p, "cart_test.go", []want{
-		{"//1", "s.Equal", "external github.com/stretchr/testify/suite.Suite.Equal assumed"},
+		{"//1", "s.Equal", "external github.com/stretchr/testify/suite.Suite.Equal"},
 		{"//2", "New", "cart.go:9 function"},
 		{"//3", "c.Total", "cart.go:7 function"},
 		{"//4", "req.NoError", "external github.com/stretchr/testify/require.NoError"},
@@ -98,6 +98,9 @@ func TestGoPackageNames(t *testing.T) {
 		"another name than the path has": {
 			map[string]string{"a.go": "package m\n\nimport \"x.org/go-check.v3\"\n\nfunc F() {\n\tcheck.Do() //1\n}\n"},
 			"external x.org/go-check.v3.Do"},
+		"version at the end of a path": {
+			map[string]string{"a.go": "package m\n\nimport (\n\t\"x.org/check/v5\"\n\t\"x.org/other.v3\"\n)\n\nfunc F() {\n\tcheck.Do() //1\n\tother.Do()\n}\n"},
+			"external x.org/check/v5.Do assumed"},
 		"two packages and two names": {
 			map[string]string{"a.go": "package m\n\nimport (\n\t\"x.org/check\"\n\t\"x.org/other\"\n)\n\nfunc F() {\n\tcheck.Do() //1\n\tother.Do()\n}\n"},
 			"external x.org/check.Do assumed"},

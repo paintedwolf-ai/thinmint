@@ -123,7 +123,6 @@ rules:
   element.host: none
   construct.by: {by: call, constructor: <init>}
   value.falsy: []
-  value.eq: value
   value.types:
     kotlin.Boolean: bool
     kotlin.Byte: integer
@@ -168,10 +167,8 @@ rules:
     kotlin.collections.LinkedHashMap: map
   value.copies: []
   operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, div, mod, neg, pos, not, text, iterate]
-  call.order: left
   call.async: inline
   loop.single: item
-  binding.success: []
   return.last: lambda
   failure.types:
     root: kotlin.Throwable

@@ -1938,3 +1938,108 @@ type Suite struct{}
 package suite
 
 type Two struct{ Suite } //? Suite
+
+=== function variable whose address is taken
+none: swap gives it another function through the pointer
+runs: a.go:5 function
+--- a.go
+package m
+
+func real() {}
+
+func fake() {}
+
+var get = real
+
+func swap(p *func()) { *p = fake }
+
+func F() {
+	swap(&get)
+	get() //? get
+}
+--- go.mod
+module ex.com/m
+
+=== second of two results that share a type
+is: a.go:7 function
+--- a.go
+package m
+
+type T struct{}
+
+type U struct{}
+
+func (T) Run() {}
+
+func (U) Run() {}
+
+func pair() (x, y T) { return T{}, T{} }
+
+func F() {
+	_, b := pair()
+	b.Run() //? b.Run
+}
+--- go.mod
+module ex.com/m
+
+=== result after two that share a type
+is: a.go:9 function
+--- a.go
+package m
+
+type T struct{}
+
+type U struct{}
+
+func (T) Run() {}
+
+func (U) Run() {}
+
+func three() (x, y T, z U) { return T{}, T{}, U{} }
+
+func F() {
+	_, _, c := three()
+	c.Run() //? c.Run
+}
+--- go.mod
+module ex.com/m
+
+=== second of three results that share a type
+is: a.go:7 function
+--- a.go
+package m
+
+type T struct{}
+
+type U struct{}
+
+func (T) Run() {}
+
+func (U) Run() {}
+
+func three() (x, y T, z U) { return T{}, T{}, U{} }
+
+func F() {
+	_, b, _ := three()
+	b.Run() //? b.Run
+}
+--- go.mod
+module ex.com/m
+
+=== two results from a function that states one
+none: the program does not compile
+--- a.go
+package m
+
+type T struct{}
+
+func (T) Run() {}
+
+func one() T { return T{} }
+
+func F() {
+	_, b := one()
+	b.Run() //? b.Run
+}
+--- go.mod
+module ex.com/m
