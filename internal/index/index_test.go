@@ -183,11 +183,11 @@ func TestWhatIsOpenMayBeInAnotherFile(t *testing.T) {
 		files files
 		want  string
 	}{
-		"base of a base": {files{"test_rate.py": "from shared import Shared\n\n" + own, "shared.py": base}, "of shared.py: "},
-		"base":           {files{"test_rate.py": "from outside import Shared\n\n" + own}, "line 3: "},
+		"base of a base": {files{"rate.py": "from shared import Shared\n\n" + own, "shared.py": base}, "of shared.py: "},
+		"base":           {files{"rate.py": "from outside import Shared\n\n" + own}, "line 3: "},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := revision(t, c.files, nil, nil).Open().Code("test_rate.py")
+			got := revision(t, c.files, nil, nil).Open().Code("rate.py") // no runner reads it for its name
 			if got.Known || !strings.Contains(got.Why, c.want) {
 				t.Errorf("%+v, want it open for a reason %q", got, c.want)
 			}
