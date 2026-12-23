@@ -22,8 +22,7 @@ type node struct {
 	read, passed, listed bool            // see converter
 	claimed              *node           // the sibling that takes this node
 	bodies               map[*node]*node // of a root: see heredocBody
-	operand              *node           // see ranks.skip
-	operandRank          int8
+	chained              bool            // see converter.chain
 }
 
 // kid is a child with the name of its field.

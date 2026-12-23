@@ -15,13 +15,14 @@ type converter struct {
 	path    string
 	source  []byte
 	parser  *ts.Parser
-	depth   int      // how many times an escape parsed the source around again
-	lines   []int    // where each line starts, for an escape that parses again
-	left    *int     // the work that parsing again may still take
-	item    *item    // what every is looking at
-	looking bool     // a condition is tested, which reads and takes nothing
-	soFar   []*Draft // what the fold being read has made
-	top     *rule    // the case of its entry that takes an error
+	depth   int               // how many times an escape parsed the source around again
+	lines   []int             // where each line starts, for an escape that parses again
+	left    *int              // the work that parsing again may still take
+	item    *item             // what every is looking at
+	looking bool              // a condition is tested, which reads and takes nothing
+	soFar   []*Draft          // what the fold being read has made
+	top     *rule             // the case of its entry that takes an error
+	tights  map[uintptr]tight // by the groups that a mapping gives
 }
 
 // item is a grammar node, or a run of siblings.
@@ -194,20 +195,27 @@ func (c *converter) convert(it item) []*Draft {
 	switch {
 	case r.Transparent == "none":
 		return c.losses(it)
+	case r.Escape != "":
+		out = escapeNamed(r.Escape)(c, it, r.Given, rest)
+	default:
+		out = c.plain(it, r)
+	}
+	return keep(out, c.unread(it, ignored))
+}
+
+// plain reads a node by an entry or a case without an escape.
+func (c *converter) plain(it item, r *rule) []*Draft {
+	switch {
 	case r.Transparent != "":
-		out = c.children(it)
+		return c.children(it)
 	case r.Opaque != "":
 		d := c.opaque(it, r.Opaque, c.children(it))
 		if r.Jumps {
 			d.Flags = append(d.Flags, IsJumps)
 		}
-		out = []*Draft{d}
-	case r.Escape != "":
-		out = escapeNamed(r.Escape)(c, it, r.Given, rest)
-	default:
-		out = c.make(it, r)
+		return []*Draft{d}
 	}
-	return keep(out, c.unread(it, ignored))
+	return c.make(it, r)
 }
 
 // keep adds what no rule read to the last node made.
@@ -482,7 +490,8 @@ func (c *converter) test(it item, t *test) bool {
 		t.Kind != nil && (x.node == nil || !c.is(x.node, t.Kind)),
 		t.Word != nil && !slices.Contains(t.Word, c.text(x)),
 		t.Parent != nil && (x.node == nil || x.node.Parent() == nil || !c.is(x.node.Parent(), t.Parent)),
-		t.Nearest != nil && (x.node == nil || !c.nearest(x.node, t.Nearest)):
+		t.Nearest != nil && (x.node == nil || !c.nearest(x.node, t.Nearest)),
+		t.Touches != nil && (x.node == nil || !c.touches(x.node, t.Touches)):
 		return false
 	}
 	return true
@@ -495,6 +504,20 @@ func (c *converter) nearest(n *node, want *nearest) bool {
 		}
 	}
 	return false
+}
+
+// touches reports whether one of the kinds ends where n starts.
+func (c *converter) touches(n *node, kinds []string) bool {
+	at := n.start
+	for n.PrevSibling() == nil {
+		if n = n.parent; n == nil {
+			return false
+		}
+	}
+	for n = n.PrevSibling(); len(n.kids) > 0; {
+		n = n.kids[len(n.kids)-1].node
+	}
+	return n.end == at && c.is(n, kinds)
 }
 
 // make returns the nodes that a rule finds or makes for a part.

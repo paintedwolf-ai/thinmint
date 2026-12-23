@@ -470,7 +470,12 @@ kinds:
       - {is: member, parts: {object: {field: argument}, name: {field: field}}}
   subscript_expression: {is: index, parts: {object: {field: argument}, keys: {in: [{field: indices}, {child: [expression, initializer_list]}]}}}
   subscript_argument_list: {transparent: true}
-  binary_expression: {is: operator, set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, not_eq: ne, "<": lt, "<=": le, ">": gt, ">=": ge, "<=>": compare, "&&": and, and: and, "||": or, or: or, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, bitand: bit_and, "|": bit_or, bitor: bit_or, "^": bit_xor, xor: bit_xor, "<<": shl, ">>": shr}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
+  # The grammar reads a < b >> c as a<b> > c. The language does so only if a is a
+  # template, which the file need not say.
+  binary_expression:
+    cases:
+      - {when: [{of: {field: operator}, kind: ["'>'", "'>='"], touches: ["'>'"]}], opaque: a shift or the end of template arguments}
+      - {is: operator, set: {ops: {from: {field: operator}, values: {"==": eq, "!=": ne, not_eq: ne, "<": lt, "<=": le, ">": gt, ">=": ge, "<=>": compare, "&&": and, and: and, "||": or, or: or, "+": add, "-": sub, "*": mul, "/": div, "%": mod, "&": bit_and, bitand: bit_and, "|": bit_or, bitor: bit_or, "^": bit_xor, xor: bit_xor, "<<": shl, ">>": shr}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   unary_expression: {is: operator, set: {ops: {from: {field: operator}, values: {"!": not, not: not, "-": neg, "+": pos, "~": bit_not, compl: bit_not}}}, parts: {operands: {field: argument}}}
   # *this is the object that the name this already means.
   pointer_expression:

@@ -18,6 +18,11 @@ func TestExpectedFailureClosureReachabilityControls(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Both calls can fail, so only what the case is about can withhold the rule.
+	const failing = `
+function load(x) { if (broken) { throw new Error("load"); } return x; }
+function parse(x) { if (x < 0) { throw new Error("parse"); } return x; }
+`
 	cases := []struct {
 		name     string
 		file     string
@@ -32,7 +37,7 @@ func TestExpectedFailureClosureReachabilityControls(t *testing.T) {
 			src: `test("independent call", () => {
   const other = makeOther();
   unrelatedHelper(other);
-  expect(() => parse(load())).toThrow();
+  expect(() => parse(load(1))).toThrow();
 });
 `,
 			want: query.True,
@@ -46,7 +51,7 @@ func TestExpectedFailureClosureReachabilityControls(t *testing.T) {
   cleanupScratch(tmp);
 });
 test("independent teardown", () => {
-  expect(() => parse(load())).toThrow();
+  expect(() => parse(load(1))).toThrow();
 });
 `,
 			want: query.True,
@@ -57,8 +62,8 @@ test("independent teardown", () => {
 			testName: "shared schema",
 			src: `test("shared schema", () => {
   const schema = makeSchema();
-  schema.parse("ok");
-  expect(() => schema.parse(load())).toThrow();
+  touch(schema);
+  expect(() => parse(load(schema))).toThrow();
 });
 `,
 			want: query.Unknown,
@@ -72,7 +77,7 @@ test("independent teardown", () => {
   const other = makeOther();
   const alias = flag ? box : other;
   touch(alias);
-  expect(() => parse(box.read())).toThrow();
+  expect(() => parse(load(box))).toThrow();
 });
 `,
 			want: query.Unknown,
@@ -84,7 +89,7 @@ test("independent teardown", () => {
 			src: `test("captured mutation", () => {
   let target = load();
   runHook(() => { target = other(); });
-  expect(() => parse(transform(target))).toThrow();
+  expect(() => parse(load(target))).toThrow();
 });
 `,
 			want: query.Unknown,
@@ -96,7 +101,7 @@ test("independent teardown", () => {
 			src: `test("specific matcher", () => {
   const other = makeOther();
   unrelatedHelper(other);
-  expect(() => parse(load())).toThrow(SyntaxError);
+  expect(() => parse(load(1))).toThrow(SyntaxError);
 });
 `,
 			want: query.False,
@@ -109,7 +114,7 @@ test("independent teardown", () => {
   const receiver = makeReceiver();
   const seed = makeSeed();
   unrelatedHelper(seed);
-  expect(() => receiver.parse(format(seed))).toThrow();
+  expect(() => parse(load(receiver(seed)))).toThrow();
 });
 `,
 			want: query.Unknown,
@@ -123,7 +128,7 @@ test("independent teardown", () => {
   unrelatedHelper(other);
   const a = loadA();
   const b = loadB();
-  expect(() => parse(format(flag ? a : b))).toThrow();
+  expect(() => parse(load(flag ? a : b))).toThrow();
 });
 `,
 			want: query.Unknown,
@@ -135,7 +140,7 @@ test("independent teardown", () => {
 			src: `test("opaque block closure", () => {
   const other = makeOther();
   unrelatedHelper(other);
-  expect(() => { parse(load()); }).toThrow();
+  expect(() => { parse(load(1)); }).toThrow();
 });
 `,
 			want: query.Unknown,
@@ -144,7 +149,7 @@ test("independent teardown", () => {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			initFactTestRepo(t, map[string]string{tc.file: tc.src})
+			initFactTestRepo(t, map[string]string{tc.file: tc.src + failing})
 			why, err := engine.ExplainRule(plan, engine.Options{}, "T626", tc.file+"::"+tc.testName)
 			if err != nil {
 				t.Fatalf("ExplainRule(T626, %s): %v", tc.name, err)
