@@ -1615,3 +1615,22 @@ OTHER = 4
 --- other.py
 LIMIT = 6
 OTHER = 7
+
+=== number of a module made of another one
+constant: 8192
+--- t.py
+import limits
+print(limits.SIZE) #? limits.SIZE
+--- limits.py
+HALF = 4096
+SIZE = 2 * HALF
+
+=== number of a module made of one that has two values
+constant: varies
+--- t.py
+import limits
+print(limits.SIZE) #? limits.SIZE
+--- limits.py
+HALF = 4096
+if len("a"): HALF = 3
+SIZE = 2 * HALF
