@@ -15,9 +15,9 @@ names:
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{message: name}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{message: name}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{message: name}, {result: side_effect}]}}
-    - {at: {argument: wraps}, not: [null], then: {sets: original, operands: [{message: name}, {result: wraps}]}}
-    - {at: [{argument: 0}, {argument: spec}], not: [null], then: {members: fixed}}
-    - {at: {argument: spec_set}, not: [null], then: {members: fixed}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{message: name}, {result: wraps}]}}
+    - {at: [{argument: 0}, {argument: spec}], not: [{literal: "null"}], then: {members: fixed}}
+    - {at: {argument: spec_set}, not: [{literal: "null"}], then: {members: fixed}}
   MagicMock: Mock
   NonCallableMock: Mock
   NonCallableMagicMock: Mock
@@ -34,9 +34,9 @@ names:
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, settles: failure, operands: [{message: name}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{message: name}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{message: name}, {result: side_effect}]}}
-    - {at: {argument: wraps}, not: [null], then: {sets: original, operands: [{message: name}, {result: wraps}]}}
-    - {at: [{argument: 0}, {argument: spec}], not: [null], then: {members: fixed}}
-    - {at: {argument: spec_set}, not: [null], then: {members: fixed}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{message: name}, {result: wraps}]}}
+    - {at: [{argument: 0}, {argument: spec}], not: [{literal: "null"}], then: {members: fixed}}
+    - {at: {argument: spec_set}, not: [{literal: "null"}], then: {members: fixed}}
   create_autospec:
     effect: double
     original: not_called
@@ -64,10 +64,10 @@ names:
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
-    - {at: {argument: wraps}, not: [null], then: {sets: original, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: wraps}]}}
-    - {at: [{argument: 2}, {argument: spec}], not: [null, false], then: {members: fixed}}
-    - {at: [{argument: 4}, {argument: spec_set}], not: [null, false], then: {members: fixed}}
-    - {at: [{argument: 5}, {argument: autospec}], not: [null, false], then: {members: fixed}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: wraps}]}}
+    - {at: [{argument: 2}, {argument: spec}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 4}, {argument: spec_set}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 5}, {argument: autospec}], not: [{literal: "null"}, false], then: {members: fixed}}
   patch.object:
     effect: double
     replaces: {object: 0, member: 1}
@@ -83,10 +83,10 @@ names:
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
-    - {at: {argument: wraps}, not: [null], then: {sets: original, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: wraps}]}}
-    - {at: [{argument: 3}, {argument: spec}], not: [null, false], then: {members: fixed}}
-    - {at: [{argument: 5}, {argument: spec_set}], not: [null, false], then: {members: fixed}}
-    - {at: [{argument: 6}, {argument: autospec}], not: [null, false], then: {members: fixed}}
+    - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: wraps}]}}
+    - {at: [{argument: 3}, {argument: spec}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 5}, {argument: spec_set}], not: [{literal: "null"}, false], then: {members: fixed}}
+    - {at: [{argument: 6}, {argument: autospec}], not: [{literal: "null"}, false], then: {members: fixed}}
   # The entries of the dictionary are restored.
   patch.dict: {effect: scoped_state, during: block, yields: unittest-patch, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   patch.stopall: {effect: double, ends: all}
