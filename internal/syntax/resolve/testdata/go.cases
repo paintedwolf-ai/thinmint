@@ -146,7 +146,6 @@ module ex.com/m
 
 === key of a struct literal
 is: a.go:5 field
-today: wrong (13 struct keys)
 --- a.go
 package m
 
@@ -482,7 +481,6 @@ module ex.com/m
 === method of an interface in the tree
 is: a.go:3 function
 runs: a.go:7 function
-today: wrong (15 writes and interfaces)
 --- a.go
 package m
 
@@ -502,7 +500,6 @@ module ex.com/m
 === interface embedded in a struct
 is: a.go:3 function
 runs: a.go:7 function
-today: wrong (15 writes and interfaces)
 --- a.go
 package m
 
@@ -831,7 +828,6 @@ func (c *C) Go() {}
 
 === key of a literal, a function of the package
 is: a.go:5 field
-today: wrong (13 struct keys)
 --- a.go
 package m
 
@@ -845,7 +841,6 @@ module ex.com/m
 
 === key of a literal, a local
 is: a.go:3 field
-today: wrong (13 struct keys)
 --- a.go
 package m
 
@@ -915,7 +910,6 @@ func (A) Go() {}
 === interface parameter
 is: a.go:3 function
 runs: unknown
-today: wrong (15 writes and interfaces)
 --- a.go
 package m
 
@@ -1127,7 +1121,6 @@ module ex.com/m
 
 === control: key without an outer name
 is: a.go:3 field
-today: unknown
 --- a.go
 package m
 
@@ -1393,7 +1386,6 @@ func H() {}
 
 === unexported method of another package
 none: it does not compile
-today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -1414,7 +1406,6 @@ func (C) low() {}
 
 === unexported method of another package hides nothing
 is: a.go:7 function
-today: wrong (14 visibility)
 --- a.go
 package m
 
@@ -1542,7 +1533,6 @@ module ex.com/m
 === default of a type switch
 is: a.go:3 function
 runs: unknown
-today: wrong (15 writes and interfaces)
 --- a.go
 package m
 
@@ -1759,7 +1749,6 @@ module ex.com/m
 
 === type parameter of a receiver with the name of a type
 none: it does not compile
-today: wrong (16 type parameters of a receiver)
 --- a.go
 package m
 
@@ -1777,7 +1766,6 @@ module ex.com/m
 
 === type parameter of a receiver with the name of a type, by its name
 is: a.go:7 name
-today: wrong (16 type parameters of a receiver)
 --- a.go
 package m
 

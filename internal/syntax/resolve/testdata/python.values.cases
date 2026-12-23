@@ -6,7 +6,6 @@ print(n) #? n
 
 === variable of a module set from another file
 constant: varies
-today: wrong (17 constants)
 --- m.py
 n = 3
 def read():
@@ -18,7 +17,6 @@ m.read()
 
 === variable of a module set through its name
 constant: varies
-today: wrong (17 constants)
 --- m.py
 n = 3
 --- t.py
@@ -330,7 +328,6 @@ print(d) #? d
 
 === kind of a variable of a module set from another file
 kinds: text
-today: wrong (18 kinds)
 --- m.py
 n = 3
 def read():
@@ -462,7 +459,6 @@ def f(): #? f
 
 === writes that a loop makes
 writes: n
-today: wrong (19 touches)
 --- t.py
 n = 0
 def f(): #? f
@@ -508,7 +504,6 @@ def f(): #? f
 
 === writes that a handler makes
 writes: n
-today: wrong (19 touches)
 --- t.py
 n = 0
 def f(): #? f
@@ -518,7 +513,6 @@ def f(): #? f
 
 === writes that a match makes
 writes: n
-today: wrong (19 touches)
 --- t.py
 n = 0
 def f(): #? f

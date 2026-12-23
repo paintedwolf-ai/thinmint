@@ -5,6 +5,7 @@ rules:
   scope.locals: block
   scope.assignment: assigns
   scope.defaults: inside
+  scope.receiver: refers
   scope.redeclares: none
   scope.closure: reads
   scope.nested: reads
