@@ -157,11 +157,22 @@ func (t *Test) mayRun(c *Check) bool {
 }
 
 // doubtfulCatchBefore says that p is not certain and that something was caught on
-// it before c. What stands before the catch does run, also on such a path.
+// it before c. What stands before the catch does run, also on such a path, and so
+// does the check that a failure is thrown, which is what caught it.
 func (t *Test) doubtfulCatchBefore(p *Path, c *Check) bool {
 	return p.Unknown && slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
-		return ex != nil && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c]
+		return ex != nil && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c] && !expects(c, ex.Region)
 	})
+}
+
+// expects says that c is the check that something in a region fails.
+func expects(c *Check, in *Region) bool {
+	for ; in != nil; in = in.Parent {
+		if in.Kind == "expected_failure" && in.Span == c.Span && slices.Contains(in.Checks, c) {
+			return true
+		}
+	}
+	return false
 }
 
 // unresolvedThrowBefore says that p gets to c only if an unresolved call throws.

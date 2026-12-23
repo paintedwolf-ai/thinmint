@@ -1206,3 +1206,26 @@ func TestReasonOfAPath(t *testing.T) {
 		}
 	}
 }
+
+// Whichever failure a block takes, the check that it fails runs.
+func TestCheckOfAFailureRuns(t *testing.T) {
+	const head = "import pytest\nimport vendor\nfrom shop import total\n\ndef fails(x):\n    if x < 0:\n        raise ValueError('x')\n    raise RuntimeError('y')\n\ndef test_total():\n    with pytest.raises(Exception):\n"
+	for name, c := range map[string]struct {
+		body   string
+		throws bool
+		want   bool
+	}{
+		"several failures":                  {"        fails(1)\n        vendor.work()\n", "throws", true},
+		"a check in the block":              {"        assert total(1) == 2\n        fails(1)\n", "equality", true},
+		"a check behind a doubtful handler": {"        try:\n            raise ValueError('x')\n        except vendor.Error:\n            pass\n        assert total(1) == 2\n", "equality", false},
+	} {
+		x := lowered(t, python(head+c.body))
+		i := slices.IndexFunc(x.Checks, func(k *graph.Check) bool { return (k.Kind == "throws") == c.throws })
+		if i < 0 {
+			t.Fatalf("%s: no such check", name)
+		}
+		if on, known := x.OnModeledPath(x.Checks[i]); on != c.want || known != c.want {
+			t.Errorf("%s: on a modeled path: %v, known: %v", name, on, known)
+		}
+	}
+}
