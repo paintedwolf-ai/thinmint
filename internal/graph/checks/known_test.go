@@ -92,11 +92,11 @@ func TestAssumesNoMatcher(t *testing.T) {
 			t.Fatal(err)
 		}
 		e, ok := Read(Context{Program: typed{names[c.surface], resolve.New([]*syntax.Tree{tree}, nil, set, nil)}, Set: set}, expressionAt(tree.Root(), strings.Index(c.file, "HERE")))
-		if !ok || len(e.Steps) != 1 {
+		if !ok || len(e.Steps) == 0 || e.Steps[len(e.Steps)-1].Row.Effect != "check" {
 			t.Errorf("%s: not read: %+v", c.source, e)
 			continue
 		}
-		s := e.Steps[0]
+		s := e.Steps[len(e.Steps)-1]
 		if len(s.Gaps)+len(s.Unknown) > 0 {
 			t.Errorf("%s: %v %v", c.source, s.Gaps, s.Unknown)
 		}
