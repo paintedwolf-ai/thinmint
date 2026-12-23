@@ -281,7 +281,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_target", qEffect, "value_flow", "Two operations resolve to the same callee symbol.", "either callee is unresolved")
 	doc("same_inputs", qEffect, "value_flow", "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
 	doc("same_state", qEffect, "value_flow", "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
-	doc("replaces", qEffect, "target_patching", "First operation patches or replaces the target of the second operation.", "target resolution is incomplete")
+	doc("replaces", qEffect, "target_patching", "First operation patches or replaces what the second operation calls, and the test or a helper of it makes that call. A call that production code makes is not one of them.", "target resolution is incomplete")
 	doc("escapes", qEffect, "value_flow", "Side effect escapes the local test scope.", "never")
 	doc("has_subject", qEffect, "value_flow", "Side effect targets a modeled subject value.", "never")
 	doc("item_iteration", qEffect, "branches_and_loops", "Loop iterates over elements of a collection or iterable.", "never")
