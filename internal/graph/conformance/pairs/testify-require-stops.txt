@@ -7,7 +7,8 @@ pairs:
   control:
     expect: [match]
   unknown:
-    expect: [clear, unknown]
+    expect: [clear]
+    note: "the check of require may be the one that runs, and then the test ends"
 -- go/positive/x_test.go --
 package p
 

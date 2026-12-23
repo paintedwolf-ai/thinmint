@@ -7,7 +7,8 @@ pairs:
   control:
     expect: [clear]
   unknown:
-    expect: [clear, unknown]
+    expect: [clear]
+    note: "there may be a row, and on that path the check does not run"
 - surface: cs
   rule: always_reached
   positive:

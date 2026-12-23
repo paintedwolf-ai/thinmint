@@ -3,7 +3,8 @@ pairs:
 - surface: py
   rule: cannot_fail
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
+    waits: "after the switch: the type of what a function without a declared type gives (a48752630f57fb090)"
   control:
     expect: [match]
   unknown:

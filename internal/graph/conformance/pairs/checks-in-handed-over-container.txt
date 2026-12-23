@@ -24,7 +24,8 @@ pairs:
   rule: T702
   target: "test_a.py::test_runs"
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
+    waits: "after the switch: a function in a container that other code gets (acafe5c516946f24a)"
   control:
     expect: [match]
   unknown:
@@ -33,7 +34,8 @@ pairs:
   rule: T702
   target: "a_test.go::TestRuns"
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
+    waits: "after the switch: a function in a container that other code gets (acafe5c516946f24a)"
   control:
     expect: [match]
     waits: "after the switch: a function in a container that other code gets"
