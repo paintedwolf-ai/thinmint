@@ -138,7 +138,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 		}
 	}
 	base := w.now.env
-	w.afterwards(s.Declaration, func() {
+	w.afterwards(func() {
 		f := &frame{function: s.fn.node, up: s.fn.up, self: s.fn.self}
 		f.target = &target{node: f.function, frame: f}
 		w.ends = f.target

@@ -105,7 +105,7 @@ func (t *trial) run() {
 		id := resolve.Identity{Outcome: resolve.Definite, Decl: t.Scopes[n-1].Node}
 		t.about[t.self] = about{instance: &id}
 	}
-	t.afterwards(t.Declaration, func() { t.level(t.Before, t.After) })
+	t.afterwards(func() { t.level(t.Before, t.After) })
 	t.printed()
 }
 
