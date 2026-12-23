@@ -490,6 +490,27 @@ func TestHandlerOfAnUnknownFailure(t *testing.T) {
 	}
 }
 
+// A handler sees what every call before it may have left in a variable. A
+// variable that all of them leave alone keeps its value.
+func TestVariableAfterOneOfManyCalls(t *testing.T) {
+	for name, c := range map[string]struct {
+		check string
+		fails bool
+	}{
+		"set between the calls": {"x == 1", false},
+		"set before them":       {"y == 1", true},
+	} {
+		x := lowered(t, python("from shop import first, second, third\n\ndef test_total():\n    y = 2\n    x = 0\n    try:\n        x = 1\n        first()\n        x = 2\n        second()\n        x = 3\n        third()\n    except ValueError:\n        assert "+c.check+"\n"))
+		passes := false
+		for _, p := range x.Paths {
+			passes = passes || len(p.Checks) == 1 && x.IsPathSuccessful(p)
+		}
+		if passes == c.fails {
+			t.Errorf("%s: the check in the handler can pass: %v", name, passes)
+		}
+	}
+}
+
 // An expected failure that takes anything is broad, and one that also asks for a
 // message is not.
 func TestBreadthOfAnExpectedFailure(t *testing.T) {
