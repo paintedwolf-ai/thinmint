@@ -232,7 +232,8 @@ func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identi
 		wilds = append(wilds, own.wilds...)
 	}
 	if len(ds) > 0 {
-		return q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
+		id := q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
+		return q.overtaken(f, id, f.lastWilds(wilds, ds), name, r, !f.final(f.root, name, r).maybe)
 	}
 	if id := q.submodule(f, name); id.Reason != absent {
 		return id
@@ -267,7 +268,7 @@ func (p *Program) submodule(f *file, name string) Identity {
 // holdsAny reports whether a name without an object can have a value that no
 // declaration in the file gives it. A function that computes the members of a
 // module answers m.name, and not the name inside the module.
-func (f *file) holdsAny() bool {
+func (q *importing) holdsAny(f *file) bool {
 	return f.tables[f.root] || f.rules.ScopeMembers != language.Qualified && f.dynamic(f.root)
 }
 
