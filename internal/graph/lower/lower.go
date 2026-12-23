@@ -45,13 +45,19 @@ type meanings interface {
 	Handle(surface, provided string) bool // whether a provided value can fail the test
 	Row(syntax.Node) *frameworks.CheckRow // of a type or a name that is not called
 	TestCode(syntax.Node) (is, known bool)
+	Tree(path string) (*syntax.Tree, bool)
+	Dependencies(path string) []string
+	Together(paths ...string) (files map[string]bool, complete bool)
+	Unread(like string) bool
+	Replaces(n syntax.Node, names []string) bool
+	Around(*syntax.Tree) []string // the files that a runner reads for a test by their name
 }
 
 // Lowerer lowers the tests of one scan. It is safe for concurrent use.
 type Lowerer struct {
 	meanings
 	summaries *sync.Map // summarized to *summary
-	namings   *sync.Map // naming to bool
+	namings   *sync.Map // what printed.go found, by the question
 	scan      *lifecycle.Scan
 }
 
@@ -60,6 +66,8 @@ type program struct {
 	set  *frameworks.Set
 	scan *lifecycle.Scan
 }
+
+func (p program) Around(t *syntax.Tree) []string { return p.scan.Around(t) }
 
 func (p program) TestCode(n syntax.Node) (is, known bool) { return p.scan.TestCode(n) }
 
@@ -98,11 +106,15 @@ func with(m meanings) *Lowerer {
 
 // noting is the same with a record of what the answers rely on.
 func (l *Lowerer) noting(on *reliance) *Lowerer {
-	from := l.meanings
-	if r, ok := from.(relying); ok {
-		from = r.meanings
+	return &Lowerer{relying{l.bare(), on}, l.summaries, l.namings, l.scan}
+}
+
+// bare answers without a record.
+func (l *Lowerer) bare() meanings {
+	if r, ok := l.meanings.(relying); ok {
+		return r.meanings
 	}
-	return &Lowerer{relying{from, on}, l.summaries, l.namings, l.scan}
+	return l.meanings
 }
 
 // File lowers the tests of one file. An error names the file and what in it was
