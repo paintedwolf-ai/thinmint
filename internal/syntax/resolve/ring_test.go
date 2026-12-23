@@ -95,6 +95,40 @@ func TestWorkIsLimited(t *testing.T) {
 	}
 }
 
+// A name that a file of a ring sets through the table of its names is unknown in
+// all. One that only a module outside can have comes from there.
+func TestRingWithNamesThatAreNotKnown(t *testing.T) {
+	t.Parallel()
+	const reads = "price()\ntax()\nsaid()\nlost()\n"
+	p := project(t, nil, map[string]string{
+		"a.py": "from b import *\nfrom c import *\n" + reads,
+		"b.py": "from away import *\nfrom a import *\ndef price(): pass\n" + reads,
+		"c.py": "from a import *\ndef tax(): pass\nglobals()['said'] = tax\n" + reads,
+		"t.py": "from c import *\nfrom a import *\n" + reads,
+	})
+	for _, file := range []string{"a.py", "b.py", "c.py", "t.py"} {
+		tree, _ := p.Tree(file)
+		is := map[string]string{"price": "b.py:3 function", "tax": "c.py:2 function", "said": "unknown", "lost": "external away.lost assumed"}
+		asked := 0
+		for _, n := range written(tree.Root()) {
+			if n.Parent().Kind() != syntax.Call {
+				continue
+			}
+			want, ok := is[n.Name()]
+			if !ok {
+				continue
+			}
+			asked++
+			if id := p.Identity(n); said(id) != want {
+				t.Errorf("%s in %s: got %s (%s), want %s", n.Name(), file, said(id), id.Reason, want)
+			}
+		}
+		if asked != len(is) {
+			t.Errorf("%s: %d names asked, want %d", file, asked, len(is))
+		}
+	}
+}
+
 // What the files of a ring give for a name is what each gives when it is asked alone.
 func TestRingsChangeNoAnswer(t *testing.T) {
 	t.Parallel()
@@ -111,12 +145,6 @@ func TestRingsChangeNoAnswer(t *testing.T) {
 			"kit/two.py":      "from kit.one import *\ndef go(): pass\nmore()\none\n",
 			"kit/__init__.py": "from kit.two import *\nfrom .one import go\ndef more(): pass\n",
 			"s.py":            "from kit import *\ngo()\nmore()\none.go()\ntwo.go()\n",
-		},
-		"names that are not known": {
-			"a.py": "from b import *\nfrom c import *\nprice()\ntax()\nsaid()\nlost()\n",
-			"b.py": "from away import *\nfrom a import *\ndef price(): pass\ntax()\nsaid()\nlost()\n",
-			"c.py": "from a import *\nglobals()[\"said\"] = f\ndef tax(): pass\nprice()\nlost()\n",
-			"t.py": "from c import *\nfrom a import *\nprice()\ntax()\nsaid()\nlost()\n",
 		},
 		"names in a chain": {
 			"a.py": "from b import *\nend()\n",
