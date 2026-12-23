@@ -99,5 +99,5 @@ func (w accessors) reads(n syntax.Node, object *graph.Value) *graph.Value {
 	if !slices.ContainsFunc(w.accessor(n, object, syntax.PartGetter), w.leavesTraces) {
 		return nil
 	}
-	return call{walker: w, at: n, arguments: []argument{{value: object}}}.unresolved("a member that code of its class gives")
+	return call{walker: w.walker, at: n, arguments: []argument{{value: object}}}.unresolved("a member that code of its class gives")
 }
