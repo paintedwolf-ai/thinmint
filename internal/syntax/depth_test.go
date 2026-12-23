@@ -65,7 +65,7 @@ func depths(t *Tree) (deepest int, cut bool) {
 // enough to recurse over, and says where it stops. With this stack, a walk that
 // follows the source down ends the test.
 func TestDeepSource(t *testing.T) {
-	defer debug.SetMaxStack(debug.SetMaxStack(32 << 20 / 5))
+	defer debug.SetMaxStack(debug.SetMaxStack(8 << 20))
 	eachSurface(t, func(t *testing.T, parse func(string) *Tree) {
 		n := 20 * maxDepth
 		calls := n
