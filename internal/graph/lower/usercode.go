@@ -135,7 +135,7 @@ func (r *reading) mayRunMethods(s checks.Step, arguments []*graph.Value) bool {
 	case methodsOf(s.Row) == "":
 		return false
 	case s.Row.Effect == "size":
-		fits = func(v *graph.Value) bool { return v.Type == "text" || v.Kind == collectionKind }
+		fits = func(v *graph.Value) bool { return v.Type != "number" && v.Type != "bool" }
 	}
 	return slices.ContainsFunc(arguments, func(v *graph.Value) bool {
 		v = r.pointee(v)
@@ -167,6 +167,8 @@ func (w *state) ofItself(v *graph.Value, deep bool, seen map[*graph.Value]bool) 
 		return !deep || !v.Unknown && all(v.Args)
 	case v.Kind == pairKind || v.Kind == spreadKind:
 		return all(v.Args)
+	case w.about[v].sized != nil:
+		return !deep // a list that has changed
 	}
 	return false
 }

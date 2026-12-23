@@ -251,6 +251,8 @@ var changes = []change{
 		rest: "import make\n@make.it\ndef go():\n    return 1", controlRest: "def go():\n    return 1",
 		changed: "try:\n    go()\n    return\nexcept Exception:\n    pass", now: maybe, control: "try:\n    go()\n    return\nexcept Exception:\n    pass", still: always},
 	{name: "size of an object", surface: "py", changed: "x = make()\ntry:\n    len(x)\n    return\nexcept Exception:\n    pass", now: maybe, control: "x = [1]\ntry:\n    len(x)\n    return\nexcept Exception:\n    pass", still: always},
+	{name: "size of a list that grew", surface: "py", changed: "x = make()\nx.append(2)\ntry:\n    len(x)\n    return\nexcept Exception:\n    pass", now: maybe,
+		control: "x = [1]\nx.append(2)\ntry:\n    len(x)\n    return\nexcept Exception:\n    pass", still: always},
 	{name: "size in a function", surface: "py",
 		rest: "def go(x):\n    return len(x)", controlRest: "def go(x):\n    return 1",
 		changed: "try:\n    go(1)\n    return\nexcept Exception:\n    pass", now: maybe, control: "try:\n    go(1)\n    return\nexcept Exception:\n    pass", still: always},
