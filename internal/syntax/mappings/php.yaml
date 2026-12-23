@@ -40,10 +40,12 @@ shared:
   members: {in: [{field: body}, {all: [{child: [_member]}, {in: [{child: [use_declaration]}, {child: [use_list]}]}]}]}
 kinds:
   program:
-    is: module
-    set: {name: {from: {in: [{child: [namespace_definition], where: [{lacks: {field: body}}]}, {field: name}]}}}
-    parts: {items: {child: [statement]}}
-    ignores: {text: it is printed and no code, php_tag: only opens the code}
+    cases:
+    - {when: [{has: {child: [namespace_definition], where: [{lacks: {field: body}}]}}], escape: php_namespaces}
+    - is: module
+      set: {name: {from: {in: [{child: [namespace_definition], where: [{lacks: {field: body}}]}, {field: name}]}}}
+      parts: {items: {child: [statement]}}
+      ignores: {text: it is printed and no code, php_tag: only opens the code}
   text: {transparent: none}
   text_interpolation: {transparent: none}
   php_tag: {transparent: none}
@@ -178,7 +180,8 @@ kinds:
       parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}
       ignores: {final_modifier: no value depends on it, readonly_modifier: no value depends on it, static_modifier: not allowed here, var_modifier: not allowed here, visibility_modifier: not allowed here}
   interface_declaration: {is: class, set: {form: interface, public: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, members: {use: members}}}
-  trait_declaration: {is: class, set: {form: class, public: true, abstract: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {use: traits}, members: {use: members}}}
+  # An abstract interface is a trait: its `self` is the class that uses it.
+  trait_declaration: {is: class, set: {form: interface, public: true, abstract: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {use: traits}, members: {use: members}}}
   enum_declaration: {is: class, set: {form: enum, public: true, name: {from: {field: name}}}, parts: {annotations: {use: annotations}, bases: {all: [{use: traits}, {use: bases}]}, underlying: {child: [primitive_type]}, members: {use: members}}}
   enum_case: {is: field, set: {name: {from: {field: name}}, static: true, const: true}, parts: {annotations: {use: annotations}, value: {is: call, set: {form: construct}, parts: {arguments: {field: value, as: argument}}}}}
   # The base of a class without a name is the call that makes its only object.
@@ -233,13 +236,13 @@ kinds:
 
   # Types
   named_type: {is: type, parts: {name: {child: [_name]}}}
-  primitive_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}}}}}}
-  bottom_type: {is: type, parts: {name: {is: name, set: {text: never}}}}
+  primitive_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}}, space: keyword}}}}
+  bottom_type: {is: type, parts: {name: {is: name, set: {text: never, space: keyword}}}}
   optional_type: {child: [named_type, primitive_type], set: {nullable: true}}
   union_type: {is: type, set: {form: union}, parts: {arguments: {child: [named_type, optional_type, primitive_type]}}}
   intersection_type: {is: type, set: {form: intersection}, parts: {arguments: {child: [named_type, optional_type, primitive_type]}}}
   disjunctive_normal_form_type: {is: type, set: {form: union}, parts: {arguments: {child: [intersection_type, named_type, optional_type, primitive_type]}}}
-  cast_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}, values: {array: array, binary: string, bool: bool, boolean: bool, double: float, float: float, int: int, integer: int, object: object, real: float, string: string, unset: "null"}}}}}}
+  cast_type: {is: type, parts: {name: {is: name, set: {text: {from: {self: true}, values: {array: array, binary: string, bool: bool, boolean: bool, double: float, float: float, int: int, integer: int, object: object, real: float, string: string, unset: "null"}}, space: keyword}}}}
 
   # Functions as values. `static` keeps `$this` out of them.
   anonymous_function: {is: lambda, set: {returns: self, value: explicit, static: {has: {field: static_modifier}}}, parts: {captures: {in: [{child: [anonymous_function_use_clause]}, {child: [by_ref, variable_name]}], as: entry}, parameters: {use: parameters}, result: {field: return_type}, body: {field: body}}, ignores: {attributes: about the function and no value, reference_modifier: the caller must ask for the reference too}}
@@ -281,18 +284,17 @@ kinds:
     cases:
     # In `($a?->b)->c` a null $a still reaches `->c`.
     - {when: [{parent: [_link]}, {of: {child: [expression]}, kind: [_safe]}], child: [expression], set: {closed: true}}
+    # `($a->b)()` calls what the property holds.
+    - {when: [{parent: [function_call_expression]}, {of: {child: [expression]}, kind: [member_access_expression, nullsafe_member_access_expression, scoped_property_access_expression]}], child: [expression], set: {closed: true}}
     - {transparent: true}
   name:
     cases:
     - {when: [{has: {child: [expression]}}], opaque: a value names the constant}
     - {when: [{of: {self: true}, word: [__CLASS__, __DIR__, __FILE__, __FUNCTION__, __LINE__, __METHOD__, __NAMESPACE__, __PROPERTY__, __TRAIT__]}], is: name, set: {text: {from: {self: true}}, space: keyword}}
     - {is: name, set: {text: {from: {self: true}}}}
-  # A full name such as `\A\B` is the identity itself. A shorter one starts at an
-  # import or in the namespace of the file.
-  qualified_name:
-    cases:
-    - {when: [{has: {in: [{self: true, before: namespace_name}, {field: prefix}]}}], is: name, set: {text: {from: {self: true}}}, ignores: {name: the text has it, prefix: the text has it, namespace_name: the text has it}}
-    - {is: member, parts: {object: {field: prefix}, name: {child: [name]}}}
+  # A name in several parts is one name, since only the first part can be an import, and
+  # nothing on the way is a value.
+  qualified_name: {is: name, set: {text: {from: {self: true}}}, ignores: {name: the text has it, prefix: the text has it, namespace_name: the text has it}}
   # So is `namespace\A`, which starts at the namespace of the file.
   relative_name: {is: name, set: {text: {from: {self: true}}}, ignores: {name: the text has it, prefix: the text has it}}
   relative_scope: {is: name, set: {text: {from: {self: true}}}}

@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"slices"
 	"strings"
 	"sync"
 
@@ -240,8 +241,16 @@ func (w walker) home(scope string, at place) syntax.Node {
 	return at.block
 }
 
+// named is the node that owns the name of a function or class.
+func (w walker) named(at place) syntax.Node {
+	if w.rules.NamePath.Root != "" && at.function != at.class {
+		return namespaceOf(at.function)
+	}
+	return w.home("", at)
+}
+
 func (w walker) function(n syntax.Node, at place) {
-	d := &decl{kind: function, name: n.Name(), node: n, from: n, home: w.home("", at), macro: n.Attr(syntax.AttrSpace) == "macro"}
+	d := &decl{kind: function, name: n.Name(), node: n, from: n, home: w.named(at), macro: n.Attr(syntax.AttrSpace) == "macro"}
 	receiver := n.One(syntax.PartReceiver)
 	extends := receiver.Valid() && receiver.One(syntax.PartType).Valid() &&
 		(w.rules.ImportPath.By == language.Declared || !w.isSelf(receiver.One(syntax.PartTarget)))
@@ -282,12 +291,15 @@ func (f *file) isSelf(n syntax.Node) bool {
 	if !n.Valid() || n.Kind() != syntax.Name {
 		return false
 	}
-	for _, name := range f.rules.MemberSelf.Names {
-		if n.Name() == name {
-			return true
+	if !slices.Contains(f.rules.MemberSelf.Names, n.Name()) {
+		return false
+	}
+	for up := n.Parent(); up.Valid() && up.Kind() != syntax.Function && up.Kind() != syntax.Class; up = up.Parent() {
+		if up.Kind() == syntax.Lambda && up.Has(syntax.IsStatic) {
+			return false // a static closure gets no object
 		}
 	}
-	return false
+	return true
 }
 
 func (w walker) parameters(n syntax.Node, at place) {
@@ -309,7 +321,7 @@ func (w walker) parameters(n syntax.Node, at place) {
 }
 
 func (w walker) class(n syntax.Node, at place) {
-	d := &decl{kind: class, name: n.Name(), node: n, from: n, home: w.home("", at)}
+	d := &decl{kind: class, name: n.Name(), node: n, from: n, home: w.named(at)}
 	if n.Attr(syntax.AttrForm) == "extension" {
 		d.typ = n.One(syntax.PartExtends)
 		w.added = append(w.added, d)

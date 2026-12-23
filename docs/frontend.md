@@ -775,7 +775,7 @@ give the true answer or unknown.
 | `member.accessor` | none, declared, any | Does reading a member without parentheses run code? |
 | `name.path` | a separator, and a root | How is a full name written? |
 | `name.calls` | yes, no | Is a bare name that is no local a call? |
-| `name.case` | exact, or the spaces that ignore case | Do `Foo` and `foo` name one thing? |
+| `name.case` | exact, or the spaces that ignore case | Do `Foo` and `foo` name one thing? Namespaces ignore case where classes do. |
 | `name.replaces` | yes, no | Can an annotation put something else in place of the function or class it marks? What a call of it gives is then known only if the annotation is. |
 | `name.suffix` | a suffix for annotations, or none | Which other name does `[Foo]` try? |
 | `element.host` | lower, none | Which element names never refer to a local name? `lower`: a simple one that starts with a lower-case letter or has a hyphen. |
@@ -1552,6 +1552,7 @@ framework name or be called from outside its stage.
 | `rust_token_tree` | syntax | A macro's arguments and a `macro_rules!` body are unparsed tokens. | Other grammars parse macro arguments as expressions. The tokens are parsed again as an argument list with the same grammar. Tokens that do not parse are `opaque` and not `complete`. A `macro_rules!` with one arm becomes a function in the macro namespace whose parameters are passed by name. |
 | `cpp_macro_body` | syntax | `TEST_CASE("x") {}` and `TEST_F(A, B) {}` are not C++ until the preprocessor runs, so the grammar reads a statement with no `;` and a stray block, or a function with no result type. | Only C++ has a macro whose expansion supplies a declaration's head. The call takes the block that follows as its `block`. |
 | `php_doc_tag` | syntax | `@test` and `@dataProvider rows` in a documentation comment are annotations. | Elsewhere an annotation is syntax. Tags become `annotation` nodes with an ambient name. |
+| `php_namespaces` | syntax | A second `namespace B;` in a file ends the first. | Elsewhere a file has one package, or a namespace has braces. Each becomes a `namespace` node that reaches to the next, as with braces. |
 | `go_build_line` | syntax | A `//go:build` line, or without one the `// +build` lines, and a file name such as `a_linux_arm64_test.go` decide whether the file is built. | No other language states this in comments and in the name of the file. All conditions together become a `decided: build` branch around the items of the file. |
 | `precedence` | syntax | The grammar binds an operator more tightly than what follows its operand, so `!a.isEmpty()` reads as `(!a).isEmpty()` and `a && b!.c` as `(a && b)!.c`. | The Kotlin, Swift and TypeScript grammars have such errors and others do not. The node that follows moves to the operand that the language gives it. Source in parentheses stays as written. The mapping gives the operator kinds, their ranks and the kinds that chain. |
 | `go_example_output` | lifecycle | The comment `// Output:` that ends an `Example` function is its expected output. | No other framework bound here takes an expected value from a comment. |

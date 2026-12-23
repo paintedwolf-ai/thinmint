@@ -22,7 +22,7 @@ const (
 // how a caller that knows what a receiver holds asks about t.Errorf.
 // Identity(member) is Member of what the source says of the object.
 func (p *Program) Member(of Identity, member syntax.Node) Identity {
-	return p.query().memberOf(of, member.One(syntax.PartName).Name(), memberRole(member), member)
+	return p.query().memberOf(of, member.One(syntax.PartName).Name(), p.fileOf(member).memberRole(member), member)
 }
 
 // Named is Member for a name that no node states, such as a constructor.
@@ -30,9 +30,20 @@ func (p *Program) Named(of Identity, name string) Identity {
 	return p.query().memberOf(of, name, anySpace, of.Decl)
 }
 
-func memberRole(n syntax.Node) role {
-	if up := n.Parent(); up.Valid() && up.Kind() == syntax.Call && up.One(syntax.PartCallee) == n && up.Attr(syntax.AttrForm) != "construct" {
+// memberRole is the space in which a member is looked up. Where functions have
+// their own, one that is neither called nor marked callable is no function. The
+// value of a member in brackets is called, and not a method.
+func (f *file) memberRole(n syntax.Node) role {
+	up := n.Parent()
+	called := up.Valid() && up.Kind() == syntax.Call && up.One(syntax.PartCallee) == n
+	apart := slices.Contains(f.rules.ScopeSpaces, language.Function) && f.rules.NameCalls != language.Yes
+	switch {
+	case called && up.Attr(syntax.AttrForm) == "construct":
+		return anySpace
+	case called && !(apart && n.Has(syntax.IsClosed)), apart && n.Has(syntax.IsCallable):
 		return functionSpace
+	case apart:
+		return dataSpace
 	}
 	return anySpace
 }
@@ -50,12 +61,12 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 	}
 	if class := f.baseOf(object); class.Valid() {
 		if steps := q.lineage(class); len(steps) > 1 {
-			return q.among(steps[1:], name, memberRole(n), n, false)
+			return q.among(steps[1:], name, f.memberRole(n), n, false)
 		}
 		return unknown(absent)
 	}
 	of := q.holder(object)
-	id := q.memberOf(of, name, memberRole(n), n)
+	id := q.memberOf(of, name, f.memberRole(n), n)
 	if id.Outcome != Definite && f.rules.ImportPath.By == language.Declared && !q.identity(object).names() {
 		if other := q.extension(f, of, name, n); other.Outcome != Unknown {
 			return other
@@ -163,7 +174,7 @@ func (q *query) inSpace(s *space, a asking) Identity {
 	if len(ds) > 0 {
 		return q.pick(ds, a)
 	}
-	if child := s.children[a.name]; child != nil && len(child.parts) > 0 {
+	if child := s.children[a.file.spaceKey(a.name)]; child != nil && len(child.parts) > 0 {
 		return child.identity()
 	}
 	if len(s.parts) > 0 && q.lacks(s.parts[0].file) {

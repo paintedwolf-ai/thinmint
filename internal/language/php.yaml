@@ -1,7 +1,7 @@
 surface: php
 display: PHP
 extensions: [.php]
-unresolved: names of the root and of namespaces are not joined yet
+unresolved: no sample of its answers in real code has been accepted yet
 rules:
   scope.locals: function
   scope.assignment: declares

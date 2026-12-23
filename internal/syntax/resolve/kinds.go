@@ -198,7 +198,7 @@ func (k kinds) ofNamed(name syntax.Node) []string {
 		}
 	case Unknown:
 		// A type word that the language reserves is declared nowhere.
-		if name.Kind() == syntax.Name && id.Reason == undeclared {
+		if name.Kind() == syntax.Name && (id.Reason == undeclared || name.Attr(syntax.AttrSpace) == "keyword") {
 			return f.rules.ValueTypes[name.Name()]
 		}
 	}

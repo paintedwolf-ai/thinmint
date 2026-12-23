@@ -144,6 +144,9 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	if id, ok := q.key(f, n); ok {
 		return id
 	}
+	if id, ok := (rootedName{q, f, n}).rooted(); ok {
+		return id
+	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
 	id, ok := q.lookup(a)
 	if !ok && a.role != anySpace {
@@ -199,6 +202,7 @@ const (
 	functionSpace
 	typeSpace
 	macroSpace
+	dataSpace // all but functions, for a member
 )
 
 func (f *file) role(n syntax.Node) role {
@@ -233,6 +237,9 @@ func (f *file) holds(d *decl, r role) bool {
 	}
 	if apart(language.Macro) && d.macro != (r == macroSpace) {
 		return false
+	}
+	if r == dataSpace {
+		return d.kind != function
 	}
 	isType := d.kind == class || d.kind == typeParameter
 	switch {

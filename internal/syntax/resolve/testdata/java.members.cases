@@ -1,0 +1,45 @@
+=== field that a method has the name of
+is: shop/A.java:4 field
+--- shop/A.java
+package shop;
+
+final class A {
+    int run = 1;
+    int run() { return 2; }
+    int f() { return this.run; } //? this.run
+}
+
+=== method that a field has the name of
+is: shop/A.java:5 function
+--- shop/A.java
+package shop;
+
+final class A {
+    int run = 1;
+    int run() { return 2; }
+    int f() { return this.run(); } //? this.run
+}
+
+=== reference to a method that a field has the name of
+is: shop/A.java:7 function
+--- shop/A.java
+package shop;
+
+import java.util.function.IntSupplier;
+
+final class A {
+    int run = 1;
+    int run() { return 2; }
+    IntSupplier f() { return this::run; } //? this::run
+}
+
+=== class in a class, beside a method of its name
+is: shop/A.java:4 class
+--- shop/A.java
+package shop;
+
+final class A {
+    static class B {}
+    static void B() {}
+    Class<?> f() { return A.B.class; } //? A.B
+}
