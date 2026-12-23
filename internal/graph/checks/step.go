@@ -142,6 +142,15 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 		row, unknown = m.Check(in.facts())
 		in.named(row)
 	}
+	if _, _, twice := in.placed(); twice && row != nil {
+		bare := *row
+		bare.Operands = nil
+		unknown = append(slices.Clone(unknown), "operands")
+		if len(row.Subject) > 0 {
+			unknown = append(unknown, "subject")
+		}
+		return in, &bare, unknown
+	}
 	return in, row, unknown
 }
 

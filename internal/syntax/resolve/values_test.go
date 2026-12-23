@@ -475,3 +475,35 @@ func writesSized()  { sized["a"] = 1 }
 		}
 	}
 }
+
+// A call that sets a member may state neither the member nor its object. The
+// value then has to say what it takes for granted.
+func TestSetElsewhereIsAssumed(t *testing.T) {
+	for name, c := range map[string]struct {
+		source  string
+		assumed bool
+	}{
+		"arguments from a list": {"setattr(*pair)", true},
+		"another name":          {"put = setattr\nput(shop, name, 5)", true},
+		"passed on":             {"run(setattr, shop, name, 5)", true},
+		"neither is known":      {"def put(m, name): setattr(m, name, 5)", true},
+		"the object is known":   {"class A: pass\nsetattr(A, name, 5)", false},
+		"the name is known":     {"def put(m): setattr(m, 'OTHER', 5)", false},
+		"names of an object":    {"def put(m): vars(m).update(more)", true},
+		"names that are read":   {"def put(m): return vars(m)['LIMIT']", false},
+		"names of the scope":    {"run(globals())", false},
+		"another function":      {"def setattr(*a): pass\nsetattr(*pair)", false},
+	} {
+		p := project(t, nil, map[string]string{
+			"shop.py": "LIMIT = 3\nOTHER = 4\n",
+			"t.py":    "import shop\n" + c.source + "\nprint(shop.LIMIT) #1\n",
+		})
+		k, ok := p.Constant(at(t, p, "t.py", "#1", "shop.LIMIT"))
+		if !ok || k.Literal.Value != "3" {
+			t.Errorf("%s: got %s", name, shown(k, ok))
+		}
+		if got := slices.ContainsFunc(k.Assumed, func(a Assumption) bool { return a.Reason == SetsElsewhere }); got != c.assumed {
+			t.Errorf("%s: assumed %v", name, got)
+		}
+	}
+}
