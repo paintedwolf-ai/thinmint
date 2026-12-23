@@ -97,6 +97,7 @@ type file struct {
 	tables     map[syntax.Node]bool // modules and classes that may get names which no source states
 	exportList func() (names []string, constant bool)
 	calls      func() map[syntax.Node][]call
+	owned      func() map[owner][]*decl
 }
 
 // place is where a node stands.
@@ -119,6 +120,7 @@ func newFile(t *syntax.Tree) *file {
 	}
 	f.exportList = sync.OnceValues(f.readExports)
 	f.calls = sync.OnceValue(f.listCalls)
+	f.owned = sync.OnceValue(f.listOwned)
 	return f
 }
 
