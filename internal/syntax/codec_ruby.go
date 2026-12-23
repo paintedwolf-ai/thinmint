@@ -6,6 +6,15 @@ import (
 	"strings"
 )
 
+var (
+	rubyNames = namesIn("ruby")
+
+	rubyPlainSymbol, rubyBareString, rubyBareSymbol = rubyNames.kind("simple_symbol"), rubyNames.kind("bare_string"), rubyNames.kind("bare_symbol")
+	rubyHole, rubyContent, rubyEscaped              = rubyNames.kind("interpolation"), rubyNames.kind("string_content"), rubyNames.kind("escape_sequence")
+	rubyHereStart, rubyHereBody                     = rubyNames.kind("heredoc_beginning"), rubyNames.kind("heredoc_body")
+	rubyHereContent, rubyHereEnd                    = rubyNames.kind("heredoc_content"), rubyNames.kind("heredoc_end")
+)
+
 // rubyNumber reads a rational such as 1.5r as an exact decimal, and an imaginary
 // number as its factor. The grammar puts the suffixes around the number.
 func rubyNumber(l literal) ([]piece, bool) {
@@ -36,6 +45,9 @@ func rubyNumber(l literal) ([]piece, bool) {
 
 func rubyCharacter(l literal) ([]piece, bool) {
 	text := l.text[1:]
+	if text == "" || text == `\` {
+		return []piece{{}}, false
+	}
 	if text[0] != '\\' {
 		return []piece{{text: text}}, true
 	}
@@ -51,11 +63,11 @@ var (
 // rubyString also reads symbols. The first token says whether escapes work, and
 // for a word of %w() it belongs to the list.
 func rubyString(l literal) ([]piece, bool) {
-	if l.node.Kind() == "simple_symbol" {
+	if l.node.is(rubyPlainSymbol) {
 		return []piece{{text: l.text[1:]}}, true
 	}
 	open := l.node
-	if strings.HasPrefix(open.Kind(), "bare_") {
+	if open.is(rubyBareString, rubyBareSymbol) {
 		open = open.Parent()
 	}
 	raw := rubyRaw.MatchString(textOf(open.Child(0), l.source))
@@ -65,28 +77,41 @@ func rubyString(l literal) ([]piece, bool) {
 // rubyRegex keeps escapes, which belong to the pattern, and puts its options in front.
 func rubyRegex(l literal) ([]piece, bool) {
 	kids := children(l.node)
-	start, end := textOf(kids[0], l.source), textOf(kids[len(kids)-1], l.source)
-	text := l.text[len(start) : len(l.text)-len(end)]
-	if options := end[1:]; options != "" {
-		text = "(?" + options + ")" + text
+	end := textOf(kids[len(kids)-1], l.source)
+	if end == "" {
+		return []piece{{}}, false // the pattern does not end
 	}
-	return []piece{{text: text}}, true
+	out := []piece{{}}
+	if options := end[1:]; options != "" {
+		out[0].text = "(?" + options + ")"
+	}
+	at := kids[0].EndByte()
+	for _, k := range kids[1:] {
+		out = append(out, piece{text: string(l.source[at:k.StartByte()])})
+		if k.is(rubyHole) {
+			out = append(out, piece{node: k})
+			at = k.EndByte()
+		} else {
+			at = k.StartByte()
+		}
+	}
+	return joined(out), true
 }
 
 func rubyPieces(n *node, source []byte, raw bool, edit func(*node, string) string) ([]piece, bool) {
 	out, ok := []piece{{}}, true
 	for _, k := range children(n) {
 		text := textOf(k, source)
-		switch k.Kind() {
-		case "interpolation":
+		switch {
+		case k.is(rubyHole):
 			out = append(out, piece{node: k})
 			continue
-		case "string_content", "heredoc_content":
+		case k.is(rubyContent, rubyHereContent):
 			text = edit(k, text)
-			if raw && k.Kind() == "string_content" {
+			if raw && k.is(rubyContent) {
 				text = rubyRawEscape.ReplaceAllString(text, "$1")
 			}
-		case "escape_sequence":
+		case k.is(rubyEscaped):
 			if raw {
 				text = rubyRawEscape.ReplaceAllString(text, "$1")
 				break
@@ -95,6 +120,7 @@ func rubyPieces(n *node, source []byte, raw bool, edit func(*node, string) strin
 			text, read = rubyEscape(text)
 			ok = ok && read
 		default:
+			ok = ok && (!k.IsNamed() || k.is(rubyHereEnd))
 			continue
 		}
 		out = append(out, piece{text: text})
@@ -189,9 +215,9 @@ func heredocBody(start *node) *node {
 		var open []*node
 		for n := root; n != nil; n = n.after(root, true) {
 			switch {
-			case n.Kind() == "heredoc_beginning":
+			case n.is(rubyHereStart):
 				open = append(open, n)
-			case n.Kind() == "heredoc_body" && len(open) > 0:
+			case n.is(rubyHereBody) && len(open) > 0:
 				root.bodies[open[0]] = n
 				open = open[1:]
 			}

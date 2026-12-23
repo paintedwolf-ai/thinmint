@@ -421,9 +421,22 @@ rules:
     from: test.checks
     as: item
     where:
-      any:
-      - call: [check.equal_constant, item]
-      - call: [check.positive_constant, item]
+      all:
+      - any:
+        - call: [check.equal_constant, item]
+        - call: [check.positive_constant, item]
+      # A literal beside a real check marks a point the test must reach.
+      - any:
+        - not:
+            call: [check.placeholder, item]
+        - all:
+          - complete: test
+          - none:
+              from: test.checks
+              as: other
+              where:
+                not:
+                  call: [check.placeholder, other]
   witness: source_span
   risk: The check succeeds on literals alone.
   advice: Replace the constant condition with a check on the computed result.
@@ -454,6 +467,7 @@ rules:
     files:
       test_const.py: |
         def test_computed():
+            assert True
             assert compute() == 1
   - name: go_match
     surface: go
@@ -478,6 +492,9 @@ rules:
         package p
         import "testing"
         func TestComputed(t *testing.T) {
+            if 1 != 1 {
+                t.Fatal("impossible")
+            }
             if compute() != 1 {
                 t.Fatal("wrong")
             }
@@ -506,6 +523,7 @@ rules:
         import static org.junit.jupiter.api.Assertions.*;
         class ConstTest {
           @Test void computed() {
+            assertTrue(true);
             assertEquals(2, compute());
           }
         }
@@ -531,8 +549,10 @@ rules:
       ConstTest.kt: |
         import kotlin.test.Test
         import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
         class ConstTest {
           @Test fun computed() {
+            assertTrue(true)
             assertEquals(2, compute())
           }
         }
@@ -558,6 +578,7 @@ rules:
         using Xunit;
         public class ConstTests {
           [Fact] public void Computed() {
+            Assert.True(true);
             Assert.Equal(2, Compute());
           }
         }
@@ -581,6 +602,7 @@ rules:
       const_spec.rb: |
         RSpec.describe 'const' do
           it 'computed' do
+            expect(1).to eq(1)
             expect(compute()).to eq(2)
           end
         end
@@ -608,6 +630,7 @@ rules:
         use PHPUnit\Framework\TestCase;
         class ConstTest extends TestCase {
           public function testComputed(): void {
+            $this->assertTrue(true);
             $this->assertSame(2, compute());
           }
         }
@@ -633,6 +656,7 @@ rules:
         import XCTest
         final class ConstTests: XCTestCase {
           func testComputed() {
+            XCTAssertTrue(true)
             XCTAssertEqual(compute(), 2)
           }
         }
@@ -655,6 +679,7 @@ rules:
       const_test.cc: |
         #include <gtest/gtest.h>
         TEST(ConstSuite, Computed) {
+          EXPECT_TRUE(true);
           EXPECT_EQ(compute(), 2);
         }
   - name: js_match
@@ -674,6 +699,7 @@ rules:
     files:
       const.test.js: |
         test("computed", () => {
+          expect(1).toBe(1);
           expect(compute()).toBe(2);
         });
   - name: ts_match
@@ -693,6 +719,7 @@ rules:
     files:
       const.test.ts: |
         test("computed", () => {
+          expect(1).toBe(1);
           expect(compute()).toBe(2);
         });
   - name: tsx_match
@@ -712,6 +739,7 @@ rules:
     files:
       const.test.tsx: |
         test("computed", () => {
+          expect(1).toBe(1);
           expect(compute()).toBe(2);
         });
   - name: rs_match
@@ -733,6 +761,7 @@ rules:
       const.rs: |
         #[test]
         fn computed() {
+            assert_eq!(1, 1);
             assert_eq!(compute(), 2);
         }
   - name: py_empty_prefix_match
@@ -1059,6 +1088,60 @@ rules:
                 t.Fatal("bad")
             }
         }
+  - name: py_tuple_beside_check_match
+    surface: py
+    expect: match
+    span: test_const.py:3
+    witness_type: "source_span"
+    witness_value: "non-empty tuple or collection literal is always truthy"
+    files:
+      test_const.py: |
+        def test_tuple_beside_check():
+            assert compute() == 1
+            assert (1, "message")
+  - name: py_hidden_check_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_const.py: |
+        def test_hidden_check():
+            verify(compute())
+            assert True
+  - name: go_hidden_check_unknown
+    surface: go
+    expect: unknown
+    files:
+      const_test.go: |
+        package p
+        import "testing"
+        func TestHiddenCheck(t *testing.T) {
+            verify(t, compute())
+            if 1 != 1 {
+                t.Fatal("impossible")
+            }
+        }
+  - name: java_hidden_check_unknown
+    surface: java
+    expect: unknown
+    files:
+      ConstTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class ConstTest {
+          @Test void hiddenCheck() {
+            verify(compute());
+            assertTrue(true);
+          }
+        }
+  - name: ts_hidden_check_unknown
+    surface: ts
+    expect: unknown
+    files:
+      const.test.ts: |
+        test("hidden check", () => {
+          verify(compute());
+          expect(1).toBe(1);
+        });
 - id: T406
   title: Identical alias comparison
   scope: test

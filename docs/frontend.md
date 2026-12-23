@@ -57,7 +57,8 @@ package language
 type Surface struct {
 	Name, DisplayName string
 	Extensions        []string
-	Rules             Rules // one typed field for each language rule
+	Unresolved        string // why the resolver gives no answer for the surface, or empty
+	Rules             Rules  // one typed field for each language rule
 }
 
 func Surfaces() []*Surface // in a fixed order
@@ -269,7 +270,8 @@ immutable.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a Java call, has the span of the text
-that states it. Text is available for two purposes: the decoded value of a
+that states it, as each parameter of a list has its own. An entry that makes several
+nodes from one, such as the two arms of `a ? b : c`, can give them the span of all. Text is available for two purposes: the decoded value of a
 `name` or `literal`, and showing source to a reader. No stage decides anything
 from the text of any other node.
 
@@ -286,8 +288,8 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport` |
-| `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport`, `everywhere` |
+| `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
 | `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, name |
@@ -347,10 +349,10 @@ Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
 `concat`, `address`, `dereference`, `send`, `receive`, `propagate`, `attempt`,
 `pipe`. What `eq` compares is a language rule.
 
-Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
-`override`, `open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or
-class is `public` if the language makes it so where the source writes nothing, as in
-PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
+Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
+`open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or class is
+`public` if the language makes it so where the source writes nothing, as in PHP,
+Kotlin and a Java interface. Only surfaces that have the word set it.
 
 ### What the constructs mean
 
@@ -370,7 +372,8 @@ PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
   name, and only a row gives it a meaning. `forwards` says that the call passes on
   every argument of the function around it, as Ruby's bare `super` does.
 - **A function used as a value is a `lambda`**, however it is written. `own_self`
-  says that it has its own current object, as a JavaScript `function () {}` does.
+  says that it has its own current object, as a JavaScript `function () {}` does, and
+  a `function` that is no method can have it too.
   Its `name` is visible in its own body only. A `function` is a declaration or a
   member. With the modifier `generator`, or a `yield` in its own body, it is a
   generator. A constructor without a name of its own is named `<init>`. A
@@ -388,6 +391,8 @@ PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
 - **A `type` may stand where a value is expected**, as in `make([]int, 3)`. An
   embedded Go field is a `field` whose type is also one of the class's `bases`. A
   value where a type stands, as in `typeof x`, means the type of that value.
+- **An `everywhere` import** holds in every file of its project, as C#'s
+  `global using` does.
 - **A class** holds in `bases` only what it inherits or embeds. `underlying` is
   the type it is built on, which gives its values and fields but not its
   methods, as in Go's `type ID int` or `enum E : byte`. `extends` is the type
@@ -527,7 +532,7 @@ kinds:
 |---|---|
 | `is` with `parts` and `set` | A common node. `set` gives attributes fixed values. |
 | `transparent: true` | The node's mapped children take its place. |
-| `transparent: none` | Trivia. It has no meaning and no children to keep. |
+| `transparent: none` | Trivia. It has no meaning. If its kind can hold named children, `ignores` says why each has none either, or another entry reads them. A child that neither covers is `unread`. |
 | `opaque: <reason>` | An `opaque` node. Its mapped descendants are kept in `inside`. `jumps: true` says that the construct itself moves control. |
 | `cases` | A list of the entries above, each with `when`. The first that holds is used. The last has no `when`. |
 | `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. If the `when` of the entry for a whole file names the kind `ERROR` beside its own, the escape also reads a file whose root is an error. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
@@ -581,7 +586,8 @@ splits it out. A literal with a hole is a `template`, and its parts keep their
 order. A codec can take a hole or a body from the nodes inside the literal or later
 in its statement, as for a Ruby heredoc, and never makes up a node. A literal
 without any piece makes no node. Text a codec
-cannot read is not `complete`.
+cannot read is not `complete`. A codec lists the kinds that it reads inside a
+literal. A child of another kind is `unread`, and the literal is not `complete`.
 
 **Numbers.** `value` is the exact value the program has, in decimal digits without
 an exponent, a suffix or a base, so `0x10`, `1_6` and `16` read the same. A number
@@ -598,13 +604,13 @@ longer than 10,000 characters, or one that the language cannot hold, is not `com
 ### Conditions
 
 `when` tests structure only. `has` and `lacks` take a selector, `kind` tests the
-kind a selector finds, `count` compares how many nodes it finds, `parent`
-names grammar kinds, and `nearest: {of, is}` asks whether the closest ancestor
-among `of` is one of `is`. In a condition, `leading` and `following` see every
-sibling, whichever node takes it. The one test on text is `word`. It
-accepts only words listed in the file's `reserved` list, each a word of the
-language that the grammar parses as an identifier, such as Kotlin's `null` and
-`break`. A
+kind a selector finds, `count` compares how many nodes it finds, `parent` names
+grammar kinds, and `nearest: {of, is}` asks whether the closest ancestor among `of`
+is one of `is`. `touches` names tokens, one of which ends right where the node
+starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following`
+see every sibling, whichever node takes it. The one test on text is `word`. It
+accepts only words listed in the file's `reserved` list, each a word of the language
+that the grammar parses as an identifier, such as Kotlin's `null` and `break`. A
 condition cannot name a function, a framework or a user's identifier.
 
 ### Checks on a mapping
@@ -640,7 +646,14 @@ entry must then read or list in `ignores` with a reason. A `:` that only comes w
 type is no such token, because the type shows it. `separators` lists the signs between
 things, which never matter in the language. It cannot hold a word.
 
-Conversion never fails. A required part that is absent makes the node `opaque`
+The mapping also does not load if a codec or an escape names a kind, a field or a
+group that the grammar or the mapping lacks. Go code can name one only in a way that
+this check sees. A test compares the kinds that each codec lists with those that the
+grammar allows, so a new version of a grammar shows what is new in a literal.
+
+Conversion never fails. A source that breaks a codec gives a literal that is not
+`complete`. Any other fault of the scanner is an error that names the file, and the
+other files are still read. A required part that is absent makes the node `opaque`
 with the reason `missing <part>`. Every child of a grammar node is accounted for
 once: a selector took it, a `set` read it, the mapping lists it under `ignores`
 with a reason, also for children of a node that a selector went through, or it
@@ -752,27 +765,30 @@ give the true answer or unknown.
 | `scope.assignment` | declares, assigns | Does assigning a name that no enclosing function scope declares create it? |
 | `scope.closure` | shares, reads, copies, listed | What does a lambda do with an outer local? `reads`: assigning makes a new local. `listed`: its captures say. |
 | `scope.nested` | shares, reads, none | The same question for a named function inside a function. |
-| `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. `later` lists what a function inside sees as well, because it runs when the rest has been declared: all of it in Python, and nothing in Java, where a lambda does not see a local declared below it. |
+| `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. `later` lists what a function inside sees as well, because it runs when the rest has been declared: all of it in Python, and nothing in Java, where a lambda does not see a local declared below it. `owns` lists what hides an outer name in all of its scope, also where it has no value yet, as `let` does in JavaScript. With `itself`, a local is visible in its own value, as in C++. |
 | `scope.receiver` | declares, refers | What is a type argument of a receiver, as `T` in `func (l L[T])`? `declares`: the name of a type parameter. |
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package, module, loaded | Which other files share top-level names? |
-| `scope.spaces` | set of function, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. |
+| `scope.spaces` | set of function, method, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. With `method`, that holds for the members of a type and not for other names, as in Rust. |
 | `import.path` | relative, package, declared, directory, root, include, module | How does an import path name a file? See [paths](#paths). |
 | `import.binds` | last, first, path, members, none | What local name does a whole import create? |
 | `import.conflict` | error, overloads, last, for each of value, function, type, macro | What happens when two wildcards supply one name? |
 | `import.implicit` | list of modules | What is imported without being written, and which names are ambient? With `conflicts`, a written wildcard that supplies such a name is an error, as in Java. Otherwise it wins. |
 | `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
-| `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. |
+| `import.exports` | the name of a list, a hidden prefix, and an object | What does a wildcard supply, or a file that is loaded? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. `object` is what a file without stated exports puts them on, as in `exports.price = f`, and `whole` is the member that can put another value in its place, as `module.exports` does. |
 | `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
-| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. |
+| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
 | `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
+| `member.static` | shared, apart | Does an object also have the static members of its class? `apart`: neither side has those of the other, as in JavaScript and Ruby. |
+| `member.calls` | function names, each with after, before, class, reader, writer, accessor, alias, removes, hides, both, refines, uses or keeps | Which functions change the members of the class around the call? `after` and `before`: the members of another type join behind or in front of its own. `class`: they join those of the class itself. `both`: a function also belongs to the class itself. `hides`: the name is gone in the bases too. `refines` and `uses`: members that only some files see. `keeps`: the call changes no member. |
+| `member.rebinds` | function names | Which functions run a block on another object, so that a bare name in it means something else? |
 | `member.accessor` | none, declared, any | Does reading a member without parentheses run code? |
 | `name.path` | a separator, and a root | How is a full name written? |
 | `name.calls` | yes, no | Is a bare name that is no local a call? |
@@ -781,16 +797,13 @@ give the true answer or unknown.
 | `name.suffix` | a suffix for annotations, or none | Which other name does `[Foo]` try? |
 | `element.host` | lower, none | Which element names never refer to a local name? `lower`: a simple one that starts with a lower-case letter or has a hyphen. |
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |
-| `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. |
+| `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. |
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
-| `value.eq` | value, identity, primitive, coerces | What does `eq` compare? `primitive`: identity for objects. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
 | `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
-| `call.order` | left, unspecified | In what order are arguments evaluated? |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
-| `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents | Which failures does a handler accept? |
@@ -848,10 +861,34 @@ starts of paths that a project's configuration gives a meaning, such as `@/`. Su
 a path is unknown, and never external. `bundled` names the directories that hold
 copies of other packages under their import paths, such as Go's `vendor`. `tests`
 lists the ends of file names that are only built with the tests beside them, so an
-importer does not see what they declare. `library` lists the modules that come with
-the language, and the version the list is from. A file of the tree with such a name
+importer does not see what they declare. `roots`
+names the directories that hold the packages of a project by convention of its tools,
+as `src` does in Python. A package in another directory that is not around the file is
+found too, and that the directory is searched is an assumption. `library` lists the modules that come with
+the language, and the version the list is from. The name of such a package is known.
+With `used`, an import that a file does not use is an error. So the name of a package
+outside the tree is among the names that nothing else in the file explains. If the
+files that import it have only one of those in common, that is its name. Otherwise it
+is an assumption that the path ends with the name. `dynamic` lists the functions that load a module
+whose name they are given, so that a file which calls one may load others. `ignored`
+lists how the names of files start that no build
+reads. With `versioned`, a last part such as `v2`, or its end such as `.v2`, is a
+version, and the name stands before it. A file of the tree with such a name
 is meant only if it is in the source root of the importing file. Elsewhere the path
 is unknown.
+
+A module that is declared without a body is in a file. The file is looked for beside
+one that stands for its directory or that no other file names, and otherwise in a
+directory with the name of the file that declares it. `stated` is the annotation that
+names another file. A path starts at a word of `import.anchors`, at a name that the
+place sees, or at a library. The library is in the tree if a `Cargo.toml` there has
+its name, which is an assumption unless the file belongs to the same package.
+
+For a path without a dot, the nearest `tsconfig.json` or `jsconfig.json` above the
+importing file says which files its `paths` and `baseUrl` name, with what it takes from
+the files it `extends`. Such a path is unknown if none of these files exists, or if
+only another configuration of the tree says something of it. The `main` of a
+`package.json` is the file that its directory stands for.
 
 A `replace` in a `go.mod` holds for the files below it. A directory of the tree takes
 the place of the module, and anything else is external.
@@ -1008,15 +1045,24 @@ was written.
 
 An identity or an operator can hold on an assumption. The assumption has a
 reason, a name and a span, and belongs to the check or operation that relies on
-it. A report shows it, and a finding that relies on one cannot fail a build.
+it. Every answer of the resolver carries what it assumes, also a type, a constant
+and the functions that a call can run. A report shows it, and a finding that relies
+on one cannot fail a build.
 
-An operand that a check would ask if it were a matcher holds on an assumption too,
-when nothing shows what it is: "no matcher is passed here". It needs none if it, the
-constant it names or its value in the activation is a matcher, or is known to be of
-another type. It is not made, and the check is unknown, if the value comes from a
-call that a table says returns a matcher, or from the package of the matchers.
+An operand that a check would ask if it were a matcher or a function holds on an
+assumption too, when nothing shows what it is. It needs none if it, the constant it
+names or its value in the activation is one, or is known to be of another type. It is
+not made, and the check is unknown, if the value comes from a call that a table says
+returns a matcher, or from the package of the matchers.
 
-Nothing else in the front end may assume.
+The reasons have the type `resolve.Assumes`, and the list is closed. Only three
+packages may assume, and each lists its reasons in one block of constants:
+`resolve` for what a name refers to, `lifecycle` for which tests run and with
+what, and `checks` for a value of unknown type that could be a matcher or a
+function. An assumption never replaces reading: where the project can say it, as in
+its configuration, a plugin of its own, a declaration or a type, that decides. It
+reaches every claim that relies on it, also through a double or a hook. A claim
+that would be the same without the assumption does not carry it.
 
 An identity is never established by spelling, letter case, file name or the
 framework a file appears to use.
@@ -1199,17 +1245,17 @@ Such a table gives every check of the framework a row.
 `compares` says how elements or values are matched. It is a set of `loose`,
 `close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
 `normalized`, `deep`, `partial`, `ignores_absent`, `same_type`, `same_size`, `identical`, `own`, `method`, `elements` and `culture`. Without it the match is exact,
-by `value.eq`. With `deep`, members and elements are compared whatever `value.eq` does
+by the `eq` of the language. With `deep`, members and elements are compared whatever that `eq` does
 with objects. With `partial`, on a `superset`,
 nested members are compared as `superset` too. A `subset` or `superset` is unknown where
 one side holds an element twice, or may, since only some frameworks count them. With `ignores_absent`, a key that holds the absent value of the language
 counts as missing. With `same_type`, both values must have the same type. With `identical`, elements are matched by
 identity. With `same_size`, on a `superset` or `subset`, lists and sets have the same
 number of elements on both sides, however many members an object has. `own` is the
-framework's own equality, neither stricter nor looser than `value.eq` throughout. Known
+framework's own equality, neither stricter nor looser than the `eq` of the language throughout. Known
 of it is only that identical values are equal, unless they may be NaN, and that two
 different constants are not if both are integers, both texts or both truth values. With
-`method`, the equality method that the type declares decides, whatever `value.eq` does: that
+`method`, the equality method that the type declares decides, whatever that `eq` does: that
 of a type in the tree is read, a scalar or a text equals the same value of the same type,
 with a boxed NaN equal to itself, an array equals only itself, and
 of any other type it is known only that identical values are equal, on an assumption.
@@ -1225,7 +1271,7 @@ compared, each by the other words given, so with `method` an array inside a list
 only itself. `deep` and `elements` exclude each other. With `culture`, texts are compared by the rules of the current culture, as .NET
 does in many places. That is exact for two constants of ASCII letters, digits and single
 spaces, and unknown for every other text. `loose`, `identical`, `own` and
-`method` exclude each other. `loose` says that the match accepts more than `value.eq`, and not how much.
+`method` exclude each other. `loose` says that the match accepts more than the `eq` of the language, and not how much.
 
 `each: true` says that every element of the subject must pass. With an empty subject
 nothing is checked. Its negation says that one element fails. Two checks accept
@@ -1822,7 +1868,7 @@ framework name or be called from outside its stage.
 | `cpp_macro_body` | syntax | `TEST_CASE("x") {}` and `TEST_F(A, B) {}` are not C++ until the preprocessor runs, so the grammar reads a statement with no `;` and a stray block, or a function with no result type. | Only C++ has a macro whose expansion supplies a declaration's head. The call takes the block that follows as its `block`. |
 | `php_doc_tag` | syntax | `@test` and `@dataProvider rows` in a documentation comment are annotations. | Elsewhere an annotation is syntax. Tags become `annotation` nodes with an ambient name. |
 | `go_build_line` | syntax | A `//go:build` line, or without one the `// +build` lines, and a file name such as `a_linux_arm64_test.go` decide whether the file is built. | No other language states this in comments and in the name of the file. All conditions together become a `decided: build` branch around the items of the file. |
-| `precedence` | syntax | The grammar binds an operator more tightly than what follows its operand, so `!a.isEmpty()` reads as `(!a).isEmpty()` and `a && b!.c` as `(a && b)!.c`. | The Kotlin, Swift and TypeScript grammars have such errors and others do not. The node that follows moves to the operand that the language gives it. Source in parentheses stays as written. The mapping gives the operator kinds, their ranks and the kinds that chain. |
+| `grouping` | syntax | The grammar gives an operator the wrong operands, so `!a.isEmpty()` reads as `(!a).isEmpty()`, C#'s `x is A && b` as `x is (A && b)` and Kotlin's `a < b < c` as `a < (b < c)`. | The C#, Kotlin, Rust and TypeScript grammars have such errors and others do not. The first node of an expression groups all of it again, in the order of the source and by the ranks that the mapping gives. What stands in parentheses stays together. |
 | `go_example_output` | lifecycle | The comment `// Output:` that ends an `Example` function is its expected output. | No other framework bound here takes an expected value from a comment. |
 
 Difficulty is not a reason for an escape. If a second language needs the same

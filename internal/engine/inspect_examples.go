@@ -303,7 +303,12 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						evalErr = true
 						break
 					}
-					change := delta(prev, t)
+					change, known := delta(prev, t)
+					if !known {
+						evaluated++
+						ruleUnknown = true
+						continue
+					}
 					if change == nil {
 						continue
 					}

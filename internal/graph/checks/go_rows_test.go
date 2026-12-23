@@ -181,7 +181,7 @@ func TestGoRows(t *testing.T) {
 		test + `assert.IsNonDecreasing(t, x) }`:                                                "(x handle:t)? record, passed",
 		`func check(m *Store) { m.On("Get").Panic("a") }`:                                      "verified interaction deep same_type(m call:Get count least:1) record",
 		`func check(m *Store) { m.On("Get").After(5) }`:                                        "verified interaction deep same_type(m call:Get count least:1 limit:5) record",
-		`func check(m *Store) { m.On("Get", mock.FunctionalOptions(f)) }`:                      "verified interaction deep same_type(m call:Get item:{(- arguments:f)?} count least:1 others:expected) record",
+		`func check(m *Store) { m.On("Get", mock.FunctionalOptions(f)) }`:                      "verified interaction deep same_type(m call:Get item:{(- item:f)?} count least:1 others:expected) record",
 		test + `t.Skipf("a %d", 1) }`:                                                          "skip end_test",
 		test + `t.Chdir("a") }`:                                                                "scoped_state",
 		test + `if testing.Verbose() { } }`:                                                    "ambient",

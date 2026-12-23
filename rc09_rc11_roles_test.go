@@ -85,7 +85,7 @@ fn unmodeled_escape_expected() {
     prep();
     work(-1);
 }
-`
+` + failingRS
 	initFactTestRepo(t, map[string]string{"lib.rs": rustSrc})
 
 	plan, err := compile("", false)

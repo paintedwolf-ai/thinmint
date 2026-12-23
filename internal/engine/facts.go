@@ -411,7 +411,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(!v.Total && !v.MockSetup)
 		case "compatible_failure":
 			ok, known := graph.OperationCompatibleFailure(v, other.(*graph.Check))
-			if !known {
+			// A broad expectation fits any failure, but the call must have one.
+			if !known || ok && len(v.FailureExits)+len(v.FailureTypes) == 0 {
 				return query.Unknown
 			}
 			return truth(ok)

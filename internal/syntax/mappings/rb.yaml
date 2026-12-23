@@ -293,11 +293,11 @@ kinds:
       parts:
         callee:
           any:
-          - every: {field: receiver}
+          - every: {self: true, where: [{has: {field: receiver}}]}
             is: member
             set: {optional: {has: {field: operator, where: [{kind: ["'&.'"]}]}}, closed: {has: {field: operator, where: [{kind: ["'&.'"]}]}}}
             # `a.(1)` is `a.call(1)`.
-            parts: {object: {item: true}, name: {any: [{field: method}, {is: name, set: {text: call}}]}}
+            parts: {object: {field: receiver}, name: {any: [{field: method}, {is: name, set: {text: call}}]}}
           - {field: method}
         arguments: {in: [{field: arguments}, {child: [_argument]}], as: argument}
         block: {any: [{field: block}, {in: [{field: arguments}, {child: [block_argument]}]}]}
