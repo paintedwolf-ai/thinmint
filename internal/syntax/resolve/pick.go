@@ -20,6 +20,9 @@ func (q *query) pick(ds []*decl, a asking) Identity {
 	if a.role == functionSpace && slices.Contains(f.rules.ScopeSpaces, language.Type) && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function }) {
 		ds = slices.DeleteFunc(slices.Clone(ds), func(d *decl) bool { return d.kind == class }) // it can not be called as well
 	}
+	if isType := func(d *decl) bool { return d.kind == class }; slices.Contains(f.rules.ScopeSpaces, language.Type) && slices.ContainsFunc(ds, isType) && slices.ContainsFunc(ds, (*decl).holdsValue) {
+		return oneOf(ds, several) // a type and a value, and the place does not say which
+	}
 	switch {
 	case len(ds) == 1:
 		return q.declared(f, ds[0])
@@ -36,17 +39,21 @@ func (q *query) pick(ds []*decl, a asking) Identity {
 		}
 	}
 	if !f.ordered() && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == variable }) && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function }) {
-		id := unknown(reworked)
-		for _, d := range ds {
-			id.Candidates = append(id.Candidates, d.node)
-		}
-		return id
+		return oneOf(ds, reworked)
 	}
 	var ids []Identity
 	for _, d := range live(ds, f) {
 		ids = append(ids, q.declared(q.fileOf(d.node), d))
 	}
 	return agree(ids, several)
+}
+
+func oneOf(ds []*decl, reason string) Identity {
+	id := unknown(reason)
+	for _, d := range ds {
+		id.Candidates = append(id.Candidates, d.node)
+	}
+	return id
 }
 
 // withValue drops a variable that is only named beside a function: it keeps the
@@ -297,8 +304,7 @@ func finds(f *file, n syntax.Node, d *decl) bool {
 	return ds[0].home == d.home
 }
 
-// inSight lists the declarations of a variable that its own file shows at a
-// node. Where a scope owns its names, one belongs to it before it has a value too.
+// inSight lists the declarations of a variable that its own file shows at a node.
 func inSight(f *file, name string, n syntax.Node) []*decl {
 	c := &climb{asking: asking{file: f, name: name, at: n, role: valueSpace}, ran: len(f.rules.ScopeHoists.Owns) > 0}
 	from := n

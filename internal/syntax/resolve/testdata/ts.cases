@@ -890,3 +890,23 @@ class Item {
   close() { this.open = false }
 }
 new Item().run()
+
+=== imported interface with a constant of its name
+is: a.ts:1 class
+today: unknown
+--- a.ts
+export interface Item { price: number }
+export const Item = { make() {} }
+--- b.ts
+import { Item } from './a'
+let shown: Item //? Item
+
+=== imported constant with an interface of its name
+is: a.ts:2 name
+today: unknown
+--- a.ts
+export interface Item { price: number }
+export const Item = { make() {} }
+--- b.ts
+import { Item } from './a'
+console.log(Item) //? Item
