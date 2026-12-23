@@ -128,7 +128,9 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	if start.live() {
 		w.now.paths = []path{w.sharedBy(start.paths)}
 	}
-	w.leftOpen(s.Test)
+	if WithGaps {
+		w.leftOpen(s.Test)
+	}
 	if s.row != nil {
 		for _, c := range s.row.Cells {
 			v := s.cell(c, s.row)
@@ -202,3 +204,6 @@ func (r *reading) started(c call) *graph.Value {
 	}
 	return r.made(c.at, "id")
 }
+
+// WithGaps switches the cure off to compare. This branch is only a question.
+var WithGaps = true
