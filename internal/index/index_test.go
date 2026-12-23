@@ -2,7 +2,6 @@ package index
 
 import (
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -20,9 +19,6 @@ func (fs files) with(change files) files {
 	return out
 }
 
-// unreadable is the text of a file that is tracked and not added.
-const unreadable = "?"
-
 // revision indexes files, and takes those that did not change from an earlier
 // index.
 func revision(t *testing.T, fs files, from *Index, old files) *Index {
@@ -33,9 +29,6 @@ func revision(t *testing.T, fs files, from *Index, old files) *Index {
 	}
 	x := New(tracked, nil)
 	for name, text := range fs {
-		if text == unreadable {
-			continue
-		}
 		if from != nil && old[name] == text {
 			if !x.Reuse(from, name) {
 				t.Errorf("%s was not there to reuse", name)
@@ -99,14 +92,22 @@ var dependencies = map[string]struct {
 		files{"tests/unit/test_rate.py": asks, "tests/conftest.py": fixed, "docs/conftest.py": fixed},
 		files{"tests/conftest.py": ""},
 		files{"docs/conftest.py": ""}},
-	"py file behind conftest": {"tests/test_rate.py",
-		files{"tests/test_rate.py": asks, "tests/conftest.py": "from tests.shared import rate\n", "tests/shared.py": fixed},
-		files{"tests/shared.py": strings.Replace(fixed, "return 2", "return sum([2])", 1)},
-		nil},
-	"py write from outside": {"test_price.py",
-		files{"test_price.py": "import price\n\ndef test_price():\n    assert price.rate == 2\n", "price.py": "rate = 2\n", "patch.py": "import price\n", "cost.py": "rate = 2\n"},
-		files{"patch.py": "import price\n\nprice.rate = 3\n"},
-		files{"cost.py": "rate = 3\n"}},
+	"py write from a file that nobody imports": {"test_price.py",
+		files{"test_price.py": "from cost import RATE\n\ndef test_price():\n    assert price() == RATE\n", "cost.py": "RATE = 2\n", "patch.py": "import cost\n", "tax.py": "RATE = 2\n"},
+		files{"patch.py": "import cost\n\ncost.RATE = 3\n"},
+		files{"patch.py": "import tax\n\ntax.RATE = 3\n"}},
+	"py imported constant": {"test_price.py",
+		files{"test_price.py": "from cost import RATE\n\ndef test_price():\n    assert price() == RATE\n", "cost.py": "RATE = 2\nTAX = 5\n"},
+		files{"cost.py": "RATE = 3\nTAX = 5\n"},
+		files{"cost.py": "RATE = 2\nTAX = 6\n"}},
+	"py lines above a helper": {"tests/test_price.py",
+		files{"tests/test_price.py": pyTest, "shop/price.py": pyRate},
+		files{"shop/price.py": "def rate():\n    return sum([2])\n"},
+		files{"shop/price.py": "# The rate.\n\n\n" + pyRate}},
+	"go lines above a helper": {"rate_test.go",
+		files{"go.mod": goMod, "rate_test.go": goTest, "rate.go": goRate},
+		files{"rate.go": "package shop\n\nfunc Rate() int { return other() }\n"},
+		files{"rate.go": "package shop\n\n// Rate is the rate.\nfunc Rate() int { return 2 }\n"}},
 	"go file of the package": {"rate_test.go",
 		files{"go.mod": goMod, "rate_test.go": goTest, "rate.go": goRate, "other/rate.go": "package other\n\nfunc Rate() int { return 2 }\n"},
 		files{"rate.go": "package shop\n\nfunc Rate() int { return other() }\n"},
@@ -135,30 +136,23 @@ var dependencies = map[string]struct {
 
 func facts(x *Index, name string) []*graph.Test { return x.Lowerer()(name) }
 
-func TestAffectedCoversEveryDependency(t *testing.T) {
+func TestFactsFollowOtherFiles(t *testing.T) {
 	for name, c := range dependencies {
 		t.Run(name, func(t *testing.T) {
 			try := func(change files, matters bool) {
 				t.Helper()
 				after := c.before.with(change)
-				changed := map[string]bool{}
-				for name := range change {
-					changed[name] = true
-				}
 				old := revision(t, c.before, nil, nil)
 				reused, fresh := revision(t, after, old, c.before), revision(t, after, nil, nil)
 				was, is := facts(old, c.test), facts(fresh, c.test)
 				if len(was) != 1 || len(is) != 1 {
 					t.Fatalf("%d tests before and %d after", len(was), len(is))
 				}
-				if differs := !reflect.DeepEqual(was, is); differs != matters {
+				if differs := !graph.SameFacts(was[0], is[0]); differs != matters {
 					t.Errorf("the facts differ: %v", differs)
 				}
-				if got := facts(reused, c.test); !reflect.DeepEqual(got, is) {
+				if got := facts(reused, c.test); len(got) != 1 || !graph.SameFacts(got[0], is[0]) {
 					t.Error("reused files give other facts than new ones")
-				}
-				if got := old.Affected(changed)[c.test] || reused.Affected(changed)[c.test]; got != matters {
-					t.Errorf("affected: %v", got)
 				}
 			}
 			try(c.change, true)
@@ -166,38 +160,6 @@ func TestAffectedCoversEveryDependency(t *testing.T) {
 				try(c.control, false)
 			}
 		})
-	}
-}
-
-// What a file says that was never read is not known, so any change can matter
-// to whoever depends on it.
-func TestUnreadFileDependsOnEverything(t *testing.T) {
-	fs := files{"test_price.py": pyTest, "shop/price.py": unreadable, "far/away.py": "x = 1\n"}
-	changed := map[string]bool{"far/away.py": true}
-	if !revision(t, fs, nil, nil).Affected(changed)["test_price.py"] {
-		t.Error("the test does not depend on what the unread file may import")
-	}
-	fs["shop/price.py"] = pyRate
-	if revision(t, fs, nil, nil).Affected(changed)["test_price.py"] {
-		t.Error("the test depends on a file that nothing names")
-	}
-}
-
-// A change can travel through a file that writes into another one.
-func TestAffectedThroughAWriter(t *testing.T) {
-	x := revision(t, files{
-		"test_price.py": "import price\n", "price.py": "x = 1\n", "consts.py": "K = 3\n",
-		"patch.py": "import price\nimport consts\n\nprice.rate = consts.K\n",
-	}, nil, nil)
-	if !x.Affected(map[string]bool{"consts.py": true})["test_price.py"] {
-		t.Error("the value that patch.py gives price.rate is not followed")
-	}
-}
-
-func TestNothingChanged(t *testing.T) {
-	x := revision(t, dependencies["py imported file"].before, nil, nil)
-	if got := x.Affected(map[string]bool{"shop/price.py": false}); len(got) != 0 {
-		t.Errorf("affected: %v", got)
 	}
 }
 
@@ -237,10 +199,10 @@ func TestLowererKeepsItsFiles(t *testing.T) {
 	if err := x.Add("shop/price.py", []byte(c.change["shop/price.py"])); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(first(c.test), before) {
+	if !graph.SameFacts(first(c.test)[0], before[0]) {
 		t.Error("a file that was added later changed an answer")
 	}
-	if reflect.DeepEqual(facts(x, c.test), before) {
+	if graph.SameFacts(facts(x, c.test)[0], before[0]) {
 		t.Error("a new Lowerer does not see the file")
 	}
 }
