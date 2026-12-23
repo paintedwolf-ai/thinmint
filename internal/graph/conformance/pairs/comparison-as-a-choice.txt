@@ -1,0 +1,32 @@
+obligation: "A comparison that a conditional expression gives is used. One that is a statement is not."
+pairs:
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "Whether a comparison is a statement or part of a choice is always written in the source."
+-- py/positive/prod.py --
+def total(n):
+    return n + 1
+-- py/positive/test_a.py --
+from prod import total
+
+
+def test_a():
+    got = total(1)
+    if got:
+        got == 2
+    assert got
+-- py/control/prod.py --
+def total(n):
+    return n + 1
+-- py/control/test_a.py --
+from prod import total
+
+
+def test_a():
+    got = total(1)
+    right = got == 2 if got else False
+    assert right
