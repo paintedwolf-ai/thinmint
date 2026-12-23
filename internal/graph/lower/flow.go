@@ -29,6 +29,34 @@ type turn struct {
 	before *turn
 }
 
+// doubts says that a path came its way by a value that code may have changed. The
+// source shows neither that the test can go this way nor that it cannot.
+func (m *memory) doubts(t *turn) bool {
+	for ; t != nil; t = t.before {
+		if m.mayDiffer(t.of, map[*graph.Value]bool{}) {
+			return true
+		}
+	}
+	return false
+}
+
+// mayDiffer says that code may have put a value, or one that it is read from, in the
+// place of another. It then depends on what was there and on what may have done it.
+func (m *memory) mayDiffer(v *graph.Value, seen map[*graph.Value]bool) bool {
+	if v == nil || seen[v] {
+		return false
+	}
+	seen[v] = true
+	if v.Unknown && v.Kind == "id" && len(v.Deps) > 1 || m.mayDiffer(v.SizeOf, seen) {
+		return true
+	}
+	from := v.IterSources
+	if v.Kind == expressionKind || v.Kind == "member" {
+		from = v.Args
+	}
+	return slices.ContainsFunc(from, func(x *graph.Value) bool { return m.mayDiffer(x, seen) })
+}
+
 // anyTurn stands for the turns of paths that became one though they differ.
 var anyTurn = &turn{}
 
@@ -75,7 +103,7 @@ func (f *flow) turnedBefore() func() {
 }
 
 // event is something that happened on a path: a *graph.Check, *graph.Operation,
-// *graph.Region, *graph.Visit, *graph.Exit, a caught exit, a graph.Span, or
+// *graph.Region, *graph.Visit, *graph.Exit, a caught exit, a doubted check, a graph.Span, or
 // what happened on either of two paths.
 type event struct {
 	before *event
@@ -111,6 +139,9 @@ func (e *event) or(o *event) *event {
 // caught marks an earlier exit of the path as stopped by a handler, or replaced
 // by an exit of the cleanup it ran.
 type caught struct{ exit *graph.Exit }
+
+// doubted marks a check that the path gets to only in doubt.
+type doubted struct{ check *graph.Check }
 
 // choice is what holds on one path only: the truth of a condition, or which
 // value a joined value is.
@@ -196,6 +227,9 @@ func (w *ways) record(what any) {
 }
 
 func (w *ways) recordOn(p *path, what any) {
+	if c, ok := what.(*graph.Check); ok && w.doubts(p.turned) {
+		p.last = p.last.then(doubted{c})
+	}
 	p.last = p.last.then(what)
 	switch what.(type) {
 	case *graph.Check, *graph.Exit, caught:

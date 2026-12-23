@@ -132,7 +132,7 @@ func (w *knowledge) isInteger(v *graph.Value) bool {
 	if _, ok := w.whole(v); ok {
 		return true
 	}
-	return v.Type == "number" && w.about[v].literal == nil && w.about[v].ordered
+	return w.about[v].literal == nil && w.about[v].whole
 }
 
 func zero(l *syntax.LiteralValue) (is, known bool) {
