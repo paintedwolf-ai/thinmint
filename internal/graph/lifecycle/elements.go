@@ -45,17 +45,22 @@ func (e *reader) mayChange(call syntax.Node) bool {
 		return true
 	}
 	id := e.Identity(callee)
-	m, ok := e.Row(surface(call), id)
-	if !ok {
+	var row *frameworks.LifecycleRow
+	if m, ok := e.Row(surface(call), id); ok {
+		row, _ = m.Lifecycle(frameworks.Call{})
+	} else if roles, open := e.callRoles(call); len(roles) > 0 && !open.Valid() {
+		id, row = roles[0].id, roles[len(roles)-1].row
+	}
+	if row == nil || row.Registers == "" && row.Modifies == nil {
 		return true
 	}
 	e.relied = append(e.relied, id.Assumed...)
-	row, _ := m.Lifecycle(frameworks.Call{})
-	return row == nil || row.Registers == "" && row.Modifies == nil
+	return false
 }
 
 // variable reads a list whose elements are not all constant themselves. The
-// source must say that the variable keeps its value.
+// source must say that the variable keeps its value, and nothing else may touch
+// the list in the file that declares it or in this one.
 func (e *reader) variable(n syntax.Node) ([]syntax.Node, bool) {
 	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
 		return nil, false
@@ -72,7 +77,37 @@ func (e *reader) variable(n syntax.Node) ([]syntax.Node, bool) {
 	if !value.Valid() || value.Kind() != syntax.Collection || !decl.Has(syntax.IsConst) && !decl.Has(syntax.IsConstant) {
 		return nil, false
 	}
+	if e.touches(n.Tree().Root(), n, id.Decl) || id.Decl.Tree() != n.Tree() && e.touches(id.Decl.Tree().Root(), n, id.Decl) {
+		return nil, false
+	}
 	return e.elements(value)
+}
+
+// touches reports whether something in a node, other than one use of a list, may
+// change it.
+func (e *reader) touches(in, one, decl syntax.Node) bool {
+	if !in.Valid() || in == one || in == decl || in.Kind() == syntax.Import {
+		return false
+	}
+	// An import can give the list another name.
+	if name := lastName(in); (in.Kind() == syntax.Name || in.Kind() == syntax.Member) && (name == lastName(one) || name == decl.Name()) {
+		if id := e.Identity(in); id.Decl == decl || id.Outcome == resolve.Unknown {
+			up := in.Parent()
+			return up.Kind() != syntax.Argument || up.Parent().Kind() != syntax.Call || e.mayChange(up.Parent())
+		}
+	}
+	if in.Kind() == syntax.Member {
+		return e.touches(in.One(syntax.PartObject), one, decl)
+	}
+	return slices.ContainsFunc(in.Children(), func(n syntax.Node) bool { return e.touches(n, one, decl) })
+}
+
+// lastName is a name, or the last part of a member.
+func lastName(n syntax.Node) string {
+	if n.Kind() == syntax.Member {
+		n = n.One(syntax.PartName)
+	}
+	return n.Name()
 }
 
 // unpack lists the values of one row. A record is one value, unless a key could
