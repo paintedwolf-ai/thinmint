@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"cmp"
 	"reflect"
 	"slices"
 
@@ -150,7 +151,7 @@ func (c call) perform() *graph.Value {
 	}
 	switch {
 	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
-		return c.unresolved("a double may answer this call")
+		return c.unresolved(cmp.Or(c.lasting, "a double may answer this call"))
 	case known.runs != nil:
 		from := len(c.test.Operations)
 		v := c.apply(known.runs)

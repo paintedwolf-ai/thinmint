@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -23,6 +24,7 @@ type double struct {
 	away   string    // the full name of what it replaces, if that is outside the project
 	scope  bool      // it replaces nothing and ends what was made through it
 	within []*double // those
+	why    string    // for one that another test may have left there
 }
 
 // standing knows the doubles of a test and the bindings they were put in.
@@ -177,6 +179,32 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 		return d.value
 	}
 	return v
+}
+
+// left puts what other tests may have left behind in its place: nobody knows
+// whether it is there.
+func (t *trial) left() {
+	if t.scan == nil {
+		return
+	}
+	r := doubles{t.reading()}
+	for _, p := range t.scan.Patches(t.test.Lang) {
+		at := t.span(p.At)
+		why := fmt.Sprintf("a patch made through a shared fixture may still be in place, from %s:%d", at.Path, at.Line)
+		if p.Of.Binding == (resolve.Binding{}) {
+			t.walker.replaced, t.lasting = true, why
+			continue
+		}
+		s := t.slotOf(p.Of.Binding)
+		by := t.made(p.At, "id")
+		t.about[by] = about{instance: &resolve.Identity{}} // no call of this test ends it
+		d := &double{made: &graph.Operation{Span: at, Replacement: &graph.Replacement{}}, at: s, first: r.stands(s, p.At, p.Of), by: by, why: why}
+		d.value = stage{&t.state}.uncertain(p.At)
+		if p.Of.Outcome == resolve.External {
+			d.away = p.Of.FullName()
+		}
+		stage{&t.state}.begin(d)
+	}
 }
 
 func (w stage) uncertain(at syntax.Node) *graph.Value {

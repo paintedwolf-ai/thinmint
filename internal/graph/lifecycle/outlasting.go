@@ -2,32 +2,64 @@ package lifecycle
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// Outlasting lists what a file has that can replace code for longer than one
-// test. Such a replacement also acts on tests that never ask for it, and which
-// ones run after it is not known.
-func (s *Scan) Outlasting(t *syntax.Tree) []resolve.Assumption { return s.file(t).outlasting }
+// Patch is something that replaces code for longer than one test. It also acts
+// on tests that never ask for it, and which ones run after it is not known.
+type Patch struct {
+	At syntax.Node
+	Of resolve.Identity // what it replaces. Without a binding it may be anything in its language
+}
 
-// outlasting finds the tests, hooks and providers of a file that ask for a shared
-// value whose patches end with it, and the shared providers that patch themselves.
-func (e *engine) outlasting(t *syntax.Tree, tests []*Test) []resolve.Assumption {
-	lasting := e.EndWithProvider(surface(t.Root()))
-	var out []resolve.Assumption
-	note := func(name string, at syntax.Node) {
-		if a := (resolve.Assumption{Reason: PatchesEnd, Name: name, At: at}); !slices.Contains(out, a) {
-			out = append(out, a)
-		}
-	}
-	for _, x := range tests {
-		for _, in := range x.Inputs {
-			if in.Shared && slices.Contains(lasting, in.Provided) {
-				note(in.Name, in.Target)
+// Patches lists those in the files of a language, by file.
+func (s *Scan) Patches(language string) []Patch {
+	s.mu.Lock()
+	all := s.patches[language]
+	if all == nil {
+		all = sync.OnceValue(func() []Patch {
+			var out []Patch
+			for _, t := range s.program.Trees() {
+				if t.Surface().Name == language {
+					out = append(out, s.file(t).patches...)
+				}
 			}
+			return out
+		})
+		s.patches[language] = all
+	}
+	s.mu.Unlock()
+	return all()
+}
+
+// patching looks for patches in the body of one function that the framework
+// calls.
+type patching struct {
+	*engine
+	lasting []string               // the types of what ends its patches when it ends itself
+	holders map[syntax.Node]string // the parameters that hold such a value, made for more than one test, with its type
+	shared  bool                   // the function is a provider that runs once for several tests
+	tests   syntax.Node            // where they run inside it, if they do
+	found   []Patch
+}
+
+// outlasting finds the patches in a file that are made through a shared value,
+// and those of the shared providers themselves.
+func (e *engine) outlasting(t *syntax.Tree, tests []*Test) []Patch {
+	p := &patching{engine: e, lasting: e.EndWithProvider(surface(t.Root()))}
+	for _, x := range tests {
+		p.holders, p.shared, p.tests = map[syntax.Node]string{}, false, syntax.Node{}
+		for _, in := range x.Inputs {
+			if in.Shared && in.Target.Valid() && in.Target.Tree() == t {
+				p.hold(in.Target, in.Provided, in.Provider)
+			}
+		}
+		if len(p.holders) > 0 {
+			p.look(x.Body)
 		}
 	}
 	seen := map[syntax.Node]bool{}
@@ -40,49 +72,201 @@ func (e *engine) outlasting(t *syntax.Tree, tests []*Test) []resolve.Assumption 
 				continue
 			}
 			seen[d.decl] = true
+			p.holders = map[syntax.Node]string{}
 			if d.row.Matched == "name" {
 				in := &inputs{engine: e, scopes: s.chain(), active: []declared{d}}
-				for _, p := range d.body.parameters() {
-					if from, _ := in.provider(parameterName(p), d.row.Searched); from.row != nil && from.row.Shared && slices.Contains(lasting, from.row.Provides) {
-						note(parameterName(p), p)
+				for _, a := range d.body.parameters() {
+					from, _ := in.provider(parameterName(a), d.row.Searched)
+					if from.row != nil && from.row.Shared {
+						p.hold(a, from.row.Provides, from.body.node)
 					}
 				}
 			}
-			if shared := d.row.Shared || d.unknownField("shared"); shared && d.registers("provider") && e.patches(d.body.body(), aroundOf(d.body), lasting) {
-				note(declaredName(d.decl), d.decl)
+			p.shared, p.tests = (d.row.Shared || d.unknownField("shared")) && d.registers("provider"), aroundOf(d.body)
+			if p.shared || len(p.holders) > 0 {
+				p.look(d.body.body())
 			}
 		}
 	}
-	slices.SortFunc(out, func(a, b resolve.Assumption) int { return a.At.Span().Start - b.At.Span().Start })
-	return out
+	slices.SortStableFunc(p.found, func(a, b Patch) int { return a.At.Span().Start - b.At.Span().Start })
+	return p.found
 }
 
-// patches reports whether the body of a provider replaces something, or makes a
-// value of one of these types. One that a block ends before the tests run does
-// not count.
-func (e *engine) patches(n, tests syntax.Node, types []string) bool {
-	if !n.Valid() {
-		return false
+// ends is the type of a value that takes its patches away when it ends itself,
+// or empty for any other value.
+func (p *patching) ends(id resolve.Identity) string {
+	if i := slices.IndexFunc(p.lasting, func(t string) bool { return is(id, t) }); i >= 0 {
+		return p.lasting[i]
 	}
-	named := func(id resolve.Identity) bool {
-		return slices.ContainsFunc(types, func(t string) bool { return is(id, t) })
+	return ""
+}
+
+// hold notes a parameter that gets such a value from the framework, or from a
+// provider of the project that makes one.
+func (p *patching) hold(at syntax.Node, provided string, provider syntax.Node) {
+	if provided == "" && provider.Valid() && provider.Kind() == syntax.Function {
+		provided = p.hands(provider.One(syntax.PartBody))
+	}
+	if slices.Contains(p.lasting, provided) {
+		p.holders[at] = provided
+	}
+}
+
+// hands is the type of such a value that a body gives to those that ask for it.
+func (p *patching) hands(n syntax.Node) string {
+	if !n.Valid() {
+		return ""
 	}
 	switch n.Kind() {
-	case syntax.Name, syntax.Member:
-		if named(e.Identity(n)) {
-			return true
+	case syntax.Function, syntax.Lambda, syntax.Class:
+		return ""
+	case syntax.Yield, syntax.Exit:
+		if v := n.One(syntax.PartValue); v.Valid() {
+			return p.ends(p.Type(v))
 		}
-	case syntax.Call:
-		if named(e.Type(n)) {
-			return true
-		}
-		if read, ok := checks.Read(e.context(), n); ok && slices.ContainsFunc(read.Steps, func(s checks.Step) bool { return s.Row.Replaces != nil }) {
-			return true
-		}
-	case syntax.Resource:
-		if tests.Valid() && !within(tests, n) {
-			return e.patches(n.One(syntax.PartBody), tests, types)
+		return ""
+	}
+	for _, c := range n.Children() {
+		if t := p.hands(c); t != "" {
+			return t
 		}
 	}
-	return slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return e.patches(c, tests, types) })
+	return ""
+}
+
+// holds is the type of a name that makes patches for longer than a test, or
+// empty for any other name.
+func (p *patching) holds(n syntax.Node) string {
+	if n.Kind() != syntax.Name {
+		return ""
+	}
+	if decl := p.Identity(n).Decl; decl.Valid() {
+		for h, t := range p.holders {
+			if decl == h || decl == h.One(syntax.PartTarget) {
+				return t
+			}
+		}
+	}
+	if !p.shared {
+		return ""
+	}
+	return p.ends(p.Type(n))
+}
+
+// root is what a chain of calls and members begins with.
+func root(n syntax.Node) syntax.Node {
+	for {
+		var next syntax.Node
+		switch n.Kind() {
+		case syntax.Call:
+			next = n.One(syntax.PartCallee)
+		case syntax.Member:
+			next = n.One(syntax.PartObject)
+		}
+		if !next.Valid() {
+			return n
+		}
+		n = next
+	}
+}
+
+func (p *patching) look(n syntax.Node) {
+	if !n.Valid() {
+		return
+	}
+	switch n.Kind() {
+	case syntax.Type:
+		return
+	case syntax.Name, syntax.Member:
+		given := n.Parent().Kind() == syntax.Yield || n.Parent().Kind() == syntax.Exit
+		if p.holds(n) != "" && !(given && p.ends(p.Type(n)) != "") || p.shared && p.ends(p.Identity(n)) != "" {
+			p.found = append(p.found, Patch{At: n}) // what is done with it is not read
+			return
+		}
+	case syntax.Call:
+		if p.call(n) {
+			return
+		}
+	case syntax.Resource:
+		body := n.One(syntax.PartBody)
+		if !p.shared || p.tests.Valid() && within(p.tests, n) {
+			break
+		}
+		// What the block itself replaces is back when the block ends.
+		p.shared = false
+		for _, c := range n.Children() {
+			if c != body {
+				p.look(c)
+			}
+		}
+		p.shared = true
+		p.look(body)
+		return
+	}
+	for _, c := range n.Children() {
+		p.look(c)
+	}
+}
+
+// call reads a call that makes a patch, or a value that makes them.
+func (p *patching) call(n syntax.Node) bool {
+	from, callee := root(n), n.One(syntax.PartCallee)
+	held := p.holds(from)
+	in := p.context()
+	in.Known = func(x syntax.Node) (checks.Held, bool) {
+		if held == "" || x != from {
+			return checks.Held{}, false
+		}
+		return checks.Held{Identity: resolve.Identity{Outcome: resolve.External, Module: held}}, true
+	}
+	read, ok := checks.Read(in, n)
+	if !ok && !(p.shared && p.ends(p.Type(n)) != "") {
+		return false
+	}
+	for _, s := range read.Steps {
+		if held != "" && slices.Contains(s.Unknown, "during") || held == "" && p.shared && s.Row.Replaces != nil {
+			if of, acts := p.replaced(s); acts {
+				p.found = append(p.found, Patch{s.At, of})
+			}
+		}
+	}
+	for _, c := range n.Children() {
+		if c != callee {
+			p.look(c)
+		}
+	}
+	return true
+}
+
+// replaced is what a step puts something else in the place of. acts is false if
+// it changes nothing that the source declares, such as the environment.
+func (p *patching) replaced(s checks.Step) (of resolve.Identity, acts bool) {
+	if s.Row.Replaces == nil {
+		for _, o := range s.Operands {
+			if !o.Node.Valid() {
+				continue
+			}
+			if text, ok := p.constantText(o.Node); ok {
+				of = p.Path(o.Node, text)
+				return of, of.Outcome == resolve.Definite
+			}
+			of = p.Identity(o.Node)
+			return of, of.Outcome != resolve.External
+		}
+		return of, false
+	}
+	if at := s.Replaces.Path; at.Valid() {
+		if text, ok := p.constantText(at); ok {
+			of = p.Path(at, text)
+		}
+		return of, true
+	}
+	if object := s.Replaces.Object; object.Valid() && s.Replaces.Member.Valid() {
+		name, ok := p.constantText(s.Replaces.Member)
+		in := p.Identity(object)
+		if ok && (in.Outcome == resolve.External || in.Outcome == resolve.Definite && (in.Decl.Kind() == syntax.Module || in.Decl.Kind() == syntax.Class)) {
+			of = p.Named(in, name)
+		}
+	}
+	return of, true
 }

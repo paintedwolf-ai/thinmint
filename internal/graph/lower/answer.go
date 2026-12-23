@@ -116,6 +116,12 @@ func (c call) answering() (*graph.Value, bool) {
 		}
 		return nil, false
 	}
+	why := "a double may answer this call"
+	for _, d := range in {
+		if d.why != "" && is == d.value {
+			sure, why = false, d.why
+		}
+	}
 	original := in[0].first
 	if sure && is == original {
 		return nil, false
@@ -131,7 +137,7 @@ func (c call) answering() (*graph.Value, bool) {
 		v.Origin.Effects = nil // the function itself does not run
 		replaced, inner = c.answer(is, v)
 	} else {
-		c.unclear(v, "a double may answer this call")
+		c.unclear(v, why)
 	}
 	if replaced == yes {
 		replaced = c.reached(v.Origin, start)

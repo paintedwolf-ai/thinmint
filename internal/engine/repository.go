@@ -32,24 +32,23 @@ func input(path string, set *frameworks.Set) bool {
 }
 
 type snapshot struct {
-	root       checkout
-	files      map[string]string
-	oids       map[string]string
-	selected   map[string]bool
-	bad        map[string]bool
-	unread     map[string]string // the warning for each file that was not read
-	tracked    map[string]bool
-	waiting    map[string]waitingFile // tracked files in languages that are not analyzed yet
-	digest     string
-	warnings   []string
-	index      *index.Index
-	code       map[string]index.Code
-	lower      func(string) []*graph.Test
-	outlasting map[string][]graph.Assumption // by surface, what may replace code for longer than one test
-	failed     func() map[string]error
-	support    int
-	workers    int
-	named      *selection
+	root     checkout
+	files    map[string]string
+	oids     map[string]string
+	selected map[string]bool
+	bad      map[string]bool
+	unread   map[string]string // the warning for each file that was not read
+	tracked  map[string]bool
+	waiting  map[string]waitingFile // tracked files in languages that are not analyzed yet
+	digest   string
+	warnings []string
+	index    *index.Index
+	code     map[string]index.Code
+	lower    func(string) []*graph.Test
+	failed   func() map[string]error
+	support  int
+	workers  int
+	named    *selection
 }
 
 func (s *snapshot) allTestsSelected() bool {
@@ -429,7 +428,6 @@ func (s *snapshot) finish() error {
 		}()
 	}
 	wg.Wait()
-	s.outlasting = open.Outlasting()
 	s.code = map[string]index.Code{}
 	for i, path := range paths {
 		c := found[i]

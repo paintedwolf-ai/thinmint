@@ -171,20 +171,6 @@ func (x *Index) Open() *Revision {
 // understood.
 func (r *Revision) UnreadSettings() []string { return r.scan.UnreadSettings() }
 
-// Outlasting lists, for each surface, what in any of the files can replace code
-// for longer than one test. A finding about a test rests on none doing so.
-func (r *Revision) Outlasting() map[string][]graph.Assumption {
-	out := map[string][]graph.Assumption{}
-	for _, path := range slices.Sorted(maps.Keys(r.trees)) {
-		t := r.trees[path]
-		for _, a := range r.scan.Outlasting(t) {
-			lang := t.Surface().Name
-			out[lang] = append(out[lang], lower.Assumption(a))
-		}
-	}
-	return out
-}
-
 // Code says whether a file holds test code.
 type Code struct {
 	Tests, Known bool

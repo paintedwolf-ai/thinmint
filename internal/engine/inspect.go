@@ -109,7 +109,7 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 	reg := Registry()
 	a := newArena()
 	a.domains = fileDomains(tests)
-	a.tracked, a.outlasting = snap.tracked, snap.outlasting
+	a.tracked = snap.tracked
 	testNode := a.wrap(match)
 
 	rep := &FactReport{

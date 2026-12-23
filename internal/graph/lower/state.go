@@ -14,6 +14,7 @@ type state struct {
 	runners  []string // the framework that runs the test, if it is known
 	handling *failure // what the innermost handler caught
 	replaced bool     // a double may answer in the place of any function
+	lasting  string   // why, if that is so from the start
 }
 
 // walker reads the source of one test.
