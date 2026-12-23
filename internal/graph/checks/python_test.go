@@ -30,7 +30,8 @@ const (
 func TestPytestRows(t *testing.T) {
 	t.Parallel()
 	readsSource(t, "py", pythonCall, nil, nil, map[string]reading{
-		"callable": {`pytest.raises(ValueError, f, 1)`, "must_fail(f applied:1 failure:ValueError)"},
+		"callable":   {`pytest.raises(ValueError, f, 1)`, "must_fail(f applied:1 failure:ValueError)"},
+		"deprecated": {`pytest.deprecated_call(f, 1)`, "must_have(f applied:1)?"},
 	})
 	readsSource(t, "py", pythonBlock, nil, nil, map[string]reading{
 		"raises":           {`pytest.raises(ValueError)`, "must_fail(block failure:ValueError)"},
@@ -41,6 +42,8 @@ func TestPytestRows(t *testing.T) {
 		"message or none":  {`pytest.raises(ValueError, match=x)`, "must_fail(block failure:ValueError)?"},
 		"raises checked":   {`pytest.raises(ValueError, check=f)`, "must_fail(block failure:ValueError)?"},
 		"warns":            {`pytest.warns(UserWarning)`, "must_have(block expected:UserWarning)"},
+		"deprecated":       {`pytest.deprecated_call()`, "must_have(block)?"},
+		"says it is":       {`pytest.deprecated_call(match="a+")`, "must_have(block)?"},
 		"numpy warns":      {`testing.assert_warns(UserWarning)`, "must_have(block expected:UserWarning)"},
 		"numpy raises":     {`testing.assert_raises_regex(ValueError, "a+")`, "pattern must_fail(block failure:ValueError expected:a+)"},
 	})
@@ -337,6 +340,9 @@ func TestPythonEqualityRows(t *testing.T) {
 		"approx and no NaN":                         {`self.assertEqual(x, pytest.approx(3, abs=1, nan_ok=False))`, "equal close(x expected:3 tolerance:0 tolerance:1)"},
 		"approx and perhaps NaN":                    {`self.assertEqual(x, pytest.approx(3, nan_ok=y))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)?"},
 		"anything":                                  {`self.assertEqual(x, ANY)`, "(x expected:{})"},
+		"a call":                                    {`self.assertEqual(x, [mock.call(1)])`, "equal(x expected:collection)"},
+		"a call with any":                           {`self.assertEqual(x, [mock.call(ANY)])`, "equal(x expected:collection)?"},
+		"any by name":                               {`self.assertEqual(x, [mock.call(key=ANY)])`, "equal(x expected:collection)?"},
 	})
 }
 
@@ -349,6 +355,7 @@ func TestPythonLibrary(t *testing.T) {
 		"size":                  {`len(x)`, "size"},
 		"output":                {`print(x, file=y)`, "output"},
 		"ends":                  {`sys.exit(1)`, "failure"},
+		"a call":                {`mock.call(1, key=x)`, "pure"},
 		"environment":           {`os.environ.get("A", x)`, "ambient"},
 		"skip":                  {`unittest.SkipTest("why")`, "skip"},
 		"skip without a module": {`pytest.importorskip("numpy", reason="why")`, "skip"},
