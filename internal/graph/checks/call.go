@@ -179,6 +179,22 @@ func (c *call) member(a syntax.Node, name string) found {
 // to the first that stands for several, and those with the name of a parameter.
 // One that is left out is not valid. whole is false if one stands for several.
 func (c *call) positional() (out []syntax.Node, whole bool) {
+	out, whole, _ = c.placed()
+	for _, at := range c.optional {
+		if at >= len(out) || !out[at].Valid() {
+			continue
+		}
+		if k, ok := c.constant(value(out[at])); ok && k.Literal.Form == "null" {
+			c.claimed[out[at]] = true
+			out[at] = syntax.Node{}
+		}
+	}
+	return out, whole
+}
+
+// placed is positional with every null that is written. twice is true if two
+// arguments are for one parameter, which is no call that can be made.
+func (c *call) placed() (out []syntax.Node, whole, twice bool) {
 	whole = true
 	for i, a := range c.arguments {
 		at := len(out)
@@ -198,18 +214,10 @@ func (c *call) positional() (out []syntax.Node, whole bool) {
 		for len(out) <= at {
 			out = append(out, syntax.Node{})
 		}
+		twice = twice || out[at].Valid()
 		out[at] = a
 	}
-	for _, at := range c.optional {
-		if at >= len(out) || !out[at].Valid() {
-			continue
-		}
-		if k, ok := c.constant(value(out[at])); ok && k.Literal.Form == "null" {
-			c.claimed[out[at]] = true
-			out[at] = syntax.Node{}
-		}
-	}
-	return out, whole
+	return out, whole, twice
 }
 
 // linked finds the argument of a later link, or the link itself if it has none
