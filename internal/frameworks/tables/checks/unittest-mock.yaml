@@ -4,6 +4,8 @@ framework: unittest-mock
 surfaces: [py]
 bind: [{import: unittest.mock}, {import: mock}, {provided: pytest_mock.MockerFixture}]
 names:
+  # It holds its arguments, and equals another call whose arguments are equal.
+  call: {effect: pure, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   Mock:
     effect: double
     original: not_called
