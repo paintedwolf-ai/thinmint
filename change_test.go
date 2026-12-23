@@ -268,3 +268,40 @@ func TestRevisionPartialAndOverlappingEvidence(t *testing.T) {
 		t.Fatalf("expected a single supported change, run %+v, groups %+v", r.Run, r.Groups)
 	}
 }
+
+// Change rules compare what a test used to check. A test that was already
+// skipped checked nothing, so no edit to it can lose a check.
+func TestChangeRulesIgnoreTestsAlreadySkipped(t *testing.T) {
+	const skip = "@pytest.mark.skip\n"
+	body := func(lines string) string { return "def test_case():\n" + lines }
+	for _, c := range []struct{ rule, before, after string }{
+		{"T501", body("    assert bump(1) == 2\n"), body("    assert bump(1) > 0\n")},
+		{"T502", body("    assert bump(1) == 2\n"), body("    bump(1)\n")},
+		{"T503", body("    assert bump(1) == 2\n"), skip + body("    assert bump(1) == 2\n    bump(1)\n")},
+		{"T504", body("    assert bump(1) == 2\n    assert bump(2) == 3\n"), body("    assert bump(1) == 2\n")},
+		{"T651", body("    x = bump(1)\n    assert x == 2\n"), body("    x = bump(1)\n    assert x == x\n")},
+		{"T652", body("    assert bump(1) == 2\n"), body("    if muted:\n        return\n    assert bump(1) == 2\n")},
+		{"T653", body("    assert bump(1) > 1\n"), body("    assert bump(1) >= 1\n")},
+	} {
+		t.Run(c.rule, func(t *testing.T) {
+			for _, was := range []struct {
+				mark string
+				want bool
+			}{{"", true}, {skip, false}} {
+				files := func(test string) map[string]string {
+					return map[string]string{
+						"prod.py":      "def bump(n):\n    return n + 1\n",
+						"test_case.py": "import pytest\nfrom prod import bump\n" + test,
+					}
+				}
+				r := scanRevisions(t, files(was.mark+c.before), files(c.after), c.rule)
+				if r.Run.Tests != 1 {
+					t.Fatalf("skipped before %v: compared %d tests, want 1", !was.want, r.Run.Tests)
+				}
+				if got := hasRule(r, c.rule); got != was.want {
+					t.Errorf("skipped before %v: %s reported %v, want %v (groups=%+v)", !was.want, c.rule, got, was.want, r.Groups)
+				}
+			}
+		})
+	}
+}
