@@ -45,12 +45,18 @@ func (c change) returns(t *testing.T, body, rest string) string {
 	for i := range lines {
 		lines[i] = in.indent + lines[i]
 	}
-	source := strings.NewReplacer("BODY", strings.Join(lines, "\n"), "REST", rest).Replace(in.source)
-	surface, ok := language.ForPath(in.path)
+	return returned(changesIn(t, c.surface, strings.NewReplacer("BODY", strings.Join(lines, "\n"), "REST", rest).Replace(in.source)))
+}
+
+// changesIn lowers a file with one test.
+func changesIn(t *testing.T, surface, source string) *graph.Test {
+	t.Helper()
+	path := surrounding[surface].path
+	in, ok := language.ForPath(path)
 	if !ok {
-		t.Fatalf("no surface for %s", in.path)
+		t.Fatalf("no surface for %s", path)
 	}
-	tree, err := syntax.Parse(in.path, surface, []byte(source))
+	tree, err := syntax.Parse(path, in, []byte(source))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +69,7 @@ func (c change) returns(t *testing.T, body, rest string) string {
 	if err != nil || len(tests) != 1 {
 		t.Fatalf("%d tests and %v from\n%s", len(tests), err, source)
 	}
-	return returned(tests[0])
+	return tests[0]
 }
 
 // returned says whether the paths of a test end in a return.
@@ -200,6 +206,24 @@ var changes = []change{
 		controlRest: "func rename(u map[string]int) { _ = len(u) }",
 		changed:     "u := map[string]int{\"n\": 1}\nrename(u)\nif u[\"n\"] == 1 { return }", now: maybe,
 		control: "u := map[string]int{\"n\": 1}\nrename(u)\nif u[\"n\"] == 1 { return }", still: always},
+	{name: "member of a global, and a call that is not resolved", surface: "py",
+		rest:    "class C:\n    pass\nbox = C()",
+		changed: "box.n = 1\nother()\nif box.n == 1:\n    return", now: maybe,
+		control: "own = C()\nown.n = 1\nother()\nif own.n == 1:\n    return", still: always},
+	{name: "member of a global, and a call that is not resolved", surface: "go",
+		rest:    "type C struct{ n int }\nvar box = &C{}\nvar other func()",
+		changed: "box.n = 1\nother()\nif box.n == 1 { return }", now: maybe,
+		control: "own := &C{}\nown.n = 1\nother()\nif own.n == 1 { return }", still: always},
+	{name: "member of a global, and a function that leaves it alone", surface: "py",
+		rest:        "class C:\n    pass\nbox = C()\nlast = C()\ndef other(x):\n    box.n = x",
+		controlRest: "class C:\n    pass\nbox = C()\nlast = C()\ndef other(x):\n    last.n = x",
+		changed:     "box.n = 1\nother(2)\nif box.n == 1:\n    return", now: maybe,
+		control: "box.n = 1\nother(2)\nif box.n == 1:\n    return", still: always},
+	{name: "member of a global, and a function that leaves it alone", surface: "go",
+		rest:        "type C struct{ n int }\nvar box, last = &C{}, &C{}\nfunc other(x int) { box.n = x }",
+		controlRest: "type C struct{ n int }\nvar box, last = &C{}, &C{}\nfunc other(x int) { last.n = x }",
+		changed:     "box.n = 1\nother(2)\nif box.n == 1 { return }", now: maybe,
+		control: "box.n = 1\nother(2)\nif box.n == 1 { return }", still: always},
 	{name: "method that calls one that writes", surface: "py",
 		rest:        pyCounter + "\n    def twice(self):\n        self.inc()\n        self.inc()",
 		controlRest: pyCounter + "\n    def twice(self):\n        self.get()\n        self.get()",
@@ -355,6 +379,26 @@ func TestSizeOfALiteral(t *testing.T) {
 
 // A part that decides what runs and that no rule read is not a part that the
 // source leaves out.
+// What a call may have changed is only a fact where the test looks at it again.
+func TestPlacesThatNothingLooksAt(t *testing.T) {
+	t.Parallel()
+	facts := func(source string) (stand int) {
+		for _, v := range changesIn(t, "py", source).Values {
+			if v.Unknown && strings.HasSuffix(v.Raw, ".size") && v.Kind == "id" {
+				stand++
+			}
+		}
+		return stand
+	}
+	calls := "def test_a():\n    a = make()\n    a.size = 1\n" + strings.Repeat("    a.run()\n", 5)
+	if n := facts(calls + "    assert a.name\n"); n != 0 {
+		t.Errorf("nothing reads the member, and %d values stand for it", n)
+	}
+	if n := facts(calls + "    assert a.size == 1\n"); n == 0 {
+		t.Error("the test reads the member, and nothing says that the calls may have changed it")
+	}
+}
+
 func TestDecidingPartThatWasNotRead(t *testing.T) {
 	t.Parallel()
 	unread := func() st.Option { return st.P(syntax.PartUnread, opaque()) }
