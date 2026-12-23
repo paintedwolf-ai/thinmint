@@ -9,7 +9,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// Load reads the tables of a directory.
+// Load reads the tables of a directory with checks/ and lifecycle/, and no others.
 func Load(path string) (*Set, error) { return load(os.DirFS(path), ".") }
 
 // Match is what the tables say of one name. More than one table can.

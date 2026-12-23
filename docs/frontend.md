@@ -190,6 +190,10 @@ in `tables/checks/`, or a lifecycle row, in `tables/lifecycle/`. Both kinds use
 the same bindings, and one identity may have one of each. Effects that are not
 checks are check rows.
 
+`Extended(path)` adds the tables of a user: one file, or the files directly in a
+directory. A table whose rows have an `effect` is about checks, any other about the
+lifecycle. It can be `like` a built-in table of its kind, and cannot have its name.
+
 ```go
 package checks
 
