@@ -6,4 +6,4 @@ like: jest
 bind:
 - {ambient: true, from: [jest, bun]}
 names:
-  expect: {yields: web-expect}
+  expect: {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: web-expect}

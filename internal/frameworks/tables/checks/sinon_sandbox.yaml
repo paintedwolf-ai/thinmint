@@ -1,0 +1,13 @@
+# https://sinonjs.org/concepts/sandboxes/. Sinon itself is a sandbox too. verify checks every
+# expectation of its mocks.
+framework: sinon-sandbox
+surfaces: [js, ts, tsx]
+bind:
+- import: sinon
+- import: sinon.default
+- chain: sinon-sandbox
+failure: throw
+names:
+  assert: {effect: step, yields: sinon-assert}
+  verify: {effect: check, kind: unknown}
+  verifyAndRestore: verify
