@@ -84,6 +84,8 @@ func TestLoad(t *testing.T) {
 		{"option for a receiver", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, not: [], then: {receiver: m.Scope}}]}", "", "an option cannot change receiver"},
 		{"unknown surface", strings.Replace(head, "[go]", "[cobol]", 1) + "  eq: {effect: check, kind: equal}", "", `there is no surface "cobol"`},
 		{"hook without a time", "", head + "  Setup: {registers: hook, by: call}", "a hook needs when"},
+		{"pattern that is none", "", head + "  T: {registers: test, by: convention, convention: {kind: function, pattern: '^Test('}}", "pattern: "},
+		{"prefix beside a pattern", "", head + "  T: {registers: test, by: convention, convention: {kind: function, prefix: T, pattern: '^T'}}", "a prefix or a pattern"},
 		{"convention without parts", "", head + "  T: {registers: test, by: convention}", "by: convention needs a convention"},
 		{"another name of a row", head + "  eq: {effect: check, kind: equal}\n  same: eq", "", ""},
 		{"another name of another name", head + "  eq: {effect: check, kind: equal}\n  same: eq\n  too: same", "", `"same" is not a row`},
