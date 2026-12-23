@@ -268,7 +268,7 @@ func TestPythonLibrary(t *testing.T) {
 		"environment":           {`os.environ.get("A", x)`, "ambient"},
 		"skip":                  {`unittest.SkipTest("why")`, "skip"},
 		"skip without a module": {`pytest.importorskip("numpy", reason="why")`, "skip"},
-		"skip by an option":     {`pytest.importorskip("numpy", since=x)`, "skip ?"},
+		"skip by no parameter":  {`pytest.importorskip("numpy", since=x)`, "?; "},
 		"file":                  {`open("a", encoding="b")`, "scoped_state"},
 	})
 	readsAs(t, func(e Expression, ok bool) string {
