@@ -25,7 +25,8 @@ type Program struct {
 	globals map[string][]*decl  // variables of the whole program
 	members map[string][]*decl  // assignments to members, by the member's name
 	modules *modules
-	refined map[string]bool // members that some file changes for those that ask for it
+	settled map[string]string // the names of packages outside the tree, by path
+	refined map[string]bool   // members that some file changes for those that ask for it
 
 	answers sync.Map // ask to Identity
 	lines   sync.Map // line to []step
@@ -58,6 +59,8 @@ func New(trees []*syntax.Tree, support map[string][]byte, names Names, unread []
 	p.unread = unread
 	p.link()
 	p.grow()
+	p.rename()
+	p.settle()
 	p.rename()
 	p.words = sync.OnceValue(p.index)
 	p.heirs = sync.OnceValue(p.inherit)
@@ -110,8 +113,8 @@ func (p *Program) link() {
 	}
 }
 
-// rename gives each import the name that the package in the tree states, where
-// the path of a directory does not say it.
+// rename gives each import the name that the package states, or that its
+// uses prove, where the path of a directory does not say it.
 func (p *Program) rename() {
 	q := p.query()
 	for _, f := range p.order {
@@ -123,12 +126,18 @@ func (p *Program) rename() {
 				continue
 			}
 			id := q.imports(f, d.from)
-			if id.space == nil || id.space.name == "" || id.space.name == d.name {
+			name := ""
+			if id.space != nil {
+				name = id.space.name
+			} else if f.namedByPath(d, id) {
+				name = p.settled[id.Module]
+			}
+			if name == "" || name == d.name {
 				continue
 			}
 			names := f.scopes[d.home].names
 			names[d.name] = slices.DeleteFunc(names[d.name], func(other *decl) bool { return other == d })
-			d.name = id.space.name
+			d.name = name
 			names[d.name] = append(names[d.name], d)
 		}
 	}

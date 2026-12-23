@@ -63,7 +63,7 @@ func (q *query) imported(f *file, d *decl) Identity {
 			}
 		}
 		id := q.imports(f, imp)
-		if f.rules.ImportPath.By == language.Directory && id.Outcome == External && !slices.Contains(f.rules.ImportPath.Library.Modules, id.Module) {
+		if f.namedByPath(d, id) && q.settled[id.Module] != d.name {
 			return id.assuming([]Assumption{{Reason: "the package has the name that its path ends with", Name: d.name, At: imp}})
 		}
 		return id

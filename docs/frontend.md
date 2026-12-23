@@ -851,9 +851,11 @@ a path is unknown, and never external. `bundled` names the directories that hold
 copies of other packages under their import paths, such as Go's `vendor`. `tests`
 lists the ends of file names that are only built with the tests beside them, so an
 importer does not see what they declare. `library` lists the modules that come with
-the language, and the version the list is from. The name of such a package is known,
-and for another package outside the tree it is an assumption that its path ends with
-its name. `ignored` lists how the names of files start that no build
+the language, and the version the list is from. The name of such a package is known.
+With `used`, an import that a file does not use is an error. So the name of a package
+outside the tree is among the names that nothing else in the file explains. If the
+files that import it have only one of those in common, that is its name. Otherwise it
+is an assumption that the path ends with the name. `ignored` lists how the names of files start that no build
 reads. With `versioned`, a last part such as `v2` is a version, and the name stands
 before it. A file of the tree with such a name
 is meant only if it is in the source root of the importing file. Elsewhere the path

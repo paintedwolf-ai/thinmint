@@ -83,3 +83,43 @@ func TestCart(t *testing.T) {
 		t.Errorf("the local is taken for the variable of the package")
 	}
 }
+
+// An unused import does not compile, so uses can prove what a package outside
+// the tree is called. Where they leave two names, the path only suggests one.
+func TestGoPackageNames(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"the only name that nothing declares": {
+			map[string]string{"a.go": "package m\n\nimport \"x.org/check\"\n\nvar local struct{ F int }\n\nfunc F() {\n\tcheck.Do() //1\n\t_ = local.F\n}\n"},
+			"external x.org/check.Do"},
+		"another name than the path has": {
+			map[string]string{"a.go": "package m\n\nimport \"x.org/go-check.v3\"\n\nfunc F() {\n\tcheck.Do() //1\n}\n"},
+			"external x.org/go-check.v3.Do"},
+		"two packages and two names": {
+			map[string]string{"a.go": "package m\n\nimport (\n\t\"x.org/check\"\n\t\"x.org/other\"\n)\n\nfunc F() {\n\tcheck.Do() //1\n\tother.Do()\n}\n"},
+			"external x.org/check.Do assumed"},
+		"another file has only one of the two": {
+			map[string]string{
+				"a.go": "package m\n\nimport (\n\t\"x.org/check\"\n\t\"x.org/other\"\n)\n\nfunc F() {\n\tcheck.Do() //1\n\tother.Do()\n}\n",
+				"b.go": "package m\n\nimport \"x.org/other\"\n\nfunc G() { other.Do() }\n",
+			},
+			"external x.org/check.Do"},
+		"another file imports it with another": {
+			map[string]string{
+				"a.go": "package m\n\nimport (\n\t\"x.org/check\"\n\t\"x.org/other\"\n)\n\nfunc F() {\n\tcheck.Do() //1\n\tother.Do()\n}\n",
+				"b.go": "package m\n\nimport (\n\t\"x.org/check\"\n\t\"x.org/third\"\n)\n\nfunc G() {\n\tcheck.Do()\n\tthird.Do()\n}\n",
+			},
+			"external x.org/check.Do"},
+		"a name that no file read declares": {
+			map[string]string{"a.go": "package m\n\nimport \"x.org/check\"\n\nfunc F() {\n\tcheck.Do() //1\n\telsewhere.Do()\n}\n"},
+			"external x.org/check.Do assumed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c.files["go.mod"] = "module ex.com/m\n"
+			expect(t, project(t, nil, c.files), "a.go", []want{{"//1", "check.Do", c.want}})
+		})
+	}
+}
