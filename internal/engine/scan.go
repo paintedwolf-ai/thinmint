@@ -663,27 +663,57 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	return ""
 }
 
-// sibling is the reason of a test that is the same, in a file where another one
-// is not. Only the rules that compare tests are asked about it.
+// sibling is the reason of a test that is the same, while one that it is compared
+// with is not. Only the rules that compare tests are asked about it.
 const sibling = "sibling"
 
-// changeReasons gives the reason for each test of a file. Some rules compare the
-// tests of a file with each other, so when one of them changed, appeared or went
-// away, the others can get another answer too.
+// changeReasons gives the reason for each test of a file. Some rules compare
+// tests with each other, so when one of them changed, appeared or went away,
+// those it is compared with can get another answer too.
 func changeReasons(tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, reason func(*graph.Test) string) map[*graph.Test]string {
 	out := map[*graph.Test]string{}
 	stay := map[*graph.Test]bool{}
-	touched := false
-	for _, t := range tests {
-		out[t] = reason(t)
-		stay[paired[t]] = true
-		touched = touched || out[t] != ""
+	touched := map[string]bool{}
+	touch := func(t *graph.Test) {
+		for _, key := range comparedAs(t) {
+			touched[key] = true
+		}
 	}
-	touched = touched || slices.ContainsFunc(previous, func(t *graph.Test) bool { return !stay[t] })
+	for _, t := range tests {
+		prev := paired[t]
+		out[t], stay[prev] = reason(t), true
+		if out[t] != "" {
+			touch(t)
+			touch(prev)
+		}
+	}
+	for _, t := range previous {
+		if !stay[t] {
+			touch(t)
+		}
+	}
 	for t, why := range out {
-		if touched && why == "" {
+		if why == "" && slices.ContainsFunc(comparedAs(t), func(key string) bool { return touched[key] }) {
 			out[t] = sibling
 		}
+	}
+	return out
+}
+
+// comparedAs names the family and the table of a test, alike in both revisions.
+func comparedAs(t *graph.Test) []string {
+	if t == nil {
+		return nil
+	}
+	var out []string
+	if key := bucket(t); key != "" {
+		if op := producer(t).Origin; op != nil && op.StableTarget != "" {
+			key = op.StableTarget // the target holds an offset, which moves
+		}
+		out = append(out, "family\x00"+key)
+	}
+	if len(t.Parameters) > 0 {
+		out = append(out, digest("table", scopedKey(t, ""), string(t.DeclarationHash[:])))
 	}
 	return out
 }
