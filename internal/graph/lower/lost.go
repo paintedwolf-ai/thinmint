@@ -63,7 +63,7 @@ func (l *loss) value(s *slot, was *graph.Value, from int) *graph.Value {
 	writers := l.writers(from)
 	v := &graph.Value{Span: writers[0].Span, Kind: "id", Raw: s.title(), Type: was.Type, Unknown: true, PossibleWriter: writers[0].Origin, Deps: append(writers, was)}
 	l.values[key] = l.state.keep(v)
-	l.state.about[v] = about{stands: true, was: was}
+	l.state.about[v] = about{was: was}
 	return v
 }
 

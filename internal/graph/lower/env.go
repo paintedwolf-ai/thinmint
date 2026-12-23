@@ -148,7 +148,6 @@ type about struct {
 	bound    int           // how often a name was given it
 	read     bool          // a name that holds it was read
 	record   bool          // a literal of a structure
-	stands   bool          // it only says that code may have changed what was there
 	sized    *extents      // how many elements it has, though they may have changed
 	results  []syntax.Node // the types that the function declares for each result
 	ordered  bool          // every two values of its type have an order

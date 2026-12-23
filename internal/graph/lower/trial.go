@@ -59,7 +59,6 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	}
 	w.relies.add(t.Assumed...)
 	w.closes(body)
-	w.settle()
 	share(w.members, w.perhaps)
 	for _, one := range w.members {
 		one.BuildFlows()
