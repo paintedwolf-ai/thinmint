@@ -1,5 +1,6 @@
 # pytest-mock 3.17, src/pytest_mock/plugin.py: the fixture mocker. Each patch starts at once
-# and lasts until the fixture ends. A call gives the mock itself, and `with` does not end it.
+# and lasts until the fixture ends. class_mocker, module_mocker, package_mocker and
+# session_mocker have the same type and outlive the test. A call gives the mock itself, and `with` does not end it.
 # Its classes are those of unittest.mock, whose table binds this value too.
 framework: pytest-mock
 surfaces: [py]
@@ -8,7 +9,7 @@ names:
   patch:
     effect: double
     replaces: {argument: 0}
-    during: test
+    during: provider
     original: not_called
     returns: given
     gives: unittest-mock
@@ -27,7 +28,7 @@ names:
   patch.object:
     effect: double
     replaces: {object: 0, member: 1}
-    during: test
+    during: provider
     original: not_called
     returns: given
     gives: unittest-mock
@@ -43,8 +44,8 @@ names:
     - {at: [{argument: 3}, {argument: spec}], not: [{literal: "null"}, false], then: {members: fixed}}
     - {at: [{argument: 5}, {argument: spec_set}], not: [{literal: "null"}, false], then: {members: fixed}}
     - {at: [{argument: 6}, {argument: autospec}], not: [{literal: "null"}, false], then: {members: fixed}}
-  patch.dict: {effect: scoped_state, during: test, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  patch.dict: {effect: scoped_state, during: provider, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   # It calls what it replaces, and passes on the value or the exception.
-  spy: {effect: double, replaces: {object: 0, member: 1}, during: test, original: called, returns: given, gives: unittest-mock, members: fixed}
+  spy: {effect: double, replaces: {object: 0, member: 1}, during: provider, original: called, returns: given, gives: unittest-mock, members: fixed}
   stub: {effect: double, original: not_called, yields: unittest-mock, members: fixed, operands: [{message: name}]}
   stopall: {effect: double, ends: all}
