@@ -9,14 +9,22 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// checked pairs a check emitted from a compound condition with the condition
+// it tests so verdict splitting only records failures on paths where that check
+// ran and did not hold.
+type checked struct {
+	check     *graph.Check
+	condition *graph.Value
+}
+
 // verdictOf is a value that tells how a comparison ended. A branch on it that
 // fails the test is a check with the meaning of the comparison.
 type verdictOf struct {
 	step       checks.Step
 	subject    *graph.Value
 	operands   []*graph.Value
-	difference bool           // the value is empty exactly if the comparison held
-	checks     []*graph.Check // the comparison was a check already, or several
+	difference bool      // the value is empty exactly if the comparison held
+	checks     []checked // the comparison was a check already, or several
 }
 
 // verdict finds the comparison that decides a condition. held is what the
@@ -85,7 +93,7 @@ func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 	v := r.made(n, "call")
 	made := r.parts[s.At]
 	if all := r.test.Checks; len(made) == 0 && len(all) > 0 && all[len(all)-1].Span == r.span(s.At) {
-		made = all[len(all)-1:]
+		made = []checked{{check: all[len(all)-1]}}
 	}
 	if len(made) > 0 {
 		r.about[v] = about{verdict: &verdictOf{checks: made}}

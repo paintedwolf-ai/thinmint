@@ -709,16 +709,30 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 	return yes, no
 }
 
-// failedOn notes on every path of a flow that a check failed and the test went
-// on.
-func (w *ways) failedOn(f *flow, c *graph.Check) {
-	if !f.live() || c.Fatal {
+// failedOn notes on each path of a flow where c ran and did not hold that c
+// failed and the test went on.
+func (w *state) failedOn(f *flow, c checked) {
+	if !f.live() || c.check.Fatal {
 		return
 	}
-	outer := w.now
-	w.now = *f
-	w.recordFailure(c.Span, c)
-	*f, w.now = w.now, outer
+	f.paths = slices.Clone(f.paths)
+	for i := range f.paths {
+		p := &f.paths[i]
+		if p.last.has(c.check, map[*event]verdict{}) != yes {
+			continue
+		}
+		if c.condition != nil {
+			if is, known := w.truth(p, c.condition); known && is {
+				continue
+			}
+		}
+		if p.last.hasFailedCheck(c.check, map[*event]bool{}) {
+			continue
+		}
+		w.cost.Work++
+		w.recordOn(p, &graph.Exit{Kind: byFailure, Region: w.region, Span: c.check.Span, Check: c.check, Unconditional: !w.conditional})
+		p.failed = w.level
+	}
 }
 
 // fork starts a region whose end joins several flows, and returns the values

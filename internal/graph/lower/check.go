@@ -69,7 +69,7 @@ func (r *reading) each(s checks.Step, parts []conjunct) *graph.Value {
 		from := len(r.test.Checks)
 		r.check(s, p.holds, nil)
 		p.places(r.test.Checks[from], s.At, r.state)
-		r.parts[s.At] = append(r.parts[s.At], r.test.Checks[from])
+		r.parts[s.At] = append(r.parts[s.At], checked{check: r.test.Checks[from], condition: p.holds})
 		if !failing(s.Row) && i+1 < len(parts) && r.now.live() {
 			yes, no := r.split(p.holds)
 			if no.live() {
@@ -198,7 +198,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 	if of != nil && len(of.checks) > 0 && !held {
 		// The check has failed on every path that comes here.
 		for _, c := range of.checks {
-			c.Fatal = c.Fatal || fatal
+			c.check.Fatal = c.check.Fatal || fatal
 		}
 		if w.watched == 0 {
 			w.out, w.now = w.out[:from], flow{env: w.now.env.push()}
