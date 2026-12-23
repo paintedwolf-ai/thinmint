@@ -48,36 +48,46 @@ func (e *env) covers(at int) bool { return at>>(cellBits*(e.levels+1)) == 0 }
 // get is what a slot holds. If code may have changed that, it now is an unknown
 // value.
 func (e *env) get(s *slot) *graph.Value {
-	v, at, by := e.last(s)
-	if v == nil || by == nil {
+	v, at, lost := e.last(s)
+	if v == nil || len(lost) == 0 {
 		return v
 	}
-	v = by.value(s, v, at)
-	e.set(s, v, by.at)
-	by.ways.hold(holder{s, v}, v, 0)
+	v = value(lost, s, v, at)
+	e.set(s, v, lost[0].at)
+	lost[0].ways.hold(holder{s, v}, v, 0)
 	return v
 }
 
 // kept is what a slot holds if no code may have changed it, and nil otherwise.
 func (e *env) kept(s *slot) *graph.Value {
-	if v, _, by := e.last(s); by == nil {
+	if v, _, lost := e.last(s); len(lost) == 0 {
 		return v
 	}
 	return nil
 }
 
-// last is what a slot held last, since when, and what may have changed it after.
-func (e *env) last(s *slot) (v *graph.Value, at int, by *loss) {
+// last is what a slot held last, since when, and what may have changed it after,
+// the last first.
+func (e *env) last(s *slot) (v *graph.Value, at int, lost []pending) {
 	v, at = s.first, s.since
 	if c := e.cell(s); c.slot != nil {
 		v, at = c.value, c.at
 	}
-	if s.losses != nil {
-		if l := e.cell(s.losses).loss; l != nil && l.at > at && l.reaches(s, at) {
-			return v, at, l
+	add := func(of *slot) {
+		if l := (pending{e.cell(of).loss, of}); l.loss != nil && l.at > at && l.reaches(s, at) {
+			lost = append(lost, l)
 		}
 	}
-	return v, at, nil
+	if s.losses != nil {
+		add(s.losses)
+	}
+	for o := s.also; o != nil; o = o.next {
+		add(o.slot)
+	}
+	if len(lost) > 1 {
+		slices.SortFunc(lost, func(a, b pending) int { return cmp.Compare(b.at, a.at) })
+	}
+	return v, at, lost
 }
 
 // unset says that a variable is not declared yet at this point. Nothing on such
