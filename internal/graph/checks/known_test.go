@@ -36,10 +36,30 @@ fun test(m: Shop, n: Int) {
 }
 `
 
+// typed gets the names of a framework from what a file imports, and the types from
+// the resolver.
+type typed struct {
+	Names
+	program *resolve.Program
+}
+
+func (w typed) Type(n syntax.Node) resolve.Identity { return w.program.Type(n) }
+func (w typed) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
+	return w.program.Kinds(n)
+}
+func (w typed) Declares(class syntax.Node) []syntax.Node { return w.program.Declares(class) }
+func (w typed) Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
+	return w.program.Lineage(class)
+}
+
 // TestAssumesNoMatcher reads values whose types show that they are no matchers,
 // and others that a matcher could still be.
 func TestAssumesNoMatcher(t *testing.T) {
 	t.Parallel()
+	names := map[string]Names{
+		"java": through("java", "", "org.hamcrest.MatcherAssert", "org.hamcrest.Matchers"),
+		"kt":   extended("kt", "io.mockk", "io.mockk.MockKVerificationScope", "io.mockk.MockKMatcherScope"),
+	}
 	for _, c := range []struct {
 		surface, file, source string
 		assumed               bool
@@ -66,7 +86,7 @@ func TestAssumesNoMatcher(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e, ok := Read(Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set, nil), Set: set}, expressionAt(tree.Root(), strings.Index(c.file, "HERE")))
+		e, ok := Read(Context{Program: typed{names[c.surface], resolve.New([]*syntax.Tree{tree}, nil, set, nil)}, Set: set}, expressionAt(tree.Root(), strings.Index(c.file, "HERE")))
 		if !ok || len(e.Steps) != 1 {
 			t.Errorf("%s: not read: %+v", c.source, e)
 			continue
