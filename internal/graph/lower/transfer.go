@@ -87,7 +87,7 @@ func (w *walker) throw(n syntax.Node, value *graph.Value) {
 		if source.Kind() == syntax.Call {
 			source = source.One(syntax.PartCallee)
 		}
-		if id := w.Identity(source); id.Outcome != resolve.Unknown {
+		if id := typed(w.Identity(source)); id.Outcome != resolve.Unknown {
 			l.failure = failure{types: []resolve.Identity{id}}
 		}
 		if row := w.Row(source); row != nil && row.Effect == "skip" {
