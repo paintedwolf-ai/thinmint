@@ -8,7 +8,7 @@ pairs:
   control:
     expect: [clear]
   unknown:
-    expect: [clear, unknown]
+    expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):
     return x + 1
@@ -29,7 +29,9 @@ from prod import compute
 
 
 def test_a():
-    rows = enumerate([])
+    rows = enumerate(["a"])
+    for row in rows:
+        pass
     for row in rows:
         return
     assert compute(1) == 2
@@ -38,12 +40,12 @@ def compute(x):
     return x + 1
 -- py/unknown/test_a.py --
 from prod import compute
+from outside import look
 
 
 def test_a():
     rows = enumerate(["a"])
-    for row in rows:
-        pass
+    look(rows)
     for row in rows:
         return
     assert compute(1) == 2

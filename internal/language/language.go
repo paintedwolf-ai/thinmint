@@ -320,7 +320,8 @@ type FailureTypes struct {
 	Root      string              `doc:"root,required"`
 	Assertion string              `doc:"assertion"` // empty when a failed assertion has no type
 	Parents   map[string][]string `doc:"parents"`
-	Chosen    []string            `doc:"chosen"` // types whose constructor gives one of the types below them if it gets two arguments or more
+	Chosen    []string            `doc:"chosen"`   // types whose constructor gives one of the types below them if it gets two arguments or more
+	Division  string              `doc:"division"` // what a division of whole numbers by zero throws, if it has a type
 }
 
 //go:embed *.yaml
