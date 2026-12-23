@@ -131,7 +131,7 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 
 // computes says that a value follows from literals of one kind by arithmetic or
 // a comparison, which no code of the project takes part in.
-func (w *state) computes(v *graph.Value) bool {
+func (w *knowledge) computes(v *graph.Value) bool {
 	form := ""
 	var only func(*graph.Value) bool
 	only = func(v *graph.Value) bool {

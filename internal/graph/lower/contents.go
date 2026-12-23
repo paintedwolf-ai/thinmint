@@ -36,7 +36,7 @@ type part struct {
 
 // itemKey names the slot of an element. Where the elements of a map are its
 // members, both ways to write one lead to the same slot.
-func (w *state) itemKey(form, value string) string {
+func (w *knowledge) itemKey(form, value string) string {
 	if form == "text" && w.rules.MemberKeys == language.Yes {
 		return value
 	}
@@ -45,7 +45,7 @@ func (w *state) itemKey(form, value string) string {
 
 // parts lists what a literal collection holds, and whether the source writes the
 // keys.
-func (w *state) parts(v *graph.Value) (out []part, keyed bool) {
+func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
 	at, placed := 0, true
 	for _, a := range v.Args {
 		p := part{value: a}
@@ -80,7 +80,7 @@ func (w *state) parts(v *graph.Value) (out []part, keyed bool) {
 // entryOf finds the element with a key in a literal collection. Of several with
 // one key the last counts. A name as a key can be a constant if the source does
 // not say that it names a field.
-func (w *state) entryOf(v *graph.Value, key string) *graph.Value {
+func (w *knowledge) entryOf(v *graph.Value, key string) *graph.Value {
 	if v.Kind != collectionKind || v.Name == "set" {
 		return nil
 	}
@@ -100,7 +100,7 @@ func (w *state) entryOf(v *graph.Value, key string) *graph.Value {
 }
 
 // size bounds how many elements a value has.
-func (w *state) size(v *graph.Value) (least, most int) {
+func (w *knowledge) size(v *graph.Value) (least, most int) {
 	if v == nil {
 		return 0, -1
 	}
@@ -163,7 +163,7 @@ func (w *state) size(v *graph.Value) (least, most int) {
 }
 
 // counts notes that a value goes through n numbers.
-func (w *state) counts(v *graph.Value, n int) {
+func (w *knowledge) counts(v *graph.Value, n int) {
 	known := w.about[v]
 	known.sized = &extents{n, n}
 	w.about[v] = known
@@ -171,7 +171,7 @@ func (w *state) counts(v *graph.Value, n int) {
 }
 
 // whole is the number that a literal writes out, if it has no fraction.
-func (w *state) whole(v *graph.Value) (int, bool) {
+func (w *knowledge) whole(v *graph.Value) (int, bool) {
 	l := w.about[v].literal
 	if l == nil || !l.Complete || l.Form != "number" {
 		return 0, false
@@ -182,7 +182,7 @@ func (w *state) whole(v *graph.Value) (int, bool) {
 
 // between is how many whole numbers lie from a first one, or 0, up to an end that
 // is not among them, in steps of a third, or 1.
-func (w *state) between(bounds []*graph.Value) (int, bool) {
+func (w *knowledge) between(bounds []*graph.Value) (int, bool) {
 	from, step := 0, 1
 	var n []int
 	for _, b := range bounds {
@@ -210,7 +210,7 @@ func (w *state) between(bounds []*graph.Value) (int, bool) {
 }
 
 // shortest is the size of values that are gone through side by side.
-func (w *state) shortest(values []*graph.Value) (least, most int) {
+func (w *knowledge) shortest(values []*graph.Value) (least, most int) {
 	most = -1
 	for i, v := range values {
 		l, m := w.size(v)
@@ -225,7 +225,7 @@ func (w *state) shortest(values []*graph.Value) (least, most int) {
 }
 
 // items are the elements of a value in order, if it is known what they are.
-func (w *state) items(v *graph.Value) []*graph.Value {
+func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	for v != nil && w.about[v].stands != nil {
 		v = w.about[v].stands
 	}
@@ -239,7 +239,7 @@ func (w *state) items(v *graph.Value) []*graph.Value {
 }
 
 // copied says that code which is given a value gets one of its own.
-func (w *state) copied(v *graph.Value) bool {
+func (w *knowledge) copied(v *graph.Value) bool {
 	kind := language.Collection
 	if w.about[v].record {
 		kind = language.Record
@@ -248,7 +248,7 @@ func (w *state) copied(v *graph.Value) bool {
 }
 
 // isRecord says that a literal makes a structure whose fields are a part of it.
-func (w *state) isRecord(n syntax.Node) bool {
+func (w *knowledge) isRecord(n syntax.Node) bool {
 	if n.Attr(syntax.AttrForm) == "record" {
 		return true
 	}
@@ -256,17 +256,17 @@ func (w *state) isRecord(n syntax.Node) bool {
 	if n.Attr(syntax.AttrForm) != "" || !t.Valid() || !t.One(syntax.PartName).Valid() {
 		return false
 	}
-	id := w.Identity(t.One(syntax.PartName))
+	id := w.names.Identity(t.One(syntax.PartName))
 	return id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
 }
 
 // madeOf is the class that a literal states, if it is in the tree.
-func (w *state) madeOf(n syntax.Node) *resolve.Identity {
+func (w *knowledge) madeOf(n syntax.Node) *resolve.Identity {
 	t := n.One(syntax.PartType)
 	if !t.Valid() || !t.One(syntax.PartName).Valid() {
 		return nil
 	}
-	id := w.Identity(t.One(syntax.PartName))
+	id := w.names.Identity(t.One(syntax.PartName))
 	if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Class {
 		return nil
 	}
