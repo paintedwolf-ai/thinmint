@@ -302,7 +302,6 @@ func (r Registry) Schema() []byte {
 		"span":          ref("text"),
 		"witness_type":  ref("text"),
 		"witness_value": obj{"type": "string"},
-		"waits":         ref("text"),
 	}, "name", "surface", "expect", "files")
 	rule := mapping(obj{
 		"id": pattern(ruleID.String()), "title": ref("text"), "scope": enum(slices.Sorted(maps.Keys(r.Scopes))...),
@@ -312,7 +311,6 @@ func (r Registry) Schema() []byte {
 		"advice_variants": obj{"type": "object", "minProperties": 1, "additionalProperties": ref("text")},
 		"select":          ref("selector"),
 		"witness":         enum(slices.Sorted(maps.Keys(r.Witnesses))...),
-		"unsupported":     obj{"type": "object", "minProperties": 1, "additionalProperties": ref("text")},
 		"examples":        seq(example),
 	}, "id", "title", "scope", "severity", "claim", "risk", "advice", "select", "witness")
 	types := append(slices.Sorted(maps.Keys(r.Fields)), "Count")

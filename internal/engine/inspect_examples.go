@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -130,13 +129,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		surfControl := map[string]bool{}
 		shown := map[string]bool{} // the surface has an example
 		wrong := map[string]bool{} // an example there failed
-		gaps := map[string][]string{}
-		for _, surface := range slices.Sorted(maps.Keys(rule.Unsupported)) {
-			if !slices.Contains(measured, surface) && !waits[surface] {
-				rep.Total++
-				rep.Failures = append(rep.Failures, ExampleFailure{RuleID: rule.ID, Surface: surface, Expect: "surface", Got: "invalid_surface", Detail: fmt.Sprintf("unknown surface %q", surface)})
-			}
-		}
 		for _, ex := range rule.Examples {
 			switch ex.Expect {
 			case "match":
@@ -393,13 +385,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			} else if dummyReport.Run.Unknown > 0 {
 				got = "unknown"
 			}
-			if ex.Waits != "" && got == "unknown" {
-				if !slices.Contains(gaps[ex.Surface], ex.Waits) {
-					gaps[ex.Surface] = append(gaps[ex.Surface], ex.Waits)
-				}
-				rep.Open++
-				continue
-			}
 			if got != ex.Expect {
 				detail := ""
 				if got == "unknown" {
@@ -452,10 +437,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					continue
 				}
 			}
-			if ex.Waits != "" {
-				fail("holds", "the example holds, so remove what it waits for: "+ex.Waits)
-				continue
-			}
 			if ex.Expect == "match" {
 				surfMatch[ex.Surface] = true
 			} else if ex.Expect == "clear" {
@@ -464,24 +445,11 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			rep.Passed++
 		}
 		for _, surface := range measured {
-			reason := rule.Unsupported[surface]
-			if reason != "" && slices.ContainsFunc(rule.Examples, func(ex query.Example) bool { return ex.Surface == surface && ex.Expect == "match" }) {
-				rep.Total++
-				rep.Failures = append(rep.Failures, ExampleFailure{RuleID: rule.ID, Surface: surface, Expect: "unsupported", Got: "has_match", Detail: "an example expects a match, so say there what it waits for, and remove the reason " + strconv.Quote(reason)})
-				reason = ""
-			}
 			switch {
 			case wrong[surface]:
 				cov.Missing = append(cov.Missing, surface)
 			case surfMatch[surface] && surfControl[surface]:
 				cov.Supported = append(cov.Supported, surface)
-				if len(gaps[surface]) > 0 {
-					cov.Gaps[surface] = gaps[surface]
-				}
-			case reason != "":
-				cov.Unsupported[surface] = reason
-			case len(gaps[surface]) > 0:
-				cov.Unsupported[surface] = strings.Join(gaps[surface], " ")
 			default:
 				cov.Missing = append(cov.Missing, surface)
 			}
