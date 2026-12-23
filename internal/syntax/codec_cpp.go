@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	cppNames = namesOf("cpp")
+	cppNames = namesIn("cpp")
 
 	cppConversion, cppIdentifier, cppEllipsis  = cppNames.kind("operator_cast"), cppNames.kind("identifier"), cppNames.kind("'...'")
 	cppCompound, cppExpression, cppDeclaration = cppNames.kind("compound_statement"), cppNames.kind("expression_statement"), cppNames.kind("declaration")

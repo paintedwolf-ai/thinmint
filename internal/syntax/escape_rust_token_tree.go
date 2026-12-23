@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	rustNames = namesOf("rust")
+	rustNames = namesIn("rust")
 
 	rustBar                    = rustNames.kind("'|'")
 	rustArrayExpression        = rustNames.kind("array_expression")

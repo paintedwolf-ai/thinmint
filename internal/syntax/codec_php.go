@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	phpNames = namesOf("php")
+	phpNames = namesIn("php")
 
 	phpInteger, phpQuoted, phpShell = phpNames.kind("integer"), phpNames.kind("string"), phpNames.kind("shell_command_expression")
 	phpContent, phpEscaped          = phpNames.kind("string_content"), phpNames.kind("escape_sequence")
