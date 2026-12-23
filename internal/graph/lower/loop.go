@@ -341,11 +341,12 @@ func (l *looping) carried() {
 // the arguments that the test program is started with. Nothing says so of what a call gives that is not read, of what the
 // test is given, or of a name that is not declared.
 func (w *knowledge) mayBeEmpty(v *graph.Value, seen map[*graph.Value]bool) bool {
-	switch {
-	case v == nil || v.IterKind == graph.IteratorUnknown:
+	if v == nil || v.IterKind == graph.IteratorUnknown || seen[v] {
 		return false
-	case seen[v]:
-		return true // or the answer is no already
+	}
+	seen[v] = true
+	defer delete(seen, v)
+	switch {
 	case w.about[v].stands != nil:
 		return w.mayBeEmpty(w.about[v].stands, seen)
 	case v.Kind == "comprehension" && len(v.Args) > 0:
@@ -355,7 +356,6 @@ func (w *knowledge) mayBeEmpty(v *graph.Value, seen map[*graph.Value]bool) bool 
 	case v.Unknown:
 		return false
 	case v.IterKind != graph.IteratorNone:
-		seen[v] = true
 		return !slices.ContainsFunc(v.IterSources, func(of *graph.Value) bool {
 			least, _ := w.size(of)
 			return least == 0 && !w.mayBeEmpty(of, seen)

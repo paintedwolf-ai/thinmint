@@ -35,13 +35,15 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		value = value.Args[0] // the call stands for the first of its results
 	}
 	op.Returned = value
-	if value.Kind == collectionKind || value.Kind == "null" && c.test.Lang == "go" {
+	if value.Kind == collectionKind {
 		least, most := c.size(value)
-		if value.Kind == "null" {
-			least, most = 0, 0
-		}
 		known := c.about[v]
 		known.sized = &extents{least, most}
+		c.about[v] = known
+	} else if value.Kind == "null" && !slices.Contains(c.rules.FailureOperations, "iterate") &&
+		len(op.ResultTypes) > 0 && (op.ResultTypes[0] == "slice" || op.ResultTypes[0] == "map") {
+		known := c.about[v]
+		known.sized = &extents{0, 0}
 		c.about[v] = known
 	}
 	op.Summary.Outputs = []*graph.Output{c.output(v, value)}

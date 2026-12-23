@@ -83,9 +83,12 @@ func captureLoopBound(v *Value, returns []*Value, body []event) {
 			}
 		}
 		if pure && !valueMayDependOnAny(returns[0], v.Args, 0) {
-			if returns[0].iterationBound == mayBeEmpty || startsWith(returns[0]) {
+			switch {
+			case returns[0].iterationBound == mayBeEmpty || startsWith(returns[0]):
 				v.iterationBound = mayBeEmpty
-			} else {
+			case nilEmptyCollection(v, returns[0]):
+				v.iterationBound = empty
+			default:
 				v.iterationBound = iterations(returns[0])
 			}
 			return
@@ -270,6 +273,14 @@ func interval(first, last int64, inclusive bool) cardinality {
 	return multiple
 }
 
+// nilEmptyCollection reports whether a call returns a null literal with a
+// resolved slice or map result type (excluding channels and array pointers).
+func nilEmptyCollection(call, ret *Value) bool {
+	return ret != nil && ret.Kind == "null" && call != nil && call.Origin != nil &&
+		len(call.Origin.ResultTypes) > 0 &&
+		(call.Origin.ResultTypes[0] == "slice" || call.Origin.ResultTypes[0] == "map")
+}
+
 // startsWith says that a value is the arguments of the program, which can be none.
 // The text of the source is enough here only because this file goes with the old
 // front end.
@@ -287,11 +298,6 @@ func iterations(v *Value) cardinality {
 	}
 	ad := adapterForPath(v.Path)
 	switch v.Kind {
-	case "null":
-		if strings.HasSuffix(v.Path, ".go") {
-			return empty
-		}
-		return opaque
 	case "collection":
 		if ad != nil && ad.collectionCardinality != nil {
 			if c, ok := ad.collectionCardinality(v); ok {

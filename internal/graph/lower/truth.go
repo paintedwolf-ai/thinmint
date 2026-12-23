@@ -104,7 +104,7 @@ type conjunct struct{ holds, written *graph.Value }
 
 // conjuncts splits a condition into those that must all hold for it to be true,
 // or to be false. Neither a or b holds only if both do not.
-func (m maker) conjuncts(at syntax.Node, v *graph.Value, truth bool) (out []conjunct) {
+func (m *maker) conjuncts(at syntax.Node, v *graph.Value, truth bool) (out []conjunct) {
 	type asked struct {
 		of    *graph.Value
 		truth bool
