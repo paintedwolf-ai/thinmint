@@ -243,7 +243,8 @@ func (w walker) home(scope string, at place) syntax.Node {
 func (w walker) function(n syntax.Node, at place) {
 	d := &decl{kind: function, name: n.Name(), node: n, from: n, home: w.home("", at), macro: n.Attr(syntax.AttrSpace) == "macro"}
 	receiver := n.One(syntax.PartReceiver)
-	extends := receiver.Valid() && receiver.One(syntax.PartType).Valid() && !w.isSelf(receiver.One(syntax.PartTarget))
+	extends := receiver.Valid() && receiver.One(syntax.PartType).Valid() &&
+		(w.rules.ImportPath.By == language.Declared || !w.isSelf(receiver.One(syntax.PartTarget)))
 	if extends {
 		d.typ = receiver.One(syntax.PartType)
 		w.added = append(w.added, d)
