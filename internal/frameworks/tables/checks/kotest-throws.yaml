@@ -1,0 +1,24 @@
+# Kotest's checks of what a block throws. An AssertionError that the type argument does
+# not cover is thrown on, so it fails the test like the check itself.
+framework: kotest
+surfaces: [kt]
+bind: [{import: io.kotest.assertions.throwables}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  shouldThrow: {effect: check, use: must_fail, accepts_type: subtype, subject: block, operands: [{failure: {type_argument: 0}}], returns: failure}
+  shouldThrowUnit: shouldThrow
+  shouldThrowExactly: {effect: check, use: must_fail, accepts_type: exact, subject: block, operands: [{failure: {type_argument: 0}}], returns: failure}
+  shouldThrowExactlyUnit: shouldThrowExactly
+  shouldThrowAny: {effect: check, use: must_fail, subject: block, operands: [{failure: {value: kotlin.Throwable}}], returns: failure}
+  shouldThrowAnyUnit: shouldThrowAny
+  shouldThrowMessage: {effect: check, use: must_fail, kind: equal, view: message, subject: block, operands: [{failure: {value: kotlin.Throwable}}, {expected: 0}], returns: failure}
+  shouldThrowWithMessage: {effect: check, use: must_fail, accepts_type: subtype, kind: equal, view: message, subject: block, operands: [{failure: {type_argument: 0}}, {expected: 0}], returns: failure}
+  shouldThrowUnitWithMessage: shouldThrowWithMessage
+  # Any other failure is thrown on, so none passes.
+  shouldNotThrowAny: {effect: check, use: must_not_fail, subject: block, returns: result}
+  shouldNotThrowAnyUnit: shouldNotThrowAny
+  shouldNotThrow: shouldNotThrowAny
+  shouldNotThrowUnit: shouldNotThrowAny
+  shouldNotThrowExactly: shouldNotThrowAny
+  shouldNotThrowExactlyUnit: shouldNotThrowAny

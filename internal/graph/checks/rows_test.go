@@ -13,12 +13,12 @@ import (
 
 // given resolves each name that a test lists to the import, or to the instance
 // of a type, with that full name.
-type given struct {
+type supplied struct {
 	fake
 	names map[string][]string
 }
 
-func (g given) Identity(n syntax.Node) resolve.Identity {
+func (g supplied) Identity(n syntax.Node) resolve.Identity {
 	switch n.Kind() {
 	case syntax.Call:
 		return g.Identity(n.One(syntax.PartCallee))
@@ -42,7 +42,7 @@ func readRows(t *testing.T, surface string, names map[string][]string, cases map
 		if err != nil {
 			t.Fatal(err)
 		}
-		in := Context{Program: given{names: names}, Set: frameworks.Builtin()}
+		in := Context{Program: supplied{names: names}, Set: frameworks.Builtin()}
 		if got := said(Read(in, firstCall(tree.Root()))); got != c.want {
 			t.Errorf("%s %s:\ngot  %s\nwant %s", surface, name, got, c.want)
 		}
@@ -248,7 +248,7 @@ func TestDoubleRows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		in := Context{Program: given{names: names}, Set: frameworks.Builtin()}
+		in := Context{Program: supplied{names: names}, Set: frameworks.Builtin()}
 		if got := told(in, firstCall(tree.Root())); got != want {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}

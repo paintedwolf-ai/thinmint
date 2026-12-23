@@ -1,0 +1,225 @@
+# In org/assertj/core/api of the sources, where a public method stands two spaces in.
+framework: assertj
+version: "3.27.6"
+source: https://repo1.maven.org/maven2/org/assertj/assertj-core/3.27.6/assertj-core-3.27.6-sources.jar
+lists:
+- tables: [assertj, assertj-offsets, assertj-places]
+  command: |-
+    grep -hE '^  [A-Za-z<]' Assertions.java AssertionsFor*Types.java BDDAssertions.java WithAssertions.java ../data/{Offset,Percentage}.java | grep -vE '^  (private|protected|static|return|throw|extends|implements|final|class|interface|enum) ' |
+      grep -vE '^  [^(]*[=;]' | grep -oE '^[^(]* \w+\(' | grep -vE '^  (public )?\w+\($' |
+      grep -oE '\w+\($' | tr -d '(' | sort -u
+  names: >-
+    allOf anyOf as assertThat assertThatCharSequence assertThatCode assertThatCollection
+    assertThatComparable assertThatException assertThatExceptionOfType assertThatIOException
+    assertThatIllegalArgumentException assertThatIllegalStateException
+    assertThatIndexOutOfBoundsException assertThatIterable assertThatIterator assertThatList
+    assertThatNoException assertThatNullPointerException assertThatObject assertThatPath
+    assertThatPredicate assertThatReflectiveOperationException assertThatRuntimeException
+    assertThatStream assertThatTemporal assertThatThrownBy assertWith atIndex byLessThan
+    catchException catchIOException catchIllegalArgumentException catchIllegalStateException
+    catchIndexOutOfBoundsException catchNullPointerException catchReflectiveOperationException
+    catchRuntimeException catchThrowable catchThrowableOfType contentOf doesNotHave entry
+    extractProperty fail failBecauseExceptionWasNotThrown filter from in linesOf not notIn
+    offset registerCustomDateFormat registerFormatterForType setAllowComparingPrivateFields
+    setAllowExtractingPrivateFields setDescriptionConsumer setExtractBareNamePropertyMethods
+    setLenientDateParsing setMaxElementsForPrinting setMaxLengthForSingleLineDescription
+    setMaxStackTraceElementsDisplayed setPrintAssertionsDescription
+    setRemoveAssertJRelatedElementsFromStackTrace shouldHaveThrown strictOffset then thenCharSequence
+    thenCode thenCollection thenComparable thenException thenExceptionOfType thenIOException
+    thenIllegalArgumentException thenIllegalStateException thenIndexOutOfBoundsException
+    thenIterable thenIterator thenList thenNoException thenNullPointerException thenObject
+    thenPath thenPredicate thenReflectiveOperationException thenRuntimeException thenStream
+    thenTemporal thenThrownBy thenWith tuple useDefaultDateFormatsOnly useDefaultRepresentation
+    useRepresentation withMarginOf withPrecision within withinPercentage withPercentage
+    equals hashCode toString
+  without:
+    It is no function of AssertJ's own language.: >-
+      equals hashCode toString
+    It makes a value for an argument of a check, and is one itself.: >-
+      allOf anyOf entry tuple from in not notIn filter extractProperty contentOf linesOf
+      doesNotHave
+    It gives what was thrown as a value. The check follows on that value.: >-
+      catchException catchIOException catchIllegalArgumentException catchIllegalStateException
+      catchIndexOutOfBoundsException catchNullPointerException catchReflectiveOperationException
+      catchRuntimeException catchThrowable catchThrowableOfType
+    It changes how AssertJ compares, reads or prints for all tests.: >-
+      registerCustomDateFormat registerFormatterForType setAllowComparingPrivateFields
+      setAllowExtractingPrivateFields setDescriptionConsumer setExtractBareNamePropertyMethods
+      setLenientDateParsing setMaxElementsForPrinting setMaxLengthForSingleLineDescription
+      setMaxStackTraceElementsDisplayed setPrintAssertionsDescription
+      setRemoveAssertJRelatedElementsFromStackTrace useDefaultDateFormatsOnly
+      useDefaultRepresentation useRepresentation
+    It belongs to a chain, and not to the entry points.: >-
+      as
+- tables: [assertj-chain, assertj-code]
+  command: |-
+    ls *Assert.java | grep -vE 'Soft|Recursive|Throwable(Type)?Assert(Alternative)?\.java|NotThrow|Proxyable' |
+      xargs grep -hE '^  [A-Za-z<]' AbstractThrowableAssert.java Descriptable.java ExtensionPoints.java | grep -vE '^  (private|protected|static|return|throw|extends|implements|final|class|interface|enum) ' |
+      grep -vE '^  [^(]*[=;]' | grep -oE '^[^(]* \w+\(' | grep -vE '^  (public )?\w+\($' |
+      grep -oE '\w+\($' | tr -d '(' | sort -u
+  names: >-
+    accepts acceptsAll actual allMatch allSatisfy anyMatch anySatisfy are areAtLeast
+    areAtLeastOne areAtMost areExactly areNot as asBase64Decoded asBase64Encoded asBoolean
+    asByte asDouble asFloat asHexString asInstanceOf asInt asList asLong asShort asString
+    assertThatCharSequence assertThatCollection assertThatCompletionStage
+    assertThatDoublePredicate assertThatDoubleStream assertThatIntPredicate assertThatIntStream
+    assertThatIterable assertThatIterator assertThatList assertThatLongPredicate
+    assertThatLongStream assertThatMap assertThatPath assertThatPredicate assertThatSpliterator
+    assertThatStream binaryContent bytes canRead canWrite cause completesExceptionallyWithin
+    contains containsAll containsAllEntriesOf containsAnyElementsOf containsAnyOf containsEntry
+    containsExactly containsExactlyElementsOf containsExactlyEntriesOf containsExactlyInAnyOrder
+    containsExactlyInAnyOrderElementsOf containsExactlyInAnyOrderEntriesOf containsIgnoringCase
+    containsIgnoringNewLines containsIgnoringWhitespaces containsInstanceOf containsKey
+    containsKeys containsNull containsOnly containsOnlyDigits containsOnlyElementsOf
+    containsOnlyKeys containsOnlyNulls containsOnlyOnce containsOnlyOnceElementsOf
+    containsOnlyWhitespaces containsPattern containsPatternSatisfying containsSame
+    containsSequence containsSubsequence containsValue containsValues containsWhitespaces
+    content decodedAsBase64 describedAs descriptionText doNotHave doesNotContain
+    doesNotContainAnyElementsOf doesNotContainAnyWhitespaces doesNotContainEntry
+    doesNotContainIgnoringCase doesNotContainKey doesNotContainKeys doesNotContainNull
+    doesNotContainOnlyWhitespaces doesNotContainPattern doesNotContainSequence
+    doesNotContainSubsequence doesNotContainValue doesNotEndWith doesNotEndWithIgnoringCase
+    doesNotEndWithWhitespaces doesNotExist doesNotHave doesNotHaveAnyElementsOfTypes
+    doesNotHaveDuplicates doesNotHaveNullValue doesNotHaveSameClassAs doesNotHaveSameHashCodeAs
+    doesNotHaveToString doesNotHaveValue doesNotMatch doesNotReturn doesNotStartWith
+    doesNotStartWithIgnoringCase doesNotStartWithWhitespaces doesNotThrowAnyException
+    doesNotThrowAnyExceptionExcept element elements encodedAsBase64 endsWith
+    endsWithIgnoringCase endsWithRaw equals exists existsNoFollowLinks extracting
+    extractingByKey extractingByKeys extractingFromEntries extractingResultOf failsWithin
+    filteredOn filteredOnAssertions filteredOnNull first flatExtracting flatMap get getCause
+    getRootCause getWritableAssertionInfo has hasAllNullFieldsOrProperties
+    hasAllNullFieldsOrPropertiesExcept hasAnchor hasAnnotation hasAnnotations hasArray
+    hasAtLeastOneElementOfType hasAuthority hasBinaryContent hasCause hasCauseExactlyInstanceOf
+    hasCauseInstanceOf hasCauseReference hasCharacteristics hasContent hasContentEqualTo
+    hasDayOfMonth hasDayOfWeek hasDays hasDeclaredFields hasDeclaredMethods hasDigest
+    hasDimensions hasEntrySatisfying hasExactlyElementsOfTypes hasExtension hasFailed
+    hasFailedWithThrowableThat hasFieldOrProperty hasFieldOrPropertyWithValue hasFields
+    hasFileName hasFileSystem hasFragment hasHost hasHour hasHourOfDay hasHours hasKeySatisfying
+    hasLineCount hasMessage hasMessageContaining hasMessageContainingAll hasMessageEndingWith
+    hasMessageFindingMatch hasMessageMatching hasMessageNotContaining hasMessageNotContainingAny
+    hasMessageStartingWith hasMethods hasMillis hasMillisecond hasMinute hasMinutes hasMonth
+    hasMonthValue hasMonths hasName hasNano hasNanos hasNegativeValue hasNext hasNoAnchor
+    hasNoCause hasNoExtension hasNoFragment hasNoHost hasNoNullFieldsOrProperties
+    hasNoNullFieldsOrPropertiesExcept hasNoPackage hasNoParameter hasNoParameters hasNoParent
+    hasNoParentRaw hasNoPath hasNoPort hasNoQuery hasNoSuperclass hasNoSuppressedExceptions
+    hasNoUserInfo hasNonNegativeValue hasNonPositiveValue hasNotFailed hasNullValue
+    hasNumberOfRows hasOnlyCharacteristics hasOnlyDeclaredFields hasOnlyElementsOfType
+    hasOnlyElementsOfTypes hasOnlyFields hasOnlyOneElementSatisfying hasOnlyPublicFields
+    hasPackage hasParameter hasParent hasParentRaw hasPath hasPermittedSubclasses hasPort
+    hasPositiveValue hasProtocol hasPublicFields hasPublicMethods hasQuery hasRecordComponents
+    hasReference hasRootCause hasRootCauseExactlyInstanceOf hasRootCauseInstanceOf
+    hasRootCauseMessage hasSameBinaryContentAs hasSameClassAs hasSameContentAs
+    hasSameDimensionsAs hasSameElementsAs hasSameFileSystemAs hasSameHashCodeAs hasSameHourAs
+    hasSameSizeAs hasSameTextualContentAs hasSameTimeAs hasScaleOf hasScheme hasSecond
+    hasSeconds hasSize hasSizeBetween hasSizeGreaterThan hasSizeGreaterThanOrEqualTo
+    hasSizeLessThan hasSizeLessThanOrEqualTo hasStackTraceContaining hasStamp hasSuperclass
+    hasSuppressedException hasTime hasToString hasUserInfo hasValue hasValueBetween
+    hasValueCloseTo hasValueGreaterThan hasValueGreaterThanOrEqualTo hasValueLessThan
+    hasValueLessThanOrEqualTo hasValueMatching hasValueSatisfying hasYear hasYears hashCode have
+    haveAtLeast haveAtLeastOne haveAtMost haveExactly inBinary inHexadecimal inUnicode is
+    isASCII isAbsolute isAbstract isAfter isAfterOrEqualTo isAfterOrEqualsTo isAfterYear
+    isAlphabetic isAlphanumeric isAnnotation isAssignableFrom isAssignableTo isAtSameInstantAs
+    isBase64 isBefore isBeforeOrEqualTo isBeforeOrEqualsTo isBeforeYear isBetween isBlank
+    isCancelled isCanonical isCloseTo isCloseToUtcNow isCompleted isCompletedExceptionally
+    isCompletedWithValue isCompletedWithValueMatching isCompletedWithValueMatchingWithin
+    isCurrentYearMonth isDeepEqualTo isDirectory isDirectoryContaining isDirectoryNotContaining
+    isDirectoryRecursivelyContaining isDone isEmpty isEmptyDirectory isEmptyFile
+    isEqualByComparingTo isEqualTo isEqualToComparingFieldByField
+    isEqualToComparingFieldByFieldRecursively isEqualToComparingOnlyGivenFields
+    isEqualToIgnoringCase isEqualToIgnoringGivenFields isEqualToIgnoringHours
+    isEqualToIgnoringMillis isEqualToIgnoringMinutes isEqualToIgnoringNanos
+    isEqualToIgnoringNewLines isEqualToIgnoringNullFields isEqualToIgnoringSeconds
+    isEqualToIgnoringTimezone isEqualToIgnoringWhitespace isEqualToNormalizingNewlines
+    isEqualToNormalizingPunctuationAndWhitespace isEqualToNormalizingUnicode
+    isEqualToNormalizingWhitespace isEqualToWithSortedQueryParameters isEven isExactlyInstanceOf
+    isExecutable isExhausted isFalse isFile isFinal isFinite isGreaterThan
+    isGreaterThanOrEqualTo isHexadecimal isIn isInSameDayAs isInSameHourAs isInSameHourWindowAs
+    isInSameMinuteAs isInSameMinuteWindowAs isInSameMonthAs isInSameSecondAs
+    isInSameSecondWindowAs isInSameYearAs isInTheFuture isInThePast isInWithStringDateCollection
+    isInfinite isInstanceOf isInstanceOfAny isInstanceOfSatisfying isInterface isJavaBlank
+    isLessThan isLessThanOrEqualTo isLowerCase isMarked isMixedCase isNaN isNegative
+    isNormalized isNot isNotAnnotation isNotBetween isNotBlank isNotCancelled isNotCloseTo
+    isNotCompleted isNotCompletedExceptionally isNotDone isNotEmpty isNotEmptyDirectory
+    isNotEmptyFile isNotEqualByComparingTo isNotEqualTo isNotEqualToIgnoringCase
+    isNotEqualToIgnoringWhitespace isNotEqualToNormalizingWhitespace isNotExactlyInstanceOf
+    isNotFinal isNotFinite isNotIn isNotInWithStringDateCollection isNotInfinite isNotInstanceOf
+    isNotInstanceOfAny isNotInterface isNotJavaBlank isNotMarked isNotNaN isNotNegative
+    isNotNull isNotOfAnyClassIn isNotPositive isNotPresent isNotPrimitive isNotRecord
+    isNotSameAs isNotSealed isNotStatic isNotZero isNull isNullOrEmpty isOdd isOfAnyClassIn
+    isOne isPackagePrivate isPositive isPresent isPrimitive isPrintable isPrivate isProtected
+    isPublic isReadable isRecord isRegularFile isRelative isSameAs isSealed isSorted
+    isSortedAccordingTo isStatic isStrictlyBetween isSubsetOf isSubstringOf isSymbolicLink
+    isToday isTrue isUnmodifiable isUpperCase isVisible isWithinDayOfMonth isWithinDayOfWeek
+    isWithinHourOfDay isWithinMillisecond isWithinMinute isWithinMonth isWithinSecond
+    isWithinYear isWritable isXmlEqualTo isXmlEqualToContentOf isZero last map matches
+    matchesSatisfying message noneMatch noneSatisfy overridingErrorMessage parse
+    registerCustomDateFormat rejects rejectsAll returnToBigDecimal returnToFile returnToIterable
+    returnToMap returns rootCause satisfies satisfiesAnyOf satisfiesExactly
+    satisfiesExactlyInAnyOrder satisfiesOnlyOnce scale setCustomRepresentation
+    setDescriptionConsumer setLenientDateParsing setPrintAssertionsDescription singleElement
+    size startsWith startsWithIgnoringCase startsWithRaw succeedsWithin toAssert toIterable
+    useDefaultDateFormatsOnly usingCharset usingComparator
+    usingComparatorForElementFieldsWithNames usingComparatorForElementFieldsWithType
+    usingComparatorForFields usingComparatorForType usingComparatorWithPrecision
+    usingDefaultComparator usingDefaultElementComparator usingDefaultValueComparator
+    usingElementComparator usingElementComparatorIgnoringFields usingElementComparatorOnFields
+    usingEquals usingFieldByFieldElementComparator usingFieldByFieldValueComparator
+    usingRecursiveAssertion usingRecursiveComparison usingRecursiveFieldByFieldElementComparator
+    usingRecursiveFieldByFieldElementComparatorIgnoringFields
+    usingRecursiveFieldByFieldElementComparatorOnFields usingValueComparator values
+    withAssertionState withComparatorByPropertyOrField
+    withComparatorsForElementPropertyOrFieldNames withComparatorsForElementPropertyOrFieldTypes
+    withDateFormat withDefaultDateFormatsOnly withFailMessage withIterables withObjectArrays
+    withRepresentation withThreadDumpOnError withTypeComparator withTypeComparators zipSatisfy
+  without:
+    It leads to another value, which the source does not show.: >-
+      asBase64Decoded asBase64Encoded asBoolean asByte asDouble asFloat asHexString asInstanceOf
+      asInt asList asLong asShort binaryContent bytes cause content decodedAsBase64 element
+      elements encodedAsBase64 extracting extractingByKey extractingByKeys extractingFromEntries
+      extractingResultOf filteredOn filteredOnAssertions filteredOnNull first flatExtracting
+      flatMap get getCause getRootCause last map rootCause scale singleElement toIterable values
+    It changes how the checks after it compare.: >-
+      usingCharset usingComparator usingComparatorForElementFieldsWithNames
+      usingComparatorForElementFieldsWithType usingComparatorForFields usingComparatorForType
+      usingComparatorWithPrecision usingDefaultComparator usingDefaultElementComparator
+      usingDefaultValueComparator usingElementComparator usingElementComparatorIgnoringFields
+      usingElementComparatorOnFields usingEquals usingFieldByFieldElementComparator
+      usingFieldByFieldValueComparator usingRecursiveAssertion usingRecursiveComparison
+      usingRecursiveFieldByFieldElementComparator
+      usingRecursiveFieldByFieldElementComparatorIgnoringFields
+      usingRecursiveFieldByFieldElementComparatorOnFields usingValueComparator
+      withComparatorByPropertyOrField withComparatorsForElementPropertyOrFieldNames
+      withComparatorsForElementPropertyOrFieldTypes withTypeComparator withTypeComparators
+    It changes how AssertJ reads or prints.: >-
+      inBinary inHexadecimal inUnicode registerCustomDateFormat setCustomRepresentation
+      setDescriptionConsumer setLenientDateParsing setPrintAssertionsDescription toAssert
+      useDefaultDateFormatsOnly withAssertionState withDateFormat withDefaultDateFormatsOnly
+      withIterables withObjectArrays parse
+    It is no part of a chain.: >-
+      assertThatCharSequence assertThatCollection assertThatCompletionStage
+      assertThatDoublePredicate assertThatDoubleStream assertThatIntPredicate
+      assertThatIntStream assertThatIterable assertThatIterator assertThatList
+      assertThatLongPredicate assertThatLongStream assertThatMap assertThatPath
+      assertThatPredicate assertThatSpliterator assertThatStream actual descriptionText
+      getWritableAssertionInfo equals hashCode
+- tables: [assertj-thrown]
+  command: |-
+    grep -hE '^  [A-Za-z<]' ThrowableAssertAlternative.java Descriptable.java | grep -vE '^  (private|protected|static|return|throw|extends|implements|final|class|interface|enum) ' |
+      grep -vE '^  [^(]*[=;]' | grep -oE '^[^(]* \w+\(' | grep -vE '^  (public )?\w+\($' |
+      grep -oE '\w+\($' | tr -d '(' | sort -u
+  names: >-
+    as describedAs havingCause havingRootCause withCause withCauseExactlyInstanceOf
+    withCauseInstanceOf withMessage withMessageContaining withMessageContainingAll
+    withMessageEndingWith withMessageMatching withMessageNotContaining
+    withMessageNotContainingAny withMessageStartingWith withNoCause
+    withRootCauseExactlyInstanceOf withRootCauseInstanceOf withStackTraceContaining
+  without:
+    It leads to another value, which the source does not show.: >-
+      havingCause havingRootCause
+- tables: [assertj-no-exception]
+  command: |-
+    grep -hE '^  [A-Za-z<]' NotThrownAssert.java Descriptable.java | grep -vE '^  (private|protected|static|return|throw|extends|implements|final|class|interface|enum) ' |
+      grep -vE '^  [^(]*[=;]' | grep -oE '^[^(]* \w+\(' | grep -vE '^  (public )?\w+\($' |
+      grep -oE '\w+\($' | tr -d '(' | sort -u
+  names: >-
+    as describedAs isThrownBy

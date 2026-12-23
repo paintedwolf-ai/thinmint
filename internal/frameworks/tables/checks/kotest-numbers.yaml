@@ -1,0 +1,33 @@
+# Kotest's checks of order, for numbers and everything that can be compared.
+framework: kotest
+surfaces: [kt]
+bind:
+- {extension: io.kotest.matchers.comparables}
+- {extension: io.kotest.matchers.ints}
+- {extension: io.kotest.matchers.longs}
+- {extension: io.kotest.matchers.doubles}
+- {extension: io.kotest.matchers.floats}
+failure: throw
+throws: kotlin.AssertionError
+names:
+  shouldBeLessThan: {effect: check, kind: lt, subject: receiver, operands: [{bound: 0}]}
+  shouldNotBeLessThan: {effect: check, kind: lt, negates: next, subject: receiver, operands: [{bound: 0}]}
+  shouldBeLessThanOrEqual: {effect: check, kind: le, subject: receiver, operands: [{bound: 0}]}
+  shouldBeLessThanOrEqualTo: shouldBeLessThanOrEqual
+  shouldBeAtMost: shouldBeLessThanOrEqual
+  shouldNotBeLessThanOrEqual: {effect: check, kind: le, negates: next, subject: receiver, operands: [{bound: 0}]}
+  shouldNotBeLessThanOrEqualTo: shouldNotBeLessThanOrEqual
+  shouldNotBeAtMost: shouldNotBeLessThanOrEqual
+  shouldBeGreaterThan: {effect: check, kind: gt, subject: receiver, operands: [{bound: 0}]}
+  shouldNotBeGreaterThan: {effect: check, kind: gt, negates: next, subject: receiver, operands: [{bound: 0}]}
+  shouldBeGreaterThanOrEqual: {effect: check, kind: ge, subject: receiver, operands: [{bound: 0}]}
+  shouldBeGreaterThanOrEqualTo: shouldBeGreaterThanOrEqual
+  shouldBeAtLeast: shouldBeGreaterThanOrEqual
+  shouldNotBeGreaterThanOrEqual: {effect: check, kind: ge, negates: next, subject: receiver, operands: [{bound: 0}]}
+  shouldNotBeGreaterThanOrEqualTo: shouldNotBeGreaterThanOrEqual
+  shouldNotBeAtLeast: shouldNotBeGreaterThanOrEqual
+  # Both ends are inside. A tolerance as third argument has no row.
+  shouldBeBetween: {takes: {count: [2]}, effect: check, kind: within, subject: receiver, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}
+  shouldNotBeBetween: {takes: {count: [2]}, effect: check, kind: outside, subject: receiver, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}
+  shouldBePositive: {effect: check, kind: gt, subject: receiver, operands: [{bound: {value: 0}}]}
+  shouldBeNegative: {effect: check, kind: lt, subject: receiver, operands: [{bound: {value: 0}}]}

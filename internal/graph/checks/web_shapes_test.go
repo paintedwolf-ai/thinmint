@@ -33,7 +33,7 @@ func meanings(t *testing.T, runners []string, cases map[string]string) {
 			t.Errorf("%s does not parse", source)
 			continue
 		}
-		in := Context{Program: given{names: webNames}, Set: frameworks.Builtin(), Runners: runners}
+		in := Context{Program: supplied{names: webNames}, Set: frameworks.Builtin(), Runners: runners}
 		if got := meaning(in, tree.Root()); got != want {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}
@@ -135,7 +135,7 @@ func TestExpectOfAnyRunner(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e, ok := Read(Context{Program: given{names: webNames}, Set: frameworks.Builtin()}, firstCall(tree.Root()))
+		e, ok := Read(Context{Program: supplied{names: webNames}, Set: frameworks.Builtin()}, firstCall(tree.Root()))
 		got := said(e, ok) + " unknown:"
 		for _, s := range e.Steps {
 			for _, field := range slices.Sorted(slices.Values(s.Unknown)) {
@@ -334,7 +334,7 @@ func TestDoubleShapes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		in := Context{Program: given{names: webNames}, Set: frameworks.Builtin()}
+		in := Context{Program: supplied{names: webNames}, Set: frameworks.Builtin()}
 		if got := told(in, firstCall(tree.Root())); got != want {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}
@@ -383,7 +383,7 @@ func TestWebImports(t *testing.T) {
 				full = append(full, "default")
 			}
 			full = append(full, strings.Split(c.member, ".")...)
-			in := Context{Program: given{names: map[string][]string{"named": full}}, Set: frameworks.Builtin()}
+			in := Context{Program: supplied{names: map[string][]string{"named": full}}, Set: frameworks.Builtin()}
 			if got := meaning(in, tree.Root()); got != c.want {
 				t.Errorf("%s of %s:\ngot  %s\nwant %s", c.member, module, got, c.want)
 			}

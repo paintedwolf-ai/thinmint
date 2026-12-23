@@ -22,7 +22,7 @@ func (q *query) pick(ds []*decl, a asking) Identity {
 	case all(ds, values) && f.rules.ScopeRedeclares == language.New:
 		return q.declared(f, ds[len(ds)-1])
 	case all(ds, values):
-		return q.variable(f, ds)
+		return q.variable(f, ds, a.at)
 	case all(ds, func(d *decl) bool { return d.kind == class && f.open(d.node) }):
 		return q.declared(f, ds[0])
 	}
@@ -42,28 +42,18 @@ func all[T any](list []T, holds func(T) bool) bool {
 	return !slices.ContainsFunc(list, func(v T) bool { return !holds(v) })
 }
 
-// live drops the declarations that a later one always replaces.
+// live drops the declarations that a later one always replaces. Where they take
+// effect in order, only those that reach the place are left already.
 func live(ds []*decl, f *file) []*decl {
-	if f.rules.ScopeRedeclares != language.Reuses {
+	if f.rules.ScopeRedeclares != language.Reuses || f.ordered() {
 		return ds
 	}
 	for i := len(ds) - 1; i > 0; i-- {
-		if ds[i].home == ds[0].home && !ds[i].conditional() {
+		if ds[i].home == ds[0].home && !ds[i].conditional(syntax.Node{}) {
 			return ds[i:]
 		}
 	}
 	return ds
-}
-
-// conditional reports whether a declaration may not take effect in its scope.
-func (d *decl) conditional() bool {
-	for n := d.from.Parent(); n.Valid() && n != d.home; n = n.Parent() {
-		switch n.Kind() {
-		case syntax.Arm, syntax.Branch, syntax.Loop, syntax.Try, syntax.Handler:
-			return true
-		}
-	}
-	return false
 }
 
 func (d *decl) holdsValue() bool {
@@ -150,6 +140,13 @@ func (q *query) declared(f *file, d *decl) Identity {
 		id := q.imported(f, d)
 		id.Binding = own.Binding
 		return id
+	case removal:
+		return Identity{Reason: removed, Binding: own.Binding}
+	case function:
+		if d.home.Kind() == syntax.Module {
+			own = own.rewritten(saidBy(q.outsideWrites(d.home, d.name)))
+		}
+		return q.marked(f, d, own)
 	case class:
 		if d.node.Attr(syntax.AttrForm) == "alias" {
 			if id := q.identity(first(d.node.All(syntax.PartBases))); id.Outcome != Unknown {
@@ -157,11 +154,12 @@ func (q *query) declared(f *file, d *decl) Identity {
 				return id
 			}
 		}
+		return q.marked(f, d, own)
 	case variable, constant, parameter:
 		if f.rules.ScopeRedeclares == language.New {
-			return q.variable(f, []*decl{d})
+			return q.variable(f, []*decl{d}, syntax.Node{})
 		}
-		return q.variable(f, f.sameVariable(d))
+		return q.variable(f, f.sameVariable(d), syntax.Node{})
 	}
 	return own
 }
@@ -184,12 +182,21 @@ func (f *file) sameVariable(d *decl) []*decl {
 
 // writes lists every declaration of a variable and every assignment to it.
 func (q *query) writes(f *file, ds []*decl) []*decl {
-	return append(slices.Clone(ds), q.assignments(f, ds[0])...)
+	out := append(slices.Clone(ds), q.assignments(f, ds[0])...)
+	if ds[0].home.Kind() == syntax.Module && ds[0].kind != constant {
+		out = append(out, q.outsideWrites(ds[0].home, ds[0].name)...)
+	}
+	return out
 }
 
-// variable is the identity of a variable. One that only names something else is that.
-func (q *query) variable(f *file, ds []*decl) Identity {
-	own := Identity{Outcome: Definite, Decl: ds[0].node, Binding: ds[0].binding(f.rules)}
+// variable is the identity of a variable. One that only names something else is
+// that. The declarations are those that a place sees, if one is given.
+func (q *query) variable(f *file, ds []*decl, at syntax.Node) Identity {
+	first := ds[0]
+	if at.Valid() && f.ordered() {
+		first = f.sameVariable(first)[0]
+	}
+	own := Identity{Outcome: Definite, Decl: first.node, Binding: first.binding(f.rules)}
 	writes := q.writes(f, ds)
 	var ids []Identity
 	for _, w := range writes {
@@ -198,10 +205,10 @@ func (q *query) variable(f *file, ds []*decl) Identity {
 			ids = append(ids, id)
 		}
 	}
-	switch len(ids) {
-	case 0:
+	switch {
+	case len(ids) == 0:
 		return own
-	case len(writes):
+	case len(ids) == len(writes) && (first.kind == constant || !q.addressed(first)):
 		return agree(ids, reworked)
 	}
 	return Identity{Reason: reworked, Binding: own.Binding, Candidates: []syntax.Node{own.Decl}}
@@ -258,9 +265,10 @@ func inSight(f *file, name string, n syntax.Node) []*decl {
 		if s.Kind() == syntax.Class {
 			continue
 		}
-		if ds := c.visible(s, partOf(s, from)); len(ds) > 0 {
-			return ds
+		if got := c.visible(s, partOf(s, from)); len(got.ds) > 0 {
+			return got.ds
 		}
+		c.ran = c.ran || s.Kind() == syntax.Function || s.Kind() == syntax.Lambda
 	}
 	return nil
 }

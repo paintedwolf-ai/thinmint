@@ -60,6 +60,7 @@ func TestMockRows(t *testing.T) {
 	t.Parallel()
 	readsSource(t, "py", pythonCall, nil, nil, map[string]reading{
 		"called":           {`Mock().assert_called()`, "interaction(call)"},
+		"whatever it does": {`Mock(side_effect=x).assert_called()`, "interaction(call)"},
 		"not called":       {`MagicMock().assert_not_called()`, "not interaction(call)"},
 		"of a member":      {`mock.Mock().save.assert_called_once()`, "interaction(member count:1)"},
 		"last call":        {`Mock().assert_called_with(1, key=x)`, "interaction(call position:last item:1 item:x)"},

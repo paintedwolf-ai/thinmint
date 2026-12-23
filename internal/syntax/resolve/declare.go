@@ -11,6 +11,11 @@ import (
 // binding declares or assigns the targets of a binding.
 func (w walker) binding(n syntax.Node, at place) {
 	if n.Has(syntax.IsRemoves) {
+		for _, t := range n.All(syntax.PartTargets) {
+			if t.Kind() == syntax.Name && w.rules.ScopeAssignment == language.Declares {
+				w.add(&decl{kind: removal, name: t.Name(), node: t, from: n, home: w.home("", at)})
+			}
+		}
 		return
 	}
 	targets, values := n.All(syntax.PartTargets), n.All(syntax.PartValues)
@@ -38,6 +43,9 @@ func (w walker) binding(n syntax.Node, at place) {
 		}
 		if n.Has(syntax.IsConstant) {
 			d.kind = constant
+		}
+		if n.Parent().Kind() == syntax.Resource && w.rules.MemberEnter != "" && len(values) == 1 {
+			d.entered, d.value, d.whole = values[0], syntax.Node{}, syntax.Node{}
 		}
 		if declares {
 			d.home = w.home(scope, at)
@@ -145,26 +153,24 @@ func (w walker) instance(at place) syntax.Node {
 func (w walker) owner(name string, at place) syntax.Node {
 	own := at.function
 	if s := w.scopes[own]; s != nil {
-		switch s.moved[name] {
-		case language.Module:
-			return w.root
-		case language.Function:
-			return w.declaring(name, own.Parent(), own)
+		if s.moved[name] != "" {
+			return own
 		}
 		if len(s.names[name]) > 0 {
 			return own
 		}
 	}
 	if own.Kind() == syntax.Lambda && w.rules.ScopeClosure == language.Shares {
-		return w.declaring(name, own.Parent(), own)
+		return w.declaring(name, own.Parent(), own, parameter)
 	}
 	return own
 }
 
-// declaring finds the nearest function around a node that has the name.
-func (w walker) declaring(name string, n, otherwise syntax.Node) syntax.Node {
+// declaring finds the nearest function around a node that has the name, as a
+// declaration of one of the first kinds.
+func (w walker) declaring(name string, n, otherwise syntax.Node, last declKind) syntax.Node {
 	for ; n.Valid(); n = n.Parent() {
-		if s := w.scopes[n]; s != nil && len(s.names[name]) > 0 && s.names[name][0].kind <= parameter {
+		if s := w.scopes[n]; s != nil && len(s.names[name]) > 0 && s.names[name][0].kind <= last {
 			return n
 		}
 		if n.Kind() == syntax.Class || n.Kind() == syntax.Function && w.rules.ScopeNested == language.None {
