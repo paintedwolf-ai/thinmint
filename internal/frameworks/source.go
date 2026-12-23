@@ -235,6 +235,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("an operand needs a role")
 	case o.Type == AnyType:
 		return n.Errorf("an operand without a type takes any")
+	case o.Type == NoArgument:
+		return n.Errorf("only an alternative asks for no argument")
 	case o.Type == MatcherType:
 		return n.Errorf("the role matcher takes a matcher")
 	case o.Default.Form == "name":

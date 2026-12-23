@@ -726,8 +726,14 @@ which answers become unknown:
 **A path states what runs if the calls and operations before it complete.** Almost
 any call could raise, so this condition holds for every path. The report states
 it once, and it is not an unknown on each check. That a call does not resolve is
-therefore no reason to doubt that a later check is reached. A failed check, a
-written exit and a loop that may run no times are part of the path itself.
+therefore no reason to doubt that a later check is reached. A written exit and a
+loop that may run no times are part of the path itself.
+
+**A path also assumes that a check passes if the source does not settle its result.**
+When it fails the test has failed, and a rule asks what a test that passes has
+done. A check that is sure to fail and ends the test ends the path. Where something can
+see the failure, as a handler, an expected failure or cleanup, there is a path on which
+the check fails as well.
 
 Every other answer stays. A node that no feasible path reaches has no effect. If
 reaching it is unknown, its effect applies. When the node is in a called
@@ -1143,7 +1149,7 @@ Each has `takes`: a `count` of arguments, `types` by position, and `block` for w
 the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
 members, `list` for a list or a tuple, `matcher` for a value with a row in the group that the operand at its place names,
-or one that holds such a value, and `any`. An object or a map that is
+or one that holds such a value, `none` for a parameter without an argument, and `any`. An object or a map that is
 written as a literal is an `object`, since its keys are its members. Any other map only
 may be one, and a list is no `object`. If only one alternative is left and it only may fit,
 its fields are unknown, since the call can be an overload that the table lacks. If

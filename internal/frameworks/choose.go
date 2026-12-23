@@ -25,9 +25,6 @@ type Call struct {
 	Named  func(names []string) Call // the call with each labelled argument at the position of its name
 }
 
-// NoArgument is the type of a named parameter that has no argument.
-const NoArgument ArgumentType = "none"
-
 // by places the labelled arguments by the names of an alternative.
 func (c Call) by(t *Takes) Call {
 	if t == nil || t.Names == nil || len(c.Labels) == 0 {
@@ -127,9 +124,12 @@ func (t *Takes) fits(c Call) answer {
 		if c.Type != nil {
 			have = c.Type(i)
 		}
+		if c.Count >= 0 && i >= c.Count && (t.Names == nil || len(c.Labels) == 0) {
+			have = NoArgument
+		}
 		switch {
 		case want == AnyType || have == want || want == "real" && have == "integer":
-		case have == NoArgument, c.Count >= 0 && i >= c.Count && (t.Names == nil || len(c.Labels) == 0):
+		case have == NoArgument:
 			return no
 		case have == "", (have == "map" || have == MatcherType) && want == "object": // a language can write its objects as maps
 			out = maybe
@@ -467,7 +467,7 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 		}
 	}
 	for i, o := range options {
-		if o.Is != nil && o.Type != "" || o.Matches != "" && (o.Is != nil || o.Type != "") || o.Type == AnyType || o.Type == MatcherType {
+		if o.Is != nil && o.Type != "" || o.Matches != "" && (o.Is != nil || o.Type != "") || o.Type == AnyType || o.Type == MatcherType || o.Type == NoArgument {
 			return nil, o.Then.Errorf("an option asks for values, for one type or for a pattern")
 		}
 		asks := o.Is != nil || o.Type != "" || o.Matches != ""
