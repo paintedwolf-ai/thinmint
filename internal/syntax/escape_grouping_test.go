@@ -215,8 +215,8 @@ var surfaces = map[string]*expressions{
 			left(11, "<<, >>"), left(12, "+, -"), left(13, "*, /, %"), unary(15, 15, "-·", "+·", "!·", "not ·", "~·", "compl ·", "*·", "&·", "(int)·"),
 			unary(16, 16, "·.m", "·->m", "·.g(h)", "·[i]", "·.g<T>(h)"), unary(16, 0, "static_cast<T>(·)"),
 		),
-		// a < (b) >> (c) depends on what a is.
-		means: `\+\+|--|&&\S|<[^<>()&|=]*> ?\(|< .*>`,
+		// a < (b) > (c) and a < b > c depend on what a is. A shift there is opaque.
+		means: `\+\+|--|&&\S|<[^<>()&|=]*> ?\(|< (.*[^>-])?> `,
 	},
 }
 

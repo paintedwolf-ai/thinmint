@@ -601,7 +601,8 @@ longer than 10,000 characters, or one that the language cannot hold, is not `com
 `when` tests structure only. `has` and `lacks` take a selector, `kind` tests the
 kind a selector finds, `count` compares how many nodes it finds, `parent`
 names grammar kinds, and `nearest: {of, is}` asks whether the closest ancestor
-among `of` is one of `is`. In a condition, `leading` and `following` see every
+among `of` is one of `is`. `touches` names tokens, one of which ends right where the
+node starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following` see every
 sibling, whichever node takes it. The one test on text is `word`. It
 accepts only words listed in the file's `reserved` list, each a word of the
 language that the grammar parses as an identifier, such as Kotlin's `null` and

@@ -490,7 +490,8 @@ func (c *converter) test(it item, t *test) bool {
 		t.Kind != nil && (x.node == nil || !c.is(x.node, t.Kind)),
 		t.Word != nil && !slices.Contains(t.Word, c.text(x)),
 		t.Parent != nil && (x.node == nil || x.node.Parent() == nil || !c.is(x.node.Parent(), t.Parent)),
-		t.Nearest != nil && (x.node == nil || !c.nearest(x.node, t.Nearest)):
+		t.Nearest != nil && (x.node == nil || !c.nearest(x.node, t.Nearest)),
+		t.Touches != nil && (x.node == nil || !c.touches(x.node, t.Touches)):
 		return false
 	}
 	return true
@@ -503,6 +504,20 @@ func (c *converter) nearest(n *node, want *nearest) bool {
 		}
 	}
 	return false
+}
+
+// touches reports whether one of the kinds ends where n starts.
+func (c *converter) touches(n *node, kinds []string) bool {
+	at := n.start
+	for n.PrevSibling() == nil {
+		if n = n.parent; n == nil {
+			return false
+		}
+	}
+	for n = n.PrevSibling(); len(n.kids) > 0; {
+		n = n.kids[len(n.kids)-1].node
+	}
+	return n.end == at && c.is(n, kinds)
 }
 
 // make returns the nodes that a rule finds or makes for a part.
