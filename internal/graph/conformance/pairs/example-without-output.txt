@@ -1,0 +1,54 @@
+obligation: "An example that states no output is compiled and never run, and so is what it registers."
+pairs:
+- surface: go
+  rule: runs
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  settled: "go test decides by the last comment of the body, which is always there to read."
+-- go/positive/a_test.go --
+package p
+
+import (
+	"fmt"
+	"testing"
+)
+
+func ExampleCompute() {
+	t := &testing.T{}
+	t.Run("one", func(t *testing.T) {
+		if compute(1) != 2 {
+			t.Fatal("x")
+		}
+	})
+	fmt.Println(compute(1))
+	// prints 2
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"fmt"
+	"testing"
+)
+
+func ExampleCompute() {
+	t := &testing.T{}
+	t.Run("one", func(t *testing.T) {
+		if compute(1) != 2 {
+			t.Fatal("x")
+		}
+	})
+	fmt.Println(compute(1))
+	// Output: 2
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
