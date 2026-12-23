@@ -43,17 +43,30 @@ func (e *env) push() *env {
 func (e *env) covers(at int) bool { return at>>(cellBits*(e.levels+1)) == 0 }
 
 func (e *env) get(s *slot) *graph.Value {
+	if c := e.cell(s); c.slot != nil {
+		return c.value
+	}
+	return s.first
+}
+
+// unset says that a variable is not declared yet at this point. Nothing on such
+// a path can read it.
+func (e *env) unset(s *slot) bool {
+	return s.declared && s.first == nil && e.cell(s).slot == nil
+}
+
+func (e *env) cell(s *slot) cell {
 	if !e.covers(s.at) {
-		return s.first
+		return cell{}
 	}
 	n := e.root
 	for l := e.levels; n != nil && l > 0; l-- {
 		n = n.below[s.at>>(cellBits*l)%cellsPer]
 	}
-	if n == nil || n.values[s.at%cellsPer].slot == nil {
-		return s.first
+	if n == nil {
+		return cell{}
 	}
-	return n.values[s.at%cellsPer].value
+	return n.values[s.at%cellsPer]
 }
 
 func (e *env) set(s *slot, v *graph.Value) {

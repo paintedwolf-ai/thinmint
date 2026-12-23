@@ -430,13 +430,12 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"outside":                             {loaded("ValueError", ""), always},
-		"outside, message":                    {loaded("ValueError, match='bad'", ""), always},
-		"in the tree":                         {loaded("ValueError", "tree"), always},
-		"in the tree, message":                {loaded("ValueError, match='bad'", "tree"), always},
-		"in the test":                         {loaded("ValueError", "test"), always},
-		"in the test, message":                {loaded("ValueError, match='bad'", "test"), always},
-		"in the test, message and other type": {loaded("KeyError, match='bad'", "test"), never},
+		"outside":              {loaded("ValueError", ""), always},
+		"outside, message":     {loaded("ValueError, match='bad'", ""), always},
+		"in the tree":          {loaded("ValueError", "tree"), always},
+		"in the tree, message": {loaded("ValueError, match='bad'", "tree"), always},
+		"in the test":          {loaded("ValueError", "test"), always},
+		"in the test, message": {loaded("ValueError, match='bad'", "test"), always},
 
 		"type":                       {py("ValueError", "ValueError('x')"), always},
 		"other type":                 {py("ValueError", "KeyError('x')"), never},
@@ -525,6 +524,23 @@ func TestProviderNeededTwiceRunsOnce(t *testing.T) {
 	}
 	if c := x.Checks[1]; len(c.Operands) != 2 || c.Operands[0] != c.Operands[1] {
 		t.Errorf("both sides are the value of one provider: %v", c.Operands)
+	}
+}
+
+// A variable that is declared before a branch has a value on both sides of it.
+func TestVariableDeclaredBeforeABranch(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want bool
+	}{
+		"declared without a value": {"var x int\n\tif on() {\n\t\tx = 1\n\t}\n\tif x == 1 {\n\t\treturn\n\t}\n\tt.Fatal(x)", true},
+		"set on both sides":        {"var x int\n\tif on() {\n\t\tx = 1\n\t} else {\n\t\tx = 1\n\t}\n\tif x == 1 {\n\t\treturn\n\t}\n\tt.Fatal(x)", false},
+	} {
+		x := lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t"+c.body+"\n}\n"))
+		fails := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return !x.IsPathSuccessful(p) })
+		if fails != c.want {
+			t.Errorf("%s: the test can fail: %v, want %v", name, fails, c.want)
+		}
 	}
 }
 

@@ -48,7 +48,9 @@ func (w *state) mix() bool {
 func (w *state) mixIn(m *mixed, into *env, s *slot) {
 	old, v := into.get(s), w.now.env.get(s)
 	switch {
-	case old == v:
+	case old == v || w.now.env.unset(s):
+	case into.unset(s):
+		w.put(into, s, v)
 	case old == nil || old != m.cells[s]:
 		m.cells[s] = w.joined([]*graph.Value{old, v})
 		w.put(into, s, m.cells[s])
