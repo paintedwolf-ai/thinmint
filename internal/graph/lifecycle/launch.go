@@ -62,7 +62,7 @@ func (e *engine) isHandle(t syntax.Node, f *found) bool {
 
 // givesHandle reports whether a value is what a test or one around it was given.
 func (e *engine) givesHandle(value syntax.Node, f *found) bool {
-	return value.Valid() && value.Kind() == syntax.Name && provided(e.Type(value), f)
+	return value.Valid() && provided(e.Type(value), f)
 }
 
 func provided(id resolve.Identity, f *found) bool {
