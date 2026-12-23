@@ -30,6 +30,7 @@ type LifecycleRow struct {
 
 	When     string `doc:"when" oneof:"before after around"`
 	Each     string `doc:"each" oneof:"test scope"`
+	RunsAt   string `doc:"runs_at" oneof:"yield parameter"`      // where the code around a test runs it
 	Order    string `doc:"order" oneof:"written reversed first"` // among the hooks of one scope. first: before the others with the same when and each
 	Instance string `doc:"instance" oneof:"test scope"`
 
@@ -151,6 +152,7 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
 		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
 		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
+		{r.RunsAt != "" && r.When != "around" && r.Registers != "provider", "runs_at belongs to a hook with when: around, or to a provider"},
 		{r.Modifiers != nil && r.By != "annotation" && r.By != "convention", "modifiers belong to a declaration, by: annotation or convention"},
 		{r.Composed && r.By != "annotation", "only an annotation can be composed"},
 		{r.Registers == "rows" && r.Rows == nil, "registers: rows needs rows"},
