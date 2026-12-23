@@ -28,7 +28,7 @@ func (w *walker) deferUntilEnd(n syntax.Node) *graph.Value {
 }
 
 // later puts code on every path that is live here, for the end of something.
-func (w *walker) later(code *cleanupCode) {
+func (w *ways) later(code *cleanupCode) {
 	chains := map[*deferred]*deferred{}
 	for i := range w.now.paths {
 		p := &w.now.paths[i]

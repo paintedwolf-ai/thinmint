@@ -115,7 +115,7 @@ func (w *walker) inert(n syntax.Node, variant string, v *graph.Value) {
 
 // expecting says that a handler, a check or a resource may look at a failure of
 // the code that runs. The cleanup of a function does not.
-func (w *walker) expecting() bool {
+func (w *ways) expecting() bool {
 	for r := w.region; r != nil; r = r.Parent {
 		if r.Kind == "expected_failure" {
 			return true
@@ -130,7 +130,7 @@ func (w *walker) expecting() bool {
 
 // valued says that the last item of a block can be the value of its function, or
 // of the choice that the block is an arm of.
-func (w *walker) valued(block syntax.Node) bool {
+func (w *knowledge) valued(block syntax.Node) bool {
 	if arm := block.Parent(); arm.Valid() && arm.Kind() == syntax.Arm {
 		if in := arm.Parent().Parent(); in.Valid() && in.Kind() != syntax.Block {
 			return true
@@ -141,12 +141,12 @@ func (w *walker) valued(block syntax.Node) bool {
 }
 
 // onlyOutput says that an arm does nothing but write something.
-func (w *walker) onlyOutput(arm syntax.Node) bool {
+func (w chooser) onlyOutput(arm syntax.Node) bool {
 	items := []syntax.Node{arm.One(syntax.PartBody)}
 	if items[0].Valid() && items[0].Kind() == syntax.Block {
 		items = items[0].All(syntax.PartItems)
 	}
 	return len(items) > 0 && !slices.ContainsFunc(items, func(i syntax.Node) bool {
-		return !i.Valid() || i.Kind() != syntax.Call || !(chooser{w}).writes(i)
+		return !i.Valid() || i.Kind() != syntax.Call || !w.writes(i)
 	})
 }

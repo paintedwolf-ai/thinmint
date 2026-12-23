@@ -97,7 +97,7 @@ func (w *walker) node(n syntax.Node) *graph.Value {
 	case syntax.Block:
 		return w.blockItems(n)
 	case syntax.Binding:
-		return w.binding(n)
+		return binder{w}.binding(n)
 	case syntax.Branch:
 		return w.branch(n)
 	case syntax.Loop:
@@ -113,11 +113,11 @@ func (w *walker) node(n syntax.Node) *graph.Value {
 	case syntax.Yield:
 		return w.yield(n)
 	case syntax.Lambda:
-		return w.lambda(n)
+		return functions{w}.lambda(n)
 	case syntax.Function:
-		return w.nested(n)
+		return functions{w}.nested(n)
 	case syntax.Class:
-		return w.class(n)
+		return functions{w}.class(n)
 	case syntax.Call:
 		return w.call(n)
 	case syntax.Spawn:
@@ -395,7 +395,7 @@ func writtenAsArgument(n syntax.Node) bool {
 }
 
 // varies says that a value is not made of literals alone.
-func (w *walker) varies(v *graph.Value) bool {
+func (w *knowledge) varies(v *graph.Value) bool {
 	switch {
 	case v == nil:
 		return true

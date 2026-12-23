@@ -6,7 +6,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // frame is one activation of a function. Its variables are slots of their own.
@@ -105,7 +104,7 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 
 // missed takes out the paths on which a function ended before it handed over. Who
 // waited for that fails, also where the function returned.
-func (w *walker) missed(base *env, c *cleaning, left []leaving, f *frame) (passed, before []leaving) {
+func (w *ways) missed(base *env, c *cleaning, left []leaving, f *frame) (passed, before []leaving) {
 	apart := func(of flow) (came, not flow) {
 		came.env, not.env = of.env, of.env.push()
 		for _, p := range of.paths {
@@ -155,7 +154,7 @@ func (w *walker) bodyOf(fn syntax.Node) *graph.Value {
 }
 
 // ending is the value of a function whose body ended with v.
-func (w *walker) ending(fn syntax.Node, v *graph.Value) *graph.Value {
+func (w *knowledge) ending(fn syntax.Node, v *graph.Value) *graph.Value {
 	if !fn.Valid() {
 		return nil
 	}
@@ -222,7 +221,7 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 		all = gave.Args
 	}
 	op.Returned = all[0]
-	for i, v := range c.results(c.at, op, len(all)) {
+	for i, v := range (binder{c.walker}).results(c.at, op, len(all)) {
 		known := c.about[all[i]]
 		known.stands = all[i]
 		c.about[v] = known
@@ -234,7 +233,7 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 	return op.Results[0]
 }
 
-func (w *walker) refuses(f *frame) string {
+func (w *ways) refuses(f *frame) string {
 	for up := f.caller; up != nil; up = up.caller {
 		if up.function == f.function {
 			return "recursion"
@@ -249,88 +248,6 @@ func (w *walker) refuses(f *frame) string {
 		return "a function without a body"
 	}
 	return ""
-}
-
-// lambda is a function that is written as a value.
-func (w *walker) lambda(n syntax.Node) *graph.Value {
-	v := w.made(n, functionKind)
-	v.AlwaysTruthy = true
-	c := &closure{node: n, up: w.frame, value: v}
-	w.frame.share()
-	if !n.Has(syntax.IsOwnSelf) {
-		c.self = w.frame.self
-	}
-	w.about[v] = about{runs: c}
-	w.closures = append(w.closures, c)
-	if w.rules.ScopeDefaults == language.Around {
-		for _, p := range n.All(syntax.PartParameters) {
-			if d := p.One(syntax.PartDefault); d.Valid() {
-				if c.defaults == nil {
-					c.defaults = map[syntax.Node]*graph.Value{}
-				}
-				c.defaults[p] = w.value(d)
-			}
-		}
-	}
-	return v
-}
-
-// nested is a function declared inside another one.
-func (w *walker) nested(n syntax.Node) *graph.Value {
-	v := w.lambda(n)
-	w.about[v].runs.self = nil
-	for _, a := range slices.Backward(n.All(syntax.PartAnnotations)) {
-		v = w.annotated(a, v)
-	}
-	binder{w}.bindName(n, v)
-	return v
-}
-
-// class reads a class that is declared inside a function. A static field gets
-// its value there. Who calls the other members is not followed, so a check in one
-// leaves the test open.
-func (w *walker) class(n syntax.Node) *graph.Value {
-	u := unknown{reason: "a class in the test", at: n, extent: graph.CallExtent}
-	for _, m := range n.All(syntax.PartMembers) {
-		may := false
-		switch {
-		case m.Kind() == syntax.Function:
-			may = w.summary(m).acts != no
-		case m.Kind() == syntax.Field && m.Has(syntax.IsStatic):
-			w.eval(m.One(syntax.PartValue))
-		default:
-			may = contents(m).mayCheck
-		}
-		u.mayCheck, u.mayExit = u.mayCheck || may, u.mayExit || may
-	}
-	v := w.made(n, "type")
-	w.frame.share()
-	touch := w.Touches(n)
-	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
-		if x := w.now.env.get(w.slotOf(b)); x != nil {
-			u.reach = append(u.reach, x)
-			spread{&w.state}.escape(x, v, map[*graph.Value]bool{}) // the class can keep a function, or hand it on
-		}
-	}
-	if u.mayCheck {
-		w.unknown(u)
-	}
-	for _, b := range touch.Writes {
-		if !within(b.Scope, n) {
-			spread{&w.state}.lose(w.slotOf(b), v)
-		}
-	}
-	return v
-}
-
-// annotated passes a function to its annotation, which may run or replace it. An
-// annotation that is a type of the project only marks it.
-func (w *walker) annotated(a syntax.Node, v *graph.Value) *graph.Value {
-	value := a.One(syntax.PartValue)
-	if id := w.Identity(value); id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class {
-		return v
-	}
-	return call{walker: w, at: a, callee: w.eval(value), arguments: []argument{{value: v}}}.perform()
 }
 
 // yields counts the places where the code of a function hands over.
