@@ -169,7 +169,6 @@ print(s) #? s
 
 === sum of numbers
 constant: 3
-today: unknown
 --- t.py
 n = 1 + 2
 print(n) #? n
