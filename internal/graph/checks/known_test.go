@@ -33,6 +33,7 @@ type Store struct{ mock.Mock }
 
 func (b Busy) Matches(x any) bool { return true }
 func count() int                  { return 3 }
+func float32(n int) int           { return n }
 
 func check(m *Store, box Box, text string, other any, s *suite.Suite) {
 	m.On("Get", HERE)
@@ -64,6 +65,8 @@ func TestAssumesNoMatcher(t *testing.T) {
 		`count()`:        true,
 		`s.T()`:          true, // a row says its type, and not that it is no matcher
 		`acme.Three()`:   true,
+		`any(count())`:   true,
+		`float32(3)`:     true, // a function of the project that hides the type
 	} {
 		tree, err := syntax.Parse("shop_test.go", st.Surface(t, "go"), []byte(strings.Replace(mockTest, "HERE", source, 1)))
 		if err != nil {
