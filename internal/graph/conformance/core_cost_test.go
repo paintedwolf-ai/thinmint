@@ -118,3 +118,103 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		})
 	}
 }
+
+// What a test cost says how much of the work was in functions that it calls,
+// however deep they are, and counts a test that it starts once.
+func TestCostOfATest(t *testing.T) {
+	checks := strings.Repeat("    assert a.x\n    assert a.y\n", 20)
+	for name, c := range map[string]struct {
+		files       map[string]string
+		least, most float64 // the part in functions
+	}{
+		"without a function":  {map[string]string{"test_a.py": "def test_a():\n    a = make()\n" + checks}, 0, 0},
+		"in a function":       {map[string]string{"test_a.py": "def has(a):\n" + checks + "\ndef test_a():\n    has(make())\n"}, 0.8, 0.99},
+		"in a function of it": {map[string]string{"test_a.py": "def has(a):\n" + checks + "\ndef on(a):\n    has(a)\n\ndef test_a():\n    on(make())\n"}, 0.8, 0.99},
+		"half in a function":  {map[string]string{"test_a.py": "def has(a):\n" + checks + "\ndef test_a():\n    a = make()\n    has(a)\n" + checks}, 0.3, 0.7},
+		"in a function that a subtest calls": {map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc has(t *testing.T, a *box) {\n" +
+			strings.Repeat("\tif a.x != 1 {\n\t\tt.Fatal()\n\t}\n", 20) + "}\n\nfunc TestA(t *testing.T) {\n\tt.Run(\"one\", func(t *testing.T) { has(t, open()) })\n}\n"}, 0.7, 0.99},
+	} {
+		r, err := readCore(c.files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counted := 0
+		for _, x := range r.all() {
+			if x.Cost.Work == 0 {
+				continue
+			}
+			counted++
+			if part := float64(x.Cost.Entered) / float64(x.Cost.Work); part < c.least || part > c.most {
+				t.Errorf("%s: %d of %d in functions", name, x.Cost.Entered, x.Cost.Work)
+			}
+			if len(x.Cost.Limits) > 0 {
+				t.Errorf("%s: reached %q", name, x.Cost.Limits)
+			}
+		}
+		if counted != 1 {
+			t.Errorf("%s: the work is counted on %d tests", name, counted)
+		}
+	}
+}
+
+// A bound that a test reaches has a name, and the test is no longer complete.
+func TestLimitsHaveNames(t *testing.T) {
+	deep := "def f0(a):\n    assert a\n\n"
+	for i := 1; i < 20; i++ {
+		deep += fmt.Sprintf("def f%d(a):\n    f%d(a)\n\n", i, i-1)
+	}
+	for name, c := range map[string]struct{ text, limit string }{
+		"deep functions": {deep + "def test_a():\n    f19(make())\n", "helper depth limit"},
+		"not so deep":    {deep + "def test_a():\n    f9(make())\n", ""},
+		"many calls":     {"def has(a):\n    assert a\n\ndef test_a():\n" + strings.Repeat("    has(make())\n", 600), "helper call limit"},
+	} {
+		x := lowered(t, map[string]string{"test_a.py": c.text})
+		if got := strings.Join(x.Cost.Limits, ", "); got != c.limit {
+			t.Errorf("%s: reached %q, want %q", name, got, c.limit)
+		}
+		if x.Incomplete() != (c.limit != "") {
+			t.Errorf("%s: incomplete %v", name, x.Incomplete())
+		}
+	}
+}
+
+// Twice the source is at most about twice the work, and none of these comes near
+// the bound on the work of a test.
+func TestWorkGrowsWithTheSource(t *testing.T) {
+	branch := func(text string) func(int) string {
+		return func(n int) string {
+			return "from shop import price, note\n\ndef test_a():\n    x = price(1)\n" + repeat(n, text) + "    assert x.z == 1\n"
+		}
+	}
+	for name, shape := range map[string]func(n int) string{
+		"calls in a row":         branch("    y# = price(#)\n"),
+		"branch on a member":     branch("    if x.c#:\n        note(#)\n"),
+		"branch on a call":       branch("    c# = price(#)\n    if c#:\n        note(#)\n"),
+		"branch with a check":    branch("    if x.c#:\n        assert x.d#\n"),
+		"two members in a check": branch("    assert x.c# and x.d#\n"),
+		"choice of a value":      branch("    y# = 1 if x.c# else 2\n"),
+	} {
+		cost := func(n int) graph.Cost { return lowered(t, map[string]string{"test_a.py": shape(n)}).Cost }
+		small, large := cost(100), cost(200)
+		if float64(large.Work) > 2.5*float64(small.Work) || large.Work > 3_000_000 {
+			t.Errorf("%s: %d for 100 and %d for 200", name, small.Work, large.Work)
+		}
+	}
+	// Functions that all call each other end by a bound with a name.
+	for _, g := range []int{6, 10, 20} {
+		text := ""
+		for i := range g {
+			text += fmt.Sprintf("def f%d(x):\n    assert x.a%d\n", i, i)
+			for j := range g {
+				if j != i {
+					text += fmt.Sprintf("    f%d(x.b%d)\n", j, j)
+				}
+			}
+			text += "\n"
+		}
+		x := lowered(t, map[string]string{"test_a.py": text + "def test_a():\n    f0(make())\n"})
+		if x.Cost.Work > 3_000_000 || len(x.Cost.Limits) == 0 || !x.Incomplete() {
+			t.Errorf("%d functions that call each other: %+v, incomplete %v", g, x.Cost, x.Incomplete())
+		}
+	}
+}

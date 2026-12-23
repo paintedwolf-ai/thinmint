@@ -118,6 +118,7 @@ type caught struct{ exit *graph.Exit }
 type choice struct {
 	before *choice
 	number int // the same for equal lists of choices
+	depth  int
 	of, is *graph.Value
 	truth  bool
 }
@@ -126,7 +127,22 @@ type choice struct {
 func (m *memory) more(c *choice, of, is *graph.Value, truth bool) *choice {
 	out := &choice{before: c, of: of, is: is, truth: truth}
 	out.number = m.choices.of(c.id(), out)
+	if c != nil {
+		out.depth = c.depth + 1
+	}
 	return out
+}
+
+// common is the end that two lists of choices share.
+func (c *choice) common(o *choice) *choice {
+	for c != o {
+		if o == nil || c != nil && c.depth >= o.depth {
+			c = c.before
+		} else {
+			o = o.before
+		}
+	}
+	return c
 }
 
 func (c *choice) id() int {
@@ -284,6 +300,7 @@ func (h *history) without(seen int) bare {
 
 // record adds an event to every path of the current flow.
 func (w *ways) record(what any) {
+	w.cost.Work += len(w.now.paths)
 	for i := range w.now.paths {
 		w.recordOn(&w.now.paths[i], what)
 	}
@@ -365,7 +382,7 @@ func (w merging) merge(f flow) flow {
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
 		w.full = true
-		w.tell(unknown{reason: "path limit", at: w.statement, extent: graph.VariableExtent})
+		w.tell(unknown{reason: w.atLimit("path limit"), at: w.statement, extent: graph.VariableExtent})
 	}
 	if w.full {
 		out = w.collapse(out)
@@ -471,6 +488,13 @@ func (w merging) settle(paths []path) []path {
 		of    *graph.Value
 		after int
 	}
+	if len(paths) < 2 {
+		return paths
+	}
+	end := paths[0].known // no two paths differ from there on
+	for _, p := range paths[1:] {
+		end = end.common(p.known)
+	}
 	at := map[apart]int{}
 	after := numbers{}
 	out := paths[:0:0]
@@ -478,7 +502,8 @@ next:
 	for _, p := range paths {
 		var keys []apart
 		rest := 0
-		for c := p.known; c != nil; c = c.before {
+		for c := p.known; c != end; c = c.before {
+			w.cost.Work++
 			if c.is != nil || c.join() {
 				rest = after.of(rest, c)
 				continue

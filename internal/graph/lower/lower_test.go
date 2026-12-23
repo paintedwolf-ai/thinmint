@@ -1,10 +1,14 @@
 package lower
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
@@ -41,6 +45,63 @@ func TestPanicLosesOneTest(t *testing.T) {
 			if fails && !strings.Contains(err.Error(), tree.Path()) {
 				t.Errorf("%s: the error does not name the file: %v", surface, err)
 			}
+		}
+	}
+}
+
+// Rows of a test are left out only once three of them have reached the bound on
+// the work, and each of those says so.
+func TestRowsAfterTheBound(t *testing.T) {
+	const head = "import pytest\n\ndef check(n):\n    for i in range(3):\n        assert n.x\n        assert n.y\n        assert n.z\n\n"
+	for name, c := range map[string]struct {
+		most, unread, limited int
+	}{
+		"every row":           {1, 2, 7},
+		"no row":              {maxWork, 0, 0},
+		"rows that cost less": {0, 0, 2},
+	} {
+		text := head + "@pytest.mark.parametrize('n', [1, 2, 3, 4, 5])\ndef test_a(n):\n    check(make(n))\n\n" +
+			"@pytest.mark.parametrize('n', [1, 2])\ndef test_b(n):\n" + strings.Repeat("    check(make(n))\n", 20)
+		read := func(most int) []*graph.Test {
+			surface, _ := language.ForPath("test_a.py")
+			tree, err := syntax.Parse("test_a.py", surface, []byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			set := frameworks.Builtin()
+			l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+			l.budget = most
+			tests, _, err := l.File(tree)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return tests
+		}
+		all := read(maxWork)
+		if len(all) != 7 {
+			t.Fatalf("%d tests, not 7", len(all))
+		}
+		most := c.most
+		if most == 0 { // between the cheap rows and the dear ones
+			most = (all[0].Cost.Work + all[6].Cost.Work) / 2
+		}
+		unread, limited := 0, 0
+		for i, x := range read(most) {
+			if x.Name != all[i].Name {
+				t.Errorf("%s: %s stands where %s was", name, x.Name, all[i].Name)
+			}
+			if x.Cost.Unread {
+				unread++
+			}
+			if slices.Contains(x.Cost.Limits, workLimit) {
+				limited++
+				if !x.Incomplete() || !slices.Contains(x.Reasons, workLimit) {
+					t.Errorf("%s: %s does not say that it reached the bound", name, x.Name)
+				}
+			}
+		}
+		if unread != c.unread || limited != c.limited {
+			t.Errorf("%s: %d rows are not read and %d reached the bound, not %d and %d", name, unread, limited, c.unread, c.limited)
 		}
 	}
 }
