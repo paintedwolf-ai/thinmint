@@ -307,7 +307,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("alternatives", qAlt, "checks", "At least two distinct modeled values satisfy all checks on the value.", "constraints cannot be lowered or candidate budget is exhausted")
 
 	// How cases or revisions compare
-	doc("same", qCompare, "declarations", "Two graph nodes have identical canonical identity.", "never")
+	doc("same", qCompare, "declarations", "Two graph nodes have identical canonical identity.", "one is what the other's place held before code that may have changed it")
 	doc("contains", qCompare, "declarations", "Collection contains the given graph node.", "collection is incomplete and element is not present")
 	doc("has_subtests", qCompare, "declarations", "Test declaration registers nested subtests.", "never")
 	doc("calls_resolved", qCompare, "declarations", "Every call the test makes, and every call inside those, is resolved, so none can hide a check.", "any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque")

@@ -130,6 +130,14 @@ var changes = []change{
 		changed: "c := &C{n: 1}\nfill(c)\nif c.n == 1 { return }", now: maybe,
 		control: "c := &C{n: 1}\nd := &C{n: 1}\nfill(d)\nif c.n == 1 { return }", still: always},
 
+	// Code that the walk does not see runs what the project has.
+	{name: "variable that only the project writes", surface: "py", rest: "on = False\ndef turn():\n    global on\n    on = True",
+		changed: "if on:\n    repair()\n    if not on:\n        return", now: maybe,
+		control: "if on:\n    repair()\n    if not on:\n        return", still: never, controlRest: "on = False\ndef turn():\n    on = True"},
+	{name: "variable that only the project writes", surface: "go", rest: "var on = start()\nfunc turn() { on = true }",
+		changed: "if on {\n\trepair()\n\tif !on { return }\n}", now: maybe,
+		control: "if on {\n\trepair()\n\tif !on { return }\n}", still: never, controlRest: "var on = start()\nfunc turn() { on := true; use(on) }"},
+
 	// A literal says what a collection holds until something changes it.
 	{name: "list given away", surface: "py",
 		changed: "out = []\ncollect(out)\nfor x in out:\n    return", now: maybe,
@@ -218,6 +226,9 @@ var changes = []change{
 	{name: "variable outside the functions, written on one path before a call", surface: "go", rest: "var n int",
 		changed: "c := given()\nif c { n = 1 }\naway()\nif n == 1 { return }", now: maybe,
 		control: "c := given()\naway()\nif c { n = 1 } else { n = 1 }\nif n == 1 { return }", still: always},
+	{name: "member lost on one path and written again, lost on the other", surface: "py",
+		changed: "a = make()\na.n = 1\nif flag():\n    touch(a)\n    a.n = 1\nelse:\n    send(a)\nif a.n == 1:\n    return", now: maybe,
+		control: "a = make()\na.n = 1\nif flag():\n    touch(a)\n    a.n = 1\nelse:\n    send(a)\n    a.n = 1\nif a.n == 1:\n    return", still: always},
 	{name: "variable of the module", surface: "py", rest: "n = 0",
 		changed: "global n\nn = 1\naway()\nif n == 1:\n    return", now: maybe,
 		control: "global n\naway()\nn = 1\nif n == 1:\n    return", still: always},

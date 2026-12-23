@@ -40,11 +40,6 @@ type Base struct {
 	Identity
 }
 
-// Macro gives the macro that a function is really a use of. TEST(a, b) { } reads
-// as a function without a result until the preprocessor runs. The outcome is
-// Unknown if it could be either. It is false for an ordinary function.
-func (p *Program) Macro(function syntax.Node) (Identity, bool) { return Identity{}, false }
-
 // Spelling gives the text that a macro makes of a name, after the macros of the
 // tree have replaced it. In TEST(Shop, MAYBE_Sells), with one plain
 // #define MAYBE_Sells DISABLED_Sells before it, that is DISABLED_Sells. It is false

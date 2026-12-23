@@ -172,6 +172,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return truth(slices.Contains(x[0].([]*node), x[1].(*node)))
 	}
 	if name == "same" {
+		if x[0] != x[1] && mayBeSame(x[0], x[1]) {
+			return query.Unknown
+		}
 		return truth(x[0] == x[1])
 	}
 	n := x[0].(*node)
@@ -599,6 +602,20 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	}
 	return query.Unknown
 }
+
+// mayBeSame says that two nodes are values of one place, with code between them
+// that may have changed it.
+func mayBeSame(x, y any) bool {
+	a, ok := x.(*node)
+	b, also := y.(*node)
+	if !ok || !also {
+		return false
+	}
+	v, ok := a.Data.(*graph.Value)
+	w, also := b.Data.(*graph.Value)
+	return ok && also && v != nil && w != nil && v.MayStillBe(w)
+}
+
 func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "flows_to" {
 		return a.depends(other.(*graph.Value), v)
