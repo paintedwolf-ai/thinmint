@@ -1,7 +1,7 @@
 # Framework tables
 
 A framework table tells an adapter how to interpret a bound name. It cannot
-assign priority or emit findings. The [built-in tables](../internal/graph/frameworks/tables)
+assign priority or emit findings. The [built-in tables](../internal/frameworks/tables)
 ship with the binary. Use `thinmint frameworks` to list them or add a trusted
 file or directory with `--frameworks-file`. thinmint never discovers tables
 automatically in a scanned checkout. The report identifies the loaded set
@@ -9,8 +9,8 @@ with `run.frameworks_digest`.
 
 ## Example
 
-Compare [Testify](../internal/graph/frameworks/tables/testify.yaml) and
-[Tape](../internal/graph/frameworks/tables/tape.yaml). For equality, Testify takes a testing
+Compare [Testify](../internal/frameworks/tables/checks/testify.yaml) and
+[Tape](../internal/frameworks/tables/checks/tape.yaml). For equality, Testify takes a testing
 handle followed by the expected and actual values. Tape uses the handle as
 the receiver and puts the actual value first. Both tables give the engine
 the same operand roles. A diagnostic message contributes no evidence about
@@ -34,8 +34,8 @@ An entry describes an effect, such as a check, failure, registration or
 change to scoped state. For checks, distinguish the comparison kind,
 operand roles and whether failure stops execution. For expected failures,
 identify which failure types are broad enough to accept unrelated errors.
-See the [table loader](../internal/graph/frameworks/frameworks.go) for accepted
-fields, effects and validation, and [pytest](../internal/graph/frameworks/tables/pytest.yaml)
+See the [table loader](../internal/frameworks/frameworks.go) for accepted
+fields, effects and validation, and [pytest](../internal/frameworks/tables/checks/pytest.yaml)
 for examples of expected failures and lenient marks.
 
 ## Structure that stays in code

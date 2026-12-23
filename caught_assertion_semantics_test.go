@@ -7,17 +7,18 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 )
 
 func lowerSingleTest(t *testing.T, path, src string) *graph.Test {
 	t.Helper()
-	idx := &graph.Index{Frameworks: frameworks.Builtin()}
+	idx := index.New(map[string]bool{path: true}, frameworks.Builtin())
 	if err := idx.Add(path, []byte(src)); err != nil {
 		t.Fatal(err)
 	}
-	tests := idx.Lowerer(map[string]bool{path: true})(path)
+	tests := idx.Open().Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
 	}
@@ -438,11 +439,11 @@ final class XCTestFalseTests: XCTestCase {
 			if hasRule(rep, "T624") {
 				t.Errorf("%s: recording-only failed assertion must not trigger T624, groups=%+v", tc.name, rep.Groups)
 			}
-			idx := &graph.Index{Frameworks: frameworks.Builtin()}
+			idx := index.New(map[string]bool{tc.path: true}, frameworks.Builtin())
 			if err := idx.Add(tc.path, []byte(tc.src)); err != nil {
 				t.Fatal(err)
 			}
-			tests := idx.Lowerer(map[string]bool{tc.path: true})(tc.path)
+			tests := idx.Open().Tests(tc.path)
 			if len(tests) != 1 || len(tests[0].Paths) == 0 {
 				t.Fatalf("%s: expected 1 test with >=1 path, got %d tests", tc.name, len(tests))
 			}
@@ -595,11 +596,11 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 		if hasRule(rep, "T624") {
 			t.Errorf("fresh ValueError raised inside inner handler must escape outer AssertionError handler (no T624), groups=%+v", rep.Groups)
 		}
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		idx := index.New(map[string]bool{"test_fresh_escape.py": true}, frameworks.Builtin())
 		if err := idx.Add("test_fresh_escape.py", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Lowerer(map[string]bool{"test_fresh_escape.py": true})("test_fresh_escape.py")
+		tests := idx.Open().Tests("test_fresh_escape.py")
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test, got %d", len(tests))
 		}
@@ -614,11 +615,11 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
 	lowerSingle := func(t *testing.T, path, src string) *graph.Test {
 		t.Helper()
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		idx := index.New(map[string]bool{path: true}, frameworks.Builtin())
 		if err := idx.Add(path, []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Lowerer(map[string]bool{path: true})(path)
+		tests := idx.Open().Tests(path)
 		if len(tests) != 1 {
 			t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
 		}
@@ -1252,18 +1253,18 @@ func TestT624EligibilityDerivedFromFrameworkContract(t *testing.T) {
 	// Custom conventions adding a throwing C++ assertion framework must make cpp
 	// eligible for T624 (producing missing_surface for cpp rather than bypassing it).
 	customTable := `framework: custom-cpp-throw
-failure_mode: throw
 surfaces: [cpp]
 bind:
   - import: custom_throw.hpp
+failure: throw
 names:
-  REQUIRE_THROW: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
+  REQUIRE_THROW: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}]}
 `
 	tablePath := filepath.Join(t.TempDir(), "custom-cpp-throw.yaml")
 	if err := os.WriteFile(tablePath, []byte(customTable), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	customSet, err := frameworks.Load(tablePath)
+	customSet, err := frameworks.Extended(tablePath)
 	if err != nil {
 		t.Fatalf("load custom framework table: %v", err)
 	}

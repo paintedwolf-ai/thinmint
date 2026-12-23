@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 )
 
 func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
@@ -32,7 +32,12 @@ func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
 		t.Fatalf("docs/analysis.md missing end marker %q", end)
 	}
 	got := rest[:stop]
-	want := graph.CapabilityMatrixMarkdown(frameworks.Builtin())
+	plan := bundledPlanForTests(t)
+	support, err := engine.MeasureSupport(plan, frameworks.Builtin())
+	if err != nil {
+		t.Fatalf("engine.MeasureSupport failed: %v", err)
+	}
+	want := support.Markdown()
 	if got != want {
 		t.Fatalf("docs/analysis.md supported-surfaces table is stale; regenerate with `thinmint languages --format markdown`\ngot:\n%s\nwant:\n%s", got, want)
 	}
@@ -58,11 +63,17 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 }
 
 func TestLanguagesCommand(t *testing.T) {
+	plan := bundledPlanForTests(t)
+	support, err := engine.MeasureSupport(plan, frameworks.Builtin())
+	if err != nil {
+		t.Fatalf("engine.MeasureSupport failed: %v", err)
+	}
+
 	textOut, err := captureStdout(t, func() error { return run([]string{"languages"}) })
 	if err != nil {
 		t.Fatalf("languages text failed: %v", err)
 	}
-	if textOut != graph.DescribeLanguages(frameworks.Builtin()) {
+	if textOut != support.Text() {
 		t.Errorf("languages text output mismatch")
 	}
 
@@ -70,13 +81,13 @@ func TestLanguagesCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("languages markdown failed: %v", err)
 	}
-	if mdOut != graph.CapabilityMatrixMarkdown(frameworks.Builtin()) {
+	if mdOut != support.Markdown() {
 		t.Errorf("languages markdown output mismatch")
 	}
 
 	// Custom frameworks file appears in the output for its bound surface.
 	tablePath := filepath.Join(t.TempDir(), "soup.yaml")
-	table := "framework: soup\nsurfaces: [py]\nbind:\n  - import: soup\nnames:\n  assertSoup: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}\n"
+	table := "framework: soup\nsurfaces: [py]\nbind:\n  - import: soup\nnames:\n  assertSoup: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}]}\n"
 	if err := os.WriteFile(tablePath, []byte(table), 0o600); err != nil {
 		t.Fatal(err)
 	}

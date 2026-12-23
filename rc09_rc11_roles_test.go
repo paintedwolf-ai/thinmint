@@ -6,7 +6,8 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -110,11 +111,11 @@ fn unmodeled_escape_expected() {
 	}
 
 	// Verify structured expected_failure attribute Region on every declaration.
-	idx := &graph.Index{}
+	idx := index.New(nil, frameworks.Builtin())
 	if err := idx.Add("lib.rs", []byte(rustSrc)); err != nil {
 		t.Fatal(err)
 	}
-	lowered := idx.Lowerer(nil)("lib.rs")
+	lowered := idx.Open().Tests("lib.rs")
 	if len(lowered) != len(wantTests) {
 		t.Fatalf("expected %d lowered Rust declarations, got %d", len(wantTests), len(lowered))
 	}

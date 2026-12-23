@@ -6,8 +6,9 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -48,11 +49,11 @@ fn unwrap_or_else_rooted_panic() {
 		runGit(t, dir, "add", "pres.rs", "prod.py", "test_pres.py")
 
 		// Verify test discovery and exact lowered check kinds/variants.
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		idx := index.New(map[string]bool{"pres.rs": true}, frameworks.Builtin())
 		if err := idx.Add("pres.rs", []byte(src)); err != nil {
 			t.Fatalf("idx.Add: %v", err)
 		}
-		tests := idx.Lowerer(map[string]bool{"pres.rs": true})("pres.rs")
+		tests := idx.Open().Tests("pres.rs")
 		if len(tests) != 4 {
 			t.Fatalf("expected 4 Rust tests, got %d", len(tests))
 		}
@@ -169,11 +170,11 @@ rules:
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
-				idx := &graph.Index{Frameworks: frameworks.Builtin()}
+				idx := index.New(map[string]bool{"lib.rs": true}, frameworks.Builtin())
 				if err := idx.Add("lib.rs", []byte(tc.src)); err != nil {
 					t.Fatalf("idx.Add: %v", err)
 				}
-				tests := idx.Lowerer(map[string]bool{"lib.rs": true})("lib.rs")
+				tests := idx.Open().Tests("lib.rs")
 				if len(tests) != 1 || tests[0].Name != "t" {
 					t.Fatalf("expected 1 discovered test named t, got %+v", tests)
 				}

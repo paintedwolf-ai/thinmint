@@ -51,7 +51,7 @@ func fixtureTree(t *testing.T, root string) *workingTree {
 
 func TestMaintainabilitySourceClassification(t *testing.T) {
 	t.Parallel()
-	for _, relative := range []string{"internal/graph/lower.go", "internal/engine/generated.go", "main.go"} {
+	for _, relative := range []string{"internal/graph/model.go", "internal/engine/generated.go", "main.go"} {
 		if excludedPath(relative) {
 			t.Errorf("handwritten path excluded: %s", relative)
 		}
@@ -67,7 +67,7 @@ func TestMaintainabilitySourceClassification(t *testing.T) {
 		}
 	}
 	for _, relative := range []string{
-		"internal/graph/lower_test.go",
+		"internal/graph/reach_test.go",
 		"test/invariants/corpus.go",
 		"test/invariants/readonly/family.go",
 		"internal/testutil/helpers.go",
@@ -77,7 +77,7 @@ func TestMaintainabilitySourceClassification(t *testing.T) {
 		}
 	}
 	for _, relative := range []string{
-		"internal/graph/lower.go",
+		"internal/graph/model.go",
 		"main.go",
 		"internal/engine/scan.go",
 		"internal/engine/foo_testsupport.go",
