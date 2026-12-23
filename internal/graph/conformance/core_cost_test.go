@@ -80,6 +80,15 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		"go variables outside the functions, known since different calls": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\n" + repeat(n, "var a# int\n") + "\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta# = #\n\tsend(#)\n") + repeat(n, "\tnote(a#)\n") + "}\n"}
 		},
+		"go members of variables outside the functions, each read after another call": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\ntype Box struct{ size int }\n\n" + repeat(n, "var a# = &Box{}\n") + "\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta#.size = #\n") + repeat(n, "\tsend(#)\n\tif a#.size != 0 {\n\t\tt.Fatal()\n\t}\n") + "}\n"}
+		},
+		"go members of variables outside the functions, known since different calls": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\ntype Box struct{ size int }\n\n" + repeat(n, "var a# = &Box{}\n") + "\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta#.size = #\n\tsend(#)\n") + repeat(n, "\tnote(a#.size)\n") + "}\n"}
+		},
+		"py members of one module variable, each read after another call": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "class Box:\n    pass\n\nshared = Box()\n\ndef test_a():\n" + repeat(n, "    shared.a# = #\n") + repeat(n, "    send(#)\n    assert shared.a# == #\n")}
+		},
 		"go function that writes many variables": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "shop.go": "package shop\n\n" + repeat(n, "var a# int\n") + "\nfunc Change() {\n" + repeat(n, "\ta# = next()\n") + "}\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + repeat(n, "\tChange()\n") + "\tif a0 != 0 {\n\t\tt.Fatal()\n\t}\n}\n"}
 		},
