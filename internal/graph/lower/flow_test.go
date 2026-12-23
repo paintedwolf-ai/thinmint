@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
