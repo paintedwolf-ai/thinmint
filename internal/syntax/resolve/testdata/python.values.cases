@@ -897,6 +897,7 @@ print(xs) #? xs
 
 === list whose counting method has a name
 constant: [1 2]
+today: unknown
 --- t.py
 xs = [1, 2]
 n = xs.count
@@ -905,6 +906,7 @@ print(xs) #? xs
 
 === list that a method counts
 constant: [1 2]
+today: unknown
 --- t.py
 xs = [1, 2]
 n = xs.count(1)
@@ -1116,6 +1118,7 @@ def limit(): return LIMIT
 
 === name imported before the member is set
 constant: 3
+today: unknown
 --- t.py
 import shop
 from shop import LIMIT
@@ -1218,3 +1221,31 @@ def f(*pair):
     print(n) #? n
 class A: pass
 f(A, "n", 5)
+
+=== member of a module set through its own dictionary
+constant: varies
+--- t.py
+import shop
+shop.__dict__["LIMIT"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+
+=== member of a module when the dictionary of another is used
+constant: 3
+--- t.py
+import shop, other
+vars(other)["LIMIT"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+--- other.py
+LIMIT = 4
+
+=== variable set through the dictionary of the file
+constant: varies
+today: wrong (dictionary of the file)
+--- t.py
+LIMIT = 3
+globals()["LIMIT"] = 5
+print(LIMIT) #? LIMIT
