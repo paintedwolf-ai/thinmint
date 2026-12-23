@@ -62,10 +62,7 @@ def test_control_nonempty_affix():
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
 
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Rules: []string{"T405"}})
 	if err != nil {
 		t.Fatal(err)
@@ -212,10 +209,7 @@ it('expected failure with not()', function (): void {
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
 
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{
 		Severity: "low",
 		Rules:    []string{"T405"},

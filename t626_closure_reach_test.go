@@ -13,10 +13,7 @@ import (
 // still withholding when an unknown shares a dependency, aliases an unknown
 // value, or mutates a captured binding.
 func TestExpectedFailureClosureReachabilityControls(t *testing.T) {
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 
 	// Both calls can fail, so only what the case is about can withhold the rule.
 	const failing = `
