@@ -13,6 +13,15 @@ names:
     through: parameter
     matched: position
     provides: testing.T
+  TestMain:
+    registers: hook
+    by: convention
+    convention: {kind: function, files: ["*_test.go"], parameter: testing.M}
+    when: around
+    each: scope
+    through: parameter
+    matched: position
+    provides: testing.M
   Fuzz:
     registers: test
     by: convention
