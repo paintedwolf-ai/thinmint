@@ -151,6 +151,8 @@ var claims = []claim{
 	{"every text starts with nothing", "py", "T405", "match", "text = 'abc'\n    assert text.startswith('')"},
 	{"some text starts so", "py", "T405", "clear", "text = 'abc'\n    assert text.startswith('a')"},
 	{"a function that states text", "py", "T405", "match", "text = shop.label(1)\n    assert text.startswith('')"},
+	{"what a function that states text just gave", "py", "T405", "match", "assert shop.label(1).startswith('')"},
+	{"what a replaced function gives", "py", "T405", "unknown", "with patch('shop.label') as label:\n        label.return_value = other(1)\n        assert shop.label(1).startswith('')"},
 	{"a function that states text or nothing", "py", "T405", "unknown", "text = shop.title(1)\n    assert text.startswith('')"},
 	{"text that other code may have replaced", "py", "T405", "unknown", "text = 'abc'\n    def change():\n        nonlocal text\n        text = other(1)\n    other(change)\n    assert text.startswith('')"},
 	{"what has the method is not known", "py", "T405", "unknown", "text = other(1)\n    assert text.startswith('')"},
