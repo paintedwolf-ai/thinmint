@@ -85,8 +85,8 @@ func TestWhatASettingLeavesAlone(t *testing.T) {
 		"async":                {"auto", "async def test_a():\n    pass\n", true, ResultSettles},
 		"a mark, and strict":   {"strict", "import pytest\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", true, ResultSettles},
 		"a class of unittest":  {"auto", "import unittest\n\nclass A(unittest.TestCase):\n    async def test_a(self):\n        pass\n", false, ResultIgnored},
-		"a mark that is read":  {"strict", "import pytest\n\ndef f(item):\n    return item.get_closest_marker('asyncio')\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", false, ResultSettles},
-		"another mark is read": {"strict", "import pytest\n\ndef f(item):\n    return item.get_closest_marker('slow')\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", true, ResultSettles},
+		"a mark that is read":  {"strict", "import pytest\n\ndef pytest_runtest_setup(item):\n    return item.get_closest_marker('asyncio')\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", false, ResultSettles},
+		"another mark is read": {"strict", "import pytest\n\ndef pytest_runtest_setup(item):\n    return item.get_closest_marker('slow')\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", true, ResultSettles},
 	} {
 		x := read(t, map[string]string{"test_a.py": c.source, "pytest.ini": "[pytest]\nasyncio_mode = " + c.mode + "\n"})[0]
 		if x.Runs.Runs != c.runs || x.Result != c.result {

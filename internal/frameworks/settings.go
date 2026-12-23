@@ -26,6 +26,16 @@ func (s *Set) Settings(framework string) []SettingsFile {
 	return nil
 }
 
+// Marks says how the marks of a framework are read. It is nil if no table does.
+func (s *Set) Marks(framework string) *MarkReaders {
+	for _, t := range s.tables {
+		if t.Framework == framework && t.Marks != nil {
+			return t.Marks
+		}
+	}
+	return nil
+}
+
 // Configures reports whether the runner of some framework reads its settings
 // from a file. Who reads a project has to pass these files on.
 func (s *Set) Configures(file string) bool {
@@ -34,23 +44,33 @@ func (s *Set) Configures(file string) bool {
 	})
 }
 
-// settle checks that each framework states its settings once, and that it does so
-// if a row names an option of them.
+// settle checks that each framework states its settings and who reads its marks
+// once, and that it does so if a row needs them.
 func (s *Set) settle() error {
 	var errs []error
-	stated := map[string]bool{}
+	stated, read := map[string]bool{}, map[string]bool{}
 	for _, t := range s.tables {
 		if t.Settings != nil && stated[t.Framework] {
 			errs = append(errs, fmt.Errorf("%s: another table states the settings of %s", t.Name, t.Framework))
 		}
 		stated[t.Framework] = stated[t.Framework] || t.Settings != nil
+		if t.Marks != nil && read[t.Framework] {
+			errs = append(errs, fmt.Errorf("%s: another table states who reads the marks of %s", t.Name, t.Framework))
+		}
+		read[t.Framework] = read[t.Framework] || t.Marks != nil
 	}
 	for _, t := range s.tables {
+		if t.Marks != nil && t.Marks.Configured != nil && !stated[t.Framework] {
+			errs = append(errs, fmt.Errorf("%s: marks names an option, and no table states the settings of %s", t.Name, t.Framework))
+		}
 		for _, name := range sortedNames(t.Lifecycle) {
 			for _, r := range t.Lifecycle[name] {
-				named := r.Convention != nil && r.Convention.Configured != nil || r.Marks != nil && (r.Marks.Configured != nil || r.Marks.Given != nil || r.Marks.Declared != nil)
+				named := r.Convention != nil && r.Convention.Configured != nil || r.Marks != nil && (r.Marks.Given != nil || r.Marks.Declared != nil)
 				if named && !stated[t.Framework] {
 					errs = append(errs, fmt.Errorf("%s: %s names an option, and no table states the settings of %s", t.Name, name, t.Framework))
+				}
+				if r.Marks != nil && !read[t.Framework] {
+					errs = append(errs, fmt.Errorf("%s: %s has marks, and no table states who reads the marks of %s", t.Name, name, t.Framework))
 				}
 			}
 		}
