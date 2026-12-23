@@ -37,18 +37,6 @@ predicates:
           as: ex
           where:
             fact: [precedes_in_region, ex, c]
-- name: check.in_handler_or_cleanup
-  params:
-  - t: Test
-  - c: Check
-  where:
-    exists:
-      from: c.regions
-      as: r
-      where:
-        any:
-        - fact: [region_kind, r, handler]
-        - fact: [region_kind, r, cleanup]
 - name: check.idle
   params:
   - t: Test
@@ -107,13 +95,8 @@ predicates:
     - fact: [modeled_check, c]
     - any:
       - fact: [on_modeled_path, t, c]
-      - all:
-        - not:
-            call: [check.idle, t, c]
-        - any:
-          - call: [check.in_handler_or_cleanup, t, c]
-          - not:
-              fact: [all_paths_exit_before, t, c]
+      - not:
+          call: [check.idle, t, c]
 - name: path.early_return
   params:
   - route: Path

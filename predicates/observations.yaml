@@ -5,8 +5,6 @@ predicates:
   where:
     all:
     - not:
-        fact: [skipped, test]
-    - not:
         fact: [has_subtests, test]
     - none:
         from: test.checks

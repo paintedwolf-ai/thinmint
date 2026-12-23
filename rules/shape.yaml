@@ -826,6 +826,81 @@ rules:
                 }
             })
         }
+  - name: py_skipped_somewhere_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        import sys
+        import pytest
+        from prod import compute
+        @pytest.mark.skipif(sys.platform == "win32", reason="no such call")
+        def test_only_runs():
+            compute(1)
+  - name: py_skipped_somewhere_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        import sys
+        import pytest
+        from prod import compute
+        @pytest.mark.skipif(sys.platform == "win32", reason="no such call")
+        def test_checks_value():
+            assert compute(1) == 2
+  - name: py_unknown_decorator_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from vendorlib import other
+        from prod import compute
+        @other.mark("slow")
+        def test_only_runs():
+            compute(1)
+  - name: go_skipped_in_short_runs_match
+    surface: go
+    expect: match
+    files:
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+      exec_test.go: |
+        package p
+        import "testing"
+        func TestLong(t *testing.T) {
+            if testing.Short() {
+                t.Skip()
+            }
+            compute(1)
+        }
+  - name: go_skipped_in_short_runs_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+      exec_test.go: |
+        package p
+        import "testing"
+        func TestLong(t *testing.T) {
+            if testing.Short() {
+                t.Skip()
+            }
+            if compute(1) != 2 {
+                t.Fatal()
+            }
+        }
 - id: T703
   title: Strongest check is presence, type or size
   scope: test

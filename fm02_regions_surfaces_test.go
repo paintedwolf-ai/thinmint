@@ -717,8 +717,7 @@ def test_parse_loss():
 
 // TestFM02NestedRegionAncestryAgreement verifies that ancestor-walking
 // region_encloses keeps YAML predicates (check.in_uninvoked_region,
-// check.in_handler_or_cleanup, check.idle, check.reachable) and graph.Test.IsIdle
-// in exact agreement for nested regions (branch inside uninvoked callback, and
+// check.idle, check.reachable) and graph.Test.IsIdle in exact agreement for nested regions (branch inside uninvoked callback, and
 // branch inside handler/cleanup after a try exit, including when no path visits
 // the nested handler check).
 func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
