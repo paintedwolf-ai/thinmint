@@ -187,14 +187,13 @@ func TestRows(t *testing.T) {
 	if len(found) != 1 {
 		t.Fatalf("expected 1 T621 finding, got %d", len(found))
 	}
-	w := found[0].Witness
-	if w == nil || len(w.AssumedCalls) == 0 || w.AssumedCalls[0].Name != "setup" || w.AssumedCalls[0].Span.Line != 4 {
-		t.Fatalf("unexpected witness assumed calls: %+v", w)
+	if len(found[0].Assumed) == 0 || found[0].Assumed[0].Name != "setup" || found[0].Assumed[0].Span.Line != 4 {
+		t.Fatalf("unexpected finding assumptions: %+v", found[0].Assumed)
 	}
 
 	var textBuf bytes.Buffer
 	writeText(&textBuf, r, false, nil)
-	if !strings.Contains(textBuf.String(), "assumes returns: setup (rows_test.go:4)") {
+	if !strings.Contains(textBuf.String(), "setup") || !strings.Contains(textBuf.String(), "rows_test.go:4") {
 		t.Fatalf("text output missing assumed calls:\n%s", textBuf.String())
 	}
 }

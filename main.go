@@ -252,9 +252,6 @@ func run(args []string) error {
 			_ = json.NewEncoder(os.Stdout).Encode(rep)
 		} else {
 			fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total)
-			if rep.Open > 0 {
-				fmt.Printf("%d are unknown, and say what they wait for\n", rep.Open)
-			}
 			waiting := 0
 			for _, n := range rep.Waiting {
 				waiting += n

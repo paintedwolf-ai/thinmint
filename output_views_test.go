@@ -21,12 +21,12 @@ func exampleReport(private string) *engine.Report {
 		Span:     span,
 		Related:  []graph.Span{{Path: private, Line: 1}},
 		Witness: &engine.Witness{
-			Type:         "typed_value",
-			Value:        private,
-			Assumptions:  private,
-			AssumedCalls: []engine.AssumedCall{{Name: private, Span: span}},
+			Type:        "typed_value",
+			Value:       private,
+			Assumptions: private,
 		},
-		Proof: []query.Step{{Op: private, Args: []string{private}, Span: ruleSpan, Truth: query.True}},
+		Assumed: []graph.Assumption{{Reason: private, Name: private, Span: span}},
+		Proof:   []query.Step{{Op: private, Args: []string{private}, Span: ruleSpan, Truth: query.True}},
 	}
 	group := &engine.Group{ID: "g-" + private, Test: private, Declaration: span, Severity: "medium", Reasons: []string{private}, Findings: []engine.Finding{finding}}
 	return &engine.Report{

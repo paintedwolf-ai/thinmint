@@ -35,10 +35,8 @@ type RuleExampleCoverage struct {
 	HasUnknown bool   `json:"has_unknown"`
 	// Supported surfaces have a match and a control that hold, and no example
 	// there has a wrong outcome.
-	Supported   []string            `json:"supported"`
-	Gaps        map[string][]string `json:"gaps,omitempty"`        // of supported surfaces, what examples wait for
-	Unsupported map[string]string   `json:"unsupported,omitempty"` // the reason that the rule or its examples give
-	Missing     []string            `json:"missing,omitempty"`     // neither shown to work nor explained
+	Supported []string `json:"supported"`
+	Missing   []string `json:"missing,omitempty"` // neither shown to work nor explained
 }
 
 // ExampleTestReport summarizes running inline rule examples in memory.
@@ -47,9 +45,6 @@ type ExampleTestReport struct {
 	Passed int `json:"passed"`
 	// Waiting counts by language the examples that wait until it is supported.
 	Waiting map[string]int `json:"waiting,omitempty"`
-	// Open examples are unknown, and say what they wait for. They are not in
-	// Passed.
-	Open int `json:"open,omitempty"`
 	// Facts names the surfaces with an example in which the fact holds.
 	Facts    map[string][]string   `json:"facts,omitempty"`
 	Failures []ExampleFailure      `json:"failures,omitempty"`
@@ -106,12 +101,10 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			continue
 		}
 		cov := RuleExampleCoverage{
-			RuleID:      rule.ID,
-			Scope:       rule.Scope,
-			Examples:    len(rule.Examples),
-			Supported:   []string{},
-			Gaps:        map[string][]string{},
-			Unsupported: map[string]string{},
+			RuleID:    rule.ID,
+			Scope:     rule.Scope,
+			Examples:  len(rule.Examples),
+			Supported: []string{},
 		}
 		if o.RequireExamples && len(rule.Examples) == 0 {
 			rep.Total++
