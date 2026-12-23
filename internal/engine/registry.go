@@ -256,7 +256,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("number", qValue, "value_flow", "Value has statically established numeric type.", "never")
 	doc("wildcard", qValue, "interactions", "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
 	doc("double_derived", qValue, "auto_member_doubles", "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
-	doc("ambient", qValue, "ambient_reads", "Value is an environment variable or platform flag, or is computed from one in the test.", "a call that the value comes from is not resolved")
+	doc("ambient", qValue, "ambient_reads", "Value is an environment variable or platform flag, or is computed from one in the test.", "a call that the value comes from is not resolved, or the test may have set the variable")
 	doc("testing_handle", qValue, "declarations", "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
 	doc("collection", qValue, "value_flow", "Value is a lowered collection, array, or map literal expression.", "never")
 	doc("null_literal", qValue, "value_flow", "Value is a null/nil/None/undefined literal.", "never")
