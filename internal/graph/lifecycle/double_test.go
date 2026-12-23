@@ -16,6 +16,7 @@ import (
 type double struct {
 	assumed []resolve.Assumption // what every import stands on
 	imports map[string]string    // name to module
+	members map[string]string    // name to the module it is a member of
 	ambient []string
 	trees   map[string]*syntax.Tree
 }
@@ -29,6 +30,8 @@ func (d *double) Identity(n syntax.Node) resolve.Identity {
 	switch n.Kind() {
 	case syntax.Call:
 		return d.Identity(n.One(syntax.PartCallee))
+	case syntax.Type:
+		return d.Identity(n.One(syntax.PartName))
 	case syntax.Member:
 		id := d.Identity(n.One(syntax.PartObject))
 		if id.Outcome != resolve.External {
@@ -47,6 +50,9 @@ func (d *double) Identity(n syntax.Node) resolve.Identity {
 		}
 		if module, ok := d.imports[n.Name()]; ok {
 			return resolve.Identity{Outcome: resolve.External, Module: module, Assumed: d.assumed}
+		}
+		if module, ok := d.members[n.Name()]; ok {
+			return resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{n.Name()}}
 		}
 		for _, name := range d.ambient {
 			if name == n.Name() {
