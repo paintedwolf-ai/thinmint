@@ -15,4 +15,4 @@ names:
   for: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: value}}
   ():
   - {takes: {types: [any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}
-  - {takes: {types: [any, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}, options: [{at: {argument: 1, member: skip}, then: {modifies: [skip]}}, {at: {argument: 1, member: todo}, then: {modifies: [skip]}}, {at: {argument: 1, member: only}, then: {modifies: [focus]}}]}
+  - {takes: {types: [any, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}, options: [{at: {argument: 1, member: skip}, not: [false], then: {modifies: [skip]}}, {at: {argument: 1, member: todo}, not: [false], then: {modifies: [skip]}}, {at: {argument: 1, member: only}, not: [false], then: {modifies: [focus]}}]}
