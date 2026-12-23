@@ -28,7 +28,9 @@ func fill(v reflect.Value, made map[reflect.Type]reflect.Value) {
 	switch v.Kind() {
 	case reflect.Struct:
 		for i := range v.NumField() {
-			fill(open(v.Field(i)), made)
+			if !kept(v.Type(), v.Type().Field(i).Name) {
+				fill(open(v.Field(i)), made)
+			}
 		}
 	case reflect.Array:
 		for i := range v.Len() {
@@ -81,7 +83,7 @@ func fields(v reflect.Value, met func(owner reflect.Type, name string, at reflec
 			}
 		case reflect.Struct:
 			for i := range at.NumField() {
-				if f := at.Field(i); f.CanAddr() {
+				if f := at.Field(i); f.CanAddr() && !kept(at.Type(), at.Type().Field(i).Name) {
 					met(at.Type(), at.Type().Field(i).Name, open(f))
 					queue = append(queue, open(f))
 				}

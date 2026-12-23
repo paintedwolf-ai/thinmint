@@ -40,6 +40,10 @@ func TestAmbientOfAVariableThatTheTestSets(t *testing.T) {
 		if got := a.fact("ambient", []any{a.wrap(v)}); got != c.want {
 			t.Errorf("%s: %s, want %s", name, got, c.want)
 		}
+		compared := &graph.Value{Kind: "expression", Name: "!=", Ambient: true, Deps: []*graph.Value{v, text("")}}
+		if got := a.fact("ambient", []any{a.wrap(compared)}); got != c.want {
+			t.Errorf("%s, compared: %s, want %s", name, got, c.want)
+		}
 	}
 }
 

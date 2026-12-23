@@ -42,15 +42,15 @@ func TestPatchesThatOutliveATestKeepFindingsOutOfTheGate(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c.files["shop.py"] = "async def fetch(x):\n    return x\n"
-			repo, _ := gateRepository(t, c.files)
-			code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--format", "json", "test_fetch.py")
+			repo, rules := gateRepository(t, c.files)
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", "test_fetch.py")
 			if want := map[bool]int{true: 1, false: 0}[c.path == ""]; code != want {
 				t.Errorf("exit %d, want %d\n%s", code, want, stderr)
 			}
 			found := false
 			for _, g := range decodeGateReport(t, out).Groups {
 				for _, f := range g.Findings {
-					if f.Rule.ID != "T405" {
+					if f.Rule.ID != "GATED" {
 						continue
 					}
 					found = true
@@ -66,9 +66,9 @@ func TestPatchesThatOutliveATestKeepFindingsOutOfTheGate(t *testing.T) {
 	}
 	t.Run("another language", func(t *testing.T) {
 		endIfWaiting(t, map[string]string{"shop_test.go": ""})
-		repo, rules := gateRepository(t, map[string]string{"shop_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tif 1 != 1 {\n\t\tt.Fatal()\n\t}\n}\n",
+		repo, _ := gateRepository(t, map[string]string{"shop_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tif 1 != 1 {\n\t\tt.Fatal()\n\t}\n}\n",
 			"test_a.py": "def test_a(session_mocker):\n    assert session_mocker\n"})
-		_, out, _ := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", "shop_test.go")
+		_, out, _ := runBinary(t, bin, repo, "scan", "--format", "json", "shop_test.go")
 		groups := decodeGateReport(t, out).Groups
 		if len(groups) == 0 {
 			t.Fatal("the constant check in Go is not reported")
