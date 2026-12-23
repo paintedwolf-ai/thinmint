@@ -296,6 +296,28 @@ func TestPathLimitOfCaughtFailures(t *testing.T) {
 	}
 }
 
+// When no plain path continues past the handlers, withoutFailures has no plain
+// representative and checks reached only through caught implicit throws stay
+// doubted.
+func TestPathLimitWithoutPlainContinuationStaysDoubted(t *testing.T) {
+	for _, surface := range []string{"js", "py"} {
+		w := lowered(t, surface, test(func() drafts {
+			items := drafts{on("check", "first")}
+			for range 10 {
+				items = append(items, try(st.Block(on("other"), returns()), handler(st.Block())))
+			}
+			return append(items, on("check", "last"))
+		})()...)
+		first, last := w.test.Checks[0], w.test.Checks[1]
+		if on, known := w.test.OnModeledPath(first); !on || !known {
+			t.Errorf("%s: first check: on=%v known=%v, want true, true", surface, on, known)
+		}
+		if on, known := w.test.OnModeledPath(last); on || known {
+			t.Errorf("%s: last check without plain continuation: on=%v known=%v, want false, false", surface, on, known)
+		}
+	}
+}
+
 func TestPathsThatBecomeOne(t *testing.T) {
 	// Branches that nothing can tell apart are one path again. It is certain
 	// only of what every one of them did.
