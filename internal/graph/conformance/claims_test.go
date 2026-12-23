@@ -7,7 +7,14 @@ import (
 )
 
 const (
-	pyShop = `def price(x):
+	pyShop = `from enum import Enum
+
+
+class Color(Enum):
+    RED = 1
+
+
+def price(x):
     return x * 2
 
 
@@ -47,6 +54,8 @@ def refuse(text):
 
 
 class Cart:
+    LIMIT = 4
+
     def __init__(self):
         self.items = []
 
@@ -91,6 +100,10 @@ import (
 	"errors"
 	"os"
 )
+
+type Options struct{ Size int }
+
+var Defaults = Options{Size: 4}
 
 func Price(x int) int { return x * 2 }
 
@@ -168,6 +181,14 @@ var claims = []claim{
 	{"or something that is not known", "py", "T408", "unknown", "shop.price(60) == 120 or other('wrong')"},
 	{"a constant of production", "py", "T408", "match", "assert shop.price(1) == 2\n    shop.TOP == 3"},
 	{"a constant of production, used later", "py", "T408", "clear", "ok = shop.TOP == 3\n    assert ok"},
+	{"a constant in a class of production", "py", "T408", "match", "assert shop.price(1) == 2\n    shop.Cart.LIMIT == 4"},
+	{"a constant in a class of production, asserted", "py", "T408", "clear", "assert shop.price(1) == 2\n    assert shop.Cart.LIMIT == 4"},
+	{"a constant in a class of the test", "py", "T408", "clear", "class Own:\n        LIMIT = 4\n    assert shop.price(1) == 2\n    Own.LIMIT == 4"},
+	{"a constant in a class that no source shows", "py", "T408", "unknown", "assert shop.price(1) == 2\n    other.LIMIT == 4"},
+	{"an enum of production", "py", "T408", "match", "assert shop.price(1) == 2\n    shop.Color.RED == 1"},
+	{"a field of a variable of production", "go", "T408", "match", "if Defaults.Size != 4 {\n\t\tt.Log(\"wrong\")\n\t}"},
+	{"a field of a variable of production, checked", "go", "T408", "clear", "if Defaults.Size != 4 {\n\t\tt.Error(\"wrong\")\n\t}"},
+	{"a field of a variable of the test", "go", "T408", "clear", "own := Options{Size: 4}\n\tif own.Size != 4 {\n\t\tt.Log(\"wrong\")\n\t}"},
 	{"two written constants", "py", "T408", "clear", "assert shop.price(1) == 2\n    3 == 3"},
 
 	// A function that reads the value of a check later.
