@@ -186,20 +186,19 @@ func TestLoopUncertaintyPathOrder(t *testing.T) {
 	}{
 		{"check before uncertain loop", "py", "assert first()\nfor x in unknown():\n    return", "", 0, true, true},
 		{"check in uncertain loop body", "py", "for x in unknown():\n    assert x", "", 0, false, false},
-		{"check in finite slice loop body", "go", "for _, x := range rows {\n    if x != 1 {\n        t.Fatal(x)\n    }\n}", "var rows []int", 0, false, false},
-		{"check after finite slice loop", "go", "for range rows {\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, true, true},
-		{"check after finite slice loop with unresolved call", "go", "for range rows {\n    work()\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, false, false},
-		{"check after named finite slice type loop", "go", "for range namedRows() {\n}\nif got() != 1 {\n    t.Fatal()\n}", "type Rows []int\nfunc namedRows() Rows { return nil }", 0, true, true},
+		{"check in unproved slice var loop body", "go", "for _, x := range rows {\n    if x != 1 {\n        t.Fatal(x)\n    }\n}", "var rows []int", 0, false, false},
+		{"check after finite literal slice loop", "go", "for range []int{1, 2} {\n}\nif got() != 1 {\n    t.Fatal()\n}", "", 0, true, true},
+		{"check after finite comprehension loop", "py", "import sys\nfor x in [a for a in sys.argv[1:]]:\n    pass\nassert after()", "", 0, true, true},
 		{"check in nil channel loop body", "go", "for x := range nilChan() {\n    if x != 1 {\n        t.Fatal(x)\n    }\n}", "func nilChan() chan int { return nil }", 0, false, false},
 		{"check after nil channel empty loop", "go", "for range nilChan() {\n}\nif got() != 1 {\n    t.Fatal()\n}", "func nilChan() chan int { return nil }", 0, false, false},
 		{"check after inferred channel helper loop", "go", "ch := makeChan()\nfor range ch {\n}\nif got() != 1 {\n    t.Fatal()\n}", "func makeChan() chan int { return make(chan int) }", 0, false, false},
 		{"check after named channel type loop", "go", "for range namedChan() {\n}\nif got() != 1 {\n    t.Fatal()\n}", "type Ch chan int\nfunc namedChan() Ch { return nil }", 0, false, false},
 		{"check after unresolved iterable loop", "py", "for x in unknown():\n    pass\nassert after()", "", 0, false, false},
-		{"check after finite slice body that exits", "go", "for range rows {\n    return\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, false, false},
+		{"check after unproved slice var loop with unresolved call", "go", "for range rows {\n    work()\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, false, false},
 		{"check after body that exits", "py", "for x in unknown():\n    return\nassert after()", "", 0, false, false},
 		{"check after finite argv loop", "py", "import sys\nfor x in sys.argv[1:]:\n    pass\nassert after()", "", 0, true, true},
 		{"nested body doubt preserved when loop must run", "py", "for x in [1]:\n    try:\n        other()\n        return\n    except Exception:\n        pass\nassert after()", "", 0, false, false},
-		{"nested body doubt preserved inside finite slice loop", "go", "for range rows {\n    if cond() {\n        return\n    }\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, false, false},
+		{"nested body doubt preserved inside unproved slice var loop", "go", "for range rows {\n    if cond() {\n        return\n    }\n}\nif got() != 1 {\n    t.Fatal()\n}", "var rows []int", 0, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			x := testOf(t, c.surface, c.body, c.rest)

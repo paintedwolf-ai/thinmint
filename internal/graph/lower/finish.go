@@ -87,7 +87,7 @@ func (h *histories) facts(p path) *graph.Path {
 
 // guard names the condition a path depends on, if there is just one.
 func guard(p path, out *graph.Path) {
-	if t := p.turned; t != nil && t.of != nil && t.before == nil && len(out.Visits) == 0 && !out.HasCaughtFailure() {
+	if t := p.turned; t != nil && t.of != nil && t.before == nil && !p.visited && len(out.Visits) == 0 && !out.HasCaughtFailure() {
 		out.Guard, out.TookThen = t.of, t.truth
 	}
 }
