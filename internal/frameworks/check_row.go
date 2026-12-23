@@ -28,7 +28,8 @@ type CheckRow struct {
 	Chaining
 
 	SkipWhen   string   `doc:"skip_when" oneof:"true false unknown"`
-	Accepts    []string `doc:"accepts"` // the failure types that protects handles
+	ResultType string   `doc:"result_type"` // the full name of the type of what a call gives, which another table provides
+	Accepts    []string `doc:"accepts"`     // the failure types that protects handles
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
 	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
@@ -71,7 +72,7 @@ type Chaining struct {
 // Doubling is what a name replaces, and for how long.
 type Doubling struct {
 	Replaces *Target `doc:"replaces"`
-	During   string  `doc:"during" oneof:"block test until open"`
+	During   string  `doc:"during" oneof:"block test provider until open"`
 	Ends     string  `doc:"ends" oneof:"this all"`
 	Original string  `doc:"original" oneof:"called not_called by"`
 	Sets     string  `doc:"sets" oneof:"value results implementation failure binding original"`
