@@ -94,9 +94,9 @@ func TestRows(t *testing.T) {
 			"module example.com/m\n\ngo 1.24\n":     0,
 		} {
 			working := map[string]string{"go.mod": mod, "helper/h.go": base["helper/h.go"], "use_test.go": base["use_test.go"]}
-			r := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 4})
-			if r.Run.Tests != want || want == 1 && (len(r.Groups) != 1 || r.Groups[0].Change != "dependency") {
-				t.Errorf("%q: %d tests, expected %d: %+v", mod, r.Run.Tests, want, r.Groups)
+			r := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 4, Diagnostics: true})
+			if r.Run.Tests != want || len(r.Diagnostics) != want || want == 1 && r.Diagnostics[0].Change != "dependency" {
+				t.Errorf("%q: %d tests, expected %d: %+v", mod, r.Run.Tests, want, r.Diagnostics)
 			}
 		}
 	})
