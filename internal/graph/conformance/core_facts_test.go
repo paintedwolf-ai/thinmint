@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/rules"
 )
 
 // all lists the tests of each file in the order of the paths.
@@ -345,42 +348,117 @@ func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 }
 
 // An unfollowed handle-passing call records DeclarationExtent with MayCheck,
-// MayExit, and typed Call/Reach at the call site so queries over the
-// continuation stay unknown, whereas a fully followed quiet helper keeps
-// VariableExtent with no MayCheck/MayExit so queries over the continuation
-// still settle, both standalone and inside a subtest.
+// MayExit, and typed Call/Reach at the call site, whereas a fully followed
+// quiet helper keeps VariableExtent with no MayCheck/MayExit so calls_resolved,
+// check.reachable, observation.execution_only, and T702 all settle cleanly,
+// both standalone and inside a subtest.
 func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 	plan := *pairPlan(t)
+	probeSrc := append(rules.PredicateSources(), query.Source{
+		Name: "handle_probes.yaml",
+		Data: []byte(`rules:
+- id: P_CALLS_RESOLVED
+  title: calls resolved
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.operations
+    as: op
+    where:
+      fact: [calls_resolved, test]
+  witness: source_span
+  risk: probe
+  advice: probe
+- id: P_EXEC_ONLY
+  title: execution only
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.operations
+    as: op
+    where:
+      call: [observation.execution_only, test]
+  witness: source_span
+  risk: probe
+  advice: probe
+- id: P_CHECK_REACHABLE
+  title: check reachable
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: chk
+    where:
+      call: [check.reachable, test, chk]
+  witness: source_span
+  risk: probe
+  advice: probe
+`),
+	})
+	probes, err := query.Compile(probeSrc, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
 	const handle = "what a call does with the handle of the test is not known"
 	for name, tc := range map[string]struct {
-		body       string
-		wantExtent graph.Extent
-		wantFlags  bool
-		wantT702   string
+		body          string
+		wantExtent    graph.Extent
+		wantFlags     bool
+		wantT702      string
+		wantResolved  string
+		wantExecOnly  string
+		wantReachable string
 	}{
 		"followed quiet helper": {
-			body:       "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
-			wantExtent: graph.VariableExtent,
-			wantFlags:  false,
-			wantT702:   "clear",
+			body:          "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+			wantExtent:    graph.VariableExtent,
+			wantFlags:     false,
+			wantT702:      "clear",
+			wantResolved:  "match",
+			wantExecOnly:  "clear",
+			wantReachable: "match",
 		},
 		"followed quiet helper without post-call check": {
-			body:       "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}",
-			wantExtent: graph.VariableExtent,
-			wantFlags:  false,
-			wantT702:   "match",
+			body:          "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}",
+			wantExtent:    graph.VariableExtent,
+			wantFlags:     false,
+			wantT702:      "match",
+			wantResolved:  "match",
+			wantExecOnly:  "match",
+			wantReachable: "clear",
 		},
 		"unresolved handle callback": {
-			body:       "total(1)\n\tunknownHelper(t)",
-			wantExtent: graph.DeclarationExtent,
-			wantFlags:  true,
-			wantT702:   "unknown",
+			body:          "total(1)\n\tunknownHelper(t)",
+			wantExtent:    graph.DeclarationExtent,
+			wantFlags:     true,
+			wantT702:      "unknown",
+			wantResolved:  "unknown",
+			wantExecOnly:  "match",
+			wantReachable: "clear",
 		},
 		"unresolved handle callback before check": {
-			body:       "total(1)\n\tunknownHelper(t)\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
-			wantExtent: graph.DeclarationExtent,
-			wantFlags:  true,
-			wantT702:   "clear",
+			body:          "total(1)\n\tunknownHelper(t)\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+			wantExtent:    graph.DeclarationExtent,
+			wantFlags:     true,
+			wantT702:      "unknown",
+			wantResolved:  "unknown",
+			wantExecOnly:  "unknown",
+			wantReachable: "unknown",
+		},
+		"check before unresolved handle callback": {
+			body:          "if total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\tunknownHelper(t)",
+			wantExtent:    graph.DeclarationExtent,
+			wantFlags:     true,
+			wantT702:      "unknown",
+			wantResolved:  "unknown",
+			wantExecOnly:  "unknown",
+			wantReachable: "unknown",
 		},
 	} {
 		for target, body := range map[string]string{
@@ -412,10 +490,17 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 				t.Errorf("%s, %s: handle gap got call=%v reach=%d, want typed call/reach=%v",
 					name, target, found.Call != nil, len(found.Reach), tc.wantFlags)
 			}
-			got, detail, r := answer(plan, pair{Surface: "go", Rule: "T702", Target: "shop_test.go::" + target}, &pairCase{Expect: []string{tc.wantT702}, files: files})
-			if got != tc.wantT702 {
-				t.Errorf("%s, %s: T702 got %q, want %q: %s [%s]", name, target, got, tc.wantT702, detail, r.reasons())
+			checkRule := func(p query.Plan, rule, want string) {
+				t.Helper()
+				got, detail, r := answer(p, pair{Surface: "go", Rule: rule, Target: "shop_test.go::" + target}, &pairCase{Expect: []string{want}, files: files})
+				if got != want {
+					t.Errorf("%s, %s: %s got %q, want %q: %s [%s]", name, target, rule, got, want, detail, r.reasons())
+				}
 			}
+			checkRule(plan, "T702", tc.wantT702)
+			checkRule(*probes, "P_CALLS_RESOLVED", tc.wantResolved)
+			checkRule(*probes, "P_EXEC_ONLY", tc.wantExecOnly)
+			checkRule(*probes, "P_CHECK_REACHABLE", tc.wantReachable)
 		}
 	}
 }
