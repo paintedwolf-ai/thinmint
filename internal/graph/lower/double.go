@@ -108,8 +108,8 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	d := &double{made: v.Origin, at: at, value: v, first: original, by: by, during: s.Row.During}
 	r.about[v] = about{double: d}
 	switch {
-	case s.Row.Sets == "binding" && !leftOpen(s, "sets"):
-		if d.value = r.result(s); d.value == nil {
+	case s.Row.Sets == "binding":
+		if d.value = r.result(s); d.value == nil || vague(s) {
 			d.value = r.uncertain(s.At)
 		}
 	case started(s.Gives):
