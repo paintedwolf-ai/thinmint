@@ -256,7 +256,7 @@ func lowered(t *testing.T, surface string, items ...draft) *walker {
 	for _, p := range fn.All(syntax.PartParameters) {
 		test.Inputs = append(test.Inputs, lifecycle.Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: "test"})
 	}
-	return l.walk(test, nil, 0, nil)
+	return l.walk(test, nil, 0, nil, l.budget)
 }
 
 // on makes a call of a name with names as arguments.

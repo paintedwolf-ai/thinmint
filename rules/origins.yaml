@@ -2887,6 +2887,10 @@ rules:
             all:
             - call: [path.catches_check, item, c]
             - any:
+              # always_taken is true only when item is the sole modeled path and
+              # unknown whenever any alternative path exists (never false), so an
+              # unresolved re-raise keeps T624 unknown while a known rethrow has
+              # no successful item path and clears.
               - fact: [always_taken, test, item]
               - every: # no way on from the same failure fails the test
                   from: test.paths

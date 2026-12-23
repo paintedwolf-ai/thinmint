@@ -15,6 +15,7 @@ type path struct {
 	seen      int      // stands for the checks and exits so far, in order
 	pending   *waiting // the exits that wait while cleanup runs
 	unknown   bool     // the path may not be possible from some point on
+	doubted   bool     // reaching later checks depends on a doubtful handler or implicit throw
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
@@ -113,11 +114,16 @@ func (e *event) or(o *event) *event {
 // by an exit of the cleanup it ran.
 type caught struct{ exit *graph.Exit }
 
+// doubted marks a check reached on a path only through a doubtful handler or
+// possible implicit throw.
+type doubted struct{ check *graph.Check }
+
 // choice is what holds on one path only: the truth of a condition, or which
 // value a joined value is.
 type choice struct {
 	before *choice
 	number int // the same for equal lists of choices
+	depth  int
 	of, is *graph.Value
 	truth  bool
 }
@@ -126,7 +132,22 @@ type choice struct {
 func (m *memory) more(c *choice, of, is *graph.Value, truth bool) *choice {
 	out := &choice{before: c, of: of, is: is, truth: truth}
 	out.number = m.choices.of(c.id(), out)
+	if c != nil {
+		out.depth = c.depth + 1
+	}
 	return out
+}
+
+// common is the end that two lists of choices share.
+func (c *choice) common(o *choice) *choice {
+	for c != o {
+		if o == nil || c != nil && c.depth >= o.depth {
+			c = c.before
+		} else {
+			o = o.before
+		}
+	}
+	return c
 }
 
 func (c *choice) id() int {
@@ -284,12 +305,16 @@ func (h *history) without(seen int) bare {
 
 // record adds an event to every path of the current flow.
 func (w *ways) record(what any) {
+	w.cost.Work += len(w.now.paths)
 	for i := range w.now.paths {
 		w.recordOn(&w.now.paths[i], what)
 	}
 }
 
 func (w *ways) recordOn(p *path, what any) {
+	if c, ok := what.(*graph.Check); ok && p.doubted {
+		p.last = p.last.then(doubted{c})
+	}
 	p.last = p.last.then(what)
 	switch what.(type) {
 	case *graph.Check, *graph.Exit, caught:
@@ -324,13 +349,13 @@ type likeness struct {
 	seen, known        int
 	defers             *deferred
 	pending            *waiting
-	unknown            bool
+	unknown, doubted   bool
 	failed             int
 	swallowed, handled bool
 }
 
 func (m *memory) likeness(p path, known int) likeness {
-	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.failed, p.swallowed, p.handled}
+	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.doubted, p.failed, p.swallowed, p.handled}
 }
 
 // merging makes one path of those that nothing later can tell apart.
@@ -365,7 +390,9 @@ func (w merging) merge(f flow) flow {
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
 		w.full = true
-		w.tell(unknown{reason: "path limit", at: w.statement, extent: graph.VariableExtent})
+		if w.tell(unknown{reason: "path limit", at: w.statement, extent: graph.VariableExtent}) {
+			w.atLimit("path limit")
+		}
 	}
 	if w.full {
 		out = w.collapse(out)
@@ -380,6 +407,11 @@ func (w merging) withoutFailures(paths []path) []path {
 	like := func(p path) likeness {
 		k := w.likeness(p, p.known.id())
 		k.seen, k.handled = w.history.plain(p.seen), false
+		// A non-unknown path is doubted only by caught implicit failures; an
+		// undoubted path with the same plain history already reaches this point.
+		if !p.unknown && p.seen != k.seen {
+			k.doubted = false
+		}
 		return k
 	}
 	w.history.index()
@@ -431,7 +463,7 @@ func (w merging) collapse(paths []path) []path {
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
 		}
 		o.last, o.known, o.mayCatch = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch
-		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
+		o.unknown, o.doubted, o.failed = o.unknown || p.unknown, o.doubted || p.doubted, min(o.failed, p.failed)
 		o.turned = o.turned.or(p.turned)
 		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
 	}
@@ -471,6 +503,13 @@ func (w merging) settle(paths []path) []path {
 		of    *graph.Value
 		after int
 	}
+	if len(paths) < 2 {
+		return paths
+	}
+	end := paths[0].known // no two paths differ from there on
+	for _, p := range paths[1:] {
+		end = end.common(p.known)
+	}
 	at := map[apart]int{}
 	after := numbers{}
 	out := paths[:0:0]
@@ -478,7 +517,8 @@ next:
 	for _, p := range paths {
 		var keys []apart
 		rest := 0
-		for c := p.known; c != nil; c = c.before {
+		for c := p.known; c != end; c = c.before {
+			w.cost.Work++
 			if c.is != nil || c.join() {
 				rest = after.of(rest, c)
 				continue
