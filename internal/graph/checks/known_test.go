@@ -16,6 +16,7 @@ const mockTest = `package shop
 import (
 	"github.com/acme/acme"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/suite"
 )
 
 const three = 3
@@ -33,7 +34,7 @@ type Store struct{ mock.Mock }
 func (b Busy) Matches(x any) bool { return true }
 func count() int                  { return 3 }
 
-func check(m *Store, box Box, text string, other any) {
+func check(m *Store, box Box, text string, other any, s *suite.Suite) {
 	m.On("Get", HERE)
 }
 `
@@ -61,6 +62,7 @@ func TestAssumesNoMatcher(t *testing.T) {
 		`text`:           true,
 		`box`:            true,
 		`count()`:        true,
+		`s.T()`:          true, // a table says its type, which could be that of a matcher
 	} {
 		tree, err := syntax.Parse("shop_test.go", st.Surface(t, "go"), []byte(strings.Replace(mockTest, "HERE", source, 1)))
 		if err != nil {
