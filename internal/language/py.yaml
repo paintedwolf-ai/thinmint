@@ -11,11 +11,14 @@ rules:
   scope.files: file
   scope.spaces: []
   scope.implicit: []
+  scope.table: {file: [globals], around: [locals, vars], runs: [exec]}
   scope.defaults: around
   scope.receiver: refers
   scope.redeclares: reuses
   import.path:
     by: package
+    roots: [src]
+    dynamic: [builtins.__import__, builtins.exec, importlib.import_module, importlib.reload, runpy.run_module, runpy.run_path]
     suffixes: [.py, /__init__.py]
     # The public names of sys.stdlib_module_names.
     library:
@@ -37,6 +40,9 @@ rules:
   member.private: "__"
   member.accessor: declared
   member.promotes: none
+  member.static: shared
+  member.calls: {}
+  member.rebinds: []
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
@@ -46,14 +52,11 @@ rules:
   pattern.name: binds
   construct.by: {by: call, constructor: __init__, allocator: __new__, meta: metaclass, maker: __call__}
   value.falsy: ["null", zero, empty_text, empty_collection]
-  value.eq: value
   value.types: {builtins.bool: bool, builtins.bytearray: bytes, builtins.bytes: bytes, builtins.dict: map, builtins.float: [float, integer, bool], builtins.frozenset: set, builtins.int: [integer, bool], builtins.list: list, builtins.set: set, builtins.str: text, builtins.tuple: tuple, types.NoneType: "null"}
   value.copies: []
   operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, matmul, div, floor_div, mod, pow, shl, shr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, truth, text, iterate, index]
-  call.order: left
   call.async: deferred
   loop.single: item
-  binding.success: []
   return.last: none
   failure.types:
     root: builtins.BaseException
