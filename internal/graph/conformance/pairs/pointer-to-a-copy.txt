@@ -1,0 +1,79 @@
+obligation: "A pointer to a copy of a value leads to the copy, and a copy of a pointer to what that pointer leads to."
+pairs:
+- surface: go
+  rule: T409
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- go/positive/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+type box struct{ n int }
+
+func TestA(t *testing.T) {
+	a := box{n: 1}
+	b := new(a)
+	(*b).n = 2
+	if a.n == 1 {
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
+	}
+}
+-- go/control/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+type box struct{ n int }
+
+func TestA(t *testing.T) {
+	a := &box{n: 1}
+	b := new(a)
+	(*b).n = 2
+	if a.n == 1 {
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
+	}
+}
+-- go/unknown/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package a
+
+import "testing"
+
+type box struct{ n int }
+
+func TestA(t *testing.T) {
+	a := away()
+	a.n = 1
+	b := new(a)
+	(*b).n = 2
+	if a.n == 1 {
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
+	}
+}

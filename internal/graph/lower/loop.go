@@ -54,6 +54,7 @@ func (l *looping) each(over syntax.Node) flow {
 	l.facts.Collection = l.collectionAt(over)
 	l.fails("iterate", over)
 	l.overloaded(over, "iterate", guard)
+	spread{&l.state}.wentThrough(guard)
 	return l.repeat(guard, func() {
 		if t := l.n.One(syntax.PartTarget); t.Valid() {
 			l.place(t, guard)
@@ -132,6 +133,7 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	l.facts.Element = l.keep(&graph.Value{Span: l.span(l.n), Kind: "member", Name: "item", Args: []*graph.Value{guard}, Deps: []*graph.Value{guard}})
 	if guard != nil {
 		l.someOf[l.facts.Element] = guard
+		l.stated(l.facts.Element, l.elementType(l.about[l.pointee(guard)].typ))
 	}
 	if items := l.items(guard); len(items) == 1 {
 		l.facts.Element = items[0]

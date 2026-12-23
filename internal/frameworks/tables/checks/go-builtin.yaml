@@ -13,7 +13,7 @@ names:
   cap: {effect: pure, operands: [{arguments: {rest: 0}}]}
   min: cap
   max: cap
-  new: cap
+  new: {effect: pure, returns: pointer, operands: [{arguments: {rest: 0}}]}
   make: cap
   complex: cap
   real: cap

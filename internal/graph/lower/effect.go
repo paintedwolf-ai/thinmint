@@ -50,7 +50,7 @@ func (s *slot) title() string {
 // given says that a call may have changed what it was given. A structure that
 // is copied only leads to what its fields hold.
 func (w spread) given(v, by *graph.Value) {
-	if v != nil && w.copied(v) {
+	if w.copies(v) == yes {
 		w.loseInside(v, by, map[*graph.Value]bool{})
 		return
 	}

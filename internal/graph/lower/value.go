@@ -275,6 +275,9 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	known := w.about[v]
 	known.outside = id.Decl.Valid()
 	w.about[v] = known
+	if id.Outcome == resolve.Definite {
+		w.stated(v, w.typeOfVariable(id.Decl))
+	}
 	return v
 }
 
@@ -330,6 +333,9 @@ func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 		id.Decl = fns[0]
 	}
 	w.declared(v, id, w.itself(object))
+	if id.Outcome == resolve.Definite {
+		w.stated(v, w.typeOfVariable(id.Decl))
+	}
 }
 
 // itself is the object that a method gets which is called on a value.
@@ -380,8 +386,9 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	}
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name, v.ShapeKind = collectionKind, form, shapeOf(n)
+	t := w.typeOfLiteral(n)
+	w.about[v] = about{record: w.isRecord(n), typ: t, sized: w.lengthOf(t), instance: w.madeOf(n), handed: writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})}
 	v.Iterates(w.size(v))
-	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n), handed: writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})}
 	all, _ := w.parts(v)
 	for _, p := range all {
 		if p.value != nil && w.about[p.value].literal == nil { // what cannot change needs no note
@@ -485,6 +492,7 @@ func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
 	known := w.about[held]
 	known.stands = held
 	w.about[v] = known
+	w.standIns[held] = append(w.standIns[held], v)
 	v.Unknown, v.AlwaysTruthy, v.Type = held.Unknown, held.AlwaysTruthy, held.Type
 	w.discover(s, v)
 	return v
@@ -563,6 +571,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	v.ShapeKind = graph.IndexAccess
 	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
 	doubt(v, object)
+	w.stated(v, w.elementType(w.about[object].typ))
 	if held != nil {
 		return standsFor(&w.state, v, held, w.memberSlot(object, name))
 	}
@@ -597,6 +606,7 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 				continue
 			}
 			over = w.value(c.One(syntax.PartOver))
+			spread{&w.state}.wentThrough(over)
 			if t := c.One(syntax.PartTarget); t.Valid() {
 				w.bind(t, w.derived(c, "member", over))
 			}
@@ -629,6 +639,7 @@ func (w *walker) conversion(n syntax.Node) *graph.Value {
 		return value
 	case "checked":
 		w.fails("convert", n)
+		w.stated(value, n.One(syntax.PartType))
 		return value
 	}
 	return w.derived(n, "conversion", value)

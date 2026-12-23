@@ -81,23 +81,18 @@ func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node,
 	return w.expression(n, symbol(op), v)
 }
 
-// address is a pointer to a variable, or to a value that has no name.
+// address is a pointer to a variable, to a part of an object, or to a value that
+// has no name.
 func (w operators) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
-	out := w.expression(n, symbol(syntax.OpAddress), v)
-	to := w.memberSlot(out, "*")
-	b := resolve.Binding{}
+	var to *slot
 	if operand.Kind() == syntax.Name {
-		b = w.Identity(operand).Binding
-	}
-	if b != (resolve.Binding{}) {
-		to = w.slotOf(b)
-		to.frame.share()
+		if b := w.Identity(operand).Binding; b != (resolve.Binding{}) {
+			to = w.slotOf(b)
+		}
 	} else {
-		w.put(w.now.env, to, v)
+		to = places{w.walker}.partFor(operand, v)
 	}
-	known := w.about[v]
-	w.about[out] = about{address: to, instance: known.instance, failure: known.failure, from: known.from}
-	return out
+	return places{w.walker}.pointerTo(n, to, v)
 }
 
 func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
@@ -107,7 +102,7 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	switch op {
 	case syntax.OpDiv, syntax.OpFloorDiv, syntax.OpMod:
 		switch is, known := zero(w.about[right].literal); {
-		case known && is && slices.Contains(w.rules.FailureOperations, "divide") && w.rules.FailureEffect != language.Abort:
+		case known && is && w.isInteger(left) && w.isInteger(right) && slices.Contains(w.rules.FailureOperations, "divide") && w.rules.FailureEffect != language.Abort:
 			w.leave(leaving{by: byThrow, failure: failure{unknown: true}}, n)
 			return nil
 		case !known || is:
@@ -128,6 +123,16 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 		}
 	}
 	return v
+}
+
+// isInteger says that a value is certainly a whole number. A division of anything
+// else by zero need not fail: a text can be a format, a fraction can become
+// infinite, and a type of the project does what it says.
+func (w *knowledge) isInteger(v *graph.Value) bool {
+	if _, ok := w.whole(v); ok {
+		return true
+	}
+	return v.Type == "number" && w.about[v].literal == nil && w.about[v].ordered
 }
 
 func zero(l *syntax.LiteralValue) (is, known bool) {

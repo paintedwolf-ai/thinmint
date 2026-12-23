@@ -24,7 +24,7 @@ var built = map[string][]string{
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
 	"iterates": nil, "holds": nil, "stream": nil, "seen_by": nil,
 	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run", "verified"},
-	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "holder", "record"},
+	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "holder", "record", "pointer"},
 
 	"replaces": nil, "during": {"block", "test", "open"}, "ends": nil, "gives": nil, "once": nil, "raises": nil,
 	"original": {"called", "not_called"}, "sets": nil, "clears": nil,

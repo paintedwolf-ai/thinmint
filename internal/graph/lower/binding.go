@@ -155,6 +155,9 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 	case syntax.Name:
 		b.bindName(t, v)
 	case syntax.Parameter:
+		if t.Attr(syntax.AttrVariadic) == "" {
+			b.stated(v, t.One(syntax.PartType))
+		}
 		b.bind(t.One(syntax.PartTarget), v)
 	case syntax.Binding:
 		for _, x := range t.All(syntax.PartTargets) {
@@ -260,7 +263,11 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 	}
 	object = b.pointee(object)
 	b.element(object, keys)
+	object, shared := places{b.walker}.ownAt(t.One(syntax.PartObject), object)
 	if name, ok := b.keyName(keys); ok {
+		if shared {
+			v = places{b.walker}.uncertain(v, object)
+		}
 		b.write(object, name, v)
 		return
 	}
@@ -293,6 +300,10 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		b.set(s, v)
 		return
 	}
+	object, shared := places{b.walker}.ownAt(t.One(syntax.PartObject), object)
+	if shared {
+		v = places{b.walker}.uncertain(v, object)
+	}
 	b.write(object, name, v)
 }
 
@@ -301,7 +312,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 func (b binder) write(object *graph.Value, name string, v *graph.Value) {
 	object.Mutated = true
 	b.test.HasWrites = true
-	if object.Kind == joinKind {
+	if object.Kind == joinKind && b.copies(object) != yes {
 		for _, d := range object.Deps {
 			spread{&b.state}.mutated(d) // it is one of them
 		}
@@ -354,6 +365,7 @@ func (b binder) unpack(at syntax.Node, targets []syntax.Node, v *graph.Value) {
 		v.Unknown = true
 	}
 	items := b.items(v)
+	spread{&b.state}.wentThrough(v)
 	if len(items) != len(targets) {
 		b.fails("unpack", at)
 		if b.now.live() && slices.Contains(b.rules.FailureOperations, "unpack") && !b.production(at) {

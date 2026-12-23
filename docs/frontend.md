@@ -805,7 +805,10 @@ unknown to the code beside it.
 every variable, member and collection that holds it gets another value, which is
 unknown. It keeps the elements that cannot have changed, and how many there are
 if only something inside an element did. A structure or collection that the
-language copies changes only in what it leads to when it is given to a call.
+language copies changes only in what it leads to when it is given to a call. Two
+places that got it from each other share it until something writes to one of them,
+which then has its own. If it is not known whether a type is copied, what is
+written that way is unknown.
 
 **A part without a value is an unknown in its place,** such as the result of a
 call that returns nothing as an element or an operand. It is never left out.
@@ -874,7 +877,7 @@ counted as a file without tests. A language is listed until every one of its
 | `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. `values` lists the types whose classes make an object of themselves of each value that their body names, as an enumeration does. |
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
-| `value.copies` | set of record, collection | What is copied by assignment? |
+| `value.copies` | set of record, collection | What is copied by assignment? An array whose type states its length is a record here. |
 | `operator.user` | operators, with truth, text, iterate and index, each with a list of methods | Which operators can a type define, and which of its methods may run for each? An empty list says that the names are not known. An operator on an object of a class of the project is then an unresolved call. |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
@@ -1596,7 +1599,7 @@ A row on a chain can be a check, a step, or both.
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to. `failure` beside `use: must_fail` and `yields`: the links after the check are about what was thrown. |
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
-| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, or `record`: what a double has recorded of its calls, whose content is not known |
+| `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, `record`: what a double has recorded of its calls, whose content is not known, or `pointer`, for a `pure` call: a pointer to a copy of its argument, unless that is a type |
 
 `XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
 is the same value, known to be present. `assertThrows` has `returns: failure`.

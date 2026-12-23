@@ -28,8 +28,8 @@ func (p *passing) take(is func(argument) bool) (argument, bool) {
 }
 
 // pass binds the parameters of the function that was entered.
-func (c call) pass(fn *closure) {
-	parameters := c.passSelf(fn)
+func (c call) pass(fn *closure, self *graph.Value) {
+	parameters := c.passSelf(fn, self)
 	spread := slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread })
 	left := passing{slices.Clone(c.arguments)}
 	first := func(a argument) bool { return a.label == "" }
@@ -60,12 +60,12 @@ func (c call) pass(fn *closure) {
 }
 
 // passSelf binds the current object and returns the other parameters.
-func (c call) passSelf(fn *closure) []syntax.Node {
+func (c call) passSelf(fn *closure, self *graph.Value) []syntax.Node {
 	parameters := fn.node.All(syntax.PartParameters)
 	if r := fn.node.One(syntax.PartReceiver); r.Valid() {
-		c.bind(r, fn.self)
-	} else if fn.self != nil && c.takesSelf(c.rules, fn.node) {
-		c.bind(parameters[0], fn.self)
+		c.bind(r, self)
+	} else if self != nil && c.takesSelf(c.rules, fn.node) {
+		c.bind(parameters[0], self)
 		return parameters[1:]
 	}
 	return parameters

@@ -170,6 +170,11 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 		plain = plain && p.known
 		different[p.key] = true
 	}
+	if keyed && v.Name == "list" {
+		if last, ok := lastPlace(parts); ok {
+			return last + 1, last + 1
+		}
+	}
 	switch {
 	case n < 2 && v.Name == "set", keyed && n < 2 && v.Name == "map":
 		return n, n
@@ -179,6 +184,37 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 		return len(different), len(different)
 	}
 	return min(1, n), n
+}
+
+// lastPlace is the highest place that a list with some places written out has.
+func lastPlace(parts []part) (last int, ok bool) {
+	for _, p := range parts {
+		at, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(p.key, "[number "), "]"))
+		if !p.known || err != nil {
+			return 0, false
+		}
+		last = max(last, at)
+	}
+	return last, true
+}
+
+// lengthOf is the number of elements that the type of an array states. Without
+// one the literal says it.
+func (w *state) lengthOf(t syntax.Node) *extents {
+	t = w.unnamed(t)
+	if !t.Valid() || t.Attr(syntax.AttrForm) != "array" {
+		return nil
+	}
+	args := t.All(syntax.PartArguments)
+	if len(args) < 2 {
+		return nil
+	}
+	if c, ok := w.Constant(args[1]); ok && c.Literal.Complete && c.Literal.Form == "number" {
+		if n, err := strconv.ParseInt(c.Literal.Value, 0, 32); err == nil {
+			return &extents{int(n), int(n)}
+		}
+	}
+	return &extents{0, -1}
 }
 
 // counts notes that a value goes through n numbers.
@@ -254,29 +290,33 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	if least, most := w.size(v); least != most || most != len(v.Args) {
 		return nil
 	}
+	if v.Name == "list" && len(v.Args) > 1 && slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return a.Kind == pairKind }) {
+		return nil // they need not stand in order
+	}
 	return v.Args
 }
 
-// copied says that code which is given a value gets one of its own.
-func (w *knowledge) copied(v *graph.Value) bool {
-	kind := language.Collection
-	if w.about[v].record {
-		kind = language.Record
-	}
-	return v.Kind == collectionKind && slices.Contains(w.rules.ValueCopies, kind)
-}
-
-// isRecord says that a literal makes a structure whose fields are a part of it.
-func (w *knowledge) isRecord(n syntax.Node) bool {
+// isRecord says that a literal makes a structure, or an array of a fixed length,
+// whose parts are a part of it.
+func (w *state) isRecord(n syntax.Node) bool {
 	if n.Attr(syntax.AttrForm) == "record" {
 		return true
 	}
-	t := n.One(syntax.PartType)
-	if n.Attr(syntax.AttrForm) != "" || !t.Valid() || !t.One(syntax.PartName).Valid() {
+	t := w.unnamed(w.typeOfLiteral(n))
+	if !t.Valid() {
 		return false
 	}
-	id := w.names.Identity(t.One(syntax.PartName))
-	return id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
+	switch t.Attr(syntax.AttrForm) {
+	case "record", "array":
+		return true
+	case "", "named":
+		if t.Kind() != syntax.Type || !t.One(syntax.PartName).Valid() {
+			return false
+		}
+		id := w.scope.names.Identity(t.One(syntax.PartName))
+		return id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
+	}
+	return false
 }
 
 // madeOf is the class that a literal states, if it is in the tree.
@@ -295,6 +335,9 @@ func (w *knowledge) madeOf(n syntax.Node) *resolve.Identity {
 // renew gives every place that holds a literal collection another value. It
 // returns that value, or the same one if there is nothing to replace.
 func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
+	if goesOnce(v) {
+		return w.stale(v, by, nothing, nil, nil)
+	}
 	if v.Kind != collectionKind && w.about[v].sized == nil {
 		if kept != elements {
 			w.forget(v)
@@ -305,6 +348,22 @@ func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 		return v
 	}
 	return w.stale(v, by, kept, nil, nil)
+}
+
+// goesOnce says that a value gives each element only once: what zip and enumerate
+// return is empty when code has gone through it.
+func goesOnce(v *graph.Value) bool { return v.IterKind != graph.IteratorNone }
+
+// wentThrough notes that code goes through a value. How much of it is left after
+// that is not known.
+func (w spread) wentThrough(v *graph.Value) {
+	if v == nil || !goesOnce(v) {
+		return
+	}
+	for _, of := range v.IterSources {
+		w.wentThrough(of)
+	}
+	w.stale(v, v, nothing, nil, nil)
 }
 
 // forget drops what the paths know of the truth of an object, if that depends on
@@ -352,8 +411,8 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 	}
 	places, known := w.placed(v, by), w.about[v]
 	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by, v}})
-	next := about{instance: known.instance, failure: known.failure, from: known.from}
-	if kept == elements {
+	next := about{instance: known.instance, failure: known.failure, from: known.from, record: known.record, typ: known.typ}
+	if kept == elements || known.record && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
 		next.sized = &extents{least, most}
 		out.Iterates(least, most)

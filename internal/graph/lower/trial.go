@@ -268,7 +268,7 @@ func (t *trial) hook(h lifecycle.Hook, in *inside) {
 // receive gives the parameter for the current object its value.
 func (t *trial) receive(f *frame) {
 	if r := f.function; r.Valid() && t.self != nil {
-		call{walker: t.walker, at: r}.passSelf(&closure{node: r, self: t.self})
+		call{walker: t.walker, at: r}.passSelf(&closure{node: r}, t.self)
 	}
 }
 

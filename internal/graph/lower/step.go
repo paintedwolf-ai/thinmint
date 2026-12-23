@@ -235,6 +235,9 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		op.MockSetup = true
 		v.Double = s.Row.Effect == "double"
 	case "pure":
+		if s.Row.Returns == "pointer" && len(op.Arguments) == 1 {
+			places{r.walker}.pointsTo(s.At, v)
+		}
 		if s.Row.Iterates != "" || slices.Contains(s.Unknown, "iterates") {
 			r.iterates(s, v)
 		}
@@ -265,6 +268,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 // both, if it goes through every element of one value.
 func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []*graph.Value) {
 	v.Type = "bool"
+	spread{&r.state}.wentThrough(subject)
 	over, condition := subject, (*graph.Value)(nil)
 	switch n := s.Subject.Node; {
 	case len(operands) == 1:
