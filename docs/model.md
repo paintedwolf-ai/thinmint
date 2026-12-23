@@ -31,15 +31,15 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 Every fact registered in [internal/engine/registry.go](../internal/engine/registry.go) declares an explicit class (no default fallback; unclassified registrations fail `ValidateRegistryClasses`):
 
-- **`primitive`** (78 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
+- **`primitive`** (79 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
 - **`derivable`** (11 facts): remaining composite, recursive, arithmetic, or constraint-domain derivations kept in Go (`production_value`, `complementary`, `lost_oracle`, `independently_constrains`, `observes_effect`, `wide_tolerance`, `independent_expectation`, `nonexact`, `same_setup`, `same_operation`, `distinct_inputs`).
 - **`replay`** (12 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
 
-Total live registered facts: **101** (`78` primitive + `11` derivable + `12` replay).
+Total live registered facts: **102** (`79` primitive + `11` derivable + `12` replay).
 
 ### Complete Live Registry Inventory
 
-#### 1. Primitive Facts (78)
+#### 1. Primitive Facts (79)
 
 | Fact | Signature | Unknown Semantics |
 | --- | --- | --- |
@@ -57,6 +57,7 @@ Total live registered facts: **101** (`78` primitive + `11` derivable + `12` rep
 | `all_paths_exit_before` | `(Test, Check)` | `true` if every modeled path terminates via `return`/`fail`/`skip`/uncaught `throw` before `Check`; `unknown` if body control flow is incomplete, no paths are modeled, or any path is unknown, or a path gets to `Check` only if an unresolved call throws |
 | `checks_nothing_on` | `(Test, Path)` | `true` if no check runs on `Path`; `unknown` if the path is unknown, or an unknown call on it gets a value that a check could be about |
 | `occurs` | `(Test, Path)` | `true` if each run on which the test passes takes `Path`, since no other path can pass; `unknown` otherwise; never `false` |
+| `always_taken` | `(Test, Path)` | `true` if each run of the test takes `Path`, since no other path exists; `unknown` otherwise; never `false` |
 | `modeled_check` | `(Check)` | `unknown` if `Check.Kind == "condition"` or `Check.Inert`; `true` otherwise |
 | `flow_kind` | `(FlowEdge, FlowKind)` | Never `unknown` (`def_use`, `arg_param`, `receiver_member`, `result_consumer`) |
 | `records` | `(Value, RecordKind)` | `true` if the row of a member says that a double keeps there the arguments of its calls (`arguments`), or only whether and how often it was called (`count`); `unknown` if the row does not say which; `Value.double` is the double |
