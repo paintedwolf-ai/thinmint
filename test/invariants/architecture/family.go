@@ -46,6 +46,7 @@ var allowedTestFields = map[string]bool{
 	"Skipped":         true,
 	"HasSubtests":     true,
 	"MaySkip":         true,
+	"MayNotFit":       true,
 	"Elsewhere":       true,
 	"Assumed":         true,
 	"Unknowns":        true,

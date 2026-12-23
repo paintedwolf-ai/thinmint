@@ -33,7 +33,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Operand choices
 
-- `CheckVariant(always_true, expect_type, negated, pattern_message, snapshot)`
+- `CheckVariant(always_true, discarded, expect_type, negated, output_only, pattern_message, snapshot)`
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
 - `FamilySubstitute(argument, constant, empty, success)`
@@ -66,8 +66,8 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `boolean(Value)` — Value has statically established boolean type. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition (except inert, which is false on real checks)) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, negated, pattern_message, snapshot). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition (except inert, which is false on real checks), or code that is not known may fail the test for the comparison) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, discarded, negated, output_only, pattern_message, snapshot). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, cs, rb, php, swift, cpp]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [surfaces: py, js, ts, tsx, rs]
@@ -87,7 +87,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, cs, rb, php]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `explicit_failure(Test)` — A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper. (unknown when: body control flow is incomplete or no paths are modeled) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `explicit_failure(Test)` — A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper. (unknown when: body control flow is incomplete, no paths are modeled, or the test takes a value apart that may have another number of parts) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never) [surfaces: py, js, ts, tsx, rs]
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `flow_kind(FlowEdge, FlowKind)` — Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
@@ -144,6 +144,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `unconditional_exit(Exit)` — Control-flow exit executes unconditionally within its enclosing region. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
+- `weak_part(ConstraintObservation)` — Constraint observation says only presence, type or size of a part of the operation's result. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [surfaces: go, py, js, ts, tsx, java, kt, cs, rb, php, swift, cpp]
 - `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: never) [surfaces: py, js, ts, tsx, java, kt, rb, php]
 

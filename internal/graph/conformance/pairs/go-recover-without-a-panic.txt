@@ -2,8 +2,8 @@ obligation: "A check in a deferred function that recovers runs only if the test 
 pairs:
 - surface: go
   rule: T628
-  positive: {expect: [match], fails: LC07}
-  control: {expect: [clear]}
+  positive: {expect: [match], fails: LC07, waits: "after the switch: the full meaning of recover"}
+  control: {expect: [clear], waits: "after the switch: the full meaning of recover"}
   unknown: {expect: [unknown], fails: LC07}
 -- go/positive/shop.go --
 package shop

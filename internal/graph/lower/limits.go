@@ -19,23 +19,14 @@ type unknown struct {
 	reach                    []*graph.Value
 	mayCheck, mayExit, jumps bool
 	replaces                 bool // it may put something in the place of a function
+	ofPath                   bool // it is only why a path is unknown
 }
 
 // unknown records what is not known. Where no path comes, it can do nothing.
 func (w *state) unknown(u unknown) {
-	if !w.now.live() {
+	if !w.tell(u) {
 		return
 	}
-	if u.reason == "" {
-		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", u.at.Tree().Path(), u.at.Kind())) // the test is then lost, with this message
-	}
-	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces}
-	for _, v := range u.reach {
-		if v != nil && w.about[v].literal == nil && !w.about[v].handed && !slices.Contains(out.Reach, v) {
-			out.Reach = append(out.Reach, v)
-		}
-	}
-	w.test.Record(out)
 	w.replaced = w.replaced || u.replaces
 	if u.replaces && u.call != nil && len(u.call.Results) > 0 {
 		for _, s := range slices.Clone(w.byFrame[w.globals]) {
@@ -63,6 +54,24 @@ func (w *state) unknown(u unknown) {
 	}
 }
 
+// tell notes what is not known, if a path comes there.
+func (w *ways) tell(u unknown) bool {
+	if !w.now.live() {
+		return false
+	}
+	if u.reason == "" {
+		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", u.at.Tree().Path(), u.at.Kind())) // the test is then lost, with this message
+	}
+	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces, OfPath: u.ofPath}
+	for _, v := range u.reach {
+		if v != nil && w.about[v].literal == nil && !w.about[v].handed && !slices.Contains(out.Reach, v) {
+			out.Reach = append(out.Reach, v)
+		}
+	}
+	w.test.Record(out)
+	return true
+}
+
 // reports leaves a path open on which a check failed and was caught, if code
 // that may fail the test runs for that reason: no path without a failure comes
 // here, or none of those has a value that it gets.
@@ -85,7 +94,7 @@ func (w *state) reports(u unknown) {
 }
 
 // limit reports once that a bound was reached.
-func (w *state) limit(reason string) {
+func (w *ways) limit(reason string) {
 	if !w.reached[reason] {
 		w.reached[reason] = true
 		w.test.Unresolvable(reason)
@@ -93,7 +102,7 @@ func (w *state) limit(reason string) {
 }
 
 // exhausted counts the nodes that were read. After the bound nothing is read.
-func (w *state) exhausted() bool {
+func (w *ways) exhausted() bool {
 	w.nodes++
 	if w.nodes <= maxNodes {
 		return false
@@ -104,7 +113,7 @@ func (w *state) exhausted() bool {
 
 // variables lists the slots of the frames that the current code sees and that
 // hold something, in the order of their first use.
-func (w *state) variables() []*slot {
+func (w *scope) variables() []*slot {
 	var out []*slot
 	for f := w.frame; f != nil; f = f.up {
 		for _, s := range w.byFrame[f] {

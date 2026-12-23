@@ -1022,10 +1022,7 @@ test("unknown reaching check operand abstains", () => {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	why, err := engine.ExplainRule(plan, engine.Options{}, "T626", "competing.test.ts::unknown reaching check operand abstains")
 	if err != nil {
 		t.Fatalf("ExplainRule(T626): %v", err)

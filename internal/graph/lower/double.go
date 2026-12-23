@@ -314,18 +314,23 @@ func (w *walker) around(n syntax.Node, made []*double, run func()) {
 	})
 }
 
-// among lists the doubles that a value may be.
-func (w stage) among(v *graph.Value) []*double {
-	if v == nil {
+// among lists the doubles that a value may be, each of them once.
+func (w stage) among(v *graph.Value, seen map[*graph.Value]bool) []*double {
+	if v == nil || seen[v] {
 		return nil
 	}
+	seen[v] = true
 	if d := w.about[v].double; d != nil {
 		return []*double{d}
 	}
 	var out []*double
 	if v.Kind == joinKind {
 		for _, x := range v.Deps {
-			out = append(out, w.among(x)...)
+			for _, d := range w.among(x, seen) {
+				if !slices.Contains(out, d) {
+					out = append(out, d)
+				}
+			}
 		}
 	}
 	return out

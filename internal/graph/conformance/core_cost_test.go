@@ -47,6 +47,15 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		"py one object": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def test_a():\n    a = make()\n" + repeat(n, "    if a.f#():\n        assert a.g#()\n") + "    assert a.done\n"}
 		},
+		"py joined doubles that other code gets": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "from unittest.mock import Mock\n\ndef test_a():\n    a = Mock()\n    b = Mock()\n" + repeat(n, "    if flag(#):\n        a = b\n    else:\n        b = a\n") + "    send(a, b)\n    assert a.size == 1\n"}
+		},
+		"py collections of themselves": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    a = [make()]\n" + repeat(n, "    a = [a, a]\n") + "    send([a])\n    assert a == 1\n"}
+		},
+		"py conditions of themselves": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    a = make()\n" + repeat(n, "    a = a and a\n") + "    assert a\n"}
+		},
 		"py members of one object": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def test_a():\n    a = make()\n" + repeat(n, "    a.f#(1)\n    assert a.g#.size == #\n")}
 		},
@@ -58,6 +67,9 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		},
 		"go early failures": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + repeat(n, "\ta#, err := open(#)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tdefer a#.Close()\n") + "}\n"}
+		},
+		"go expected calls with links that have no row": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\nfunc TestA(t *testing.T) {\n\tm := new(mock.Mock)\n" + repeat(n/10, "\tm.On(\"Save\", #).Return(#).WaitUntil(after(#)).Run(note).Once()\n") + "\tm.AssertExpectations(t)\n}\n"}
 		},
 		"go literals": func(n int) map[string]string {
 			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" + repeat(n, "\tif got := total(func() int { return # }); got != # {\n\t\tt.Errorf(\"got %d\", got)\n\t}\n") + "}\n"}

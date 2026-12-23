@@ -385,14 +385,16 @@ func TestKotlinSwiftInertDiscardedVsConsumedControls(t *testing.T) {
 		{
 			name: "kotlin bare discarded comparison triggers T408",
 			files: map[string]string{
-				"InertTest.kt": "import org.junit.jupiter.api.Test\nclass InertTest {\n  @Test fun bare() {\n    compute() == 1\n  }\n}\n",
+				"src/main/kotlin/Calc.kt":      "package shop\nobject Calc {\n  fun compute(x: Int): Int { return x + 1 }\n}\n",
+				"src/test/kotlin/InertTest.kt": "package shop\nimport org.junit.jupiter.api.Test\nclass InertTest {\n  @Test fun bare() {\n    Calc.compute(0) == 1\n  }\n}\n",
 			},
 			want: true,
 		},
 		{
 			name: "kotlin bare discarded less-than comparison triggers T408",
 			files: map[string]string{
-				"InertTest.kt": "import kotlin.test.Test\nclass InertTest {\n  @Test fun bareLt() {\n    val x = compute(1)\n    x < 2\n  }\n}\n",
+				"src/main/kotlin/Calc.kt":      "package shop\nobject Calc {\n  fun compute(x: Int): Int { return x + 1 }\n}\n",
+				"src/test/kotlin/InertTest.kt": "package shop\nimport kotlin.test.Test\nclass InertTest {\n  @Test fun bareLt() {\n    val x = Calc.compute(1)\n    x < 2\n  }\n}\n",
 			},
 			want: true,
 		},
@@ -420,7 +422,8 @@ func TestKotlinSwiftInertDiscardedVsConsumedControls(t *testing.T) {
 		{
 			name: "swift bare discarded comparison triggers T408",
 			files: map[string]string{
-				"InertTests.swift": "import Testing\n@Test func bare() {\n  compute() == 1\n}\n",
+				"Sources/Shop/Calc.swift":          "public enum Calc {\n  public static func compute() -> Int { return 1 }\n}\n",
+				"Tests/ShopTests/InertTests.swift": "import Testing\n@testable import Shop\n@Test func bare() {\n  Calc.compute() == 1\n}\n",
 			},
 			want: true,
 		},

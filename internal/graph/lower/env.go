@@ -29,7 +29,7 @@ type slot struct {
 }
 
 // slotOf returns the slot of a variable in the activation that owns it.
-func (w *state) slotOf(b resolve.Binding) *slot {
+func (w *scope) slotOf(b resolve.Binding) *slot {
 	return w.slot(slot{frame: w.owner(b), name: b})
 }
 
@@ -61,7 +61,7 @@ func (m *memory) put(e *env, s *slot, v *graph.Value) {
 
 // discover gives a slot the value of its first read. It had that value before
 // every branch, unless code may have changed the object.
-func (w *state) discover(s *slot, v *graph.Value) {
+func (w *ways) discover(s *slot, v *graph.Value) {
 	if s.object != nil && s.object.Mutated {
 		w.put(w.now.env, s, v)
 		return
@@ -70,7 +70,7 @@ func (w *state) discover(s *slot, v *graph.Value) {
 	w.hold(holder{s, v}, v, 0)
 }
 
-func (w *state) set(s *slot, v *graph.Value) {
+func (w *ways) set(s *slot, v *graph.Value) {
 	s.written = true
 	w.put(w.now.env, s, v)
 	w.changed(s)
@@ -157,6 +157,8 @@ type about struct {
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
 	class    syntax.Node
+	above    *graph.Value        // the object that this names as one of a class above its own
+	declared *resolve.Identity   // the type outside the project that a function states for it
 	instance *resolve.Identity   // the type it has in this activation
 	address  *slot               // where a pointer leads
 	failure  *failure            // of a value that was thrown or can be
@@ -169,10 +171,11 @@ type about struct {
 	double   *double             // it puts something in the place of something else
 	answers  bool                // it is a double, and answers when it is called
 	given    *response           // it says what a double gives
+	perTest  bool                // the framework makes it anew for each test
 }
 
-func newMemory() memory {
-	return memory{
+func newMemory() *memory {
+	return &memory{
 		history: newHistory(), choices: numbers{},
 		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},

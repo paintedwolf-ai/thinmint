@@ -717,11 +717,15 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 	if owner == nil || owner.Skipped || !owner.ChecksClosed() || !owner.Supports(v.result) || len(owner.Checks) > 256 {
 		return answer{}, replayGap{reason: "a test that is not read in full"}, false
 	}
-	ans, ok := replayAlternativeForSubject(a, owner, v.result)
+	subject := v.result
+	if v.part.v != nil {
+		subject = v.part.v
+	}
+	ans, ok := replayAlternativeForSubject(a, owner, subject)
 	if !ok {
 		return answer{}, replayGap{reason: "no other result is confirmed to pass every check"}, false
 	}
-	if gap, blocked := replayGapFor(a, owner, v.result, ans.Kind); blocked {
+	if gap, blocked := replayGapFor(a, owner, subject, ans.Kind); blocked {
 		return answer{}, gap, false
 	}
 	return ans, replayGap{}, true

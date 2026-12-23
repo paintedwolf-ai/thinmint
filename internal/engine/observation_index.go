@@ -17,7 +17,24 @@ type constraintObservation struct {
 	independent      query.Truth
 	direct           bool
 	uncertain        bool
+	part             part
 }
+
+// part is a part of a result, and the weak thing that a check says of it. The
+// check says no more than that of the whole.
+type part struct {
+	v    *graph.Value
+	kind string // presence, type or cardinality
+}
+
+// says names what the check establishes, and of which part.
+func (o *constraintObservation) says() string {
+	if o.part.v != nil {
+		return o.part.kind + " of " + o.part.v.Raw
+	}
+	return o.kind
+}
+
 type operationInsight struct {
 	observations []*constraintObservation
 	// Whether more observations exist is open if there is a cause, a note or an
@@ -153,6 +170,15 @@ type observationStep struct {
 	v      *graph.Value
 	kind   string
 	direct bool
+	part   part
+}
+
+// under is the step from a part to the object that has it.
+func (s observationStep) under(base *graph.Value, independent bool) observationStep {
+	if weak := s.kind == "presence" || s.kind == "type" || s.kind == "cardinality"; weak && s.direct && independent {
+		s.part = part{s.v, s.kind}
+	}
+	return observationStep{base, "projection", false, s.part}
 }
 
 type observer struct {
@@ -272,18 +298,18 @@ func (b *observer) opaqueUses(t *graph.Test) {
 	}
 	for _, v := range t.Values {
 		if v.Origin != nil && v.Origin.Unknown && graph.SizeOf(v) == nil {
-			b.leaveOpen(v.Deps, byCall[v.Origin])
+			b.leaveOpen(v.Deps, byCall[v.Origin], "code that is not followed may check what the call returns", v.Origin.Span)
 		}
-		// A lookup that fails for want of its key is a check of the key.
 		if v.NeedsKey && len(v.Args) > 1 {
-			b.leaveOpen(v.Args[1:], nil)
+			b.leaveOpen(v.Args[1:], nil, "a lookup that fails without its key is a check of the key", v.Span)
 		}
 	}
 }
 
-// leaveOpen notes that code which is not followed may constrain the values, and
-// all that they come from.
-func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown) {
+// leaveOpen says of each call that the values come from that it may be checked in
+// more ways than those that are seen. The reason and its place count where no
+// unknown of the test is the cause.
+func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown, why string, at graph.Span) {
 	queue := slices.Clone(from)
 	for len(queue) > 0 && b.budget > 0 {
 		b.budget--
@@ -294,7 +320,7 @@ func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown) {
 		}
 		if info := b.index[v.Origin]; info != nil {
 			if info.addCause(cause); cause == nil {
-				info.leave(v.Origin, "code that is not followed may check what the call returns")
+				info.addNote(UnknownEntry{Reason: why, Extent: "operation", Span: at})
 			}
 		}
 		if !b.opened[v] {
@@ -302,6 +328,18 @@ func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown) {
 			queue = append(queue, v.Deps...)
 		}
 	}
+}
+
+// outputOf is what is known of how a result of a call depends on its arguments.
+func outputOf(op *graph.Operation, v *graph.Value) *graph.Output {
+	if op.Summary == nil {
+		return nil
+	}
+	i := slices.IndexFunc(op.Summary.Outputs, func(o *graph.Output) bool { return o.Result == v && o.Complete })
+	if i < 0 {
+		return nil
+	}
+	return op.Summary.Outputs[i]
 }
 
 func (b *observer) check(c *graph.Check) {
@@ -334,7 +372,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 	if !subject {
 		kind = "relationship"
 	}
-	work := []observationStep{{actual, kind, subject}}
+	work := []observationStep{{v: actual, kind: kind, direct: subject}}
 	effects := map[*graph.Operation]bool{}
 	for len(work) > 0 && b.budget > 0 {
 		b.budget--
@@ -378,11 +416,11 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			} else {
 				info.leave(op, "a check uses what the call returns, and not as its subject")
 			}
-			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent}
+			o := &constraintObservation{operation: op, result: v, expected: want, check: c, kind: s.kind, direct: s.direct, independent: independent, part: s.part}
 			info.observations = append(info.observations, o)
 		}
 		if parent := graph.SizeOf(v); parent != nil {
-			work = append(work, observationStep{parent, "cardinality", s.direct})
+			work = append(work, observationStep{parent, "cardinality", s.direct, s.part})
 			continue
 		}
 		next := v.Deps
@@ -390,24 +428,18 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			next = v.Args
 		}
 		if parent := graph.ProjectionBase(v); parent != nil {
-			work = append(work, observationStep{parent, "projection", false})
+			work = append(work, s.under(parent, b.independence(want, v) == query.True))
 		} else if op != nil {
-			// Opaque consumers do not establish a return dependency.
-			next = nil
-			if op.Summary != nil {
-				if !graph.Given("Summary.Outputs") {
-					b.leaveOpen(v.Deps, nil) // the check may constrain them as well
-				}
-				for _, out := range op.Summary.Outputs {
-					if out.Result == v && out.Complete {
-						if out.Identity != nil {
-							work = append(work, observationStep{out.Identity, s.kind, s.direct})
-						} else {
-							next = out.Inputs
-						}
-						break
-					}
-				}
+			switch out := outputOf(op, v); {
+			case out != nil && out.Identity != nil:
+				next = nil
+				work = append(work, observationStep{out.Identity, s.kind, s.direct, s.part})
+			case out != nil:
+				next = out.Inputs
+			case op.Summary != nil || !op.Pure:
+				// Nothing says what the result takes from the arguments.
+				b.leaveOpen(next, nil, "a check reads what another call made of this result, and what that call takes from it is not known", op.Span)
+				next = nil
 			}
 		}
 		if len(next) > b.budget-len(work) {
@@ -415,7 +447,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			break
 		}
 		for _, input := range next {
-			work = append(work, observationStep{input, "relationship", false})
+			work = append(work, observationStep{v: input, kind: "relationship"})
 		}
 	}
 }

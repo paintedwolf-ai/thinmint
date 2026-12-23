@@ -47,7 +47,7 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 		var entering []flow
 		var what failure
 		var rest []leaving
-		open := false
+		open, certain := false, false
 		for _, l := range out {
 			accepts := no
 			if l.thrown() {
@@ -56,7 +56,7 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 					accepts = perhaps
 				}
 			}
-			open = open || accepts == perhaps && l.exit.Certain
+			open, certain = open || l.opens(accepts), certain || accepts == perhaps && l.exit.Certain
 			if accepts != yes {
 				rest = append(rest, l.unless(accepts))
 			}
@@ -68,7 +68,7 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 		out = rest
 		t.now = t.join(t.base, append(entering, flow{env: t.base.push()})...)
 		if open {
-			t.unknown(unknown{reason: "a handler that may not take what is thrown", at: h, extent: graph.VariableExtent})
+			t.mayNotTake(h, !certain)
 		}
 		t.handler(h, what)
 		ended = append(ended, t.now)
@@ -105,7 +105,7 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 		return w.now.env.get(result)
 	}
 	v := w.run(items[0])
-	if made := (stage{&w.state}).among(v); len(made) > 0 {
+	if made := (stage{&w.state}).among(v, map[*graph.Value]bool{}); len(made) > 0 {
 		if one := w.about[v].double; one != nil {
 			binder{w}.bindTo(items[0], one.value)
 		}

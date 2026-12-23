@@ -124,6 +124,11 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 	}
 	for _, d := range ds {
 		var one []string
+		assumed, ok := k.asWritten(b, d)
+		if !ok {
+			return nil
+		}
+		k.relied = also(k.relied, assumed)
 		switch {
 		case d.typ.Valid():
 			one = k.ofType(d.typ)

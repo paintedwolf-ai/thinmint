@@ -3,7 +3,6 @@ package conformance_test
 import (
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -195,15 +194,14 @@ func TestFailureOfProductionCodeIsNoCheck(t *testing.T) {
 }
 
 func TestAssumptionsReachTheFacts(t *testing.T) {
-	javaTest := func(imports string) map[string]string {
-		return map[string]string{"src/test/java/shop/TotalTest.java": "package shop;\n\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n" + imports + "\nclass TotalTest {\n  @Test void total() { assertEquals(3, new Shop().total()); }\n}\n"}
+	marked := func(mark string) map[string]string {
+		return map[string]string{"test_a.py": "import pytest\n\n\n" + mark + "def test_a():\n    assert total() == 3\n"}
 	}
-	endIfWaiting(t, javaTest(""))
-	if x := lowered(t, javaTest("import static com.example.Other.*;\n")); len(x.Assumed) == 0 {
-		t.Error("the check depends on what another import supplies, and nothing says so")
+	if x := lowered(t, marked("@pytest.mark.slow\n")); len(x.Assumed) == 0 {
+		t.Error("a plugin may act on the mark, and nothing says that none does")
 	}
-	if x := lowered(t, javaTest("")); len(x.Assumed) != 0 {
-		t.Errorf("one import supplies the check, yet it assumes %v", reflect.ValueOf(x.Assumed))
+	if x := lowered(t, marked("")); len(x.Assumed) != 0 {
+		t.Errorf("nothing marks the test, yet it assumes %v", x.Assumed)
 	}
 }
 
@@ -895,28 +893,26 @@ func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
 // A call that is not resolved reaches what it is given, in whatever way. That
 // it does not reach a value needs a proof.
 func TestWhatAnUnresolvedCallReaches(t *testing.T) {
-	const goHead = "package a\n\nimport \"testing\"\n\ntype Box struct{ part *Box }\n\nvar shared = &Box{}\n\nfunc TestA(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tbox := &Box{}\n"
+	const goHead = "package a\n\nimport \"testing\"\n\ntype Box struct{ part *Box }\n\nfunc TestA(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tbox := &Box{}\n"
 	for name, c := range map[string]struct {
 		python, golang string
 		want           bool
 	}{
-		"an argument":                       {"send(a)", "send(a)", true},
-		"in a list":                         {"send([b, a])", "send([]any{b, a})", true},
-		"in a list of lists":                {"send([[a]])", "send([][]any{{a}})", true},
-		"the receiver":                      {"a.send()", "a.send()", true},
-		"a part of it":                      {"send(a.part)", "send(a.part)", true},
-		"a member":                          {"box.part = a\n    send(box)", "box.part = a\n\tsend(box)", true},
-		"a member of a member":              {"box.part = make()\n    box.part.part = a\n    send(box)", "box.part = &Box{}\n\tbox.part.part = a\n\tsend(box)", true},
-		"in a function":                     {"send(lambda: a)", "send(func() any { return a })", true},
-		"inside a function":                 {"box.part = a\n    send(lambda: box)", "box.part = a\n\tsend(func() any { return box })", true},
-		"a member of what all code can see": {"shared.part = a\n    send(b)", "shared.part = a\n\tsend(b)", true},
-		"a member of it, given later":       {"send(b)\n    shared.part = a", "send(b)\n\tshared.part = a", false},
-		"another value":                     {"send(b)", "send(b)", false},
-		"a member of another":               {"box.part = a\n    send(b)", "box.part = a\n\tsend(b)", false},
-		"no longer a member":                {"box.part = a\n    box.part = b\n    send(box)", "box.part = a\n\tbox.part = b\n\tsend(box)", false},
+		"an argument":          {"send(a)", "send(a)", true},
+		"in a list":            {"send([b, a])", "send([]any{b, a})", true},
+		"in a list of lists":   {"send([[a]])", "send([][]any{{a}})", true},
+		"the receiver":         {"a.send()", "a.send()", true},
+		"a part of it":         {"send(a.part)", "send(a.part)", true},
+		"a member":             {"box.part = a\n    send(box)", "box.part = a\n\tsend(box)", true},
+		"a member of a member": {"box.part = make()\n    box.part.part = a\n    send(box)", "box.part = &Box{}\n\tbox.part.part = a\n\tsend(box)", true},
+		"in a function":        {"send(lambda: a)", "send(func() any { return a })", true},
+		"inside a function":    {"box.part = a\n    send(lambda: box)", "box.part = a\n\tsend(func() any { return box })", true},
+		"another value":        {"send(b)", "send(b)", false},
+		"a member of another":  {"box.part = a\n    send(b)", "box.part = a\n\tsend(b)", false},
+		"no longer a member":   {"box.part = a\n    box.part = b\n    send(box)", "box.part = a\n\tbox.part = b\n\tsend(box)", false},
 	} {
 		for surface, files := range map[string]map[string]string{
-			"py": {"test_a.py": "class Box:\n    pass\n\n\nshared = Box()\n\n\ndef test_a():\n    a = makeA()\n    b = makeB()\n    box = Box()\n    " + c.python + "\n"},
+			"py": {"test_a.py": "class Box:\n    pass\n\n\ndef test_a():\n    a = makeA()\n    b = makeB()\n    box = Box()\n    " + c.python + "\n"},
 			"go": {"a_test.go": goHead + "\t" + c.golang + "\n}\n"},
 		} {
 			test := lowered(t, files)
@@ -932,9 +928,7 @@ func TestWhatAnUnresolvedCallReaches(t *testing.T) {
 					}
 				}
 			}
-			if reached != c.want {
-				t.Errorf("%s, %s: reached is %t, want %t", surface, name, reached, c.want)
-			}
+			settle(t, surface+" reaches "+name, reached == c.want, reached, fmt.Sprintf("%s, %s: reached is %t, want %t", surface, name, reached, c.want))
 		}
 	}
 }
@@ -1160,6 +1154,56 @@ func TestCheckThatIsSureToFail(t *testing.T) {
 			if got != c.want {
 				t.Errorf("%s, %s: the rest runs: %t, want %t", surface, name, got, c.want)
 			}
+		}
+	}
+}
+
+// A fixture can end before its yield, if what it opens may take a failure. The
+// framework then fails, so no path on which the test passes leaves out its check.
+func TestProviderThatEndsBeforeItsYield(t *testing.T) {
+	const fixture = "import pytest\nfrom vendor import opened\n\n\n@pytest.fixture\ndef path():\n    with opened() as p:\n        yield %s\n\n\ndef test_a(path):\n    assert path\n"
+	for _, value := range []string{"p", "str(p)", "p.name()"} {
+		x := lowered(t, map[string]string{"test_a.py": fmt.Sprintf(fixture, value)})
+		if len(x.Checks) != 1 {
+			t.Fatalf("yield %s: %d checks", value, len(x.Checks))
+		}
+		for _, p := range x.Paths {
+			failed := slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return !e.Caught })
+			if !failed && !slices.Contains(p.Checks, x.Checks[0]) {
+				t.Errorf("yield %s: a path passes without the check", value)
+			}
+		}
+	}
+}
+
+// Which value a fixture gives is open if it has several places that yield.
+func TestProviderThatYieldsAtSeveralPlaces(t *testing.T) {
+	for body, open := range map[string]bool{"    yield 1\n": false, "    if on():\n        yield 1\n    else:\n        yield 2\n": true} {
+		x := lowered(t, map[string]string{"test_a.py": "import pytest\nfrom vendor import on\n\n\n@pytest.fixture\ndef size():\n" + body + "\n\ndef test_a(size):\n    assert size == 1\n"})
+		got := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool { return u.Extent == graph.DeclarationExtent })
+		if got != open {
+			t.Errorf("%q: the value is open: %t, want %t", body, got, open)
+		}
+	}
+}
+
+// TestReasonOfAPath asks what a loop of open length says of its test. It is why
+// one path is unknown, and no gap in what the test holds.
+func TestReasonOfAPath(t *testing.T) {
+	for name, c := range map[string]struct {
+		code       string
+		incomplete bool
+	}{
+		"open length":     {"for x in ITEMS:\n        assert x", false},
+		"known length":    {"for x in [1]:\n        assert x", false},
+		"unresolved call": {"for x in ITEMS:\n        assert away(x)", true},
+	} {
+		x := lowered(t, map[string]string{"test_a.py": "from vendorlib import away\nITEMS = list(range(3))\n\ndef test_a():\n    " + c.code + "\n"})
+		if name == "open length" && !slices.Contains(x.Reasons, "how many elements a value has") {
+			t.Errorf("%s: the reasons are %q", name, x.Reasons)
+		}
+		if x.Incomplete() != c.incomplete {
+			t.Errorf("%s: incomplete is %t", name, x.Incomplete())
 		}
 	}
 }

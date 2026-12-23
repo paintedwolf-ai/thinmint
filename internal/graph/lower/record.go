@@ -38,7 +38,7 @@ func stated(at syntax.Node) syntax.Node {
 }
 
 // compared reads a truth check of a comparison as the check it states.
-func (w *state) compared(c *graph.Check, condition *graph.Value) {
+func (w *knowledge) compared(c *graph.Check, condition *graph.Value) {
 	positive := true
 	for condition != nil && condition.Kind == expressionKind && condition.Name == "!" && len(condition.Args) == 1 {
 		condition, positive = condition.Args[0], !positive
@@ -95,7 +95,7 @@ func excludesNull(c *graph.Check) {
 }
 
 // constant reads a truth check whose outcome the source itself writes down.
-func (w *state) constant(c *graph.Check, condition *graph.Value, positive bool) bool {
+func (w *knowledge) constant(c *graph.Check, condition *graph.Value, positive bool) bool {
 	known := w.about[condition]
 	literal := known.written && known.literal.Form == "bool" && known.literal.Complete && encloses(c.Span, condition.Span)
 	if !literal && !w.always(c.Span, condition) {
@@ -113,7 +113,7 @@ func (w *state) constant(c *graph.Check, condition *graph.Value, positive bool) 
 
 // always says that a condition written inside a place is true whatever the code
 // under test does. A value that a name leads to is not written there.
-func (w *state) always(at graph.Span, v *graph.Value) bool {
+func (w *knowledge) always(at graph.Span, v *graph.Value) bool {
 	if v == nil || !encloses(at, v.Span) {
 		return false
 	}
@@ -139,7 +139,7 @@ func encloses(outer, inner graph.Span) bool {
 
 // spelled gives the operands of a check as they are written. A literal that is
 // written there has the text that its value has, whatever the quotes are.
-func (w *state) spelled(nodes []syntax.Node, values []*graph.Value) []string {
+func (w *knowledge) spelled(nodes []syntax.Node, values []*graph.Value) []string {
 	out := make([]string, 0, len(nodes))
 	for i, n := range nodes {
 		if w.about[values[i]].written && n.Kind() == syntax.Literal {
@@ -160,7 +160,7 @@ var comparisons = map[string][2]frameworks.Kind{
 	">": {frameworks.Gt, frameworks.Le}, ">=": {frameworks.Ge, frameworks.Lt},
 }
 
-func (w *state) sometimesIf(is bool, run func()) {
+func (w *ways) sometimesIf(is bool, run func()) {
 	if is {
 		w.sometimes(run)
 	} else {

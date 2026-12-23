@@ -65,10 +65,10 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `skipped` | `(Test)` | Never `unknown` (static skip role on declaration) |
 | `has_subtests` | `(Test)` | Never `unknown` (structural discovery of nested subtests) |
 | `calls_resolved` | `(Test)` | `true` when every operation is known and no unknown is wider than one variable or is a call; `unknown` otherwise; never `false` |
-| `explicit_failure` | `(Test)` | `true` if a modeled path ends in an uncaught `fail` or `throw` statement written in the test or a resolved helper, excluding a call that may throw; `unknown` if body control flow is incomplete or no paths are modeled |
+| `explicit_failure` | `(Test)` | `true` if a modeled path ends in an uncaught `fail` or `throw` statement written in the test or a resolved helper, excluding a call that may throw; `unknown` if body control flow is incomplete, no paths are modeled, or the test takes a value apart that may have another number of parts |
 | `check_kind` | `(Check, ObservationKind)` | `unknown` if `Check.Kind == "condition"` |
-| `check_operator` | `(Check, OperatorKind)` | `unknown` if `Check.Kind == "condition"` (except `inert`, which is definite `false` on real conditions) |
-| `check_variant` | `(Check, CheckVariant)` | Never `unknown` (`always_true`/`negated`/`pattern_message`/`presence_true`/`presence_false`) |
+| `check_operator` | `(Check, OperatorKind)` | `unknown` if `Check.Kind == "condition"` (except `inert`, which is definite `false` on real conditions), or if `Check.Variant == "perhaps"` |
+| `check_variant` | `(Check, CheckVariant)` | Never `unknown` (`always_true`/`discarded`/`negated`/`output_only`/`pattern_message`/`presence_true`/`presence_false`) |
 | `direct_operands` | `(Check)` | `unknown` if original operand spellings are unavailable |
 | `same_spelling` | `(Check)` | Never `unknown` (compares parsed operand spellings) |
 | `root_failure` | `(Check)` | `unknown` if expected-failure contract is unresolved or filtered by unmodeled predicate |
@@ -79,6 +79,7 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `inspects_caught` | `(Check, Check)` | `true` if second check inspects the caught error/exception bound by the first expected-failure check |
 | `establishes` | `(ConstraintObservation, ObservationKind)` | `unknown` if `ConstraintObservation.uncertain` |
 | `direct_observation` | `(ConstraintObservation)` | `unknown` if `ConstraintObservation.uncertain` |
+| `weak_part` | `(ConstraintObservation)` | `unknown` if `ConstraintObservation.uncertain` |
 | `true_literal` | `(Value)` | `unknown` if `Value.Unknown` |
 | `size` | `(Value)` | `unknown` if `Value.Unknown` |
 | `collection` | `(Value)` | `unknown` if `Value.Unknown` |

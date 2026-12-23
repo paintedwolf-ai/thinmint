@@ -692,10 +692,7 @@ public class LabelsTest {
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
 
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
@@ -764,10 +761,7 @@ func TestStrongerThanNonEmptyMatchersAbstain(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chdir(orig) })
 
-		plan, err := compile("", false)
-		if err != nil {
-			t.Fatal(err)
-		}
+		plan := bundledPlanForTests(t)
 		rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
 		if err != nil {
 			t.Fatal(err)

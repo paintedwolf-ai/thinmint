@@ -106,7 +106,7 @@ func Assumption(a resolve.Assumption) graph.Assumption {
 }
 
 // assumed writes the assumptions into the facts of the test.
-func (w *walker) assumed(from ...resolve.Assumption) {
+func (w *state) assumed(from ...resolve.Assumption) {
 	w.relies.add(from...)
 	for _, a := range w.relies.on {
 		w.test.Assumed = append(w.test.Assumed, Assumption(a))

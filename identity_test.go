@@ -52,10 +52,7 @@ func scanIdentityDir(t *testing.T, dir string) *engine.Report {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
@@ -175,10 +172,7 @@ func TestWeak(t *testing.T) {
 }
 
 func TestRM04ContainerIdentityPairingAndNoAckTransferOnInsertion(t *testing.T) {
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 
 	// 1. Same-named methods in distinct Python classes and JS describe suites
 	//    must have distinct stable IDs, pair cleanly under --changed (not ambiguous),
@@ -730,10 +724,7 @@ it("target", () => {
 }
 
 func TestRM04MovedFileAndSelectionIndependentFamilyIdentity(t *testing.T) {
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 
 	// 1. Moved file: full scan and --changed scan must emit the EXACT same ID,
 	//    and the pre-existing finding must NOT be marked new.

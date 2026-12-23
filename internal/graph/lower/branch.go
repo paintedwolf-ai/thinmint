@@ -57,7 +57,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			continue
 		}
 		guards[i] = b.condition(arm)
-		if len(arms) == 1 && b.onlyOutput(arm) {
+		if len(arms) == 1 && (chooser{b.walker}).onlyOutput(arm) {
 			b.inert(arm.One(syntax.PartTest), "output_only", guards[i])
 		}
 		entered[i], b.now = b.split(guards[i])
@@ -164,6 +164,9 @@ func (b *branching) anyArm(arms []syntax.Node) {
 		}
 		b.now = flow{start.paths, start.env.push()}
 		if !known {
+			if b.n.Attr(syntax.AttrDecided) == "build" {
+				b.tell(unknown{reason: "code that only some builds have", at: arm, extent: graph.VariableExtent, ofPath: true})
+			}
 			b.now.paths = slices.Clone(start.paths)
 			for i := range b.now.paths {
 				b.now.paths[i].unknown = b.now.paths[i].unknown || b.n.Attr(syntax.AttrDecided) == "build"

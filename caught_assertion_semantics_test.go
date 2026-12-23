@@ -29,10 +29,7 @@ func lowerSingleTest(t *testing.T, path, src string) *graph.Test {
 func scanBundledForCaught(t *testing.T, files map[string]string) *engine.Report {
 	t.Helper()
 	scanRevisions(t, map[string]string{"README": "fixture\n"}, files)
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{
 		Severity:    "low",
 		Workers:     1,
@@ -1253,10 +1250,7 @@ func TestT624EligibilityDerivedFromFrameworkContract(t *testing.T) {
 		}
 	}
 
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	// Under built-in conventions, T624 has zero missing_surface failures (cpp is excluded).
 	repBuiltin, err := engine.TestRuleExamples(plan, engine.Options{
 		Frameworks:      frameworks.Builtin(),

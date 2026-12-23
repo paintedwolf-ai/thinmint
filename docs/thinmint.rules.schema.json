@@ -467,8 +467,10 @@
                 {
                   "enum": [
                     "always_true",
+                    "discarded",
                     "expect_type",
                     "negated",
+                    "output_only",
                     "pattern_message",
                     "snapshot"
                   ]
@@ -1605,6 +1607,19 @@
                 },
                 {
                   "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "weak_part"
                 },
                 {
                   "$ref": "#/$defs/path"

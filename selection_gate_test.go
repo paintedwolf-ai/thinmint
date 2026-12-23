@@ -77,6 +77,7 @@ func gateFindingPaths(r engine.Report) map[string]string {
 }
 
 func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	repo, rules := gateRepository(t, map[string]string{
 		"calc.py":                  "def add(a, b):\n    return a + b\n",
@@ -199,6 +200,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 }
 
 func TestPathsAreRepositoryRelative(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	repo, rules := gateRepository(t, map[string]string{
 		"test_top.py":              weakTest,
@@ -294,6 +296,7 @@ func TestPathsAreRepositoryRelative(t *testing.T) {
 // Resolved helper names contain the path of the test file. They enter the IDs
 // of operation and family claims, so those paths need the same root.
 func TestLocalHelperClaimsKeepTheirIdentityFromASubdirectory(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const policy = `schema: thinmint.rules/v1
 rules:
@@ -345,6 +348,7 @@ rules:
 }
 
 func TestUnusableBaseAcknowledgementsAreReported(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	valid := "schema: thinmint.ack/v1\nacknowledged:\n  - id: current\n    reason: intended\n"
 	for _, tc := range []struct {
