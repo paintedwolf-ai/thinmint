@@ -107,6 +107,10 @@ plugin.word("t", lambda a, b: plugin.unit("in", lambda: 0), sys.windows, [[1, 2]
 plugin.word.quick("q", lambda: 0, sys.windows)
 made = plugin.word("m", lambda: 0, sys.windows)
 made("n", lambda: 0)
+
+@plugin.case
+async def later():
+    pass
 `
 
 type values = map[string]any
@@ -158,10 +162,11 @@ var wordSamples = map[string][]any{
 	"title": {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
 	"convention": {values{"kind": "member"}},
 	"asks":       {argument(0)}, "searched": {[]string{"class", "file"}}, "provides": {"other"},
-	"marks":   {values{"read_by": []string{"marked"}}},
-	"rows":    {filling},
-	"options": {[]values{{"at": argument(0), "then": values{"registers": "suite"}}}},
-	"takes":   {values{"count": 1}},
+	"marks":    {values{"read_by": []string{"marked"}}},
+	"rows":     {filling},
+	"options":  {[]values{{"at": argument(0), "not": []any{}, "then": values{"registers": "suite"}}}},
+	"takes":    {values{"count": 1}},
+	"receiver": {"plugin.Scope"},
 }
 
 // parts are the keys inside a key of a row, each with a value and what stands
@@ -182,6 +187,7 @@ var parts = []struct {
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"parameter": "handle"}},
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"escape": "go_example_output"}},
 	{values{"registers": "suite", "by": "convention", "instance": "test"}, "convention", values{"kind": "class", "prefix": "Loo"}, values{"without": []string{"nine"}}},
+	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"configured": []string{"opts"}}},
 	{wordBases["rows"], "rows", filling, values{"at": argument(4)}},
 	{wordBases["rows"], "rows", filling, values{"reach": "value"}},
 	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "value"}, values{"reach": "position"}},
@@ -195,20 +201,22 @@ var parts = []struct {
 	{wordBases["rows"], "rows", filling, values{"source": "generated"}},
 	{wordBases["rows"], "rows", values{"source": "loop"}, values{"source": "values", "at": argument(3)}},
 	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"read_by": []string{"marked"}}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"configured": values{"-m": []string{"setup.cfg"}}}},
+	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"configured": []string{"-m"}}},
+	{values{"by": "annotation", "modifies": []string{"tag"}, "result": "settles"}, "marks", values{"read_by": []string{"asked"}}, values{"given": values{"mode": "on"}}},
 }
 
 // wordFiles stand beside wordSource.
 var wordFiles = map[string]string{
 	"conftest.py": "def f(item):\n    return item.marked('slow')\n",
-	"setup.cfg":   "[tool]\nopts = -m slow\n",
+	"setup.cfg":   "[tool]\nopts = -m slow\nmode = on\n",
 }
 
 // said are words that say what holds without them too.
 var said = map[string]string{
 	"runs all": "each test in a suite runs once", "skip_when false": "TestWhetherATestRuns",
 	"order reversed": "hooks after a test run so without it", "each test": "a hook runs for each test without it",
-	"registers rows": "TestRows", "modifiers public": "TestAMethodThatMustBePublic",
+	"receiver plugin.Scope": "the resolver reads it, for bare names in the body",
+	"registers rows":        "TestRows", "modifiers public": "TestAMethodThatMustBePublic",
 }
 
 // TestEveryWord goes through all that a row can say, on parsed source. Each word
@@ -291,34 +299,37 @@ func TestEveryPart(t *testing.T) {
 func TestEveryUnknownWord(t *testing.T) {
 	t.Parallel()
 	plain := plainFacts(t)
-	eachWord(t, func(key string, word any) {
-		switch key {
-		case "convention", "options", "takes":
-			return // each row by convention applies by itself, and the others choose a row
-		case "order":
-			return // the first row has no settled order either
+	for name, base := range wordBases {
+		if base["by"] == "convention" {
+			continue // each row by convention applies by itself
 		}
-		for name, base := range wordBases {
-			row := maps.Clone(base)
-			row[key] = word
-			if base["by"] != row["by"] || base["by"] == "convention" {
-				continue
-			}
-			one := plain[name]
-			if other, wrong := wordFacts(t, row); wrong != nil || one == other {
-				continue
-			}
-			got, err := wordFacts(t, base, row)
-			if err != nil {
-				t.Fatalf("%s: %v", name, err)
-			}
-			if !slices.ContainsFunc(strings.Split(got, "\n"), func(line string) bool {
-				return !strings.Contains(one, line) && inDoubt.MatchString(line)
-			}) {
-				t.Errorf("%s with %s: %v leaves nothing in doubt", name, key, word)
-			}
-		}
-	})
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			eachWord(t, func(key string, word any) {
+				switch key {
+				case "by", "convention", "options", "takes":
+					return // these choose a row
+				case "order":
+					return // the first row has no settled order either
+				}
+				row := maps.Clone(base)
+				row[key] = word
+				one := plain[name]
+				if other, wrong := wordFacts(t, row); wrong != nil || one == other {
+					return
+				}
+				got, err := wordFacts(t, base, row)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.ContainsFunc(strings.Split(got, "\n"), func(line string) bool {
+					return !strings.Contains(one, line) && inDoubt.MatchString(line)
+				}) {
+					t.Errorf("%s: %v leaves nothing in doubt", key, word)
+				}
+			})
+		})
+	}
 }
 
 // inDoubt matches a line of facts that says that something is not known.
@@ -376,7 +387,11 @@ func wordFacts(t *testing.T, rows ...values) (string, error) {
 	t.Helper()
 	dir := t.TempDir()
 	table := func(name string, bind values, names values) {
-		text, err := json.Marshal(values{"framework": "one", "surfaces": []string{"py"}, "bind": []values{bind}, "names": names})
+		doc := values{"framework": "one", "surfaces": []string{"py"}, "bind": []values{bind}, "names": names}
+		if name == "names" {
+			doc["settings"] = []values{{"file": "setup.cfg", "sections": []string{"tool"}}}
+		}
+		text, err := json.Marshal(doc)
 		if err == nil {
 			err = os.WriteFile(filepath.Join(dir, "lifecycle", name+".yaml"), text, 0o600)
 		}
@@ -400,11 +415,16 @@ func wordFacts(t *testing.T, rows ...values) (string, error) {
 	}
 	files := maps.Clone(wordFiles)
 	files["a.py"] = wordSource
-	tests, open, err := discoverIn(t, set, "a.py", files)
+	scan, trees := scanOf(t, set, files)
+	at := slices.IndexFunc(trees, func(t *syntax.Tree) bool { return t.Path() == "a.py" })
+	tests, open, err := scan.Discover(trees[at])
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []string
+	for _, s := range scan.Settings() {
+		out = append(out, "setting "+s.Path+" "+s.Name)
+	}
 	for _, x := range tests {
 		out = append(out, facts(x)...)
 	}

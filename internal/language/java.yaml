@@ -47,6 +47,9 @@ rules:
   member.accessor: none
   member.promotes: none
   member.keys: "no"
+  member.static: shared
+  member.calls: {}
+  member.rebinds: []
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
@@ -56,7 +59,6 @@ rules:
   element.host: none
   construct.by: {by: keyword, constructor: <init>}
   value.falsy: []
-  value.eq: primitive
   value.types:
     boolean: bool
     byte: integer
@@ -104,10 +106,8 @@ rules:
     java.util.concurrent.ConcurrentHashMap: map
   value.copies: []
   operator.user: [text, iterate]
-  call.order: left
   call.async: none
   loop.single: item
-  binding.success: []
   return.last: none
   failure.types:
     root: java.lang.Throwable

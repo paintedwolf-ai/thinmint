@@ -13,19 +13,37 @@ names:
     options:
     - {at: {argument: scope}, is: [class, module, package, session], then: {shared: true}}
     - {at: {argument: autouse}, is: [true], then: {when: before}}
-    - {at: {argument: params}, then: {rows: {source: values, at: {argument: params}}}}
+    - {at: {argument: params}, not: [{literal: "null"}], then: {rows: {source: values, at: {argument: params}}}}
   yield_fixture: fixture
   param:
     registers: rows
     by: call
     rows: {source: values, at: rest, reach: position}
     options:
-    - {at: {argument: marks}, then: {rows: {source: generated}}}
+    - {at: {argument: marks}, not: [], then: {rows: {source: generated}}}
   mark:
     by: annotation
     marks:
       read_by: [get_closest_marker, iter_markers, own_markers, keywords]
-      configured: {-m: [pytest.ini, pyproject.toml, setup.cfg, tox.ini]}
+      configured: [-m]
+  # With one of these a plugin runs an async test: pytest-asyncio 1.3.0 and anyio
+  # 4.14.2, each in its pytest plugin. pytest itself fails such a test.
+  mark.asyncio:
+    by: annotation
+    modifies: [tag]
+    result: settles
+    marks:
+      read_by: [get_closest_marker, iter_markers, own_markers, keywords]
+      configured: [-m]
+      given: {--asyncio-mode: auto, asyncio_mode: auto}
+  mark.anyio:
+    by: annotation
+    modifies: [tag]
+    result: settles
+    marks:
+      read_by: [get_closest_marker, iter_markers, own_markers, keywords]
+      configured: [-m]
+      given: {anyio_mode: auto}
   mark.usefixtures: {by: annotation, asks: rest, searched: [class, file, conftest.py]}
   mark.parametrize:
     by: annotation
@@ -39,7 +57,7 @@ names:
     by: annotation
     modifies: [lenient]
     options:
-    - {at: [{argument: 0}, {argument: condition}], then: {skip_when: "true", condition: [{argument: 0}, {argument: condition}]}}
+    - {at: [{argument: 0}, {argument: condition}], not: [], then: {skip_when: "true", condition: [{argument: 0}, {argument: condition}]}}
     - {at: {argument: strict}, is: [true], then: {modifies: [must_fail]}}
     - {at: {argument: run}, is: [false], then: {modifies: [skip]}}
   mark.filterwarnings: {by: annotation, modifies: [tag]}
@@ -54,6 +72,7 @@ names:
   pytester: {registers: provider, through: parameter, matched: name, provides: pytest.Pytester}
   recwarn: {registers: provider, through: parameter, matched: name, provides: pytest.WarningsRecorder}
   request: {registers: provider, through: parameter, matched: name, provides: pytest.FixtureRequest}
+  subtests: {registers: provider, through: parameter, matched: name, provides: pytest.Subtests}
   tmp_path: {registers: provider, through: parameter, matched: name, provides: pathlib.Path}
   tmp_path_factory: {registers: provider, through: parameter, matched: name, provides: pytest.TempPathFactory, shared: true}
   tmpdir: {registers: provider, through: parameter, matched: name, provides: py.path.local}

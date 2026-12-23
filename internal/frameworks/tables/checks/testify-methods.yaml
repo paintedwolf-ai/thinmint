@@ -39,14 +39,15 @@ names:
   LessOrEqual: {effect: check, kind: le, subject: {argument: 0}, operands: [{bound: 1}, {message: {rest: 2}}], returns: passed}
   Positive: {effect: check, kind: gt, subject: {argument: 0}, operands: [{bound: {value: 0}}, {message: {rest: 1}}], returns: passed}
   Negative: {effect: check, kind: lt, subject: {argument: 0}, operands: [{bound: {value: 0}}, {message: {rest: 1}}], returns: passed}
-  IsIncreasing: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
-  IsNonIncreasing: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
-  IsDecreasing: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
-  IsNonDecreasing: {effect: check, kind: predicate, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  IsIncreasing: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  IsNonIncreasing: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  IsDecreasing: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
+  IsNonDecreasing: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{message: {rest: 1}}], returns: passed}
   InDelta: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: {rest: 3}}], compares: [close], returns: passed}
   WithinDuration: InDelta
-  InDeltaSlice: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: {rest: 3}}], compares: [close, deep], returns: passed}
-  InDeltaMapValues: InDeltaSlice
+  # It compares only as many items as the actual slice has, so a shorter one passes.
+  InDeltaSlice: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: 0}, {arguments: 2}, {message: {rest: 3}}], returns: passed}
+  InDeltaMapValues: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: absolute}, {message: {rest: 3}}], compares: [close, deep], returns: passed}
   InEpsilon: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: relative}, {message: {rest: 3}}], compares: [close], returns: passed}
   InEpsilonSlice: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, unit: relative}, {message: {rest: 3}}], compares: [close, deep], returns: passed}
   WithinRange: {effect: check, kind: within, subject: {argument: 0}, operands: [{bound: 1, included: true}, {bound: 2, included: true}, {message: {rest: 3}}], returns: passed}
@@ -109,7 +110,7 @@ names:
   InDeltaf: InDelta
   WithinDurationf: InDelta
   InDeltaSlicef: InDeltaSlice
-  InDeltaMapValuesf: InDeltaSlice
+  InDeltaMapValuesf: InDeltaMapValues
   InEpsilonf: InEpsilon
   InEpsilonSlicef: InEpsilonSlice
   WithinRangef: WithinRange
@@ -145,3 +146,24 @@ names:
   Implementsf: Implements
   NotImplements: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{arguments: 0}, {message: {rest: 2}}], returns: passed}
   NotImplementsf: NotImplements
+  # It also sets its target.
+  ErrorAs: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: 1}, {message: {rest: 2}}], returns: passed}
+  ErrorAsf: ErrorAs
+  NotErrorAs: ErrorAs
+  NotErrorAsf: ErrorAs
+  # It runs the function again until its checks hold.
+  EventuallyWithT: {effect: check, use: holds_checks, gathers: true, subject: {argument: 0}, operands: [{limit: 1}, {limit: 2}, {message: {rest: 3}}], returns: passed}
+  EventuallyWithTf: EventuallyWithT
+  # These call the handler and look at what it answers.
+  HTTPSuccess: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: 1}, {arguments: 2}, {arguments: 3}, {message: {rest: 4}}], returns: passed}
+  HTTPSuccessf: HTTPSuccess
+  HTTPRedirect: HTTPSuccess
+  HTTPRedirectf: HTTPSuccess
+  HTTPError: HTTPSuccess
+  HTTPErrorf: HTTPSuccess
+  HTTPStatusCode: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: 1}, {arguments: 2}, {arguments: 3}, {arguments: 4}, {message: {rest: 5}}], returns: passed}
+  HTTPStatusCodef: HTTPStatusCode
+  HTTPBodyContains: HTTPStatusCode
+  HTTPBodyContainsf: HTTPStatusCode
+  HTTPBodyNotContains: HTTPStatusCode
+  HTTPBodyNotContainsf: HTTPStatusCode

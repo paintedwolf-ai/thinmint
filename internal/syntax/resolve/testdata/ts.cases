@@ -1,0 +1,864 @@
+=== overloads
+is: a.ts:3 function
+--- a.ts
+function price(n: number): number
+function price(n: string): number
+function price(n: any) { return 1 }
+price(3) //? price
+
+=== type and value of one name, value
+is: a.ts:2 function
+--- a.ts
+interface price { n: number }
+function price() {}
+price() //? price
+
+=== type and value of one name, type
+is: a.ts:1 class
+--- a.ts
+interface Price { n: number }
+const Price = 3
+let p: Price //? Price
+
+=== type does not hide a value
+is: a.ts:1 function
+--- a.ts
+function price() {}
+function run() {
+  type price = number
+  price() //? price
+}
+run()
+
+=== value does not hide a type
+is: a.ts:1 class
+--- a.ts
+interface Price { n: number }
+function run() {
+  const Price = 3
+  let p: Price //? Price
+}
+
+=== class is a type as well
+is: a.ts:1 class
+--- a.ts
+class Item {}
+let i: Item //? Item
+
+=== type parameter hides a type
+is: a.ts:2 parameter
+--- a.ts
+class T {}
+function run<T>(x: T) {} //? T
+
+=== import of a type
+is: b.ts:1 class
+--- a.ts
+import type { Item } from './b'
+let i: Item //? Item
+--- b.ts
+export interface Item { n: number }
+
+=== import of a type among values
+is: b.ts:2 function
+--- a.ts
+import { type Item, price } from './b'
+price() //? price
+--- b.ts
+export interface Item { n: number }
+export function price() {}
+
+=== import without a suffix
+is: b.ts:1 function
+--- a.ts
+import { price } from './b'
+price() //? price
+--- b.ts
+export function price() {}
+
+=== import with the suffix of the output
+is: b.ts:1 function
+--- a.ts
+import { price } from './b.js'
+price() //? price
+--- b.ts
+export function price() {}
+
+=== import of a directory
+is: shop/index.ts:1 function
+--- a.ts
+import { price } from './shop'
+price() //? price
+--- shop/index.ts
+export function price() {}
+
+=== import of the file before the directory
+is: shop.ts:1 function
+--- a.ts
+import { price } from './shop'
+price() //? price
+--- shop.ts
+export function price() {}
+--- shop/index.ts
+export function price() {}
+
+=== source before its declarations
+is: b.ts:1 function
+--- a.ts
+import { price } from './b'
+price() //? price
+--- b.d.ts
+export declare function price(): void
+--- b.ts
+export function price() {}
+
+=== import of the directory above
+is: index.ts:1 function
+--- index.ts
+export function price() {}
+--- test/a.ts
+import { price } from '..'
+price() //? price
+
+=== export with an equals sign
+is: b.ts:1 function
+--- a.ts
+import price = require('./b')
+price() //? price
+--- b.ts
+function price() {}
+export = price
+
+=== alias of a member of a namespace
+is: a.ts:2 function
+--- a.ts
+namespace Shop {
+  export function price() {}
+}
+import cost = Shop.price
+cost() //? cost
+
+=== member of a namespace
+is: a.ts:2 function
+--- a.ts
+namespace Shop {
+  export function price() {}
+}
+Shop.price() //? Shop.price
+
+=== name inside a namespace
+is: a.ts:3 function
+--- a.ts
+function price() {}
+namespace Shop {
+  export function price() {}
+  price() //? price
+}
+
+=== namespace given twice
+is: a.ts:2 function
+today: unknown
+--- a.ts
+namespace Shop {
+  export function price() {}
+}
+namespace Shop {
+  price() //? price
+}
+
+=== namespace given twice, name that is not exported
+is: a.ts:1 function
+--- a.ts
+function price() {}
+namespace Shop {
+  function price() {}
+  export const n = 3
+}
+namespace Shop {
+  price() //? price
+}
+
+=== namespace inside a namespace
+is: a.ts:3 function
+--- a.ts
+namespace Shop {
+  export namespace Tax {
+    export function rate() {}
+  }
+}
+Shop.Tax.rate() //? Shop.Tax.rate
+
+=== namespace with a dot in its name
+is: a.ts:2 function
+today: unknown
+--- a.ts
+namespace Shop.Tax {
+  export function rate() {}
+}
+Shop.Tax.rate() //? Shop.Tax.rate
+
+=== namespace beside a function
+is: a.ts:3 function
+today: unknown
+--- a.ts
+function shop() {}
+namespace shop {
+  export function price() {}
+}
+shop.price() //? shop.price
+
+=== function beside a namespace
+is: a.ts:1 function
+--- a.ts
+function shop() {}
+namespace shop {
+  export function price() {}
+}
+shop() //? shop
+
+=== namespace beside a class
+is: a.ts:5 function
+--- a.ts
+class Shop {
+  static cost() {}
+}
+namespace Shop {
+  export function price() {}
+}
+Shop.price() //? Shop.price
+
+=== namespace beside a class, member of the class
+is: a.ts:2 function
+today: unknown
+--- a.ts
+class Shop {
+  static cost() {}
+}
+namespace Shop {
+  export function price() {}
+}
+Shop.cost() //? Shop.cost
+
+=== namespace that is exported
+is: b.ts:2 function
+--- a.ts
+import { Shop } from './b'
+Shop.price() //? Shop.price
+--- b.ts
+export namespace Shop {
+  export function price() {}
+}
+
+=== interface given twice
+is: a.ts:2 function
+today: unknown
+--- a.ts
+interface Item {
+  price(): number
+}
+interface Item {
+  cost(): number
+}
+declare const item: Item
+function run(i: Item) {
+  i.price() //? i.price
+}
+
+=== interface beside a class
+is: a.ts:2 function
+today: unknown
+--- a.ts
+class Item {
+  price() {}
+}
+interface Item {
+  cost: number
+}
+new Item().price() //? new Item().price
+
+=== module that another file extends
+is: b.ts:2 function
+--- a.ts
+import { Item } from './b'
+new Item().price() //? new Item().price
+--- b.ts
+export class Item {
+  price() {}
+}
+--- c.ts
+import { Item } from './b'
+declare module './b' {
+  interface Item { cost(): void }
+}
+
+=== member that another file adds
+is: c.ts:4 function
+runs: c.ts:6 lambda
+today: unknown
+--- a.ts
+import { Item } from './b'
+import './c'
+new Item().cost() //? new Item().cost
+--- b.ts
+export class Item {
+  price() {}
+}
+--- c.ts
+import { Item } from './b'
+declare module './b' {
+  interface Item {
+    cost(): void
+  }
+}
+Item.prototype.cost = function () {}
+
+=== ambient name that a file declares
+is: b.d.ts:1 function
+today: unknown
+--- a.ts
+function run() {
+  price() //? price
+}
+--- b.d.ts
+declare function price(): void
+
+=== name of a global scope
+is: b.ts:3 function
+today: unknown
+--- a.ts
+function run() {
+  price() //? price
+}
+--- b.ts
+export {}
+declare global {
+  function price(): void
+}
+
+=== script without import or export shares its names
+is: b.ts:1 function
+today: unknown
+--- a.ts
+function run() {
+  price() //? price
+}
+--- b.ts
+function price() {}
+
+=== module does not share its names
+none: not declared
+--- a.ts
+function run() {
+  price() //? price
+}
+--- b.ts
+export function price() {}
+
+=== method through the declared type
+is: a.ts:2 function
+runs: a.ts:5 function
+--- a.ts
+class Item {
+  price() {}
+}
+class Cheap extends Item {
+  price() {}
+}
+function run(i: Item) {
+  i.price() //? i.price
+}
+run(new Cheap())
+
+=== method of an interface with one class
+is: a.ts:2 function
+runs: a.ts:5 function
+--- a.ts
+interface Priced {
+  price(): void
+}
+class Item implements Priced {
+  price() {}
+}
+function run(p: Priced) {
+  p.price() //? p.price
+}
+run(new Item())
+
+=== method through a declared field
+is: a.ts:2 function
+--- a.ts
+class Tax {
+  rate() {}
+}
+class Item {
+  tax: Tax = new Tax()
+  run() { this.tax.rate() } //? this.tax.rate
+}
+new Item().run()
+
+=== method through a member of the constructor
+is: a.ts:2 function
+today: unknown
+--- a.ts
+class Tax {
+  rate() {}
+}
+class Item {
+  constructor(private tax: Tax) {}
+  run() { this.tax.rate() } //? this.tax.rate
+}
+new Item(new Tax()).run()
+
+=== parameter of a constructor inside it
+is: a.ts:5 parameter
+runs: a.ts:1 function
+--- a.ts
+function real() {}
+class Item {
+  constructor(
+    a: number,
+    public price: () => void,
+  ) {
+    price() //? price
+  }
+}
+new Item(1, real)
+
+=== method through the result of a function
+is: a.ts:2 function
+--- a.ts
+class Tax {
+  rate() {}
+}
+function make(): Tax { return new Tax() }
+make().rate() //? make().rate
+
+=== method through an awaited result
+is: a.ts:2 function
+--- a.ts
+class Tax {
+  rate() {}
+}
+async function make(): Promise<Tax> { return new Tax() }
+async function run() {
+  (await make()).rate() //? (await make()).rate
+}
+run()
+
+=== method through an alias of a type
+is: a.ts:2 function
+--- a.ts
+class Tax {
+  rate() {}
+}
+type Levy = Tax
+function run(t: Levy) {
+  t.rate() //? t.rate
+}
+run(new Tax())
+
+=== method through a union
+none: a.ts:2 or a.ts:5
+--- a.ts
+class Tax {
+  rate() {}
+}
+class Levy {
+  rate() {}
+}
+function run(t: Tax | Levy) {
+  t.rate() //? t.rate
+}
+run(new Tax())
+run(new Levy())
+
+=== method through a type that is given
+is: a.ts:2 function
+today: unknown
+--- a.ts
+class Tax {
+  rate() {}
+}
+function run<T extends Tax>(t: T) {
+  t.rate() //? t.rate
+}
+run(new Tax())
+
+=== method through a value that may be missing
+is: a.ts:2 function
+--- a.ts
+class Tax {
+  rate() {}
+}
+function run(t?: Tax) {
+  t?.rate() //? t?.rate
+}
+run(new Tax())
+
+=== method through a value said to be present
+is: a.ts:2 function
+today: unknown
+--- a.ts
+class Tax {
+  rate() {}
+}
+function run(t: Tax | undefined) {
+  t!.rate() //? t!.rate
+}
+run(new Tax())
+
+=== method through a cast
+is: a.ts:2 function
+--- a.ts
+class Tax {
+  rate() {}
+}
+function run(t: unknown) {
+  (t as Tax).rate() //? (t as Tax).rate
+}
+run(new Tax())
+
+=== method through any
+none: whatever the caller gives
+--- a.ts
+class Tax {
+  rate() {}
+}
+class Levy {
+  rate() {}
+}
+function run(t: any) {
+  t.rate() //? t.rate
+}
+run(new Tax())
+run(new Levy())
+
+=== object that a type must fit
+is: a.ts:1 function
+runs: a.ts:3 function
+--- a.ts
+interface Shop { price(): void }
+const shop = {
+  price() {},
+} satisfies Shop
+shop.price() //? shop.price
+
+=== object with the type of an interface
+is: a.ts:1 function
+runs: a.ts:4 function
+--- a.ts
+interface Shop { price(): void }
+function real() {}
+const shop: Shop = {
+  price() {},
+}
+shop.price() //? shop.price
+
+=== list whose entries are fixed
+is: a.ts:4 name
+runs: a.ts:1 function
+--- a.ts
+function a() {}
+const all = [a] as const
+all[0]()
+const first = all[0]
+first() //? first
+
+=== enum
+is: a.ts:1 class
+--- a.ts
+enum Size { Small, Big }
+let s = Size //? Size
+
+=== member of an enum
+is: a.ts:3 field
+--- a.ts
+enum Size {
+  Small,
+  Big,
+}
+let s = Size.Big //? Size.Big
+
+=== enum given twice
+is: a.ts:4 field
+--- a.ts
+enum Size {
+  Small,
+}
+enum Size { Big = 1 }
+let s = Size.Big //? Size.Big
+
+=== static member of an abstract class
+is: a.ts:2 function
+--- a.ts
+abstract class Item {
+  static make() {}
+  abstract price(): void
+}
+Item.make() //? Item.make
+
+=== abstract method through this
+is: a.ts:2 function
+runs: a.ts:6 function
+--- a.ts
+abstract class Item {
+  abstract price(): void
+  run() { this.price() } //? this.price
+}
+class Cheap extends Item {
+  price() {}
+}
+new Cheap().run()
+
+=== private member by its modifier
+is: a.ts:2 function
+--- a.ts
+class Item {
+  private price() {}
+  run() { this.price() } //? this.price
+}
+new Item().run()
+
+=== overloads of a method
+is: a.ts:4 function
+--- a.ts
+class Item {
+  price(n: number): void
+  price(n: string): void
+  price(n: any) {}
+}
+new Item().price(3) //? new Item().price
+
+=== decorator on a class
+none: whatever the decorator gives
+today: wrong (members)
+--- a.ts
+function swap(c: any): any { return class { price() {} } }
+@swap
+class Item {
+  price() {}
+}
+new Item().price() //? new Item().price
+
+=== path that the configuration maps
+is: src/shop.ts:1 function
+--- tsconfig.json
+{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}
+--- src/shop.ts
+export function price() {}
+--- test/a.ts
+import { price } from '@/shop'
+price() //? price
+
+=== path that the configuration maps, with comments
+is: src/shop.ts:1 function
+--- tsconfig.json
+{
+  // where the source is
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"], }, /* one entry */
+  },
+}
+--- src/shop.ts
+export function price() {}
+--- test/a.ts
+import { price } from '@/shop'
+price() //? price
+
+=== path that the configuration maps, two places
+is: lib/shop.ts:1 function
+--- tsconfig.json
+{"compilerOptions": {"paths": {"@/*": ["./src/*", "./lib/*"]}}}
+--- src/tax.ts
+export function price() {}
+--- lib/shop.ts
+export function price() {}
+--- test/a.ts
+import { price } from '@/shop'
+price() //? price
+
+=== path that the configuration maps, the longest start
+is: lib/shop.ts:1 function
+--- tsconfig.json
+{"compilerOptions": {"paths": {"@/*": ["./src/*"], "@/lib/*": ["./lib/*"]}}}
+--- src/lib/shop.ts
+export function price() {}
+--- lib/shop.ts
+export function price() {}
+--- test/a.ts
+import { price } from '@/lib/shop'
+price() //? price
+
+=== one name that the configuration maps
+is: src/index.ts:1 function
+--- tsconfig.json
+{"compilerOptions": {"paths": {"shop": ["./src/index.ts"]}}}
+--- src/index.ts
+export function price() {}
+--- test/a.ts
+import { price } from 'shop'
+price() //? price
+
+=== path that a base configuration maps
+is: src/shop.ts:1 function
+--- tsconfig.base.json
+{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}
+--- tsconfig.json
+{"extends": "./tsconfig.base.json"}
+--- src/shop.ts
+export function price() {}
+--- test/a.ts
+import { price } from '@/shop'
+price() //? price
+
+=== path that a configuration maps for its directory
+is: b/src/shop.ts:1 function
+--- a/tsconfig.json
+{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}
+--- a/src/shop.ts
+export function price() {}
+--- b/tsconfig.json
+{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}
+--- b/src/shop.ts
+export function price() {}
+--- b/test/a.ts
+import { price } from '@/shop'
+price() //? price
+
+=== path from the base of the configuration
+is: src/shop.ts:1 function
+--- tsconfig.json
+{"compilerOptions": {"baseUrl": "./src", "ignoreDeprecations": "6.0"}}
+--- src/shop.ts
+export function price() {}
+--- test/a.ts
+import { price } from 'shop'
+price() //? price
+
+=== type from an import in its place
+is: b.ts:1 class
+today: unknown
+--- a.ts
+let i: import('./b').Item //? import('./b').Item
+--- b.ts
+export class Item {}
+
+=== type of a value
+is: a.ts:2 function
+today: unknown
+--- a.ts
+class Item {
+  price() {}
+}
+const item = new Item()
+function run(i: typeof item) {
+  i.price() //? i.price
+}
+run(item)
+
+=== this as a parameter
+is: a.ts:2 function
+today: unknown
+--- a.ts
+class Item {
+  price() {}
+}
+function run(this: Item) {
+  this.price() //? this.price
+}
+run.call(new Item())
+
+=== guard on a type
+is: a.ts:5 function
+today: unknown
+--- a.ts
+class Tax {
+  rate() {}
+}
+class Levy {
+  rate() {}
+}
+function run(t: Tax | Levy) {
+  if (t instanceof Levy) {
+    t.rate() //? t.rate
+  }
+}
+run(new Tax())
+run(new Levy())
+
+=== import that only a type uses
+is: b.ts:1 class
+--- a.ts
+import { Item } from './b'
+function run(i: Item) {} //? Item
+--- b.ts
+export type Item = { n: number }
+
+=== default interface
+is: b.ts:1 class
+--- a.ts
+import Item from './b'
+let i: Item //? Item
+--- b.ts
+export default interface Item { n: number }
+
+=== types exported again
+is: c.ts:1 class
+--- a.ts
+import type { Item } from './b'
+let i: Item //? Item
+--- b.ts
+export type { Item } from './c'
+--- c.ts
+export interface Item { n: number }
+
+=== all types exported again
+is: c.ts:1 class
+--- a.ts
+import { Item } from './b'
+let i: Item //? Item
+--- b.ts
+export * from './c'
+--- c.ts
+export interface Item { n: number }
+
+=== type of a library
+is: external vitest.Mock
+--- a.ts
+import type { Mock } from 'vitest'
+let m: Mock //? Mock
+
+=== module that a file declares
+is: external shop.price
+--- a.ts
+import { price } from 'shop'
+function run() {
+  price() //? price
+}
+--- b.d.ts
+declare module 'shop' {
+  export function price(): void
+}
+
+=== path that only another configuration maps
+is: src/shop.ts:1 function
+today: unknown
+--- tsconfig.json
+{"files": [], "references": [{"path": "./tsconfig.app.json"}]}
+--- tsconfig.app.json
+{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}, "include": ["src"]}
+--- src/shop.ts
+export function price() {}
+--- src/a.ts
+import { price } from '@/shop'
+price() //? price
+
+=== library beside a base of the configuration
+is: external react.useState
+--- tsconfig.json
+{"compilerOptions": {"baseUrl": "./src"}}
+--- src/shop.ts
+export function useState() {}
+--- src/a.ts
+import { useState } from 'react'
+useState() //? useState

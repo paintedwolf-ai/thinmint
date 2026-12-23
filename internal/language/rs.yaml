@@ -1,7 +1,7 @@
 surface: rs
 display: Rust
 extensions: [.rs]
-unresolved: the tree of modules is not built yet
+unresolved: answers for Rust are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
@@ -13,9 +13,9 @@ rules:
   scope.redeclares: new
   scope.members: qualified
   scope.files: file
-  scope.spaces: [type, macro]
+  scope.spaces: [method, type, macro]
   scope.implicit: []
-  import.path: {by: module, suffixes: [.rs, /mod.rs]}
+  import.path: {by: module, suffixes: [.rs, /mod.rs], stated: path}
   import.binds: last
   import.conflict: {value: error, function: error, type: error, macro: error}
   import.calls: {}
@@ -134,14 +134,17 @@ rules:
       - std::vec
       - std::write
       - std::writeln
-  member.self: {names: [self], type: [Self]}
+  member.self: {names: [self], type: [Self], passes: ["std::boxed::Box", "std::rc::Rc", "std::sync::Arc", "std::cell::Ref", "std::cell::RefMut", "std::sync::MutexGuard", "std::sync::RwLockReadGuard", "std::sync::RwLockWriteGuard", "std::mem::ManuallyDrop", "std::sync::LazyLock", "std::cell::LazyCell", "std::pin::Pin"]}
   member.open: "yes"
-  member.dynamic: []
+  member.dynamic: [deref]
   member.enter: ""
   member.private: ""
   member.accessor: none
   member.promotes: none
   member.keys: "no"
+  member.static: shared
+  member.calls: {}
+  member.rebinds: []
   name.path: {separator: "::"}
   name.calls: "no"
   name.case: []
@@ -151,7 +154,6 @@ rules:
   pattern.name: constant
   construct.by: {by: [literal, call]}
   value.falsy: []
-  value.eq: value
   value.copies: [record, collection]
   value.types:
     "std::primitive::str": text
@@ -180,10 +182,8 @@ rules:
     "std::collections::HashSet": set
     "std::collections::BTreeSet": set
   operator.user: [eq, ne, lt, le, gt, ge, add, sub, mul, div, mod, bit_and, bit_or, bit_xor, shl, shr, not, neg, dereference, text, iterate]
-  call.order: left
   call.async: deferred
   loop.single: item
-  binding.success: []
   return.last: body
   failure.types: {root: std::any::Any}
   failure.operations: [index, key, divide, overflow]
