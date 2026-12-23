@@ -196,22 +196,27 @@ func (c *change) replay(x answer, before bool) query.Truth {
 	return b.replay(x)
 }
 
-func delta(before, after *graph.Test) *change {
-	if before.Skipped || !before.ChecksClosed() || !after.ChecksClosed() || before.Lang != after.Lang {
-		return nil
+// delta compares two revisions of a test. A check that looks removed may only
+// be out of sight, so known is false when either side can hide one.
+func delta(before, after *graph.Test) (c *change, known bool) {
+	if before.Skipped || before.Lang != after.Lang {
+		return nil, true
 	}
-	c := &change{before: before, after: after, removed: residual(before.Checks, after.Checks), added: residual(after.Checks, before.Checks)}
+	if !before.ChecksClosed() || !after.ChecksClosed() {
+		return nil, false
+	}
+	c = &change{before: before, after: after, removed: residual(before.Checks, after.Checks), added: residual(after.Checks, before.Checks)}
 	if after.Skipped || len(c.removed) == 0 {
-		return c
+		return c, true
 	}
 	a, ok := requirements(before)
 	b, ok2 := requirementsWithType(after, a.kind)
 	if !ok || !ok2 || !sameSubject(a.subject, b.subject) {
-		return c
+		return c, true
 	}
 	values := candidates(a, b)
 	if !preserves(a, b, values) {
-		return c
+		return c, true
 	}
 	for _, x := range values {
 		if a.replay(x) != query.False || b.replay(x) != query.True || len(x.Raw) > 4096 {
@@ -223,5 +228,5 @@ func delta(before, after *graph.Test) *change {
 			break
 		}
 	}
-	return c
+	return c, true
 }

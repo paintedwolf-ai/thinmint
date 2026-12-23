@@ -1,0 +1,70 @@
+obligation: "A jump reaches the failure behind its label."
+pairs:
+- surface: go
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		goto bad
+	}
+	return
+	bad:
+	t.Fatal("x")
+}
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+)
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		goto bad
+	}
+	return
+	bad:
+	return
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+	"example.com/vendorlib"
+)
+
+func TestA(t *testing.T) {
+	if compute(1) != 2 {
+		goto bad
+	}
+	return
+	bad:
+	vendorlib.Bail(t)
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }

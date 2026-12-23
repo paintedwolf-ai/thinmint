@@ -669,6 +669,7 @@ kinds:
   # grammar always reads a conversion. It is a call, as string(x) is.
   type_conversion_expression:
     cases:
+      - {when: [{of: {field: type}, kind: [pointer_type]}], opaque: "the grammar reads *g[A, B](x) as a conversion"}
       - when: [{of: {field: type}, kind: [generic_type]}, {of: {in: [{field: type}, {field: type}]}, kind: [qualified_type]}]
         is: call
         set: {form: plain}

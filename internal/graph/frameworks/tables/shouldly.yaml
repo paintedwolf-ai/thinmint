@@ -1,5 +1,7 @@
 # Shouldly extension assertions and static Should helpers (Shouldly).
 # Receiver is actual at position 0; expected follows at position 1.
+# ShouldBeSubsetOf holds when the expected collection contains the actual one, so
+# it is a condition.
 framework: shouldly
 failure_mode: throw
 surfaces: [cs]
@@ -40,7 +42,7 @@ names:
   ShouldNotBeOfType: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
   ShouldBeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   ShouldNotBeAssignableTo: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
-  ShouldBeSubsetOf: {effect: check, kind: contains, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
+  ShouldBeSubsetOf: {effect: check, kind: condition, rest: true, fatal: true}
   ShouldHaveSingleItem: {effect: check, kind: condition, operands: {actual: 0, message: 1}, fatal: true}
   ShouldAllBe: {effect: check, kind: condition, rest: true, fatal: true}
   ShouldThrow: {effect: check, kind: throws, rest: true, fatal: true, root_types: [Exception, System.Exception]}

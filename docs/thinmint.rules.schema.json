@@ -381,6 +381,19 @@
             },
             {
               "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "calls_resolved"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {
@@ -454,6 +467,7 @@
                 {
                   "enum": [
                     "always_true",
+                    "expect_type",
                     "negated",
                     "pattern_message",
                     "snapshot"
@@ -893,6 +907,22 @@
               "prefixItems": [
                 {
                   "const": "independently_constrains"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "input_to"
                 },
                 {
                   "$ref": "#/$defs/path"

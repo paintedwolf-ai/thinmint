@@ -6,4 +6,4 @@ bind:
   - qualifier: similar_asserts
 names:
   assert_eq: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}}
-  assert_ne: {effect: check, kind: not_equal, operands: {actual: 0, expected: 1, message: 2}}
+  assert_str_eq: {effect: check, kind: equal, operands: {actual: 0, expected: 1, message: 2}, fatal: true}

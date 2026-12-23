@@ -159,6 +159,7 @@ const (
 	IsUnscoped     Flag = "unscoped"
 	IsCopied       Flag = "copied"
 	IsEqualMembers Flag = "equal_members"
+	IsEverywhere   Flag = "everywhere"
 	IsFalls        Flag = "falls"
 	IsOptional     Flag = "optional"
 	IsClosed       Flag = "closed"

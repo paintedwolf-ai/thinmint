@@ -1,0 +1,131 @@
+obligation: "Throws from both arms of a branch reach the same handler."
+pairs:
+- surface: py
+  rule: always_reached
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: java
+  rule: always_reached
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    try:
+        if compute(3) == 4:
+            raise KeyError('a')
+        else:
+            raise ValueError('b')
+    except Exception:
+        x = 1
+    assert compute(1) == 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    try:
+        if compute(3) == 4:
+            raise KeyError('a')
+        else:
+            raise ValueError('b')
+    except Exception:
+        raise
+    assert compute(1) == 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+import vendorlib
+
+
+def test_a():
+    try:
+        if compute(3) == 4:
+            raise KeyError('a')
+        else:
+            raise ValueError('b')
+    except vendorlib.CheckError:
+        x = 1
+    assert compute(1) == 2
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+class ATest {
+  @Test void a() throws Exception {
+    try {
+      if (Prod.compute(3) == 4) {
+        throw new IllegalStateException("a");
+      } else {
+        throw new IllegalArgumentException("b");
+      }
+    } catch (Throwable e) {
+      int x = 1;
+    }
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+class ATest {
+  @Test void a() throws Exception {
+    try {
+      if (Prod.compute(3) == 4) {
+        throw new IllegalStateException("a");
+      } else {
+        throw new IllegalArgumentException("b");
+      }
+    } catch (Throwable e) {
+      throw e;
+    }
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod { public static int compute(int x) { return x + 1; } }
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import vendorlib.CheckError;
+class ATest {
+  @Test void a() throws Exception {
+    try {
+      if (Prod.compute(3) == 4) {
+        throw new IllegalStateException("a");
+      } else {
+        throw new IllegalArgumentException("b");
+      }
+    } catch (CheckError e) {
+      int x = 1;
+    }
+    assertEquals(2, Prod.compute(1));
+  }
+}

@@ -10,6 +10,20 @@ import (
 	"unicode/utf8"
 )
 
+var (
+	cppNames = namesIn("cpp")
+
+	cppConversion, cppIdentifier, cppEllipsis  = cppNames.kind("operator_cast"), cppNames.kind("identifier"), cppNames.kind("'...'")
+	cppCompound, cppExpression, cppDeclaration = cppNames.kind("compound_statement"), cppNames.kind("expression_statement"), cppNames.kind("declaration")
+	cppCall, cppArgumentList, cppLambda        = cppNames.kind("call_expression"), cppNames.kind("argument_list"), cppNames.kind("lambda_expression")
+	cppAlias, cppFunction                      = cppNames.kind("alias_declaration"), cppNames.kind("function_declarator")
+	cppDefinition, cppFunctionDefinition       = cppNames.kind("preproc_def"), cppNames.kind("preproc_function_def")
+	cppStatements                              = cppNames.group("statement")
+
+	cppArgumentsField, cppParameters, cppDeclarator = cppNames.field("arguments"), cppNames.field("parameters"), cppNames.field("declarator")
+	cppNameField, cppTypeField, cppValueField       = cppNames.field("name"), cppNames.field("type"), cppNames.field("value")
+)
+
 // cppString reads a string or raw string with any prefix.
 func cppString(l literal) ([]piece, bool) {
 	i, j := strings.IndexByte(l.text, '"'), strings.LastIndexByte(l.text, '"')
@@ -158,7 +172,7 @@ func cppName(l literal) ([]piece, bool) {
 	if !ok || rest == "" || cppLetter(rest[0]) {
 		return []piece{{text: strings.Join(strings.Fields(l.text), "")}}, true
 	}
-	if l.node.Kind() == "operator_cast" {
+	if l.node.is(cppConversion) {
 		rest = rest[:max(strings.LastIndexByte(rest, '('), 0)]
 	}
 	words := strings.Fields(rest)

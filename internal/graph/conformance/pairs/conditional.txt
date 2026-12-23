@@ -9,9 +9,9 @@ pairs:
   control:
     expect: [match]
     value: ""
+    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/prod.py --
 def compute(x):
     return "ok"

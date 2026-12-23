@@ -60,7 +60,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: rb
   rule: T702
   target: "spec/shape_spec.rb::subject"
@@ -71,7 +70,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: php
   rule: T702
   target: "tests/ShapeTest.php::ShapeTest::testSubject"

@@ -559,7 +559,11 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			if snapshotExpectationRewritten(old, current, t) {
 				g.Change = "expectation rewritten"
 			}
-			if change := delta(prev, t); change != nil {
+			if change, known := delta(prev, t); !known {
+				if slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.Scope == "change" }) {
+					r.Run.Unknown++
+				}
+			} else if change != nil {
 				a := newArena()
 				r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
 				if a.observationLimit {

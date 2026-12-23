@@ -1,0 +1,57 @@
+obligation: "A throw to a label fails the test unless an enclosing catch names that label."
+pairs:
+- surface: rb
+  rule: cannot_fail
+  positive:
+    expect: [clear]
+    fails: LC07
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- rb/positive/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/positive/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def test_a
+    if compute(1) != 2
+      throw :bad
+    end
+  end
+end
+-- rb/control/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/control/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+class ATest < Minitest::Test
+  def test_a
+    catch(:bad) do
+      if compute(1) != 2
+        throw :bad
+      end
+    end
+  end
+end
+-- rb/unknown/prod.rb --
+def compute(x)
+  x + 1
+end
+-- rb/unknown/test/a_test.rb --
+require 'minitest/autorun'
+require_relative '../prod'
+require 'vendorlib'
+class ATest < Minitest::Test
+  def test_a
+    if compute(1) != 2
+      Vendorlib.throw :bad
+    end
+  end
+end

@@ -84,7 +84,7 @@ func (a *arena) constantIteration(t *graph.Test, l *graph.Loop) (iterationProof,
 				continue
 			}
 			for _, v := range call.Arguments {
-				if a.depends(v, result) == query.True {
+				if a.mayUse(v, result) {
 					return proof, false
 				}
 			}

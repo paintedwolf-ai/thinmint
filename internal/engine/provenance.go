@@ -124,7 +124,7 @@ func properFragment(p constraint, x answer) bool {
 // A proper fragment is not an element, so a collection search rejects it. An
 // unestablished type leaves the meaning of the check open.
 func fragmentMembership(v *graph.Value, p constraint) query.Truth {
-	if p.op == "contains" && (v.Type == "array" || v.Type == "collection") {
+	if p.op == "contains" && concreteValueType(v) == "collection" {
 		return query.False
 	}
 	return query.Unknown

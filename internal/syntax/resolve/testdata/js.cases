@@ -136,7 +136,6 @@ run(other)
 
 === default of a parameter reads an earlier one
 is: a.js:2 parameter
-today: unknown
 --- a.js
 function a() {}
 function run(a, b = a()) {} //? a()

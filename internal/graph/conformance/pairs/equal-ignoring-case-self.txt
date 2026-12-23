@@ -1,0 +1,60 @@
+obligation: "A value compared with itself passes, also when case is ignored."
+pairs:
+- surface: php
+  rule: T404
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- php/positive/src/Calc.php --
+<?php
+namespace Shop;
+class Calc {
+  public static function compute(int $x): string { return 'red'; }
+}
+-- php/positive/tests/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Calc;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = Calc::compute(1);
+    $this->assertEqualsIgnoringCase($got, $got);
+  }
+}
+-- php/control/src/Calc.php --
+<?php
+namespace Shop;
+class Calc {
+  public static function compute(int $x): string { return 'red'; }
+}
+-- php/control/tests/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Calc;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = Calc::compute(1);
+    $this->assertEqualsIgnoringCase(Calc::compute(2), $got);
+  }
+}
+-- php/unknown/src/Calc.php --
+<?php
+namespace Shop;
+class Calc {
+  public static function compute(int $x): string { return 'red'; }
+}
+-- php/unknown/tests/XTest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Calc;
+class XTest extends TestCase {
+  public function testX(): void {
+    $got = Calc::compute(1);
+    $this->assertEqualsIgnoringCase(other($got), $got);
+  }
+}

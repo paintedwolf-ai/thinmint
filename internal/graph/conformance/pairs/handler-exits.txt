@@ -1,0 +1,113 @@
+obligation: "A handler that ends the process does not hide the failure."
+pairs:
+- surface: js
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: php
+  rule: T624
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- js/positive/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  try {
+    expect(compute(1)).toBe(2);
+  } catch (e) {
+    const x = 1;
+  }
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+test('a', async () => {
+  try {
+    expect(compute(1)).toBe(2);
+  } catch (e) {
+    process.exit(1);
+  }
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { report } from 'vendorlib';
+test('a', async () => {
+  try {
+    expect(compute(1)).toBe(2);
+  } catch (e) {
+    report(e);
+  }
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- php/positive/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/positive/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    try {
+      $this->assertSame(2, Prod::compute(1));
+    } catch (\Exception $e) {
+      $x = 1;
+    }
+  }
+}
+-- php/control/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/control/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    try {
+      $this->assertSame(2, Prod::compute(1));
+    } catch (\Exception $e) {
+      exit(1);
+    }
+  }
+}
+-- php/unknown/src/Prod.php --
+<?php
+namespace Shop;
+class Prod { public static function compute(int $x): int { return $x + 1; } }
+-- php/unknown/tests/ATest.php --
+<?php
+use PHPUnit\Framework\TestCase;
+use Shop\Prod;
+class ATest extends TestCase {
+  public function testA(): void {
+    try {
+      $this->assertSame(2, Prod::compute(1));
+    } catch (\Exception $e) {
+      \Vendorlib\report($e);
+    }
+  }
+}

@@ -71,7 +71,7 @@ A finding ID combines the rule, the owning declaration and the claim's subject. 
 - A pair claim belongs to both cases. A claim about a whole family belongs to the shared producer, and a table claim to its declaration, whichever cases were selected.
 - A suite with a computed label, an unmodeled wrapper and an unnamed namespace are recorded as such and never as the top level.
 
-With `--changed`, a finding absent from the base is new only when the base comparison is complete. A bounded evaluation, an unknown base answer for the same claim or an ambiguous family member leaves it undecided. The finding stays in the report, marked `base_unknown` in JSON and listed as ambiguous in Markdown, and does not fail `--gate`. For a rule that opts into gating the run also warns. The same limits withhold a claim that a finding was resolved.
+With `--changed`, a finding absent from the base is new only when the base comparison is complete. A bounded evaluation, an unknown base answer for the same claim or an ambiguous family member leaves it undecided. The finding stays in the report, marked `base_unknown` in JSON and listed as ambiguous in Markdown, and does not fail `--gate`. For a rule that opts into gating the run also warns. The same limits withhold a claim that a finding was resolved. When either revision of a test has a call that may hide a check, the change rules are not evaluated for it and the pair counts as unknown.
 
 ## Interpreting evidence
 
@@ -147,5 +147,7 @@ JSON, JSONL and SARIF keep every finding. The optional binding token is meaningf
 ## When a branch can skip a check
 
 T622 requires two successful paths. One executes a check and the other passes without one. A branch that prints diagnostics and then always fails can implement the assertion itself. It cannot serve as the checked success. The unchecked branch must also be free of loop visits. thinmint models only the first iteration, so skipping a check on that iteration cannot prove that later iterations skip it.
+
+The condition must read a result that the test obtained, or an environment value such as `os.environ.get("CI")`. A wrong result can then turn the checks off, or a run can skip them and still report a pass. A condition on anything else, such as a module constant, usually says where the test applies. T622 also stays quiet when the condition reads both sides of the comparison it guards, because skipping the check may mean that they matched.
 
 T621 covers zero iterations separately. For Rust, thinmint tracks named local arrays and strings through supported iterator views such as `.iter().copied()` and `.chars()`. Module constants and statics with unavailable contents and opaque methods with unmodeled range selections cannot establish an empty iteration.

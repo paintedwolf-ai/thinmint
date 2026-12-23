@@ -1,0 +1,152 @@
+obligation: "An index into an unresolved value may throw, so the handler around it may be entered."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [clear, unknown]
+- surface: java
+  rule: T409
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [clear, unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+def risky():
+    raise ValueError("x")
+def noop():
+    pass
+def first(a):
+    return a[0]
+-- py/positive/test_a.py --
+from prod import compute
+from prod import risky, noop, first
+
+
+def test_a():
+    try:
+        risky()
+        return
+    except Exception:
+        pass
+    assert compute(1) == 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+def risky():
+    raise ValueError("x")
+def noop():
+    pass
+def first(a):
+    return a[0]
+-- py/control/test_a.py --
+from prod import compute
+from prod import risky, noop, first
+
+
+def test_a():
+    try:
+        noop()
+        return
+    except Exception:
+        pass
+    assert compute(1) == 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+def risky():
+    raise ValueError("x")
+def noop():
+    pass
+def first(a):
+    return a[0]
+-- py/unknown/test_a.py --
+from prod import compute
+from prod import risky, noop, first
+from vendorlib import rows
+
+
+def test_a():
+    try:
+        first(rows)
+        return
+    except Exception:
+        pass
+    assert compute(1) == 2
+-- java/positive/src/main/java/p/Prod.java --
+package p;
+public class Prod {
+  public static int compute(int x) { return x + 1; }
+  public static void risky() { throw new RuntimeException("x"); }
+  public static void noop() {}
+  public static int first(int[] a) { return a[0]; }
+}
+-- java/positive/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+class ATest {
+  @Test void a() throws Exception {
+    try {
+      Prod.risky();
+      return;
+    } catch (Throwable e) {
+      int x = 1;
+    }
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/control/src/main/java/p/Prod.java --
+package p;
+public class Prod {
+  public static int compute(int x) { return x + 1; }
+  public static void risky() { throw new RuntimeException("x"); }
+  public static void noop() {}
+  public static int first(int[] a) { return a[0]; }
+}
+-- java/control/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+class ATest {
+  @Test void a() throws Exception {
+    try {
+      Prod.noop();
+      return;
+    } catch (Throwable e) {
+      int x = 1;
+    }
+    assertEquals(2, Prod.compute(1));
+  }
+}
+-- java/unknown/src/main/java/p/Prod.java --
+package p;
+public class Prod {
+  public static int compute(int x) { return x + 1; }
+  public static void risky() { throw new RuntimeException("x"); }
+  public static void noop() {}
+  public static int first(int[] a) { return a[0]; }
+}
+-- java/unknown/src/test/java/p/ATest.java --
+package p;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
+import vendorlib.Vendor;
+class ATest {
+  @Test void a() throws Exception {
+    try {
+      Prod.first(Vendor.rows());
+      return;
+    } catch (Throwable e) {
+      int x = 1;
+    }
+    assertEquals(2, Prod.compute(1));
+  }
+}

@@ -643,7 +643,7 @@ describe(` + "`Dyn ${dyn}`" + `, () => {
 	//    while an unrelated incomplete top-level declaration preserves its top-level ID.
 	topJS := `import { describe, it, expect } from "vitest";
 it("target", () => {
-  expect(true).toBe(true);
+  expect("a").toContain("");
 });
 `
 	moveDir := initIdentityRepo(t, map[string]string{"move_ack.test.js": topJS})
@@ -664,7 +664,7 @@ it("target", () => {
 const label = getLabel();
 describe(label, () => {
   it("target", () => {
-    expect(true).toBe(true);
+    expect("a").toContain("");
   });
 });
 `
@@ -688,7 +688,7 @@ describe(label, () => {
 	for range 80 {
 		exhSB.WriteString("describe(\"d\", () => {\n")
 	}
-	exhSB.WriteString("it(\"target\", () => { expect(true).toBe(true); });\n")
+	exhSB.WriteString("it(\"target\", () => { expect(\"a\").toContain(\"\"); });\n")
 	for range 80 {
 		exhSB.WriteString("});\n")
 	}
@@ -713,7 +713,7 @@ describe(label, () => {
 	incTopJS := `import { it, expect } from "vitest";
 it("target", () => {
   unknownHelper();
-  expect(true).toBe(true);
+  expect("a").toContain("");
 });
 `
 	if err := os.WriteFile(filepath.Join(moveDir, "move_ack.test.js"), []byte(incTopJS), 0o644); err != nil {

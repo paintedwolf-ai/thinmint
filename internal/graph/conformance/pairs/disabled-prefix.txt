@@ -1,0 +1,52 @@
+obligation: "A name that the framework documents as disabled does not run."
+pairs:
+- surface: cpp
+  rule: runs
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- cpp/positive/a_test.cc --
+#include <gtest/gtest.h>
+#include "prod.h"
+TEST(A, DISABLED_A) {
+  EXPECT_EQ(compute(1), 2);
+}
+-- cpp/positive/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/positive/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/control/a_test.cc --
+#include <gtest/gtest.h>
+#include "prod.h"
+TEST(A, ENABLED_A) {
+  EXPECT_EQ(compute(1), 2);
+}
+-- cpp/control/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/control/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }
+-- cpp/unknown/a_test.cc --
+#include <gtest/gtest.h>
+#include "prod.h"
+#ifdef FAST
+#define MAYBE_A DISABLED_A
+#else
+#define MAYBE_A A
+#endif
+TEST(A, MAYBE_A) {
+  EXPECT_EQ(compute(1), 2);
+}
+-- cpp/unknown/other_test.cc --
+#include <gtest/gtest.h>
+TEST(Other, Other) {}
+-- cpp/unknown/prod.h --
+#pragma once
+inline int compute(int x) { return x + 1; }

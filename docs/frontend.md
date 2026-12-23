@@ -57,7 +57,8 @@ package language
 type Surface struct {
 	Name, DisplayName string
 	Extensions        []string
-	Rules             Rules // one typed field for each language rule
+	Unresolved        string // why the resolver gives no answer for the surface, or empty
+	Rules             Rules  // one typed field for each language rule
 }
 
 func Surfaces() []*Surface // in a fixed order
@@ -268,7 +269,8 @@ immutable.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a Java call, has the span of the text
-that states it. Text is available for two purposes: the decoded value of a
+that states it, as each parameter of a list has its own. An entry that makes several
+nodes from one, such as the two arms of `a ? b : c`, can give them the span of all. Text is available for two purposes: the decoded value of a
 `name` or `literal`, and showing source to a reader. No stage decides anything
 from the text of any other node.
 
@@ -285,7 +287,7 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport`, `everywhere` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
@@ -346,10 +348,10 @@ Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
 `concat`, `address`, `dereference`, `send`, `receive`, `propagate`, `attempt`,
 `pipe`. What `eq` compares is a language rule.
 
-Modifiers are also closed: `async`, `generator`, `static`, `abstract`,
-`override`, `open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or
-class is `public` if the language makes it so where the source writes nothing, as in
-PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
+Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
+`open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or class is
+`public` if the language makes it so where the source writes nothing, as in PHP,
+Kotlin and a Java interface. Only surfaces that have the word set it.
 
 ### What the constructs mean
 
@@ -388,6 +390,8 @@ PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
 - **A `type` may stand where a value is expected**, as in `make([]int, 3)`. An
   embedded Go field is a `field` whose type is also one of the class's `bases`. A
   value where a type stands, as in `typeof x`, means the type of that value.
+- **An `everywhere` import** holds in every file of its project, as C#'s
+  `global using` does.
 - **A class** holds in `bases` only what it inherits or embeds. `underlying` is
   the type it is built on, which gives its values and fields but not its
   methods, as in Go's `type ID int` or `enum E : byte`. `extends` is the type
@@ -527,7 +531,7 @@ kinds:
 |---|---|
 | `is` with `parts` and `set` | A common node. `set` gives attributes fixed values. |
 | `transparent: true` | The node's mapped children take its place. |
-| `transparent: none` | Trivia. It has no meaning and no children to keep. |
+| `transparent: none` | Trivia. It has no meaning. If its kind can hold named children, `ignores` says why each has none either, or another entry reads them. A child that neither covers is `unread`. |
 | `opaque: <reason>` | An `opaque` node. Its mapped descendants are kept in `inside`. `jumps: true` says that the construct itself moves control. |
 | `cases` | A list of the entries above, each with `when`. The first that holds is used. The last has no `when`. |
 | `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. If the `when` of the entry for a whole file names the kind `ERROR` beside its own, the escape also reads a file whose root is an error. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
@@ -581,7 +585,8 @@ splits it out. A literal with a hole is a `template`, and its parts keep their
 order. A codec can take a hole or a body from the nodes inside the literal or later
 in its statement, as for a Ruby heredoc, and never makes up a node. A literal
 without any piece makes no node. Text a codec
-cannot read is not `complete`.
+cannot read is not `complete`. A codec lists the kinds that it reads inside a
+literal. A child of another kind is `unread`, and the literal is not `complete`.
 
 **Numbers.** `value` is the exact value the program has, in decimal digits without
 an exponent, a suffix or a base, so `0x10`, `1_6` and `16` read the same. A number
@@ -598,13 +603,13 @@ longer than 10,000 characters, or one that the language cannot hold, is not `com
 ### Conditions
 
 `when` tests structure only. `has` and `lacks` take a selector, `kind` tests the
-kind a selector finds, `count` compares how many nodes it finds, `parent`
-names grammar kinds, and `nearest: {of, is}` asks whether the closest ancestor
-among `of` is one of `is`. In a condition, `leading` and `following` see every
-sibling, whichever node takes it. The one test on text is `word`. It
-accepts only words listed in the file's `reserved` list, each a word of the
-language that the grammar parses as an identifier, such as Kotlin's `null` and
-`break`. A
+kind a selector finds, `count` compares how many nodes it finds, `parent` names
+grammar kinds, and `nearest: {of, is}` asks whether the closest ancestor among `of`
+is one of `is`. `touches` names tokens, one of which ends right where the node
+starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following`
+see every sibling, whichever node takes it. The one test on text is `word`. It
+accepts only words listed in the file's `reserved` list, each a word of the language
+that the grammar parses as an identifier, such as Kotlin's `null` and `break`. A
 condition cannot name a function, a framework or a user's identifier.
 
 ### Checks on a mapping
@@ -640,7 +645,14 @@ entry must then read or list in `ignores` with a reason. A `:` that only comes w
 type is no such token, because the type shows it. `separators` lists the signs between
 things, which never matter in the language. It cannot hold a word.
 
-Conversion never fails. A required part that is absent makes the node `opaque`
+The mapping also does not load if a codec or an escape names a kind, a field or a
+group that the grammar or the mapping lacks. Go code can name one only in a way that
+this check sees. A test compares the kinds that each codec lists with those that the
+grammar allows, so a new version of a grammar shows what is new in a literal.
+
+Conversion never fails. A source that breaks a codec gives a literal that is not
+`complete`. Any other fault of the scanner is an error that names the file, and the
+other files are still read. A required part that is absent makes the node `opaque`
 with the reason `missing <part>`. Every child of a grammar node is accounted for
 once: a selector took it, a `set` read it, the mapping lists it under `ignores`
 with a reason, also for children of a node that a selector went through, or it
@@ -1588,7 +1600,7 @@ framework name or be called from outside its stage.
 | `cpp_macro_body` | syntax | `TEST_CASE("x") {}` and `TEST_F(A, B) {}` are not C++ until the preprocessor runs, so the grammar reads a statement with no `;` and a stray block, or a function with no result type. | Only C++ has a macro whose expansion supplies a declaration's head. The call takes the block that follows as its `block`. |
 | `php_doc_tag` | syntax | `@test` and `@dataProvider rows` in a documentation comment are annotations. | Elsewhere an annotation is syntax. Tags become `annotation` nodes with an ambient name. |
 | `go_build_line` | syntax | A `//go:build` line, or without one the `// +build` lines, and a file name such as `a_linux_arm64_test.go` decide whether the file is built. | No other language states this in comments and in the name of the file. All conditions together become a `decided: build` branch around the items of the file. |
-| `precedence` | syntax | The grammar binds an operator more tightly than what follows its operand, so `!a.isEmpty()` reads as `(!a).isEmpty()` and `a && b!.c` as `(a && b)!.c`. | The Kotlin, Swift and TypeScript grammars have such errors and others do not. The node that follows moves to the operand that the language gives it. Source in parentheses stays as written. The mapping gives the operator kinds, their ranks and the kinds that chain. |
+| `grouping` | syntax | The grammar gives an operator the wrong operands, so `!a.isEmpty()` reads as `(!a).isEmpty()`, C#'s `x is A && b` as `x is (A && b)` and Kotlin's `a < b < c` as `a < (b < c)`. | The C#, Kotlin, Rust and TypeScript grammars have such errors and others do not. The first node of an expression groups all of it again, in the order of the source and by the ranks that the mapping gives. What stands in parentheses stays together. |
 | `go_example_output` | lifecycle | The comment `// Output:` that ends an `Example` function is its expected output. | No other framework bound here takes an expected value from a comment. |
 
 Difficulty is not a reason for an escape. If a second language needs the same

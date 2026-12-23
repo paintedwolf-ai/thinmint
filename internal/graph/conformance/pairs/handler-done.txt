@@ -1,0 +1,55 @@
+obligation: "A handler that hands the failure to the completion callback does not hide it."
+pairs:
+- surface: js
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- js/positive/a.test.js --
+import { compute } from './prod';
+test('a', (done) => {
+  try {
+    expect(compute(1)).toBe(2);
+    done();
+  } catch (e) {
+    done();
+  }
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+test('a', (done) => {
+  try {
+    expect(compute(1)).toBe(2);
+    done();
+  } catch (e) {
+    done(e);
+  }
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { finish } from 'vendorlib';
+test('a', (done) => {
+  try {
+    expect(compute(1)).toBe(2);
+    done();
+  } catch (e) {
+    finish(done);
+  }
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}

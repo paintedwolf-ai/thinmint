@@ -1,0 +1,95 @@
+obligation: "A return in a loop that runs leaves the test. A break leaves only the loop."
+pairs:
+- surface: py
+  rule: always_reached
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+- surface: cs
+  rule: always_reached
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [clear, unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    for i in [1]:
+        break
+    assert compute(1) == 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    for i in [1]:
+        return
+    assert compute(1) == 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import rows
+
+
+def test_a():
+    for i in rows():
+        return
+    assert compute(1) == 2
+-- cs/positive/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    foreach (var i in new[] { 1 }) {
+      break;
+    }
+    Assert.Equal(2, Prod.Compute(1));
+  }
+}
+-- cs/positive/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/control/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    foreach (var i in new[] { 1 }) {
+      return;
+    }
+    Assert.Equal(2, Prod.Compute(1));
+  }
+}
+-- cs/control/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+-- cs/unknown/ATests.cs --
+using System;
+using Shop;
+using Xunit;
+public class ATests {
+  [Fact] public void A() {
+    foreach (var i in Vendorlib.Vendor.Rows()) {
+      return;
+    }
+    Assert.Equal(2, Prod.Compute(1));
+  }
+}
+-- cs/unknown/Prod.cs --
+namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
