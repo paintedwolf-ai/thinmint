@@ -1544,6 +1544,11 @@ offset stays the same, or a part of it by itself. Parsing again is counted as wo
 in bytes and parses and never in time, and the limit grows with the file. Past it
 the source stays an opaque node with that reason, which is not complete.
 
+What the grammar's own parser costs has no limit here. After an error the Java
+and Ruby grammars take quadratic time on a long chain of calls such as
+`a()()()`: 16,000 calls take 2.4 s in Java, and 8,000 take 1.6 s in Ruby. The
+longest nesting in the reading set is 97 levels, so real source is far from this.
+
 An escape produces common nodes or a row's parts. It cannot emit a fact, read a
 framework name or be called from outside its stage.
 
