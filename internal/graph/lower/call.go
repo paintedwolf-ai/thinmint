@@ -70,7 +70,7 @@ func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 	}
 	v := w.now.env.get(w.slotOf(b))
 	known := w.about[v]
-	held := checks.Held{Chain: known.chain, From: known.from}
+	held := checks.Held{Chain: known.chain, From: known.from, PerTest: known.perTest}
 	typed := known.instance != nil
 	if typed {
 		held.Identity = *known.instance

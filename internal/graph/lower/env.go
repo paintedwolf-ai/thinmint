@@ -170,6 +170,7 @@ type about struct {
 	double   *double             // it puts something in the place of something else
 	answers  bool                // it is a double, and answers when it is called
 	given    *response           // it says what a double gives
+	perTest  bool                // the framework makes it anew for each test
 }
 
 func newMemory() memory {
