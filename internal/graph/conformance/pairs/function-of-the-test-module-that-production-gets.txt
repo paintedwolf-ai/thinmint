@@ -1,0 +1,69 @@
+obligation: "A function of the test module that production code gets can run there, also when an object holds it. A check in it may then run."
+pairs:
+- surface: py
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+-- py/positive/prod.py --
+from vendor import load
+
+
+class Config:
+    def __init__(self, app):
+        self.app = app
+        load(self.app)
+-- py/positive/test_a.py --
+from prod import Config
+
+
+def app(message):
+    assert message == "start"
+
+
+def test_a():
+    got = Config(3)
+    return
+    assert got.app == app
+-- py/control/prod.py --
+from vendor import load
+
+
+class Config:
+    def __init__(self, app):
+        self.app = app
+        load(self.app)
+-- py/control/test_a.py --
+from prod import Config
+
+
+def app(message):
+    return message
+
+
+def test_a():
+    got = Config(app)
+    assert got.app == app
+-- py/unknown/prod.py --
+from vendor import load
+
+
+class Config:
+    def __init__(self, app):
+        self.app = app
+        load(self.app)
+-- py/unknown/test_a.py --
+from prod import Config
+
+
+class App:
+    def run(self, message):
+        assert message == "start"
+
+
+def test_a():
+    got = Config([App()])
+    assert got.app

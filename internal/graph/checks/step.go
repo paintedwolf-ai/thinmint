@@ -12,15 +12,15 @@ import (
 // step reads the first of these links by its row and adds it to the chain. It
 // returns how many links it used.
 func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resolve.Assumption) int {
+	outer := r.relied
+	r.relied = assumed
+	defer func() { r.relied = outer }()
 	in, row, unknown := r.choose(c, rest, m)
 	if row == nil {
 		c.stop(rest[0].node, "no row of this name takes these arguments")
 		return 1
 	}
-	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares, Assumed: assumed}
-	for _, n := range *in.assumed {
-		s.assume(n, NoFunction)
-	}
+	s := Step{At: rest[0].node, Row: row, Unknown: unknown, Kind: row.Kind, Compares: row.Compares}
 	if s.Kind == frameworks.Unmodeled {
 		s.Kind = ""
 		s.Unknown = append(slices.Clone(s.Unknown), "kind")
@@ -61,6 +61,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	if row.Effect == "step" && row.Joins != "" && c.notEach {
 		c.together(s.At)
 	}
+	s.rely(r.relied)
 	c.doubt(&s, c.name == "")
 	c.follow(row, s.Subject)
 	if row.Effect == "double" && (row.Returns == "given" || row.Replaces == nil && !c.subject.Node.Valid()) {
@@ -158,7 +159,7 @@ func (c *call) subject(s *Step, on *chain) Subject {
 		}
 		switch {
 		case at.Called:
-			out.Called = c.called(s, out.Node)
+			out.Called = c.function(out.Node)
 		case at.From == "block":
 			out.Called = s.Row.Kind != "" && (out.Use == "" || out.Use == "value")
 		}
@@ -261,7 +262,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				v.Label = label(f.from[i])
 			}
 			if o.Role == frameworks.AsCall && o.Refers {
-				if k, ok := c.names.Constant(n); !ok || k.Literal.Form != "text" {
+				if k, ok := c.constant(n); !ok || k.Literal.Form != "text" {
 					s.gap(n, "the name of the expected call is not constant")
 				}
 			}
@@ -275,7 +276,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				v = by.replaced() // its arguments were read there
 				v.Row.At = o.At
 				s.Gaps = append(s.Gaps, by.Gaps...)
-				s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
+				s.rely(by.Assumed)
 			} else if o.Role == frameworks.AsCall && !o.Refers {
 				v.Arguments = c.described(s, &v, at)
 			}

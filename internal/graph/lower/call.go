@@ -165,7 +165,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
-	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
+	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		if inTest || c.refuses(c.frameOf(fn)) != "" {
 			return c.enter(fn)
 		}
@@ -178,8 +178,10 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.leaves(v, fn.node, s)
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
-		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
-		c.reachable(v, append(c.values(), c.receiver))
+		given := append(c.values(), c.receiver)
+		c.reachable(v, given)
+		c.mayRunIn(given)
+		c.gaveUp(s)
 		return v
 	}
 	if s.acts == perhaps {
@@ -196,7 +198,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	c.returns(v, fn, s)
 	c.leaves(v, fn.node, s)
 	if !s.total {
-		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		c.gaveUp(s)
 	}
 	return v
 }
@@ -256,6 +258,45 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 		}
 	}
 	return out
+}
+
+// runsWhatItGets says that a function which calls or hands on what it is given
+// has to be entered. Where production code leaves something open, what it does
+// with a function of the test is left open as well.
+func (c call) runsWhatItGets(s *summary, inTest bool) bool {
+	return slices.ContainsFunc(append(c.values(), c.receiver), func(v *graph.Value) bool {
+		return c.active(v) && (inTest || s.acts != perhaps || v.TestingHandle)
+	})
+}
+
+// mayRunIn leaves the test open where production code that was not entered was
+// given code of the test that checks something, also inside another value.
+func (w *walker) mayRunIn(given []*graph.Value) {
+	seen := map[*graph.Value]bool{}
+	var look func(v *graph.Value)
+	look = func(v *graph.Value) {
+		if v == nil || seen[v] {
+			return
+		}
+		seen[v] = true
+		if fn := w.about[v].runs; fn != nil && !w.production(fn.node) {
+			fn.read = true
+			w.mayRun(fn)
+		}
+		if id := w.about[v].instance; id != nil && id.Outcome == resolve.Definite {
+			for _, m := range id.Decl.All(syntax.PartMembers) {
+				if m.Kind() == syntax.Function && !w.production(m) {
+					w.mayRun(&closure{node: m, up: w.globals, self: v})
+				}
+			}
+		}
+		for _, x := range w.heldBy(v) {
+			look(x)
+		}
+	}
+	for _, v := range given {
+		look(v)
+	}
 }
 
 // active says that a value can act for the test when code receives it: a

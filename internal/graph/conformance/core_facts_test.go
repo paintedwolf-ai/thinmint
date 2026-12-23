@@ -571,8 +571,9 @@ func TestCleanupAfterOneOfManyCalls(t *testing.T) {
 		"set on all":  {"n = 1\n\tif bad() {\n\t\treturn\n\t}", false},
 	} {
 		x := lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t"+deferred+c.rest+"\n}\n"))
-		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return !x.IsPathSuccessful(p) }); got != c.fails {
-			t.Errorf("%s: the deferred check fails on a path: %v, want %v", name, got, c.fails)
+		// The failure of a check is no path of its own, so none is left that returned early.
+		if got := !slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return p.Guard == nil || p.TookThen }); got != c.fails {
+			t.Errorf("%s: the deferred check fails after the early return: %v, want %v", name, got, c.fails)
 		}
 	}
 }
@@ -865,8 +866,10 @@ func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
 			}
 			if u.Reason == "unresolved call" {
 				found = true
-				if got := strings.Join(reach, " "); got != "total(1) total(2)" {
-					t.Errorf("%s: the call reaches %q", x.Name, got)
+				// The others share only the result that was there before the subtests.
+				want := map[bool]string{true: "total(1) total(2)", false: "total(1)"}[strings.HasSuffix(x.Name, "/one")]
+				if got := strings.Join(reach, " "); got != want {
+					t.Errorf("%s: the call reaches %q, want %q", x.Name, got, want)
 				}
 			}
 		}
@@ -876,53 +879,141 @@ func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
 	}
 }
 
-// A call that nothing describes may check a result where it finds it, also if
-// the test never looks there again.
-func TestUnknownCallReachesWhatAnObjectHolds(t *testing.T) {
-	py := func(body string) map[string]string {
-		return map[string]string{
-			"shop.py":   "def compute(x):\n    return x + 1\n",
-			"test_a.py": "from vendorlib import look\nfrom shop import compute\n\n\nclass Box:\n    pass\n\n\nbox = Box()\n\n\ndef test_a():\n    local, other = Box(), Box()\n    " + body + "\n",
-		}
-	}
-	gosrc := func(body string) map[string]string {
-		return map[string]string{
-			"go.mod":    "module example.test/shop\n\ngo 1.24\n",
-			"shop.go":   "package shop\n\nfunc compute(x int) int { return x + 1 }\n",
-			"a_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/vendorlib\"\n)\n\ntype box struct{ seen int }\n\nvar shared = &box{}\n\nfunc TestA(t *testing.T) {\n\tlocal, other := &box{}, &box{}\n\t" + body + "\n\t_, _ = local, other\n}\n",
-		}
-	}
+// A call that is not resolved reaches what it is given, in whatever way. That
+// it does not reach a value needs a proof.
+func TestWhatAnUnresolvedCallReaches(t *testing.T) {
+	const goHead = "package a\n\nimport \"testing\"\n\ntype Box struct{ part *Box }\n\nvar shared = &Box{}\n\nfunc TestA(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tbox := &Box{}\n"
 	for name, c := range map[string]struct {
-		files map[string]string
-		want  bool
+		python, golang string
+		want           bool
 	}{
-		"py member of a global":           {py("box.seen = compute(1)\n    look()"), true},
-		"py member of an argument":        {py("local.seen = compute(1)\n    look(local)"), true},
-		"py member of what is not given":  {py("local.seen = compute(1)\n    look(other)"), false},
-		"py member that is written after": {py("look(local)\n    local.seen = compute(1)"), false},
-		"go member of a global":           {gosrc("shared.seen = compute(1)\n\tvendorlib.Look()"), true},
-		"go member of an argument":        {gosrc("local.seen = compute(1)\n\tvendorlib.Look(local)"), true},
-		"go member of what is not given":  {gosrc("local.seen = compute(1)\n\tvendorlib.Look(other)"), false},
-		"go member that is written after": {gosrc("vendorlib.Look(local)\n\tlocal.seen = compute(1)"), false},
+		"an argument":                       {"send(a)", "send(a)", true},
+		"in a list":                         {"send([b, a])", "send([]any{b, a})", true},
+		"in a list of lists":                {"send([[a]])", "send([][]any{{a}})", true},
+		"the receiver":                      {"a.send()", "a.send()", true},
+		"a part of it":                      {"send(a.part)", "send(a.part)", true},
+		"a member":                          {"box.part = a\n    send(box)", "box.part = a\n\tsend(box)", true},
+		"a member of a member":              {"box.part = make()\n    box.part.part = a\n    send(box)", "box.part = &Box{}\n\tbox.part.part = a\n\tsend(box)", true},
+		"in a function":                     {"send(lambda: a)", "send(func() any { return a })", true},
+		"inside a function":                 {"box.part = a\n    send(lambda: box)", "box.part = a\n\tsend(func() any { return box })", true},
+		"a member of what all code can see": {"shared.part = a\n    send(b)", "shared.part = a\n\tsend(b)", true},
+		"a member of it, given later":       {"send(b)\n    shared.part = a", "send(b)\n\tshared.part = a", false},
+		"another value":                     {"send(b)", "send(b)", false},
+		"a member of another":               {"box.part = a\n    send(b)", "box.part = a\n\tsend(b)", false},
+		"no longer a member":                {"box.part = a\n    box.part = b\n    send(box)", "box.part = a\n\tbox.part = b\n\tsend(box)", false},
 	} {
-		x := lowered(t, c.files)
-		var result *graph.Value
-		for _, op := range x.Operations {
-			if op.Name == "compute" {
-				result = op.Results[0]
+		for surface, files := range map[string]map[string]string{
+			"py": {"test_a.py": "class Box:\n    pass\n\n\nshared = Box()\n\n\ndef test_a():\n    a = makeA()\n    b = makeB()\n    box = Box()\n    " + c.python + "\n"},
+			"go": {"a_test.go": goHead + "\t" + c.golang + "\n}\n"},
+		} {
+			test := lowered(t, files)
+			reached := false
+			for _, u := range test.Unknowns {
+				if u.Call == nil || strings.HasPrefix(u.Call.Name, "make") {
+					continue
+				}
+				for _, v := range test.Values {
+					if v.Kind == "call" && v.Name == "makeA" {
+						is, perhaps := u.Reaches(v)
+						reached = reached || is || perhaps
+					}
+				}
+			}
+			if reached != c.want {
+				t.Errorf("%s, %s: reached is %t, want %t", surface, name, reached, c.want)
 			}
 		}
-		if result == nil {
-			t.Errorf("%s: no call of compute", name)
+	}
+}
+
+// Nothing comes after a call that always throws.
+func TestCallThatAlwaysThrows(t *testing.T) {
+	for name, c := range map[string]struct {
+		python, golang string
+		want           bool
+	}{
+		"it throws":            {"    raise ValueError('bad')\n", "\tpanic(\"bad\")\n", false},
+		"it calls before":      {"    log(n)\n    raise ValueError('bad')\n", "\tlog(n)\n\tpanic(\"bad\")\n", false},
+		"it throws sometimes":  {"    if n:\n        raise ValueError('bad')\n", "\tif n > 0 {\n\t\tpanic(\"bad\")\n\t}\n", true},
+		"it returns sometimes": {"    if n:\n        return\n    raise ValueError('bad')\n", "\tif n > 0 {\n\t\treturn\n\t}\n\tpanic(\"bad\")\n", true},
+		"it recovers":          {"    try:\n        raise ValueError('bad')\n    except ValueError:\n        pass\n", "\tdefer func() { recover() }()\n\tpanic(\"bad\")\n", true},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"prod.py": "def act(n):\n" + c.python + "\n\ndef total(n):\n    return n + 1\n", "test_a.py": "from prod import act, total\n\n\ndef test_a():\n    act(1)\n    total(1)\n"},
+			"go": {"prod.go": "package a\n\nfunc act(n int) {\n" + c.golang + "}\n\nfunc total(n int) int { return n + 1 }\n", "a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tact(1)\n\ttotal(1)\n}\n"},
+		} {
+			got := slices.ContainsFunc(lowered(t, files).Operations, func(o *graph.Operation) bool { return o.Name == "total" })
+			if got != c.want {
+				t.Errorf("%s, %s: a later call is made: %t, want %t", surface, name, got, c.want)
+			}
+		}
+	}
+}
+
+// What a function that nobody knows makes can be of any type, so a handler for
+// one type takes it perhaps. The test then says which handler that is.
+func TestHandlerOfSomethingUnknown(t *testing.T) {
+	const made = "from shop import bad\nfrom vendor import make_error, Refused\n\n\ndef test_a():\n    try:\n        raise %s\n    except %s:\n        pass\n"
+	for name, c := range map[string]struct {
+		thrown, handler string
+		want            verdictOfHandler
+	}{
+		"a type":                       {"ValueError('x')", "Exception", taken},
+		"what the project makes":       {"bad()", "Exception", taken},
+		"what is not known":            {"make_error()", "Exception", perhapsTaken},
+		"what is not known, by all":    {"make_error()", "BaseException", taken},
+		"a handler that is not known":  {"ValueError('x')", "Refused", perhapsTaken},
+		"a handler of an unlike type":  {"ValueError('x')", "KeyError", notTaken},
+		"one that the project derives": {"bad()", "KeyError", notTaken},
+	} {
+		x := lowered(t, map[string]string{
+			"shop.py":   "def bad():\n    return ValueError('bad')\n",
+			"test_a.py": fmt.Sprintf(made, c.thrown, c.handler),
+		})
+		got := notTaken
+		for _, p := range x.Paths {
+			for _, e := range p.Exits {
+				if e.Caught && !e.Implicit {
+					got = max(got, taken)
+					if p.Unknown {
+						got = perhapsTaken
+					}
+				}
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+		said := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
+			return u.Reason == "a handler that may not take what is thrown"
+		})
+		if said != (c.want == perhapsTaken) {
+			t.Errorf("%s: the handler is named as unknown: %t", name, said)
+		}
+	}
+}
+
+type verdictOfHandler int
+
+const (
+	notTaken verdictOfHandler = iota
+	taken
+	perhapsTaken
+)
+
+// An arm that takes whatever is left is the default, however it is written.
+func TestLastPatternTakesAll(t *testing.T) {
+	const test = "from shop import total\n\n\ndef test_a():\n    n = total(1)\n    match n:\n        case 2:\n            pass\n        case %s:\n            raise AssertionError(n)\n"
+	for last, want := range map[string]string{"_": "equal", "other": "equal", "3": "not_equal", "_ if ready(n)": ""} {
+		x := lowered(t, map[string]string{"shop.py": "def total(n):\n    return n + 1\n", "test_a.py": fmt.Sprintf(test, last)})
+		if want == "" {
+			if slices.ContainsFunc(x.Checks, func(c *graph.Check) bool { return c.Kind == "equal" }) {
+				t.Errorf("case %s: a condition stands on it, and the match counts as an equality", last)
+			}
 			continue
 		}
-		reached := false
-		for _, u := range x.Unknowns {
-			is, _, _ := u.ReachesDetail(result)
-			reached = reached || is
-		}
-		if reached != c.want {
-			t.Errorf("%s: the unknown call reaches the result: %v, want %v", name, reached, c.want)
+		if len(x.Checks) != 1 || x.Checks[0].Kind != want {
+			t.Errorf("case %s: %d checks, want one that is %s", last, len(x.Checks), want)
 		}
 	}
 }

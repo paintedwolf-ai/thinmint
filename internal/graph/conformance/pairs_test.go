@@ -188,7 +188,8 @@ func loadPairs(t *testing.T) []*obligation {
 		}
 		o, err := decodeObligation(e.Name(), string(data))
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err) // the others can still say something
+			continue
 		}
 		out = append(out, o)
 	}
