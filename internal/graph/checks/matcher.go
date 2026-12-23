@@ -26,13 +26,13 @@ func (c *call) matcher(s *Step, o frameworks.Operand, f found, item bool) {
 		}
 		inside := c.mentions(n, start, map[syntax.Node]bool{})
 		switch {
-		case !inside && (c.typeOf(from) != "" || c.simple(from)): // a value
+		case !inside && c.plain(from, o.Group):
 		case inside || !s.takesValue(o) || c.set.Near(c.surface, o.Group, c.names.Identity(from)):
 			c.claim(own)
 			c.matchers[n] = true
 			s.gap(n, "this can be a matcher")
 		default:
-			s.assume(n, NoMatcher)
+			s.rely([]resolve.Assumption{taken(n, NoMatcher)})
 		}
 	}
 }
@@ -50,7 +50,10 @@ func (c *call) matches(n syntax.Node, group string) frameworks.Settled {
 	switch {
 	case c.mentions(n, c.group(group), map[syntax.Node]bool{}):
 		return frameworks.Is
-	case c.typeOf(from) != "" || c.simple(from):
+	case c.plain(from, group):
+		return frameworks.Not
+	case c.simple(from):
+		c.rely([]resolve.Assumption{taken(n, NoMatcher)})
 		return frameworks.Not
 	}
 	return frameworks.Open
@@ -74,18 +77,6 @@ func (r *reader) mentions(n syntax.Node, start find, seen map[syntax.Node]bool) 
 		parts = []syntax.Node{n.One(syntax.PartObject)}
 	}
 	return slices.ContainsFunc(parts, func(p syntax.Node) bool { return r.mentions(p, start, seen) })
-}
-
-// What a check assumes of a value of no known type.
-const (
-	NoMatcher  resolve.Assumes = "no matcher is passed here"
-	NoFunction resolve.Assumes = "no function is passed here"
-)
-
-// simple reports whether a value is known to have a built-in type.
-func (r *reader) simple(n syntax.Node) bool {
-	kinds, _ := r.names.Kinds(n)
-	return len(kinds) > 0
 }
 
 // takesValue reports whether the row reads what is no matcher as a value.
@@ -116,6 +107,7 @@ func (r *reader) origin(n syntax.Node) syntax.Node {
 		if len(targets) != 1 || targets[0].Kind() != syntax.Name || len(values) != 1 {
 			break
 		}
+		r.rely(id.Assumed)
 		n = values[0]
 	}
 	return n
@@ -138,7 +130,7 @@ func (s *Step) fold() {
 	s.States, s.Kind, s.Compares, s.Negated = in.Row, in.Kind, in.Compares, in.Negated != unequal
 	s.Unknown = append(s.Unknown, in.Unknown...)
 	s.Gaps = append(s.Gaps, in.Gaps...)
-	s.Assumed = append(s.Assumed, in.Assumed...)
+	s.rely(in.Assumed)
 	s.Subject.Use = in.Subject.Use
 	switch {
 	case s.Subject.View == "":
@@ -176,28 +168,19 @@ var tests = []syntax.Operator{
 	syntax.OpGt, syntax.OpGe, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpMatches, syntax.OpNotMatches, syntax.OpNot,
 }
 
-// called reports whether the check calls a subject that can be a function or a
-// value.
-func (c *call) called(s *Step, n syntax.Node) bool {
-	is, assumed := c.function(n)
-	if assumed {
-		s.assume(n, NoFunction)
-	}
-	return is
-}
-
 // function reports whether a value is a function. One of no known type is assumed
 // to be none.
-func (c *call) function(n syntax.Node) (is, assumed bool) {
-	from := c.origin(n)
-	switch t := c.typeOf(from); {
+func (r *reader) function(n syntax.Node) bool {
+	from := r.origin(n)
+	switch t := r.typeOf(from); {
 	case t == "callable":
-		return true, false
-	case t != "" || c.simple(from), from.Kind() == syntax.Conversion && from.Attr(syntax.AttrForm) == "test",
+		return true
+	case t != "" || len(r.kinds(from)) > 0, from.Kind() == syntax.Conversion && from.Attr(syntax.AttrForm) == "test",
 		from.Kind() == syntax.OperatorNode && slices.Contains(tests, from.Ops()[0]):
-		return false, false
+		return false
 	}
-	return false, true
+	r.rely([]resolve.Assumption{taken(n, NoFunction)})
+	return false
 }
 
 // eitherSide reads a subject that the equality of the language asks, as in
@@ -217,13 +200,4 @@ func (c *call) eitherSide(s *Step) {
 		return
 	}
 	s.Subject.Node, s.Operands[at].Node, s.Operands[at].Matcher = s.Operands[at].Node, n, &m
-}
-
-// assume records what the reading of a value stands on.
-func (s *Step) assume(n syntax.Node, reason resolve.Assumes) {
-	name := ""
-	if n.Kind() == syntax.Name {
-		name = n.Name()
-	}
-	s.Assumed = append(slices.Clone(s.Assumed), resolve.Assumption{Reason: reason, Name: name, At: n})
 }

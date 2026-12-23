@@ -1086,9 +1086,14 @@ on one cannot fail a build.
 
 An operand that a check would ask if it were a matcher or a function holds on an
 assumption too, when nothing shows what it is. It needs none if it, the constant it
-names or its value in the activation is one, or is known to be of another type. It is
-not made, and the check is unknown, if the value comes from a call that a table says
-returns a matcher, or from the package of the matchers.
+names or its value in the activation is one, or if its type shows that it is none. For a
+function that is any built-in type. A matcher can have the type of the value that it
+stands for, as Mockito's `anyInt()` is an `int`. So the type shows that a value is no
+matcher only where the value is made: a literal, an operation, or an object of a class of
+the project that has only data and whose bases are all read. A class with functions does
+not show it, since several frameworks take any object with the right function. The
+assumption is not made, and the check is unknown, if the value comes from a call that a
+table says returns a matcher, or from the package of the matchers.
 
 The reasons have the type `resolve.Assumes`, and the list is closed. Only three
 packages may assume, and each lists its reasons in one block of constants:
