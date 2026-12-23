@@ -1,0 +1,26 @@
+obligation: "A double imported inside a function is the double it is at the top of the file."
+pairs:
+- surface: py
+  rule: T608
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown], fails: LC07}
+-- py/positive/test_a.py --
+def test_a():
+    from unittest.mock import MagicMock
+    cart = MagicMock()
+    assert cart.total()
+-- py/control/quiet.py --
+class MagicMock:
+    def total(self):
+        return 3
+-- py/control/test_a.py --
+def test_a():
+    from quiet import MagicMock
+    cart = MagicMock()
+    assert cart.total()
+-- py/unknown/test_a.py --
+def test_a():
+    from vendorlib import MagicMock
+    cart = MagicMock()
+    assert cart.total()

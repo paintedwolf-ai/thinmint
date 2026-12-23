@@ -36,8 +36,9 @@ type closure struct {
 	up              *frame
 	self            *graph.Value
 	called, escaped bool
-	read            bool         // as one that nothing calls
-	value           *graph.Value // what the source holds of it
+	read            bool                         // as one that nothing calls
+	value           *graph.Value                 // what the source holds of it
+	defaults        map[syntax.Node]*graph.Value // of the parameters, where the declaration evaluates them
 }
 
 // functionAround returns the function or lambda that a node is in, or is.
@@ -182,6 +183,16 @@ func (w *walker) lambda(n syntax.Node) *graph.Value {
 	}
 	w.about[v] = about{runs: c}
 	w.closures = append(w.closures, c)
+	if w.rules.ScopeDefaults == language.Around {
+		for _, p := range n.All(syntax.PartParameters) {
+			if d := p.One(syntax.PartDefault); d.Valid() {
+				if c.defaults == nil {
+					c.defaults = map[syntax.Node]*graph.Value{}
+				}
+				c.defaults[p] = w.value(d)
+			}
+		}
+	}
 	return v
 }
 
@@ -215,6 +226,7 @@ func (w *walker) class(n syntax.Node) *graph.Value {
 	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
 		if x := w.now.env.get(w.slotOf(b)); x != nil {
 			u.reach = append(u.reach, x)
+			spread{&w.state}.escape(x, v, map[*graph.Value]bool{}) // the class can keep a function, or hand it on
 		}
 	}
 	if u.mayCheck {
@@ -338,10 +350,13 @@ func (w *walker) passedOn() map[*graph.Value]bool {
 			add(w.now.env.get(s))
 		}
 	}
+	waits := func(c *closure) bool {
+		return slices.ContainsFunc(w.postponed, func(p *postponed) bool { return p.fn == c && !p.ran })
+	}
 	for again := true; again; {
 		again = false
 		for _, c := range w.closures {
-			if c.called || !c.escaped && !out[c.value] {
+			if !waits(c) && (c.called || !c.escaped && !out[c.value]) {
 				continue
 			}
 			for _, v := range w.seenBy(c) {
