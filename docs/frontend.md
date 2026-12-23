@@ -1070,7 +1070,8 @@ Of two alternatives that both fit for certain, one takes the place of the other 
 states a type wherever the other does, and at one more place, or an `integer` where the
 other has a `real`. This is how a language
 chooses an overload. If the more exact one only may fit, both stay. Between two tables
-that have the name, both always stay.
+that have the name, both always stay. A constant that an option of one alternative names
+is what that option says, so it does not fit another that needs a type there.
 
 `options` says what an argument changes:
 
