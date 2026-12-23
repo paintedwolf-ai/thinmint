@@ -101,11 +101,30 @@ func (w *knowledge) entryOf(v *graph.Value, key string) *graph.Value {
 
 // size bounds how many elements a value has.
 func (w *knowledge) size(v *graph.Value) (least, most int) {
+	return sizes{w, map[*graph.Value]extents{}}.of(v)
+}
+
+// sizes reads sizes that depend on each other, each of them once.
+type sizes struct {
+	*knowledge
+	known map[*graph.Value]extents
+}
+
+func (w sizes) of(v *graph.Value) (least, most int) {
+	s, ok := w.known[v]
+	if !ok {
+		s.least, s.most = w.read(v)
+		w.known[v] = s
+	}
+	return s.least, s.most
+}
+
+func (w sizes) read(v *graph.Value) (least, most int) {
 	if v == nil {
 		return 0, -1
 	}
 	if x := w.about[v].stands; x != nil {
-		return w.size(x)
+		return w.of(x)
 	}
 	if s := w.about[v].sized; s != nil {
 		return s.least, s.most
@@ -115,7 +134,7 @@ func (w *knowledge) size(v *graph.Value) (least, most int) {
 		// It fails if the sizes differ, so what is known of one holds for all.
 		most = -1
 		for _, of := range v.IterSources {
-			l, m := w.size(of)
+			l, m := w.of(of)
 			least = max(least, l)
 			if m >= 0 {
 				most = m
@@ -210,10 +229,10 @@ func (w *knowledge) between(bounds []*graph.Value) (int, bool) {
 }
 
 // shortest is the size of values that are gone through side by side.
-func (w *knowledge) shortest(values []*graph.Value) (least, most int) {
+func (w sizes) shortest(values []*graph.Value) (least, most int) {
 	most = -1
 	for i, v := range values {
-		l, m := w.size(v)
+		l, m := w.of(v)
 		if i == 0 || l < least {
 			least = l
 		}
@@ -318,13 +337,17 @@ func (w spread) placed(v, by *graph.Value) (out []*slot) {
 }
 
 // isHeld says that something here leads to a literal.
-func (w *ways) isHeld(v *graph.Value) bool {
-	return w.held(w.now.env, v) || slices.ContainsFunc(w.containers[v], w.isHeld)
+func (w *ways) isHeld(v *graph.Value, seen map[*graph.Value]bool) bool {
+	if seen[v] {
+		return false
+	}
+	seen[v] = true
+	return w.held(w.now.env, v) || slices.ContainsFunc(w.containers[v], func(c *graph.Value) bool { return w.isHeld(c, seen) })
 }
 
 // stale does the work of renew. An element that was inside became another.
 func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Value) *graph.Value {
-	if !w.isHeld(v) {
+	if !w.isHeld(v, map[*graph.Value]bool{}) {
 		return v
 	}
 	places, known := w.placed(v, by), w.about[v]
