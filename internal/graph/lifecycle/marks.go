@@ -11,6 +11,21 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+// project answers what the settings of the runners and the code of the project say
+// about its tests. It knows nothing of a single test.
+type project struct {
+	program
+	*frameworks.Set
+	support  map[string][]byte
+	text     func(syntax.Node) (string, bool) // the constant text of an expression
+	reads    map[*frameworks.Marks]markReads
+	declared map[declaring][]string
+}
+
+func newProject(p program, set *frameworks.Set, support map[string][]byte, text func(syntax.Node) (string, bool)) *project {
+	return &project{program: p, Set: set, support: support, text: text, reads: map[*frameworks.Marks]markReads{}, declared: map[declaring][]string{}}
+}
+
 // markReads is what the project reads of its own marks.
 type markReads struct {
 	names []string
@@ -38,12 +53,12 @@ func (e *reader) ownMark(value syntax.Node, id resolve.Identity) (role, bool) {
 		return role{}, false
 	}
 	row := frameworks.LifecycleRow{By: r.row.By, Modifies: []string{"tag"}}
-	if reads := e.markReads(value.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
+	if reads := e.project.markReads(value.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
 		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
 	}
 	marks := r.row.Marks
 	r.row = &row
-	if slices.Contains(e.declaredMarks(value.Tree(), r.origin.Framework, marks), name) {
+	if slices.Contains(e.project.declaredMarks(value.Tree(), r.origin.Framework, marks), name) {
 		return r, true
 	}
 	return r.assuming(resolve.Assumption{Reason: NoPluginActs, Name: name, At: value}), true
@@ -57,14 +72,14 @@ type declaring struct {
 
 // declaredMarks lists the marks that the project declares as its own around a
 // file. Plugins declare theirs, so no plugin acts on these.
-func (e *reader) declaredMarks(t *syntax.Tree, framework string, by *frameworks.Marks) []string {
+func (p *project) declaredMarks(t *syntax.Tree, framework string, by *frameworks.Marks) []string {
 	key := declaring{by, path.Dir(t.Path())}
-	if out, ok := e.declared[key]; ok || by.Declared == nil {
+	if out, ok := p.declared[key]; ok || by.Declared == nil {
 		return out
 	}
 	var out []string
 	for dir := key.dir; ; dir = path.Dir(dir) {
-		if set, sections, ok := e.settingsIn(dir, e.Settings(framework)); ok {
+		if set, sections, ok := p.settingsIn(dir, p.Settings(framework)); ok {
 			for _, line := range set.lines(sections, by.Declared.Option) {
 				out = append(out, markOfLine(line))
 			}
@@ -74,33 +89,33 @@ func (e *reader) declaredMarks(t *syntax.Tree, framework string, by *frameworks.
 		}
 	}
 	for _, name := range by.Declared.In {
-		files := e.around(t, name)
+		files := around(p, t, name)
 		if path.Base(t.Path()) == name {
 			files = append(files, t)
 		}
 		for _, f := range files {
-			out = append(out, e.declaredBy(f.Root(), by.Declared)...)
+			out = append(out, p.declaredBy(f.Root(), by.Declared)...)
 		}
 	}
-	e.declared[key] = out
+	p.declared[key] = out
 	return out
 }
 
 // declaredBy lists the marks that calls in a file declare. A line that is not
 // constant declares none that is known.
-func (e *reader) declaredBy(n syntax.Node, by *frameworks.Declared) []string {
+func (p *project) declaredBy(n syntax.Node, by *frameworks.Declared) []string {
 	var out []string
 	if callee := n.One(syntax.PartCallee); n.Kind() == syntax.Call && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.By {
 		if args := n.All(syntax.PartArguments); len(args) == 2 {
-			option, isOption := e.constantText(argumentValue(args[0]))
-			line, constant := e.constantText(argumentValue(args[1]))
+			option, isOption := p.text(argumentValue(args[0]))
+			line, constant := p.text(argumentValue(args[1]))
 			if isOption && constant && option == by.Option {
 				out = append(out, markOfLine(line))
 			}
 		}
 	}
 	for _, c := range n.Children() {
-		out = append(out, e.declaredBy(c, by)...)
+		out = append(out, p.declaredBy(c, by)...)
 	}
 	return out
 }
@@ -119,7 +134,7 @@ func (e *reader) readMark(r role) role {
 		return r
 	}
 	name := r.id.Members[len(r.id.Members)-1]
-	if reads := e.markReads(r.at.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
+	if reads := e.project.markReads(r.at.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
 		row := *r.row
 		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
 		r.row = &row
@@ -128,10 +143,10 @@ func (e *reader) readMark(r role) role {
 }
 
 // around returns the files with this name from the directory of t to the root.
-func (e *reader) around(t *syntax.Tree, name string) []*syntax.Tree {
+func around(p program, t *syntax.Tree, name string) []*syntax.Tree {
 	var out []*syntax.Tree
 	for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
-		if other, ok := e.Tree(path.Join(dir, name)); ok && other != t {
+		if other, ok := p.Tree(path.Join(dir, name)); ok && other != t {
 			out = append(out, other)
 		}
 		if dir == "." || dir == "/" {
@@ -143,23 +158,23 @@ func (e *reader) around(t *syntax.Tree, name string) []*syntax.Tree {
 // markReads looks through every module of the project, since any can be loaded
 // as a plugin, and through the configuration from the directory of the file
 // outward.
-func (e *reader) markReads(t *syntax.Tree, framework string, by *frameworks.Marks) markReads {
-	if out, ok := e.marks[by]; ok {
+func (p *project) markReads(t *syntax.Tree, framework string, by *frameworks.Marks) markReads {
+	if out, ok := p.reads[by]; ok {
 		return out
 	}
-	out := e.readsIn(t.Root(), by.ReadBy)
-	for _, name := range e.Dependencies(t.Path()) {
-		if other, ok := e.Tree(name); ok {
+	out := p.readsIn(t.Root(), by.ReadBy)
+	for _, name := range p.Dependencies(t.Path()) {
+		if other, ok := p.Tree(name); ok {
 			source := other.Source(other.Root().Span())
 			if slices.ContainsFunc(by.ReadBy, func(member string) bool { return strings.Contains(source, member) }) {
-				out.add(e.readsIn(other.Root(), by.ReadBy))
+				out.add(p.readsIn(other.Root(), by.ReadBy))
 			}
 		}
 	}
 	for _, option := range by.Configured {
 		for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
-			for _, f := range e.Settings(framework) {
-				data, there := e.support[path.Join(dir, f.File)]
+			for _, f := range p.Settings(framework) {
+				data, there := p.support[path.Join(dir, f.File)]
 				out.any = out.any || there && data == nil
 				out.add(selected(string(data), option))
 			}
@@ -168,37 +183,37 @@ func (e *reader) markReads(t *syntax.Tree, framework string, by *frameworks.Mark
 			}
 		}
 	}
-	e.marks[by] = out
+	p.reads[by] = out
 	return out
 }
 
-func (e *reader) readsIn(n syntax.Node, by []string) markReads {
+func (p *project) readsIn(n syntax.Node, by []string) markReads {
 	var out markReads
 	if n.Kind() == syntax.Member && slices.Contains(by, n.One(syntax.PartName).Name()) {
-		if name, ok := e.markRead(n); ok {
+		if name, ok := p.markRead(n); ok {
 			out.names = append(out.names, name)
 		} else {
 			out.any = true
 		}
 	}
 	for _, c := range n.Children() {
-		out.add(e.readsIn(c, by))
+		out.add(p.readsIn(c, by))
 	}
 	return out
 }
 
 // markRead is the mark that one use reads: the first argument of a call, or
 // what is looked up as in "slow" in item.keywords.
-func (e *reader) markRead(n syntax.Node) (string, bool) {
+func (p *project) markRead(n syntax.Node) (string, bool) {
 	up := n.Parent()
 	switch up.Kind() {
 	case syntax.Call:
 		if args := up.All(syntax.PartArguments); len(args) > 0 && up.One(syntax.PartCallee) == n {
-			return e.constantText(argumentValue(args[0]))
+			return p.text(argumentValue(args[0]))
 		}
 	case syntax.OperatorNode:
 		if ops, operands := up.Ops(), up.All(syntax.PartOperands); len(ops) == 1 && (ops[0] == syntax.OpIn || ops[0] == syntax.OpNotIn) && len(operands) == 2 && operands[1] == n {
-			return e.constantText(operands[0])
+			return p.text(operands[0])
 		}
 	}
 	return "", false

@@ -84,9 +84,10 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		}
 	}()
 	e := &engine{
-		reader: &reader{program: s.program, Set: s.set, support: s.support, marks: map[*frameworks.Marks]markReads{}, declared: map[declaring][]string{}, byName: map[string][]provision{}, searches: map[string][]string{}, calls: map[string]map[string]bool{}},
+		reader: &reader{program: s.program, Set: s.set, byName: map[string][]provision{}, searches: map[string][]string{}, calls: map[string]map[string]bool{}},
 		scopes: map[syntax.Node]*scope{},
 	}
+	e.project = newProject(s.program, s.set, s.support, e.constantText)
 	top := e.file(t)
 	e.walk(t.Root(), place{scope: top, mark: top.mark.and(top.flag)})
 	out := make([]*Test, len(e.found))
@@ -103,9 +104,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 type reader struct {
 	program
 	*frameworks.Set
-	support  map[string][]byte
-	marks    map[*frameworks.Marks]markReads
-	declared map[declaring][]string
+	project  *project
 	byName   map[string][]provision     // by surface
 	searches map[string][]string        // by surface, the files around a test that can hold its providers
 	calls    map[string]map[string]bool // by surface, the names that register when called
