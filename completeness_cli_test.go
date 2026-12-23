@@ -190,20 +190,24 @@ func TestCompletenessBelongsToOneComparison(t *testing.T) {
 	bin := buildThinmintBinary(t)
 	matched := func(base string) string {
 		ids := ""
-		for _, g := range cliReport(t, bin, repo, "--rules-file", rulesFile, "--changed", base).Groups {
+		rep := cliReport(t, bin, repo, "--rules-file", rulesFile, "--changed", base)
+		if rep.Run.Unknown > 0 {
+			ids = "withheld "
+		}
+		for _, g := range rep.Groups {
 			for _, f := range g.Findings {
 				ids += f.Rule.ID + " "
 			}
 		}
 		return ids
 	}
-	for _, tc := range []struct{ base, want string }{{open, ""}, {closed, "AFTER BEFORE "}, {open, ""}} {
+	for _, tc := range []struct{ base, want string }{{open, "withheld "}, {closed, "AFTER BEFORE "}, {open, "withheld "}} {
 		if got := matched(tc.base); got != tc.want {
 			t.Errorf("base %s matched %q, want %q", tc.base, got, tc.want)
 		}
 	}
 	revise(source("    verify(got)\n", "4"))
-	if got := matched(closed); got != "" {
+	if got := matched(closed); got != "withheld " {
 		t.Errorf("open revision matched %q", got)
 	}
 }
