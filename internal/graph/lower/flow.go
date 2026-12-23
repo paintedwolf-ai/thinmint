@@ -172,6 +172,7 @@ type history struct {
 	ids  map[any]int
 	made []sequel     // by number, from 1, once index has run
 	bare map[int]bare // by number
+	took bool         // a handler took the failure of a call
 }
 
 // sequel is the event that made one sequence of another, or the number of
@@ -190,19 +191,26 @@ func (h *history) after(seen int, what any) int {
 	if !ok {
 		id = len(h.ids) + 1
 		h.ids[what] = id
+		if c, ok := what.(caught); ok && c.exit.Implicit {
+			h.took = true
+		}
 	}
 	key := [2]int{seen, id}
 	n, ok := h.next[key]
 	if !ok {
 		n = len(h.next) + 1
 		h.next[key] = n
+		if h.made != nil {
+			h.made = append(h.made, sequel{seen, what})
+		}
 	}
 	return n
 }
 
-// index lists what made each sequence. Few tests need it, so it is not kept.
+// index lists what made each sequence. Few tests need it, so it is made when one
+// asks for it first.
 func (h *history) index() {
-	if len(h.made) == len(h.next) {
+	if h.made != nil {
 		return
 	}
 	what := make([]any, len(h.ids)+1)
@@ -351,7 +359,7 @@ func (w merging) merge(f flow) flow {
 		n = len(out)
 		out = w.settle(out)
 	}
-	if len(out) > maxPaths {
+	if len(out) > maxPaths && w.history.took {
 		out = w.withoutFailures(out)
 	}
 	w.most = max(w.most, len(out))
