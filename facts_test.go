@@ -1969,11 +1969,12 @@ rules:
         files:
           x_test.go: |
             package x
-            import "testing"
+            import (
+                "testing"
+                "github.com/stretchr/testify/assert"
+            )
             func TestX(t *testing.T) {
-                if 1 != 1 {
-                    t.Fatal()
-                }
+                assert.True(t, true)
             }
       - name: go_control
         surface: go
