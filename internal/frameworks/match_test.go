@@ -360,10 +360,7 @@ func TestMoreExactAlternative(t *testing.T) {
 	const without = "{takes: {names: [a, b, c], types: [any, any, none]}, effect: check, kind: equal}"
 	const with = "{takes: {names: [a, b, c]}, effect: check, kind: contains}"
 	given := func(list ...ArgumentType) Call {
-		return Call{Count: 2, Type: func(i int) ArgumentType { return list[i] }}
-	}
-	three := func(last ArgumentType) Call {
-		return Call{Count: 3, Type: func(i int) ArgumentType { return []ArgumentType{"text", "text", last}[i] }}
+		return Call{Count: len(list), Type: func(i int) ArgumentType { return append(list, "", "")[i] }}
 	}
 	for name, c := range map[string]struct {
 		tables []string
@@ -378,8 +375,8 @@ func TestMoreExactAlternative(t *testing.T) {
 		"neither is more exact":  {[]string{"  has: [" + exact + ", " + other + "]\n"}, given("text", "text"), "", true},
 		"one beats two":          {[]string{"  has: [" + loose + ", " + exact + ", " + other + ", {takes: {count: [2], types: [text, text]}, effect: check, kind: suffix}]\n"}, given("text", "text"), Suffix, false},
 		"without an argument":    {[]string{"  has: [" + with + ", " + without + "]\n"}, given("text", "text"), Equal, false},
-		"with that argument":     {[]string{"  has: [" + with + ", " + without + "]\n"}, three("text"), Contains, false},
-		"if it stands for none":  {[]string{"  has: [" + with + ", " + without + "]\n"}, three(""), "", true},
+		"with that argument":     {[]string{"  has: [" + with + ", " + without + "]\n"}, given("text", "text", "text"), Contains, false},
+		"if it stands for none":  {[]string{"  has: [" + with + ", " + without + "]\n"}, given("text", "text", ""), "", true},
 		"in two tables":          {[]string{"  has: [" + loose + "]\n", "  has: [" + exact + "]\n"}, given("text", "real"), "", true},
 	} {
 		files := map[string]string{}

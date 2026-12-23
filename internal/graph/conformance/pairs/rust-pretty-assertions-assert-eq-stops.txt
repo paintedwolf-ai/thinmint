@@ -9,7 +9,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [clear, unknown]
-    fails: LC07
 -- rs/positive/tests/x.rs --
 #[test]
 fn x() {
