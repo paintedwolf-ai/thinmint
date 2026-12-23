@@ -236,7 +236,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		v.Double = s.Row.Effect == "double"
 	case "pure":
 		if s.Row.Returns == "pointer" && len(op.Arguments) == 1 {
-			r.pointsTo(s.At, v)
+			places{r.walker}.pointsTo(s.At, v)
 		}
 		if s.Row.Iterates != "" || slices.Contains(s.Unknown, "iterates") {
 			r.iterates(s, v)

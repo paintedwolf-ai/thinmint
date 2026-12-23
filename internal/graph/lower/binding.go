@@ -252,10 +252,10 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 	if object == nil {
 		return
 	}
-	object, shared := b.ownAt(t.One(syntax.PartObject), b.pointee(object))
+	object, shared := places{b.walker}.ownAt(t.One(syntax.PartObject), b.pointee(object))
 	if name, ok := b.keyName(keys); ok {
 		if shared {
-			v = b.uncertain(v, object)
+			v = places{b.walker}.uncertain(v, object)
 		}
 		b.write(object, name, v)
 		return
@@ -284,9 +284,9 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		b.set(s, v)
 		return
 	}
-	object, shared := b.ownAt(t.One(syntax.PartObject), object)
+	object, shared := places{b.walker}.ownAt(t.One(syntax.PartObject), object)
 	if shared {
-		v = b.uncertain(v, object)
+		v = places{b.walker}.uncertain(v, object)
 	}
 	b.write(object, name, v)
 }
