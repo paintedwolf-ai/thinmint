@@ -325,9 +325,12 @@ func (c *carriers) setBy() *places {
 			} else if !c.places.any {
 				callee := n.One(syntax.PartCallee)
 				if callee.Valid() && callee.Kind() != syntax.Member {
-					id := c.Identity(callee)
-					resolvedTarget := id.Outcome == resolve.External ||
-						(id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class))
+					resolvedTarget := false
+					if callee.Kind() == syntax.Name {
+						id := c.Identity(callee)
+						resolvedTarget = id.Outcome == resolve.External ||
+							(id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class))
+					}
 					if !resolvedTarget && slices.ContainsFunc(n.All(syntax.PartArguments), func(a syntax.Node) bool { return c.hands(argumentValue(a), map[any]bool{}) }) {
 						c.places.any = true
 					}
