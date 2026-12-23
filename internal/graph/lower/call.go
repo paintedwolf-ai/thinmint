@@ -178,8 +178,8 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.leaves(v, fn.node, s)
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
-		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
 		c.reachable(v, append(c.values(), c.receiver))
+		c.gaveUp(s)
 		return v
 	}
 	if s.acts == perhaps {
@@ -196,7 +196,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	c.returns(v, fn, s)
 	c.leaves(v, fn.node, s)
 	if !s.total {
-		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		c.gaveUp(s)
 	}
 	return v
 }
