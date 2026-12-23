@@ -75,7 +75,7 @@ func pathPart(v *Value, budget *int, readDir string) (string, bool) {
 				base = filepath.Dir(base)
 			}
 			return base, ok
-		case JoinKind:
+		case "join":
 			if len(v.Args) != 2 || v.Args[0].Kind == "text" {
 				return "", false
 			}
