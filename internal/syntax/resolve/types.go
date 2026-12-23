@@ -44,6 +44,8 @@ func (q typing) established(n syntax.Node) Identity {
 		}
 	case syntax.Call:
 		return q.typeOfCall(f, n, 0)
+	case syntax.Literal:
+		return f.typeOfLiteral(n.Literal())
 	case syntax.Collection:
 		if t := n.One(syntax.PartType); t.Valid() {
 			return q.identity(t).as(made)
@@ -96,6 +98,26 @@ func switched(f *file, n syntax.Node) syntax.Node {
 		return patterns[0].One(syntax.PartType)
 	}
 	return syntax.Node{}
+}
+
+// typeOfLiteral is the one built-in type whose values are first of all of the
+// kind of a literal. A type that is only a word of the language has no members
+// that a name leads to.
+func (f *file) typeOfLiteral(l syntax.LiteralValue) Identity {
+	var names []string
+	for name, holds := range f.rules.ValueTypes {
+		if kinds := kindsOfLiteral(l); len(kinds) == 1 && len(holds) > 0 && holds[0] == kinds[0] {
+			names = append(names, name)
+		}
+	}
+	if len(names) != 1 {
+		return unknown(untyped)
+	}
+	path := f.splitName(names[0])
+	if len(path) < 2 {
+		return unknown(untyped)
+	}
+	return f.outside(path).as(made)
 }
 
 // typeOfBinding is the type that all values of a variable have in common. It is
