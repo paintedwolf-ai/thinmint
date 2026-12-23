@@ -11,6 +11,7 @@ import (
 func (w *walker) opaque(n syntax.Node) *graph.Value {
 	if n.Kind() == syntax.Loss {
 		w.test.Lose()
+		return w.unread(n, "source that could not be read")
 	}
 	return w.unread(n, n.Attr(syntax.AttrReason))
 }
