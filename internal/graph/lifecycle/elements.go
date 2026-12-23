@@ -44,10 +44,12 @@ func (e *reader) mayChange(call syntax.Node) bool {
 	if !callee.Valid() {
 		return true
 	}
-	m, ok := e.Row(surface(call), e.Identity(callee))
+	id := e.Identity(callee)
+	m, ok := e.Row(surface(call), id)
 	if !ok {
 		return true
 	}
+	e.relied = append(e.relied, id.Assumed...)
 	row, _ := m.Lifecycle(frameworks.Call{})
 	return row == nil || row.Registers == "" && row.Modifies == nil
 }
@@ -102,6 +104,7 @@ func (e *reader) packed(call syntax.Node, reach string) ([]syntax.Node, bool) {
 		return nil, false
 	}
 	r := e.roleOf(m, call, id)
+	e.relied = append(e.relied, r.id.Assumed...)
 	if !r.registers("rows") || r.row.Rows == nil || r.row.Rows.Reach != reach || len(r.row.Rows.At) != 1 || r.row.Rows.At[0].From != "rest" {
 		return nil, false
 	}
