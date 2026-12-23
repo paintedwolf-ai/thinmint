@@ -21,11 +21,16 @@ func (e *engine) assemble(f *found) *Test {
 		Body:        f.body.body(),
 		Runs:        e.narrowed(f.mark).verdict(),
 		Expects:     e.expects(f.mark.expects),
-		Result:      Result(f.row.Result),
+		Prints:      f.prints,
+		Result:      f.result(),
 		Gaps:        f.gaps,
 	}
 	if t.Name == "" {
 		t.Name = f.origin.Name // a registration that gives no title
+	}
+	t.Gaps = append(t.Gaps, f.role.open("through", "matched", "provides")...)
+	for _, r := range f.others {
+		t.Gaps = append(t.Gaps, r.open()...)
 	}
 	if f.mark.lenient != nil {
 		v := f.mark.lenient.verdict()
@@ -67,6 +72,25 @@ func (e *engine) assemble(f *found) *Test {
 		}
 	}
 	return t
+}
+
+// result says how what the body returns is judged, by the registration or by a
+// mark on it.
+func (f *found) result() Result {
+	var out Result
+	for _, r := range append([]role{f.role}, f.others...) {
+		if r.unknownField("result") {
+			return ResultUnknown
+		}
+		if r.row == nil || r.row.Result == "" {
+			continue
+		}
+		if out != "" && out != Result(r.row.Result) {
+			return ResultUnknown
+		}
+		out = Result(r.row.Result)
+	}
+	return out
 }
 
 // assume keeps what the names of some roles rely on.

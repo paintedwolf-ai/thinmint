@@ -16,6 +16,12 @@ func ofHandle(bind []frameworks.Binding) bool {
 	return len(bind) > 0 && !slices.ContainsFunc(bind, func(b frameworks.Binding) bool { return b.Provided == "" })
 }
 
+// ofInstance reports whether a name exists only on a running test: on its
+// handle, or on the object of its class.
+func ofInstance(bind []frameworks.Binding) bool {
+	return len(bind) > 0 && !slices.ContainsFunc(bind, func(b frameworks.Binding) bool { return b.Provided == "" && b.Base == "" })
+}
+
 // follow walks a function that a test calls with its handle. What that function
 // registers belongs to the test.
 func (e *engine) follow(n syntax.Node, p place) {
@@ -30,7 +36,9 @@ func (e *engine) follow(n syntax.Node, p place) {
 		return
 	}
 	p.calls, p.direct = append(slices.Clip(p.calls), id.Decl), false
-	e.walk(id.Decl.One(syntax.PartBody), p)
+	if body := id.Decl.One(syntax.PartBody); body.Valid() { // a method of an interface has none
+		e.walk(body, p)
+	}
 }
 
 // isHandle reports whether a type is what a test or one around it was given.
