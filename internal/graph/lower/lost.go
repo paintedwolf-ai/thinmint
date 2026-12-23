@@ -221,7 +221,7 @@ func value(lost []pending, s *slot, was *graph.Value, from int) *graph.Value {
 		by = []writer{{x.by, x.by, x.at}}
 	}
 	last := by[0].last
-	v := &graph.Value{Span: last.Span, Kind: "id", Raw: s.title(), Type: was.Type, Unknown: true, PossibleWriter: last.Origin}
+	v := &graph.Value{Span: last.Span, Kind: "id", Raw: s.title(), Type: was.Type, Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: last.Origin}}
 	for _, x := range by {
 		v.Deps = append(v.Deps, x.all)
 	}

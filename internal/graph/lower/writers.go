@@ -153,7 +153,7 @@ func (w *ways) together(parts []writer) writer {
 		return parts[0]
 	}
 	first := parts[0]
-	v := &graph.Value{Span: first.last.Span, Kind: "id", Unknown: true, PossibleWriter: first.last.Origin}
+	v := &graph.Value{Span: first.last.Span, Kind: "id", Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: first.last.Origin}}
 	for _, p := range parts {
 		v.Deps = append(v.Deps, p.all)
 	}
