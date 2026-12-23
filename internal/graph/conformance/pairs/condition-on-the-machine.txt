@@ -14,6 +14,8 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
+  unknown:
+    expect: [unknown]
 -- py/positive/test_a.py --
 import os
 import sys
@@ -61,6 +63,23 @@ import "testing"
 func TestA(t *testing.T) {
 	mode := "slow"
 	if mode == "fast" {
+		return
+	}
+	if compute() != 1 {
+		t.Fatal()
+	}
+}
+-- go/unknown/a_test.go --
+package a
+
+import (
+	"testing"
+
+	. "example.com/settings"
+)
+
+func TestA(t *testing.T) {
+	if mode() == "fast" {
 		return
 	}
 	if compute() != 1 {
