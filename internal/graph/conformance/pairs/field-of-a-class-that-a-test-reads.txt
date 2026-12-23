@@ -1,0 +1,39 @@
+obligation: "A field of a test class has the value that the class gives it. A test that reads it knows it."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/test_a.py --
+class TestA:
+    LIMIT = 4
+
+    def test_a(self):
+        limit = self.LIMIT
+        assert True
+-- py/control/test_a.py --
+from prod import total
+
+
+class TestA:
+    LIMIT = 4
+
+    def test_a(self):
+        assert total(1) < self.LIMIT
+-- py/control/prod.py --
+def total(n):
+    return n + 1
+-- py/unknown/test_a.py --
+from vendor import verify
+
+
+class TestA:
+    LIMIT = 4
+
+    def test_a(self):
+        verify(self.LIMIT)
+        assert True
