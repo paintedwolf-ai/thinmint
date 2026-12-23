@@ -94,6 +94,14 @@ func (e *reader) constantText(n syntax.Node) (string, bool) {
 	return c.Literal.Value, true
 }
 
+// textAt is constantText for a place that a call can leave out.
+func (e *reader) textAt(n syntax.Node) (string, bool) {
+	if !n.Valid() {
+		return "", false
+	}
+	return e.constantText(n)
+}
+
 // provision is a row that applies by a convention, or by the name alone.
 type provision struct {
 	frameworks.Match
@@ -225,34 +233,35 @@ func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
 }
 
 // replacing reads what a mark puts a double in place of. The double of an async
-// function is another one than the row provides.
+// function is another one than the row provides, unless the call says which.
 func (e *reader) replacing(r role) role {
-	if r.row == nil || r.row.Provides == "" || r.check == nil || r.check.Replaces == nil || r.at.Kind() != syntax.Call {
+	if r.row == nil || r.row.Provides == "" || r.check == nil || r.check.Replaces == nil || r.at.Kind() != syntax.Call || len(r.chosen) > 0 {
 		return r
 	}
+	name, id := e.replaced(r)
+	switch {
+	case id.Outcome == resolve.Definite && (id.Decl.Kind() != syntax.Function || !id.Decl.Has(syntax.IsAsync)):
+		return r
+	case id.Outcome == resolve.External:
+		return r.assuming(resolve.Assumption{Reason: ReplacesNoAsync, Name: name, At: r.at})
+	}
+	row := *r.row
+	row.Provides = ""
+	r.row, r.unknown = &row, append(slices.Clone(r.unknown), "provides")
+	return r
+}
+
+// replaced finds what the target of a double names.
+func (e *reader) replaced(r role) (string, resolve.Identity) {
 	to := r.check.Replaces
 	path, object, member := e.only(r.at, r.check.Takes, to.Path), e.only(r.at, r.check.Takes, to.Object), e.only(r.at, r.check.Takes, to.Member)
-	id := resolve.Identity{}
-	name, constant := "", false
-	switch {
-	case path.Valid():
-		if name, constant = e.constantText(path); constant {
-			id = e.Path(r.at, name)
-		}
-	case object.Valid() && member.Valid():
-		if name, constant = e.constantText(member); constant {
-			id = e.Named(e.Identity(object), name)
-		}
+	if name, ok := e.textAt(path); ok {
+		return name, e.Path(r.at, name)
 	}
-	switch {
-	case id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function && id.Decl.Has(syntax.IsAsync):
-		row := *r.row
-		row.Provides = ""
-		r.row, r.unknown = &row, append(slices.Clone(r.unknown), "provides")
-	case id.Outcome != resolve.Definite:
-		r.id.Assumed = append(slices.Clone(r.id.Assumed), resolve.Assumption{Reason: "what the double replaces is no async function", Name: name, At: r.at})
+	if name, ok := e.textAt(member); ok && object.Valid() {
+		return name, e.Named(e.Identity(object), name)
 	}
-	return r
+	return "", resolve.Identity{}
 }
 
 // boundBases lists the bases whose members the rows of a table describe.

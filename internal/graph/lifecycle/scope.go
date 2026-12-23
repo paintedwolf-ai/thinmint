@@ -26,6 +26,7 @@ type scope struct {
 	mark      mark
 	flags     []declared // fields whose value says whether the tests run
 	flag      mark       // what the flags of the scope and its bases come to
+	marks     []role     // all annotations of it
 	rows      []role     // annotations that supply rows to each test
 	asks      []role     // annotations that name providers
 	gives     []role     // annotations that fill a parameter of each test
@@ -287,6 +288,7 @@ func (s *scope) annotate(e *engine, r role) {
 		return
 	}
 	m := e.markOf(r)
+	s.marks = append(s.marks, r)
 	s.gaps, s.mark = append(s.gaps, unsureGap(m, r)...), s.mark.and(m)
 	s.gaps = append(s.gaps, r.open()...)
 	if r.row.Rows != nil || r.unknownField("rows") {

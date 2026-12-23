@@ -494,6 +494,8 @@ func TestWhatAPatchPasses(t *testing.T) {
 		"an async function, by object": {"mock.patch.object(shop, 'fetch')", "", false, true},
 		"a function, by object":        {"mock.patch.object(shop, 'price')", mock, false, false},
 		"something outside":            {"mock.patch('requests.get')", mock, true, false},
+		"outside, and it says which":   {"mock.patch('requests.get', new_callable=mock.AsyncMock)", "unittest.mock.patch", false, false},
+		"no constant":                  {"mock.patch(NAME)", "", false, true},
 		"several at once":              {"mock.patch.multiple('shop', fetch=mock.DEFAULT)", "", false, true},
 	} {
 		tests := read(t, map[string]string{"shop.py": shop, "test_a.py": "import shop\nfrom unittest import mock\n\n@" + c.mark + "\ndef test_a(got):\n    pass\n"})
@@ -666,6 +668,31 @@ func TestSubtestsOfOneHelper(t *testing.T) {
 		}
 		if s := strings.Join(got, ", "); s != c.via {
 			t.Errorf("%s: got %q, want %q", name, s, c.via)
+		}
+	}
+}
+
+// An assumption reaches each test that relies on it, from the mark of its class or
+// file and from the test around it. Where the project says it, none is needed.
+func TestWhereAssumptionsReach(t *testing.T) {
+	t.Parallel()
+	const head = "import pytest\nfrom unittest import mock\n\n"
+	for name, c := range map[string]struct{ source, want string }{
+		"a mark on the test":   {"@pytest.mark.slow\ndef test_a():\n    pass\n", NoPluginActs},
+		"on its class":         {"@pytest.mark.slow\nclass TestA:\n    def test_a(self):\n        pass\n", NoPluginActs},
+		"on its file":          {"pytestmark = pytest.mark.slow\n\ndef test_a():\n    pass\n", NoPluginActs},
+		"a mark that is known": {"@pytest.mark.usefixtures('x')\ndef test_a():\n    pass\n", ""},
+		"on another test":      {"@pytest.mark.slow\ndef test_b():\n    pass\n\ndef test_a():\n    pass\n", ""},
+		"a double":             {"@mock.patch('requests.get')\ndef test_a(got):\n    pass\n", ReplacesNoAsync},
+		"a double on a class":  {"@mock.patch('requests.get')\nclass TestA:\n    def test_a(self, got):\n        pass\n", ReplacesNoAsync},
+	} {
+		tests := read(t, map[string]string{"test_a.py": head + c.source})
+		got := ""
+		for _, a := range tests[len(tests)-1].Assumed {
+			got += string(a.Reason)
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
 	}
 }

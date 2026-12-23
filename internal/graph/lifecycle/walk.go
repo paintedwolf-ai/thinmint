@@ -218,7 +218,7 @@ func (e *engine) await(f *found) {
 				case yes:
 					f.mark.settles = true
 					if !alone {
-						f.id.Assumed = append(slices.Clone(f.id.Assumed), resolve.Assumption{Reason: "the tests are started where the nearest configuration of the runner is", At: f.decl})
+						f.role = f.assuming(resolve.Assumption{Reason: StartedAtNearest, Name: declaredName(f.decl), At: f.decl})
 					}
 					return
 				case unsettled:
