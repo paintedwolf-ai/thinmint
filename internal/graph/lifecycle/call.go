@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -43,8 +44,14 @@ func steps(n syntax.Node) []step {
 			slices.Reverse(out)
 			return out
 		}
+		object := on.One(syntax.PartObject)
+		if !object.Valid() { // a name from the root, as ::Shop
+			out = append(out, step{"", on, n})
+			slices.Reverse(out)
+			return out
+		}
 		out = append(out, step{on.One(syntax.PartName).Name(), on, n})
-		n = on.One(syntax.PartObject)
+		n = object
 	}
 }
 
@@ -137,6 +144,7 @@ func yields(r role) string {
 func (e *engine) walkCall(n syntax.Node, p place) bool {
 	roles, open := e.callRoles(n)
 	if len(roles) == 0 {
+		e.looksRegistering(n)
 		e.follow(n, p)
 		return false
 	}
@@ -153,6 +161,8 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	}
 	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)
 	switch {
+	case e.mayRegister(n, []role{r}):
+		return false
 	case (p.inBody || ofInstance(r.origin.Bind)) && (r.registers("hook") || r.registers("provider")):
 		return false // a hook that a test or another hook registers is part of its body
 	case r.registers("test") || r.registers("factory"):
@@ -174,9 +184,64 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	return true
 }
 
+// looksRegistering keeps a call that registers a test if the name it calls is
+// the one that a row means, where the source does not settle that. A member
+// counts only if the call holds code to run, since any type can have a member
+// with that name.
+func (e *engine) looksRegistering(n syntax.Node) {
+	if n.Kind() != syntax.Call {
+		return
+	}
+	if up := n.Parent(); up.Kind() == syntax.Call && up.One(syntax.PartCallee) == n || up.Kind() == syntax.Member {
+		return // the whole chain has been asked
+	}
+	chain := steps(n)
+	for i, s := range slices.Backward(chain) {
+		name := s.name
+		if i == 0 && s.expr.Kind() == syntax.Name {
+			name = s.expr.Name()
+		}
+		if name == called || !e.registering(surface(n))[name] || i > 0 && !holdsCode(n) {
+			continue
+		}
+		if id := e.Identity(s.expr); id.Outcome == resolve.Unknown {
+			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: s.expr, Missing: id})
+			return
+		}
+	}
+}
+
+func holdsCode(n syntax.Node) bool {
+	return n.One(syntax.PartBlock).Valid() || slices.ContainsFunc(n.All(syntax.PartArguments), func(a syntax.Node) bool { return callableOf(argumentValue(a)).valid() })
+}
+
+// registering lists the last parts of the names whose call registers a test or
+// a suite.
+func (e *reader) registering(surface string) map[string]bool {
+	if out, ok := e.calls[surface]; ok {
+		return out
+	}
+	out := map[string]bool{}
+	for _, t := range e.Tables() {
+		if !slices.Contains(t.Surfaces, surface) {
+			continue
+		}
+		for name, rows := range t.Lifecycle {
+			if slices.ContainsFunc(rows, func(r *frameworks.LifecycleRow) bool {
+				return r.By == "call" && slices.Contains([]string{"test", "suite", "factory"}, r.Registers)
+			}) {
+				out[name[strings.LastIndexAny(name, ".:")+1:]] = true
+			}
+		}
+	}
+	e.calls[surface] = out
+	return out
+}
+
 const unknownLink = "a link on the registration is not known"
 
 func (e *engine) callTest(n syntax.Node, r role, others []role, open syntax.Node, p place) {
+	r = e.assuming(r)
 	body, stated, known := e.bodyOf(r)
 	f := &found{role: r, decl: n, body: body, others: others, place: p}
 	switch {
@@ -205,6 +270,7 @@ func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Nod
 		p.scope.gaps = append(p.scope.gaps, Gap{At: n, Reason: "the tests of a suite are not known"})
 		return
 	}
+	r = e.assuming(r)
 	s := &scope{kind: inSuite, node: n, name: joined(e.names(r, syntax.Node{})), outer: p.scope, suite: r, body: body}
 	for _, o := range append([]role{r}, others...) {
 		s.annotate(e, o)
@@ -215,6 +281,72 @@ func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Nod
 	}
 	inside := place{scope: s, mark: p.mark.and(s.mark), loops: p.loops, parent: p.parent, direct: true}
 	e.walkAll(body.body().All(syntax.PartItems), inside)
+}
+
+// assuming records what a registration holds that no row explains, such as the
+// tags of RSpec. A project can choose its tests by them.
+func (e *reader) assuming(r role) role {
+	if r.at.Kind() != syntax.Call {
+		return r
+	}
+	places := slices.Concat(r.row.Title, r.row.Body, r.row.Within, r.row.Condition, r.row.Asks, r.chosen)
+	if r.row.Rows != nil {
+		places = slices.Concat(places, r.row.Rows.At, r.row.Rows.Names)
+	}
+	if r.check != nil {
+		for _, o := range r.check.Operands {
+			places = append(places, o.At...)
+		}
+	}
+	explained := map[syntax.Node]bool{}
+	for i, at := range places {
+		nodes, _ := e.source(r.at, at)
+		for _, n := range nodes {
+			if i == 0 || i >= len(r.row.Title) || !symbol(n) {
+				explained[n] = true
+			}
+		}
+	}
+	r.id.Assumed = slices.Clone(r.id.Assumed)
+	for _, a := range r.at.All(syntax.PartArguments) {
+		r.id.Assumed = append(r.id.Assumed, e.unexplained(argumentValue(a), a.Label(), explained)...)
+	}
+	return r
+}
+
+// unexplained lists the parts of an argument that no row reads: the argument, or
+// the entries of one that holds options by name.
+func (e *reader) unexplained(n syntax.Node, label string, explained map[syntax.Node]bool) []resolve.Assumption {
+	if explained[n] {
+		return nil
+	}
+	if n.Kind() == syntax.Collection {
+		var out []resolve.Assumption
+		named := true
+		for _, entry := range n.All(syntax.PartEntries) {
+			key := syntax.Node{}
+			if entry.Kind() == syntax.Entry {
+				key = entry.One(syntax.PartKey)
+			}
+			if named = named && key.Valid(); !named {
+				break
+			}
+			if !explained[entry.One(syntax.PartValue)] {
+				out = append(out, assumedOf(entry.One(syntax.PartValue), e.title(key)))
+			}
+		}
+		if named {
+			return out
+		}
+	}
+	if label == "" {
+		label = e.title(n)
+	}
+	return []resolve.Assumption{assumedOf(n, label)}
+}
+
+func assumedOf(n syntax.Node, name string) resolve.Assumption {
+	return resolve.Assumption{Reason: "nothing chooses the tests to run by this argument", Name: name, At: n}
 }
 
 // walkCallback walks the function that a call runs for each element.

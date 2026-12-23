@@ -24,16 +24,17 @@ type role struct {
 	at         syntax.Node // the call whose arguments the row reads, or a name without any
 	id         resolve.Identity
 	prints     *Printed
-	unfit      bool     // the row says only what its alternatives share
-	unproven   bool     // whether the runner takes the declaration is open
-	unknown    []string // fields the source does not settle
+	unfit      bool                // the row says only what its alternatives share
+	unproven   bool                // whether the runner takes the declaration is open
+	unknown    []string            // fields the source does not settle
+	chosen     []frameworks.Source // places whose value chose an option of the row
 }
 
 func (r role) unknownField(name string) bool { return slices.Contains(r.unknown, name) }
 
 // follows lists the fields whose unknown value has a consequence of its own
 // where it is read.
-var follows = strings.Fields("body when each shared instance rows skip_when condition modifies yields order first result")
+var follows = strings.Fields("body when each shared instance rows skip_when condition modifies yields order result")
 
 // open says which other fields are not known, and what the engine does not
 // follow. Without a gap neither would leave a trace. passed are fields that the
@@ -72,6 +73,7 @@ func (e *reader) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity)
 	}
 	r.row, r.unknown = m.Lifecycle(call)
 	r.check, _ = m.Check(call)
+	r.chosen = m.Chosen(call)
 	if r.row == nil && r.check == nil {
 		// The arguments fit none of the alternatives, so which one runs is open.
 		r.row, r.unknown = m.Lifecycle(frameworks.Call{Count: -1})
@@ -174,8 +176,11 @@ func (e *reader) annotation(value syntax.Node, depth int) []role {
 	if held := e.held(id); held.Valid() {
 		return e.annotation(held, depth+1)
 	}
+	if r, ok := e.derived(value, id); ok {
+		return []role{r}
+	}
 	var out []role
-	if id.Decl.Kind() == syntax.Function {
+	if id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class && value.Tree().Surface().Rules.NameReplaces == "yes" {
 		out = append(out, role{at: name, id: id}) // its code can do anything to the test
 	}
 	for _, a := range id.Decl.All(syntax.PartAnnotations) {
@@ -192,6 +197,30 @@ func (e *reader) annotation(value syntax.Node, depth int) []role {
 		}
 	}
 	return out
+}
+
+// derived reads an annotation of the project whose class extends one that
+// registers a test, as with a class that extends the FactAttribute of xUnit. The
+// runner takes it too, and what the class changes is not known.
+func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
+	if id.Decl.Kind() != syntax.Class {
+		return role{}, false
+	}
+	_, outside := e.Lineage(id.Decl)
+	for _, b := range outside {
+		m, ok := e.Row(surface(id.Decl), b.Identity)
+		if ok {
+			m, ok = m.By("annotation")
+		}
+		if !ok {
+			continue
+		}
+		if r := e.roleOf(m, id.Decl, id); r.registers("test") {
+			r.at, r.row, r.unproven = value, &frameworks.LifecycleRow{Registers: "test", By: "annotation", Result: string(ResultUnknown)}, true
+			return r, true
+		}
+	}
+	return role{}, false
 }
 
 // boundBases lists the bases whose members the rows of a table describe.
