@@ -23,25 +23,27 @@ type Index struct {
 	files      map[string]module
 }
 type module struct {
-	contextHash [32]byte
-	collections map[string]Span
-	globals     []string
-	classes     map[int]classScope
-	bases       map[string]string
-	interfaces  map[string]bool
-	typeImports map[string]string
-	truthHooks  map[string]bool
-	exports     map[string]string
-	modulePath  string
-	framework   string
-	defs        []unit
-	imports     map[string]string
-	rustMacros  map[string]rustForward
-	crateRoot   bool
-	pyImports   map[string]string
-	pkg         string
-	lossy       bool
-	losses      []lossSetup
+	contextHash   [32]byte
+	collections   map[string]Span
+	globals       []string
+	classes       map[int]classScope
+	bases         map[string]string
+	interfaces    map[string]bool
+	typeImports   map[string]string
+	truthHooks    map[string]bool
+	exports       map[string]string
+	modulePath    string
+	framework     string
+	defs          []unit
+	imports       map[string]string
+	rustMacros    map[string]rustForward
+	crateRoot     bool
+	pyImports     map[string]string
+	javaImports   *javaImportIndex
+	kotlinImports *kotlinImportIndex
+	pkg           string
+	lossy         bool
+	losses        []lossSetup
 }
 
 func (idx *Index) Add(path string, data []byte) error {

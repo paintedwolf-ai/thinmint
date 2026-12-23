@@ -12,11 +12,12 @@ type kotlinImport struct {
 }
 
 type kotlinImportIndex struct {
-	pkg        string
-	imports    map[string]kotlinImport
-	wildcards  []string
-	localTypes map[string]bool
-	localFuncs map[string]bool
+	pkg          string
+	imports      map[string]kotlinImport
+	wildcards    []string
+	localTypes   map[string]bool
+	localFuncs   map[string]bool
+	localMethods map[string]bool
 }
 
 func kotlinUnwrapName(raw string) string {
@@ -25,9 +26,10 @@ func kotlinUnwrapName(raw string) string {
 
 func (s source) buildKotlinImports(root *node) *kotlinImportIndex {
 	idx := &kotlinImportIndex{
-		imports:    map[string]kotlinImport{},
-		localTypes: map[string]bool{},
-		localFuncs: map[string]bool{},
+		imports:      map[string]kotlinImport{},
+		localTypes:   map[string]bool{},
+		localFuncs:   map[string]bool{},
+		localMethods: map[string]bool{},
 	}
 	bindImport := func(localName, owner, member string) {
 		if localName == "" {
@@ -98,10 +100,12 @@ func (s source) buildKotlinImports(root *node) *kotlinImportIndex {
 				idx.localTypes[name] = true
 			}
 		case "function_declaration":
-			// Top-level functions and extension/infix functions shadow imports.
-			if kind(n.Parent()) == "source_file" {
-				if name := kotlinUnwrapName(s.text(field(n, "name"))); name != "" {
+			// Top-level functions and class/object methods shadow imports.
+			if name := kotlinUnwrapName(s.text(field(n, "name"))); name != "" {
+				if kind(n.Parent()) == "source_file" {
 					idx.localFuncs[name] = true
+				} else {
+					idx.localMethods[name] = true
 				}
 			}
 		}
@@ -199,7 +203,7 @@ func (idx *kotlinImportIndex) resolveCall(s source, obj, method string) (*fw.Tab
 	}
 
 	if obj == "" {
-		if idx.localFuncs[method] {
+		if idx.localFuncs[method] || idx.localMethods[method] {
 			return nil, fw.Binding{}, fw.Entry{}, "", false
 		}
 		if imp, ok := idx.imports[method]; ok {
@@ -260,6 +264,26 @@ func (idx *kotlinImportIndex) resolveCall(s source, obj, method string) (*fw.Tab
 		return foundT, foundBind, foundE, foundRole, true
 	}
 	return nil, fw.Binding{}, fw.Entry{}, "", false
+}
+
+// hasUnboundWildcard reports whether any wildcard import names a package or
+// type outside the bound framework tables, which could ambiguously provide an
+// imported symbol.
+func (idx *kotlinImportIndex) hasUnboundWildcard(s source, obj string) bool {
+	if idx == nil {
+		return false
+	}
+	for _, pkg := range idx.wildcards {
+		if obj != "" {
+			if _, _, bound := s.fw.Bound(s.lang, fw.Import, pkg+"."+obj); bound {
+				continue
+			}
+		}
+		if _, _, bound := s.fw.Bound(s.lang, fw.Import, pkg); !bound {
+			return true
+		}
+	}
+	return false
 }
 
 func kotlinFrameworkLabels(s source, root *node, add func(string)) {

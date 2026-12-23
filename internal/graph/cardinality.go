@@ -577,14 +577,21 @@ func (t *Test) MarkTruncatingLoops() {
 	}
 }
 
+// pathEligibleForUniqueness checks the preconditions shared by Occurs (all
+// passing runs) and AlwaysTaken (all runs): t is not skipped or incomplete,
+// p belongs to t, and p is not synthetic or merged.
+func (t *Test) pathEligibleForUniqueness(p *Path) bool {
+	if t == nil || p == nil || t.Skipped || t.MaySkip || t.bodyControlIncomplete() || p.Construct || p.Merged {
+		return false
+	}
+	return slices.Contains(t.Paths, p)
+}
+
 // Occurs reports whether each run on which t passes takes p, because p is a
 // modeled successful path of t and no other path of t can pass. Where it is
 // false, the source does not show which path a run takes.
 func (t *Test) Occurs(p *Path) bool {
-	if t == nil || p == nil || t.Skipped || t.MaySkip || t.bodyControlIncomplete() || p.Construct || p.Merged || !t.IsPathSuccessful(p) {
-		return false
-	}
-	if !slices.Contains(t.Paths, p) {
+	if !t.pathEligibleForUniqueness(p) || !t.IsPathSuccessful(p) {
 		return false
 	}
 	return !slices.ContainsFunc(t.Paths, func(o *Path) bool {

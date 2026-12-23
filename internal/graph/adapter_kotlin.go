@@ -102,6 +102,7 @@ func kotlinAdapter() *adapter {
 			indexModule: func(_ *Index, s source, root *node, m *module) {
 				imp := s.buildKotlinImports(root)
 				m.pkg = imp.pkg
+				m.kotlinImports = imp
 				if len(imp.imports) > 0 {
 					m.typeImports = make(map[string]string, len(imp.imports))
 					for alias, ki := range imp.imports {
