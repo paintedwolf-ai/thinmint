@@ -368,3 +368,81 @@ func TestUnusableBaseAcknowledgementsAreReported(t *testing.T) {
 		})
 	}
 }
+
+func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+
+	const baseModule = "import unittest\n\nclass Base(unittest.TestCase):\n    pass\n"
+	const shopModule = "def price(x):\n    return x * 2\n"
+	const totalTestFile = "from tests.base import Base\nfrom shop import price\n\nclass TestShop(Base):\n    def test_price(self):\n        assert True\n"
+	const partialWithAlreadyOpen = "from tests.base import Base\nfrom outside import UnknownExternal\nfrom shop import price\n\ndef test_standalone():\n    assert price(1) == 2\n\nclass TestShop(Base):\n    def test_price(self):\n        assert True\n\nclass AlreadyOpen(UnknownExternal):\n    def test_other(self):\n        self.check(1)\n"
+
+	for _, tc := range []struct {
+		name           string
+		testFile       string
+		deleteBase     bool
+		commentEdit    bool
+		wantExit       int
+		wantUnanalyzed bool
+	}{
+		{
+			name:           "total_loss_base_module_deleted",
+			testFile:       totalTestFile,
+			deleteBase:     true,
+			wantExit:       2,
+			wantUnanalyzed: true,
+		},
+		{
+			name:           "partial_loss_beside_recognized_and_already_open",
+			testFile:       partialWithAlreadyOpen,
+			deleteBase:     true,
+			wantExit:       2,
+			wantUnanalyzed: true,
+		},
+		{
+			name:           "comment_only_edit_control_stays_quiet",
+			testFile:       partialWithAlreadyOpen,
+			commentEdit:    true,
+			wantExit:       0,
+			wantUnanalyzed: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{
+				"tests/__init__.py":  "",
+				"tests/base.py":      baseModule,
+				"shop.py":            shopModule,
+				"tests/test_shop.py": tc.testFile,
+			})
+			if tc.deleteBase {
+				cmd := exec.Command("git", "rm", "-q", "tests/base.py")
+				cmd.Dir = repo
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git rm tests/base.py: %v\n%s", err, out)
+				}
+			} else if tc.commentEdit {
+				writeGateFiles(t, repo, map[string]string{
+					"tests/base.py": "# comment only\n" + baseModule,
+				})
+			}
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--changed", "HEAD", "--format", "json", ".")
+			if code != tc.wantExit {
+				t.Fatalf("exit %d, want %d\nstderr:\n%s\nstdout:\n%s", code, tc.wantExit, stderr, out)
+			}
+			r := decodeGateReport(t, out)
+			hasShop := false
+			for _, u := range r.Run.UnanalyzedPaths {
+				if u.Path == "tests/test_shop.py" {
+					hasShop = true
+				}
+			}
+			if hasShop != tc.wantUnanalyzed {
+				t.Errorf("tests/test_shop.py in UnanalyzedPaths = %v, want %v (got %+v)", hasShop, tc.wantUnanalyzed, r.Run.UnanalyzedPaths)
+			}
+			if len(r.Resolved) != 0 {
+				t.Errorf("undiscovered base finding must never be counted as resolved, got %+v", r.Resolved)
+			}
+		})
+	}
+}
