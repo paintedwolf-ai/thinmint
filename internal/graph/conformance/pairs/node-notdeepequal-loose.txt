@@ -1,0 +1,33 @@
+obligation: "A negated loose comparison of the leaves rejects a leaf of another type."
+pairs:
+- surface: js
+  rule: accepts_first
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import assert from "node:assert";
+test("x", () => {
+  const got = f(1);
+  assert.deepStrictEqual(got, ["3"]);
+  assert.notDeepStrictEqual(got, [3]);
+})
+-- js/control/x.test.js --
+import assert from "node:assert";
+test("x", () => {
+  const got = f(1);
+  assert.deepStrictEqual(got, ["3"]);
+  assert.notDeepEqual(got, [3]);
+})
+-- js/unknown/x.test.js --
+import assert from "node:assert";
+test("x", () => {
+  const got = f(1);
+  assert.deepStrictEqual(got, ["3"]);
+  assert.notDeepEqual(got, g());
+})
