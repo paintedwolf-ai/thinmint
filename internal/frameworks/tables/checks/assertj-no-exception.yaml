@@ -1,0 +1,9 @@
+framework: assertj
+surfaces: [java, kt]
+bind: [{chain: assertj-no-exception}]
+failure: throw
+throws: java.lang.AssertionError
+names:
+  describedAs: {effect: step, operands: [{message: {rest: 0}}]}
+  as: describedAs
+  isThrownBy: {effect: check, use: must_not_fail, subject: [block, {argument: 0, applied: true}], returns: nothing}

@@ -1,0 +1,206 @@
+# With the sources of both versions beside each other, as phpunit9 and phpunit13.
+framework: phpunit
+version: "9.6 and 13.5.5"
+source: https://github.com/sebastianbergmann/phpunit
+lists:
+- tables: [phpunit, phpunit-constraints, phpunit-doubles, phpunit-expect, phpunit-count]
+  command: |-
+    grep -hoE '^    (abstract |final )*(public|protected) (static )?function \w+' phpunit9/src/Framework/Assert.php phpunit9/src/Framework/TestCase.php phpunit13/src/Framework/Assert.php phpunit13/src/Framework/TestCase.php \
+      phpunit13/src/Framework/TestCase/ExceptionExpectation.php |
+      awk '{print $NF}' | sort -u
+  names: >-
+    __construct addToAssertionCount addWarning any anything arrayHasKey assertArrayHasKey
+    assertArrayIsEqualToArrayIgnoringListOfKeys assertArrayIsEqualToArrayOnlyConsideringListOfKeys
+    assertArrayIsIdenticalToArrayIgnoringListOfKeys
+    assertArrayIsIdenticalToArrayOnlyConsideringListOfKeys assertArrayNotHasKey assertArraysAreEqual
+    assertArraysAreEqualIgnoringOrder assertArraysAreIdentical assertArraysAreIdenticalIgnoringOrder
+    assertArraysHaveEqualValues assertArraysHaveEqualValuesIgnoringOrder
+    assertArraysHaveIdenticalValues assertArraysHaveIdenticalValuesIgnoringOrder
+    assertClassHasAttribute assertClassHasStaticAttribute assertClassNotHasAttribute
+    assertClassNotHasStaticAttribute assertContains assertContainsEquals assertContainsNotOnlyArray
+    assertContainsNotOnlyBool assertContainsNotOnlyCallable assertContainsNotOnlyClosedResource
+    assertContainsNotOnlyFloat assertContainsNotOnlyInstancesOf assertContainsNotOnlyInt
+    assertContainsNotOnlyIterable assertContainsNotOnlyNull assertContainsNotOnlyNumeric
+    assertContainsNotOnlyObject assertContainsNotOnlyResource assertContainsNotOnlyScalar
+    assertContainsNotOnlyString assertContainsOnly assertContainsOnlyArray assertContainsOnlyBool
+    assertContainsOnlyCallable assertContainsOnlyClosedResource assertContainsOnlyFloat
+    assertContainsOnlyInstancesOf assertContainsOnlyInt assertContainsOnlyIterable
+    assertContainsOnlyNull assertContainsOnlyNumeric assertContainsOnlyObject
+    assertContainsOnlyResource assertContainsOnlyScalar assertContainsOnlyString assertCount
+    assertDirectoryDoesNotExist assertDirectoryExists assertDirectoryIsNotReadable
+    assertDirectoryIsNotWritable assertDirectoryIsReadable assertDirectoryIsWritable
+    assertDirectoryNotExists assertDirectoryNotIsReadable assertDirectoryNotIsWritable
+    assertDoesNotMatchRegularExpression assertEmpty assertEqualXMLStructure assertEquals
+    assertEqualsCanonicalizing assertEqualsIgnoringCase assertEqualsWithDelta assertFalse
+    assertFileDoesNotExist assertFileEquals assertFileEqualsCanonicalizing
+    assertFileEqualsFileIgnoringWhitespace assertFileEqualsIgnoringCase assertFileExists
+    assertFileIsNotReadable assertFileIsNotWritable assertFileIsReadable assertFileIsWritable
+    assertFileMatchesFormat assertFileMatchesFormatFile assertFileNotEquals
+    assertFileNotEqualsCanonicalizing assertFileNotEqualsFileIgnoringWhitespace
+    assertFileNotEqualsIgnoringCase assertFileNotExists assertFileNotIsReadable
+    assertFileNotIsWritable assertFinite assertGreaterThan assertGreaterThanOrEqual assertInfinite
+    assertInstanceOf assertIsArray assertIsBool assertIsCallable assertIsClosedResource
+    assertIsFloat assertIsInt assertIsIterable assertIsList assertIsNotArray assertIsNotBool
+    assertIsNotCallable assertIsNotClosedResource assertIsNotFloat assertIsNotInt
+    assertIsNotIterable assertIsNotNumeric assertIsNotObject assertIsNotReadable assertIsNotResource
+    assertIsNotScalar assertIsNotString assertIsNotWritable assertIsNumeric assertIsObject
+    assertIsReadable assertIsResource assertIsScalar assertIsString assertIsWritable assertJson
+    assertJsonFileEqualsJsonFile assertJsonFileNotEqualsJsonFile assertJsonStringEqualsJsonFile
+    assertJsonStringEqualsJsonString assertJsonStringNotEqualsJsonFile
+    assertJsonStringNotEqualsJsonString assertLessThan assertLessThanOrEqual
+    assertMatchesRegularExpression assertNan assertNotContains assertNotContainsEquals
+    assertNotContainsOnly assertNotCount assertNotEmpty assertNotEquals
+    assertNotEqualsCanonicalizing assertNotEqualsIgnoringCase assertNotEqualsWithDelta
+    assertNotFalse assertNotInstanceOf assertNotIsReadable assertNotIsWritable assertNotNull
+    assertNotRegExp assertNotSame assertNotSameSize assertNotTrue assertNull assertObjectEquals
+    assertObjectHasAttribute assertObjectHasProperty assertObjectNotEquals
+    assertObjectNotHasAttribute assertObjectNotHasProperty assertPostConditions assertPreConditions
+    assertRegExp assertSame assertSameSize assertStringContainsString
+    assertStringContainsStringIgnoringCase assertStringContainsStringIgnoringLineEndings
+    assertStringEndsNotWith assertStringEndsWith assertStringEqualsFile
+    assertStringEqualsFileCanonicalizing assertStringEqualsFileIgnoringCase
+    assertStringEqualsFileIgnoringWhitespace assertStringEqualsStringIgnoringLineEndings
+    assertStringEqualsStringIgnoringWhitespace assertStringMatchesFormat
+    assertStringMatchesFormatFile assertStringNotContainsString
+    assertStringNotContainsStringIgnoringCase assertStringNotEqualsFile
+    assertStringNotEqualsFileCanonicalizing assertStringNotEqualsFileIgnoringCase
+    assertStringNotEqualsFileIgnoringWhitespace assertStringNotEqualsStringIgnoringWhitespace
+    assertStringNotMatchesFormat assertStringNotMatchesFormatFile assertStringStartsNotWith
+    assertStringStartsWith assertThat assertTrue assertWasRaised assertXmlFileEqualsXmlFile
+    assertXmlFileEqualsXmlFileConsideringComments assertXmlFileNotEqualsXmlFile
+    assertXmlFileNotEqualsXmlFileConsideringComments assertXmlStringEqualsXmlFile
+    assertXmlStringEqualsXmlFileConsideringComments assertXmlStringEqualsXmlString
+    assertXmlStringEqualsXmlStringConsideringComments assertXmlStringNotEqualsXmlFile
+    assertXmlStringNotEqualsXmlFileConsideringComments assertXmlStringNotEqualsXmlString
+    assertXmlStringNotEqualsXmlStringConsideringComments at atLeast atLeastOnce atMost attempt
+    callback classHasAttribute classHasStaticAttribute containsEqual containsIdentical containsOnly
+    containsOnlyArray containsOnlyBool containsOnlyCallable containsOnlyClosedResource
+    containsOnlyFloat containsOnlyInstancesOf containsOnlyInt containsOnlyIterable containsOnlyNull
+    containsOnlyNumeric containsOnlyObject containsOnlyResource containsOnlyScalar
+    containsOnlyString count countOf createConfiguredMock createConfiguredStub
+    createInvocationJournal createMock createMockForIntersectionOfInterfaces createPartialMock
+    createResult createStub createStubForIntersectionOfInterfaces createTestProxy dataName
+    dataSetAsString dataSetAsStringWithData dependencyInput directoryExists doesNotPerformAssertions
+    doubledTypes equalTo equalToCanonicalizing equalToIgnoringCase equalToWithDelta exactly
+    expectClass expectCode expectDeprecation expectDeprecationMessage
+    expectDeprecationMessageMatches expectError expectErrorLog expectErrorMessage
+    expectErrorMessageMatches expectException expectExceptionCode expectExceptionMessage
+    expectExceptionMessageIs expectExceptionMessageIsOrContains expectExceptionMessageMatches
+    expectExceptionObject expectMessageIs expectMessageIsOrContains expectMessageMatches
+    expectNotToPerformAssertions expectNotice expectNoticeMessage expectNoticeMessageMatches
+    expectOutputRegex expectOutputString expectUserDeprecationMessage
+    expectUserDeprecationMessageMatches expectWarning expectWarningMessage
+    expectWarningMessageMatches expectsOutput fail fileExists getActualOutput
+    getActualOutputForAssertion getCount getDataSetAsString getExpectedException
+    getExpectedExceptionCode getExpectedExceptionMessage getExpectedExceptionMessageRegExp getGroups
+    getMockBuilder getMockClass getMockForAbstractClass getMockForTrait getMockFromWsdl getName
+    getNumAssertions getObjectForTrait getProvidedData getResult getSize getStatus getStatusMessage
+    getStubBuilder getTestResultObject greaterThan greaterThanOrEqual groups hasDependencyInput
+    hasExpectationOnOutput hasFailed hasOutput hasSize hasUnexpectedOutput identicalTo iniSet
+    invokeTestMethod isArray isBool isCallable isClosedResource isEmpty isFalse isFinite isFloat
+    isInIsolation isInfinite isInstanceOf isInt isIterable isJson isLarge isList isMedium isNan
+    isNull isNumeric isObject isReadable isResource isScalar isSmall isString isTrue isType
+    isWritable lessThan lessThanOrEqual logicalAnd logicalNot logicalOr logicalXor markAsRisky
+    markTestIncomplete markTestSkipped matches matchesRegularExpression maxAttempts name
+    nameWithDataSet never numberOfAssertionsPerformed objectEquals objectHasAttribute
+    onConsecutiveCalls onNotSuccessfulTest once output preservesGlobalState prophesize
+    provideAdditionalInformation providedData provides recordDoubledType registerComparator
+    registerFailureType registerMockObject registerObjectExporter repetition requires resetCount
+    result resumeOutputBuffering returnArgument returnCallback returnSelf returnValue returnValueMap
+    run runBare runLifecycle runTest runsTestInSeparateProcess setAttempt setBackupGlobals
+    setBackupGlobalsExcludeList setBackupStaticAttributes setBackupStaticProperties
+    setBackupStaticPropertiesExcludeList setBeStrictAboutChangesToGlobalState setData
+    setDependencies setDependencyInput setEmptyDataProviderSkipMessage setGroups setInIsolation
+    setLocale setName setOutputCallback setPreserveGlobalState
+    setRegisterMockObjectsFromTestArgumentsRecursively setRepetition setResult
+    setRunClassInSeparateProcess setRunTestInSeparateProcess setStatus setTestResultObject
+    setThrowableFromDeferredIssue setUp setUpBeforeClass shouldBeVerifiedFor size sortId status
+    stringContains stringEndsWith stringEqualsStringIgnoringLineEndings
+    stringEqualsStringIgnoringWhitespace stringStartsWith suspendOutputBuffering tearDown
+    tearDownAfterClass throwException toString totalRepetitions transformException usesDataProvider
+    valueObjectForEvents verify wasPrepared
+  without:
+    used by the runner, or about the test itself: >-
+      __construct addToAssertionCount addWarning assertWasRaised attempt count
+      createInvocationJournal createResult dataName dataSetAsString dataSetAsStringWithData
+      dependencyInput doesNotPerformAssertions doubledTypes expectClass expectCode expectMessageIs
+      expectMessageIsOrContains expectMessageMatches expectsOutput getActualOutput
+      getActualOutputForAssertion getCount getDataSetAsString getExpectedException
+      getExpectedExceptionCode getExpectedExceptionMessage getExpectedExceptionMessageRegExp
+      getGroups getName getNumAssertions getProvidedData getResult getSize getStatus
+      getStatusMessage getTestResultObject groups hasDependencyInput hasExpectationOnOutput
+      hasFailed hasOutput hasSize hasUnexpectedOutput invokeTestMethod isInIsolation isLarge
+      isMedium isSmall markAsRisky maxAttempts name nameWithDataSet numberOfAssertionsPerformed
+      onNotSuccessfulTest output preservesGlobalState provideAdditionalInformation providedData
+      provides recordDoubledType registerMockObject repetition requires resetCount result
+      resumeOutputBuffering run runBare runLifecycle runTest runsTestInSeparateProcess setAttempt
+      setBackupGlobals setBackupGlobalsExcludeList setBackupStaticAttributes
+      setBackupStaticProperties setBackupStaticPropertiesExcludeList
+      setBeStrictAboutChangesToGlobalState setData setDependencies setDependencyInput
+      setEmptyDataProviderSkipMessage setGroups setInIsolation setName setPreserveGlobalState
+      setRegisterMockObjectsFromTestArgumentsRecursively setRepetition setResult
+      setRunClassInSeparateProcess setRunTestInSeparateProcess setStatus setTestResultObject
+      setThrowableFromDeferredIssue shouldBeVerifiedFor size sortId status suspendOutputBuffering
+      toString totalRepetitions transformException usesDataProvider valueObjectForEvents verify
+      wasPrepared
+    9.6 only, and it compares two trees of XML: >-
+      assertEqualXMLStructure
+    a hook, in the tables of the lifecycle: >-
+      assertPostConditions assertPreConditions setUp setUpBeforeClass tearDown tearDownAfterClass
+    a constraint without a common meaning, or gone since 9.6: >-
+      at classHasAttribute classHasStaticAttribute containsOnly logicalXor
+    a double that keeps some methods, or is of no one class: >-
+      createTestProxy getMockClass getMockForAbstractClass getMockForTrait getMockFromWsdl
+      getObjectForTrait prophesize
+    9.6 only, about what PHP reports, and the reading set has no use of it: >-
+      expectDeprecation expectDeprecationMessage expectDeprecationMessageMatches expectError
+      expectErrorMessage expectErrorMessageMatches expectNotice expectNoticeMessage
+      expectNoticeMessageMatches expectWarning expectWarningMessage expectWarningMessageMatches
+    a setting that ends with the test: >-
+      iniSet registerComparator registerFailureType registerObjectExporter setLocale
+      setOutputCallback
+    a result that a rule gives: >-
+      onConsecutiveCalls returnArgument returnCallback returnSelf returnValue returnValueMap
+      throwException
+- tables: [phpunit-builder]
+  command: |-
+    grep -hoE '^    (abstract |final )*(public|protected) (static )?function \w+' phpunit9/src/Framework/MockObject/MockBuilder.php \
+      phpunit13/src/Framework/MockObject/{MockBuilder,TestDoubleBuilder,TestStubBuilder}.php |
+      awk '{print $NF}' | sort -u
+  names: >-
+    __construct addMethods allowMockingUnknownTypes disableArgumentCloning
+    disableAutoReturnValueGeneration disableAutoload disableOriginalClone disableOriginalConstructor
+    disableProxyingToOriginalMethods disallowMockingUnknownTypes doubleProperties
+    enableArgumentCloning enableAutoReturnValueGeneration enableAutoload enableOriginalClone
+    enableOriginalConstructor enableProxyingToOriginalMethods getMock getMockForAbstractClass
+    getMockForTrait getStub getTestDouble onlyMethods setConstructorArgs setMethods setMethodsExcept
+    setMockClassName setProxyTarget setStubClassName
+  without:
+    it replaces only some methods, or changes how: >-
+      __construct addMethods allowMockingUnknownTypes disableArgumentCloning
+      disableAutoReturnValueGeneration disableAutoload disableProxyingToOriginalMethods
+      disallowMockingUnknownTypes doubleProperties enableArgumentCloning
+      enableAutoReturnValueGeneration enableAutoload enableProxyingToOriginalMethods
+      getMockForAbstractClass getMockForTrait getTestDouble onlyMethods setMethods setMethodsExcept
+      setProxyTarget setStubClassName
+- tables: [phpunit-expected, phpunit-results, phpunit-mock]
+  command: |-
+    grep -hoE '^    (abstract |final )*(public|protected) (static )?function \w+' phpunit9/src/Framework/MockObject/{Builder/InvocationMocker,MockObject,Stub}.php \
+      phpunit13/src/Framework/MockObject/Runtime/Interface/{InvocationMocker,InvocationStubber,MockObject,Stub}.php |
+      awk '{print $NF}' | sort -u
+  names: >-
+    __construct __phpunit_getInvocationHandler __phpunit_hasMatchers __phpunit_setOriginalObject
+    __phpunit_setReturnValueGeneration __phpunit_verify after expects id method recordInvocationsIn
+    seal will willReturn willReturnArgument willReturnCallback willReturnMap
+    willReturnOnConsecutiveCalls willReturnReference willReturnSelf willReturnStrictMap
+    willThrowException with withAnyParameters withConsecutive withParameterSetsInAnyOrder
+    withParameterSetsInOrder withParameterSetsInPartialOrder
+  without:
+    used by the runner: >-
+      __construct __phpunit_getInvocationHandler __phpunit_hasMatchers __phpunit_setOriginalObject
+      __phpunit_setReturnValueGeneration __phpunit_verify recordInvocationsIn
+    several sets of arguments, or an order of calls: >-
+      after id withConsecutive withParameterSetsInAnyOrder withParameterSetsInOrder
+      withParameterSetsInPartialOrder
+    a result that no row can say: >-
+      willReturnReference

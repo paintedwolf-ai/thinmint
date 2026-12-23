@@ -1,0 +1,30 @@
+obligation: "A check of the calls a double recorded does not read a value from the double."
+pairs:
+- surface: py
+  rule: T608
+  positive: {expect: [match]}
+  control: {expect: [clear], fails: LC07}
+  unknown: {expect: [unknown]}
+-- py/positive/test_cart.py --
+from unittest.mock import MagicMock
+
+
+def test_cart():
+    cart = MagicMock()
+    assert cart.total()
+-- py/control/test_cart.py --
+from unittest.mock import MagicMock
+
+
+def test_cart():
+    cart = MagicMock()
+    cart.total()
+    cart.total.assert_called_once()
+-- py/unknown/test_cart.py --
+from unittest.mock import MagicMock
+from vendorlib import verify_total
+
+
+def test_cart():
+    cart = MagicMock()
+    verify_total(cart)

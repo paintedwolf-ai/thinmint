@@ -1,0 +1,38 @@
+framework: chai-expect-length
+surfaces: [js, ts, tsx]
+bind:
+- chain: chai-length
+throws: chai.AssertionError
+failure: throw
+names:
+  to: {effect: step}
+  be: {effect: step}
+  been: {effect: step}
+  is: {effect: step}
+  and: {effect: step}
+  has: {effect: step}
+  have: {effect: step}
+  with: {effect: step}
+  that: {effect: step}
+  which: {effect: step}
+  at: {effect: step}
+  of: {effect: step}
+  same: {effect: step}
+  but: {effect: step}
+  does: {effect: step}
+  still: {effect: step}
+  also: {effect: step}
+  not: {effect: step, negates: rest}
+  above: {effect: check, kind: gt, operands: [{bound: 0}, {message: 1}], view: size}
+  gt: above
+  greaterThan: above
+  least: {effect: check, kind: ge, operands: [{bound: 0}, {message: 1}], view: size}
+  gte: least
+  greaterThanOrEqual: least
+  below: {effect: check, kind: lt, operands: [{bound: 0}, {message: 1}], view: size}
+  lt: below
+  lessThan: below
+  most: {effect: check, kind: le, operands: [{bound: 0}, {message: 1}], view: size}
+  lte: most
+  lessThanOrEqual: most
+  within: {effect: check, kind: within, operands: [{bound: 0, included: true}, {bound: 1, included: true}, {message: 2}], view: size}

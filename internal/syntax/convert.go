@@ -355,7 +355,7 @@ func (c *converter) text(it item) string {
 func (c *converter) find(it item, r *rule) []item {
 	it.kids = c.limit(it.kids, r)
 	var out []item
-	free := func(k kid) bool { return k.node.claimed == nil }
+	free := func(k kid) bool { return k.node.claimed == nil || !k.node.IsNamed() } // a sibling only passes over a token
 	switch {
 	case r.Self:
 		out = []item{it}
@@ -551,9 +551,12 @@ func (c *converter) make(it item, r *rule) []*Draft {
 	switch {
 	case r.Every != nil:
 		outer := c.item
+		empty := func(x item) *Draft {
+			return &Draft{Kind: Pattern, Span: spanOf(x), Attrs: map[Attr]string{AttrForm: "any"}}
+		}
 		for _, x := range c.find(it, r.Every) {
-			if x.hole {
-				out = append(out, &Draft{Kind: Pattern, Span: spanOf(x), Attrs: map[Attr]string{AttrForm: "any"}})
+			if x.hole && r.Cases == nil {
+				out = append(out, empty(x))
 				continue
 			}
 			c.item = &x
@@ -571,7 +574,10 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			} else {
 				made = c.make(from, one)
 			}
-			if x.node == nil {
+			switch {
+			case x.hole && len(made) == 0:
+				made = append(made, empty(x)) // no case reads it, but it counts
+			case x.node == nil && !x.hole:
 				made = keep(made, c.unread(x, c.ignored(r)))
 			}
 			out = append(out, made...)

@@ -1,0 +1,9 @@
+# Functions of the package that depend on how go test was started.
+framework: testing
+surfaces: [go]
+bind:
+- import: testing
+names:
+  Short: {effect: ambient}
+  Verbose: {effect: ambient}
+  CoverMode: {effect: ambient}

@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -99,8 +100,13 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 		if n.Attr(syntax.AttrForm) != "record" {
 			part.whole = syntax.Node{}
 		}
-		for _, c := range n.All(syntax.PartParts) {
-			w.each(c, &part, found)
+		given := oneByOne(n, d.value)
+		for i, c := range n.All(syntax.PartParts) {
+			one := part
+			if given != nil {
+				one.value = given[i]
+			}
+			w.each(c, &one, found)
 		}
 	case syntax.Entry:
 		key := n.One(syntax.PartKey)
@@ -120,6 +126,26 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 		own.name, own.node, own.said = n.One(syntax.PartName).Name(), n, n
 		w.members[own.name] = append(w.members[own.name], &own)
 	}
+}
+
+// oneByOne lists the values that the parts of a pattern get, where the source
+// writes one for each, as in a, b = f, g. It is nil if it does not.
+func oneByOne(pattern, value syntax.Node) (out []syntax.Node) {
+	parts := pattern.All(syntax.PartParts)
+	if pattern.Attr(syntax.AttrForm) != "list" || !value.Valid() || value.Kind() != syntax.Collection || value.One(syntax.PartType).Valid() ||
+		value.Attr(syntax.AttrForm) != "list" && value.Attr(syntax.AttrForm) != "tuple" {
+		return nil
+	}
+	for _, e := range value.All(syntax.PartEntries) {
+		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" || e.One(syntax.PartKey).Valid() {
+			return nil
+		}
+		out = append(out, e.One(syntax.PartValue))
+	}
+	if len(out) != len(parts) || slices.ContainsFunc(parts, func(p syntax.Node) bool { return p.Attr(syntax.AttrSpread) != "" }) {
+		return nil
+	}
+	return out
 }
 
 // assign handles a target that no keyword declares.
@@ -225,7 +251,12 @@ func (w walker) entries(n syntax.Node, entries []syntax.Node, home syntax.Node) 
 		}
 		d := &decl{kind: imported, name: name, node: value, said: value, from: n, home: home, entry: e}
 		if w.passesOn(n) {
-			w.exports[name] = d
+			if key := e.One(syntax.PartKey); key.Valid() && !n.One(syntax.PartPath).Valid() {
+				d.name = textOf(key) // the name that the file itself has for it
+			}
+			if home == w.root {
+				w.exports[textOf(value)] = d
+			}
 			w.said[value] = d
 		} else {
 			w.add(d)
@@ -238,6 +269,8 @@ func (w walker) entries(n syntax.Node, entries []syntax.Node, home syntax.Node) 
 func (f *file) passesOn(n syntax.Node) bool {
 	return n.Has(syntax.IsReexport) && f.rules.ImportPath.By != language.Module
 }
+
+var version = regexp.MustCompile(`(^|\.)v[0-9]+$`)
 
 // wholeName is the local name of a whole import that states none.
 func (f *file) wholeName(n syntax.Node) string {
@@ -253,7 +286,14 @@ func (f *file) wholeName(n syntax.Node) string {
 	case language.First:
 		return parts[0]
 	case language.Last:
-		return parts[len(parts)-1]
+		name := parts[len(parts)-1]
+		if !f.rules.ImportPath.Versioned {
+			return name
+		}
+		if name = version.ReplaceAllString(name, ""); name == "" && len(parts) > 1 {
+			return parts[len(parts)-2]
+		}
+		return name
 	}
 	return ""
 }

@@ -1,0 +1,68 @@
+# https://github.com/tape-testing/tape. A failed check is reported, and the test goes on.
+# The argument after the message changes only the report.
+framework: tape
+surfaces: [js, ts, tsx]
+bind:
+- provided: tape.Test
+failure: record
+names:
+  ok: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}, {arguments: 2}]}
+  "true": ok
+  assert: ok
+  notOk: {effect: check, kind: falsy, subject: {argument: 0}, operands: [{message: 1}, {arguments: 2}]}
+  "false": notOk
+  notok: notOk
+  error: notOk
+  ifError: notOk
+  ifErr: notOk
+  iferror: notOk
+  equal: {effect: check, kind: identity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}]}
+  equals: equal
+  isEqual: equal
+  strictEqual: equal
+  strictEquals: equal
+  is: equal
+  notEqual: {effect: check, kind: nonidentity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}]}
+  notEquals: notEqual
+  isNotEqual: notEqual
+  doesNotEqual: notEqual
+  isInequal: notEqual
+  notStrictEqual: notEqual
+  notStrictEquals: notEqual
+  isNot: notEqual
+  not: notEqual
+  looseEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], compares: [loose]}
+  looseEquals: looseEqual
+  notLooseEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], compares: [loose]}
+  notLooseEquals: notLooseEqual
+  deepEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], compares: [deep, same_type]}
+  deepEquals: deepEqual
+  isEquivalent: deepEqual
+  same: deepEqual
+  notDeepEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], compares: [deep, same_type]}
+  notDeepEquals: notDeepEqual
+  notEquivalent: notDeepEqual
+  notDeeply: notDeepEqual
+  notSame: notDeepEqual
+  isNotDeepEqual: notDeepEqual
+  isNotDeeply: notDeepEqual
+  isNotEquivalent: notDeepEqual
+  isInequivalent: notDeepEqual
+  deepLooseEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], compares: [deep, loose]}
+  notDeepLooseEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], compares: [deep, loose]}
+  match: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], syntax: regex}
+  doesNotMatch: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], syntax: regex, negates: next}
+  throws:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_fail}
+  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}, {arguments: 3}], use: must_fail}
+  - {takes: {types: [any, class]}, effect: check, subject: {argument: 0}, operands: [{failure: 1}, {message: 2}, {arguments: 3}], use: must_fail}
+  - {takes: {types: [any, pattern]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], use: must_fail, syntax: regex, view: text}
+  doesNotThrow:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_not_fail}
+  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}, {arguments: 2}], use: must_not_fail}
+  fail: {effect: failure, operands: [{message: 0}, {arguments: 1}]}
+  pass: {effect: none, operands: [{message: 0}, {arguments: 1}]}
+  comment: {effect: output, operands: [{message: 0}]}
+  plan: {effect: check, constrains: count, operands: [{count: 0}]}
+  end:
+  - {takes: {count: [0]}, effect: check, constrains: ended}

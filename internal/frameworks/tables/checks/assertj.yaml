@@ -1,0 +1,67 @@
+# AssertJ's entry points. The checks follow on the chain that they begin.
+framework: assertj
+surfaces: [java, kt]
+bind:
+- {import: org.assertj.core.api.Assertions}
+- {import: org.assertj.core.api.AssertionsForClassTypes}
+- {import: org.assertj.core.api.AssertionsForInterfaceTypes}
+- {import: org.assertj.core.api.BDDAssertions}
+- {base: org.assertj.core.api.WithAssertions}
+- {base: org.assertj.core.api.BDDAssertions}
+failure: throw
+throws: java.lang.AssertionError
+names:
+  assertThat: {takes: {count: [1]}, effect: step, subject: {argument: 0}, yields: assertj}
+  assertThatObject: assertThat
+  then: assertThat
+  thenObject: assertThat
+  assertThatCharSequence: assertThat
+  thenCharSequence: assertThat
+  assertThatCollection: assertThat
+  thenCollection: assertThat
+  assertThatComparable: assertThat
+  thenComparable: assertThat
+  assertThatIterable: assertThat
+  thenIterable: assertThat
+  assertThatIterator: assertThat
+  thenIterator: assertThat
+  assertThatList: assertThat
+  thenList: assertThat
+  assertThatPath: assertThat
+  thenPath: assertThat
+  assertThatStream: assertThat
+  thenStream: assertThat
+  assertThatTemporal: assertThat
+  thenTemporal: assertThat
+  assertThatPredicate: assertThat
+  thenPredicate: assertThat
+  assertWith: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: {rest: 1}}], yields: assertj}
+  thenWith: assertWith
+  # The checks that follow are about what was thrown.
+  assertThatThrownBy: {effect: check, use: must_fail, subject: [block, {argument: 0, applied: true}], settles: failure, yields: assertj}
+  thenThrownBy: assertThatThrownBy
+  assertThatCode: {effect: step, subject: [block, {argument: 0}], yields: assertj-code}
+  thenCode: assertThatCode
+  assertThatNoException: {effect: step, yields: assertj-no-exception}
+  thenNoException: assertThatNoException
+  assertThatExceptionOfType: {effect: check, use: must_fail, subject: [block, {link: isThrownBy}], operands: [{failure: 0}], accepts_type: subtype, settles: failure, yields: assertj-thrown}
+  thenExceptionOfType: assertThatExceptionOfType
+  assertThatException: {effect: check, use: must_fail, subject: [block, {link: isThrownBy}], operands: [{failure: {value: java.lang.Exception}}], accepts_type: subtype, settles: failure, yields: assertj-thrown}
+  thenException: assertThatException
+  assertThatNullPointerException: {effect: check, use: must_fail, subject: [block, {link: isThrownBy}], operands: [{failure: {value: java.lang.NullPointerException}}], accepts_type: subtype, settles: failure, yields: assertj-thrown}
+  thenNullPointerException: assertThatNullPointerException
+  assertThatIllegalArgumentException: {effect: check, use: must_fail, subject: [block, {link: isThrownBy}], operands: [{failure: {value: java.lang.IllegalArgumentException}}], accepts_type: subtype, settles: failure, yields: assertj-thrown}
+  thenIllegalArgumentException: assertThatIllegalArgumentException
+  assertThatIllegalStateException: {effect: check, use: must_fail, subject: [block, {link: isThrownBy}], operands: [{failure: {value: java.lang.IllegalStateException}}], accepts_type: subtype, settles: failure, yields: assertj-thrown}
+  thenIllegalStateException: assertThatIllegalStateException
+  assertThatIndexOutOfBoundsException: {effect: check, use: must_fail, subject: [block, {link: isThrownBy}], operands: [{failure: {value: java.lang.IndexOutOfBoundsException}}], accepts_type: subtype, settles: failure, yields: assertj-thrown}
+  thenIndexOutOfBoundsException: assertThatIndexOutOfBoundsException
+  assertThatIOException: {effect: check, use: must_fail, subject: [block, {link: isThrownBy}], operands: [{failure: {value: java.io.IOException}}], accepts_type: subtype, settles: failure, yields: assertj-thrown}
+  thenIOException: assertThatIOException
+  assertThatRuntimeException: {effect: check, use: must_fail, subject: [block, {link: isThrownBy}], operands: [{failure: {value: java.lang.RuntimeException}}], accepts_type: subtype, settles: failure, yields: assertj-thrown}
+  thenRuntimeException: assertThatRuntimeException
+  assertThatReflectiveOperationException: {effect: check, use: must_fail, subject: [block, {link: isThrownBy}], operands: [{failure: {value: java.lang.ReflectiveOperationException}}], accepts_type: subtype, settles: failure, yields: assertj-thrown}
+  thenReflectiveOperationException: assertThatReflectiveOperationException
+  fail: {effect: failure, operands: [{message: {rest: 0}}]}
+  failBecauseExceptionWasNotThrown: {effect: failure, operands: [{message: 0}]}
+  shouldHaveThrown: failBecauseExceptionWasNotThrown

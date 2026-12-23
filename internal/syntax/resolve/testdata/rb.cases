@@ -1,0 +1,1198 @@
+=== function of the file
+is: t.rb:1 function
+--- t.rb
+def go; end
+go  #? go
+
+=== function defined twice
+is: t.rb:2 function
+--- t.rb
+def go; end
+def go; end
+go  #? go
+
+=== function called between two definitions
+is: t.rb:1 function
+--- t.rb
+def go; end
+go  #? go
+def go; end
+
+=== function called from another before its second definition
+none: t.rb:1, then t.rb:4
+--- t.rb
+def go; end
+def run; go; end  #? go
+run
+def go; end
+run
+
+=== function that may be defined again
+none: t.rb:1 or t.rb:3
+--- t.rb
+def go; end
+if ARGV.any?
+  def go; end
+end
+go  #? go
+
+=== call before the definition
+none: NameError
+--- t.rb
+go  #? go
+def go; end
+
+=== local over a function
+is: t.rb:2 name
+--- t.rb
+def go; end
+go = 1
+p go  #? go
+
+=== call with parentheses beside a local
+is: t.rb:1 function
+--- t.rb
+def go; end
+go = 1
+go()  #? go
+
+=== call with an argument beside a local
+is: t.rb:1 function
+--- t.rb
+def go(x); end
+go = 1
+go 2  #? go
+
+=== call on self beside a local
+is: t.rb:1 function
+--- t.rb
+def go; end
+go = 1
+self.go  #? self.go
+
+=== local that is only given a value in code that does not run
+is: t.rb:2 name
+--- t.rb
+def go; end
+go = 1 if false
+p go  #? go
+
+=== name before the local of its name
+is: t.rb:1 function
+--- t.rb
+def go; end
+go  #? go
+go = 1
+
+=== condition before the local that its body gives
+is: t.rb:2 name
+--- t.rb
+def go; 1; end
+go = 2 if go  #? go
+
+=== value of a local of its own name
+is: t.rb:2 name
+--- t.rb
+def go; end
+go = go  #? go
+
+=== function does not see a local of the file
+is: t.rb:1 function
+--- t.rb
+def go; end
+go = 1
+def run; go; end  #? go
+run
+
+=== block sees a local
+is: t.rb:2 name
+--- t.rb
+def go; end
+go = 1
+[1].each { p go }  #? go
+
+=== block does not see a later local
+is: t.rb:1 function
+--- t.rb
+def go; end
+f = -> { go }  #? go
+go = 1
+f.call
+
+=== local of a block does not leak
+is: t.rb:1 function
+--- t.rb
+def go; end
+[1].each { go = 1 }
+go  #? go
+
+=== parameter of a block over a local
+is: t.rb:2 parameter
+--- t.rb
+x = 1
+[2].each { |x| p x }  #? x
+
+=== block local over a local
+is: t.rb:2 name
+--- t.rb
+x = 1
+[2].each { |y; x| x = y; p x }  #? x
+
+=== loop variable leaks
+is: t.rb:1 name
+--- t.rb
+for x in [1] do end
+p x  #? x
+
+=== local of a while body leaks
+is: t.rb:3 name
+--- t.rb
+n = 0
+while n < 1
+  x = 1
+  n += 1
+end
+p x  #? x
+
+=== default sees the parameter before it
+is: t.rb:2 parameter
+--- t.rb
+def a; end
+def go(a, b = a); end  #? a
+go(1)
+
+=== error variable
+is: t.rb:3 name
+--- t.rb
+begin
+  raise "x"
+rescue => e
+  p e  #? e
+end
+
+=== name of a pattern
+is: t.rb:2 pattern
+--- t.rb
+case [1]
+in [x]
+  p x  #? x
+end
+
+=== pinned name of a pattern
+is: t.rb:1 name
+--- t.rb
+x = 1
+case 1
+in ^x then p 1  #? x
+end
+
+=== method of an object
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+end
+A.new.go  #? A.new.go
+
+=== method of an object in a variable
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+end
+a = A.new
+a.go  #? a.go
+
+=== method of a class opened twice
+is: t.rb:5 function
+--- t.rb
+class A
+  def go; end
+end
+class A
+  def go; end
+end
+A.new.go  #? A.new.go
+
+=== method that a second opening adds
+is: t.rb:5 function
+--- t.rb
+class A
+  def go; end
+end
+class A
+  def run; end
+end
+A.new.run  #? A.new.run
+
+=== method called between two openings
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+end
+A.new.go  #? A.new.go
+class A
+  def go; end
+end
+
+=== inherited method
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+end
+class B < A
+end
+B.new.go  #? B.new.go
+
+=== method over an inherited one
+is: t.rb:5 function
+--- t.rb
+class A
+  def go; end
+end
+class B < A
+  def go; end
+end
+B.new.go  #? B.new.go
+
+=== inherited method against a function of the file
+is: t.rb:3 function
+--- t.rb
+def go; end
+class A
+  def go; end
+end
+class B < A
+  def run; go; end  #? go
+end
+B.new.run
+
+=== function of the file from a method
+is: t.rb:1 function
+--- t.rb
+def go; end
+class A
+  def run; go; end  #? go
+end
+A.new.run
+
+=== call on self that a subclass overrides
+is: t.rb:2 function
+runs: t.rb:6 function
+--- t.rb
+class A
+  def go; end
+  def run; go; end  #? go
+end
+class B < A
+  def go; end
+end
+B.new.run
+
+=== method of an included module
+is: t.rb:2 function
+--- t.rb
+module M
+  def go; end
+end
+class A
+  include M
+end
+A.new.go  #? A.new.go
+
+=== own method against an included one
+is: t.rb:6 function
+--- t.rb
+module M
+  def go; end
+end
+class A
+  include M
+  def go; end
+end
+A.new.go  #? A.new.go
+
+=== included method against an inherited one
+is: t.rb:5 function
+--- t.rb
+class Z
+  def go; end
+end
+module M
+  def go; end
+end
+class A < Z
+  include M
+end
+A.new.go  #? A.new.go
+
+=== two included modules
+is: t.rb:5 function
+--- t.rb
+module M
+  def go; end
+end
+module N
+  def go; end
+end
+class A
+  include M
+  include N
+end
+A.new.go  #? A.new.go
+
+=== two modules in one include
+is: t.rb:2 function
+--- t.rb
+module M
+  def go; end
+end
+module N
+  def go; end
+end
+class A
+  include M, N
+end
+A.new.go  #? A.new.go
+
+=== prepended method against an own one
+is: t.rb:2 function
+--- t.rb
+module M
+  def go; end
+end
+class A
+  prepend M
+  def go; end
+end
+A.new.go  #? A.new.go
+
+=== module that extends a class
+is: t.rb:2 function
+--- t.rb
+module M
+  def go; end
+end
+class A
+  extend M
+end
+A.go  #? A.go
+
+=== module that extends itself
+is: t.rb:3 function
+--- t.rb
+module M
+  extend self
+  def go; end
+end
+M.go  #? M.go
+
+=== module function
+is: t.rb:3 function
+--- t.rb
+module M
+  module_function
+  def go; end
+end
+M.go  #? M.go
+
+=== module function by its name
+is: t.rb:2 function
+--- t.rb
+module M
+  def go; end
+  module_function :go
+end
+M.go  #? M.go
+
+=== method of a module that is not included
+none: NoMethodError
+--- t.rb
+module M
+  def go; end
+end
+M.go  #? M.go
+
+=== method of an object that extends itself later
+is: t.rb:2 function
+today: unknown
+--- t.rb
+module M
+  def go; end
+end
+class A
+  def go; end
+end
+a = A.new
+a.extend(M)
+a.go  #? a.go
+
+=== method of the class
+is: t.rb:3 function
+--- t.rb
+class A
+  def go; end
+  def self.go; end
+end
+A.go  #? A.go
+
+=== method of the class in its own class body
+is: t.rb:4 function
+--- t.rb
+class A
+  def go; end
+  class << self
+    def go; end
+  end
+end
+A.go  #? A.go
+
+=== method of an object against one of the class
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+  def self.go; end
+end
+A.new.go  #? A.new.go
+
+=== inherited method of the class
+is: t.rb:2 function
+--- t.rb
+class A
+  def self.go; end
+end
+class B < A
+end
+B.go  #? B.go
+
+=== bare call in a method of the class
+is: t.rb:3 function
+--- t.rb
+class A
+  def go; end
+  def self.go; end
+  def self.run; go; end  #? go
+end
+A.run
+
+=== bare call in a class body
+is: t.rb:2 function
+--- t.rb
+class A
+  def self.go; end
+  go  #? go
+end
+
+=== method of one object
+is: t.rb:5 function
+today: unknown
+--- t.rb
+class A
+  def go; end
+end
+a = A.new
+def a.go; end
+a.go  #? a.go
+
+=== method of an object that another object has alone
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+end
+a = A.new
+def a.go; end
+b = A.new
+b.go  #? b.go
+
+=== super
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+end
+class B < A
+  def go; super; end  #? super
+end
+B.new.go
+
+=== super into an included module
+is: t.rb:5 function
+--- t.rb
+class Z
+  def go; end
+end
+module M
+  def go; end
+end
+class A < Z
+  include M
+  def go; super(); end  #? super
+end
+A.new.go
+
+=== super in a module
+none: whatever stands behind the module in the object's class
+--- t.rb
+module M
+  def go; super; end  #? super
+end
+class Z
+  def go; end
+end
+class A < Z
+  include M
+end
+A.new.go
+
+=== new runs initialize
+is: t.rb:1 class
+runs: t.rb:2 function
+--- t.rb
+class A
+  def initialize; end
+end
+A.new  #? A
+
+=== new that the class defines
+is: t.rb:3 function
+--- t.rb
+class A
+  def initialize; end
+  def self.new; end
+end
+A.new  #? A.new
+
+=== reader
+is: t.rb:2 literal
+--- t.rb
+class A
+  attr_reader :rate
+  def rate_twice; rate * 2; end  #? rate
+  def initialize; @rate = 1; end
+end
+A.new.rate_twice
+
+=== reader that a method replaces
+is: t.rb:3 function
+--- t.rb
+class A
+  attr_accessor :rate
+  def rate; 1; end
+end
+A.new.rate  #? A.new.rate
+
+=== name given a value beside a writer
+is: t.rb:3 name
+--- t.rb
+class A
+  attr_accessor :rate
+  def go; rate = 1; rate; end  #? rate
+end
+A.new.go
+
+=== alias
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+  alias run go
+end
+A.new.run  #? A.new.run
+
+=== alias of a method that is replaced later
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+  alias_method :run, :go
+  def go; end
+end
+A.new.run  #? A.new.run
+
+=== alias of a function of the file
+is: t.rb:1 function
+--- t.rb
+def go; end
+alias run go
+run  #? run
+
+=== method made from a block
+none: the block at t.rb:2
+--- t.rb
+class A
+  define_method(:go) { 1 }
+end
+A.new.go  #? A.new.go
+
+=== class that answers for missing methods
+none: what method_missing gives
+--- t.rb
+class A
+  def method_missing(name, *args); 1; end
+  def respond_to_missing?(*) = true
+end
+A.new.go  #? A.new.go
+
+=== method over one that the class answers for
+is: t.rb:3 function
+--- t.rb
+class A
+  def method_missing(name, *args); 1; end
+  def go; end
+end
+A.new.go  #? A.new.go
+
+=== removed method
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+end
+class B < A
+  def go; end
+  remove_method :go
+end
+B.new.go  #? B.new.go
+
+=== undefined method
+none: NoMethodError
+--- t.rb
+class A
+  def go; end
+end
+class B < A
+  undef go
+end
+B.new.go  #? B.new.go
+
+=== method added to a class of the language
+is: t.rb:2 function
+today: unknown
+--- t.rb
+class String
+  def shout; upcase; end
+end
+"a".shout  #? "a".shout
+
+=== method of the language that is replaced
+is: t.rb:2 function
+today: unknown
+--- t.rb
+class String
+  def upcase; self; end
+end
+"a".upcase  #? "a".upcase
+
+=== function of the language that is replaced
+is: t.rb:1 function
+--- t.rb
+def puts(*) = nil
+puts 1  #? puts
+
+=== function of the language
+is: external ::puts
+--- t.rb
+puts 1  #? puts
+
+=== method that a refinement gives
+is: t.rb:3 function
+today: unknown
+--- t.rb
+module R
+  refine String do
+    def shout; upcase; end
+  end
+end
+using R
+"a".shout  #? "a".shout
+
+=== method of a refinement that nobody uses
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+end
+module R
+  refine A do
+    def go; end
+  end
+end
+A.new.go  #? A.new.go
+
+=== constant of the class around
+is: t.rb:3 field
+--- t.rb
+RATE = 1
+class A
+  RATE = 2
+  def go; RATE; end  #? RATE
+end
+A.new.go
+
+=== constant around against an inherited one
+is: t.rb:5 field
+--- t.rb
+class Z
+  RATE = 1
+end
+module M
+  RATE = 2
+  class A < Z
+    def go; RATE; end  #? RATE
+  end
+end
+M::A.new.go
+
+=== inherited constant against one of the file
+is: t.rb:3 field
+--- t.rb
+RATE = 1
+class Z
+  RATE = 2
+end
+class A < Z
+  def go; RATE; end  #? RATE
+end
+A.new.go
+
+=== constant of a module that the short form does not open
+is: t.rb:1 name
+--- t.rb
+RATE = 1
+module M
+  RATE = 2
+  class A; end
+end
+class M::A
+  def go; RATE; end  #? RATE
+end
+M::A.new.go
+
+=== constant of an included module
+is: t.rb:2 field
+--- t.rb
+module M
+  RATE = 1
+end
+class A
+  include M
+  def go; RATE; end  #? RATE
+end
+A.new.go
+
+=== constant by its path
+is: t.rb:3 field
+--- t.rb
+RATE = 1
+module M
+  RATE = 2
+end
+M::RATE  #? M::RATE
+
+=== constant from the root
+is: t.rb:1 name
+--- t.rb
+RATE = 1
+module M
+  RATE = 2
+  p ::RATE  #? ::RATE
+end
+
+=== constant that a method uses before its definition stands
+is: t.rb:3 field
+--- t.rb
+class A
+  def go; RATE; end  #? RATE
+  RATE = 1
+end
+A.new.go
+
+=== constant given twice
+is: t.rb:1 name
+--- t.rb
+RATE = 1
+RATE = 2
+p RATE  #? RATE
+
+=== nested class against one of the root
+is: t.rb:5 class
+--- t.rb
+class Shop
+  def go; end
+end
+module M
+  class Shop
+    def go; end
+  end
+  Shop.new.go  #? Shop
+end
+
+=== class that a module opens again by a bare name
+is: t.rb:5 class
+--- t.rb
+class Shop
+  def go; end
+end
+module M
+  class Shop
+  end
+  p Shop.instance_methods(false)  #? Shop
+end
+
+=== constant from the block of a new class
+is: t.rb:1 name
+--- t.rb
+RATE = 1
+A = Class.new do
+  RATE = 2 if false
+  def go; RATE; end  #? RATE
+end
+A.new.go
+
+=== method of a new class made from a block
+is: t.rb:2 function
+today: unknown
+--- t.rb
+A = Class.new do
+  def go; end
+end
+A.new.go  #? A.new.go
+
+=== method of a class made from a block with a base
+is: t.rb:2 function
+today: unknown
+--- t.rb
+class Z
+  def go; end
+end
+A = Class.new(Z)
+A.new.go  #? A.new.go
+
+=== method in the block of a struct
+is: t.rb:2 function
+today: unknown
+--- t.rb
+A = Struct.new(:rate) do
+  def go; rate; end
+end
+A.new(1).go  #? A.new(1).go
+
+=== variable of an object
+is: t.rb:2 name
+--- t.rb
+class A
+  def initialize; @rate = 1; end
+  def go; @rate; end  #? @rate
+end
+A.new.go
+
+=== variable of an object that a base gives
+is: t.rb:2 name
+--- t.rb
+class Z
+  def initialize; @rate = 1; end
+end
+class A < Z
+  def go; @rate; end  #? @rate
+end
+A.new.go
+
+=== variable of the class against one of an object
+is: t.rb:2 name
+today: unknown
+--- t.rb
+class A
+  @rate = 1
+  def initialize; @rate = 2; end
+  def self.go; @rate; end  #? @rate
+end
+A.go
+
+=== variable that a class shares
+is: t.rb:2 name
+--- t.rb
+class A
+  @@rate = 1
+  def go; @@rate; end  #? @@rate
+end
+A.new.go
+
+=== variable that a base shares
+is: t.rb:2 name
+--- t.rb
+class Z
+  @@rate = 1
+end
+class A < Z
+  @@rate = 2
+  def go; @@rate; end  #? @@rate
+end
+A.new.go
+
+=== global from a method
+is: t.rb:1 name
+--- t.rb
+$rate = 1
+def go; $rate; end  #? $rate
+go
+
+=== block that runs on another object
+is: t.rb:3 function
+today: unknown
+--- t.rb
+def go; end
+class A
+  def go; end
+end
+A.new.instance_eval { go }  #? go
+
+=== block that a function of the tree runs on another object
+is: t.rb:3 function
+today: unknown
+--- t.rb
+def go; end
+class A
+  def go; end
+  def run(&b) = instance_exec(&b)
+end
+A.new.run { go }  #? go
+
+=== block that a function of the tree only calls
+is: t.rb:1 function
+--- t.rb
+def go; end
+class A
+  def go; end
+  def run = yield
+end
+A.new.run { go }  #? go
+
+=== method on what may be nothing
+is: t.rb:2 function
+--- t.rb
+class A
+  def go; end
+end
+a = A.new
+a&.go  #? a&.go
+
+=== method by two colons
+is: t.rb:2 function
+--- t.rb
+module M
+  def self.go; end
+end
+M::go  #? M::go
+
+=== variable that holds one of two objects
+none: t.rb:2 or t.rb:5
+--- t.rb
+class A
+  def go; end
+end
+class B
+  def go; end
+end
+a = ARGV.any? ? A.new : B.new
+a.go  #? a.go
+
+=== variable given another object
+is: t.rb:5 function
+today: unknown
+--- t.rb
+class A
+  def go; end
+end
+class B
+  def go; end
+end
+a = A.new
+a = B.new
+a.go  #? a.go
+
+=== result of a function
+is: t.rb:2 function
+today: unknown
+--- t.rb
+class A
+  def go; end
+end
+def make = A.new
+make.go  #? make.go
+
+=== file loaded from beside
+is: a.rb:1 function
+--- a.rb
+def go; end
+--- t.rb
+require_relative "a"
+go  #? go
+
+=== file loaded with its ending
+is: a.rb:1 class
+--- a.rb
+class A; end
+--- t.rb
+require_relative "./a.rb"
+A.new  #? A
+
+=== file that a loaded file loads
+is: b.rb:1 function
+--- a.rb
+require_relative "b"
+--- b.rb
+def go; end
+--- t.rb
+require_relative "a"
+go  #? go
+
+=== file that nobody loads
+is: a.rb:1 function
+--- a.rb
+def go; end
+--- t.rb
+go  #? go
+
+=== two loaded files that define one name
+is: b.rb:1 function
+--- a.rb
+def go; end
+--- b.rb
+def go; end
+--- t.rb
+require_relative "a"
+require_relative "b"
+go  #? go
+
+=== own definition before a loaded file
+is: a.rb:1 function
+--- a.rb
+def go; end
+--- t.rb
+def go; end
+require_relative "a"
+go  #? go
+
+=== own definition after a loaded file
+is: t.rb:2 function
+--- a.rb
+def go; end
+--- t.rb
+require_relative "a"
+def go; end
+go  #? go
+
+=== file loaded a second time after a definition
+is: t.rb:2 function
+--- a.rb
+def go; end
+--- t.rb
+require_relative "a"
+def go; end
+require_relative "a"
+go  #? go
+
+=== file loaded in a condition
+none: t.rb:1 or a.rb:1
+--- a.rb
+def go; end
+--- t.rb
+def go; end
+require_relative "a" if ARGV.any?
+go  #? go
+
+=== file loaded in a function
+is: a.rb:1 function
+--- a.rb
+def go; end
+--- t.rb
+def setup = require_relative("a")
+setup
+go  #? go
+
+=== file from the folder lib
+is: lib/a.rb:1 function
+--- lib/a.rb
+def go; end
+--- test/t.rb
+require "a"
+go  #? go
+
+=== file of the tree against a library of the language
+none: json of the language, unless the folder is searched first
+--- app/json.rb
+module JSON; def self.go; end; end
+--- t.rb
+require "json"
+JSON.generate(1)  #? JSON
+
+=== class that two files open
+is: b.rb:2 function
+--- a.rb
+class A
+  def go; end
+end
+--- b.rb
+class A
+  def go; end
+end
+--- t.rb
+require_relative "a"
+require_relative "b"
+A.new.go  #? A.new.go
+
+=== class that a file outside the load path opens too
+is: a.rb:2 function
+--- a.rb
+class A
+  def go; end
+end
+--- b.rb
+class A
+  def go; end
+end
+--- t.rb
+require_relative "a"
+A.new.go  #? A.new.go
+
+=== local of a loaded file
+none: NameError
+--- a.rb
+rate = 1
+--- t.rb
+require_relative "a"
+rate  #? rate
+
+=== constant of a loaded file
+is: a.rb:1 name
+--- a.rb
+RATE = 1
+--- t.rb
+require_relative "a"
+RATE  #? RATE
+
+=== function named as a class
+is: t.rb:2 function
+--- t.rb
+class A; end
+def A(x) = x
+A(1)  #? A
+
+=== function with require as its name
+is: t.rb:1 function
+--- a.rb
+def go; end
+--- t.rb
+def require_relative(x) = nil
+require_relative "a"  #? require_relative
+
+=== definition in a method body
+is: t.rb:1 function
+--- t.rb
+def make; def go; end; end
+make
+go  #? go

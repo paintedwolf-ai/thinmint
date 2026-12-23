@@ -1,0 +1,34 @@
+# What `extend` makes of `test`, and `describe` on it. A name without a call goes on.
+framework: playwright
+surfaces: [js, ts, tsx]
+bind:
+- chain: playwright-test
+names:
+  # Arguments that declare no test are those of a name that follows, such as beforeEach.
+  ():
+  - {takes: {count: [0, 1]}, modifies: [tag], yields: playwright-test}
+  - {takes: {types: [any, text]}, modifies: [tag], yields: playwright-test}
+  - {takes: {types: [text, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: playwright.Fixtures, yields: playwright-test}
+  - {takes: {types: [text, any, callable]}, registers: test, by: call, title: {argument: 0}, body: {argument: 2}, result: settles, through: parameter, matched: position, provides: playwright.Fixtures, yields: playwright-test}
+  only: {modifies: [focus]}
+  skip: {modifies: [skip]}
+  fixme: skip
+  fail: {modifies: [must_fail]}
+  extend: {modifies: [tag], yields: playwright-test}
+  describe:
+  - {takes: {count: [0]}, modifies: [tag], yields: playwright-describe}
+  - {takes: {types: [callable]}, registers: suite, by: call, body: {argument: 0}}
+  - {takes: {types: [text, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}
+  - {takes: {types: [text, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}}
+  beforeAll:
+  - {takes: {types: [callable]}, registers: hook, by: call, when: before, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, callable]}, registers: hook, by: call, when: before, each: scope, order: written, body: {argument: 1}, through: parameter, matched: position, provides: playwright.Fixtures}
+  beforeEach:
+  - {takes: {types: [callable]}, registers: hook, by: call, when: before, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, callable]}, registers: hook, by: call, when: before, each: test, order: written, body: {argument: 1}, through: parameter, matched: position, provides: playwright.Fixtures}
+  afterEach:
+  - {takes: {types: [callable]}, registers: hook, by: call, when: after, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, callable]}, registers: hook, by: call, when: after, each: test, order: written, body: {argument: 1}, through: parameter, matched: position, provides: playwright.Fixtures}
+  afterAll:
+  - {takes: {types: [callable]}, registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: playwright.Fixtures}
+  - {takes: {types: [text, callable]}, registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 1}, through: parameter, matched: position, provides: playwright.Fixtures}

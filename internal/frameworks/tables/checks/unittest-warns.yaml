@@ -1,0 +1,6 @@
+# What the context of assertWarns holds when its block has ended.
+framework: unittest
+surfaces: [py]
+bind: [{chain: unittest-warns}]
+names:
+  warning: {effect: step, returns: matched}

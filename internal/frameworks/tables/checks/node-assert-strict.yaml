@@ -1,0 +1,38 @@
+# In strict mode the short names mean the strict checks.
+framework: node:assert/strict
+surfaces: [js, ts, tsx]
+bind:
+- import: "node:assert/strict"
+- import: "node:assert/strict.default"
+- import: assert/strict
+- import: assert/strict.default
+throws: node:assert.AssertionError
+failure: throw
+names:
+  ok: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}
+  default: ok
+  strictEqual: {effect: check, kind: identity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  notStrictEqual: {effect: check, kind: nonidentity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  deepStrictEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, same_type]}
+  notDeepStrictEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, same_type]}
+  match: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex}
+  doesNotMatch: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex, negates: next}
+  partialDeepStrictEqual: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, partial, in_order, same_type]}
+  ifError: {effect: check, kind: absent, subject: {argument: 0}, nulls: ["null", undefined]}
+  throws:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_fail}
+  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}], use: must_fail}
+  - {takes: {types: [any, class]}, effect: check, subject: {argument: 0}, operands: [{failure: 1}, {message: 2}], use: must_fail}
+  - {takes: {types: [any, pattern]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], use: must_fail, syntax: regex, view: text}
+  rejects: throws
+  doesNotThrow:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_not_fail}
+  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}], use: must_not_fail}
+  doesNotReject: doesNotThrow
+  fail:
+  - {takes: {count: [0, 1]}, effect: failure, operands: [{message: 0}]}
+  - {takes: {count: [3, 4, 5]}, effect: failure, operands: [{expected: 1}, {message: 2}, {operator: 3}, {arguments: {rest: 4}}]}
+  equal: strictEqual
+  notEqual: notStrictEqual
+  deepEqual: deepStrictEqual
+  notDeepEqual: notDeepStrictEqual

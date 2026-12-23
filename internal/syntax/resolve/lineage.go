@@ -11,17 +11,28 @@ import (
 
 // step is one class of a lineage, or a base that is not in the tree.
 type step struct {
-	parts []part
-	at    syntax.Node // where it is named
-	base  Identity    // set if parts is empty
-	depth int
+	parts   []part
+	at      syntax.Node  // where it is named
+	base    Identity     // set if parts is empty
+	assumed []Assumption // that the class inherits from it at all
+	depth   int
+	// static says that the step gives the members of the class itself, where an
+	// object does not have them.
+	static bool
+}
+
+// line is a class as its objects have it, or as it is itself.
+type line struct {
+	class  syntax.Node
+	static bool
 }
 
 // Lineage lists a class and the bases it inherits from, in the order members
 // are looked up. outside holds the bases that are not in the tree, or that do
 // not resolve.
-func (p *Program) Lineage(class syntax.Node) (classes []syntax.Node, outside []Base) {
+func (p *Program) Lineage(class syntax.Node) (classes []syntax.Node, outside []Base, assumed []Assumption) {
 	for _, s := range p.query().lineage(class) {
+		assumed = also(assumed, s.assumed)
 		for _, one := range s.parts {
 			classes = append(classes, one.node)
 		}
@@ -29,7 +40,7 @@ func (p *Program) Lineage(class syntax.Node) (classes []syntax.Node, outside []B
 			outside = append(outside, Base{At: s.at, Identity: s.base})
 		}
 	}
-	return classes, outside
+	return classes, outside, assumed
 }
 
 // Declares lists the members of a class itself, including those that another
@@ -96,47 +107,126 @@ func (p *Program) partsOf(class syntax.Node) []part {
 
 // lineage lists a class and its bases. A base that several share stands after
 // all of them.
-func (q *query) lineage(class syntax.Node) []step {
-	if got, ok := q.lines.Load(class); ok {
+func (q *kinship) lineage(class syntax.Node) []step { return q.sided(class, false) }
+
+// sided is the lineage of the objects of a class, or of the class itself where
+// the two have different members.
+func (q *kinship) sided(class syntax.Node, static bool) []step {
+	f := q.fileOf(class)
+	static = static && f != nil && f.rules.MemberStatic == language.Apart
+	if got, ok := q.lines.Load(line{class, static}); ok {
 		return got.([]step)
 	}
-	var steps []step
-	busy := map[syntax.Node]bool{}
-	var add func(syntax.Node, int)
-	add = func(n syntax.Node, depth int) {
-		parts := q.partsOf(n)
-		if busy[n] || len(parts) == 0 {
-			return
-		}
-		busy[n] = true
-		defer delete(busy, n)
-		steps = append(steps, step{parts: parts, at: n, depth: depth})
-		for _, b := range q.bases(parts) {
-			id := q.identity(b)
-			if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
-				add(id.Decl, depth+1)
-				continue
-			}
-			if id.Outcome == Definite {
-				id = unknown("the base is a value")
-			}
-			steps = append(steps, step{at: b, base: id, depth: depth + 1})
-		}
-	}
-	add(class, 0)
-	steps = lastOnly(steps)
-	if q.cycle == math.MaxInt {
-		q.lines.Store(class, steps)
+	steps := aside(q.asker, func() []step { return q.climbed(class, static) })
+	if q.closed() {
+		q.lines.Store(line{class, static}, steps)
 	}
 	return steps
 }
 
-func lastOnly(steps []step) []step {
-	var out []step
-	for i, s := range steps {
-		again := func(later step) bool { return len(later.parts) > 0 && later.parts[0] == s.parts[0] }
-		if len(s.parts) == 0 || !slices.ContainsFunc(steps[i+1:], again) {
-			out = append(out, s)
+// climbed visits each class once, however many ways lead to it. Where types are
+// embedded the shortest way counts, and elsewhere the last one.
+func (q *kinship) climbed(class syntax.Node, static bool) []step {
+	var steps []step
+	seen := map[line]bool{}
+	open := func(s step) (step, bool) {
+		if s.parts = q.partsOf(s.at); len(s.parts) == 0 {
+			return s, false
+		}
+		key := line{s.parts[0].node, s.static}
+		known := seen[key]
+		seen[key] = true
+		return s, !known
+	}
+	start := step{at: class, static: static}
+	if q.fileOf(class).rules.MemberPromotes == language.Embedded {
+		for ways := []step{start}; len(ways) > 0; ways = ways[1:] {
+			s, ok := ways[0], true
+			if !s.outside() {
+				if s, ok = open(s); ok {
+					before, after := q.next(s)
+					ways = append(slices.Clip(ways), append(before, after...)...)
+				}
+			}
+			if ok {
+				steps = append(steps, s)
+			}
+		}
+		return steps
+	}
+	var climb func(step)
+	climb = func(s step) { // from the end, so that the last way comes first
+		if s.outside() {
+			steps = append(steps, s)
+			return
+		}
+		s, ok := open(s)
+		if !ok {
+			return
+		}
+		before, after := q.next(s)
+		for _, one := range slices.Backward(after) {
+			climb(one)
+		}
+		steps = append(steps, s)
+		for _, one := range slices.Backward(before) {
+			climb(one)
+		}
+	}
+	climb(start)
+	slices.Reverse(steps)
+	return steps
+}
+
+// outside reports whether a step is a base that is not a class of the tree.
+func (s step) outside() bool { return s.base.Outcome != Unknown || s.base.Reason != "" }
+
+// next lists what a class takes its other members from: what comes before the
+// class itself, and what comes after it.
+func (q *kinship) next(s step) (before, after []step) {
+	f, n := q.fileOf(s.at), s.at
+	from := func(at syntax.Node, id Identity, static bool) step {
+		if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
+			return step{at: id.Decl, depth: s.depth + 1, static: static, assumed: also(s.assumed, id.Assumed)}
+		}
+		return step{at: at, base: id, depth: s.depth + 1, assumed: s.assumed}
+	}
+	mixed := func(how language.Choice) (out []step) {
+		for _, m := range mixes(s.parts, how) {
+			if q.fileOf(m).isSelf(m) {
+				out = append(out, step{at: n, depth: s.depth + 1, assumed: s.assumed})
+			} else {
+				out = append(out, from(m, q.identity(m), false))
+			}
+		}
+		return out
+	}
+	if s.static {
+		after = mixed(language.Class)
+	} else {
+		before, after = mixed(language.Before), mixed(language.After)
+	}
+	for _, b := range q.bases(s.parts) {
+		id := q.identity(b)
+		if id.Outcome == Definite && id.Decl.Kind() != syntax.Class {
+			id = unknown("the base is a value")
+		}
+		after = append(after, from(b, id, s.static))
+	}
+	if f.reopens() && f.homeOf(n).Kind() == syntax.Module {
+		if id, ok := q.implicit(f, n.Name()); ok { // a class of the language that the tree opens
+			after = append(after, step{at: n, base: id, depth: s.depth + 1, assumed: s.assumed})
+		}
+	}
+	return before, after
+}
+
+// leaning lists what a lineage assumes as far as the class that has a declaration.
+func leaning(steps []step, home syntax.Node) (out []Assumption) {
+	for _, s := range steps {
+		out = also(out, s.assumed)
+		if s.has(home) {
+			break
 		}
 	}
 	return out
@@ -144,7 +234,7 @@ func lastOnly(steps []step) []step {
 
 // bases lists the nodes that name the bases of a class, from all of its parts
 // and from the declarations that add a base to it.
-func (q *query) bases(parts []part) []syntax.Node {
+func (q *kinship) bases(parts []part) []syntax.Node {
 	var out []syntax.Node
 	take := func(n syntax.Node) {
 		for _, b := range n.All(syntax.PartBases) {
@@ -173,7 +263,7 @@ func (q *query) bases(parts []part) []syntax.Node {
 
 // search gives the members of the first class that has any which a file can
 // see, and the bases before it that are not known. Where types are embedded, the depth decides.
-func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl, open []Base) {
+func (q *kinship) search(steps []step, name string, r role, to *file) (ds []*decl, open []Base) {
 	if len(steps) == 0 {
 		return nil, nil
 	}
@@ -183,6 +273,9 @@ func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl,
 		steps = slices.Clone(steps)
 		slices.SortStableFunc(steps, func(a, b step) int { return a.depth - b.depth })
 	}
+	if ds := q.ownFields(steps, name, r, to); len(ds) > 0 {
+		return ds, nil
+	}
 	for _, s := range steps {
 		if s.depth > depth {
 			break
@@ -191,13 +284,46 @@ func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl,
 			open = append(open, Base{At: s.at, Identity: s.base})
 			continue
 		}
-		if own := q.own(s.parts, name, r, to); len(own) > 0 {
+		own := q.own(s.parts, name, r, to)
+		if q.fileOf(s.at).rules.MemberStatic == language.Apart {
+			own = slices.DeleteFunc(own, func(d *decl) bool {
+				space := d.home.Valid() && d.home.Attr(syntax.AttrForm) == "namespace" // no object is made of it
+				return !space && q.fileOf(d.node).static(d) != s.static
+			})
+		}
+		if len(own) > 0 {
 			ds = append(ds, own...)
 			if !embedded {
 				break
 			}
 			depth = s.depth
 		}
+		for _, p := range s.parts {
+			if at := slices.IndexFunc(p.node.All(syntax.PartMembers), func(m syntax.Node) bool { return m.Kind() == syntax.Opaque }); at >= 0 {
+				open = append(open, Base{At: p.node.All(syntax.PartMembers)[at], Identity: unknown("a part of the class is not modeled")})
+			}
+		}
 	}
 	return ds, open
+}
+
+// ownFields lists the fields that an object has itself. Where objects and
+// classes have their members apart, those win over every method, also over one
+// of a class further down.
+func (q *kinship) ownFields(steps []step, name string, r role, to *file) []*decl {
+	if q.fileOf(steps[0].at).rules.MemberStatic != language.Apart || steps[0].static {
+		return nil
+	}
+	for i, s := range steps {
+		if len(s.parts) == 0 {
+			return nil // it can have a field too, and is asked in its turn
+		}
+		own := slices.DeleteFunc(q.own(s.parts, name, r, to), func(d *decl) bool {
+			return d.kind != field || d.from.Kind() != syntax.Field || q.fileOf(d.node).static(d)
+		})
+		if len(own) > 0 && i > 0 {
+			return own
+		}
+	}
+	return nil
 }

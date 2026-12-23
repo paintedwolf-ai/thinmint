@@ -1,0 +1,9 @@
+# Kotest's tolerance around a number: 3.0 plusOrMinus 0.1. One in percent has no row.
+framework: kotest
+surfaces: [kt]
+bind:
+- {extension: io.kotest.matchers.doubles}
+- {extension: io.kotest.matchers.floats}
+- {matcher: kotest}
+names:
+  plusOrMinus: {takes: {types: [real]}, effect: check, kind: equal, compares: [close], operands: [{expected: receiver}, {tolerance: 0, unit: absolute}]}

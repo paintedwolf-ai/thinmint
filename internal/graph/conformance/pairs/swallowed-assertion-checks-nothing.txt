@@ -1,0 +1,47 @@
+obligation: "A failure that the test raises and catches itself cannot fail the test."
+pairs:
+- surface: py
+  rule: T702
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_compute.py --
+from prod import compute
+
+
+def test_compute():
+    found = compute(1)
+    try:
+        if found != 2:
+            raise AssertionError("bad")
+    except Exception:
+        pass
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_compute.py --
+from prod import compute
+
+
+def test_compute():
+    found = compute(1)
+    if found != 2:
+        raise AssertionError("bad")
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_compute.py --
+from vendorlib import Mismatch
+from prod import compute
+
+
+def test_compute():
+    found = compute(1)
+    try:
+        if found != 2:
+            raise AssertionError("bad")
+    except Mismatch:
+        pass

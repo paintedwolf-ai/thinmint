@@ -1,0 +1,6 @@
+# GoogleMock 1.17, gmock-spec-builders.h. ON_CALL says what a call gives and expects none.
+framework: gmock
+surfaces: [cpp]
+bind: [{chain: gmock-default}]
+names:
+  WillByDefault: {effect: step, sets: value, operands: [{result: 0, group: gmock-action}]}

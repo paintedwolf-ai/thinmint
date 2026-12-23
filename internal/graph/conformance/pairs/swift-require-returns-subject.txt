@@ -1,0 +1,44 @@
+obligation: "The value a check returns is its subject."
+pairs:
+- surface: swift
+  rule: equal_to_production
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- swift/positive/Calc.swift --
+enum Calc {
+  static func f(_ x: Int) -> Int? { return x + 2 }
+}
+-- swift/positive/XTests.swift --
+import Testing
+@Test func x() throws {
+    let got: Int? = Calc.f(1)
+    let v = try #require(got)
+    #expect(v == 3)
+}
+-- swift/control/Calc.swift --
+enum Calc {
+  static func f(_ x: Int) -> Int? { return x + 2 }
+}
+-- swift/control/XTests.swift --
+import Testing
+@Test func x() throws {
+    let got: Int? = Calc.f(1)
+    let v = 3
+    _ = try #require(got)
+    #expect(v == 3)
+}
+-- swift/unknown/Calc.swift --
+enum Calc {
+  static func f(_ x: Int) -> Int? { return x + 2 }
+}
+-- swift/unknown/XTests.swift --
+import Testing
+@Test func x() throws {
+    let got: Int? = Calc.f(1)
+    let v = try checked(got)
+    #expect(v == 3)
+}

@@ -1,0 +1,723 @@
+=== function of the file
+is: src/main.rs:1 function
+--- src/main.rs
+fn go() {}
+fn main() { go(); } //? go
+
+=== function declared after its use
+is: src/main.rs:2 function
+--- src/main.rs
+fn main() { go(); } //? go
+fn go() {}
+
+=== function inside a function, declared after its use
+is: src/main.rs:4 function
+--- src/main.rs
+fn go() {}
+fn main() {
+    go(); //? go
+    fn go() {}
+}
+
+=== function of an inner block
+is: src/main.rs:1 function
+--- src/main.rs
+fn go() {}
+fn main() {
+    { #[allow(dead_code)] fn go() {} }
+    go(); //? go
+}
+
+=== local that holds a closure over a function
+is: src/main.rs:3 name
+--- src/main.rs
+fn go() {}
+fn main() {
+    let go = || println!("closure");
+    go(); //? go
+}
+
+=== call before the local of its name
+is: src/main.rs:1 function
+--- src/main.rs
+fn go() {}
+fn main() {
+    go(); //? go
+    let go = 1;
+    let _ = go;
+}
+
+=== local given again
+is: src/main.rs:3 name
+--- src/main.rs
+fn main() {
+    let x = 1;
+    let x = x + 1;
+    println!("{}", x); //? x
+}
+
+=== value of a local of its own name
+is: src/main.rs:2 name
+--- src/main.rs
+fn main() {
+    let x = 1;
+    let x = x + 1; //? x
+    let _ = x;
+}
+
+=== local of an inner block does not leak
+is: src/main.rs:2 name
+--- src/main.rs
+fn main() {
+    let x = 1;
+    { let x = 2; let _ = x; }
+    println!("{}", x); //? x
+}
+
+=== closure keeps the local it saw
+is: src/main.rs:2 name
+--- src/main.rs
+fn main() {
+    let x = 1;
+    let f = || println!("{}", x); //? x
+    let x = 2;
+    f();
+    let _ = x;
+}
+
+=== name of an arm
+is: src/main.rs:3 pattern
+--- src/main.rs
+fn main() {
+    let x = Some(1);
+    match x { Some(x) => println!("{}", x), None => {} } //? x
+}
+
+=== constant in a pattern
+is: src/main.rs:1 name
+--- src/main.rs
+const ONE: i32 = 1;
+fn main() {
+    match 1 { ONE => println!("one"), _ => {} } //? ONE
+}
+
+=== name of if let
+is: src/main.rs:3 pattern
+--- src/main.rs
+fn main() {
+    let x = Some(1);
+    if let Some(x) = x { println!("{}", x); } //? x
+}
+
+=== name of let else
+is: src/main.rs:3 pattern
+--- src/main.rs
+fn main() {
+    let y = Some(1);
+    let Some(x) = y else { return };
+    println!("{}", x); //? x
+}
+
+=== function in a module of the file
+is: src/main.rs:3 function
+--- src/main.rs
+fn go() {}
+mod shop {
+    pub fn go() {}
+}
+fn main() { go; shop::go(); } //? shop::go
+
+=== module does not see the names around it
+none: E0425
+--- src/main.rs
+fn go() {}
+mod shop {
+    pub fn run() { go(); } //? go
+}
+fn main() { shop::run(); }
+
+=== module that takes in the names around it
+is: src/main.rs:1 function
+--- src/main.rs
+fn go() {}
+mod shop {
+    use super::*;
+    pub fn run() { go(); } //? go
+}
+fn main() { shop::run(); }
+
+=== own function against one that a star brings
+is: src/main.rs:4 function
+--- src/main.rs
+fn go() {}
+mod shop {
+    use super::*;
+    fn go() {}
+    pub fn run() { go(); } //? go
+}
+fn main() { go; shop::run(); }
+
+=== named import against one that a star brings
+is: src/main.rs:3 function
+--- src/main.rs
+fn go() {}
+mod other {
+    pub fn go() {}
+}
+mod shop {
+    use super::*;
+    use super::other::go;
+    pub fn run() { go(); } //? go
+}
+fn main() { go; shop::run(); }
+
+=== two stars that bring one name
+none: E0659
+--- src/main.rs
+mod a { pub fn go() {} }
+mod b { pub fn go() {} }
+use a::*;
+use b::*;
+fn main() { go(); } //? go
+
+=== star that brings a private name
+is: src/main.rs:2 function
+--- src/main.rs
+mod a { #[allow(dead_code)] fn go() {} }
+mod b { pub fn go() {} }
+use a::*;
+use b::*;
+fn main() { go(); } //? go
+
+=== import in a function
+is: src/main.rs:2 function
+--- src/main.rs
+fn go() {}
+mod a { pub fn go() {} }
+fn main() {
+    use a::go;
+    go(); //? go
+}
+
+=== star import in a function
+is: src/main.rs:2 function
+--- src/main.rs
+fn go() {}
+mod a { pub fn go() {} }
+fn main() {
+    use a::*;
+    go(); //? go
+}
+
+=== import under another name
+is: src/main.rs:1 function
+--- src/main.rs
+mod a { pub fn go() {} }
+use a::go as run;
+fn main() { run(); } //? run
+
+=== name that a module passes on
+is: src/main.rs:2 function
+--- src/main.rs
+mod a {
+    pub mod b { pub fn go() {} }
+    pub use b::go;
+}
+fn main() { a::go(); } //? a::go
+
+=== import of a list
+is: src/main.rs:1 function
+--- src/main.rs
+mod p { pub mod a { pub fn go() {} pub fn run() {} } }
+use p::a::{self, go};
+fn main() { go(); a::run; } //? go
+
+=== module by self in a list
+is: src/main.rs:1 function
+--- src/main.rs
+mod p { pub mod a { pub fn go() {} } }
+use p::a::{self};
+fn main() { a::go(); } //? a::go
+
+=== module in a file
+is: src/shop.rs:1 function
+--- src/main.rs
+mod shop;
+fn main() { shop::go(); } //? shop::go
+--- src/shop.rs
+pub fn go() {}
+
+=== module in a folder
+is: src/shop/mod.rs:1 function
+--- src/main.rs
+mod shop;
+fn main() { shop::go(); } //? shop::go
+--- src/shop/mod.rs
+pub fn go() {}
+
+=== module inside a module in a file
+is: src/shop/tax.rs:1 function
+--- src/main.rs
+mod shop;
+fn main() { shop::tax::go(); } //? shop::tax::go
+--- src/shop.rs
+pub mod tax;
+--- src/shop/tax.rs
+pub fn go() {}
+
+=== module at a path of its own
+is: src/other.rs:1 function
+--- src/main.rs
+#[path = "other.rs"]
+mod shop;
+fn main() { shop::go(); } //? shop::go
+--- src/other.rs
+pub fn go() {}
+--- src/shop.rs
+pub fn go() {}
+
+=== path from the crate
+is: src/main.rs:2 function
+--- src/main.rs
+mod shop;
+fn go() {}
+fn main() { shop::run(); }
+--- src/shop.rs
+fn go() {}
+pub fn run() { go; crate::go(); } //? crate::go
+
+=== path from super in a file
+is: src/shop.rs:2 function
+--- src/main.rs
+mod shop;
+fn main() { shop::tax::run(); }
+--- src/shop.rs
+pub mod tax;
+fn go() {}
+--- src/shop/tax.rs
+pub fn run() { super::go(); } //? super::go
+
+=== path from self against a local function
+is: src/main.rs:1 function
+--- src/main.rs
+fn go() {}
+fn main() {
+    #[allow(dead_code)] fn go() {}
+    self::go(); //? self::go
+}
+
+=== library of the package from its program
+is: src/lib.rs:1 function
+--- Cargo.toml
+[package]
+name = "my-shop"
+version = "0.1.0"
+edition = "2021"
+--- src/lib.rs
+pub fn go() {}
+--- src/main.rs
+fn main() { my_shop::go(); } //? my_shop::go
+
+=== library of the package from a test
+is: src/lib.rs:1 function
+--- Cargo.toml
+[package]
+name = "shop"
+version = "0.1.0"
+edition = "2021"
+--- src/lib.rs
+pub fn go() {}
+--- tests/t.rs
+use shop::go;
+#[test]
+fn t() { go(); } //? go
+
+=== module that two test files share
+is: tests/common/mod.rs:1 function
+--- Cargo.toml
+[package]
+name = "shop"
+version = "0.1.0"
+edition = "2021"
+--- src/lib.rs
+--- tests/common/mod.rs
+pub fn go() {}
+--- tests/t.rs
+mod common;
+#[test]
+fn t() { common::go(); } //? common::go
+
+=== module against a crate of its name
+is: src/lib.rs:1 function
+--- Cargo.toml
+[package]
+name = "shop"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+rand = "0.8"
+--- src/lib.rs
+mod rand { pub fn go() {} }
+use rand::go;
+pub fn t() { go(); } //? go
+
+=== method of a type
+is: src/main.rs:2 function
+--- src/main.rs
+struct A;
+impl A { fn go(&self) {} }
+fn main() { A.go(); } //? A.go
+
+=== method of a value in a local
+is: src/main.rs:2 function
+--- src/main.rs
+struct A;
+impl A { fn go(&self) {} }
+fn main() {
+    let a = A;
+    a.go(); //? a.go
+}
+
+=== method of one of two types
+is: src/main.rs:4 function
+--- src/main.rs
+struct A;
+struct B;
+impl A { #[allow(dead_code)] fn go(&self) {} }
+impl B { fn go(&self) {} }
+fn main() { let _ = A; B.go(); } //? B.go
+
+=== function of a type
+is: src/main.rs:2 function
+--- src/main.rs
+struct A;
+impl A { fn go() {} }
+fn main() { let _ = A; A::go(); } //? A::go
+
+=== function of a type by Self
+is: src/main.rs:3 function
+--- src/main.rs
+struct A;
+impl A {
+    fn go() {}
+    fn run() { Self::go(); } //? Self::go
+}
+fn main() { let _ = A; A::run(); }
+
+=== bare name in a method is no method
+is: src/main.rs:1 function
+--- src/main.rs
+fn go() {}
+struct A;
+impl A {
+    fn go(&self) {}
+    fn run(&self) { go(); } //? go
+}
+fn main() { A.run(); A::go; }
+
+=== own method against one of a trait
+is: src/main.rs:4 function
+--- src/main.rs
+struct A;
+trait T { fn go(&self); }
+impl T for A { fn go(&self) {} }
+impl A { fn go(&self) {} }
+fn main() { A.go(); } //? A.go
+
+=== method of a trait
+is: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait T { fn go(&self); }
+impl T for A { fn go(&self) {} }
+fn main() { A.go(); } //? A.go
+
+=== method that a trait gives
+is: src/main.rs:2 function
+--- src/main.rs
+struct A;
+trait T { fn go(&self) {} }
+impl T for A {}
+fn main() { A.go(); } //? A.go
+
+=== method that a type puts in place of a trait's
+is: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait T { fn go(&self) {} }
+impl T for A { fn go(&self) {} }
+fn main() { A.go(); } //? A.go
+
+=== method by the name of its trait
+is: src/main.rs:2 function
+runs: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait T { fn go(&self); }
+impl T for A { fn go(&self) {} }
+impl A { #[allow(dead_code)] fn go(&self) {} }
+fn main() { T::go(&A); } //? T::go
+
+=== method by type and trait
+is: src/main.rs:2 function
+runs: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait T { fn go(&self); }
+impl T for A { fn go(&self) {} }
+impl A { #[allow(dead_code)] fn go(&self) {} }
+fn main() { <A as T>::go(&A); } //? <A as T>::go
+
+=== method of a value of any type with a trait
+is: src/main.rs:2 function
+runs: unknown
+today: unknown
+--- src/main.rs
+struct A;
+trait T { fn go(&self); }
+impl T for A { fn go(&self) {} }
+fn run<X: T>(x: X) { x.go(); } //? x.go
+fn main() { run(A); }
+
+=== method of a value behind a trait
+is: src/main.rs:2 function
+runs: unknown
+--- src/main.rs
+struct A;
+trait T { fn go(&self); }
+impl T for A { fn go(&self) {} }
+fn run(x: &dyn T) { x.go(); } //? x.go
+fn main() { run(&A); }
+
+=== method of self in a trait
+is: src/main.rs:3 function
+runs: src/main.rs:6 function
+--- src/main.rs
+struct A;
+trait T {
+    fn go(&self) {}
+    fn run(&self) { self.go(); } //? self.go
+}
+impl T for A { fn go(&self) {} }
+fn main() { A.run(); }
+
+=== traits with one method name on two types
+is: src/main.rs:4 function
+--- src/main.rs
+struct A;
+struct B;
+trait T { fn go(&self); }
+impl T for A { fn go(&self) {} }
+impl T for B { fn go(&self) {} }
+fn main() { let _ = B; A.go(); } //? A.go
+
+=== method through a reference
+is: src/main.rs:2 function
+--- src/main.rs
+struct A;
+impl A { fn go(&self) {} }
+fn run(a: &A) { a.go(); } //? a.go
+fn main() { run(&A); }
+
+=== method through a box
+is: src/main.rs:2 function
+--- src/main.rs
+struct A;
+impl A { fn go(&self) {} }
+fn main() {
+    let a: Box<A> = Box::new(A);
+    a.go(); //? a.go
+}
+
+=== method through a type of the project that stands for another
+is: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct A;
+struct W(A);
+impl A { fn go(&self) {} }
+impl std::ops::Deref for W { type Target = A; fn deref(&self) -> &A { &self.0 } }
+fn main() { W(A).go(); } //? W(A).go
+
+=== method that clone of a reference is
+none: the clone of the type or of the reference
+--- src/main.rs
+struct A;
+fn run(a: &A) { let _ = a.clone(); } //? a.clone
+fn main() { run(&A); }
+
+=== field
+is: src/main.rs:1 field
+--- src/main.rs
+struct A { rate: i32 }
+impl A { fn rate(&self) -> i32 { self.rate } } //? self.rate
+fn main() { println!("{}", A { rate: 1 }.rate()); }
+
+=== method beside a field of its name
+is: src/main.rs:2 function
+--- src/main.rs
+struct A { rate: i32 }
+impl A { fn rate(&self) {} }
+fn main() { let a = A { rate: 1 }; a.rate(); let _ = a.rate; } //? a.rate()
+
+=== variant
+is: src/main.rs:1 field
+--- src/main.rs
+enum E { One, Two }
+fn main() { let e = E::One; if let E::Two = e {} } //? E::One
+
+=== variant that a star brings
+is: src/main.rs:1 field
+--- src/main.rs
+enum E { One, Two }
+use E::*;
+fn main() { let e = One; if let Two = e {} } //? One
+
+=== type under another name
+is: src/main.rs:2 function
+--- src/main.rs
+struct A;
+impl A { fn go() {} }
+type B = A;
+fn main() { let _ = A; B::go(); } //? B::go
+
+=== type of a parameter over one of the file
+is: src/main.rs:2 parameter
+--- src/main.rs
+struct X;
+fn run<X>(x: X) -> X { x } //? X
+fn main() { let _ = X; run(1); }
+
+=== constant of a type
+is: src/main.rs:2 name
+--- src/main.rs
+struct A;
+impl A { const RATE: i32 = 1; }
+const RATE: i32 = 2;
+fn main() { let _ = (A, RATE); println!("{}", A::RATE); } //? A::RATE
+
+=== type and function of one name
+is: src/main.rs:3 function
+--- src/main.rs
+#[allow(non_camel_case_types, dead_code)]
+struct go { x: i32 }
+fn go() {}
+fn main() { go(); } //? go
+
+=== module and function of one name
+is: src/main.rs:2 function
+--- src/main.rs
+mod go { #[allow(dead_code)] pub fn run() {} }
+fn go() {}
+fn main() { go(); } //? go
+
+=== macro and function of one name
+is: src/main.rs:2 function
+--- src/main.rs
+#[allow(unused_macros)] macro_rules! go { () => { panic!() } }
+fn go() {}
+fn main() { go(); } //? go
+
+=== macro
+is: src/main.rs:1 function
+--- src/main.rs
+macro_rules! go { () => { run() } }
+fn run() {}
+fn go() {}
+fn main() { go; go!(); } //? go
+
+=== macro defined again
+is: src/main.rs:2 function
+--- src/main.rs
+#[allow(unused_macros)] macro_rules! go { () => { panic!() } }
+macro_rules! go { () => { run() } }
+fn run() {}
+fn main() { go!(); } //? go
+
+=== macro between two definitions
+is: src/main.rs:3 function
+--- src/main.rs
+fn run() {}
+fn main() {
+    macro_rules! go { () => { run() } }
+    go!(); //? go
+    #[allow(unused_macros)] macro_rules! go { () => { panic!() } }
+}
+
+=== function that only one build has
+none: line 2 or 4, by the features
+--- src/main.rs
+#[cfg(feature = "fast")]
+fn go() {}
+#[cfg(not(feature = "fast"))]
+fn go() {}
+fn main() { go(); } //? go
+
+=== function that only a test build has
+is: src/lib.rs:4 function
+--- Cargo.toml
+[package]
+name = "shop"
+version = "0.1.0"
+edition = "2021"
+--- src/lib.rs
+#[cfg(not(test))]
+fn go() {}
+#[cfg(test)]
+fn go() {}
+pub fn run() { go(); }
+#[test]
+fn t() { go(); } //? go
+
+=== function of the prelude that the file replaces
+is: src/main.rs:1 function
+--- src/main.rs
+fn drop(_: i32) {}
+fn main() { drop(1); } //? drop
+
+=== function of the prelude
+is: external std::mem::drop
+--- src/main.rs
+fn main() { drop(1); } //? drop
+
+=== function of the standard library
+is: external std::mem::swap
+--- src/main.rs
+use std::mem;
+fn main() { let (mut a, mut b) = (1, 2); mem::swap(&mut a, &mut b); } //? mem::swap
+
+=== result of a function
+is: src/main.rs:2 function
+--- src/main.rs
+struct A;
+impl A { fn go(&self) {} }
+fn make() -> A { A }
+fn main() { make().go(); } //? make().go
+
+=== result of new
+is: src/main.rs:4 function
+--- src/main.rs
+struct A;
+impl A {
+    fn new() -> Self { A }
+    fn go(&self) {}
+}
+fn main() {
+    let a = A::new();
+    a.go(); //? a.go
+}
+
+=== item that a macro of the file makes
+none: the function that the macro makes
+--- src/main.rs
+macro_rules! make { ($n:ident) => { fn $n() {} } }
+make!(go);
+fn main() { go(); } //? go
+
+=== name of a loop label beside a local
+is: src/main.rs:2 name
+--- src/main.rs
+fn main() {
+    let a = 1;
+    'a: loop { println!("{}", a); break 'a; } //? a
+}

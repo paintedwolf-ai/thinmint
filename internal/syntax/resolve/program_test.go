@@ -1,0 +1,180 @@
+package resolve
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// broken is a table that panics on one name.
+type broken struct{ rows }
+
+func (b broken) Ambient(_, name string) bool {
+	if name == "boom" {
+		panic("no such name")
+	}
+	return false
+}
+
+// A file that cannot be linked counts as one that was not read. The others keep
+// their answers.
+func TestFileThatCannotBeLinked(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"go.mod":  "module ex.com/m\n",
+		"a.go":    "package m\n\nfunc own() {}\n\nfunc F() {\n\town() //1\n\tother() //2\n}\n",
+		"b/b.go":  "package b\n\nimport \"x.org/check\"\n\nfunc G() { check.Do(); boom.Do() }\n",
+		"c/c.go":  "package c\n\nimport \"ex.com/m/b\"\n\nfunc H() {\n\tb.G() //3\n}\n",
+		"b/ok.go": "package b\n\nfunc G2() {}\n",
+	}
+	trees, support := parsed(t, files)
+	p := New(trees, support, broken{}, nil)
+	if failed := p.Failed(); len(failed) != 1 || !strings.Contains(failed["b/b.go"], "no such name") {
+		t.Fatalf("failed: %v", failed)
+	}
+	expect(t, p, "a.go", []want{{"//1", "own", "a.go:3 function"}, {"//2", "other", "unknown"}})
+	expect(t, p, "c/c.go", []want{{"//3", "b.G", "unknown"}})
+
+	files["b/b.go"] = strings.Replace(files["b/b.go"], "boom", "calm", 1)
+	trees, support = parsed(t, files)
+	p = New(trees, support, broken{}, nil)
+	if failed := p.Failed(); len(failed) != 0 {
+		t.Fatalf("failed: %v", failed)
+	}
+	expect(t, p, "c/c.go", []want{{"//3", "b.G", "b.go:5 function"}})
+}
+
+// Files that pass on each other's names are asked once for each name, however
+// many ways lead to them.
+func TestWildcardsInACircle(t *testing.T) {
+	t.Parallel()
+	const many = 14
+	files := map[string]string{"t.py": "from m_0 import *\nhas()  #1\nnone()  #2\n"}
+	for i := range many {
+		var b strings.Builder
+		for j := range many {
+			if i != j {
+				fmt.Fprintf(&b, "from m_%d import *\n", j)
+			}
+		}
+		if i == 5 {
+			b.WriteString("def has(): pass\n")
+		}
+		files[fmt.Sprintf("m_%d.py", i)] = b.String()
+	}
+	p := project(t, nil, files)
+	for _, w := range []want{{"#1", "has", "m_5.py:14 function"}, {"#2", "none", "unknown"}} {
+		q := p.query()
+		if got := said(q.identity(at(t, p, "t.py", w.mark, w.text))); got != w.is {
+			t.Errorf("%s: got %s, want %s", w.text, got, w.is)
+		}
+		if q.steps > 40*many {
+			t.Errorf("%s took %d questions", w.text, q.steps)
+		}
+	}
+}
+
+// A name that comes round a circle of files from one that is asked late counts
+// as much as one that is asked first.
+func TestWildcardsInTwoCircles(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"t.py": "from a import *\ng()  #1\n",
+		"a.py": "from c import *\nfrom b import *\n",
+		"b.py": "from d import *\nfrom c import *\n",
+		"c.py": "from b import *\n",
+		"d.py": "def g(): pass\n",
+	})
+	expect(t, p, "t.py", []want{{"#1", "g", "d.py:1 function"}})
+	expect(t, p, "c.py", nil)
+}
+
+// What an answer assumes stays with everything that is built on it.
+func TestAssumptionsReachEveryAnswer(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"third_party/kit/__init__.py": "class Kit:\n    def go(self): pass\nSIZE = 3\n",
+		"test_it.py": `import kit
+class Mine(kit.Kit): pass
+def f():
+    k = kit.Kit()
+    k.go()  #1
+    use(kit.SIZE)  #2
+    Mine()  #3
+    m = Mine()
+    m.go()  #4
+`,
+	}
+	check := func(files map[string]string, want bool) {
+		p := project(t, nil, files)
+		found := func(what string, assumed []Assumption) {
+			t.Helper()
+			if want != (len(assumed) > 0) || want && assumed[0].Reason != DirectorySearched {
+				t.Errorf("%s assumes %v, want %v", what, assumed, want)
+			}
+		}
+		name := func(mark, text string) syntax.Node { return at(t, p, "test_it.py", mark, text) }
+		found("the member", p.Identity(name("#1", "k.go")).Assumed)
+		found("the type", p.Type(name("#1", "k")).Assumed)
+		fns, _, assumed := p.Functions(name("#1", "k.go"))
+		if len(fns) != 1 {
+			t.Errorf("%d functions", len(fns))
+		}
+		found("the functions", assumed)
+		if _, ok := p.Constant(name("#2", "kit.SIZE")); ok {
+			c, _ := p.Constant(name("#2", "kit.SIZE"))
+			found("the constant", c.Assumed)
+		}
+		_, _, assumed = p.Lineage(p.Identity(name("#3", "Mine")).Decl)
+		found("the lineage", assumed)
+		found("the inherited member", p.Identity(name("#4", "m.go")).Assumed)
+	}
+	check(files, true)
+	files["kit/__init__.py"] = files["third_party/kit/__init__.py"]
+	delete(files, "third_party/kit/__init__.py")
+	check(files, false)
+}
+
+func TestImports(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"go.mod":           "module ex.com/m\n",
+		"b/b.go":           "package b\n",
+		"b/more.go":        "package b\n",
+		"b/b_test.go":      "package b\n",
+		"a.go":             "package m\n\nimport (\n\t\"ex.com/m/b\"\n\t\"fmt\"\n)\n",
+		"lost.go":          "package m\n\nimport \"ex.com/m/none\"\n",
+		"shop/__init__.py": "",
+		"shop/tax.py":      "from . import cart\n",
+		"shop/cart.py":     "RATE = 1\n",
+		"t.py":             "import os\nfrom shop.cart import RATE\n",
+		"dyn.py":           "import importlib\nimportlib.import_module(name)\n",
+		"calm.py":          "import importlib\nimportlib.invalidate_caches()\n",
+	})
+	for name, w := range map[string]struct {
+		files    string
+		complete bool
+	}{
+		"a.go": {"b/b.go b/more.go", true}, "lost.go": {"", false}, "b/b.go": {"", true},
+		"shop/tax.py": {"shop/__init__.py shop/cart.py", true}, "t.py": {"shop/__init__.py shop/cart.py", true},
+		"dyn.py": {"", false}, "calm.py": {"", true}, "none.py": {"", false},
+	} {
+		if files, complete := p.Imports(name); strings.Join(files, " ") != w.files || complete != w.complete {
+			t.Errorf("%s loads %v, complete %v; want %s, %v", name, files, complete, w.files, w.complete)
+		}
+	}
+}
+
+// An import by name comes before every wildcard, whatever that one supplies.
+func TestNamedImportBeforeStaticWildcards(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"shop/ATest.java": "package shop;\n\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nimport static com.example.Other.*;\n\nclass ATest {\n  @Test //1\n  void runs() {}\n}\n",
+	})
+	id := p.Identity(at(t, p, "shop/ATest.java", "//1", "Test"))
+	if said(id) != "external org.junit.jupiter.api.Test" || len(id.Assumed) > 0 {
+		t.Errorf("got %s (%s), assumed %v", said(id), id.Reason, id.Assumed)
+	}
+}

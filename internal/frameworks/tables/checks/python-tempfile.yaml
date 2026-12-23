@@ -1,0 +1,9 @@
+# https://docs.python.org/3/library/tempfile.html
+framework: python
+surfaces: [py]
+bind: [{import: tempfile}]
+names:
+  TemporaryDirectory: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  NamedTemporaryFile: TemporaryDirectory
+  TemporaryFile: TemporaryDirectory
+  SpooledTemporaryFile: TemporaryDirectory

@@ -1,0 +1,59 @@
+# https://nodejs.org/api/assert.html. A text as the second argument of throws is the
+# message. An object there is matched by its members, which has no row.
+# The loose checks use ==, except that NaN equals NaN.
+framework: node:assert
+surfaces: [js, ts, tsx]
+bind:
+- import: "node:assert"
+- import: "node:assert.default"
+- import: assert
+- import: assert.default
+throws: node:assert.AssertionError
+failure: throw
+names:
+  ok: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}
+  default: ok
+  strictEqual: {effect: check, kind: identity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  notStrictEqual: {effect: check, kind: nonidentity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  deepStrictEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, same_type]}
+  notDeepStrictEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, same_type]}
+  match: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex}
+  doesNotMatch: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex, negates: next}
+  partialDeepStrictEqual: {effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, partial, in_order, same_type]}
+  ifError: {effect: check, kind: absent, subject: {argument: 0}, nulls: ["null", undefined]}
+  throws:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_fail}
+  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}], use: must_fail}
+  - {takes: {types: [any, class]}, effect: check, subject: {argument: 0}, operands: [{failure: 1}, {message: 2}], use: must_fail}
+  - {takes: {types: [any, pattern]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], use: must_fail, syntax: regex, view: text}
+  rejects: throws
+  doesNotThrow:
+  - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_not_fail}
+  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}], use: must_not_fail}
+  doesNotReject: doesNotThrow
+  fail:
+  - {takes: {count: [0, 1]}, effect: failure, operands: [{message: 0}]}
+  - {takes: {count: [3, 4, 5]}, effect: failure, operands: [{arguments: 0}, {expected: 1}, {message: 2}, {operator: 3}, {arguments: {rest: 4}}]}
+  equal: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [loose]}
+  notEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [loose]}
+  deepEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, loose]}
+  notDeepEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, loose]}
+  strict: ok
+  strict.ok: ok
+  strict.strictEqual: strictEqual
+  strict.notStrictEqual: notStrictEqual
+  strict.deepStrictEqual: deepStrictEqual
+  strict.notDeepStrictEqual: notDeepStrictEqual
+  strict.match: match
+  strict.doesNotMatch: doesNotMatch
+  strict.partialDeepStrictEqual: partialDeepStrictEqual
+  strict.ifError: ifError
+  strict.throws: throws
+  strict.rejects: throws
+  strict.doesNotThrow: doesNotThrow
+  strict.doesNotReject: doesNotThrow
+  strict.fail: fail
+  strict.equal: strictEqual
+  strict.notEqual: notStrictEqual
+  strict.deepEqual: deepStrictEqual
+  strict.notDeepEqual: notDeepStrictEqual

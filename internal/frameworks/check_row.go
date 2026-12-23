@@ -9,87 +9,231 @@ import (
 // CheckRow is what a name does to a value or a test: a check, a step of a
 // chain, or another effect.
 type CheckRow struct {
-	Effect    string       `doc:"effect,required" oneof:"check step failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
-	Kind      Kind         `doc:"kind"`
-	Compares  []Comparison `doc:"compares"`
-	Proper    bool         `doc:"proper"`
-	Whole     bool         `doc:"whole"`                                        // for pattern: it matches all of the text
-	Syntax    string       `doc:"syntax" oneof:"regex wildcard"`                // for pattern
-	TypeMatch string       `doc:"accepts_type" oneof:"exact subtype supertype"` // for type
-	Nulls     []string     `doc:"nulls" oneof:"null undefined"`
+	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
+	Meaning
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
 	View     string    `doc:"view" oneof:"message size type text status file"`
 	Use      string    `doc:"use" oneof:"value must_fail must_not_fail must_end must_have holds_checks"`
 	Has      string    `doc:"has" oneof:"output symbol change time result warning"` // for must_have
+	Gathers  bool      `doc:"gathers"`                                              // for holds_checks: a failed check does not end the block
 	Operands []Operand `doc:"operands"`
 
 	Failure   string `doc:"failure" oneof:"throw record end_function end_test end_process unknown"`
-	Throws    string `doc:"throws"` // the full name of the type that is thrown
+	Throws    string `doc:"throws"`   // the full name of the type that is thrown
+	Recorded  bool   `doc:"recorded"` // the test has failed before the throw, so catching it does not help
 	Block     string `doc:"block" oneof:"function inline"`
-	Evaluated string `doc:"evaluated" oneof:"run compile"`
+	Evaluated string `doc:"evaluated" oneof:"run compile end verified"`
 
-	Negates string   `doc:"negates" oneof:"next rest"`
-	Settles string   `doc:"settles" oneof:"value failure"`
-	Joins   string   `doc:"joins" oneof:"and or"`
-	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder"`
-	Yields  string   `doc:"yields"` // the chain that continues here
-	Words   []string `doc:"words"`  // links that pass the subject on
+	Chaining
 
 	SkipWhen   string   `doc:"skip_when" oneof:"true false unknown"`
 	Accepts    []string `doc:"accepts"` // the failure types that protects handles
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
+	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
 
-	Replaces *Source `doc:"replaces"`
-	During   string  `doc:"during" oneof:"block test until open"`
-	Ends     string  `doc:"ends" oneof:"this all"`
-	Original string  `doc:"original" oneof:"called not_called by"`
-	Sets     string  `doc:"sets" oneof:"value once implementation failure"`
+	Doubling
 
 	Takes   *Takes             `doc:"takes"`   // for one of several alternatives
 	Options []Option[CheckRow] `doc:"options"` // what other arguments change
 }
 
+// Meaning is what a check states of its subject.
+type Meaning struct {
+	Kind         Kind         `doc:"kind"`
+	Compares     []Comparison `doc:"compares"`
+	Proper       bool         `doc:"proper"`
+	Whole        bool         `doc:"whole"`                                        // for pattern: it matches all of the text
+	Syntax       string       `doc:"syntax" oneof:"regex wildcard"`                // for pattern
+	TypeMatch    string       `doc:"accepts_type" oneof:"exact subtype supertype"` // for type
+	Boxes        bool         `doc:"boxes"`                                        // for type: a primitive has the type of its wrapper
+	Zero         bool         `doc:"zero"`                                         // for empty: null, false, zero and a text that is false are empty too
+	Nulls        []string     `doc:"nulls" oneof:"null undefined"`
+	Combines     string       `doc:"combines" oneof:"max sum"` // two tolerances
+	Each         bool         `doc:"each"`                     // every element of the subject must pass
+	NeverAccepts []string     `doc:"never_accepts"`            // for must_fail: failures that pass through
+}
+
+// Chaining is what a name does to the chain that it stands in.
+type Chaining struct {
+	Negates string   `doc:"negates" oneof:"next rest"`
+	Negated string   `doc:"negated" oneof:"each"`          // for contains: when negated, none of the values is present
+	Settles string   `doc:"settles" oneof:"value failure"` // with sets or on a double: the promise that it gives
+	Joins   string   `doc:"joins" oneof:"and or"`
+	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference result given record"`
+	Yields  string   `doc:"yields"`                     // the chain that continues here
+	Gives   string   `doc:"gives"`                      // the chain of what a resource binds or a decorator passes on
+	Members string   `doc:"members" oneof:"same fixed"` // a member without a row is another value of the chain that gives names, or yields
+	Words   []string `doc:"words"`                      // links that pass the subject on
+}
+
+// Doubling is what a name replaces, and for how long.
+type Doubling struct {
+	Replaces *Target `doc:"replaces"`
+	During   string  `doc:"during" oneof:"block test until open"`
+	Ends     string  `doc:"ends" oneof:"this all"`
+	Original string  `doc:"original" oneof:"called not_called by"`
+	Sets     string  `doc:"sets" oneof:"value results implementation failure binding original"`
+	Once     bool    `doc:"once"`                                 // what is set holds for one call
+	Others   string  `doc:"others" oneof:"fail expected ignored"` // what a call does that no expected call accepts
+	Raises   bool    `doc:"raises"`                               // for sets: results: a failure among them is raised
+	Clears   bool    `doc:"clears"`                               // the calls made before it no longer count
+}
+
+// Assigned reports whether the row is about an assignment to its name, and means
+// nothing where the name is read.
+func (r *CheckRow) Assigned() bool {
+	at := Source{From: "assigned"}
+	return slices.ContainsFunc(r.Operands, func(o Operand) bool { return slices.Contains(o.At, at) }) ||
+		slices.ContainsFunc(r.Options, func(o Option[CheckRow]) bool { return slices.Contains(o.At, at) })
+}
+
 // raises fills in the type that a failing check throws, where the row and its
 // options do not say.
 func (r *CheckRow) raises(name string) {
-	if r.Failure == "throw" && r.Throws == "" {
+	if r.Failure == "throw" && r.Throws == "" && r.Effect != "skip" {
 		r.Throws = name
 	}
-	for _, o := range r.Options {
+	for i, o := range r.Options {
 		o.row.raises(name)
+		if slices.Contains(o.sets, "failure") && !slices.Contains(o.sets, "throws") {
+			r.Options[i].sets = append(slices.Clone(o.sets), "throws")
+		}
 	}
 }
 
 func (r *CheckRow) takes() *Takes               { return r.Takes }
 func (r *CheckRow) options() []Option[CheckRow] { return r.Options }
+func (r *CheckRow) receiver() Receiver          { return r.Receiver }
+
+// compared lists the kinds that match elements or values.
+var compared = []Kind{Equal, NotEqual, Lt, Le, Gt, Ge, Within, Outside, Contains, Excludes, HasKey, LacksKey, OneOf, NoneOf, Subset, Superset, Prefix, Suffix, Pattern, Interaction, Snapshot}
+
+// fault is something that no row may state, with what to say of it.
+type fault struct {
+	found bool
+	says  string
+}
 
 func (r *CheckRow) validate(n *docload.Node) error {
-	matches := slices.ContainsFunc(r.Operands, func(o Operand) bool { return o.Role == "matcher" })
+	for _, faults := range [][]fault{r.kindFaults(), r.subjectFaults(), r.chainFaults(), r.effectFaults()} {
+		for _, f := range faults {
+			if f.found {
+				return n.Errorf("%s", f.says)
+			}
+		}
+	}
+	return nil
+}
+
+func (r *CheckRow) has(roles ...Role) bool {
+	return slices.ContainsFunc(r.Operands, func(o Operand) bool { return slices.Contains(roles, o.Role) })
+}
+
+func (r *CheckRow) isNot(effects ...string) bool { return !slices.Contains(effects, r.Effect) }
+
+func (r *CheckRow) kindFaults() []fault {
 	var bounds []Operand
+	tolerances := 0
 	for _, o := range r.Operands {
-		if o.Role == "bound" && (r.Kind == Within || r.Kind == Outside || o.Included != nil) {
+		if o.Role == AsTolerance {
+			tolerances++
+		}
+		if o.Role == AsBound && (r.Kind == Within || r.Kind == Outside || o.Included != nil) {
 			bounds = append(bounds, o)
 		}
 	}
-	switch {
-	case r.Effect == "check" && r.Kind == "" && r.Use == "" && r.Constrains == "" && !matches:
-		return n.Errorf("a check needs a kind, a use, a matcher or what it constrains")
-	case r.Effect != "check" && r.Kind != "":
-		return n.Errorf("only a check has a kind")
-	case r.Kind != Pattern && (r.Whole || r.Syntax != ""):
-		return n.Errorf("whole and syntax belong to kind: pattern")
-	case r.Kind != Type && r.TypeMatch != "":
-		return n.Errorf("accepts_type belongs to kind: type")
-	case (r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || slices.ContainsFunc(bounds, func(o Operand) bool { return o.Included == nil }):
-		return n.Errorf("within and outside take two bounds, each with included, and nothing else does")
-	case r.Throws != "" && r.Failure != "throw":
-		return n.Errorf("throws belongs to failure: throw")
-	case r.Returns == "holder" && r.Yields == "":
-		return n.Errorf("returns: holder needs yields")
-	case (r.Has != "") != (r.Use == "must_have"):
-		return n.Errorf("use: must_have needs has, and nothing else takes it")
+	open := slices.ContainsFunc(bounds, func(o Operand) bool { return o.Included == nil })
+	return []fault{
+		{r.Effect == "check" && r.Kind == "" && r.Use == "" && r.Constrains == "" && !r.has(AsMatcher), "a check needs a kind, a use, a matcher or what it constrains"},
+		{r.isNot("check", "comparison") && r.Kind != "", "only a check or a comparison has a kind"},
+		{r.Compares != nil && !slices.Contains(compared, r.Kind), "compares belongs to a kind that matches values"},
+		{r.Effect == "comparison" && r.Kind == "", "a comparison needs a kind"},
+		{slices.Contains(r.Compares, "partial") && r.Kind != Superset, "compares: partial belongs to kind: superset"},
+		{count(r.Compares, "loose", "identical", "own", "method") > 1, "loose, identical, own and method exclude each other"},
+		{count(r.Compares, "deep", "elements") > 1, "deep and elements exclude each other"},
+		{slices.Contains(r.Compares, "same_size") && r.Kind != Superset && r.Kind != Subset, "compares: same_size belongs to kind: superset or subset"},
+		{r.Zero && r.Kind != Empty && r.Kind != Nonempty, "zero belongs to kind: empty or nonempty"},
+		{r.Proper && r.Kind != Subset && r.Kind != Superset, "proper belongs to kind: subset or superset"},
+		{r.Nulls != nil && r.Kind != Absent && r.Kind != Present, "nulls belongs to kind: absent or present"},
+		{r.Kind != Pattern && (r.Whole || r.Syntax != ""), "whole and syntax belong to kind: pattern"},
+		{r.Kind != Type && r.Use != "must_fail" && r.TypeMatch != "", "accepts_type belongs to kind: type or use: must_fail"},
+		{r.TypeMatch == "supertype" && r.Use == "must_fail", "a failure is of the class itself or of a subtype"},
+		{r.Kind != Type && r.Boxes, "boxes belongs to kind: type"},
+		{r.Kind != Contains && r.Negated != "", "negated belongs to kind: contains"},
+		{(r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || open, "within and outside take two bounds, each with included, and nothing else does"},
+		{r.Combines != "" && tolerances != 2, "combines belongs to a check with two tolerances"},
+		{r.has(AsPosition) && r.Kind != Interaction, "position belongs to kind: interaction"},
+		{r.has(AsCount) && r.Kind != Interaction && r.Constrains != "count" && r.isNot("step"), "count belongs to kind: interaction, a step or constrains: count"},
+		{r.Constrains == "count" && !r.has(AsCount), "constrains: count needs a count"},
 	}
-	return nil
+}
+
+func (r *CheckRow) subjectFaults() []fault {
+	block := slices.ContainsFunc(r.Subject, func(s Source) bool { return s.From == "block" })
+	return []fault{
+		{r.View != "" && r.isNot("check", "comparison", "step"), "only a check, a comparison or a step has a view"},
+		{r.Use != "" && r.isNot("check", "comparison", "step", "protects"), "only a check, a step and what protects have a use"},
+		{(r.Has != "") != (r.Use == "must_have"), "use: must_have needs has, and nothing else takes it"},
+		{slices.ContainsFunc(r.Subject, func(s Source) bool { return s.From == "rest" && s.Several }) && r.Use != "holds_checks", "several functions belong to use: holds_checks"},
+		{r.Each && r.isNot("check", "comparison", "step"), "only a check, a comparison or a step looks at each element"},
+		{r.Gathers && r.Use != "holds_checks", "gathers belongs to use: holds_checks"},
+		{r.NeverAccepts != nil && r.Use != "must_fail", "never_accepts belongs to use: must_fail"},
+		{r.Block != "" && !block, "block belongs to a row whose subject can be a block"},
+		{r.has(AsMatcher) && r.isNot("check", "comparison", "step", "double", "wildcard"), "nothing asks a matcher here"},
+		{r.has(AsKey) && r.isNot("check", "comparison"), "only a check compares a key"},
+		{r.has(AsHandler) && r.isNot("protects"), "a handler belongs to effect: protects"},
+		{r.has(AsCondition) && r.SkipWhen == "" && r.CallsBack != "when", "nothing asks the condition"},
+	}
+}
+
+func (r *CheckRow) chainFaults() []fault {
+	return []fault{
+		{(r.Negates != "" || r.Evaluated != "") && r.isNot("check", "comparison", "step"), "negates and evaluated belong to a check or a step"},
+		{(r.Evaluated == "end" || r.Evaluated == "verified") && r.isNot("check"), "evaluated: end and verified belong to a check"},
+		{r.Effect == "verify" && len(r.Subject) == 0, "effect: verify needs the double as its subject, or none for every double"},
+		{r.Settles != "" && r.isNot("check", "comparison", "step", "double"), "settles belongs to a check, a step or a double"},
+		{r.Joins != "" && r.isNot("step") && !r.has(AsMatcher), "joins belongs to a step, or to a check of several matchers"},
+		{(r.Returns != "" || r.Yields != "") && !r.isNot("skip", "failure"), "nothing uses what a skip or a failure returns"},
+		{r.Effect == "comparison" && r.Returns != "passed" && r.Returns != "difference", "a comparison returns passed or difference"},
+		{r.Effect != "comparison" && r.Returns == "difference", "only a comparison returns a difference"},
+		{r.Returns == "holder" && r.Yields == "", "returns: holder needs yields"},
+		{r.Returns == "result" && !slices.Contains([]string{"must_not_fail", "must_end", "must_have", "holds_checks"}, r.Use), "returns: result belongs to a check that runs its subject"},
+		{r.Members != "" && r.Yields == "" && r.Gives == "", "members needs yields or gives"},
+		{r.Gives != "" && r.isNot("double", "scoped_state"), "gives belongs to what replaces a value for a while"},
+		{r.Returns == "record" && r.isNot("step"), "only a step returns the record of a double"},
+		{r.Words != nil && r.Yields == "" && r.isNot("step"), "words belong to a step or beside yields"},
+	}
+}
+
+func (r *CheckRow) effectFaults() []fault {
+	double := r.Replaces != nil || r.During != "" || r.Ends != "" || r.Original != "" || r.Sets != "" || r.Clears
+	return []fault{
+		{r.Failure != "" && r.isNot("check", "failure", "skip", "verify"), "only a check, a failure or a verify fails, and a skip leaves in the same ways"},
+		{r.Effect == "skip" && (r.Failure == "" || r.Failure == "record"), "a skip says by its failure how it leaves"},
+		{r.Recorded && (r.Failure != "throw" || r.Effect == "skip"), "recorded belongs to what fails by a throw"},
+		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
+		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
+		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},
+		{r.SkipWhen != "" && r.isNot("skip"), "skip_when belongs to effect: skip"},
+		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},
+		{r.CallsBack == "when" && !r.has(AsCondition), "calls_back: when needs a condition"},
+		{r.has(AsResult) && r.Sets == "", "a result needs sets"},
+		{r.Others != "" && (r.isNot("double", "step") || r.Replaces != nil), "others belongs to a double that is a value, or to a step on it"},
+		{r.Raises && r.Sets != "results", "raises belongs to sets: results"},
+		{r.Once && (r.Sets == "" || r.Sets == "results" || r.Sets == "binding"), "once belongs to what a double does when it is called"},
+		{double && r.isNot("double", "step", "scoped_state", "ambient"), "only what replaces a value says what it replaces, and for how long"},
+	}
+}
+
+// count returns how many of the words are present.
+func count(in []Comparison, words ...Comparison) int {
+	n := 0
+	for _, w := range words {
+		if slices.Contains(in, w) {
+			n++
+		}
+	}
+	return n
 }
