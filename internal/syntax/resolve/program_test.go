@@ -166,3 +166,46 @@ func TestImports(t *testing.T) {
 		}
 	}
 }
+
+// Each write reads what the ones before it gave, and none of them is sure to
+// have run. Without what is remembered the work grows with the factorial.
+func TestManyWritesThatReadTheirVariable(t *testing.T) {
+	t.Parallel()
+	const many = 25
+	for name, w := range map[string]struct{ head, start string }{
+		"of the tree":   {"class List:\n    def a(self): return self\n    def end(self): pass\n", "List()"},
+		"stated result": {"class List:\n    def a(self) -> \"List\": return self\n    def end(self): pass\n", "List()"},
+		"outside":       {"from lib import start\n", "start()"},
+		"parameter":     {"", "given"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var b strings.Builder
+			fmt.Fprintf(&b, "%sdef run(given, on):\n    x = %s\n", w.head, w.start)
+			for range many {
+				b.WriteString("    if on:\n        x = x.a()\n")
+			}
+			b.WriteString("    x.end()  #1\n")
+			p := project(t, nil, map[string]string{"t.py": b.String()})
+			q := p.query()
+			if got := said(q.identity(at(t, p, "t.py", "#1", "x.end"))); got != "unknown" && got != "t.py:3 function" {
+				t.Errorf("got %s", got)
+			}
+			if q.steps > 200*many {
+				t.Errorf("%d writes took %d questions", many, q.steps)
+			}
+		})
+	}
+}
+
+// An import by name comes before every wildcard, whatever that one supplies.
+func TestNamedImportBeforeStaticWildcards(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"shop/ATest.java": "package shop;\n\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nimport static com.example.Other.*;\n\nclass ATest {\n  @Test //1\n  void runs() {}\n}\n",
+	})
+	id := p.Identity(at(t, p, "shop/ATest.java", "//1", "Test"))
+	if said(id) != "external org.junit.jupiter.api.Test" || len(id.Assumed) > 0 {
+		t.Errorf("got %s (%s), assumed %v", said(id), id.Reason, id.Assumed)
+	}
+}
