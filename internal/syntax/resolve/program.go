@@ -1,6 +1,8 @@
 package resolve
 
 import (
+	"fmt"
+	"maps"
 	"runtime"
 	"slices"
 	"strings"
@@ -13,20 +15,26 @@ import (
 // Program links the trees of one scan. It is safe for concurrent use, and
 // remembers its answers.
 type Program struct {
-	names  Names
-	paths  *paths
-	unread []string
-	files  map[string]*file
-	order  []*file // by path
+	names   Names
+	paths   *paths
+	unread  []string
+	failed  map[string]string // the files that could not be linked, with the reason
+	linking string            // the file that is being linked
+	files   map[string]*file
+	order   []*file // by path
 
-	top     *space              // what files declare under their packages and namespaces
-	byDir   map[string][]*space // the modules that directories make
-	extends map[string][]*added // additions to other types, by the last part of the type's name
-	globals map[string][]*decl  // variables of the whole program
-	members map[string][]*decl  // assignments to members, by the member's name
+	top      *space              // what files declare under their packages and namespaces
+	byDir    map[string][]*space // the modules that directories make
+	extends  map[string][]*added // additions to other types, by the last part of the type's name
+	globals  map[string][]*decl  // variables of the whole program
+	members  map[string][]*decl  // assignments to members, by the member's name
+	modules  *modules
+	packages map[string]string // the names of packages outside the tree, by path
+	refined  map[string]bool   // members that some file changes for those that ask for it
 
 	answers sync.Map // ask to Identity
-	lines   sync.Map // the node of a class to []step
+	lines   sync.Map // line to []step
+	loads   sync.Map // *file to map[*file]arrival
 	words   func() map[string][]syntax.Node
 	heirs   func() heirs
 }
@@ -38,13 +46,45 @@ type added struct {
 
 // New links trees. support holds files that are not source, by path, such as
 // go.mod and Cargo.toml. unread lists the source files that have no tree. What
-// one of them may declare is unknown, and not outside the tree.
+// one of them may declare is unknown, and not outside the tree. A file that
+// cannot be linked counts as one of those too, and Failed gives the reason.
 func New(trees []*syntax.Tree, support map[string][]byte, names Names, unread []string) *Program {
-	p := &Program{
-		names: names, files: map[string]*file{}, order: make([]*file, len(trees)),
-		byDir: map[string][]*space{}, extends: map[string][]*added{}, globals: map[string][]*decl{}, members: map[string][]*decl{},
+	failed := map[string]string{}
+	for {
+		p, why := linked(trees, support, names, unread)
+		if why == "" {
+			p.failed = failed
+			return p
+		}
+		failed[p.linking] = why
+		unread = append(slices.Clone(unread), p.linking)
+		trees = slices.DeleteFunc(slices.Clone(trees), func(t *syntax.Tree) bool { return t.Path() == p.linking })
 	}
-	parallel(len(trees), func(i int) { p.order[i] = newFile(trees[i]) })
+}
+
+// Failed gives the files that could not be linked, with the reason.
+func (p *Program) Failed() map[string]string { return maps.Clone(p.failed) }
+
+// linked links trees, or stops with the reason at the file that p.linking names.
+func linked(trees []*syntax.Tree, support map[string][]byte, names Names, unread []string) (p *Program, why string) {
+	p = &Program{
+		names: names, files: map[string]*file{}, order: make([]*file, len(trees)),
+		byDir: map[string][]*space{}, extends: map[string][]*added{}, globals: map[string][]*decl{}, members: map[string][]*decl{}, refined: map[string]bool{},
+	}
+	failed := make([]string, len(trees))
+	parallel(len(trees), func(i int) {
+		defer func() { failed[i] = reason(recover()) }()
+		p.order[i] = newFile(trees[i])
+	})
+	if i := slices.IndexFunc(failed, func(why string) bool { return why != "" }); i >= 0 {
+		p.linking = trees[i].Path()
+		return p, failed[i]
+	}
+	defer func() {
+		if why = reason(recover()); why != "" && p.linking == "" {
+			panic(why) // no file is the cause
+		}
+	}()
 	slices.SortFunc(p.order, func(a, b *file) int { return strings.Compare(a.path, b.path) })
 	known := make([]string, len(p.order))
 	for i, f := range p.order {
@@ -54,10 +94,21 @@ func New(trees []*syntax.Tree, support map[string][]byte, names Names, unread []
 	p.paths = newPaths(append(known, unread...), support)
 	p.unread = unread
 	p.link()
+	p.grow()
 	p.rename()
 	p.words = sync.OnceValue(p.index)
 	p.heirs = sync.OnceValue(p.inherit)
-	return p
+	p.settle()
+	p.rename()
+	p.heirs = sync.OnceValue(p.inherit)
+	return p, ""
+}
+
+func reason(cause any) string {
+	if cause == nil {
+		return ""
+	}
+	return fmt.Sprintf("the file could not be linked: %v", cause)
 }
 
 func parallel(n int, do func(int)) {
@@ -83,6 +134,7 @@ func parallel(n int, do func(int)) {
 func (p *Program) link() {
 	p.top = &space{}
 	for _, f := range p.order {
+		p.linking = f.path
 		for _, d := range f.added {
 			name := lastName(d.typ)
 			p.extends[name] = append(p.extends[name], &added{d, f})
@@ -92,6 +144,9 @@ func (p *Program) link() {
 		}
 		for name, ds := range f.members {
 			p.members[name] = append(p.members[name], ds...)
+		}
+		for _, name := range f.refined {
+			p.refined[name] = true
 		}
 		if f.shares() {
 			p.top.within(f.packageName()).declare(f, f.root)
@@ -103,11 +158,12 @@ func (p *Program) link() {
 	}
 }
 
-// rename gives each import the name that the package in the tree states, where
-// the path of a directory does not say it.
+// rename gives each import the name that the package states, or that its
+// uses prove, where the path of a directory does not say it.
 func (p *Program) rename() {
 	q := p.query()
 	for _, f := range p.order {
+		p.linking = f.path
 		if f.rules.ImportPath.By != language.Directory {
 			continue
 		}
@@ -116,12 +172,18 @@ func (p *Program) rename() {
 				continue
 			}
 			id := q.imports(f, d.from)
-			if id.space == nil || id.space.name == "" || id.space.name == d.name {
+			name := ""
+			if id.space != nil {
+				name = id.space.name
+			} else if f.namedByPath(d, id) {
+				name = p.packages[id.Module]
+			}
+			if name == "" || name == d.name {
 				continue
 			}
 			names := f.scopes[d.home].names
 			names[d.name] = slices.DeleteFunc(names[d.name], func(other *decl) bool { return other == d })
-			d.name = id.space.name
+			d.name = name
 			names[d.name] = append(names[d.name], d)
 		}
 	}
