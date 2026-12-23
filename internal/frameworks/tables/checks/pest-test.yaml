@@ -1,0 +1,13 @@
+# What a test of Pest must throw: src/PendingCalls/TestCall.php. A text alone is a class if one has that name,
+# and a message if not.
+framework: pest
+surfaces: [php]
+bind: [{chain: pest-test}, {chain: pest-suite}]
+failure: throw
+throws: \PHPUnit\Framework\ExpectationFailedException
+names:
+  throws:
+  - {takes: {count: [1], types: [class]}, effect: check, use: must_fail, never_accepts: [\PHPUnit\Framework\Exception], operands: [{failure: 0}]}
+  - {takes: {count: [2], types: [class, text]}, effect: check, kind: contains, view: message, use: must_fail, never_accepts: [\PHPUnit\Framework\Exception], operands: [{failure: 0}, {expected: 1}]}
+  fails:
+  - {takes: {count: [0]}, effect: check, use: must_fail, operands: [{failure: {value: \PHPUnit\Framework\AssertionFailedError}}]}

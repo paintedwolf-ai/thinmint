@@ -1,0 +1,8 @@
+framework: rust
+surfaces: [rs]
+bind:
+- {ambient: true, space: macro}
+names:
+  test: {registers: test, by: annotation, result: failure}
+  ignore: {by: annotation, modifies: [skip]}
+  should_panic: {by: annotation, modifies: [must_fail]}
