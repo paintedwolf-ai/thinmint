@@ -185,7 +185,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				break
 			}
 			observationSites(v, related)
-			trace := v.kind
+			trace := v.says()
 			if v.check != nil {
 				trace += ", independent expectation = " + string(v.independent)
 			}
@@ -195,6 +195,9 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			}
 			rejKind, groundSpan := rejectingKindForConstraintObservation(a.fileTests, v, alt)
 			assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
+			if v.part.v != nil {
+				assumptions = "Local to this operation and its modeled uses in this test. The alternative stands for " + v.part.v.Raw + " and satisfies every modeled check on it."
+			}
 			groundSite := ""
 			if groundSpan.Path != "" {
 				related(groundSpan)
@@ -491,6 +494,13 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		f.ID = digest(m.Rule.ID, owner, bindingKey(data, f, g.Declaration.Path))
 		f.key, f.cases = f.ID, cases
 		_, f.whole = data.(*[]*graph.Test)
+		for _, t := range cases {
+			for _, as := range t.Assumed {
+				if !slices.Contains(f.Assumed, as) {
+					f.Assumed = append(f.Assumed, as)
+				}
+			}
+		}
 		g.Findings = append(g.Findings, f)
 	}
 }
@@ -637,7 +647,7 @@ func positiveConstantCause(c *graph.Check) string {
 		op := c.Operands[0]
 		switch {
 		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
-			return "un-awaited coroutine or async result is always truthy"
+			return "un-awaited coroutine, async result or generator is always truthy"
 		case op.Kind == "collection":
 			return "non-empty tuple or collection literal is always truthy"
 		case op.Kind == "member" || op.Kind == "id":

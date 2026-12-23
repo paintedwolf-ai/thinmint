@@ -705,7 +705,7 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 // unmodeled, or when no bounded candidate passes all constraints. The gap
 // names a use that blocked replay.
 func replayConstraintObservation(a *arena, v *constraintObservation) (answer, replayGap, bool) {
-	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed {
+	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed || v.result.Mutated {
 		return answer{}, replayGap{}, false
 	}
 	var owner *graph.Test
@@ -718,11 +718,15 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 	if owner == nil || owner.Skipped || !owner.ChecksClosed() || !owner.Supports(v.result) || len(owner.Checks) > 256 {
 		return answer{}, replayGap{}, false
 	}
-	ans, ok := replayAlternativeForSubject(a, owner, v.result)
+	subject := v.result
+	if v.part.v != nil {
+		subject = v.part.v
+	}
+	ans, ok := replayAlternativeForSubject(a, owner, subject)
 	if !ok {
 		return answer{}, replayGap{}, false
 	}
-	if gap, blocked := replayGapFor(a, owner, v.result, ans.Kind); blocked {
+	if gap, blocked := replayGapFor(a, owner, subject, ans.Kind); blocked {
 		return answer{}, gap, false
 	}
 	return ans, replayGap{}, true

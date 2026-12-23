@@ -1,0 +1,84 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
+
+// finish turns the paths that reached the end and those that left into facts. A
+// path states what runs if the calls and checks before it complete, so the ways
+// out that only cleanup saw are not paths of the test.
+func (w *state) finish() {
+	paths, incomplete := slices.Clone(w.now.paths), []path(nil)
+	for _, l := range w.out {
+		if l.exit.Implicit || l.exit.Check != nil && !l.exit.Certain {
+			incomplete = append(incomplete, l.flow.paths...)
+		} else {
+			paths = append(paths, l.flow.paths...)
+		}
+	}
+	if len(paths) == 0 {
+		paths = incomplete
+	}
+	h := &histories{both: map[*event]told{}}
+	for _, p := range (merging{&w.ways}).merge(flow{paths, w.now.env}).paths {
+		w.test.Paths = append(w.test.Paths, h.facts(p))
+	}
+	if h.full {
+		w.limit("path size limit")
+		for _, p := range w.test.Paths {
+			p.Unknown, p.Merged = true, true
+		}
+	}
+	w.test.MarkTruncatingLoops()
+	is := w.skipped()
+	w.test.Skipped = w.test.Skipped || is == yes
+	w.test.MaySkip = !w.test.Skipped && is == perhaps
+}
+
+// facts lists the events of a path in order.
+func (h *histories) facts(p path) *graph.Path {
+	history := h.of(p.last, nil)
+	events := history.events
+	out := &graph.Path{Unknown: p.unknown, Merged: history.open}
+	stopped := map[*graph.Exit]bool{}
+	for _, what := range events {
+		if c, ok := what.(caught); ok {
+			stopped[c.exit] = true
+		}
+	}
+	for _, what := range events {
+		switch e := what.(type) {
+		case *graph.Check:
+			out.Checks = append(out.Checks, e)
+		case *graph.Operation:
+			out.Operations = append(out.Operations, e)
+			if e.Unknown {
+				out.Assumptions = append(out.Assumptions, e)
+			}
+		case *graph.Region:
+			out.Regions = append(out.Regions, e)
+		case *graph.Visit:
+			out.Visits = append(out.Visits, e)
+		case graph.Span:
+			out.Steps = append(out.Steps, e)
+		case *graph.Exit:
+			if stopped[e] {
+				copied := *e
+				copied.Caught = true
+				e = &copied
+			}
+			out.Exits = append(out.Exits, e)
+		}
+	}
+	guard(p, out)
+	return out
+}
+
+// guard names the condition a path depends on, if there is just one.
+func guard(p path, out *graph.Path) {
+	if t := p.turned; t != nil && t.of != nil && t.before == nil && len(out.Visits) == 0 && !out.HasCaughtFailure() {
+		out.Guard, out.TookThen = t.of, t.truth
+	}
+}

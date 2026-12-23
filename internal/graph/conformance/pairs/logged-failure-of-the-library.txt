@@ -1,0 +1,207 @@
+obligation: "A test that only logs whether a call failed drops a check if the call is of production code. The failure of a library call is no result under test."
+pairs:
+- surface: go
+  rule: T408
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+    waits: "after the switch: a fact that says that a call is of the library of the language"
+  unknown:
+    expect: [unknown]
+- surface: py
+  rule: T408
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    waits: "after the switch: a fact that says that a call is of the library of the language"
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- go/positive/shop.go --
+package shop
+
+import "bytes"
+
+func Export(to *bytes.Buffer) error {
+	_, err := to.WriteString("total")
+	return err
+}
+
+func Total(n int) int { return n + 1 }
+-- go/positive/shop_test.go --
+package shop
+
+import (
+	"bytes"
+	"log"
+	"net/http"
+	"testing"
+)
+
+func request() *http.Request {
+	req, _ := http.NewRequest("GET", "/", nil)
+	var buf bytes.Buffer
+	err := Export(&buf)
+	if err != nil {
+		log.Printf("no request: %v", err)
+	}
+	if req == nil {
+		panic("no request")
+	}
+	return req
+}
+
+func TestTotal(t *testing.T) {
+	request()
+	if Total(1) != 2 {
+		t.Fatal("wrong")
+	}
+}
+-- go/control/shop.go --
+package shop
+
+import "bytes"
+
+func Export(to *bytes.Buffer) error {
+	_, err := to.WriteString("total")
+	return err
+}
+
+func Total(n int) int { return n + 1 }
+-- go/control/shop_test.go --
+package shop
+
+import (
+	"bytes"
+	"log"
+	"net/http"
+	"testing"
+)
+
+func request() *http.Request {
+	req, _ := http.NewRequest("GET", "/", nil)
+	var buf bytes.Buffer
+	err := req.Write(&buf)
+	if err != nil {
+		log.Printf("no request: %v", err)
+	}
+	if req == nil {
+		panic("no request")
+	}
+	return req
+}
+
+func TestTotal(t *testing.T) {
+	request()
+	if Total(1) != 2 {
+		t.Fatal("wrong")
+	}
+}
+-- go/unknown/shop.go --
+package shop
+
+func Total(n int) int { return n + 1 }
+-- go/unknown/shop_test.go --
+package shop
+
+import (
+	"bytes"
+	"log"
+	"net/http"
+	"testing"
+
+	"example.org/wire"
+)
+
+func request() *http.Request {
+	req, _ := http.NewRequest("GET", "/", nil)
+	var buf bytes.Buffer
+	err := wire.Export(&buf)
+	if err != nil {
+		log.Printf("no request: %v", err)
+	}
+	if req == nil {
+		panic("no request")
+	}
+	return req
+}
+
+func TestTotal(t *testing.T) {
+	request()
+	if Total(1) != 2 {
+		t.Fatal("wrong")
+	}
+}
+-- py/positive/shop.py --
+def export(name):
+    return len(name)
+
+
+def total(n):
+    return n + 1
+-- py/positive/test_shop.py --
+import os
+
+from shop import export, total
+
+
+def prepare():
+    status = export("total")
+    if status != 0:
+        print("not ready", status)
+    if status is None:
+        raise RuntimeError("no status")
+
+
+def test_total():
+    prepare()
+    assert total(1) == 2
+-- py/control/shop.py --
+def export(name):
+    return len(name)
+
+
+def total(n):
+    return n + 1
+-- py/control/test_shop.py --
+import os
+
+from shop import export, total
+
+
+def prepare():
+    status = os.system("total")
+    if status != 0:
+        print("not ready", status)
+    if status is None:
+        raise RuntimeError("no status")
+
+
+def test_total():
+    prepare()
+    assert total(1) == 2
+-- py/unknown/shop.py --
+def total(n):
+    return n + 1
+-- py/unknown/test_shop.py --
+import wire
+
+from shop import total
+
+
+def prepare():
+    status = wire.export("total")
+    if status != 0:
+        print("not ready", status)
+    if status is None:
+        raise RuntimeError("no status")
+
+
+def test_total():
+    prepare()
+    assert total(1) == 2

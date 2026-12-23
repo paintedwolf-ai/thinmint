@@ -1,0 +1,432 @@
+package lower
+
+import (
+	"slices"
+	"strconv"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// trial is one run of a test, with one row of inputs and all that the framework
+// runs around it.
+type trial struct {
+	*walker
+	*lifecycle.Test
+	row    *lifecycle.Row
+	self   *graph.Value                 // the object that the test and its hooks belong to
+	filled map[syntax.Node]*graph.Value // what an annotation passes to the test
+	given  map[syntax.Node]*graph.Value // what each provider gave, which runs once for a test
+}
+
+// inside is what a function runs where it hands over control: at one node, or
+// at a yield.
+type inside struct {
+	at   syntax.Node
+	run  func(v *graph.Value) *graph.Value
+	ran  bool
+	held *cleaning // the ways out of it, until the function ends
+}
+
+// walk reads a test, and the tests in started that it starts.
+func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started map[syntax.Node]*lifecycle.Test) *walker {
+	surface := t.Declaration.Tree().Surface()
+	relies := &reliance{}
+	l = l.noting(relies)
+	values := &maker{&graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}}
+	places := newMemory()
+	w := &walker{state{
+		Lowerer:   l,
+		relies:    relies,
+		family:    &family{started: started, ran: map[syntax.Node][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
+		maker:     values,
+		memory:    places,
+		knowledge: knowledge{values, kinds{l.meanings, &surface.Rules, surface.Name}},
+		scope: scope{
+			ways:  ways{maker: values, memory: places, now: flow{paths: []path{{}}, env: &env{}}, bounds: bounds{reached: map[string]bool{}}},
+			names: l.meanings,
+		},
+	}}
+	if t.Framework != "" {
+		w.runners = []string{t.Framework}
+	}
+	w.describes(t, row, index)
+	w.region = w.newRegion("body", t.Declaration, nil)
+	w.frame = w.globals
+	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}, given: map[syntax.Node]*graph.Value{}}).run()
+	body := t.Body
+	if !body.Valid() {
+		body = t.Declaration
+	}
+	w.relies.add(t.Assumed...)
+	closing{w}.closes(body)
+	share(w.members, w.perhaps)
+	for _, one := range w.members {
+		one.BuildFlows()
+	}
+	return w
+}
+
+// describes names a test and says where it is.
+func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
+	if row != nil {
+		w.test.Name += "[" + strconv.Itoa(index) + "]"
+	}
+	for _, s := range t.Scopes {
+		w.test.Container = append(w.test.Container, s.Name)
+	}
+	w.test.Span = w.span(t.Declaration)
+}
+
+func (t *trial) run() {
+	for _, g := range t.Gaps {
+		reason := g.Reason
+		if reason == "" {
+			reason = "something around the test is outside the tree"
+		}
+		t.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+	}
+	if t.Lenient != nil && !t.Lenient.Never {
+		t.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
+	}
+	t.fileCode()
+	t.annotations()
+	t.gate()
+	if n := len(t.Scopes); n > 0 && t.Scopes[n-1].Node.Kind() == syntax.Class {
+		t.self = t.made(t.Scopes[n-1].Node, "id")
+		t.self.AlwaysTruthy = true
+		id := resolve.Identity{Outcome: resolve.Definite, Decl: t.Scopes[n-1].Node}
+		t.about[t.self] = about{instance: &id}
+	}
+	t.afterwards(func() { t.level(t.Before, t.After) })
+	t.printed()
+}
+
+// fileCode runs the statements of the file that can end or skip its tests.
+func (t *trial) fileCode() {
+	for _, n := range t.Declaration.Tree().Root().All(syntax.PartItems) {
+		if t.skipsAt(n) {
+			t.walker.run(n)
+		}
+	}
+}
+
+// skipsAt says that a statement holds a call that skips, outside every
+// function.
+func (t *trial) skipsAt(n syntax.Node) bool {
+	switch n.Kind() {
+	case syntax.Function, syntax.Lambda, syntax.Class:
+		return false
+	case syntax.Call:
+		if e, ok := t.asRow(n); ok && slices.ContainsFunc(e.Steps, func(s checks.Step) bool { return s.Row.Effect == "skip" }) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(n.Children(), t.skipsAt)
+}
+
+// annotations reads the rows of what stands on the test and on the classes
+// around it, where a row does more than the lifecycle says.
+func (t *trial) annotations() {
+	for _, a := range t.annotated() {
+		if e, ok := t.asRow(a); ok && !slices.ContainsFunc(e.Steps, ofDouble) && slices.ContainsFunc(e.Steps, open) {
+			t.reading().steps(a, e)
+		}
+	}
+}
+
+// annotated lists what stands on the test and on the classes around it, from
+// the nearest to the furthest.
+func (t *trial) annotated() []syntax.Node {
+	on := []syntax.Node{t.Declaration}
+	for _, s := range slices.Backward(t.Scopes) {
+		on = append(on, s.Node)
+	}
+	var out []syntax.Node
+	for _, n := range on {
+		if !n.Valid() || n.Kind() == syntax.Module {
+			continue
+		}
+		for _, a := range slices.Backward(n.All(syntax.PartAnnotations)) {
+			if v := a.One(syntax.PartValue); v.Valid() {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
+// replaced keeps the doubles that annotations make in place while the test
+// runs. The nearest one begins first.
+func (t *trial) replaced(run func()) {
+	var made []*double
+	for _, a := range t.annotated() {
+		if a.Kind() == syntax.Call {
+			if e, ok := t.asRow(a); !ok || !slices.ContainsFunc(e.Steps, ofDouble) {
+				continue
+			}
+		} else if a.Kind() != syntax.Name {
+			continue
+		}
+		for _, d := range (stage{&t.state}).among(t.eval(a), map[*graph.Value]bool{}) {
+			if !slices.Contains(made, d) {
+				made = append(made, d)
+			}
+			t.filled[a], t.filled[a.Parent()] = d.value, d.value
+		}
+	}
+	if len(made) == 0 {
+		run()
+		return
+	}
+	t.around(t.Declaration, made, run)
+}
+
+// gate leaves the test on every path where a condition keeps it from running.
+func (t *trial) gate() {
+	skip := func() { t.sometimes(func() { t.leave(leaving{by: bySkip, settled: true}, t.Declaration) }) }
+	if t.Runs.Never {
+		return
+	}
+	when := t.Runs.When
+	if !t.Runs.Runs && len(when) == 0 {
+		when = []lifecycle.Condition{{Is: true}}
+	}
+	for _, c := range when {
+		v := t.eval(c.At)
+		if v == nil {
+			v = t.made(t.Declaration, "id")
+			v.Unknown = true
+		}
+		base := t.fork()
+		runs, not := t.split(v)
+		if !c.Is {
+			runs, not = not, runs
+		}
+		t.now = not
+		skip()
+		t.now = t.join(base, runs)
+	}
+}
+
+// level runs the hooks before the test, the test, and the hooks after it, which
+// also run if the test leaves. A hook that runs around the test holds all that
+// is further in.
+func (t *trial) level(before, after []lifecycle.Hook) {
+	base := t.fork()
+	inner := func() { t.body() }
+	for i, h := range before {
+		if !h.Around.Valid() {
+			t.hook(h, nil)
+			continue
+		}
+		at := slices.IndexFunc(after, func(a lifecycle.Hook) bool { return a.Around == h.Around })
+		within, outer := after, []lifecycle.Hook(nil)
+		if at >= 0 {
+			within, outer = after[:at], after[at+1:]
+		}
+		after = outer
+		inner = func() {
+			in := &inside{at: h.Around, run: func(*graph.Value) *graph.Value {
+				t.level(before[i+1:], within)
+				return nil
+			}}
+			t.hook(h, in)
+			if !in.ran {
+				t.unknown(unknown{reason: "where a hook runs the test", at: h.Body, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+				in.run(nil)
+			}
+		}
+		break
+	}
+	if len(after) == 0 {
+		inner()
+		return
+	}
+	out := t.watch(t.Declaration, inner)
+	t.cleanup(base, out, func() {
+		for _, h := range after {
+			t.in("cleanup", h.Body, false, func() { t.hook(h, nil) })
+		}
+	})
+}
+
+func (t *trial) hook(h lifecycle.Hook, in *inside) {
+	f := &frame{function: functionAround(h.Body), up: t.globals, caller: t.globals, self: t.self, inside: in}
+	t.activate(f, func() *graph.Value {
+		t.receive(f)
+		t.inputs(h.Inputs, func() { t.eval(h.Body) })
+		return nil
+	})
+}
+
+// receive gives the parameter for the current object its value.
+func (t *trial) receive(f *frame) {
+	if r := f.function; r.Valid() && t.self != nil {
+		call{walker: t.walker, at: r}.passSelf(&closure{node: r, self: t.self})
+	}
+}
+
+// body runs the test itself.
+func (t *trial) body() {
+	if !t.Body.Valid() {
+		t.unknown(unknown{reason: "the body is outside the tree", at: t.Declaration, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+		return
+	}
+	run := func() {
+		f := &frame{function: functionAround(t.Body), up: t.globals, self: t.self}
+		f.target = &target{node: f.function, frame: f}
+		t.ends = f.target
+		var v *graph.Value
+		t.inputsOf(f, func() { v = t.activate(f, func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) }) })
+		t.judge(v)
+	}
+	for _, s := range judged(checks.Expression{Steps: t.Expects}).Steps {
+		body := run
+		run = func() { t.reading().extent(s, body) }
+	}
+	t.replaced(run)
+}
+
+// inputsOf binds the row and the inputs of the test in its own activation.
+func (t *trial) inputsOf(f *frame, rest func()) {
+	outer := t.place
+	t.place = place{frame: f}
+	t.receive(f)
+	if t.row != nil {
+		for _, c := range t.row.Cells {
+			v := t.cell(c, t.row)
+			t.test.Parameters = append(t.test.Parameters, v)
+			if c.Target.Valid() {
+				t.bind(c.Target, v)
+			}
+		}
+	}
+	t.inputs(t.Inputs, rest)
+	t.place = outer
+}
+
+func (w *walker) cell(c lifecycle.Cell, row *lifecycle.Row) *graph.Value {
+	var v *graph.Value
+	if c.Value.Valid() {
+		v = w.eval(c.Value)
+	}
+	if v == nil {
+		v = w.made(row.At, "text")
+		v.Raw, v.Unknown = strconv.Quote(c.Text), true
+	}
+	return v
+}
+
+// inputs gives each input its value and then runs the rest. A provider that
+// yields runs the rest in its middle.
+func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
+	if len(inputs) == 0 {
+		rest()
+		return
+	}
+	in, place := inputs[0], t.place
+	next := func(v *graph.Value) *graph.Value {
+		outer := t.place
+		t.place = place
+		if v != nil && in.Target.Valid() {
+			t.bind(in.Target, v)
+		}
+		t.inputs(inputs[1:], rest)
+		t.place = outer
+		return nil
+	}
+	if in.Through == "lazy" {
+		t.lazy[in.Name] = &in
+		if in.Eager {
+			t.supply(in.Name)
+		}
+		next(nil)
+		return
+	}
+	if fn := in.Provider; fn.Valid() && (fn.Kind() == syntax.Function || fn.Kind() == syntax.Lambda) {
+		if v, ok := t.given[in.Provider]; ok {
+			next(v)
+			return
+		}
+		t.provider(in, func(v *graph.Value) *graph.Value {
+			t.given[in.Provider] = v
+			return next(v)
+		})
+		return
+	}
+	next(t.supplied(in))
+}
+
+// supplied is the value of an input that no function of the project makes.
+func (t *trial) supplied(in lifecycle.Input) *graph.Value {
+	if in.Provider.Valid() {
+		return t.eval(in.Provider)
+	}
+	if v := t.filled[in.Filled]; v != nil {
+		return v
+	}
+	at := in.Target
+	if !at.Valid() {
+		at = t.Declaration
+	}
+	v := t.made(at, "id")
+	v.Raw = in.Name
+	if in.Provided == "" {
+		v.Unknown = true
+		return v
+	}
+	v.AlwaysTruthy = !slices.Contains(t.rules.OperatorUser, "truth")
+	v.TestingHandle = t.Handle(t.test.Lang, in.Provided)
+	t.about[v] = about{instance: &resolve.Identity{Outcome: resolve.External, Module: in.Provided}, perTest: !in.Shared}
+	return v
+}
+
+func (t *trial) provider(in lifecycle.Input, next func(*graph.Value) *graph.Value) {
+	f := &frame{function: in.Provider, up: t.globals, caller: t.globals, self: t.self}
+	if t.summary(in.Provider).generates {
+		f.inside = &inside{run: next}
+	}
+	v := t.activate(f, func() (v *graph.Value) {
+		t.receive(f)
+		t.inputs(in.Inputs, func() { v = t.bodyOf(in.Provider) })
+		return v
+	})
+	if f.inside == nil {
+		next(v)
+	} else if !f.inside.ran {
+		t.unknown(unknown{reason: "where a provider hands over its value", at: in.Provider, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+		next(nil)
+	}
+}
+
+// printed checks the output that the declaration of the test states.
+func (t *trial) printed() {
+	if t.Prints == nil || !t.now.live() {
+		return
+	}
+	c := t.newCheck(t.Declaration, "condition")
+	c.Fatal = true
+	t.record(c)
+}
+
+// judge reads what the framework does with the value that the body returns.
+func (t *trial) judge(v *graph.Value) {
+	if v == nil || !t.now.live() {
+		return
+	}
+	switch t.Result {
+	case lifecycle.ResultTruth:
+		c := t.newCheck(t.Body, "truthy", v)
+		c.Fatal = true
+		t.compared(c, v)
+		t.record(c)
+	case lifecycle.ResultFailure, lifecycle.ResultSettles, lifecycle.ResultUnknown:
+		if t.about[v].literal == nil {
+			t.unknown(unknown{reason: "what the test returns can fail it", at: t.Body, extent: graph.CallExtent, reach: []*graph.Value{v}, mayCheck: true, mayExit: true})
+		}
+	}
+}

@@ -627,7 +627,7 @@ func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool
 	switch c.Variant {
 	case "root_failure", "any":
 		return true, true
-	case "unknown_failure", "warning":
+	case "warning":
 		return false, false
 	}
 	if len(c.ExpectedFailures) == 0 {

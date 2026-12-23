@@ -1,4 +1,4 @@
-obligation: "A loop over pairs unpacks each element"
+obligation: "A check of a part that a loop unpacks is about the value it went over"
 pairs:
 - surface: py
   rule: T703
@@ -8,6 +8,7 @@ pairs:
     fails: LC07
   control:
     expect: [match]
+    fails: LC07
     value: ""
   unknown:
     expect: [unknown]
@@ -21,7 +22,7 @@ def test_subject():
     r = compute(1)
     assert isinstance(r, str)
     for a, b in [r]:
-        pass
+        assert a == "o"
 -- py/control/prod.py --
 def compute(x):
     return "ok"
@@ -33,7 +34,7 @@ def test_subject():
     assert isinstance(r, str)
     n = "ok"
     for a, b in [n]:
-        pass
+        assert a == "o"
 -- py/unknown/prod.py --
 def compute(x):
     return "ok"
@@ -44,4 +45,4 @@ def test_subject():
     r = compute(1)
     assert isinstance(r, str)
     for a, b in [pick_elsewhere(r)]:
-        pass
+        assert a == "o"

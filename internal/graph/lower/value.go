@@ -1,0 +1,625 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// The kinds of value that the walk itself looks at.
+const (
+	expressionKind = "expression"
+	collectionKind = "collection"
+	spreadKind     = "spread"
+	pairKind       = "pair"
+	functionKind   = "function"
+)
+
+// value is what a node gives where a value is needed. If it gives none, what
+// stands there is unknown.
+func (w *walker) value(n syntax.Node) *graph.Value {
+	v := w.eval(n)
+	if v == nil && n.Valid() && w.now.live() {
+		v = w.made(n, "id")
+		v.Unknown = true
+	}
+	return v
+}
+
+// run evaluates a statement.
+func (w *walker) run(n syntax.Node) *graph.Value {
+	before := len(w.temps)
+	w.statement = n
+	v := w.eval(n)
+	for _, s := range w.temps[before:] {
+		w.now.env.set(s, nil, 0)
+	}
+	w.temps = w.temps[:before]
+	return v
+}
+
+// eval evaluates a node and returns its value, or nil if it has none.
+func (w *walker) eval(n syntax.Node) *graph.Value {
+	if !n.Valid() || w.exhausted() {
+		return nil
+	}
+	if in := w.frame.inside; in != nil && !in.ran && (n == in.at || !in.at.Valid() && n.Kind() == syntax.Yield) {
+		var v *graph.Value
+		if n.Kind() == syntax.Yield {
+			v = w.eval(n.One(syntax.PartValue))
+		}
+		return w.handOver(in, v)
+	}
+	unread := unreadIn(n)
+	if n.Kind() == syntax.Exit {
+		w.opaques(unread) // nothing comes after it
+		unread = nil
+	}
+	var v *graph.Value
+	if skipsSome(n) {
+		v = operators{w}.optionalChain(n, func() *graph.Value { return w.node(n) })
+	} else {
+		v = w.node(n)
+	}
+	if k := n.Kind(); v != nil && (k == syntax.Call || k == syntax.Member) && !w.about[v].from.Valid() {
+		known := w.about[v]
+		known.from = n
+		w.about[v] = known
+	}
+	w.opaques(unread)
+	return v
+}
+
+func (w *walker) opaques(unread []syntax.Node) {
+	for _, u := range unread {
+		w.opaque(u)
+	}
+}
+
+// unreadIn lists what no rule read of a node, and of the parts that are not
+// evaluated by themselves.
+func unreadIn(n syntax.Node) []syntax.Node {
+	out := n.All(syntax.PartUnread)
+	for _, c := range n.Children() {
+		switch c.Kind() {
+		case syntax.Arm, syntax.Handler, syntax.Pattern, syntax.Entry, syntax.Argument, syntax.Parameter:
+			out = append(out, unreadIn(c)...)
+		}
+	}
+	return out
+}
+
+// node has one function for each kind.
+func (w *walker) node(n syntax.Node) *graph.Value {
+	switch n.Kind() {
+	case syntax.Block:
+		return w.blockItems(n)
+	case syntax.Binding:
+		return binder{w}.binding(n)
+	case syntax.Branch:
+		return w.branch(n)
+	case syntax.Loop:
+		return w.loop(n)
+	case syntax.Exit:
+		return w.exit(n)
+	case syntax.Try:
+		return w.try(n)
+	case syntax.Resource:
+		return w.resource(n, n.All(syntax.PartItems))
+	case syntax.Defer:
+		return w.deferUntilEnd(n)
+	case syntax.Yield:
+		return w.yield(n)
+	case syntax.Lambda:
+		return functions{w}.lambda(n)
+	case syntax.Function:
+		return functions{w}.nested(n)
+	case syntax.Class:
+		return functions{w}.class(n)
+	case syntax.Call:
+		return w.call(n)
+	case syntax.Spawn:
+		return w.spawn(n)
+	case syntax.Await:
+		return w.await(n)
+	case syntax.Opaque, syntax.Loss:
+		return w.opaque(n)
+	}
+	return w.simple(n)
+}
+
+// simple reads the kinds that only make a value.
+func (w *walker) simple(n syntax.Node) *graph.Value {
+	switch n.Kind() {
+	case syntax.Argument, syntax.Entry:
+		return w.eval(n.One(syntax.PartValue))
+	case syntax.Name:
+		return w.read(n)
+	case syntax.Literal:
+		return w.literal(n, n.Literal())
+	case syntax.Template:
+		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
+	case syntax.Collection:
+		return w.collection(n)
+	case syntax.Member:
+		return w.member(n)
+	case syntax.Index:
+		return w.index(n)
+	case syntax.OperatorNode:
+		return operators{w}.operator(n)
+	case syntax.Conversion:
+		return w.conversion(n)
+	case syntax.Range:
+		return w.derived(n, "interval", w.all([]syntax.Node{n.One(syntax.PartFrom), n.One(syntax.PartTo), n.One(syntax.PartStep)})...)
+	case syntax.Comprehension:
+		return w.comprehension(n)
+	case syntax.Type:
+		return w.made(n, "type")
+	}
+	return nil // a declaration, which does nothing where it stands
+}
+
+// blockItems runs the items of a block. Its value is that of the last one.
+func (w *walker) blockItems(n syntax.Node) *graph.Value {
+	var last *graph.Value
+	items := n.All(syntax.PartItems)
+	run := func() {
+		for at, i := range items {
+			switch i.Kind() {
+			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Exit:
+				w.record(w.span(i))
+			}
+			last = w.run(i)
+			if at < len(items)-1 || !w.valued(n) {
+				w.dropped(i, last)
+			}
+		}
+	}
+	defers := slices.ContainsFunc(items, func(i syntax.Node) bool {
+		return i.Kind() == syntax.Defer && i.Attr(syntax.AttrUntil) == "block"
+	})
+	if n.Label() == "" && !defers {
+		run()
+		return last
+	}
+	base := w.fork()
+	to := &target{node: n, frame: w.frame}
+	outer := w.block
+	w.block = to
+	w.targets = append(w.targets, to)
+	left := w.exits(func() {
+		out := w.watch(n, run)
+		w.cleanup(base, out, func() { w.runDeferred(to) })
+	})
+	w.targets = w.targets[:len(w.targets)-1]
+	w.block = outer
+	w.take(base, left, func(l *leaving) bool { return l.to == to })
+	return last
+}
+
+func (w *walker) all(nodes []syntax.Node) []*graph.Value {
+	var out []*graph.Value
+	for _, n := range nodes {
+		if v := w.value(n); v != nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// read gives what a name holds. A name that the walk has not seen written keeps
+// one value, so that two reads of it agree.
+func (w *walker) read(n syntax.Node) *graph.Value {
+	id := w.Identity(n)
+	if id.Outcome == resolve.Unknown && w.lazy[n.Name()] != nil {
+		return w.supply(n.Name())
+	}
+	if id.Binding == (resolve.Binding{}) {
+		v := w.made(n, "id")
+		w.declared(v, id, nil)
+		return v
+	}
+	s := w.slotOf(id.Binding)
+	if v := w.now.env.get(s); v != nil {
+		known := w.about[v]
+		known.read = true
+		w.about[v] = known
+		return v
+	}
+	v := w.first(n, id)
+	w.discover(s, v)
+	return v
+}
+
+// supply makes a lazy value when it is first read, and gives it again after.
+func (w *walker) supply(name string) *graph.Value {
+	in := w.lazy[name]
+	s := w.slotOf(resolve.Binding{Scope: in.Target, Name: name})
+	if v := w.now.env.get(s); v != nil {
+		return v
+	}
+	var v *graph.Value
+	switch p := in.Provider; {
+	case p.Valid() && (p.Kind() == syntax.Function || p.Kind() == syntax.Lambda):
+		v = call{walker: w, at: p}.enter(&closure{node: p, up: w.globals, self: w.frame.self})
+	case p.Valid():
+		v = w.eval(p)
+	}
+	if v == nil {
+		v = w.made(in.Target, "id")
+		v.Unknown = true
+	}
+	w.put(w.now.env, s, v)
+	return v
+}
+
+// first is the value of a variable that nothing on these paths has written.
+func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
+	if w.importedLate(id) {
+		v := w.made(n, "id")
+		v.Unknown = true
+		return v
+	}
+	if c, ok := w.Constant(n); ok && c.Literal.Complete {
+		v := w.literal(n, c.Literal)
+		v.Unknown = v.Unknown || w.replaced && id.Decl.Valid() && !id.Decl.Has(syntax.IsConstant)
+		return v
+	}
+	v := w.made(n, "id")
+	w.declared(v, id, nil)
+	w.dependsOnMachine(v, n)
+	known := w.about[v]
+	known.outside = id.Decl.Valid()
+	w.about[v] = known
+	return v
+}
+
+// importedLate says that code imports a name while it runs, after a double has
+// stood in its place. What it then has depends on when that was.
+func (w *state) importedLate(id resolve.Identity) bool {
+	if id.Outcome != resolve.Definite || !id.Binding.Scope.Valid() || id.Binding.Scope.Kind() == syntax.Module {
+		return false
+	}
+	return slices.ContainsFunc(w.standing.begun, func(d *double) bool {
+		at := d.at.name
+		return at.Scope.Valid() && at.Scope != id.Binding.Scope && at.Name == id.Decl.Name() && id.Decl.Tree() == at.Scope.Tree() && !functionAround(id.Decl.Parent()).Valid()
+	})
+}
+
+// declared notes that a value is a function or class of the project.
+func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
+	if id.Outcome != resolve.Definite {
+		return
+	}
+	switch id.Decl.Kind() {
+	case syntax.Function:
+		v.AlwaysTruthy = len(id.Decl.All(syntax.PartAnnotations)) == 0 // one can make a property of it
+		w.about[v] = about{runs: &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}}
+	case syntax.Class:
+		v.AlwaysTruthy = true
+		w.about[v] = about{class: id.Decl}
+	}
+}
+
+// method notes what a member of an object runs. Which one a method is depends on
+// the class that the object was made from. If that is not known here, it is a
+// method that nothing else can take the place of.
+func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
+	id := w.memberIdentity(n, object)
+	if w.about[object].instance == nil && id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function {
+		fns, complete, _ := w.Functions(n)
+		if !complete || len(fns) != 1 {
+			return
+		}
+		id.Decl = fns[0]
+	}
+	w.declared(v, id, w.itself(object))
+}
+
+// itself is the object that a method gets which is called on a value.
+func (w *knowledge) itself(v *graph.Value) *graph.Value {
+	if of := w.about[v].above; of != nil {
+		return of
+	}
+	return v
+}
+
+// shapeOf says whether a collection is written as a sequence that can grow or as
+// a mapping. An array of a fixed length is neither, nor is a list whose elements
+// come from somewhere else or name their positions.
+func shapeOf(n syntax.Node) (shape graph.ShapeKind) {
+	switch n.Attr(syntax.AttrForm) {
+	case "map":
+		return graph.MappingLiteral
+	case "list":
+		if n.One(syntax.PartType).Valid() && n.One(syntax.PartType).Attr(syntax.AttrForm) == "array" {
+			return shape
+		}
+		if slices.ContainsFunc(n.All(syntax.PartEntries), func(e syntax.Node) bool {
+			return e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" || e.One(syntax.PartKey).Valid()
+		}) {
+			return shape
+		}
+		return graph.SequenceLiteral
+	}
+	return shape
+}
+
+func (w *walker) collection(n syntax.Node) *graph.Value {
+	form := n.Attr(syntax.AttrForm)
+	var parts []*graph.Value
+	for _, e := range n.All(syntax.PartEntries) {
+		if e.Kind() != syntax.Entry {
+			parts = append(parts, w.value(e))
+			continue
+		}
+		value := w.value(e.One(syntax.PartValue))
+		if e.Attr(syntax.AttrSpread) != "" && value != nil {
+			value = w.derived(e, spreadKind, value)
+		}
+		if key := e.One(syntax.PartKey); key.Valid() && value != nil {
+			value = w.pair(e, key, value, form == "map")
+		}
+		parts = append(parts, value)
+	}
+	v := w.derived(n, collectionKind, parts...)
+	v.Type, v.Name, v.ShapeKind = collectionKind, form, shapeOf(n)
+	v.Iterates(w.size(v))
+	w.about[v] = about{record: w.isRecord(n), instance: w.madeOf(n), handed: writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})}
+	all, _ := w.parts(v)
+	for _, p := range all {
+		if p.value != nil && w.about[p.value].literal == nil { // what cannot change needs no note
+			w.containers[p.value] = append(w.containers[p.value], v)
+		}
+	}
+	return v
+}
+
+// writtenAsArgument says that a collection stands in a call as an argument or
+// inside one, where nothing else can hold it.
+func writtenAsArgument(n syntax.Node) bool {
+	for in := n.Parent(); in.Valid(); n, in = in, in.Parent() {
+		switch in.Kind() {
+		case syntax.Argument:
+			return true
+		case syntax.Call:
+			return slices.Contains(in.All(syntax.PartArguments), n)
+		case syntax.Collection, syntax.Entry:
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// varies says that one of some values is not made of literals alone.
+func (w *knowledge) varies(values []*graph.Value, seen map[*graph.Value]bool) bool {
+	return slices.ContainsFunc(values, func(v *graph.Value) bool {
+		switch {
+		case v == nil:
+			return true
+		case seen[v] || w.about[v].literal != nil:
+			return false
+		}
+		seen[v] = true
+		return v.Kind != collectionKind && v.Kind != pairKind || w.varies(v.Args, seen)
+	})
+}
+
+// pair is an entry with a key. A name as a key names a field, but not in a map.
+func (w *walker) pair(e, key syntax.Node, value *graph.Value, inMap bool) *graph.Value {
+	if key.Kind() == syntax.Name && !inMap {
+		v := w.derived(e, pairKind, value)
+		v.Name = key.Name()
+		return v
+	}
+	k := w.value(key)
+	v := w.derived(e, pairKind, k, value)
+	if l := w.about[k].literal; l != nil && l.Complete {
+		v.Name = l.Value
+	}
+	return v
+}
+
+func (w *walker) member(n syntax.Node) *graph.Value {
+	object := n.One(syntax.PartObject)
+	if !object.Valid() {
+		return w.made(n, "id")
+	}
+	o := w.value(object)
+	if o == nil {
+		return nil
+	}
+	operators{w}.skipsNull(n, o)
+	if v, ok := w.recorded(n, o); ok {
+		return v
+	}
+	return w.memberOf(n, o, n.One(syntax.PartName).Name())
+}
+
+// pointee is what a pointer leads to, or the value itself if it is none. What a
+// call gave is what the function had.
+func (w *state) pointee(v *graph.Value) *graph.Value {
+	for w.about[v].stands != nil {
+		v = w.about[v].stands
+	}
+	known := w.about[v]
+	if known.address == nil {
+		return v
+	}
+	if to := w.now.env.get(known.address); to != nil {
+		return to
+	}
+	to := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: known.address.title()})
+	w.discover(known.address, to)
+	return to
+}
+
+// doubt says that a part of an object is not known if a call may have changed the
+// object since the test had it.
+func doubt(part, object *graph.Value) {
+	if object.Unknown && object.PossibleWriter != nil {
+		part.Unknown, part.PossibleWriter = true, object.PossibleWriter
+	}
+}
+
+// standsFor says that a value, read from what a call gave, is what the function
+// had there. A check of it is a check of that call.
+func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
+	known := w.about[held]
+	known.stands = held
+	w.about[v] = known
+	v.Unknown, v.AlwaysTruthy, v.Type = held.Unknown, held.AlwaysTruthy, held.Type
+	w.discover(s, v)
+	return v
+}
+
+// memberOf reads a member of an object, or what was last written to it.
+func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *graph.Value {
+	given := object
+	object = w.pointee(object)
+	s := w.memberSlot(object, name)
+	if n.Kind() == syntax.Member {
+		s, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+	}
+	w.readFrom = s
+	if v := w.now.env.get(s); v != nil {
+		return v
+	}
+	if held := w.entryOf(object, name); held != nil {
+		if w.about[given].stands == nil {
+			return held
+		}
+		v := w.derived(n, "member", given)
+		v.Name = name
+		return standsFor(&w.state, v, held, s)
+	}
+	if object.DoubleAutoMembers {
+		v := w.derived(n, "member", object)
+		v.Name = name
+		w.another(v, object)
+		w.discover(s, v)
+		return v
+	}
+	w.fails("null_member", n)
+	w.fails("member", n)
+	v := w.derived(n, "member", object)
+	v.Name = name
+	doubt(v, object)
+	if n.Kind() == syntax.Member {
+		w.method(v, n, object)
+		w.dependsOnMachine(v, n)
+	}
+	w.discover(s, v)
+	return v
+}
+
+func (w *walker) index(n syntax.Node) *graph.Value {
+	object := w.value(n.One(syntax.PartObject))
+	if object == nil {
+		return nil
+	}
+	operators{w}.skipsNull(n, object)
+	given := object
+	object = w.pointee(object)
+	keys := w.all(n.All(syntax.PartKeys))
+	var held *graph.Value
+	name, ok := w.keyName(keys)
+	if ok {
+		if v := w.now.env.get(w.memberSlot(object, name)); v != nil {
+			return v
+		}
+		held = w.entryOf(object, name)
+		if held != nil && w.about[given].stands == nil {
+			return held
+		}
+	}
+	if held == nil {
+		w.fails("index", n)
+		w.fails("key", n)
+		given = object
+	}
+	v := w.derived(n, "member", append([]*graph.Value{given}, keys...)...)
+	v.ShapeKind = graph.IndexAccess
+	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
+	doubt(v, object)
+	if held != nil {
+		return standsFor(&w.state, v, held, w.memberSlot(object, name))
+	}
+	if ok {
+		w.discover(w.memberSlot(object, name), v)
+	} else {
+		w.someOf[v] = object
+	}
+	return v
+}
+
+// keyName names the slot of an element whose key is a literal.
+func (w *walker) keyName(keys []*graph.Value) (string, bool) {
+	if len(keys) != 1 {
+		return "", false
+	}
+	l := w.about[keys[0]].literal
+	if l == nil || !l.Complete {
+		return "", false
+	}
+	return w.itemKey(l.Form, l.Value), true
+}
+
+func (w *walker) comprehension(n syntax.Node) *graph.Value {
+	base, result := w.fork(), w.temporary()
+	var over *graph.Value
+	none := flow{slices.Clone(w.now.paths), base.push()}
+	w.sometimes(func() {
+		for _, c := range n.All(syntax.PartClauses) {
+			if c.Kind() != syntax.Loop {
+				w.eval(c)
+				continue
+			}
+			over = w.value(c.One(syntax.PartOver))
+			if t := c.One(syntax.PartTarget); t.Valid() {
+				w.bind(t, w.derived(c, "member", over))
+			}
+		}
+		w.set(result, w.eval(n.One(syntax.PartEntry)))
+	})
+	each := w.now.env.get(result)
+	w.now = w.join(base, none, w.now)
+	return w.derived(n, "comprehension", over, each)
+}
+
+func (w *walker) conversion(n syntax.Node) *graph.Value {
+	value := w.value(n.One(syntax.PartValue))
+	if s := n.One(syntax.PartSpec); s.Valid() && contents(s).mayCheck {
+		w.eval(s) // the form of the text is an expression too
+	}
+	if value == nil {
+		return nil
+	}
+	switch n.Attr(syntax.AttrForm) {
+	case "test":
+		if p := n.One(syntax.PartPattern); p.Valid() {
+			v := binder{w}.matches(p, value)
+			w.bind(p, value)
+			return v
+		}
+		return w.expression(n, "is", value, w.eval(n.One(syntax.PartType)))
+	case "present":
+		w.fails("present", n)
+		return value
+	case "checked":
+		w.fails("convert", n)
+		return value
+	}
+	return w.derived(n, "conversion", value)
+}
+
+// dependsOnMachine marks a name that is read, not called, whose value comes from
+// the machine that runs the test, as the platform does.
+func (w *state) dependsOnMachine(v *graph.Value, n syntax.Node) {
+	if row := w.Row(n); row != nil && row.Effect == "ambient" {
+		v.Ambient = true
+	}
+}

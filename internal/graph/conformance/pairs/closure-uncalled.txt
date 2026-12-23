@@ -8,6 +8,7 @@ pairs:
     fails: LC07
   control:
     expect: [match]
+    waits: "after the switch: the checks of a function that nothing calls"
     value: ""
   unknown:
     expect: [unknown]

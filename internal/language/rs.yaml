@@ -145,6 +145,7 @@ rules:
   member.private: ""
   member.accessor: none
   member.promotes: none
+  member.keys: "no"
   member.static: shared
   member.calls: {}
   member.rebinds: []
@@ -188,6 +189,7 @@ rules:
   operator.user: [eq, ne, lt, le, gt, ge, add, sub, mul, div, mod, bit_and, bit_or, bit_xor, shl, shr, not, neg, dereference, text, iterate]
   call.async: deferred
   loop.single: item
+  binding.success: []
   return.last: body
   failure.types: {root: std::any::Any}
   failure.operations: [index, key, divide, overflow]

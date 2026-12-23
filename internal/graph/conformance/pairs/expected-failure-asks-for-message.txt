@@ -1,0 +1,114 @@
+obligation: "Code after an expected failure that also asks for a message or a value runs whenever that check holds."
+pairs:
+- surface: py
+  rule: always_reached
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: always_reached
+  positive:
+    expect: [match]
+    waits: "after the switch: the text that a formatted error has"
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+import pytest
+
+
+def test_a():
+    x = compute(1)
+    with pytest.raises(ValueError, match='bad'):
+        raise ValueError(f'bad {x}')
+    assert compute(1) == 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+import pytest
+
+
+def test_a():
+    with pytest.raises(ValueError, match='bad'):
+        raise KeyError('bad')
+    assert compute(1) == 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+import pytest
+from vendorlib import CheckError
+
+
+def test_a():
+    with pytest.raises(ValueError, match='bad'):
+        raise CheckError('bad')
+    assert compute(1) == 2
+-- go/positive/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/positive/a_test.go --
+package p
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestA(t *testing.T) {
+	x := compute(1)
+	require.PanicsWithError(t, "bad 2", func() { panic(fmt.Errorf("bad %d", x)) })
+	require.Equal(t, 2, compute(1))
+}
+-- go/control/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestA(t *testing.T) {
+	require.PanicsWithValue(t, "bad", func() { panic("good") })
+	require.Equal(t, 2, compute(1))
+}
+-- go/unknown/prod.go --
+package p
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestA(t *testing.T) {
+	require.PanicsWithValue(t, 3, func() { panic(3.0) })
+	require.Equal(t, 2, compute(1))
+}

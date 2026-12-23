@@ -1,0 +1,37 @@
+obligation: "The member of a double that stands for its result is the object that a call gives. A member of the double itself is another one."
+pairs:
+- surface: py
+  rule: T608
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/test_client.py --
+from unittest.mock import MagicMock
+
+
+def test_read():
+    client = MagicMock()
+    client.open.read.return_value = 5
+    assert client.open().read()
+-- py/control/test_client.py --
+from unittest.mock import MagicMock
+
+
+def test_read():
+    client = MagicMock()
+    client.open.return_value.read.return_value = 5
+    assert client.open().read()
+-- py/unknown/test_client.py --
+from unittest.mock import MagicMock
+from fakes import build
+
+
+def test_read():
+    client = MagicMock()
+    client.open = build()
+    assert client.open().read()

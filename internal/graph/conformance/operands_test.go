@@ -1,0 +1,314 @@
+package conformance_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
+
+// spelled writes what a value is: a call with its arguments, a part with what it
+// is taken from, or the literal.
+func spelled(v *graph.Value) string {
+	if v == nil {
+		return "nothing"
+	}
+	if base := graph.ProjectionBase(v); base != nil {
+		if len(v.Args) == 2 {
+			return spelled(base) + "[" + spelled(v.Args[1]) + "]"
+		}
+		return spelled(base) + "." + strings.TrimPrefix(v.Name, ".")
+	}
+	if v.Kind == "call" {
+		var args []string
+		for _, a := range v.Args {
+			args = append(args, spelled(a))
+		}
+		return v.Name + "(" + strings.Join(args, ", ") + ")"
+	}
+	return v.Raw
+}
+
+// stated writes the checks of a test in their order, each with its kind and
+// what it compares. A test without one that may have some gives a question mark.
+func stated(x *graph.Test) string {
+	var out []string
+	for _, c := range x.Checks {
+		s := c.Kind
+		if c.Variant != "" {
+			s += "/" + c.Variant
+		}
+		for i, v := range c.Operands {
+			s += map[bool]string{true: " ", false: ", "}[i == 0] + spelled(v)
+		}
+		out = append(out, s)
+	}
+	if len(out) == 0 && x.Incomplete() {
+		return "?"
+	}
+	return strings.Join(out, "; ")
+}
+
+// What a check compares is found through helpers, hooks, rows, assignments and
+// imports. Each group has a case that differs in one place and says something else.
+func TestWhatAChecksOperandsAre(t *testing.T) {
+	const guard = "package guard\n\nimport \"testing\"\n\nfunc Verify(tb testing.TB, value int) {\n\ttb.Helper()\n\tif value != 42 { tb.Fatalf(\"unexpected %d\", value) }\n}\n"
+	imported := func(body string, more ...string) map[string]string {
+		files := golang("import (\n\t\"testing\"\n\talias \"example.com/shop/guard\"\n)\n\nfunc TestResult(t *testing.T) { " + body + " }\n")
+		files["guard/guard.go"] = guard
+		for i := 0; i < len(more); i += 2 {
+			files[more[i]] = more[i+1]
+		}
+		return files
+	}
+	testify := func(helper, body string) map[string]string {
+		return golang("import (\n\t\"testing\"\n\tverify \"github.com/stretchr/testify/assert\"\n)\n\n" + helper + "\n\nfunc TestValue(ctx *testing.T) { " + body + " }\n")
+	}
+	unit := func(body string) map[string]string {
+		return python("import unittest\n\nclass Base(unittest.TestCase):\n" + body)
+	}
+	package1 := func(files ...string) map[string]string {
+		out := map[string]string{}
+		for i := 0; i < len(files); i += 2 {
+			out[files[i]] = files[i+1]
+		}
+		return out
+	}
+	const reads = "\n    def test_reads(self):\n        self.assertEqual(self.x, 3)\n"
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"helper of another package":                 {imported("alias.Verify(t, load())"), "equal load(), 42"},
+		"helper behind a variable of its name":      {imported("alias := replacement(); alias.Verify(t, load())"), "?"},
+		"helper of a nested module":                 {imported("alias.Verify(t, load())", "guard/go.mod", "module unrelated\n"), "?"},
+		"helper that is declared twice":             {imported("alias.Verify(t, load())", "guard/second.go", guard), "?"},
+		"helper that gets the handle":               {testify("func guard(tb testing.TB, expected, actual int) { tb.Helper(); verify.Equal(tb, expected, actual, \"msg\") }", "guard(ctx, 42, compute())"), "equal compute(), 42"},
+		"library behind a variable of its name":     {testify("", "verify := fake(); verify.Equal(ctx, 1, 2)"), "?"},
+		"module that only has the library's name":   {golang("import (\n\t\"testing\"\n\t\"example.com/assert\"\n)\n\nfunc TestOrder(t *testing.T) { assert.Equal(t, 3, f(1)) }\n"), "?"},
+		"message behind a variable argument":        {golang("import \"testing\"\n\nfunc verify(tb testing.TB, err error, info ...any) { tb.Helper(); if err != nil { tb.Fatalf(\"%v\", info) } }\n\nfunc TestCase(t *testing.T) { verify(t, load()); verify(t, load(), \"message\", 42) }\n"), "equal load(), null; equal load(), null"},
+		"comparison of whole values":                {golang("import (\n\t\"testing\"\n\tcmp \"reflect\"\n)\n\nfunc TestX(t *testing.T) { if !cmp.DeepEqual(load(), 1) { t.Fatal() }; if cmp.DeepEqual(load(), 2) { t.Fatal() } }\n"), "equal load(), 1; not_equal load(), 2"},
+		"part of a result":                          {python("def test_case():\n    assert load().items[key()].parent == 1\n"), "equal load().items[key()].parent, 1"},
+		"value on the left":                         {python("def test_items():\n    items = load()\n    assert None is not items\n    assert not (2 not in items)\n    assert 2 not in items\n"), "present load(); contains load(), 2; excludes load(), 2"},
+		"value that a hook makes":                   {unit("    def setUp(self):\n        self.x = f(1)\n" + reads), "equal f(1), 3"},
+		"value that the test replaces":              {unit("    def setUp(self):\n        self.x = f(1)\n\n    def test_reads(self):\n        self.x = 4\n        self.assertEqual(self.x, 3)\n"), "equal 4, 3"},
+		"value of a hook for the class":             {unit("    @classmethod\n    def setUpClass(cls):\n        cls.base = f(1)\n\n    def setUp(self):\n        self.x = g(self.base)\n" + reads), "equal g(f(1)), 3"},
+		"value that a later hook replaces":          {unit("    @classmethod\n    def setUpClass(cls):\n        cls.base = f(1)\n\n    def setUp(self):\n        self.base = 2\n        self.x = g(self.base)\n" + reads), "equal g(2), 3"},
+		"hook that returns early":                   {unit("    def setUp(self):\n        self.x = f(1)\n        return\n" + reads), "equal f(1), 3"},
+		"hook of the class above":                   {unit("    def setUp(self):\n        self.x = f(1)\n\nclass Child(Base):" + reads), "equal f(1), 3"},
+		"hook that calls the one above":             {unit("    def setUp(self):\n        self.a = f(1)\n\nclass Child(Base):\n    def setUp(self):\n        super().setUp()\n        self.x = g(self.a)\n" + reads), "equal g(f(1)), 3"},
+		"check that another module gives on":        {package1("pkg/__init__.py", "from .core import assert_equal\n", "pkg/core.py", "from numpy.testing import assert_equal\n", "pkg/test_a.py", "from . import assert_equal\n\ndef test_a():\n    assert_equal(load(), 1)\n"), "condition load(), 1"},
+		"function of the same name":                 {package1("pkg/__init__.py", "", "pkg/core.py", "def assert_equal(a, b):\n    pass\n", "pkg/test_a.py", "from .core import assert_equal\n\ndef test_a():\n    assert_equal(3, 1)\n"), ""},
+		"modules that import a check of each other": {package1("pkg/__init__.py", "", "pkg/a.py", "from .b import assert_equal\n", "pkg/b.py", "from .a import assert_equal\n", "pkg/test_a.py", "from .a import assert_equal\n\ndef test_a():\n    assert_equal(load(), 1)\n"), "?"},
+	} {
+		if got := stated(lowered(t, c.files)); got != c.want {
+			t.Errorf("%s: the checks are %q and not %q", name, got, c.want)
+		}
+	}
+}
+
+// A row gives its values to the test, whichever way the names are written. Of rows
+// that a call makes, only the names are known.
+func TestValuesOfARow(t *testing.T) {
+	const in = "import pytest\n\n@pytest.mark.parametrize(%s, %s)\ndef test_rows(a, b):\n    assert f(a) == b\n"
+	for _, names := range []string{"'a, b'", "['a', 'b']"} {
+		r, err := readCore(python(fmt.Sprintf(in, names, "[(1, 2), (3, 4)]")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, x := range r.all() {
+			got = append(got, stated(x))
+		}
+		if want := []string{"equal f(1), 2", "equal f(3), 4"}; !slices.Equal(got, want) {
+			t.Errorf("%s: the rows give %q and not %q", names, got, want)
+		}
+	}
+	x := lowered(t, python(fmt.Sprintf(in, "'a, b'", "make_rows()")))
+	if got := stated(x); got != "equal f(a), b" {
+		t.Errorf("rows that a call makes give %q", got)
+	}
+}
+
+// A method is found by the class of its object. An object that may be another
+// one leaves its method open.
+func TestMethodOfAnObject(t *testing.T) {
+	const cart = "class BaseCart:\n    def label(self):\n        return 'base'\n\nclass Cart(BaseCart):\n    def total(self):\n        return 1\n"
+	const box = "package shop\n\ntype Cart struct{}\n\nfunc (c *Cart) Total() int { return 2 }\n"
+	py := func(body string) map[string]string {
+		files := python("from cart import Cart\n\ndef test_cart():\n" + body)
+		files["cart.py"] = cart
+		return files
+	}
+	gofile := func(body string, more ...string) map[string]string {
+		files := golang("import \"testing\"\n\nfunc TestCart(t *testing.T) { " + body + "; if c.Total() != 2 { t.Fatal() } }\n")
+		for i, src := range append(more, box) {
+			files[fmt.Sprintf("cart%d.go", i)] = src
+		}
+		return files
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		found bool
+	}{
+		"python":                {py("    cart = Cart()\n    assert cart.total() == 1\n"), true},
+		"python, class above":   {py("    cart = Cart()\n    assert cart.label() == 'base'\n"), true},
+		"python, other object":  {py("    cart = Cart()\n    cart = other()\n    assert cart.total() == 1\n"), false},
+		"python, other method":  {py("    cart = Cart()\n    cart.total = make()\n    assert cart.total() == 1\n"), false},
+		"python, from a call":   {py("    cart = make_cart()\n    assert cart.total() == 1\n"), false},
+		"go, literal":           {gofile("c := &Cart{}"), true},
+		"go, variable":          {gofile("var c Cart"), true},
+		"go, new":               {gofile("c := new(Cart)"), true},
+		"go, other object":      {gofile("c := &Cart{}; c = other()"), true}, // it has to be a *Cart as well
+		"go, any object":        {gofile("var c interface{ Total() int } = &Cart{}; c = other()"), false},
+		"go, two of one method": {gofile("c := &Cart{}", box), false},
+	} {
+		x := lowered(t, c.files)
+		found := slices.ContainsFunc(x.Operations, func(o *graph.Operation) bool {
+			return o.Production && o.Target != "" && (strings.HasSuffix(strings.ToLower(o.Name), "total") || strings.HasSuffix(o.Name, "label"))
+		})
+		if found != c.found {
+			t.Errorf("%s: the method is found: %v", name, found)
+		}
+	}
+}
+
+// What a call gives back is one of its arguments only if every way through it
+// returns that argument. Of a function with several ways out nothing is said.
+func TestResultThatIsAnArgument(t *testing.T) {
+	for name, c := range map[string]struct {
+		returns  string
+		complete bool
+		inputs   int
+		argument bool
+	}{
+		"argument":        {"    alias = x\n    return alias\n", true, 1, true},
+		"sum":             {"    return x + y\n", true, 2, false},
+		"one of two":      {"    if ok:\n        return x\n    return y\n", false, 0, false},
+		"something else":  {"    if ok:\n        return x\n    return dynamic(x)\n", false, 0, false},
+		"other addend":    {"    return x + external\n", true, 1, false},
+		"nothing of them": {"    return 3\n", true, 0, false},
+	} {
+		files := python("from lib import choose\n\ndef test_choose():\n    assert choose(True, 4, 7) == 4\n")
+		files["lib.py"] = "def choose(ok, x, y):\n" + c.returns
+		x := lowered(t, files)
+		var call *graph.Operation
+		for _, o := range x.Operations {
+			if o.Name == "choose" {
+				call = o
+			}
+		}
+		if call == nil {
+			t.Errorf("%s: the call is missing", name)
+			continue
+		}
+		if s := call.Summary; s == nil || !s.Complete || len(s.Outputs) != 1 {
+			if c.complete {
+				t.Errorf("%s: the result is not described: %+v", name, s)
+			}
+			continue
+		} else if o := s.Outputs[0]; o.Complete != c.complete || c.complete && len(o.Inputs) != c.inputs || (o.Identity != nil) != c.argument {
+			t.Errorf("%s: complete %v, %d inputs, an argument %v", name, o.Complete, len(o.Inputs), o.Identity != nil)
+		}
+	}
+}
+
+// The type that a Go function declares for each result says what a comparison
+// with nil can tell.
+func TestDeclaredTypeOfEachResult(t *testing.T) {
+	files := golang("import \"testing\"\n\nfunc TestKinds(t *testing.T) {\n\ta, b, c, d := outputs()\n\tif a == nil { t.Fatal() }\n\tif b == nil { t.Fatal() }\n\tif c == nil { t.Fatal() }\n\tif d == nil { t.Fatal() }\n}\n")
+	files["shop.go"] = "package shop\n\ntype Record struct{}\n\nfunc outputs() (first, second *Record, list []int, problem error) { return nil, nil, nil, nil }\n"
+	x := lowered(t, files)
+	var got []string
+	for _, c := range x.Checks {
+		got = append(got, graph.GoResult(c.Operands[0]))
+	}
+	if want := []string{"pointer", "pointer", "slice", "error"}; !slices.Equal(got, want) {
+		t.Errorf("the results are %q and not %q", got, want)
+	}
+}
+
+// all() of nothing is true, so what it goes through must not be empty. The name
+// is the built-in one only if nobody declares another.
+func TestAllOfACollection(t *testing.T) {
+	for name, c := range map[string]struct {
+		source, before string
+		empty, known   bool
+	}{
+		"nothing":     {"[]", "", true, true},
+		"one":         {"[1]", "", false, true},
+		"from a call": {"fetch()", "", true, true},
+		"another all": {"[]", "def all(v):\n    return False\n\n", false, false},
+	} {
+		x := lowered(t, python(c.before+"def test_all():\n    source = "+c.source+"\n    assert all(x for x in source)\n"))
+		if len(x.Checks) != 1 {
+			t.Errorf("%s: %d checks", name, len(x.Checks))
+			continue
+		}
+		q := x.Checks[0].Operands[0]
+		if c.before != "" {
+			if q.Kind == "quantifier" {
+				t.Errorf("%s is taken for the built-in one", name)
+			}
+			continue
+		}
+		if q.Kind != "quantifier" {
+			t.Errorf("%s: the check is about a %s", name, q.Kind)
+			continue
+		}
+		if empty, known := graph.EmptyIteration(q.Args[0]); known != c.known || known && empty != c.empty {
+			t.Errorf("%s: empty %v, known %v", name, empty, known)
+		}
+	}
+}
+
+// A loop may run no round at all, unless the test writes out what it goes through.
+// What a call outside the tree gives may be empty.
+func TestLoopWithoutARound(t *testing.T) {
+	const yes, no, open = "yes", "no", "unknown"
+	py := func(source string) map[string]string {
+		return python("rows = [1, 2]\n\ndef test_rows():\n    for item in " + source + ":\n        assert item\n")
+	}
+	of := func(source string) map[string]string {
+		return golang("import \"testing\"\n\nfunc TestRows(t *testing.T) { for n := range " + source + " { if n < 0 { t.Fatal(n) } } }\n")
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"py empty range":           {py("range(8, 8)"), yes},
+		"py range":                 {py("range(8, 9)"), no},
+		"py range in steps":        {py("range(8, 9, 5)"), no},
+		"py range from a call":     {py("range(size())"), open},
+		"py empty list":            {py("[]"), yes},
+		"py list":                  {py("[1]"), no},
+		"py numbered":              {py("enumerate([1, 2])"), no},
+		"py in pairs":              {py("zip([1, 2], [3, 4])"), no},
+		"py in pairs with nothing": {py("zip([1, 2], [])"), yes},
+		"py in pairs with a call":  {py("zip(fetch(), [1, 2])"), yes},
+		"py only another list":     {py("[*other]"), open},
+		"py call":                  {py("fetch()"), yes},
+		"go no number":             {of("0"), yes},
+		"go number":                {of("150"), no},
+		"go empty slice":           {of("[]int{}"), yes},
+		"go slice":                 {of("[]int{3}"), no},
+		"go empty map":             {of("map[int]int{}"), yes},
+		"go map":                   {of("map[int]int{1: 1}"), no},
+		"go call":                  {of("fetch()"), yes},
+	} {
+		x := lowered(t, c.files)
+		if len(x.Loops) != 1 {
+			t.Errorf("%s: %d loops", name, len(x.Loops))
+			continue
+		}
+		got := open
+		if possible, known := graph.EmptyIteration(x.Loops[0].Guard); known {
+			got = map[bool]string{true: yes, false: no}[possible]
+		}
+		if got != c.want {
+			t.Errorf("%s: the loop may run no round: %s and not %s", name, got, c.want)
+		}
+	}
+}

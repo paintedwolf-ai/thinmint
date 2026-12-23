@@ -1,0 +1,133 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// closing is what is left to say of a test when its code has run: what nothing
+// called, used or verified.
+type closing struct{ *walker }
+
+// closes ends the facts of a test whose code has run.
+func (w closing) closes(body syntax.Node) {
+	w.members = append(w.members, w.test)
+	w.uncalled(body)
+	w.unverified()
+	w.unused()
+	w.finish()
+	w.assumed()
+}
+
+// uncalled reads the functions that the body of a test makes and nothing calls.
+// Of one that other code has, it is not known whether it runs.
+func (w closing) uncalled(body syntax.Node) {
+	end := w.now
+	passed := w.passedOn()
+	for i := 0; i < len(w.closures); i++ {
+		c := w.closures[i]
+		if c.called || c.read || !within(c.node, body) {
+			continue
+		}
+		c.read = true
+		if c.escaped || passed[c.value] {
+			w.mayRun(c)
+			continue
+		}
+		w.aside(c, end, "")
+	}
+	for i := 0; i < len(w.handed); i++ {
+		if h := w.handed[i]; !h.called { // else its checks have run already
+			w.aside(h, end, "uninvoked")
+		}
+	}
+	w.now = end
+}
+
+// passedOn lists the values that are a part or an argument of something, and the
+// functions that one of those can call.
+func (w closing) passedOn() map[*graph.Value]bool {
+	out := map[*graph.Value]bool{}
+	add := func(all ...*graph.Value) {
+		for _, v := range all {
+			out[v] = true
+		}
+	}
+	for _, t := range w.members {
+		for _, v := range t.Values {
+			add(v.Args...)
+			add(v.Deps...)
+			add(v.Receiver)
+		}
+		for _, op := range t.Operations {
+			add(op.Arguments...)
+		}
+		for _, u := range t.Unknowns {
+			add(u.Reach...)
+		}
+	}
+	for _, all := range w.byObject {
+		for _, s := range all {
+			add(w.now.env.kept(s))
+		}
+	}
+	waits := func(c *closure) bool {
+		return slices.ContainsFunc(w.postponed, func(p *postponed) bool { return p.fn == c && !p.ran })
+	}
+	for again := true; again; {
+		again = false
+		for _, c := range w.closures {
+			if !waits(c) && (c.called || !c.escaped && !out[c.value]) {
+				continue
+			}
+			for _, v := range w.seenBy(c) {
+				if v != nil && w.about[v].runs != nil && !out[v] {
+					out[v], again = true, true
+				}
+			}
+		}
+	}
+	return out
+}
+
+// unused leaves the test open where the body of a call that checks something
+// was not seen to run. A value that nothing takes never runs it.
+func (w closing) unused() {
+	for _, p := range w.postponed {
+		if p.ran || p.test != w.test || p.op.Discarded {
+			continue
+		}
+		if w.summary(p.fn.node).acts != no {
+			w.unknown(unknown{reason: "a body that runs when its value is used", at: p.at, extent: graph.CallExtent, call: p.op, reach: slices.Clone(p.op.Arguments), mayCheck: true, mayExit: true})
+		}
+	}
+}
+
+// unverified leaves open the expected calls that a test can end without
+// verifying, if something got the double: that may verify it, and the double
+// itself may have checked the calls that came.
+func (w closing) unverified() {
+	end := w.now
+	ends := slices.Clone(end.paths)
+	for _, l := range w.out {
+		if !l.exit.Implicit && l.exit.Check == nil {
+			ends = append(ends, l.flow.paths...)
+		}
+	}
+	for _, e := range w.standing.expected {
+		if e.kept(&w.state) {
+			continue
+		}
+		for _, p := range ends {
+			w.now = flow{paths: []path{p}, env: end.env}
+			if w.everywhere(e) == no || slices.ContainsFunc(e.made, func(c *graph.Check) bool { return w.everywhere(c) == yes }) {
+				continue
+			}
+			w.unknown(unknown{reason: "an expected call that nothing is known to verify", at: e.step.At, extent: graph.CallExtent, reach: []*graph.Value{e.double}, mayCheck: true})
+			break
+		}
+	}
+	w.now = end
+}
