@@ -116,6 +116,7 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 			in.double = &c.Steps[i]
 		}
 	}
+	in.optional = m.Optional()
 	row, unknown := m.Check(in.facts())
 	if row == nil {
 		return in, nil, nil

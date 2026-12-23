@@ -200,6 +200,9 @@ func (t *touching) takers(b Binding, named, part bool) {
 			continue
 		}
 		given := t.takes(n)
+		if by, depth := target(n); depth == 0 && by.Valid() && by.Kind() == syntax.Binding {
+			given = append(given, t.takes(by)...) // a = b = [] gives a what it gives b
+		}
 		own := len(given)
 		for up := n.Parent(); part && up.One(syntax.PartObject) == n; n, up = up, up.Parent() {
 			given = append(given, t.takes(up)...)
@@ -362,6 +365,14 @@ func (t *touching) changed(v syntax.Node) {
 	case syntax.Index:
 		t.changed(v.One(syntax.PartObject))
 		return
+	case syntax.Binding:
+		if inner := passedOn(v); inner.Valid() {
+			for _, n := range v.All(syntax.PartTargets) {
+				t.changed(n)
+			}
+			t.changed(inner)
+			return
+		}
 	case syntax.OperatorNode:
 		switch operator(v) {
 		case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce, syntax.OpAddress, syntax.OpDereference:
