@@ -448,8 +448,28 @@ func (w *state) pointee(v *graph.Value) *graph.Value {
 	return to
 }
 
+// doubt says that a part of an object is not known if a call may have changed the
+// object since the test had it.
+func doubt(part, object *graph.Value) {
+	if object.Unknown && object.PossibleWriter != nil {
+		part.Unknown, part.PossibleWriter = true, object.PossibleWriter
+	}
+}
+
+// standsFor says that a value, read from what a call gave, is what the function
+// had there. A check of it is a check of that call.
+func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
+	known := w.about[held]
+	known.stands = held
+	w.about[v] = known
+	v.Unknown, v.AlwaysTruthy, v.Type = held.Unknown, held.AlwaysTruthy, held.Type
+	w.discover(s, v)
+	return v
+}
+
 // memberOf reads a member of an object, or what was last written to it.
 func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *graph.Value {
+	given := object
 	object = w.pointee(object)
 	s := w.memberSlot(object, name)
 	if n.Kind() == syntax.Member {
@@ -459,8 +479,13 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	if v := w.now.env.get(s); v != nil {
 		return v
 	}
-	if v := w.entryOf(object, name); v != nil {
-		return v
+	if held := w.entryOf(object, name); held != nil {
+		if w.about[given].stands == nil {
+			return held
+		}
+		v := w.derived(n, "member", given)
+		v.Name = name
+		return standsFor(&w.state, v, held, s)
 	}
 	if object.DoubleAutoMembers {
 		v := w.derived(n, "member", object)
@@ -473,6 +498,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	w.fails("member", n)
 	v := w.derived(n, "member", object)
 	v.Name = name
+	doubt(v, object)
 	if n.Kind() == syntax.Member {
 		w.method(v, n, object)
 		w.dependsOnMachine(v, n)
@@ -487,22 +513,32 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 		return nil
 	}
 	operators{w}.skipsNull(n, object)
+	given := object
 	object = w.pointee(object)
 	keys := w.all(n.All(syntax.PartKeys))
+	var held *graph.Value
 	name, ok := w.keyName(keys)
 	if ok {
 		if v := w.now.env.get(w.memberSlot(object, name)); v != nil {
 			return v
 		}
-		if v := w.entryOf(object, name); v != nil {
-			return v
+		held = w.entryOf(object, name)
+		if held != nil && w.about[given].stands == nil {
+			return held
 		}
 	}
-	w.fails("index", n)
-	w.fails("key", n)
-	v := w.derived(n, "member", append([]*graph.Value{object}, keys...)...)
+	if held == nil {
+		w.fails("index", n)
+		w.fails("key", n)
+		given = object
+	}
+	v := w.derived(n, "member", append([]*graph.Value{given}, keys...)...)
 	v.ShapeKind = graph.IndexAccess
 	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
+	doubt(v, object)
+	if held != nil {
+		return standsFor(&w.state, v, held, w.memberSlot(object, name))
+	}
 	if ok {
 		w.discover(w.memberSlot(object, name), v)
 	} else {

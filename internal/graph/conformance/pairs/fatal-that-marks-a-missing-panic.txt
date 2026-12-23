@@ -1,11 +1,11 @@
-obligation: "A fatal failure behind a call that must panic is the check of the test. A check behind an expected panic never runs."
+obligation: "A fatal failure behind a call that must panic is the check of the test. A check behind an expected panic never runs, and one behind a call that is not known may not run."
 pairs:
 - surface: go
   rule: T409
   positive:
     expect: [match]
   control:
-    expect: [clear, unknown]
+    expect: [clear]
   unknown:
     expect: [unknown]
 -- go/positive/prod.go --
@@ -44,10 +44,7 @@ func add(n int) int {
 -- go/control/a_test.go --
 package a
 
-import (
-	"testing"
-
-)
+import "testing"
 
 func TestA(t *testing.T) {
 	defer func() { recover() }()
@@ -66,5 +63,7 @@ import (
 func TestA(t *testing.T) {
 	defer func() { recover() }()
 	vendor.Add(-1)
-	t.Fatal("expected a panic")
+	if vendor.Size() != 2 {
+		t.Fatal("size")
+	}
 }
