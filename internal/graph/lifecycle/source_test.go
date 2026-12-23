@@ -1213,7 +1213,11 @@ func TestTablesOfAnotherFile(t *testing.T) {
 		"changed there": {kept + "cases.push([make(3)])\n", head + one, 0},
 		"changed here":  {kept, head + "rows.push([1])\n" + one, 0},
 	} {
-		x := read(t, map[string]string{"shop.test.ts": c.source, "rows.ts": c.rows})[0]
+		tests, open, err := discoverIn(t, frameworks.Builtin(), "shop.test.ts", map[string]string{"shop.test.ts": c.source, "rows.ts": c.rows})
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%s: got %q, %+v, %v", name, summary(tests), open, err)
+		}
+		x := tests[0]
 		if unknown := strings.Contains(gaps(x), "the rows of the test are not known"); len(x.Rows) != c.want || unknown != (c.want == 0) {
 			t.Errorf("%s: %d rows, gaps %q", name, len(x.Rows), gaps(x))
 		}
