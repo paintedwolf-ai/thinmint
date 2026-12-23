@@ -228,9 +228,9 @@ func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain 
 	if !reached && guard != nil {
 		// What a check states does not depend on a path that leads to it.
 		b.now.paths = []path{{}}
-		unknowns := len(b.test.Unknowns)
+		unknowns, limits := len(b.test.Unknowns), slices.Clone(b.test.Cost.Limits)
 		defer func() {
-			b.out, b.now, b.test.Unknowns = b.out[:from], flow{env: b.now.env.push()}, b.test.Unknowns[:unknowns]
+			b.out, b.now, b.test.Unknowns, b.test.Cost.Limits = b.out[:from], flow{env: b.now.env.push()}, b.test.Unknowns[:unknowns], limits
 		}()
 	}
 	region := b.in("branch", arm, true, func() {
