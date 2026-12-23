@@ -770,7 +770,7 @@ bind: [{ambient: true}]
 names:
   pick:
     - {takes: {types: [text, any]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
-    - {takes: {types: [number, any]}, registers: suite, by: call, body: {argument: 1}}
+    - {takes: {types: [integer, any]}, registers: suite, by: call, body: {argument: 1}}
 `
 
 // A test relies on what the choice of its row does, and on nothing if the
