@@ -97,9 +97,7 @@ predicates:
                 from: p.exits
                 as: ex
                 where:
-                  any:
-                  - fact: [precedes_in_region, ex, c]
-                  - fact: [exit_caught, ex] # in a function that the block calls
+                  fact: [precedes_in_region, ex, c]
 - name: check.reachable
   params:
   - t: Test
