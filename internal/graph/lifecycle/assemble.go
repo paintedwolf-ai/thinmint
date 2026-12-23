@@ -121,20 +121,54 @@ func (e *engine) within(f *found) []*scope {
 	return nil
 }
 
+// anyFailure is what a mark without a check row expects: some failure. The test
+// fails after its body if none comes.
+var anyFailure = &frameworks.CheckRow{Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Throws}, Use: "must_fail", Failure: "record"}
+
 func (e *engine) expects(roles []role) []checks.Step {
 	var out []checks.Step
 	for _, r := range roles {
-		step := checks.Step{At: r.at, Row: r.check, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
+		step := checks.Step{At: r.at, Row: r.check, Unknown: r.vague, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
 		if r.check != nil {
 			for _, o := range r.check.Operands {
-				if n, _ := e.first(r.at, o.At); n.Valid() {
-					step.Operands = append(step.Operands, checks.Operand{Role: o.Role, Node: n})
+				operand, open := e.operand(r.at, o)
+				if open {
+					step.Gaps = append(step.Gaps, checks.Gap{At: r.at, Reason: "an operand of the expected failure is not known"})
+				} else if operand.Node.Valid() || operand.Value != (frameworks.Constant{}) {
+					step.Operands = append(step.Operands, operand)
+				}
+			}
+			out = append(out, step)
+			continue
+		}
+		step.Row = anyFailure
+		if r.row.By == "annotation" && r.at.Kind() == syntax.Call {
+			for _, a := range r.at.All(syntax.PartArguments) {
+				if v := argumentValue(a); v.Kind() != syntax.Literal || v.Literal().Form != "bool" {
+					step.Gaps = append(step.Gaps, checks.Gap{At: v, Reason: "what an argument says of the expected failure is not known"})
 				}
 			}
 		}
 		out = append(out, step)
 	}
 	return out
+}
+
+// operand reads the first of the places of an operand that holds something.
+func (e *reader) operand(at syntax.Node, o frameworks.Operand) (out checks.Operand, open bool) {
+	out = checks.Operand{Role: o.Role, Row: o}
+	for _, place := range o.At {
+		if place.From == "value" {
+			out.Value = place.Value
+			return out, false
+		}
+		nodes, open := e.source(at, place)
+		if open || len(nodes) > 0 {
+			out.Node = only(nodes)
+			return out, open
+		}
+	}
+	return out, false
 }
 
 // candidates lists the frameworks that the test can belong to: those that its

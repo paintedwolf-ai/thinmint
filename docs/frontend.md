@@ -218,9 +218,15 @@ type Step struct {
 ```go
 package lifecycle
 
+// New prepares a scan, which reads each file once.
+func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Scan
+
 // Discover also returns the declarations that may be tests. With an error the
 // file was not read, and a report has to name it.
-func Discover(p *resolve.Program, set *frameworks.Set, support map[string][]byte, t *syntax.Tree) ([]*Test, []Unclassified, error)
+func (s *Scan) Discover(t *syntax.Tree) ([]*Test, []Unclassified, error)
+
+// TestCode reports whether a place belongs to the tests and not to what they test.
+func (s *Scan) TestCode(n syntax.Node) (is, known bool)
 
 type Test struct {
 	Name, Framework string
