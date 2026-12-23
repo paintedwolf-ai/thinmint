@@ -59,6 +59,44 @@ rules:
         def test_non_equal_mirror():
             x = 3
             assert bump(x) != x + 1
+  - name: py_swapped_match
+    surface: py
+    expect: match
+    files:
+      prod.py: |
+        def bump(x):
+            return x + 1
+      test_mirror.py: |
+        from prod import bump
+        def test_mirrored():
+            x = 3
+            assert x + 1 == bump(x)
+  # The rule cannot say clear: it also asks whether the other side is such a call,
+  # and an expression has no call to ask.
+  - name: py_helper_unknown
+    surface: py
+    expect: unknown
+    files:
+      test_mirror.py: |
+        def bump(n):
+            return n + 1
+        def test_mirrored():
+            x = 3
+            assert bump(x) == x + 1
+  # The rule cannot say clear: it also asks whether the other side is such a call,
+  # and an expression has no call to ask.
+  - name: py_no_input_unknown
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def bump(x):
+            return 1 + 2
+      test_mirror.py: |
+        from prod import bump
+        def test_mirrored():
+            x = 3
+            assert bump(x) == 1 + 2
   - name: go_match
     surface: go
     expect: match
@@ -95,6 +133,56 @@ rules:
                 t.Fatal()
             }
         }
+  - name: go_swapped_match
+    surface: go
+    expect: match
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            x := 3
+            if x+1 != bump(x) {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+  # The rule cannot say clear: it also asks whether the other side is such a call,
+  # and an expression has no call to ask.
+  - name: go_helper_unknown
+    surface: go
+    expect: unknown
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func bump(n int) int { return n + 1 }
+        func TestCase(t *testing.T) {
+            x := 3
+            if bump(x) != x+1 {
+                t.Fatal()
+            }
+        }
+  # The rule cannot say clear: it also asks whether the other side is such a call,
+  # and an expression has no call to ask.
+  - name: go_no_input_unknown
+    surface: go
+    expect: unknown
+    files:
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            x := 3
+            if bump(x) != 1+2 {
+                t.Fatal()
+            }
+        }
+      prod.go: |
+        package p
+        func bump(x int) int { return 1 + 2 }
   - name: js_match
     surface: js
     expect: match

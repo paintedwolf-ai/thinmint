@@ -119,6 +119,9 @@ predicates:
   params: [{result: Value}, {reference: Value}]
   where:
     all:
+    # A literal comes from no call.
+    - not:
+        fact: [literal, result]
     - fact: [mock_setup, result.origin.configuration]
     - fact: [configured_value, result.origin, reference]
 - name: effect.verified_write
