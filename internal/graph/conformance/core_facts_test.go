@@ -1220,3 +1220,24 @@ func TestResourceMayFail(t *testing.T) {
 		}
 	}
 }
+
+func TestAPathAlwaysTaken(t *testing.T) {
+	foreign := &graph.Path{}
+	empty := &graph.Test{}
+	p1 := &graph.Path{}
+	skipped := &graph.Test{Skipped: true, Paths: []*graph.Path{p1}}
+	maySkip := &graph.Test{MaySkip: true, Paths: []*graph.Path{p1}}
+	merged := &graph.Path{Merged: true}
+	withMerged := &graph.Test{Paths: []*graph.Path{p1, merged}}
+	passAndFail := &graph.Test{Paths: []*graph.Path{p1, {Exits: []*graph.Exit{{Kind: "throw"}}}}}
+	sole := &graph.Test{Paths: []*graph.Path{p1}}
+	if !sole.AlwaysTaken(p1) {
+		t.Errorf("sole path test should report AlwaysTaken")
+	}
+	if passAndFail.AlwaysTaken(p1) {
+		t.Errorf("passAndFail must not report AlwaysTaken when a failing alternative exists")
+	}
+	if empty.AlwaysTaken(foreign) || skipped.AlwaysTaken(p1) || maySkip.AlwaysTaken(p1) || withMerged.AlwaysTaken(p1) {
+		t.Errorf("AlwaysTaken must reject foreign, skipped, may-skip, and merged paths")
+	}
+}
