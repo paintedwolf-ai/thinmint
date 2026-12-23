@@ -70,8 +70,8 @@ func (e *engine) narrowed(m mark) mark {
 	return m
 }
 
-// given adds a condition to a mark.
-func (e *reader) given(m mark, at syntax.Node, is bool) mark {
+// under adds a condition to a mark.
+func (e *reader) under(m mark, at syntax.Node, is bool) mark {
 	switch e.truth(at) {
 	case unsettled:
 		m.when = append(slices.Clip(m.when), Condition{At: at, Is: is})
@@ -124,7 +124,7 @@ func (e *reader) applies(r role, holds bool) mark {
 	case at.Kind() == syntax.Literal && at.Literal().Form != "bool":
 		return mark{unsure: true} // the framework evaluates it in its own way
 	}
-	return e.given(mark{}, at, (r.row.SkipWhen == "true") == holds)
+	return e.under(mark{}, at, (r.row.SkipWhen == "true") == holds)
 }
 
 // reached is one arm of a branch with what must hold to take it.
@@ -146,8 +146,8 @@ func (e *reader) arms(branch syntax.Node, m mark) []reached {
 		case subject || len(arm.All(syntax.PartPatterns)) > 0:
 			here.unsure = true
 		case test.Valid():
-			here = e.given(m, test, true)
-			m = e.given(m, test, false)
+			here = e.under(m, test, true)
+			m = e.under(m, test, false)
 		}
 		out = append(out, reached{arm, here})
 	}
