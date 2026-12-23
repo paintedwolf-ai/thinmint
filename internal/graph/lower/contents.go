@@ -170,6 +170,11 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 		plain = plain && p.known
 		different[p.key] = true
 	}
+	if keyed && v.Name == "list" {
+		if last, ok := lastPlace(parts); ok {
+			return last + 1, last + 1
+		}
+	}
 	switch {
 	case n < 2 && v.Name == "set", keyed && n < 2 && v.Name == "map":
 		return n, n
@@ -179,6 +184,37 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 		return len(different), len(different)
 	}
 	return min(1, n), n
+}
+
+// lastPlace is the highest place that a list with some places written out has.
+func lastPlace(parts []part) (last int, ok bool) {
+	for _, p := range parts {
+		at, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(p.key, "[number "), "]"))
+		if !p.known || err != nil {
+			return 0, false
+		}
+		last = max(last, at)
+	}
+	return last, true
+}
+
+// lengthOf is the number of elements that the type of an array states. Without
+// one the literal says it.
+func (w *state) lengthOf(t syntax.Node) *extents {
+	t = w.unnamed(t)
+	if !t.Valid() || t.Attr(syntax.AttrForm) != "array" {
+		return nil
+	}
+	args := t.All(syntax.PartArguments)
+	if len(args) < 2 {
+		return nil
+	}
+	if c, ok := w.Constant(args[1]); ok && c.Literal.Complete && c.Literal.Form == "number" {
+		if n, err := strconv.ParseInt(c.Literal.Value, 0, 32); err == nil {
+			return &extents{int(n), int(n)}
+		}
+	}
+	return &extents{0, -1}
 }
 
 // counts notes that a value goes through n numbers.
@@ -253,6 +289,9 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	}
 	if least, most := w.size(v); least != most || most != len(v.Args) {
 		return nil
+	}
+	if v.Name == "list" && len(v.Args) > 1 && slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return a.Kind == pairKind }) {
+		return nil // they need not stand in order
 	}
 	return v.Args
 }
@@ -354,7 +393,7 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 	places, known := w.placed(v, by), w.about[v]
 	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, PossibleWriter: by.Origin, Deps: []*graph.Value{by, v}})
 	next := about{instance: known.instance, failure: known.failure, from: known.from, record: known.record, typ: known.typ}
-	if kept == elements {
+	if kept == elements || known.record && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
 		next.sized = &extents{least, most}
 		out.Iterates(least, most)

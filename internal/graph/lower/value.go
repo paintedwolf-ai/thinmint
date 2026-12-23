@@ -373,7 +373,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name, v.ShapeKind = collectionKind, form, shapeOf(n)
 	t := w.typeOfLiteral(n)
-	w.about[v] = about{record: w.isRecord(n), typ: t, instance: w.madeOf(n), handed: writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})}
+	w.about[v] = about{record: w.isRecord(n), typ: t, sized: w.lengthOf(t), instance: w.madeOf(n), handed: writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})}
 	v.Iterates(w.size(v))
 	all, _ := w.parts(v)
 	for _, p := range all {
