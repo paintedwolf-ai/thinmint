@@ -4,58 +4,40 @@ pairs:
   rule: T405
   positive:
     expect: [match]
+    fails: LC07
     note: "a generator is true, whether it gives anything or not"
   control:
     expect: [clear]
+    note: "a function without a yield gives its result"
   unknown:
     expect: [unknown]
     note: "seen is the list, and whether it is empty depends on sell"
 -- py/positive/shop.py --
-sales = []
-
-
-def sell(x):
-    sales.append(x)
+def count():
+    return 1
 -- py/positive/test_shop.py --
-from contextlib import contextmanager
-
 import shop
 
 
-@contextmanager
-def sold():
-    yield shop.sales
-
-
 def names():
-    yield from shop.sales
+    yield shop.count()
 
 
 def test_names():
     assert names()
 -- py/control/shop.py --
-sales = []
-
-
-def sell(x):
-    sales.append(x)
+def count():
+    return 1
 -- py/control/test_shop.py --
-from contextlib import contextmanager
-
 import shop
 
 
-@contextmanager
-def sold():
-    yield shop.sales
-
-
 def names():
-    yield from shop.sales
+    return shop.count()
 
 
 def test_names():
-    assert list(names()) == ['a']
+    assert names() == 1
 -- py/unknown/shop.py --
 sales = []
 
