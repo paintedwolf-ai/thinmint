@@ -431,6 +431,10 @@ type Value struct {
 	// Killed: another value took its place before anything read it. Mutated: code
 	// may have changed what it holds.
 	Unknown, Killed, Mutated, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
+
+	// OfProduction: a module of the code under test holds it. Perhaps, where no
+	// source shows what the name stands for.
+	OfProduction, MayBeOfProduction bool
 }
 
 // Summary binds a definition's transfer to one invocation. Positive facts
