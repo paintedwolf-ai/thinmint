@@ -129,6 +129,7 @@ rules:
       all:
       - fact: [production, op]
       - call: [observation.execution_only, test]
+      - fact: [calls_resolved, test]
   witness: source_span
   risk: Every modeled check in this test is absent, inert or unreachable, so the test passes whenever its calls return without throwing.
   advice: Check the returned value or observable effect of the production call.
@@ -170,6 +171,120 @@ rules:
         def test_unresolved_helper():
             val = compute(1)
             unknown_check(val)
+  - name: py_resolved_helper_match
+    surface: py
+    expect: match
+    span: test_exec.py:6
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def verify():
+            count = 1
+        def test_checks_nothing():
+            verify()
+            compute(1)
+  - name: py_unresolved_call_without_values
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_may_check():
+            compute(1)
+            verify()
+  - name: py_helper_unresolved_call
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def verify():
+            inspect_state()
+        def test_checks_nothing():
+            verify()
+            compute(1)
+  - name: go_partly_resolved_verify
+    surface: go
+    expect: unknown
+    files:
+      recorder.go: |
+        package shop
+
+        import "testing"
+
+        type Recorder struct{ want, got int }
+
+        func (r *Recorder) Expect(n int) { r.want = n }
+
+        func (r *Recorder) Verify(t testing.TB) {
+          if r.got != r.want {
+            t.Errorf("got %d of %d", r.got, r.want)
+          }
+        }
+      recorder_test.go: |
+        package shop
+
+        import "testing"
+
+        func TestRecorder(t *testing.T) {
+          r := &Recorder{}
+          r.Expect(1)
+          r.Verify(t)
+        }
+  - name: py_swallowed_failure_match
+    surface: py
+    expect: match
+    span: test_exec.py:3
+    witness_type: "source_span"
+    witness_value: "compute(1)"
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_swallows():
+            found = compute(1)
+            try:
+                if found != 2:
+                    raise AssertionError
+            except Exception:
+                pass
+  - name: py_swallowed_unresolved_constructor
+    surface: py
+    expect: unknown
+    files:
+      prod.py: |
+        def compute(x):
+            return x + 1
+      test_exec.py: |
+        from prod import compute
+        def test_swallows():
+            found = compute(1)
+            try:
+                if found != 2:
+                    raise AssertionError("bad")
+            except Exception:
+                pass
+  - name: rs_unresolved_constructor
+    surface: rs
+    expect: unknown
+    files:
+      src/lib.rs: |
+        fn parse(s: &str) -> Result<i32, &str> { if s.is_empty() { Err("empty") } else { Ok(1) } }
+        #[test]
+        fn bare_call() {
+            let _ = parse("");
+        }
   - name: go_match
     surface: go
     expect: match
@@ -200,6 +315,23 @@ rules:
             if compute(1) != 2 {
                 t.Fatal("bad")
             }
+        }
+  - name: go_handle_only_call
+    surface: go
+    expect: unknown
+    files:
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+      exec_test.go: |
+        package p
+        import (
+            "testing"
+            "example.com/checks"
+        )
+        func TestMayCheck(t *testing.T) {
+            compute(1)
+            checks.Verify(t)
         }
   - name: js_match
     surface: js
@@ -337,9 +469,27 @@ rules:
   - name: kt_match
     surface: kt
     expect: match
-    span: src/test/kotlin/ExecTest.kt:7
+    span: src/test/kotlin/ExecTest.kt:6
     witness_type: "source_span"
-    witness_value: "c.compute(1)"
+    witness_value: "Calc.compute(1)"
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun compute(x: Int): Int { return x + 1 }
+        }
+      src/test/kotlin/ExecTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        class ExecTest {
+          @Test fun onlyRuns() {
+            Calc.compute(1)
+          }
+        }
+  - name: kt_unseen_constructor
+    surface: kt
+    expect: unknown
     files:
       src/main/kotlin/Calc.kt: |
         package shop
@@ -362,7 +512,7 @@ rules:
     files:
       src/main/kotlin/Calc.kt: |
         package shop
-        class Calc {
+        object Calc {
           fun compute(x: Int): Int { return x + 1 }
         }
       src/test/kotlin/ExecTest.kt: |
@@ -371,8 +521,7 @@ rules:
         import kotlin.test.assertEquals
         class ExecTest {
           @Test fun checks() {
-            val c = Calc()
-            assertEquals(2, c.compute(1))
+            assertEquals(2, Calc.compute(1))
           }
         }
   - name: cs_match
@@ -444,9 +593,28 @@ rules:
   - name: php_match
     surface: php
     expect: match
-    span: tests/ExecTest.php:7
+    span: tests/ExecTest.php:6
     witness_type: "source_span"
-    witness_value: "$c->compute(1)"
+    witness_value: "Calc::compute(1)"
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function compute(int $x): int { return $x + 1; }
+        }
+      tests/ExecTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class ExecTest extends TestCase {
+          public function testOnlyRuns(): void {
+            Calc::compute(1);
+          }
+        }
+  - name: php_unseen_constructor
+    surface: php
+    expect: unknown
     files:
       src/Calc.php: |
         <?php
@@ -472,7 +640,7 @@ rules:
         <?php
         namespace Shop;
         class Calc {
-          public function compute(int $x): int { return $x + 1; }
+          public static function compute(int $x): int { return $x + 1; }
         }
       tests/ExecTest.php: |
         <?php
@@ -480,16 +648,31 @@ rules:
         use Shop\Calc;
         class ExecTest extends TestCase {
           public function testChecks(): void {
-            $c = new Calc();
-            $this->assertEquals(2, $c->compute(1));
+            $this->assertEquals(2, Calc::compute(1));
           }
         }
   - name: swift_match
     surface: swift
     expect: match
-    span: Tests/ShopTests/ExecTests.swift:6
+    span: Tests/ShopTests/ExecTests.swift:5
     witness_type: "source_span"
-    witness_value: "c.compute(1)"
+    witness_value: "Calc.compute(1)"
+    files:
+      Sources/Shop/Calc.swift: |
+        public enum Calc {
+          public static func compute(_ x: Int) -> Int { return x + 1 }
+        }
+      Tests/ShopTests/ExecTests.swift: |
+        import XCTest
+        @testable import Shop
+        final class ExecTests: XCTestCase {
+          func testOnlyRuns() {
+            Calc.compute(1)
+          }
+        }
+  - name: swift_unseen_constructor
+    surface: swift
+    expect: unknown
     files:
       Sources/Shop/Calc.swift: |
         public final class Calc {
@@ -510,17 +693,15 @@ rules:
     expect: clear
     files:
       Sources/Shop/Calc.swift: |
-        public final class Calc {
-          public init() {}
-          public func compute(_ x: Int) -> Int { return x + 1 }
+        public enum Calc {
+          public static func compute(_ x: Int) -> Int { return x + 1 }
         }
       Tests/ShopTests/ExecTests.swift: |
         import XCTest
         @testable import Shop
         final class ExecTests: XCTestCase {
           func testChecks() {
-            let c = Calc()
-            XCTAssertEqual(c.compute(1), 2)
+            XCTAssertEqual(Calc.compute(1), 2)
           }
         }
   - name: cpp_match
@@ -1072,3 +1253,103 @@ rules:
           auto got = Calc::compute(1);
           EXPECT_EQ(got, "ok");
         }
+  - name: ts_array_size_match
+    surface: ts
+    expect: match
+    span: rows.test.ts:3
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function rows(): string[] { return ["a", "b"]; }
+      rows.test.ts: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          expect(rows()).toHaveLength(2);
+        });
+  - name: ts_array_contents_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function rows(): string[] { return ["a", "b"]; }
+      rows.test.ts: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          expect(rows()).toEqual(["a", "b"]);
+        });
+  - name: tsx_array_size_match
+    surface: tsx
+    expect: match
+    span: rows.test.tsx:3
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function rows(): Array<string> { return ["a", "b"]; }
+      rows.test.tsx: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          expect(rows()).toHaveLength(2);
+        });
+  - name: tsx_array_contents_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function rows(): Array<string> { return ["a", "b"]; }
+      rows.test.tsx: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          expect(rows()).toEqual(["a", "b"]);
+        });
+  - name: ts_array_bound_match
+    surface: ts
+    expect: match
+    span: rows.test.ts:4
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function rows(): string[] { return ["a", "b"]; }
+      rows.test.ts: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          const found = rows();
+          expect(found.length).toBeLessThan(4);
+        });
+  - name: ts_tuple_bound_control
+    surface: ts
+    expect: clear
+    files:
+      prod.ts: |
+        export function rows(): [string, string] { return ["a", "b"]; }
+      rows.test.ts: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          const found = rows();
+          expect(found.length).toBeLessThan(4);
+        });
+  - name: tsx_array_bound_match
+    surface: tsx
+    expect: match
+    span: rows.test.tsx:4
+    witness_type: "observation_trace"
+    files:
+      prod.ts: |
+        export function rows(): string[] { return ["a", "b"]; }
+      rows.test.tsx: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          const found = rows();
+          expect(found.length).toBeLessThan(4);
+        });
+  - name: tsx_tuple_bound_control
+    surface: tsx
+    expect: clear
+    files:
+      prod.ts: |
+        export function rows(): [string, string] { return ["a", "b"]; }
+      rows.test.tsx: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          const found = rows();
+          expect(found.length).toBeLessThan(4);
+        });

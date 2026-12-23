@@ -8,12 +8,22 @@ import (
 	"unicode/utf8"
 )
 
+var (
+	phpNames = namesIn("php")
+
+	phpInteger, phpQuoted, phpShell = phpNames.kind("integer"), phpNames.kind("string"), phpNames.kind("shell_command_expression")
+	phpContent, phpEscaped          = phpNames.kind("string_content"), phpNames.kind("escape_sequence")
+	phpNowdoc, phpNowdocText        = phpNames.kind("nowdoc"), phpNames.kind("nowdoc_string")
+	phpComment                      = phpNames.kind("comment")
+	phpValue, phpEnd                = phpNames.field("value"), phpNames.field("end_tag")
+)
+
 var maxInt = new(big.Int).SetUint64(1<<63 - 1)
 
 // phpNumber gives a float for an integer that does not fit.
 func phpNumber(l literal) ([]piece, bool) {
 	text := strings.ToLower(strings.ReplaceAll(l.text, "_", ""))
-	if l.node == nil || l.node.Kind() == "integer" {
+	if l.node == nil || l.node.is(phpInteger) {
 		v, ok := integer(text, true)
 		if n, _ := new(big.Int).SetString(v, 10); n != nil && n.Cmp(maxInt) > 0 {
 			text = v
@@ -26,9 +36,11 @@ func phpNumber(l literal) ([]piece, bool) {
 }
 
 func phpString(l literal) ([]piece, bool) {
-	quote := map[string]string{"string": "'", "shell_command_expression": "`"}[l.node.Kind()]
-	if quote == "" {
-		quote = `"`
+	quote := `"`
+	if l.node.is(phpQuoted) {
+		quote = "'"
+	} else if l.node.is(phpShell) {
+		quote = "`"
 	}
 	return phpPieces(l.node, l.source, quote, nil)
 }
@@ -48,18 +60,16 @@ func phpPieces(n *node, source []byte, quote string, gap func(from, to uint) str
 			raw += gap(at, k.StartByte())
 			at = k.EndByte()
 		}
-		switch k.Kind() {
-		case "string_content", "escape_sequence", "nowdoc_string":
+		switch {
+		case k.is(phpContent, phpEscaped, phpNowdocText):
 			if gap != nil {
 				raw += gap(k.StartByte(), k.EndByte())
 			} else {
 				raw += textOf(k, source)
 			}
-		default:
-			if k.IsNamed() {
-				flush()
-				out = append(out, piece{node: k})
-			}
+		case k.IsNamed():
+			flush()
+			out = append(out, piece{node: k})
 		}
 	}
 	if gap != nil {
@@ -108,7 +118,7 @@ func phpText(text, quote string) (string, bool) {
 // after the start and before the end word are not text. The grammar has no node
 // for the space around a line end, so the text also comes from between the nodes.
 func phpHeredoc(l literal) ([]piece, bool) {
-	body, end := l.node.ChildByFieldName("value"), l.node.ChildByFieldName("end_tag")
+	body, end := l.node.ChildByFieldName(phpValue), l.node.ChildByFieldName(phpEnd)
 	if body == nil || end == nil {
 		return []piece{{}}, end != nil
 	}
@@ -122,7 +132,7 @@ func phpHeredoc(l literal) ([]piece, bool) {
 	indent := len(line) - len(strings.TrimLeft(line, " \t"))
 	strip := regexp.MustCompile(`(?m)^[ \t]{0,` + strconv.Itoa(indent) + `}`)
 	quote := ""
-	if l.node.Kind() == "nowdoc" {
+	if l.node.is(phpNowdoc) {
 		quote = "<"
 	}
 	return phpPieces(body, l.source, quote, func(a, b uint) string {

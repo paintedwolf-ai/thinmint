@@ -1,6 +1,8 @@
 # NUnit attributes, classic assertions and constraint model (NUnit.Framework).
 # Classic Assert.AreEqual takes expected before actual; Assert.That takes actual before constraint.
 # Assert.ReportFailure records the failure on the test result before it throws.
+# EquivalentTo ignores order, and AssignableFrom asks whether the actual type can
+# hold the expected type, so they are conditions.
 framework: nunit
 failure_mode: record_throw
 surfaces: [cs]
@@ -64,7 +66,7 @@ names:
   DoesNotThrow: {effect: check, kind: condition, rest: true, fatal: true}
   DoesNotThrowAsync: {effect: check, kind: condition, rest: true, fatal: true}
   EqualTo: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
-  EquivalentTo: {effect: check, kind: equal, operands: {actual: 0, expected: 1}, fatal: true}
+  EquivalentTo: {effect: check, kind: condition, rest: true, fatal: true}
   SameAs: {effect: check, kind: identity, operands: {actual: 0, expected: 1}, fatal: true}
   GreaterThan: {effect: check, kind: gt, operands: {actual: 0, expected: 1}, fatal: true}
   GreaterThanOrEqualTo: {effect: check, kind: ge, operands: {actual: 0, expected: 1}, fatal: true}
@@ -72,7 +74,7 @@ names:
   LessThanOrEqualTo: {effect: check, kind: le, operands: {actual: 0, expected: 1}, fatal: true}
   InstanceOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
   TypeOf: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
-  AssignableFrom: {effect: check, kind: type, operands: {actual: 0, expected: 1}, fatal: true}
+  AssignableFrom: {effect: check, kind: condition, rest: true, fatal: true}
   Contain: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
   StartWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}
   EndWith: {effect: check, kind: contains, operands: {actual: 0, expected: 1}, fatal: true}

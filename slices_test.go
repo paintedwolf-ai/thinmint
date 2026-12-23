@@ -35,7 +35,7 @@ func TestComplement(t *testing.T){
  if err:=validate(); err!=nil {guard.OK(t,err)}
 }
 func TestUnrelated(t *testing.T){
- if active {guard.OK(t,validate())}
+ if before:=validate(); before==nil {guard.OK(t,validate())}
 }
 func TestAppend(t *testing.T){
  for _,x:=range append(items(),5,6){if x<0 {t.Fatal()}}

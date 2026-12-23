@@ -1,0 +1,108 @@
+obligation: "A handler hides the failure unless the helper it calls throws it again."
+pairs:
+- surface: py
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+    fails: LC07
+- surface: js
+  rule: T624
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+def again(e):
+    x = 1
+
+
+def test_a():
+    try:
+        assert compute(1) == 2
+    except AssertionError as e:
+        again(e)
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+def again(e):
+    raise e
+
+
+def test_a():
+    try:
+        assert compute(1) == 2
+    except AssertionError as e:
+        again(e)
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import again
+
+
+def test_a():
+    try:
+        assert compute(1) == 2
+    except AssertionError as e:
+        again(e)
+-- js/positive/a.test.js --
+import { compute } from './prod';
+function again(e) {
+  const x = 1;
+}
+test('a', async () => {
+  try {
+    expect(compute(1)).toBe(2);
+  } catch (e) {
+    again(e);
+  }
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+function again(e) {
+  throw e;
+}
+test('a', async () => {
+  try {
+    expect(compute(1)).toBe(2);
+  } catch (e) {
+    again(e);
+  }
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { again } from 'vendorlib';
+test('a', async () => {
+  try {
+    expect(compute(1)).toBe(2);
+  } catch (e) {
+    again(e);
+  }
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
