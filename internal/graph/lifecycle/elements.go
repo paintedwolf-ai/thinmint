@@ -10,7 +10,7 @@ import (
 
 // elements lists the items of a list that is written out, through a variable
 // that nothing else changes, or a call whose row says that it makes one.
-func (e *engine) elements(n syntax.Node) ([]syntax.Node, bool) {
+func (e *reader) elements(n syntax.Node) ([]syntax.Node, bool) {
 	switch n.Kind() {
 	case syntax.Collection:
 		if slices.ContainsFunc(n.All(syntax.PartEntries), func(x syntax.Node) bool { return x.Kind() != syntax.Entry || x.Attr(syntax.AttrSpread) != "" }) {
@@ -39,7 +39,7 @@ func (e *engine) elements(n syntax.Node) ([]syntax.Node, bool) {
 
 // variable reads a list whose elements are not all constant themselves. The
 // source must say that the variable keeps its value.
-func (e *engine) variable(n syntax.Node) ([]syntax.Node, bool) {
+func (e *reader) variable(n syntax.Node) ([]syntax.Node, bool) {
 	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
 		return nil, false
 	}
@@ -60,7 +60,7 @@ func (e *engine) variable(n syntax.Node) ([]syntax.Node, bool) {
 
 // unpack lists the values of one row. A record is one value, unless a key could
 // name one of the parameters.
-func (e *engine) unpack(n syntax.Node, targets []syntax.Node) ([]syntax.Node, bool) {
+func (e *reader) unpack(n syntax.Node, targets []syntax.Node) ([]syntax.Node, bool) {
 	switch n.Kind() {
 	case syntax.Collection:
 		if form := n.Attr(syntax.AttrForm); form != "map" && form != "record" {
@@ -77,7 +77,7 @@ func (e *engine) unpack(n syntax.Node, targets []syntax.Node) ([]syntax.Node, bo
 }
 
 // packed lists the arguments of a call that only holds them, as its row says.
-func (e *engine) packed(call syntax.Node, reach string) ([]syntax.Node, bool) {
+func (e *reader) packed(call syntax.Node, reach string) ([]syntax.Node, bool) {
 	if call.Kind() != syntax.Call || !call.One(syntax.PartCallee).Valid() {
 		return nil, false
 	}
@@ -94,7 +94,7 @@ func (e *engine) packed(call syntax.Node, reach string) ([]syntax.Node, bool) {
 }
 
 // rest lists arguments, and is false if they are not all written out.
-func (e *engine) rest(call syntax.Node, s frameworks.Source) ([]syntax.Node, bool) {
+func (e *reader) rest(call syntax.Node, s frameworks.Source) ([]syntax.Node, bool) {
 	nodes, open := e.source(call, s)
 	return nodes, !open && !slices.ContainsFunc(call.All(syntax.PartArguments), func(a syntax.Node) bool {
 		return a.Kind() != syntax.Argument || a.Attr(syntax.AttrSpread) != ""
@@ -103,7 +103,7 @@ func (e *engine) rest(call syntax.Node, s frameworks.Source) ([]syntax.Node, boo
 
 // memberRows reads the function, field or property that a row names. A source
 // without a name takes that of the test.
-func (e *engine) memberRows(r role, params []syntax.Node, f *found) ([]Row, bool) {
+func (e *reader) memberRows(r role, params []syntax.Node, f *found) ([]Row, bool) {
 	name := f.decl.Name()
 	at, open := e.first(r.at, r.row.Rows.At)
 	if open {
@@ -140,7 +140,7 @@ func (e *engine) memberRows(r role, params []syntax.Node, f *found) ([]Row, bool
 }
 
 // supplied lists what a member returns or yields, if its body does only that.
-func (e *engine) supplied(member syntax.Node) ([]syntax.Node, bool) {
+func (e *reader) supplied(member syntax.Node) ([]syntax.Node, bool) {
 	if value := valueOf(member); value.Valid() {
 		return e.elements(value)
 	}

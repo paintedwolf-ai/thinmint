@@ -18,6 +18,7 @@ type imported struct {
 	fake
 	surface, runner string
 	modules         []string // an empty one stands for the names that a runner supplies
+	extends         bool     // a module may add functions to any value
 }
 
 func (w imported) Identity(n syntax.Node) resolve.Identity {
@@ -28,7 +29,11 @@ func (w imported) Identity(n syntax.Node) resolve.Identity {
 		if !n.One(syntax.PartObject).Valid() { // ::StandardError
 			return resolve.Identity{Outcome: resolve.External, Members: []string{"::" + n.One(syntax.PartName).Name()}}
 		}
-		return w.Member(w.Identity(n.One(syntax.PartObject)), n)
+		of := w.Identity(n.One(syntax.PartObject))
+		if !w.extends || of.Outcome == resolve.External {
+			return w.Member(of, n)
+		}
+		n = n.One(syntax.PartName)
 	case syntax.Name:
 	default:
 		return resolve.Identity{}
@@ -42,10 +47,8 @@ func (w imported) Identity(n syntax.Node) resolve.Identity {
 		if _, ok := set.Row(w.surface, id, w.runner); ok {
 			return id
 		}
-		for _, group := range []string{"hamcrest", "rspec"} {
-			if _, ok := set.Matcher(w.surface, group, id, w.runner); ok {
-				return id
-			}
+		if _, ok := set.AnyMatcher(w.surface, id, w.runner); ok {
+			return id
 		}
 		if module != "" && strings.HasSuffix("."+module, "."+n.Name()) {
 			return resolve.Identity{Outcome: resolve.External, Module: module}
@@ -71,6 +74,11 @@ func readsAll(t *testing.T, surface, file, runner string, names Names, cases []r
 
 func through(surface, runner string, modules ...string) Names {
 	return imported{surface: surface, runner: runner, modules: modules}
+}
+
+// extended is through, for modules that add functions to any value.
+func extended(surface string, modules ...string) Names {
+	return imported{surface: surface, modules: modules, extends: true}
 }
 
 func TestPythonSource(t *testing.T) {
@@ -163,6 +171,58 @@ func TestJavaSource(t *testing.T) {
 	})
 }
 
+func TestAssertJSource(t *testing.T) {
+	t.Parallel()
+	readsAll(t, "java", javaTest, "", through("java", "", "org.assertj.core.api.Assertions"), []reading{
+		{"assertThat(x).isEqualTo(3)", "equal deep method(x expected:3)"},
+		{"Assertions.assertThat(x).isEqualTo(3)", "equal deep method(x expected:3)"},
+		{`assertThat(x).as("m %s", p).isEqualTo(3)`, "equal deep method(x expected:3)"},
+		{"assertThat(x).isNotNull().isEqualTo(3)", "present(x); equal deep method(x expected:3)"},
+		{"assertThat(x).isEqualTo(3.0, within(0.1))", "equal close(x expected:3 tolerance inside:0.1)"},
+		{"assertThat(x).isCloseTo(3.0, byLessThan(0.1))", "equal close(x expected:3 tolerance below:0.1)"},
+		{"assertThat(x).isCloseTo(3.0, p)", "equal close(x expected:3)?"},
+		{`assertThat(x).isEqualTo("%s", p)`, "(x item:%s item:p)?"},
+		{"assertThat(x).isEqualTo(3.0, p)", "equal close(x expected:3)?"},
+		{"assertThat(x).usingRecursiveComparison().isEqualTo(p)", "?"},
+		{"assertThat(x).isBetween(3, 4)", "within(x bound:3 bound:4)"},
+		{"assertThat(x).isPositive()", "gt(x bound:0)"},
+		{"assertThat(x).hasSize(3).contains(4, 5)", "equal(x expected:3); contains deep method(x item:4 item:5)"},
+		{"assertThat(x).doesNotContain(4, 5)", "excludes deep method(x item:4 item:5)"},
+		{"assertThat(x).size().isGreaterThan(3)", "gt size(x bound:3)"},
+		{"assertThat(x).containsOnly(4, 5).isNotEmpty()", "(x item:4 item:5)?; nonempty(x)"},
+		{"assertThat(x).containsExactlyInAnyOrder(4, 5)", "equal ignores_order deep method(x item:4 item:5)"},
+		{"assertThat(x).isIn(4, 5)", "one_of deep method(x item:4 item:5)"},
+		{"assertThat(x).isIn(p)", "one_of deep method(x expected:p)"},
+		{`assertThat(x).containsEntry("k", 3)`, "contains deep method(x key:k expected:3)"},
+		{`assertThat(p).startsWith("a").doesNotEndWith("b")`, "prefix(p expected:a); not suffix(p expected:b)"},
+		{`assertThat(p).matches("a+")`, "pattern(p expected:a+)"},
+		{"assertThat(p).matches(s -> true)", "predicate(p predicate:lambda)"},
+		{"assertThat(p).matches(x)", "(p)?"},
+		{"assertThat(x).isNotInstanceOf(String.class)", "not type(x expected:String)"},
+		{"assertThat(x).satisfies(y -> check(y))", "holds_checks(lambda)"},
+		{"assertThatThrownBy(() -> x.run())", "must_fail(lambda)"},
+		{`assertThatThrownBy(() -> x.run()).isInstanceOf(E.class).hasMessage("m")`, "must_fail(lambda); type(lambda expected:E); equal(lambda expected:m)"},
+		{`assertThatThrownBy(() -> x.run()).hasMessage("m %s", p)`, "must_fail(lambda); (lambda item:m %s item:p)?"},
+		{"assertThatCode(() -> x.run()).doesNotThrowAnyException()", "must_not_fail(lambda)"},
+		{"assertThatCode(() -> x.run()).isNull()", "?"},
+		{"assertThatNoException().isThrownBy(() -> x.run())", "must_not_fail(lambda)"},
+		{`assertThatExceptionOfType(E.class).isThrownBy(() -> x.run()).withMessageContaining("m")`, "must_fail subtype(lambda failure:E); contains(lambda expected:m)"},
+		{"assertThatIOException().isThrownBy(() -> x.run()).withNoCause()", "must_fail subtype(lambda failure:java.io.IOException); (lambda)?"},
+		{"assertThat(x).contains(3, atIndex(0))", "contains deep method(x item:3 item:{(-)?})?"},
+		{"assertThat(x).doesNotContain(3, 4)", "excludes deep method(x item:3 item:4)"},
+		{"assertThat(x).doesNotContain(3, atIndex(0))", "excludes deep method(x item:3 item:{(-)?})?"},
+		{"assertThat(x).isEmpty().isNotNull()", "empty(x); present(x)"},
+		{"assertThatExceptionOfType(E.class)", "must_fail subtype(- failure:E)?"},
+		{"assertThat(x)", ""},
+		{"check(x).isEqualTo(3)", "nothing"},
+	})
+	readsAll(t, "kt", kotlinTest, "", through("kt", "", "org.assertj.core.api.Assertions"), []reading{
+		{"assertThat(x).isEqualTo(3)", "equal deep method(x expected:3)"},
+		{"assertThat(x).`as`(s).isEqualTo(3)", "equal deep method(x expected:3)"},
+		{`assertThatThrownBy { x }.hasMessage("m")`, "must_fail(lambda); equal(lambda expected:m)"},
+	})
+}
+
 func TestRubySource(t *testing.T) {
 	t.Parallel()
 	readsAll(t, "rb", "describe Shop do\n  it 'has a price' do\n    x = shop\n    HERE\n  end\nend\n", "rspec", through("rb", "rspec", ""), []reading{
@@ -216,99 +276,6 @@ func TestRubySource(t *testing.T) {
 	// Both runners supply expect, and only one of them has the link.
 	readsAll(t, "rb", "HERE", "rspec", through("rb", "rspec", ""), []reading{{"expect(x).must_equal 3", "?"}})
 	readsAll(t, "rb", "HERE", "", through("rb", "minitest", ""), []reading{{"expect(x).must_equal 3", "nothing"}})
-}
-
-const kotlinTest = "fun price(x: Any, s: String) {\n    HERE\n}\n"
-
-func TestKotlinTestSource(t *testing.T) {
-	t.Parallel()
-	readsAll(t, "kt", kotlinTest, "", through("kt", "", "kotlin.test"), []reading{
-		{"assertTrue(x)", "truthy(x)"},
-		{"assertTrue { x }", "truthy(lambda called)"},
-		{`assertFalse("m") { x }`, "falsy(lambda called message:m)"},
-		{`assertTrue(true) { "m" }`, "truthy(true message:lambda)"},
-		{`assertTrue(x) { "m" }`, "truthy(-)?"},
-		{`assertTrue("m", { x })`, "truthy(lambda called message:m)"},
-		{`assertTrue(x, "m")`, "truthy(x message:m)"},
-		{"assertEquals(3, x)", "equal method(x expected:3)"},
-		{`assertEquals(3, x) { "m" }`, "equal method(x expected:3 message:lambda)"},
-		{`assertEquals(3, x, "m")`, "equal method(x expected:3 message:m)"},
-		{"assertEquals(3.0, x, 0.1)", "equal close(x expected:3 tolerance:0.1)"},
-		{`assertEquals(3.0, x, 0.1) { "m" }`, "equal close(x expected:3 tolerance:0.1 message:lambda)"},
-		{"assertEquals(3, x, s)", "equal(x)?"},
-		{"assertNotEquals(3, x)", "not_equal method(x expected:3)"},
-		{`assertNotSame(s, x) { "m" }`, "nonidentity(x expected:s message:lambda)"},
-		{`assertNull(x, "m")`, "absent(x message:m)"},
-		{`assertNotNull(x, "m")`, "present(x message:m)"},
-		{"assertNotNull(x) { println(it) }", "present(x)?"},
-		{"assertIs<String>(x)", "type(x expected:String)"},
-		{"assertIsNot<String>(x)", "not type(x expected:String)"},
-		{"assertIs(x)", "type(x)?"},
-		{`assertContains("abc", "a")`, "contains(abc expected:a)"},
-		{`assertContains("abc", "a", ignoreCase = true)`, "contains(abc expected:a)?"},
-		{`assertContains("abc", "a", true)`, "contains ignores_case(abc expected:a)"},
-		{"assertContains(x, 3)", "(x)?"},
-		{"assertContentEquals(x, s)", "equal own(s expected:x)"},
-		{"expect(3) { x }", "equal method(lambda called expected:3)"},
-		{`expect(3, "m") { x }`, "equal method(lambda called expected:3 message:m)"},
-		{"expect(3, { x })", "equal method(lambda called expected:3)"},
-		{"assertFails { x }", "must_fail(lambda failure:kotlin.Throwable)"},
-		{`assertFails("m") { x }`, "must_fail(lambda failure:kotlin.Throwable message:m)"},
-		{"assertFailsWith<IllegalStateException> { x }", "must_fail subtype(lambda failure:IllegalStateException)"},
-		{`assertFailsWith<IllegalStateException>("m") { x }`, "must_fail subtype(lambda failure:IllegalStateException message:m)"},
-		{"assertFailsWith(IllegalStateException::class) { x }", "must_fail subtype(lambda failure:IllegalStateException)"},
-		{`assertFailsWith(IllegalStateException::class, "m") { x }`, "must_fail subtype(lambda failure:IllegalStateException message:m)"},
-		{"assertFailsWith(IllegalStateException::class, { x })", "must_fail subtype(lambda failure:IllegalStateException)"},
-		{"assertFailsWith { x }", "must_fail subtype(lambda)?"},
-		{"check(x)", "nothing"},
-	})
-	readsAll(t, "kt", kotlinTest, "", through("kt", "", "mine"), []reading{{"assertTrue { x }", "nothing"}})
-}
-
-func TestKotlinJUnitSource(t *testing.T) {
-	t.Parallel()
-	readsAll(t, "kt", kotlinTest, "", through("kt", "", "org.junit.jupiter.api.Assertions"), []reading{
-		{"assertTrue(x == 3)", "truthy(operator)"},
-		{"assertTrue { x }", "truthy(lambda called)"},
-		{`assertTrue(!x) { "m" }`, "truthy(operator message:lambda)"},
-		{`assertTrue({ x }, "m")`, "truthy(lambda called message:m)"},
-		{"assertTrue(x)", "truthy(x) assumed"},
-		{`assertNull(x) { "m" }`, "absent(x message:lambda)"},
-		{"assertEquals(3, x)", "equal method(x expected:3)"},
-		{`Assertions.assertEquals(3, x) { "m" }`, "equal method(x expected:3 message:lambda)"},
-		{"assertEquals(3.0, x, 0.1)", "equal close(x expected:3 tolerance:0.1)"},
-		{`assertEquals(3.0, x, 0.1) { "m" }`, "equal close(x expected:3 tolerance:0.1 message:lambda)"},
-		{"assertArrayEquals(s, x)", "equal deep method(x expected:s)"},
-		{"assertThrows(IllegalStateException::class.java) { x }", "must_fail subtype(lambda failure:member)"},
-		{`assertThrows(IllegalStateException::class.java, { x }, "m")`, "must_fail subtype(lambda failure:member message:m)"},
-		{"assertThrowsExactly(IllegalStateException::class.java) { x }", "must_fail exact(lambda failure:member)"},
-		{"assertDoesNotThrow { x }", "must_not_fail(lambda)"},
-		{`assertDoesNotThrow({ x }) { "m" }`, "must_not_fail(lambda message:lambda)"},
-		{"assertTimeout(s) { x }", "must_have(lambda limit:s)"},
-		{"assertAll({ x }, { s })", "holds_checks(lambda other:lambda)"},
-	})
-	readsAll(t, "kt", kotlinTest, "", through("kt", "", "org.junit.jupiter.api"), []reading{
-		{"assertThrows<IllegalStateException> { x }", "must_fail subtype(lambda failure:IllegalStateException)"},
-		{`assertThrows<IllegalStateException>("m") { x }`, "must_fail subtype(lambda failure:IllegalStateException message:m)"},
-		{`assertThrowsExactly<IllegalStateException>({ "m" }) { x }`, "must_fail exact(lambda failure:IllegalStateException message:lambda)"},
-		{"assertThrows { x }", "must_fail subtype(lambda)?"},
-		{"assertDoesNotThrow { x }", "must_not_fail(lambda)"},
-		{`assertTimeout(s, "m") { x }`, "must_have(lambda limit:s message:m)"},
-		{"assertInstanceOf<String>(x)", "type(x expected:String)"},
-		{`assertAll("m", { x }, { s })`, "holds_checks(lambda other:lambda message:m)"},
-		{"assertEquals(3, x)", "nothing"},
-	})
-	readsAll(t, "kt", kotlinTest, "", through("kt", "", "org.junit.Assert", "org.hamcrest.Matchers"), []reading{
-		{`assertEquals("m", 3, x)`, "equal method(x message:m expected:3)"},
-		{"assertEquals(3, x)", "equal method(x expected:3)"},
-		{"assertThrows(IllegalStateException::class.java) { x }", "must_fail subtype(lambda failure:member)"},
-		{`assertThrows("m", IllegalStateException::class.java) { x }`, "must_fail subtype(lambda message:m failure:member)"},
-		{"assertThat(x, equalTo(3))", "equal deep method(x expected:3)"},
-		{"assertThat(x, `is`(3))", "equal deep method(x expected:3)"},
-	})
-	readsAll(t, "kt", kotlinTest, "", through("kt", "", "org.hamcrest.MatcherAssert", "org.hamcrest.Matchers"), []reading{
-		{`assertThat("m", x, greaterThan(3))`, "gt(x message:m bound:3)"},
-	})
 }
 
 const rustTest = "#[test]\nfn price() {\n    HERE;\n}\n"

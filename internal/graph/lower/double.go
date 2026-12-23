@@ -88,6 +88,9 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 		r.configure(v, s, nil)
 		return v
 	}
+	if s.Row.During != "" {
+		s.Unknown = append(slices.Clone(s.Unknown), "replaces") // it stands in for something, and does not say what
+	}
 	return r.opened(s, on, operands)
 }
 

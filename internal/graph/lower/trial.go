@@ -30,11 +30,16 @@ type inside struct {
 	held *cleaning // the ways out of it, until the function ends
 }
 
-func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker {
+// walk reads a test, and the tests in started that it starts.
+func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started map[syntax.Node]*lifecycle.Test) *walker {
 	surface := t.Declaration.Tree().Surface()
+	relies := &reliance{}
+	l = l.noting(relies)
 	w := &walker{state{
 		Lowerer: l,
-		maker:   maker{&graph.Test{Name: t.Name, Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}},
+		relies:  relies,
+		family:  &family{started: started, ran: map[syntax.Node][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
+		maker:   maker{&graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}},
 		kinds:   kinds{l.meanings, &surface.Rules, surface.Name},
 		now:     flow{paths: []path{{}}, env: &env{}},
 		memory:  newMemory(),
@@ -43,9 +48,25 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	if t.Framework != "" {
 		w.runners = []string{t.Framework}
 	}
-	for p := t.Parent; p != nil; p = p.Parent {
-		w.test.Name = p.Name + "/" + w.test.Name
+	w.describes(t, row, index)
+	w.region = w.newRegion("body", t.Declaration, nil)
+	w.frame = w.globals
+	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}}).run()
+	body := t.Body
+	if !body.Valid() {
+		body = t.Declaration
 	}
+	w.relies.add(t.Assumed...)
+	w.closes(body)
+	share(w.members, w.perhaps)
+	for _, one := range w.members {
+		one.BuildFlows()
+	}
+	return w
+}
+
+// describes names a test and says where it is.
+func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 	if row != nil {
 		w.test.Name += "[" + strconv.Itoa(index) + "]"
 	}
@@ -53,13 +74,16 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 		w.test.Container = append(w.test.Container, s.Name)
 	}
 	w.test.Span = w.span(t.Declaration)
-	w.region = w.newRegion("body", t.Declaration, nil)
-	w.frame = w.globals
-	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}}).run()
-	w.uncalled()
+}
+
+// closes ends the facts of a test whose code has run.
+func (w *walker) closes(body syntax.Node) {
+	w.members = append(w.members, w.test)
+	w.uncalled(body)
 	w.unverified()
+	w.unused()
 	w.finish()
-	return w
+	w.assumed()
 }
 
 func (t *trial) run() {
@@ -82,7 +106,8 @@ func (t *trial) run() {
 		id := resolve.Identity{Outcome: resolve.Definite, Decl: t.Scopes[n-1].Node}
 		t.about[t.self] = about{instance: &id}
 	}
-	t.level(t.Before, t.After)
+	t.afterwards(func() { t.level(t.Before, t.After) })
+	t.printed()
 }
 
 // fileCode runs the statements of the file that can end or skip its tests.
@@ -153,7 +178,7 @@ func (t *trial) replaced(run func()) {
 		}
 		for _, d := range (stage{&t.state}).among(t.eval(a)) {
 			made = append(made, d)
-			t.filled[a] = d.value
+			t.filled[a], t.filled[a.Parent()] = d.value, d.value
 		}
 	}
 	if len(made) == 0 {
@@ -276,7 +301,7 @@ func (t *trial) inputsOf(f *frame, rest func()) {
 	t.receive(f)
 	if t.row != nil {
 		for _, c := range t.row.Cells {
-			v := t.cell(c)
+			v := t.cell(c, t.row)
 			t.test.Parameters = append(t.test.Parameters, v)
 			if c.Target.Valid() {
 				t.bind(c.Target, v)
@@ -287,13 +312,13 @@ func (t *trial) inputsOf(f *frame, rest func()) {
 	t.place = outer
 }
 
-func (t *trial) cell(c lifecycle.Cell) *graph.Value {
+func (w *walker) cell(c lifecycle.Cell, row *lifecycle.Row) *graph.Value {
 	var v *graph.Value
 	if c.Value.Valid() {
-		v = t.eval(c.Value)
+		v = w.eval(c.Value)
 	}
 	if v == nil {
-		v = t.made(t.row.At, "text")
+		v = w.made(row.At, "text")
 		v.Raw, v.Unknown = strconv.Quote(c.Text), true
 	}
 	return v
@@ -337,6 +362,9 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 	if in.Provider.Valid() {
 		return t.eval(in.Provider)
 	}
+	if v := t.filled[in.Filled]; v != nil {
+		return v
+	}
 	at := in.Target
 	if !at.Valid() {
 		at = t.Declaration
@@ -371,6 +399,16 @@ func (t *trial) provider(in lifecycle.Input, next func(*graph.Value) *graph.Valu
 	}
 }
 
+// printed checks the output that the declaration of the test states.
+func (t *trial) printed() {
+	if t.Prints == nil || !t.now.live() {
+		return
+	}
+	c := t.newCheck(t.Declaration, "condition")
+	c.Fatal = true
+	t.record(c)
+}
+
 // judge reads what the framework does with the value that the body returns.
 func (t *trial) judge(v *graph.Value) {
 	if v == nil || !t.now.live() {
@@ -382,7 +420,7 @@ func (t *trial) judge(v *graph.Value) {
 		c.Fatal = true
 		compared(c, v)
 		t.record(c)
-	case lifecycle.ResultFailure, lifecycle.ResultSettles:
+	case lifecycle.ResultFailure, lifecycle.ResultSettles, lifecycle.ResultUnknown:
 		if t.about[v].literal == nil {
 			t.unknown(unknown{reason: "what the test returns can fail it", at: t.Body, extent: graph.CallExtent, reach: []*graph.Value{v}, mayCheck: true, mayExit: true})
 		}

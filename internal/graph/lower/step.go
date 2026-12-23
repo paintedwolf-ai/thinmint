@@ -37,10 +37,13 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 	if len(e.Gaps) > 0 {
 		return r.brokenChain(n, e)
 	}
-	if len(e.Steps) == 0 || e.Value.Is == "nothing" {
+	if len(e.Steps) == 0 {
 		return nil
 	}
 	s := e.Steps[e.Value.Step]
+	if e.Value.Is == "nothing" && (s.Row.Returns == "nothing" || !valued(s.Row)) {
+		return nil
+	}
 	if v := made[e.Value.Step]; v != nil && (r.about[v].double != nil || r.about[v].answers) {
 		if known := r.about[v]; started(e.Value.Chain) {
 			known.chain = e.Value.Chain
@@ -65,6 +68,12 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 	return made[e.Value.Step]
 }
 
+// valued says that a call has a value even if its row says nothing of it. What
+// checks the test, ends it or writes something has none.
+func valued(r *frameworks.CheckRow) bool {
+	return !slices.Contains([]string{"check", "step", "verify", "failure", "skip", "output"}, r.Effect)
+}
+
 // brokenChain is a chain with a link that has no row. What came before holds.
 // The link and those after it may check the subject.
 func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
@@ -75,6 +84,11 @@ func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
 	c := call{walker: r.walker, at: n}
 	for _, a := range n.All(syntax.PartArguments) {
 		c.arguments = append(c.arguments, argument{value: r.valueOf(a.One(syntax.PartValue))})
+	}
+	if len(e.Steps) == 0 {
+		if v := r.started(c); v != nil {
+			return v
+		}
 	}
 	v := c.operation()
 	v.Origin.Unknown = true
@@ -211,6 +225,11 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		v.Ambient = true
 	case "size":
 		v.Kind, v.SizeKind, v.Type = "call", graph.SizeStandard, "number"
+		if of := subject; of != nil {
+			v.SizeOf = of
+		} else if len(op.Arguments) == 1 {
+			v.SizeOf = op.Arguments[0]
+		}
 	}
 	return v
 }
@@ -218,7 +237,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 // size is the number of elements of a value that a check asks for.
 func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.derived(at, "call", of)
-	v.SizeKind, v.Type = graph.SizeStandard, "number"
+	v.SizeKind, v.SizeOf, v.Type = graph.SizeStandard, of, "number"
 	return v
 }
 

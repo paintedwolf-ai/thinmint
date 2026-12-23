@@ -58,6 +58,9 @@ func (in *inputs) lazy() []Input {
 	seen := map[string]bool{}
 	for _, s := range slices.Backward(in.scopes) {
 		for _, d := range slices.Backward(s.providers) {
+			if d.unknownField("through") {
+				in.gap(d.decl, "how a provided value reaches the test is not known")
+			}
 			if d.row.Through != "lazy" {
 				continue
 			}
@@ -86,6 +89,7 @@ func (in *inputs) of(c callable, r role, decl syntax.Node, supplied []syntax.Nod
 		matched = r.row.Matched
 	}
 	provided := false
+	open := slices.ContainsFunc([]string{"through", "matched", "provides"}, r.unknownField)
 	for _, p := range c.parameters() {
 		if t := parameterType(p); matched == "position" && !provided && r.row.Provides != "" && t.Valid() && is(in.Identity(t), r.row.Provides) {
 			provided = true // its type says which one it is
@@ -96,6 +100,8 @@ func (in *inputs) of(c callable, r role, decl syntax.Node, supplied []syntax.Nod
 			continue
 		}
 		switch {
+		case open:
+			in.gap(p, "what the framework passes here is not known")
 		case matched == "position" && !provided && !in.noRows:
 			provided = true
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
@@ -126,6 +132,7 @@ func (in *inputs) named(p syntax.Node, r role, asking syntax.Node) Input {
 	if d.unknownField("shared") {
 		in.gap(p, "how long a provided value lives is not known")
 	}
+	*in.gaps = append(*in.gaps, d.open()...)
 	if d.row.Rows != nil || d.unknownField("rows") {
 		in.gap(p, "a provider supplies more than one value")
 	}
@@ -160,7 +167,7 @@ func (in *inputs) provider(name string, searched []string, asking syntax.Node) (
 			return match[0], ""
 		}
 	}
-	for _, r := range in.provisions(surface(asking)) {
+	for _, r := range in.provisions(surface(in.scopes[0].node)) {
 		if r.row.Registers == "provider" && r.row.By == "" && r.origin.Name == name {
 			return declared{role: role{origin: r.origin, row: r.row}}, ""
 		}
@@ -251,7 +258,7 @@ func (in *inputs) filled(f *found, scopes []*scope) []Input {
 			in.gap(r.at, "an annotation fills a parameter that the test does not have")
 			return out
 		}
-		out = append(out, Input{Target: params[0], Name: parameterName(params[0]), Through: "parameter", Provided: r.row.Provides})
+		out = append(out, Input{Target: params[0], Name: parameterName(params[0]), Through: "parameter", Provided: r.row.Provides, Filled: r.at})
 		params = params[1:]
 	}
 	return out

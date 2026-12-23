@@ -16,6 +16,7 @@ type Names interface {
 	Kinds(syntax.Node) []string
 	Functions(syntax.Node) ([]syntax.Node, bool)
 	Constant(syntax.Node) (resolve.Constant, bool)
+	Spelling(syntax.Node) (string, bool)
 }
 
 type reader struct {
@@ -142,7 +143,7 @@ func (r *reader) read(n syntax.Node, start find) (Expression, bool) {
 			rest = rest[1:]
 			continue
 		}
-		rest = rest[r.step(&c, rest, m, id.Assumed):]
+		rest = rest[r.step(&c, rest, m, slices.Concat(id.Assumed, id.Placed)):] // a row is found by the full name
 	}
 	c.expected()
 	return c.Expression, len(c.Steps)+len(c.Gaps) > 0 || c.Path != ""

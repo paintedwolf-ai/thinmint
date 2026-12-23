@@ -113,7 +113,7 @@ func TestChains(t *testing.T) {
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", c.item)
-			tests, _ := discover(&double{ambient: []string{"test", "suite"}}, chainTables(t), tree)
+			tests, _ := discover(&double{ambient: []string{"test", "suite"}}, chainTables(t), nil, tree)
 			if got := summary(tests); got != c.want {
 				t.Errorf("%s in %s: got %q, want %q", name, surface, got, c.want)
 			}
@@ -134,7 +134,7 @@ func TestChains(t *testing.T) {
 func TestFocusThatDependsOnAFlag(t *testing.T) {
 	t.Parallel()
 	tree := st.File(t, st.Surface(t, "js"), "a", st.Call(dotted("maybe"), text("a"), arrow(nil)), st.Call(dotted("test"), text("b"), arrow(nil)))
-	tests, _ := discover(&double{ambient: []string{"test", "maybe"}}, chainTables(t), tree)
+	tests, _ := discover(&double{ambient: []string{"test", "maybe"}}, chainTables(t), nil, tree)
 	if got := summary(tests); got != "a runs, b unknown" {
 		t.Errorf("got %q", got)
 	}
@@ -156,7 +156,7 @@ func TestFrameworkIsWhatTheRegistrationsShare(t *testing.T) {
 		"a suite that both of them": {[]string{other}, st.Call(dotted("suite"), text("s"), arrow(nil, test)), ""},
 	} {
 		tree := st.File(t, st.Surface(t, "js"), "a", c.item)
-		tests, _ := discover(&double{ambient: []string{"test", "suite"}, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, c.tables...), tree)
+		tests, _ := discover(&double{ambient: []string{"test", "suite"}, imports: map[string]string{"plugin": "plugin"}}, chainTables(t, c.tables...), nil, tree)
 		if len(tests) != 1 || tests[0].Framework != c.want {
 			t.Errorf("%s: got %d tests, framework %q", name, len(tests), tests[0].Framework)
 		}
@@ -198,7 +198,7 @@ func TestAlternativesAndMembers(t *testing.T) {
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", st.Call(dotted("plugin.test"), c.args...))
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, optionRows), tree)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, optionRows), nil, tree)
 			if got := summary(tests); got != c.want {
 				t.Errorf("%s in %s: got %q, want %q", name, surface, got, c.want)
 			}
@@ -220,7 +220,7 @@ func TestAVariableThatHoldsAChain(t *testing.T) {
 	} {
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", st.Let("own", c.value), st.Call(dotted(c.call), text("a"), arrow(nil)))
-			tests, _ := discover(&double{ambient: []string{"test"}}, chainTables(t), tree)
+			tests, _ := discover(&double{ambient: []string{"test"}}, chainTables(t), nil, tree)
 			own := slices.DeleteFunc(tests, func(t *Test) bool { return t.Name != "a" })
 			if got := summary(own); got != c.want {
 				t.Errorf("%s in %s: got %q, want %q", name, surface, got, c.want)
@@ -234,7 +234,7 @@ func TestARecordIsOneRowValue(t *testing.T) {
 	record := st.N(syntax.Collection, st.A(syntax.AttrForm, "map"), st.P(syntax.PartEntries, st.N(syntax.Entry, st.P(syntax.PartKey, text("size")), st.P(syntax.PartValue, num("1")))))
 	for param, rows := range map[string]int{"x": 1, "size": 0} {
 		tree := st.File(t, st.Surface(t, "js"), "a", st.Call(st.Call(dotted("test.each"), list(record)), text("a"), arrow([]string{param})))
-		tests, _ := discover(&double{ambient: []string{"test"}}, chainTables(t), tree)
+		tests, _ := discover(&double{ambient: []string{"test"}}, chainTables(t), nil, tree)
 		if len(tests) != 1 || len(tests[0].Rows) != rows || (len(tests[0].Gaps) > 0) != (rows == 0) {
 			t.Errorf("%s: got %+v", param, tests)
 		}
@@ -269,7 +269,7 @@ func TestTheTypeSaysWhichParameterIsProvided(t *testing.T) {
 		body := with(arrow(nil), st.P(syntax.PartParameters, typed("t", c.typ), typed("value", nil)))
 		for _, surface := range []string{"js", "py"} {
 			tree := st.File(t, st.Surface(t, surface), "a", st.Call(dotted("plugin.fuzz"), body))
-			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, fuzzRows), tree)
+			tests, _ := discover(&double{imports: map[string]string{"plugin": "plugin"}}, chainTables(t, fuzzRows), nil, tree)
 			got := ""
 			for _, in := range tests[0].Inputs {
 				got += in.Name

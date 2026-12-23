@@ -14,7 +14,7 @@ names:
   assert_called_with: {effect: check, kind: interaction, operands: [{position: {value: last}}, {arguments: {rest: 0}}, {arguments: labeled}]}
   # There was no other call.
   assert_called_once_with: {effect: check, kind: interaction, operands: [{count: {value: 1}}, {arguments: {rest: 0}}, {arguments: labeled}]}
-  assert_has_calls: {effect: check, kind: unknown, operands: [{expected: [0, calls]}, {arguments: [1, any_order]}]}
+  assert_has_calls: {takes: {names: [calls, any_order]}, effect: check, kind: unknown, operands: [{expected: 0}, {arguments: 1}]}
   assert_awaited: {effect: check, kind: unknown}
   assert_awaited_once: assert_awaited
   assert_not_awaited: assert_awaited
