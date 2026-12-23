@@ -26,6 +26,10 @@ func (e *reader) addRows(t *Test, f *found) {
 		if r.row == nil || r.row.Rows == nil && !r.unknownField("rows") {
 			continue
 		}
+		if made, ok := e.generated(r); ok {
+			f.made = append(f.made, made...)
+			continue
+		}
 		rows, ok := e.sourceRows(r.role, r.params, f)
 		if !ok {
 			f.unreadRows(t, r.at)
@@ -52,6 +56,7 @@ func (e *reader) addRows(t *Test, f *found) {
 type sourced struct {
 	role
 	params []syntax.Node
+	around bool // it stands on a class or suite around the test
 }
 
 // sources lists the roles that can supply rows, those of the scopes first. The
@@ -66,12 +71,12 @@ func (f *found) sources() []sourced {
 		}
 		for _, c := range s.family() {
 			for _, r := range c.rows {
-				out = append(out, sourced{r, params})
+				out = append(out, sourced{r, params, true})
 			}
 		}
 	}
 	for _, r := range append([]role{f.role}, f.others...) {
-		out = append(out, sourced{r, own})
+		out = append(out, sourced{r, own, false})
 	}
 	return out
 }
@@ -169,6 +174,34 @@ func (e *reader) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 		return e.textRows(r, params)
 	case "member":
 		return e.memberRows(r, params, f)
+	}
+	return nil, false
+}
+
+// generated lists the parameters that the framework fills with values it makes. It
+// fails if fewer values than parameters leave open which ones they fill.
+func (e *reader) generated(r sourced) ([]syntax.Node, bool) {
+	if r.around || r.unknownField("rows") || r.row.Rows.Source != "generated" || len(r.row.Rows.At) != 1 {
+		return nil, false
+	}
+	values, ok := e.rest(r.at, r.row.Takes, r.row.Rows.At[0])
+	if !ok || len(values) == 0 || slices.ContainsFunc(r.params, func(p syntax.Node) bool { return p.One(syntax.PartDefault).Valid() }) {
+		return nil, false
+	}
+	switch r.row.Rows.Reach {
+	case "position":
+		varies := func(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) != "" }
+		return r.params, len(values) == len(r.params) && !slices.ContainsFunc(r.params, varies)
+	case "names":
+		var out []syntax.Node
+		for _, v := range values {
+			p := parameterNamed(r.params, v.Parent().Label())
+			if !p.Valid() {
+				return nil, false
+			}
+			out = append(out, p)
+		}
+		return out, true
 	}
 	return nil, false
 }

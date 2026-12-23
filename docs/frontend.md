@@ -1836,7 +1836,11 @@ simulated, so its content is unknown once any test or hook can change it.
 | `generated` | the framework makes the values. The rows are unknown and the test is one declaration. |
 
 Row values reach parameters by `position`, by a list of `names`, or as one
-value. A source that is not a literal, or a `member` that does not resolve to
+value. For `generated` rows, `at` lists what the values are made from. By `position` they
+are as many arguments as the test has parameters, and by `names` the labeled ones, whose
+labels name the parameters. Nobody knows the values, and the test runs without a gap. If
+it is open which parameters they fill, or if the rows are for a whole class, the rows are
+not known. A source that is not a literal, or a `member` that does not resolve to
 one, gives a single test with unknown inputs.
 
 ### Result
