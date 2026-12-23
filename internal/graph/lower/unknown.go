@@ -136,7 +136,7 @@ func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
 
 // common lists the places that the test wrote and that all code can see: the
 // variables outside functions, and the members of what those hold.
-func (w *state) common() (out []*slot) {
+func (w spread) common() (out []*slot) {
 	for _, s := range w.byFrame[w.globals] {
 		switch {
 		case len(w.standing.in[s]) > 0:
