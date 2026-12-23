@@ -93,7 +93,7 @@ func (w functions) nested(n syntax.Node) *graph.Value {
 // annotated evaluates what stands on a function or class. The result passes a
 // value to each of them, the nearest first, where the language lets it put
 // something else in its place. What the language itself provides runs nothing of
-// the project.
+// the project, nor does what a row describes so.
 func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 	var by []call
 	if w.rules.NameReplaces == language.Yes {
@@ -104,6 +104,13 @@ func (w functions) annotated(n syntax.Node) func(*graph.Value) *graph.Value {
 			}
 			if of := value.One(syntax.PartObject); value.Kind() == syntax.Member && of.Kind() == syntax.Name && of.Name() == n.Name() {
 				continue // another part of the same property
+			}
+			named := value
+			if value.Kind() == syntax.Call {
+				named = value.One(syntax.PartCallee)
+			}
+			if r := w.Row(named); r != nil && r.Effect == "none" {
+				continue
 			}
 			by = append(by, call{walker: w.walker, at: a, callee: w.eval(value)})
 		}
