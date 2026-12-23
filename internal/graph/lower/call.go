@@ -182,6 +182,7 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
 		given := append(c.values(), c.receiver)
+		c.mayRunIn(given) // before what it holds is lost
 		if s.hides {
 			c.reachable(v, given)
 		} else {
@@ -192,7 +193,6 @@ func (c call) apply(fn *closure) *graph.Value {
 			}
 		}
 		c.leaves(v, fn.node, s, s.hides)
-		c.mayRunIn(given)
 		c.gaveUp(s)
 		return v
 	}
