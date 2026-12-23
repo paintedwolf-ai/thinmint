@@ -1,7 +1,7 @@
 grammar: go
 # Names the grammar reads as identifiers. The blank identifier binds nothing. In a
-# type switch, nil stands where a type does.
-reserved: ["_", nil]
+# type switch, nil stands where a type does, and in new(true) a value does.
+reserved: ["_", nil, "false", "true"]
 separators: [",", ";"]
 groups:
   _expression:
