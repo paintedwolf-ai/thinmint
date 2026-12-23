@@ -41,6 +41,14 @@ rules:
             mock.return_value = "ready"
             assert mock() == "ready"
             mock.assert_called_once()
+  - name: py_other_value_control
+    surface: py
+    expect: clear
+    files:
+      test_t602.py: |
+        def test_mock_echo():
+            mock.return_value = "ready"
+            assert mock() == "steady"
   - name: js_match
     surface: js
     expect: match
