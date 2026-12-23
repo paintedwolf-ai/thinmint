@@ -43,7 +43,7 @@ rules:
     scope: [builtins.locals, builtins.vars]
     object: [__dict__, builtins.vars]
     reads: [__contains__, __iter__, __len__, keys]
-    values: [__getitem__, copy, get, items, values]
+    values: [__getitem__, copy, get, items, values, builtins.dict]
     lists: [builtins.bool, builtins.enumerate, builtins.frozenset, builtins.iter, builtins.len, builtins.list, builtins.set, builtins.sorted, builtins.tuple]
   member.enter: "__enter__"
   member.private: "__"

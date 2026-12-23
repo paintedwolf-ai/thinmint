@@ -17,7 +17,7 @@ func TestFurtherNamesOfAFunctionWhereTheNamesAreRead(t *testing.T) {
 		"[name for name in list(vars())]": true,
 		"len(globals())":                  true,
 		"fill(globals())":                 false,
-		"dict(globals())":                 false,
+		"dict(globals())":                 true,
 		"sorted(names, key=globals())":    false,
 		"list(globals().values())":        true,
 		"own(globals())":                  false,
@@ -38,6 +38,13 @@ func TestFurtherNamesOfAFunctionWhereTheNamesAreRead(t *testing.T) {
 			if id := p.Identity(n); id.Outcome != Definite || id.Decl.Kind() != syntax.Function || len(fns) != 1 || all != complete {
 				t.Errorf("%q: %s is %s (%s) with %d functions, complete %v", reads, text, said(id), id.Reason, len(fns), all)
 			}
+		}
+	}
+	// A list can change through a copy of the names, and not through a list of them.
+	for use, fixed := range map[string]bool{"dict(globals())['SIZES'].append(3)": false, "sorted(globals())": true} {
+		p := project(t, nil, map[string]string{"shop.py": "SIZES = [1, 2]\n" + use + "\n", "test_a.py": "import shop\nuse = shop.SIZES  #1\n"})
+		if _, ok := p.Constant(at(t, p, "test_a.py", "#1", "shop.SIZES")); ok != fixed {
+			t.Errorf("after %s: the list is fixed %v, want %v", use, ok, fixed)
 		}
 	}
 	// A function of the project with the name of one that lists.
