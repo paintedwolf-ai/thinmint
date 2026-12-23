@@ -49,6 +49,11 @@ func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
 	at, placed := 0, true
 	for _, a := range v.Args {
 		p := part{value: a}
+		if keyed && v.Name == "list" {
+			if last, ok := lastPlace(parts); ok {
+				return last + 1, last + 1
+			}
+		}
 		switch {
 		case a.Kind == spreadKind:
 			placed = false
@@ -129,6 +134,11 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 	if s := w.about[v].sized; s != nil {
 		return s.least, s.most
 	}
+	if keyed && v.Name == "list" {
+		if last, ok := lastPlace(parts); ok {
+			return last + 1, last + 1
+		}
+	}
 	switch {
 	case v.IterKind == graph.IteratorStrictZip:
 		// It fails if the sizes differ, so what is known of one holds for all.
@@ -170,6 +180,11 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 		plain = plain && p.known
 		different[p.key] = true
 	}
+	if keyed && v.Name == "list" {
+		if last, ok := lastPlace(parts); ok {
+			return last + 1, last + 1
+		}
+	}
 	switch {
 	case n < 2 && v.Name == "set", keyed && n < 2 && v.Name == "map":
 		return n, n
@@ -179,6 +194,52 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 		return len(different), len(different)
 	}
 	return min(1, n), n
+}
+
+// lastPlace is the highest place that a list with some places written out has.
+func lastPlace(parts []part) (last int, ok bool) {
+	for _, p := range parts {
+		at, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(p.key, "[number "), "]"))
+		if !p.known || err != nil {
+			return 0, false
+		}
+		last = max(last, at)
+	}
+	return last, true
+}
+
+// unnamed resolves a named type declaration to its underlying type node.
+func (w *state) unnamed(t syntax.Node) syntax.Node {
+	for range 8 {
+		if !t.Valid() || t.Kind() != syntax.Type || t.Attr(syntax.AttrForm) != "named" && t.Attr(syntax.AttrForm) != "" || !t.One(syntax.PartName).Valid() {
+			return t
+		}
+		id := w.names.Identity(t.One(syntax.PartName))
+		if id.Outcome != resolve.Definite || !id.Decl.Valid() || id.Decl.Kind() != syntax.Type || !id.Decl.One(syntax.PartType).Valid() {
+			return t
+		}
+		t = id.Decl.One(syntax.PartType)
+	}
+	return t
+}
+
+// lengthOf is the number of elements that the type of an array states. Without
+// one the literal says it.
+func (w *state) lengthOf(t syntax.Node) *extents {
+	t = w.unnamed(t)
+	if !t.Valid() || t.Attr(syntax.AttrForm) != "array" {
+		return nil
+	}
+	args := t.All(syntax.PartArguments)
+	if len(args) < 2 {
+		return nil
+	}
+	if c, ok := w.Constant(args[1]); ok && c.Literal.Complete && c.Literal.Form == "number" {
+		if n, err := strconv.ParseInt(c.Literal.Value, 0, 32); err == nil {
+			return &extents{int(n), int(n)}
+		}
+	}
+	return &extents{0, -1}
 }
 
 // counts notes that a value goes through n numbers.
@@ -254,6 +315,9 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	if least, most := w.size(v); least != most || most != len(v.Args) {
 		return nil
 	}
+	if v.Name == "list" && len(v.Args) > 1 && slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return a.Kind == pairKind }) {
+		return nil // they need not stand in order
+	}
 	return v.Args
 }
 
@@ -266,13 +330,20 @@ func (w *knowledge) copied(v *graph.Value) bool {
 	return v.Kind == collectionKind && slices.Contains(w.rules.ValueCopies, kind)
 }
 
-// isRecord says that a literal makes a structure whose fields are a part of it.
-func (w *knowledge) isRecord(n syntax.Node) bool {
+// isRecord says that a literal makes a structure, or an array of a fixed length,
+// whose parts are a part of it.
+func (w *state) isRecord(n syntax.Node) bool {
 	if n.Attr(syntax.AttrForm) == "record" {
 		return true
 	}
-	t := n.One(syntax.PartType)
-	if n.Attr(syntax.AttrForm) != "" || !t.Valid() || !t.One(syntax.PartName).Valid() {
+	t := w.unnamed(n.One(syntax.PartType))
+	if !t.Valid() {
+		return false
+	}
+	if t.Attr(syntax.AttrForm) == "array" {
+		return true
+	}
+	if n.Attr(syntax.AttrForm) != "" || !t.One(syntax.PartName).Valid() {
 		return false
 	}
 	id := w.names.Identity(t.One(syntax.PartName))
@@ -295,6 +366,9 @@ func (w *knowledge) madeOf(n syntax.Node) *resolve.Identity {
 // renew gives every place that holds a literal collection another value. It
 // returns that value, or the same one if there is nothing to replace.
 func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
+	if goesOnce(v) {
+		return w.stale(v, by, nothing, nil, nil)
+	}
 	if v.Kind != collectionKind && w.about[v].sized == nil {
 		if kept != elements {
 			w.forget(v)
@@ -305,6 +379,37 @@ func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 		return v
 	}
 	return w.stale(v, by, kept, nil, nil)
+}
+
+// goesOnce says that a value gives each element only once: what zip and enumerate
+// return is empty when code has gone through it.
+func goesOnce(v *graph.Value) bool { return v.IterKind != graph.IteratorNone }
+
+// wentThrough notes that code goes through a value. How much of it is left after
+// that is not known. It returns what is left.
+func (w spread) wentThrough(v *graph.Value) *graph.Value {
+	return w.wentThroughSeen(v, map[*graph.Value]bool{})
+}
+
+func (w spread) wentThroughSeen(v *graph.Value, seen map[*graph.Value]bool) *graph.Value {
+	if v == nil || !goesOnce(v) || seen[v] {
+		return v
+	}
+	seen[v] = true
+	for _, of := range v.IterSources {
+		w.wentThroughSeen(of, seen)
+	}
+	return w.stale(v, v, nothing, nil, nil)
+}
+
+// usedUp notes that nothing is left of a value that can be gone through once.
+func (w spread) usedUp(left *graph.Value) {
+	if now := w.stale(left, left, nothing, nil, nil); now != left {
+		known := w.about[now]
+		known.sized = &extents{}
+		w.about[now] = known
+		now.Iterates(0, 0)
+	}
 }
 
 // forget drops what the paths know of the truth of an object, if that depends on
@@ -352,8 +457,8 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 	}
 	places, known := w.placed(v, by), w.about[v]
 	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by, v}})
-	next := about{instance: known.instance, failure: known.failure, from: known.from}
-	if kept == elements {
+	next := about{instance: known.instance, failure: known.failure, from: known.from, record: known.record}
+	if kept == elements || known.record && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
 		next.sized = &extents{least, most}
 		out.Iterates(least, most)
