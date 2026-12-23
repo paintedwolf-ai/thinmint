@@ -14,7 +14,6 @@ function limit() { return 2 }
 
 === var assigned after the call
 none: undefined at the call
-today: wrong (hoisting)
 --- a.js
 function f() {}
 try {
@@ -24,7 +23,6 @@ var limit = f
 
 === let read before its declaration
 none: ReferenceError
-today: wrong (hoisting)
 --- a.js
 function limit() {}
 {
@@ -81,7 +79,6 @@ run()
 
 === var without a value keeps a function
 is: a.js:1 function
-today: wrong (hoisting)
 --- a.js
 function limit() {}
 var limit
@@ -89,7 +86,7 @@ limit() //? limit
 
 === var with a value replaces a function
 is: a.js:1 function
-today: wrong (hoisting)
+today: unknown
 --- a.js
 function other() {}
 var limit = other
@@ -107,7 +104,7 @@ limit() //? limit
 
 === function in a block of a script
 is: a.cjs:3 function
-today: wrong (hoisting)
+today: unknown
 --- a.cjs
 function limit() {}
 {
@@ -144,7 +141,6 @@ run(() => 1)
 
 === default of a parameter reads outside
 is: a.js:1 function
-today: wrong (hoisting)
 --- a.js
 function a() {}
 function run(b = a()) { //? a()
@@ -292,7 +288,6 @@ err() //? err
 
 === case of a switch shares its block
 none: ReferenceError
-today: wrong (hoisting)
 --- a.js
 function limit() {}
 switch (2) {
@@ -517,7 +512,7 @@ export function change() { now = b }
 
 === exported function that its module changes
 is: b.js:2 function
-today: wrong (hoisting)
+today: unknown
 --- a.js
 import { now } from './b.js'
 now() //? now
@@ -2144,3 +2139,39 @@ price() //? price
 export function price() {}
 --- package.json
 {"type": "module"}
+
+=== field of an object reads what is declared later
+is: a.js:4 function
+--- a.js
+class Item {
+  price = limit() //? limit
+}
+function limit() {}
+new Item()
+
+=== function given the same value again
+is: a.js:1 function
+--- a.js
+function price() {}
+price = price
+price() //? price
+
+=== function in a block of a module
+is: a.js:1 function
+--- a.js
+function limit() {}
+{
+  function limit() {}
+}
+limit() //? limit
+export {}
+--- package.json
+{"type": "module"}
+
+=== constant that a function above reads
+is: a.js:3 function
+--- a.js
+function run() { price() } //? price
+const price = real
+function real() {}
+run()
