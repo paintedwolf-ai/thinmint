@@ -44,6 +44,12 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 			}
 			return map[string]string{"test_a.py": b + fmt.Sprintf("def test_a(l%d):\n    assert l%d == 1\n", n/10-1, n/10-1)}
 		},
+		"py one object": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    a = make()\n" + repeat(n, "    if a.f#():\n        assert a.g#()\n") + "    assert a.done\n"}
+		},
+		"py members of one object": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "def test_a():\n    a = make()\n" + repeat(n, "    a.f#(1)\n    assert a.g#.size == #\n")}
+		},
 		"py helper calls": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def same(a, b):\n    left = a.value\n    right = b.value\n    assert left == right\n\ndef test_a():\n" + repeat(n, "    same(make(#), make(0))\n")}
 		},
@@ -58,19 +64,23 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cost := func(n int) float64 {
+			cost := func(n int) (memory, values float64) {
 				files := shape(n)
 				var before, after runtime.MemStats
 				runtime.ReadMemStats(&before)
-				lowered(t, files)
+				values = float64(len(lowered(t, files).Values))
 				runtime.ReadMemStats(&after)
-				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20)
+				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20), values
 			}
 			cost(20) // what is made once
-			small, large := cost(100), cost(200)
-			t.Logf("100: %.1f MiB, 200: %.1f MiB, %.1f times", small, large, large/small)
+			small, few := cost(100)
+			large, many := cost(200)
+			t.Logf("100: %.1f MiB and %.0f values, 200: %.1f MiB and %.0f values", small, few, large, many)
 			if large > 3*small {
 				t.Errorf("twice the size takes %.1f times the memory", large/small)
+			}
+			if many > 2.5*few {
+				t.Errorf("twice the size has %.1f times the values", many/few)
 			}
 		})
 	}
