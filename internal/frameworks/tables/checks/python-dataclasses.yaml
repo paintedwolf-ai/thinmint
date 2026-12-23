@@ -1,7 +1,0 @@
-# https://docs.python.org/3/library/dataclasses.html
-# These only mark a declaration, or add members that run nothing of a test.
-framework: python
-surfaces: [py]
-bind: [{import: dataclasses}]
-names:
-  dataclass: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
