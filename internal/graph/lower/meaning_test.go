@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -30,6 +31,13 @@ func TestBranchOnComparison(t *testing.T) {
 	expect(t, test(func() drafts {
 		return drafts{st.Let("d", on("diff", "a", "b")), given(op(syntax.OpNe, st.Name("d"), st.Lit("text", "x")), on("stop"))}
 	}), "equal ,")
+	// Another call on the difference may give anything, so it does not say either.
+	other := lowered(t, "py", test(func() drafts {
+		return drafts{st.Let("d", on("diff", "a", "b")), given(op(syntax.OpGt, on("other", "d"), st.Lit("number", "0")), on("stop"))}
+	})()...)
+	if got := shown(other); slices.Contains(got, "equal a,b") {
+		t.Errorf("a call that is not known was read as the size of the difference: %q", got)
+	}
 	// Without a failure there is no check.
 	expect(t, test(func() drafts { return drafts{given(op(syntax.OpNot, on("same", "a", "b")), on("size", "a"))} }), "")
 }
