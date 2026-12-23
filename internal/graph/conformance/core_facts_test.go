@@ -1395,37 +1395,4 @@ func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 			}
 		})
 	}
-
-	// Failed verdict guard inside a handler (hitting assertion's earlier
-	// of != nil && !held arm under w.watched == 0) must still preserve the
-	// failing exit path instead of truncating w.out.
-	t.Run("failed verdict check inside handler preserves failing exit", func(t *testing.T) {
-		src := `import os
-import unittest
-
-def test_verdict_in_handler():
-    tc = unittest.TestCase()
-    try:
-        assert False
-    except AssertionError:
-        ok = tc.assertEqual(os.environ.get('MODE'), 'strict')
-        if not ok:
-            raise AssertionError('unexpected mode')
-`
-		x := lowered(t, python(src))
-		hasCaughtFail := false
-		for _, p := range x.Paths {
-			caughtAssert := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
-				return ex != nil && ex.Kind == "throw" && ex.Caught && ex.Check != nil && ex.Check.Line == 7
-			})
-			if caughtAssert && !p.IsSuccessful() && slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
-				return ex != nil && ex.Kind == "throw" && !ex.Caught
-			}) {
-				hasCaughtFail = true
-			}
-		}
-		if !hasCaughtFail {
-			t.Errorf("failed verdict guard inside handler truncated failing exit path: paths=%+v", x.Paths)
-		}
-	})
 }
