@@ -1,0 +1,8 @@
+# https://kotlinlang.org/docs/scope-functions.html: those whose block runs on a value.
+framework: kotlin
+surfaces: [kt]
+bind: [{import: kotlin}]
+names:
+  with: {effect: none, calls_back: once, subject: block, receiver: {argument: 0}}
+  apply: {effect: none, calls_back: once, subject: block, receiver: receiver}
+  run: apply
