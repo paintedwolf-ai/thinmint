@@ -42,8 +42,7 @@ func (e *reader) ownMark(value syntax.Node, id resolve.Identity) (role, bool) {
 		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
 	}
 	r.row = &row
-	r.id.Assumed = append(slices.Clone(id.Assumed), resolve.Assumption{Reason: "no installed plugin acts on this mark", Name: name, At: value})
-	return r, true
+	return r.assuming(resolve.Assumption{Reason: NoPluginActs, Name: name, At: value}), true
 }
 
 // readMark leaves open whether a test runs if the project reads the mark that the

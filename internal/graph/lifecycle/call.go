@@ -351,7 +351,7 @@ func (e *reader) unexplained(n syntax.Node, label string, explained map[syntax.N
 }
 
 func assumedOf(n syntax.Node, name string) resolve.Assumption {
-	return resolve.Assumption{Reason: "nothing chooses the tests to run by this argument", Name: name, At: n}
+	return resolve.Assumption{Reason: NothingSelects, Name: name, At: n}
 }
 
 // walkCallback walks the function that a call runs for each element.
