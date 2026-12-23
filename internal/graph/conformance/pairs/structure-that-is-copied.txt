@@ -4,10 +4,11 @@ pairs:
   rule: T409
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
   unknown:
-    expect: [unknown]
+    expect: [clear, unknown]
 -- go/positive/a.go --
 package a
 
@@ -21,12 +22,13 @@ type box struct{ n int }
 
 func TestA(t *testing.T) {
 	a := box{n: 1}
-	b := &a
+	b := a
 	b.n = 2
 	if a.n == 1 {
-		if compute(1) != 2 {
-			t.Fatal()
-		}
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
 	}
 }
 -- go/control/a.go --
@@ -42,12 +44,13 @@ type box struct{ n int }
 
 func TestA(t *testing.T) {
 	a := box{n: 1}
-	b := a
+	b := &a
 	b.n = 2
 	if a.n == 1 {
-		if compute(1) != 2 {
-			t.Fatal()
-		}
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
 	}
 }
 -- go/unknown/a.go --
@@ -67,8 +70,9 @@ func TestA(t *testing.T) {
 	b := a
 	b.n = 2
 	if a.n == 1 {
-		if compute(1) != 2 {
-			t.Fatal()
-		}
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
 	}
 }

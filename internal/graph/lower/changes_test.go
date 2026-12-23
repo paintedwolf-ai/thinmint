@@ -235,11 +235,11 @@ var changes = []change{
 
 	// Only whole numbers are certain not to divide by zero.
 	{name: "remainder that is a format", surface: "py",
-		changed: "try:\n    '%d' % 0\nexcept Exception:\n    return", now: maybe,
-		control: "try:\n    7 % 0\nexcept Exception:\n    return", still: always},
+		changed: "try:\n    '%d' % 0\nexcept:\n    return", now: maybe,
+		control: "try:\n    7 % 0\nexcept:\n    return", still: always},
 	{name: "division by a type that is not known", surface: "py",
-		changed: "try:\n    away() / 0\nexcept Exception:\n    return", now: maybe,
-		control: "try:\n    1 / 0\nexcept Exception:\n    return", still: always},
+		changed: "try:\n    away() / 0\nexcept:\n    return", now: maybe,
+		control: "try:\n    1 / 0\nexcept:\n    return", still: always},
 
 	// What zip and enumerate give is empty after it was gone through.
 	{name: "iterator that was used", surface: "py",

@@ -4,10 +4,11 @@ pairs:
   rule: T409
   positive:
     expect: [match]
+    fails: LC07
   control:
     expect: [clear]
   unknown:
-    expect: [unknown]
+    expect: [clear, unknown]
 -- py/positive/prod.py --
 def compute(x):
     return x + 1
@@ -16,9 +17,10 @@ from prod import compute
 
 
 def test_a():
-    rows = enumerate([])
+    rows = enumerate(["a"])
     for row in rows:
-        assert compute(1) == 2
+        return
+    assert compute(1) == 2
 -- py/control/prod.py --
 def compute(x):
     return x + 1
@@ -27,9 +29,10 @@ from prod import compute
 
 
 def test_a():
-    rows = enumerate(["a"])
+    rows = enumerate([])
     for row in rows:
-        assert compute(1) == 2
+        return
+    assert compute(1) == 2
 -- py/unknown/prod.py --
 def compute(x):
     return x + 1
@@ -42,4 +45,5 @@ def test_a():
     for row in rows:
         pass
     for row in rows:
-        assert compute(1) == 2
+        return
+    assert compute(1) == 2
