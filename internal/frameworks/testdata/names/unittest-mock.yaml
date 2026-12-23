@@ -1,0 +1,30 @@
+# In Lib/unittest.
+framework: unittest-mock
+version: "CPython 3.15"
+source: https://github.com/python/cpython/blob/3.15/Lib/unittest/mock.py
+lists:
+- tables: [unittest-mock-checks, unittest-patch, unittest-mock, unittest-mock-any]
+  command: |-
+    { sed -n '/^__all__/,/^)/p' mock.py | grep -oE "'\w+'" | tr -d "'"
+      grep -oE '^    (def [a-z]\w+|[a-z]\w+ = (_delegating_)?property)|funcopy\.\w+ = _CallList' mock.py |
+        sed -E 's/^    (def )?|funcopy\.//; s/ =.*//'
+      grep -oE '^patch\.[a-z]\w+' mock.py; } | sort -u
+  names: >-
+    ANY AsyncMock DEFAULT FILTER_DIR MagicMock Mock NonCallableMagicMock NonCallableMock
+    PropertyMock ThreadingMock args assert_any_await assert_any_call assert_awaited
+    assert_awaited_once assert_awaited_once_with assert_awaited_with assert_called
+    assert_called_once assert_called_once_with assert_called_with assert_has_awaits assert_has_calls
+    assert_not_awaited assert_not_called attach_mock await_args await_args_list await_count call
+    call_args call_args_list call_count call_list called checksig configure_mock copy
+    create_autospec create_mock decorate_async_callable decorate_callable decorate_class
+    decoration_helper get_original kwargs method method_calls mock_add_spec mock_calls mock_open
+    patch patch.dict patch.multiple patch.object patch.stopall reset_data reset_mock return_value
+    seal sentinel side_effect start stop wait_until_any_call_with wait_until_called wrapper
+  without:
+    no double, or one without a common meaning: >-
+      DEFAULT FILTER_DIR ThreadingMock call mock_open patch.multiple seal sentinel
+    used by the library: >-
+      args call_list checksig copy create_mock decorate_async_callable decorate_callable
+      decorate_class decoration_helper get_original kwargs method reset_data wrapper
+    it waits for a call in another thread: >-
+      wait_until_any_call_with wait_until_called
