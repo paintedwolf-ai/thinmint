@@ -49,6 +49,10 @@ func (q typing) established(n syntax.Node) Identity {
 		if !n.One(syntax.PartTag).Valid() {
 			return q.typeOfLiteral(f, []string{"text"})
 		}
+	case syntax.Binding:
+		if v := passedOn(n); v.Valid() {
+			return q.typ(v)
+		}
 	case syntax.Collection:
 		if t := n.One(syntax.PartType); t.Valid() {
 			return q.identity(t).as(made)
