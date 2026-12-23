@@ -247,6 +247,14 @@ func (fake) Constant(n syntax.Node) (resolve.Constant, bool) {
 	return resolve.Constant{At: n, Literal: n.Literal()}, n.Kind() == syntax.Literal
 }
 
+func (fake) Type(syntax.Node) resolve.Identity { return resolve.Identity{} }
+
+func (fake) Lineage(syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
+	return nil, nil, nil
+}
+
+func (fake) Declares(syntax.Node) []syntax.Node { return nil }
+
 // Spelling follows the macros of the file, as the resolver is to do.
 func (w fake) Spelling(n syntax.Node) (string, bool) {
 	if !n.Valid() || n.Kind() != syntax.Name {
@@ -894,7 +902,7 @@ func TestComparison(t *testing.T) {
 	if nodes, open := At(in, one, nil, frameworks.Source{From: "argument", Position: 1}); open || len(nodes) != 1 || shown(nodes[0]) != "x" {
 		t.Errorf("got %v, %v", nodes, open)
 	}
-	if f := Facts(in, one); f.Count != 2 || f.Type(0) != "real" || f.Type(1) != "" {
+	if f, _ := Facts(in, one); f.Count != 2 || f.Type(0) != "real" || f.Type(1) != "" {
 		t.Errorf("got %d arguments of types %q and %q", f.Count, f.Type(0), f.Type(1))
 	}
 }

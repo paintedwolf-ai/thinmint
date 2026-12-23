@@ -19,12 +19,11 @@ type call struct {
 	matchers   map[syntax.Node]bool // the operands that are matchers, or can be
 	asked      []string             // the later links that the row asks for
 	opened     map[syntax.Node]bool // the arguments of which the row asks for a member
-	assumed    *[]syntax.Node       // that an argument is no function
 	parameters []string             // their names, if the row lists them
 }
 
 func newCall(r *reader, l link) *call {
-	return &call{reader: r, link: l, receiver: l.object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}, assumed: new([]syntax.Node)}
+	return &call{reader: r, link: l, receiver: l.object, claimed: map[syntax.Node]bool{}, matchers: map[syntax.Node]bool{}, opened: map[syntax.Node]bool{}}
 }
 
 // found is what a source holds. If open is set, something there cannot be
@@ -165,7 +164,7 @@ func (c *call) member(a syntax.Node, name string) found {
 				out = holds(e.One(syntax.PartValue), e)
 			}
 		default:
-			if k, ok := c.names.Constant(key); !ok || !k.Literal.Complete {
+			if k, ok := c.constant(key); !ok || !k.Literal.Complete {
 				out = found{open: true}
 			} else if k.Literal.Value == name {
 				out = holds(e.One(syntax.PartValue), e)
@@ -287,9 +286,7 @@ func (c *call) facts() frameworks.Call {
 		},
 		Assume: func(at frameworks.Source) {
 			for _, n := range c.at(at).nodes {
-				if _, assumed := c.function(n); assumed && !slices.Contains(*c.assumed, n) {
-					*c.assumed = append(*c.assumed, n)
-				}
+				c.function(n)
 			}
 		},
 		Named: func(names []string) frameworks.Call {
@@ -328,10 +325,11 @@ func (c *call) facts() frameworks.Call {
 				v.Type, v.Failure = c.typeOf(f.nodes[0]), c.failure(f.nodes[0])
 				made := []syntax.Kind{syntax.Template, syntax.Collection, syntax.Comprehension, syntax.Lambda, syntax.Type}
 				v.Made = slices.Contains(made, c.origin(f.nodes[0]).Kind()) || v.Type == "class"
-				if k, ok := c.names.Constant(f.nodes[0]); ok && k.Literal.Complete {
+				if k, ok := c.constant(f.nodes[0]); ok && k.Literal.Complete {
 					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
 				}
 				if id := c.names.Identity(c.origin(f.nodes[0])); id.Outcome == resolve.External {
+					c.rely(id.Assumed)
 					v.Name = id.FullName()
 				}
 			}
@@ -352,17 +350,18 @@ func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
 		return "class"
 	}
 	if k, ok := r.names.Constant(n); ok && k.Literal.Form == "pattern" {
+		r.rely(k.Assumed)
 		return "pattern"
 	}
 	if n.Has(syntax.IsCallable) || n.Kind() == syntax.Lambda {
 		return "callable"
 	}
-	if fns, complete, _ := r.names.Functions(n); complete && len(fns) > 0 {
+	if fns, complete, assumed := r.names.Functions(n); complete && len(fns) > 0 {
+		r.rely(assumed)
 		return "callable"
 	}
 	out := frameworks.ArgumentType("")
-	kinds, _ := r.names.Kinds(n)
-	for i, k := range kinds {
+	for i, k := range r.kinds(n) {
 		t := frameworks.ArgumentType(k)
 		if known, ok := argumentTypes[k]; ok {
 			t = known
@@ -391,8 +390,9 @@ func (r *reader) class(n syntax.Node) bool {
 		return false
 	}
 	id := r.names.Identity(n)
-	if id.Outcome == resolve.Definite {
-		return id.Decl.Kind() == syntax.Class
+	is := id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class || id.Outcome != resolve.Definite && r.listed(id.FullName(), n)
+	if is {
+		r.rely(id.Assumed)
 	}
-	return r.listed(id.FullName(), n)
+	return is
 }

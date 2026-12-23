@@ -196,6 +196,8 @@ type Item struct{ Price Cents; Tags []string }
 
 func pair() (int, error) { return 1, nil }
 
+func float32(n int) error { return nil }
+
 func run(given interface{}, i Item, f float64) {
 	use(given) //1
 	use(i.Price) //2
@@ -213,13 +215,21 @@ func run(given interface{}, i Item, f float64) {
 		use(v) //9
 	}
 	use(i) //10
+	long := int64(len(i.Tags))
+	use(long) //11
+	either := any(long)
+	use(either) //12
+	hidden := float32(3)
+	use(hidden) //13
+	size := len(i.Tags)
+	use(size) //14
 }
 `,
 	})
 	expectKinds(t, p, "a.go", []want{
 		{"//1", "given", ""}, {"//2", "i.Price", "integer"}, {"//3", "i.Tags", "list"}, {"//4", "f", "float"},
 		{"//5", "n", "integer"}, {"//6", "err", ""}, {"//7", "same", "bool"}, {"//8", "v", "text"},
-		{"//9", "v", ""},
+		{"//9", "v", ""}, {"//11", "long", "integer"}, {"//12", "either", ""}, {"//13", "hidden", ""}, {"//14", "size", ""},
 	})
 }
 

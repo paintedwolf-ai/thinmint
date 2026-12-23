@@ -50,7 +50,7 @@ func (f *file) reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 			straight = append(straight, d)
 			continue
 		}
-		if later && use.Valid() && len(straight) > 0 && d.after(use, home) && f.callsBetween(straight[len(straight)-1], d) {
+		if later && use.Valid() && len(straight) > 0 && d.after(use, home) && f.calls().between(straight[len(straight)-1], d) {
 			straight, sure = append(straight, d), true
 			continue
 		}
@@ -75,17 +75,6 @@ func (d *decl) after(use, home syntax.Node) bool {
 	return fn.Span().Start < d.ends() || shareLoop(d.from, fn, home)
 }
 
-// callsBetween reports whether the code between two declarations of one scope
-// calls something. A function that runs then still sees the first of them.
-func (f *file) callsBetween(a, b *decl) bool {
-	if a.from.Tree() != b.from.Tree() {
-		return false
-	}
-	calls := f.calls()[functionAround(b.from)]
-	i, _ := slices.BinarySearchFunc(calls, a.ends(), func(c call, from int) int { return cmp.Compare(c.start, from) })
-	return i < len(calls) && calls[i].least <= b.ends()
-}
-
 // call is where a call starts, and the first place where it or one that starts
 // later ends.
 type call struct{ start, least int }
@@ -99,10 +88,23 @@ func functionAround(n syntax.Node) syntax.Node {
 	return n
 }
 
-// listCalls lists the calls that run in each function, or in the file outside
-// of all, by where they start.
-func (f *file) listCalls() map[syntax.Node][]call {
-	out := map[syntax.Node][]call{}
+// callList holds the calls that run in each function, or in the file outside of
+// all, by where they start.
+type callList map[syntax.Node][]call
+
+// between reports whether the code between two declarations of one scope calls
+// something. A function that runs then still sees the first of them.
+func (l callList) between(a, b *decl) bool {
+	if a.from.Tree() != b.from.Tree() {
+		return false
+	}
+	calls := l[functionAround(b.from)]
+	i, _ := slices.BinarySearchFunc(calls, a.ends(), func(c call, from int) int { return cmp.Compare(c.start, from) })
+	return i < len(calls) && calls[i].least <= b.ends()
+}
+
+func listCalls(root syntax.Node, rules *language.Rules) callList {
+	out := callList{}
 	var walk func(n, in syntax.Node)
 	walk = func(n, in syntax.Node) {
 		span := n.Span()
@@ -111,11 +113,11 @@ func (f *file) listCalls() map[syntax.Node][]call {
 			in = n
 		case syntax.Call:
 			name := lastName(n.One(syntax.PartCallee))
-			if f.rules.MemberCalls[name] == "" && f.rules.ImportCalls[name] == "" {
+			if rules.MemberCalls[name] == "" && rules.ImportCalls[name] == "" {
 				out[in] = append(out[in], call{span.Start, span.End})
 			}
 		case syntax.Name, syntax.Member:
-			if f.rules.NameCalls == language.Yes && (n.Kind() == syntax.Member || n.Parent().Kind() != syntax.Call && !capital(n.Name()) && f.rules.MemberCalls[n.Name()] == "") {
+			if rules.NameCalls == language.Yes && (n.Kind() == syntax.Member || n.Parent().Kind() != syntax.Call && !capital(n.Name()) && rules.MemberCalls[n.Name()] == "") {
 				out[in] = append(out[in], call{span.Start, span.Start + 1})
 			}
 		}
@@ -123,7 +125,7 @@ func (f *file) listCalls() map[syntax.Node][]call {
 			walk(c, in)
 		}
 	}
-	walk(f.root, f.root)
+	walk(root, root)
 	for _, calls := range out {
 		slices.SortFunc(calls, func(a, b call) int { return cmp.Compare(a.start, b.start) })
 		for i := len(calls) - 2; i >= 0; i-- {
@@ -268,7 +270,7 @@ func (f *file) final(n syntax.Node, name string, r role) sight {
 
 // overtaken settles a name that a scope declares and a later wildcard import
 // may supply as well.
-func (q *query) overtaken(f *file, id Identity, wilds []*decl, name string, r role) Identity {
+func (q *importing) overtaken(f *file, id Identity, wilds []*decl, name string, r role) Identity {
 	if len(wilds) == 0 {
 		return id
 	}
