@@ -1286,6 +1286,9 @@ are:
   for matchers that take part in the language's equality, as with Python's `ANY`.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
+- `group` on a `tolerance` names the calls that give one, as in `isCloseTo(3.0, within(0.1))`.
+  Their rows are steps with a `tolerance`. `included` says whether a difference of just the
+  tolerance passes. Without it, that one difference is unknown.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
 - `pattern: true` reads the operand as a pattern, as Rust's `matches!` does.
@@ -1309,9 +1312,11 @@ are:
   states. This is lowering, not a shape.
 - A `call` operand describes a call that is not made: the link after
   `verify(m)`, the lambda body in `Verify(x => x.Run(1))`, the second argument
-  of `EXPECT_CALL`. It must be a single `call` on the double. It yields the
-  double, the member name and the argument values, and never an operation. The
-  check is an `interaction`. Any other expression there is unknown.
+  of `EXPECT_CALL`. It must be a single `call` on the double, or a property of it that is
+  read, which has no arguments. It yields the double, the member name and the argument
+  values, and never an operation. The check is an `interaction`. Any other expression
+  there is unknown, and so is a call that has a row of its own, such as MockK's
+  `x wasNot Called`.
 
 `block` says what an exit in the check's block leaves. With `function`, the
 macro or runner makes a function of the block, and the exit leaves that. With
@@ -1364,7 +1369,8 @@ value holds what the check caught, and `yields` names the chain that reads it, a
 
 `negates` on a row that is itself a check negates that check.
 
-A step that leaves its `effect`, `negates`, `settles`, `joins` or `subject` open, or
+A step that leaves its `effect`, `negates`, `settles`, `joins`, `subject`, `view` or
+`each` open, or
 that has an argument without a meaning, leaves every later check of the chain unknown.
 
 Negation changes a kind to its [opposite](#kind). A kind without one stays that
@@ -1479,6 +1485,32 @@ An exit is one fact with a kind, the region it leaves, a certainty and a span.
 Which spelling produced it is not part of the fact. Where routes join, each keeps
 its own exits and the values it set, and one certain route does not make the
 others certain. A loop runs at least once only over a literal that is not empty.
+
+### New versions of a framework
+
+`internal/frameworks/testdata/names/<framework>.yaml` holds the names that a framework
+itself offers: its `version`, the `source` they are taken from, the `command` that prints
+them, and the tables that cover them. A name without a row stands under `without`, with
+the reason. `TestNames` compares both ways, so a new check shows up as missing, and a row
+for a check that is gone does too.
+
+To move the tables of a framework to another version:
+
+1. Fetch the `source` of the new version and run each `command` in it. Put what it prints
+   in `names`, and set `version`. If the command prints nothing sensible, the source has
+   changed its layout. Correct the command first, against the old version.
+2. Run `go test ./internal/frameworks -run TestNames`. For each name that is missing, read
+   what it does in the source and add a row, or a reason under `without`. If no row can say
+   what it does, `kind: unknown` keeps it a check. Remove the rows that are gone only if no
+   supported version still has them.
+3. Compare the source of the two versions at the places that the comments of the tables
+   name. A check whose meaning has changed between two supported versions leaves the field
+   that differs unknown, since the source of a project does not say which one it uses.
+4. Add a reading of each new or changed row on real source to the tests of the tables in
+   `internal/graph/checks`, with a near-identical one that has another meaning.
+
+A decorator belongs in a table only if a call of the marked function still runs its body,
+once. Otherwise it needs a reason under `without`.
 
 ## Lifecycle
 

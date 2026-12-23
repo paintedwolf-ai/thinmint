@@ -96,7 +96,7 @@ type Operand struct {
 	Pattern  bool     // the same source read as a pattern
 	Refers   bool     // a text that names a declaration
 	Group    string   // of a matcher, of the arguments of a call or of a count: the group of matchers or numbers it can be
-	Included *bool    // of a bound: whether the bound itself is inside
+	Included *bool    // of a bound or a tolerance: whether the limit itself is inside
 	Unit     string   // of a tolerance: absolute, relative, places or ulps
 	Default  Constant // the documented value when the argument is left out
 	Format   string   // the codec that reads the names inside a format text
@@ -201,8 +201,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("counts belongs to a count")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
-	case !slices.Contains([]Role{AsMatcher, AsArguments, AsCall, AsCount}, o.Role) && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
-		return n.Errorf("group belongs to a matcher, arguments, a call or a count, included to a bound and unit to a tolerance")
+	case !slices.Contains([]Role{AsMatcher, AsArguments, AsCall, AsCount, AsTolerance}, o.Role) && o.Group != "", o.Role != AsBound && o.Role != AsTolerance && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
+		return n.Errorf("group belongs to a matcher, arguments, a call, a count or a tolerance, included to a bound or a tolerance and unit to a tolerance")
 	}
 	return nil
 }
