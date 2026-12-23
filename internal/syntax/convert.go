@@ -568,9 +568,12 @@ func (c *converter) make(it item, r *rule) []*Draft {
 	switch {
 	case r.Every != nil:
 		outer := c.item
+		empty := func(x item) *Draft {
+			return &Draft{Kind: Pattern, Span: spanOf(x), Attrs: map[Attr]string{AttrForm: "any"}}
+		}
 		for _, x := range c.find(it, r.Every) {
-			if x.hole {
-				out = append(out, &Draft{Kind: Pattern, Span: spanOf(x), Attrs: map[Attr]string{AttrForm: "any"}})
+			if x.hole && r.Cases == nil {
+				out = append(out, empty(x))
 				continue
 			}
 			c.item = &x
@@ -588,7 +591,10 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			} else {
 				made = c.make(from, one)
 			}
-			if x.node == nil {
+			switch {
+			case x.hole && len(made) == 0:
+				made = append(made, empty(x)) // no case reads it, but it counts
+			case x.node == nil && !x.hole:
 				made = keep(made, c.unread(x, r.ignored))
 			}
 			out = append(out, made...)
