@@ -175,8 +175,8 @@ func (c *pairCase) judge(got, detail string) string {
 	return ""
 }
 
-// judgeWaiting is judge for the common tree. A case that waits may be left open or
-// not found. It never excuses a match that is not there, and it ends when the case holds.
+// judgeWaiting is judge for the common tree. A case that waits may be left open. No
+// wrong answer is excused, and the mark ends when the case holds.
 func (c *pairCase) judgeWaiting(got, detail string) string {
 	plain := *c
 	plain.Fails = "" // an exemption is for the adapters
@@ -186,7 +186,7 @@ func (c *pairCase) judgeWaiting(got, detail string) string {
 		return msg
 	case msg == "":
 		return "holds now, so remove what it waits for: " + c.Waits
-	case got == "unknown" || got == "clear":
+	case got == "unknown":
 		return ""
 	}
 	return msg
@@ -331,7 +331,7 @@ func TestPairThatWaits(t *testing.T) {
 		ok   bool
 	}{
 		{"left open", missing, "unknown", true},
-		{"not found", missing, "clear", true},
+		{"wrong", missing, "clear", false},
 		{"found now", missing, "match", false},
 		{"control left open", control, "unknown", true},
 		{"control that is reported", control, "match", false},

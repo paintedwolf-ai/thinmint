@@ -8,7 +8,7 @@ pairs:
   control:
     expect: [clear]
     fails: LC07
-    waits: "recovers has its full meaning after the switch"
+    waits: "after the switch: the full meaning of recover"
   unknown:
     expect: [unknown]
 -- go/positive/prod.go --
