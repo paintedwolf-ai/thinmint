@@ -387,6 +387,16 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(len(v.Operands) == 2)
 		case "has_controls":
 			return truth(len(v.Controls) > 0)
+		case "runs_in_another_test":
+			owner := a.checkOwner[v]
+			if owner == nil {
+				return query.Unknown
+			}
+			runs, known := owner.RunsInAnother(v, a.fileTests)
+			if !known {
+				return query.Unknown
+			}
+			return truth(runs)
 		case "modeled_check":
 			if v.Kind == "condition" || v.Kind == "inert" {
 				return query.Unknown

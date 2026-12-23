@@ -5,6 +5,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -12,6 +13,7 @@ func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) 
 	c := &graph.Check{Span: w.span(at), Kind: kind, Expr: textOf(stated(at)), Controls: slices.Clone(w.controls)}
 	c.Operands = slices.DeleteFunc(slices.Clone(operands), func(v *graph.Value) bool { return v == nil })
 	c.CallSite = c.Span
+	c.ByFiles = w.rules.ScopeFiles != language.File
 	if w.frame.site != nil {
 		c.CallSite = *w.frame.site
 	}
