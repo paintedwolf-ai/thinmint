@@ -205,6 +205,33 @@ k()  #2
 	}
 }
 
+// A function that computes the names of a module answers a read through the
+// module, and not one inside it. A table that code writes answers both.
+func TestNamesInsideAModuleThatComputesSome(t *testing.T) {
+	t.Parallel()
+	const guarded = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from shop import Cart\n"
+	const reads = "def pay(cart: Cart):\n    cart.total()  #1\n    gone()  #2\n"
+	p := project(t, nil, map[string]string{
+		"shop.py":     "class Cart:\n    def total(self): pass\n",
+		"computes.py": guarded + "def __getattr__(name): return name\n" + reads,
+		"writes.py":   guarded + "for name in ['x']: globals()[name] = 1\n" + reads,
+		"plain.py":    guarded + reads,
+		"t.py":        "import computes, plain\ncomputes.gone()  #3\nplain.gone()  #4\n",
+	})
+	for _, file := range []string{"computes.py", "plain.py"} {
+		expect(t, p, file, []want{{"#1", "cart.total", "shop.py:2 function assumed"}})
+	}
+	expect(t, p, "writes.py", []want{{"#1", "cart.total", "unknown"}})
+	for _, w := range []struct{ file, mark, text, reason string }{
+		{"computes.py", "#2", "gone", undeclared}, {"plain.py", "#2", "gone", undeclared}, {"writes.py", "#2", "gone", unsure},
+		{"t.py", "#3", "computes.gone", unsure}, {"t.py", "#4", "plain.gone", absent},
+	} {
+		if id := p.Identity(at(t, p, w.file, w.mark, w.text)); id.Outcome != Unknown || id.Reason != w.reason {
+			t.Errorf("%s %s: got %s (%s), want unknown (%s)", w.file, w.text, said(id), id.Reason, w.reason)
+		}
+	}
+}
+
 func TestKeysOfLiterals(t *testing.T) {
 	t.Parallel()
 	p := project(t, nil, map[string]string{
