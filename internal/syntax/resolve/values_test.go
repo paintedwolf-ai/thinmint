@@ -444,7 +444,7 @@ func writesSized()  { sized["a"] = 1 }
 	for _, w := range []want{
 		{"held.py", "writes_listed", "r:listed w:in_list_too,listed,listed_in"},
 		{"held.py", "writes_twin", "r:twin w:mate,twin"}, {"held.py", "writes_mate", "r:mate w:mate,twin"},
-		{"held.py", "writes_outer", "r:outer w:inner,keeper,outer,row"}, {"held.py", "writes_inner", "r:inner w:inner,keeper,outer,row"},
+		{"held.py", "writes_outer", "r:outer w:inner,keeper,outer,row incomplete"}, {"held.py", "writes_inner", "r:inner w:inner,keeper,outer,row incomplete"},
 		{"held.py", "writes_sole", "r:sole w:sole"},
 		{"held.py", "writes_walrus", "r:walrus w:rows_in,walrus"},
 		{"held.py", "writes_shown", "r:shown w:shown,viewed_too"}, {"held.py", "writes_tried", "r:tried w:tried"},
