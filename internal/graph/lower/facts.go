@@ -17,7 +17,7 @@ func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
 	op.StableTarget = stableName(fn)
 	is, known := c.TestCode(fn)
 	op.Production, op.MayBeProduction = known && !is, !known
-	op.Total, op.Pure = s.total, s.acts == no && len(s.writes) == 0
+	op.Total, op.Pure = s.total, s.acts == no && len(s.writes) == 0 && len(s.changes) == 0
 	op.Summary = &graph.Summary{Span: c.span(fn), Complete: s.acts == no}
 	op.ResultTypes = c.resultTypes(fn)
 	if op.Production {

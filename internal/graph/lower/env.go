@@ -172,8 +172,10 @@ type memory struct {
 	slots            map[slot]*slot
 	byFrame          map[*frame][]*slot
 	byObject         map[*graph.Value][]*slot
-	used             int     // the number of slots made
-	temps            []*slot // the temporary ones of the current statement
+	containers       map[*graph.Value][]*graph.Value // the literals that a value is an element of
+	someOf           map[*graph.Value]*graph.Value   // the object that a value is an unknown element of
+	used             int                             // the number of slots made
+	temps            []*slot                         // the temporary ones of the current statement
 	holders          map[*graph.Value][]holder
 	globals          *frame
 	closures         []*closure
@@ -191,6 +193,8 @@ type about struct {
 	outside  bool          // of a variable that is written outside the test
 	bound    int           // how often a name was given it
 	read     bool          // a name that holds it was read
+	record   bool          // a literal of a structure
+	sized    *extents      // how many elements it has, though they may have changed
 	runs     *closure
 	class    syntax.Node
 	instance *resolve.Identity   // the type it has in this activation
@@ -210,7 +214,7 @@ type about struct {
 func newMemory() memory {
 	return memory{
 		history: newHistory(), choices: newHistory(),
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, holders: map[*graph.Value][]holder{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}},
 		globals:  &frame{},

@@ -123,7 +123,7 @@ func (w *state) always(at graph.Span, v *graph.Value) bool {
 		is, known := truthOf(*w.about[v].literal, w.rules.ValueFalsy)
 		return known && is
 	case v.Kind == collectionKind:
-		least, _ := size(v)
+		least, _ := w.size(v)
 		return least > 0
 	case v.Kind == expressionKind && v.Name == symbol(syntax.OpOr):
 		return slices.ContainsFunc(v.Args, within)
