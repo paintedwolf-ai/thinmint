@@ -1,0 +1,20 @@
+# Mockery's library/Mockery/LegacyMockInterface.php. What is expected of later calls is checked only by
+# Mockery::close(). Until a row can say so, shouldNotReceive, expects and the numbers after
+# shouldReceive have no row, and such a check is unknown.
+framework: mockery
+surfaces: [php]
+bind:
+- chain: mockery-mock
+- base: \Mockery\MockInterface
+- base: \Mockery\LegacyMockInterface
+failure: throw
+throws: \Mockery\Exception\InvalidCountException
+names:
+  shouldReceive:
+  - {takes: {count: [1], types: [text]}, effect: double, replaces: {object: receiver, member: 0}, during: test, original: not_called, yields: mockery-expectation}
+  allows: shouldReceive
+  shouldIgnoreMissing: {effect: step}
+  shouldAllowMockingProtectedMethods: {effect: step}
+  makePartial: {effect: step, original: called}
+  shouldHaveReceived: {effect: check, kind: interaction, operands: [{call: 0, refers: declaration}, {count: {value: 1}, counts: least}], yields: mockery-received}
+  shouldNotHaveReceived: {effect: check, kind: interaction, operands: [{call: 0, refers: declaration}, {count: {value: 0}}]}

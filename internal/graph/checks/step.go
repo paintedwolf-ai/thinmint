@@ -65,6 +65,9 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	c.doubt(&s, c.name == "")
 	c.follow(row, s.Subject)
+	if row.Effect == "double" && row.Replaces == nil && (row.Returns == "given" || !c.subject.Node.Valid()) {
+		c.subject = Subject{Node: in.node} // the call itself gives the double
+	}
 	s.Gives = c.gives(row)
 	switch {
 	case c.expects > 0 && row.Effect != "check":

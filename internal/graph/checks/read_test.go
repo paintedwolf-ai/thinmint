@@ -33,9 +33,11 @@ names:
   rigid: {effect: double, yields: double}
   spy: {effect: double, replaces: {object: 0, member: 1}, during: until}
   expects: {effect: check, kind: interaction, evaluated: end, subject: receiver, operands: [{count: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
+  forbids: {effect: check, kind: interaction, evaluated: end, negates: next, subject: receiver, operands: [{count: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
   verify: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {link: "*"}}, {count: {value: 1}}], yields: expected}
   must: {effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: m}]}
   nearly: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, group: margins}]}
+  awaits: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, others: expected}]}
   told: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, group: m}]}
   waits: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {limit: 2}]}
   differs: {effect: comparison, kind: equal, subject: {argument: 1}, operands: [{expected: 0}], returns: difference}
@@ -83,6 +85,8 @@ bind: [{chain: expected}]
 names:
   method: {effect: step, operands: [{call: 0, refers: declaration}]}
   given: {effect: step, operands: [{arguments: {rest: 0}, group: m}]}
+  strictly: {effect: step, operands: [{arguments: {rest: 0}, others: fail}]}
+  known: {effect: step, operands: [{arguments: {rest: 0}, others: expected}]}
   times: {effect: step, operands: [{count: 0, group: counts}]}
   gives: {effect: step, sets: value, operands: [{result: 0}]}
   answers: {effect: step, sets: value, once: true, operands: [{result: 0}, {count: none, counts: unknown}]}
@@ -696,6 +700,42 @@ func TestExpectedCall(t *testing.T) {
 		got := strings.TrimRight(strings.SplitN(strings.TrimPrefix(check(s), "interaction("), " ", 2)[1], ")?")
 		if got != c.want || len(s.Sets) != c.sets || (len(s.Gaps)+len(e.Gaps) > 0) != c.gap || s.Row.Evaluated != "end" {
 			t.Errorf("%s: got %s, %d results, gaps %v %v", name, got, len(s.Sets), s.Gaps, e.Gaps)
+		}
+	}
+}
+
+// TestOtherArguments asks what a call with other arguments does to a check.
+func TestOtherArguments(t *testing.T) {
+	t.Parallel()
+	in := Context{Program: fake{}, Set: load(t)}
+	for _, c := range []struct{ check, count, link, want string }{
+		{"expects", "2", "given", ""},
+		{"expects", "2", "known", "expected"},
+		{"expects", "2", "strictly", "fail"},
+		{"expects", "0", "known", "expected"},
+		{"expects", "0", "strictly", "fail"},
+		{"forbids", "1", "known", ""},
+		{"forbids", "1", "strictly", "fail"},
+	} {
+		source := then(then(on("call."+c.check, on("counts.exactly", num(c.count))), "method", text("save")), c.link, num("3"))
+		e, ok := Read(in, st.File(t, st.Surface(t, "js"), "x", source).Root().One(syntax.PartItems))
+		if !ok || len(e.Steps) != 1 || len(e.Steps[0].Gaps) > 0 || e.Steps[0].Negated != (c.check == "forbids") {
+			t.Errorf("%+v: got %+v", c, e)
+			continue
+		}
+		if got := e.Steps[0].Others(); got != c.want {
+			t.Errorf("%+v: got %q", c, got)
+		}
+	}
+}
+
+func TestOtherArgumentsThanInACall(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{"awaits": "expected", "told": ""} {
+		source := on("call."+name, st.Name("d"), then(st.Name("d"), "save", num("3")))
+		e, ok := Read(Context{Program: fake{}, Set: load(t)}, st.File(t, st.Surface(t, "js"), "x", source).Root().One(syntax.PartItems))
+		if !ok || len(e.Steps) != 1 || e.Steps[0].Others() != want {
+			t.Errorf("%s: got %+v", name, e)
 		}
 	}
 }

@@ -1,0 +1,13 @@
+# PHPUnit's src/Framework/MockObject/Runtime/Interface/MockObject.php and Stub.php. The runner makes the
+# check when the test ends, for each mock that the test case made.
+framework: phpunit
+surfaces: [php]
+bind:
+- chain: phpunit-mock
+- base: \PHPUnit\Framework\MockObject\MockObject
+- base: \PHPUnit\Framework\MockObject\Stub
+failure: throw
+throws: \PHPUnit\Framework\ExpectationFailedException
+names:
+  expects: {effect: check, kind: interaction, evaluated: end, subject: receiver, operands: [{count: 0, group: phpunit-count}], yields: phpunit-expected}
+  method: {effect: double, replaces: {object: receiver, member: 0}, during: test, original: not_called, yields: phpunit-method}
