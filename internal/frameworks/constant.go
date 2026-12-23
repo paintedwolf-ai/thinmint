@@ -15,12 +15,23 @@ type Constant struct {
 	Text string
 }
 
-// DecodeDoc reads text, a number, true, false, null or {name: System.StringComparison.Ordinal}.
+// DecodeDoc reads text, a number, true, false, {literal: "null"} or
+// {name: System.StringComparison.Ordinal}.
 func (c *Constant) DecodeDoc(n *docload.Node) error {
 	if n.IsObject() {
-		name, ok := n.Object["name"].Text()
-		if !ok || len(n.Object) != 1 || container(name) == "" {
-			return n.Errorf("expected the full name of a constant")
+		name, literal := "", ""
+		if v, ok := n.Field("name"); ok {
+			name, _ = v.Text()
+		}
+		if v, ok := n.Field("literal"); ok {
+			literal, _ = v.Text()
+		}
+		if literal == "null" && len(n.Object) == 1 {
+			c.Form = literal
+			return nil
+		}
+		if len(n.Object) != 1 || container(name) == "" {
+			return n.Errorf("expected the full name of a constant, or null as a literal")
 		}
 		*c = Constant{"name", name}
 		return nil
@@ -32,12 +43,6 @@ func (c *Constant) DecodeDoc(n *docload.Node) error {
 		c.Form = "number"
 	case bool:
 		c.Form = "bool"
-	case nil:
-		if n.IsList() {
-			return n.Errorf("expected a constant")
-		}
-		c.Form = "null"
-		return nil
 	default:
 		return n.Errorf("expected a constant")
 	}

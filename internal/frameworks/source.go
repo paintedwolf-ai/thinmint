@@ -289,14 +289,14 @@ func isLabel(n *docload.Node) bool {
 	return ok && !slices.Contains(sourceWords, word)
 }
 
-// Target is the binding that a double replaces: what a dotted path names, or a
-// member of an object.
+// Target is the binding that a double replaces: what a dotted path names, a
+// member of an object, or every member of it if Member is empty.
 type Target struct {
 	Path           Source
 	Object, Member Source
 }
 
-// DecodeDoc reads a source, or an object and a member.
+// DecodeDoc reads a source, or an object and at most one member.
 func (t *Target) DecodeDoc(n *docload.Node) error {
 	if n.Object["object"] == nil {
 		return t.Path.DecodeDoc(n)
@@ -304,7 +304,7 @@ func (t *Target) DecodeDoc(n *docload.Node) error {
 	for key, at := range map[string]*Source{"object": &t.Object, "member": &t.Member} {
 		v := n.Object[key]
 		if v == nil {
-			return n.Errorf("an object and a member are replaced together")
+			continue
 		}
 		var o Operand
 		if err := o.source(v); err != nil {
@@ -315,7 +315,7 @@ func (t *Target) DecodeDoc(n *docload.Node) error {
 		}
 		*at = o.At[0]
 	}
-	if len(n.Object) != 2 {
+	if len(n.Object) > 2 || len(n.Object) == 2 && t.Member.From == "" {
 		return n.Errorf("only an object and a member say what is replaced")
 	}
 	return nil

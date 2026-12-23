@@ -95,14 +95,19 @@ func TestPythonSource(t *testing.T) {
 		{"self.assertAlmostEqual(x, 3, delta=1)", "equal close(x expected:3 tolerance:1)"},
 		{"self.assertAlmostEqual(x, 3, delta=0)", "equal close(x expected:3 tolerance:0)"},
 		{"self.assertAlmostEqual(x, 3, delta=None)", "equal close(x expected:3 tolerance:7)"},
-		{"self.assertAlmostEqual(x, 3, delta=p)", "equal close(x expected:3 tolerance:7)?"},
+		{"self.assertAlmostEqual(x, 3, delta=p)", "equal close(x expected:3)?"},
 		{"self.assertNotAlmostEqual(x, 3)", "not equal close(x expected:3 tolerance:7)"},
 		{"self.assertNotRegex(x, 'a')", "not pattern(x expected:a)"},
 		{"self.assertRaises(ValueError, f, 1)", "must_fail(f applied:1 failure:ValueError)"},
+		{"self.assertIsSubclass(x, p)", "(x expected:p)?"},
+		{"self.assertHasAttr(x, 'a')", "(x expected:a)?"},
 		{"self.assertShop(x)", "nothing"},
 	})
 	readsAll(t, "py", "import unittest\n\nclass TestShop(unittest.TestCase):\n    def test_price(self, f):\n        with HERE:\n            f()\n", "", nil, []reading{
 		{"self.assertRaises(ValueError)", "must_fail(block failure:ValueError)"},
+		{"self.assertWarns(UserWarning)", "must_have(block expected:UserWarning)"},
+		{"self.assertWarnsRegex(UserWarning, 'a')", "must_have(block expected:UserWarning)?"},
+		{"self.assertNoLogs('shop')", "(block called)?"},
 	})
 	readsAll(t, "py", "from unittest import IsolatedAsyncioTestCase as Case\n\nclass TestShop(Case):\n    async def test_price(self, x):\n        HERE\n", "", nil, []reading{
 		{"self.assertTrue(x)", "truthy(x)"},

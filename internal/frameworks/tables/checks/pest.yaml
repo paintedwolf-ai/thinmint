@@ -93,7 +93,7 @@ names:
   # A text is a class if there is one of that name, and else a part of the message.
   # Without a message, $exceptionMessage is null.
   toThrow:
-  - {takes: {types: [class], names: [exception, exceptionMessage, message]}, effect: check, use: must_fail, operands: [{failure: 0}, {message: 2}], options: [{at: {argument: 1}, not: [null], then: {kind: contains, view: message, operands: [{failure: 0}, {expected: 1}, {message: 2}]}}]}
+  - {takes: {types: [class], names: [exception, exceptionMessage, message]}, effect: check, use: must_fail, operands: [{failure: 0}, {message: 2}], options: [{at: {argument: 1}, not: [{literal: "null"}], then: {kind: contains, view: message, operands: [{failure: 0}, {expected: 1}, {message: 2}]}}]}
   # It negates one check, and not the next.
   not: {effect: step, negates: next}
   and: {takes: {names: [value]}, effect: step, subject: {argument: 0}, yields: pest}

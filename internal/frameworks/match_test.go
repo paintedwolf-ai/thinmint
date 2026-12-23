@@ -203,7 +203,7 @@ names:
     registers: test
     by: call
     options:
-    - {at: {argument: skip}, not: [false, null], then: {modifies: [skip]}}
+    - {at: {argument: skip}, not: [false, {literal: "null"}], then: {modifies: [skip]}}
 `)
 	m, _ := s.Row("js", external("m", "it"))
 	known := func(form, text string) Value {
