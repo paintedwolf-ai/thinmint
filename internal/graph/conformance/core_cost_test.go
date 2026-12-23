@@ -10,13 +10,6 @@ import (
 // The work for a test grows with what it holds, and not with its square or
 // faster. Each shape is lowered at a size and at twice that size.
 func TestCostGrowsWithTheTest(t *testing.T) {
-	repeat := func(n int, line string) string {
-		var b strings.Builder
-		for i := range n {
-			b.WriteString(strings.ReplaceAll(line, "#", fmt.Sprint(i)))
-		}
-		return b.String()
-	}
 	for name, shape := range map[string]func(n int) map[string]string{
 		"py variables": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def test_a():\n" + repeat(n, "    a# = make(#)\n    a#.size = 1\n") + "    assert a0\n"}
@@ -178,6 +171,15 @@ func TestLimitsHaveNames(t *testing.T) {
 	}
 }
 
+// repeat writes a text once for each number, which takes the place of #.
+func repeat(n int, text string) string {
+	var b strings.Builder
+	for i := range n {
+		b.WriteString(strings.ReplaceAll(text, "#", fmt.Sprint(i)))
+	}
+	return b.String()
+}
+
 // Twice the source is at most about twice the work, and none of these comes near
 // the bound on the work of a test.
 func TestWorkGrowsWithTheSource(t *testing.T) {
@@ -194,10 +196,10 @@ func TestWorkGrowsWithTheSource(t *testing.T) {
 		"two members in a check": branch("    assert x.c# and x.d#\n"),
 		"choice of a value":      branch("    y# = 1 if x.c# else 2\n"),
 	} {
-		cost := func(n int) graph.Cost { return lowered(t, map[string]string{"test_a.py": shape(n)}).Cost }
+		cost := func(n int) int { return lowered(t, map[string]string{"test_a.py": shape(n)}).Cost.Work }
 		small, large := cost(100), cost(200)
-		if float64(large.Work) > 2.5*float64(small.Work) || large.Work > 3_000_000 {
-			t.Errorf("%s: %d for 100 and %d for 200", name, small.Work, large.Work)
+		if float64(large) > 2.5*float64(small) || large > 3_000_000 {
+			t.Errorf("%s: %d for 100 and %d for 200", name, small, large)
 		}
 	}
 	// Functions that all call each other end by a bound with a name.
@@ -207,7 +209,7 @@ func TestWorkGrowsWithTheSource(t *testing.T) {
 			text += fmt.Sprintf("def f%d(x):\n    assert x.a%d\n", i, i)
 			for j := range g {
 				if j != i {
-					text += fmt.Sprintf("    f%d(x.b%d)\n", j, j)
+					text += fmt.Sprintf("    if x.c%d:\n        f%d(x.b%d)\n", j, j, j)
 				}
 			}
 			text += "\n"
