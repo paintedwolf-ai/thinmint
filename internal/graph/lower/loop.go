@@ -111,6 +111,7 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	if unsure && guard != nil {
 		guard.Iterates(least, most)
 	}
+	doubted := unsure && l.mayDiffer(guard, map[*graph.Value]bool{})
 	if unsure {
 		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent, ofPath: true})
 	}
@@ -120,11 +121,20 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
 			none.paths[i].unknown = none.paths[i].unknown || unsure
+			if doubted {
+				none.paths[i].turned = &turn{guard, false, none.paths[i].turned}
+			}
 			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 		}
 	}
 	if most == 0 {
 		l.now = flow{env: base.push()}
+	}
+	if doubted {
+		l.now.paths = slices.Clone(l.now.paths)
+		for i := range l.now.paths {
+			l.now.paths[i].turned = &turn{guard, true, l.now.paths[i].turned}
+		}
 	}
 	if most != 1 {
 		l.carried()
