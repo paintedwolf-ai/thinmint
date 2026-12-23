@@ -240,6 +240,8 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		v.Wildcard = true
 	case "ambient":
 		v.Ambient = true
+	case "recovers":
+		r.recover(s.At, v)
 	case "size":
 		v.Kind, v.SizeKind, v.Type = "call", graph.SizeStandard, "number"
 		if of := subject; of != nil {

@@ -206,7 +206,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// What can stop a test early
 	doc("equality_branch", qEarly, "branches_and_loops", "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
 	doc("skipped", qEarly, "declarations", "Test declaration is unconditionally marked skipped.", "never")
-	doc("region_kind", qEarly, "branches_and_loops", "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "never")
+	doc("region_kind", qEarly, "branches_and_loops", "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "a branch on what a recovered failure gives may run without one")
 	doc("settled", qEarly, "settlement", "Detached region is explicitly awaited, joined, or settled before the test exits.", "channel aliasing, unmodeled synchronization, or audit budget prevents proving whether the region settles")
 	doc("block_region", qEarly, "expected_failures", "Region wraps a multi-statement expected-failure block (e.g., with-statement scope).", "never")
 	doc("region_encloses", qEarly, "branches_and_loops", "Region directly contains or encloses the check without crossing a handler or cleanup boundary.", "check owner is missing")
