@@ -2,7 +2,7 @@ obligation: "A test that hands itself out gets no check from the other tests of 
 pairs:
 - surface: py
   rule: T702
-  target: "test_shop.py::TestShop::test_keep"
+  target: "test_shop.py::test_keep"
   positive:
     expect: [match]
     note: "pytest runs test_other, never code that got self"

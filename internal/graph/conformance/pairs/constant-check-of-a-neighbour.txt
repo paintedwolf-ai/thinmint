@@ -2,7 +2,7 @@ obligation: "A check that always holds counts for the test that it stands in."
 pairs:
 - surface: py
   rule: T405
-  target: "test_shop.py::TestShop::test_keep"
+  target: "test_shop.py::test_keep"
   positive:
     expect: [match]
   control:
