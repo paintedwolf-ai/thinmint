@@ -329,6 +329,31 @@ func TestLoopThroughArguments(t *testing.T) {
 	}
 }
 
+func TestConditionOnEachElement(t *testing.T) {
+	defer delete(rows, "every")
+	rows["every"] = frameworks.CheckRow{Effect: "quantifier", Holds: "all"}
+	loop := func() draft {
+		return st.N(syntax.Loop, st.A(syntax.AttrForm, "each"), st.P(syntax.PartOver, st.Name("xs")), st.P(syntax.PartTarget, st.Name("x")))
+	}
+	of := func(clauses ...draft) draft {
+		return st.N(syntax.Comprehension, st.A(syntax.AttrForm, "lazy"), st.P(syntax.PartClauses, clauses...), st.P(syntax.PartEntry, op(syntax.OpGt, st.Name("x"), st.Lit("number", "0"))))
+	}
+	for _, c := range []struct {
+		name, kind string
+		of         draft
+	}{
+		{"every element", "quantifier", of(loop())},
+		{"the elements that pass a test", "call", of(loop(), st.Name("ready"))},
+		{"a value", "call", st.Name("xs")},
+	} {
+		w := lowered(t, "py", st.Func("test", on("check", "b"), st.Call(st.Name("check"), st.Call(st.Name("every"), c.of))))
+		v := w.test.Checks[1].Operands[0]
+		if v.Kind != c.kind || c.kind == "quantifier" && (v.Name != "all" || len(v.Args) != 2) {
+			t.Errorf("%s: %s %s of %d values", c.name, v.Kind, v.Name, len(v.Args))
+		}
+	}
+}
+
 func TestComparisonThatNothingAsks(t *testing.T) {
 	rows["print"] = frameworks.CheckRow{Effect: "output"}
 	defer delete(rows, "print")
