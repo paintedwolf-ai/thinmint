@@ -45,7 +45,10 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 		maker:     values,
 		memory:    places,
 		knowledge: knowledge{values, kinds{l.meanings, &surface.Rules, surface.Name}},
-		ways:      ways{maker: values, memory: places, now: flow{paths: []path{{}}, env: &env{}}, bounds: bounds{reached: map[string]bool{}}},
+		scope: scope{
+			ways:  ways{maker: values, memory: places, now: flow{paths: []path{{}}, env: &env{}}, bounds: bounds{reached: map[string]bool{}}},
+			names: l.meanings,
+		},
 	}}
 	if t.Framework != "" {
 		w.runners = []string{t.Framework}
