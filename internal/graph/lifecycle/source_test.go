@@ -781,6 +781,7 @@ func TestWhereTheHandleGoes(t *testing.T) {
 		"with its type stated": {"each[int](t, 1)", 1, true}, // the resolver does not name it yet
 		"another module":       {"other.Check(t)", 1, false},
 		"a field":              {"for _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(t)\n\t}", 1, true},
+		"from a field":         {"h := struct{ t *testing.T }{t}\n\tfor _, c := range []struct{ run func(*testing.T) }{{check}} {\n\t\tc.run(h.t)\n\t}", 1, true},
 		"without the handle":   {"for _, c := range []struct{ run func(int) }{{nil}} {\n\t\tc.run(1)\n\t}", 1, false},
 	} {
 		tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": head + "func TestA(t *testing.T) {\n\t" + c.body + "\n}\n"})
@@ -794,6 +795,7 @@ func TestWhereTheHandleGoes(t *testing.T) {
 func TestFixturesThatAreImported(t *testing.T) {
 	t.Parallel()
 	const fixtures = "import pytest\n\n@pytest.fixture\ndef price():\n    return 3\n\n@pytest.fixture(name='rate')\ndef make_rate():\n    return 2\n\n@pytest.fixture(autouse=True)\ndef clean():\n    pass\n\ndef total():\n    pass\n"
+	const hidden = "import pytest\n\n@pytest.fixture\ndef _price():\n    return 3\n\n@pytest.fixture(autouse=True)\ndef _clean():\n    pass\n"
 	for name, c := range map[string]struct {
 		conftest, takes string
 		supplied        bool
@@ -807,8 +809,11 @@ func TestFixturesThatAreImported(t *testing.T) {
 		"one that runs for each":     {"from fixtures import clean, price\n", "price", true, 1},
 		"a function, and no fixture": {"from fixtures import total\n", "total", false, 0},
 		"the module alone":           {"import fixtures\n", "price", false, 0},
+		"all names, a private one":   {"from hidden import *\n", "_price", false, 0},
+		"a private one by its name":  {"from hidden import _price, _clean\n", "_price", true, 1},
+		"all names that are listed":  {"from listed import *\n", "price", true, 0},
 	} {
-		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"fixtures.py": fixtures, "conftest.py": c.conftest, "test_a.py": "def test_a(" + c.takes + "):\n    pass\n"})
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", map[string]string{"fixtures.py": fixtures, "hidden.py": hidden, "listed.py": "__all__ = ['price']\n" + fixtures, "conftest.py": c.conftest, "test_a.py": "def test_a(" + c.takes + "):\n    pass\n"})
 		if err != nil || len(tests) != 1 {
 			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
 		}
@@ -874,6 +879,60 @@ func TestProvidersThatRunUnasked(t *testing.T) {
 			got = append(got, "after "+h.Body.Tree().Path())
 		}
 		if strings.Join(got, " ") != c.want || len(tests[0].Gaps) != 0 {
+			t.Errorf("%s: got %q, gaps %q", name, got, gaps(tests[0]))
+		}
+	}
+}
+
+// What a fixture takes is looked up from the test. One that takes its own name
+// gets the next one further out.
+func TestProvidersThatReplaceOthers(t *testing.T) {
+	t.Parallel()
+	const head = "import pytest\n\n"
+	fixture := func(place, name, takes string) string {
+		return "@pytest.fixture\ndef " + name + "(" + takes + "):\n    return '" + place + " " + name + "'\n\n"
+	}
+	class := func(name, body string) string {
+		return "class " + name + ":\n    " + strings.ReplaceAll(strings.TrimSpace(body), "\n", "\n    ") + "\n\n"
+	}
+	const test, method = "def test_a(total):\n    pass\n", "def test_a(self, total):\n    pass\n"
+	total, price, extended := fixture("file", "total", "price"), fixture("file", "price", ""), fixture("file", "price", "price")
+	around := fixture("conftest", "total", "price") + fixture("conftest", "price", "")
+	for name, c := range map[string]struct {
+		conftest, source string
+		want             string // the providers from the test inward
+		gap              bool
+	}{
+		"nothing replaced":             {"", total + price + class("TestShop", method), "file total, file price", false},
+		"class over file":              {"", total + price + class("TestShop", fixture("class", "price", "self")+method), "file total, class price", false},
+		"file over conftest":           {around, price + test, "conftest total, file price", false},
+		"class over file and conftest": {around, price + class("TestShop", fixture("class", "price", "self")+method), "conftest total, class price", false},
+		"three of one name": {around, extended + class("TestShop", fixture("class", "price", "self, price")+method),
+			"conftest total, class price, file price, conftest price", false},
+		"through another":    {around, extended + class("TestShop", fixture("class", "price", "self, total")+method), "conftest total, class price", true},
+		"its own name alone": {"", total + extended + test, "file total, file price", true},
+		"each other":         {"", total + fixture("file", "price", "total") + test, "file total, file price", true},
+		"over one of a base": {"", total + class("Base", fixture("base", "price", "self")) + class("TestShop(Base)", fixture("class", "price", "self, price")+method),
+			"file total, class price", true},
+		"of a base": {"", total + price + class("Base", fixture("base", "price", "self")) + class("TestShop(Base)", method), "file total, base price", false},
+	} {
+		files := map[string]string{"test_a.py": head + c.source}
+		if c.conftest != "" {
+			files["conftest.py"] = head + c.conftest
+		}
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "test_a.py", files)
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%s: got %q, %v", name, summary(tests), err)
+		}
+		var got []string
+		for at := tests[0].Inputs; len(at) > 0; at = at[0].Inputs {
+			if p := at[0].Provider; p.Valid() {
+				_, says, _ := strings.Cut(p.Tree().Source(p.Span()), "'")
+				says, _, _ = strings.Cut(says, "'")
+				got = append(got, says)
+			}
+		}
+		if strings.Join(got, ", ") != c.want || strings.Contains(gaps(tests[0]), unsupplied) != c.gap {
 			t.Errorf("%s: got %q, gaps %q", name, got, gaps(tests[0]))
 		}
 	}
