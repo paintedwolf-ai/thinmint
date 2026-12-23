@@ -21,23 +21,23 @@ func GoResult(v *Value) string {
 	return o.ResultTypes[i]
 }
 
+var goResultKinds = map[string]string{
+	"slice_type":   "slice",
+	"map_type":     "map",
+	"pointer_type": "pointer",
+}
+
 func (s source) goResults(n *node) []string {
 	result := field(n, "result")
 	if result == nil || result.HasError() {
 		return nil
 	}
 	classify := func(n *node) string {
-		switch kind(n) {
-		case "slice_type":
-			return "slice"
-		case "map_type":
-			return "map"
-		case "pointer_type":
-			return "pointer"
-		case "type_identifier":
-			if s.text(n) == "error" {
-				return "error"
-			}
+		if k, ok := goResultKinds[kind(n)]; ok {
+			return k
+		}
+		if kind(n) == "type_identifier" && s.text(n) == "error" {
+			return "error"
 		}
 		return ""
 	}
