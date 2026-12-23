@@ -106,6 +106,8 @@ func TestLoad(t *testing.T) {
 		{"partial equality", head + "  eq: {effect: check, kind: equal, compares: [partial]}", "", "partial belongs to"},
 		{"number of checks", head + "  plan: {effect: check, constrains: count, operands: [{count: 0}]}", "", ""},
 		{"number of checks without one", head + "  plan: {effect: check, constrains: count}", "", "needs a count"},
+		{"iteration side by side", head + "  zip: {effect: pure, iterates: shortest}", "", ""},
+		{"iteration of a check", head + "  eq: {effect: check, kind: equal, iterates: first}", "", "iterates belongs to"},
 		{"count of an equality", head + "  eq: {effect: check, kind: equal, operands: [{count: 0}]}", "", "count belongs to"},
 		{"settled result", head + "  give: {effect: double, sets: value, settles: value, operands: [{result: 0}]}", "", ""},
 		{"settled double", head + "  give: {effect: double, settles: value}", "", ""},

@@ -23,8 +23,9 @@ var said = map[string]string{
 	"combines max": "TestMatcherInEquality", "compares": "TestHowValuesCompare",
 	"failure end_function": "TestHandlerOfFailedCheck", "failure end_test": "TestHandlerOfFailedCheck",
 	"throws": "TestExpectationThatAFailedCheckDoesNotMeet", "returns failure": "TestExpectedFailure",
+	"iterates":  "TestLoopThroughArguments",
 	"joins and": "two checks", "returns chain": "",
-	"effect text": "a pure call", "effect message": "a pure call", "effect nullable": "a pure call",
+	"effect text": "a pure call that gives a text", "effect message": "a pure call", "effect nullable": "a pure call",
 }
 
 // read are the keys that the reader follows. The steps say what came of them.
