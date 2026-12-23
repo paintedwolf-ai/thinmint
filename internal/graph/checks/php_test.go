@@ -230,3 +230,87 @@ assertObjectEquals assertObjectNotEquals`,
 		}
 	}
 }
+
+// TestPHPUnitExpectations reads what PHPUnit expects of the rest of the test.
+func TestPHPUnitExpectations(t *testing.T) {
+	t.Parallel()
+	readsSource(t, "php", phpunitCase, phpNames{}, nil, map[string]reading{
+		"class":             {`$this->expectException(\LogicException::class)`, `must_fail(- failure:\LogicException)`},
+		"part of a message": {`$this->expectExceptionMessage('no')`, "contains must_fail(- expected:no)"},
+		"empty message":     {`$this->expectExceptionMessage('')`, "equal must_fail(- expected:)"},
+		"open message":      {`$this->expectExceptionMessage($x)`, "must_fail(- expected:$x)?"},
+		"whole message":     {`$this->expectExceptionMessageIs('no')`, "equal must_fail(- expected:no)"},
+		"pattern":           {`$this->expectExceptionMessageMatches('/no/')`, "pattern must_fail(- expected:/no/)"},
+		"code":              {`$this->expectExceptionCode(3)`, "must_fail(- expected:3)?"},
+		"output":            {`$this->expectOutputString('a')`, "(- expected:a)?"},
+		"no checks":         {`$this->expectNotToPerformAssertions()`, "(-)"},
+	})
+}
+
+// TestPHPUnitDoubles reads the doubles of PHPUnit and the calls they expect.
+func TestPHPUnitDoubles(t *testing.T) {
+	t.Parallel()
+	const mock = `$this->createMock(Shop::class)`
+	readsAs(t, func(e Expression, ok bool) string {
+		if !ok || len(e.Steps) == 0 {
+			return "nothing"
+		}
+		s := e.Steps[len(e.Steps)-1]
+		out := s.Row.Effect + " " + check(s)
+		for _, by := range s.Sets {
+			out += "; sets " + by.Row.Sets
+		}
+		if len(e.Gaps) > 0 {
+			out += "; ?"
+		}
+		return out
+	}, "php", phpunitCase, phpNames{}, nil, map[string]reading{
+		"call expected once":          {mock + `->expects($this->once())->method('save')->with(3)`, "check interaction(call count:1 call:save item:3)"},
+		"never":                       {mock + `->expects(self::never())->method('save')`, "check interaction(call count:0 call:save)"},
+		"number given":                {mock + `->expects($this->exactly(2))->method('save')`, "check interaction(call count:2 call:save)"},
+		"at most":                     {mock + `->expects($this->atMost(2))->method('save')`, "check interaction(call count:2 call:save)"},
+		"method that is not constant": {mock + `->expects($this->once())->method($x)`, "check interaction(call count:1 call:$x)?"},
+		"no method":                   {mock + `->expects($this->once())`, "check interaction(call count:1)?"},
+		"rule in a variable":          {mock + `->expects($x)->method('save')`, "check (call call:save)?"},
+		"argument by a constraint":    {mock + `->expects($this->once())->method('save')->with($this->greaterThan(3))`, "check interaction(call count:1 call:save item:{gt(- bound:3)})"},
+		"any argument":                {mock + `->expects($this->once())->method('save')->with($this->anything())`, "check interaction(call count:1 call:save item:{})"},
+		"arguments of each call":      {mock + `->expects($this->once())->method('save')->withConsecutive([3])`, "check interaction(call count:1 call:save)?; ?"},
+		"expected call with a result": {mock + `->expects($this->once())->method('save')->willReturn(3)`, "check interaction(call count:1 call:save); sets value"},
+		"result by a rule":            {mock + `->expects($this->once())->method('save')->will($x)`, "check interaction(call count:1 call:save)?; sets implementation"},
+		"from a builder":              {`$this->getMockBuilder(Shop::class)->disableOriginalConstructor()->getMock()->expects($this->once())->method('save')`, "check interaction(call count:1 call:save)"},
+		"part of a class":             {`$this->getMockBuilder(Shop::class)->onlyMethods(['save'])->getMock()`, "step (- arguments:Shop); ?"},
+	})
+	readsAs(t, doubled, "php", phpunitCase, phpNames{}, nil, map[string]reading{
+		"mock":            {mock, "double"},
+		"partial mock":    {`$this->createPartialMock(Shop::class, ['save'])`, "double ?"},
+		"result":          {mock + `->method('price')->willReturn(3)`, "double; double for call.price; step sets value 3"},
+		"several results": {mock + `->method('price')->willReturn(3, 4)`, "double; double for call.price; step sets results 3 4"},
+		"function":        {mock + `->method('price')->willReturnCallback(fn () => 3)`, "double; double for call.price; step sets implementation lambda"},
+		"failure":         {mock + `->method('price')->willThrowException($e)`, "double; double for call.price; step sets failure $e"},
+		"with arguments":  {mock + `->method('price')->with(3)`, "double; double for call.price; ?"},
+	})
+}
+
+// TestMockery reads the doubles of Mockery and the checks of calls that were made.
+func TestMockery(t *testing.T) {
+	t.Parallel()
+	const spy = `\Mockery::spy(Shop::class)`
+	readsSource(t, "php", phpunitCase, phpNames{}, nil, map[string]reading{
+		"call made":               {spy + `->shouldHaveReceived('save')`, "interaction(call call:save count:1)"},
+		"with an argument":        {spy + `->shouldHaveReceived('save')->with(3)->once()`, "interaction(call call:save item:3 count:1)"},
+		"with a matcher":          {spy + `->shouldHaveReceived('save')->with(\Mockery::any())`, "interaction(call call:save count:1 item:{})"},
+		"at least a number":       {spy + `->shouldHaveReceived('save')->atLeast()->twice()`, "interaction(call call:save count:1)?; ?"},
+		"no call":                 {spy + `->shouldNotHaveReceived('save')`, "interaction(call call:save count:0)"},
+		"expected of later calls": {spy + `->shouldReceive('save')->once()`, "?"},
+		"expected once":           {spy + `->expects('save')`, "?"},
+	})
+	readsAs(t, doubled, "php", phpunitCase, phpNames{}, nil, map[string]reading{
+		"result":                  {spy + `->shouldReceive('price')->andReturn(3)`, "double; double for call.price; step sets value 3"},
+		"several results":         {spy + `->allows('price')->andReturn(3, 4)`, "double; double for call.price; step sets results 3 4"},
+		"null":                    {spy + `->shouldReceive('price')->andReturnNull()`, "double; double for call.price; step sets value ?"},
+		"failure":                 {spy + `->shouldReceive('price')->andThrow($e)`, "double; double for call.price; step sets failure $e"},
+		"failure with a message":  {spy + `->shouldReceive('price')->andThrow(\LogicException::class, 'no')`, "double; double for call.price; ?"},
+		"the class itself":        {`\Mockery::mock('overload:Shop')`, "?; "},
+		"class that is not known": {`\Mockery::mock($x)`, " ?"},
+	})
+}

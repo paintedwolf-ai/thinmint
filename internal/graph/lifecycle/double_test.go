@@ -29,6 +29,8 @@ func (d *double) Identity(n syntax.Node) resolve.Identity {
 	switch n.Kind() {
 	case syntax.Call:
 		return d.Identity(n.One(syntax.PartCallee))
+	case syntax.Type:
+		return d.Identity(n.One(syntax.PartName))
 	case syntax.Member:
 		id := d.Identity(n.One(syntax.PartObject))
 		if id.Outcome != resolve.External {

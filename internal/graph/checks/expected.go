@@ -13,6 +13,18 @@ func (s *Step) has(role frameworks.Role) bool {
 	return slices.ContainsFunc(s.Operands, func(o Operand) bool { return o.Role == role })
 }
 
+// Others says what a call of the expected member with other arguments does to the
+// check: fail, expected, or nothing if it is ignored. A negated check that takes
+// what another expectation accepts rejects only the calls it describes.
+func (s Step) Others() string {
+	for _, o := range s.Operands {
+		if o.Role == frameworks.AsArguments && o.Row.Others != "" && !(s.Negated && o.Row.Others == "expected") {
+			return o.Row.Others
+		}
+	}
+	return ""
+}
+
 // limit adds a later link of the chain to the call that a check expects: which
 // calls count, how many, or what they give.
 func (s *Step) limit(by Step) {
