@@ -35,63 +35,24 @@ func (s *slot) title() string {
 	return s.name.Name
 }
 
-// given says that a call may have changed what it was given. A structure that
-// is copied only leads to what its fields hold.
-func (w spread) given(v, by *graph.Value) {
-	if v != nil && w.copied(v) {
-		w.loseInside(v, by, map[*graph.Value]bool{})
-		return
-	}
-	w.loseMembers(v, by, map[*graph.Value]bool{})
-}
-
 // loseMembers makes the members of an object unknown, and those of the objects
-// it holds or leads to.
+// it holds.
 func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
 	if object == nil || seen[object] {
 		return
 	}
-	w.loseInside(object, by, seen)
+	seen[object] = true
 	for _, s := range slices.Clone(w.byObject[object]) {
-		if w.now.env.get(s) != nil {
+		if held := w.now.env.get(s); held != nil {
+			w.loseMembers(held, by, seen)
 			w.lose(s, by)
 		}
 	}
-	if s := w.about[object].address; s != nil && s.object != object {
-		w.lose(s, by)
+	if holds(object) {
+		for _, a := range object.Args {
+			w.loseMembers(a, by, seen)
+		}
 	}
-	w.replaced(object, by, nothing)
-	w.loseInside(w.someOf[object], by, seen)
-}
-
-// loseInside does so for the objects that an object holds or leads to, but not
-// for the object itself.
-func (w spread) loseInside(object, by *graph.Value, seen map[*graph.Value]bool) {
-	if object == nil || seen[object] {
-		return
-	}
-	seen[object] = true
-	for _, x := range w.heldBy(object) {
-		w.loseMembers(x, by, seen)
-	}
-}
-
-// heldBy lists what can be reached from a value in one step.
-func (w *state) heldBy(v *graph.Value) []*graph.Value {
-	var out []*graph.Value
-	if holds(v) {
-		out = append(out, v.Args...)
-	}
-	if v.Kind == joinKind {
-		out = append(out, v.Deps...) // it is one of them
-	}
-	if s := w.about[v].address; s != nil && s.object != v {
-		out = append(out, w.now.env.get(s))
-	}
-	for _, s := range w.byObject[v] {
-		out = append(out, w.now.env.get(s))
-	}
-	return out
 }
 
 // holds says that the arguments of a value are parts of it.
@@ -111,11 +72,13 @@ func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.
 		fn.escaped = true
 		out = w.runsLater(fn, by)
 	}
-	if s := w.about[v].address; s != nil {
-		out = append(out, w.now.env.get(s))
+	if holds(v) {
+		for _, a := range v.Args {
+			out = append(out, w.escape(a, by, seen)...)
+		}
 	}
-	for _, x := range w.heldBy(v) {
-		out = append(out, w.escape(x, by, seen)...)
+	for _, s := range slices.Clone(w.byObject[v]) {
+		out = append(out, w.escape(w.now.env.get(s), by, seen)...)
 	}
 	return out
 }
@@ -134,22 +97,4 @@ func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
 		}
 	}
 	return out
-}
-
-// done applies what a summary says that code changes. at finds the values that
-// a change is about.
-func (w spread) done(all []changing, by *graph.Value, at func(changing) []*graph.Value) {
-	for _, c := range all {
-		for _, v := range at(c) {
-			switch {
-			case v == nil:
-			case c.inside:
-				w.loseInside(v, by, map[*graph.Value]bool{})
-			case c.of == anArgument:
-				w.given(v, by)
-			default:
-				w.loseMembers(v, by, map[*graph.Value]bool{})
-			}
-		}
-	}
 }

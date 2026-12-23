@@ -30,7 +30,6 @@ rules:
   member.dynamic: []
   member.accessor: none
   member.promotes: none
-  member.keys: "no"
   name.path: {separator: "::", root: "::"}
   name.calls: "no"
   name.replaces: "no"

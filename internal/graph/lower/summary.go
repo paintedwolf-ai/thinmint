@@ -21,27 +21,9 @@ type summary struct {
 	defers    bool    // it holds code that runs when it ends
 	generates bool
 	writes    []resolve.Binding // variables outside it
-	changes   []changing        // what is in other values
-	open      bool              // it makes a call that is not resolved
 	thrown    []thrown
 	relies    reliance
 }
-
-// changing is a value that code changes something in.
-type changing struct {
-	of     holderOf
-	name   resolve.Binding // of a variable
-	inside bool            // only what the value holds has changed, not which values it holds
-}
-
-// holderOf says what has the value.
-type holderOf int
-
-const (
-	aVariable  holderOf = iota // outside the code
-	itself                     // the object that a method belongs to
-	anArgument                 // any of them
-)
 
 // summarized is a function under the framework that runs the test, which can
 // decide what a name means.
@@ -65,8 +47,7 @@ type summarizer struct {
 	*Lowerer
 	rules   *language.Rules
 	runners []string
-	fn      syntax.Node // the function, or other code that is read like one
-	sources map[resolve.Binding][]origin
+	fn      syntax.Node
 	within  *summarizer // the function whose call led here
 	depth   int
 	cyclic  bool
@@ -117,9 +98,6 @@ func (b *summarizer) read() {
 		if !within(w.Scope, b.fn) {
 			b.out.writes = append(b.out.writes, w)
 		}
-		if w.Scope.Valid() && w.Scope.Kind() == syntax.Class {
-			b.mark(changing{of: itself})
-		}
 	}
 	if !touch.Complete {
 		b.unclear()
@@ -132,21 +110,15 @@ func (b *summarizer) unclear() { b.out.acts, b.out.total = max(b.out.acts, perha
 func (b *summarizer) include(s *summary) {
 	b.out.acts, b.out.total = max(b.out.acts, s.acts), b.out.total && s.total
 	b.out.callsBack = b.out.callsBack || s.callsBack
-	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
+	b.out.throws = b.out.throws || s.throws
 	b.out.relies.add(s.relies.on...)
 }
 
 func (b *summarizer) visit(n syntax.Node) {
 	switch n.Kind() {
 	case syntax.Lambda, syntax.Function:
-		s := b.summarize(n)
-		b.include(s)
-		b.handed(s, syntax.Node{}, nil)
+		b.include(b.summarize(n))
 		return
-	case syntax.Binding:
-		for _, t := range n.All(syntax.PartTargets) {
-			b.target(t, n)
-		}
 	case syntax.Class:
 		for _, m := range n.All(syntax.PartMembers) {
 			if m.Kind() == syntax.Function && b.summarize(m).acts != no {
@@ -215,14 +187,9 @@ func (b *summarizer) call(n syntax.Node) {
 		s := b.summarize(fn)
 		b.include(s)
 		b.out.writes = append(b.out.writes, s.writes...)
-		b.handed(s, callee, n.All(syntax.PartArguments))
-	}
-	if !complete || b.passesChanger(n) {
-		b.given(n)
 	}
 	if !complete {
 		b.unclear()
-		b.out.open = true
 		b.out.callsBack = b.out.callsBack || b.usesParameter(n)
 	}
 }

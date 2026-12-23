@@ -30,8 +30,7 @@ func (m maker) made(n syntax.Node, kind string) *graph.Value {
 
 func textOf(n syntax.Node) string { return n.Tree().Source(n.Span()) }
 
-// derived is a value that depends on others. Only a part that the source leaves
-// out, or that is not reached, has no value.
+// derived is a value that depends on others. A part without a value is left out.
 func (m maker) derived(n syntax.Node, kind string, from ...*graph.Value) *graph.Value {
 	v := m.made(n, kind)
 	v.Args = slices.DeleteFunc(from, func(x *graph.Value) bool { return x == nil })

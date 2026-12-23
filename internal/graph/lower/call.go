@@ -97,7 +97,7 @@ func (w *walker) prepare(n syntax.Node) call {
 		operators{w}.skipsNull(n, c.callee)
 	}
 	for _, a := range n.All(syntax.PartArguments) {
-		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", w.value(a)})
+		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", w.eval(a)})
 	}
 	b := n.One(syntax.PartBlock)
 	switch {
@@ -172,7 +172,6 @@ func (c call) apply(fn *closure) *graph.Value {
 	if s.acts == perhaps && !inTest {
 		// What production code leaves open is about the call, not the test.
 		v := c.operation()
-		c.leaves(v, s)
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
 		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
@@ -181,7 +180,6 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	if s.acts == perhaps {
 		v := c.unresolved("a call that is not fully resolved")
-		c.leaves(v, s)
 		c.describe(v.Origin, fn.node, s)
 		return v
 	}
@@ -190,31 +188,13 @@ func (c call) apply(fn *closure) *graph.Value {
 	if len(c.standing.begun) > 0 {
 		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
 	}
-	c.leaves(v, s)
+	for _, b := range s.writes {
+		spread{&c.state}.lose(c.slotOf(b), v)
+	}
 	if !s.total {
 		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
 	}
 	return v
-}
-
-// leaves loses what a function that was not entered writes: variables around it,
-// and what is in the values that it can reach.
-func (c call) leaves(by *graph.Value, s *summary) {
-	for _, b := range s.writes {
-		spread{&c.state}.lose(c.slotOf(b), by)
-	}
-	spread{&c.state}.done(s.changes, by, func(of changing) []*graph.Value {
-		if of.of != aVariable && s.acts == perhaps {
-			return nil // a call that is not resolved lost them already
-		}
-		switch of.of {
-		case itself:
-			return []*graph.Value{c.receiver}
-		case anArgument:
-			return c.values()
-		}
-		return []*graph.Value{c.now.env.get(c.slotOf(of.name))}
-	})
 }
 
 // active says that a value can act for the test when code receives it: a
@@ -250,7 +230,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 
 func (c call) construct(class syntax.Node) *graph.Value {
 	v := c.operation()
-	v.AlwaysTruthy = !slices.Contains(c.rules.OperatorUser, "truth")
+	v.AlwaysTruthy = true
 	id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
 	made := c.Named(id, c.rules.Construct.Constructor)
@@ -290,8 +270,7 @@ func nameOf(call syntax.Node) string {
 // evaluated here. Nothing yet says whether the test waits.
 func (w *walker) spawn(n syntax.Node) *graph.Value {
 	run := w.atEnd(n.One(syntax.PartBody))
-	base := w.fork()
-	start := flow{slices.Clone(w.now.paths), base.push()}
+	start := flow{slices.Clone(w.now.paths), w.fork().push()}
 	outer := w.watcher
 	w.watched = 0
 	w.exits(func() {
@@ -301,41 +280,10 @@ func (w *walker) spawn(n syntax.Node) *graph.Value {
 	version := w.version
 	w.watcher = outer
 	w.version = version
-	task, written := w.made(n, "task"), w.changedBeside(base, n)
 	if !w.now.live() {
 		w.now = start
 	}
-	for _, s := range written {
-		spread{&w.state}.lose(s, task)
-	}
-	return task
-}
-
-// changedBeside lists what code that ran beside the test wrote to places that
-// the test can see. When it writes them is not known.
-func (w *walker) changedBeside(base *env, n syntax.Node) (out []*slot) {
-	visible := func(s *slot) bool {
-		if s.frame == nil {
-			return s.object != nil && base.get(s) != nil
-		}
-		for f := w.frame; f != nil; f = f.up {
-			if f == s.frame {
-				return true
-			}
-		}
-		return s.frame == w.globals
-	}
-	for _, s := range changedSlots(base, []flow{w.now}) {
-		if w.now.env.get(s) != base.get(s) && visible(s) {
-			out = append(out, s)
-		}
-	}
-	for _, b := range w.Touches(n).Writes {
-		if s := w.slotOf(b); !slices.Contains(out, s) {
-			out = append(out, s)
-		}
-	}
-	return out
+	return w.made(n, "task")
 }
 
 // atEnd evaluates what a statement needs where it stands and returns the rest.

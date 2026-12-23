@@ -111,7 +111,6 @@ rules:
   member.private: ""
   member.accessor: declared
   member.promotes: none
-  member.keys: "no"
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
