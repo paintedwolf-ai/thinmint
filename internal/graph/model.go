@@ -150,7 +150,7 @@ func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 
 // unresolvedThrowBefore says that p gets to c only if an unresolved call throws.
 func (t *Test) unresolvedThrowBefore(p *Path, c *Check) bool {
-	return slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
+	return p.MayCatch || slices.ContainsFunc(p.Exits, func(ex *Exit) bool {
 		return ex != nil && ex.Implicit && ex.Caught && ex.Order > 0 && ex.Order < t.checkOrder[c] &&
 			slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.Call != nil && u.Call.Span == ex.Span })
 	})
@@ -521,10 +521,13 @@ type Path struct {
 }
 
 // HasCaughtFailure reports whether the path executed a throw exit that was
-// caught by a handler region.
+// caught by a handler region, or also stands for one that did.
 func (p *Path) HasCaughtFailure() bool {
 	if p == nil {
 		return false
+	}
+	if p.MayCatch {
+		return true
 	}
 	for _, ex := range p.Exits {
 		if ex != nil && ex.Kind == "throw" && ex.Caught {
