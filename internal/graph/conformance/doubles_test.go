@@ -80,6 +80,7 @@ var doubled = []struct {
 	{"check of a call", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
 	{"check of its record", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
 	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    shop.price(c)"},
+	{"check without what it compares with", "py", "T702", noMatch, "c = MagicMock()\n    unittest.TestCase().assertEqual(shop.price(c))"},
 	{"check of an awaited call", "py", "T702", noMatch, "c = AsyncMock()\n    shop.price(c)\n    c.put.assert_awaited_once_with(1)"},
 	{"any argument of an awaited call", "py", "T610", "match unknown", "c = AsyncMock()\n    await c.put(1)\n    c.put.assert_awaited_once_with(ANY)"},
 	{"generated, verified by its maker", "go", "T702", noMatch, "s := NewMockSource(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
@@ -127,7 +128,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
 			files := map[string]string{
 				"shop.py":      "def price(x):\n    return x * 2\n\n\nasync def fetch(x):\n    return x\n",
-				"test_shop.py": "import shop\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, create_autospec, patch\n\n\nasync def test_it():\n    " + c.source + "\n",
+				"test_shop.py": "import shop\nimport unittest\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, create_autospec, patch\n\n\nasync def test_it():\n    " + c.source + "\n",
 			}
 			if c.surface == "go" {
 				files = map[string]string{
