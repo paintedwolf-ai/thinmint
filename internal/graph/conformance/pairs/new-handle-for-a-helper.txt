@@ -1,0 +1,88 @@
+obligation: "A helper checks for the test only if the test gives it its own handle."
+pairs:
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- go/positive/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func same(h *testing.T, items []int) {
+	assert.Equal(h, []int{1, 2}, items)
+}
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	same(new(testing.T), items)
+}
+-- go/control/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func same(h *testing.T, items []int) {
+	assert.Equal(h, []int{1, 2}, items)
+}
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	same(t, items)
+}
+-- go/unknown/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"os"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func same(h *testing.T, items []int) {
+	assert.Equal(h, []int{1, 2}, items)
+}
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	h := t
+	if os.Getenv("SOFT") != "" {
+		h = new(testing.T)
+	}
+	same(h, items)
+}

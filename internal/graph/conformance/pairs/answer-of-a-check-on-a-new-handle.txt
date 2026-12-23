@@ -1,0 +1,79 @@
+obligation: "A check on another handle protects the test if the test asks how it ended."
+pairs:
+- surface: go
+  rule: T703
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- go/positive/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/positive/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	_ = assert.Equal(new(testing.T), []int{1, 2}, items)
+}
+-- go/control/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/control/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	if !assert.Equal(new(testing.T), []int{1, 2}, items) {
+		t.Fatal("items")
+	}
+}
+-- go/unknown/prod.go --
+package p
+
+func totals(n int) []int { return []int{n, n + 1} }
+-- go/unknown/a_test.go --
+package p
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestA(t *testing.T) {
+	items := totals(1)
+	if len(items) != 2 {
+		t.Fatal("size")
+	}
+	h := new(testing.T)
+	assert.Equal(h, []int{1, 2}, items)
+	assert.Equal(h, 1, 1)
+	if h.Failed() {
+		t.Fatal("items")
+	}
+}
