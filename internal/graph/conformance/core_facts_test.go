@@ -396,3 +396,31 @@ func TestSubtestCheckThatMayNotRun(t *testing.T) {
 		}
 	}
 }
+
+func TestValueThatIsReplacedBeforeItIsRead(t *testing.T) {
+	const python, goHead = "from prod import bump\n\n\ndef test_a(rows):\n", "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n"
+	for name, c := range map[string]struct {
+		python, golang string
+		lost           bool
+	}{
+		"replaced":                       {"    got = bump(1)\n    got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tgot = 2\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", true},
+		"in one branch":                  {"    got = bump(1)\n    if ready():\n        got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tif ready() {\n\t\tgot = 2\n\t}\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+		"in a loop":                      {"    got = bump(1)\n    for row in rows:\n        got = row\n    assert got == 2\n", "\tgot := bump(1)\n\tfor _, row := range rows() {\n\t\tgot = row\n\t}\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+		"read in the next round":         {"    last = 0\n    while more(last):\n        last = bump(1)\n    last = 2\n    assert last == 2\n", "\tlast := 0\n\tfor more(last) {\n\t\tlast = bump(1)\n\t}\n\tlast = 2\n\tif last != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+		"read by a function before":      {"    got = bump(1)\n    def show():\n        return got\n    first = show()\n    got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tshow := func() int { return got }\n\tfirst := show()\n\tgot = 2\n\tif got != 2 {\n\t\tt.Fatal(first)\n\t}\n}\n", false},
+		"read by code that may have run": {"    got = bump(1)\n    register(lambda: got)\n    got = 2\n    assert got == 2\n", "\tgot := bump(1)\n\tregister(func() int { return got })\n\tgot = 2\n\tif got != 2 {\n\t\tt.Fatal()\n\t}\n}\n", false},
+	} {
+		for surface, files := range map[string]map[string]string{
+			"py": {"prod.py": "def bump(n):\n    return n + 1\n", "test_a.py": python + c.python},
+			"go": {"prod.go": "package a\n\nfunc bump(n int) int { return n + 1 }\n", "a_test.go": goHead + c.golang},
+		} {
+			lost := false
+			for _, v := range lowered(t, files).Values {
+				lost = lost || v.Killed
+			}
+			if lost != c.lost {
+				t.Errorf("%s, %s: replaced before it was read is %t", surface, name, lost)
+			}
+		}
+	}
+}
