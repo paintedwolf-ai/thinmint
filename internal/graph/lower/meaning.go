@@ -111,11 +111,30 @@ func (w *state) states(c *graph.Check, s checks.Step, subject *graph.Value, oper
 	if !plain && !tolerant(c, s, subject, operands) {
 		c.Kind = "condition"
 	}
+	c.Original = w.writtenAs(s, subject, operands)
+}
+
+// writtenAs gives the operands of a step as they are written, or nothing where
+// they do not match the values one by one.
+func (w *state) writtenAs(s checks.Step, subject *graph.Value, operands []*graph.Value) []string {
+	var nodes []syntax.Node
+	var values []*graph.Value
+	if subject != nil && s.Subject.Node.Valid() {
+		nodes, values = append(nodes, s.Subject.Node), append(values, subject)
+	}
 	for _, o := range s.Operands {
-		if o.Node.Valid() {
-			c.Original = append(c.Original, textOf(o.Node))
+		switch {
+		case o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle:
+		case o.Node.Valid():
+			nodes = append(nodes, o.Node)
+		default:
+			return nil
 		}
 	}
+	if values = append(values, operands...); len(nodes) != len(values) {
+		return nil
+	}
+	return w.spelled(nodes, values)
 }
 
 // total says that every two values like this one have an order.

@@ -39,7 +39,13 @@ func (w operators) operator(n syntax.Node) *graph.Value {
 		if ops[0] == syntax.OpEq || ops[0] == syntax.OpNe {
 			left, right = w.asks(operands[0], left), w.asks(operands[1], right)
 		}
-		return w.binary(n, ops[0], left, right)
+		v := w.binary(n, ops[0], left, right)
+		if v != nil {
+			known := w.about[v]
+			known.sides = operands
+			w.about[v] = known
+		}
+		return v
 	}
 	return w.chain(n, ops, operands, left)
 }
