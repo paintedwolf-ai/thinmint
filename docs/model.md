@@ -68,7 +68,7 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `explicit_failure` | `(Test)` | `true` if a modeled path ends in an uncaught `fail` or `throw` statement written in the test or a resolved helper, excluding a call that may throw; `unknown` if body control flow is incomplete or no paths are modeled |
 | `check_kind` | `(Check, ObservationKind)` | `unknown` if `Check.Kind == "condition"` |
 | `check_operator` | `(Check, OperatorKind)` | `unknown` if `Check.Kind == "condition"` (except `inert`, which is definite `false` on real conditions) |
-| `check_variant` | `(Check, CheckVariant)` | Never `unknown` (`always_true`/`negated`/`pattern_message`/`presence_true`/`presence_false`) |
+| `check_variant` | `(Check, CheckVariant)` | Never `unknown` (`always_true`/`discarded`/`expect_type`/`negated`/`output_only`/`pattern_message`/`snapshot`) |
 | `direct_operands` | `(Check)` | `unknown` if original operand spellings are unavailable |
 | `same_spelling` | `(Check)` | Never `unknown` (compares parsed operand spellings) |
 | `root_failure` | `(Check)` | `unknown` if expected-failure contract is unresolved or filtered by unmodeled predicate |
