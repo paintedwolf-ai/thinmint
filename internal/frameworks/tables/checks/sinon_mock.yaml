@@ -6,6 +6,6 @@ bind:
 failure: throw
 names:
   expects:
-  - {takes: {count: [1]}, effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: 0, refers: declaration}, {count: {value: 1}}], yields: sinon-expected}
+  - {takes: {count: [1]}, effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: 0, refers: declaration}, {count: {value: 1}}], compares: [deep], yields: sinon-expected}
   verify: {effect: verify, subject: receiver}
   restore: {effect: double, ends: this, returns: nothing}
