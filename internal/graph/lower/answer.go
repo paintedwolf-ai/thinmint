@@ -19,6 +19,7 @@ type response struct {
 
 const (
 	givesMember = "what it gives"
+	unsetMember = "what it gives when nothing is set"
 	nextMember  = "what it gives next"
 	givenKind   = "given"
 )
@@ -190,9 +191,13 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 	}
 	v.Origin.Total = g.how != "results"
 	switch {
-	case g.how == "":
-		c.unset(is, v)
-	case g.settles == "failure":
+	case g.how == "" && is.DoubleAutoMembers:
+		result := c.unset(is, c.at)
+		if g.settles == "" {
+			return yes, result
+		}
+		c.about[v] = about{later: func() *graph.Value { return result }}
+	case g.how == "" || g.settles == "failure":
 	case g.settles == "value":
 		v.Origin.Configuration, v.Origin.AsyncResponse = g.set, true
 		c.about[v] = about{later: func() *graph.Value { v.Origin.AsyncResponse = false; return v }}

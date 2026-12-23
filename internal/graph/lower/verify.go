@@ -116,6 +116,14 @@ func (w *walker) recorded(n syntax.Node, object *graph.Value) (*graph.Value, boo
 		return nil, false
 	}
 	e, ok := w.asRow(n)
+	if ok && e.Value.Sets == "value" {
+		v := w.gives(object, n)
+		if v == nil {
+			v = w.made(n, "id")
+			v.Unknown = true
+		}
+		return v, true
+	}
 	if !ok || len(e.Steps) == 0 {
 		return nil, false
 	}
@@ -128,19 +136,21 @@ func (w *walker) recorded(n syntax.Node, object *graph.Value) (*graph.Value, boo
 	return r.step(s), true
 }
 
-// another makes a value a double of the kind that of is, if a row says that its
-// members and results are.
-func (w *state) another(v, of *graph.Value) bool {
-	known := w.about[of]
-	if !known.answers || !of.DoubleAutoMembers {
-		return false
-	}
+// another makes a value a double of the kind that of is. A row says that the
+// members and results of that one are.
+func (w *state) another(v, of *graph.Value) {
 	v.Double, v.DoubleAutoMembers = true, true
-	w.about[v] = about{answers: true, chain: known.chain}
+	w.about[v] = about{answers: true, chain: w.about[of].chain}
 	first := &graph.Value{Span: v.Span, Kind: givenKind, Raw: v.Raw}
-	w.about[first] = about{given: &response{}}
+	g := &response{how: "unknown"}
+	if is, sure := w.settled(w.now.env.get(w.memberSlot(of, givesMember))); sure && w.about[is].given != nil {
+		g = &response{}
+		if w.about[is].given.settles != "" {
+			g.settles = "value"
+		}
+	}
+	w.about[first] = about{given: g}
 	w.discover(w.memberSlot(v, givesMember), first)
-	return true
 }
 
 // automatic notes that members and results of a double are doubles too.
@@ -150,17 +160,36 @@ func automatic(v *graph.Value, s checks.Step) {
 	v.DoubleConfigured = s.Row.Sets != ""
 }
 
-// unset gives the result of a call for which the double was told nothing. If
-// its members were looked at before, one of them may stand for that result.
-func (c call) unset(is, v *graph.Value) {
-	if !c.another(v, is) {
-		return
+// unset is what a double gives that was told nothing of it: one double for all
+// of its calls.
+func (w *state) unset(of *graph.Value, at syntax.Node) *graph.Value {
+	s := w.memberSlot(of, unsetMember)
+	if v := w.now.env.get(s); v != nil {
+		return v
 	}
-	for _, s := range c.byObject[is] {
-		if s.member != givesMember && s.member != nextMember {
-			v.Origin.Unknown = true
-		}
+	v := w.derived(at, "call", of)
+	if at.Kind() == syntax.Call {
+		v.Name = nameOf(at)
 	}
+	w.another(v, of)
+	w.discover(s, v)
+	return v
+}
+
+// gives reads the member of a double that stands for what a call gives. It is
+// nil if that is not known.
+func (w *state) gives(of *graph.Value, at syntax.Node) *graph.Value {
+	is, sure := w.settled(w.now.env.get(w.memberSlot(of, givesMember)))
+	if !sure {
+		return nil
+	}
+	switch g := w.about[is].given; {
+	case g != nil && g.how == "" && of.DoubleAutoMembers:
+		return w.unset(of, at)
+	case g != nil && g.how == "value":
+		return g.value
+	}
+	return nil
 }
 
 // unnamed says that a call is of a member that has no row: it calls a double.

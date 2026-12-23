@@ -112,11 +112,16 @@ func (r *reader) read(n syntax.Node, start find) (Expression, bool) {
 		}
 		if c.name != "" {
 			m, ok := r.set.Link(r.surface, c.name, l.name)
+			sets := ""
 			if ok && m.Assigned() && !assigned(l.node).present && !assigned(l.node).open {
 				ok = false // the value is only read
+				if row, open := m.Check(frameworks.Call{}); row != nil && len(open) == 0 {
+					sets = row.Sets
+				}
 			}
 			if !ok && c.members {
 				c.member(l)
+				c.Value.Sets = sets
 				rest = rest[1:]
 				continue
 			}
