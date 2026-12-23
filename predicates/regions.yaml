@@ -29,14 +29,10 @@ predicates:
   - c: Check
   where:
     exists:
-      from: c.regions
-      as: r
+      from: t.exits
+      as: ex
       where:
-        exists:
-          from: r.exits
-          as: ex
-          where:
-            fact: [precedes_in_region, ex, c]
+        fact: [precedes_in_region, ex, c]
 - name: check.in_handler_or_cleanup
   params:
   - t: Test
