@@ -1,0 +1,10 @@
+# GoogleMock 1.17, gmock-spec-builders.h. n WillOnce expect n calls, and with
+# WillRepeatedly at least that many. With, After, InSequence and RetiresOnSaturation have
+# no row, so an expectation that uses one of them is unknown.
+framework: gmock
+surfaces: [cpp]
+bind: [{chain: gmock-expected}]
+names:
+  Times: {effect: step, operands: [{count: 0, group: gmock-count}]}
+  WillOnce: {effect: step, sets: value, once: true, operands: [{result: 0, group: gmock-action}, {count: none, counts: unknown}]}
+  WillRepeatedly: {effect: step, sets: value, operands: [{result: 0, group: gmock-action}, {count: none, counts: unknown}]}

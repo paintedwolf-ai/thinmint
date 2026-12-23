@@ -226,5 +226,6 @@ names:
   assertDirectoryNotIsWritable: assertDirectoryDoesNotExist
   assertThat: {effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: phpunit}, {message: 2}]}
   fail: {effect: failure, operands: [{message: 0}], throws: \PHPUnit\Framework\AssertionFailedError}
-  markTestSkipped: {effect: skip, operands: [{message: 0}]}
+  # The class that it throws has changed between the versions.
+  markTestSkipped: {effect: skip, failure: throw, operands: [{message: 0}]}
   markTestIncomplete: markTestSkipped

@@ -293,17 +293,22 @@ func (e *reader) assuming(r role) role {
 	if r.row.Rows != nil {
 		places = slices.Concat(places, r.row.Rows.At, r.row.Rows.Names)
 	}
-	if r.check != nil {
-		for _, o := range r.check.Operands {
-			places = append(places, o.At...)
-		}
-	}
 	explained := map[syntax.Node]bool{}
 	for i, at := range places {
-		nodes, _ := e.source(r.at, at)
+		nodes, _ := e.source(r.at, r.row.Takes, at)
 		for _, n := range nodes {
 			if i == 0 || i >= len(r.row.Title) || !symbol(n) {
 				explained[n] = true
+			}
+		}
+	}
+	if r.check != nil {
+		for _, o := range r.check.Operands {
+			for _, at := range o.At {
+				nodes, _ := e.source(r.at, r.check.Takes, at)
+				for _, n := range nodes {
+					explained[n] = true
+				}
 			}
 		}
 	}

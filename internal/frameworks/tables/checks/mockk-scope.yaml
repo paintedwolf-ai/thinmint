@@ -1,0 +1,9 @@
+# What MockK adds to a block of verify beside its matchers. x wasNot Called says that x
+# was not called at all, and describes no call of x.
+framework: mockk
+surfaces: [kt]
+bind: [{provided: io.mockk.MockKVerificationScope}]
+failure: throw
+throws: java.lang.AssertionError
+names:
+  wasNot: {effect: check, kind: unknown}

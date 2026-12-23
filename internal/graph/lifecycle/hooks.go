@@ -149,7 +149,7 @@ func (e *engine) asked(t *Test, f *found, scopes []*scope, in *inputs) []planned
 			continue
 		}
 		for _, place := range r.row.Asks {
-			nodes, open := e.source(r.at, place)
+			nodes, open := e.source(r.at, r.row.Takes, place)
 			if open {
 				t.Gaps = append(t.Gaps, Gap{At: r.at, Reason: "which providers the test asks for is not known"})
 			}

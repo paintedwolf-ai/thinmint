@@ -1,0 +1,23 @@
+# Kotest's matchers of order.
+framework: kotest
+surfaces: [kt]
+bind:
+- {import: io.kotest.matchers.comparables}
+- {import: io.kotest.matchers.ints}
+- {import: io.kotest.matchers.longs}
+- {import: io.kotest.matchers.doubles}
+- {import: io.kotest.matchers.floats}
+- {matcher: kotest}
+names:
+  lt: {effect: check, kind: lt, operands: [{bound: 0}]}
+  beLessThan: lt
+  lte: {effect: check, kind: le, operands: [{bound: 0}]}
+  beLessThanOrEqualTo: lte
+  beAtMost: lte
+  gt: {effect: check, kind: gt, operands: [{bound: 0}]}
+  beGreaterThan: gt
+  gte: {effect: check, kind: ge, operands: [{bound: 0}]}
+  beGreaterThanOrEqualTo: gte
+  beAtLeast: gte
+  between: {takes: {count: [2]}, effect: check, kind: within, operands: [{bound: 0, included: true}, {bound: 1, included: true}]}
+  beBetween: between

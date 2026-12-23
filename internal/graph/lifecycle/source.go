@@ -10,12 +10,12 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// source returns what a call holds at a place. open is set if something there
-// cannot be placed.
-func (e *reader) source(call syntax.Node, s frameworks.Source) (nodes []syntax.Node, open bool) {
+// source returns what a call holds at a place, by the parameters that its row
+// takes. open is set if something there cannot be placed.
+func (e *reader) source(call syntax.Node, takes *frameworks.Takes, s frameworks.Source) (nodes []syntax.Node, open bool) {
 	switch call.Kind() {
 	case syntax.Call:
-		return checks.At(e.context(), call, s)
+		return checks.At(e.context(), call, takes, s)
 	case syntax.Field, syntax.Binding:
 		if v := valueOf(call); s.From == "assigned" && v.Valid() {
 			return []syntax.Node{v}, false
@@ -27,20 +27,20 @@ func (e *reader) source(call syntax.Node, s frameworks.Source) (nodes []syntax.N
 }
 
 // first returns what the first of the places that a call has holds.
-func (e *reader) first(call syntax.Node, places []frameworks.Source) (n syntax.Node, open bool) {
+func (e *reader) first(call syntax.Node, takes *frameworks.Takes, places []frameworks.Source) (n syntax.Node, open bool) {
 	for _, s := range places {
-		if nodes, open := e.source(call, s); open || len(nodes) > 0 {
+		if nodes, open := e.source(call, takes, s); open || len(nodes) > 0 {
 			return only(nodes), open
 		}
 	}
 	return n, false
 }
 
-func (e *reader) only(call syntax.Node, s frameworks.Source) syntax.Node {
+func (e *reader) only(call syntax.Node, takes *frameworks.Takes, s frameworks.Source) syntax.Node {
 	if s.From == "" {
 		return syntax.Node{}
 	}
-	nodes, _ := e.source(call, s)
+	nodes, _ := e.source(call, takes, s)
 	return only(nodes)
 }
 
@@ -61,7 +61,7 @@ func (e *reader) names(r role, decl syntax.Node) []string {
 		if s.From == "value" {
 			out = append(out, s.Value.Text)
 		}
-		nodes, _ := e.source(r.at, s)
+		nodes, _ := e.source(r.at, r.row.Takes, s)
 		for _, n := range nodes {
 			if len(out) == 0 || !symbol(n) {
 				out = append(out, e.title(n))
