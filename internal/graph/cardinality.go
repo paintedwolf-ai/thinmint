@@ -83,6 +83,7 @@ func captureLoopBound(v *Value, returns []*Value, body []event) {
 		}
 		if pure && !valueMayDependOnAny(returns[0], v.Args, 0) {
 			v.iterationBound = iterations(returns[0])
+			v.startedWith = returns[0].startedWith || startsWith(returns[0])
 			return
 		}
 	}
@@ -265,17 +266,20 @@ func interval(first, last int64, inclusive bool) cardinality {
 	return multiple
 }
 
+// startsWith says that a value is the arguments of the program, which can be none.
+// The text of the source is enough here only because this file goes with the old
+// front end.
+func startsWith(v *Value) bool { return v.Raw == "sys.argv[1:]" || v.Raw == "os.Args[1:]" }
+
 func iterations(v *Value) cardinality {
+	if v != nil && (v.startedWith || startsWith(v)) {
+		return dynamic
+	}
 	if v == nil || v.Unknown {
 		return opaque
 	}
 	if v.iterationBound != dynamic {
 		return v.iterationBound
-	}
-	// A program can be started without an argument. The text of the source is enough
-	// here only because this file goes with the old front end.
-	if v.Raw == "sys.argv[1:]" || v.Raw == "os.Args[1:]" {
-		return dynamic
 	}
 	ad := adapterForPath(v.Path)
 	switch v.Kind {

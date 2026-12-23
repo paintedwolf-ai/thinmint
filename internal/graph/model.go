@@ -422,6 +422,7 @@ type Value struct {
 	textView       bool
 	epoch          int
 	iterationBound cardinality
+	startedWith    bool // the arguments of the program, for the old front end
 	IterKind       IteratorKind
 	IterSources    []*Value
 	Reads          []Read
