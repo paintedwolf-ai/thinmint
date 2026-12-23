@@ -139,7 +139,7 @@ func TestPairsThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	only := os.Getenv("THINMINT_CORE_SURFACE")
 	totals := map[string]*tally{}
-	var lost, others []string
+	var lost, others, either []string
 	for _, o := range loadPairs(t) {
 		for _, p := range o.Pairs {
 			if only != "" && p.Surface != only || only == "" && !finished[p.Surface] {
@@ -159,8 +159,11 @@ func TestPairsThroughCommonTree(t *testing.T) {
 					continue
 				case msg == "":
 					sum.holds++
-					if got == "unknown" && c.Expect[0] != "unknown" {
-						sum.open++
+					if len(c.Expect) > 1 {
+						either = append(either, fmt.Sprintf("%s/%s/%s: %s of %v", o.file, p.Surface, name, got, c.Expect))
+						if got == "unknown" {
+							sum.open++
+						}
 					}
 					continue
 				case got == "unknown":
@@ -192,4 +195,5 @@ func TestPairsThroughCommonTree(t *testing.T) {
 	}
 	t.Logf("%d cases that the adapters get right:\n%s", len(lost), strings.Join(lost, "\n"))
 	t.Logf("%d other cases:\n%s", len(others), strings.Join(others, "\n"))
+	t.Logf("%d cases that accept several answers:\n%s", len(either), strings.Join(either, "\n"))
 }

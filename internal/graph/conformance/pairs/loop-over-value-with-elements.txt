@@ -12,7 +12,7 @@ pairs:
   rule: T621
   positive:
     expect: [match]
-    waits: "after the switch: what an unresolved call gives to a loop"
+    waits: "after the switch: what an unresolved call gives to a loop (a87ec837e7fdc134d)"
   control:
     expect: [clear]
   unknown:
