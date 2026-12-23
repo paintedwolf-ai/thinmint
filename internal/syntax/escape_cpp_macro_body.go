@@ -604,7 +604,7 @@ func cppMacroBody(c *converter, it item, _ groups, rest *rule) []*Draft {
 			loss := &Draft{Kind: Loss, Span: spanOf(root), Attrs: map[Attr]string{AttrForm: "error"}}
 			return []*Draft{{Kind: Module, Span: spanOf(root), Parts: map[Part][]*Draft{PartItems: c.children(root), PartUnread: {loss}}}}
 		}
-		return keep(c.make(root, rest), c.unread(root, c.ignored(rest)))
+		return keep(c.make(root, rest), c.unread(root, rest.ignored))
 	})
 	if s.tree == nil {
 		out = []*Draft{{Kind: Module, Span: spanOf(it), Parts: map[Part][]*Draft{PartItems: out}}}

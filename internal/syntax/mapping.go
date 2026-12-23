@@ -41,6 +41,11 @@ type groups = map[string][]string
 type rule struct {
 	at docload.Node // where it is written
 
+	// What the converter asks of a rule for every node. See prepare.
+	inside  []*rule
+	sets    []string
+	ignored map[string]bool
+
 	Use         string  `doc:"use"` // a shared selector stands here
 	Transparent trivia  `doc:"transparent"`
 	Opaque      string  `doc:"opaque"`
@@ -373,7 +378,35 @@ func loadMapping(name string, read reader) (*mapping, error) {
 	}
 	m.reserved, m.separators = f.Reserved, f.Separators
 	c := &checker{mapping: m, doc: doc}
-	return m, c.check(f)
+	if err := c.check(f); err != nil {
+		return m, err
+	}
+	for _, r := range f.Kinds {
+		r.prepare(m.groups)
+	}
+	return m, nil
+}
+
+// prepare works out once what does not depend on a node.
+func (r *rule) prepare(groups map[string][]string) {
+	if r.ignored != nil {
+		return // a shared selector stands in several places
+	}
+	r.inside, r.sets, r.ignored = r.inner(), sortedKeys(r.Set), map[string]bool{}
+	for name := range r.Ignores {
+		r.ignored[name] = true
+		for _, k := range groups[name] {
+			r.ignored[k] = true
+		}
+	}
+	for _, x := range r.inside {
+		x.prepare(groups)
+		maps.Copy(r.ignored, x.ignored)
+	}
+	r.each(func(x *rule) *rule { // those of tests and attributes too
+		x.prepare(groups)
+		return x
+	})
 }
 
 // link puts the shared selectors where rules use them. Those named in own come

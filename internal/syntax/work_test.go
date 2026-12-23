@@ -43,7 +43,8 @@ func workOn(t *testing.T, s *language.Surface, source string) (steps, bytes uint
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.parser.Close()
+	defer c.close()
+	c.blocks = &blocks{} // whether an earlier file left some is chance
 	if _, err := c.tree(s); err != nil {
 		t.Fatal(err)
 	}

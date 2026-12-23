@@ -15,6 +15,7 @@ type converter struct {
 	path    string
 	source  []byte
 	parser  *ts.Parser
+	blocks  *blocks
 	depth   int      // how many times an escape parsed the source around again
 	lines   []int    // where each line starts, for an escape that parses again
 	left    *int     // the work that parsing again may still take
@@ -57,7 +58,7 @@ func (c *converter) read(source []byte) (*node, error) {
 		return nil, errors.New("the parser gave no tree")
 	}
 	defer t.Close()
-	return c.grammar.copyTree(t, source)
+	return c.grammar.copyTree(t, source, c.blocks)
 }
 
 // The work of one file is counted in bytes parsed, and each parse costs as much
@@ -121,7 +122,7 @@ func (c *converter) take(n, s *node) {
 // reach returns the siblings that r takes on both sides of kids[i].
 func (c *converter) reach(r *rule, kids []kid, i int) (before, after []kid) {
 	before, after = c.run(r, kids, i)
-	for _, x := range r.inner() {
+	for _, x := range r.inside {
 		b, a := c.reach(x, kids, i)
 		before, after = longest(before, b), longest(after, a)
 	}
@@ -202,12 +203,15 @@ func (c *converter) convert(it item) []*Draft {
 	}
 	cases := r.Cases
 	r = c.resolve(it, r)
-	ignored := c.ignored(r)
-	var rest *rule // how the node reads without the escape
+	ignored := r.ignored // with those of a node that a selector goes through
+	var rest *rule       // how the node reads without the escape
 	if r.Escape != "" {
 		i := slices.IndexFunc(cases, func(x *rule) bool { return x.Escape == "" && c.holds(it, x.When) })
 		rest = cases[i] // the last has no condition and no escape
-		maps.Copy(ignored, c.ignored(rest))
+		if len(rest.ignored) > 0 {
+			ignored = maps.Clone(ignored)
+			maps.Copy(ignored, rest.ignored)
+		}
 	}
 	for _, k := range it.kids {
 		if (ignored[k.field] || ignored[kindName(k.node)]) && !broken(k.node) {
@@ -257,22 +261,6 @@ func (c *converter) children(it item) []*Draft {
 		if k.node.claimed == nil && !k.node.read && (k.node.IsNamed() || c.kinds[kindName(k.node)] != nil) {
 			out = append(out, c.convert(c.open(k.node))...)
 		}
-	}
-	return out
-}
-
-// ignored returns the fields, kinds and tokens that r says have no meaning. They
-// may be children of a node that a selector went through.
-func (c *converter) ignored(r *rule) map[string]bool {
-	out := map[string]bool{}
-	for name := range r.Ignores {
-		out[name] = true
-		for _, k := range c.groups[name] {
-			out[k] = true
-		}
-	}
-	for _, x := range r.inner() {
-		maps.Copy(out, c.ignored(x))
 	}
 	return out
 }
@@ -551,7 +539,7 @@ func (c *converter) make(it item, r *rule) []*Draft {
 				made = []*Draft{c.build(from, spanOf(x), r)}
 			}
 			if x.node == nil {
-				made = keep(made, c.unread(x, c.ignored(r)))
+				made = keep(made, c.unread(x, r.ignored))
 			}
 			out = append(out, made...)
 		}
@@ -674,7 +662,7 @@ func (c *converter) set(it item, d *Draft, r *rule) *Draft {
 		return d
 	}
 	s := shapes[d.Kind]
-	for _, name := range sortedKeys(r.Set) {
+	for _, name := range r.sets {
 		value, reason := c.value(it, r.Set[name])
 		flag := slices.Contains(s.flags, Flag(name))
 		switch {

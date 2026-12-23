@@ -233,7 +233,7 @@ func TestDecode(t *testing.T) {
 	} {
 		codecs["test"] = codec{"text", func(literal) ([]piece, bool) { return c.pieces, c.ok }}
 		left := leastWork
-		conv := &converter{mapping: m, source: []byte("x"), left: &left, parser: ts.NewParser()}
+		conv := &converter{mapping: m, source: []byte("x"), left: &left, parser: ts.NewParser(), blocks: &blocks{}}
 		if err := conv.parser.SetLanguage(m.grammar.language); err != nil {
 			t.Fatal(err)
 		}
