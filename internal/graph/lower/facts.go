@@ -89,6 +89,74 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 		v.Type = "number"
 	}
 	w.about[v] = known
+	w.typeTells(v, t)
+}
+
+// typeTells notes the type outside the project that a function declares for v.
+func (w *walker) typeTells(v *graph.Value, t syntax.Node) {
+	if id, ok := outside(w.Lowerer, t); ok {
+		known := w.about[v]
+		known.declared = &id
+		w.about[v] = known
+	}
+}
+
+// outside is the type that t names, if the project does not declare it.
+func outside(l *Lowerer, t syntax.Node) (resolve.Identity, bool) {
+	if t.Valid() && t.Kind() == syntax.Type {
+		if form := t.Attr(syntax.AttrForm); form != "" && form != "named" || t.Has(syntax.IsNullable) {
+			return resolve.Identity{}, false
+		}
+		t = t.One(syntax.PartName)
+	}
+	if !t.Valid() {
+		return resolve.Identity{}, false
+	}
+	id := l.Identity(t)
+	return id, id.Outcome == resolve.External
+}
+
+// willGive is the type that the language has of what a call gives, by what the
+// function declares. A double may stand in the place of the function.
+func willGive(w *state, n syntax.Node) (resolve.Identity, bool) {
+	fns, complete, _ := w.Functions(n.One(syntax.PartCallee))
+	if !complete || len(fns) != 1 || w.replaced || len(w.standing.begun) > 0 || fns[0].Has(syntax.IsAsync) {
+		return resolve.Identity{}, false
+	}
+	types := declaredResults(fns[0])
+	if len(types) != 1 {
+		return resolve.Identity{}, false
+	}
+	id, ok := outside(w.Lowerer, types[0])
+	return id, ok && slices.Contains(w.rules.ImportImplicit.Modules, id.Module)
+}
+
+// ofLanguage is the type of a value that the language itself has, whose methods
+// the project cannot change.
+func (w *state) ofLanguage(v *graph.Value) (resolve.Identity, bool) {
+	known := w.about[v]
+	rules := w.rules
+	if v == nil || v.Unknown {
+		return resolve.Identity{}, false
+	}
+	if known.declared != nil {
+		return *known.declared, slices.Contains(rules.ImportImplicit.Modules, known.declared.Module)
+	}
+	if known.literal == nil {
+		return resolve.Identity{}, false
+	}
+	var out resolve.Identity
+	for name, kinds := range rules.ValueTypes {
+		module, member, inside := strings.Cut(name, ".")
+		if !inside || !slices.Equal(kinds, []string{known.literal.Form}) || !slices.Contains(rules.ImportImplicit.Modules, module) {
+			continue
+		}
+		if out.Module != "" {
+			return resolve.Identity{}, false // it may have either type
+		}
+		out = resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{member}}
+	}
+	return out, out.Module != ""
 }
 
 // builtIn is what the values of a named type are, in the words of the language
