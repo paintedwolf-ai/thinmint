@@ -272,7 +272,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 			return
 		}
 	}
-	if len(b.accessor(t, object, syntax.PartSetter)) > 0 {
+	if len(accessors{b.walker}.accessor(t, object, syntax.PartSetter)) > 0 {
 		b.test.HasWrites = true
 		call{walker: b.walker, at: t, arguments: []argument{{value: object}, {value: v}}}.unresolved("a member that code of its class sets")
 		return

@@ -38,7 +38,7 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 		})
 		return w.now.env.get(result)
 	}
-	m := managed{w, source, v, w.methodOf(v, w.rules.MemberEnter), w.methodOf(v, w.rules.MemberExit)}
+	m := managed{w, source, v, resources{w}.methodOf(v, w.rules.MemberEnter), resources{w}.methodOf(v, w.rules.MemberExit)}
 	if m.enter.Valid() {
 		if in := m.entered(); in != nil {
 			known := w.about[v]
@@ -126,12 +126,15 @@ func (m managed) keeps(n syntax.Node) verdict {
 	case !m.exit.Valid() || m.summary(m.exit).generates:
 		return perhaps
 	}
-	return m.answersTrue(m.exit)
+	return resources{m.walker}.answersTrue(m.exit)
 }
+
+// resources reads the methods of what a resource opens.
+type resources struct{ *walker }
 
 // methodOf is the function that a member of an object of the project runs, if
 // that is known.
-func (w *walker) methodOf(v *graph.Value, name string) syntax.Node {
+func (w resources) methodOf(v *graph.Value, name string) syntax.Node {
 	if v == nil || name == "" {
 		return syntax.Node{}
 	}
@@ -148,7 +151,7 @@ func (w *walker) methodOf(v *graph.Value, name string) syntax.Node {
 
 // answersTrue says whether a function returns a true value, by what its returns
 // have written.
-func (w *walker) answersTrue(fn syntax.Node) verdict {
+func (w resources) answersTrue(fn syntax.Node) verdict {
 	last, _ := straight(fn, true)
 	is, not := false, !last.Valid() || last.Parent().Kind() != syntax.Exit
 	var visit func(n syntax.Node) bool
