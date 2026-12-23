@@ -42,7 +42,7 @@ Only files tracked by Git are read, including staged additions. Anything inside 
 Each named path has one of three outcomes:
 
 - **Analyzed.** At least one test file was read and parsed. Remaining gaps appear as warnings and unresolved tests.
-- **Nothing to analyze.** It is a file that is not a test file, for example `README.md` or production source, or a tracked directory without test files. It is mentioned on stderr. Test files are recognized by [language and name](../internal/language/language.go), so tests in a file with another name are not found.
+- **Nothing to analyze.** It is a file that holds no test declarations (for example `README.md` or production source), or a tracked directory without test files. It is mentioned on stderr. Test declarations are discovered from [language rules](../internal/language/language.go), [framework lifecycle tables](../internal/frameworks/tables/lifecycle), and runner configuration files rather than by filename alone.
 - **Not analyzed.** The path might hold tests that thinmint did not read. It is a test file or directory that is untracked, excluded, a symbolic link, in a submodule, missing from the work tree or too large. This also covers test files where syntax errors reach every test and directories whose only test files are untracked. The path and reason appear as a warning, on stderr and in `run.unanalyzed_paths`.
 
 A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.

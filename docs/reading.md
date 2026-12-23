@@ -82,17 +82,15 @@ whole working part is for changes to rules and before a release.
 
 These projects show whether a change only fits the projects we already read.
 Do not open their tests, count their frameworks or fix anything against them
-before the final qualification. A project that has been read moves to the
-working part. The two marked "first to be read" are for the switch to the new
-engine.
+before the final qualification. A project that has been read moves to the working part.
 
 | Surface | Repository | Revision | Kind | Stars and use | Test files |
 |---|---|---|---|---|---:|
 | `go` | [`aquasecurity/trivy`](https://github.com/aquasecurity/trivy) | `a3fa59c31891884912704decc11aac0b09e19ab0` | application, security | 41.3k | 608 |
-| `go` | [`knadh/listmonk`](https://github.com/knadh/listmonk) | `1c53af73702547ed11ece6f0fa71cc7aab85772d` | application, mail; first to be read | 24.8k | 10 |
+| `go` | [`knadh/listmonk`](https://github.com/knadh/listmonk) | `1c53af73702547ed11ece6f0fa71cc7aab85772d` | application, mail | 24.8k | 10 |
 | `go` | [`prometheus/client_golang`](https://github.com/prometheus/client_golang) | `07a649b587de471c21cbd692ed2a9164a445ff9f` | library, monitoring | 6.1k; used by 220,775 repositories | 71 |
 | `py` | [`D4Vinci/Scrapling`](https://github.com/D4Vinci/Scrapling) | `b6d1bb2bf6b545038210027e6ddc4731cf1d7e40` | library, web scraping | 110.3k | 99 |
-| `py` | [`sqlmapproject/sqlmap`](https://github.com/sqlmapproject/sqlmap) | `3cbd8e2e1fffbe8f26142ead9257d368b184b76a` | application, security; first to be read | 39.3k | 127 |
+| `py` | [`sqlmapproject/sqlmap`](https://github.com/sqlmapproject/sqlmap) | `3cbd8e2e1fffbe8f26142ead9257d368b184b76a` | application, security | 39.3k | 127 |
 | `py` | [`blakeblackshear/frigate`](https://github.com/blakeblackshear/frigate) | `7e057958aea3de6ac31e6cc62614b21f51ceb12c` | application, video surveillance | 38.9k | 193 |
 | `js` | [`bilawalsidhu/gods-eye-view`](https://github.com/bilawalsidhu/gods-eye-view) | `7a6d14fa9a8f6798fc89855b83ff3190011709d2` | application, maps | 70.0k | 2,006 |
 | `js` | [`validatorjs/validator.js`](https://github.com/validatorjs/validator.js) | `9ff342479591ca5a43cb30000195bcf55c1bbed9` | library, validation | 23.7k | 15 |
