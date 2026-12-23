@@ -6,4 +6,4 @@ failure: throw
 throws: builtins.AssertionError
 names:
   value: {effect: step, returns: failure}
-  match: {effect: check, kind: pattern, syntax: regex, view: message, operands: [{expected: [0, regexp]}]}
+  match: {takes: {names: [regexp]}, effect: check, kind: pattern, syntax: regex, view: message, operands: [{expected: 0}]}

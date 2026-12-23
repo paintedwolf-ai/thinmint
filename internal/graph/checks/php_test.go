@@ -82,6 +82,8 @@ func TestPHPUnitRows(t *testing.T) {
 		"case ignored in a constraint": {`$this->assertThat($x, $this->stringContains('a', false))`, "($x matcher:{?})"},
 		"constraint of the project":    {`$this->assertThat($x, $this->shiny())`, "($x)?"},
 		"method of the project":        {`$this->assertShiny($x)`, "nothing"},
+		// The call stays unresolved, so it may check something.
+		"method of 9.6 without a row": {`$this->expectDeprecation()`, "nothing"},
 	})
 }
 
@@ -279,7 +281,7 @@ func TestPHPUnitDoubles(t *testing.T) {
 		"any argument":                {mock + `->expects($this->once())->method('save')->with($this->anything())`, "check interaction(call count:1 call:save item:{} others:fail)"},
 		"arguments of each call":      {mock + `->expects($this->once())->method('save')->withConsecutive([3])`, "check interaction(call count:1 call:save)?; ?"},
 		"expected call with a result": {mock + `->expects($this->once())->method('save')->willReturn(3)`, "check interaction(call count:1 call:save); sets value"},
-		"result by a rule":            {mock + `->expects($this->once())->method('save')->will($x)`, "check interaction(call count:1 call:save)?; sets implementation"},
+		"result by a rule":            {mock + `->expects($this->once())->method('save')->will($x)`, "check interaction(call count:1 call:save); sets implementation"},
 		"from a builder":              {`$this->getMockBuilder(Shop::class)->disableOriginalConstructor()->getMock()->expects($this->once())->method('save')`, "check interaction(call count:1 call:save)"},
 		"part of a class":             {`$this->getMockBuilder(Shop::class)->onlyMethods(['save'])->getMock()`, "step (- arguments:Shop); ?"},
 	})

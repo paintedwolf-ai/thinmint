@@ -11,10 +11,13 @@ import (
 // list or record of constants, a negative number, joined text, or a name that
 // is given one such value and nothing else.
 func (p *Program) Constant(n syntax.Node) (Constant, bool) {
-	return p.query().constant(n, map[syntax.Node]bool{})
+	return evaluation{p.query()}.constant(n, map[syntax.Node]bool{})
 }
 
-func (q *query) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+// evaluation follows expressions to their values.
+type evaluation struct{ *query }
+
+func (q evaluation) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	if !n.Valid() || busy[n] {
 		return Constant{}, false
 	}
@@ -39,7 +42,7 @@ func (q *query) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant, bo
 	return Constant{}, false
 }
 
-func (q *query) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	out := Constant{At: n, Items: []Constant{}}
 	for _, e := range n.All(syntax.PartEntries) {
 		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
@@ -67,7 +70,7 @@ func (q *query) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Constan
 }
 
 // constantOperator takes a sign in front of a number and joins text.
-func (q *query) constantOperator(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+func (q evaluation) constantOperator(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
 	if len(ops) != 1 {
 		return Constant{}, false
@@ -91,7 +94,7 @@ func (q *query) constantOperator(n syntax.Node, busy map[syntax.Node]bool) (Cons
 	return Constant{}, false
 }
 
-func (q *query) joined(n syntax.Node, parts []syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+func (q evaluation) joined(n syntax.Node, parts []syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	out := Constant{At: n, Literal: syntax.LiteralValue{Form: "text", Complete: true}}
 	for _, p := range parts {
 		c, ok := q.constant(p, busy)
@@ -105,7 +108,7 @@ func (q *query) joined(n syntax.Node, parts []syntax.Node, busy map[syntax.Node]
 
 // constantName follows a name that is given a value once. A list can still
 // change through a call that receives it.
-func (q *query) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	id := q.identity(n)
 	if id.Outcome != Definite {
 		return Constant{}, false
@@ -121,7 +124,7 @@ func (q *query) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant
 		return Constant{}, false
 	}
 	c, ok := q.constant(ds[0].value, busy)
-	if !ok || ds[0].kind != constant && q.addressed(b, ds[0]) {
+	if !ok || ds[0].kind != constant && q.addressed(ds[0]) {
 		return Constant{}, false
 	}
 	if c.Items == nil {
@@ -145,26 +148,9 @@ func (d *decl) fixed(f *file) bool {
 	return false
 }
 
-// addressed reports whether a pointer to a variable is taken, through which
-// anything could give it another value.
-func (q *query) addressed(b Binding, d *decl) bool {
-	return slices.ContainsFunc(q.words()[b.Name], func(n syntax.Node) bool {
-		at := n
-		for up := at.Parent(); up.Valid() && (up.Kind() == syntax.Member || up.Kind() == syntax.Index); up = up.Parent() {
-			at = up
-		}
-		up := at.Parent()
-		if !up.Valid() || up.Kind() != syntax.OperatorNode || !slices.Contains(up.Ops(), syntax.OpAddress) {
-			return false
-		}
-		id := q.identity(n)
-		return id.Binding == b || id.Decl == d.node || id.Outcome == Unknown
-	})
-}
-
 // receives lists the calls that get a list through its name. It is false if a
 // part of it is assigned, or if another name comes to stand for it.
-func (q *query) receives(b Binding, d *decl) (calls []syntax.Node, ok bool) {
+func (q evaluation) receives(b Binding, d *decl) (calls []syntax.Node, ok bool) {
 	for _, n := range q.words()[b.Name] {
 		if n == d.said {
 			continue

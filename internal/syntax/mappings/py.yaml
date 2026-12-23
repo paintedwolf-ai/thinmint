@@ -2,7 +2,7 @@
 grammar: python
 reserved: [_]
 # Words that only introduce a construct whose entry says what it is.
-keywords: [import, from, as, if, elif, else, for, while, try, except, finally, with, def, class, lambda, return, raise, del, global, nonlocal, assert, match, case, await, yield, type, pass, break, continue, not, in, exec, print, __future__]
+separators: [",", ";"]
 groups:
   _simple: [assert_statement, break_statement, continue_statement, delete_statement, exec_statement, expression_statement, future_import_statement, global_statement, import_from_statement, import_statement, nonlocal_statement, pass_statement, print_statement, raise_statement, return_statement, type_alias_statement]
   _compound: [class_definition, decorated_definition, for_statement, function_definition, if_statement, match_statement, try_statement, while_statement, with_statement]
@@ -34,6 +34,7 @@ kinds:
     - {child: [_expression, assignment, augmented_assignment, yield]}
   import_statement: {every: {field: name}, is: import, set: {form: whole}, parts: {path: {any: [{in: [{item: true}, {field: name}]}, {item: true}]}, names: {every: {in: [{item: true}, {field: alias}]}, is: entry, parts: {value: {item: true}}}}}
   import_from_statement:
+    ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}
     cases:
     - {when: [{has: {child: [wildcard_import]}}], is: import, set: {form: wildcard}, parts: {path: {field: module_name}}, ignores: {wildcard_import: the form says it}}
     - is: import
@@ -41,7 +42,7 @@ kinds:
       parts:
         path: {field: module_name}
         names: {use: names}
-  future_import_statement: {is: import, set: {form: named}, parts: {path: {is: literal, set: {form: text, value: __future__}}, names: {use: names}}}
+  future_import_statement: {is: import, set: {form: named}, parts: {path: {is: literal, set: {form: text, value: __future__}}, names: {use: names}}, ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}}
   aliased_import: {opaque: an import reads its parts}
   relative_import: {is: literal, set: {form: text, value: {from: {self: true}}}, ignores: {dotted_name: the value has it, import_prefix: the value has it}}
   import_prefix: {transparent: none}
@@ -95,6 +96,7 @@ kinds:
   for_statement: {is: loop, set: {form: each, async: {has: {child: ["'async'"]}}}, parts: {target: {field: left}, over: {field: right}, body: {field: body}, otherwise: {field: alternative}}}
   with_statement: {is: resource, set: {async: {has: {child: ["'async'"]}}}, parts: {items: {child: [with_clause]}, body: {field: body}}}
   with_clause:
+    ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}
     transparent: true
   with_item:
     cases:
@@ -291,7 +293,7 @@ kinds:
   string: {decode: python_string}
   concatenated_string: {is: template, parts: {parts: {child: [string]}}}
   string_start: {transparent: none}
-  string_content: {transparent: none}
+  string_content: {transparent: none, ignores: {any: the text around it is read whole}}
   string_end: {transparent: none}
   escape_sequence: {transparent: none}
   escape_interpolation: {transparent: none}

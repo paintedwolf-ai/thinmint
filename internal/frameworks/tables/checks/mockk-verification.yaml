@@ -1,0 +1,10 @@
+# The matchers that MockK has only in a block that verifies. Their block holds checks
+# of the argument.
+framework: mockk
+surfaces: [kt]
+bind: [{provided: io.mockk.MockKVerificationScope}, {matcher: mockk}]
+names:
+  withArg: {effect: check, kind: unknown}
+  withNullableArg: withArg
+  coWithArg: withArg
+  coWithNullableArg: withArg
