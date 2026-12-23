@@ -19,6 +19,7 @@ type Span struct {
 type Test struct {
 	DeclarationHash, ContextHash [32]byte
 	HasWrites                    bool
+	MayNotFit                    bool // it takes a value apart that may have another number of parts, and then fails
 	lost                         bool
 	Framework                    string
 	ReasonSites                  map[string]Span
@@ -209,7 +210,7 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 			}
 		}
 	}
-	if perhaps || slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
+	if perhaps || t.MayNotFit || slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
 		return false, false
 	}
 	return false, true
@@ -343,6 +344,10 @@ type Check struct {
 	Message             *Value
 	Original            []string
 }
+
+// PerhapsInert is the variant of an inert check where code that is not known may
+// still fail the test for it.
+const PerhapsInert = "perhaps"
 
 // SizeKind classifies whether an expression has proven standard size semantics.
 type SizeKind uint8
