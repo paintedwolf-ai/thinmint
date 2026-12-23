@@ -322,6 +322,8 @@ func TestMoreExactAlternative(t *testing.T) {
 	const loose = "{takes: {count: [2]}, effect: check, kind: contains}"
 	const exact = "{takes: {count: [2], types: [text]}, effect: check, kind: pattern}"
 	const other = "{takes: {count: [2], types: [any, text]}, effect: check, kind: prefix}"
+	const whole = "{takes: {count: [2], types: [integer]}, effect: check, kind: pattern}"
+	const real = "{takes: {count: [2], types: [real]}, effect: check, kind: prefix}"
 	given := func(list ...ArgumentType) Call {
 		return Call{Count: 2, Type: func(i int) ArgumentType { return list[i] }}
 	}
@@ -337,6 +339,9 @@ func TestMoreExactAlternative(t *testing.T) {
 		"the exact one does not": {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("list", "real"), Contains, false},
 		"neither is more exact":  {[]string{"  has: [" + exact + ", " + other + "]\n"}, given("text", "text"), "", true},
 		"one beats two":          {[]string{"  has: [" + loose + ", " + exact + ", " + other + ", {takes: {count: [2], types: [text, text]}, effect: check, kind: suffix}]\n"}, given("text", "text"), Suffix, false},
+		"whole before real":      {[]string{"  has: [" + real + ", " + whole + "]\n"}, given("integer", "text"), Pattern, false},
+		"a real is no whole":     {[]string{"  has: [" + real + ", " + whole + "]\n"}, given("real", "text"), Prefix, false},
+		"a number of no type":    {[]string{"  has: [" + real + ", " + whole + "]\n"}, given("", "text"), "", true},
 		"in two tables":          {[]string{"  has: [" + loose + "]\n", "  has: [" + exact + "]\n"}, given("text", "real"), "", true},
 	} {
 		files := map[string]string{}

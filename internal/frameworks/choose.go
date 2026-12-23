@@ -146,15 +146,16 @@ func (c Call) matches(position int, group string) answer {
 var settled = [...]answer{Open: maybe, Not: no, Is: yes}
 
 // beats reports whether t states a type wherever o does, and at one more place
-// where o takes anything. That is how a language chooses an overload.
+// where o takes anything or a real for an integer. That is how a language chooses an
+// overload.
 func (t *Takes) beats(o *Takes) bool {
 	more := false
 	for i := range max(len(t.Types), len(o.Types)) {
 		mine, other := t.at(i), o.at(i)
-		if mine == AnyType && other != AnyType {
+		if mine == AnyType && other != AnyType || mine == "real" && other == "integer" {
 			return false
 		}
-		more = more || mine != AnyType && other == AnyType
+		more = more || mine != AnyType && other == AnyType || mine == "integer" && other == "real"
 	}
 	return more
 }
