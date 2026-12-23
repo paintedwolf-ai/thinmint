@@ -284,6 +284,7 @@ type Names struct {
 	Scope  []string `doc:"scope"`  // of the class or file around the call, if it states no object
 	Object []string `doc:"object"` // of the object that the call is given, or whose member it is
 	Reads  []string `doc:"reads"`  // the members of the map that change nothing
+	Values []string `doc:"values"` // those that give out what it holds, which can change there
 }
 
 // Self names the current object, its base and its type.

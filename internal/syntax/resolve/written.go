@@ -101,9 +101,9 @@ func (q *naming) setByName(b Binding, within bool) (at []syntax.Node, assumed []
 		of    func(n syntax.Node, name string) (setting, bool)
 	}{
 		{rules.MemberSetters, func(n syntax.Node, _ string) (setting, bool) { return q.bySetter(n) }},
-		{names.Module, func(n syntax.Node, name string) (setting, bool) { return q.byNames(n, name, moduleNames, names.Reads) }},
-		{names.Scope, func(n syntax.Node, name string) (setting, bool) { return q.byNames(n, name, scopeNames, names.Reads) }},
-		{names.Object, func(n syntax.Node, name string) (setting, bool) { return q.byNames(n, name, objectNames, names.Reads) }},
+		{names.Module, func(n syntax.Node, name string) (setting, bool) { return q.byNames(n, name, moduleNames, names) }},
+		{names.Scope, func(n syntax.Node, name string) (setting, bool) { return q.byNames(n, name, scopeNames, names) }},
+		{names.Object, func(n syntax.Node, name string) (setting, bool) { return q.byNames(n, name, objectNames, names) }},
 	} {
 		for _, name := range by.names {
 			for _, n := range q.mentions(name) {
@@ -184,9 +184,9 @@ const (
 
 // byNames reads what is done with the map of all names that a function or
 // member gives. ok is false if it is only read.
-func (q *naming) byNames(n syntax.Node, giver string, whose givenNames, reads []string) (s setting, ok bool) {
+func (q *naming) byNames(n syntax.Node, giver string, whose givenNames, rules language.Names) (s setting, ok bool) {
 	if isMember(giver) {
-		if s, ok = setThrough(n, reads); ok {
+		if s, ok = setThrough(n, rules, false); ok {
 			s = s.on(q.holder(n.One(syntax.PartObject)))
 		}
 		return s, ok
@@ -195,7 +195,7 @@ func (q *naming) byNames(n syntax.Node, giver string, whose givenNames, reads []
 	if call.Kind() != syntax.Call || call.One(syntax.PartCallee) != n {
 		return setting{}, true // whoever gets the function can call it
 	}
-	if s, ok = setThrough(call, reads); !ok {
+	if s, ok = setThrough(call, rules, false); !ok {
 		return s, false
 	}
 	args, spread := argumentsOf(n)
@@ -213,9 +213,9 @@ func (q *naming) byNames(n syntax.Node, giver string, whose givenNames, reads []
 	return s.on(q.holder(args[0])), true
 }
 
-// setThrough reads what is done with a map of names. ok is false if it is only
-// read, and so is what was read out of it.
-func setThrough(names syntax.Node, reads []string) (s setting, ok bool) {
+// setThrough reads what is done with a map of names, or with what was read out
+// of one if held is set. ok is false if nothing can change.
+func setThrough(names syntax.Node, rules language.Names, held bool) (s setting, ok bool) {
 	up := names.Parent()
 	switch up.Kind() {
 	case syntax.Index:
@@ -229,17 +229,33 @@ func setThrough(names syntax.Node, reads []string) (s setting, ok bool) {
 			s.within = depth > 0
 			return s, true
 		}
-		_, s.within = setThrough(up, reads)
+		_, s.within = setThrough(up, rules, true)
 		return s, s.within
 	case syntax.Member:
-		return s, !slices.Contains(reads, up.One(syntax.PartName).Name())
+		name := up.One(syntax.PartName).Name()
+		if !slices.Contains(rules.Values, name) {
+			return s, !slices.Contains(rules.Reads, name)
+		}
+		s.within = true
+		call := up.Parent()
+		if call.Kind() != syntax.Call || call.One(syntax.PartCallee) != up {
+			return s, true
+		}
+		then, used := setThrough(call, rules, true)
+		if s.name = then.name; len(call.All(syntax.PartArguments)) > 0 {
+			s.name = ""
+			if args, _ := argumentsOf(up); len(args) > 0 {
+				s.name = wordOf(args[0])
+			}
+		}
+		return s, used
 	case syntax.Call:
 		return s, up.One(syntax.PartCallee) != names
 	case syntax.OperatorNode:
 		op := operator(up)
 		return s, op == syntax.OpAnd || op == syntax.OpOr || op == syntax.OpCoalesce
 	case syntax.Loop:
-		return s, up.One(syntax.PartOver) != names
+		return s, held || up.One(syntax.PartOver) != names
 	case syntax.Block, syntax.Module, syntax.Template:
 		return s, false
 	}
@@ -264,7 +280,7 @@ func argumentsOf(callee syntax.Node) (args []syntax.Node, spread bool) {
 
 // wordOf is the text that a node writes out, or empty.
 func wordOf(n syntax.Node) string {
-	if n.Kind() != syntax.Literal || !n.Literal().Complete {
+	if n.Kind() != syntax.Literal || n.Literal().Form != "text" || !n.Literal().Complete {
 		return ""
 	}
 	return n.Literal().Value
