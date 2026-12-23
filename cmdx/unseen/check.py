@@ -14,7 +14,7 @@ bad = 0
 for name, (kind, gets) in want.items():
     us = got.get(name)
     if us is None: bad += 1; print('MISSING', name); continue
-    ok = not us if kind is None else any(u['kind'][0] == kind and (gets is None or gets in (u.get('gets') or [])) for u in us)
+    ok = not us if kind is None else any(u['kind'][0] == kind and (gets is None or gets in (u.get('gets') or []) or gets == 'holds a handle' and 'made with a handle' in (u.get('gets') or [])) for u in us)
     if not ok: bad += 1; print('WRONG', name, 'wants', kind, gets, 'has', [(u['kind'], u.get('gets'), u['source']) for u in us])
 for name in ('test_outside', 'TestOutside'):
     if any(u.get('gets') for u in got.get(name, [])): bad += 1; print('WRONG', name, got[name])

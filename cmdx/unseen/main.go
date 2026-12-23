@@ -232,10 +232,16 @@ func (r *reader) given(call syntax.Node, u *graph.Unknown) (gets []string) {
 			}
 		}
 	}
+	direct := slices.Contains(gets, "handle") || slices.Contains(gets, "method of a handle")
 	for _, v := range u.Reach {
-		if v.TestingHandle && !slices.Contains(gets, "handle") && !slices.Contains(gets, "method of a handle") {
-			add("holds a handle")
+		if direct {
+			break
 		}
+		if s := handleIn(v, map[*graph.Value]bool{}, false); s != "" {
+			add(s)
+		}
+	}
+	for _, v := range u.Reach {
 		if v.Double {
 			add("mock")
 		}
@@ -288,6 +294,34 @@ func (r *reader) given(call syntax.Node, u *graph.Unknown) (gets []string) {
 		}
 	}
 	return gets
+}
+
+// handleIn says how a handle is inside a value: as a part of it, or only as
+// something that a call was given which made it.
+func handleIn(v *graph.Value, seen map[*graph.Value]bool, made bool) string {
+	if v == nil || seen[v] {
+		return ""
+	}
+	seen[v] = true
+	if v.TestingHandle {
+		if made {
+			return "made with a handle"
+		}
+		return "holds a handle"
+	}
+	made = made || v.Kind == "call" && v.Constructed == ""
+	found := ""
+	for _, in := range [][]*graph.Value{v.Args, v.Deps, {v.Receiver}} {
+		for _, x := range in {
+			switch s := handleIn(x, seen, made); {
+			case s == "holds a handle":
+				return s
+			case s != "":
+				found = s
+			}
+		}
+	}
+	return found
 }
 
 func holdsLambda(n syntax.Node) bool {
