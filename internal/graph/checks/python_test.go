@@ -1,7 +1,6 @@
 package checks
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -217,7 +216,7 @@ func TestNamedFailure(t *testing.T) {
 
 func TestMonkeypatch(t *testing.T) {
 	t.Parallel()
-	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest.MonkeyPatch"}, PerTest: true}
+	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest.MonkeyPatch"}}
 	for source, want := range map[string]string{
 		`m.setattr(x, "price", f)`:                  "double for x.price sets binding f",
 		`m.setattr(x, "price", f, raising=False)`:   "double for x.price sets binding f",
@@ -236,7 +235,7 @@ func TestMonkeypatch(t *testing.T) {
 // TestMocker reads the fixture of pytest-mock, whose patches start at once.
 func TestMocker(t *testing.T) {
 	t.Parallel()
-	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest_mock.MockerFixture"}, PerTest: true}
+	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest_mock.MockerFixture"}}
 	for source, want := range map[string]string{
 		`m.patch("shop.price")`:                              "double for shop.price gives unittest-mock with members; given; a mock",
 		`m.patch("shop.price", 3)`:                           "double for shop.price sets binding 3; given",
@@ -263,31 +262,6 @@ func TestMocker(t *testing.T) {
 	}
 }
 
-// TestEndOfAPatch reads patches of a value that lasts for one test, and of one of the
-// same type that lasts longer, as mocker and session_mocker.
-func TestEndOfAPatch(t *testing.T) {
-	t.Parallel()
-	for _, source := range []string{`m.patch("shop.price")`, `m.patch.object(x, "price")`, `m.patch.dict(x, {"a": 1})`, `m.spy(x, "price")`} {
-		of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest_mock.MockerFixture"}, PerTest: true}
-		if s := heldStep(t, source, of); s.Row.During != "test" || len(s.Unknown) > 0 {
-			t.Errorf("%s for each test: lasts %q, unknown %v", source, s.Row.During, s.Unknown)
-		}
-		of.PerTest = false
-		if s := heldStep(t, source, of); s.Row.During != "" || !slices.Equal(s.Unknown, []string{"during"}) {
-			t.Errorf("%s for the session: lasts %q, unknown %v", source, s.Row.During, s.Unknown)
-		}
-	}
-}
-
-func heldStep(t *testing.T, source string, of Held) Step {
-	t.Helper()
-	e, ok := heldRead(t, source, of)
-	if !ok || len(e.Steps) != 1 {
-		t.Fatalf("%s: not read", source)
-	}
-	return e.Steps[0]
-}
-
 // TestProvidedMock reads a mock that a decorator passes as a parameter.
 func TestProvidedMock(t *testing.T) {
 	t.Parallel()
@@ -306,18 +280,13 @@ func TestProvidedMock(t *testing.T) {
 // heldReads reads an expression in which m holds something that the caller knows.
 func heldReads(t *testing.T, source string, of Held) string {
 	t.Helper()
-	return doubled(heldRead(t, source, of))
-}
-
-func heldRead(t *testing.T, source string, of Held) (Expression, bool) {
-	t.Helper()
 	set, s := frameworks.Builtin(), st.Surface(t, "py")
 	tree, err := syntax.Parse("x.py", s, []byte(strings.Replace(pythonCall, "HERE", source, 1)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	known := func(n syntax.Node) (Held, bool) { return of, n.Kind() == syntax.Name && n.Name() == "m" }
-	return Read(Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set, nil), Set: set, Known: known}, expressionAt(tree.Root(), strings.Index(pythonCall, "HERE")))
+	return doubled(Read(Context{Program: resolve.New([]*syntax.Tree{tree}, nil, set, nil), Set: set, Known: known}, expressionAt(tree.Root(), strings.Index(pythonCall, "HERE"))))
 }
 
 // TestPythonEqualityRows reads values that decide themselves what they equal.
