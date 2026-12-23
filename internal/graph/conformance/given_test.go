@@ -51,11 +51,9 @@ func TestLoweringGivesEveryFact(t *testing.T) {
 		for _, name := range names {
 			set, reason := g.fields[name], without[surface][name]
 			switch {
-			case set && !graph.Given(name) && !graph.GivenInPart(name):
-				t.Errorf("%s: %s is given, so its readers need no unknown", surface, name)
 			case set && reason != "":
 				t.Errorf("%s: %s is given, and the list says %q", surface, name, reason)
-			case !set && reason == "" && (graph.Given(name) || graph.GivenInPart(name)):
+			case !set && reason == "":
 				t.Errorf("%s: no example gives %s", surface, name)
 			}
 		}

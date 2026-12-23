@@ -78,7 +78,7 @@ func Registry() query.Registry {
 
 	// Region & Exit primitives.
 	add(FactClassPrimitive, "region_kind", "Region", "RegionKind")
-	add(FactClassPrimitive, "settled block_region", "Region")
+	add(FactClassPrimitive, "block_region", "Region")
 	add(FactClassPrimitive, "region_encloses", "Region", "Check")
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
@@ -204,7 +204,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("equality_branch", qEarly, "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
 	doc("skipped", qEarly, "Test declaration is unconditionally marked skipped.", "never")
 	doc("region_kind", qEarly, "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "a branch on what a recovered failure gives may run without one, or nothing says whether a function runs")
-	doc("settled", qEarly, "Detached region is explicitly awaited, joined, or settled before the test exits.", "channel aliasing, unmodeled synchronization, or audit budget prevents proving whether the region settles")
 	doc("block_region", qEarly, "Region wraps a multi-statement expected-failure block (e.g., with-statement scope).", "never")
 	doc("region_encloses", qEarly, "Region directly contains or encloses the check without crossing a handler or cleanup boundary.", "check owner is missing")
 	doc("exit_kind", qEarly, "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")

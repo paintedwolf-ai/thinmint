@@ -533,7 +533,7 @@ func (t *Test) buildRegions(block []instruction) {
 				t.Regions = append(t.Regions, ef)
 				walk(ef, i.body, unconditional)
 			case "detached":
-				dt := &Region{Kind: "detached", Variant: i.expr, Settled: i.settled, SettledUnknown: i.settledUnknown, Parent: reg, Span: i.at, Order: order}
+				dt := &Region{Kind: "detached", Variant: i.expr, Parent: reg, Span: i.at, Order: order}
 				order++
 				i.region = dt
 				t.Regions = append(t.Regions, dt)

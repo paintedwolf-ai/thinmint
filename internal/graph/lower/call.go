@@ -426,17 +426,14 @@ func nameOf(call syntax.Node) string {
 }
 
 // spawn runs its body beside the test. The callee and arguments of a call are
-// evaluated here. Nothing yet says whether the test waits.
+// evaluated here. Nothing says whether the test waits.
 func (w *walker) spawn(n syntax.Node) *graph.Value {
 	run := w.atEnd(n.One(syntax.PartBody))
 	base := w.fork()
 	start := flow{slices.Clone(w.now.paths), base.push()}
 	outer := w.watcher
 	w.watched = 0
-	w.exits(func() {
-		r := w.in("detached", n, true, run)
-		r.SettledUnknown = true
-	})
+	w.exits(func() { w.in("detached", n, true, run) })
 	version := w.version
 	w.watcher = outer
 	w.version = version
