@@ -12,5 +12,7 @@ names:
   After: {effect: step, operands: [{limit: 0}]}
   Once: {effect: step, operands: [{count: {value: 1}}]}
   Twice: {effect: step, operands: [{count: {value: 2}}]}
-  Times: {effect: step, operands: [{count: 0}]}
+  # Repeatability is 0 without a number, so 0 asks for the usual one call or more.
+  Times: {effect: step, operands: [{count: 0}], options: [{at: {argument: 0}, is: [0], then: {operands: [{count: {value: 1}, counts: least}]}}]}
+  # checkExpectation still fails for a number that is not reached, so Maybe beside a number is unknown.
   Maybe: {effect: step, operands: [{count: {value: 0}, counts: least}]}
