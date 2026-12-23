@@ -69,7 +69,7 @@ func (p *Program) stays(id Identity) bool {
 		return false
 	}
 	f := p.fileOf(id.Decl)
-	return f.rules.MemberPromotes == language.Embedded && f.homeOf(id.Decl) == id.Binding.Scope && id.Decl.Name() == id.Binding.Name
+	return f.rules.NameAssigned == language.No && f.homeOf(id.Decl) == id.Binding.Scope && id.Decl.Name() == id.Binding.Name
 }
 
 // source is the first of the variables that hold one object because each got it
