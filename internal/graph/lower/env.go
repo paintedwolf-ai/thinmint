@@ -155,7 +155,7 @@ func newMemory() memory {
 		history: newHistory(), choices: numbers{},
 		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},
-		standing: standing{in: map[*slot][]*double{}},
+		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},
 	}
 }

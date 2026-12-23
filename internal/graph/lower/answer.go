@@ -16,10 +16,12 @@ type response struct {
 	how     string
 	value   *graph.Value
 	settles string
+	set     *graph.Operation // where the value was set
 }
 
 const (
 	givesMember = "what it gives"
+	unsetMember = "what it gives when nothing is set"
 	nextMember  = "what it gives next"
 	givenKind   = "given"
 )
@@ -28,12 +30,15 @@ const (
 func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value) {
 	g := response{how: s.Row.Sets, value: r.givenBy(s), settles: s.Row.Settles}
 	switch {
-	case vague(s) || g.how != "" && g.how != "failure" && g.value == nil, s.Row.Original == "by":
+	case vague(s) || len(s.Gaps) > 0 || g.how != "" && g.how != "failure" && g.value == nil, s.Row.Original == "by":
 		g.how = "unknown"
 	case g.how == "" && s.Row.Original == "called":
 		g.how, g.value = "original", original
 	case g.how == "" && s.Row.Original != "not_called":
 		g.how = "unknown"
+	}
+	if g.how == "value" {
+		g.set = &graph.Operation{Span: r.span(s.At), MockSetup: true, Arguments: []*graph.Value{g.value}}
 	}
 	at := r.memberSlot(on, givesMember)
 	if before := r.now.env.get(at); before != nil && !s.Row.Once {
@@ -101,9 +106,11 @@ func (c call) answering() (*graph.Value, bool) {
 	}
 	in := c.standing.in[from]
 	if len(in) == 0 {
-		if sure && c.about[is].answers {
+		if sure && (c.about[is].answers || c.standing.loose[is]) {
 			v := c.operation()
-			c.answer(is, v)
+			if _, inner := c.answer(is, v); inner != nil {
+				return inner, true
+			}
 			return v, true
 		}
 		return nil, false
@@ -168,25 +175,65 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 	}
 	if !known.answers {
 		c.unclear(v, "what stands there is not known")
+		if c.standing.loose[is] {
+			c.perhapsAnother(v)
+		}
 		return perhaps, nil
 	}
-	g := c.next(is)
+	g, promise := c.next(is), c.standing.promises[is]
 	switch {
 	case g == nil:
 		c.unclear(v, "what a double does is not known")
+		if is.DoubleAutoMembers {
+			c.perhapsAnother(v)
+		}
 		return perhaps, nil
 	case g.how == "implementation" || g.how == "original":
 		fn := c.about[g.value].runs
-		if fn == nil {
+		if fn == nil || promise == yes {
 			c.unclear(v, "what a double runs is not known")
 			return perhaps, nil
 		}
+		if promise == perhaps {
+			c.apply(fn)
+			v.Origin.Unknown = true
+			return yes, nil
+		}
 		return yes, c.apply(fn)
-	case g.how == "failure" && g.settles != "failure":
+	case promise == perhaps:
+		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		v.Origin.Unknown = true
+		if is.DoubleAutoMembers {
+			c.perhapsAnother(v)
+		}
+		return yes, nil
+	case promise == yes && g.settles == "":
+		g = &response{how: g.how, value: g.value, set: g.set, settles: "value"}
+		if g.how == "failure" {
+			g.settles = "failure"
+		}
+	}
+	if g.how == "failure" && g.settles != "failure" {
 		c.fail(g.value)
 		return yes, nil
 	}
 	v.Origin.Total = g.how != "results"
+	switch {
+	case g.how == "" && is.DoubleAutoMembers:
+		result := c.unset(is, c.at)
+		if g.settles == "" {
+			return yes, result
+		}
+		c.about[v] = about{later: func() *graph.Value { return result }}
+	case g.how == "" || g.settles == "failure":
+	case g.settles == "value":
+		v.Origin.Configuration, v.Origin.AsyncResponse = g.set, true
+		c.about[v] = about{later: func() *graph.Value { v.Origin.AsyncResponse = false; return v }}
+	case g.how == "value" && c.about[g.value].answers:
+		return yes, g.value
+	default:
+		v.Origin.Configuration = g.set
+	}
 	if g.value != nil {
 		v.Deps = append(v.Deps, g.value)
 	}

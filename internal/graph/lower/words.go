@@ -14,7 +14,7 @@ import (
 // that the key can have. A key without words takes any. Whatever is not here
 // makes the answer unknown, so a new key or word is never silently left out.
 var built = map[string][]string{
-	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "nullable", "protects", "double"},
+	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "nullable", "protects", "double", "verify"},
 
 	// What a check states. compares has its own rule in states.
 	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
@@ -22,11 +22,11 @@ var built = map[string][]string{
 	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size", "message"},
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
-	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run"},
-	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "holder"},
+	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run", "verified"},
+	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "holder", "record"},
 
 	"replaces": nil, "during": {"block", "test", "open"}, "ends": nil, "gives": nil, "once": nil, "raises": nil,
-	"original": {"called", "not_called"}, "sets": nil,
+	"original": {"called", "not_called"}, "sets": nil, "clears": nil,
 
 	// The reader has followed these, and its steps say what came of them.
 	"subject": nil, "operands": nil, "options": nil, "takes": nil, "negates": nil, "negated": nil,
@@ -34,7 +34,7 @@ var built = map[string][]string{
 }
 
 // builtRoles are the operands whose role the lowering gives a meaning.
-var builtRoles = []frameworks.Role{frameworks.AsExpected, frameworks.AsTolerance, frameworks.AsMessage, frameworks.AsFailure, frameworks.AsCondition, frameworks.AsHandler, frameworks.AsHandle, frameworks.AsMatcher}
+var builtRoles = []frameworks.Role{frameworks.AsExpected, frameworks.AsTolerance, frameworks.AsMessage, frameworks.AsFailure, frameworks.AsCondition, frameworks.AsHandler, frameworks.AsHandle, frameworks.AsMatcher, frameworks.AsMember}
 
 // builtOperand are the fields of an operand that the lowering follows, or that
 // the reader has. A tolerance is compared with its unit and default in tolerant.
@@ -49,11 +49,13 @@ var stating = keysOf(reflect.TypeFor[frameworks.Meaning](), "view", "joins", "op
 func lacks(s checks.Step) []string {
 	out := unbuilt(reflect.ValueOf(s.Row).Elem(), slices.Clone(s.Unknown))
 	if !ofDouble(s) {
-		out = named(reflect.ValueOf(s.Row.Doubling), out)
+		doubling := s.Row.Doubling
+		doubling.Clears = doubling.Clears && s.Row.Effect != "step" // no number of calls is in the facts
+		out = named(reflect.ValueOf(doubling), out)
 		if s.Row.Gives != "" {
 			out = append(out, "gives")
 		}
-		if s.Row.Returns == "given" {
+		if s.Row.Returns == "given" || s.Row.Returns == "record" && s.Row.Effect != "step" {
 			out = append(out, "returns")
 		}
 	} else {
@@ -64,6 +66,9 @@ func lacks(s checks.Step) []string {
 	if s.States != nil {
 		out = unbuilt(reflect.ValueOf(s.States).Elem().FieldByName("Meaning"), out)
 	}
+	if s.Kind == frameworks.Interaction && s.Others() == "fail" {
+		out = append(out, "others")
+	}
 	if s.Joined == checks.JoinOr {
 		out = append(out, "joins")
 	}
@@ -71,6 +76,9 @@ func lacks(s checks.Step) []string {
 		out = append(out, "view")
 	}
 	for _, o := range s.Operands {
+		if s.Kind == frameworks.Interaction && describing(o) {
+			continue
+		}
 		if !slices.Contains(builtRoles, o.Role) || says(o.Row) {
 			out = append(out, "operands")
 		}
