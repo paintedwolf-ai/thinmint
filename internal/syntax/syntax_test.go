@@ -3,8 +3,10 @@ package syntax_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -85,27 +87,43 @@ func TestGoReadsEveryChild(t *testing.T) {
 		"it repeats the expression of the constant before it",
 		"its value is the place of the constant in its group",
 	}
-	files := 0
+	surface, files := Surface(t, "go"), make(chan string)
+	read := 0
+	var readers sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		readers.Go(func() {
+			for path := range files {
+				src, err := os.ReadFile(path)
+				if err != nil {
+					t.Error(err)
+					continue
+				}
+				tree, err := syntax.Parse("x.go", surface, src)
+				if err != nil {
+					t.Errorf("%s: %v", path, err)
+					continue
+				}
+				walk(tree.Root(), func(n syntax.Node) {
+					reason := n.Attr(syntax.AttrReason)
+					if n.Kind() == syntax.Loss || len(n.All(syntax.PartUnread)) > 0 || n.Kind() == syntax.Opaque && !slices.Contains(stated, reason) {
+						t.Errorf("%s:%d: %s %q: %q", path, n.Span().Line, n.Kind(), reason, tree.Source(n.Span()))
+					}
+				})
+			}
+		})
+	}
 	err := filepath.WalkDir("../..", func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
 		}
-		src, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		files++
-		tree := parse(t, string(src))
-		walk(tree.Root(), func(n syntax.Node) {
-			reason := n.Attr(syntax.AttrReason)
-			if n.Kind() == syntax.Loss || len(n.All(syntax.PartUnread)) > 0 || n.Kind() == syntax.Opaque && !slices.Contains(stated, reason) {
-				t.Errorf("%s:%d: %s %q: %q", path, n.Span().Line, n.Kind(), reason, tree.Source(n.Span()))
-			}
-		})
+		read++
+		files <- path
 		return nil
 	})
-	if err != nil || files == 0 {
-		t.Fatal(files, err)
+	close(files)
+	readers.Wait()
+	if err != nil || read == 0 {
+		t.Fatal(read, err)
 	}
 }
 

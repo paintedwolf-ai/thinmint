@@ -100,8 +100,8 @@ func TestGoNewKeepsTheComments(t *testing.T) {
 
 // Reading an argument to its end takes no stack, and what is too deep is left.
 func TestGoNewOfDeepSource(t *testing.T) {
-	defer debug.SetMaxStack(debug.SetMaxStack(32 << 20))
-	const n = 100_000
+	defer debug.SetMaxStack(debug.SetMaxStack(8 << 20))
+	const n = 25_000
 	for name, value := range map[string]string{
 		"calls":    strings.Repeat("new(", n) + "1" + strings.Repeat(")", n),
 		"brackets": strings.Repeat("(", n) + "1" + strings.Repeat(")", n),
