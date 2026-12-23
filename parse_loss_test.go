@@ -327,18 +327,20 @@ func TestParseLossOnPythonAndRust(t *testing.T) {
 		{"loss.rs", "#[test]\nfn keep() { assert_eq!(compute(1), 2); }\n\n#[test]\nfn lost() { let value = compute(%s); assert_eq!(value, 2); }\n", "1 +", "1"},
 	}
 	for _, c := range cases {
-		lossy := diagnosticsByTest(lossScan(t, nil, map[string]string{c.path: strings.Replace(c.file, "%s", c.broken, 1)}))
-		control := diagnosticsByTest(lossScan(t, nil, map[string]string{c.path: strings.Replace(c.file, "%s", c.valid, 1)}))
-		keep, lost := "test_keep", "test_lost"
-		if strings.HasSuffix(c.path, ".rs") {
-			keep, lost = "keep", "lost"
-		}
-		if !reflect.DeepEqual(lossy[keep], control[keep]) {
-			t.Fatalf("%s: neighbor changed:\n%+v\n%+v", c.path, lossy[keep], control[keep])
-		}
-		if lossy[lost].Stage != "parse_loss" || control[lost].Stage == "parse_loss" {
-			t.Fatalf("%s: lost %+v, control %+v", c.path, lossy[lost], control[lost])
-		}
+		t.Run(c.path, func(t *testing.T) {
+			lossy := diagnosticsByTest(lossScan(t, nil, map[string]string{c.path: strings.Replace(c.file, "%s", c.broken, 1)}))
+			control := diagnosticsByTest(lossScan(t, nil, map[string]string{c.path: strings.Replace(c.file, "%s", c.valid, 1)}))
+			keep, lost := "test_keep", "test_lost"
+			if strings.HasSuffix(c.path, ".rs") {
+				keep, lost = "keep", "lost"
+			}
+			if !reflect.DeepEqual(lossy[keep], control[keep]) {
+				t.Fatalf("%s: neighbor changed:\n%+v\n%+v", c.path, lossy[keep], control[keep])
+			}
+			if lossy[lost].Stage != "parse_loss" || control[lost].Stage == "parse_loss" {
+				t.Fatalf("%s: lost %+v, control %+v", c.path, lossy[lost], control[lost])
+			}
+		})
 	}
 }
 

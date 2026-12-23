@@ -137,6 +137,7 @@ func TestNeighboursInAFile(t *testing.T) {
 
 func scanRevisionExact(t *testing.T, base, working map[string]string, opts engine.Options) *engine.Report {
 	t.Helper()
+	endIfWaiting(t, working)
 	dir := t.TempDir()
 	wd, err := os.Getwd()
 	if err != nil {

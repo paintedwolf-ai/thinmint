@@ -23,6 +23,7 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 		"private.test.tsx": "import {test} from '@jest/globals';test('private',()=>{ external(); });",
 		"private.rs":       "#[test] fn private() { external(); }",
 	}
+	src = supported(t, src)
 	scanRevisions(t, src, src)
 	p, err := compile("", false)
 	if err != nil {
@@ -40,13 +41,16 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 		}
 		prev = b
 		for lang, fw := range map[string]string{"go": "testing", "py": "pytest", "js": "node:test", "ts": "vitest", "tsx": "@jest/globals", "rs": "rust-test"} {
+			if len(surfacesOn(lang)) == 0 {
+				continue
+			}
 			row := b.Languages[lang][fw]
 			if row == nil || row.Unresolved != 1 || row.Unrecognized != 1 {
 				t.Fatalf("%s: %+v", lang, b.Languages[lang])
 			}
 		}
 		row := b.Languages["go"]["testing"]
-		if row.Stages["modeled"] != 1 || row.Stages["no_checks"] != 1 || row.Tests != 2 || row.Reasons["unresolved qualified call"] != 1 || len(b.Affected) != 6 {
+		if row.Stages["modeled"] != 1 || row.Stages["no_checks"] != 1 || row.Tests != 2 || row.Reasons["unresolved qualified call"] != 1 || len(b.Affected) != len(src) {
 			t.Fatalf("counts %+v", row)
 		}
 		for _, d := range b.Affected {

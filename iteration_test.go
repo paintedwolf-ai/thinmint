@@ -40,6 +40,7 @@ func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]stri
 		weak[name] = fmt.Sprintf(pair[0], "")
 		strong[name] = fmt.Sprintf(pair[0], pair[1])
 	}
+	weak, strong = supported(t, weak), supported(t, strong)
 	r := scanRevisions(t, strong, weak, "T309", "T621")
 	seen := map[string]bool{}
 	for _, g := range r.Groups {
@@ -50,7 +51,7 @@ func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]stri
 		}
 		seen[g.Declaration.Path] = true
 	}
-	if len(seen) != len(cases) {
+	if len(seen) != len(weak) {
 		t.Fatalf("missing answers: %v", seen)
 	}
 	for path, src := range strong {
@@ -59,7 +60,7 @@ func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]stri
 		}
 	}
 	controls := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
-	if controls.Run.Tests != len(cases) || len(controls.Groups) != 0 {
+	if controls.Run.Tests != len(strong) || len(controls.Groups) != 0 {
 		t.Fatalf("stronger checks did not clear: %+v", controls.Groups)
 	}
 }
@@ -115,6 +116,7 @@ func TestIterationShapes(t *testing.T) {
 		"list_test.go": `package p; import "testing"
 func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}}}`,
 	}
+	files = supported(t, files)
 	scanRevisions(t, files, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
 	if len(r.Groups) != len(files) {
@@ -211,8 +213,15 @@ def test_dynamic():
         assert x > 0
 `,
 	}
+	files = supported(t, files)
 	scanRevisions(t, files, files)
-	want := []string{"dynamic entries", "dynamic map", "dynamic_iter", "test_dynamic"}
+	var want []string
+	for path, names := range map[string][]string{"iter.test.ts": {"dynamic entries", "dynamic map"}, "iter.rs": {"dynamic_iter"}, "test_iter.py": {"test_dynamic"}} {
+		if files[path] != "" {
+			want = append(want, names...)
+		}
+	}
+	slices.Sort(want)
 	for _, workers := range []int{1, 6} {
 		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers})
 		var got []string

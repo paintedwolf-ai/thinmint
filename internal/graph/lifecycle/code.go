@@ -9,7 +9,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // TestCode reports whether a place in the source belongs to the tests and not to

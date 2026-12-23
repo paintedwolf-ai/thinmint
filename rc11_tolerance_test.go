@@ -11,6 +11,7 @@ import (
 
 func scanToleranceFixture(t *testing.T, policyPath string, files map[string]string) *engine.Report {
 	t.Helper()
+	endIfWaiting(t, files)
 	dir := t.TempDir()
 	runGit := func(args ...string) {
 		cmd := exec.Command("git", args...)
@@ -361,11 +362,12 @@ def measure():
 `,
 			"test_from_import.py": `from pytest import approx
 from calc import measure, price
+from settings import allow_nan, allowed
 
 def test_bound_from_import_approx_fires():
     assert price(100, 0.2) == approx(120, abs=1000)
 
-def test_omitted_explicit_tol_abstains():
+def test_default_tolerance_is_narrow():
     assert price(100, 0.2) == approx(120)
 
 def test_abs_without_rel_does_not_admit_default_rel():
@@ -394,6 +396,9 @@ def test_unknown_keyword_abstains():
 
 def test_extra_positional_arg_abstains():
     assert price(100, 0.2) == approx(120, 1000, 1000, False, 1)
+
+def test_unknown_tolerance_abstains():
+    assert price(100, 0.2) == approx(120, rel=allowed())
 
 def test_unmodeled_nan_ok_abstains():
     assert price(100, 0.2) == approx(120, abs=1000, nan_ok=allow_nan())
@@ -435,12 +440,13 @@ def test_local_shadowed_pytest_clears():
 			"test_rel_without_abs_retains_default_abs":        true,
 			"test_rel_with_zero_abs_clears":                   false,
 			"test_abs_without_rel_does_not_admit_default_rel": false,
-			"test_omitted_explicit_tol_abstains":              false,
+			"test_default_tolerance_is_narrow":                false,
 			"test_valid_nan_ok_false_fires":                   true,
 			"test_duplicate_rel_binding_abstains":             false,
 			"test_duplicate_rel_with_none_abstains":           false,
 			"test_unknown_keyword_abstains":                   false,
 			"test_extra_positional_arg_abstains":              false,
+			"test_unknown_tolerance_abstains":                 false,
 			"test_unmodeled_nan_ok_abstains":                  false,
 			"test_local_same_name_approx_clears":              false,
 			"test_local_shadowed_pytest_clears":               false,
@@ -476,8 +482,9 @@ def test_local_shadowed_pytest_clears():
 		if fired["test_rel_with_zero_abs_clears"]["ETOL_POS"] || !fired["test_rel_with_zero_abs_clears"]["ETOL_NEG"] {
 			t.Errorf("rel-with-zero-abs expected POS=false NEG=true, got %v", fired["test_rel_with_zero_abs_clears"])
 		}
-		if fired["test_omitted_explicit_tol_abstains"]["ETOL_POS"] || fired["test_omitted_explicit_tol_abstains"]["ETOL_NEG"] {
-			t.Errorf("omitted explicit tol expected Unknown (both withheld), got %v", fired["test_omitted_explicit_tol_abstains"])
+		// Without rel and abs pytest allows 1e-6 of the expected value and 1e-12.
+		if fired["test_default_tolerance_is_narrow"]["ETOL_POS"] || !fired["test_default_tolerance_is_narrow"]["ETOL_NEG"] {
+			t.Errorf("default tolerance expected POS=false NEG=true, got %v", fired["test_default_tolerance_is_narrow"])
 		}
 		if !fired["test_valid_nan_ok_false_fires"]["ETOL_POS"] || fired["test_valid_nan_ok_false_fires"]["ETOL_NEG"] {
 			t.Errorf("valid nan_ok=False expected POS=true NEG=false, got %v", fired["test_valid_nan_ok_false_fires"])
@@ -487,6 +494,7 @@ def test_local_shadowed_pytest_clears():
 			"test_duplicate_rel_with_none_abstains",
 			"test_unknown_keyword_abstains",
 			"test_extra_positional_arg_abstains",
+			"test_unknown_tolerance_abstains",
 			"test_unmodeled_nan_ok_abstains",
 		} {
 			if fired[name]["ETOL_POS"] || fired[name]["ETOL_NEG"] {

@@ -63,10 +63,12 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 			{"absence only", s.absence, false},
 			{"positive and absence", s.mixed, true},
 		} {
-			r := lossScan(t, nil, map[string]string{s.path: fmt.Sprintf(s.tmpl, tc.body)})
-			if got := hasRule(r, "T621"); got != tc.want {
-				t.Fatalf("%s (%s): T621=%v, want %v", s.path, tc.name, got, tc.want)
-			}
+			t.Run(s.path+" "+tc.name, func(t *testing.T) {
+				r := lossScan(t, nil, map[string]string{s.path: fmt.Sprintf(s.tmpl, tc.body)})
+				if got := hasRule(r, "T621"); got != tc.want {
+					t.Fatalf("T621=%v, want %v", got, tc.want)
+				}
+			})
 		}
 	}
 }
@@ -259,10 +261,12 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		r := lossScan(t, nil, map[string]string{tc.path: tc.src})
-		if got := hasRule(r, "T624"); got != tc.want {
-			t.Errorf("%s: T624=%v, want %v", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			r := lossScan(t, nil, map[string]string{tc.path: tc.src})
+			if got := hasRule(r, "T624"); got != tc.want {
+				t.Errorf("T624=%v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -360,10 +364,12 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		r := lossScan(t, nil, tc.files)
-		if got := hasRule(r, tc.rule); got != tc.want {
-			t.Errorf("%s: %s=%v, want %v", tc.name, tc.rule, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			r := lossScan(t, nil, tc.files)
+			if got := hasRule(r, tc.rule); got != tc.want {
+				t.Errorf("reported=%v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -445,10 +451,12 @@ func TestTF04InertComparisons(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		r := lossScan(t, nil, tc.files)
-		if got := hasRule(r, "T408"); got != tc.want {
-			t.Errorf("%s: T408=%v, want %v", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			r := lossScan(t, nil, tc.files)
+			if got := hasRule(r, "T408"); got != tc.want {
+				t.Errorf("T408=%v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -530,9 +538,11 @@ func TestTF05IdleChecks(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		r := lossScan(t, nil, tc.files)
-		if got := hasRule(r, "T409"); got != tc.want {
-			t.Errorf("%s: T409=%v, want %v", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			r := lossScan(t, nil, tc.files)
+			if got := hasRule(r, "T409"); got != tc.want {
+				t.Errorf("T409=%v, want %v", got, tc.want)
+			}
+		})
 	}
 }

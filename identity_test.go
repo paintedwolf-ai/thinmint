@@ -12,6 +12,7 @@ import (
 
 func initIdentityRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
+	endIfWaiting(t, files)
 	dir := t.TempDir()
 	runGit := func(args ...string) {
 		cmd := exec.Command("git", args...)

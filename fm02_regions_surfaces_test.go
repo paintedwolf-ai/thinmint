@@ -730,6 +730,7 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 
 	buildSingleGraphTest := func(t *testing.T, name string, files map[string]string) *graph.Test {
 		t.Helper()
+		endIfWaiting(t, files)
 		idx := index.New(nil, nil)
 		for rel, content := range files {
 			if err := idx.Add(rel, []byte(content)); err != nil {

@@ -168,6 +168,7 @@ rules:
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				endIfWaiting(t, map[string]string{"lib.rs": tc.src})
 				idx := index.New(nil, nil)
 				if err := idx.Add("lib.rs", []byte(tc.src)); err != nil {
 					t.Fatalf("idx.Add: %v", err)

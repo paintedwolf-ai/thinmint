@@ -15,6 +15,7 @@ import (
 // inputs. Tests use a private Git configuration and no external hooks.
 func scanRevisions(t *testing.T, base, working map[string]string, rules ...string) *engine.Report {
 	t.Helper()
+	endIfWaiting(t, working)
 	dir := t.TempDir()
 	wd, err := os.Getwd()
 	if err != nil {

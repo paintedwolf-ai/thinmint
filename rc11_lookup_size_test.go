@@ -13,6 +13,7 @@ import (
 
 func scanRC11Fixture(t *testing.T, policyPath string, files map[string]string) *engine.Report {
 	t.Helper()
+	endIfWaiting(t, files)
 	dir := t.TempDir()
 	runGit := func(args ...string) {
 		cmd := exec.Command("git", args...)

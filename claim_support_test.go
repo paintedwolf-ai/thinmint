@@ -60,14 +60,16 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 			{"nonempty check", build(s.opaque, s.guard, noop), false},
 		}
 		for _, c := range cases {
-			r := lossScan(t, nil, c.files)
-			found := t621Findings(r)
-			if (len(found) > 0) != c.hit {
-				t.Fatalf("%s %s: T621 %v, groups %+v", s.path, c.name, len(found) > 0, r.Groups)
-			}
-			if c.hit && !strings.Contains(found[0].Evidence, "assuming "+s.assumed+" at line ") {
-				t.Fatalf("%s: witness does not name the assumed call: %q", s.path, found[0].Evidence)
-			}
+			t.Run(s.path+" "+c.name, func(t *testing.T) {
+				r := lossScan(t, nil, c.files)
+				found := t621Findings(r)
+				if (len(found) > 0) != c.hit {
+					t.Fatalf("T621 %v, groups %+v", len(found) > 0, r.Groups)
+				}
+				if c.hit && !strings.Contains(found[0].Evidence, "assuming "+s.assumed+" at line ") {
+					t.Fatalf("witness does not name the assumed call: %q", found[0].Evidence)
+				}
+			})
 		}
 	}
 }
