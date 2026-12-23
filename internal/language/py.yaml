@@ -36,6 +36,7 @@ rules:
   member.self: {first_parameter: true, base: [super], static: [builtins.staticmethod]}
   member.open: "yes"
   member.dynamic: [__getattr__, __getattribute__]
+  member.setters: [builtins.setattr]
   member.enter: "__enter__"
   member.private: "__"
   member.accessor: declared

@@ -2,6 +2,7 @@ package resolve
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -65,4 +66,43 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 		}
 	}
 	return out, known
+}
+
+// setByName reports whether a call may give a member another value through its
+// name, as setattr(shop, "LIMIT", 5) does.
+func (q *naming) setByName(b Binding) bool {
+	if !b.Scope.Valid() {
+		return false
+	}
+	related := func(a, c syntax.Node) bool { return a == c || slices.Contains(q.heirs().of[a], c) }
+	for _, setter := range q.fileOf(b.Scope).rules.MemberSetters {
+		for _, callee := range q.words().all[setter[strings.LastIndex(setter, ".")+1:]] {
+			if up := callee.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == callee {
+				callee = up
+			}
+			call := callee.Parent()
+			if call.Kind() != syntax.Call || call.One(syntax.PartCallee) != callee || q.identity(callee).FullName() != setter {
+				continue
+			}
+			args := call.All(syntax.PartArguments)
+			if len(args) < 2 {
+				continue
+			}
+			key := args[1].One(syntax.PartValue)
+			stated := key.Kind() == syntax.Literal && key.Literal().Complete
+			if stated && key.Literal().Value != b.Name {
+				continue
+			}
+			of := q.holder(args[0].One(syntax.PartValue))
+			switch {
+			case of.Outcome == Unknown:
+				if stated && b.Scope.Kind() == syntax.Class {
+					return true
+				}
+			case of.Outcome == Definite && (related(b.Scope, of.Decl) || related(of.Decl, b.Scope)):
+				return true
+			}
+		}
+	}
+	return false
 }
