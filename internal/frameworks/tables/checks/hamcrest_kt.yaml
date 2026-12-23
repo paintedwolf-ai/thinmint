@@ -1,0 +1,5 @@
+# Hamcrest's matchers, called from Kotlin.
+framework: hamcrest
+surfaces: [kt]
+bind: [{import: org.hamcrest.Matchers}, {import: org.hamcrest.CoreMatchers}, {matcher: hamcrest}]
+like: hamcrest

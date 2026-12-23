@@ -33,8 +33,8 @@ names:
   strict: {effect: double, yields: double, options: [{at: {argument: 0}, is: [true], then: {others: expected}}]}
   rigid: {effect: double, yields: double}
   spy: {effect: double, replaces: {object: 0, member: 1}, during: until}
-  expects: {effect: check, evaluated: end, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
-  forbids: {effect: check, evaluated: end, negates: next, subject: receiver, operands: [{matcher: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
+  expects: {effect: check, kind: interaction, evaluated: end, subject: receiver, operands: [{count: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
+  forbids: {effect: check, kind: interaction, evaluated: end, negates: next, subject: receiver, operands: [{count: 0, group: counts}, {call: {link: method}, refers: declaration}], yields: expected}
   mayforbid: {effect: check, kind: interaction, evaluated: end, subject: receiver, operands: [{call: {link: method}, refers: declaration}], options: [{at: {argument: 0}, is: [true], then: {negates: next}}], yields: expected}
   verify: {effect: check, kind: interaction, evaluated: end, subject: {argument: 0}, operands: [{call: {link: "*"}}, {count: {value: 1}}], yields: expected}
   awaits: {effect: check, kind: interaction, subject: {argument: 0}, operands: [{call: 1, others: expected}]}
@@ -60,7 +60,11 @@ framework: counts
 surfaces: [py, js]
 bind: [{import: counts}, {matcher: counts}]
 names:
-  exactly: {effect: check, kind: interaction, operands: [{count: 0}]}
+  exactly: {effect: step, operands: [{count: 0}]}
+  least: {effect: step, operands: [{count: 0, counts: least}]}
+  between: {effect: step, operands: [{count: 0, counts: least}, {count: 1, counts: most}]}
+  never: {effect: step, operands: [{count: {value: 0}}]}
+  odd: {effect: step}
 `,
 	"expected": `
 framework: expected
@@ -71,7 +75,7 @@ names:
   given: {effect: step, operands: [{arguments: {rest: 0}, group: m}]}
   strictly: {effect: step, operands: [{arguments: {rest: 0}, others: fail}]}
   known: {effect: step, operands: [{arguments: {rest: 0}, others: expected}]}
-  times: {effect: step, operands: [{count: 0}]}
+  times: {effect: step, operands: [{count: 0, group: counts}]}
   gives: {effect: step, sets: value, operands: [{result: 0}]}
 `,
 	"nextonly": `
@@ -303,6 +307,9 @@ func check(s Step) string {
 		role := string(o.Role)
 		if o.Item {
 			role = "item"
+		}
+		if o.Row.Counts != "" {
+			role += " " + o.Row.Counts
 		}
 		fmt.Fprintf(&b, " %s:%s", role, v)
 	}
@@ -567,6 +574,14 @@ func TestExpectedCall(t *testing.T) {
 		"link without a row":        {then(then(expects(), "method", text("save")), "later"), "count:2 call:save", 0, true},
 		"the usual number":          {verify(), "call:call count:1", 0, false},
 		"another number":            {then(verify(), "times", num("3")), "call:call count:3", 0, false},
+		"at least":                  {then(verify(), "times", on("counts.least", num("3"))), "call:call count least:3", 0, false},
+		"a range":                   {then(verify(), "times", on("counts.between", num("1"), num("3"))), "call:call count least:1 count most:3", 0, false},
+		"never":                     {then(verify(), "times", on("counts.never")), "call:call count:0", 0, false},
+		"never and once":            {then(then(verify(), "times", on("counts.never")), "times", num("1")), "call:call count:0 count:1", 0, true},
+		"a number of the project":   {then(verify(), "times", st.Name("n")), "call:call count:1", 0, true},
+		"a number without a row":    {then(verify(), "times", on("counts.other")), "call:call count:1", 0, true},
+		"a row without a number":    {then(verify(), "times", on("counts.odd")), "call:call count:1", 0, true},
+		"a longer number":           {then(verify(), "times", on("counts.exactly", num("1"), num("2"))), "call:call count:1", 0, true},
 		"two numbers":               {then(then(verify(), "times", num("3")), "times", num("4")), "call:call count:3 count:4", 0, true},
 	} {
 		one := st.File(t, st.Surface(t, "js"), "x", c.source).Root().One(syntax.PartItems)
