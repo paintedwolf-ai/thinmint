@@ -8,7 +8,7 @@ func universalPairs() []rulePair {
 		pairs = append(pairs, rulePair{"T625", path, "", fmt.Sprintf(body, ""), fmt.Sprintf(body, guard)})
 	}
 	add("test_every.py", "def test_every():\n    rows=fetch()\n    %sassert all(row > 0 for row in rows)\n", "assert len(rows)>0\n    ")
-	add("every_test.go", `package p
+	add("every_test.go", `package p; import "testing"
 import "slices"
 func TestEvery(t *testing.T){ rows:=fetch(); %s if slices.ContainsFunc(rows, func(row int) bool {return row<1}) { t.Fatal() } }`, "if len(rows)==0 {t.Fatal()};")
 	add("every.rs", `#[test] fn every(){let rows=fetch(); %s assert!(rows.iter().all(|x| *x>0));}`, "assert_ne!(rows.len(),0);")

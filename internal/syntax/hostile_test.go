@@ -127,7 +127,7 @@ func opened(s *language.Surface, src string) (*converter, item, error) {
 		return nil, item{}, err
 	}
 	left := leastWork
-	c := &converter{mapping: m, path: "a" + s.Extensions[0], source: []byte(src), left: &left, parser: ts.NewParser()}
+	c := &converter{mapping: m, path: "a" + s.Extensions[0], source: []byte(src), left: &left, parser: ts.NewParser(), blocks: &blocks{}}
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		return nil, item{}, err
 	}
