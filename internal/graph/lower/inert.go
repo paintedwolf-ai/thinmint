@@ -10,12 +10,54 @@ import (
 // dropped records a comparison in the test that is a statement by itself, so
 // nothing asks how it ended.
 func (w *walker) dropped(n syntax.Node, v *graph.Value) {
-	if v == nil || v.Span != w.span(n) { // the value of a part of it, where the rest decides something
+	if v == nil {
+		return
+	}
+	if first, ok := (chooser{w}).onlyChooses(n); ok {
+		if v.Span == w.span(n) { // the second operand has a value too
+			v = v.Args[0]
+		}
+		w.inert(first, "discarded", v)
+		return
+	}
+	if v.Span != w.span(n) { // the value of a part of it, where the rest decides something
 		return
 	}
 	if n.Kind() == syntax.OperatorNode || n.Kind() == syntax.Call {
 		w.inert(n, "discarded", v)
 	}
+}
+
+// chooser looks for a condition that only decides whether something is written.
+type chooser struct{ *walker }
+
+// onlyChooses gives the first operand of an "and" or "or" whose other operand
+// cannot fail the test, so that the first decides nothing else.
+func (w chooser) onlyChooses(n syntax.Node) (first syntax.Node, ok bool) {
+	if n.Kind() != syntax.OperatorNode || len(n.Ops()) != 1 || n.Ops()[0] != syntax.OpAnd && n.Ops()[0] != syntax.OpOr {
+		return first, false
+	}
+	operands := n.All(syntax.PartOperands)
+	return operands[0], len(operands) == 2 && operands[1].Kind() == syntax.Call && w.harmlessCall(operands[1])
+}
+
+// harmlessCall says that a call only writes something, or runs a function that
+// neither checks nor throws.
+func (w chooser) harmlessCall(n syntax.Node) bool {
+	if _, ok := w.asRow(n); ok {
+		return w.writes(n)
+	}
+	fns, complete, _ := w.Functions(n.One(syntax.PartCallee))
+	return complete && len(fns) > 0 && !slices.ContainsFunc(fns, func(fn syntax.Node) bool {
+		s := w.summary(fn)
+		return s.acts != no || s.throws || s.generates || fn.Has(syntax.IsAsync)
+	})
+}
+
+// writes says that a table describes a call as output.
+func (w chooser) writes(n syntax.Node) bool {
+	e, ok := w.Read(w.runners, w.holds, n)
+	return ok && len(e.Gaps) == 0 && len(e.Steps) == 1 && e.Steps[0].Row != nil && e.Steps[0].Row.Effect == "output"
 }
 
 // inert records a comparison that cannot fail the test. Where something looks
@@ -78,10 +120,6 @@ func (w *walker) onlyOutput(arm syntax.Node) bool {
 		items = items[0].All(syntax.PartItems)
 	}
 	return len(items) > 0 && !slices.ContainsFunc(items, func(i syntax.Node) bool {
-		if !i.Valid() || i.Kind() != syntax.Call {
-			return true
-		}
-		e, ok := w.Read(w.runners, w.holds, i)
-		return !ok || len(e.Gaps) > 0 || len(e.Steps) != 1 || e.Steps[0].Row == nil || e.Steps[0].Row.Effect != "output"
+		return !i.Valid() || i.Kind() != syntax.Call || !(chooser{w}).writes(i)
 	})
 }
