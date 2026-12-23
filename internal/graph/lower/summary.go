@@ -30,11 +30,6 @@ type summary struct {
 	relies    reliance
 }
 
-// idle says that nothing but the result tells whether the function ran.
-func (s *summary) idle() bool {
-	return s.acts == no && !s.callsBack && !s.throws && !s.hides && !s.open && len(s.writes)+len(s.changes) == 0
-}
-
 // changing is a value that code changes something in.
 type changing struct {
 	of     holderOf
