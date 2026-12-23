@@ -286,7 +286,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
 | `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport` |
-| `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro |
+| `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
 | `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, name |
@@ -369,7 +369,8 @@ PHP, Kotlin and a Java interface. Only surfaces that have the word set it.
   name, and only a row gives it a meaning. `forwards` says that the call passes on
   every argument of the function around it, as Ruby's bare `super` does.
 - **A function used as a value is a `lambda`**, however it is written. `own_self`
-  says that it has its own current object, as a JavaScript `function () {}` does.
+  says that it has its own current object, as a JavaScript `function () {}` does, and
+  a `function` that is no method can have it too.
   Its `name` is visible in its own body only. A `function` is a declaration or a
   member. With the modifier `generator`, or a `yield` in its own body, it is a
   generator. A constructor without a name of its own is named `<init>`. A
@@ -765,7 +766,7 @@ give the true answer or unknown.
 | `import.implicit` | list of modules | What is imported without being written, and which names are ambient? With `conflicts`, a written wildcard that supplies such a name is an error, as in Java. Otherwise it wins. |
 | `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
-| `import.exports` | the name of a list, and a hidden prefix | What does a wildcard supply? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. |
+| `import.exports` | the name of a list, a hidden prefix, and an object | What does a wildcard supply, or a file that is loaded? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. `object` is what a file without stated exports puts them on, as in `exports.price = f`, and `whole` is the member that can put another value in its place, as `module.exports` does. |
 | `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
 | `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
@@ -867,6 +868,12 @@ directory with the name of the file that declares it. `stated` is the annotation
 names another file. A path starts at a word of `import.anchors`, at a name that the
 place sees, or at a library. The library is in the tree if a `Cargo.toml` there has
 its name, which is an assumption unless the file belongs to the same package.
+
+For a path without a dot, the nearest `tsconfig.json` or `jsconfig.json` above the
+importing file says which files its `paths` and `baseUrl` name, with what it takes from
+the files it `extends`. Such a path is unknown if none of these files exists, or if
+only another configuration of the tree says something of it. The `main` of a
+`package.json` is the file that its directory stands for.
 
 A `replace` in a `go.mod` holds for the files below it. A directory of the tree takes
 the place of the module, and anything else is external.

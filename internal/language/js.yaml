@@ -1,7 +1,7 @@
 surface: js
 display: JavaScript
 extensions: [.js, .jsx, .mjs, .cjs]
-unresolved: what a module exports is not read yet
+unresolved: answers for JavaScript are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
@@ -24,7 +24,7 @@ rules:
   import.conflict: {value: error, function: error, type: error, macro: error}
   import.calls: {require: relative}
   import.anchors: {}
-  import.exports: {}
+  import.exports: {object: exports, whole: module.exports}
   import.fallback: []
   import.implicit:
     modules: [globalThis]
