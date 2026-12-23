@@ -185,7 +185,7 @@ func (ps *paths) directory(rule language.ImportPath, from, text string) found {
 		if r.dir == "" {
 			return found{}
 		}
-		if dir := path.Join(r.dir, rest); ps.folders[dir] {
+		if dir := path.Join(r.dir, rest); ps.folders[dir] && !ps.ofAnother(r, dir) {
 			return found{folder: dir}
 		}
 		return found{reason: missing}
@@ -200,6 +200,13 @@ func (ps *paths) directory(rule language.ImportPath, from, text string) found {
 			return found{}
 		}
 	}
+}
+
+// ofAnother says that a directory below a module belongs to a module of its own.
+func (ps *paths) ofAnother(r root, dir string) bool {
+	return slices.ContainsFunc(ps.roots, func(o root) bool {
+		return !o.replaces && o.dir != r.dir && inside(o.dir, r.dir) && (dir == o.dir || inside(dir, o.dir))
+	})
 }
 
 // dotted finds a path of a package, whose parts are directories below a source
