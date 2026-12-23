@@ -9,7 +9,7 @@ import (
 // CheckRow is what a name does to a value or a test: a check, a step of a
 // chain, or another effect.
 type CheckRow struct {
-	Effect string `doc:"effect,required" oneof:"check comparison step failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
+	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits"`
 	Meaning
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
@@ -23,7 +23,7 @@ type CheckRow struct {
 	Throws    string `doc:"throws"`   // the full name of the type that is thrown
 	Recorded  bool   `doc:"recorded"` // the test has failed before the throw, so catching it does not help
 	Block     string `doc:"block" oneof:"function inline"`
-	Evaluated string `doc:"evaluated" oneof:"run compile end"`
+	Evaluated string `doc:"evaluated" oneof:"run compile end verified"`
 
 	Chaining
 
@@ -74,9 +74,10 @@ type Doubling struct {
 	Ends     string  `doc:"ends" oneof:"this all"`
 	Original string  `doc:"original" oneof:"called not_called by"`
 	Sets     string  `doc:"sets" oneof:"value results implementation failure binding original"`
-	Once     bool    `doc:"once"`   // what is set holds for one call
-	Raises   bool    `doc:"raises"` // for sets: results: a failure among them is raised
-	Clears   bool    `doc:"clears"` // the calls made before it no longer count
+	Once     bool    `doc:"once"`                                 // what is set holds for one call
+	Others   string  `doc:"others" oneof:"fail expected ignored"` // what a call does that no expected call accepts
+	Raises   bool    `doc:"raises"`                               // for sets: results: a failure among them is raised
+	Clears   bool    `doc:"clears"`                               // the calls made before it no longer count
 }
 
 // Assigned reports whether the row is about an assignment to its name, and means
@@ -188,7 +189,8 @@ func (r *CheckRow) subjectFaults() []fault {
 func (r *CheckRow) chainFaults() []fault {
 	return []fault{
 		{(r.Negates != "" || r.Evaluated != "") && r.isNot("check", "comparison", "step"), "negates and evaluated belong to a check or a step"},
-		{r.Evaluated == "end" && r.isNot("check"), "evaluated: end belongs to a check"},
+		{(r.Evaluated == "end" || r.Evaluated == "verified") && r.isNot("check"), "evaluated: end and verified belong to a check"},
+		{r.Effect == "verify" && len(r.Subject) == 0, "effect: verify needs the double as its subject, or none for every double"},
 		{r.Settles != "" && r.isNot("check", "comparison", "step", "double"), "settles belongs to a check, a step or a double"},
 		{r.Joins != "" && r.isNot("step") && !r.has(AsMatcher), "joins belongs to a step, or to a check of several matchers"},
 		{(r.Returns != "" || r.Yields != "") && !r.isNot("skip", "failure"), "nothing uses what a skip or a failure returns"},
@@ -206,9 +208,9 @@ func (r *CheckRow) chainFaults() []fault {
 func (r *CheckRow) effectFaults() []fault {
 	double := r.Replaces != nil || r.During != "" || r.Ends != "" || r.Original != "" || r.Sets != "" || r.Clears
 	return []fault{
-		{r.Failure != "" && r.isNot("check", "failure", "skip"), "only a check or a failure fails, and a skip leaves in the same ways"},
+		{r.Failure != "" && r.isNot("check", "failure", "skip", "verify"), "only a check, a failure or a verify fails, and a skip leaves in the same ways"},
 		{r.Effect == "skip" && (r.Failure == "" || r.Failure == "record"), "a skip says by its failure how it leaves"},
-		{r.Recorded && (r.Failure != "throw" || r.Effect == "skip"), "recorded belongs to a check or a failure that throws"},
+		{r.Recorded && (r.Failure != "throw" || r.Effect == "skip"), "recorded belongs to what fails by a throw"},
 		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},
@@ -216,6 +218,7 @@ func (r *CheckRow) effectFaults() []fault {
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},
 		{r.CallsBack == "when" && !r.has(AsCondition), "calls_back: when needs a condition"},
 		{r.has(AsResult) && r.Sets == "", "a result needs sets"},
+		{r.Others != "" && (r.isNot("double", "step") || r.Replaces != nil), "others belongs to a double that is a value, or to a step on it"},
 		{r.Raises && r.Sets != "results", "raises belongs to sets: results"},
 		{r.Once && (r.Sets == "" || r.Sets == "results" || r.Sets == "binding"), "once belongs to what a double does when it is called"},
 		{double && r.isNot("double", "step", "scoped_state", "ambient"), "only what replaces a value says what it replaces, and for how long"},
