@@ -1126,6 +1126,24 @@ its configuration, a plugin of its own, a declaration or a type, that decides. I
 reaches every claim that relies on it, also through a double or a hook. A claim
 that would be the same without the assumption does not carry it.
 
+### Tests and what they are for
+
+A file is test code if the source says so: its name is one that a runner reads or a
+build separates, the runner loads it (`files` of `marks`), or it registers a test, a
+hook or a provider. A helper in a file of its own says nothing. It is production for
+certain if production imports it, directly or through other files, or if nothing
+imports it. If only tests do, directly or through files like it, it is production by
+assumption where helpers usually are:
+
+- In a language whose build separates the tests (`tests` of `import.path`), in a
+  package without tests of its own, or below a directory of `private`.
+- In any other, in a directory with a file that has tests, or below one.
+
+Elsewhere it is production for certain. An import that is not placed counts for the
+files whose name it writes, and a call that loads a module it is told of for all.
+Such a file is production by assumption too, unless a certain import by production
+settles it.
+
 An identity is never established by spelling, letter case, file name or the
 framework a file appears to use.
 
