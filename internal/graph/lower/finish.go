@@ -41,7 +41,7 @@ func (w *state) finish() {
 func (h *histories) facts(p path) *graph.Path {
 	history := h.of(p.last, nil)
 	events := history.events
-	out := &graph.Path{Unknown: p.unknown, Merged: history.open}
+	out := &graph.Path{Unknown: p.unknown, Merged: history.open, MayCatch: p.mayCatch}
 	stopped := map[*graph.Exit]bool{}
 	for _, what := range events {
 		if c, ok := what.(caught); ok {

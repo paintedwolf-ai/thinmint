@@ -13,6 +13,8 @@ type path struct {
 	known     *choice
 	defers    *deferred
 	seen      int      // stands for the checks and exits so far, in order
+	plain     int      // the same without failures of calls that a handler took
+	mayCatch  bool     // it also stands for paths with such a failure
 	pending   *waiting // the exits that wait while cleanup runs
 	unknown   bool     // the path may not be possible from some point on
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
@@ -200,8 +202,20 @@ func (w *ways) recordOn(p *path, what any) {
 	switch what.(type) {
 	case *graph.Check, *graph.Exit, caught:
 		p.seen = w.history.after(p.seen, what)
+		if !ofCall(what) {
+			p.plain = w.history.after(p.plain, what)
+		}
 		w.changed(nil)
 	}
+}
+
+// ofCall says that an event is the failure of a call, or that one was caught.
+func ofCall(what any) bool {
+	if c, ok := what.(caught); ok {
+		what = c.exit
+	}
+	e, ok := what.(*graph.Exit)
+	return ok && e.Implicit
 }
 
 // on returns what a value is on this path.
@@ -255,7 +269,7 @@ func (w merging) merge(f flow) flow {
 		p.known = w.relevant(f.env, p.known, known)
 		k := w.likeness(p, p.known.id())
 		if i, ok := at[k]; ok {
-			out[i].last, out[i].turned = out[i].last.or(p.last), out[i].turned.or(p.turned)
+			out[i].last, out[i].turned, out[i].mayCatch = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch
 			continue
 		}
 		at[k] = len(out)
@@ -264,6 +278,9 @@ func (w merging) merge(f flow) flow {
 	for n := 0; n != len(out); {
 		n = len(out)
 		out = w.settle(out)
+	}
+	if len(out) > maxPaths {
+		out = w.withoutFailures(out)
 	}
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
@@ -274,6 +291,40 @@ func (w merging) merge(f flow) flow {
 		out = w.collapse(out)
 	}
 	return flow{out, f.env}
+}
+
+// withoutFailures lets a path on which no call failed also stand for those that
+// differ from it only in failures of calls that a handler took. It is only asked
+// where the paths are too many, since it forgets which calls these were.
+func (w merging) withoutFailures(paths []path) []path {
+	like := func(p path) likeness {
+		k := w.likeness(p, p.known.id())
+		k.seen, k.handled = p.plain, false
+		return k
+	}
+	at := map[likeness]int{}
+	for i, p := range paths {
+		if p.seen == p.plain {
+			at[like(p)] = i
+		}
+	}
+	stands := map[int]*path{}
+	out := make([]path, 0, len(paths)) // the ones that stand for others do not move
+	for i, p := range paths {
+		if of, ok := at[like(p)]; !ok || of == i {
+			out = append(out, p)
+			if ok {
+				stands[of] = &out[len(out)-1]
+			}
+		}
+	}
+	for i, p := range paths {
+		if of, ok := at[like(p)]; ok && of != i {
+			o := stands[of]
+			o.last, o.turned, o.mayCatch = o.last.or(p.last), o.turned.or(p.turned), true
+		}
+	}
+	return out
 }
 
 // collapse makes one path of all that can go on together. It holds what they
@@ -297,8 +348,9 @@ func (w merging) collapse(paths []path) []path {
 		if o.seen != p.seen {
 			o.unknown = true
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
+			o.plain = w.history.after(min(o.plain, p.plain), max(o.plain, p.plain))
 		}
-		o.last, o.known = o.last.or(p.last), w.shared(o.known, p.known)
+		o.last, o.known, o.mayCatch = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch
 		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
 		o.turned = o.turned.or(p.turned)
 		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
@@ -356,7 +408,7 @@ next:
 			if i, ok := at[k]; ok {
 				if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
 					out[i].known = w.without(out[i].known, o)
-					out[i].last, out[i].turned = out[i].last.or(p.last), out[i].turned.or(p.turned)
+					out[i].last, out[i].turned, out[i].mayCatch = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch
 					continue next
 				}
 			}
