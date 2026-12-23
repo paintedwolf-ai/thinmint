@@ -11,6 +11,7 @@ pairs:
   unknown:
     expect: [clear]
     fails: LC07
+    waits: "after the switch: whether an unresolved call that gets no tested value can check"
 -- py/positive/prod.py --
 def compute(x):
     return "ok"
