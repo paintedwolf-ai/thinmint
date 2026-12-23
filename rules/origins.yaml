@@ -3266,6 +3266,8 @@ rules:
       - any:
         - call: [check.idle, test, item]
         - call: [check.left_before, test, item]
+      - not:
+          fact: [runs_in_another_test, item]
       - exists:
           from: test.paths
           as: p

@@ -30,7 +30,8 @@ type Test struct {
 	Container             []string
 	Syntax                string
 	Skipped, HasSubtests  bool
-	MaySkip               bool // some path skips it, or may
+	MaySkip               bool   // some path skips it, or may
+	Handed                []Span // the functions that other code got from it, and may call
 	Unknowns              []*Unknown
 	Assumed               []Assumption
 	Reasons, Dependencies []string
@@ -366,6 +367,7 @@ func (t *Test) CheckOrder(c *Check) int {
 type Check struct {
 	CallSite Span
 	Fatal    bool
+	ByFiles  bool // the files of its package share their names, so others can call a helper it is in
 	Caught   *Value
 	// State changes at a possible write or effectful call.
 	State int
