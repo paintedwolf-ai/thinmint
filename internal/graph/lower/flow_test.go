@@ -122,7 +122,7 @@ func TestExpectedFailure(t *testing.T) {
 			return drafts{st.Call(st.Name("raises"), st.Name(kind), lambda(body())), on("check", "b")}
 		})
 	}
-	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "caught throw; TypeError; truthy b")
+	expect(t, raising("TypeError", func() draft { return throws("TypeError") }), "caught throw; throws TypeError; truthy b")
 	expect(t, raising("TypeError", func() draft { return throws("SyntaxError") }), "throw")
 	expect(t, raising("TypeError", func() draft { return on("size", "x") }), "fail")
 }
@@ -133,10 +133,10 @@ func TestExpectationThatAFailedCheckDoesNotMeet(t *testing.T) {
 			return drafts{st.Call(st.Name(callee), st.Name("AnyError"), lambda(on(inner, "a"))), on("check", "b")}
 		})
 	}
-	expect(t, around("raises", "assert"), "truthy a; fail", "caught throw; truthy a; AnyError; truthy b")
+	expect(t, around("raises", "assert"), "truthy a; fail", "caught throw; truthy a; throws AnyError; truthy b")
 	expect(t, around("expects", "assert"), "truthy a; fail")
 	// A call that nothing describes may throw something else.
-	expect(t, around("expects", "other"), "fail", "caught throw; AnyError; truthy b")
+	expect(t, around("expects", "other"), "fail", "caught throw; throws AnyError; truthy b")
 }
 
 func TestCheckOfEachElement(t *testing.T) {

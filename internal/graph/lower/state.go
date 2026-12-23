@@ -40,7 +40,7 @@ type watcher struct {
 	watching syntax.Node // the innermost region that looks
 	version  int         // goes up with everything a handler could notice
 	raisedAt int
-	mixing   *mixed
+	mixing   *wayOut
 }
 
 // bounds counts what has a limit.

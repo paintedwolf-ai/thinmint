@@ -6,10 +6,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
-// mixed is one way out for many operations that may throw anything. A handler
+// wayOut is one way out for many operations that may throw anything. A handler
 // could tell them apart only by what the variables hold, and by the calls that
 // completed before. A variable that differs has a value that is one of several.
-type mixed struct {
+type wayOut struct {
 	at    int // where the way out is among those of the region
 	exit  *graph.Exit
 	last  flow // where the last of the operations was
@@ -33,7 +33,7 @@ func (w *state) mix() bool {
 			at.last = before.then(more{}).then(m.exit)
 		}
 		if p.known != m.last.paths[i].known {
-			at.known = shared(at.known, p.known)
+			at.known = w.shared(at.known, p.known)
 		}
 	}
 	for _, s := range changedSlots(m.last.env, []flow{w.now}) {
@@ -45,7 +45,7 @@ func (w *state) mix() bool {
 }
 
 // mixIn lets a slot also hold what it holds now.
-func (w *state) mixIn(m *mixed, into *env, s *slot) {
+func (w *state) mixIn(m *wayOut, into *env, s *slot) {
 	old, v := into.get(s), w.now.env.get(s)
 	switch {
 	case old == v || w.now.env.unset(s):

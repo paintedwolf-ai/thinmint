@@ -110,7 +110,7 @@ func (w *state) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 	w.out = append(w.out, l)
 	w.now.env = w.now.env.push()
 	if anything {
-		w.mixing = &mixed{at: len(w.out) - 1, exit: l.exit, last: before, cells: map[*slot]*graph.Value{}}
+		w.mixing = &wayOut{at: len(w.out) - 1, exit: l.exit, last: before, cells: map[*slot]*graph.Value{}}
 		w.out[w.mixing.at].flow.env = before.env.push()
 	}
 }

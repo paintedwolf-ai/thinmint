@@ -28,11 +28,11 @@ func symbol(op syntax.Operator) string {
 
 // truth says whether a value is true in a condition on this path.
 func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
-	if c := p.choiceOf(v); c != nil && c.is == nil {
+	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
 		return c.truth, true
 	}
 	v = p.on(v)
-	if c := p.choiceOf(v); c != nil && c.is == nil {
+	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
 		return c.truth, true
 	}
 	if lit := w.about[v].literal; lit != nil {
