@@ -1301,15 +1301,20 @@ def f(): return globals()
 f()["LIMIT"] = 5
 print(LIMIT) #? LIMIT
 
-=== variable removed through globals and set by a file
+=== variable removed through globals, which leaves the name of the language
 constant: varies
 --- t.py
-LIMIT = 3
-del globals()["LIMIT"]
-from shop import *
-print(LIMIT) #? LIMIT
---- shop.py
-LIMIT = 5
+max = 3
+del globals()["max"]
+print(max) #? max
+
+=== variable when another is removed through globals
+constant: 3
+--- t.py
+max = 3
+min = 3
+del globals()["min"]
+print(max) #? max
 
 === variable read through globals
 constant: 3
