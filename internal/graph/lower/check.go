@@ -16,6 +16,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	}
 	c := r.newCheck(s.At, string(s.Kind))
 	c.Fatal = failing(s.Row)
+	c.Message = r.message(s)
 	r.states(c, s, subject, operands, false)
 	known := c.Kind != "condition"
 	condition := subject

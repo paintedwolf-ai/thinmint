@@ -3,6 +3,7 @@ package lower
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -27,6 +28,10 @@ type double struct {
 type standing struct {
 	in    map[*slot][]*double
 	begun []*double
+
+	expected []*expectation
+	promises map[*graph.Value]verdict // whether each call of a double gives a promise
+	loose    map[*graph.Value]bool    // the doubles of which some member may be something else
 }
 
 // stage puts doubles in their places and takes them away.
@@ -48,7 +53,13 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 	on := r.receiver(s.At)
 	known := r.about[on]
 	switch {
-	case leftOpen(s, "replaces", "during", "ends", "clears"):
+	case leftOpen(s, "replaces", "during", "ends"):
+		return r.opened(s, on, operands)
+	case s.Row.Clears && s.Row.Sets == "" && s.Row.Ends == "":
+		r.effect(s, nil, operands)
+		return on
+	case s.Row.Clears:
+		s.Unknown = append(slices.Clone(s.Unknown), "clears") // what else it takes away depends on how the double was made
 		return r.opened(s, on, operands)
 	case s.Row.Ends != "":
 		return r.ends(s, on, operands)
@@ -71,13 +82,33 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 		v := r.effect(s, nil, operands)
 		v.Origin.Total = true
 		r.about[v] = about{answers: true}
+		r.automatic(v, s)
+		if s.Row.Settles != "" {
+			r.standing.promises[v] = yes
+		}
 		r.configure(v, s, nil)
+		r.fill(v, s)
 		return v
 	}
 	if s.Row.During != "" {
 		s.Unknown = append(slices.Clone(s.Unknown), "replaces") // it stands in for something, and does not say what
 	}
 	return r.opened(s, on, operands)
+}
+
+// fill puts what the maker of a double was given into its members. One that takes
+// its members from a type fails for a name that the type does not have.
+func (r doubles) fill(v *graph.Value, s checks.Step) {
+	for _, o := range s.Operands {
+		if o.Role != frameworks.AsMember {
+			continue
+		}
+		r.set(r.memberSlot(v, o.Label), r.valueOf(o.Node))
+		if r.standing.loose[v] {
+			v.Origin.Total = false
+			r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, s.At, nil)
+		}
+	}
 }
 
 // receiver is the value that a link was reached through.
@@ -121,10 +152,15 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	case started(s.Gives):
 		d.value = r.made(s.At, "id")
 		r.about[d.value] = about{answers: true, chain: s.Gives}
+		r.automatic(d.value, s)
 		r.configure(d.value, s, original)
 	default:
 		r.about[v] = about{answers: true, double: d}
+		r.automatic(v, s)
 		r.configure(v, s, original)
+	}
+	if s.Row.Original == "not_called" && s.Row.Sets != "binding" && !r.settlesAtOnce(original) {
+		r.standing.promises[d.value] = perhaps // a double of an async function can be async too
 	}
 	within := r.about[by].double
 	if within != nil && within.scope {
@@ -132,6 +168,9 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	}
 	if d.during != "block" || within != nil && within.scope {
 		stage{&r.state}.begin(d)
+	}
+	if s.Row.Returns == "given" {
+		return d.value
 	}
 	return v
 }
@@ -230,8 +269,11 @@ func (r doubles) ends(s checks.Step, on *graph.Value, operands []*graph.Value) *
 	switch {
 	case s.Row.Ends == "all":
 		for _, x := range slices.Backward(r.standing.begun) {
-			if x.by == on || !(stage{&r.state}).own(on) && !(stage{&r.state}).own(x.by) {
-				stage{&r.state}.end(x)
+			switch w := (stage{&r.state}); {
+			case x.by == on || !w.own(on) && !w.own(x.by):
+				w.end(x)
+			case !w.own(on):
+				w.doubted(x, x.value) // it may be among those that the framework itself began
 			}
 		}
 	case d == nil:
