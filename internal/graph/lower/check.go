@@ -154,8 +154,8 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 	if fn := w.frame.function; !recorded && fn.Valid() && w.production(fn) && !slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.by == byFailure }) {
 		return nil // production code that throws states nothing about the test
 	}
-	if w.handling != nil && !slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.by == byFailure }) {
-		return nil // conditional re-raise in a handler is a failing exit path, not a check
+	if slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.rethrow }) {
+		return nil // conditional rethrow of caught failure is an exit path, not a check
 	}
 	of, held := w.verdict(guard)
 	if of != nil && of.check != nil && !held {
@@ -178,9 +178,9 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		}
 		w.compared(c, avoids)
 	}
-	if w.watched == 0 {
+	if w.watched == 0 && w.handling == nil {
 		// The failure of a check is not a path of its own, unless something
-		// looks at it.
+		// looks at it or it occurs inside an exception handler.
 		w.out = w.out[:from]
 		w.now = flow{env: w.now.env.push()}
 	}

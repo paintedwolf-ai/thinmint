@@ -3,20 +3,16 @@ package conformance_test
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 // The work for a test grows with what it holds, and not with its square or
 // faster. Each shape is lowered at a size and at twice that size.
 func TestCostGrowsWithTheTest(t *testing.T) {
-	repeat := func(n int, line string) string {
-		var b strings.Builder
-		for i := range n {
-			b.WriteString(strings.ReplaceAll(line, "#", fmt.Sprint(i)))
-		}
-		return b.String()
-	}
 	for name, shape := range map[string]func(n int) map[string]string{
 		"py variables": func(n int) map[string]string {
 			return map[string]string{"test_a.py": "def test_a():\n" + repeat(n, "    a# = make(#)\n    a#.size = 1\n") + "    assert a0\n"}
@@ -116,5 +112,347 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 				t.Errorf("twice the size has %.1f times the edges", long/short)
 			}
 		})
+	}
+}
+
+// What a test cost says how much of the work was in functions that it calls,
+// however deep they are, and counts a test that it starts once.
+func TestCostOfATest(t *testing.T) {
+	singleCost := func(name string, files map[string]string) graph.Cost {
+		t.Helper()
+		r, err := readCore(files)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var got graph.Cost
+		counted := 0
+		for _, x := range r.all() {
+			if x.Cost.Work == 0 {
+				if x.Cost.Entered != 0 {
+					t.Errorf("%s: uncounted test %s has entered work %d", name, x.Name, x.Cost.Entered)
+				}
+				continue
+			}
+			counted++
+			got = x.Cost
+			if len(x.Cost.Limits) > 0 {
+				t.Errorf("%s: reached %q", name, x.Cost.Limits)
+			}
+		}
+		if counted != 1 {
+			t.Fatalf("%s: the work is counted on %d tests, want 1", name, counted)
+		}
+		return got
+	}
+
+	checks := func(obj, prefix string, n int) string {
+		return repeat(n, fmt.Sprintf("    assert %s.%s#\n", obj, prefix))
+	}
+
+	direct := singleCost("without a function", map[string]string{
+		"test_a.py": "def test_a():\n    a = make()\n" + checks("a", "x", 10),
+	})
+	if direct.Work <= 0 || direct.Entered != 0 {
+		t.Errorf("without a function: got %+v, want Work > 0 and Entered == 0", direct)
+	}
+
+	inHelper10 := singleCost("in a function (10)", map[string]string{
+		"test_a.py": "def has(a):\n" + checks("a", "x", 10) + "\ndef test_a():\n    has(make())\n",
+	})
+	inHelper20 := singleCost("in a function (20)", map[string]string{
+		"test_a.py": "def has(a):\n" + checks("a", "x", 20) + "\ndef test_a():\n    has(make())\n",
+	})
+	if inHelper10.Entered <= 0 || inHelper10.Entered >= inHelper10.Work {
+		t.Errorf("in a function (10): got %+v, want 0 < Entered < Work", inHelper10)
+	}
+	if inHelper20.Entered <= inHelper10.Entered {
+		t.Errorf("doubling helper work did not increase Entered: 10=%+v, 20=%+v", inHelper10, inHelper20)
+	}
+	if outer10, outer20 := inHelper10.Work-inHelper10.Entered, inHelper20.Work-inHelper20.Entered; outer10 != outer20 {
+		t.Errorf("helper growth changed outer work: 10=%d, 20=%d", outer10, outer20)
+	}
+
+	nested := singleCost("in a function of it", map[string]string{
+		"test_a.py": "def has(a):\n" + checks("a", "x", 10) + "\ndef on(a):\n    has(a)\n\ndef test_a():\n    on(make())\n",
+	})
+	if nested.Entered <= inHelper10.Entered || nested.Entered >= 2*inHelper10.Entered {
+		t.Errorf("nested helper work should include wrapper without double-counting: nested=%+v, single=%+v", nested, inHelper10)
+	}
+	if nestedOuter, singleOuter := nested.Work-nested.Entered, inHelper10.Work-inHelper10.Entered; nestedOuter != singleOuter {
+		t.Errorf("nested helper changed outer work: nested=%d, single=%d", nestedOuter, singleOuter)
+	}
+
+	split := singleCost("split between test and helper", map[string]string{
+		"test_a.py": "def has(a):\n" + checks("a", "x", 10) + "\ndef test_a():\n    b = make()\n    has(make())\n" + checks("b", "y", 10),
+	})
+	if split.Entered != inHelper10.Entered {
+		t.Errorf("independent work in test changed helper Entered: split=%+v, helper=%+v", split, inHelper10)
+	}
+	if splitOuter, helperOuter := split.Work-split.Entered, inHelper10.Work-inHelper10.Entered; splitOuter <= helperOuter {
+		t.Errorf("independent work in test did not increase outer work: split=%d, helper=%d", splitOuter, helperOuter)
+	}
+
+	goSubtest := func(n int) graph.Cost {
+		return singleCost(fmt.Sprintf("go subtest (%d)", n), map[string]string{
+			"go.mod": "module example.com/shop\n",
+			"a_test.go": "package shop\n\nimport \"testing\"\n\nfunc has(t *testing.T, a *box) {\n" +
+				repeat(n, "\tif a.x# != 1 {\n\t\tt.Fatal()\n\t}\n") +
+				"}\n\nfunc TestA(t *testing.T) {\n\tt.Run(\"one\", func(t *testing.T) { has(t, open()) })\n}\n",
+		})
+	}
+	sub10, sub20 := goSubtest(10), goSubtest(20)
+	if sub10.Entered <= 0 || sub10.Entered >= sub10.Work {
+		t.Errorf("go subtest (10): got %+v, want 0 < Entered < Work", sub10)
+	}
+	if sub20.Entered <= sub10.Entered {
+		t.Errorf("doubling go subtest helper work did not increase Entered: 10=%+v, 20=%+v", sub10, sub20)
+	}
+	if outer10, outer20 := sub10.Work-sub10.Entered, sub20.Work-sub20.Entered; outer10 != outer20 {
+		t.Errorf("go subtest helper growth changed outer work: 10=%d, 20=%d", outer10, outer20)
+	}
+}
+
+// A bound that a test reaches has a name, and the test is no longer complete.
+func TestLimitsHaveNames(t *testing.T) {
+	deep := "def f0(a):\n    assert a\n\n"
+	for i := 1; i < 20; i++ {
+		deep += fmt.Sprintf("def f%d(a):\n    f%d(a)\n\n", i, i-1)
+	}
+	for name, c := range map[string]struct {
+		text       string
+		limit      string
+		incomplete bool
+	}{
+		"deep functions":                   {deep + "def test_a():\n    f19(1)\n", "helper depth limit", true},
+		"not so deep":                      {deep + "def test_a():\n    f9(1)\n", "", false},
+		"not so deep with unresolved call": {deep + "def test_a():\n    f9(make())\n", "", true},
+		"unreachable deep functions":       {deep + "def test_a():\n    if False:\n        f19(1)\n    assert 1 == 1\n", "", false},
+		"many calls":                       {"def has(a):\n    assert a\n\ndef test_a():\n" + strings.Repeat("    has(1)\n", 600), "helper call limit", true},
+	} {
+		x := lowered(t, map[string]string{"test_a.py": c.text})
+		if got := strings.Join(x.Cost.Limits, ", "); got != c.limit {
+			t.Errorf("%s: reached %q, want %q", name, got, c.limit)
+		}
+		if x.Incomplete() != c.incomplete {
+			t.Errorf("%s: incomplete %v, want %v (reasons: %v)", name, x.Incomplete(), c.incomplete, x.Reasons)
+		}
+	}
+
+	// Reusing cached helper summaries at different call depths in one file still
+	// reports the named limit on deep callers and keeps shallow callers clean.
+	for name, body := range map[string]string{
+		"shallow then deep":  deep + "def test_shallow():\n    f9(1)\n\ndef test_deep():\n    f19(1)\n",
+		"deep then shallow":  deep + "def test_deep():\n    f19(1)\n\ndef test_shallow():\n    f9(1)\n",
+		"deep reused deeper": deep + "def wrap(a):\n    f19(a)\n\ndef test_shallow():\n    f9(1)\n\ndef test_deep():\n    wrap(1)\n",
+	} {
+		r, err := readCore(map[string]string{"test_a.py": body})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		byName := map[string]*graph.Test{}
+		for _, x := range r.all() {
+			byName[x.Name] = x
+		}
+		shallow, deepTest := byName["test_shallow"], byName["test_deep"]
+		if shallow == nil || deepTest == nil {
+			t.Fatalf("%s: missing expected tests in %v", name, byName)
+		}
+		if len(shallow.Cost.Limits) != 0 || shallow.Incomplete() {
+			t.Errorf("%s: test_shallow got limits=%q incomplete=%v, want none and false", name, shallow.Cost.Limits, shallow.Incomplete())
+		}
+		if got := strings.Join(deepTest.Cost.Limits, ", "); got != "helper depth limit" || !deepTest.Incomplete() {
+			t.Errorf("%s: test_deep got limits=%q incomplete=%v, want helper depth limit and true", name, got, deepTest.Incomplete())
+		}
+	}
+
+	// Pure (checkless) helper chains on cold and warm summary caches:
+	// - a 20-deep pure chain resolves via summary once within maxDepth without hitting the limit;
+	// - a 36-deep pure chain (> 2*maxDepth) exceeds maxDepth on cold cache and hits the named limit.
+	pure := func(n int) string {
+		b := "def p0(a):\n    return a\n\n"
+		for i := 1; i < n; i++ {
+			b += fmt.Sprintf("def p%d(a):\n    return p%d(a)\n\n", i, i-1)
+		}
+		return b
+	}
+	for name, c := range map[string]struct {
+		text       string
+		wantLimits map[string]string
+	}{
+		"pure 20-deep cold": {
+			pure(20) + "def test_a():\n    assert p19(1) == 1\n",
+			map[string]string{"test_a": ""},
+		},
+		"pure 20-deep warm": {
+			pure(20) + "def test_shallow():\n    assert p9(1) == 1\n\ndef test_deep():\n    assert p19(1) == 1\n",
+			map[string]string{"test_shallow": "", "test_deep": ""},
+		},
+		"pure 36-deep cold": {
+			pure(36) + "def test_deep():\n    assert p35(1) == 1\n",
+			map[string]string{"test_deep": "helper depth limit"},
+		},
+		"pure 36-deep warm after shallow": {
+			pure(36) + "def test_shallow():\n    assert p15(1) == 1\n\ndef test_deep():\n    assert p35(1) == 1\n",
+			map[string]string{"test_shallow": "", "test_deep": ""},
+		},
+	} {
+		r, err := readCore(map[string]string{"test_a.py": c.text})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for _, x := range r.all() {
+			want, ok := c.wantLimits[x.Name]
+			if !ok {
+				continue
+			}
+			if got := strings.Join(x.Cost.Limits, ", "); got != want {
+				t.Errorf("%s/%s: reached %q, want %q", name, x.Name, got, want)
+			}
+			if x.Incomplete() != (want != "") {
+				t.Errorf("%s/%s: incomplete %v, want %v", name, x.Name, x.Incomplete(), want != "")
+			}
+		}
+	}
+}
+
+// Final merge in finish drops dead path-local choices while preserving histories,
+// skip verdicts, divergent and caught exits, assumptions, and unresolved branches.
+func TestFinalMergePreservesFacts(t *testing.T) {
+	t.Run("divergent branch preserves guard and checks", func(t *testing.T) {
+		x := lowered(t, map[string]string{"test_a.py": "def test_a():\n    x = make()\n    if x == 1:\n        y = 1\n        assert y == 1\n    else:\n        y = 2\n"})
+		if len(x.Paths) != 2 {
+			t.Fatalf("got %d paths, want 2", len(x.Paths))
+		}
+		var sawThen, sawElse bool
+		for _, p := range x.Paths {
+			if p.Guard == nil {
+				t.Errorf("expected path Guard to be preserved, got nil")
+			}
+			if p.TookThen && len(p.Checks) == 1 {
+				sawThen = true
+			}
+			if !p.TookThen && len(p.Checks) == 0 {
+				sawElse = true
+			}
+		}
+		if !sawThen || !sawElse {
+			t.Errorf("missing expected branch paths: sawThen=%v sawElse=%v", sawThen, sawElse)
+		}
+	})
+
+	t.Run("skip decisions", func(t *testing.T) {
+		always := lowered(t, map[string]string{"test_a.py": "import pytest\n\ndef test_a():\n    x = make()\n    if x:\n        pytest.skip('a')\n    else:\n        pytest.skip('b')\n"})
+		if !always.Skipped || always.MaySkip {
+			t.Errorf("all-skip test: Skipped=%v MaySkip=%v, want true false", always.Skipped, always.MaySkip)
+		}
+		maybe := lowered(t, map[string]string{"test_a.py": "import pytest\n\ndef test_a():\n    x = make()\n    if x:\n        pytest.skip('a')\n    assert x == 1\n"})
+		if maybe.Skipped || !maybe.MaySkip {
+			t.Errorf("conditional-skip test: Skipped=%v MaySkip=%v, want false true", maybe.Skipped, maybe.MaySkip)
+		}
+	})
+
+	t.Run("divergent and caught exits", func(t *testing.T) {
+		x := lowered(t, map[string]string{"test_a.py": "def test_a():\n    x = make()\n    if x:\n        return\n    try:\n        raise ValueError('boom')\n    except ValueError:\n        assert x == 0\n"})
+		var sawReturn, sawCaught bool
+		for _, p := range x.Paths {
+			if p.HasExit("return") && !p.HasCaughtFailure() {
+				sawReturn = true
+			}
+			if p.HasCaughtFailure() && len(p.Checks) == 1 {
+				sawCaught = true
+			}
+		}
+		if !sawReturn || !sawCaught {
+			t.Errorf("missing expected exits: sawReturn=%v sawCaught=%v", sawReturn, sawCaught)
+		}
+	})
+
+	t.Run("assumptions on unresolved call", func(t *testing.T) {
+		x := lowered(t, map[string]string{"test_a.py": "def test_a():\n    x = make()\n    if x:\n        assert x == 1\n"})
+		for i, p := range x.Paths {
+			if !slices.ContainsFunc(p.Assumptions, func(op *graph.Operation) bool { return op.Name == "make" }) {
+				t.Errorf("path %d missing assumption for unresolved call make()", i)
+			}
+		}
+	})
+
+	t.Run("unresolved branch preserves Unknown", func(t *testing.T) {
+		x := lowered(t, map[string]string{"test_a.py": "def test_a():\n    x = make()\n    try:\n        if x:\n            raise ValueError('boom')\n        assert x == 0\n    except UnknownError:\n        assert x == 1\n"})
+		var sawKnown, sawUnknown bool
+		for _, p := range x.Paths {
+			if p.Unknown {
+				sawUnknown = true
+			} else {
+				sawKnown = true
+			}
+		}
+		if !sawKnown || !sawUnknown {
+			t.Errorf("expected both known and unknown paths to survive final merge: sawKnown=%v sawUnknown=%v (paths=%d)", sawKnown, sawUnknown, len(x.Paths))
+		}
+	})
+
+	t.Run("early returns with live locals grow linearly", func(t *testing.T) {
+		shape := func(n int) map[string]string {
+			return map[string]string{
+				"test_a.py": "from shop import price\n\ndef test_a():\n" +
+					repeat(n, "    c# = price(#)\n    if c#:\n        return\n") +
+					"    assert c0 == 0\n",
+			}
+		}
+		small := lowered(t, shape(100)).Cost.Work
+		large := lowered(t, shape(200)).Cost.Work
+		if float64(large) > 2.5*float64(small) || large > 3_000_000 {
+			t.Errorf("early returns grew superlinearly: 100=%d, 200=%d (ratio %.2f)", small, large, float64(large)/float64(small))
+		}
+	})
+}
+
+// repeat writes a text once for each number, which takes the place of #.
+func repeat(n int, text string) string {
+	var b strings.Builder
+	for i := range n {
+		b.WriteString(strings.ReplaceAll(text, "#", fmt.Sprint(i)))
+	}
+	return b.String()
+}
+
+// Twice the source is at most about twice the work, and none of these comes near
+// the bound on the work of a test.
+func TestWorkGrowsWithTheSource(t *testing.T) {
+	branch := func(text string) func(int) string {
+		return func(n int) string {
+			return "from shop import price, note\n\ndef test_a():\n    x = price(1)\n" + repeat(n, text) + "    assert x.z == 1\n"
+		}
+	}
+	for name, shape := range map[string]func(n int) string{
+		"calls in a row":         branch("    y# = price(#)\n"),
+		"branch on a member":     branch("    if x.c#:\n        note(#)\n"),
+		"branch on a call":       branch("    c# = price(#)\n    if c#:\n        note(#)\n"),
+		"branch with a check":    branch("    if x.c#:\n        assert x.d#\n"),
+		"two members in a check": branch("    assert x.c# and x.d#\n"),
+		"choice of a value":      branch("    y# = 1 if x.c# else 2\n"),
+	} {
+		cost := func(n int) int { return lowered(t, map[string]string{"test_a.py": shape(n)}).Cost.Work }
+		small, large := cost(100), cost(200)
+		if float64(large) > 2.5*float64(small) || large > 3_000_000 {
+			t.Errorf("%s: %d for 100 and %d for 200", name, small, large)
+		}
+	}
+	// Functions that all call each other end by a bound with a name.
+	for _, g := range []int{6, 10, 20} {
+		text := ""
+		for i := range g {
+			text += fmt.Sprintf("def f%d(x):\n    assert x.a%d\n", i, i)
+			for j := range g {
+				if j != i {
+					text += fmt.Sprintf("    if x.c%d:\n        f%d(x.b%d)\n", j, j, j)
+				}
+			}
+			text += "\n"
+		}
+		x := lowered(t, map[string]string{"test_a.py": text + "def test_a():\n    f0(make())\n"})
+		if x.Cost.Work > 3_000_000 || len(x.Cost.Limits) == 0 || !x.Incomplete() {
+			t.Errorf("%d functions that call each other: %+v, incomplete %v", g, x.Cost, x.Incomplete())
+		}
 	}
 }

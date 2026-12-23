@@ -1221,7 +1221,122 @@ func TestResourceMayFail(t *testing.T) {
 	}
 }
 
-func TestAPathAlwaysTaken(t *testing.T) {
+// TestCheckOfAFailureRuns verifies execution reachability for expected-failure
+// checks: activation after setup is distinct from accepting a failure,
+// satisfying the check, and continuing beyond it.
+func TestCheckOfAFailureRuns(t *testing.T) {
+	const defs = "import pytest\nimport vendor\nfrom shop import total\n\ndef fails(x):\n    if x < 0:\n        raise ValueError('x')\n    raise RuntimeError('y')\n\ndef boom():\n    raise KeyError('setup')\n\ndef test_total():\n"
+	type want struct{ on, known bool }
+	yes, no, open := want{true, true}, want{false, true}, want{false, false}
+	checkAt := func(t *testing.T, x *graph.Test, line int) *graph.Check {
+		t.Helper()
+		i := slices.IndexFunc(x.Checks, func(k *graph.Check) bool { return k.Line == line })
+		if i < 0 {
+			t.Fatalf("no check on line %d (checks: %v)", line, x.Checks)
+		}
+		return x.Checks[i]
+	}
+	assertReach := func(t *testing.T, x *graph.Test, label string, line int, w want) *graph.Check {
+		t.Helper()
+		k := checkAt(t, x, line)
+		if on, known := x.OnModeledPath(k); on != w.on || known != w.known {
+			t.Errorf("%s (line %d): on=%v known=%v, want %v, %v", label, line, on, known, w.on, w.known)
+		}
+		return k
+	}
+	type probe struct {
+		label string
+		line  int
+		want  want
+	}
+	for name, c := range map[string]struct {
+		body   string
+		probes []probe
+		extra  func(*testing.T, *graph.Test)
+	}{
+		"several failures": {
+			body:   "    with pytest.raises(Exception):\n        fails(1)\n        vendor.work()\n",
+			probes: []probe{{"outer", 14, yes}},
+		},
+		"a check in the block": {
+			body:   "    with pytest.raises(Exception):\n        assert total(1) == 2\n        fails(1)\n",
+			probes: []probe{{"outer", 14, yes}, {"inner assert", 15, yes}},
+		},
+		"setup failure prevents activation": {
+			body:   "    with pytest.raises(boom()):\n        raise ValueError('x')\n",
+			probes: []probe{{"raises", 14, no}},
+		},
+		"nested setup failure leaves outer active and inner unactivated": {
+			body:   "    with pytest.raises(Exception):\n        with pytest.raises(boom()):\n            raise ValueError('x')\n",
+			probes: []probe{{"outer", 14, yes}, {"inner", 15, no}},
+		},
+		"normal completion without throw still executes expected_failure check": {
+			body:   "    with pytest.raises(Exception):\n        x = 1\n    assert total(1) == 2\n",
+			probes: []probe{{"raises", 14, yes}, {"post-outer", 16, no}},
+			extra: func(t *testing.T, x *graph.Test) {
+				c := checkAt(t, x, 14)
+				if exited, known := x.AllPathsExitBefore(c); exited || !known {
+					t.Errorf("AllPathsExitBefore: exited=%v known=%v, want false, true", exited, known)
+				}
+				for _, p := range x.Paths {
+					if nothing, known := x.ChecksNothingOn(p); nothing || !known {
+						t.Errorf("ChecksNothingOn: nothing=%v known=%v, want false, true", nothing, known)
+					}
+				}
+			},
+		},
+		"known matching continues past block": {
+			body:   "    with pytest.raises(ValueError):\n        raise ValueError('x')\n    assert total(1) == 2\n",
+			probes: []probe{{"raises", 14, yes}, {"post-outer", 16, yes}},
+		},
+		"known nonmatching inner skips post-inner and satisfies outer": {
+			body: "    with pytest.raises(Exception):\n        with pytest.raises(KeyError):\n            raise ValueError('x')\n        assert total(1) == 2\n    assert total(2) == 3\n",
+			probes: []probe{
+				{"outer", 14, yes},
+				{"inner", 15, yes},
+				{"post-inner", 17, no},
+				{"post-outer", 18, yes},
+			},
+		},
+		"unresolved inner handler keeps both activations and doubts both post checks": {
+			body: "    with pytest.raises(Exception):\n        with pytest.raises(vendor.Error):\n            raise ValueError('x')\n        assert total(1) == 2\n    assert total(2) == 3\n",
+			probes: []probe{
+				{"outer", 14, yes},
+				{"inner", 15, yes},
+				{"post-inner", 17, open},
+				{"post-outer", 18, open},
+			},
+		},
+		"earlier doubtful handler before block doubts activation": {
+			body:   "    try:\n        raise ValueError('x')\n    except vendor.Error:\n        pass\n    with pytest.raises(Exception):\n        raise RuntimeError('y')\n",
+			probes: []probe{{"raises", 18, open}},
+		},
+		"earlier doubtful handler enclosing block doubts activation": {
+			body:   "    try:\n        raise ValueError('x')\n    except vendor.Error:\n        with pytest.raises(Exception):\n            raise RuntimeError('y')\n",
+			probes: []probe{{"raises", 17, open}},
+		},
+		"doubtful handler inside block keeps outer activation and doubts checks behind it": {
+			body: "    with pytest.raises(Exception):\n        try:\n            raise ValueError('x')\n        except vendor.Error:\n            pass\n        assert total(1) == 2\n    assert total(2) == 3\n",
+			probes: []probe{
+				{"outer", 14, yes},
+				{"post-handler in block", 19, open},
+				{"post-outer", 20, open},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := lowered(t, python(defs+c.body))
+			for _, p := range c.probes {
+				assertReach(t, x, p.label, p.line, p.want)
+			}
+			if c.extra != nil {
+				c.extra(t, x)
+			}
+		})
+	}
+}
+
+func TestAPathAlwaysTakenAndHandlerThrows(t *testing.T) {
 	foreign := &graph.Path{}
 	empty := &graph.Test{}
 	p1 := &graph.Path{}
@@ -1229,6 +1344,9 @@ func TestAPathAlwaysTaken(t *testing.T) {
 	maySkip := &graph.Test{MaySkip: true, Paths: []*graph.Path{p1}}
 	merged := &graph.Path{Merged: true}
 	withMerged := &graph.Test{Paths: []*graph.Path{p1, merged}}
+	unknownPath := &graph.Path{Unknown: true}
+	withUnknown := &graph.Test{Paths: []*graph.Path{unknownPath}}
+	incompleteBody := &graph.Test{Paths: []*graph.Path{p1}, Unknowns: []graph.Unknown{{Extent: graph.ConstructExtent}}}
 	passAndFail := &graph.Test{Paths: []*graph.Path{p1, {Exits: []*graph.Exit{{Kind: "throw"}}}}}
 	sole := &graph.Test{Paths: []*graph.Path{p1}}
 	if !sole.AlwaysTaken(p1) {
@@ -1237,7 +1355,39 @@ func TestAPathAlwaysTaken(t *testing.T) {
 	if passAndFail.AlwaysTaken(p1) {
 		t.Errorf("passAndFail must not report AlwaysTaken when a failing alternative exists")
 	}
-	if empty.AlwaysTaken(foreign) || skipped.AlwaysTaken(p1) || maySkip.AlwaysTaken(p1) || withMerged.AlwaysTaken(p1) {
-		t.Errorf("AlwaysTaken must reject foreign, skipped, may-skip, and merged paths")
+	if empty.AlwaysTaken(foreign) || skipped.AlwaysTaken(p1) || maySkip.AlwaysTaken(p1) ||
+		withMerged.AlwaysTaken(p1) || withUnknown.AlwaysTaken(unknownPath) || incompleteBody.AlwaysTaken(p1) {
+		t.Errorf("AlwaysTaken must reject foreign, skipped, may-skip, merged, unknown, and incomplete-body paths")
+	}
+
+	// Handler throw soundness: bare rethrow and named rethrow stay failing exit
+	// paths without fabricating an assertion check; an independent guard throwing
+	// a new assertion failure preserves both the independent check and the failing exit path.
+	for name, tc := range map[string]struct {
+		handler    string
+		wantChecks int
+	}{
+		"bare rethrow":                {"if os.environ.get('STRICT'):\n            raise", 1},
+		"named rethrow":               {"if os.environ.get('STRICT'):\n            raise failure", 1},
+		"new assertion failure guard": {"if os.environ.get('STRICT'):\n            raise AssertionError('new')", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := "import os\n\ndef test_h():\n    try:\n        assert False\n    except AssertionError as failure:\n        " + tc.handler + "\n"
+			x := lowered(t, python(src))
+			if len(x.Checks) != tc.wantChecks {
+				t.Errorf("%s: got %d checks, want %d", name, len(x.Checks), tc.wantChecks)
+			}
+			hasFail, hasPass := false, false
+			for _, p := range x.Paths {
+				if p.IsSuccessful() {
+					hasPass = true
+				} else {
+					hasFail = true
+				}
+			}
+			if !hasFail || !hasPass {
+				t.Errorf("%s: want both failing and passing paths from guarded handler throw, got fail=%v pass=%v (paths=%d)", name, hasFail, hasPass, len(x.Paths))
+			}
+		})
 	}
 }

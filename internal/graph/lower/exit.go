@@ -35,6 +35,7 @@ type leaving struct {
 	flow    flow
 	value   *graph.Value // what is returned or thrown
 	failure failure
+	rethrow bool // re-raises the failure caught by the enclosing handler
 	settled bool // no handler can stop it
 }
 
@@ -46,7 +47,7 @@ func (l *leaving) thrown() bool {
 // may then not be possible.
 func (l leaving) unless(accepts verdict) leaving {
 	if accepts == perhaps && l.exit.Certain {
-		l.flow = l.flow.doubtful()
+		l.flow = l.flow.doubtful().doubted()
 	}
 	return l
 }
@@ -277,11 +278,16 @@ func (w *ways) catch(l leaving, accepts verdict) flow {
 	f := flow{slices.Clone(l.flow.paths), l.flow.env.push()} // the code that went on still reads the other
 	for i := range f.paths {
 		w.recordOn(&f.paths[i], caught{l.exit})
+		if l.exit.Implicit && !l.exit.Certain {
+			f.paths[i].doubted = true
+		}
 	}
-	// Whether a call throws what the handler takes is open like every failure
-	// of a call. It leaves nothing on the path unknown.
+	// A possible implicit throw keeps the path modeled (p.unknown stays false),
+	// but checks reached only after catching it are marked doubted so they are
+	// not proven to run. A doubtful catch of an explicit throw also marks the
+	// path itself unknown.
 	if accepts == perhaps && !l.exit.Implicit {
-		return f.doubtful()
+		return f.doubtful().doubted()
 	}
 	return f
 }
@@ -311,6 +317,15 @@ func (f flow) doubtful() flow {
 	f.paths = slices.Clone(f.paths)
 	for i := range f.paths {
 		f.paths[i].unknown = true
+	}
+	return f
+}
+
+// doubted marks a flow whose continuation depends on a doubtful handler.
+func (f flow) doubted() flow {
+	f.paths = slices.Clone(f.paths)
+	for i := range f.paths {
+		f.paths[i].doubted = true
 	}
 	return f
 }

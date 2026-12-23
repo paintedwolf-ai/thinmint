@@ -18,10 +18,16 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 	switch s.Subject.Use {
 	case "must_fail":
 		var region *graph.Region
-		out := r.watch(s.At, func() { region = r.in("expected_failure", s.At, false, run) })
+		var c *graph.Check
+		out := r.watch(s.At, func() {
+			region = r.in("expected_failure", s.At, false, func() {
+				c = r.activateExpected(s, operands)
+				run()
+			})
+		})
 		region.Variant = "block"
 		gather(region, r.test.Regions)
-		return r.expected(s, base, out, operands, region)
+		return r.expected(s, base, out, c, region)
 	case "must_not_fail":
 		out := r.watch(s.At, run)
 		r.out = append(r.out, out...)

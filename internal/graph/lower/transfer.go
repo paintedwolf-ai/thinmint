@@ -87,9 +87,13 @@ func (w *walker) throw(n syntax.Node, value *graph.Value, made int) {
 	case !source.Valid():
 		if w.handling != nil {
 			l.failure = *w.handling
+			l.rethrow = true
 		}
 	case of != nil && w.about[of].failure != nil:
 		l.failure = *w.about[of].failure
+		if w.handling != nil && w.handling.value != nil && of == w.handling.value {
+			l.rethrow = true
+		}
 	default:
 		var arguments []syntax.Node
 		if source.Kind() == syntax.Call {
