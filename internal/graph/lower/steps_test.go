@@ -24,8 +24,8 @@ func (c counting) Identity(n syntax.Node) resolve.Identity {
 	return c.meanings.Identity(n)
 }
 
-// Each branch makes both variables one of two values, so there are twice as many ways
-// back to the start after it. Every value is asked about once all the same.
+// Every value is asked about once, however many ways lead to it. Only two variables
+// that change places double the ways with each branch; one that may be set adds one.
 func TestValuesThatManyWaysLeadTo(t *testing.T) {
 	for name, line := range map[string]string{
 		"two that change places": "\tif given() {\n\t\ta, b = b, a\n\t}\n",
