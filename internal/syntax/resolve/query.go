@@ -123,6 +123,9 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	if parent.Valid() && parent.Kind() == syntax.Member && parent.One(syntax.PartName) == n {
 		return q.identity(parent)
 	}
+	if id, ok := q.word(f, n); ok {
+		return id
+	}
 	if f.isSelf(n) {
 		return Identity{Reason: "the current object", Binding: Binding{Scope: f.enclosingClass(n), Name: n.Name()}}
 	}
@@ -134,6 +137,9 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	}
 	if d := f.said[n]; d != nil {
 		return q.declared(f, d)
+	}
+	if id, ok := q.macro(f, n); ok {
+		return id
 	}
 	if n.Attr(syntax.AttrSpace) == "global" {
 		return q.global(n.Name())
@@ -149,8 +155,11 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	if !ok && a.role != anySpace {
 		a.role = anySpace
 		if other, found := q.lookup(a); found {
-			return other
+			id = other
 		}
+	}
+	if f.taken(n, id) {
+		return unknown("a macro can make another name of it")
 	}
 	return id
 }

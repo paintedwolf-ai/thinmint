@@ -33,6 +33,9 @@ func (q *query) imports(f *file, imp syntax.Node) Identity {
 	if !at.Valid() {
 		return unknown("an import without a path")
 	}
+	if f.textual() {
+		return q.included(f, imp, at)
+	}
 	if at.Kind() == syntax.Literal {
 		return q.path(f, at.Literal().Value)
 	}
@@ -49,6 +52,9 @@ func (q *query) inImport(f *file, imp, entry, n syntax.Node) Identity {
 	}
 	if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 		n = up
+	}
+	if f.textual() {
+		return q.included(f, imp, n)
 	}
 	return q.dotted(f, f.split(n), imp)
 }

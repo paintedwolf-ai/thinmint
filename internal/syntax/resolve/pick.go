@@ -17,6 +17,8 @@ func (q *query) pick(ds []*decl, a asking) Identity {
 	f := q.fileOf(ds[0].node)
 	values := func(d *decl) bool { return d.holdsValue() && d.home == ds[0].home }
 	switch {
+	case f.textual():
+		return q.joined(ds, a)
 	case len(ds) == 1:
 		return q.declared(f, ds[0])
 	case all(ds, values) && f.rules.ScopeRedeclares == language.New:
@@ -169,7 +171,7 @@ func (f *file) sameVariable(d *decl) []*decl {
 	var out []*decl
 	if s := f.scopes[d.home]; s != nil {
 		for _, other := range s.names[d.name] {
-			if other.holdsValue() {
+			if other.holdsValue() && !f.otherBuild(other, d) {
 				out = append(out, other)
 			}
 		}
@@ -234,6 +236,9 @@ func (q *query) assignments(f *file, d *decl) []*decl {
 		}
 	}
 	var out []*decl
+	if f.textual() {
+		out = q.assignedAnywhere(f, d)
+	}
 	for _, other := range files {
 		for _, w := range other.assigned[d.name] {
 			if finds(other, w.said, d) {

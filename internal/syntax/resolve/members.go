@@ -45,6 +45,9 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 		return id
 	}
 	object, name := n.One(syntax.PartObject), n.One(syntax.PartName).Name()
+	if id, ok := q.scoped(f, n); ok {
+		return id
+	}
 	if !object.Valid() {
 		return q.absolute(f, n, name)
 	}
@@ -366,7 +369,9 @@ func (q *query) own(parts []part, name string, r role, to *file) []*decl {
 				out = append(out, p.file.named(c, name, r)...)
 			}
 		}
-		out = append(out, q.assignedTo(p, name)...)
+		if !p.file.textual() { // there, only a declaration makes a member
+			out = append(out, q.assignedTo(p, name)...)
+		}
 	}
 	for _, a := range q.added(parts) {
 		if a.kind == class {
@@ -403,7 +408,11 @@ func (q *query) selfClass(f *file, n syntax.Node) syntax.Node {
 		return syntax.Node{}
 	}
 	if f.isSelf(n) {
-		return f.enclosingClass(n)
+		class := f.enclosingClass(n)
+		if fn := receiving(n, syntax.Node{}); !class.Valid() && f.textual() && fn.Valid() {
+			class, _, _ = q.receiver(f, fn)
+		}
+		return class
 	}
 	if !f.rules.MemberSelf.FirstParameter {
 		return syntax.Node{}

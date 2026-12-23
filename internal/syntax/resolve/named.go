@@ -42,6 +42,18 @@ func (p *Program) placed(id Identity) Identity {
 		if id.Module != "" {
 			id.Members = names
 		}
+	case language.Include:
+		if fn := id.Decl; fn.Kind() == syntax.Function && fn.One(syntax.PartReceiver).Valid() {
+			of := p.query().spaceName(&decl{node: fn, from: fn})
+			names = append(f.splitName(of), fn.Name())
+		}
+		id.Members = names
+		if last := len(names) - 1; last > 0 && p.names != nil {
+			full := id.style.write(route{"", names[:last]})
+			if found, _ := p.names.Supplies(f.tree.Surface().Name, full, names[last]); found {
+				id.Placed = []Assumption{{Reason: byCopy, Name: full, At: id.Decl}}
+			}
+		}
 	case language.Package:
 		module, assumed := p.paths.dottedOf(f.rules.ImportPath, f.path)
 		id.Module, id.Members = module, names

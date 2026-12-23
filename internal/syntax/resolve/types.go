@@ -49,6 +49,9 @@ func (q typing) established(n syntax.Node) Identity {
 	case syntax.OperatorNode:
 		through := []syntax.Operator{syntax.OpAddress, syntax.OpDereference}
 		if ops, operands := n.Ops(), n.All(syntax.PartOperands); len(ops) == 1 && len(operands) == 1 && slices.Contains(through, ops[0]) {
+			if f.textual() && ops[0] == syntax.OpDereference {
+				return q.pointed(operands[0])
+			}
 			return q.typ(operands[0])
 		}
 	case syntax.Await:

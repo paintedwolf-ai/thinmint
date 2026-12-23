@@ -25,6 +25,8 @@ type Program struct {
 	globals map[string][]*decl  // variables of the whole program
 	members map[string][]*decl  // assignments to members, by the member's name
 
+	texts *texts // of the files that includes join
+
 	answers sync.Map // ask to Identity
 	lines   sync.Map // the node of a class to []step
 	words   func() map[string][]syntax.Node
@@ -54,6 +56,7 @@ func New(trees []*syntax.Tree, support map[string][]byte, names Names, unread []
 	p.paths = newPaths(append(known, unread...), support)
 	p.unread = unread
 	p.link()
+	p.readTexts()
 	p.rename()
 	p.words = sync.OnceValue(p.index)
 	p.heirs = sync.OnceValue(p.inherit)

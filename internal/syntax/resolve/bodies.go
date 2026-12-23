@@ -69,6 +69,9 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 	f := q.fileOf(id.Decl)
 	open := f.homeOf(id.Decl).Attr(syntax.AttrForm) == "interface"
 	one := []syntax.Node{id.Decl}
+	if f.textual() && !id.Decl.One(syntax.PartBody).Valid() && !id.Decl.Has(syntax.IsAbstract) {
+		return one, false // its definition is not in the tree, or there are several
+	}
 	if f.rules.MemberPromotes == language.Embedded {
 		if open {
 			return nil, false // any type with these methods
@@ -99,6 +102,12 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 		}
 		ds, unknown := q.search(steps, name, functionSpace, asks)
 		complete = complete && len(unknown) == 0
+		if asks.textual() {
+			ds = slices.DeleteFunc(ds, func(d *decl) bool {
+				return d.kind == function && !d.node.One(syntax.PartBody).Valid() &&
+					slices.ContainsFunc(ds, func(o *decl) bool { return o != d && o.kind == function && q.sameEntity(o, d) })
+			})
+		}
 		for _, d := range ds {
 			switch {
 			case d.kind != function:

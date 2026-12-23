@@ -31,8 +31,3 @@ type Base struct {
 	At syntax.Node // the type or call that names it
 	Identity
 }
-
-// Macro gives the macro that a function is really a use of. TEST(a, b) { } reads
-// as a function without a result until the preprocessor runs. The outcome is
-// Unknown if it could be either. It is false for an ordinary function.
-func (p *Program) Macro(function syntax.Node) (Identity, bool) { return Identity{}, false }

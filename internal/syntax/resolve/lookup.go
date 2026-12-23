@@ -40,6 +40,9 @@ func (q *query) lookup(a asking) (Identity, bool) {
 // meaning looks for a name from a node outwards.
 func (c *climb) meaning(from syntax.Node) (Identity, bool) {
 	id, ok := c.around(from)
+	if c.file.textual() {
+		return id, ok
+	}
 	if !ok {
 		id, ok = c.shared()
 	}
@@ -63,6 +66,9 @@ func (c *climb) around(from syntax.Node) (Identity, bool) {
 		part := partOf(s, from)
 		if part == syntax.PartAnnotations || c.global && s.Kind() != syntax.Module || c.outside(s, from) {
 			continue
+		}
+		if f.textual() && (s.Kind() == syntax.Module || isNamespace(s)) {
+			return c.unit(s)
 		}
 		if own := f.scopes[s]; own != nil && own.moved[c.name] == language.Module {
 			c.global, c.ran = true, true
@@ -166,9 +172,13 @@ func (c *climb) inClass(s syntax.Node, part syntax.Part) (Identity, bool) {
 
 // inherits looks among the members of a class that its body can name.
 func (c *climb) inherits(s syntax.Node) (Identity, bool) {
-	ds, open := c.search(c.lineage(s), c.name, c.role, c.file)
+	steps := c.lineage(s)
+	if c.file.textual() {
+		steps = c.unbound(s)
+	}
+	ds, open := c.search(steps, c.name, c.role, c.file)
 	if len(ds) > 0 {
-		return c.among(c.lineage(s), c.name, c.role, c.at, false), true
+		return c.among(steps, c.name, c.role, c.at, false), true
 	}
 	for i, b := range open {
 		if id, ok := c.listed(c.file, b.Identity, c.name); ok && i == 0 {

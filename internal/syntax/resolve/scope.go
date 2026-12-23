@@ -170,6 +170,11 @@ func (w walker) visit(n syntax.Node, at place) {
 			w.add(&decl{kind: function, name: own.Name(), node: n, from: n, home: n, header: true})
 		}
 		w.parameters(n, inner)
+		for _, e := range n.All(syntax.PartCaptures) {
+			if key := e.One(syntax.PartKey); key.Valid() { // [n = f()] is a variable of its own
+				w.targets(key, &decl{from: e, home: n, value: e.One(syntax.PartValue), header: true})
+			}
+		}
 		w.children(n, inner)
 	case syntax.Class:
 		w.class(n, at)
@@ -244,7 +249,7 @@ func (w walker) function(n syntax.Node, at place) {
 	d := &decl{kind: function, name: n.Name(), node: n, from: n, home: w.home("", at), macro: n.Attr(syntax.AttrSpace) == "macro"}
 	receiver := n.One(syntax.PartReceiver)
 	extends := receiver.Valid() && receiver.One(syntax.PartType).Valid() &&
-		(w.rules.ImportPath.By == language.Declared || !w.isSelf(receiver.One(syntax.PartTarget)))
+		(w.rules.ImportPath.By == language.Declared || w.textual() || !w.isSelf(receiver.One(syntax.PartTarget)))
 	if extends {
 		d.typ = receiver.One(syntax.PartType)
 		w.added = append(w.added, d)
@@ -320,6 +325,12 @@ func (w walker) class(n syntax.Node, at place) {
 	inner := place{n, n, n}
 	w.parameters(n, inner)
 	w.children(n, inner)
+	if n.Has(syntax.IsUnscoped) && !isNamespace(n) && w.scopes[n] != nil {
+		around := w.scope(w.home("", at))
+		for name, ds := range w.scopes[n].names {
+			around.names[name] = append(around.names[name], ds...)
+		}
+	}
 }
 
 func (w walker) loop(n syntax.Node, at place) {

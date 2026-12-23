@@ -98,10 +98,6 @@ func (ps *paths) find(by language.Choice, rule language.ImportPath, from, text s
 		return ps.dotted(rule, from, text)
 	case language.Directory:
 		return ps.directory(rule, from, text)
-	case language.Include:
-		if at := path.Join(path.Dir(from), text); ps.files[at] {
-			return found{file: at}
-		}
 	}
 	return ps.below(rule, text)
 }
