@@ -59,10 +59,20 @@ func many[T any](a *arena, v []*T) []*node {
 	return out
 }
 
-// asksForOne says that a check holds if one of several conditions does. What it
-// asks of the value in each of them is not followed.
+// asksForOne says that a check holds if any one of several conditions holds:
+// a truthy disjunction (a || b) or a falsy conjunction (!(a && b)).
 func asksForOne(c *graph.Check) bool {
-	return len(c.Operands) == 1 && c.Operands[0] != nil && c.Operands[0].Kind == "expression" && slices.Contains([]string{"or", "and", "||", "&&"}, c.Operands[0].Name)
+	if len(c.Operands) != 1 || c.Operands[0] == nil || c.Operands[0].Kind != "expression" {
+		return false
+	}
+	op := c.Operands[0].Name
+	switch c.Kind {
+	case "truthy":
+		return op == "or" || op == "||"
+	case "falsy":
+		return op == "and" || op == "&&"
+	}
+	return false
 }
 
 func incomplete(n *node, names ...string) {
