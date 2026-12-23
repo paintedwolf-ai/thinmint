@@ -198,6 +198,119 @@ func TestFoldPureValueSelectingBranches(t *testing.T) {
 			t.Errorf("one-side unbound control: paths=%d checks=%d, want 1 and 1", len(withOneSideUnbound.Paths), len(withOneSideUnbound.Checks))
 		}
 	})
+
+	t.Run("bounded truth evaluation across shared, independent, nested, and budget-exhausted guards", func(t *testing.T) {
+		// Shared guard agreeing true: x == y is known true on both arms.
+		sharedTrue := lowerPython(t, map[string]string{
+			"test_a.py": `def test_a():
+    a = flag()
+    x = 1 if a else 2
+    y = 1 if a else 2
+    if x != y:
+        assert False
+    if x == y:
+        assert True
+`,
+		})["test_a"]
+		if len(sharedTrue.Paths) != 1 || len(sharedTrue.Paths[0].Checks) != 1 {
+			t.Errorf("shared guard agreeing true: got %d paths, %d checks on path 0, want 1 and 1", len(sharedTrue.Paths), len(sharedTrue.Paths[0].Checks))
+		}
+
+		// Shared guard agreeing false: x == y is known false on both arms.
+		sharedFalse := lowerPython(t, map[string]string{
+			"test_a.py": `def test_a():
+    a = flag()
+    x = 1 if a else 2
+    y = 2 if a else 1
+    if x == y:
+        assert False
+    assert True
+`,
+		})["test_a"]
+		if len(sharedFalse.Paths) != 1 || len(sharedFalse.Paths[0].Checks) != 1 {
+			t.Errorf("shared guard agreeing false: got %d paths, %d checks on path 0, want 1 and 1", len(sharedFalse.Paths), len(sharedFalse.Paths[0].Checks))
+		}
+
+		// Independent guards with overlapping values: must terminate (no recursion) and stay unknown (2 paths).
+		indepUnknown := lowerPython(t, map[string]string{
+			"test_a.py": `def test_a():
+    a = flag_a()
+    b = flag_b()
+    x = 1 if a else 2
+    y = 1 if b else 2
+    if x == y:
+        assert True
+`,
+		})["test_a"]
+		if len(indepUnknown.Paths) != 2 {
+			t.Errorf("independent guards unknown: got %d paths, want 2", len(indepUnknown.Paths))
+		}
+
+		// Independent guards with disjoint values: both arms agree false (1 path).
+		indepFalse := lowerPython(t, map[string]string{
+			"test_a.py": `def test_a():
+    a = flag_a()
+    b = flag_b()
+    x = 1 if a else 2
+    y = 3 if b else 4
+    if x == y:
+        assert False
+    assert True
+`,
+		})["test_a"]
+		if len(indepFalse.Paths) != 1 || len(indepFalse.Paths[0].Checks) != 1 {
+			t.Errorf("independent guards agreeing false: got %d paths, %d checks on path 0, want 1 and 1", len(indepFalse.Paths), len(indepFalse.Paths[0].Checks))
+		}
+
+		// Nested guards: agreeing false (1 path) and disagreeing unknown (2 paths).
+		nestedAgree := lowerPython(t, map[string]string{
+			"test_a.py": `def test_a():
+    a = flag_a()
+    b = flag_b()
+    x = (1 if b else 2) if a else 3
+    if x == 4:
+        assert False
+    assert True
+`,
+		})["test_a"]
+		if len(nestedAgree.Paths) != 1 || len(nestedAgree.Paths[0].Checks) != 1 {
+			t.Errorf("nested guards agreeing false: got %d paths, %d checks on path 0, want 1 and 1", len(nestedAgree.Paths), len(nestedAgree.Paths[0].Checks))
+		}
+
+		nestedUnknown := lowerPython(t, map[string]string{
+			"test_a.py": `def test_a():
+    a = flag_a()
+    b = flag_b()
+    x = (1 if b else 2) if a else 3
+    if x == 2:
+        assert True
+`,
+		})["test_a"]
+		if len(nestedUnknown.Paths) != 2 {
+			t.Errorf("nested guards unknown: got %d paths, want 2", len(nestedUnknown.Paths))
+		}
+
+		// Budget-exhausted deep nested guards (16 leaves > maxTruthSplits):
+		// must return unknown conservatively without exponential enumeration.
+		budgetExhausted := lowerPython(t, map[string]string{
+			"test_a.py": `def test_a():
+    a = flag(1)
+    b = flag(2)
+    c = flag(3)
+    d = flag(4)
+    l0 = (1 if d else 2) if c else (3 if d else 4)
+    l1 = (5 if d else 6) if c else (7 if d else 8)
+    r0 = (9 if d else 10) if c else (11 if d else 12)
+    r1 = (13 if d else 14) if c else (15 if d else 16)
+    x = (l0 if b else l1) if a else (r0 if b else r1)
+    if x == 99:
+        assert True
+`,
+		})["test_a"]
+		if len(budgetExhausted.Paths) != 2 {
+			t.Errorf("budget-exhausted nested guards: got %d paths, want 2 (conservative unknown)", len(budgetExhausted.Paths))
+		}
+	})
 }
 
 func TestKnownTypeIsInstance(t *testing.T) {

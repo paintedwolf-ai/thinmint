@@ -27,26 +27,49 @@ func symbol(op syntax.Operator) string {
 	return string(op)
 }
 
+// maxTruthSplits caps the total number of case-splits in bothArmsAgree across
+// one truth query so independent or nested guarded values cannot recurse
+// without bound or enumerate exponentially.
+const maxTruthSplits = 8
+
 // truth says whether a value is true in a condition on this path.
 func (w *state) truth(p *path, v *graph.Value) (is, known bool) {
-	return truths{w, p, map[*graph.Value]answered{}}.of(v)
+	return w.newTruths(p, nil).of(v)
+}
+
+func (w *state) newTruths(p *path, assumed map[*graph.Value]bool) truths {
+	budget := maxTruthSplits
+	return truths{
+		state:   w,
+		path:    p,
+		known:   map[*graph.Value]answered{},
+		assumed: assumed,
+		budget:  &budget,
+	}
 }
 
 // truths reads conditions that share parts on one path, each part once.
 type truths struct {
 	*state
-	path  *path
-	known map[*graph.Value]answered
+	path    *path
+	known   map[*graph.Value]answered
+	assumed map[*graph.Value]bool
+	budget  *int
 }
 
 type answered struct{ is, known bool }
 
 func (t truths) of(v *graph.Value) (is, known bool) {
-	a, ok := t.known[v]
-	if !ok {
-		a.is, a.known = t.read(t.path, v)
-		t.known[v] = a
+	if is, ok := t.assumed[v]; ok {
+		return is, true
 	}
+	if a, ok := t.known[v]; ok {
+		return a.is, a.known
+	}
+	t.known[v] = answered{}
+	var a answered
+	a.is, a.known = t.read(t.path, v)
+	t.known[v] = a
 	return a.is, a.known
 }
 
@@ -117,16 +140,35 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 }
 
 // bothArmsAgree reports whether expr evaluates to the same known truth value
-// regardless of whether cond is true or false.
+// regardless of whether cond is true or false. Assumed conditions accumulate
+// monotonically and total splits across the query are capped by budget.
 func (t truths) bothArmsAgree(p *path, expr, cond *graph.Value) (is, known bool) {
-	if ans, already := t.known[cond]; already && ans.known {
+	if _, already := t.assumed[cond]; already {
 		return false, false
 	}
-	tTrue, kTrue := (truths{t.state, p, map[*graph.Value]answered{cond: {true, true}}}).of(expr)
+	if t.budget == nil || *t.budget <= 0 {
+		return false, false
+	}
+	*t.budget--
+	with := func(val bool) truths {
+		next := make(map[*graph.Value]bool, len(t.assumed)+1)
+		for k, v := range t.assumed {
+			next[k] = v
+		}
+		next[cond] = val
+		return truths{
+			state:   t.state,
+			path:    p,
+			known:   map[*graph.Value]answered{},
+			assumed: next,
+			budget:  t.budget,
+		}
+	}
+	tTrue, kTrue := with(true).of(expr)
 	if !kTrue {
 		return false, false
 	}
-	tFalse, kFalse := (truths{t.state, p, map[*graph.Value]answered{cond: {false, true}}}).of(expr)
+	tFalse, kFalse := with(false).of(expr)
 	if kFalse && tTrue == tFalse {
 		return tTrue, true
 	}
@@ -190,7 +232,7 @@ func (t truths) on(p *path, v *graph.Value) *graph.Value {
 // on is what a value is on a path. The result of a call that was entered is what
 // the function had.
 func (w *state) on(p *path, v *graph.Value) *graph.Value {
-	return (truths{w, p, map[*graph.Value]answered{}}).on(p, v)
+	return w.newTruths(p, nil).on(p, v)
 }
 
 // composed says that a value is a condition made of two others.

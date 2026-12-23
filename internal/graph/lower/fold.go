@@ -349,8 +349,8 @@ func (w *state) impliedBy(p *path, guard *graph.Value, truth bool) (cond *graph.
 	if c == nil {
 		return nil, false, false
 	}
-	tTrue, kTrue := (truths{w, p, map[*graph.Value]answered{c: {true, true}}}).of(guard)
-	tFalse, kFalse := (truths{w, p, map[*graph.Value]answered{c: {false, true}}}).of(guard)
+	tTrue, kTrue := w.newTruths(p, map[*graph.Value]bool{c: true}).of(guard)
+	tFalse, kFalse := w.newTruths(p, map[*graph.Value]bool{c: false}).of(guard)
 	trueFits := !kTrue || tTrue == truth
 	falseFits := !kFalse || tFalse == truth
 	switch {
