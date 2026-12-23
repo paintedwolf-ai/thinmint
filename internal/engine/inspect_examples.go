@@ -26,7 +26,8 @@ type ExampleFailure struct {
 }
 
 // blockers names what was unknown while a rule was evaluated: the answers of
-// facts, and the parts of the model that are not complete.
+// facts, the parts of the model that are not complete, and why a match was
+// withheld.
 type blockers map[string]bool
 
 func (b blockers) note(fact func(string, []any) query.Truth) func(string, []any) query.Truth {
@@ -282,6 +283,12 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					dummyReport.collect(g, a, res)
 					if dummyReport.Run.Unknown > 0 {
 						ruleUnknown = true
+						for _, reason := range g.Reasons {
+							blocked[reason] = true
+						}
+						if len(g.Reasons) == 0 && len(blocked) == 0 {
+							blocked["whether another result passes every check"] = true
+						}
 					}
 				}
 			}

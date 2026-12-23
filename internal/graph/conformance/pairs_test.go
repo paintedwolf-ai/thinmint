@@ -272,6 +272,9 @@ func TestConformancePairs(t *testing.T) {
 	wrong := map[string]engine.ExampleFailure{}
 	for _, f := range rep.Failures {
 		wrong[f.Example] = f
+		if f.Got == "unknown" && strings.TrimSpace(strings.TrimPrefix(f.Detail, "not known:")) == "" {
+			t.Errorf("%s: unknown, and nothing says why", f.Example)
+		}
 	}
 	for id, c := range cases {
 		got, detail := c.Expect[0], ""
