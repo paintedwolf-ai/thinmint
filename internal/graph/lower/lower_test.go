@@ -106,9 +106,9 @@ func TestRowsAfterTheBound(t *testing.T) {
 	}
 }
 
-// Late dependency fan-out (verify.go calls), last-step overshoot (finish.go),
-// and subtests reaching the work budget each record the named work limit and
-// mark the test incomplete.
+// Late dependency fan-out on recorded double calls, last-step overshoot at
+// finalization, and subtests reaching the work budget each record the named
+// work limit and mark the test incomplete.
 func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 	read := func(path, text string, budget int) []*graph.Test {
 		t.Helper()
@@ -136,27 +136,41 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 		// Set budget strictly below final Work so the final step overshoots
 		// without another AST node following it.
 		limited := read("test_a.py", text, full[0].Cost.Work-1)
+		if len(limited) != 1 {
+			t.Fatalf("got %d tests, want 1", len(limited))
+		}
 		got := limited[0]
 		if !slices.Contains(got.Cost.Limits, workLimit) || !got.Incomplete() || !slices.Contains(got.Reasons, workLimit) {
 			t.Errorf("last-step overshoot not recorded: cost=%+v incomplete=%v reasons=%v", got.Cost, got.Incomplete(), got.Reasons)
 		}
 	})
 
-	t.Run("verify calls fan-out charges late deps and stops at budget", func(t *testing.T) {
-		text := "from unittest.mock import Mock\n\ndef test_a():\n    m = Mock()\n" +
-			strings.Repeat("    m(1)\n", 40) +
-			strings.Repeat("    assert m.call_count == 40\n", 10)
-		full := read("test_a.py", text, maxWork)[0]
-		oneRead := read("test_a.py", "from unittest.mock import Mock\n\ndef test_a():\n    m = Mock()\n"+
-			strings.Repeat("    m(1)\n", 40)+
-			"    assert m.call_count == 40\n", maxWork)[0]
-		if full.Cost.Work <= oneRead.Cost.Work {
-			t.Errorf("late mock.call_count deps did not increase Work: 10 reads=%d, 1 read=%d", full.Cost.Work, oneRead.Cost.Work)
+	t.Run("recorded call fan-out charges late deps and stops at budget", func(t *testing.T) {
+		const calls, reads = 40, 10
+		// Hold AST shape, call count, and check count constant; vary only whether
+		// the 40 calls reach the observed double m (400 late deps vs 0 late deps).
+		shape := func(callee string) string {
+			return "from unittest.mock import Mock\n\ndef test_a():\n    m = Mock()\n    other = Mock()\n" +
+				strings.Repeat("    "+callee+".send(1)\n", calls) +
+				strings.Repeat("    assert m.call_count == 40\n", reads)
 		}
-		mid := (oneRead.Cost.Work + full.Cost.Work) / 2
-		bounded := read("test_a.py", text, mid)[0]
-		if !slices.Contains(bounded.Cost.Limits, workLimit) || !bounded.Incomplete() {
-			t.Errorf("verify fan-out bypassed work limit: cost=%+v incomplete=%v", bounded.Cost, bounded.Incomplete())
+		control := read("test_a.py", shape("other"), maxWork)[0]
+		fanout := read("test_a.py", shape("m"), maxWork)[0]
+		if len(fanout.Values) != len(control.Values) {
+			t.Fatalf("shape mismatch: fanout values=%d, control values=%d", len(fanout.Values), len(control.Values))
+		}
+		if diff := fanout.Cost.Work - control.Cost.Work; diff < calls*reads {
+			t.Errorf("late dep charge diff = %d, want >= %d (control=%d, fanout=%d)", diff, calls*reads, control.Cost.Work, fanout.Cost.Work)
+		}
+		// At budget == control.Cost.Work, the control completes without hitting
+		// workLimit while the identical-shape fan-out hits workLimit.
+		controlAtBudget := read("test_a.py", shape("other"), control.Cost.Work)[0]
+		if slices.Contains(controlAtBudget.Cost.Limits, workLimit) {
+			t.Errorf("control unexpectedly hit work limit at its own cost: %+v", controlAtBudget.Cost)
+		}
+		fanoutAtBudget := read("test_a.py", shape("m"), control.Cost.Work)[0]
+		if !slices.Contains(fanoutAtBudget.Cost.Limits, workLimit) || !fanoutAtBudget.Incomplete() {
+			t.Errorf("fan-out bypassed work limit at control budget: cost=%+v incomplete=%v", fanoutAtBudget.Cost, fanoutAtBudget.Incomplete())
 		}
 	})
 
@@ -170,6 +184,9 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 			t.Fatalf("got %d tests, want 2", len(full))
 		}
 		bounded := read("a_test.go", text, full[0].Cost.Work/2)
+		if len(bounded) != 2 {
+			t.Fatalf("bounded run got %d tests, want 2 (parent and subtest)", len(bounded))
+		}
 		for _, x := range bounded {
 			if !slices.Contains(x.Cost.Limits, workLimit) || !x.Incomplete() {
 				t.Errorf("test %s missing work limit: cost=%+v incomplete=%v", x.Name, x.Cost, x.Incomplete())
