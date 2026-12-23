@@ -1206,3 +1206,17 @@ func TestReasonOfAPath(t *testing.T) {
 		}
 	}
 }
+
+// TestResourceMayFail tells a file, which can be missing, from a setting that
+// holds for a block. Neither is followed yet.
+func TestResourceMayFail(t *testing.T) {
+	for call, setup := range map[string]bool{"open(\"a\")": false, "warnings.catch_warnings()": true} {
+		test := lowered(t, map[string]string{"test_a.py": "import warnings\n\ndef test_it():\n    with " + call + ":\n        assert 1 == 1\n"})
+		if len(test.Operations) == 0 {
+			t.Fatalf("%s: no operation", call)
+		}
+		if op := test.Operations[0]; op.MockSetup != setup || op.Total || op.Pure || !op.Unknown {
+			t.Errorf("%s: setup %t, total %t, pure %t, unknown %t", call, op.MockSetup, op.Total, op.Pure, op.Unknown)
+		}
+	}
+}

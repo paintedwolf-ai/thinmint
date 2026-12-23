@@ -384,8 +384,8 @@ func TestPythonLibrary(t *testing.T) {
 		"expected failure":      {`pytest.xfail("why")`, "skip"},
 		"numpy's warnings":      {`testing.suppress_warnings("once")`, "scoped_state"},
 		"numpy's errors":        {`np.errstate(all="ignore")`, "scoped_state"},
-		"file":                  {`open("a", encoding="b")`, "scoped_state"},
-		"directory":             {`tempfile.TemporaryDirectory(prefix="a")`, "scoped_state"},
+		"file":                  {`open("a", encoding="b")`, "resource"},
+		"directory":             {`tempfile.TemporaryDirectory(prefix="a")`, "resource"},
 		"warnings":              {`warnings.catch_warnings(record=True)`, "scoped_state"},
 	})
 	method := "import unittest\n\nclass TestShop(unittest.TestCase):\n    def test_price(self, f):\n"
