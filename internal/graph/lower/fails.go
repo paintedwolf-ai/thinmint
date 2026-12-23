@@ -48,7 +48,11 @@ func (b *summarizer) named(source syntax.Node) resolve.Identity {
 	if source.Kind() == syntax.Call {
 		source = source.One(syntax.PartCallee)
 	}
-	return typed(b.Identity(source))
+	id := b.Identity(source)
+	if id.Outcome == resolve.Definite && id.Decl.Kind() != syntax.Class {
+		return resolve.Identity{}
+	}
+	return id
 }
 
 func (c call) throwsAt(op *graph.Operation, s *summary) {

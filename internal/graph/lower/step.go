@@ -224,14 +224,11 @@ func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
 // that is not fixed leaves both ways.
 func (r *reading) skip(s checks.Step) {
 	i := slices.IndexFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsCondition })
-	if s.Row.SkipWhen == "" {
+	if s.Row.SkipWhen == "" || i < 0 {
 		r.leave(leaving{by: bySkip, settled: true}, s.At)
 		return
 	}
-	var condition *graph.Value
-	if i >= 0 {
-		condition = r.valueOf(s.Operands[i].Node)
-	}
+	condition := r.valueOf(s.Operands[i].Node)
 	if fn := r.about[condition].runs; fn != nil {
 		condition = call{walker: r.walker, at: s.At}.enter(fn)
 	}

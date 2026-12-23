@@ -52,7 +52,7 @@ func (k kinds) accepts(types []syntax.Node, f failure) verdict {
 	}
 	best := no
 	for _, t := range types {
-		best = max(best, k.takes(typed(k.names.Identity(t)), f))
+		best = max(best, k.takes(k.names.Identity(t), f))
 	}
 	return best
 }
@@ -69,15 +69,6 @@ func (k kinds) acceptsNamed(names []string, types []syntax.Node, f failure) verd
 			func(n string) verdict { return k.below(n, name) }))
 	}
 	return best
-}
-
-// typed is an identity as the type of a failure. A variable or function that
-// gives one does not say which it is.
-func typed(id resolve.Identity) resolve.Identity {
-	if id.Outcome == resolve.Definite && id.Decl.Kind() != syntax.Class {
-		return resolve.Identity{}
-	}
-	return id
 }
 
 func (k kinds) takes(handler resolve.Identity, f failure) verdict {
@@ -168,7 +159,7 @@ func (k kinds) passes(never []string, expected []syntax.Node, f failure) verdict
 	asked := no
 	for _, t := range expected {
 		for _, n := range never {
-			asked = max(asked, k.isNamed(typed(k.names.Identity(t)), n))
+			asked = max(asked, k.isNamed(k.names.Identity(t), n))
 		}
 	}
 	return max(asked, yes-k.acceptsNamed(never, nil, f))
