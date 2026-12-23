@@ -5,11 +5,9 @@ pairs:
   positive:
     expect: [match]
     fails: LC07
-    waits: "after the switch: whether the result of a function can be empty"
   control:
     expect: [clear]
     fails: LC07
-    waits: "after the switch: whether the result of a function can be empty"
   unknown:
     expect: [unknown]
 - surface: ts
@@ -27,7 +25,6 @@ pairs:
   positive:
     expect: [match]
     fails: LC07
-    waits: "after the switch: whether the result of a function can be empty"
   control:
     expect: [clear]
   unknown:

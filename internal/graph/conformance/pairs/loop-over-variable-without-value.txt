@@ -5,7 +5,6 @@ pairs:
   positive:
     expect: [match]
     fails: LC07
-    waits: "after the switch: the zero value of a variable"
   control:
     expect: [clear]
   unknown:
