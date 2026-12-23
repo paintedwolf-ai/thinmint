@@ -106,10 +106,7 @@ func scanRealFixture(t *testing.T, files map[string]string, ruleSources []query.
 	if err != nil {
 		t.Fatalf("compile rules: %v", err)
 	}
-	fw, err := frameworks.Load("")
-	if err != nil {
-		t.Fatalf("load frameworks: %v", err)
-	}
+	fw := frameworks.Builtin()
 	origDir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)

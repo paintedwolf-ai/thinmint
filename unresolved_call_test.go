@@ -160,3 +160,41 @@ rules:
 		})
 	}
 }
+
+// A name that nothing declares leaves the test incomplete, and the report names
+// the place.
+func TestAnUndeclaredNameIsNamedAsTheReason(t *testing.T) {
+	const (
+		goHead = "package shop\n\nimport \"testing\"\n\n"
+		goTest = goHead + "func TestCharge(t *testing.T) {\n\tif charge(1) != 1 {\n\t\tt.Fatal()\n\t}\n}\n"
+		pyTest = "def test_charge():\n    assert charge(1) == 1\n"
+	)
+	for name, c := range map[string]struct {
+		files map[string]string
+		path  string
+		line  int // of the name, or 0 if it is declared
+	}{
+		"go undeclared":     {map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": goTest}, "shop_test.go", 6},
+		"go declared":       {map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": goTest + "\nfunc charge(n int) int { return n }\n"}, "shop_test.go", 0},
+		"python undeclared": {map[string]string{"test_shop.py": pyTest}, "test_shop.py", 2},
+		"python declared":   {map[string]string{"test_shop.py": pyTest + "\ndef charge(n):\n    return n\n"}, "test_shop.py", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			initFactTestRepo(t, c.files)
+			r, err := engine.Scan(bundledPlanForTests(t), engine.Options{Severity: "low", Diagnostics: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := requireSingleTest(t, name, r, true)
+			if d.Unresolved != (c.line > 0) {
+				t.Fatalf("incomplete is %v: %+v", d.Unresolved, d.Causes)
+			}
+			if c.line == 0 {
+				return
+			}
+			if len(d.Causes) != 1 || d.Causes[0].Reason == "" || d.Causes[0].Site.Path != c.path || d.Causes[0].Site.Line != c.line {
+				t.Errorf("the causes are %+v, want one at line %d of %s", d.Causes, c.line, c.path)
+			}
+		})
+	}
+}

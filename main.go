@@ -109,7 +109,7 @@ func run(args []string) error {
 		return err
 	}
 	rest := fs.Args()
-	conventions, err := frameworks.Load(*tables)
+	conventions, err := frameworks.Extended(*tables)
 	if err != nil {
 		return err
 	}

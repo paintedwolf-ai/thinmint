@@ -298,6 +298,25 @@ func TestCaughtAssertionPythonHandlerCompatibilityAndRethrow(t *testing.T) {
 		}
 	})
 
+	t.Run("assert_false_under_a_class_from_outside_is_unknown", func(t *testing.T) {
+		// The package errors is not part of the project. Refused may be a base of
+		// AssertionError or another name of it.
+		rep := scanBundledForCaught(t, map[string]string{
+			"test_py_outside.py": `from errors import Refused
+
+def test_caught_refused():
+    try:
+        assert False
+    except Refused:
+        pass
+`,
+		})
+		d := requireSingleTest(t, "py/outside", rep, true)
+		if hasRule(rep, "T624") || !d.Unresolved || len(d.Causes) == 0 {
+			t.Errorf("whether the handler takes it is not known, got T624=%v Unresolved=%v causes=%+v", hasRule(rep, "T624"), d.Unresolved, d.Causes)
+		}
+	})
+
 	t.Run("assert_false_rethrown_by_assertion_error_clears", func(t *testing.T) {
 		rep := scanBundledForCaught(t, map[string]string{
 			"test_py_rethrow.py": `def test_rethrow_assertion_error():
@@ -1266,18 +1285,18 @@ func TestT624EligibilityDerivedFromFrameworkContract(t *testing.T) {
 	// Custom conventions adding a throwing C++ assertion framework must make cpp
 	// eligible for T624 (producing missing_surface for cpp rather than bypassing it).
 	customTable := `framework: custom-cpp-throw
-failure_mode: throw
 surfaces: [cpp]
 bind:
   - import: custom_throw.hpp
+failure: throw
 names:
-  REQUIRE_THROW: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}
+  REQUIRE_THROW: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}]}
 `
 	tablePath := filepath.Join(t.TempDir(), "custom-cpp-throw.yaml")
 	if err := os.WriteFile(tablePath, []byte(customTable), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	customSet, err := frameworks.Load(tablePath)
+	customSet, err := frameworks.Extended(tablePath)
 	if err != nil {
 		t.Fatalf("load custom framework table: %v", err)
 	}

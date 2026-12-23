@@ -17,7 +17,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 | `Call` | `Operation`, `Check` (framework call) | One invocation of a local helper, production definition, double, or framework API. |
 | `Value` | `Value` | A literal, parameter, binding, projection, or call result with provenance and dependencies. |
 | `Effect` | `Effect` | A state mutation, mock configuration, or interaction observable across calls. |
-| `Role` | Framework table bindings (`internal/graph/frameworks`) | A typed framework table binding attaching check kind, operator, expected failure, settlement, double, wildcard, snapshot, tolerance, ambient read, or skip semantics to a call or attribute. |
+| `Role` | Framework table bindings (`internal/frameworks`) | A typed framework table binding attaching check kind, operator, expected failure, settlement, double, wildcard, snapshot, tolerance, ambient read, or skip semantics to a call or attribute. |
 | `Unknown` | `Unknown` (`Reason`, `Site`, `Extent`, `Call`, `Reach`) | A first-class limitation with `reason`, `site`, `extent` (`call`, `variable`, `construct`, `declaration`, `file`), and affected entities. |
 
 ## Three-Valued Semantics Under Unknown

@@ -1,45 +1,49 @@
 # Framework tables
 
-A framework table tells an adapter how to interpret a bound name. It cannot
-assign priority or emit findings. The [built-in tables](../internal/graph/frameworks/tables)
-ship with the binary. Use `thinmint frameworks` to list them or add a trusted
-file or directory with `--frameworks-file`. thinmint never discovers tables
-automatically in a scanned checkout. The report identifies the loaded set
-with `run.frameworks_digest`.
+A framework table says what the names of a library mean: which of them check
+something, what they compare, and what registers a test. It cannot assign priority or
+emit findings. The [built-in tables](../internal/frameworks/tables) ship with the
+binary, and `thinmint frameworks` lists them. The report identifies the set that was
+used with `run.frameworks_digest`.
 
-## Example
+## Adding your own
 
-Compare [Testify](../internal/graph/frameworks/tables/testify.yaml) and
-[Tape](../internal/graph/frameworks/tables/tape.yaml). For equality, Testify takes a testing
-handle followed by the expected and actual values. Tape uses the handle as
-the receiver and puts the actual value first. Both tables give the engine
-the same operand roles. A diagnostic message contributes no evidence about
-the result.
+Pass a file, or a directory with such files directly in it, with `--frameworks-file`.
+The files end in `.yaml`, `.yml` or `.json` and are not links. Your tables are added to
+the built-in ones. thinmint never looks for tables in a scanned checkout.
 
-## Fields
+```yaml
+framework: soup
+surfaces: [py]
+bind:
+- import: soup
+names:
+  assert_soup: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}]}
+```
+
+With this table, `assert_soup(bowl(1), 3)` counts as a check that the result of
+`bowl(1)` equals 3, if `assert_soup` is imported from `soup`. Without it the call is
+unresolved.
 
 | Field | Meaning |
 |---|---|
-| `framework` | Unique table name. |
-| `surfaces` | [Language surfaces](analysis.md#supported-surfaces) the table applies to. |
-| `bind` | One or more structures that establish the framework. Each names exactly one of `import`, `global`, `qualifier`, `receiver`, `handle`, `member` or `macro`. |
-| `names` | Name to entry. A name has no meaning without a binding. |
-| `unlisted` | Optional entry for names the table does not list. Receiver and qualifier bindings apply it only to names starting with their `prefix`. |
+| `framework` | A name of your own. Several of your files can share it. |
+| `surfaces` | The [language surfaces](analysis.md#supported-surfaces) that the table applies to. |
+| `bind` | Where the names come from, for example the module that is imported. |
+| `like` | A table of the same kind whose rows this one takes. `names` then holds only what differs. |
+| `names` | One row for each name. |
 
-Choose the narrowest binding that identifies the framework. A broad
-receiver convention can also match unrelated project methods. Verify
-both a bound call and a similar call with a different or shadowed binding.
+A table whose rows have an `effect` is about checks, any other about how tests are
+registered and run. One file holds one kind.
 
-An entry describes an effect, such as a check, failure, registration or
-change to scoped state. For checks, distinguish the comparison kind,
-operand roles and whether failure stops execution. For expected failures,
-identify which failure types are broad enough to accept unrelated errors.
-See the [table loader](../internal/graph/frameworks/frameworks.go) for accepted
-fields, effects and validation, and [pytest](../internal/graph/frameworks/tables/pytest.yaml)
-for examples of expected failures and lenient marks.
+It is an error if a table takes the `framework` or the file name of a built-in one, or
+has a row that a built-in table already has for the same binding. Two tables that say
+something else of one name would only make it unknown. New names of a module that a
+built-in table describes are fine, under a `framework` name of your own.
 
-## Structure that stays in code
+Choose the narrowest binding that identifies the library. Verify a bound call and a
+similar call whose name comes from somewhere else.
 
-Adapters resolve imports, receivers, handles, callbacks and macro operands.
-They also interpret control flow such as [Tape completion](web.md#tape).
-Changing a table alone cannot teach an adapter to parse a new construct.
+[Library and framework rows](frontend.md#library-and-framework-rows) describes every
+binding and field, [Check shapes](frontend.md#check-shapes) the rows of checks, and
+[Lifecycle](frontend.md#lifecycle) the rows that register tests.

@@ -75,7 +75,7 @@ func TestLanguagesCommand(t *testing.T) {
 
 	// Custom frameworks file appears in the output for its bound surface.
 	tablePath := filepath.Join(t.TempDir(), "soup.yaml")
-	table := "framework: soup\nsurfaces: [py]\nbind:\n  - import: soup\nnames:\n  assertSoup: {effect: check, kind: equal, operands: {actual: 0, expected: 1}}\n"
+	table := "framework: soup\nsurfaces: [py]\nbind: [{import: soup}]\nnames:\n  assertSoup: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}]}\n"
 	if err := os.WriteFile(tablePath, []byte(table), 0o600); err != nil {
 		t.Fatal(err)
 	}
