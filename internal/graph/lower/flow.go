@@ -18,28 +18,46 @@ type path struct {
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
-	turned    turned
+	turned    *turn
 }
 
-// turned is the condition that sent a path its way. Unlike a choice it stays
-// when nothing holds the value any more.
-type turned struct {
-	of          *graph.Value
-	truth, more bool // more: there were several, or paths that differ became one
+// turn is a condition that sent a path its way. Unlike a choice it stays when
+// nothing holds the value any more.
+type turn struct {
+	of     *graph.Value
+	truth  bool
+	before *turn
 }
 
-func (t turned) by(guard *graph.Value, truth bool) turned {
-	if t.of != nil || t.more {
-		return turned{more: true}
+// mixed stands for the turns of paths that became one though they differ.
+var mixed = &turn{}
+
+func (t *turn) same(o *turn) bool {
+	for t != o {
+		if t == nil || o == nil || t.of != o.of || t.truth != o.truth {
+			return false
+		}
+		t, o = t.before, o.before
 	}
-	return turned{of: guard, truth: truth}
+	return true
 }
 
-func (t turned) or(o turned) turned {
-	if t == o {
+func (t *turn) or(o *turn) *turn {
+	if t.same(o) {
 		return t
 	}
-	return turned{more: true}
+	return mixed
+}
+
+// without forgets a condition that turned out to be what a check states.
+func (t *turn) without(guard *graph.Value) *turn {
+	switch {
+	case t == nil || t == mixed:
+		return t
+	case t.of == guard:
+		return t.before
+	}
+	return &turn{t.of, t.truth, t.before.without(guard)}
 }
 
 // event is something that happened on a path: a *graph.Check, *graph.Operation,
@@ -427,7 +445,7 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 			a, b := p, p
 			a.choose(choice{of: guard, truth: true})
 			b.choose(choice{of: guard})
-			a.turned, b.turned = p.turned.by(guard, true), p.turned.by(guard, false)
+			a.turned, b.turned = &turn{guard, true, p.turned}, &turn{guard, false, p.turned}
 			yes.paths, no.paths = append(yes.paths, a), append(no.paths, b)
 		} else if is {
 			yes.paths = append(yes.paths, p)
