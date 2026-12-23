@@ -5,8 +5,10 @@ import (
 	"maps"
 	"os"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -126,31 +128,40 @@ func (m marked) follows(tests []*graph.Test) (verdict string, paths []string) {
 }
 
 // TestLoweringSources prints what the lowering and the rules say of each source.
+// It fails so that the table shows, since go test hides what a passing test prints.
 func TestLoweringSources(t *testing.T) {
-	plan, begun, wrong := *pairPlan(t), time.Now(), 0
-	for _, m := range markedSources(t) {
-		r, err := readCore(m.files)
-		if err != nil {
-			t.Errorf("SRC %s | %v", m.name, err)
-			continue
-		}
-		verdict, paths := m.follows(r.all())
-		if verdict != "ok" {
-			wrong++
-		}
-		line := fmt.Sprintf("SRC %s | ran %v | %s | paths %v | open: %s", m.name, m.ran, verdict, paths, r.reasons())
-		if time.Since(begun) > 6*time.Minute {
-			fmt.Println(line, "| rules not asked")
-			continue
-		}
-		live, _ := m.keeping(true)
-		line += " | LIVE " + m.asked(plan, live)
-		if dead, some := m.keeping(false); some {
-			line += " | DEAD " + m.asked(plan, dead)
-		}
-		fmt.Println(line)
+	plan, begun, sources := *pairPlan(t), time.Now(), markedSources(t)
+	lines, next := make([]string, len(sources)), make(chan int)
+	var all sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		all.Go(func() {
+			for i := range next {
+				lines[i] = sources[i].line(plan, time.Since(begun) < 6*time.Minute)
+			}
+		})
 	}
-	if wrong > 0 {
-		t.Errorf("%d sources have no path with just the checks that run", wrong)
+	for i := range sources {
+		next <- i
 	}
+	close(next)
+	all.Wait()
+	t.Errorf("no failure, only the table:\n%s", strings.Join(lines, "\n"))
+}
+
+func (m marked) line(plan query.Plan, ask bool) string {
+	r, err := readCore(m.files)
+	if err != nil {
+		return fmt.Sprintf("SRC %s | %v", m.name, err)
+	}
+	verdict, paths := m.follows(r.all())
+	line := fmt.Sprintf("SRC %s | ran %v | %s | paths %v | open: %s", m.name, m.ran, verdict, paths, r.reasons())
+	if !ask {
+		return line + " | rules not asked"
+	}
+	live, _ := m.keeping(true)
+	line += " | LIVE " + m.asked(plan, live)
+	if dead, some := m.keeping(false); some {
+		line += " | DEAD " + m.asked(plan, dead)
+	}
+	return line
 }
