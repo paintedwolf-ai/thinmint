@@ -484,7 +484,7 @@ func (c *checker) tests(r *rule, tests []*test) error {
 				return r.at.Errorf("%q is not in reserved", w)
 			}
 		}
-		names := slices.Concat(t.Kind, t.Parent)
+		names := slices.Concat(t.Kind, t.Parent, t.Touches)
 		if t.Nearest != nil {
 			names = slices.Concat(names, t.Nearest.Of, t.Nearest.Is)
 		}

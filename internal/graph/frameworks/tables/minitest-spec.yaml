@@ -1,5 +1,6 @@
 # Minitest::Spec expectations: _(actual).must_* and actual.must_* / wont_*.
 # Receiver is actual at position 0, followed by expected and optional message.
+# must_throw catches a thrown symbol, not an exception, so it is a condition.
 framework: minitest-spec
 failure_mode: throw
 surfaces: [rb]
@@ -30,7 +31,7 @@ names:
   must_be_kind_of: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, fatal: true}
   wont_be_kind_of: {effect: check, kind: type, operands: {actual: 0, expected: 1, message: 2}, negate: true, fatal: true}
   must_raise: {effect: check, kind: throws, rest: true, fatal: true}
-  must_throw: {effect: check, kind: throws, rest: true, fatal: true}
+  must_throw: {effect: check, kind: condition, rest: true, fatal: true}
   must_be: {effect: check, kind: condition, rest: true, fatal: true}
   wont_be: {effect: check, kind: condition, rest: true, fatal: true}
   must_respond_to: {effect: check, kind: condition, rest: true, fatal: true}
