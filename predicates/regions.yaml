@@ -66,27 +66,41 @@ predicates:
               call: [check.in_handler_or_cleanup, t, c]
           - fact: [all_paths_exit_before, t, c]
 # check.left_before(t, c): Every successful path leaves the block that the check
-# is in before it gets there, such as by the failure that the block expects.
+# is in before it gets there, such as by the failure that the block expects. A
+# check that always fails there decides the test, as the mark of a missing throw.
 - name: check.left_before
   params:
   - t: Test
   - c: Check
   where:
-    every:
-      from: t.paths
-      as: p
-      where:
-        any:
-        - not:
-            call: [path.successful, t, p]
-        - all:
+    all:
+    - exists:
+        from: t.paths
+        as: p
+        where:
+          all:
+          - fact: [contains, p.checks, c]
           - not:
-              fact: [contains, p.checks, c]
-          - exists:
-              from: p.exits
-              as: ex
-              where:
-                fact: [precedes_in_region, ex, c]
+              exists:
+                from: p.exits
+                as: ex
+                where:
+                  fact: [exit_check, ex, c]
+    - every:
+        from: t.paths
+        as: p
+        where:
+          any:
+          - not:
+              call: [path.successful, t, p]
+          - all:
+            - not:
+                fact: [contains, p.checks, c]
+            - exists:
+                from: p.exits
+                as: ex
+                where:
+                  fact: [precedes_in_region, ex, c]
 - name: check.reachable
   params:
   - t: Test
