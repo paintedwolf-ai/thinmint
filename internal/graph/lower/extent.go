@@ -41,8 +41,7 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 }
 
 // answersFor says that a check asks how each call in a region ends: the region is
-// a block that expects a failure, a branch or a loop in it, or the function that
-// is written in its place.
+// a block that expects a failure, or a branch or a loop in it.
 func answersFor(in *graph.Region) bool {
 	for in != nil && partOf(in) {
 		in = in.Parent
@@ -50,11 +49,8 @@ func answersFor(in *graph.Region) bool {
 	return in != nil && in.Kind == "expected_failure"
 }
 
-// partOf says that code in a region belongs to the region around it. A helper
-// that is entered from a block has left a call there.
-func partOf(in *graph.Region) bool {
-	return in.Kind == "branch" || in.Kind == "loop" || in.Kind == "helper" && in.Parent != nil && in.Parent.Kind == "expected_failure" && len(in.Parent.Operations) == 0
-}
+// partOf says that code in a region belongs to the region around it.
+func partOf(in *graph.Region) bool { return in.Kind == "branch" || in.Kind == "loop" }
 
 // gather gives a block the calls of the regions that belong to it.
 func gather(block *graph.Region, regions []*graph.Region) {
