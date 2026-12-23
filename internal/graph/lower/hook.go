@@ -72,9 +72,9 @@ func (c call) runs() {
 }
 
 // afterwards runs the test and then what its code registered for the end.
-func (w *walker) afterwards(at syntax.Node, run func()) {
+func (w *walker) afterwards(run func()) {
 	base := w.fork()
-	out := w.watch(at, run)
+	out := w.exits(run)
 	if !w.hooked {
 		w.out = append(w.out, out...)
 		return
