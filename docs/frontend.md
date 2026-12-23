@@ -194,7 +194,11 @@ checks are check rows.
 
 `Extended(path)` adds the tables of a user: one file, or the files directly in a
 directory. A table whose rows have an `effect` is about checks, any other about the
-lifecycle. It can be `like` a built-in table of its kind, and cannot have its name.
+lifecycle. It can be `like` a built-in table of its kind. It cannot have the file name
+of one, name a `framework` that comes with thinmint, or have a row that a built-in
+table has for the same binding. Each of these is an error, since two tables that say
+something else of one name would only make it unknown. A new name of a module that a
+built-in table describes is fine.
 
 ```go
 package checks

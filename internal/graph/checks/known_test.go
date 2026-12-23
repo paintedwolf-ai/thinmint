@@ -62,7 +62,8 @@ func TestAssumesNoMatcher(t *testing.T) {
 		`text`:           true,
 		`box`:            true,
 		`count()`:        true,
-		`s.T()`:          true, // a table says its type, which could be that of a matcher
+		`s.T()`:          true, // a row says its type, and not that it is no matcher
+		`acme.Three()`:   true,
 	} {
 		tree, err := syntax.Parse("shop_test.go", st.Surface(t, "go"), []byte(strings.Replace(mockTest, "HERE", source, 1)))
 		if err != nil {

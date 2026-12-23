@@ -67,10 +67,12 @@ func TestExtendedRejects(t *testing.T) {
 		files map[string]string
 		err   string
 	}{
-		"name of a built-in table": {map[string]string{"testify.yaml": soupChecks}, "there is another table checks/testify"},
-		"one name in two formats":  {map[string]string{"soup.yaml": soupChecks, "soup.yml": soupChecks}, "there is another table checks/soup"},
-		"both kinds in one file":   {map[string]string{"soup.yaml": soupChecks + "  It: {registers: test, by: call}\n"}, `unknown key "registers"`},
-		"no table":                 {map[string]string{"soup.txt": soupChecks}, "bundle needs"},
+		"name of a built-in table":      {map[string]string{"testify.yaml": soupChecks}, "there is another table checks/testify"},
+		"one name in two formats":       {map[string]string{"soup.yaml": soupChecks, "soup.yml": soupChecks}, "there is another table checks/soup"},
+		"both kinds in one file":        {map[string]string{"soup.yaml": soupChecks + "  It: {registers: test, by: call}\n"}, `unknown key "registers"`},
+		"framework of a built-in table": {map[string]string{"soup.yaml": strings.Replace(soupChecks, "framework: soup", "framework: testify", 1)}, `"testify" is a framework that comes with thinmint`},
+		"row of a built-in table":       {map[string]string{"soup.yaml": strings.NewReplacer("example.com/soup", "github.com/stretchr/testify/assert", "Eq", "Equal").Replace(soupChecks)}, "the built-in table testify has this row already: checks go import github.com/stretchr/testify/assert Equal"},
+		"no table":                      {map[string]string{"soup.txt": soupChecks}, "bundle needs"},
 	} {
 		if _, err := Extended(directory(t, c.files)); err == nil || !strings.Contains(err.Error(), c.err) {
 			t.Errorf("%s: got %v, want %q", name, err, c.err)
