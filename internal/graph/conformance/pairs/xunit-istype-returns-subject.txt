@@ -1,0 +1,51 @@
+obligation: "The value a check returns is its subject."
+pairs:
+- surface: cs
+  rule: equal_to_production
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- cs/positive/Calc.cs --
+public static class Calc {
+  public static object f(int x) { return x + 2; }
+}
+-- cs/positive/XTests.cs --
+using Xunit;
+public class XTests {
+  [Fact] public void X() {
+    var got = Calc.f(1);
+    var v = Assert.IsType<int>(got);
+    Assert.Equal(3, v);
+  }
+}
+-- cs/control/Calc.cs --
+public static class Calc {
+  public static object f(int x) { return x + 2; }
+}
+-- cs/control/XTests.cs --
+using Xunit;
+public class XTests {
+  [Fact] public void X() {
+    var got = Calc.f(1);
+    var v = 3;
+    Assert.IsType<int>(got);
+    Assert.Equal(3, v);
+  }
+}
+-- cs/unknown/Calc.cs --
+public static class Calc {
+  public static object f(int x) { return x + 2; }
+}
+-- cs/unknown/XTests.cs --
+using Xunit;
+public class XTests {
+  [Fact] public void X() {
+    var got = Calc.f(1);
+    var v = Checked(got);
+    Assert.Equal(3, v);
+  }
+}
