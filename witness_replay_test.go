@@ -292,7 +292,7 @@ func TestIndexUnresolved(t *testing.T) {
 
 func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
 	files, cases := replayFixtures()
-	report := lossScan(t, nil, files)
+	report := lossScan(t, nil, supported(t, files))
 	shown := map[string][]string{}
 	for _, g := range report.Groups {
 		for _, f := range g.Findings {
@@ -314,6 +314,9 @@ func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
 		tests[d.Declaration.Path+"\x00"+d.Test] = d
 	}
 	for _, tc := range cases {
+		if whereOn(t, tc.path, tc.test) == nil {
+			continue
+		}
 		t.Run(tc.path+"/"+tc.test, func(t *testing.T) {
 			key := tc.path + "\x00" + tc.test
 			d, ok := tests[key]

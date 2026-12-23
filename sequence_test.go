@@ -85,7 +85,7 @@ it("hole",()=>{const x=process([1,,2]);expect(x).toHaveLength(3)})`
 			}
 		}
 	}
-	for _, lang := range append(surfacesOn("go", "py", "rs", "js", "ts", "tsx"), "typed") {
+	for _, lang := range append(surfacesOn(t, "go", "py", "rs", "js", "ts", "tsx"), "typed") {
 		if seen[lang] != 1 {
 			t.Errorf("missing %s in %v", lang, seen)
 		}

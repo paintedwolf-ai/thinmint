@@ -1129,6 +1129,7 @@ public class CartTest {
     }
 }
 `
+	endIfWaiting(t, map[string]string{"Cart.java": javaProd, "CartTest.java": javaTest})
 	if err := os.WriteFile(filepath.Join(repo, "Cart.java"), []byte(javaProd), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1287,6 +1288,7 @@ public class BoxTest {
     }
 }
 `
+	endIfWaiting(t, map[string]string{"Box.java": prodV1, "BoxTest.java": testV1})
 	if err := os.WriteFile(filepath.Join(repo, "Box.java"), []byte(prodV1), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1935,6 +1937,7 @@ test("local shadow after declaration", () => {
   expect(got).toHaveLength(2);
 });
 `
+	endIfWaiting(t, map[string]string{"cart.js": cartJS, "cart.test.js": testJS})
 	if err := os.WriteFile(filepath.Join(repo, "cart.js"), []byte(cartJS), 0o600); err != nil {
 		t.Fatal(err)
 	}

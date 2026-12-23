@@ -19,7 +19,7 @@ func endIfWaiting(t *testing.T, path string) {
 	if input(path, nil) {
 		t.Fatalf("a scan reads %s, whose language is not supported yet", path)
 	}
-	t.Skipf("waits for %s", u.Name)
+	t.Skipf("waits for %s: %s", u.Name, u.Reason)
 }
 
 func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {

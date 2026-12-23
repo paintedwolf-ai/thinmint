@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-
 	"os"
 	"os/exec"
 	"slices"
@@ -130,6 +129,7 @@ func TestBuiltinRulePairs(t *testing.T) {
 
 func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 	t.Helper()
+	pairs = slices.DeleteFunc(slices.Clone(pairs), func(c rulePair) bool { return whereOn(t, c.path, c.id) == nil })
 	cwd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)

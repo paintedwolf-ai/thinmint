@@ -32,6 +32,7 @@ fn unwrap_or_else_rooted_panic() {
     missing("a").unwrap_or_else(|| ::std::panic!("missing"));
 }
 `
+		inRust := whereOn(t, "pres.rs", "some_variant", "expect_some", "expect_none", "unwrap_or_else_rooted_panic")
 		pyProd := "def tag(text):\n    return str(text + \"!\")\n"
 		pyTest := "from prod import tag\ndef test_presence_alternatives():\n    assert tag(\"a\")\ndef test_exact_equality():\n    assert tag(\"a\") == \"a!\"\n"
 		if err := os.WriteFile(filepath.Join(dir, "pres.rs"), []byte(src), 0o600); err != nil {
@@ -52,8 +53,8 @@ fn unwrap_or_else_rooted_panic() {
 			t.Fatalf("idx.Add: %v", err)
 		}
 		tests := idx.Open().Tests("pres.rs")
-		if len(tests) != 4 {
-			t.Fatalf("expected 4 Rust tests, got %d", len(tests))
+		if len(tests) != len(inRust) {
+			t.Fatalf("expected %d Rust tests, got %d", len(inRust), len(tests))
 		}
 		wantCheck := map[string][2]string{
 			"some_variant":                {"variant", "Some"},
@@ -113,7 +114,7 @@ rules:
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chdir(orig) })
-		for _, name := range []string{"some_variant", "expect_some", "expect_none", "unwrap_or_else_rooted_panic"} {
+		for _, name := range inRust {
 			why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "P_PRESENCE_ALT", "pres.rs::"+name)
 			if err != nil {
 				t.Fatalf("ExplainRule(P_PRESENCE_ALT, %s): %v", name, err)

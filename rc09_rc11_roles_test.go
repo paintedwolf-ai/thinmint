@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -305,6 +307,12 @@ def test_pytest_raises_specific():
 		"test_raises.py::test_pytest_raises_broad",
 		"test_raises.py::test_pytest_raises_specific",
 	}
+	waits := map[string]bool{}
+	wantSelectors = slices.DeleteFunc(wantSelectors, func(selector string) bool {
+		path, name, _ := strings.Cut(selector, "::")
+		waits[selector] = whereOn(t, path, name) == nil
+		return waits[selector]
+	})
 	if rep.Run.Tests != len(wantSelectors) {
 		t.Fatalf("expected %d declarations discovered, got %d", len(wantSelectors), rep.Run.Tests)
 	}
@@ -354,6 +362,9 @@ rules:
 		{"test_raises.py::test_pytest_raises_specific", query.False},
 	}
 	for _, tc := range cases {
+		if waits[tc.sel] {
+			continue
+		}
 		t.Run(tc.sel, func(t *testing.T) {
 			why, err := engine.ExplainRule(probePlan, engine.Options{}, "P_ROOT", tc.sel)
 			if err != nil {
