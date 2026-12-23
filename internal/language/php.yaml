@@ -16,6 +16,7 @@ rules:
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: reuses
+  scope.types: value
   import.path: {by: declared}
   import.binds: last
   import.conflict: {value: error, function: error, type: error, macro: error}
