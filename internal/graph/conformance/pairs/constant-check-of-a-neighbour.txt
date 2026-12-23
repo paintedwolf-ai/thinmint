@@ -1,0 +1,66 @@
+obligation: "A check that always holds counts for the test that it stands in."
+pairs:
+- surface: py
+  rule: T405
+  target: "test_shop.py::TestShop::test_keep"
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    note: "what sold gives is not known"
+-- py/positive/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+-- py/positive/test_shop.py --
+import shop
+
+
+class TestShop:
+    def test_keep(self):
+        shop.keep(self)
+        assert True
+
+    def test_other(self):
+        assert shop.keep(2) == 1
+-- py/control/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+-- py/control/test_shop.py --
+import shop
+
+
+class TestShop:
+    def test_keep(self):
+        assert shop.keep(self) == 1
+
+    def test_other(self):
+        assert True
+-- py/unknown/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+-- py/unknown/test_shop.py --
+import vendor
+
+import shop
+
+
+class TestShop:
+    def test_keep(self):
+        assert vendor.sold(self)
+
+    def test_other(self):
+        assert True
