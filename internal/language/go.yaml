@@ -28,6 +28,7 @@ rules:
   member.self: {}
   member.open: "yes"
   member.dynamic: []
+  member.setters: []
   member.enter: ""
   member.private: ""
   member.accessor: none

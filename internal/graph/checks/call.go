@@ -20,6 +20,7 @@ type call struct {
 	asked      []string             // the later links that the row asks for
 	opened     map[syntax.Node]bool // the arguments of which the row asks for a member
 	parameters []string             // their names, if the row lists them
+	optional   []int                // the places where a null is no argument
 }
 
 func newCall(r *reader, l link) *call {
@@ -199,6 +200,15 @@ func (c *call) positional() (out []syntax.Node, whole bool) {
 		}
 		out[at] = a
 	}
+	for _, at := range c.optional {
+		if at >= len(out) || !out[at].Valid() {
+			continue
+		}
+		if k, ok := c.constant(value(out[at])); ok && k.Literal.Form == "null" {
+			c.claimed[out[at]] = true
+			out[at] = syntax.Node{}
+		}
+	}
 	return out, whole
 }
 
@@ -297,7 +307,7 @@ func (c *call) facts() frameworks.Call {
 		Block: c.node.Kind() == syntax.Call && c.node.One(syntax.PartBlock).Valid(),
 		Type: func(position int) frameworks.ArgumentType {
 			if position >= len(positional) || !positional[position].Valid() {
-				if whole && c.parameters != nil {
+				if whole && (c.parameters != nil || position < len(positional)) {
 					return frameworks.NoArgument
 				}
 				return ""

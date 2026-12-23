@@ -53,7 +53,7 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 		}
 		if key := e.One(syntax.PartKey); key.Valid() {
 			c, ok := q.constant(key, busy)
-			if key.Kind() == syntax.Name && n.Attr(syntax.AttrForm) == "record" {
+			if key.Kind() == syntax.Name && (n.Attr(syntax.AttrForm) == "record" || q.recordType(n).Valid()) {
 				c, ok = Constant{At: key, Literal: syntax.LiteralValue{Form: "text", Value: key.Name(), Complete: true}}, true
 			}
 			if !ok || len(out.Keys) < len(out.Items) {
@@ -170,11 +170,16 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 		if others, known := q.replacements(n, b); len(others) > 0 || !known {
 			return Constant{}, false
 		}
+		set, assumed := q.setByName(b)
+		if set {
+			return Constant{}, false
+		}
+		q.relied = also(q.relied, assumed)
 	}
-	if c.Items == nil {
-		return c, true
+	if c.Items == nil && (ds[0].kind == constant || !q.copies(n, language.Record)) {
+		return c, true // no method can change it
 	}
-	return q.receives(b, ds[0], c)
+	return q.receives(n, b, ds[0], c)
 }
 
 // keeps reports whether the language stops every later assignment, and no
