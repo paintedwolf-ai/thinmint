@@ -478,6 +478,7 @@ p.h()  #? p.h
 
 === star with __all__ that is extended, of a name bound again
 is: m.py:4 function
+today: unknown
 --- m.py
 __all__ = []
 __all__ += ['h']
