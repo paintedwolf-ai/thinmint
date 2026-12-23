@@ -129,7 +129,7 @@ func (l *Lowerer) running(found []*lifecycle.Test) *Lowerer {
 }
 
 // noting is the same with a record of what the answers rely on.
-func (l *Lowerer) noting(on *reliance) *Lowerer {
+func (l *Lowerer) noting(on *resolve.Assumptions) *Lowerer {
 	from := l.meanings
 	if r, ok := from.(relying); ok {
 		from = r.meanings
