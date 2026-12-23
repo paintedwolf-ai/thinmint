@@ -79,5 +79,5 @@ func (w *ways) mixIn(m *wayOut, into *env, s *slot) {
 // alike says that nothing but the variables tells two points on a path apart.
 func alike(a, b path) bool {
 	return a.seen == b.seen && a.defers == b.defers && a.pending == b.pending && a.unknown == b.unknown &&
-		a.failed == b.failed && a.swallowed == b.swallowed && a.handled == b.handled
+		a.failed == b.failed && a.swallowed == b.swallowed && a.handled == b.handled && a.mayCatch == b.mayCatch
 }

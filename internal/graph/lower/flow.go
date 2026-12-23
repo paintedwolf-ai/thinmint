@@ -18,6 +18,7 @@ type path struct {
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
+	mayCatch  bool     // it also stands for paths on which a handler took the failure of a call
 	turned    *turn
 }
 
@@ -169,23 +170,116 @@ func (f flow) live() bool { return len(f.paths) > 0 }
 type history struct {
 	next map[[2]int]int
 	ids  map[any]int
+	made []sequel     // by number, from 1, once index has run
+	bare map[int]bare // by number
+	took bool         // a handler took the failure of a call
 }
 
-func newHistory() *history { return &history{next: map[[2]int]int{}, ids: map[any]int{}} }
+// sequel is the event that made one sequence of another, or the number of
+// another sequence that it became one with.
+type sequel struct {
+	of   int
+	what any
+}
+
+func newHistory() *history {
+	return &history{next: map[[2]int]int{}, ids: map[any]int{}, bare: map[int]bare{}}
+}
 
 func (h *history) after(seen int, what any) int {
 	id, ok := h.ids[what]
 	if !ok {
 		id = len(h.ids) + 1
 		h.ids[what] = id
+		if c, ok := what.(caught); ok && c.exit.Implicit {
+			h.took = true
+		}
 	}
 	key := [2]int{seen, id}
 	n, ok := h.next[key]
 	if !ok {
 		n = len(h.next) + 1
 		h.next[key] = n
+		if h.made != nil {
+			h.made = append(h.made, sequel{seen, what})
+		}
 	}
 	return n
+}
+
+// index lists what made each sequence. Few tests need it, so it is made when one
+// asks for it first.
+func (h *history) index() {
+	if h.made != nil {
+		return
+	}
+	what := make([]any, len(h.ids)+1)
+	for w, id := range h.ids {
+		what[id] = w
+	}
+	h.made = make([]sequel, len(h.next))
+	for key, n := range h.next {
+		h.made[n-1] = sequel{key[0], what[key[1]]}
+	}
+}
+
+// bare is a sequence without the failures of calls that a handler took. open has
+// the failures that no handler has taken yet.
+type bare struct {
+	of   int
+	open []*graph.Exit
+}
+
+// plain is the number of a sequence without the failures of calls that a handler
+// took. A failure that none took stays, since it ends the test.
+func (h *history) plain(seen int) int {
+	b := h.without(seen)
+	for _, e := range b.open {
+		b.of = h.after(b.of, e)
+	}
+	return b.of
+}
+
+func (h *history) without(seen int) bare {
+	var after []int
+	var out bare
+	for n := seen; n > 0; n = h.made[n-1].of {
+		if known, ok := h.bare[n]; ok {
+			out = known
+			break
+		}
+		after = append(after, n)
+	}
+	for _, n := range slices.Backward(after) {
+		switch what := h.made[n-1].what.(type) {
+		case int:
+			other := h.without(what)
+			if other.of != out.of {
+				out.of = h.after(min(out.of, other.of), max(out.of, other.of))
+			}
+			for _, e := range other.open {
+				if !slices.Contains(out.open, e) {
+					out.open = append(slices.Clone(out.open), e)
+				}
+			}
+		case caught:
+			if what.exit.Implicit {
+				out.open = slices.DeleteFunc(slices.Clone(out.open), func(e *graph.Exit) bool { return e == what.exit })
+			} else {
+				out.of = h.after(out.of, what)
+			}
+		case *graph.Exit:
+			if what.Implicit {
+				out.open = append(slices.Clone(out.open), what)
+			} else {
+				out.of = h.after(out.of, what)
+			}
+		default:
+			out.of = h.after(out.of, what)
+		}
+		h.bare[n] = out
+	}
+	return out
 }
 
 // record adds an event to every path of the current flow.
@@ -255,7 +349,7 @@ func (w merging) merge(f flow) flow {
 		p.known = w.relevant(f.env, p.known, known)
 		k := w.likeness(p, p.known.id())
 		if i, ok := at[k]; ok {
-			out[i].last, out[i].turned = out[i].last.or(p.last), out[i].turned.or(p.turned)
+			out[i].last, out[i].turned, out[i].mayCatch = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch
 			continue
 		}
 		at[k] = len(out)
@@ -264,6 +358,9 @@ func (w merging) merge(f flow) flow {
 	for n := 0; n != len(out); {
 		n = len(out)
 		out = w.settle(out)
+	}
+	if len(out) > maxPaths && w.history.took {
+		out = w.withoutFailures(out)
 	}
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
@@ -274,6 +371,41 @@ func (w merging) merge(f flow) flow {
 		out = w.collapse(out)
 	}
 	return flow{out, f.env}
+}
+
+// withoutFailures lets a path on which no call failed also stand for those that
+// differ from it only in failures of calls that a handler took. It is only asked
+// where the paths are too many, since it forgets which calls these were.
+func (w merging) withoutFailures(paths []path) []path {
+	like := func(p path) likeness {
+		k := w.likeness(p, p.known.id())
+		k.seen, k.handled = w.history.plain(p.seen), false
+		return k
+	}
+	w.history.index()
+	at := map[likeness]int{}
+	for i, p := range paths {
+		if p.seen == w.history.plain(p.seen) {
+			at[like(p)] = i
+		}
+	}
+	stands := map[int]*path{}
+	out := make([]path, 0, len(paths)) // the ones that stand for others do not move
+	for i, p := range paths {
+		if of, ok := at[like(p)]; !ok || of == i {
+			out = append(out, p)
+			if ok {
+				stands[of] = &out[len(out)-1]
+			}
+		}
+	}
+	for i, p := range paths {
+		if of, ok := at[like(p)]; ok && of != i {
+			o := stands[of]
+			o.last, o.turned, o.mayCatch = o.last.or(p.last), o.turned.or(p.turned), true
+		}
+	}
+	return out
 }
 
 // collapse makes one path of all that can go on together. It holds what they
@@ -298,7 +430,7 @@ func (w merging) collapse(paths []path) []path {
 			o.unknown = true
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
 		}
-		o.last, o.known = o.last.or(p.last), w.shared(o.known, p.known)
+		o.last, o.known, o.mayCatch = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch
 		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
 		o.turned = o.turned.or(p.turned)
 		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
@@ -356,7 +488,7 @@ next:
 			if i, ok := at[k]; ok {
 				if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
 					out[i].known = w.without(out[i].known, o)
-					out[i].last, out[i].turned = out[i].last.or(p.last), out[i].turned.or(p.turned)
+					out[i].last, out[i].turned, out[i].mayCatch = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch
 					continue next
 				}
 			}
