@@ -30,7 +30,7 @@ const (
 func TestPytestRows(t *testing.T) {
 	t.Parallel()
 	readsSource(t, "py", pythonCall, nil, nil, map[string]reading{
-		"callable": {`pytest.raises(ValueError, f, 1)`, "must_fail(f applied:1 failure:ValueError)"},
+		"callable":   {`pytest.raises(ValueError, f, 1)`, "must_fail(f applied:1 failure:ValueError)"},
 		"deprecated": {`pytest.deprecated_call(f, 1)`, "must_have(f applied:1)?"},
 	})
 	readsSource(t, "py", pythonBlock, nil, nil, map[string]reading{
