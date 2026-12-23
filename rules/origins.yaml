@@ -41,6 +41,16 @@ rules:
             mock.return_value = "ready"
             assert mock() == "ready"
             mock.assert_called_once()
+  - name: py_other_value_control
+    surface: py
+    expect: clear
+    files:
+      test_t602.py: |
+        from unittest.mock import Mock
+        mock = Mock()
+        def test_mock_echo():
+            mock.return_value = "ready"
+            assert mock() == "done"
   - name: py_swapped_match
     surface: py
     expect: match
