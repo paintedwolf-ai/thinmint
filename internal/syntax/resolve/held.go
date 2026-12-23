@@ -51,7 +51,20 @@ func again(at, from syntax.Node) bool {
 			}
 		}
 	}
-	return false
+	around := at.Parent()
+	for up := around; up.Valid() && up.Kind() != syntax.Function && up.Kind() != syntax.Lambda; up = up.Parent() {
+		around = up
+	}
+	return jumpsAfter(around, at)
+}
+
+// jumpsAfter reports whether control can jump away after a place, and so go
+// back to a label in front of it. The tree does not say where a jump leads.
+func jumpsAfter(n, at syntax.Node) bool {
+	if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda || n.Span().End <= at.Span().End {
+		return false
+	}
+	return n.Kind() == syntax.Opaque && n.Has(syntax.IsJumps) || slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return jumpsAfter(c, at) })
 }
 
 func (h holding) shared(c Constant) Constant {
@@ -377,7 +390,11 @@ func (h holding) getsCopy(member syntax.Node) bool {
 		return false
 	}
 	t := receiver.One(syntax.PartType)
-	return t.Valid() && t.Attr(syntax.AttrForm) != "pointer"
+	if !t.Valid() || t.Attr(syntax.AttrForm) == "pointer" {
+		return false
+	}
+	of := h.identity(t)
+	return of.Outcome == Definite && of.Decl.Kind() == syntax.Class && of.Decl.Name() == lastName(t) && of.Decl.Attr(syntax.AttrForm) != "alias" // an alias can stand for a pointer
 }
 
 // selected is the same for a key or a place that is written out.

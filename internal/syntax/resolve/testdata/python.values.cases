@@ -1153,3 +1153,68 @@ class A:
 a = A()
 setattr(a, "n", 5)
 print(a.n) #? a.n
+
+=== member of a module that a function sets by its name
+constant: varies
+--- t.py
+import shop
+def put(m): setattr(m, "LIMIT", 5)
+put(shop)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module when a function sets another by its name
+constant: 3
+--- t.py
+import shop
+def put(m): setattr(m, "OTHER", 5)
+put(shop)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module that a function assigns
+constant: varies
+--- t.py
+import shop
+def put(m): m.LIMIT = 5
+put(shop)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module when a function assigns another
+constant: 3
+--- t.py
+import shop
+def put(m): m.OTHER = 5
+put(shop)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module set by a name in a list of arguments
+constant: varies
+--- t.py
+import shop
+rest = ("LIMIT", 5)
+setattr(shop, *rest)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== variable of a function beside a setattr that states nothing
+constant: 3
+--- t.py
+def f(*pair):
+    n = 3
+    setattr(*pair)
+    print(n) #? n
+class A: pass
+f(A, "n", 5)

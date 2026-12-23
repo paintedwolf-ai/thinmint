@@ -167,9 +167,14 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 		return Constant{}, false
 	}
 	if !ds[0].keeps() {
-		if others, known := q.replacements(n, b); len(others) > 0 || !known || q.setByName(b) {
+		if others, known := q.replacements(n, b); len(others) > 0 || !known {
 			return Constant{}, false
 		}
+		set, assumed := q.setByName(b)
+		if set {
+			return Constant{}, false
+		}
+		q.relied = also(q.relied, assumed)
 	}
 	if c.Items == nil && (ds[0].kind == constant || !q.copies(n, language.Record)) {
 		return c, true // no method can change it
