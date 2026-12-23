@@ -21,6 +21,7 @@ type summary struct {
 	defers    bool    // it holds code that runs when it ends
 	generates bool
 	writes    []resolve.Binding // variables outside it
+	thrown    []thrown
 }
 
 // summarized is a function under the framework that runs the test, which can
@@ -82,6 +83,7 @@ func (b *summarizer) read() {
 		b.visit(p)
 	}
 	b.visit(body)
+	b.out.thrown, _ = b.throwing(body)
 	touch := b.Touches(b.fn)
 	for _, w := range touch.Writes {
 		if !within(w.Scope, b.fn) {
