@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -40,7 +41,18 @@ it("changed",()=>{const old=render(1); expect(old).toEqual("ab")})`
 it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)})`
 		}
 	}
-	r := scanRevisions(t, base, now, "T654")
+	t.Run("undeclared", func(t *testing.T) {
+		for _, file := range []string{"render_test.go", "test_render.py"} {
+			staysOpen(t, scanRevisions(t, map[string]string{file: base[file]}, map[string]string{file: now[file]}, "T654"), "T654")
+		}
+	})
+	before, after := maps.Clone(base), maps.Clone(now)
+	for _, files := range []map[string]string{before, after} {
+		files["render.go"] = "package demo\nfunc render(n int) string { return \"abab\"[:2*n] }\n"
+		files["render.py"] = "def render(n):\n    return 'abab'[:2*n]\n"
+		files["test_render.py"] = "from render import render\n" + files["test_render.py"]
+	}
+	r := scanRevisions(t, before, after, "T654")
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			if !strings.Contains(strings.ToLower(g.Test), "render") || base[g.Declaration.Path] == "" || f.Witness == nil || len(f.Related) == 0 {

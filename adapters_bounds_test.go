@@ -1213,7 +1213,12 @@ def test_unchecked_middle_elif_with_else_fires(x):
     else:
         assert x > 1
 `
-		findings := scanSnippet(t, "test_elif_branches.py", src)
+		bare := scanSnippet(t, "test_elif_branches.py", src)
+		staysOpen(t, &bare, "T622")
+		findings := scanBundledAdapters(t, map[string]string{
+			"shop.py":               "def work(x):\n    return x\n",
+			"test_elif_branches.py": "import sys\nimport pytest\nfrom shop import work\n@pytest.fixture\ndef x():\n    return len(sys.argv)\n" + src,
+		})
 		if hasAdapterRule(findings, "test_one_elif_exhaustive", "T622") {
 			t.Errorf("exhaustive if/elif/else must NOT fire T622: %+v", findings)
 		}

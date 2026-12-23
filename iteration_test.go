@@ -114,9 +114,20 @@ func TestIterationShapes(t *testing.T) {
 func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}}}`,
 	}
 	files = supported(t, files)
+	t.Run("undeclared", func(t *testing.T) {
+		for name, src := range files {
+			one := map[string]string{name: src}
+			scanRevisions(t, one, one)
+			staysOpen(t, scanCurrent(t, engine.Options{Rules: []string{"T309"}}), "T309")
+		}
+	})
+	tests := len(files)
+	files["test_single.py"] = "from keep import keys, lookup\n" + files["test_single.py"]
+	files["keep.py"] = "import sys\ndef keys():\n    return sys.argv[1:]\ndef lookup(k):\n    return [k]\n"
+	files["list.go"] = "package p\nimport \"os\"\nfunc keys() []string { return os.Args[1:] }\nfunc lookup(k string) []string { return []string{k} }\n"
 	scanRevisions(t, files, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
-	if len(r.Groups) != len(files) {
+	if len(r.Groups) != tests {
 		t.Fatal(r.Groups)
 	}
 	for _, g := range r.Groups {

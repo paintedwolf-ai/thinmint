@@ -125,3 +125,23 @@ func scanInOwnRepository(t *testing.T, files map[string]string, check func(*engi
 	}
 	check(r)
 }
+
+// staysOpen fails unless the rule reports nothing and says that it does not know.
+// It is asked of sources that call a name which nothing declares.
+func staysOpen(t *testing.T, r *engine.Report, rule string) {
+	t.Helper()
+	open := false
+	for what := range r.Run.Unknowns.Open {
+		open = open || strings.HasPrefix(what, rule+": ")
+	}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == rule {
+				t.Errorf("%s reported in %s, though a call is not resolved", rule, g.Test)
+			}
+		}
+	}
+	if !open {
+		t.Errorf("%s does not say that it is open: %v", rule, r.Run.Unknowns.Open)
+	}
+}

@@ -50,6 +50,15 @@ func TestCallCompletionNeedsProof(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			header := "import pytest\nfrom prod import compute, opaque, index, divide, attribute, add, constant, empty\ndef local():\n    return elsewhere(1)\n@decorate\ndef wrapped():\n    return 1\n"
+			if tc.returns {
+				bare := lossScan(t, nil, map[string]string{"prod.py": throwEvidenceProduction, "test_a.py": header +
+					"def test_a(d, a, o):\n    try:\n        " + tc.stmt + "\n        return\n    except Exception:\n        pass\n    assert compute(1) == 2\n"})
+				staysOpen(t, bare, "T409")
+			}
+			for _, name := range []string{"d", "a", "o"} {
+				header += "@pytest.fixture\ndef " + name + "():\n    return away." + name + "\n"
+			}
+			header = "import away\n" + header
 			tried := lossScan(t, nil, map[string]string{"prod.py": throwEvidenceProduction, "test_a.py": header +
 				"def test_a(d, a, o):\n    try:\n        " + tc.stmt + "\n        return\n    except Exception:\n        pass\n    assert compute(1) == 2\n"})
 			if got := hasRule(tried, "T409") && hasRule(tried, "T702"); got != tc.returns {

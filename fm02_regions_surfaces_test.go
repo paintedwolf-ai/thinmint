@@ -747,14 +747,20 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 
 	// 1. Check nested in a branch within an uninvoked callback vs invoked & opaque controls.
 	t.Run("nested_branch_in_uninvoked_callback", func(t *testing.T) {
+		const production = "def f(n):\n    return n\n"
+		const supplied = "import sys\nimport pytest\nfrom prod import f\n@pytest.fixture\ndef flag():\n    return len(sys.argv)\n"
 		posFiles := map[string]string{
-			"test_uninv_nested.py": `def test_uninv_nested(flag):
+			"test_uninv_nested.py": supplied + `def test_uninv_nested(flag):
     x = f(1)
     def never_called():
         if flag:
             assert x == 3
 `,
 		}
+		bare := map[string]string{"test_uninv_nested.py": strings.TrimPrefix(posFiles["test_uninv_nested.py"], supplied)}
+		bareRep, _ := scanWithProbe(t, probePath, bare)
+		staysOpen(t, bareRep, "T409")
+		posFiles["prod.py"] = production
 		rep, probe := scanWithProbe(t, probePath, posFiles)
 		requireSingleTest(t, "uninv_nested/pos", rep, true)
 		gt := buildSingleGraphTest(t, "uninv_nested/pos", posFiles)
@@ -778,7 +784,8 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 
 		// Control: invoked helper clears T409 and agrees with IsIdle=false.
 		invFiles := map[string]string{
-			"test_inv_nested.py": `def verify(flag, x):
+			"prod.py": production,
+			"test_inv_nested.py": supplied + `def verify(flag, x):
     if flag:
         assert x == 3
 

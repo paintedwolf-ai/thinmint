@@ -20,7 +20,8 @@ def effect(n):
     log(n)
     return n*3+1
 `,
-		"test_math.py": `from lib import calc, fixed, effect
+		"test_math.py": `from unittest.mock import Mock
+from lib import calc, fixed, effect
 def test_mirror():
     x=2
     reference=x*3+1
@@ -82,6 +83,10 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
  it("reset",()=>{stub.mockReturnValue(2);stub.mockReset();expect(stub()).toBe(2)})`
 	}
 	files = supported(t, files)
+	t.Run("undeclared", func(t *testing.T) {
+		bare := map[string]string{"test_bare.py": "def test_configured():\n    stub=Mock(return_value=\"A\")\n    observed=stub(\"B\")\n    assert \"A\"==observed\n"}
+		staysOpen(t, scanRevisions(t, bare, bare, "T602"), "T602")
+	})
 	scanRevisions(t, files, files)
 	p := bundledPlanForTests(t)
 	r, err := engine.Scan(p, engine.Options{Severity: "low", Rules: []string{"T602", "T606"}})

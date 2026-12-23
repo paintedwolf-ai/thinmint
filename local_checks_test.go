@@ -21,6 +21,10 @@ func TestLocalObservationAfterSetup(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.ReplaceAll(tc.body, "CHECK", "assert 'red' in value")
 			files := map[string]string{"test_output.py": "def test_output():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"}
+			if tc.name == "capture" {
+				staysOpen(t, scanRevisions(t, map[string]string{"README": "x\n"}, files, "T307"), "T307")
+				files["test_output.py"] = "from away import config\n" + files["test_output.py"]
+			}
 			r := scanRevisions(t, map[string]string{"test_output.py": "def test_output():\n    pass\n"}, files, "T307")
 			if (len(r.Groups) > 0) != tc.hit || r.Run.Unresolved == 0 {
 				t.Fatalf("%+v %v", r.Run, r.Groups)
