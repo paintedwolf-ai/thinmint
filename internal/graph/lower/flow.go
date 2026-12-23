@@ -15,6 +15,7 @@ type path struct {
 	seen      int      // stands for the checks and exits so far, in order
 	pending   *waiting // the exits that wait while cleanup runs
 	unknown   bool     // the path may not be possible from some point on
+	doubted   bool     // reaching later checks depends on a doubtful handler or implicit throw
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
@@ -112,6 +113,10 @@ func (e *event) or(o *event) *event {
 // caught marks an earlier exit of the path as stopped by a handler, or replaced
 // by an exit of the cleanup it ran.
 type caught struct{ exit *graph.Exit }
+
+// doubted marks a check reached on a path only through a doubtful handler or
+// possible implicit throw.
+type doubted struct{ check *graph.Check }
 
 // choice is what holds on one path only: the truth of a condition, or which
 // value a joined value is.
@@ -290,6 +295,9 @@ func (w *ways) record(what any) {
 }
 
 func (w *ways) recordOn(p *path, what any) {
+	if c, ok := what.(*graph.Check); ok && p.doubted {
+		p.last = p.last.then(doubted{c})
+	}
 	p.last = p.last.then(what)
 	switch what.(type) {
 	case *graph.Check, *graph.Exit, caught:
@@ -324,13 +332,13 @@ type likeness struct {
 	seen, known        int
 	defers             *deferred
 	pending            *waiting
-	unknown            bool
+	unknown, doubted   bool
 	failed             int
 	swallowed, handled bool
 }
 
 func (m *memory) likeness(p path, known int) likeness {
-	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.failed, p.swallowed, p.handled}
+	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.doubted, p.failed, p.swallowed, p.handled}
 }
 
 // merging makes one path of those that nothing later can tell apart.
@@ -431,7 +439,7 @@ func (w merging) collapse(paths []path) []path {
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
 		}
 		o.last, o.known, o.mayCatch = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch
-		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
+		o.unknown, o.doubted, o.failed = o.unknown || p.unknown, o.doubted || p.doubted, min(o.failed, p.failed)
 		o.turned = o.turned.or(p.turned)
 		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
 	}
