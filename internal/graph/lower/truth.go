@@ -171,10 +171,11 @@ func compare(op string, x, y syntax.LiteralValue) (is, known bool) {
 
 // mayRunUserCode says that an operator can be defined by the type of an
 // operand. It may then throw.
-func (w *state) mayRunUserCode(n syntax.Node, op syntax.Operator, operands ...*graph.Value) {
-	if !slices.Contains(w.rules.OperatorUser, string(op)) {
+func (w *walker) mayRunUserCode(n syntax.Node, op syntax.Operator, operands ...*graph.Value) {
+	if !w.rules.OperatorUser.Has(string(op)) {
 		return
 	}
+	w.overloaded(n, string(op), operands...)
 	if slices.ContainsFunc(operands, func(v *graph.Value) bool { return w.about[v].literal == nil }) {
 		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, n, nil)
 	}

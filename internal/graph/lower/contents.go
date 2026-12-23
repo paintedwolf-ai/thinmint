@@ -310,7 +310,7 @@ func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 // forget drops what the paths know of the truth of an object, if that depends on
 // what is in it.
 func (w spread) forget(v *graph.Value) {
-	if !slices.Contains(w.rules.ValueFalsy, "empty_collection") && !slices.Contains(w.rules.OperatorUser, "truth") {
+	if !slices.Contains(w.rules.ValueFalsy, "empty_collection") && !w.rules.OperatorUser.Has("truth") {
 		return
 	}
 	for i := range w.now.paths {

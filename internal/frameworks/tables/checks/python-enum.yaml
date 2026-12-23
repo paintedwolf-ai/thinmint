@@ -1,0 +1,7 @@
+# https://docs.python.org/3/library/enum.html
+# These only mark a declaration, or add members that run nothing of a test.
+framework: python
+surfaces: [py]
+bind: [{import: enum}]
+names:
+  unique: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}

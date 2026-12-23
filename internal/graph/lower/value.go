@@ -140,7 +140,9 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Literal:
 		return w.literal(n, n.Literal())
 	case syntax.Template:
-		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
+		parts := w.all(n.All(syntax.PartParts))
+		w.overloaded(n, "text", parts...)
+		return w.expression(n, "interpolate", parts...)
 	case syntax.Collection:
 		return w.collection(n)
 	case syntax.Member:
@@ -515,6 +517,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		w.discover(s, v)
 		return v
 	}
+	if v := w.reads(n, object); v != nil {
+		return v
+	}
 	w.fails("null_member", n)
 	w.fails("member", n)
 	v := w.derived(n, "member", object)
@@ -537,6 +542,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	given := object
 	object = w.pointee(object)
 	keys := w.all(n.All(syntax.PartKeys))
+	w.overloaded(n, "index", object)
 	var held *graph.Value
 	name, ok := w.keyName(keys)
 	if ok {

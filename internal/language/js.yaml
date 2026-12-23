@@ -36,6 +36,7 @@ rules:
   member.setters: []
   member.names: {}
   member.enter: ""
+  member.exit: ""
   member.private: "#"
   member.accessor: declared
   member.promotes: none
@@ -63,7 +64,7 @@ rules:
     globalThis.Uint8Array: bytes
     globalThis.Buffer: bytes
   value.copies: []
-  operator.user: [loose_eq, loose_ne, lt, le, gt, ge, add, sub, mul, div, mod, pow, shl, shr, ushr, bit_and, bit_or, bit_xor, bit_not, neg, pos, text, iterate]
+  operator.user: {loose_eq: [], loose_ne: [], lt: [], le: [], gt: [], ge: [], add: [], sub: [], mul: [], div: [], mod: [], pow: [], shl: [], shr: [], ushr: [], bit_and: [], bit_or: [], bit_xor: [], bit_not: [], neg: [], pos: [], text: [], iterate: []}
   call.async: eager
   loop.single: item
   binding.success: []
