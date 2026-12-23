@@ -18,7 +18,7 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 	}
 	f := q.fileOf(b.Scope)
 	if b.Scope.Kind() == syntax.Module {
-		return nil, f.rules.ImportPath.By != language.Package || !q.setOnUnknown(b) // a module is a value there
+		return nil, f.rules.ImportPath.By != language.Package || len(q.setOnUnknown(b)) == 0 // a module is a value there
 	}
 	of := Identity{Outcome: Definite, Decl: b.Scope, itself: f.ordered()}
 	if n.Kind() == syntax.Member {
@@ -72,81 +72,234 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 	return out, known
 }
 
-// setOnUnknown reports whether an object that nothing identifies gets a member
-// of this name. The object can be the module.
-func (q *naming) setOnUnknown(b Binding) bool {
-	return slices.ContainsFunc(q.members[b.Name], func(w *decl) bool {
+// setOnUnknown lists the assignments of a member of this name to an object that
+// nothing identifies. The object can be the module or one of the class.
+func (q *naming) setOnUnknown(b Binding) []syntax.Node {
+	var out []syntax.Node
+	for _, w := range q.members[b.Name] {
 		on := w.said.One(syntax.PartObject)
-		return on.Valid() && q.fileOf(w.said).sees(q.fileOf(b.Scope)) && q.holder(on).Outcome == Unknown
-	})
+		if on.Valid() && q.fileOf(w.said).sees(q.fileOf(b.Scope)) && q.holder(on).Outcome == Unknown {
+			out = append(out, w.said)
+		}
+	}
+	return out
 }
 
-// setByName reports whether a call may give a member another value through its
-// name, as setattr(shop, "LIMIT", 5) and vars(shop)["LIMIT"] = 5 do. A call that states neither the name
-// nor the object could set any member, which the answer then assumes it does not.
-func (q *naming) setByName(b Binding) (set bool, assumed []Assumption) {
+// setByName lists the places that may give a member another value through its
+// name, as setattr(shop, "LIMIT", 5) and globals()["LIMIT"] = 5 do. One that
+// states neither the name nor the object could set any member, which the answer
+// then assumes it does not. within also asks for those that may change what
+// the value holds, as globals()["XS"].append(1) does.
+func (q *naming) setByName(b Binding, within bool) (at []syntax.Node, assumed []Assumption) {
 	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class && b.Scope.Kind() != syntax.Module {
-		return false, nil
+		return nil, nil
 	}
-	for _, setter := range q.fileOf(b.Scope).rules.MemberSetters {
-		for _, n := range q.words().all[setter[strings.LastIndex(setter, ".")+1:]] {
-			up := n.Parent()
-			member := up.Kind() == syntax.Member && up.One(syntax.PartName) == n
-			if member {
-				n = up
-			}
-			var object, name syntax.Node
-			switch {
-			case !strings.Contains(setter, "."):
-				if !member {
-					continue
+	rules := q.fileOf(b.Scope).rules
+	names := rules.MemberNames
+	for _, by := range []struct {
+		names []string
+		of    func(n syntax.Node, name string) (setting, bool)
+	}{
+		{rules.MemberSetters, func(n syntax.Node, _ string) (setting, bool) { return q.bySetter(n) }},
+		{names.Module, func(n syntax.Node, name string) (setting, bool) { return q.byNames(n, name, moduleNames, names) }},
+		{names.Scope, func(n syntax.Node, name string) (setting, bool) { return q.byNames(n, name, scopeNames, names) }},
+		{names.Object, func(n syntax.Node, name string) (setting, bool) { return q.byNames(n, name, objectNames, names) }},
+	} {
+		for _, name := range by.names {
+			for _, n := range q.mentions(name) {
+				s, ok := by.of(n, name)
+				switch {
+				case !ok, s.name != "" && s.name != b.Name, s.within && !within:
+				case s.of.Valid():
+					if q.related(s.of, b.Scope) {
+						at = append(at, n)
+					}
+				case s.elsewhere:
+				case s.name != "":
+					at = append(at, n)
+				default:
+					assumed = also(assumed, []Assumption{{Reason: SetsElsewhere, Name: b.Name, At: n}})
 				}
-				object = n.One(syntax.PartObject)
-			case q.identity(n).FullName() != setter:
-				continue
-			default:
-				object, name = setterArguments(n)
-			}
-			if name.Valid() && name.Kind() == syntax.Literal && name.Literal().Complete {
-				if name.Literal().Value != b.Name {
-					continue
-				}
-			} else {
-				name = syntax.Node{}
-			}
-			of := unknown(noType)
-			if object.Valid() {
-				of = q.holder(object)
-			}
-			switch {
-			case of.Outcome == Unknown && !name.Valid():
-				assumed = append(assumed, Assumption{Reason: SetsElsewhere, Name: b.Name, At: n})
-			case of.Outcome == Unknown, of.Outcome == Definite && q.related(of.Decl, b.Scope):
-				return true, nil
 			}
 		}
 	}
-	return false, assumed
+	return at, assumed
 }
 
-// setterArguments gives the object and the name that a call of a setter states.
-// Neither is Valid if the setter is only passed on.
-func setterArguments(setter syntax.Node) (object, name syntax.Node) {
-	call := setter.Parent()
-	if call.Kind() != syntax.Call || call.One(syntax.PartCallee) != setter {
-		return object, name
-	}
-	for i, arg := range call.All(syntax.PartArguments) {
-		switch {
-		case arg.Attr(syntax.AttrSpread) != "":
-			return object, name
-		case i == 0:
-			object = arg.One(syntax.PartValue)
-		case i == 1:
-			name = arg.One(syntax.PartValue)
+// setting is what may be set through a name.
+type setting struct {
+	name      string      // empty if it can be any
+	within    bool        // only what the value holds may change
+	of        syntax.Node // the module or class, not Valid if it is not known
+	elsewhere bool        // it is something outside the tree, or no module or class
+}
+
+func (s setting) on(of Identity) setting {
+	s.of, s.elsewhere = of.Decl, of.Outcome != Unknown && !of.Decl.Valid()
+	return s
+}
+
+// mentions lists the nodes that mean a function of the library, or a member if
+// the name states no module.
+func (q *naming) mentions(name string) []syntax.Node {
+	var out []syntax.Node
+	for _, n := range q.words().all[name[strings.LastIndex(name, ".")+1:]] {
+		up := n.Parent()
+		member := up.Kind() == syntax.Member && up.One(syntax.PartName) == n
+		if member {
+			n = up
+		}
+		if isMember(name) && member || !isMember(name) && q.identity(n).FullName() == name {
+			out = append(out, n)
 		}
 	}
-	return object, name
+	return out
+}
+
+// isMember reports whether a rule names a member, and no function of a module.
+func isMember(name string) bool { return !strings.Contains(name, ".") }
+
+// bySetter reads a call that is given an object and a name.
+func (q *naming) bySetter(n syntax.Node) (setting, bool) {
+	args, spread := argumentsOf(n)
+	if len(args) == 0 {
+		return setting{}, true
+	}
+	name := ""
+	if len(args) > 1 {
+		name = wordOf(args[1])
+	} else if !spread {
+		return setting{}, false
+	}
+	return setting{name: name}.on(q.holder(args[0])), true
+}
+
+type givenNames int
+
+const (
+	moduleNames givenNames = iota
+	scopeNames
+	objectNames
+)
+
+// byNames reads what is done with the map of all names that a function or
+// member gives. ok is false if it is only read.
+func (q *naming) byNames(n syntax.Node, giver string, whose givenNames, rules language.Names) (s setting, ok bool) {
+	if isMember(giver) {
+		if s, ok = setThrough(n, rules, false); ok {
+			s = s.on(q.holder(n.One(syntax.PartObject)))
+		}
+		return s, ok
+	}
+	call := n.Parent()
+	if call.Kind() != syntax.Call || call.One(syntax.PartCallee) != n {
+		return setting{}, true // whoever gets the function can call it
+	}
+	if s, ok = setThrough(call, rules, false); !ok {
+		return s, false
+	}
+	args, spread := argumentsOf(n)
+	switch whose {
+	case moduleNames:
+		s.of = q.fileOf(n).root
+		return s, true
+	case scopeNames:
+		s.of = scopeAround(n)
+		return s, len(args) == 0 && !spread && s.of.Valid()
+	}
+	if len(args) == 0 {
+		return s, spread
+	}
+	return s.on(q.holder(args[0])), true
+}
+
+// setThrough reads what is done with a map of names, or with what was read out
+// of one if held is set. ok is false if nothing can change.
+func setThrough(names syntax.Node, rules language.Names, held bool) (s setting, ok bool) {
+	up := names.Parent()
+	switch up.Kind() {
+	case syntax.Index:
+		if up.One(syntax.PartObject) != names {
+			break
+		}
+		if keys := up.All(syntax.PartKeys); len(keys) == 1 {
+			s.name = wordOf(keys[0])
+		}
+		if by, depth := target(up); by.Valid() {
+			s.within = depth > 0
+			return s, true
+		}
+		_, s.within = setThrough(up, rules, true)
+		return s, s.within
+	case syntax.Member:
+		name := up.One(syntax.PartName).Name()
+		if !slices.Contains(rules.Values, name) {
+			return s, !slices.Contains(rules.Reads, name)
+		}
+		s.within = true
+		call := up.Parent()
+		if call.Kind() != syntax.Call || call.One(syntax.PartCallee) != up {
+			return s, true
+		}
+		then, used := setThrough(call, rules, true)
+		if s.name = then.name; len(call.All(syntax.PartArguments)) > 0 {
+			s.name = ""
+			if args, _ := argumentsOf(up); len(args) > 0 {
+				s.name = wordOf(args[0])
+			}
+		}
+		return s, used
+	case syntax.Call:
+		return s, up.One(syntax.PartCallee) != names
+	case syntax.OperatorNode:
+		op := operator(up)
+		return s, op == syntax.OpAnd || op == syntax.OpOr || op == syntax.OpCoalesce
+	case syntax.Loop:
+		return s, held || up.One(syntax.PartOver) != names
+	case syntax.Block, syntax.Module, syntax.Template:
+		return s, false
+	}
+	return s, true
+}
+
+// argumentsOf lists the arguments of the call of a function, up to one that
+// stands for several. There are none if the function is only passed on.
+func argumentsOf(callee syntax.Node) (args []syntax.Node, spread bool) {
+	call := callee.Parent()
+	if call.Kind() != syntax.Call || call.One(syntax.PartCallee) != callee {
+		return nil, false
+	}
+	for _, arg := range call.All(syntax.PartArguments) {
+		if arg.Attr(syntax.AttrSpread) != "" {
+			return args, true
+		}
+		args = append(args, arg.One(syntax.PartValue))
+	}
+	return args, false
+}
+
+// wordOf is the text that a node writes out, or empty.
+func wordOf(n syntax.Node) string {
+	if n.Kind() != syntax.Literal || n.Literal().Form != "text" || !n.Literal().Complete {
+		return ""
+	}
+	return n.Literal().Value
+}
+
+// scopeAround is the class or file whose names a place adds to. In a function
+// it is not Valid.
+func scopeAround(n syntax.Node) syntax.Node {
+	for up := n.Parent(); up.Valid(); n, up = up, up.Parent() {
+		switch up.Kind() {
+		case syntax.Function, syntax.Lambda:
+			if up.One(syntax.PartBody) == n {
+				return syntax.Node{}
+			}
+		case syntax.Class, syntax.Module:
+			return up
+		}
+	}
+	return syntax.Node{}
 }
 
 // related reports whether two scopes are one, or one a class below the other.

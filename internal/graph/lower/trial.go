@@ -62,6 +62,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 		body = t.Declaration
 	}
 	w.unfollowed(t)
+	w.relies.add(t.Assumed...)
 	closing{w}.closes(body)
 	share(w.members, w.perhaps)
 	for _, one := range w.members {

@@ -117,8 +117,8 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 	ds := k.declarations(b)
 	if slices.ContainsFunc(ds, func(d *decl) bool { return !d.typ.Valid() && !d.keeps() }) {
 		others, known := k.replacements(n, b)
-		set, assumed := k.setByName(b)
-		if !known || set {
+		set, assumed := k.setByName(b, false)
+		if !known || len(set) > 0 {
 			return nil
 		}
 		k.relied = also(k.relied, assumed)

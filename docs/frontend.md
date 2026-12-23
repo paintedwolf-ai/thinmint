@@ -820,6 +820,7 @@ give the true answer or unknown.
 | `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. `later` lists what a function inside sees as well, because it runs when the rest has been declared: all of it in Python, and nothing in Java, where a lambda does not see a local declared below it. `owns` lists what hides an outer name in all of its scope, also where it has no value yet, as `let` does in JavaScript. With `itself`, a local is visible in its own value, as in C++. |
 | `scope.receiver` | declares, refers | What is a type argument of a receiver, as `T` in `func (l L[T])`? `declares`: the name of a type parameter. |
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
+| `scope.types` | declaration, value | What gives a variable its type if it states none? `declaration`: the first value, and later ones have to fit, as in Go. `value`: each value brings its own, so all have to agree. |
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
@@ -837,7 +838,8 @@ give the true answer or unknown.
 | `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. `getter` is the member of a value in a class body that gives what reading its name gives, as `__get__` does, and `getters` lists the types of the standard library that have it. |
 | `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
-| `member.setters` | list of names | Which functions set the member of an object whose name they are given, or give all its members to change? A name without a module is a member that does. |
+| `member.setters` | list of names | Which functions set the member of an object whose name they are given? |
+| `member.names` | lists of names for module, scope and object, of reads and of values | What gives all the names of something as a map, through which they can be set? `module` gives those of the file around the call, as `globals()` does, `scope` those of the class or file around it, and `object` those of the object it is given. `reads` lists the members of the map that change nothing, and `values` those that give out what the names hold: a list can then change there, and a number keeps its value. Code in a text, as in `exec("LIMIT = 5")`, is not read: a name that only such code sets keeps the value that the source gives it. |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
 | `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
 | `member.static` | shared, apart | Does an object also have the static members of its class? `apart`: neither side has those of the other, as in JavaScript and Ruby. |
@@ -920,8 +922,10 @@ copies of other packages under their import paths, such as Go's `vendor`. `tests
 lists the ends of file names that are only built with the tests beside them, so an
 importer does not see what they declare. `roots`
 names the directories that hold the packages of a project by convention of its tools,
-as `src` does in Python. A package in another directory that is not around the file is
-found too, and that the directory is searched is an assumption. `library` lists the modules that come with
+as `src` does in Python. The directory of the outermost package of a file is searched. A
+package in another directory is found too, and that the directory is searched is an
+assumption. It is none for a directory around the file whose `pyproject.toml`,
+`setup.cfg` or `setup.py` installs what is there. `library` lists the modules that come with
 the language, and the version the list is from. The name of such a package is known.
 With `used`, an import that a file does not use is an error. So the name of a package
 outside the tree is among the names that nothing else in the file explains. If the
@@ -1024,7 +1028,7 @@ wildcard imports, implicit imports.
   |---|---|---|
   | `error` | The source would be invalid, so nothing is assumed. | types and values in Java, C#, Kotlin, Swift and C++; C++ macros; every name in Rust and Go; JavaScript re-exports |
   | `overloads` | Both would be candidates and the arguments would choose. The identity carries an assumption that names the other import. | functions in Java, C#, Kotlin, Swift and C++ |
-  | `last` | The later import wins. If its names are not known, the name is unknown. | Python, Ruby |
+  | `last` | The later import wins, also over an earlier declaration. If its names are not known, the name is unknown. One case has an answer with an assumption that names the import: the name surely had a meaning before, the file is in the tree, and neither it nor a file it takes all names from writes the name anywhere. | Python, Ruby |
 
   Two known suppliers are unknown, unless the arguments fit only one.
 - A bare name that nothing supplies is external only if the surface declares it
@@ -1203,7 +1207,8 @@ assertEqual: {takes: {names: [first, second, msg]}, effect: check, kind: equal, 
 ```
 
 An argument with a label then stands at the position of its name, so operands give only
-the position. A label that is not in the list rules the row out. A function that takes any label,
+the position. A label that is not in the list rules the row out. A call that gives one parameter
+twice, by place and by name, cannot be made, so its operands are unknown, whatever stands there. A function that takes any label,
 such as one with `**kwargs`, has no `names`, and its rows give each place in full:
 `[{argument: 0}, {argument: spec}]`.
 

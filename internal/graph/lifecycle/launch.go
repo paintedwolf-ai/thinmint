@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -154,7 +155,7 @@ func (e *engine) addLaunches(t *syntax.Tree) {
 	e.scan.mu.Unlock()
 	l.once.Do(func() {
 		defer func() { l.failed = recover() }()
-		e.findLaunches(t.Root(), l.classes)
+		e.findLaunches(t.Root(), e.starters(t.Surface().Name), l.classes)
 	})
 	if l.failed != nil {
 		panic(l.failed) // no file may take the suites that were not found for ones that do not run
@@ -170,10 +171,27 @@ func keepFewest(in map[syntax.Node][]resolve.Assumption, class syntax.Node, assu
 	}
 }
 
+// starters lists what the calls that run a suite are named in the tables.
+func (e *reader) starters(surface string) []string {
+	var out []string
+	for _, t := range e.Tables() {
+		if !slices.Contains(t.Surfaces, surface) {
+			continue
+		}
+		for name, rows := range t.Lifecycle {
+			if slices.ContainsFunc(rows, runsClass) {
+				out = append(out, name[strings.LastIndex(name, ".")+1:])
+			}
+		}
+	}
+	return out
+}
+
 // findLaunches finds the classes that the calls in a node run as suites, with
-// their bases, whose tests run along.
-func (e *reader) findLaunches(n syntax.Node, out map[syntax.Node][]resolve.Assumption) {
-	if n.Kind() == syntax.Call && n.One(syntax.PartCallee).Valid() {
+// their bases, whose tests run along. What a member of another name is, it does
+// not ask: it reads every file that the suite can see.
+func (e *reader) findLaunches(n syntax.Node, starters []string, out map[syntax.Node][]resolve.Assumption) {
+	if at := n.One(syntax.PartCallee); n.Kind() == syntax.Call && at.Valid() && (at.Kind() != syntax.Member || slices.Contains(starters, at.One(syntax.PartName).Name())) {
 		callee := e.Identity(n.One(syntax.PartCallee))
 		if m, ok := e.Row(surface(n), callee); ok {
 			if r := e.roleOf(m, n, callee); runsClass(r.row) {
@@ -194,6 +212,6 @@ func (e *reader) findLaunches(n syntax.Node, out map[syntax.Node][]resolve.Assum
 		}
 	}
 	for _, c := range n.Children() {
-		e.findLaunches(c, out)
+		e.findLaunches(c, starters, out)
 	}
 }

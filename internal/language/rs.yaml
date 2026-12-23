@@ -11,6 +11,7 @@ rules:
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: new
+  scope.types: declaration
   scope.members: qualified
   scope.files: file
   scope.spaces: [method, type, macro]
@@ -139,6 +140,7 @@ rules:
   member.open: "yes"
   member.dynamic: [deref]
   member.setters: []
+  member.names: {}
   member.enter: ""
   member.private: ""
   member.accessor: none
