@@ -225,6 +225,11 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			return err
 		}
 	}
+	for i := range o.At {
+		if at := &o.At[i]; o.Role == AsTolerance && at.From == "value" && !at.Value.number() {
+			return n.Errorf("a tolerance is a number")
+		}
+	}
 	switch {
 	case o.Role == "":
 		return n.Errorf("an operand needs a role")
