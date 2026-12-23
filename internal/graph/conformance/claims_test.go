@@ -150,6 +150,11 @@ var claims = []claim{
 	{"one call in a function that is given", "py", "T626", "clear", "pytest.raises(Exception, lambda: work(1))"},
 	{"a type that is not known", "py", "T626", "unknown", "with pytest.raises(other.Exception):\n        prep()\n        work(1)"},
 	{"a narrow type of the language", "py", "T626", "clear", "with pytest.raises(ValueError):\n        prep()\n        work(1)"},
+	{"broad failure with competing calls and unresolved call", "py", "T626", "match", "with pytest.raises(Exception):\n        prep()\n        work(1)\n        other()"},
+	{"narrow failure with competing calls and unresolved call", "py", "T626", "clear", "with pytest.raises(ValueError):\n        prep()\n        work(1)\n        other()"},
+	{"unresolved failure type with competing calls and unresolved call", "py", "T626", "unknown", "with pytest.raises(other.Exception):\n        prep()\n        work(1)\n        other()"},
+	{"broad failure with inner doubtful handler", "py", "T626", "match", "with pytest.raises(Exception):\n        try:\n            raise ValueError('x')\n        except other.Error:\n            pass\n        prep()\n        work(1)"},
+	{"broad failure behind earlier doubtful handler", "py", "T626", "unknown", "try:\n        raise ValueError('x')\n    except other.Error:\n        pass\n    with pytest.raises(Exception):\n        prep()\n        work(1)"},
 
 	// A result of the code under test decides whether it is checked.
 	{"returns on a result", "go", "T623", "match", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
