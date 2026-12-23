@@ -1,0 +1,46 @@
+obligation: "An expected value that repeats the expression which the function returns repeats its mistakes too."
+pairs:
+- surface: py
+  rule: T606
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def bump(n):
+    more = n + 1
+    return more
+-- py/positive/test_a.py --
+from prod import bump
+
+
+def test_a():
+    x = 3
+    assert bump(x) == x + 1
+-- py/control/prod.py --
+def bump(n):
+    more = n + 1
+    return more
+-- py/control/test_a.py --
+from prod import bump
+
+
+def test_a():
+    x = 3
+    assert bump(x) == 4
+-- py/unknown/prod.py --
+from vendorlib import add
+
+
+def bump(n):
+    more = add(n, 1)
+    return more
+-- py/unknown/test_a.py --
+from prod import bump
+
+
+def test_a():
+    x = 3
+    assert bump(x) == x + 1

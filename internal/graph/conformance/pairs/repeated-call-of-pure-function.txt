@@ -1,0 +1,40 @@
+obligation: "Two calls with the same literals that only compute give one value, so comparing them compares it with itself."
+pairs:
+- surface: py
+  rule: T605
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def bump(n):
+    return n + 1
+-- py/positive/test_a.py --
+from prod import bump
+
+
+def test_a():
+    assert bump(1) == bump(1)
+-- py/control/prod.py --
+def bump(n):
+    return n + 1
+-- py/control/test_a.py --
+from prod import bump
+
+
+def test_a():
+    assert bump(1) == 2
+-- py/unknown/prod.py --
+from vendorlib import add
+
+
+def bump(n):
+    return add(n, 1)
+-- py/unknown/test_a.py --
+from prod import bump
+
+
+def test_a():
+    assert bump(1) == bump(1)

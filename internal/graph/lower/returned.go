@@ -1,0 +1,126 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// returns notes what a call gives back, in terms of its arguments. That can be
+// said of a function that does nothing else: it binds its own variables and
+// returns once, at its end.
+func (c call) returns(v *graph.Value, fn *closure, s *summary) {
+	op := v.Origin
+	if !op.Pure || s.throws || s.defers || s.generates {
+		return
+	}
+	last, ok := straight(fn.node)
+	if !ok {
+		return
+	}
+	value := c.aside(fn, last)
+	if value == nil {
+		return
+	}
+	if value.Kind == collectionKind && value.Name == "tuple" && len(op.ResultTypes) > 1 {
+		if len(value.Args) != len(op.ResultTypes) {
+			return
+		}
+		value = value.Args[0] // the call stands for the first of its results
+	}
+	op.Returned = value
+	v.Deps = append(v.Deps, value)
+	if v.Type == "" && !value.Unknown {
+		v.Type = value.Type
+	}
+	op.Total = op.Total || c.computes(value)
+}
+
+// straight gives the expression that a function returns if no other way leads
+// through it.
+func straight(fn syntax.Node) (last syntax.Node, ok bool) {
+	body := fn.One(syntax.PartBody)
+	if !body.Valid() || body.Kind() == syntax.Block && (body.Label() != "" || len(body.All(syntax.PartItems)) == 0) {
+		return last, false
+	}
+	items := []syntax.Node{body}
+	if body.Kind() == syntax.Block {
+		items = body.All(syntax.PartItems)
+	}
+	last = items[len(items)-1]
+	if last.Kind() == syntax.Exit && last.Attr(syntax.AttrForm) == byReturn {
+		last = last.One(syntax.PartValue)
+	}
+	for _, i := range items[:len(items)-1] {
+		if i.Kind() != syntax.Binding || slices.ContainsFunc(i.All(syntax.PartTargets), func(t syntax.Node) bool { return t.Kind() != syntax.Name }) || !plain(i) {
+			return last, false
+		}
+	}
+	return last, last.Valid() && plain(last)
+}
+
+// plain says that a node only computes a value, and always in the same way.
+func plain(n syntax.Node) bool {
+	switch n.Kind() {
+	case syntax.Branch, syntax.Loop, syntax.Exit, syntax.Try, syntax.Resource, syntax.Defer, syntax.Yield, syntax.Lambda, syntax.Function,
+		syntax.Class, syntax.Comprehension, syntax.Await, syntax.Spawn, syntax.Block, syntax.Opaque, syntax.Loss:
+		return false
+	}
+	return !slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return !plain(c) })
+}
+
+// aside evaluates the body of a function without a trace in the test: neither
+// the calls inside nor how they can end belong to what the test does.
+func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
+	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
+	if c.refuses(f) != "" {
+		return nil
+	}
+	c.frames++
+	now, out, region, where, watched, replaced := c.now, c.out, c.region, c.place, c.watched, c.replaced
+	operations, unknowns := len(c.test.Operations), len(c.test.Unknowns)
+	c.now = flow{slices.Clone(now.paths), now.env.push()}
+	c.out, c.region, c.place, c.watched = nil, &graph.Region{}, place{frame: f}, 0
+	c.pass(fn)
+	if body := fn.node.One(syntax.PartBody); body.Kind() == syntax.Block {
+		items := body.All(syntax.PartItems)
+		for _, i := range items[:len(items)-1] {
+			c.eval(i)
+		}
+	}
+	v := c.eval(last)
+	if last.Parent().Kind() != syntax.Exit {
+		v = c.ending(fn.node, v)
+	}
+	if !c.now.live() || len(c.test.Unknowns) > unknowns {
+		v = nil
+	}
+	c.test.Operations, c.test.Unknowns = c.test.Operations[:operations], c.test.Unknowns[:unknowns]
+	c.now, c.out, c.region, c.place, c.watched, c.replaced = now, out, region, where, watched, replaced
+	return v
+}
+
+// computes says that a value follows from literals of one kind by arithmetic or
+// a comparison, which no code of the project takes part in.
+func (w *state) computes(v *graph.Value) bool {
+	form := ""
+	var only func(*graph.Value) bool
+	only = func(v *graph.Value) bool {
+		if l := w.about[v].literal; l != nil {
+			same := form == "" || form == l.Form
+			form = l.Form
+			return same && l.Complete && (l.Form == "number" || l.Form == "text")
+		}
+		if v.Kind != expressionKind || len(v.Args) == 0 || !slices.Contains([]string{"+", "-", "*", "==", "!="}, v.Name) {
+			return false
+		}
+		return !slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return !only(a) })
+	}
+	return only(v) && (form == "number" || !contains(v, "-", "*"))
+}
+
+// contains says that one of some operators takes part in a value.
+func contains(v *graph.Value, operators ...string) bool {
+	return v.Kind == expressionKind && (slices.Contains(operators, v.Name) || slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return contains(a, operators...) }))
+}
