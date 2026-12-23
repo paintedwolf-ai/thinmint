@@ -271,7 +271,7 @@ var changes = []change{
 		changed: "try:\n    fail_with(make())\nexcept ValueError:\n    return", now: maybe,
 		control: "try:\n    raise ValueError('a')\nexcept ValueError:\n    return", still: always},
 	{name: "failure that a function makes", surface: "py", rest: "def failure():\n    return ValueError('a')",
-		changed: "try:\n    raise failure()\nexcept ValueError:\n    return", now: maybe,
+		changed: "try:\n    raise failure()\nexcept ValueError:\n    return", now: always,
 		control: "try:\n    raise KeyError('a')\nexcept ValueError:\n    return\nexcept KeyError:\n    pass", still: never},
 	{name: "types in a variable", surface: "py", rest: "ERRORS = (KeyError, ValueError)",
 		changed: "try:\n    raise ValueError('a')\nexcept ERRORS:\n    return\nexcept ValueError:\n    pass", now: maybe,
