@@ -77,6 +77,22 @@ type Rows struct {
 	Names     []Source `doc:"names"`
 }
 
+// By keeps the rows that apply to an annotation, or those that apply to a call.
+// One name can be both, as the tag @test of PHPUnit and the function test of
+// Pest. A row that does not say how it applies is kept.
+func (m Match) By(way string) (Match, bool) {
+	var out Match
+	for i, from := range m.From {
+		rows := slices.DeleteFunc(slices.Clone(m.lifecycle[i]), func(r *LifecycleRow) bool {
+			return (r.By == "annotation") != (way == "annotation") && r.By != ""
+		})
+		if len(rows)+len(m.checks[i]) > 0 {
+			out.From, out.checks, out.lifecycle = append(out.From, from), append(out.checks, m.checks[i]), append(out.lifecycle, rows)
+		}
+	}
+	return out, out.From != nil
+}
+
 func (r *LifecycleRow) takes() *Takes                   { return r.Takes }
 func (r *LifecycleRow) options() []Option[LifecycleRow] { return r.Options }
 
