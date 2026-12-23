@@ -34,7 +34,7 @@ func textOf(n syntax.Node) string { return n.Tree().Source(n.Span()) }
 // out, or that is not reached, has no value.
 func (m maker) derived(n syntax.Node, kind string, from ...*graph.Value) *graph.Value {
 	v := m.made(n, kind)
-	v.Args = slices.DeleteFunc(from, func(x *graph.Value) bool { return x == nil })
+	v.Args = slices.DeleteFunc(slices.Clone(from), func(x *graph.Value) bool { return x == nil })
 	v.Deps = slices.Clone(v.Args)
 	if kind != "call" { // what a function makes of the environment is up to it
 		v.Ambient = slices.ContainsFunc(v.Args, func(x *graph.Value) bool { return x.Ambient })
