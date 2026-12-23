@@ -246,6 +246,9 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	}
 	v := w.made(n, "id")
 	w.declared(v, id, nil)
+	known := w.about[v]
+	known.outside = id.Decl.Valid()
+	w.about[v] = known
 	return v
 }
 
