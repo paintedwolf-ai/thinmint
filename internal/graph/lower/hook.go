@@ -72,12 +72,12 @@ func (c call) runs() {
 }
 
 // afterwards runs the test and then what its code registered for the end.
-func (t *trial) afterwards(run func()) {
-	base := t.fork()
-	out := t.watch(t.Declaration, run)
-	if !t.hooked {
-		t.out = append(t.out, out...)
+func (w *walker) afterwards(at syntax.Node, run func()) {
+	base := w.fork()
+	out := w.watch(at, run)
+	if !w.hooked {
+		w.out = append(w.out, out...)
 		return
 	}
-	t.cleanup(base, out, func() { t.runDeferred(afterTest{}) })
+	w.cleanup(base, out, func() { w.runDeferred(afterTest{}) })
 }
