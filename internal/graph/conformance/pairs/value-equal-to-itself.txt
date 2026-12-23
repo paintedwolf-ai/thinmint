@@ -1,0 +1,55 @@
+obligation: "An object is equal to itself, unless its class says otherwise."
+pairs:
+- surface: py
+  rule: T404
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+-- py/positive/prod.py --
+class Parcel:
+    def weight(self):
+        return 3
+
+
+def compute():
+    return Parcel()
+-- py/positive/test_parcel.py --
+from prod import compute
+
+
+def test_parcel():
+    parcel = compute()
+    assert parcel == parcel
+-- py/control/prod.py --
+class Parcel:
+    def __eq__(self, other):
+        return False
+
+
+def compute():
+    return Parcel()
+-- py/control/test_parcel.py --
+from prod import compute
+
+
+def test_parcel():
+    parcel = compute()
+    assert parcel == parcel
+-- py/unknown/prod.py --
+from vendorlib import Sized
+
+
+class Parcel(Sized):
+    def weight(self):
+        return 3
+
+
+def compute():
+    return Parcel()
+-- py/unknown/test_parcel.py --
+from prod import compute
+
+
+def test_parcel():
+    parcel = compute()
+    assert parcel == parcel

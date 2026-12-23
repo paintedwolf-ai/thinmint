@@ -69,6 +69,7 @@ func (w *knowledge) compared(c *graph.Check, condition *graph.Value) {
 		}
 		c.Kind = string(kinds[at])
 		excludesNull(c)
+		w.comparesItself(c)
 	} else if condition.Name == symbol(syntax.OpIn) {
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Contains, frameworks.Excludes}[at]), []*graph.Value{right, left}
 		slices.Reverse(c.Original)

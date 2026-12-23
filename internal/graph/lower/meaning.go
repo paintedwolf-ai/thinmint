@@ -116,6 +116,7 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	}
 	c.Original = w.writtenAs(s, subject, operands)
 	excludesNull(c)
+	w.comparesItself(c)
 }
 
 // writtenAs gives the operands of a step as they are written, or nothing where

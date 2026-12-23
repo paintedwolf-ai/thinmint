@@ -86,7 +86,8 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `null_literal` | `(Value)` | `unknown` if `Value.Unknown` |
 | `error_result` | `(Value)` | `unknown` if `Value.Unknown` |
 | `literal` | `(Value)` | `unknown` if `Value.Unknown` |
-| `immutable` | `(Value)` | `unknown` if `Value.Unknown` |
+| `immutable` | `(Value)` | `unknown` if `Value.Unknown`, or if a check compares the value with itself and its type is not known |
+| `compared_by_identity` | `(Value)` | `unknown` if `Value.Unknown`, or if the type of the value, or how that compares, is not known |
 | `killed` | `(Value)` | `unknown` if `Value.Unknown` |
 | `text` | `(Value)` | `unknown` if `Value.Unknown` |
 | `empty_value` | `(Value)` | `unknown` if `Value.Unknown` |

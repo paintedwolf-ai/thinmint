@@ -116,7 +116,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
-	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle", "Value")
+	add(FactClassPrimitive, "error_result literal immutable compared_by_identity killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle", "Value")
 	add(FactClassPrimitive, "double_derived", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 	add(FactClassPrimitive, "same_value", "Value", "Value")
@@ -247,7 +247,8 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_value", qValue, "value_flow", "Both values denote the same statically known constant or binding.", "never")
 	doc("error_result", qValue, "value_flow", "Value represents an error or exception return slot.", "never")
 	doc("literal", qValue, "value_flow", "Value is a compile-time literal constant.", "never")
-	doc("immutable", qValue, "value_flow", "Value is proven immutable (primitive, literal, or unmutated binding).", "aliasing or mutation cannot be ruled out")
+	doc("immutable", qValue, "value_flow", "Value is proven immutable (primitive, literal, or unmutated binding).", "a check compares it with itself, and its type is not known")
+	doc("compared_by_identity", qValue, "value_flow", "A check compares the value with itself, and it is an object of a class of the project that defines no equality of its own, so the two are equal.", "its type is not known, or how that compares")
 	doc("killed", qValue, "value_flow", "Binding is overwritten or reassigned before the check site.", "never")
 	doc("text", qValue, "value_flow", "Value has statically established text/string type.", "the value's type is not established")
 	doc("empty_value", qValue, "value_flow", "Literal value is empty (\"\", 0, false, or []).", "never")

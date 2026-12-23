@@ -388,7 +388,18 @@ type ValueSemantics struct {
 	Text       *string // of a literal that is known in full
 	StdKind    StdKind
 	ApproxKind ApproxKind
+	Equality   Equality
 }
+
+// Equality says how a value of a check that compares it with itself takes that.
+type Equality uint8
+
+const (
+	EqualityOfType   Equality = iota // as its type says, or no check asks
+	EqualityUnknown                  // its type is not known, or how that compares
+	EqualityDefined                  // code of its class decides
+	EqualityIdentity                 // it is equal to itself, because its class does not define it
+)
 
 // Read connects a derived value to its static read site and tracked input.
 type Read struct {

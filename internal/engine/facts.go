@@ -639,7 +639,15 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "literal":
 		return truth(lit)
 	case "immutable":
+		if !lit && v.Equality == graph.EqualityUnknown {
+			return query.Unknown
+		}
 		return truth(lit || v.Kind == "float" || v.Type == "text" || v.Type == "number" || v.Type == "bool")
+	case "compared_by_identity":
+		if v.Equality == graph.EqualityUnknown {
+			return query.Unknown
+		}
+		return truth(v.Equality == graph.EqualityIdentity)
 	case "text":
 		switch {
 		case v.Type == "text" || v.Kind == "text":

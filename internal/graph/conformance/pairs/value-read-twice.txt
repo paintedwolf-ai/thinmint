@@ -1,0 +1,42 @@
+obligation: "Two reads give one value only if they are of one place and nothing can change it between them."
+pairs:
+- surface: py
+  rule: T406
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown], fails: LC07}
+-- py/positive/prod.py --
+def compute():
+    return "ok"
+-- py/positive/test_read.py --
+from prod import compute
+
+
+def test_read():
+    first = compute()
+    second = first
+    assert first == second
+-- py/control/prod.py --
+class Range:
+    def __init__(self, low, high):
+        self.low = low
+        self.high = high
+-- py/control/test_read.py --
+from prod import Range
+
+
+def test_read(low, high):
+    r = Range(low, high)
+    before = r.low
+    assert r.high == before
+-- py/unknown/prod.py --
+def name():
+    return "ok"
+-- py/unknown/test_read.py --
+from vendorlib import connect
+
+
+def test_read():
+    client = connect()
+    before = client.count
+    assert client.count == before

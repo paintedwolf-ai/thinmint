@@ -17,6 +17,9 @@ const (
 	noMembers = "a value whose members are not known"
 )
 
+// Lacks says that what a member was asked of does not declare it.
+func (id Identity) Lacks() bool { return id.Outcome == Unknown && id.Reason == absent }
+
 // Member resolves a member node whose object is known to hold an instance of a
 // type, or to be a module, class or object, that Type or Identity gave. It is
 // how a caller that knows what a receiver holds asks about t.Errorf.

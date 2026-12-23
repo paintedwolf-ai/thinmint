@@ -1,0 +1,52 @@
+obligation: "A value read before a call is no longer the variable that it came from, if the call can replace it."
+pairs:
+- surface: py
+  rule: T406
+  positive: {expect: [match], fails: LC07, waits: "after the switch: the type of a variable of a module"}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown], fails: LC07}
+-- py/positive/prod.py --
+state = "new"
+
+
+def advance():
+    global state
+    state = "done"
+-- py/positive/test_state.py --
+import prod
+
+
+def test_state():
+    before = prod.state
+    assert prod.state == before
+-- py/control/prod.py --
+state = "new"
+
+
+def advance():
+    global state
+    state = "done"
+-- py/control/test_state.py --
+import prod
+
+
+def test_state():
+    before = prod.state
+    prod.advance()
+    assert prod.state == before
+-- py/unknown/prod.py --
+state = "new"
+
+
+def advance():
+    global state
+    state = "done"
+-- py/unknown/test_state.py --
+import prod
+from vendorlib import repair
+
+
+def test_state():
+    before = prod.state
+    repair()
+    assert prod.state == before
