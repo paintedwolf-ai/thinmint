@@ -1796,7 +1796,7 @@ rules:
             call: [check.dropped_comparison, item]
         - call: [check.observes_production, test, item]
   witness: source_span
-  risk: The comparison looks at what production code gave and does not fail the test on mismatch.
+  risk: The comparison or unfinished assertion cannot fail the test, whatever the code under test gives.
   advice: Assert the comparison with the test framework or fail the test on mismatch.
   examples:
   - name: py_match
