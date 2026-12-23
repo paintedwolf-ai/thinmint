@@ -156,8 +156,7 @@ rules:
     before:
       prod.go: |
         package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
+        func render(n int) string { return "abab"[:2*n] }
       render_test.go: |
         package demo
         import "testing"
@@ -170,8 +169,7 @@ rules:
     files:
       prod.go: |
         package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
+        func render(n int) string { return "abab"[:2*n] }
       render_test.go: |
         package demo
         import "testing"
@@ -187,8 +185,7 @@ rules:
     before:
       prod.go: |
         package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
+        func render(n int) string { return "abab"[:2*n] }
       render_test.go: |
         package demo
         import "testing"
@@ -201,8 +198,7 @@ rules:
     files:
       prod.go: |
         package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
+        func render(n int) string { return "abab"[:2*n] }
       render_test.go: |
         package demo
         import "testing"
@@ -218,8 +214,7 @@ rules:
     before:
       prod.go: |
         package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
+        func render(n int) string { return "abab"[:2*n] }
       render_test.go: |
         package demo
         import "testing"
@@ -232,8 +227,7 @@ rules:
     files:
       prod.go: |
         package demo
-        import "strings"
-        func render(n int) string { return strings.Repeat("ab", n) }
+        func render(n int) string { return "abab"[:2*n] }
       render_test.go: |
         package demo
         import "testing"

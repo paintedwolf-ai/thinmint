@@ -348,13 +348,13 @@ func TestEvalRuleNamesWhatIsOpen(t *testing.T) {
 	}{
 		{"all is known", false, []*Node{}, nil},
 		{"more checks may exist", true, []*Node{}, []string{"test.checks"}},
-		{"a construct is not modeled", false, []*Node{gap}, []string{"complete checks"}},
+		{"a construct is not modeled", false, []*Node{gap}, []string{"complete test"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			check := completenessNode("Check", "c", map[string]any{"operands": []*Node{}})
 			root := completenessNode("Test", "test", map[string]any{"checks": []*Node{check}, "unknowns": tc.unknowns})
 			root.Incomplete = map[string]bool{"checks": tc.incomplete}
-			plan, err := Compile([]Source{{Name: "r.yaml", Data: []byte(completenessRule("test", "", "test.checks", "{all: [{complete: checks}, {fact: [weak, x]}]}"))}}, completenessRegistry())
+			plan, err := Compile([]Source{{Name: "r.yaml", Data: []byte(completenessRule("test", "", "test.checks", "{all: [{complete: test}, {fact: [weak, x]}]}"))}}, completenessRegistry())
 			if err != nil {
 				t.Fatal(err)
 			}
