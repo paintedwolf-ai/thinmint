@@ -122,8 +122,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	for _, reason := range slices.Sorted(maps.Keys(outer.reached)) {
 		w.limit(reason)
 	}
-	w.relies.on = slices.Clone(outer.relies.on)
-	before := len(outer.relies.on)
+	before := w.relies.Len()
 	w.now = flow{env: start.env.push()}
 	if start.live() {
 		w.now.paths = []path{w.sharedBy(start.paths)}
@@ -153,12 +152,11 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 		after = w.stopped(base)
 	}
 	w.ran[block] = append(w.ran[block], w.test)
-	reached, relied := w.reached, w.relies.on[before:]
+	reached, relied := w.reached, w.relies.Truncate(before)
 	w.test, w.region, w.controls, w.ends, w.bounds = test, outer.region, outer.controls, outer.ends, outer.bounds
 	w.conditional, w.level, w.handling, w.hooked, w.out = outer.conditional, outer.level, outer.handling, hooked, outer.out
-	w.relies.on = w.relies.on[:before:before]
 	if len(w.Touches(s.fn.node).Writes) > 0 {
-		w.relies.add(relied...) // the parent reads what was written
+		w.relies.Add(relied...) // the parent reads what was written
 	}
 	for _, reason := range slices.Sorted(maps.Keys(reached)) {
 		w.limit(reason)

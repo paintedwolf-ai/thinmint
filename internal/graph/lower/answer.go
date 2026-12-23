@@ -238,7 +238,7 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		v.Origin.Configuration = g.set
 	}
 	if g.value != nil {
-		v.Deps = append(v.Deps, g.value)
+		c.addDeps(v, g.value)
 	}
 	if g.settles == "failure" {
 		c.about[v] = about{later: func() *graph.Value { c.fail(g.value); return nil }}

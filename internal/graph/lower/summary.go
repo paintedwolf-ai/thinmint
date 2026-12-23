@@ -26,8 +26,9 @@ type summary struct {
 	changes   []changing        // what is in other values
 	open      bool              // it makes a call that is not resolved
 	hides     bool              // it may change more than what is listed
+	deep      bool              // summarization reached maxDepth
 	thrown    []thrown
-	relies    reliance
+	relies    resolve.Assumptions
 }
 
 // changing is a value that code changes something in.
@@ -68,7 +69,7 @@ func (w *walker) summary(fn syntax.Node) *summary {
 	}
 	s := &summarizer{partial: map[syntax.Node]*summary{}, Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
 	out := s.summarize(fn)
-	w.relies.add(out.relies.on...)
+	w.relies.Add(out.relies.Items()...)
 	return out
 }
 
@@ -94,10 +95,14 @@ func (b *summarizer) summarize(fn syntax.Node) *summary {
 		return s.(*summary)
 	}
 	for up := b; up != nil; up = up.within {
-		if up.fn == fn || up.depth > maxDepth {
+		if up.fn == fn {
 			b.cyclic = true
 			return &summary{acts: perhaps, callsBack: true, hides: true} // the calls may not end
 		}
+	}
+	if b.depth > maxDepth {
+		b.cyclic = true
+		return &summary{acts: perhaps, callsBack: true, hides: true, deep: true}
 	}
 	if s, ok := b.partial[fn]; ok {
 		b.cyclic = true
@@ -147,7 +152,8 @@ func (b *summarizer) include(s *summary) {
 	b.out.acts, b.out.others = max(b.out.acts, s.acts), b.out.others || !s.total
 	b.out.callsBack, b.out.hides = b.out.callsBack || s.callsBack, b.out.hides || s.hides
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
-	b.out.relies.add(s.relies.on...)
+	b.out.deep = b.out.deep || s.deep
+	b.out.relies.Add(s.relies.Items()...)
 }
 
 func (b *summarizer) visit(n syntax.Node) {

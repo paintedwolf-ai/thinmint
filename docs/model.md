@@ -11,7 +11,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 | Target Entity | Implemented Counterpart(s) | Meaning |
 | --- | --- | --- |
-| `Declaration` | `Test`, `Case` | One test function, method, callback, or statically expanded table row. |
+| `Declaration` | `Test`, `Case` | One test function, method, callback, or statically expanded table row (with per-test lowering `Cost` metadata: estimated work, helper work, reached limits, and unread-row status; no detector conclusions). |
 | `Region` | `Region`, `Path`, `Loop` | A lexical/control-flow scope: test body, branch, loop, handler, expected-failure scope, callback, detached scope, uninvoked closure, or cleanup. |
 | `Exit` | `Exit` | A control-flow transfer leaving a region: `return`, `throw`, `fail`, `skip`, `break`, or `continue`. |
 | `Call` | `Operation`, `Check` (framework call) | One invocation of a local helper, production definition, double, or framework API. |

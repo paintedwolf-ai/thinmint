@@ -21,8 +21,14 @@ func (w *state) finish() {
 	if len(paths) == 0 {
 		paths = incomplete
 	}
+	// No code runs after finish, so path-local value choices are no longer read.
+	// Clearing them keeps final merge linear while preserving histories, exits,
+	// skip verdicts, assumptions, and unresolved branches via likeness.
+	for i := range paths {
+		paths[i].known = nil
+	}
 	h := &histories{both: map[*event]told{}}
-	for _, p := range (merging{&w.ways}).merge(flow{paths, w.now.env}).paths {
+	for _, p := range (merging{&w.ways}).merge(flow{paths, nil}).paths {
 		w.test.Paths = append(w.test.Paths, h.facts(p))
 	}
 	if h.full {
@@ -31,6 +37,7 @@ func (w *state) finish() {
 			p.Unknown, p.Merged = true, true
 		}
 	}
+	w.overBudget()
 	w.test.MarkTruncatingLoops()
 	is := w.skipped()
 	w.test.Skipped = w.test.Skipped || is == yes
@@ -52,6 +59,8 @@ func (h *histories) facts(p path) *graph.Path {
 		switch e := what.(type) {
 		case *graph.Check:
 			out.Checks = append(out.Checks, e)
+		case doubted:
+			out.Doubted = append(out.Doubted, e.check)
 		case *graph.Operation:
 			out.Operations = append(out.Operations, e)
 			if e.Unknown {
