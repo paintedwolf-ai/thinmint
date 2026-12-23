@@ -43,3 +43,23 @@ func TestWebItemOfAFunction(t *testing.T) {
 		}
 	}
 }
+
+// An empty place in a list counts, and a default may be what a name gets.
+func TestWebNamesFromAList(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{"a.js": `function tax() {}
+function rate() {}
+const [none, first, second] = [, tax, rate]
+none() //1
+first() //2
+second() //3
+const [given = tax] = [undefined]
+given() //4
+const [, , third] = [tax, rate]
+third() //5
+`})
+	expect(t, p, "a.js", []want{
+		{"//1", "none", "a.js:3 name"}, {"//2", "first", "a.js:1 function"}, {"//3", "second", "a.js:2 function"},
+		{"//4", "given", "a.js:7 pattern"}, {"//5", "third", "a.js:9 name"},
+	})
+}

@@ -239,13 +239,17 @@ near, *rest = tax, rate
 near()  #3
 far, off = both()
 far()  #4
-more, less = *[tax], rate
+more, less = (*[tax], rate)
 more()  #5
 price = rate
 price()  #6
+cost, price = both, cost
+price()  #7
+cost()  #8
 `})
 	expect(t, p, "t.py", []want{
 		{"#1", "price", "t.py:1 function"}, {"#2", "cost", "t.py:2 function"}, {"#3", "near", "t.py:8 name"},
 		{"#4", "far", "t.py:10 name"}, {"#5", "more", "t.py:12 name"}, {"#6", "price", "t.py:2 function"},
+		{"#7", "price", "t.py:2 function"}, {"#8", "cost", "t.py:3 function"},
 	})
 }
