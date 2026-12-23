@@ -704,7 +704,7 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 // unmodeled, or when no bounded candidate passes all constraints. The gap
 // names a use that blocked replay.
 func replayConstraintObservation(a *arena, v *constraintObservation) (answer, replayGap, bool) {
-	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed {
+	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed || v.result.Mutated {
 		return answer{}, replayGap{}, false
 	}
 	var owner *graph.Test

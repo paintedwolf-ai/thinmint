@@ -1606,6 +1606,17 @@ not have it. Lifecycle rows have the field too. If the alternatives that take th
 number of arguments state different receivers, or some of them none, the names in the block
 are unknown. An option cannot change it.
 
+**`iterates`** says how a value that a `pure` call returns goes through the arguments:
+`first`, through the first one as it is, as `enumerate` does, `shortest`, through all of
+them side by side until one ends, as `zip` does, or `equal`, side by side and failing if one ends
+before the others, as `zip(…, strict=True)` does. What is not known is how the
+value iterates, not the call.
+
+**`holds`** belongs to `quantifier` and says of how many elements a condition must
+hold: `all` or `any`. The subject is a comprehension with the condition as its entry, or the
+elements, with the function that decides as an operand `arguments`. If neither is there, only
+the call is known.
+
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
 `expect.hasAssertions()`, Tape's `plan` and `end` and PHPUnit's

@@ -156,9 +156,15 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 	var last *graph.Value
 	items := n.All(syntax.PartItems)
 	run := func() {
-		for _, i := range items {
-			w.record(w.span(i))
+		for at, i := range items {
+			switch i.Kind() {
+			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Exit:
+				w.record(w.span(i))
+			}
 			last = w.run(i)
+			if at < len(items)-1 || !w.gives(n) {
+				w.dropped(i, last)
+			}
 		}
 	}
 	defers := slices.ContainsFunc(items, func(i syntax.Node) bool {
@@ -207,6 +213,9 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 	}
 	s := w.slotOf(id.Binding)
 	if v := w.now.env.get(s); v != nil {
+		known := w.about[v]
+		known.read = true
+		w.about[v] = known
 		return v
 	}
 	v := w.first(n, id)
@@ -243,6 +252,9 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	}
 	v := w.made(n, "id")
 	w.declared(v, id, nil)
+	known := w.about[v]
+	known.outside = id.Decl.Valid()
+	w.about[v] = known
 	return v
 }
 
@@ -276,6 +288,27 @@ func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 	w.declared(v, id, object)
 }
 
+// shapeOf says whether a collection is written as a sequence that can grow or as
+// a mapping. An array of a fixed length is neither, nor is a list whose elements
+// come from somewhere else or name their positions.
+func shapeOf(n syntax.Node) (shape graph.ShapeKind) {
+	switch n.Attr(syntax.AttrForm) {
+	case "map":
+		return graph.MappingLiteral
+	case "list":
+		if n.One(syntax.PartType).Valid() && n.One(syntax.PartType).Attr(syntax.AttrForm) == "array" {
+			return shape
+		}
+		if slices.ContainsFunc(n.All(syntax.PartEntries), func(e syntax.Node) bool {
+			return e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" || e.One(syntax.PartKey).Valid()
+		}) {
+			return shape
+		}
+		return graph.SequenceLiteral
+	}
+	return shape
+}
+
 func (w *walker) collection(n syntax.Node) *graph.Value {
 	var parts []*graph.Value
 	for _, e := range n.All(syntax.PartEntries) {
@@ -293,7 +326,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 		parts = append(parts, value)
 	}
 	v := w.derived(n, collectionKind, parts...)
-	v.Type, v.Name = collectionKind, n.Attr(syntax.AttrForm)
+	v.Type, v.Name, v.ShapeKind = collectionKind, n.Attr(syntax.AttrForm), shapeOf(n)
 	v.Iterates(size(v))
 	return v
 }
@@ -373,6 +406,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	w.fails("index", n)
 	w.fails("key", n)
 	v := w.derived(n, "member", append([]*graph.Value{object}, keys...)...)
+	v.ShapeKind = graph.IndexAccess
 	if ok {
 		w.discover(w.memberSlot(object, name), v)
 	}

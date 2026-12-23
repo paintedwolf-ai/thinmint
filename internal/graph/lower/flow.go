@@ -18,6 +18,28 @@ type path struct {
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
+	turned    turned
+}
+
+// turned is the condition that sent a path its way. Unlike a choice it stays
+// when nothing holds the value any more.
+type turned struct {
+	of          *graph.Value
+	truth, more bool // more: there were several, or paths that differ became one
+}
+
+func (t turned) by(guard *graph.Value, truth bool) turned {
+	if t.of != nil || t.more {
+		return turned{more: true}
+	}
+	return turned{of: guard, truth: truth}
+}
+
+func (t turned) or(o turned) turned {
+	if t == o {
+		return t
+	}
+	return turned{more: true}
 }
 
 // event is something that happened on a path: a *graph.Check, *graph.Operation,
@@ -170,7 +192,7 @@ func (w merging) merge(f flow) flow {
 		p.known = w.relevant(f.env, p.known)
 		k := w.likeness(p, w.numberOf(p.known, nil))
 		if i, ok := at[k]; ok {
-			out[i].last = out[i].last.or(p.last)
+			out[i].last, out[i].turned = out[i].last.or(p.last), out[i].turned.or(p.turned)
 			continue
 		}
 		at[k] = len(out)
@@ -215,6 +237,7 @@ func (w merging) collapse(paths []path) []path {
 		}
 		o.last, o.known = o.last.or(p.last), shared(o.known, p.known)
 		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
+		o.turned = o.turned.or(p.turned)
 		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
 	}
 	return out
@@ -259,7 +282,7 @@ next:
 			if i, ok := at[k]; ok {
 				if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
 					out[i].known = without(out[i].known, o)
-					out[i].last = out[i].last.or(p.last)
+					out[i].last, out[i].turned = out[i].last.or(p.last), out[i].turned.or(p.turned)
 					continue next
 				}
 			}
@@ -404,6 +427,7 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 			a, b := p, p
 			a.choose(choice{of: guard, truth: true})
 			b.choose(choice{of: guard})
+			a.turned, b.turned = p.turned.by(guard, true), p.turned.by(guard, false)
 			yes.paths, no.paths = append(yes.paths, a), append(no.paths, b)
 		} else if is {
 			yes.paths = append(yes.paths, p)

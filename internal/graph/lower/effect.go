@@ -11,7 +11,7 @@ type spread struct{ *state }
 
 // mutated says that code may have changed any member of an object.
 func (w spread) mutated(object *graph.Value) {
-	object.Killed = true
+	object.Mutated = true
 	w.test.HasWrites = true
 	w.loseMembers(object, object, map[*graph.Value]bool{})
 }
