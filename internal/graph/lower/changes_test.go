@@ -239,7 +239,8 @@ func TestNonFatalConjunctShortCircuit(t *testing.T) {
 		t.Errorf("continuing: post-check OnModeledPath = (%v, %v), want (true, true)", on, known)
 	}
 
-	// 3. Unknown guard: left() && right() splits into a path bypassing right() and a path checking it.
+	// 3. Unknown guard: left() && right() splits into a bypass path (no right() op or check)
+	// and a continuing path (both right() op and right() check coincide).
 	unk := testOf(t, "go", "assert.True(t, left() && right())\nassert.True(t, after())", rest)
 	if len(unk.Checks) != 3 {
 		t.Fatalf("unknown guard: got %d checks, want 3 (left(), right(), after)", len(unk.Checks))
@@ -248,10 +249,14 @@ func TestNonFatalConjunctShortCircuit(t *testing.T) {
 	sawBypass, sawBoth := false, false
 	for _, p := range unk.Paths {
 		hasL, hasR, hasA := slices.Contains(p.Checks, leftChk), slices.Contains(p.Checks, rightChk), slices.Contains(p.Checks, afterChk)
-		if hasL && !hasR && hasA {
+		hasROp := slices.ContainsFunc(p.Operations, func(op *graph.Operation) bool { return op.Name == "right" })
+		if hasR != hasROp {
+			t.Errorf("unknown guard: path has right check=%v but right op=%v (must coincide)", hasR, hasROp)
+		}
+		if hasL && !hasR && !hasROp && hasA {
 			sawBypass = true
 		}
-		if hasL && hasR && hasA {
+		if hasL && hasR && hasROp && hasA {
 			sawBoth = true
 		}
 	}
