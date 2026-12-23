@@ -227,8 +227,8 @@ func TestDeclaredTypeOfEachResult(t *testing.T) {
 	}
 }
 
-// all() of nothing is true. Whether there is something is known of a literal, and
-// all is the built-in one only if nobody declares another.
+// all() of nothing is true, so what it goes through must not be empty. The name
+// is the built-in one only if nobody declares another.
 func TestAllOfACollection(t *testing.T) {
 	for name, c := range map[string]struct {
 		source, before string
@@ -236,7 +236,7 @@ func TestAllOfACollection(t *testing.T) {
 	}{
 		"nothing":     {"[]", "", true, true},
 		"one":         {"[1]", "", false, true},
-		"from a call": {"fetch()", "", true, false},
+		"from a call": {"fetch()", "", true, true},
 		"another all": {"[]", "def all(v):\n    return False\n\n", false, false},
 	} {
 		x := lowered(t, python(c.before+"def test_all():\n    source = "+c.source+"\n    assert all(x for x in source)\n"))
@@ -257,6 +257,55 @@ func TestAllOfACollection(t *testing.T) {
 		}
 		if empty, known := graph.EmptyIteration(q.Args[0]); known != c.known || known && empty != c.empty {
 			t.Errorf("%s: empty %v, known %v", name, empty, known)
+		}
+	}
+}
+
+// A loop may run no round at all, unless the test writes out what it goes through.
+// What a call outside the tree gives may be empty.
+func TestLoopWithoutARound(t *testing.T) {
+	const yes, no, open = "yes", "no", "unknown"
+	py := func(source string) map[string]string {
+		return python("rows = [1, 2]\n\ndef test_rows():\n    for item in " + source + ":\n        assert item\n")
+	}
+	of := func(source string) map[string]string {
+		return golang("import \"testing\"\n\nfunc TestRows(t *testing.T) { for n := range " + source + " { if n < 0 { t.Fatal(n) } } }\n")
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"py empty range":           {py("range(8, 8)"), yes},
+		"py range":                 {py("range(8, 9)"), no},
+		"py empty list":            {py("[]"), yes},
+		"py list":                  {py("[1]"), no},
+		"py entries of a literal":  {py("{'one': 1}.items()"), no},
+		"py words of a literal":    {py("'red blue'.split()"), no},
+		"py numbered":              {py("enumerate([1, 2])"), no},
+		"py in pairs":              {py("zip([1, 2], [3, 4])"), no},
+		"py in pairs with nothing": {py("zip([1, 2], [])"), yes},
+		"py in pairs with a call":  {py("zip(fetch(), [1, 2])"), yes},
+		"py only another list":     {py("[*other]"), open},
+		"py call":                  {py("fetch()"), yes},
+		"go no number":             {of("0"), yes},
+		"go number":                {of("150"), no},
+		"go empty slice":           {of("[]int{}"), yes},
+		"go slice":                 {of("[]int{3}"), no},
+		"go empty map":             {of("map[int]int{}"), yes},
+		"go map":                   {of("map[int]int{1: 1}"), no},
+		"go call":                  {of("fetch()"), yes},
+	} {
+		x := lowered(t, c.files)
+		if len(x.Loops) != 1 {
+			t.Errorf("%s: %d loops", name, len(x.Loops))
+			continue
+		}
+		got := open
+		if possible, known := graph.EmptyIteration(x.Loops[0].Guard); known {
+			got = map[bool]string{true: yes, false: no}[possible]
+		}
+		if got != c.want {
+			t.Errorf("%s: the loop may run no round: %s and not %s", name, got, c.want)
 		}
 	}
 }
