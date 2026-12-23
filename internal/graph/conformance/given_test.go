@@ -13,7 +13,91 @@ import (
 
 // unsaid lists, for a surface, the words of the facts that lowering never says
 // there, each with the reason.
-var unsaid = map[string]map[string]string{}
+var unsaid = map[string]map[string]string{
+	"py": {
+		"CheckVariant expect_type":     "Python has no check that only a type checker makes",
+		"CheckVariant pattern_message": noRow,
+		"CheckVariant snapshot":        noRow,
+		"OperatorKind throws":          regionInstead,
+		"OperatorKind variant":         "Python has no variants",
+	},
+	"go": {
+		"CheckVariant expect_type":     "Go has no check that only a type checker makes",
+		"CheckVariant pattern_message": noRow,
+		"CheckVariant snapshot":        noRow,
+		"OperatorKind throws":          regionInstead,
+		"OperatorKind variant":         "Go has no variants",
+		"QuantifierKind all":           "the standard library has no function that asks this of every element",
+	},
+}
+
+const (
+	noRow         = "no table has a row that says it, and no rule asks for it"
+	regionInstead = "code that must fail is a region with the check that it failed"
+)
+
+// spoken are sources for words that the examples and pairs do not need.
+var spoken = map[string][]map[string]string{
+	"py": {
+		{"test_a.py": `import unittest
+
+
+class TestA(unittest.TestCase):
+    def test_a(self):
+        got = compute()
+        self.assertLessEqual(got, 3)
+        self.assertRegex(str(got), "^1")
+`},
+		{"test_a.py": `def test_a():
+    text = "abc"
+    assert text.startswith("a")
+    assert text.endswith("c")
+    for x in fetch():
+        if x:
+            continue
+        assert x == 0
+`},
+	},
+	"go": {
+		{"a_test.go": `package a
+
+import (
+	"regexp"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestA(t *testing.T) {
+	want := map[string]int{"a": 1}
+	assert.Regexp(t, regexp.MustCompile("^a"), compute())
+	assert.Greater(t, compute(), want["a"])
+	assert.True(t, true)
+	assert.Panics(t, func() { compute() })
+	t.Cleanup(func() { compute() })
+	for _, x := range fetch() {
+		if x == 1 {
+			continue
+		}
+		if x == 2 {
+			break
+		}
+		assert.Equal(t, 3, x)
+	}
+}
+
+func TestB(t *testing.T) {
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("no panic")
+		}
+	}()
+	go func() { compute() }()
+	panic(fetch())
+}
+`},
+	},
+}
 
 // TestLoweringSaysEveryWord guards the closed lists that rules choose from. A
 // rule that asks for a word that lowering never says would find nothing and say
@@ -38,6 +122,7 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 		}
 	}
 	for surface := range surfaces {
+		sources[surface] = append(sources[surface], spoken[surface]...)
 		said := words{said: map[string]bool{}, seen: map[any]bool{}}
 		for _, files := range sources[surface] {
 			r, err := readCore(files)
@@ -74,9 +159,6 @@ func asked() []string {
 	}
 	for _, s := range []graph.ShapeKind{graph.SequenceLiteral, graph.MappingLiteral, graph.IndexAccess} {
 		out = append(out, fmt.Sprint("ShapeKind ", s))
-	}
-	for _, s := range []graph.StdKind{graph.StdArray, graph.StdCollection, graph.StdText, graph.StdMapping} {
-		out = append(out, fmt.Sprint("StdKind ", s))
 	}
 	slices.Sort(out)
 	return out
@@ -126,6 +208,6 @@ func (w words) note(fact any) {
 		if f.Kind == "quantifier" {
 			w.said["QuantifierKind "+f.Name] = true
 		}
-		w.said[fmt.Sprint("ShapeKind ", f.ShapeKind)], w.said[fmt.Sprint("StdKind ", f.StdKind)] = true, true
+		w.said[fmt.Sprint("ShapeKind ", f.ShapeKind)] = true
 	}
 }
