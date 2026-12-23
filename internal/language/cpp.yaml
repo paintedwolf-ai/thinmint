@@ -1,16 +1,16 @@
 surface: cpp
 display: C++
 extensions: [.cc, .cpp, .cxx, .c++, .h, .hh, .hpp, .hxx]
-unresolved: includes are not followed yet
+unresolved: answers for C++ are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
-  scope.closure: listed
-  scope.nested: none
-  scope.hoists: {class: [functions, types, bindings, constants]}
-  scope.redeclares: none
   scope.defaults: inside
   scope.receiver: refers
+  scope.closure: listed
+  scope.nested: none
+  scope.hoists: {class: [functions, types, bindings, constants], itself: true}
+  scope.redeclares: none
   scope.members: bare
   scope.files: file
   scope.spaces: [macro]
@@ -31,6 +31,9 @@ rules:
   member.accessor: none
   member.promotes: none
   member.keys: "no"
+  member.static: shared
+  member.calls: {}
+  member.rebinds: []
   name.path: {separator: "::", root: "::"}
   name.calls: "no"
   name.replaces: "no"
@@ -40,7 +43,6 @@ rules:
   pattern.name: constant
   construct.by: {by: [keyword, call, literal, declaration], constructor: <init>}
   value.falsy: ["null", zero]
-  value.eq: value
   value.types:
     bool: bool
     char: integer
@@ -154,10 +156,8 @@ rules:
     ::std::tuple: tuple
   value.copies: [record, collection]
   operator.user: [eq, ne, lt, le, gt, ge, compare, and, or, not, add, sub, mul, div, mod, pos, neg, bit_and, bit_or, bit_xor, bit_not, shl, shr, address, dereference, truth, iterate]
-  call.order: unspecified
   call.async: none
   loop.single: item
-  binding.success: []
   return.last: none
   failure.types:
     root: any

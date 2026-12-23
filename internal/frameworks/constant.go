@@ -11,16 +11,27 @@ import (
 // Constant is a value that a table states. Its form is that of a literal, so the
 // text "true" is not the value true. The zero value is no constant.
 type Constant struct {
-	Form string // text, number, bool, or name for the full name of a constant
+	Form string // text, number, bool, null, or name for the full name of a constant
 	Text string
 }
 
-// DecodeDoc reads text, a number, true, false or {name: System.StringComparison.Ordinal}.
+// DecodeDoc reads text, a number, true, false, {literal: "null"} or
+// {name: System.StringComparison.Ordinal}.
 func (c *Constant) DecodeDoc(n *docload.Node) error {
 	if n.IsObject() {
-		name, ok := n.Object["name"].Text()
-		if !ok || len(n.Object) != 1 || container(name) == "" {
-			return n.Errorf("expected the full name of a constant")
+		name, literal := "", ""
+		if v, ok := n.Field("name"); ok {
+			name, _ = v.Text()
+		}
+		if v, ok := n.Field("literal"); ok {
+			literal, _ = v.Text()
+		}
+		if literal == "null" && len(n.Object) == 1 {
+			c.Form = literal
+			return nil
+		}
+		if len(n.Object) != 1 || container(name) == "" {
+			return n.Errorf("expected the full name of a constant, or null as a literal")
 		}
 		*c = Constant{"name", name}
 		return nil
@@ -42,7 +53,7 @@ func (c *Constant) DecodeDoc(n *docload.Node) error {
 // is reports whether a value in the source is this constant. A table writes a
 // symbol as text.
 func (c Constant) is(v Constant) bool {
-	return c == v || c.Form == "text" && v == Constant{"symbol", c.Text}
+	return c == v || c.Form == "null" && v.Form == "null" || c.Form == "text" && v == Constant{"symbol", c.Text}
 }
 
 // selects reports whether a value is this constant. Two names of one type stand
@@ -52,6 +63,8 @@ func (c Constant) selects(v Value) answer {
 	case c.Form == "name" && v.Name == c.Text:
 		return yes
 	case c.Form == "name" && container(v.Name) == container(c.Text):
+		return no
+	case v.Made && (c.Form == "null" || c.Form == "bool"):
 		return no
 	case c.Form == "name" || !v.Known:
 		return maybe

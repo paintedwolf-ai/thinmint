@@ -192,7 +192,7 @@ func (k kinds) isKind(t, of resolve.Identity) verdict {
 	case t.Outcome == resolve.External && of.Outcome == resolve.Definite:
 		return no
 	case t.Outcome == resolve.Definite && of.Outcome == resolve.Definite:
-		classes, outside := k.names.Lineage(t.Decl)
+		classes, outside, _ := k.names.Lineage(t.Decl)
 		if slices.Contains(classes, of.Decl) {
 			return yes
 		}
@@ -211,7 +211,7 @@ func (k kinds) isNamed(t resolve.Identity, name string) verdict {
 		return k.below(t.FullName(), name)
 	case resolve.Definite:
 		best := no
-		_, outside := k.names.Lineage(t.Decl)
+		_, outside, _ := k.names.Lineage(t.Decl)
 		for _, b := range outside {
 			best = max(best, k.isNamed(b.Identity, name))
 		}

@@ -1,0 +1,13 @@
+# In the sources of go-cmp.
+framework: go-cmp
+version: "0.7.0"
+source: https://github.com/google/go-cmp/tree/v0.7.0
+lists:
+- tables: [go-cmp]
+  command: |-
+    ls cmp/*.go | grep -v _test | xargs grep -hoE '^func [A-Z]\w*' | sed 's/func //' | sort -u
+  names: >-
+    AllowUnexported Comparer Diff Equal Exporter FilterPath FilterValues Ignore Reporter Transformer
+  without:
+    It makes an option or a part of one.: >-
+      AllowUnexported Comparer Exporter FilterPath FilterValues Ignore Reporter Transformer

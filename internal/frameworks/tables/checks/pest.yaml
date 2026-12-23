@@ -40,8 +40,8 @@ names:
   toHaveLength: {takes: {names: [number, message]}, effect: check, kind: equal, operands: [{expected: 0}, {message: 1}], view: size}
   toHaveSameSize: {takes: {names: [expected, message]}, effect: check, kind: predicate, operands: [{arguments: 0}, {message: 1}]}
   # A dot in a key goes into the array inside.
-  toHaveKey: {takes: {names: [key, value, message]}, effect: check, kind: has_key, operands: [{key: 0, path: true}, {message: 2}], options: [{at: {argument: 1}, then: {compares: [own], operands: [{key: 0, path: true}, {expected: 1}, {message: 2}]}}]}
-  toHaveProperty: {takes: {names: [name, value, message]}, effect: check, kind: has_key, operands: [{key: 0}, {message: 2}], options: [{at: {argument: 1}, then: {compares: [own], operands: [{key: 0}, {expected: 1}, {message: 2}]}}]}
+  toHaveKey: {takes: {names: [key, value, message]}, effect: check, kind: has_key, operands: [{key: 0, path: true}, {message: 2}], options: [{at: {argument: 1}, not: [], then: {compares: [own], operands: [{key: 0, path: true}, {expected: 1}, {message: 2}]}}]}
+  toHaveProperty: {takes: {names: [name, value, message]}, effect: check, kind: has_key, operands: [{key: 0}, {message: 2}], options: [{at: {argument: 1}, not: [], then: {compares: [own], operands: [{key: 0}, {expected: 1}, {message: 2}]}}]}
   toMatchArray: {takes: {names: [array, message]}, effect: check, kind: superset, operands: [{expected: 0}, {message: 1}], compares: [own]}
   toMatchObject: {takes: {names: [object, message]}, effect: check, kind: superset, operands: [{expected: 0}, {message: 1}], compares: [own]}
   toBeInstanceOf: {takes: {names: [class, message]}, effect: check, kind: type, operands: [{expected: 0}, {message: 1}], accepts_type: subtype}
@@ -91,8 +91,9 @@ names:
   toMatchSnapshot: {takes: {names: [message, as]}, effect: check, kind: snapshot, operands: [{message: 0}, {arguments: 1}]}
   toMatchConstraint: {takes: {names: [constraint, message]}, effect: check, operands: [{matcher: 0, group: phpunit}, {message: 1}]}
   # A text is a class if there is one of that name, and else a part of the message.
+  # Without a message, $exceptionMessage is null.
   toThrow:
-  - {takes: {types: [class], names: [exception, exceptionMessage, message]}, effect: check, use: must_fail, operands: [{failure: 0}, {message: 2}], options: [{at: {argument: 1}, then: {kind: contains, view: message, operands: [{failure: 0}, {expected: 1}, {message: 2}]}}]}
+  - {takes: {types: [class], names: [exception, exceptionMessage, message]}, effect: check, use: must_fail, operands: [{failure: 0}, {message: 2}], options: [{at: {argument: 1}, not: [{literal: "null"}], then: {kind: contains, view: message, operands: [{failure: 0}, {expected: 1}, {message: 2}]}}]}
   # It negates one check, and not the next.
   not: {effect: step, negates: next}
   and: {takes: {names: [value]}, effect: step, subject: {argument: 0}, yields: pest}
