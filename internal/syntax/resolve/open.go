@@ -54,7 +54,7 @@ func (a around) identity() Identity {
 	return Identity{Outcome: Definite, Decl: a.class, from: current, itself: a.static, Assumed: a.assume}
 }
 
-func (q *query) around(f *file, n syntax.Node) around {
+func (q *reopening) around(f *file, n syntax.Node) around {
 	var a around
 	ran := false
 	for from, s := n, n.Parent(); s.Valid(); from, s = s, s.Parent() {
@@ -97,7 +97,7 @@ func (q *query) around(f *file, n syntax.Node) around {
 
 // runsOn tells whether a block runs on the object around it: yes, no, or any
 // if what takes the block is not known.
-func (q *query) runsOn(f *file, block syntax.Node) language.Choice {
+func (q *reopening) runsOn(f *file, block syntax.Node) language.Choice {
 	call := block.Parent()
 	if call.Kind() != syntax.Call || call.One(syntax.PartBlock) != block {
 		return language.Yes
@@ -123,7 +123,7 @@ func (q *query) runsOn(f *file, block syntax.Node) language.Choice {
 }
 
 // takesBlock tells what a function of the tree does with the block of a call.
-func (q *query) takesBlock(fn syntax.Node) language.Choice {
+func (q *reopening) takesBlock(fn syntax.Node) language.Choice {
 	rules := q.fileOf(fn).rules
 	var rebinds func(syntax.Node) bool
 	rebinds = func(n syntax.Node) bool {
@@ -139,7 +139,7 @@ func (q *query) takesBlock(fn syntax.Node) language.Choice {
 }
 
 // open resolves a bare name.
-func (q *query) open(a asking) Identity {
+func (q *reopening) open(a asking) Identity {
 	f := a.file
 	if a.at.Attr(syntax.AttrSpace) == "instance" {
 		return q.held(a)
@@ -149,9 +149,9 @@ func (q *query) open(a asking) Identity {
 	}
 	if a.role != functionSpace {
 		if d := f.ownValue(a); d != nil {
-			return q.declared(f, d)
+			return q.naming.declared(f, d)
 		}
-		if id, ok := q.lookup(a); ok && id.Outcome != External {
+		if id, ok := q.naming.lookup(a); ok && id.Outcome != External {
 			return id
 		}
 	}
@@ -176,14 +176,14 @@ func (f *file) ownValue(a asking) *decl {
 
 // toSelf resolves a message to the object that the code runs on. Every object
 // also has the functions that files declare outside of classes.
-func (q *query) toSelf(f *file, name string, at syntax.Node) Identity {
+func (q *reopening) toSelf(f *file, name string, at syntax.Node) Identity {
 	if id, ok := q.inBlocks(f, name, at); ok {
 		return id
 	}
 	me := q.around(f, at)
 	var doubt []Assumption
 	if me.class.Valid() && !me.other {
-		id := q.opened(q.sided(me.class, me.static), name, at)
+		id := q.opened(q.kinship.sided(me.class, me.static), name, at)
 		if id.Outcome != Unknown || id.Reason != absent && id.Reason != fromBase && id.Reason != unsure {
 			return id.assuming(me.assume)
 		}
@@ -208,15 +208,15 @@ func (q *query) toSelf(f *file, name string, at syntax.Node) Identity {
 }
 
 // inBlocks finds a function that a block around the place declares.
-func (q *query) inBlocks(f *file, name string, at syntax.Node) (Identity, bool) {
+func (q *reopening) inBlocks(f *file, name string, at syntax.Node) (Identity, bool) {
 	for n := at.Parent(); n.Valid() && n.Kind() != syntax.Class; n = n.Parent() {
 		if n.Kind() != syntax.Lambda {
 			continue
 		}
 		if own := f.scopes[n]; own != nil {
 			ds := slices.DeleteFunc(slices.Clone(own.names[name]), func(d *decl) bool { return d.kind != function })
-			if kept, assumed, _ := q.arrive(f, ds, at); len(kept) > 0 {
-				id := q.pick(kept, asking{file: f, name: name, at: at, role: functionSpace})
+			if kept, assumed, _ := q.importing.arrive(f, ds, at); len(kept) > 0 {
+				id := q.naming.pick(kept, asking{file: f, name: name, at: at, role: functionSpace})
 				return id.assuming(assumed).assuming([]Assumption{{Reason: BlockObject, Name: name, At: n}}), true
 			}
 		}
@@ -226,10 +226,10 @@ func (q *query) inBlocks(f *file, name string, at syntax.Node) (Identity, bool) 
 
 // fromRoot finds a function that a file declares outside of classes, or one
 // that every file sees.
-func (q *query) fromRoot(f *file, name string, at syntax.Node) Identity {
-	kept, assumed, gone := q.arrive(f, q.outOfClasses(name, func(d *decl) bool { return messages(d) }), at)
+func (q *reopening) fromRoot(f *file, name string, at syntax.Node) Identity {
+	kept, assumed, gone := q.importing.arrive(f, q.outOfClasses(name, func(d *decl) bool { return messages(d) }), at)
 	if len(kept) > 0 {
-		return q.pick(kept, asking{file: f, name: name, at: at, role: functionSpace}).assuming(assumed)
+		return q.naming.pick(kept, asking{file: f, name: name, at: at, role: functionSpace}).assuming(assumed)
 	}
 	if id, ok := q.implicit(f, name); ok {
 		return id
@@ -254,7 +254,7 @@ func constants(d *decl) bool {
 }
 
 // outOfClasses lists what files declare for a name outside of classes.
-func (q *query) outOfClasses(name string, holds func(*decl) bool) []*decl {
+func (q *reopening) outOfClasses(name string, holds func(*decl) bool) []*decl {
 	var out []*decl
 	for _, p := range q.top.parts {
 		if !p.file.reopens() {
@@ -272,7 +272,7 @@ func (q *query) outOfClasses(name string, holds func(*decl) bool) []*decl {
 }
 
 // declares lists what the parts of a class declare for a name.
-func (q *query) declares(s step, name string, holds func(*decl) bool) []*decl {
+func (q *reopening) declares(s step, name string, holds func(*decl) bool) []*decl {
 	var out []*decl
 	for _, p := range s.parts {
 		if own := p.file.scopes[p.node]; own != nil {
@@ -286,7 +286,7 @@ func (q *query) declares(s step, name string, holds func(*decl) bool) []*decl {
 	if !s.static {
 		return out
 	}
-	for _, a := range q.added(s.parts) {
+	for _, a := range q.kinship.added(s.parts) {
 		if own := a.file.scopes[a.node]; own != nil {
 			for _, d := range own.names[name] {
 				if holds(d) {
@@ -299,7 +299,7 @@ func (q *query) declares(s step, name string, holds func(*decl) bool) []*decl {
 }
 
 // opened finds a member along a lineage whose classes several places can open.
-func (q *query) opened(steps []step, name string, at syntax.Node) Identity {
+func (q *reopening) opened(steps []step, name string, at syntax.Node) Identity {
 	f, holds := q.fileOf(at), messages
 	if capital(name) {
 		holds = constants
@@ -317,8 +317,8 @@ func (q *query) opened(steps []step, name string, at syntax.Node) Identity {
 			}
 			return id
 		}
-		if kept, assumed, _ := q.arrive(f, q.declares(s, name, holds), at); len(kept) > 0 {
-			return q.pick(kept, asking{file: f, name: name, at: at, role: anySpace}).assuming(assumed)
+		if kept, assumed, _ := q.importing.arrive(f, q.declares(s, name, holds), at); len(kept) > 0 {
+			return q.naming.pick(kept, asking{file: f, name: name, at: at, role: anySpace}).assuming(assumed)
 		}
 	}
 	if slices.ContainsFunc(steps, func(s step) bool {
@@ -331,7 +331,7 @@ func (q *query) opened(steps []step, name string, at syntax.Node) Identity {
 
 // constant finds a constant: in the classes around the place, then in the bases
 // of the innermost, and then outside of classes.
-func (q *query) constant(a asking) Identity {
+func (q *reopening) constant(a asking) Identity {
 	f := a.file
 	var inner syntax.Node
 	for from, s := a.at, a.at.Parent(); s.Valid(); from, s = s, s.Parent() {
@@ -342,13 +342,13 @@ func (q *query) constant(a asking) Identity {
 			inner = s
 		}
 		own := step{parts: q.partsOf(s)}
-		if kept, assumed, _ := q.arrive(f, q.declares(own, a.name, constants), a.at); len(kept) > 0 {
-			return q.pick(kept, a).assuming(assumed)
+		if kept, assumed, _ := q.importing.arrive(f, q.declares(own, a.name, constants), a.at); len(kept) > 0 {
+			return q.naming.pick(kept, a).assuming(assumed)
 		}
 	}
 	var doubt []Assumption
 	if inner.Valid() {
-		switch id := q.opened(q.lineage(inner), a.name, a.at); {
+		switch id := q.opened(q.kinship.lineage(inner), a.name, a.at); {
 		case id.Outcome != Unknown || len(id.Candidates) > 0:
 			return id
 		case id.Reason == fromBase:
@@ -359,17 +359,17 @@ func (q *query) constant(a asking) Identity {
 }
 
 // topmost is a constant outside of classes.
-func (q *query) topmost(f *file, at syntax.Node, name string) Identity {
-	kept, assumed, gone := q.arrive(f, q.outOfClasses(name, constants), at)
+func (q *reopening) topmost(f *file, at syntax.Node, name string) Identity {
+	kept, assumed, gone := q.importing.arrive(f, q.outOfClasses(name, constants), at)
 	known, ambient := q.implicit(f, name)
 	switch {
-	case len(kept) > 0 && len(assumed) > 0 && assumed[0].Reason == FileLoaded && (ambient || q.misplaced(f, kept[0])):
+	case len(kept) > 0 && len(assumed) > 0 && assumed[0].Reason == FileLoaded && (ambient || q.importing.misplaced(f, kept[0])):
 		if ambient {
 			return known
 		}
 		return unknown(elsewhere, kept[0].node)
 	case len(kept) > 0:
-		return q.pick(kept, asking{file: f, name: name, at: at, role: anySpace}).assuming(assumed)
+		return q.naming.pick(kept, asking{file: f, name: name, at: at, role: anySpace}).assuming(assumed)
 	case ambient:
 		return known
 	case gone:
@@ -382,17 +382,17 @@ func (q *query) topmost(f *file, at syntax.Node, name string) Identity {
 
 // held finds a variable of the current object. All classes of its lineage share
 // it, so the outermost that gives it a value declares it.
-func (q *query) held(a asking) Identity {
+func (q *reopening) held(a asking) Identity {
 	me := q.around(a.file, a.at)
 	if me.other {
 		return unknown(otherObject)
 	}
 	if !me.class.Valid() {
-		id, _ := q.lookup(a)
+		id, _ := q.naming.lookup(a)
 		return id
 	}
 	shared := len(a.name) > 1 && a.name[:2] == "@@" // the class and its objects have it in common
-	for _, s := range slices.Backward(q.sided(me.class, me.static)) {
+	for _, s := range slices.Backward(q.kinship.sided(me.class, me.static)) {
 		var ds []*decl
 		mixed := false
 		for _, p := range s.parts {
@@ -415,14 +415,14 @@ func (q *query) held(a asking) Identity {
 			return unknown("the class and its objects have a variable of this name")
 		}
 		if len(ds) > 0 {
-			return q.pick(ds, a).assuming(me.assume)
+			return q.naming.pick(ds, a).assuming(me.assume)
 		}
 	}
 	return unknown(undeclared)
 }
 
 // message resolves object.name.
-func (q *query) message(f *file, n, object syntax.Node, name string) Identity {
+func (q *reopening) message(f *file, n, object syntax.Node, name string) Identity {
 	switch {
 	case f.isSelf(object):
 		return q.toSelf(f, name, n)
@@ -431,7 +431,7 @@ func (q *query) message(f *file, n, object syntax.Node, name string) Identity {
 	case f.refines && q.refined[name]:
 		return unknown(mayRefine)
 	}
-	of := q.holder(object)
+	of := q.naming.holder(object)
 	id := q.memberOf(of, name, memberRole(n), n)
 	if by := f.rules.Construct; name == by.Member && of.itself && of.Outcome == Definite && id.Outcome == Unknown && (id.Reason == absent || id.Reason == fromBase && len(id.Candidates) == 0) {
 		made := Identity{Outcome: External, Members: append(slices.Clone(f.splitName(by.Classes[0])), name), style: f.style()}
@@ -458,7 +458,7 @@ func (q typing) created(f *file, n syntax.Node) Identity {
 }
 
 // above is the function that super runs: the next one of the same name.
-func (q *query) above(f *file, n syntax.Node) Identity {
+func (q *reopening) above(f *file, n syntax.Node) Identity {
 	fn := n.Parent()
 	for fn.Valid() && fn.Kind() != syntax.Function {
 		fn = fn.Parent()
@@ -470,7 +470,7 @@ func (q *query) above(f *file, n syntax.Node) Identity {
 	case me.class.Attr(syntax.AttrForm) == "namespace" && !me.static:
 		return unknown(byIncluder)
 	}
-	steps := q.sided(me.class, me.static)
+	steps := q.kinship.sided(me.class, me.static)
 	i := slices.IndexFunc(steps, func(s step) bool { return s.static == me.static && s.has(me.class) })
 	return q.opened(steps[i+1:], fn.Name(), n).assuming(me.assume)
 }
