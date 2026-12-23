@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"slices"
+
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
@@ -18,7 +20,14 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 	switch s.Subject.Use {
 	case "must_fail":
 		var region *graph.Region
-		out := r.watch(s.At, func() { region = r.in("expected_failure", s.At, false, run) })
+		out := r.watch(s.At, func() {
+			region = r.in("expected_failure", s.At, false, func() {
+				run()
+				if !silent(blockOf(s)) {
+					r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, s.At, nil)
+				}
+			})
+		})
 		region.Variant = "block"
 		gather(region, r.test.Regions)
 		return r.expected(s, base, out, operands, region)
@@ -38,6 +47,46 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 	c.Fatal = failing(s.Row)
 	r.record(c)
 	return nil
+}
+
+// blockOf is the code that a check of a failure runs, or none if it runs more.
+func blockOf(s checks.Step) syntax.Node {
+	around := s.At.Parent()
+	if around.Valid() && around.Kind() == syntax.Binding {
+		around = around.Parent()
+	}
+	switch block := s.Subject.Node; {
+	case around.Valid() && around.Kind() == syntax.Resource:
+		if len(around.All(syntax.PartItems)) > 1 {
+			return syntax.Node{}
+		}
+		return around.One(syntax.PartBody)
+	case block.Valid() && block.Kind() == syntax.Lambda:
+		return block.One(syntax.PartBody)
+	default:
+		return block
+	}
+}
+
+// silent says that code certainly throws nothing: it writes literals, and gives
+// them to variables. Almost anything else can fail in a way that this reading does
+// not follow, such as a call that lacks an argument. A block that expects a failure
+// is then never certain to miss it.
+func silent(n syntax.Node) bool {
+	if !n.Valid() {
+		return false
+	}
+	switch n.Kind() {
+	case syntax.Literal:
+		return true
+	case syntax.Block:
+		return !slices.ContainsFunc(n.All(syntax.PartItems), func(x syntax.Node) bool { return !silent(x) })
+	case syntax.Binding:
+		return n.Attr(syntax.AttrOp) == "" &&
+			!slices.ContainsFunc(n.All(syntax.PartTargets), func(x syntax.Node) bool { return x.Kind() != syntax.Name }) &&
+			!slices.ContainsFunc(n.All(syntax.PartValues), func(x syntax.Node) bool { return !silent(x) })
+	}
+	return false
 }
 
 // answersFor says that a check asks how each call in a region ends: the region is
