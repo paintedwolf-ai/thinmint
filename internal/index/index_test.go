@@ -2,7 +2,6 @@ package index
 
 import (
 	"maps"
-	"slices"
 	"strings"
 	"testing"
 
@@ -160,20 +159,6 @@ func TestFactsFollowOtherFiles(t *testing.T) {
 				try(c.control, false)
 			}
 		})
-	}
-}
-
-func TestDirectDeps(t *testing.T) {
-	x := revision(t, files{
-		"tests/unit/test_price.py": pyTest, "tests/conftest.py": fixed, "docs/conftest.py": fixed,
-		"shop/price.py": "from shop.base import rate\n", "shop/base.py": pyRate,
-	}, nil, nil)
-	want := []string{"shop/price.py", "tests/conftest.py"}
-	if got := x.DirectDeps("tests/unit/test_price.py"); !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-	if got := x.DirectDeps("missing.py"); got != nil {
-		t.Errorf("a file that is not there depends on %v", got)
 	}
 }
 

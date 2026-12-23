@@ -1,5 +1,4 @@
-// Package index holds the source files of one revision and says which of them an
-// answer depends on.
+// Package index holds the source files of one revision and lowers their tests.
 package index
 
 import (
@@ -27,7 +26,6 @@ type Index struct {
 	mu      sync.Mutex
 	trees   map[string]*syntax.Tree
 	support map[string][]byte
-	files   *resolve.Files // nil until asked for, and after a support file came
 }
 
 // New returns an index for a revision that has the tracked paths. A nil set
@@ -55,7 +53,7 @@ func (x *Index) Add(path string, data []byte) error {
 	if resolve.Support(path) {
 		x.mu.Lock()
 		defer x.mu.Unlock()
-		x.support[path], x.files = data, nil
+		x.support[path] = data
 		return nil
 	}
 	s, ok := language.ForPath(path)
@@ -90,7 +88,7 @@ func (x *Index) Reuse(from *Index, path string) bool {
 		x.trees[path] = t
 	}
 	if supports {
-		x.support[path], x.files = data, nil
+		x.support[path] = data
 	}
 	return parsed || supports
 }

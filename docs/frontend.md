@@ -39,7 +39,7 @@ Tests may import more.
 | `internal/graph/checks` | reading a call as a check, with its links, matchers and operands | `syntax`, `resolve`, `frameworks` |
 | `internal/graph/lifecycle` | discovering tests, with their hooks, inputs and rows, and the lifecycle escape | `syntax`, `resolve`, `frameworks`, `checks` |
 | `internal/graph/lower` | frames, regions, values, unknowns. The only package that builds facts from source. | all of the above |
-| `internal/index` | the files of one scan, dependencies between them, reuse between revisions | all of the above |
+| `internal/index` | the files of one revision, reuse between revisions | all of the above |
 | `internal/graph/conformance` | the capabilities, the small sources that prove each one on each surface, and the pairs. The engine asks it what a surface supports. | all of the above |
 
 `checks` and `lifecycle` do not import `graph`. They return descriptions that
@@ -254,7 +254,6 @@ func New(tracked map[string]bool, set *frameworks.Set) *Index
 func (x *Index) Add(path string, data []byte) error
 func (x *Index) Reuse(from *Index, path string) bool
 func (x *Index) HasParseError(path string) bool
-func (x *Index) DirectDeps(path string) []string
 func (x *Index) Lowerer() func(path string) []*graph.Test
 ```
 

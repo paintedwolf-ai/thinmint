@@ -66,7 +66,7 @@ def test_dep():
 		}
 	})
 
-	t.Run("changed go.mod selects Go test with imported helper", func(t *testing.T) {
+	t.Run("go.mod selects a Go test when an import means something else", func(t *testing.T) {
 		base := map[string]string{
 			"go.mod": "module example.com/m\n\ngo 1.23\n",
 			"helper/h.go": `package helper
@@ -89,16 +89,49 @@ func TestRows(t *testing.T) {
 }
 `,
 		}
-		working := map[string]string{
-			"go.mod":      "module example.com/m\n\ngo 1.24\n",
-			"helper/h.go": base["helper/h.go"],
-			"use_test.go": base["use_test.go"],
-		}
-		r := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 4})
-		if len(r.Groups) != 1 || r.Groups[0].Change != "dependency" {
-			t.Fatalf("expected 1 dependency group after go.mod change, got %+v", r.Groups)
+		for mod, want := range map[string]int{
+			"module example.com/other\n\ngo 1.23\n": 1,
+			"module example.com/m\n\ngo 1.24\n":     0,
+		} {
+			working := map[string]string{"go.mod": mod, "helper/h.go": base["helper/h.go"], "use_test.go": base["use_test.go"]}
+			r := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 4})
+			if r.Run.Tests != want || want == 1 && (len(r.Groups) != 1 || r.Groups[0].Change != "dependency") {
+				t.Errorf("%q: %d tests, expected %d: %+v", mod, r.Run.Tests, want, r.Groups)
+			}
 		}
 	})
+}
+
+// Two bounds in one file can exclude every constant answer. Each neighbour of
+// a test decides whether it is reported, although its own facts are the same.
+func TestNeighboursInAFile(t *testing.T) {
+	const kept = "from prod import bump\n\ndef test_kept():\n    x = bump(1)\n    assert x > 1\n"
+	const low = "\ndef test_low():\n    assert bump(-9) < 1\n"
+	const high = "\ndef test_low():\n    assert bump(-9) < 9\n"
+	const prod = "def bump(n):\n    return n + 1\n"
+	for name, c := range map[string]struct {
+		before, after, other string
+		tests                int
+		found                bool
+	}{
+		"removed":                 {before: kept + low, after: kept, tests: 1, found: true},
+		"changed":                 {before: kept + low, after: kept + high, tests: 2, found: true},
+		"added":                   {before: kept, after: kept + low, tests: 2},
+		"comment":                 {before: kept, after: "# bounds\n" + kept},
+		"removed in another file": {before: kept, after: kept, other: "from prod import bump\n" + low, tests: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			base := map[string]string{"prod.py": prod, "test_kept.py": c.before, "test_other.py": c.other + "\ndef test_alone():\n    assert free() == 3\n"}
+			working := map[string]string{"prod.py": prod, "test_kept.py": c.after, "test_other.py": "\ndef test_alone():\n    assert free() == 3\n"}
+			r := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 2})
+			if hasRuleForTest(*r, "T633", "test_kept") != c.found {
+				t.Errorf("T633 found is not %v: %+v", c.found, r.Groups)
+			}
+			if r.Run.Tests != c.tests {
+				t.Errorf("%d tests evaluated, expected %d", r.Run.Tests, c.tests)
+			}
+		})
+	}
 }
 
 func scanRevisionExact(t *testing.T, base, working map[string]string, opts engine.Options) *engine.Report {

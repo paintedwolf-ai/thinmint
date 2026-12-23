@@ -13,8 +13,8 @@ func TestDeclarationChanges(t *testing.T) {
 	const same = "def test_sibling():\n    assert True\n"
 	const dep = "from lib import f\ndef test_consumer():\n    x=f(2)\n    assert True\n"
 	const duplicate = "it('repeat',()=>{expect(true).toBeTruthy()});"
-	before := map[string]string{"lib.py": "def f(x): return x", "test_dep.py": dep, "test_edit.py": "def test_local():\n    assert False\n" + same, "test_context.py": "flag = 1\n" + same, "test_origin.py": "def test_move():\n    assert True\n", "case.test.js": duplicate + duplicate}
-	after := map[string]string{"lib.py": "def f(x): return x+1", "test_edit.py": "def test_local():\n    x = 1\n    assert True\n" + same + "def test_extra():\n    assert True\n", "test_context.py": "flag = 2\n" + same, "case.test.js": duplicate + "\n" + duplicate}
+	before := map[string]string{"lib.py": "def f(x): return x", "test_dep.py": dep, "test_edit.py": "def test_local():\n    assert False\n" + same, "test_context.py": "flag = 1\ndef test_same_facts():\n    assert True\n", "test_origin.py": "def test_move():\n    assert True\n", "case.test.js": duplicate + duplicate}
+	after := map[string]string{"lib.py": "def f(x): return x+1", "test_edit.py": "def test_local():\n    x = 1\n    assert True\n" + same + "def test_extra():\n    assert True\n", "test_context.py": "flag = 2\ndef test_same_facts():\n    assert True\n", "case.test.js": duplicate + "\n" + duplicate}
 	scanRevisions(t, before, after)
 	if err := os.Rename("test_origin.py", "test_destination.py"); err != nil {
 		t.Fatal(err)

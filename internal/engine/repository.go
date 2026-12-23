@@ -33,9 +33,7 @@ type snapshot struct {
 	index    *graph.Index
 	lower    func(string) []*graph.Test
 	support  int
-	// parsed tracks which paths have been indexed when demand-loading.
-	parsed map[string]bool
-	named  *selection
+	named    *selection
 }
 
 func (s *snapshot) allTestsSelected() bool {
@@ -144,10 +142,6 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 // working tree, so local edits and unmerged entries cannot affect it. Paths
 // are repository-relative and select from the working tree only.
 func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
-	return buildSnapshot(rev, paths, workers, conventions, reuse, nil)
-}
-
-func buildSnapshot(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot, demand map[string]bool) (*snapshot, error) {
 	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}}
 	root, err := openCheckout()
 	if err != nil {
@@ -232,16 +226,9 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
-	if demand != nil {
-		s.parsed = map[string]bool{}
-	}
 	type job struct {
 		i int
 		b []byte
-	}
-	byPath := map[string]int{}
-	for i := range inputs {
-		byPath[inputs[i].path] = i
 	}
 	jobs := make(chan job)
 	var wg sync.WaitGroup
@@ -260,10 +247,8 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 				}
 				if e == nil {
 					f.hash = fmt.Sprintf("%x", sha256.Sum256(j.b))
-					if demand == nil || demand[f.path] {
-						if reuse == nil || reuse.files[f.path] != f.hash || !index.Reuse(reuse.index, f.path) {
-							e = index.Add(f.path, j.b)
-						}
+					if reuse == nil || reuse.files[f.path] != f.hash || !index.Reuse(reuse.index, f.path) {
+						e = index.Add(f.path, j.b)
 					}
 				}
 				if e != nil {
@@ -277,14 +262,6 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 			jobs <- job{i: i}
 		}
 	} else {
-		hashByOID := map[string]string{}
-		if reuse != nil {
-			for p, oid := range reuse.oids {
-				if oid != "" && reuse.files[p] != "" {
-					hashByOID[oid] = reuse.files[p]
-				}
-			}
-		}
 		// Oversized blobs are never read. They stay in the source digest with
 		// an empty hash, exactly as an oversized working file does.
 		var fetch []int
@@ -293,24 +270,9 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 			if f.warning != "" {
 				continue
 			}
-			if reuse != nil && len(f.oid) == 40 {
-				if reuse.oids[f.path] == f.oid {
-					f.hash = reuse.files[f.path]
-					if demand == nil || demand[f.path] {
-						if index.Reuse(reuse.index, f.path) {
-							continue
-						}
-					} else {
-						continue
-					}
-				} else if demand != nil && !demand[f.path] {
-					if h, ok := hashByOID[f.oid]; ok {
-						f.hash = h
-					} else {
-						f.hash = "oid:" + f.oid
-					}
-					continue
-				}
+			if reuse != nil && len(f.oid) == 40 && reuse.oids[f.path] == f.oid && index.Reuse(reuse.index, f.path) {
+				f.hash = reuse.files[f.path]
+				continue
 			}
 			fetch = append(fetch, i)
 		}
@@ -337,110 +299,7 @@ func buildSnapshot(rev string, paths []string, workers int, conventions *framewo
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
 	s.index = index
-	if demand != nil && len(demand) > 0 {
-		var queue []string
-		for p := range demand {
-			if i, ok := byPath[p]; ok && inputs[i].warning == "" {
-				s.parsed[p] = true
-				queue = append(queue, p)
-			}
-		}
-		// Transitively parse only dependencies of demanded files.
-		for len(queue) > 0 {
-			var next []string
-			for _, p := range queue {
-				for _, dep := range index.DirectDeps(p, s.tracked) {
-					if !s.parsed[dep] {
-						if i, ok := byPath[dep]; ok && inputs[i].warning == "" {
-							s.parsed[dep] = true
-							next = append(next, dep)
-						}
-					}
-				}
-			}
-			if len(next) == 0 {
-				break
-			}
-			if rev == "" {
-				for _, p := range next {
-					if b, e := s.root.workingFile(p); e == nil {
-						_ = index.Add(p, b)
-					}
-				}
-			} else {
-				var need []int
-				for _, p := range next {
-					i := byPath[p]
-					if reuse != nil && len(inputs[i].oid) == 40 && reuse.oids[p] == inputs[i].oid && index.Reuse(reuse.index, p) {
-						continue
-					}
-					need = append(need, i)
-				}
-				if len(need) > 0 {
-					if err = blobs(len(need), func(k int) (string, int) { return inputs[need[k]].oid, inputs[need[k]].size }, func(k int, b []byte) {
-						_ = index.Add(inputs[need[k]].path, b)
-					}); err != nil {
-						return nil, err
-					}
-				}
-			}
-			queue = next
-		}
-	}
 	return s, nil
-}
-
-// parseWorking indexes seeds and their transitive dependencies in a working-tree snapshot.
-func (s *snapshot) parseWorking(seeds map[string]bool, workers int) {
-	if s.parsed == nil {
-		return
-	}
-	if workers == 0 {
-		workers = min(6, runtime.GOMAXPROCS(0))
-	}
-	parseBatch := func(batch []string) {
-		if len(batch) == 0 {
-			return
-		}
-		jobs := make(chan string)
-		var wg sync.WaitGroup
-		for range min(workers, len(batch)) {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for p := range jobs {
-					if b, e := s.root.workingFile(p); e == nil {
-						_ = s.index.Add(p, b)
-					}
-				}
-			}()
-		}
-		for _, p := range batch {
-			jobs <- p
-		}
-		close(jobs)
-		wg.Wait()
-	}
-	var queue []string
-	for p := range seeds {
-		if !s.parsed[p] && !s.bad[p] && s.files[p] != "" {
-			s.parsed[p] = true
-			queue = append(queue, p)
-		}
-	}
-	for len(queue) > 0 {
-		parseBatch(queue)
-		var next []string
-		for _, p := range queue {
-			for _, dep := range s.index.DirectDeps(p, s.tracked) {
-				if !s.parsed[dep] && !s.bad[dep] && s.files[dep] != "" {
-					s.parsed[dep] = true
-					next = append(next, dep)
-				}
-			}
-		}
-		queue = next
-	}
 }
 
 // baseTreeOIDs reads only the tree metadata for base (no blobs, no parsing).
