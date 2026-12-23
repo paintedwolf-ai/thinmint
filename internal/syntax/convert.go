@@ -15,42 +15,47 @@ type converter struct {
 	path    string
 	source  []byte
 	parser  *ts.Parser
-	trees   []*ts.Tree          // what parse made, kept until the file is converted
-	item    *item               // what every is looking at
-	read    map[uintptr]bool    // nodes that a rule read whole
-	passed  map[uintptr]bool    // nodes a selector went through
-	claimed map[uintptr]uintptr // siblings that a node takes, with that node
-	listed  map[uintptr]bool    // nodes whose children were searched for claims
-	depth   int                 // how many times an escape parsed the source around again
-	lines   []int               // where each line starts, for an escape that parses again
-	left    *int                // the work that parsing again may still take
-	looking bool                // a condition is tested, which reads and takes nothing
+	depth   int      // how many times an escape parsed the source around again
+	lines   []int    // where each line starts, for an escape that parses again
+	left    *int     // the work that parsing again may still take
+	item    *item    // what every is looking at
+	looking bool     // a condition is tested, which reads and takes nothing
+	soFar   []*Draft // what the fold being read has made
+	top     *rule    // the case of its entry that takes an error
 }
 
 // item is a grammar node, or a run of siblings.
 type item struct {
-	node *ts.Node // nil for a group made by split
+	node *node // nil for a group made by split
 	kids []kid
 	hole bool // an empty group, which holds only the token after it
-}
-
-type kid struct {
-	node  *ts.Node
-	field string
 }
 
 // parse reads source with the file's grammar. An escape can parse the file again
 // with some of it blanked out. The offsets must stay those of the file.
 func (c *converter) parse(source []byte) (item, error) {
+	root, err := c.read(source)
+	if err != nil {
+		return item{}, err
+	}
+	return c.open(root), nil
+}
+
+// read returns the grammar's tree of source.
+func (c *converter) read(source []byte) (*node, error) {
 	if !c.spend(len(source)) {
-		return item{}, errors.New(overWork)
+		return nil, errors.New(overWork)
 	}
-	t := c.parser.Parse(source, nil)
+	// The parser asks again each time that it goes back, and copies what it gets.
+	t := c.parser.ParseWithOptions(func(at int, _ ts.Point) []byte {
+		at = min(at, len(source))
+		return source[at:min(at+readSize, len(source))]
+	}, nil, nil)
 	if t == nil {
-		return item{}, errors.New("the parser gave no tree")
+		return nil, errors.New("the parser gave no tree")
 	}
-	c.trees = append(c.trees, t)
-	return c.open(t.RootNode()), nil
+	defer t.Close()
+	return c.grammar.copyTree(t, source)
 }
 
 // The work of one file is counted in bytes parsed, and each parse costs as much
@@ -60,6 +65,7 @@ const (
 	parseWork   = 1000
 	leastWork   = 2_000_000
 	workPerByte = 64
+	readSize    = 4096
 	overWork    = "parsing this file again takes more than its limit"
 )
 
@@ -69,16 +75,12 @@ func (c *converter) spend(size int) bool {
 	return *c.left >= 0
 }
 
-func (c *converter) open(n *ts.Node) item {
-	it := item{node: n}
-	for i := range n.ChildCount() {
-		it.kids = append(it.kids, kid{n.Child(i), n.FieldNameForChild(uint32(i))})
+func (c *converter) open(n *node) item {
+	if !n.listed {
+		n.listed = true
+		c.claim(n.kids)
 	}
-	if !c.listed[n.Id()] {
-		c.listed[n.Id()] = true
-		c.claim(it.kids)
-	}
-	return it
+	return item{node: n, kids: n.kids}
 }
 
 // claim finds the children that a sibling takes. The nearest sibling before a
@@ -92,7 +94,7 @@ func (c *converter) claim(kids []kid) {
 		r := c.resolve(it, c.kinds[kindName(k.node)])
 		before, after := c.reach(r, kids, i)
 		for _, s := range slices.Concat(before, after) {
-			c.claimed[s.node.Id()] = k.node.Id()
+			s.node.claimed = k.node
 		}
 	}
 }
@@ -125,10 +127,10 @@ func (c *converter) run(r *rule, kids []kid, i int) (before, after []kid) {
 }
 
 // between holds for what can stand between siblings without parting them.
-func between(n *ts.Node) bool { return n.IsExtra() || n.Kind() == ";" }
+func between(n *node) bool { return n.IsExtra() || n.Kind() == ";" }
 
 // broken reports whether the parser did not understand all of n.
-func broken(n *ts.Node) bool { return n.HasError() || n.IsError() || n.IsMissing() }
+func broken(n *node) bool { return n.HasError() || n.IsError() || n.IsMissing() }
 
 func longest(a, b []kid) []kid {
 	if len(b) > len(a) {
@@ -139,22 +141,18 @@ func longest(a, b []kid) []kid {
 
 // resolve returns the case of r that applies.
 func (c *converter) resolve(it item, r *rule) *rule {
-	for r.Cases != nil && r.Every == nil {
+	for r.Cases != nil && r.Every == nil && r.Start == nil {
 		i := slices.IndexFunc(r.Cases, func(x *rule) bool { return c.holds(it, x.When) })
 		r = r.Cases[i] // the last has no condition
 	}
 	return r
 }
 
-func kindName(n *ts.Node) string {
-	if n.IsNamed() {
-		return n.Kind()
-	}
-	return "'" + n.Kind() + "'"
-}
+// kindName is how mappings write the kind of n, with quotes for a token.
+func kindName(n *node) string { return n.symbol.name }
 
 // is reports whether n is one of the kinds, groups or tokens.
-func (c *converter) is(n *ts.Node, names []string) bool {
+func (c *converter) is(n *node, names []string) bool {
 	kind := kindName(n)
 	return slices.ContainsFunc(names, func(k string) bool { return k == kind || slices.Contains(c.groups[k], kind) })
 }
@@ -162,10 +160,15 @@ func (c *converter) is(n *ts.Node, names []string) bool {
 // convert reads a node whole. Every child is taken by a rule or kept as unread.
 func (c *converter) convert(it item) []*Draft {
 	n := it.node
-	c.read[n.Id()] = true
+	n.read = true
 	switch {
+	case n.depth > maxDepth:
+		return []*Draft{tooDeep(n.span(), n.HasError())}
 	case n.IsMissing():
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "missing"}}}
+	case n.IsError() && n.Parent() == nil && c.top != nil:
+		cases := c.kinds[c.grammar.root].Cases
+		return escapeNamed(c.top.Escape)(c, it, c.top.Given, cases[len(cases)-1])
 	case n.IsError():
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "error"}, Parts: map[Part][]*Draft{PartInside: c.children(it)}}}
 	}
@@ -184,7 +187,7 @@ func (c *converter) convert(it item) []*Draft {
 	}
 	for _, k := range it.kids {
 		if (ignored[k.field] || ignored[kindName(k.node)]) && !broken(k.node) {
-			c.read[k.node.Id()] = true
+			k.node.read = true
 		}
 	}
 	var out []*Draft
@@ -227,7 +230,7 @@ func (d *Draft) put(p Part, children []*Draft) {
 func (c *converter) children(it item) []*Draft {
 	var out []*Draft
 	for _, k := range it.kids {
-		if _, taken := c.claimed[k.node.Id()]; !taken && !c.read[k.node.Id()] && (k.node.IsNamed() || c.kinds[kindName(k.node)] != nil) {
+		if k.node.claimed == nil && !k.node.read && (k.node.IsNamed() || c.kinds[kindName(k.node)] != nil) {
 			out = append(out, c.convert(c.open(k.node))...)
 		}
 	}
@@ -258,8 +261,10 @@ func (c *converter) unread(it item, ignored map[string]bool) []*Draft {
 		n := k.node
 		r := c.kinds[kindName(n)]
 		switch {
-		case c.read[n.Id()]:
-		case c.passed[n.Id()]:
+		case n.read:
+		case n.depth > maxDepth:
+			out = append(out, c.convert(item{node: n})...)
+		case n.passed:
 			out = append(out, c.unread(c.open(n), ignored)...)
 		case ignored[k.field] || ignored[kindName(n)] || r == nil || r.Transparent == "none" || !n.IsNamed():
 			out = append(out, c.losses(item{kids: []kid{k}})...)
@@ -286,8 +291,8 @@ func (c *converter) losses(it item) []*Draft {
 	var out []*Draft
 	for _, k := range it.kids {
 		switch {
-		case c.read[k.node.Id()] || !broken(k.node):
-		case k.node.IsError() || k.node.IsMissing():
+		case k.node.read || !broken(k.node):
+		case k.node.depth > maxDepth || k.node.IsError() || k.node.IsMissing():
 			out = append(out, c.convert(c.open(k.node))...)
 		default:
 			out = append(out, c.losses(c.open(k.node))...)
@@ -313,9 +318,7 @@ func spanOf(it item) Span {
 		first.End = last.End
 		return first
 	}
-	start, end := it.node.ByteRange()
-	at := it.node.StartPosition()
-	return Span{int(at.Row) + 1, int(at.Column) + 1, int(start), int(end)}
+	return it.node.span()
 }
 
 func (c *converter) text(it item) string {
@@ -328,7 +331,7 @@ func (c *converter) text(it item) string {
 func (c *converter) find(it item, r *rule) []item {
 	it.kids = c.limit(it.kids, r)
 	var out []item
-	free := func(k kid) bool { _, taken := c.claimed[k.node.Id()]; return !taken }
+	free := func(k kid) bool { return k.node.claimed == nil }
 	switch {
 	case r.Self:
 		out = []item{it}
@@ -352,13 +355,20 @@ func (c *converter) find(it item, r *rule) []item {
 		out = c.siblings(it, r)
 	case r.Split != "":
 		out = c.split(it, r)
+	case r.Nested != nil:
+		for next := c.find(it, r.Nested); len(next) > 0; next = c.find(next[0], r.Nested) {
+			if len(out) > 0 {
+				c.pass(out[len(out)-1].node)
+			}
+			out = append(out, next[0])
+		}
 	case r.In != nil:
 		out = []item{it}
 		for _, step := range r.In {
 			var next []item
 			for _, x := range out {
-				if x.node != nil && x.node != it.node {
-					c.passed[x.node.Id()] = true
+				if x.node != it.node {
+					c.pass(x.node)
 				}
 				next = append(next, c.find(x, step)...)
 			}
@@ -417,11 +427,10 @@ func (c *converter) siblings(it item, r *rule) []item {
 		return nil
 	}
 	kids := c.open(parent).kids
-	i := slices.IndexFunc(kids, func(k kid) bool { return k.node.Id() == it.node.Id() })
-	before, after := c.run(r, kids, i)
+	before, after := c.run(r, kids, int(it.node.place))
 	var out []item
 	for _, k := range slices.Concat(before, after) {
-		if k.node.IsNamed() && !k.node.IsExtra() && (c.looking || c.claimed[k.node.Id()] == it.node.Id()) {
+		if k.node.IsNamed() && !k.node.IsExtra() && (c.looking || k.node.claimed == it.node) {
 			out = append(out, c.open(k.node))
 		}
 	}
@@ -454,10 +463,8 @@ func (c *converter) holds(it item, tests []*test) bool {
 }
 
 func (c *converter) test(it item, t *test) bool {
-	// Looking does not read, so the marks that find leaves are dropped.
-	passed, looking := c.passed, c.looking
-	c.passed, c.looking = map[uintptr]bool{}, true
-	defer func() { c.passed, c.looking = passed, looking }()
+	defer func(before bool) { c.looking = before }(c.looking)
+	c.looking = true
 	found := []item{it}
 	if t.Of != nil {
 		found = c.find(it, t.Of)
@@ -481,7 +488,7 @@ func (c *converter) test(it item, t *test) bool {
 	return true
 }
 
-func (c *converter) nearest(n *ts.Node, want *nearest) bool {
+func (c *converter) nearest(n *node, want *nearest) bool {
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		if c.is(p, want.Of) {
 			return c.is(p, want.Is)
@@ -519,6 +526,19 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			out = append(out, made...)
 		}
 		c.item = outer
+	case r.Start != nil:
+		outer, before := c.item, c.soFar
+		made := c.make(it, r.Start)
+		for _, x := range c.find(it, r.Fold) {
+			c.item, c.soFar = &x, made
+			c.pass(x.node)
+			i := slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(it, k.When) })
+			made = c.make(it, r.Cases[i])
+		}
+		c.item, c.soFar = outer, before
+		out = append(out, made...)
+	case r.SoFar:
+		out = append(out, c.soFar...)
 	case r.Fold != nil:
 		if d := c.fold(it, r.Fold); d != nil {
 			out = append(out, d)
@@ -654,6 +674,9 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 	if w.Has != nil {
 		from = w.Has
 	}
+	if w.Lacks != nil && len(c.find(it, w.Lacks)) == 0 {
+		return "true", ""
+	}
 	if from == nil {
 		return w.constant, ""
 	}
@@ -663,7 +686,7 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 			continue // the text is not what was meant, and the error is kept as unread
 		}
 		if x.node != nil {
-			c.read[x.node.Id()] = true
+			x.node.read = true
 		}
 		if w.Has != nil {
 			return "true", ""
@@ -693,6 +716,13 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 	return strings.Join(words, " "), ""
 }
 
+// pass marks a node that a selector went through.
+func (c *converter) pass(n *node) {
+	if n != nil && !c.looking {
+		n.passed = true
+	}
+}
+
 // fold turns a, b, c into the member c of the member b of a.
 func (c *converter) fold(it item, r *rule) *Draft {
 	var out *Draft
@@ -707,6 +737,9 @@ func (c *converter) fold(it item, r *rule) *Draft {
 			out = &Draft{Kind: Member, Span: span, Parts: map[Part][]*Draft{PartObject: {out}, PartName: {d}}}
 		}
 	}
+	if out != nil {
+		trim(out, 1)
+	}
 	return out
 }
 
@@ -718,7 +751,7 @@ func (c *converter) decode(it item, r *rule) []*Draft {
 	pieces, ok := codec.decode(literal{text: c.text(it), node: it.node, source: c.source})
 	for _, k := range it.kids {
 		if !broken(k.node) {
-			c.read[k.node.Id()] = true // the codec has read its text
+			k.node.read = true // the codec has read its text
 		}
 	}
 	if ok && len(pieces) == 0 {
