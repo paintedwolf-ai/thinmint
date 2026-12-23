@@ -333,10 +333,29 @@ func (w *walker) annotated(a syntax.Node, v *graph.Value) *graph.Value {
 	return call{walker: w, at: a, callee: w.eval(value), arguments: []argument{{value: v}}}.perform()
 }
 
+// yields counts the places where the code of a function hands over.
+func yields(n syntax.Node) int {
+	switch n.Kind() {
+	case syntax.Function, syntax.Lambda, syntax.Class:
+		return 0
+	}
+	all := 0
+	for _, c := range n.Children() {
+		all += yields(c)
+	}
+	if n.Kind() == syntax.Yield {
+		all++
+	}
+	return all
+}
+
 // handOver runs what is further in, in the middle of a function. The rest of the
 // function runs however that ends, and none of its handlers sees a failure.
 func (w *walker) handOver(in *inside, v *graph.Value) *graph.Value {
 	in.ran = true
+	if !in.at.Valid() && yields(w.frame.function.One(syntax.PartBody)) > 1 {
+		w.unknown(unknown{reason: "which of several places hands over", at: w.frame.function, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+	}
 	base := w.fork()
 	var sent *graph.Value
 	out := w.watch(w.frame.function, func() { sent = in.run(v) })

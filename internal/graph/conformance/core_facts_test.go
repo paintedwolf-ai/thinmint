@@ -1166,3 +1166,14 @@ func TestProviderThatEndsBeforeItsYield(t *testing.T) {
 		}
 	}
 }
+
+// Which value a fixture gives is open if it has several places that yield.
+func TestProviderThatYieldsAtSeveralPlaces(t *testing.T) {
+	for body, open := range map[string]bool{"    yield 1\n": false, "    if on():\n        yield 1\n    else:\n        yield 2\n": true} {
+		x := lowered(t, map[string]string{"test_a.py": "import pytest\nfrom vendor import on\n\n\n@pytest.fixture\ndef size():\n" + body + "\n\ndef test_a(size):\n    assert size == 1\n"})
+		got := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool { return u.Extent == graph.DeclarationExtent })
+		if got != open {
+			t.Errorf("%q: the value is open: %t, want %t", body, got, open)
+		}
+	}
+}
