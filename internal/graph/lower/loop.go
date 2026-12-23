@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // loop reads the body once, for an iteration that stands for all of them. What
@@ -150,8 +151,9 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 // while repeats as long as a condition holds, or without end.
 func (l *looping) while() flow {
 	base := l.fork()
-	l.carried()
 	test := l.n.One(syntax.PartTest)
+	writes := l.writesKnown(test)
+	l.carried()
 	ended := flow{env: base.push()}
 	first := l.n.Attr(syntax.AttrTests) != "after"
 	decide := func() {
@@ -162,6 +164,10 @@ func (l *looping) while() flow {
 		yes, no := l.split(l.facts.Guard)
 		if l.n.Attr(syntax.AttrForm) == "until" {
 			yes, no = no, yes
+		}
+		if first && writes {
+			no = no.doubtful()
+			l.tell(unknown{reason: "what a condition finds in the first round after its own write", at: test, extent: graph.VariableExtent, ofPath: true})
 		}
 		ended, l.now = l.join(base, ended, no), yes
 	}
@@ -184,6 +190,25 @@ func (l *looping) while() flow {
 	}
 	l.now = broken
 	return ended
+}
+
+// writesKnown says that a condition writes a variable whose value the source
+// shows. It may then hold in the first round whatever it finds in a later one.
+func (l *looping) writesKnown(test syntax.Node) bool {
+	if !test.Valid() {
+		return false
+	}
+	does := l.codeOf(test)
+	writes := slices.Concat(l.Touches(test).Writes, does.writes)
+	for _, c := range does.changes {
+		if c.of == aVariable {
+			writes = append(writes, c.name)
+		}
+	}
+	return slices.ContainsFunc(writes, func(b resolve.Binding) bool {
+		v := l.now.env.get(l.slotOf(b))
+		return v != nil && l.about[v].literal != nil
+	})
 }
 
 // iteration runs a body. A continue reaches its end, and a break is returned.

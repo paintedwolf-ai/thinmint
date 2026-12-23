@@ -1,0 +1,51 @@
+obligation: "A condition that writes what it asks for finds the first value in the first round, and not what a later round leaves."
+pairs:
+- surface: go
+  rule: T622
+  settled: "What a condition writes is always there to read."
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+    fails: LC07
+    waits: "after the switch: the first round of a loop is read apart from the later ones"
+-- go/positive/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	n := compute(1)
+	for n < 3 {
+		if compute(n) != n+1 {
+			t.Fatal()
+		}
+		n++
+	}
+}
+-- go/control/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func next(n *int) bool {
+	*n++
+	return *n < 3
+}
+
+func TestA(t *testing.T) {
+	n := 0
+	for next(&n) {
+		if compute(n) != n+1 {
+			t.Fatal()
+		}
+	}
+}
