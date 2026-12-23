@@ -313,8 +313,21 @@ func (r *reading) verified(s checks.Step, c *graph.Check) {
 	r.decide(s, c, nil)
 }
 
+// kept says that only variables of the function that describes an expected call
+// ever held its double, and that no call got it otherwise.
+func (e *expectation) kept(in *state) bool {
+	if e.double == nil || slices.ContainsFunc(in.closures, func(c *closure) bool { return c.escaped }) {
+		return false
+	}
+	own := functionAround(e.step.At)
+	return !slices.ContainsFunc(in.holders[e.double], func(h holder) bool {
+		return h.slot.object != nil || !h.slot.name.Scope.Valid() || functionAround(h.slot.name.Scope) != own
+	}) && !slices.ContainsFunc(in.test.Operations, func(op *graph.Operation) bool { return !op.MockSetup && reaches(op, e.double) })
+}
+
 // unverified leaves open the expected calls that a test can end without
-// verifying. The double may still have checked the calls that came.
+// verifying, if something got the double: that may verify it, and the double
+// itself may have checked the calls that came.
 func (w *walker) unverified() {
 	end := w.now
 	ends := slices.Clone(end.paths)
@@ -324,6 +337,9 @@ func (w *walker) unverified() {
 		}
 	}
 	for _, e := range w.standing.expected {
+		if e.kept(&w.state) {
+			continue
+		}
 		for _, p := range ends {
 			w.now = flow{paths: []path{p}, env: end.env}
 			if w.everywhere(e) == no || slices.ContainsFunc(e.made, func(c *graph.Check) bool { return w.everywhere(c) == yes }) {
