@@ -308,12 +308,8 @@ func (w *walker) codeOf(n syntax.Node) *summary {
 	out := &summary{}
 	b := &summarizer{partial: map[syntax.Node]*summary{}, rules: w.rules, runners: w.runners, fn: n, depth: 1, out: out}
 	b.Lowerer = w.noting(&out.relies)
-	if n.Kind() == syntax.Call {
-		b.visit(n)
-	} else {
-		for _, c := range n.Children() {
-			b.visit(c)
-		}
+	for _, c := range n.Children() {
+		b.visit(c)
 	}
 	w.summaries.Store(key, out)
 	w.relies.add(out.relies.on...)

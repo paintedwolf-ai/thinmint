@@ -6,7 +6,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // loop reads the body once, for an iteration that stands for all of them. What
@@ -148,31 +147,41 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	return ended
 }
 
-// while repeats as long as a condition holds, or without end.
+// while repeats as long as a condition holds, or without end. The condition is
+// asked first with the values from before the loop. That decides whether the body
+// runs at all. What it finds in a later round is not known.
 func (l *looping) while() flow {
 	base := l.fork()
 	test := l.n.One(syntax.PartTest)
-	writes := l.writesKnown(test)
-	l.carried()
 	ended := flow{env: base.push()}
 	first := l.n.Attr(syntax.AttrTests) != "after"
-	decide := func() {
+	decide := func() flow {
 		if !test.Valid() && leftOut(l.n) {
-			return
+			return flow{env: base.push()}
 		}
 		l.facts.Guard = l.value(test)
 		yes, no := l.split(l.facts.Guard)
 		if l.n.Attr(syntax.AttrForm) == "until" {
 			yes, no = no, yes
 		}
-		if first && writes {
-			no = no.doubtful()
-			l.tell(unknown{reason: "what a condition finds in the first round after its own write", at: test, extent: graph.VariableExtent, ofPath: true})
-		}
-		ended, l.now = l.join(base, ended, no), yes
+		l.now = yes
+		return no
 	}
 	if first {
-		decide()
+		counter := l.counter(test)
+		ended = decide()
+		if counter != nil {
+			ended = l.withoutRound(ended, test)
+		}
+		l.carried()
+		if counter != nil {
+			l.facts.Element = l.now.env.get(counter)
+		}
+		if test.Valid() && !hasCall(test) { // a second reading would record its calls twice
+			decide()
+		}
+	} else {
+		l.carried()
 	}
 	l.record(&graph.Visit{Loop: l.facts, Iterations: 1})
 	broken := l.iteration(base, func() {
@@ -181,34 +190,51 @@ func (l *looping) while() flow {
 	for _, s := range l.n.All(syntax.PartStep) {
 		l.run(s)
 	}
-	if test.Valid() || !leftOut(l.n) {
-		if !first {
-			decide()
-		} else {
-			ended = l.join(base, ended, l.now)
-		}
+	switch {
+	case !first:
+		ended = l.join(base, ended, decide())
+	case test.Valid() || !leftOut(l.n):
+		ended = l.join(base, ended, l.now)
 	}
 	l.now = broken
 	return ended
 }
 
-// writesKnown says that a condition writes a variable whose value the source
-// shows. It may then hold in the first round whatever it finds in a later one.
-func (l *looping) writesKnown(test syntax.Node) bool {
+func hasCall(n syntax.Node) bool {
+	return n.Kind() == syntax.Call || slices.ContainsFunc(n.Children(), hasCall)
+}
+
+// counter is the variable that a condition asks for and that the loop changes,
+// if the source shows the value that it starts with.
+func (l *looping) counter(test syntax.Node) *slot {
 	if !test.Valid() {
-		return false
+		return nil
 	}
-	does := l.codeOf(test)
-	writes := slices.Concat(l.Touches(test).Writes, does.writes)
-	for _, c := range does.changes {
-		if c.of == aVariable {
-			writes = append(writes, c.name)
+	asks := l.Touches(test).Reads
+	for _, b := range slices.Concat(l.Touches(l.n).Writes, l.codeOf(l.n).writes) {
+		if !slices.Contains(asks, b) {
+			continue
+		}
+		s := l.slotOf(b)
+		if v := l.now.env.get(s); v != nil && l.about[v].literal != nil {
+			return s
 		}
 	}
-	return slices.ContainsFunc(writes, func(b resolve.Binding) bool {
-		v := l.now.env.get(l.slotOf(b))
-		return v != nil && l.about[v].literal != nil
-	})
+	return nil
+}
+
+// withoutRound is the way on which a loop that counts never runs its body. It is
+// open if the first value does not decide the condition.
+func (l *looping) withoutRound(none flow, test syntax.Node) flow {
+	if none.live() && l.now.live() {
+		none = none.doubtful()
+		l.tell(unknown{reason: "whether a condition holds in the first round", at: test, extent: graph.VariableExtent, ofPath: true})
+	}
+	none.paths = slices.Clone(none.paths)
+	for i := range none.paths {
+		l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
+	}
+	return none
 }
 
 // iteration runs a body. A continue reaches its end, and a break is returned.

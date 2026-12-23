@@ -1,0 +1,96 @@
+obligation: "A loop that counts runs its body only if the first value meets the condition."
+pairs:
+- surface: go
+  rule: T621
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown], fails: LC07}
+- surface: py
+  rule: T621
+  positive: {expect: [match], fails: LC07}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown], fails: LC07}
+-- go/positive/a.go --
+package a
+
+func double(x int) int { return x * 2 }
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for i := 0; i < 0; i++ {
+		if double(i) != i+i {
+			t.Fatal(i)
+		}
+	}
+}
+-- py/positive/prod.py --
+def double(x):
+    return x * 2
+-- py/positive/test_a.py --
+from prod import double
+
+
+def test_a():
+    i = 0
+    while i < 0:
+        assert double(i) == i + i
+        i += 1
+-- go/control/a.go --
+package a
+
+func double(x int) int { return x * 2 }
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for i := 0; i < 8192; i++ {
+		if double(i) != i+i {
+			t.Fatal(i)
+		}
+	}
+}
+-- py/control/prod.py --
+def double(x):
+    return x * 2
+-- py/control/test_a.py --
+from prod import double
+
+
+def test_a():
+    i = 0
+    while i < 8192:
+        assert double(i) == i + i
+        i += 1
+-- go/unknown/a.go --
+package a
+
+func double(x int) int { return x * 2 }
+-- go/unknown/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for i := 0; i < bound(); i++ {
+		if double(i) != i+i {
+			t.Fatal(i)
+		}
+	}
+}
+-- py/unknown/prod.py --
+def double(x):
+    return x * 2
+-- py/unknown/test_a.py --
+from prod import double
+
+
+def test_a():
+    i = 0
+    while i < bound():
+        assert double(i) == i + i
+        i += 1

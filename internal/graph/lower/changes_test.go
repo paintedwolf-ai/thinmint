@@ -40,17 +40,23 @@ type change struct {
 
 func (c change) returns(t *testing.T, body, rest string) string {
 	t.Helper()
-	in := surrounding[c.surface]
+	return returned(testOf(t, c.surface, body, rest))
+}
+
+// testOf reads the one test that has a body.
+func testOf(t *testing.T, surface, body, rest string) *graph.Test {
+	t.Helper()
+	in := surrounding[surface]
 	lines := strings.Split(strings.TrimSpace(body), "\n")
 	for i := range lines {
 		lines[i] = in.indent + lines[i]
 	}
 	source := strings.NewReplacer("BODY", strings.Join(lines, "\n"), "REST", rest).Replace(in.source)
-	surface, ok := language.ForPath(in.path)
+	language, ok := language.ForPath(in.path)
 	if !ok {
 		t.Fatalf("no surface for %s", in.path)
 	}
-	tree, err := syntax.Parse(in.path, surface, []byte(source))
+	tree, err := syntax.Parse(in.path, language, []byte(source))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +69,7 @@ func (c change) returns(t *testing.T, body, rest string) string {
 	if err != nil || len(tests) != 1 {
 		t.Fatalf("%d tests and %v from\n%s", len(tests), err, source)
 	}
-	return returned(tests[0])
+	return tests[0]
 }
 
 // returned says whether the paths of a test end in a return.
@@ -99,6 +105,22 @@ func TestWhatMayHaveChanged(t *testing.T) {
 				t.Errorf("where nothing changed, returns %s, not %s:\n%s", got, c.still, c.control)
 			}
 		})
+	}
+}
+
+// The condition of a loop is one call in the source, however often it is asked.
+func TestConditionIsRecordedOnce(t *testing.T) {
+	for _, times := range []string{"for next(&n) { n++ }", "if next(&n) { n++ }"} {
+		test := testOf(t, "go", "n := 0\n"+times, "func next(n *int) bool { *n++; return *n < 3 }")
+		calls := 0
+		for _, op := range test.Operations {
+			if op.Name == "next" {
+				calls++
+			}
+		}
+		if calls != 1 {
+			t.Errorf("%d calls of next in %s", calls, times)
+		}
 	}
 }
 
@@ -249,6 +271,23 @@ var changes = []change{
 	{name: "division by a type that is not known", surface: "py",
 		changed: "try:\n    away() / 0\nexcept:\n    return", now: maybe,
 		control: "try:\n    1 / 0\nexcept:\n    return", still: always},
+
+	// The first value of a counter decides whether the body runs at all.
+	{name: "loop up to nothing", surface: "go",
+		changed: "for i := 0; i < 0; i++ { return }", now: never,
+		control: "for i := 0; i < 8192; i++ { return }", still: always},
+	{name: "loop up to a bound that is not known", surface: "go",
+		changed: "for i := 0; i < bound(); i++ { return }", now: maybe,
+		control: "for i := 0; i < 8192; i++ { return }", still: always},
+	{name: "while up to nothing", surface: "py",
+		changed: "i = 0\nwhile i < 0:\n    return", now: never,
+		control: "i = 0\nwhile i < 3:\n    return", still: always},
+	{name: "condition that writes", surface: "go", rest: "func next(n *int) bool { *n++; return *n < 3 }",
+		changed: "n := 2\nfor next(&n) { return }", now: never,
+		control: "n := 0\nfor next(&n) { return }", still: always},
+	{name: "a later round", surface: "go",
+		changed: "for i := 0; i < 3; i++ { if i == 2 { return } }", now: maybe,
+		control: "for i := 0; i < 3; i++ { return }", still: always},
 
 	// What zip and enumerate give is empty after it was gone through.
 	{name: "iterator that was used", surface: "py",
