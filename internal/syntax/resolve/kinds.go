@@ -117,9 +117,11 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 	ds := k.declarations(b)
 	if slices.ContainsFunc(ds, func(d *decl) bool { return !d.typ.Valid() && !d.keeps() }) {
 		others, known := k.replacements(n, b)
-		if !known {
+		set, assumed := k.setByName(b, false)
+		if !known || len(set) > 0 {
 			return nil
 		}
+		k.relied = also(k.relied, assumed)
 		ds = append(slices.Clone(ds), others...)
 	}
 	for _, d := range ds {
@@ -150,11 +152,11 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 	return out
 }
 
-// runs reports whether an identity is a function, and nothing that marks it can
-// have put another in its place.
+// runs reports whether an identity is a function, and nothing can have put
+// another in its place.
 func (id Identity) runs() bool {
 	return id.Outcome == Definite && id.Decl.Kind() == syntax.Function &&
-		!id.assumes(AnnotationKeeps)
+		!id.assumes(AnnotationKeeps) && len(id.Writes) == 0
 }
 
 func (k kinds) ofCall(f *file, n syntax.Node) []string {
