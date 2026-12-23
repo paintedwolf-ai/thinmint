@@ -14,7 +14,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -153,9 +152,9 @@ func accepts(detail, value string) bool {
 }
 
 // judge says what is wrong with a case, given the outcome the engine reported.
-// An exemption covers a wrong outcome, and in a language that waits for support
-// any outcome. Otherwise a case that could not be evaluated is always wrong.
-func (c *pairCase) judge(got, detail string, waits bool) string {
+// An exemption covers a wrong outcome. A case that could not be evaluated is
+// always wrong.
+func (c *pairCase) judge(got, detail string) string {
 	if got == "evidence_mismatch" && c.Value != nil {
 		got = "match with another value"
 		if accepts(detail, *c.Value) {
@@ -165,8 +164,6 @@ func (c *pairCase) judge(got, detail string, waits bool) string {
 	evaluated := slices.Contains(pairOutcomes, got) || got == "match with another value"
 	right := slices.Contains(c.Expect, got)
 	switch {
-	case !evaluated && waits && c.Fails != "":
-		return ""
 	case !evaluated:
 		return fmt.Sprintf("could not be evaluated: %s %s", got, detail)
 	case right && c.Fails != "":
@@ -261,10 +258,6 @@ func TestConformancePairs(t *testing.T) {
 	if rep.Total != len(cases) {
 		t.Fatalf("evaluated %d of %d cases", rep.Total, len(cases))
 	}
-	waits := map[string]bool{}
-	for _, l := range language.Waiting() {
-		waits[l.Name] = true
-	}
 	wrong := map[string]engine.ExampleFailure{}
 	for _, f := range rep.Failures {
 		wrong[f.Example] = f
@@ -274,7 +267,7 @@ func TestConformancePairs(t *testing.T) {
 		if f, ok := wrong[id]; ok {
 			got, detail = f.Got, f.Detail
 		}
-		if msg := c.judge(got, detail, waits[strings.Split(id, "/")[1]]); msg != "" {
+		if msg := c.judge(got, detail); msg != "" {
 			t.Errorf("%s: %s", id, msg)
 		}
 	}
@@ -289,21 +282,19 @@ func TestPairExemptions(t *testing.T) {
 		name        string
 		c           *pairCase
 		got, detail string
-		waits, ok   bool
+		ok          bool
 	}{
-		{"expected outcome", clear, "clear", "", false, true},
-		{"other accepted outcome", clear, "unknown", "", false, true},
-		{"wrong outcome", clear, "match", "", false, false},
-		{"exempt wrong outcome", exempt, "match", "", false, true},
-		{"stale exemption", exempt, "clear", "", false, false},
-		{"exemption hides no broken fixture", exempt, "parse_error", "", false, false},
-		{"exemption hides no missing test", exempt, "missing_target", "", false, false},
-		{"language that waits", exempt, "no_tests", "", true, true},
-		{"language that waits, without an exemption", clear, "no_tests", "", true, false},
-		{"match with the value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative aa"]`, false, true},
-		{"match with another value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative baa"]`, false, false},
+		{"expected outcome", clear, "clear", "", true},
+		{"other accepted outcome", clear, "unknown", "", true},
+		{"wrong outcome", clear, "match", "", false},
+		{"exempt wrong outcome", exempt, "match", "", true},
+		{"stale exemption", exempt, "clear", "", false},
+		{"exemption hides no broken fixture", exempt, "parse_error", "", false},
+		{"exemption hides no missing test", exempt, "missing_target", "", false},
+		{"match with the value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative aa"]`, true},
+		{"match with another value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative baa"]`, false},
 	} {
-		if msg := tc.c.judge(tc.got, tc.detail, tc.waits); (msg == "") != tc.ok {
+		if msg := tc.c.judge(tc.got, tc.detail); (msg == "") != tc.ok {
 			t.Errorf("%s: judge = %q", tc.name, msg)
 		}
 	}
