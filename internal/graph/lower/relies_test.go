@@ -26,9 +26,9 @@ func TestSubtestRelianceOwnership(t *testing.T) {
 		fmt.Fprintf(&calls, "\t_ = p%02d.Work()\n", i)
 	}
 	files := map[string]string{
-		"a/a.go": "package a\nimport (\n\t\"testing\"\n\t\"example.com/ext/alpha\"\n\t\"example.com/ext/alpha2\"\n)\nfunc Use(t *testing.T) { if alpha.Work() == 0 { t.Fatal() }; _ = alpha2.Work() }\n",
-		"b/b.go": "package b\nimport (\n\t\"testing\"\n\t\"example.com/ext/beta\"\n\t\"example.com/ext/beta2\"\n)\nfunc Use(t *testing.T) { if beta.Work() == 0 { t.Fatal() }; _ = beta2.Work() }\n",
-		"c/c.go": "package c\nimport (\n\t\"testing\"\n\t\"example.com/ext/gamma\"\n\t\"example.com/ext/gamma2\"\n)\nfunc Use(t *testing.T) { if gamma.Work() == 0 { t.Fatal() }; _ = gamma2.Work() }\n",
+		"a/a.go": "package a\nimport (\n\t\"testing\"\n\t\"example.com/ext/alpha\"\n\t\"example.com/ext/alpha2\"\n)\ntype R struct{}\nfunc (R) Run(t *testing.T) { if alpha.Work() == 0 { t.Fatal() }; _ = alpha2.Work() }\n",
+		"b/b.go": "package b\nimport (\n\t\"testing\"\n\t\"example.com/ext/beta\"\n\t\"example.com/ext/beta2\"\n)\ntype R struct{}\nfunc (R) Run(t *testing.T) { if beta.Work() == 0 { t.Fatal() }; _ = beta2.Work() }\n",
+		"c/c.go": "package c\nimport (\n\t\"testing\"\n\t\"example.com/ext/gamma\"\n\t\"example.com/ext/gamma2\"\n)\ntype R struct{}\nfunc (R) Run(t *testing.T) { if gamma.Work() == 0 { t.Fatal() }; _ = gamma2.Work() }\n",
 		"demo_test.go": fmt.Sprintf(`package demo
 
 import (
@@ -38,22 +38,28 @@ import (
 	"demo/c"
 %s)
 
+type runner interface{ Run(*testing.T) }
+
 func TestParent(t *testing.T) {
 %s	t.Run("no-write", func(t *testing.T) {
-		b.Use(t)
+		var r runner = b.R{}
+		r.Run(t)
 	})
 	x := 0
 	t.Run("with-write", func(t *testing.T) {
 		x = 1
-		c.Use(t)
+		var r runner = c.R{}
+		r.Run(t)
 	})
 	t.Run("outer", func(t *testing.T) {
 		t.Run("inner-no-write", func(t *testing.T) {
-			a.Use(t)
+			var r runner = a.R{}
+			r.Run(t)
 		})
 		_ = x
 	})
-	b.Use(t)
+	var r runner = b.R{}
+	r.Run(t)
 }
 `, imports.String(), calls.String()),
 	}
