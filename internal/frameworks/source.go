@@ -23,7 +23,7 @@ type Source struct {
 	Spelled  bool     // a macro makes a text of the code that stands there, as in TEST(Suite, Name)
 }
 
-var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled", "assigned"}
+var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled", "assigned", "replaced"}
 
 // DecodeDoc reads a source from a table.
 func (s *Source) DecodeDoc(n *docload.Node) error {
@@ -219,6 +219,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("an unknown count is in no place, and no other count is")
 	case o.Role != AsArguments && o.Role != AsCall && o.Others != "":
 		return n.Errorf("others belongs to an expected call or its arguments")
+	case o.Role != AsCall && slices.Contains(o.At, Source{From: "replaced"}):
+		return n.Errorf("replaced is the member of an expected call")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
 	case !slices.Contains([]Role{AsMatcher, AsArguments, AsCall, AsCount, AsTolerance, AsResult}, o.Role) && o.Group != "", o.Role != AsBound && o.Role != AsTolerance && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
