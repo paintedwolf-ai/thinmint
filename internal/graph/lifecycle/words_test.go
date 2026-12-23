@@ -153,6 +153,7 @@ var wordBases = map[string]values{
 	"hook around":        {"registers": "hook", "by": "call", "when": "around", "each": "test", "body": argument(1)},
 	"hook after":         {"registers": "hook", "by": "annotation", "when": "after", "each": "test"},
 	"provider":           {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name"},
+	"unasked":            {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name", "when": "before"},
 	"lazy value":         {"registers": "provider", "by": "annotation", "through": "lazy"},
 	"skip":               {"by": "annotation", "modifies": []string{"skip"}, "condition": argument(2), "skip_when": "true"},
 	"tag":                {"by": "annotation", "modifies": []string{"tag"}},
