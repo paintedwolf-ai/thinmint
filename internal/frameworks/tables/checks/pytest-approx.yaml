@@ -16,5 +16,5 @@ names:
     - {tolerance: 2, unit: absolute, default: "0.000000000001"}
     options:
     # ApproxScalar.tolerance: None is no argument.
-    - {at: {argument: 2}, is: [null], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.000001"}, {tolerance: {value: "0.000000000001"}, unit: absolute}]}}
-    - {at: {argument: 2}, not: [null], then: {operands: [{expected: 0}, {tolerance: {value: 0}, unit: relative}, {tolerance: 2, unit: absolute}]}}
+    - {at: {argument: 2}, is: [{literal: "null"}], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.000001"}, {tolerance: {value: "0.000000000001"}, unit: absolute}]}}
+    - {at: {argument: 2}, not: [{literal: "null"}], then: {operands: [{expected: 0}, {tolerance: {value: 0}, unit: relative}, {tolerance: 2, unit: absolute}]}}

@@ -51,7 +51,7 @@ names:
     operands: [{expected: 1}, {tolerance: 2, unit: places, default: 7}, {message: 3}]
     options:
     - at: {argument: 4}
-      not: [null] # delta is not None
+      not: [{literal: "null"}] # delta is not None
       then: {operands: [{expected: 1}, {tolerance: 4, unit: absolute}, {message: 3}]}
   assertNotAlmostEqual:
     takes: {names: [first, second, places, msg, delta]}
@@ -63,7 +63,7 @@ names:
     operands: [{expected: 1}, {tolerance: 2, unit: places, default: 7}, {message: 3}]
     options:
     - at: {argument: 4}
-      not: [null] # delta is not None
+      not: [{literal: "null"}] # delta is not None
       then: {operands: [{expected: 1}, {tolerance: 4, unit: absolute}, {message: 3}]}
   assertRaises:
     effect: check
@@ -96,5 +96,22 @@ names:
     yields: unittest-warns
     options:
     - {at: {argument: 1}, not: [], then: {returns: nothing}}
+  # The pattern that the message must match has no meaning here, so it is a gap.
+  assertWarnsRegex:
+    effect: check
+    use: must_have
+    has: warning
+    subject: [block, {argument: 2, applied: true}]
+    operands: [{expected: [{argument: 0}, {argument: expected_warning}]}, {message: msg}]
+    returns: holder
+    yields: unittest-warns
+    options:
+    - {at: {argument: 2}, not: [], then: {returns: nothing}}
+  assertLogs: {effect: check, kind: unknown, subject: block}
+  assertNoLogs: assertLogs
+  assertIsSubclass: {takes: {names: [cls, superclass, msg]}, effect: check, kind: unknown, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertNotIsSubclass: assertIsSubclass
+  assertHasAttr: {takes: {names: [obj, name, msg]}, effect: check, kind: unknown, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  assertNotHasAttr: assertHasAttr
   fail: {takes: {names: [msg]}, effect: failure, operands: [{message: 0}]}
   skipTest: {takes: {names: [reason]}, effect: skip, failure: throw, throws: unittest.SkipTest, operands: [{message: 0}]}
