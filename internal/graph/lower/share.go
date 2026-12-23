@@ -68,7 +68,7 @@ func (s *sharing) runs(c *graph.Check) verdict {
 func sources(from ...*graph.Value) []*graph.Value {
 	seen := map[*graph.Value]bool{nil: true}
 	var out []*graph.Value
-	for todo := from; len(todo) > 0; {
+	for todo := slices.Clone(from); len(todo) > 0; {
 		v := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		if seen[v] {
