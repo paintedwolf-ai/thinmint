@@ -75,13 +75,15 @@ func TestObservationScope(t *testing.T) {
 		src    string
 		closed bool
 	}{
+		{" x=load(1)\n assert x is not None", true},
 		{" setup()\n x=load(1)\n assert x is not None", true},
+		{" elsewhere()\n x=load(1)\n assert x is not None", false}, // it may end the test or keep what load gives
 		{" x=load(1)\n assert x is not None\n consume(x)", false},
 		{" x=load(1)\n assert x is not None\n assert opaque(x)==3", false},
 		{" x=load(1)\n assert x is not None\n assert opaque(x.id)==3", false},
 		{" x=load(1)\n if enabled:\n  assert x is not None", false},
 	} {
-		a, g := traceTest(t, "test_output.py", "def test_read():\n"+tc.src+"\n")
+		a, g := traceTest(t, "test_output.py", "def setup():\n return None\ndef load(n):\n return [n]\ndef test_read():\n"+tc.src+"\n")
 		found := false
 		for _, op := range g.Operations {
 			if op.Name == "load" {
