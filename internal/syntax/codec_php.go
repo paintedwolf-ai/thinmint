@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	ts "github.com/tree-sitter/go-tree-sitter"
 )
 
 var maxInt = new(big.Int).SetUint64(1<<63 - 1)
@@ -38,7 +36,7 @@ func phpString(l literal) ([]piece, bool) {
 // phpPieces reads the text between the holes from the source, since the grammar
 // marks escapes that the quotes do not have. With gap, the text between the
 // nodes counts too, and gap reads all of it.
-func phpPieces(n *ts.Node, source []byte, quote string, gap func(from, to uint) string) ([]piece, bool) {
+func phpPieces(n *node, source []byte, quote string, gap func(from, to uint) string) ([]piece, bool) {
 	out, ok := []piece{{}}, true
 	raw, at := "", n.StartByte()
 	flush := func() {
