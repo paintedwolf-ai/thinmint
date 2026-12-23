@@ -20,7 +20,7 @@ func (p *Program) Touches(n syntax.Node) Touch {
 	t := &touching{query: p.query(), root: n, seen: map[Binding]bool{}, holds: map[Binding]bool{}}
 	t.out.Complete = true
 	t.walk(n, n.Kind() == syntax.Lambda || n.Kind() == syntax.Function)
-	t.out.Assumed = t.relied
+	t.out.Assumed = t.relied.Items()
 	return t.out
 }
 

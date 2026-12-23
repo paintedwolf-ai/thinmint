@@ -17,7 +17,11 @@ const (
 	empty
 	once
 	multiple
+	mayBeEmpty
 )
+
+// MayBeEmpty notes that the source shows a value can have zero or more elements.
+func (v *Value) MayBeEmpty() { v.iterationBound = mayBeEmpty }
 
 // Iterates states how many elements a value has. most is negative if there is no
 // known limit.
@@ -82,7 +86,14 @@ func captureLoopBound(v *Value, returns []*Value, body []event) {
 			}
 		}
 		if pure && !valueMayDependOnAny(returns[0], v.Args, 0) {
-			v.iterationBound = iterations(returns[0])
+			switch {
+			case returns[0].iterationBound == mayBeEmpty || startsWith(returns[0]):
+				v.iterationBound = mayBeEmpty
+			case nilEmptyCollection(v, returns[0]):
+				v.iterationBound = empty
+			default:
+				v.iterationBound = iterations(returns[0])
+			}
 			return
 		}
 	}
@@ -265,7 +276,23 @@ func interval(first, last int64, inclusive bool) cardinality {
 	return multiple
 }
 
+// nilEmptyCollection reports whether a call returns a null literal with a
+// resolved slice or map result type (excluding channels and array pointers).
+func nilEmptyCollection(call, ret *Value) bool {
+	return ret != nil && ret.Kind == "null" && call != nil && call.Origin != nil &&
+		len(call.Origin.ResultTypes) > 0 &&
+		(call.Origin.ResultTypes[0] == "slice" || call.Origin.ResultTypes[0] == "map")
+}
+
+// startsWith says that a value is the arguments of the program, which can be none.
+// The text of the source is enough here only because this file goes with the old
+// front end.
+func startsWith(v *Value) bool { return v.Raw == "sys.argv[1:]" || v.Raw == "os.Args[1:]" }
+
 func iterations(v *Value) cardinality {
+	if v != nil && (v.iterationBound == mayBeEmpty || startsWith(v)) {
+		return dynamic
+	}
 	if v == nil || v.Unknown {
 		return opaque
 	}

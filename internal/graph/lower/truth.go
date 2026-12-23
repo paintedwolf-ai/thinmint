@@ -99,6 +99,52 @@ func composed(v *graph.Value) bool {
 	return v.Kind == expressionKind && len(v.Args) == 2 && (v.Name == symbol(syntax.OpAnd) || v.Name == symbol(syntax.OpOr))
 }
 
+// conjunct is a condition that must hold for another one to be what a check wants.
+type conjunct struct{ holds, written *graph.Value }
+
+// conjuncts splits a condition into those that must all hold for it to be true,
+// or to be false. Neither a or b holds only if both do not.
+func (m *maker) conjuncts(at syntax.Node, v *graph.Value, truth bool) (out []conjunct) {
+	type asked struct {
+		of    *graph.Value
+		truth bool
+	}
+	seen := map[asked]bool{{nil, true}: true, {nil, false}: true} // a part can be written once and stand in many places
+	var split func(v *graph.Value, truth bool)
+	split = func(v *graph.Value, truth bool) {
+		if seen[asked{v, truth}] {
+			return
+		}
+		seen[asked{v, truth}] = true
+		switch not := v.Kind == expressionKind && v.Name == "!" && len(v.Args) == 1; {
+		case not && composed(v.Args[0]):
+			split(v.Args[0], !truth)
+		case composed(v) && truth == (v.Name == symbol(syntax.OpAnd)):
+			split(v.Args[0], truth)
+			split(v.Args[1], truth)
+		case truth:
+			out = append(out, conjunct{v, v})
+		case not:
+			out = append(out, conjunct{v.Args[0], v})
+		default:
+			out = append(out, conjunct{m.expression(at, "!", v), v})
+		}
+	}
+	split(v, truth)
+	return out
+}
+
+// places shows a check where its condition is written, if that is in the check.
+func (p conjunct) places(c *graph.Check, at syntax.Node, w state) {
+	if c.Expr = p.written.Raw; !encloses(w.span(at), p.written.Span) {
+		return
+	}
+	if c.CallSite == c.Span {
+		c.CallSite = p.written.Span
+	}
+	c.Span = p.written.Span
+}
+
 // truthOf applies the rule value.falsy to a literal.
 func truthOf(l syntax.LiteralValue, falsy []string) (is, known bool) {
 	if !l.Complete {

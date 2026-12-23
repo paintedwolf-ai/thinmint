@@ -112,7 +112,7 @@ func (m *memory) hold(h holder, v *graph.Value, depth int) {
 		return
 	}
 	m.holders[v] = append(m.holders[v], h)
-	if v.Kind == joinKind || v.Kind == expressionKind {
+	if v.Kind == graph.JoinKind || v.Kind == expressionKind {
 		for _, d := range v.Deps {
 			m.hold(h, d, depth+1)
 		}
@@ -173,7 +173,7 @@ type about struct {
 	written  bool          // the literal stands where the value is used, and no name leads to it
 	handed   bool          // a collection of literals, written as an argument: only the call has it
 	sides    []syntax.Node // the two operands of a comparison
-	outside  bool          // of a variable that is written outside the test
+	anySize  bool          // whoever starts the test decides how many elements it has
 	bound    int           // how often a name was given it
 	read     bool          // a name that holds it was read
 	record   bool          // a literal of a structure

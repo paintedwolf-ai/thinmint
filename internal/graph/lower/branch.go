@@ -92,12 +92,12 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		if i == last && !slices.ContainsFunc(arms, func(a syntax.Node) bool { return a.Has(syntax.IsFalls) }) {
 			avoided = otherwise
 		}
-		if c := b.arm(arm, guards[i], avoided, certain[i]); c != nil {
+		if checks := b.arm(arm, guards[i], avoided, certain[i]); len(checks) > 0 {
 			stated := guards[i : i+1]
 			if i == last {
 				stated = guards
 			}
-			b.recordOnOthers(c, stated, entered[i+1:], ended)
+			b.recordOnOthers(checks, stated, entered[i+1:], ended)
 		}
 		if arm.Has(syntax.IsFalls) {
 			falling = b.now
@@ -133,15 +133,17 @@ func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.
 	return b.expression(at, "!", one)
 }
 
-// recordOnOthers records the check that a failing arm states on the paths that
-// do not take the arm. What the check states is then no choice of the test.
-func (b *branching) recordOnOthers(c *graph.Check, stated []*graph.Value, groups ...[]flow) {
+// recordOnOthers records the checks that a failing arm states on the paths that
+// do not take the arm. What they state is then no choice of the test.
+func (b *branching) recordOnOthers(checks []*graph.Check, stated []*graph.Value, groups ...[]flow) {
 	for _, flows := range groups {
 		for i := range flows {
 			for j := range flows[i].paths {
-				b.recordOn(&flows[i].paths[j], c)
 				for _, guard := range stated {
 					flows[i].paths[j].turned = flows[i].paths[j].turned.without(guard)
+				}
+				for _, c := range checks {
+					b.recordOn(&flows[i].paths[j], c)
 				}
 			}
 		}
@@ -207,10 +209,10 @@ func (b *branching) built(arm syntax.Node) (is, known bool) {
 	return false, false
 }
 
-// arm runs one arm. If all it does is fail the test, it returns the check of
-// the condition that avoids it. A certain failure is not a check. A default has
+// arm runs one arm. If all it does is fail the test, it returns the checks of
+// the conditions that avoid it. A certain failure is not a check. A default has
 // no guard of its own, and otherwise says what leads to it.
-func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain bool) *graph.Check {
+func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain bool) []*graph.Check {
 	if guard != nil {
 		b.controls = append(b.controls, guard)
 		defer func() { b.controls = b.controls[:len(b.controls)-1] }()

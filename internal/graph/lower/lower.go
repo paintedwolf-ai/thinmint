@@ -39,6 +39,7 @@ type meanings interface {
 	Identity(syntax.Node) resolve.Identity
 	Functions(syntax.Node) ([]syntax.Node, bool, []resolve.Assumption)
 	Constant(syntax.Node) (resolve.Constant, bool)
+	Kept(field syntax.Node) (calls []syntax.Node, kept bool, assumed []resolve.Assumption)
 	Path(at syntax.Node, text string) resolve.Identity
 	Touches(syntax.Node) resolve.Touch
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
@@ -129,7 +130,7 @@ func (l *Lowerer) running(found []*lifecycle.Test) *Lowerer {
 }
 
 // noting is the same with a record of what the answers rely on.
-func (l *Lowerer) noting(on *reliance) *Lowerer {
+func (l *Lowerer) noting(on *resolve.Assumptions) *Lowerer {
 	from := l.meanings
 	if r, ok := from.(relying); ok {
 		from = r.meanings

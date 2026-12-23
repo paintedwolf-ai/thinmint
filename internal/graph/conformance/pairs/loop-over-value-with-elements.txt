@@ -18,10 +18,19 @@ pairs:
     fails: LC07
   unknown:
     expect: [unknown]
+-- py/positive/prod.py --
+import sys
+
+
+def fetch():
+    return sys.argv[1:]
 -- py/positive/test_a.py --
+from prod import fetch
+
+
 def test_a():
     for row in fetch():
-        assert row > 0
+        assert row > "a"
 -- py/control/prod.py --
 def rows():
     return [1, 2]
@@ -46,6 +55,12 @@ from prod import rows
 def test_a():
     for row in rows(2):
         assert row > 0
+-- go/positive/prod.go --
+package a
+
+import "os"
+
+func fetch() []string { return os.Args[1:] }
 -- go/positive/a_test.go --
 package a
 
@@ -53,7 +68,7 @@ import "testing"
 
 func TestA(t *testing.T) {
 	for _, row := range fetch() {
-		if row < 1 {
+		if row < "a" {
 			t.Fatal(row)
 		}
 	}
