@@ -325,12 +325,18 @@ func TestPythonEqualityRows(t *testing.T) {
 	t.Parallel()
 	file := "import unittest\n" + pythonImports[:strings.Index(pythonImports, "def ")] + "class T(unittest.TestCase):\n    def test_it(self, x):\n        HERE\n"
 	readsSource(t, "py", file, nil, nil, map[string]reading{
-		"approx":           {`self.assertEqual(x, pytest.approx(3))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)"},
-		"approx with abs":  {`self.assertEqual(x, pytest.approx(3, abs=1))`, "equal close(x expected:3 tolerance:0 tolerance:1)"},
-		"approx with None": {`self.assertEqual(x, pytest.approx(3, abs=None))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)"},
-		"approx with both": {`self.assertEqual(x, pytest.approx(3, abs=1, rel=2))`, "equal close(x expected:3 tolerance:0 tolerance:1)?"},
-		"approx and NaN":   {`self.assertEqual(x, pytest.approx(3, nan_ok=True))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)?"},
-		"anything":         {`self.assertEqual(x, ANY)`, "(x expected:{})"},
+		"approx":                                    {`self.assertEqual(x, pytest.approx(3))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)"},
+		"approx with abs":                           {`self.assertEqual(x, pytest.approx(3, abs=1))`, "equal close(x expected:3 tolerance:0 tolerance:1)"},
+		"approx with None":                          {`self.assertEqual(x, pytest.approx(3, abs=None))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)"},
+		"approx with both":                          {`self.assertEqual(x, pytest.approx(3, abs=1, rel=2))`, "equal close(x expected:3 tolerance:2 tolerance:1)"},
+		"approx with rel":                           {`self.assertEqual(x, pytest.approx(3, 2))`, "equal close(x expected:3 tolerance:2 tolerance:0.000000000001)"},
+		"approx with a rel that can be None":        {`self.assertEqual(x, pytest.approx(3, y, 1))`, "equal close(x expected:3 tolerance:1)?"},
+		"approx with a rel that can be None, alone": {`self.assertEqual(x, pytest.approx(3, rel=y))`, "equal close(x expected:3 tolerance:y tolerance:0.000000000001)"},
+		"approx with two values of rel":             {`self.assertEqual(x, pytest.approx(3, 1, rel=2))`, "equal close(x expected:3 tolerance:1 tolerance:0.000000000001)?"},
+		"approx and NaN":                            {`self.assertEqual(x, pytest.approx(3, nan_ok=True))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001 item:True)"},
+		"approx and no NaN":                         {`self.assertEqual(x, pytest.approx(3, abs=1, nan_ok=False))`, "equal close(x expected:3 tolerance:0 tolerance:1)"},
+		"approx and perhaps NaN":                    {`self.assertEqual(x, pytest.approx(3, nan_ok=y))`, "equal close(x expected:3 tolerance:0.000001 tolerance:0.000000000001)?"},
+		"anything":                                  {`self.assertEqual(x, ANY)`, "(x expected:{})"},
 	})
 }
 
