@@ -11,6 +11,17 @@ pairs:
   unknown:
     expect: [unknown]
     note: "whether test_other asks for it is not known"
+- surface: go
+  rule: T409
+  target: "shop_test.go::TestLoose"
+  positive:
+    expect: [match]
+    note: "the check is in the test itself, which nothing else runs"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    note: "another file of the package can call the helper"
 -- py/positive/shop.py --
 def price(x):
     return x * 2
@@ -70,3 +81,89 @@ def test_loose():
 
 def test_other():
     check(shop.price(1), vendor.strict())
+-- go/positive/go.mod --
+module shop
+
+go 1.22
+-- go/positive/shop.go --
+package shop
+
+func Price(x int) int { return x * 2 }
+-- go/positive/shop_test.go --
+package shop
+
+import "testing"
+
+func TestLoose(t *testing.T) {
+	strict := false
+	if Price(1) != 2 {
+		t.Fatal()
+	}
+	if strict {
+		if Price(2) != 4 {
+			t.Fatal()
+		}
+	}
+}
+-- go/control/go.mod --
+module shop
+
+go 1.22
+-- go/control/shop.go --
+package shop
+
+func Price(x int) int { return x * 2 }
+-- go/control/shop_test.go --
+package shop
+
+import "testing"
+
+func check(t *testing.T, x int, strict bool) {
+	if x != 2 {
+		t.Fatal(x)
+	}
+	if strict {
+		if Price(x) != 4 {
+			t.Fatal(x)
+		}
+	}
+}
+
+func TestLoose(t *testing.T) {
+	check(t, Price(1), false)
+}
+
+func TestStrict(t *testing.T) {
+	check(t, Price(1), true)
+}
+-- go/unknown/go.mod --
+module shop
+
+go 1.22
+-- go/unknown/shop.go --
+package shop
+
+func Price(x int) int { return x * 2 }
+-- go/unknown/shop_test.go --
+package shop
+
+import "testing"
+
+func check(t *testing.T, x int, strict bool) {
+	if x != 2 {
+		t.Fatal(x)
+	}
+	if strict {
+		if Price(x) != 4 {
+			t.Fatal(x)
+		}
+	}
+}
+
+func TestLoose(t *testing.T) {
+	check(t, Price(1), false)
+}
+
+func TestOther(t *testing.T) {
+	check(t, Price(1), false)
+}

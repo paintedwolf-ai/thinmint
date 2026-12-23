@@ -355,6 +355,7 @@ func (t *Test) CheckOrder(c *Check) int {
 type Check struct {
 	CallSite Span
 	Fatal    bool
+	ByFiles  bool // the files of its package share their names, so others can call a helper it is in
 	Caught   *Value
 	// State changes at a possible write or effectful call.
 	State int
