@@ -3,6 +3,7 @@ package lower
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -23,6 +24,7 @@ type failure struct {
 	types   []resolve.Identity
 	names   []string
 	unknown bool
+	value   *graph.Value // what was thrown, if that is one value
 }
 
 // raised is the failure of a check whose row names the type, if it does.
@@ -34,7 +36,11 @@ func raised(name string) failure {
 }
 
 func (f failure) or(g failure) failure {
-	return failure{slices.Concat(f.types, g.types), slices.Concat(f.names, g.names), f.unknown || g.unknown}
+	out := failure{types: slices.Concat(f.types, g.types), names: slices.Concat(f.names, g.names), unknown: f.unknown || g.unknown}
+	if f.value == g.value {
+		out.value = f.value
+	}
+	return out
 }
 
 // kinds judges which failures a handler takes.
@@ -71,9 +77,15 @@ func (k kinds) acceptsNamed(names []string, types []syntax.Node, f failure) verd
 	return best
 }
 
+// isType says that an identity is a type, as far as that can be seen. A name can
+// also stand for a value or a function.
+func isType(id resolve.Identity) bool {
+	return id.Outcome == resolve.External || id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class
+}
+
 func (k kinds) takes(handler resolve.Identity, f failure) verdict {
 	name := handler.FullName()
-	if handler.Outcome == resolve.Unknown {
+	if !isType(handler) {
 		return perhaps
 	}
 	return k.each(f, name != "" && name == k.rules.FailureTypes.Root,
