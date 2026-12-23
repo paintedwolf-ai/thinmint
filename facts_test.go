@@ -1510,7 +1510,7 @@ rules:
 		}
 	})
 
-	// Zero-example qualification, capability-matrix surface rejection, and structured witness rejection
+	// Zero-example qualification, rejection of an unknown surface, and structured witness rejection
 	// when ONLY f.Evidence prose contains the requested string.
 	t.Run("qualification_surface_and_structured_witness_checks", func(t *testing.T) {
 		// 1. Zero-example rule fails when RequireExamples is true, while normal loading/running stays separate.

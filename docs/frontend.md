@@ -40,7 +40,7 @@ Tests may import more.
 | `internal/graph/lifecycle` | discovering tests, with their hooks, inputs and rows, and the lifecycle escape | `syntax`, `resolve`, `frameworks`, `checks` |
 | `internal/graph/lower` | frames, regions, values, unknowns. The only package that builds facts from source. | all of the above |
 | `internal/index` | the files of one revision, reuse between revisions | all of the above |
-| `internal/graph/conformance` | the capabilities, the small sources that prove each one on each surface, and the pairs. The engine asks it what a surface supports. | all of the above |
+| `internal/graph/conformance` | the pairs: small sources that show each construct on each surface | all of the above |
 
 `checks` and `lifecycle` do not import `graph`. They return descriptions that
 point into the tree, and `lower` turns them into facts. `syntax` and `resolve`

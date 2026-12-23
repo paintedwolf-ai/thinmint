@@ -163,11 +163,11 @@ func ProbeApprovedCommands(bin, fixtureDir string, want CommandProbeExpectations
 	}
 	expectExit2("frameworks", "extra-arg")
 
-	// 7. languages: emits exact capability matrix markdown and rejects extra args with exit 2.
+	// 7. languages: emits the measured support as markdown and rejects extra args with exit 2.
 	if raw, err := runOut("languages", "--format", "markdown"); err != nil {
 		errs = append(errs, fmt.Sprintf("languages --format markdown failed: %v", err))
 	} else if want.LanguagesMarkdown != "" && strings.TrimSpace(string(raw)) != strings.TrimSpace(want.LanguagesMarkdown) {
-		errs = append(errs, "languages --format markdown output does not match capability matrix")
+		errs = append(errs, "languages --format markdown output does not match the measured support")
 	}
 	expectExit2("languages", "extra-arg")
 
