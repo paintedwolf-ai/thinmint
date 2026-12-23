@@ -377,7 +377,7 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 // settled reports whether the value is a constant that another option names, which
 // then says what it is.
 func (o Option[R]) settled(options []Option[R], c Call) bool {
-	return o.Type != "" && slices.ContainsFunc(options, func(x Option[R]) bool {
+	return slices.ContainsFunc(options, func(x Option[R]) bool {
 		return x.Is != nil && slices.Equal(x.At, o.At) && x.holds(c) == yes
 	})
 }
