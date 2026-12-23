@@ -1,0 +1,42 @@
+# In the sources of testify.
+framework: testify-mock
+version: "1.12.1"
+source: https://github.com/stretchr/testify/tree/v1.12.1
+lists:
+- tables: [testify_mock]
+  command: |-
+    grep -oE '^func \(m \*Mock\) [A-Z]\w*' mock/mock.go | sed 's/.* //' | sort -u
+  names: >-
+    AssertCalled AssertExpectations AssertNotCalled AssertNumberOfCalls Called IsMethodCallable
+    MethodCalled On String Test TestData
+  without:
+    It belongs to the double itself, and expects nothing.: >-
+      Called MethodCalled String Test TestData
+- tables: [testify_expected]
+  command: |-
+    grep -oE '^func \(c \*Call\) [A-Z]\w*' mock/mock.go | sed 's/.* //' | sort -u
+  names: >-
+    After Maybe NotBefore On Once Panic Return Run Times Twice Unset WaitUntil
+  without:
+    It says something of the expected call that no row can say, so the call is open.: >-
+      NotBefore Run WaitUntil Unset
+    It begins another expected call.: >-
+      On
+- tables: [testify_mock_arguments]
+  command: |-
+    grep -oE '^func \(args Arguments\) [A-Z]\w*' mock/mock.go | sed 's/.* //' | sort -u
+  names: >-
+    Assert Bool Diff Error Get Int Is String
+  without:
+    It gives a value and checks nothing.: >-
+      Bool Diff Error Get Int Is String
+- tables: [testify_mock_package]
+  command: |-
+    grep -hoE '^func [A-Z]\w*' mock/mock.go | sed 's/func //' | sort -u
+  names: >-
+    AnythingOfType AssertExpectationsForObjects FunctionalOptions InOrder IsType MatchedBy
+  without:
+    It stands for an argument, and has a row among the matchers.: >-
+      AnythingOfType FunctionalOptions IsType MatchedBy
+    It asks for an order, which no row can say.: >-
+      InOrder

@@ -43,6 +43,7 @@ type Value struct {
 	Constant Constant
 	Name     string       // the full name of a constant that no table and no source gives a value
 	Type     ArgumentType // empty if it is not established
+	Made     bool         // the expression makes a text, a list, a function or a class, and so never null or a boolean
 	Failure  Settled      // whether it is a failure or a class of failures
 }
 
@@ -58,7 +59,8 @@ const (
 // Option changes fields of a row when a call holds something.
 type Option[R any] struct {
 	At   []Source     `doc:"at,required"`
-	Is   []Constant   `doc:"is"`   // the values that select it. Without them, a type or a pattern, being present does.
+	Is   []Constant   `doc:"is"`   // the values that select it
+	Not  []Constant   `doc:"not"`  // the values that switch it off, where any other selects it
 	Type ArgumentType `doc:"type"` // the type that selects it
 	// Matches selects by a part of a text. It is only for a rule that a runner
 	// documents, such as DISABLED_ before the name of a test.
@@ -203,7 +205,11 @@ func (o Option[R]) holds(c Call) answer {
 	case v.Present && o.Type != "":
 		return v.has(o.Type)
 	case v.Present && o.Is == nil && o.pattern == nil:
-		return yes
+		on := yes
+		for _, off := range o.Not {
+			on = min(on, yes-off.selects(v))
+		}
+		return on
 	case !v.Present:
 		return maybe
 	case o.pattern != nil && !v.Known:
@@ -267,7 +273,7 @@ func fitting[R any, P rowType[R]](alternatives []*R, c Call) (fit []*R, sure boo
 
 // choose gives the row for one call: the alternatives that fit, with their
 // options applied. It names the fields that the source leaves open or on which
-// the rows differ, and leaves them empty. It is nil if no row fits. If one row
+// the rows differ, and leaves them empty, but for the operands that all have. It is nil if no row fits. If one row
 // is left and it only may fit, the call can be an overload that the table does
 // not list, and everything it says is unknown. names holds the alternatives of
 // the name in each table that has it.
@@ -292,7 +298,8 @@ func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 	out := *fit[0]
 	var unknown []string
 	placed := P(&out).takes()
-	if slices.ContainsFunc(fit, func(r *R) bool { return !P(r).takes().places(placed, c.Labels) }) {
+	moved := slices.ContainsFunc(fit, func(r *R) bool { return !P(r).takes().places(placed, c.Labels) })
+	if moved {
 		open["subject"], open["operands"] = true, true
 	}
 	for key, at := range fields[R]() {
@@ -309,8 +316,16 @@ func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 		case key == "options": // they have been used
 			f.SetZero()
 		case differs || open[key] || !sure && len(fit) == 1 && !f.IsZero():
-			f.SetZero()
 			unknown = append(unknown, key)
+			if key != "operands" || moved || !sure && len(fit) == 1 {
+				f.SetZero()
+				continue
+			}
+			var others []reflect.Value
+			for _, r := range fit[1:] {
+				others = append(others, reflect.ValueOf(r).Elem().FieldByIndex(at))
+			}
+			shared(f, others)
 		}
 	}
 	if open["options"] {
@@ -320,14 +335,15 @@ func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 }
 
 // apply returns r with the options that hold, and the fields that depend on one
-// that may hold or on two that disagree.
+// that may hold or on two that disagree. Of open operands it leaves those that
+// stay whatever holds.
 func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 	out := *r
 	var unknown []string
 	for key, at := range fields[R]() {
 		field := func(r *R) reflect.Value { return reflect.ValueOf(r).Elem().FieldByIndex(at) }
 		var set *R
-		open := false
+		var others []reflect.Value
 		for _, want := range []answer{yes, maybe} {
 			for _, o := range P(r).options() {
 				if !slices.Contains(o.sets, key) || o.holds(c) != want {
@@ -341,21 +357,42 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 				if want == yes && set == nil {
 					set = o.row
 				} else if !same {
-					open = true
+					others = append(others, field(o.row))
 				}
 			}
 		}
 		if set != nil {
 			field(&out).Set(field(set))
 		}
-		if open {
+		if others != nil {
 			unknown = append(unknown, key)
+			if key == "operands" {
+				shared(field(&out), others)
+			}
 		}
 	}
 	if untyped(P(r).options(), c) {
 		unknown = append(unknown, "options")
 	}
 	return &out, unknown
+}
+
+// shared leaves in a list what each of the others has too.
+func shared(list reflect.Value, others []reflect.Value) {
+	out := reflect.Zero(list.Type())
+	for _, x := range list.Seq2() {
+		if !slices.ContainsFunc(others, func(o reflect.Value) bool {
+			for _, y := range o.Seq2() {
+				if reflect.DeepEqual(x.Interface(), y.Interface()) {
+					return false
+				}
+			}
+			return true
+		}) {
+			out = reflect.Append(out, x)
+		}
+	}
+	list.Set(out)
 }
 
 // untyped reports whether an argument that is chosen by its type has none that
@@ -418,6 +455,13 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 	for i, o := range options {
 		if o.Is != nil && o.Type != "" || o.Matches != "" && (o.Is != nil || o.Type != "") || o.Type == AnyType || o.Type == MatcherType {
 			return nil, o.Then.Errorf("an option asks for values, for one type or for a pattern")
+		}
+		asks := o.Is != nil || o.Type != "" || o.Matches != ""
+		if o.Not != nil && asks {
+			return nil, o.Then.Errorf("not belongs to an option that any other value selects")
+		}
+		if o.Not == nil && !asks && slices.ContainsFunc(o.At, func(at Source) bool { return at.From == "argument" }) {
+			return nil, o.Then.Errorf("an option on an argument lists under not the values that switch it off")
 		}
 		if o.Matches != "" {
 			pattern, err := regexp.Compile(o.Matches)
