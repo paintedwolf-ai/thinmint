@@ -60,20 +60,24 @@ func (t *touching) passes(b Binding) []passed {
 	return got.value
 }
 
-// passing reads every use that can be of a variable. What following the uses of
-// one variable assumes is kept apart from the others with its name.
+// passing reads every use that can be of a variable. What resolving and
+// following the uses of one variable assumes is kept apart from the others with
+// its name.
 func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
 	out := map[Binding]remembered[[]passed]{}
 	for _, n := range t.words().that(b) {
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
 		}
+		before := t.relied
+		t.relied = nil
 		of := t.bound(n)
 		if of == (Binding{}) {
+			t.relied = before
 			continue
 		}
-		uses, before := out[of], t.relied
-		t.relied = uses.relied
+		uses := out[of]
+		t.relied = also(uses.relied, t.relied)
 		if p := t.passedBy(n); len(p.whole)+len(p.parts) > 0 {
 			uses.value = append(uses.value, p)
 		}

@@ -39,21 +39,111 @@ func TestTouchesBesideManyUses(t *testing.T) {
 	}
 }
 
-// Every place that reads a table gets the calls that received it, except the one
-// around the place itself, whichever place is asked first.
+// Every place that reads a table gets the calls that received it, excluding the
+// surrounding call when the place cannot run again, without mutating the cached
+// receipt across question orders.
 func TestTableReadInManyPlaces(t *testing.T) {
 	t.Parallel()
-	source := map[string]string{"t.py": "rows = [1, 2]\ndef first():\n    take(rows)  #1\ndef second():\n    rows  #2\nkept = [3]\nkept  #3\n"}
+	callAround := func(n syntax.Node) syntax.Node {
+		for up := n.Parent(); up.Valid(); up = up.Parent() {
+			if up.Kind() == syntax.Call {
+				return up
+			}
+		}
+		t.Fatalf("no enclosing call around %v", n)
+		return syntax.Node{}
+	}
+
+	// Repeating-scope control: rows is module-level and read inside functions,
+	// so again() is true and both reads retain the receiving call.
+	repeating := map[string]string{"t.py": "rows = [1, 2]\ndef first():\n    take(rows)  #1\ndef second():\n    rows  #2\nkept = [3]\nkept  #3\n"}
 	for _, order := range [][]string{{"#1", "#2", "#1"}, {"#2", "#1", "#2"}} {
-		p := project(t, nil, source)
+		p := project(t, nil, repeating)
+		takeCall := callAround(at(t, p, "t.py", "#1", "rows"))
 		for _, mark := range order {
 			c, ok := p.Constant(at(t, p, "t.py", mark, "rows"))
-			if !ok || len(c.Items) != 2 || len(c.Shared) != 1 {
-				t.Errorf("%v: at %s: %v, %d items, received by %d calls", order, mark, ok, len(c.Items), len(c.Shared))
+			if !ok || len(c.Items) != 2 || !slices.Equal(c.Shared, []syntax.Node{takeCall}) {
+				t.Errorf("repeating %v: at %s: ok=%v, items=%d, shared=%v (want [%v])", order, mark, ok, len(c.Items), c.Shared, takeCall)
 			}
 		}
 		if c, ok := p.Constant(at(t, p, "t.py", "#3", "kept")); !ok || len(c.Shared) != 0 {
 			t.Errorf("a list that no call gets: %v, received by %d calls", ok, len(c.Shared))
+		}
+	}
+
+	// Non-repeating scope: one cached declaration with two call sites and a
+	// separate read. Each call site excludes only its own surrounding call, and
+	// the separate read sees both, in every question order.
+	nonRepeating := map[string]string{"t.py": "def run():\n    rows = [1, 2]\n    first(rows)  #1\n    second(rows)  #2\n    rows  #3\n"}
+	for _, order := range [][]string{{"#1", "#2", "#3", "#1"}, {"#3", "#1", "#2", "#3"}, {"#2", "#3", "#1", "#2"}} {
+		p := project(t, nil, nonRepeating)
+		firstCall := callAround(at(t, p, "t.py", "#1", "rows"))
+		secondCall := callAround(at(t, p, "t.py", "#2", "rows"))
+		want := map[string][]syntax.Node{
+			"#1": {secondCall},
+			"#2": {firstCall},
+			"#3": {firstCall, secondCall},
+		}
+		for _, mark := range order {
+			c, ok := p.Constant(at(t, p, "t.py", mark, "rows"))
+			if !ok || len(c.Items) != 2 || !slices.Equal(c.Shared, want[mark]) {
+				t.Errorf("non-repeating %v: at %s: ok=%v, items=%d, shared=%v (want %v)", order, mark, ok, len(c.Items), c.Shared, want[mark])
+			}
+		}
+	}
+}
+
+// Assumptions gathered while resolving unrelated bindings with the same spelling
+// (including wildcard imports) do not contaminate Touch.Assumed on cold or warm
+// lookups, while a binding's own assumptions are preserved.
+func TestPassesIsolatesAssumptionsByBinding(t *testing.T) {
+	t.Parallel()
+	source := map[string]string{
+		"a.py": "table = [1]\ndef touch_a():\n    table[0] = 2\n",
+		"b.py": "from ext import *\ntable = [1]\ndef touch_b():\n    table[0] = 2\n",
+		"c.py": "from ext import *\nother = table\n",
+	}
+	fnNamed := func(p *Program, file, name string) syntax.Node {
+		tree, ok := p.Tree(file)
+		if !ok {
+			t.Fatalf("missing tree %s", file)
+		}
+		items := tree.Root().All(syntax.PartItems)
+		i := slices.IndexFunc(items, func(n syntax.Node) bool { return n.Name() == name })
+		if i < 0 {
+			t.Fatalf("missing function %s in %s", name, file)
+		}
+		return items[i]
+	}
+	hasReason := func(list []Assumption, reason Assumes) bool {
+		return slices.ContainsFunc(list, func(a Assumption) bool { return a.Reason == reason })
+	}
+
+	for _, order := range [][]string{{"a", "b", "a", "b"}, {"b", "a", "b", "a"}} {
+		p := project(t, nil, source)
+		fnA := fnNamed(p, "a.py", "touch_a")
+		fnB := fnNamed(p, "b.py", "touch_b")
+		for step, which := range order {
+			if which == "a" {
+				got := p.Touches(fnA)
+				if len(got.Writes) != 1 || got.Writes[0].Name != "table" {
+					t.Errorf("order %v step %d (a): writes=%v", order, step, got.Writes)
+				}
+				if len(got.Assumed) != 0 {
+					t.Errorf("order %v step %d (a): unexpected assumptions %v", order, step, got.Assumed)
+				}
+			} else {
+				got := p.Touches(fnB)
+				if len(got.Writes) != 1 || got.Writes[0].Name != "table" {
+					t.Errorf("order %v step %d (b): writes=%v", order, step, got.Writes)
+				}
+				if !hasReason(got.Assumed, NoImportSupplies) {
+					t.Errorf("order %v step %d (b): expected NoImportSupplies in %v", order, step, got.Assumed)
+				}
+				if hasReason(got.Assumed, ImportSupplies) {
+					t.Errorf("order %v step %d (b): contaminated with ImportSupplies in %v", order, step, got.Assumed)
+				}
+			}
 		}
 	}
 }
