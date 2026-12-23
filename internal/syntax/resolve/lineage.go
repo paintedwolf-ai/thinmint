@@ -107,11 +107,11 @@ func (p *Program) partsOf(class syntax.Node) []part {
 
 // lineage lists a class and its bases. A base that several share stands after
 // all of them.
-func (q *query) lineage(class syntax.Node) []step { return q.sided(class, false) }
+func (q *kinship) lineage(class syntax.Node) []step { return q.sided(class, false) }
 
 // sided is the lineage of the objects of a class, or of the class itself where
 // the two have different members.
-func (q *query) sided(class syntax.Node, static bool) []step {
+func (q *kinship) sided(class syntax.Node, static bool) []step {
 	f := q.fileOf(class)
 	static = static && f != nil && f.rules.MemberStatic == language.Apart
 	if got, ok := q.lines.Load(line{class, static}); ok {
@@ -126,7 +126,7 @@ func (q *query) sided(class syntax.Node, static bool) []step {
 
 // climbed visits each class once, however many ways lead to it. Where types are
 // embedded the shortest way counts, and elsewhere the last one.
-func (q *query) climbed(class syntax.Node, static bool) []step {
+func (q *kinship) climbed(class syntax.Node, static bool) []step {
 	var steps []step
 	seen := map[line]bool{}
 	open := func(s step) (step, bool) {
@@ -183,7 +183,7 @@ func (s step) outside() bool { return s.base.Outcome != Unknown || s.base.Reason
 
 // next lists what a class takes its other members from: what comes before the
 // class itself, and what comes after it.
-func (q *query) next(s step) (before, after []step) {
+func (q *kinship) next(s step) (before, after []step) {
 	f, n := q.fileOf(s.at), s.at
 	from := func(at syntax.Node, id Identity, static bool) step {
 		if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
@@ -234,7 +234,7 @@ func leaning(steps []step, home syntax.Node) (out []Assumption) {
 
 // bases lists the nodes that name the bases of a class, from all of its parts
 // and from the declarations that add a base to it.
-func (q *query) bases(parts []part) []syntax.Node {
+func (q *kinship) bases(parts []part) []syntax.Node {
 	var out []syntax.Node
 	take := func(n syntax.Node) {
 		for _, b := range n.All(syntax.PartBases) {
@@ -263,7 +263,7 @@ func (q *query) bases(parts []part) []syntax.Node {
 
 // search gives the members of the first class that has any which a file can
 // see, and the bases before it that are not known. Where types are embedded, the depth decides.
-func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl, open []Base) {
+func (q *kinship) search(steps []step, name string, r role, to *file) (ds []*decl, open []Base) {
 	if len(steps) == 0 {
 		return nil, nil
 	}
@@ -310,7 +310,7 @@ func (q *query) search(steps []step, name string, r role, to *file) (ds []*decl,
 // ownFields lists the fields that an object has itself. Where objects and
 // classes have their members apart, those win over every method, also over one
 // of a class further down.
-func (q *query) ownFields(steps []step, name string, r role, to *file) []*decl {
+func (q *kinship) ownFields(steps []step, name string, r role, to *file) []*decl {
 	if q.fileOf(steps[0].at).rules.MemberStatic != language.Apart || steps[0].static {
 		return nil
 	}
