@@ -12,10 +12,7 @@ import (
 
 func scanCurrent(t *testing.T, opts engine.Options) *engine.Report {
 	t.Helper()
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	opts.Severity = "low"
 	r, err := engine.Scan(p, opts)
 	if err != nil {

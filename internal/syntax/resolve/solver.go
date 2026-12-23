@@ -35,7 +35,9 @@ type answered struct {
 // final is an answer that relies on nothing open. It is remembered for every
 // query. So that no answer depends on what was asked before, a remembered one
 // counts as many questions as a new one, and is not used inside its own circle:
-// a new one would be found another way there.
+// a new one would be found another way there. One gap is left: of two questions
+// of one circle that both come close to the limit, the one that is asked first
+// can be answered and the other one be too much.
 type final struct {
 	id           Identity
 	steps, depth int   // the most that finding it took
