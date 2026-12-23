@@ -241,13 +241,13 @@ func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identi
 	switch {
 	case ok:
 		return id
+	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
+		return unknown(unsure)
 	case len(open) > 0:
 		if id = q.only(f, open, name); id.Outcome != Unknown {
 			return id
 		}
 		return unknown(unsure, id.Candidates...)
-	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
-		return unknown(unsure)
 	}
 	return unknown(absent)
 }
@@ -262,6 +262,13 @@ func (p *Program) submodule(f *file, name string) Identity {
 		}
 	}
 	return unknown(absent)
+}
+
+// holdsAny reports whether a name without an object can have a value that no
+// declaration in the file gives it. A function that computes the members of a
+// module answers m.name, and not the name inside the module.
+func (f *file) holdsAny() bool {
+	return f.tables[f.root] || f.rules.ScopeMembers != language.Qualified && f.dynamic(f.root)
 }
 
 // dynamic reports whether a file or class can have names that nobody declared.
