@@ -18,7 +18,7 @@ func TestOutputThatAnotherFileMayReplace(t *testing.T) {
 		"import sys\nsys.stdout = None\n":       "other.py",
 		"import sys\nwas = sys.stdout\n":        "",
 		"import sys\nsys.stdout.write(\"x\")\n": "",
-		"print(\"starting\")\n":                "",
+		"print(\"starting\")\n":                 "",
 	} {
 		sources := map[string]string{
 			"other.py":     other,
