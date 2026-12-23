@@ -391,7 +391,7 @@ func (c call) operation() *graph.Value {
 	v := c.derived(c.at, "call", c.values()...)
 	v.Name, v.Origin, v.Receiver = op.Name, op, c.receiver
 	if c.receiver != nil {
-		v.Deps = append(v.Deps, c.receiver)
+		c.addDeps(v, c.receiver)
 		v.MemberCall = !c.names(c.at.One(syntax.PartCallee).One(syntax.PartObject))
 	}
 	op.Results = []*graph.Value{v}

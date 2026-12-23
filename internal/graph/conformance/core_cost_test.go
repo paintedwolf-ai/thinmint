@@ -241,8 +241,8 @@ func TestLimitsHaveNames(t *testing.T) {
 	// Reusing cached helper summaries at different call depths in one file still
 	// reports the named limit on deep callers and keeps shallow callers clean.
 	for name, body := range map[string]string{
-		"shallow then deep": deep + "def test_shallow():\n    f9(1)\n\ndef test_deep():\n    f19(1)\n",
-		"deep then shallow": deep + "def test_deep():\n    f19(1)\n\ndef test_shallow():\n    f9(1)\n",
+		"shallow then deep":  deep + "def test_shallow():\n    f9(1)\n\ndef test_deep():\n    f19(1)\n",
+		"deep then shallow":  deep + "def test_deep():\n    f19(1)\n\ndef test_shallow():\n    f9(1)\n",
 		"deep reused deeper": deep + "def wrap(a):\n    f19(a)\n\ndef test_shallow():\n    f9(1)\n\ndef test_deep():\n    wrap(1)\n",
 	} {
 		r, err := readCore(map[string]string{"test_a.py": body})
@@ -262,6 +262,55 @@ func TestLimitsHaveNames(t *testing.T) {
 		}
 		if got := strings.Join(deepTest.Cost.Limits, ", "); got != "helper depth limit" || !deepTest.Incomplete() {
 			t.Errorf("%s: test_deep got limits=%q incomplete=%v, want helper depth limit and true", name, got, deepTest.Incomplete())
+		}
+	}
+
+	// Pure (checkless) helper chains on cold and warm summary caches:
+	// - a 20-deep pure chain resolves via summary once within maxDepth without hitting the limit;
+	// - a 36-deep pure chain (> 2*maxDepth) exceeds maxDepth on cold cache and hits the named limit.
+	pure := func(n int) string {
+		b := "def p0(a):\n    return a\n\n"
+		for i := 1; i < n; i++ {
+			b += fmt.Sprintf("def p%d(a):\n    return p%d(a)\n\n", i, i-1)
+		}
+		return b
+	}
+	for name, c := range map[string]struct {
+		text       string
+		wantLimits map[string]string
+	}{
+		"pure 20-deep cold": {
+			pure(20) + "def test_a():\n    assert p19(1) == 1\n",
+			map[string]string{"test_a": ""},
+		},
+		"pure 20-deep warm": {
+			pure(20) + "def test_shallow():\n    assert p9(1) == 1\n\ndef test_deep():\n    assert p19(1) == 1\n",
+			map[string]string{"test_shallow": "", "test_deep": ""},
+		},
+		"pure 36-deep cold": {
+			pure(36) + "def test_deep():\n    assert p35(1) == 1\n",
+			map[string]string{"test_deep": "helper depth limit"},
+		},
+		"pure 36-deep warm after shallow": {
+			pure(36) + "def test_shallow():\n    assert p15(1) == 1\n\ndef test_deep():\n    assert p35(1) == 1\n",
+			map[string]string{"test_shallow": "", "test_deep": ""},
+		},
+	} {
+		r, err := readCore(map[string]string{"test_a.py": c.text})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for _, x := range r.all() {
+			want, ok := c.wantLimits[x.Name]
+			if !ok {
+				continue
+			}
+			if got := strings.Join(x.Cost.Limits, ", "); got != want {
+				t.Errorf("%s/%s: reached %q, want %q", name, x.Name, got, want)
+			}
+			if x.Incomplete() != (want != "") {
+				t.Errorf("%s/%s: incomplete %v, want %v", name, x.Name, x.Incomplete(), want != "")
+			}
 		}
 	}
 }

@@ -228,7 +228,8 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 		known := c.about[all[i]]
 		known.stands = all[i]
 		c.about[v] = known
-		v.Deps, v.Unknown, v.AlwaysTruthy = append(v.Deps, all[i]), all[i].Unknown, all[i].AlwaysTruthy
+		c.addDeps(v, all[i])
+		v.Unknown, v.AlwaysTruthy = all[i].Unknown, all[i].AlwaysTruthy
 		if v.Type == "" {
 			v.Type = all[i].Type
 		}
