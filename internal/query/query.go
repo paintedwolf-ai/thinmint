@@ -93,9 +93,15 @@ type Match struct {
 	Subject *Node
 	Proof   []Step
 }
+
+// Gap is what left a rule without an answer: a fact, a guard, a reference that
+// is not complete, or a limit.
+type Gap struct{ Rule, Name string }
+
 type Result struct {
 	Matches     []Match
 	Unknown     int
+	Open        []Gap // what is behind Unknown, each once
 	Bounded     bool
 	Diagnostics []string
 }

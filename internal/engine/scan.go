@@ -301,6 +301,9 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		for k, v := range b.Unknowns.Causes {
 			a.Unknowns.Causes[k] += v
 		}
+		for k, v := range b.Unknowns.Open {
+			a.Unknowns.wait(k, v)
+		}
 		for k, v := range b.Before {
 			a.Before[k] += v
 		}
@@ -483,7 +486,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			}
 			if change, known := delta(prev, t); !known {
 				if slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.Scope == "change" }) {
-					r.Run.Unknown++
+					r.undecided(1, query.Gap{Rule: "change", Name: "what the revision changed"})
 				}
 			} else if change != nil {
 				a := newArena()
@@ -717,6 +720,7 @@ func ownRules(p *query.Plan, g *Group, roots fields, a *arena) query.Result {
 			out.Matches = append(out.Matches, one.Matches...)
 			out.Diagnostics = append(out.Diagnostics, one.Diagnostics...)
 			out.Unknown += one.Unknown
+			out.Open = append(out.Open, one.Open...)
 			out.Bounded = out.Bounded || one.Bounded
 		}
 	}

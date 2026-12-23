@@ -23,19 +23,6 @@ type ExampleFailure struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
-// blockers names the facts whose answer was unknown while a rule was evaluated.
-type blockers map[string]bool
-
-func (b blockers) note(fact func(string, []any) query.Truth) func(string, []any) query.Truth {
-	return func(name string, args []any) query.Truth {
-		is := fact(name, args)
-		if is == query.Unknown {
-			b[name] = true
-		}
-		return is
-	}
-}
-
 // RuleExampleCoverage reports live-catalog and capability-matrix example
 // coverage for one rule.
 type RuleExampleCoverage struct {
@@ -227,19 +214,9 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			}
 
 			var findings []Finding
-			ruleUnknown := false
-			blocked := blockers{}
 			dummyReport := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
 			recordEval := func(g *Group, a *arena, res query.Result) {
-				if res.Unknown > 0 {
-					ruleUnknown = true
-				}
-				if len(res.Matches) > 0 {
-					dummyReport.collect(g, a, res)
-					if dummyReport.Run.Unknown > 0 {
-						ruleUnknown = true
-					}
-				}
+				dummyReport.collect(g, a, res)
 			}
 
 			evalErr := false
@@ -257,7 +234,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.tracked = tracked
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, blocked.note(a.fact))
+					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, a.fact)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -292,7 +269,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					family := a.family(famTests)
 					g := &Group{Declaration: famTests[0].Span, Test: famTests[0].Name}
 					roots := fields{"family": family, "families": []*node{family}}
-					res, err := p.EvalRule(rule.ID, "family", roots, blocked.note(a.fact))
+					res, err := p.EvalRule(rule.ID, "family", roots, a.fact)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -325,7 +302,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					change, known := delta(prev, t)
 					if !known {
 						evaluated++
-						ruleUnknown = true
+						dummyReport.undecided(1, query.Gap{Rule: rule.ID, Name: "what the revision changed"})
 						continue
 					}
 					if change == nil {
@@ -336,7 +313,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.fileTests = testsByFile[t.Path]
 					a.tracked = tracked
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "change", a.revision(change), blocked.note(a.fact))
+					res, err := p.EvalRule(rule.ID, "change", a.revision(change), a.fact)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -357,17 +334,26 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				continue
 			}
 
+			var open []string
+			for _, what := range slices.Sorted(maps.Keys(dummyReport.Run.Unknowns.Open)) {
+				open = append(open, strings.TrimPrefix(what, rule.ID+": "))
+			}
+			if slices.Contains(open, query.NoReason) {
+				fail("unnamed_unknown", "an answer is unknown, and nothing says what it waits for")
+				continue
+			}
+
 			// Derive actual outcome independently of ex.Expect.
 			got := "clear"
 			if len(findings) > 0 {
 				got = "match"
-			} else if ruleUnknown {
+			} else if dummyReport.Run.Unknown > 0 {
 				got = "unknown"
 			}
 			if got != ex.Expect {
 				detail := ""
 				if got == "unknown" {
-					detail = "not known: " + strings.Join(slices.Sorted(maps.Keys(blocked)), ", ")
+					detail = "not known: " + strings.Join(open, ", ")
 				}
 				fail(got, detail)
 				continue

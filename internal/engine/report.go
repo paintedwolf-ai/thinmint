@@ -36,7 +36,28 @@ type UnresolvedChange struct {
 type UnknownSummary struct {
 	Extents map[string]int `json:"extents"`
 	Causes  map[string]int `json:"causes"`
+	Open    map[string]int `json:"open,omitempty"` // by rule and by what its answer waits for
 }
+
+func (u *UnknownSummary) wait(what string, n int) {
+	if u.Open == nil {
+		u.Open = map[string]int{}
+	}
+	u.Open[what] += n
+}
+
+// undecided counts answers that a rule left open, with what they wait for. It is
+// the only way to count one, so none is without a name.
+func (r *Report) undecided(n int, open ...query.Gap) {
+	r.Run.Unknown += n
+	if n > 0 && len(open) == 0 {
+		open = []query.Gap{{Name: query.NoReason}}
+	}
+	for _, gap := range open {
+		r.Run.Unknowns.wait(gap.Rule+": "+gap.Name, 1)
+	}
+}
+
 type Run struct {
 	Schema                 string             `json:"schema"`
 	Version                string             `json:"version"`
