@@ -6,7 +6,7 @@ names:
   test function:
     registers: test
     by: convention
-    convention: {prefix: test, kind: function, files: ["test_*.py", "*_test.py"], configured: {python_functions: [pytest.ini, pyproject.toml, setup.cfg, tox.ini], python_files: [pytest.ini, pyproject.toml, setup.cfg, tox.ini]}}
+    convention: {prefix: test, kind: function, files: ["test_*.py", "*_test.py"], configured: {python_functions: [pytest.toml, .pytest.toml, pytest.ini, .pytest.ini, pyproject.toml, tox.ini, setup.cfg], python_files: [pytest.toml, .pytest.toml, pytest.ini, .pytest.ini, pyproject.toml, tox.ini, setup.cfg]}}
     through: parameter
     matched: name
     searched: [class, file, conftest.py]
@@ -20,7 +20,7 @@ names:
   Test:
     registers: suite
     by: convention
-    convention: {prefix: Test, kind: class, files: ["test_*.py", "*_test.py"], without: [__init__, __new__], configured: {python_classes: [pytest.ini, pyproject.toml, setup.cfg, tox.ini]}}
+    convention: {prefix: Test, kind: class, files: ["test_*.py", "*_test.py"], without: [__init__, __new__], configured: {python_classes: [pytest.toml, .pytest.toml, pytest.ini, .pytest.ini, pyproject.toml, tox.ini, setup.cfg]}}
     instance: test
   __test__: {by: convention, convention: {kind: field}, modifies: [skip], skip_when: "false", condition: assigned}
   pytestmark: {by: convention, convention: {kind: field}, modifies: [tag]}
