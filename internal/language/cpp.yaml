@@ -11,6 +11,7 @@ rules:
   scope.nested: none
   scope.hoists: {class: [functions, types, bindings, constants], itself: true}
   scope.redeclares: none
+  scope.types: declaration
   scope.members: bare
   scope.files: file
   scope.spaces: [macro]
@@ -30,6 +31,7 @@ rules:
   member.private: ""
   member.dynamic: []
   member.setters: []
+  member.names: {}
   member.accessor: none
   member.promotes: none
   member.static: shared

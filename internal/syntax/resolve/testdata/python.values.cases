@@ -1244,8 +1244,374 @@ LIMIT = 4
 
 === variable set through the dictionary of the file
 constant: varies
-today: wrong (dictionary of the file)
 --- t.py
 LIMIT = 3
 globals()["LIMIT"] = 5
 print(LIMIT) #? LIMIT
+
+=== variable when globals sets another
+constant: 3
+--- t.py
+LIMIT = 3
+globals()["OTHER"] = 5
+print(LIMIT) #? LIMIT
+
+=== variable set through globals in a function
+constant: varies
+--- t.py
+LIMIT = 3
+def f(): globals()["LIMIT"] = 5
+f()
+print(LIMIT) #? LIMIT
+
+=== variable set through globals by a name in a variable
+constant: varies
+--- t.py
+LIMIT = 3
+for name in ["LIMIT"]: globals()[name] = 5
+print(LIMIT) #? LIMIT
+
+=== variable that an update of globals sets
+constant: varies
+--- t.py
+LIMIT = 3
+globals().update(LIMIT=5)
+print(LIMIT) #? LIMIT
+
+=== variable set through globals that a call gets
+constant: varies
+--- t.py
+LIMIT = 3
+exec("LIMIT = 5", globals())
+print(LIMIT) #? LIMIT
+
+=== variable set through globals that have a name
+constant: varies
+--- t.py
+LIMIT = 3
+names = globals()
+names["LIMIT"] = 5
+print(LIMIT) #? LIMIT
+
+=== variable set through globals that a function gives
+constant: varies
+--- t.py
+LIMIT = 3
+def f(): return globals()
+f()["LIMIT"] = 5
+print(LIMIT) #? LIMIT
+
+=== variable removed through globals, which leaves the name of the language
+constant: varies
+--- t.py
+max = 3
+del globals()["max"]
+print(max) #? max
+
+=== variable when another is removed through globals
+constant: 3
+--- t.py
+max = 3
+min = 3
+del globals()["min"]
+print(max) #? max
+
+=== variable read through globals
+constant: 3
+--- t.py
+LIMIT = 3
+n = globals()["LIMIT"]
+n += 1
+print(LIMIT) #? LIMIT
+
+=== variable looked for in globals
+constant: 3
+--- t.py
+LIMIT = 3
+found = "LIMIT" in globals()
+print(LIMIT) #? LIMIT
+
+=== variable that globals are asked for
+constant: 3
+--- t.py
+LIMIT = 3
+n = globals().get("LIMIT")
+print(LIMIT) #? LIMIT
+
+=== variable set through vars without an object
+constant: varies
+--- t.py
+LIMIT = 3
+vars()["LIMIT"] = 5
+print(LIMIT) #? LIMIT
+
+=== variable read through vars without an object
+constant: 3
+--- t.py
+LIMIT = 3
+n = vars()["LIMIT"]
+print(LIMIT) #? LIMIT
+
+=== variable set through locals of the file
+constant: varies
+--- t.py
+LIMIT = 3
+locals()["LIMIT"] = 5
+print(LIMIT) #? LIMIT
+
+=== variable read through locals of the file
+constant: 3
+--- t.py
+LIMIT = 3
+n = locals().get("LIMIT")
+print(LIMIT) #? LIMIT
+
+=== variable when a function writes to its locals
+constant: 3
+--- t.py
+LIMIT = 3
+def f(): locals()["LIMIT"] = 5
+f()
+print(LIMIT) #? LIMIT
+
+=== attribute set through locals of the class
+constant: varies
+--- t.py
+class A:
+    n = 3
+    locals()["n"] = 5
+print(A.n) #? A.n
+
+=== member of a module when another file sets its own globals
+constant: 3
+--- t.py
+import shop, other
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+--- other.py
+LIMIT = 4
+globals()["LIMIT"] = 5
+
+=== member of a module set by globals of its file
+constant: varies
+--- t.py
+import shop
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+globals()["LIMIT"] = 5
+
+=== member of a module read through vars
+constant: 3
+--- t.py
+import shop
+n = vars(shop)["LIMIT"]
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module when vars sets another
+constant: 3
+--- t.py
+import shop
+vars(shop)["OTHER"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module read through its own dictionary
+constant: 3
+--- t.py
+import shop
+for name in shop.__dict__: pass
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+
+=== member of a module when the dictionary of a library is set
+constant: 3
+--- t.py
+import os, shop
+os.__dict__["LIMIT"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+
+=== list that changes through globals
+constant: varies
+--- t.py
+XS = [1]
+globals()["XS"].append(2)
+print(XS) #? XS
+
+=== list when another changes through globals
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+globals()["YS"].append(2)
+print(XS) #? XS
+
+=== list that is compared through globals
+constant: [1]
+--- t.py
+XS = [1]
+assert globals()["XS"] == [1]
+print(XS) #? XS
+
+=== list whose item is set through globals
+constant: varies
+--- t.py
+XS = [1]
+globals()["XS"][0] = 2
+print(XS) #? XS
+
+=== list whose item is read through globals
+constant: [1]
+--- t.py
+XS = [1]
+assert globals()["XS"][0] == 1
+print(XS) #? XS
+
+=== number that is used through globals
+constant: 3
+--- t.py
+LIMIT = 3
+n = globals()["LIMIT"].bit_length()
+print(LIMIT) #? LIMIT
+
+=== list that globals are asked for and that changes
+constant: varies
+--- t.py
+XS = [1]
+YS = [1]
+globals().get("XS").append(2)
+print(XS) #? XS
+
+=== list when another that globals are asked for changes
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+globals().get("YS").append(2)
+print(XS) #? XS
+
+=== list that globals are asked for and that is compared
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+assert globals().get("XS") == [1]
+print(XS) #? XS
+
+=== list that changes among the values of globals
+constant: varies
+--- t.py
+XS = [1]
+YS = [1]
+for v in list(globals().values()):
+    if v == [1]: v.append(2)
+print(XS) #? XS
+
+=== list that changes in a loop over the values of a module
+constant: varies
+--- t.py
+import shop
+for v in vars(shop).values():
+    if v == [1]: v.append(2)
+print(shop.XS) #? shop.XS
+--- shop.py
+XS = [1]
+
+=== list when the names in globals are read
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+n = [len(k) for k in globals().keys()]
+print(XS) #? XS
+
+=== list that changes through a copy of globals
+constant: varies
+--- t.py
+XS = [1]
+YS = [1]
+globals().copy()["XS"].append(2)
+print(XS) #? XS
+
+=== list when another changes through a copy of globals
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+globals().copy()["YS"].append(2)
+print(XS) #? XS
+
+=== list that is compared in a copy of globals
+constant: [1]
+--- t.py
+XS = [1]
+YS = [1]
+assert globals().copy()["XS"] == [1]
+print(XS) #? XS
+
+=== member of one of two modules set through dictionary
+constant: varies
+--- t.py
+import sys, shop, other
+m = shop if sys.argv else other
+vars(m)["LIMIT"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+--- other.py
+LIMIT = 6
+OTHER = 7
+
+=== member of one of two modules when dictionary sets another
+constant: 3
+--- t.py
+import sys, shop, other
+m = shop if sys.argv else other
+vars(m)["OTHER"] = 5
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+--- other.py
+LIMIT = 6
+OTHER = 7
+
+=== member of one of two modules set through setattr
+constant: varies
+--- t.py
+import sys, shop, other
+m = shop if sys.argv else other
+setattr(m, "LIMIT", 5)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+--- other.py
+LIMIT = 6
+OTHER = 7
+
+=== member of one of two modules when setattr sets another
+constant: 3
+--- t.py
+import sys, shop, other
+m = shop if sys.argv else other
+setattr(m, "OTHER", 5)
+print(shop.LIMIT) #? shop.LIMIT
+--- shop.py
+LIMIT = 3
+OTHER = 4
+--- other.py
+LIMIT = 6
+OTHER = 7
