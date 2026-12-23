@@ -105,6 +105,12 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 		return w.now.env.get(result)
 	}
 	v := w.run(items[0])
+	if w.about[v].later != nil {
+		// The name gets what the function hands over, and not the object that waits.
+		given := w.derived(items[0], "opened", v)
+		given.Unknown = true
+		binder{w}.bindTo(items[0], given)
+	}
 	if made := (stage{&w.state}).among(v, map[*graph.Value]bool{}); len(made) > 0 {
 		if one := w.about[v].double; one != nil {
 			binder{w}.bindTo(items[0], one.value)
