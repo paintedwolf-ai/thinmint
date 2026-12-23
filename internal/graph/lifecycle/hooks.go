@@ -186,11 +186,9 @@ func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
 	if at := returnsCode(d.body); at.Valid() {
 		*gaps = append(*gaps, Gap{At: at, Reason: "what a hook returns may run after the test"})
 	}
-	if d.row.When == "around" || d.registers("provider") {
-		h.Around = aroundOf(d.body)
-		if d.row.When == "around" && !h.Around.Valid() {
-			*gaps = append(*gaps, Gap{At: d.decl, Reason: "where a hook runs the test is not known"})
-		}
+	h.Around = aroundOf(d.body, d.row.RunsAt)
+	if d.row.When == "around" && !h.Around.Valid() {
+		*gaps = append(*gaps, Gap{At: d.decl, Reason: "where a hook runs the test is not known"})
 	}
 	return h
 }
@@ -320,23 +318,26 @@ func returnsCode(c callable) syntax.Node {
 	return syntax.Node{}
 }
 
-// aroundOf finds where an around hook runs the test: its yield, or the use of
-// its parameter.
-func aroundOf(c callable) syntax.Node {
+// aroundOf finds where a hook or provider runs the test: at its yield, or where
+// it uses its parameter.
+func aroundOf(c callable, at string) syntax.Node {
 	body, name := c.body(), ""
-	if params := c.parameters(); len(params) == 1 {
+	if params := c.parameters(); at == "parameter" && len(params) == 1 {
 		name = parameterName(params[0])
 	}
-	if !body.Valid() {
+	if !body.Valid() || at != "yield" && name == "" {
 		return syntax.Node{}
 	}
 	return findRun(body, name)
 }
 
+// findRun finds the first use of a name, or the first yield if there is no name.
 func findRun(n syntax.Node, name string) syntax.Node {
 	switch n.Kind() {
 	case syntax.Yield:
-		return n
+		if name == "" {
+			return n
+		}
 	case syntax.Function, syntax.Class:
 		return syntax.Node{}
 	case syntax.Call:

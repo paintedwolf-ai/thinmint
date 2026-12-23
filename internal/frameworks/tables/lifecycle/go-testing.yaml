@@ -18,6 +18,7 @@ names:
     by: convention
     convention: {kind: function, files: ["*_test.go"], parameter: testing.M}
     when: around
+    runs_at: parameter
     each: scope
     through: parameter
     matched: position
