@@ -16,14 +16,14 @@ import (
 type project struct {
 	program
 	*frameworks.Set
-	support  map[string][]byte
+	scan     *Scan
 	text     func(syntax.Node) (string, bool) // the constant text of an expression
-	reads    map[*frameworks.Marks]markReads
+	reads    map[*frameworks.MarkReaders]markReads
 	declared map[declaring][]string
 }
 
-func newProject(p program, set *frameworks.Set, support map[string][]byte, text func(syntax.Node) (string, bool)) *project {
-	return &project{program: p, Set: set, support: support, text: text, reads: map[*frameworks.Marks]markReads{}, declared: map[declaring][]string{}}
+func newProject(s *Scan, text func(syntax.Node) (string, bool)) *project {
+	return &project{program: s.program, Set: s.set, scan: s, text: text, reads: map[*frameworks.MarkReaders]markReads{}, declared: map[declaring][]string{}}
 }
 
 // markReads is what the project reads of its own marks.
@@ -53,7 +53,7 @@ func (e *reader) ownMark(value syntax.Node, id resolve.Identity) (role, bool) {
 		return role{}, false
 	}
 	row := frameworks.LifecycleRow{By: r.row.By, Modifies: []string{"tag"}}
-	if reads := e.project.markReads(value.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
+	if reads := e.project.markReads(value.Tree(), r.origin.Framework); reads.any || slices.Contains(reads.names, name) {
 		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
 	}
 	marks := r.row.Marks
@@ -88,7 +88,7 @@ func (p *project) declaredMarks(t *syntax.Tree, framework string, by *frameworks
 			break
 		}
 	}
-	for _, name := range by.Declared.In {
+	for _, name := range p.Marks(framework).Files {
 		files := around(p, t, name)
 		if path.Base(t.Path()) == name {
 			files = append(files, t)
@@ -134,7 +134,7 @@ func (e *reader) readMark(r role) role {
 		return r
 	}
 	name := r.id.Members[len(r.id.Members)-1]
-	if reads := e.project.markReads(r.at.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
+	if reads := e.project.markReads(r.at.Tree(), r.origin.Framework); reads.any || slices.Contains(reads.names, name) {
 		row := *r.row
 		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
 		r.row = &row
@@ -158,23 +158,25 @@ func around(p program, t *syntax.Tree, name string) []*syntax.Tree {
 // markReads looks through every module of the project, since any can be loaded
 // as a plugin, and through the configuration from the directory of the file
 // outward.
-func (p *project) markReads(t *syntax.Tree, framework string, by *frameworks.Marks) markReads {
+func (p *project) markReads(t *syntax.Tree, framework string) markReads {
+	by := p.Marks(framework)
 	if out, ok := p.reads[by]; ok {
 		return out
 	}
-	out := p.readsIn(t.Root(), by.ReadBy)
-	for _, name := range p.Dependencies(t.Path()) {
-		if other, ok := p.Tree(name); ok {
-			source := other.Source(other.Root().Span())
-			if slices.ContainsFunc(by.ReadBy, func(member string) bool { return strings.Contains(source, member) }) {
-				out.add(p.readsIn(other.Root(), by.ReadBy))
-			}
+	var out markReads
+	sight := p.scan.sight(t)
+	out.add(sight.marksReadBy(by, func() markReads {
+		var out markReads
+		c := newCarriers(p, by, t.Surface().Name, sight.trees)
+		for _, one := range sight.trees {
+			out.add(c.readsIn(one.Root()))
 		}
-	}
+		return out
+	}))
 	for _, option := range by.Configured {
 		for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
 			for _, f := range p.Settings(framework) {
-				out.add(selected(string(p.support[path.Join(dir, f.File)]), option))
+				out.add(selected(string(p.scan.support[path.Join(dir, f.File)]), option))
 			}
 			if dir == "." || dir == "/" {
 				break
@@ -185,17 +187,17 @@ func (p *project) markReads(t *syntax.Tree, framework string, by *frameworks.Mar
 	return out
 }
 
-func (p *project) readsIn(n syntax.Node, by []string) markReads {
+func (c *carriers) readsIn(n syntax.Node) markReads {
 	var out markReads
-	if n.Kind() == syntax.Member && slices.Contains(by, n.One(syntax.PartName).Name()) {
-		if name, ok := p.markRead(n); ok {
+	if n.Kind() == syntax.Member && slices.Contains(c.by.ReadBy, n.One(syntax.PartName).Name()) && c.carries(n.One(syntax.PartObject)) {
+		if name, ok := c.markRead(n); ok {
 			out.names = append(out.names, name)
 		} else {
 			out.any = true
 		}
 	}
-	for _, c := range n.Children() {
-		out.add(p.readsIn(c, by))
+	for _, child := range n.Children() {
+		out.add(c.readsIn(child))
 	}
 	return out
 }

@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -117,52 +116,20 @@ func (e *engine) launched(s *scope) bool {
 	if !needed {
 		return true
 	}
-	if e.launches == nil {
-		e.launches = map[syntax.Node][]resolve.Assumption{}
-		t := s.node.Tree()
-		e.addLaunches(t)
-		for _, name := range e.Dependencies(t.Path()) {
-			if other, ok := e.Tree(name); ok {
-				e.addLaunches(other)
-			}
+	sight := e.scan.sight(s.node.Tree())
+	on, ok := sight.launches.get(func() map[syntax.Node][]resolve.Assumption {
+		starters, out := e.starters(surface(s.node)), map[syntax.Node][]resolve.Assumption{}
+		for _, t := range sight.trees {
+			e.findLaunches(t.Root(), starters, out)
 		}
-	}
-	on, ok := e.launches[s.node]
+		return out
+	})[s.node]
 	s.assumed = slices.Concat(s.assumed, on)
 	return ok
 }
 
 func runsClass(r *frameworks.LifecycleRow) bool {
 	return r != nil && r.Registers == "suite" && r.By == "call" && r.Within != nil
-}
-
-// launching holds the classes that the calls in one file run as suites, with
-// what finding that relies on. Every file that sees this one asks for them.
-type launching struct {
-	once    sync.Once
-	classes map[syntax.Node][]resolve.Assumption
-	failed  any
-}
-
-// addLaunches adds the classes that the calls in a file run as suites.
-func (e *engine) addLaunches(t *syntax.Tree) {
-	e.scan.mu.Lock()
-	l := e.scan.calls[t]
-	if l == nil {
-		l = &launching{classes: map[syntax.Node][]resolve.Assumption{}}
-		e.scan.calls[t] = l
-	}
-	e.scan.mu.Unlock()
-	l.once.Do(func() {
-		defer func() { l.failed = recover() }()
-		e.findLaunches(t.Root(), e.starters(t.Surface().Name), l.classes)
-	})
-	if l.failed != nil {
-		panic(l.failed) // no file may take the suites that were not found for ones that do not run
-	}
-	for c, assumed := range l.classes {
-		keepFewest(e.launches, c, assumed)
-	}
 }
 
 func keepFewest(in map[syntax.Node][]resolve.Assumption, class syntax.Node, assumed []resolve.Assumption) {
