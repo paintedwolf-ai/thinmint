@@ -6,6 +6,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -34,7 +35,8 @@ func TestOutputThatAnotherFileMayReplace(t *testing.T) {
 			trees = append(trees, tree)
 		}
 		set := frameworks.Builtin()
-		tests, _, err := New(resolve.New(trees, nil, set, nil), set, nil).File(trees[1])
+		p := resolve.New(trees, nil, set, nil)
+		tests, _, err := New(p, set, lifecycle.New(p, set, nil)).File(trees[1])
 		if err != nil || len(tests) != 1 {
 			t.Fatalf("%d tests and %v", len(tests), err)
 		}

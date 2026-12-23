@@ -20,9 +20,12 @@ func (w spread) mutated(object *graph.Value) {
 // may have written it.
 func (w spread) lose(s *slot, by *graph.Value) {
 	if s.ofLoss {
-		if s == w.outside {
+		switch {
+		case s == w.outside:
 			w.loseOutside(by)
-		} else {
+		case s.wrote != nil:
+			w.loseSame(s.wrote, by)
+		default:
 			w.loseAll(s.object, by)
 		}
 		return
@@ -33,7 +36,7 @@ func (w spread) lose(s *slot, by *graph.Value) {
 		v.Type = before.Type
 		v.Deps = append(v.Deps, before)
 	}
-	w.about[v] = about{was: before}
+	v.Was = before
 	w.set(s, v)
 }
 
