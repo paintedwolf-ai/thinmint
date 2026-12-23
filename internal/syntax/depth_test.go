@@ -63,11 +63,12 @@ func depths(t *Tree) (deepest int, cut bool) {
 
 // Source can nest or chain as deep as a file is long. The tree stays shallow
 // enough to recurse over, and says where it stops. With this stack, a walk that
-// follows the source down ends the test.
+// follows the source down ends the test if it needs as much for each level as
+// the converter does.
 func TestDeepSource(t *testing.T) {
-	defer debug.SetMaxStack(debug.SetMaxStack(32 << 20))
+	defer debug.SetMaxStack(debug.SetMaxStack(8 << 20))
 	eachSurface(t, func(t *testing.T, parse func(string) *Tree) {
-		n := 100_000
+		n := 20 * maxDepth
 		calls := n
 		if t.Name() == "TestDeepSource/java" || t.Name() == "TestDeepSource/rb" {
 			calls = 5 * maxDepth // these two grammars take a quadratic time themselves
