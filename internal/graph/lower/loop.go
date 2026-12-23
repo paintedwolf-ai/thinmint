@@ -62,11 +62,16 @@ func (l *looping) each(over syntax.Node) flow {
 func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	l.facts.Guard, l.facts.Items = guard, true
 	least, most := size(guard)
+	unsure := least == 0 && most != 0 && !l.mayBeEmpty(guard)
+	if unsure && guard != nil {
+		guard.Iterates(least, most)
+	}
 	base := l.fork()
 	none := flow{env: base.push()}
 	if least == 0 {
 		none.paths = slices.Clone(l.now.paths)
 		for i := range none.paths {
+			none.paths[i].unknown = none.paths[i].unknown || unsure
 			l.recordOn(&none.paths[i], &graph.Visit{Loop: l.facts})
 		}
 	}
@@ -160,6 +165,19 @@ func size(v *graph.Value) (least, most int) {
 	switch {
 	case v == nil:
 		return 0, -1
+	case v.Origin != nil && v.Origin.Returned != nil && v.Origin.Returned.Kind == collectionKind:
+		return size(v.Origin.Returned)
+	case v.IterKind == graph.IteratorStrictZip:
+		// It fails if the sizes differ, so what is known of one holds for all.
+		most = -1
+		for _, of := range v.IterSources {
+			l, m := size(of)
+			least = max(least, l)
+			if m >= 0 {
+				most = m
+			}
+		}
+		return least, most
 	case v.IterKind != graph.IteratorNone && v.IterKind != graph.IteratorUnknown:
 		return shortest(v.IterSources)
 	case v.Text != nil:
@@ -198,4 +216,32 @@ func items(v *graph.Value) []*graph.Value {
 		return nil
 	}
 	return v.Args
+}
+
+// mayBeEmpty says that nothing in the source speaks against a value without
+// elements. That holds for what the test is given and for a call that nothing
+// describes. Where the source has the elements, and only this reading does not
+// follow them, it is not known.
+func (w *state) mayBeEmpty(v *graph.Value) bool {
+	switch {
+	case v == nil || v.Unknown:
+		return false
+	case v.IterKind == graph.IteratorUnknown:
+		return false
+	case v.IterKind != graph.IteratorNone:
+		return !slices.ContainsFunc(v.IterSources, func(of *graph.Value) bool {
+			least, _ := size(of)
+			return least == 0 && !w.mayBeEmpty(of)
+		})
+	case v.Kind == "id":
+		return !w.about[v].outside
+	case v.Kind == "comprehension" && len(v.Args) > 0:
+		return w.mayBeEmpty(v.Args[0])
+	case v.Kind != "call" || v.Origin == nil || !v.Origin.Unknown || v.Origin.Target != "":
+		return false
+	case v.Receiver != nil:
+		least, _ := size(v.Receiver)
+		return least == 0
+	}
+	return true
 }

@@ -272,7 +272,9 @@ func (r *reading) iterates(s checks.Step, v *graph.Value) {
 	case v.IterKind == graph.IteratorPreserving:
 		v.IterSources = v.IterSources[:1]
 	}
-	v.Iterates(size(v))
+	if least, most := size(v); least > 0 || most == 0 || !r.mayBeEmpty(v) {
+		v.Iterates(least, most)
+	}
 }
 
 // size is the number of elements of a value that a check asks for.
