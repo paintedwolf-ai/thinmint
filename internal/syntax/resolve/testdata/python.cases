@@ -1,0 +1,1365 @@
+=== del in a function
+none: UnboundLocalError
+--- t.py
+def a(): pass
+def b(): pass
+def f():
+    x = a
+    del x
+    x()  #? x
+
+=== del of a name that hides a builtin
+is: external builtins.len
+--- t.py
+def len(x): pass
+del len
+len([])  #? len
+
+=== del of an import
+is: external builtins.open
+--- t.py
+from os import open
+del open
+open('x')  #? open
+
+=== assigned after use, function
+none: UnboundLocalError
+--- t.py
+def a(): pass
+def b(): pass
+def f():
+    a()  #? a
+    a = b
+
+=== function redefined, use between
+is: t.py:1 function
+--- t.py
+def h(): return 1
+h()  #? h
+def h(): return 2
+
+=== function redefined, use after
+is: t.py:2 function
+--- t.py
+def h(): return 1
+def h(): return 2
+h()  #? h
+
+=== import replaced later, use between
+is: external json.load
+--- t.py
+from json import load
+load(1)  #? load
+from pickle import load
+
+=== builtin hidden later in the module
+is: external builtins.len
+--- t.py
+len([])  #? len
+def len(x): pass
+
+=== conditional definition over a builtin
+none: t.py:3 or builtins.len
+--- t.py
+import sys
+if sys.argv[1:]:
+    def len(x): pass
+len([])  #? len
+
+=== optional import over a builtin
+none: fast.open or builtins.open
+--- t.py
+try:
+    from fast import open
+except ImportError:
+    pass
+open('x')  #? open
+
+=== two arms
+none: fast.run or slow.run
+--- t.py
+import sys
+if sys.argv[1:]:
+    from fast import run
+else:
+    from slow import run
+run()  #? run
+
+=== import under suppress
+none: fast.run or slow.run
+--- t.py
+from contextlib import suppress
+from slow import run
+with suppress(ImportError):
+    from fast import run
+run()  #? run
+
+=== conditional class attribute over a global
+none: t.py:5 or t.py:2
+--- t.py
+import sys
+rate = 1
+class A:
+    if sys.argv[1:]:
+        rate = 2
+    x = rate  #? rate
+
+=== class scope against a method
+is: t.py:1 function
+--- t.py
+def rate(): pass
+class A:
+    def rate(self): pass
+    def f(self):
+        rate()  #? rate
+
+=== class scope against a comprehension
+is: t.py:1 function
+--- t.py
+def rate(): pass
+class A:
+    def rate(): pass
+    x = [rate() for i in 'ab']  #? rate
+
+=== first iterable of a comprehension in a class
+is: t.py:3 function
+--- t.py
+def rate(): pass
+class A:
+    def rate(): pass
+    x = [i for i in rate()]  #? rate
+
+=== class body reads before it assigns
+is: t.py:1 name
+--- t.py
+rate = 1
+class A:
+    x = rate  #? rate
+    rate = 2
+
+=== class body gives itself the global
+is: t.py:1 function
+--- t.py
+def rate(): pass
+class A:
+    rate = rate  #? rate
+
+=== default of a parameter with its name
+is: t.py:1 function
+--- t.py
+def a(): pass
+def f(x, a=a):  #? a
+    pass
+
+=== default reads the class
+is: t.py:3 function
+--- t.py
+def rate(): pass
+class A:
+    def rate(): pass
+    def f(self, n=rate): pass  #? rate
+
+=== default reads an outer name of another parameter
+is: t.py:1 function
+--- t.py
+def a(): pass
+def f(a, y=a()): pass  #? a()
+
+=== lambda default
+is: t.py:1 function
+--- t.py
+def a(): pass
+g = lambda a, y=a(): y  #? a()
+
+=== class with the name of its base
+is: base.py:2 function
+--- base.py
+class Config:
+    def run(self): pass
+--- t.py
+from base import Config
+class Config(Config): 
+    pass
+Config().run()  #? Config().run
+
+=== method of the replaced base
+is: base.py:2 function
+--- base.py
+class Config:
+    def run(self): pass
+--- t.py
+from base import Config
+class Config(Config):
+    def go(self):
+        self.run()  #? self.run
+
+=== global under an enclosing local
+is: t.py:1 function
+--- t.py
+def x(): pass
+def f():
+    def x(): pass
+    def g():
+        global x
+        x()  #? x
+
+=== global with def
+is: t.py:4 function
+today: unknown
+--- t.py
+def h(): pass
+def f():
+    global h
+    def h(): pass
+f()
+h()  #? h
+
+=== global with import
+is: external fast.run
+today: unknown
+--- t.py
+from slow import run
+def f():
+    global run
+    from fast import run
+f()
+run()  #? run
+
+=== global with assignment
+is: t.py:2 function
+today: unknown
+--- t.py
+def a(): pass
+def b(): pass
+x = a
+def f():
+    global x
+    x = b
+f()
+x()  #? x
+
+=== global with a loop
+is: t.py:2 function
+today: unknown
+--- t.py
+def a(): pass
+def b(): pass
+x = a
+def f():
+    global x
+    for x in [b]: pass
+f()
+x()  #? x
+
+=== nonlocal, outer assigns first
+is: t.py:2 function
+today: unknown
+--- t.py
+def a(): pass
+def b(): pass
+def f():
+    x = a
+    def g():
+        nonlocal x
+        x = b
+    g()
+    x()  #? x
+
+=== nonlocal, outer assigns after the def
+is: t.py:2 function
+today: unknown
+--- t.py
+def a(): pass
+def b(): pass
+def f():
+    def g():
+        nonlocal x
+        x = b
+    x = a
+    g()
+    x()  #? x
+
+=== comprehension target with the name it reads
+is: t.py:1 function
+--- t.py
+def x(): pass
+y = [x for x in x()]  #? x()
+
+=== comprehension target does not leak
+is: t.py:1 function
+--- t.py
+def x(): pass
+y = [x for x in 'ab']
+x()  #? x
+
+=== loop target leaks
+is: t.py:2 name
+today: unknown
+--- t.py
+def x(): pass
+for x in 'ab': pass
+x  #? x
+
+=== walrus in a comprehension
+is: t.py:2 function
+today: unknown
+--- t.py
+def a(): pass
+def b(): pass
+def f():
+    x = a
+    [x := b for i in 'ab']
+    x()  #? x
+
+=== with as gives a new variable
+is: t.py:3 name
+--- t.py
+import ctx
+def a(): pass
+with a as x:
+    x()  #? x
+
+=== member of with as
+is: t.py:6 function
+--- t.py
+class C:
+    def __enter__(self): return D()
+    def __exit__(self, *a): pass
+    def go(self): pass
+class D:
+    def go(self): pass
+with C() as c:
+    c.go()  #? c.go
+
+=== star after a definition
+is: m.py:1 function
+--- m.py
+def h(): pass
+--- t.py
+def h(): pass
+from m import *
+h()  #? h
+
+=== star before a definition
+is: t.py:2 function
+--- m.py
+def h(): pass
+--- t.py
+from m import *
+def h(): pass
+h()  #? h
+
+=== star with a submodule that nobody imported
+is: external builtins.input
+--- p/__init__.py
+--- p/input.py
+x = 1
+--- t.py
+from p import *
+input()  #? input
+
+=== optional star
+none: m.py:1 or n.py:1
+--- m.py
+def h(): pass
+--- n.py
+def h(): pass
+--- t.py
+from m import *
+try:
+    from n import *
+except ImportError:
+    pass
+h()  #? h
+
+=== star with __all__ of a hidden name
+is: m.py:2 function
+--- m.py
+__all__ = ['_h']
+def _h(): pass
+--- t.py
+from m import *
+_h()  #? _h
+
+=== star with __all__ extended
+is: n.py:4 function
+today: unknown
+--- m.py
+def h(): pass
+--- n.py
+__all__ = ['g']
+__all__ += ['h']
+def g(): pass
+def h(): pass
+--- t.py
+from m import *
+from n import *
+h()  #? h
+
+=== star with __all__ that a function extends
+is: m.py:6 function
+--- m.py
+__all__ = ['g']
+def extend(names):
+    for n in names: __all__.append(n)
+extend(['h'])
+def g(): pass
+def h(): pass
+--- t.py
+from m import *
+h()  #? h
+
+=== package that takes a name from a star with __all__ that is extended
+is: p/a.py:3 function
+--- p/__init__.py
+from .a import *
+--- p/a.py
+__all__ = []
+__all__ += ['h']
+def h(): pass
+--- t.py
+import p
+p.h()  #? p.h
+
+=== star with __all__ that is extended, over a builtin
+is: m.py:3 function
+today: unknown
+--- m.py
+__all__ = []
+__all__ += ['sum']
+def sum(): pass
+--- t.py
+from m import *
+sum()  #? sum
+
+=== star with __all__ that is extended by another name, over a builtin
+is: external builtins.sum
+today: unknown
+--- m.py
+__all__ = []
+__all__ += ['g']
+def g(): pass
+def sum(): pass
+--- t.py
+from m import *
+sum([])  #? sum
+
+=== star with __all__ that is extended, over a builtin that the module lacks
+is: external builtins.sum
+--- m.py
+__all__ = []
+__all__ += ['g']
+def g(): pass
+--- t.py
+from m import *
+sum([])  #? sum
+
+=== star of a hidden name without __all__
+none: NameError
+--- m.py
+def _h(): pass
+--- t.py
+from m import *
+_h()  #? _h
+
+=== package that answers for a name its star may give
+none: what __getattr__ gives
+--- p/__init__.py
+from .a import *
+def __getattr__(name): return print
+--- p/a.py
+__all__ = []
+__all__ += ['g']
+def g(): pass
+def h(): pass
+--- t.py
+import p
+p.h()  #? p.h
+
+=== star with __all__ that is extended, of a name bound again
+is: m.py:4 function
+today: unknown
+--- m.py
+__all__ = []
+__all__ += ['h']
+def h(): pass
+def k(): pass
+h = k
+--- t.py
+from m import *
+h()  #? h
+
+=== two stars that lead to one function, the later with __all__ that is extended
+is: n.py:1 function
+--- m.py
+from n import *
+__all__ = []
+__all__ += ['g']
+def g(): pass
+--- n.py
+def h(): pass
+--- t.py
+from n import *
+from m import *
+h()  #? h
+
+=== star with __all__ that is extended, then a definition that may run
+none: m.py:3 or t.py:4
+--- m.py
+__all__ = []
+__all__ += ['h']
+def h(): pass
+--- t.py
+import sys
+from m import *
+if sys.argv[1:]:
+    def h(): pass
+h()  #? h
+
+=== definition, then a star with __all__ that is extended by another name
+is: t.py:1 function
+today: unknown
+--- m.py
+__all__ = []
+__all__ += ['g']
+def g(): pass
+def h(): pass
+--- t.py
+def h(): pass
+from m import *
+h()  #? h
+
+=== star of a module outside the tree
+is: external lib.h
+--- t.py
+from lib import *
+h()  #? h
+
+=== two stars of modules outside the tree
+none: lib.h or other.h
+--- t.py
+from lib import *
+from other import *
+h()  #? h
+
+=== star passes on an import
+is: n.py:1 function
+--- m.py
+from n import h
+--- n.py
+def h(): pass
+--- t.py
+from m import *
+h()  #? h
+
+=== star chain
+is: n.py:1 function
+--- m.py
+from n import *
+--- n.py
+def h(): pass
+def _p(): pass
+--- t.py
+from m import *
+h()  #? h
+
+=== relative import of a sibling
+is: p/a.py:1 function
+--- p/__init__.py
+--- p/a.py
+def h(): pass
+--- p/q/__init__.py
+--- p/q/a.py
+def h(): pass
+--- p/q/t.py
+from ..a import h
+h()  #? h
+
+=== relative module against a function of the package
+is: p/tax.py:1 function
+--- p/__init__.py
+from .tax import tax
+--- p/t.py
+from . import tax
+tax()  #? tax
+--- p/tax.py
+def tax(): pass
+
+=== relative import beyond the top
+none: ImportError
+--- a.py
+def h(): pass
+--- p/__init__.py
+--- p/t.py
+from ...a import h
+h()  #? h
+
+=== stdlib module against a file elsewhere
+is: external json.loads
+today: unknown
+--- p/__init__.py
+--- p/t.py
+import json
+json.loads('')  #? json.loads
+--- tools/json.py
+def loads(s): pass
+
+=== stdlib module against a sibling in a package
+is: external json.loads
+--- p/__init__.py
+--- p/json.py
+def loads(s): pass
+--- p/t.py
+import json
+json.loads('')  #? json.loads
+
+=== module attribute replaced
+is: m.py:1 function
+written: t.py:2
+--- m.py
+def h(): pass
+--- t.py
+import m
+m.h = lambda: 1
+m.h()  #? m.h
+
+=== class attribute replaced
+is: t.py:2 function
+written: t.py:3
+--- t.py
+class C:
+    def go(self): pass
+C.go = lambda self: 1
+C().go()  #? C().go
+
+=== object attribute replaced
+is: t.py:2 function
+written: t.py:5
+--- t.py
+class C:
+    def go(self): pass
+def t():
+    c = C()
+    c.go = lambda: 1
+    c.go()  #? c.go
+
+=== attribute of a field replaced
+is: t.py:2 function
+written: t.py:6
+--- t.py
+class C:
+    def go(self): pass
+class T:
+    def setUp(self):
+        self.c = C()
+        self.c.go = lambda: 1
+    def test(self):
+        self.c.go()  #? self.c.go
+
+=== instance attribute hides a method
+is: t.py:1 function
+--- t.py
+def fake(): pass
+class C:
+    def __init__(self):
+        self.go = fake
+    def go(self): pass
+    def t(self):
+        self.go()  #? self.go
+
+=== attribute set in another method
+is: t.py:5 function
+written: t.py:4
+--- t.py
+def fake(): pass
+class C:
+    def stub(self):
+        self.go = fake
+    def go(self): pass
+    def t(self):
+        self.go()  #? self.go
+
+=== instance attribute of a base hides a method
+is: t.py:1 function
+--- t.py
+def fake(): pass
+class B:
+    def __init__(self):
+        self.go = fake
+class C(B):
+    def go(self): pass
+C().go()  #? C().go
+
+=== override through self
+is: t.py:4 function
+runs: t.py:6 function
+--- t.py
+class B:
+    def check(self):
+        self.go()  #? self.go
+    def go(self): pass
+class T(B):
+    def go(self): pass
+T().check()
+
+=== override through a stated result
+is: t.py:2 function
+runs: t.py:4 function
+--- t.py
+class B:
+    def go(self): pass
+class T(B):
+    def go(self): pass
+def make() -> B: return T()
+make().go()  #? make().go
+
+=== super with a sibling
+is: t.py:2 function
+runs: t.py:7 function
+--- t.py
+class A:
+    def go(self): pass
+class B(A):
+    def go(self):
+        super().go()  #? super().go
+class C(A):
+    def go(self): pass
+class D(B, C): pass
+D().go()
+
+=== annotation without a value
+is: t.py:3 name
+--- t.py
+def h(): pass
+def f():
+    h: int
+    h()  #? h
+
+=== handler name after the handler
+is: t.py:1 function
+today: unknown
+--- t.py
+def e(): pass
+try: pass
+except ValueError as e: pass
+e()  #? e
+
+=== conditional rebind of a class
+none: t.py:3 or t.py:6
+--- t.py
+import sys
+class C:
+    def go(self): pass
+if sys.argv[1:]:
+    class C:
+        def go(self): pass
+C().go()  #? C().go
+
+=== decorator replaces the class
+is: t.py:3 function
+--- t.py
+def swap(c): return Other
+class Other:
+    def go(self): pass
+@swap
+class C:
+    def go(self): pass
+C().go()  #? C().go
+
+=== method by a loop variable name
+is: t.py:3 name
+--- t.py
+def x(): pass
+def f():
+    for x in 'ab': pass
+    x()  #? x
+
+=== closure sees a later local
+is: t.py:5 name
+--- t.py
+def h(): pass
+def f():
+    def g():
+        h()  #? h
+    h = 3
+    g()
+
+=== def in an if, used after
+is: t.py:3 function
+--- t.py
+import sys
+if sys.argv[1:]:
+    def h(): pass
+h()  #? h
+
+=== def in both arms
+none: t.py:3 or t.py:5
+--- t.py
+import sys
+if sys.argv[1:]:
+    def h(): pass
+else:
+    def h(): pass
+h()  #? h
+
+=== def in an arm replaces a def
+none: t.py:2 or t.py:4
+--- t.py
+import sys
+def h(): pass
+if sys.argv[1:]:
+    def h(): pass
+h()  #? h
+
+=== def in an except replaces an import
+none: fast.h or t.py:4
+--- t.py
+try:
+    from fast import h
+except ImportError:
+    def h(): pass
+h()  #? h
+
+=== def in a with, over a builtin
+is: t.py:3 function
+today: unknown
+--- t.py
+import w
+with w.x():
+    def len(x): pass
+len([])  #? len
+
+=== import of a def in an arm
+none: m.py:3 or m.py:5
+--- m.py
+import sys
+if sys.argv[1:]:
+    def h(): pass
+else:
+    def h(): pass
+--- t.py
+from m import h
+h()  #? h
+
+=== import of a def with an optional second
+none: m.py:2 or m.py:4
+--- m.py
+import sys
+def h(): pass
+if sys.argv[1:]:
+    def h(): pass
+--- t.py
+from m import h
+h()  #? h
+
+=== method defined twice, one optional
+none: t.py:3 or t.py:5
+--- t.py
+import sys
+class C:
+    def go(self): pass
+    if sys.argv[1:]:
+        def go(self): pass
+C().go()  #? C().go
+
+=== function wrapped under its own name
+is: t.py:2 function
+--- t.py
+def wrap(f): return f
+def h(): pass
+h = wrap(h)  #? h
+
+=== import wrapped under its own name
+is: external m.h
+--- t.py
+from m import h
+def wrap(f): return f
+h = wrap(h)  #? h
+
+=== pairs
+is: t.py:3 name
+--- t.py
+def a(): pass
+def b(): pass
+x, y = a, b
+y()  #? y
+
+=== swap
+is: t.py:3 name
+--- t.py
+def a(): pass
+def b(): pass
+x, y = a, b
+x, y = y, x
+y()  #? y
+
+=== cls in a classmethod
+is: t.py:2 function
+--- t.py
+class C:
+    def go(self): pass
+    @classmethod
+    def t(cls):
+        cls.go  #? cls.go
+
+=== capture of a match
+is: t.py:4 pattern
+--- t.py
+def h(): pass
+def f(v):
+    match v:
+        case h:
+            h()  #? h
+
+=== name private to a class
+is: t.py:2 function
+--- t.py
+class B:
+    def __go(self): pass
+    def t(self):
+        self.__go()  #? self.__go
+class C(B):
+    def __go(self): pass
+
+=== private name of a base
+none: AttributeError
+--- t.py
+class B:
+    def __go(self): pass
+class C(B):
+    def t(self):
+        self.__go()  #? self.__go
+
+=== property gives another object
+is: t.py:2 function
+today: unknown
+--- t.py
+class D:
+    def go(self): pass
+class C:
+    @property
+    def d(self): return D()
+    def go(self): pass
+C().d.go()  #? C().d.go
+
+=== new gives another class
+is: t.py:2 function
+--- t.py
+class D:
+    def go(self): pass
+class C:
+    def __new__(cls): return D()
+    def go(self): pass
+C().go()  #? C().go
+
+=== star of a package names a module
+is: p/a.py:1 function
+--- p/__init__.py
+from . import a
+--- p/a.py
+def h(): pass
+--- t.py
+from p import *
+a.h()  #? a.h
+
+=== order of bases
+is: t.py:5 function
+--- t.py
+class A:
+    def go(self): pass
+class B(A): pass
+class C(A):
+    def go(self): pass
+class D(B, C): pass
+D().go()  #? D().go
+
+=== order of bases, linear by rule
+is: t.py:3 function
+--- t.py
+class O: pass
+class A(O):
+    def go(self): pass
+class B(O):
+    def go(self): pass
+class K1(A, B): pass
+class E(O):
+    def run(self): pass
+class K2(B, E):
+    pass
+class Z(K2, K1): pass
+Z().go()  #? Z().go
+
+=== global that only a function sets
+is: t.py:1 function
+--- t.py
+def h(): pass
+def f():
+    global x
+    x = h
+f()
+x()  #? x
+
+=== default of a method that hides a global
+is: external m.now
+--- t.py
+from m import now
+class C:
+    def f(self, now=now()): pass  #? now()
+
+=== decorated function replaced
+is: t.py:2 function
+--- t.py
+def swap(f): return other
+def other(): pass
+@swap
+def h(): pass
+h()  #? h
+
+=== control: plain function
+is: t.py:1 function
+--- t.py
+def h(): pass
+h()  #? h
+
+=== object of two classes
+none: t.py:3 or t.py:5
+--- t.py
+import sys
+class C:
+    def go(self): pass
+class D:
+    def go(self): pass
+c = C()
+if sys.argv[1:]:
+    c = D()
+c.go()  #? c.go
+
+=== object given another class before use
+is: t.py:4 function
+today: unknown
+--- t.py
+class C:
+    def go(self): pass
+class D:
+    def go(self): pass
+def f(c: C):
+    c = D()
+    c.go()  #? c.go
+
+=== alias in one arm
+none: t.py:2 or t.py:3
+--- t.py
+import sys
+def a(): pass
+def b(): pass
+x = a
+if sys.argv[1:]:
+    x = b
+x()  #? x
+
+=== attribute of an import replaced
+is: external json.loads
+written: t.py:2
+--- t.py
+import json
+json.loads = lambda s: 1
+json.loads('')  #? json.loads
+
+=== module variable set from another file
+is: m.py:1 function
+written: t.py:2
+today: unknown
+--- m.py
+def a(): pass
+run = a
+def t():
+    run()  #? run
+--- t.py
+import m
+m.run = 3
+m.t()
+
+=== local class of a function with the name of a module class
+is: t.py:5 function
+--- t.py
+class C:
+    def go(self): pass
+def f():
+    class C:
+        def go(self): pass
+    C().go()  #? C().go
+
+=== def in an if in a function hides a global
+is: t.py:4 function
+--- t.py
+def h(): pass
+def f(v):
+    if v:
+        def h(): pass
+    h()  #? h
+
+=== class in a try, over an import
+is: t.py:4 function
+today: unknown
+--- t.py
+from m import C
+try:
+    class C:
+        def go(self): pass
+finally:
+    pass
+C().go()  #? C().go
+
+=== control: method without another writer
+is: t.py:2 function
+--- t.py
+class C:
+    def go(self): pass
+C().go()  #? C().go
+
+=== module that the package hides
+is: p/a.py:1 function
+--- p/__init__.py
+from .a import a
+--- p/a.py
+def a(): pass
+--- t.py
+import p.a as b
+b()  #? b
+
+=== submodule with the name of a function of the package
+is: p/a.py:1 module
+--- p/__init__.py
+def a(): pass
+--- p/a.py
+def h(): pass
+--- t.py
+import p.a as b
+b #? b
+
+=== submodule loaded over a function of the package
+is: p/a.py:1 module
+--- p/__init__.py
+def a(): pass
+--- p/a.py
+def h(): pass
+--- t.py
+import p.a
+p.a #? p.a
+
+=== function of the package after its submodule is loaded
+is: p/__init__.py:2 function
+--- p/__init__.py
+from .a import h
+def a(): pass
+--- p/a.py
+def h(): pass
+--- t.py
+import p.a
+p.a() #? p.a
+
+=== submodule loaded after a function of the package
+is: p/a.py:1 module
+--- p/__init__.py
+def a(): pass
+from .a import h
+--- p/a.py
+def h(): pass
+--- t.py
+from p import a
+a #? a
+
+=== function of the package whose submodule nobody loads
+is: p/__init__.py:1 function
+today: unknown
+--- p/__init__.py
+def a(): pass
+--- p/a.py
+def h(): pass
+--- t.py
+from p import a
+a() #? a
+
+=== submodule under a name of its own
+is: p/a.py:1 function
+--- p/__init__.py
+--- p/a.py
+def h(): pass
+--- t.py
+import p.a as b
+b.h() #? b.h
+
+=== relative import in the file of the package
+is: p/a.py:1 function
+--- p/__init__.py
+from .a import h
+h() #? h
+--- p/a.py
+def h(): pass
+
+=== relative import in a file without a package
+none: ImportError
+--- a.py
+def h(): pass
+--- t.py
+from .a import h
+h() #? h
+
+=== relative import into a directory without a file of its own
+is: ns/a.py:1 function
+--- ns/a.py
+def h(): pass
+--- ns/p/__init__.py
+--- ns/p/t.py
+from ..a import h
+h() #? h
+
+=== relative wildcard beyond the top
+none: ImportError
+--- a.py
+def h(): pass
+--- p/__init__.py
+--- p/t.py
+from ...a import *
+h() #? h
+
+=== name of a library module against a file elsewhere
+is: external json.loads
+today: unknown
+--- p/__init__.py
+--- p/t.py
+from json import loads
+loads('') #? loads
+--- tools/json.py
+def loads(s): pass
+
+=== library module replaced beside the script
+is: json.py:1 function
+--- json.py
+def loads(s): pass
+--- t.py
+import json
+json.loads('') #? json.loads
+
+=== module in a source directory
+is: src/shop.py:1 function
+--- src/shop.py
+def price(): pass
+--- tests/t.py
+import shop
+shop.price() #? shop.price
+
+=== wildcard whose list names a submodule
+is: p/input.py:1 module
+--- p/__init__.py
+__all__ = ['input']
+--- p/input.py
+x = 1
+--- t.py
+from p import *
+input #? input
+
+=== metaclass method called on the class
+is: t.py:2 function
+today: unknown
+--- t.py
+class M(type):
+    def make(cls): pass
+class C(metaclass=M): pass
+C.make() #? C.make
+
+=== metaclass method called on an object
+none: AttributeError
+--- t.py
+class M(type):
+    def make(cls): pass
+class C(metaclass=M): pass
+C().make() #? C().make
+
+=== metaclass method hidden by one of the class
+is: t.py:5 function
+--- t.py
+class M(type):
+    def make(cls): pass
+class C(metaclass=M):
+    @classmethod
+    def make(cls): pass
+C.make() #? C.make
+
+=== metaclass makes another object
+is: t.py:2 function
+--- t.py
+class D:
+    def go(self): pass
+class M(type):
+    def __call__(cls): return D()
+class C(metaclass=M):
+    def go(self): pass
+C().go() #? C().go
+
+=== metaclass of a base makes another object
+is: t.py:2 function
+--- t.py
+class D:
+    def go(self): pass
+class M(type):
+    def __call__(cls): return D()
+class B(metaclass=M): pass
+class C(B):
+    def go(self): pass
+C().go() #? C().go
+
+=== method of an enumeration member
+is: t.py:4 function
+today: unknown
+--- t.py
+from enum import Enum
+class Color(Enum):
+    RED = 1
+    def go(self): pass
+Color.RED.go() #? Color.RED.go
+
+=== name of a match after the match
+is: t.py:1 function
+--- t.py
+def h(): pass
+def f(v):
+    match v:
+        case [g]: pass
+    h() #? h
+f([1])
+
+=== wildcard that gives a name of its own module
+is: p/tax.py:1 function
+--- p/__init__.py
+from .tax import *
+--- p/tax.py
+def tax(): pass
+--- t.py
+from p import tax
+tax() #? tax
+
+=== function of a package that also loads the module under another name
+is: p/__init__.py:2 function
+--- p/__init__.py
+from . import a as _a
+def a(): pass
+--- p/a.py
+def h(): pass
+--- t.py
+from p import a
+a() #? a
+
+=== submodule that a function of the package loads later
+is: p/a.py:1 module
+today: unknown
+--- p/__init__.py
+def a(): pass
+def load():
+    from .a import h
+load()
+--- p/a.py
+def h(): pass
+--- t.py
+import p
+p.a #? p.a

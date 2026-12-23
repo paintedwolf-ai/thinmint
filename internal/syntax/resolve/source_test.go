@@ -70,7 +70,7 @@ func at(t *testing.T, p *Program, file, mark, text string) syntax.Node {
 	var walk func(syntax.Node)
 	walk = func(n syntax.Node) {
 		s := n.Span()
-		if !found.Valid() && int(s.Start) >= start && int(s.End) <= stop && tree.Source(s) == text &&
+		if !found.Valid() && int(s.Start) >= start && int(s.End) <= stop && (tree.Source(s) == text || n.Kind() == syntax.Member && strings.HasPrefix(tree.Source(s), text+"(")) &&
 			(n.Kind() == syntax.Name || n.Kind() == syntax.Member) {
 			found = n
 		}
