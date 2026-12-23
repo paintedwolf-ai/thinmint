@@ -1,46 +1,8 @@
 package resolve
 
 import (
-	"slices"
-
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
-
-// Functions lists the functions that an expression may be. complete is false if
-// there may be others.
-func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool) {
-	return p.query().functions(n, map[syntax.Node]bool{})
-}
-
-func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []syntax.Node, complete bool) {
-	if !n.Valid() || seen[n] {
-		return nil, false
-	}
-	seen[n] = true
-	switch n.Kind() {
-	case syntax.Function, syntax.Lambda:
-		return []syntax.Node{n}, true
-	case syntax.Name, syntax.Member:
-	default:
-		return nil, false
-	}
-	id := q.identity(n)
-	if id.Outcome == Definite && id.Decl.Kind() == syntax.Function {
-		return []syntax.Node{id.Decl}, true
-	}
-	writes := q.declarations(id.Binding)
-	complete = len(writes) > 0 && id.Outcome != External
-	for _, w := range writes {
-		more, all := q.functions(w.value, seen)
-		complete = complete && all
-		for _, fn := range more {
-			if !slices.Contains(fns, fn) {
-				fns = append(fns, fn)
-			}
-		}
-	}
-	return fns, complete
-}
 
 // Uses lists the nodes that read or write a binding. complete is false if there
 // may be others, as through a name that does not resolve.
