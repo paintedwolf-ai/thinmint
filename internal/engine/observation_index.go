@@ -20,14 +20,57 @@ type constraintObservation struct {
 }
 type operationInsight struct {
 	observations []*constraintObservation
-	// Either of them leaves open whether more observations exist, so none is
-	// left open without a reason.
-	incompleteCauses []*graph.Unknown
-	incompleteNotes  []UnknownEntry
+	// Whether more observations exist is open if there is a cause, a note or an
+	// unknown that touches a result, so it is never open without a reason.
+	causes []*graph.Unknown // calls that are not followed and may check a result
+	notes  []UnknownEntry
+	// A test can have many operations and unknowns, so what one does to the
+	// other is a bit, and is named only for one who asks.
+	within *graph.Test // set if they count
+	touch  graph.Touch
+	wide   bool
+	before int // how many notes come before those about the unknowns
 }
 
 func (info *operationInsight) complete() bool {
-	return len(info.incompleteCauses) == 0 && len(info.incompleteNotes) == 0
+	return len(info.causes) == 0 && len(info.notes) == 0 && !info.touched()
+}
+
+func (info *operationInsight) touched() bool {
+	if info.within == nil {
+		return false
+	}
+	reached, uncertain := info.touch.Any()
+	return reached || uncertain || info.wide
+}
+
+// heldOpenBy says whether an unknown is a cause. i is its place in the test.
+func (info *operationInsight) heldOpenBy(i int, u *graph.Unknown) bool {
+	return slices.Contains(info.causes, u) || info.within != nil && i < len(info.within.Unknowns) && info.reachedBy(i, u)
+}
+
+func (info *operationInsight) reachedBy(i int, u *graph.Unknown) bool {
+	reached, _, _ := info.touch.Of(i)
+	return reached || u.Extent >= graph.ConstructExtent
+}
+
+// reasons lists every note, in the order in which they were found.
+func (info *operationInsight) reasons(op *graph.Operation) []UnknownEntry {
+	if info.within == nil {
+		return info.notes
+	}
+	out := slices.Clone(info.notes[:info.before])
+	for i, u := range info.within.Unknowns {
+		if info.reachedBy(i, u) {
+			continue
+		}
+		if _, uncertain, bounded := info.touch.Of(i); bounded {
+			out = append(out, UnknownEntry{Reason: "reach traversal bound exhausted", Extent: "operation", Span: op.Span})
+		} else if uncertain {
+			out = append(out, UnknownEntry{Reason: "inconclusive dependency reach (" + u.Reason + ")", Extent: u.Extent.String(), Span: u.Site})
+		}
+	}
+	return append(out, info.notes[info.before:]...)
 }
 
 // leave notes what about an operation is not known.
@@ -36,14 +79,14 @@ func (info *operationInsight) leave(op *graph.Operation, why string) {
 }
 
 func (info *operationInsight) addCause(u *graph.Unknown) {
-	if u != nil && !slices.Contains(info.incompleteCauses, u) {
-		info.incompleteCauses = append(info.incompleteCauses, u)
+	if u != nil && !slices.Contains(info.causes, u) {
+		info.causes = append(info.causes, u)
 	}
 }
 
 func (info *operationInsight) addNote(e UnknownEntry) {
-	if e.Reason != "" && !slices.Contains(info.incompleteNotes, e) {
-		info.incompleteNotes = append(info.incompleteNotes, e)
+	if e.Reason != "" && !slices.Contains(info.notes, e) {
+		info.notes = append(info.notes, e)
 	}
 }
 
@@ -187,13 +230,11 @@ func (b *observer) collect(t *graph.Test) {
 	wide := t.Widest() > graph.VariableExtent
 	for _, op := range t.Operations {
 		info := b.index[op]
-		touches, supported := make([]graph.Touch, 0, len(op.Results)), true
 		for _, v := range op.Results {
-			touch := t.Touched(v)
-			reached, uncertain := touch.Any()
-			touches = append(touches, touch)
-			supported = supported && !wide && !reached && !uncertain
+			info.touch = info.touch.Join(t.Touched(v))
 		}
+		reached, uncertain := info.touch.Any()
+		supported := len(op.Results) == 0 || !wide && !reached && !uncertain
 		if b.budget <= 0 || b.open != nil || !supported {
 			if b.budget <= 0 {
 				info.leave(op, "observation analysis budget exhausted")
@@ -201,37 +242,7 @@ func (b *observer) collect(t *graph.Test) {
 			if b.open != nil {
 				info.addNote(*b.open)
 			}
-			for i, u := range t.Unknowns {
-				if u.Extent >= graph.ConstructExtent {
-					info.addCause(u)
-					continue
-				}
-				var anyBounded, anyUncertain bool
-				var hit bool
-				for _, touch := range touches {
-					reached, uncertain, bounded := touch.Of(i)
-					if reached {
-						info.addCause(u)
-						hit = true
-						break
-					}
-					if bounded {
-						anyBounded = true
-					} else if uncertain {
-						anyUncertain = true
-					}
-				}
-				if !hit {
-					if anyBounded {
-						info.leave(op, "reach traversal bound exhausted")
-					} else if anyUncertain {
-						info.addNote(UnknownEntry{Reason: "inconclusive dependency reach (" + u.Reason + ")", Extent: u.Extent.String(), Span: u.Site})
-					}
-				}
-			}
-			if !supported && info.complete() {
-				info.leave(op, "what may reach the result is not known")
-			}
+			info.within, info.wide, info.before = t, wide, len(info.notes)
 		}
 		if len(info.observations) == 0 {
 			// A known call outside the code under test only passes on what it got.

@@ -429,9 +429,6 @@ func findTestByName(tests []*graph.Test, want string) *graph.Test {
 
 func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []UnknownEntry {
 	unknowns := a.unknowns(match)
-	if len(unknowns) == 0 {
-		return nil
-	}
 	var out []UnknownEntry
 	seen := map[UnknownEntry]bool{}
 	add := func(u *graph.Unknown) {
@@ -447,7 +444,7 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 			out = append(out, e)
 		}
 	}
-	for _, u := range unknowns {
+	for i, u := range unknowns {
 		switch v := item.raw.(type) {
 		case *graph.Test:
 			if hidesCall(u) {
@@ -457,7 +454,7 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
 				add(u)
 			}
-			if info := a.insights(match)[v]; info != nil && slices.Contains(info.incompleteCauses, u) {
+			if info := a.insights(match)[v]; info != nil && info.heldOpenBy(i, u) {
 				add(u)
 			}
 		case *graph.Value:
@@ -516,7 +513,7 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 	}
 	if op, ok := item.raw.(*graph.Operation); ok {
 		if info := a.insights(match)[op]; info != nil {
-			for _, note := range info.incompleteNotes {
+			for _, note := range info.reasons(op) {
 				addEntry(note)
 			}
 		}
