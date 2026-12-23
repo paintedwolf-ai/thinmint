@@ -13,4 +13,4 @@ names:
     options:
     - {at: {argument: scope}, is: [class, module, package, session], then: {shared: true}}
     - {at: {argument: autouse}, is: [true], then: {when: before}}
-    - {at: {argument: params}, then: {rows: {source: values, at: {argument: params}}}}
+    - {at: {argument: params}, not: [{literal: "null"}], then: {rows: {source: values, at: {argument: params}}}}

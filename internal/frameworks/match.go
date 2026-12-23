@@ -40,20 +40,22 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 	return choose[LifecycleRow](m.lifecycle, c)
 }
 
-// Chosen lists the places whose value chooses an option of a lifecycle row, or
-// may choose one.
-func (m Match) Chosen(c Call) []Source {
-	var out []Source
+// Chosen lists the places whose value the options of a lifecycle row explain:
+// one that chooses an option or may, and one that switches it off. It is true if
+// an option holds or may hold.
+func (m Match) Chosen(c Call) (places []Source, any bool) {
 	for _, rows := range m.lifecycle {
 		for _, r := range rows {
 			for _, o := range r.Options {
-				if o.holds(c) != no {
-					out = append(out, o.At...)
+				holds := o.holds(c) != no
+				if holds || o.Not != nil {
+					places = append(places, o.At...)
 				}
+				any = any || holds
 			}
 		}
 	}
-	return out
+	return places, any
 }
 
 // Row returns the rows of a resolved name. The members of a provided value have

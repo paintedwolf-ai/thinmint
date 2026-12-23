@@ -33,7 +33,7 @@ func meanings(t *testing.T, runners []string, cases map[string]string) {
 			t.Errorf("%s does not parse", source)
 			continue
 		}
-		in := Context{Program: given{names: webNames}, Set: frameworks.Builtin(), Runners: runners}
+		in := Context{Program: supplied{names: webNames}, Set: frameworks.Builtin(), Runners: runners}
 		if got := meaning(in, tree.Root()); got != want {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}
@@ -135,7 +135,7 @@ func TestExpectOfAnyRunner(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e, ok := Read(Context{Program: given{names: webNames}, Set: frameworks.Builtin()}, firstCall(tree.Root()))
+		e, ok := Read(Context{Program: supplied{names: webNames}, Set: frameworks.Builtin()}, firstCall(tree.Root()))
 		got := said(e, ok) + " unknown:"
 		for _, s := range e.Steps {
 			for _, field := range slices.Sorted(slices.Values(s.Unknown)) {
@@ -334,18 +334,24 @@ func TestDoubleShapes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		in := Context{Program: given{names: webNames}, Set: frameworks.Builtin()}
+		in := Context{Program: supplied{names: webNames}, Set: frameworks.Builtin()}
 		if got := told(in, firstCall(tree.Root())); got != want {
 			t.Errorf("%s:\ngot  %s\nwant %s", source, got, want)
 		}
 	}
 	meanings(t, nil, map[string]string{
-		`sinon.assert.pass()`:                                    "none",
-		`sinon.assert.fail("a")`:                                 "failure throw",
-		`sinon.createSandbox().assert.called(f)`:                 "none, interaction(f) throw",
-		`sinon.assert.calledWithExactly(f, sinon.match.string)`:  "interaction deep(f item:{equal(- expected:string)}) throw",
-		`sinon.assert.calledWithExactly(f, sinon.match.truthy)`:  "interaction deep(f item:{truthy(-)}) throw",
-		`sinon.assert.calledWithExactly(f, sinon.match.same(x))`: "interaction deep(f item:{equal(- expected:x)}) throw",
+		`sinon.assert.pass()`:                                                    "none",
+		`sinon.assert.fail("a")`:                                                 "failure throw",
+		`sinon.createSandbox().assert.called(f)`:                                 "none, interaction(f) throw",
+		`sinon.assert.calledWithExactly(f, sinon.match.string)`:                  "interaction deep(f item:{equal(- expected:string)}) throw",
+		`sinon.assert.calledWithExactly(f, sinon.match.truthy)`:                  "interaction deep(f item:{truthy(-)}) throw",
+		`sinon.assert.calledWithExactly(f, sinon.match.same(x))`:                 "interaction deep(f item:{equal(- expected:x)}) throw",
+		`sinon.mock(shop).expects("price").withExactArgs(3).twice()`:             "verified interaction deep(shop call:price item:3 count:2 others:expected) throw",
+		`sinon.mock(shop).expects("price").returns(3)`:                           "verified interaction deep(shop call:price count:1) throw",
+		`sinon.mock(shop).expects("price").atLeast(2).withArgs(sinon.match.any)`: "verified interaction deep(shop call:price count least:2 item:{} others:expected) throw",
+		`sinon.mock(shop).expects("price").atLeast(1).atMost(2)`:                 "verified interaction deep(shop call:price count least:1 count most:2) throw",
+		`sinon.mock(shop).expects("price").on(shop)`:                             "verified interaction deep(shop call:price count:1)? throw, ?",
+		`sinon.mock(shop).verify()`:                                              "verify throw",
 	})
 }
 
@@ -377,7 +383,7 @@ func TestWebImports(t *testing.T) {
 				full = append(full, "default")
 			}
 			full = append(full, strings.Split(c.member, ".")...)
-			in := Context{Program: given{names: map[string][]string{"named": full}}, Set: frameworks.Builtin()}
+			in := Context{Program: supplied{names: map[string][]string{"named": full}}, Set: frameworks.Builtin()}
 			if got := meaning(in, tree.Root()); got != c.want {
 				t.Errorf("%s of %s:\ngot  %s\nwant %s", c.member, module, got, c.want)
 			}

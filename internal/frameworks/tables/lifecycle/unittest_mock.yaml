@@ -15,8 +15,11 @@ names:
     matched: position
     provides: unittest.mock.MagicMock
     options:
-    - {at: [{argument: 1}, {argument: new}], then: {through: context}}
-    - {at: [{argument: new_callable}, {argument: autospec}, {argument: spec}, {argument: spec_set}], then: {provides: unittest.mock.patch}}
+    - {at: [{argument: 1}, {argument: new}], not: [], then: {through: context}}
+    - {at: {argument: new_callable}, not: [{literal: "null"}], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec_set}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+    - {at: {argument: autospec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
   patch.object:
     by: annotation
     modifies: [tag]
@@ -24,6 +27,9 @@ names:
     matched: position
     provides: unittest.mock.MagicMock
     options:
-    - {at: [{argument: 2}, {argument: new}], then: {through: context}}
-    - {at: [{argument: new_callable}, {argument: autospec}, {argument: spec}, {argument: spec_set}], then: {provides: unittest.mock.patch}}
+    - {at: [{argument: 2}, {argument: new}], not: [], then: {through: context}}
+    - {at: {argument: new_callable}, not: [{literal: "null"}], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+    - {at: {argument: spec_set}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
+    - {at: {argument: autospec}, not: [{literal: "null"}, false], then: {provides: unittest.mock.patch}}
   patch.dict: {by: annotation, modifies: [tag]}

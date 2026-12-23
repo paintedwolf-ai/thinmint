@@ -164,7 +164,7 @@ var wordSamples = map[string][]any{
 	"asks":       {argument(0)}, "searched": {[]string{"class", "file"}}, "provides": {"other"},
 	"marks":    {values{"read_by": []string{"marked"}}},
 	"rows":     {filling},
-	"options":  {[]values{{"at": argument(0), "then": values{"registers": "suite"}}}},
+	"options":  {[]values{{"at": argument(0), "not": []any{}, "then": values{"registers": "suite"}}}},
 	"takes":    {values{"count": 1}},
 	"receiver": {"plugin.Scope"},
 }

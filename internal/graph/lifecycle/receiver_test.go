@@ -208,7 +208,7 @@ names:
     through: parameter
     matched: position
     provides: plugin.Double
-    options: [{at: {argument: 1}, then: {through: context}}]
+    options: [{at: {argument: 1}, not: [], then: {through: context}}]
 `
 
 // Annotations that pass a value fill the parameters from the one nearest to the

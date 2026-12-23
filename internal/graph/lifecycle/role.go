@@ -27,7 +27,8 @@ type role struct {
 	unfit      bool                // the row says only what its alternatives share
 	unproven   bool                // whether the runner takes the declaration is open
 	unknown    []string            // fields the source does not settle
-	chosen     []frameworks.Source // places whose value chose an option of the row
+	chosen     []frameworks.Source // places whose value the options of the row explain
+	changed    bool                // an option changes the row, or may
 	vague      []string            // fields of the check row that the source does not settle
 }
 
@@ -74,7 +75,7 @@ func (e *reader) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity)
 	}
 	r.row, r.unknown = m.Lifecycle(call)
 	r.check, r.vague = m.Check(call)
-	r.chosen = m.Chosen(call)
+	r.chosen, r.changed = m.Chosen(call)
 	if r.row == nil && r.check == nil {
 		// The arguments fit none of the alternatives, so which one runs is open.
 		r.row, r.unknown = m.Lifecycle(frameworks.Call{Count: -1})
@@ -235,7 +236,7 @@ func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
 // replacing reads what a mark puts a double in place of. The double of an async
 // function is another one than the row provides, unless the call says which.
 func (e *reader) replacing(r role) role {
-	if r.row == nil || r.row.Provides == "" || r.check == nil || r.check.Replaces == nil || r.at.Kind() != syntax.Call || len(r.chosen) > 0 {
+	if r.row == nil || r.row.Provides == "" || r.check == nil || r.check.Replaces == nil || r.at.Kind() != syntax.Call || r.changed {
 		return r
 	}
 	name, id := e.replaced(r)

@@ -346,7 +346,9 @@ func TestArgumentsThatNoRowExplains(t *testing.T) {
 		"it('a') { x }":                                     "a runs:",
 		"it('a', :slow) { x }":                              "a runs: slow",
 		"it('a', :skip) { x }":                              "a never:",
-		"it('a', skip: false) { x }":                        "a unknown:", // the rows for skip disagree
+		"it('a', skip: false) { x }":                        "a runs:",
+		"it('a', skip: nil) { x }":                          "a runs:",
+		"it('a', skip: why) { x }":                          "a unknown:",
 		"it('a', type: :model, skip: true) { x }":           "a never: type",
 		"describe('S', 'b') { it('a') { x } }":              "S b/a runs:",
 		"describe('S', :slow) { it('a') { x } }":            "S/a runs: slow",
@@ -496,6 +498,8 @@ func TestWhatAPatchPasses(t *testing.T) {
 		"something outside":            {"mock.patch('requests.get')", mock, true, false},
 		"outside, and it says which":   {"mock.patch('requests.get', new_callable=mock.AsyncMock)", "unittest.mock.patch", false, false},
 		"no constant":                  {"mock.patch(NAME)", "", false, true},
+		"an option that is off":        {"mock.patch('requests.get', autospec=False, new_callable=None)", mock, true, false},
+		"an option that is on":         {"mock.patch('requests.get', autospec=True)", "unittest.mock.patch", false, false},
 		"several at once":              {"mock.patch.multiple('shop', fetch=mock.DEFAULT)", "", false, true},
 	} {
 		tests := read(t, map[string]string{"shop.py": shop, "test_a.py": "import shop\nfrom unittest import mock\n\n@" + c.mark + "\ndef test_a(got):\n    pass\n"})

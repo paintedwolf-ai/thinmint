@@ -1,0 +1,36 @@
+obligation: "A new object is equal to one with the same content, and is not the same object."
+pairs:
+- surface: js
+  rule: accepts_equal
+  positive:
+    expect: [match]
+    fails: LC07
+  control:
+    expect: [clear]
+    fails: LC07
+  unknown:
+    expect: [unknown]
+-- js/positive/x.test.js --
+import test from "tape";
+test("x", (t) => {
+  const got = f(1);
+  t.deepEqual(got, [3]);
+  t.deepEqual(got, [3]);
+  t.end();
+})
+-- js/control/x.test.js --
+import test from "tape";
+test("x", (t) => {
+  const got = f(1);
+  t.deepEqual(got, [3]);
+  t.equal(got, [3]);
+  t.end();
+})
+-- js/unknown/x.test.js --
+import test from "tape";
+test("x", (t) => {
+  const got = f(1);
+  t.deepEqual(got, [3]);
+  t.deepEqual(got, g());
+  t.end();
+})

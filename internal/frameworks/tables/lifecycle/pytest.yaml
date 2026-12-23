@@ -13,14 +13,14 @@ names:
     options:
     - {at: {argument: scope}, is: [class, module, package, session], then: {shared: true}}
     - {at: {argument: autouse}, is: [true], then: {when: before}}
-    - {at: {argument: params}, then: {rows: {source: values, at: {argument: params}}}}
+    - {at: {argument: params}, not: [{literal: "null"}], then: {rows: {source: values, at: {argument: params}}}}
   yield_fixture: fixture
   param:
     registers: rows
     by: call
     rows: {source: values, at: rest, reach: position}
     options:
-    - {at: {argument: marks}, then: {rows: {source: generated}}}
+    - {at: {argument: marks}, not: [], then: {rows: {source: generated}}}
   mark:
     by: annotation
     marks:
@@ -57,7 +57,7 @@ names:
     by: annotation
     modifies: [lenient]
     options:
-    - {at: [{argument: 0}, {argument: condition}], then: {skip_when: "true", condition: [{argument: 0}, {argument: condition}]}}
+    - {at: [{argument: 0}, {argument: condition}], not: [], then: {skip_when: "true", condition: [{argument: 0}, {argument: condition}]}}
     - {at: {argument: strict}, is: [true], then: {modifies: [must_fail]}}
     - {at: {argument: run}, is: [false], then: {modifies: [skip]}}
   mark.filterwarnings: {by: annotation, modifies: [tag]}
