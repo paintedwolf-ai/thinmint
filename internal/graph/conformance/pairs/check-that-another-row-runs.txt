@@ -13,8 +13,6 @@ pairs:
     note: "whether the second row gets to the check depends on vendor.Error"
 -- py/positive/shop.py --
 def price(x):
-    if x < 0:
-        raise ValueError('negative')
     return x * 2
 -- py/positive/test_shop.py --
 import pytest
@@ -22,17 +20,21 @@ import pytest
 import shop
 
 
+def price_of(x):
+    if x < 0:
+        raise ValueError('negative')
+    return shop.price(x)
+
+
 @pytest.mark.parametrize("x", [-1, -2])
 def test_price(x):
     try:
-        y = shop.price(x)
+        y = price_of(x)
         assert y == 4
     except ValueError:
         pass
 -- py/control/shop.py --
 def price(x):
-    if x < 0:
-        raise ValueError('negative')
     return x * 2
 -- py/control/test_shop.py --
 import pytest
@@ -40,17 +42,21 @@ import pytest
 import shop
 
 
+def price_of(x):
+    if x < 0:
+        raise ValueError('negative')
+    return shop.price(x)
+
+
 @pytest.mark.parametrize("x", [-1, 2])
 def test_price(x):
     try:
-        y = shop.price(x)
+        y = price_of(x)
         assert y == 4
     except ValueError:
         pass
 -- py/unknown/shop.py --
 def price(x):
-    if x < 0:
-        raise ValueError('negative')
     return x * 2
 -- py/unknown/test_shop.py --
 import pytest
@@ -59,13 +65,19 @@ import vendor
 import shop
 
 
+def price_of(x):
+    if x < 0:
+        raise ValueError('negative')
+    return shop.price(x)
+
+
 @pytest.mark.parametrize("x", [-1, 2])
 def test_price(x):
     if x > 0:
         with pytest.raises(vendor.Error):
             raise ValueError('x')
     try:
-        y = shop.price(x)
+        y = price_of(x)
         assert y == 4
     except ValueError:
         pass

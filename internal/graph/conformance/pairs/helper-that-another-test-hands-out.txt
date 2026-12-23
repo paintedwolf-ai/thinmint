@@ -13,8 +13,6 @@ pairs:
     note: "vendor may call check"
 -- py/positive/shop.py --
 def price(x):
-    if x < 0:
-        raise ValueError('negative')
     return x * 2
 -- py/positive/test_shop.py --
 import vendor
@@ -22,9 +20,15 @@ import vendor
 import shop
 
 
+def price_of(x):
+    if x < 0:
+        raise ValueError('negative')
+    return shop.price(x)
+
+
 def check(x):
     try:
-        y = shop.price(x)
+        y = price_of(x)
         assert y == 4
     except ValueError:
         pass
@@ -38,8 +42,6 @@ def test_other():
     vendor.run(shop.price)
 -- py/control/shop.py --
 def price(x):
-    if x < 0:
-        raise ValueError('negative')
     return x * 2
 -- py/control/test_shop.py --
 import vendor
@@ -47,9 +49,15 @@ import vendor
 import shop
 
 
+def price_of(x):
+    if x < 0:
+        raise ValueError('negative')
+    return shop.price(x)
+
+
 def check(x):
     try:
-        y = shop.price(x)
+        y = price_of(x)
         assert y == 4
     except ValueError:
         pass
@@ -63,8 +71,6 @@ def test_other():
     check(2)
 -- py/unknown/shop.py --
 def price(x):
-    if x < 0:
-        raise ValueError('negative')
     return x * 2
 -- py/unknown/test_shop.py --
 import vendor
@@ -72,9 +78,15 @@ import vendor
 import shop
 
 
+def price_of(x):
+    if x < 0:
+        raise ValueError('negative')
+    return shop.price(x)
+
+
 def check(x):
     try:
-        y = shop.price(x)
+        y = price_of(x)
         assert y == 4
     except ValueError:
         pass
