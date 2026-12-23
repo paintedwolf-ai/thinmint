@@ -714,10 +714,7 @@ rules:
 }
 
 func TestExplainRuleWB04SharedContextAndWitnessEligibility(t *testing.T) {
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 
 	repo := t.TempDir()
 	// test_pos matches T405 (emitted finding with exact ID).

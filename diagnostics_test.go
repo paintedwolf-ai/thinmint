@@ -24,10 +24,7 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 		"private.rs":       "#[test] fn private() { external(); }",
 	}
 	scanRevisions(t, src, src)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	var prev engine.Breakdown
 	for _, workers := range []int{1, 4} {
 		r, err := engine.Scan(p, engine.Options{Diagnostics: true, Severity: "high", Limit: 1, Workers: workers})
@@ -67,10 +64,7 @@ def test_parent():
     pass
 `}
 	scanRevisions(t, files, files)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	r, err := engine.Scan(p, engine.Options{Diagnostics: true, Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
@@ -87,10 +81,7 @@ def test_parent():
 func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
 	files := map[string]string{"test_readout.py": "def test_readout():\n    assert len(values()) == 2\n    assert 1 == 1\n"}
 	scanRevisions(t, files, files)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	r, err := engine.Scan(p, engine.Options{Diagnostics: true, Severity: "high"})
 	if err != nil {
 		t.Fatal(err)

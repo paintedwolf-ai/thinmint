@@ -84,10 +84,7 @@ def test_positive():
 		src["test_"+c.name+".py"] = "from lib import scale,label,changed,equal\n" + c.code
 	}
 	scanRevisions(t, src, src)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	report, err := engine.Scan(p, engine.Options{Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
@@ -130,10 +127,7 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
  it("guarded",()=>{const rows=JSON.parse(read()) as {id:string}[]; expect(rows.length).toBeGreaterThan(0); for(const item of rows) expect(item.id).toBe("a")})`,
 	}
 	scanRevisions(t, fixtures, fixtures)
-	p, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := bundledPlanForTests(t)
 	report, err := engine.Scan(p, engine.Options{Rules: []string{"T621"}, Severity: "low"})
 	if err != nil {
 		t.Fatal(err)

@@ -634,10 +634,7 @@ def test_low_certain():
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
 
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 	repBundled, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
@@ -749,10 +746,7 @@ rules:
 }
 
 func TestEndToEndRM03SiblingGroundingAndUnrelatedControl(t *testing.T) {
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 
 	// Positive: sibling case calls exact same production target with identical
 	// arguments and asserts equality against ["a", "b"], proving membership rejects ["", ""].
@@ -969,10 +963,7 @@ def test_totals_size():
 }
 
 func TestEndToEndReplayWithholdsUntypedBranchAndNoCandidate(t *testing.T) {
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
 	prodPy := `from external import list as imported_list
 
@@ -1086,10 +1077,7 @@ def test_impure_contents():
 }
 
 func TestEndToEndIsNotEmptyVsIsNotNullReplay(t *testing.T) {
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
 	javaProd := `package demo;
 public class Cart {
@@ -1181,10 +1169,7 @@ public class CartTest {
 }
 
 func TestEndToEndStrongerMatchersWithholdEmptyWitness(t *testing.T) {
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
 	// PHP assertNotEmpty rejects "0" as well as "", so it maps to condition
 	// and must withhold rather than fabricate an admits witness.
@@ -1257,10 +1242,7 @@ public class CartCsTest {
 // "### New findings" in Markdown, and never triggers --gate on shifted
 // pre-existing findings.
 func TestStableFindingIDAcrossProductionAndTestLineShifts(t *testing.T) {
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
 	prodV1 := `package demo;
 public class Box {
@@ -1789,10 +1771,7 @@ def test_edited():
 // 2. A mixed-type branch (collection in one arm, text in the other) does NOT establish a collection witness.
 // 3. A collection containing an unknown/effectful call element CANNOT grant a pure summary or ground sibling advice.
 func TestTransferCollectionPurityAndMixedTypeControls(t *testing.T) {
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
 	prodPy := `def pure_branch(n):
     if n > 0:
@@ -1889,10 +1868,7 @@ def test_impure_collection_size_only():
 // BEFORE its declaration (hoisted), as well as after it, so it must NEVER ground
 // a sibling recommendation from the imported helper.
 func TestEndToEndJSHoistedLocalFunctionShadowAbstains(t *testing.T) {
-	bundledPlan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
 	cartJS := `export function totals(c) {
   return ["a", "b"];
