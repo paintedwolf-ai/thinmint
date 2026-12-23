@@ -162,6 +162,7 @@ func unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
 	}
 	return query.False
 }
+
 // opposites pairs the operators of which one holds when the other fails, if the
 // operands have an order.
 var opposites = map[string]string{"lt": "ge", "ge": "lt", "gt": "le", "le": "gt"}
