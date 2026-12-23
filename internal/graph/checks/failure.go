@@ -29,6 +29,7 @@ func (r *reader) failure(n syntax.Node) frameworks.Settled {
 // above has the classes whose bases led to it.
 func (r *reader) derives(n syntax.Node, above []syntax.Node) frameworks.Settled {
 	id := r.names.Identity(n)
+	r.rely(id.Assumed)
 	if id.Outcome != resolve.Definite {
 		if r.listed(id.FullName(), n) {
 			return frameworks.Is

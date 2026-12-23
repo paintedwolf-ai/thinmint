@@ -10,7 +10,7 @@ import (
 // can have where a node reads it. The assignment can stand in a class below, in
 // a base or in any file. known is false if an object that nothing identifies
 // gets a member of this name.
-func (q *query) replacements(n syntax.Node, b Binding) (out []*decl, known bool) {
+func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool) {
 	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class {
 		return nil, true
 	}
@@ -33,22 +33,22 @@ func (q *query) replacements(n syntax.Node, b Binding) (out []*decl, known bool)
 	}
 	for _, class := range object {
 		if class != b.Scope {
-			out = append(out, q.own(q.partsOf(class), b.Name, valueSpace, f)...)
+			out = append(out, q.kinship.own(q.partsOf(class), b.Name, valueSpace, f)...)
 		}
 		if of.itself {
 			continue
 		}
-		for _, s := range q.lineage(class) {
+		for _, s := range q.kinship.lineage(class) {
 			for _, p := range s.parts {
 				if p.node != b.Scope {
-					out = append(out, q.assignedTo(p, b.Name)...)
+					out = append(out, q.kinship.assignedTo(p, b.Name)...)
 				}
 			}
 		}
 	}
 	for _, w := range q.members[b.Name] {
 		on := w.said.One(syntax.PartObject)
-		if !q.fileOf(w.said).sees(f) || q.selfClass(q.fileOf(w.said), on).Valid() {
+		if !q.fileOf(w.said).sees(f) || q.kinship.selfClass(q.fileOf(w.said), on).Valid() {
 			continue
 		}
 		switch to := q.holder(on); {
