@@ -12,7 +12,7 @@ type state struct {
 	*Lowerer
 	maker
 	relies *reliance
-	inner  map[syntax.Node]bool // the bodies of tests that ran in this one
+	*family
 
 	now     flow
 	out     []leaving
