@@ -1,0 +1,16 @@
+# Kotest's failures and clues. A clue only adds to the message of what fails inside.
+framework: kotest
+surfaces: [kt]
+bind: [{import: io.kotest.assertions}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  fail: {effect: failure, operands: [{message: 0}]}
+  shouldFail: {effect: check, use: must_fail, accepts_type: subtype, subject: block, operands: [{failure: {value: kotlin.AssertionError}}], returns: failure}
+  shouldFailWithMessage: {effect: check, use: must_fail, accepts_type: subtype, kind: equal, view: message, subject: block, operands: [{failure: {value: kotlin.AssertionError}}, {expected: 0}], returns: failure}
+  withClue: {effect: check, use: holds_checks, subject: block, operands: [{message: 0}], returns: result}
+  # Kotest's own checks inside are gathered. The value before the block is named in the
+  # message, and is what the block runs on.
+  assertSoftly:
+  - {takes: {count: [0]}, effect: check, use: holds_checks, gathers: true, subject: block, returns: result}
+  - {takes: {count: [1]}, effect: check, use: holds_checks, gathers: true, subject: block, operands: [{message: 0}], receiver: {argument: 0}}
