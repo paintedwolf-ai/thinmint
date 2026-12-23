@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +14,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -260,9 +260,11 @@ func TestConformancePairs(t *testing.T) {
 		t.Fatal(err)
 	}
 	waiting := 0
-	for _, surface := range slices.Sorted(maps.Keys(rep.Waiting)) {
-		t.Logf("%d cases wait for %s", rep.Waiting[surface], surface)
-		waiting += rep.Waiting[surface]
+	for _, u := range language.Waiting() {
+		if n := rep.Waiting[u.Name]; n > 0 {
+			t.Logf("%d cases wait for %s: %s", n, u.Name, u.Reason)
+			waiting += n
+		}
 	}
 	if rep.Total+waiting != len(cases) {
 		t.Fatalf("evaluated %d of %d cases, and %d wait", rep.Total, len(cases), waiting)

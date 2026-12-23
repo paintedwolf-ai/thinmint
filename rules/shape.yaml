@@ -788,6 +788,44 @@ rules:
           Calc c;
           EXPECT_EQ(c.compute(1), 2);
         }
+  - name: py_no_production_control
+    surface: py
+    expect: clear
+    files:
+      test_exec.py: |
+        def double(x):
+            return x * 2
+        def test_own_helper():
+            double(1)
+  - name: go_no_production_control
+    surface: go
+    expect: clear
+    files:
+      exec_test.go: |
+        package p
+        import "testing"
+        func double(x int) int { return x * 2 }
+        func TestOwnHelper(t *testing.T) {
+            double(1)
+        }
+  - name: go_subtests_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func compute(x int) int { return x + 1 }
+      exec_test.go: |
+        package p
+        import "testing"
+        func TestCompute(t *testing.T) {
+            compute(0)
+            t.Run("one", func(t *testing.T) {
+                if compute(1) != 2 {
+                    t.Fatal()
+                }
+            })
+        }
 - id: T703
   title: Strongest check is presence, type or size
   scope: test

@@ -1313,6 +1313,31 @@ rules:
           verify(compute());
           expect(1).toBe(1);
         });
+  - name: py_production_constant_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        LIMIT = 5
+      test_const.py: |
+        from prod import LIMIT
+        def test_limit():
+            assert LIMIT == 5
+  - name: go_production_constant_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        const limit = 5
+      const_test.go: |
+        package p
+        import "testing"
+        func TestLimit(t *testing.T) {
+            if limit != 5 {
+                t.Fatal()
+            }
+        }
 - id: T406
   title: Identical alias comparison
   scope: test
