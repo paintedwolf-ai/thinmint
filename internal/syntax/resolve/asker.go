@@ -22,8 +22,8 @@ type asker struct {
 	*Program
 	*solver
 	to      answerer
-	listing bool         // the heirs of all classes are being listed
-	relied  []Assumption // what the outermost answers assume
+	listing bool        // the heirs of all classes are being listed
+	relied  Assumptions // what the outermost answers assume
 }
 
 // answerer answers the questions of an asker. Only the asker calls it, so that
@@ -41,7 +41,7 @@ func (q *asker) once(a ask, answer func(syntax.Node) Identity) Identity {
 	}
 	id := q.answer(a, unknown(itsOwn), func() Identity { return q.placed(answer(a.node)) })
 	if len(q.runs) == 0 && id.Outcome != Unknown {
-		q.relied = also(q.relied, id.Assumed)
+		q.relied.Add(id.Assumed...)
 	}
 	return id
 }
