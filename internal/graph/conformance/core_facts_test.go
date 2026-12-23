@@ -1230,7 +1230,8 @@ func TestConstantOfAModule(t *testing.T) {
 	}{
 		"py":                          {py("    assert make() == limits.SIZE\n"), "3"},
 		"py, that a function writes":  {py("    assert make() == limits.open_size\n"), ""},
-		"py, after the test wrote it": {py("    limits.SIZE = 5\n    assert make() == limits.SIZE\n"), "5"},
+		"py, after the test wrote it": {py("    got = make()\n    limits.SIZE = 5\n    assert got == limits.SIZE\n"), "5"},
+		"py, written and then a call": {py("    limits.SIZE = 5\n    assert make() == limits.SIZE\n"), ""}, // which can write it too
 		"py, replaced for the test":   {py("    monkeypatch.setattr(limits, 'SIZE', 5)\n    assert make() == limits.SIZE\n"), "5"},
 		"go":                          {golang("\tif got := make1(); got != limits.Size {\n\t\tt.Fatal()\n\t}\n"), "3"},
 		"go, that a function writes":  {golang("\tif got := make1(); got != limits.Open {\n\t\tt.Fatal()\n\t}\n"), ""},
