@@ -134,9 +134,12 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 	var last *graph.Value
 	items := n.All(syntax.PartItems)
 	run := func() {
-		for _, i := range items {
+		for at, i := range items {
 			w.record(w.span(i))
 			last = w.run(i)
+			if at < len(items)-1 || !w.gives(n) {
+				w.dropped(i, last)
+			}
 		}
 	}
 	defers := slices.ContainsFunc(items, func(i syntax.Node) bool {
