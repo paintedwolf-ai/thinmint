@@ -49,11 +49,6 @@ func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
 	at, placed := 0, true
 	for _, a := range v.Args {
 		p := part{value: a}
-		if keyed && v.Name == "list" {
-			if last, ok := lastPlace(parts); ok {
-				return last + 1, last + 1
-			}
-		}
 		switch {
 		case a.Kind == spreadKind:
 			placed = false
@@ -134,11 +129,6 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 	if s := w.about[v].sized; s != nil {
 		return s.least, s.most
 	}
-	if keyed && v.Name == "list" {
-		if last, ok := lastPlace(parts); ok {
-			return last + 1, last + 1
-		}
-	}
 	switch {
 	case v.IterKind == graph.IteratorStrictZip:
 		// It fails if the sizes differ, so what is known of one holds for all.
@@ -180,11 +170,6 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 		plain = plain && p.known
 		different[p.key] = true
 	}
-	if keyed && v.Name == "list" {
-		if last, ok := lastPlace(parts); ok {
-			return last + 1, last + 1
-		}
-	}
 	switch {
 	case n < 2 && v.Name == "set", keyed && n < 2 && v.Name == "map":
 		return n, n
@@ -196,25 +181,16 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 	return min(1, n), n
 }
 
-// lastPlace is the highest place that a list with some places written out has.
-func lastPlace(parts []part) (last int, ok bool) {
-	for _, p := range parts {
-		at, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(p.key, "[number "), "]"))
-		if !p.known || err != nil {
-			return 0, false
-		}
-		last = max(last, at)
-	}
-	return last, true
-}
-
-// unnamed resolves a named type declaration to its underlying type node.
+// unnamed resolves a named type declaration to its underlying type node,
+// returning an invalid node if a cycle is encountered.
 func (w *state) unnamed(t syntax.Node) syntax.Node {
-	for range 8 {
-		if !t.Valid() || t.Kind() != syntax.Type || t.Attr(syntax.AttrForm) != "named" && t.Attr(syntax.AttrForm) != "" || !t.One(syntax.PartName).Valid() {
-			return t
+	seen := map[syntax.Node]bool{}
+	for t.Valid() && t.Kind() == syntax.Type && (t.Attr(syntax.AttrForm) == "named" || t.Attr(syntax.AttrForm) == "") && t.One(syntax.PartName).Valid() {
+		if seen[t] {
+			return syntax.Node{}
 		}
-		id := w.names.Identity(t.One(syntax.PartName))
+		seen[t] = true
+		id := w.Identity(t.One(syntax.PartName))
 		if id.Outcome != resolve.Definite || !id.Decl.Valid() || id.Decl.Kind() != syntax.Type || !id.Decl.One(syntax.PartType).Valid() {
 			return t
 		}
@@ -235,7 +211,7 @@ func (w *state) lengthOf(t syntax.Node) *extents {
 		return nil
 	}
 	if c, ok := w.Constant(args[1]); ok && c.Literal.Complete && c.Literal.Form == "number" {
-		if n, err := strconv.ParseInt(c.Literal.Value, 0, 32); err == nil {
+		if n, err := strconv.ParseInt(c.Literal.Value, 0, 32); err == nil && n >= 0 {
 			return &extents{int(n), int(n)}
 		}
 	}
@@ -346,7 +322,7 @@ func (w *state) isRecord(n syntax.Node) bool {
 	if n.Attr(syntax.AttrForm) != "" || !t.One(syntax.PartName).Valid() {
 		return false
 	}
-	id := w.names.Identity(t.One(syntax.PartName))
+	id := w.Identity(t.One(syntax.PartName))
 	return id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
 }
 
@@ -381,9 +357,11 @@ func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 	return w.stale(v, by, kept, nil, nil)
 }
 
-// goesOnce says that a value gives each element only once: what zip and enumerate
-// return is empty when code has gone through it.
-func goesOnce(v *graph.Value) bool { return v.IterKind != graph.IteratorNone }
+// goesOnce says that a value is a known single-pass iterator (e.g. zip or
+// enumerate): it is empty once code has iterated through all of it.
+func goesOnce(v *graph.Value) bool {
+	return v.IterKind != graph.IteratorNone && v.IterKind != graph.IteratorUnknown
+}
 
 // wentThrough notes that code goes through a value. How much of it is left after
 // that is not known. It returns what is left.

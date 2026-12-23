@@ -494,29 +494,39 @@ var changes = []change{
 		changed: "if recwarn:\n    return", now: maybe,
 		control: "recwarn = lambda: 1\nif recwarn:\n    return", still: always},
 
-	// Division by zero is certain only for whole numbers.
+	// Division by zero is certain only for whole-number literals.
 	{name: "format with percent zero", surface: "py",
 		changed: "try:\n    \"%d\" % 0\nexcept:\n    return", now: never,
+		control: "try:\n    7 % 0\nexcept ZeroDivisionError:\n    return", still: always},
+	{name: "float remainder by zero stays uncertain", surface: "py",
+		changed: "try:\n    1.0 % 0\nexcept:\n    return", now: maybe,
 		control: "try:\n    7 % 0\nexcept ZeroDivisionError:\n    return", still: always},
 	{name: "unknown operand remainder by zero stays uncertain", surface: "py",
 		changed: "try:\n    given() % 0\nexcept:\n    return", now: maybe,
 		control: "try:\n    7 % 0\nexcept ZeroDivisionError:\n    return", still: always},
 
-	// An array is as long as its type says, and a keyed list has the highest place.
+	// An array is as long as its type says.
 	{name: "elements that an array does not write", surface: "go",
 		changed: "for range [3]int{} { return }", now: always,
 		control: "for range []int{} { return }", still: never},
 	{name: "length by the last place", surface: "go",
 		changed: "for i := range [3]int{7} { if i == 0 { continue }; return }", now: maybe,
 		control: "for i := range []int{7} { if i == 0 { continue }; return }", still: never},
-	{name: "keyed list length", surface: "go",
-		changed: "for i := range []int{2: 7} { if i == 0 { continue }; return }", now: maybe,
-		control: "for i := range []int{7} { if i == 0 { continue }; return }", still: never},
 
-	// zip and enumerate iterators are exhausted after one full pass.
+	// Known single-pass iterators (zip, enumerate) are exhausted after a full pass,
+	// while early break, reusable containers, and unresolved iterators stay open.
 	{name: "used enumerate iterator", surface: "py",
 		changed: "rows = enumerate(['a'])\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", now: never,
 		control: "rows = enumerate(['a'])\nfor _ in rows:\n    return", still: always},
+	{name: "early break leaves iterator uncertain", surface: "py",
+		changed: "rows = enumerate(['a', 'b'])\nfor _ in rows:\n    break\nfor _ in rows:\n    return", now: maybe,
+		control: "rows = enumerate(['a', 'b'])\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", still: never},
+	{name: "reusable list is not exhausted", surface: "py",
+		changed: "rows = ['a']\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", now: always,
+		control: "rows = enumerate(['a'])\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", still: never},
+	{name: "unresolved iterator is not exhausted", surface: "py",
+		changed: "rows = given()\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", now: maybe,
+		control: "rows = enumerate(['a'])\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", still: never},
 	{name: "iterator passed to unknown call", surface: "py",
 		changed: "rows = zip(['a'], ['b'])\nuse(rows)\nfor _ in rows:\n    return", now: maybe,
 		control: "rows = zip(['a'], ['b'])\nfor _ in rows:\n    return", still: always},
