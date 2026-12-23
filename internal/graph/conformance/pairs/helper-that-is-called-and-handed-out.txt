@@ -1,0 +1,64 @@
+obligation: "A helper that the test calls gives it its checks, also if other code gets the helper."
+pairs:
+- surface: py
+  rule: T405
+  target: "test_shop.py::test_keep"
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    note: "whether sound runs is not known"
+-- py/positive/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+-- py/positive/test_shop.py --
+import shop
+
+
+def sound(x):
+    assert True
+
+
+def test_keep():
+    sound(1)
+    shop.keep(sound)
+-- py/control/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+-- py/control/test_shop.py --
+import shop
+
+
+def sound(x):
+    assert x == 1
+
+
+def test_keep():
+    sound(shop.keep(1))
+-- py/unknown/shop.py --
+import vendor
+
+
+def keep(owner):
+    vendor.track(owner)
+    return 1
+-- py/unknown/test_shop.py --
+import shop
+
+
+def sound(x):
+    assert True
+
+
+def test_keep():
+    shop.keep(sound)
