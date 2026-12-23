@@ -28,6 +28,7 @@ rules:
   member.open: "yes"
   member.dynamic: [TryGetMember, TryInvokeMember]
   member.setters: []
+  member.names: {}
   member.enter: ""
   member.private: ""
   member.accessor: declared

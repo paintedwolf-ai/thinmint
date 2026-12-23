@@ -28,6 +28,7 @@ rules:
   member.open: "no"
   member.dynamic: [__call, __callStatic, __get]
   member.setters: []
+  member.names: {}
   member.enter: ""
   member.private: ""
   member.accessor: declared

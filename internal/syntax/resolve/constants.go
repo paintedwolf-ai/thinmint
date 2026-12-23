@@ -170,8 +170,8 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 		if others, known := q.replacements(n, b); len(others) > 0 || !known {
 			return Constant{}, false
 		}
-		set, assumed := q.setByName(b)
-		if set {
+		set, assumed := q.setByName(b, c.Items != nil)
+		if len(set) > 0 {
 			return Constant{}, false
 		}
 		q.relied = also(q.relied, assumed)
