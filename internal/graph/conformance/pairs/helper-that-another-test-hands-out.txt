@@ -5,9 +5,11 @@ pairs:
   target: "test_shop.py::test_loose"
   positive:
     expect: [match]
+    fails: LC07
     note: "vendor gets another function"
   control:
     expect: [clear]
+    fails: LC07
   unknown:
     expect: [unknown]
     note: "vendor may call check"
@@ -20,22 +22,17 @@ import vendor
 import shop
 
 
-def price_of(x):
-    if x < 0:
-        raise ValueError('negative')
-    return shop.price(x)
-
-
 def check(x):
     try:
-        y = price_of(x)
-        assert y == 4
+        if x == 0:
+            raise ValueError('none')
+        assert shop.price(x) == 4
     except ValueError:
         pass
 
 
 def test_loose():
-    check(-1)
+    check(0)
 
 
 def test_other():
@@ -49,22 +46,17 @@ import vendor
 import shop
 
 
-def price_of(x):
-    if x < 0:
-        raise ValueError('negative')
-    return shop.price(x)
-
-
 def check(x):
     try:
-        y = price_of(x)
-        assert y == 4
+        if x == 0:
+            raise ValueError('none')
+        assert shop.price(x) == 4
     except ValueError:
         pass
 
 
 def test_loose():
-    check(-1)
+    check(0)
 
 
 def test_other():
@@ -78,22 +70,17 @@ import vendor
 import shop
 
 
-def price_of(x):
-    if x < 0:
-        raise ValueError('negative')
-    return shop.price(x)
-
-
 def check(x):
     try:
-        y = price_of(x)
-        assert y == 4
+        if x == 0:
+            raise ValueError('none')
+        assert shop.price(x) == 4
     except ValueError:
         pass
 
 
 def test_loose():
-    check(-1)
+    check(0)
 
 
 def test_other():

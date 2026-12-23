@@ -5,9 +5,11 @@ pairs:
   target: "test_shop.py::test_loose"
   positive:
     expect: [match]
-    note: "every price fails, so the check never runs"
+    fails: LC07
+    note: "both leave before the check"
   control:
     expect: [clear]
+    fails: LC07
   unknown:
     expect: [unknown]
     note: "whether test_other gets to the check depends on vendor.Error"
@@ -18,26 +20,21 @@ def price(x):
 import shop
 
 
-def price_of(x):
-    if x < 0:
-        raise ValueError('negative')
-    return shop.price(x)
-
-
 def check(x):
     try:
-        y = price_of(x)
-        assert y == 4
+        if x == 0:
+            raise ValueError('none')
+        assert shop.price(x) == 4
     except ValueError:
         pass
 
 
 def test_loose():
-    check(-1)
+    check(0)
 
 
 def test_other():
-    check(-2)
+    check(0)
 -- py/control/shop.py --
 def price(x):
     return x * 2
@@ -45,22 +42,17 @@ def price(x):
 import shop
 
 
-def price_of(x):
-    if x < 0:
-        raise ValueError('negative')
-    return shop.price(x)
-
-
 def check(x):
     try:
-        y = price_of(x)
-        assert y == 4
+        if x == 0:
+            raise ValueError('none')
+        assert shop.price(x) == 4
     except ValueError:
         pass
 
 
 def test_loose():
-    check(-1)
+    check(0)
 
 
 def test_other():
@@ -75,22 +67,17 @@ import vendor
 import shop
 
 
-def price_of(x):
-    if x < 0:
-        raise ValueError('negative')
-    return shop.price(x)
-
-
 def check(x):
     try:
-        y = price_of(x)
-        assert y == 4
+        if x == 0:
+            raise ValueError('none')
+        assert shop.price(x) == 4
     except ValueError:
         pass
 
 
 def test_loose():
-    check(-1)
+    check(0)
 
 
 def test_other():
