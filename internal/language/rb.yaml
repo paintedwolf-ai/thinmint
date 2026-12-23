@@ -16,6 +16,7 @@ rules:
   scope.defaults: inside
   scope.receiver: refers
   scope.redeclares: reuses
+  scope.types: value
   import.path: {by: root, suffixes: [.rb], library: {version: "3.3", modules: [English, abbrev, base64, benchmark, bigdecimal, bundled_gems, bundler, cgi, continuation, coverage, csv, date, date_core, delegate, did_you_mean, digest, drb, enc, erb, error_highlight, etc, expect, fcntl, fiddle, fileutils, find, forwardable, getoptlong, io, ipaddr, irb, json, kconv, logger, mkmf, monitor, mutex_m, net, nkf, objspace, observer, open-uri, open3, openssl, optionparser, optparse, ostruct, pathname, pp, prettyprint, prism, pstore, psych, pty, random, rbconfig, rdoc, readline, reline, resolv, resolv-replace, rinda, ripper, ruby_vm, rubygems, securerandom, set, shellwords, singleton, socket, stringio, strscan, syntax_suggest, syslog, tempfile, time, timeout, tmpdir, tsort, un, unicode_normalize, uri, weakref, yaml, zlib]}}
   import.binds: members
   import.conflict: {value: last, function: last, type: last, macro: last}
@@ -28,6 +29,8 @@ rules:
   member.self: {names: [self], base: [super]}
   member.open: "yes"
   member.dynamic: [const_missing, define_method, method_missing]
+  member.setters: []
+  member.names: {}
   member.enter: ""
   member.exit: ""
   member.private: ""

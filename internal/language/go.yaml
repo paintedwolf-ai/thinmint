@@ -10,6 +10,7 @@ rules:
   scope.defaults: inside
   scope.receiver: declares
   scope.redeclares: reuses
+  scope.types: declaration
   scope.members: qualified
   scope.files: package
   scope.spaces: []
@@ -28,6 +29,8 @@ rules:
   member.self: {}
   member.open: "yes"
   member.dynamic: []
+  member.setters: []
+  member.names: {}
   member.enter: ""
   member.exit: ""
   member.private: ""
