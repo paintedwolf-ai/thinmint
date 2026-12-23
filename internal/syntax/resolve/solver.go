@@ -10,16 +10,16 @@ import (
 // to itself is answered as far as it is known until then. It knows nothing of
 // what is asked.
 type solver struct {
-	answers *sync.Map        // what is final, for every solver of a program
-	asked   map[any]int      // the questions that are being answered, by how deep they are
-	runs    []int            // the number of the attempt at each of them
-	kept    map[any]answered // answers that hold as long as a question around them is open
-	guess   map[any]Identity // what a question that led back to itself was taken to give
-	tied    []any            // the questions whose answers rely on one that is still open
-	tries   int
-	missed  bool // a guess was wrong
+	store  *sync.Map        // what is final, for every solver of a program
+	asked  map[any]int      // the questions that are being answered, by how deep they are
+	runs   []int            // the number of the attempt at each of them
+	kept   map[any]answered // answers that hold as long as a question around them is open
+	guess  map[any]Identity // what a question that led back to itself was taken to give
+	tied   []any            // the questions whose answers rely on one that is still open
+	tries  int
+	missed bool // a guess was wrong
 
-	steps, most int  // the questions behind the outermost one, now and at the most
+	steps, most int  // the questions behind the outermost one, now and at the most, each as often as it was asked
 	depth       int  // how deep one of them stood
 	spent       bool // there were too many
 
@@ -34,10 +34,9 @@ type answered struct {
 
 // final is an answer that relies on nothing open. It is remembered for every
 // query. So that no answer depends on what was asked before, a remembered one
-// counts as many questions as a new one, and is not used inside its own circle:
-// a new one would be found another way there. One gap is left: of two questions
-// of one circle that both come close to the limit, the one that is asked first
-// can be answered and the other one be too much.
+// counts as many questions as a new one, and is not used inside its own circle
+// (including when it exceeded the limit): a new one would be found another way
+// there.
 type final struct {
 	id           Identity
 	steps, depth int   // the most that finding it took
@@ -57,8 +56,8 @@ const (
 	unstable = "what it depends on refers back to it"
 )
 
-func newSolver(answers *sync.Map) *solver {
-	return &solver{answers: answers, asked: map[any]int{}, kept: map[any]answered{}, guess: map[any]Identity{}, low: nobody}
+func newSolver(store *sync.Map) *solver {
+	return &solver{store: store, asked: map[any]int{}, kept: map[any]answered{}, guess: map[any]Identity{}, low: nobody}
 }
 
 // rely notes that the current answer depends on the open question of a depth.
@@ -75,15 +74,19 @@ func (q *solver) closed() bool { return q.low == nobody }
 // that takes too many others is unknown, and those inside it are left to be
 // asked on their own.
 func (q *solver) answer(key any, first Identity, answer func() Identity) Identity {
-	if at, ok := q.asked[key]; ok {
-		q.rely(at)
+	at := len(q.runs)
+	if at > 0 && (q.spent || q.steps >= longest) {
+		return q.exceeded()
+	}
+	if open, ok := q.asked[key]; ok {
+		q.count()
+		q.rely(open)
 		if _, ok := q.guess[key]; !ok {
 			q.guess[key] = first
 		}
 		return q.guess[key]
 	}
-	at := len(q.runs)
-	if got, ok := q.answers.Load(key); ok {
+	if got, ok := q.store.Load(key); ok {
 		if f := got.(final); at == 0 {
 			return f.id
 		} else if !q.inside(f) {
@@ -91,13 +94,14 @@ func (q *solver) answer(key any, first Identity, answer func() Identity) Identit
 		}
 	}
 	if k, ok := q.kept[key]; ok && (k.at < 0 || k.at < at && q.runs[k.at] == k.try) {
+		q.count()
 		q.rely(k.at)
 		return k.id
 	}
 	if at == 0 {
 		q.steps, q.most, q.depth, q.spent, q.tied = 0, 0, 0, false, nil
 	}
-	if q.spent || q.steps >= longest || at > deepest {
+	if at > deepest {
 		return q.exceeded()
 	}
 	before, most, tied := q.steps, q.most, len(q.tied)
@@ -116,10 +120,7 @@ func (q *solver) answer(key any, first Identity, answer func() Identity) Identit
 	}
 	if q.low >= at {
 		f.circle, f.wide = q.untie(key, tied)
-		if q.spent {
-			f.circle, f.wide = nil, false // one that leads here takes too many as well
-		}
-		q.answers.LoadOrStore(key, f)
+		q.store.LoadOrStore(key, f)
 		q.steps = before + 1
 		q.low, q.missed = nobody, false
 	} else {
@@ -128,6 +129,12 @@ func (q *solver) answer(key any, first Identity, answer func() Identity) Identit
 	q.most, q.depth = max(most, q.most), max(depth, q.depth)
 	q.low, q.missed = min(low, q.low), missed || q.missed
 	return id
+}
+
+// count adds a question that was answered already.
+func (q *solver) count() {
+	q.steps++
+	q.most = max(q.most, q.steps)
 }
 
 // attempt answers an open question, again and again while a guess was wrong.
@@ -188,7 +195,7 @@ func (q *solver) inside(f final) bool {
 
 // reuse takes a remembered answer for a question inside another.
 func (q *solver) reuse(f final) Identity {
-	if q.spent || q.steps+f.steps > longest || len(q.runs)+f.depth > deepest {
+	if q.steps+f.steps > longest || len(q.runs)+f.depth > deepest {
 		return q.exceeded()
 	}
 	q.most, q.depth = max(q.most, q.steps+f.steps), max(q.depth, len(q.runs)+f.depth)
@@ -206,7 +213,7 @@ func (q *solver) exceeded() Identity {
 // equal reports whether two answers say the same, and rely on the same.
 func (id Identity) equal(other Identity) bool {
 	return id.Outcome == other.Outcome && id.Decl == other.Decl && id.Reason == other.Reason && id.dir == other.dir && id.FullName() == other.FullName() &&
-		id.Binding == other.Binding && id.from == other.from && id.itself == other.itself &&
+		id.Binding == other.Binding && id.from == other.from && id.flags == other.flags &&
 		alike(id.Assumed, other.Assumed) && alike(id.Placed, other.Placed) && alike(id.Candidates, other.Candidates) && alike(id.Writes, other.Writes)
 }
 
