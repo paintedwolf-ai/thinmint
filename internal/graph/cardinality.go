@@ -17,6 +17,7 @@ const (
 	empty
 	once
 	multiple
+	mayBeEmpty
 )
 
 // Iterates states how many elements a value has. most is negative if there is no
@@ -82,7 +83,11 @@ func captureLoopBound(v *Value, returns []*Value, body []event) {
 			}
 		}
 		if pure && !valueMayDependOnAny(returns[0], v.Args, 0) {
-			v.iterationBound = iterations(returns[0])
+			if returns[0].iterationBound == mayBeEmpty || startsWith(returns[0]) {
+				v.iterationBound = mayBeEmpty
+			} else {
+				v.iterationBound = iterations(returns[0])
+			}
 			return
 		}
 	}
@@ -265,7 +270,15 @@ func interval(first, last int64, inclusive bool) cardinality {
 	return multiple
 }
 
+// startsWith says that a value is the arguments of the program, which can be none.
+// The text of the source is enough here only because this file goes with the old
+// front end.
+func startsWith(v *Value) bool { return v.Raw == "sys.argv[1:]" || v.Raw == "os.Args[1:]" }
+
 func iterations(v *Value) cardinality {
+	if v != nil && (v.iterationBound == mayBeEmpty || startsWith(v)) {
+		return dynamic
+	}
 	if v == nil || v.Unknown {
 		return opaque
 	}
@@ -274,6 +287,11 @@ func iterations(v *Value) cardinality {
 	}
 	ad := adapterForPath(v.Path)
 	switch v.Kind {
+	case "null":
+		if strings.HasSuffix(v.Path, ".go") {
+			return empty
+		}
+		return opaque
 	case "collection":
 		if ad != nil && ad.collectionCardinality != nil {
 			if c, ok := ad.collectionCardinality(v); ok {

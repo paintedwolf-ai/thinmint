@@ -36,6 +36,62 @@ func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Co
 	return h.shared(c), true
 }
 
+// Kept lists the calls that get what a class writes in a field, or a list in it.
+// It is false if other code may change that, or if it is no value of which the
+// source shows all.
+func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assumed []Assumption) {
+	q := evaluation{p.query()}
+	f, value := q.fileOf(field), field.One(syntax.PartValue)
+	if f == nil || !value.Valid() {
+		return nil, false, nil
+	}
+	c, ok := q.shown(value)
+	if d := f.declares(field); ok && d != nil {
+		if !changes(c) {
+			return nil, true, q.relied
+		}
+		h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
+		kept = h.name(d.binding(f.rules), d.node, []Constant{c}) && (d.from.Kind() != syntax.Binding || h.use(d.from, []Constant{c}))
+		for _, got := range h.calls {
+			calls = append(calls, got...)
+		}
+	}
+	return calls, kept, q.relied
+}
+
+// shown is a literal, a function, a type, or a list of such values.
+func (q evaluation) shown(n syntax.Node) (Constant, bool) {
+	c := Constant{At: n}
+	switch n.Kind() {
+	case syntax.Literal, syntax.Lambda:
+		return c, true
+	case syntax.Name, syntax.Member:
+		id := q.identity(n)
+		return c, id.Outcome == External || id.Outcome == Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class)
+	case syntax.Collection:
+	default:
+		return c, false
+	}
+	c.Items = []Constant{}
+	for _, e := range n.All(syntax.PartEntries) {
+		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
+			return c, false
+		}
+		if key := e.One(syntax.PartKey); key.Valid() {
+			if key.Kind() != syntax.Literal {
+				return c, false
+			}
+			c.Keys = append(c.Keys, Constant{At: key, Literal: key.Literal()})
+		}
+		item, ok := q.shown(e.One(syntax.PartValue))
+		if !ok {
+			return c, false
+		}
+		c.Items = append(c.Items, item)
+	}
+	return c, true
+}
+
 // again reports whether a place can run more often than a declaration. One in
 // the same run of a function cannot, since each run declares it anew.
 func again(at, from syntax.Node) bool {

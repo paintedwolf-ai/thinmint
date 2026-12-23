@@ -657,12 +657,14 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 			no.paths = append(no.paths, p)
 		}
 	}
-	if of, held := w.verdict(guard); of != nil && of.check != nil {
+	if of, held := w.verdict(guard); of != nil {
 		failed := &no
 		if !held {
 			failed = &yes
 		}
-		w.failedOn(failed, of.check)
+		for _, c := range of.checks {
+			w.failedOn(failed, c)
+		}
 	}
 	return yes, no
 }

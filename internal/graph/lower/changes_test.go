@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -40,17 +41,23 @@ type change struct {
 
 func (c change) returns(t *testing.T, body, rest string) string {
 	t.Helper()
-	in := surrounding[c.surface]
+	return returned(testOf(t, c.surface, body, rest))
+}
+
+// testOf reads the one test that has a body.
+func testOf(t *testing.T, surface, body, rest string) *graph.Test {
+	t.Helper()
+	in := surrounding[surface]
 	lines := strings.Split(strings.TrimSpace(body), "\n")
 	for i := range lines {
 		lines[i] = in.indent + lines[i]
 	}
 	source := strings.NewReplacer("BODY", strings.Join(lines, "\n"), "REST", rest).Replace(in.source)
-	surface, ok := language.ForPath(in.path)
+	lang, ok := language.ForPath(in.path)
 	if !ok {
 		t.Fatalf("no surface for %s", in.path)
 	}
-	tree, err := syntax.Parse(in.path, surface, []byte(source))
+	tree, err := syntax.Parse(in.path, lang, []byte(source))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +70,7 @@ func (c change) returns(t *testing.T, body, rest string) string {
 	if err != nil || len(tests) != 1 {
 		t.Fatalf("%d tests and %v from\n%s", len(tests), err, source)
 	}
-	return returned(tests[0])
+	return tests[0]
 }
 
 // returned says whether the paths of a test end in a return.
@@ -99,6 +106,45 @@ func TestWhatMayHaveChanged(t *testing.T) {
 				t.Errorf("where nothing changed, returns %s, not %s:\n%s", got, c.still, c.control)
 			}
 		})
+	}
+}
+
+// The condition of a loop is one call in the source, however often it is asked.
+func TestConditionIsRecordedOnce(t *testing.T) {
+	for _, times := range []string{"for next(&n) { n++ }", "if next(&n) { n++ }"} {
+		test := testOf(t, "go", "n := 0\n"+times, "func next(n *int) bool { *n++; return *n < 3 }")
+		calls := 0
+		for _, op := range test.Operations {
+			if op.Name == "next" {
+				calls++
+			}
+		}
+		if calls != 1 {
+			t.Errorf("%d calls of next in %s", calls, times)
+		}
+	}
+}
+
+// A loop that counts up to the size of a list says as much of its first round as
+// one that goes through the list.
+func TestCountingSaysWhatGoingThroughSays(t *testing.T) {
+	const rest = "func made() []int { return given }\nvar given []int"
+	for _, list := range []string{"away()", "made()", "given", "[]int{}", "[]int{1, 2}", "append(given, 1)"} {
+		says := func(loop string) string {
+			test := testOf(t, "go", "xs := "+list+"\n"+loop+" { if len(xs) == 7 { t.Fatal() } }", rest)
+			var out []string
+			for _, p := range test.Paths {
+				for _, v := range p.Visits {
+					out = append(out, fmt.Sprint(v.Iterations, p.Unknown))
+				}
+			}
+			slices.Sort(out)
+			return strings.Join(slices.Compact(out), ", ")
+		}
+		through, counted := says("for range xs"), says("for i := 0; i < len(xs); i++")
+		if through != counted || through == "" {
+			t.Errorf("%s: %q through the list, and %q by counting", list, through, counted)
+		}
 	}
 }
 
@@ -243,6 +289,24 @@ var changes = []change{
 		control: "n := 0\nm := 0\ngo func() { for { m = 1 } }()\nif n == 0 { return }", still: always},
 
 	// A loop starts where any iteration before it may have ended.
+	{name: "loop up to nothing", surface: "go",
+		changed: "for i := 0; i < 0; i++ { return }", now: never,
+		control: "for i := 0; i < 8192; i++ { return }", still: always},
+	{name: "loop up to a bound that is not known", surface: "go",
+		changed: "for i := 0; i < bound(); i++ { return }", now: maybe,
+		control: "for i := 0; i < 8192; i++ { return }", still: always},
+	{name: "loop up to the size of a list", surface: "go",
+		changed: "xs := []int{}\nfor i := 0; i < len(xs); i++ { return }", now: never,
+		control: "xs := []int{7}\nfor i := 0; i < len(xs); i++ { return }", still: always},
+	{name: "while up to nothing", surface: "py",
+		changed: "i = 0\nwhile i < 0:\n    return", now: never,
+		control: "i = 0\nwhile i < 3:\n    return", still: always},
+	{name: "condition that writes", surface: "go", rest: "func next(n *int) bool { *n++; return *n < 3 }",
+		changed: "n := 0\nfor next(&n) { return }", now: maybe,
+		control: "n := 0\nfor n < 3 { return }", still: always},
+	{name: "a later round", surface: "go",
+		changed: "for i := 0; i < 3; i++ { if i == 2 { return } }", now: maybe,
+		control: "for i := 0; i < 3; i++ { return }", still: always},
 	{name: "call in a loop that writes", surface: "py",
 		changed: "n = 0\ndef inc():\n    nonlocal n\n    n = 1\nfor x in things():\n    if n == 1:\n        return\n    inc()", now: maybe,
 		control: "n = 0\ndef inc():\n    n = 1\nfor x in things():\n    if n == 1:\n        return\n    inc()", still: never},
@@ -378,6 +442,45 @@ func TestSizeOfALiteral(t *testing.T) {
 				t.Errorf("%d to %d elements, not %d to %d", least, most, c.least, c.most)
 			}
 		})
+	}
+}
+
+// The condition of a loop is one call in the source, however often it is asked.
+func TestConditionIsRecordedOnce(t *testing.T) {
+	for _, times := range []string{"for next(&n) { n++ }", "if next(&n) { n++ }"} {
+		test := testOf(t, "go", "n := 0\n"+times, "func next(n *int) bool { *n++; return *n < 3 }")
+		calls := 0
+		for _, op := range test.Operations {
+			if op.Name == "next" {
+				calls++
+			}
+		}
+		if calls != 1 {
+			t.Errorf("%d calls of next in %s", calls, times)
+		}
+	}
+}
+
+// A loop that counts up to the size of a list says as much of its first round as
+// one that goes through the list.
+func TestCountingSaysWhatGoingThroughSays(t *testing.T) {
+	const rest = "func made() []int { return given }\nvar given []int"
+	for _, list := range []string{"away()", "made()", "given", "[]int{}", "[]int{1, 2}", "append(given, 1)"} {
+		says := func(loop string) string {
+			test := testOf(t, "go", "xs := "+list+"\n"+loop+" { if len(xs) == 7 { t.Fatal() } }", rest)
+			var out []string
+			for _, p := range test.Paths {
+				for _, v := range p.Visits {
+					out = append(out, fmt.Sprint(v.Iterations, p.Unknown))
+				}
+			}
+			slices.Sort(out)
+			return strings.Join(slices.Compact(out), ", ")
+		}
+		through, counted := says("for range xs"), says("for i := 0; i < len(xs); i++")
+		if through != counted || through == "" {
+			t.Errorf("%s: %q through the list, and %q by counting", list, through, counted)
+		}
 	}
 }
 

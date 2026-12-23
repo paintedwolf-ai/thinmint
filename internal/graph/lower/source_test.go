@@ -101,6 +101,7 @@ func (w written) Functions(n syntax.Node) ([]syntax.Node, bool, []resolve.Assump
 	return nil, false, nil
 }
 
+func (written) Kept(syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) { return nil, true, nil }
 func (written) Constant(n syntax.Node) (resolve.Constant, bool) {
 	if n.Kind() != syntax.Literal {
 		return resolve.Constant{}, false

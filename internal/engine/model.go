@@ -58,6 +58,13 @@ func many[T any](a *arena, v []*T) []*node {
 	}
 	return out
 }
+
+// asksForOne says that a check holds if one of several conditions does. What it
+// asks of the value in each of them is not followed.
+func asksForOne(c *graph.Check) bool {
+	return len(c.Operands) == 1 && c.Operands[0] != nil && c.Operands[0].Kind == "expression" && slices.Contains([]string{"or", "and", "||", "&&"}, c.Operands[0].Name)
+}
+
 func incomplete(n *node, names ...string) {
 	if n.Incomplete == nil {
 		n.Incomplete = map[string]bool{}
@@ -231,7 +238,7 @@ func (a *arena) wrap(x any) *node {
 				seen[c.Operands[0]] = true
 				subjects = append(subjects, a.wrap(c.Operands[0]))
 			}
-			if c.Kind == "condition" {
+			if c.Kind == "condition" || asksForOne(c) {
 				incomplete(n, "subjects")
 			}
 		}

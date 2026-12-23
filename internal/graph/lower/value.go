@@ -299,9 +299,6 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	v := w.made(n, "id")
 	w.declared(v, id, nil)
 	w.dependsOnMachine(v, n)
-	known := w.about[v]
-	known.outside = id.Decl.Valid()
-	w.about[v] = known
 	return v
 }
 
@@ -574,6 +571,12 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	v.ShapeKind = graph.IndexAccess
 	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
 	doubt(v, object)
+	if k := n.One(syntax.PartKeys); object.Ambient && len(keys) > 0 && k.Kind() == syntax.Range && k.One(syntax.PartFrom).Valid() && len(keys[0].Args) > 0 {
+		known := w.about[v]
+		from, ok := w.whole(keys[0].Args[0])
+		known.anySize = ok && from > 0
+		w.about[v] = known
+	}
 	if held != nil {
 		return standsFor(&w.state, v, held, w.memberSlot(object, name))
 	}
