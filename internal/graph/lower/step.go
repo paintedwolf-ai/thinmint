@@ -238,7 +238,7 @@ func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []
 	switch n := s.Subject.Node; {
 	case len(operands) == 1:
 		condition = operands[0]
-		if fns, complete := r.Functions(s.Operands[0].Node); !complete || slices.ContainsFunc(fns, func(fn syntax.Node) bool { return r.summary(fn).acts != no }) {
+		if fns, complete, _ := r.Functions(s.Operands[0].Node); !complete || slices.ContainsFunc(fns, func(fn syntax.Node) bool { return r.summary(fn).acts != no }) {
 			v.Origin.Total, v.Origin.Pure = false, false
 			c := call{walker: r.walker, at: s.At}
 			r.unknown(unknown{reason: "what a condition on each element does", at: s.At, extent: graph.CallExtent, call: v.Origin, reach: c.reachable(v, append(operands, subject)), mayCheck: true, mayExit: true})
