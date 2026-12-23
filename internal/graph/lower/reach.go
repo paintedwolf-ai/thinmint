@@ -302,7 +302,7 @@ func (b *summarizer) takes(t syntax.Node, from origin) {
 func (w *walker) codeOf(n syntax.Node) *summary {
 	key := summarized{n, strings.Join(w.runners, " ")}
 	if s, ok := w.summaries.Load(key); ok {
-		w.relies.add(s.(*summary).relies.Items()...)
+		w.relies.Add(s.(*summary).relies.Items()...)
 		return s.(*summary)
 	}
 	out := &summary{}
@@ -312,6 +312,6 @@ func (w *walker) codeOf(n syntax.Node) *summary {
 		b.visit(c)
 	}
 	w.summaries.Store(key, out)
-	w.relies.add(out.relies.Items()...)
+	w.relies.Add(out.relies.Items()...)
 	return out
 }

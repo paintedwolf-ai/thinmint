@@ -143,9 +143,9 @@ func BenchmarkRelianceAdd(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				var r reliance
+				var r resolve.Assumptions
 				for i := range n {
-					r.add(items[i], items[i])
+					r.Add(items[i], items[i])
 				}
 			}
 		})
