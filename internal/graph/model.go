@@ -19,6 +19,7 @@ type Span struct {
 type Test struct {
 	DeclarationHash, ContextHash [32]byte
 	HasWrites                    bool
+	Writes                       []Write // to elements
 	lost                         bool
 	Framework                    string
 	ReasonSites                  map[string]Span
@@ -44,6 +45,9 @@ type Test struct {
 	Parameters            []*Value
 	checkOrder            map[*Check]int
 }
+
+// Write stores or removes an element. Without a key it is not known which.
+type Write struct{ Object, Key *Value }
 
 // Region is a lexical or dynamic scope inside a test declaration.
 type Region struct {

@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"slices"
+
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -8,10 +10,12 @@ import (
 // ambient tells whether a value is read from the environment or computed from
 // such a value in the test. What production code returns is its answer, whatever
 // it reads.
-func ambient(v *graph.Value, seen map[*graph.Value]bool) query.Truth {
+func (a *arena) ambient(v *graph.Value, seen map[*graph.Value]bool) query.Truth {
 	switch {
 	case v == nil || seen[v]:
 		return query.False
+	case v.Ambient && a.mayBeSet(v.Origin):
+		return query.Unknown
 	case v.Ambient:
 		return query.True
 	case v.Origin != nil && v.Origin.Production:
@@ -23,7 +27,7 @@ func ambient(v *graph.Value, seen map[*graph.Value]bool) query.Truth {
 		out = query.Unknown
 	}
 	for _, d := range deps(v) {
-		switch ambient(d, seen) {
+		switch a.ambient(d, seen) {
 		case query.True:
 			return query.True
 		case query.Unknown:
@@ -31,4 +35,42 @@ func ambient(v *graph.Value, seen map[*graph.Value]bool) query.Truth {
 		}
 	}
 	return out
+}
+
+// mayBeSet reports whether the test may have set the variable that a call reads.
+// The facts say that an earlier call changes some state and with which arguments,
+// but not which state. One that names the same variable, or something that is not
+// known, may have set it. So may a write to that element of an object that the
+// test did not make.
+func (a *arena) mayBeSet(read *graph.Operation) bool {
+	if read == nil || len(read.Arguments) == 0 {
+		return false
+	}
+	name, known := literal(read.Arguments[0])
+	for x := range a.nodes {
+		t, ok := x.(*graph.Test)
+		if !ok || t == nil {
+			continue
+		}
+		for _, w := range t.Writes {
+			if w.Object == nil || w.Object.Origin != nil || w.Object.Kind == "collection" {
+				continue
+			}
+			if set, ok := literal(w.Key); !ok || !known || set == name {
+				return true
+			}
+		}
+		at := slices.Index(t.Operations, read)
+		for i, op := range t.Operations {
+			if i >= at || !op.MockSetup || len(op.Arguments) == 0 {
+				continue
+			}
+			for _, arg := range op.Arguments {
+				if set, ok := literal(arg); !ok || !known || set == name {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }

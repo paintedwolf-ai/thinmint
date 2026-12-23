@@ -1,0 +1,153 @@
+obligation: "What runs before a test can set the environment variable that it asks about."
+pairs:
+- surface: py
+  rule: T622
+  positive:
+    expect: [match]
+  control:
+    expect: [unknown, clear]
+  unknown:
+    expect: [unknown]
+- surface: go
+  rule: T622
+  positive:
+    expect: [match]
+  control:
+    expect: [unknown, clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+-- py/positive/test_shop.py --
+import os
+
+import pytest
+
+from shop import price
+
+
+@pytest.fixture(autouse=True)
+def environment():
+    os.environ["HOME"] = "x"
+
+
+def test_price():
+    if os.environ.get("CI"):
+        return
+    assert price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+-- py/control/test_shop.py --
+import os
+
+import pytest
+
+from shop import price
+
+
+@pytest.fixture(autouse=True)
+def environment():
+    os.environ["CI"] = "x"
+
+
+def test_price():
+    if os.environ.get("CI"):
+        return
+    assert price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+-- py/unknown/test_shop.py --
+import os
+
+import pytest
+
+from shop import price
+
+
+@pytest.fixture(autouse=True)
+def environment():
+    os.environ[name()] = "x"
+
+
+def test_price():
+    if os.environ.get("CI"):
+        return
+    assert price(5) == 10
+-- go/positive/shop.go --
+package shop
+
+func price(x int) int { return x * 2 }
+-- go/positive/shop_test.go --
+package shop
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	os.Setenv("HOME", "x")
+	os.Exit(m.Run())
+}
+
+func TestPrice(t *testing.T) {
+	if os.Getenv("CI") != "" {
+		return
+	}
+	if price(5) != 10 {
+		t.Fatal()
+	}
+}
+-- go/control/shop.go --
+package shop
+
+func price(x int) int { return x * 2 }
+-- go/control/shop_test.go --
+package shop
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	os.Setenv("CI", "x")
+	os.Exit(m.Run())
+}
+
+func TestPrice(t *testing.T) {
+	if os.Getenv("CI") != "" {
+		return
+	}
+	if price(5) != 10 {
+		t.Fatal()
+	}
+}
+-- go/unknown/shop.go --
+package shop
+
+func price(x int) int { return x * 2 }
+-- go/unknown/shop_test.go --
+package shop
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMain(m *testing.M) {
+	os.Setenv(name(), "x")
+	os.Exit(m.Run())
+}
+
+func TestPrice(t *testing.T) {
+	if os.Getenv("CI") != "" {
+		return
+	}
+	if price(5) != 10 {
+		t.Fatal()
+	}
+}
