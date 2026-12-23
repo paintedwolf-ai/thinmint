@@ -84,14 +84,14 @@ func TestAssumptionsAreListed(t *testing.T) {
 	)
 	for name, tc := range map[string]struct {
 		pkg, body string
-		n         int
+		line      int // of the reason that is reported, if any
 	}{
 		"listed":                      {"internal/graph/lifecycle", use + listed + returned + "Mark }\n", 0},
 		"listed by checks":            {"internal/graph/checks", use + listed + returned + "Mark }\n", 0},
-		"text where it is made":       {"internal/graph/lifecycle", use + returned + "\"no plugin acts on it\" }\n", 1},
-		"second list":                 {"internal/graph/lifecycle", use + listed + "const Other resolve.Assumes = \"other\"\n", 1},
-		"package that may not assume": {"internal/graph/lower", use + listed, 1},
-		"conversion":                  {"internal/graph/lower", use + "func Why(s string) resolve.Assumes { return resolve.Assumes(s) }\n", 1},
+		"text where it is made":       {"internal/graph/lifecycle", use + returned + "\"no plugin acts on it\" }\n", 5},
+		"second list":                 {"internal/graph/lifecycle", use + listed + "const Other resolve.Assumes = \"other\"\n", 7},
+		"package that may not assume": {"internal/graph/lower", use + listed, 5},
+		"conversion":                  {"internal/graph/lower", use + "func Why(s string) resolve.Assumes { return resolve.Assumes(s) }\n", 5},
 		"reason that is passed on":    {"internal/graph/lower", use + returned + "resolve.CodeRan }\n", 0},
 		"no reason":                   {"internal/graph/lower", use + "func None(a resolve.Assumes) bool { return a == \"\" }\n", 0},
 		"text of its own":             {"internal/graph/lower", "const Mark = \"no plugin acts on it\"\n", 0},
@@ -103,11 +103,13 @@ func TestAssumptionsAreListed(t *testing.T) {
 				tc.pkg + "/why.go":                  "package " + path.Base(tc.pkg) + "\n\n" + tc.body,
 			}))
 			defer c.Close()
-			want := snibtest.Passes
-			if tc.n > 0 {
-				want = snibtest.Violates
+			res := invariants.Evaluate(c, rule)
+			if tc.line == 0 {
+				snibtest.Expect(t, res, snibtest.Passes, 0)
+				return
 			}
-			snibtest.Expect(t, invariants.Evaluate(c, rule), want, tc.n)
+			snibtest.Expect(t, res, snibtest.Violates, 1)
+			snibtest.ExpectSite(t, res.Violations, tc.pkg+"/why.go", tc.line, tc.pkg)
 		})
 	}
 }
