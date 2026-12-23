@@ -252,7 +252,7 @@ func lowered(t *testing.T, surface string, items ...draft) *walker {
 	for _, p := range fn.All(syntax.PartParameters) {
 		test.Inputs = append(test.Inputs, lifecycle.Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: "test"})
 	}
-	return l.walk(test, nil, 0)
+	return l.walk(test, nil, 0, nil)
 }
 
 // on makes a call of a name with names as arguments.
@@ -276,7 +276,11 @@ func shown(w *walker) []string {
 			visit(c)
 		}
 	}
-	visit(w.meanings.(written).file)
+	m := w.meanings
+	if r, ok := m.(relying); ok {
+		m = r.meanings
+	}
+	visit(m.(written).file)
 	var out []string
 	for _, p := range w.test.Paths {
 		out = append(out, shownPath(w.test, p, names))

@@ -30,15 +30,16 @@ type inside struct {
 	held *cleaning // the ways out of it, until the function ends
 }
 
-func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker {
+// walk reads a test, and the tests in started that it starts.
+func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started map[syntax.Node]*lifecycle.Test) *walker {
 	surface := t.Declaration.Tree().Surface()
 	relies := &reliance{}
 	l = l.noting(relies)
 	w := &walker{state{
 		Lowerer: l,
 		relies:  relies,
-		inner:   map[syntax.Node]bool{},
-		maker:   maker{&graph.Test{Name: t.Name, Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}},
+		family:  &family{started: started, ran: map[syntax.Node][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
+		maker:   maker{&graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}},
 		kinds:   kinds{l.meanings, &surface.Rules, surface.Name},
 		now:     flow{paths: []path{{}}, env: &env{}},
 		memory:  newMemory(),
@@ -47,16 +48,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	if t.Framework != "" {
 		w.runners = []string{t.Framework}
 	}
-	for p := t.Parent; p != nil; p = p.Parent {
-		w.test.Name = p.Name + "/" + w.test.Name
-	}
-	if row != nil {
-		w.test.Name += "[" + strconv.Itoa(index) + "]"
-	}
-	for _, s := range t.Scopes {
-		w.test.Container = append(w.test.Container, s.Name)
-	}
-	w.test.Span = w.span(t.Declaration)
+	w.describes(t, row, index)
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.frame = w.globals
 	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}}).run()
@@ -64,11 +56,33 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	if !body.Valid() {
 		body = t.Declaration
 	}
-	w.uncalled(body)
-	w.finish()
-	w.assumed(t.Assumed...)
-	w.test.BuildFlows()
+	w.relies.add(t.Assumed...)
+	w.closes(body)
+	share(w.members, w.perhaps)
+	for _, one := range w.members {
+		one.BuildFlows()
+	}
 	return w
+}
+
+// describes names a test and says where it is.
+func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
+	if row != nil {
+		w.test.Name += "[" + strconv.Itoa(index) + "]"
+	}
+	for _, s := range t.Scopes {
+		w.test.Container = append(w.test.Container, s.Name)
+	}
+	w.test.Span = w.span(t.Declaration)
+}
+
+// closes ends the facts of a test whose code has run.
+func (w *walker) closes(body syntax.Node) {
+	w.members = append(w.members, w.test)
+	w.uncalled(body)
+	w.unused()
+	w.finish()
+	w.assumed()
 }
 
 func (t *trial) run() {
@@ -91,7 +105,7 @@ func (t *trial) run() {
 		id := resolve.Identity{Outcome: resolve.Definite, Decl: t.Scopes[n-1].Node}
 		t.about[t.self] = about{instance: &id}
 	}
-	t.afterwards(func() { t.level(t.Before, t.After) })
+	t.afterwards(t.Declaration, func() { t.level(t.Before, t.After) })
 	t.printed()
 }
 
@@ -286,7 +300,7 @@ func (t *trial) inputsOf(f *frame, rest func()) {
 	t.receive(f)
 	if t.row != nil {
 		for _, c := range t.row.Cells {
-			v := t.cell(c)
+			v := t.cell(c, t.row)
 			t.test.Parameters = append(t.test.Parameters, v)
 			if c.Target.Valid() {
 				t.bind(c.Target, v)
@@ -297,13 +311,13 @@ func (t *trial) inputsOf(f *frame, rest func()) {
 	t.place = outer
 }
 
-func (t *trial) cell(c lifecycle.Cell) *graph.Value {
+func (w *walker) cell(c lifecycle.Cell, row *lifecycle.Row) *graph.Value {
 	var v *graph.Value
 	if c.Value.Valid() {
-		v = t.eval(c.Value)
+		v = w.eval(c.Value)
 	}
 	if v == nil {
-		v = t.made(t.row.At, "text")
+		v = w.made(row.At, "text")
 		v.Raw, v.Unknown = strconv.Quote(c.Text), true
 	}
 	return v
