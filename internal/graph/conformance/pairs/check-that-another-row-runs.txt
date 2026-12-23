@@ -23,8 +23,9 @@ import shop
 @pytest.mark.parametrize('kind', ['a', 'c'])
 def test_price(kind):
     assert shop.price(1) == 2
-    if kind == 'b':
-        assert shop.price(2) == 4
+    if kind != 'b':
+        return
+    assert shop.price(2) == 4
 -- py/control/shop.py --
 def price(x):
     return x * 2
@@ -37,8 +38,9 @@ import shop
 @pytest.mark.parametrize('kind', ['a', 'b'])
 def test_price(kind):
     assert shop.price(1) == 2
-    if kind == 'b':
-        assert shop.price(2) == 4
+    if kind != 'b':
+        return
+    assert shop.price(2) == 4
 -- py/unknown/shop.py --
 def price(x):
     return x * 2
@@ -53,5 +55,6 @@ import shop
 @pytest.mark.parametrize('kind', ['a', os.environ.get('KIND')])
 def test_price(kind):
     assert shop.price(1) == 2
-    if kind == 'b':
-        assert shop.price(2) == 4
+    if kind != 'b':
+        return
+    assert shop.price(2) == 4
