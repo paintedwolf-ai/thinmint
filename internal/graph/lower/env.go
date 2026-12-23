@@ -117,6 +117,9 @@ func (m *memory) hold(h holder, v *graph.Value, depth int) {
 			m.hold(h, d, depth+1)
 		}
 	}
+	if c := m.guards[v]; c != nil {
+		m.hold(h, c, depth+1)
+	}
 }
 
 func (m *memory) held(e *env, v *graph.Value) bool {
@@ -156,6 +159,7 @@ type memory struct {
 	used       int     // the number of slots made
 	temps      []*slot // the temporary ones of the current statement
 	holders    map[*graph.Value][]holder
+	guards     map[*graph.Value]*graph.Value // condition guarding a folded value
 	globals    *frame
 	closures   []*closure
 	handed     []*closure // those that other code may run
@@ -169,6 +173,7 @@ type memory struct {
 // about is what the walk knows of a value and the facts do not say.
 type about struct {
 	stands   *graph.Value // what it stands for, as the result of a call that was entered
+	guarded  *guarded     // value selected by a pure branch condition
 	literal  *syntax.LiteralValue
 	written  bool          // the literal stands where the value is used, and no name leads to it
 	handed   bool          // a collection of literals, written as an argument: only the call has it
@@ -202,7 +207,7 @@ type about struct {
 func newMemory() *memory {
 	return &memory{
 		history: newHistory(), choices: numbers{},
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{}, guards: map[*graph.Value]*graph.Value{},
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},

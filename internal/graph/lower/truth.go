@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -54,8 +55,24 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 		return c.truth, true
 	}
 	v = t.on(p, v)
+	if v == nil {
+		return false, false
+	}
 	if c := p.choiceOf(v); c != nil && c.is == nil && !c.join() {
 		return c.truth, true
+	}
+	if g := t.about[v].guarded; g != nil {
+		if a, ka := t.of(g.thenVal); ka {
+			if b, kb := t.of(g.elseVal); kb && a == b {
+				return a, true
+			}
+		}
+		return false, false
+	}
+	if of := t.about[v].verdict; of != nil && of.step.Kind == frameworks.Type {
+		if is, known := t.instanceOf(p, of); known {
+			return is, true
+		}
 	}
 	if lit := t.about[v].literal; lit != nil {
 		return truthOf(*lit, t.rules.ValueFalsy)
@@ -77,6 +94,11 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 		return right, sure && (known || right == or)
 	case len(v.Args) == 2:
 		a, b := t.on(p, v.Args[0]), t.on(p, v.Args[1])
+		if v.Name == "===" || v.Name == "!==" {
+			if is, known := t.sameIdentity(a, b, v.Name == "==="); known {
+				return is, true
+			}
+		}
 		x, y := t.about[a].literal, t.about[b].literal
 		if x != nil && y != nil {
 			return compare(v.Name, *x, *y)
@@ -85,13 +107,64 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 	return false, false
 }
 
+// sameIdentity evaluates === / !== for null and bool singletons.
+func (t truths) sameIdentity(a, b *graph.Value, eq bool) (is, known bool) {
+	if a == nil || b == nil {
+		return false, false
+	}
+	aNull := t.about[a].literal != nil && t.about[a].literal.Form == "null"
+	bNull := t.about[b].literal != nil && t.about[b].literal.Form == "null"
+	if aNull && bNull {
+		return eq, true
+	}
+	nonNull := func(v *graph.Value) bool {
+		if v == nil || v.Unknown {
+			return false
+		}
+		if lit := t.about[v].literal; lit != nil && lit.Form != "null" {
+			return true
+		}
+		if dec := t.about[v].declared; dec != nil && dec.FullName() != "types.NoneType" {
+			return true
+		}
+		return v.AlwaysTruthy || v.Kind == collectionKind || t.about[v].instance != nil
+	}
+	if aNull && nonNull(b) || bNull && nonNull(a) {
+		return !eq, true
+	}
+	if al, bl := t.about[a].literal, t.about[b].literal; al != nil && bl != nil && al.Form == "bool" && bl.Form == "bool" {
+		return (al.Value == bl.Value) == eq, true
+	}
+	return false, false
+}
+
+// on resolves v on p through path choices, call results, and guarded values.
+func (t truths) on(p *path, v *graph.Value) *graph.Value {
+	for step := 0; v != nil && step < 16; step++ {
+		next := p.on(v)
+		if stands := t.about[next].stands; stands != nil {
+			next = stands
+		} else if g := t.about[next].guarded; g != nil {
+			if is, known := t.of(g.cond); known {
+				if is {
+					next = g.thenVal
+				} else {
+					next = g.elseVal
+				}
+			}
+		}
+		if next == v {
+			break
+		}
+		v = next
+	}
+	return v
+}
+
 // on is what a value is on a path. The result of a call that was entered is what
 // the function had.
 func (w *state) on(p *path, v *graph.Value) *graph.Value {
-	for v = p.on(v); w.about[v].stands != nil; {
-		v = p.on(w.about[v].stands)
-	}
-	return v
+	return (truths{w, p, map[*graph.Value]answered{}}).on(p, v)
 }
 
 // composed says that a value is a condition made of two others.

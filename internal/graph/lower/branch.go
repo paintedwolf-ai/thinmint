@@ -47,6 +47,7 @@ func (b *branching) arms() func() {
 // firstArm tries the arms in order. The default is tried last wherever it is
 // written, and an arm that falls continues in the one written after it.
 func (b *branching) firstArm(arms []syntax.Node) {
+	foldable := b.canFoldArms(arms)
 	entered := make([]flow, len(arms))
 	guards := make([]*graph.Value, len(arms))
 	certain := make([]bool, len(arms)) // no path goes on without the arm
@@ -57,6 +58,9 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			continue
 		}
 		guards[i] = b.condition(arm)
+		if i == 0 && foldable && b.tryFold(arms, guards[0]) {
+			return
+		}
 		if len(arms) == 1 && (chooser{b.walker}).onlyOutput(arm) {
 			b.inert(arm.One(syntax.PartTest), "output_only", guards[i])
 		}
