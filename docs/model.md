@@ -110,7 +110,7 @@ Total live registered facts: **97** (`75` primitive + `10` derivable + `12` repl
 | `same_target` | `(Operation, Operation)` | `unknown` if either `Operation.Target == ""` |
 | `same_inputs` | `(Operation, Operation)` | `unknown` if either operation has unknown/uncomparable arguments |
 | `same_state` | `(Operation, Operation)` | `true` if both calls are closed/pure; `unknown` otherwise |
-| `replaces` | `(Operation, Operation)` | `unknown` if either target is unresolved (`a.PatchTarget == b.Target`) |
+| `replaces` | `(Operation, Operation)` | `true` if the first patches or replaces what the second calls, and the test or a helper of it makes that call; `false` for a call that production code makes; `unknown` if either target is unresolved |
 | `returned_expression` | `(Operation, Value)` | `unknown` if operation summary or returned expression is incomplete |
 | `configured_value` | `(Operation, Value)` | `unknown` if operation or configuration is unknown, arity is not 1, or either operand is non-literal (`false` on async responses or distinct literals) |
 | `iterated_membership` | `(Operation, Loop)` | `unknown` if loop checks or membership target are incomplete |
