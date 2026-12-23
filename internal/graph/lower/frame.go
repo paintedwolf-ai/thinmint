@@ -347,7 +347,7 @@ func (w *walker) passedOn() map[*graph.Value]bool {
 	}
 	for _, all := range w.byObject {
 		for _, s := range all {
-			add(w.now.env.get(s))
+			add(w.now.env.kept(s))
 		}
 	}
 	waits := func(c *closure) bool {

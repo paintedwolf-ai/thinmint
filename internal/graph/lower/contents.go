@@ -8,6 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // A literal collection says what it holds. When code changes it, each place that
@@ -206,6 +207,19 @@ func (w *state) isRecord(n syntax.Node) bool {
 	return id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
 }
 
+// madeOf is the class that a literal states, if it is in the tree.
+func (w *state) madeOf(n syntax.Node) *resolve.Identity {
+	t := n.One(syntax.PartType)
+	if !t.Valid() || !t.One(syntax.PartName).Valid() {
+		return nil
+	}
+	id := w.Identity(t.One(syntax.PartName))
+	if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Class {
+		return nil
+	}
+	return &id
+}
+
 // renew gives every place that holds a literal collection another value. It
 // returns that value, or the same one if there is nothing to replace.
 func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
@@ -238,7 +252,7 @@ func (w spread) forget(v *graph.Value) {
 // placed lists the slots that hold a value here. A slot that may hold it is lost.
 func (w spread) placed(v, by *graph.Value) (out []*slot) {
 	for _, h := range slices.Clone(w.holders[v]) {
-		if w.now.env.get(h.slot) != h.root || slices.Contains(out, h.slot) {
+		if w.now.env.kept(h.slot) != h.root || slices.Contains(out, h.slot) {
 			continue
 		}
 		if h.root == v {
