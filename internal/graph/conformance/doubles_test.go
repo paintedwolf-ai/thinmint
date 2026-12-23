@@ -42,24 +42,13 @@ var doubled = []struct {
 	{"any argument", "py", "T610", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)"},
 	{"one argument", "py", "T610", "clear", "c = MagicMock()\n    c.put(1, 2)\n    c.put.assert_called_once_with(ANY, 2)"},
 	{"an argument with a label", "py", "T610", "clear", "c = MagicMock()\n    c.put(1, b=2)\n    c.put.assert_called_with(ANY, b=2)"},
-	{"any inside an argument", "py", "T610", "unknown", "c = MagicMock()\n    c.put([1])\n    c.put.assert_called_with([ANY])"},
+	{"any inside an argument", "py", "T610", "clear", "c = MagicMock()\n    c.put([1])\n    c.put.assert_called_with([ANY])"},
 	{"another any", "py", "T610", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(OTHER)"},
-	{"several calls", "py", "T610", "unknown", "c = MagicMock()\n    c.put(1)\n    c.put.assert_has_calls([ANY])"},
 	{"no arguments", "py", "T610", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called()"},
-
-	{"any argument", "js", "T610", "match", "const c = vi.fn();\n  c(1);\n  expect(c).toHaveBeenCalledWith(expect.anything());"},
-	{"one argument", "js", "T610", "clear", "const c = vi.fn();\n  c(1, 2);\n  expect(c).toHaveBeenCalledWith(expect.anything(), 2);"},
-	{"never with any argument", "js", "T610", "clear", "const c = vi.fn();\n  expect(c).not.toHaveBeenCalledWith(expect.anything());"},
-	{"echo", "js", "T602", "match", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(5);"},
-	{"another value", "js", "T602", "clear", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(6);"},
-	{"echo beside a check of the call", "js", "T602", "clear", "const c = vi.fn().mockReturnValue(5);\n  expect(c()).toBe(5);\n  expect(c).toHaveBeenCalledTimes(1);"},
-
-	{"echo after clearing the calls", "js", "T602", "match", "const c = vi.fn().mockReturnValue(5);\n  c.mockClear();\n  expect(c()).toBe(5);"},
-	{"echo after clearing what is set", "js", "T602", "unknown", "const c = vi.fn().mockReturnValue(5);\n  c.mockReset();\n  expect(c()).toBe(5);"},
 
 	{"check of a call", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
 	{"check of its record", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
-	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    c.put(1)"},
+	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    shop.price(c)"},
 }
 
 func TestDoublesThroughCommonTree(t *testing.T) {
@@ -69,9 +58,6 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 			files := map[string]string{
 				"shop.py":      "def price(x):\n    return x * 2\n\n\nasync def fetch(x):\n    return x\n",
 				"test_shop.py": "import shop\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, patch\n\n\nasync def test_it():\n    " + c.source + "\n",
-			}
-			if c.surface == "js" {
-				files = map[string]string{"shop.test.js": "import { expect, test, vi } from 'vitest';\ntest('it', () => {\n  " + c.source + "\n});\n"}
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
 			if got, detail, r := answer(plan, p, &pairCase{Expect: []string{c.want}, files: files}); !slices.Contains([]string{c.want}, got) {

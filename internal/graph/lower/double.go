@@ -30,6 +30,7 @@ type standing struct {
 
 	expected []*expectation
 	promises map[*graph.Value]verdict // whether each call of a double gives a promise
+	loose    map[*graph.Value]bool    // the doubles of which some member may be something else
 }
 
 // stage puts doubles in their places and takes them away.
@@ -80,7 +81,7 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 		v := r.effect(s, nil, operands)
 		v.Origin.Total = true
 		r.about[v] = about{answers: true}
-		automatic(v, s)
+		r.automatic(v, s)
 		if s.Row.Settles != "" {
 			r.standing.promises[v] = yes
 		}
@@ -131,11 +132,11 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	case started(s.Gives):
 		d.value = r.made(s.At, "id")
 		r.about[d.value] = about{answers: true, chain: s.Gives}
-		automatic(d.value, s)
+		r.automatic(d.value, s)
 		r.configure(d.value, s, original)
 	default:
 		r.about[v] = about{answers: true, double: d}
-		automatic(v, s)
+		r.automatic(v, s)
 		r.configure(v, s, original)
 	}
 	if s.Row.Original == "not_called" && s.Row.Sets != "binding" && !r.settlesAtOnce(original) {
