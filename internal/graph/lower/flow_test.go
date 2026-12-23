@@ -256,18 +256,20 @@ func TestPathLimit(t *testing.T) {
 func TestPathLimitOfCaughtFailures(t *testing.T) {
 	for _, surface := range []string{"js", "py"} {
 		for name, c := range map[string]struct {
-			handles []draft
+			handles func() []draft
 			cut     bool
 		}{
-			"nothing":  {nil, false},
-			"a check":  {[]draft{on("check", "x")}, true},
-			"a return": {[]draft{returns()}, false}, // these paths end, so no more than one is added for each block
+			"nothing":  {func() []draft { return nil }, false},
+			"a check":  {func() []draft { return []draft{on("check", "x")} }, true},
+			"a return": {func() []draft { return []draft{returns()} }, false}, // these paths end, so no more than one is added for each block
 		} {
-			items := []draft{on("check", "first")}
-			for range 10 {
-				items = append(items, try(st.Block(on("other")), handler(st.Block(c.handles...))))
-			}
-			w := lowered(t, surface, append(items, on("check", "last"))...)
+			w := lowered(t, surface, test(func() drafts {
+				items := drafts{on("check", "first")}
+				for range 10 {
+					items = append(items, try(st.Block(on("other")), handler(st.Block(c.handles()...))))
+				}
+				return append(items, on("check", "last"))
+			})()...)
 			if cut := slices.Contains(w.test.Reasons, "path limit"); cut != c.cut {
 				t.Errorf("%s, %s: cut is %v, want %v", surface, name, cut, c.cut)
 			}

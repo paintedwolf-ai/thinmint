@@ -105,9 +105,6 @@ func (w *ways) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 		p := &l.flow.paths[i]
 		p.last = p.last.then(l.exit)
 		p.seen = w.history.after(p.seen, l.exit)
-		if !l.exit.Implicit {
-			p.plain = w.history.after(p.plain, l.exit)
-		}
 	}
 	w.out = append(w.out, l)
 	w.now.env = w.now.env.push()

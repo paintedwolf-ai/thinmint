@@ -13,13 +13,12 @@ type path struct {
 	known     *choice
 	defers    *deferred
 	seen      int      // stands for the checks and exits so far, in order
-	plain     int      // the same without failures of calls that a handler took
-	mayCatch  bool     // it also stands for paths with such a failure
 	pending   *waiting // the exits that wait while cleanup runs
 	unknown   bool     // the path may not be possible from some point on
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
+	mayCatch  bool     // it also stands for paths on which a handler took the failure of a call
 	turned    *turn
 }
 
@@ -171,9 +170,20 @@ func (f flow) live() bool { return len(f.paths) > 0 }
 type history struct {
 	next map[[2]int]int
 	ids  map[any]int
+	made []sequel     // by number, from 1
+	bare map[int]bare // by number
 }
 
-func newHistory() *history { return &history{next: map[[2]int]int{}, ids: map[any]int{}} }
+// sequel is the event that made one sequence of another, or the number of
+// another sequence that it became one with.
+type sequel struct {
+	of   int
+	what any
+}
+
+func newHistory() *history {
+	return &history{next: map[[2]int]int{}, ids: map[any]int{}, bare: map[int]bare{}}
+}
 
 func (h *history) after(seen int, what any) int {
 	id, ok := h.ids[what]
@@ -186,8 +196,68 @@ func (h *history) after(seen int, what any) int {
 	if !ok {
 		n = len(h.next) + 1
 		h.next[key] = n
+		h.made = append(h.made, sequel{seen, what})
 	}
 	return n
+}
+
+// bare is a sequence without the failures of calls that a handler took. open has
+// the failures that no handler has taken yet.
+type bare struct {
+	of   int
+	open []*graph.Exit
+}
+
+// plain is the number of a sequence without the failures of calls that a handler
+// took. A failure that none took stays, since it ends the test.
+func (h *history) plain(seen int) int {
+	b := h.without(seen)
+	for _, e := range b.open {
+		b.of = h.after(b.of, e)
+	}
+	return b.of
+}
+
+func (h *history) without(seen int) bare {
+	var after []int
+	var out bare
+	for n := seen; n > 0; n = h.made[n-1].of {
+		if known, ok := h.bare[n]; ok {
+			out = known
+			break
+		}
+		after = append(after, n)
+	}
+	for _, n := range slices.Backward(after) {
+		switch what := h.made[n-1].what.(type) {
+		case int:
+			other := h.without(what)
+			if other.of != out.of {
+				out.of = h.after(min(out.of, other.of), max(out.of, other.of))
+			}
+			for _, e := range other.open {
+				if !slices.Contains(out.open, e) {
+					out.open = append(slices.Clone(out.open), e)
+				}
+			}
+		case caught:
+			if what.exit.Implicit {
+				out.open = slices.DeleteFunc(slices.Clone(out.open), func(e *graph.Exit) bool { return e == what.exit })
+			} else {
+				out.of = h.after(out.of, what)
+			}
+		case *graph.Exit:
+			if what.Implicit {
+				out.open = append(slices.Clone(out.open), what)
+			} else {
+				out.of = h.after(out.of, what)
+			}
+		default:
+			out.of = h.after(out.of, what)
+		}
+		h.bare[n] = out
+	}
+	return out
 }
 
 // record adds an event to every path of the current flow.
@@ -202,20 +272,8 @@ func (w *ways) recordOn(p *path, what any) {
 	switch what.(type) {
 	case *graph.Check, *graph.Exit, caught:
 		p.seen = w.history.after(p.seen, what)
-		if !ofCall(what) {
-			p.plain = w.history.after(p.plain, what)
-		}
 		w.changed(nil)
 	}
-}
-
-// ofCall says that an event is the failure of a call, or that one was caught.
-func ofCall(what any) bool {
-	if c, ok := what.(caught); ok {
-		what = c.exit
-	}
-	e, ok := what.(*graph.Exit)
-	return ok && e.Implicit
 }
 
 // on returns what a value is on this path.
@@ -299,12 +357,12 @@ func (w merging) merge(f flow) flow {
 func (w merging) withoutFailures(paths []path) []path {
 	like := func(p path) likeness {
 		k := w.likeness(p, p.known.id())
-		k.seen, k.handled = p.plain, false
+		k.seen, k.handled = w.history.plain(p.seen), false
 		return k
 	}
 	at := map[likeness]int{}
 	for i, p := range paths {
-		if p.seen == p.plain {
+		if p.seen == w.history.plain(p.seen) {
 			at[like(p)] = i
 		}
 	}
@@ -348,7 +406,6 @@ func (w merging) collapse(paths []path) []path {
 		if o.seen != p.seen {
 			o.unknown = true
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
-			o.plain = w.history.after(min(o.plain, p.plain), max(o.plain, p.plain))
 		}
 		o.last, o.known, o.mayCatch = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch
 		o.unknown, o.failed = o.unknown || p.unknown, min(o.failed, p.failed)
