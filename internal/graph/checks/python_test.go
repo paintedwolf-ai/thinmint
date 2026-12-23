@@ -31,6 +31,7 @@ func TestPytestRows(t *testing.T) {
 	t.Parallel()
 	readsSource(t, "py", pythonCall, nil, nil, map[string]reading{
 		"callable": {`pytest.raises(ValueError, f, 1)`, "must_fail(f applied:1 failure:ValueError)"},
+		"deprecated": {`pytest.deprecated_call(f, 1)`, "must_have(f applied:1)?"},
 	})
 	readsSource(t, "py", pythonBlock, nil, nil, map[string]reading{
 		"raises":           {`pytest.raises(ValueError)`, "must_fail(block failure:ValueError)"},
@@ -41,6 +42,8 @@ func TestPytestRows(t *testing.T) {
 		"message or none":  {`pytest.raises(ValueError, match=x)`, "must_fail(block failure:ValueError)?"},
 		"raises checked":   {`pytest.raises(ValueError, check=f)`, "must_fail(block failure:ValueError)?"},
 		"warns":            {`pytest.warns(UserWarning)`, "must_have(block expected:UserWarning)"},
+		"deprecated":       {`pytest.deprecated_call()`, "must_have(block)?"},
+		"says it is":       {`pytest.deprecated_call(match="a+")`, "must_have(block)?"},
 		"numpy warns":      {`testing.assert_warns(UserWarning)`, "must_have(block expected:UserWarning)"},
 		"numpy raises":     {`testing.assert_raises_regex(ValueError, "a+")`, "pattern must_fail(block failure:ValueError expected:a+)"},
 	})
