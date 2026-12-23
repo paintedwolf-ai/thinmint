@@ -46,7 +46,7 @@ func (e *engine) assemble(f *found) *Test {
 		}
 	}
 	e.addRows(t, f)
-	in := &inputs{engine: e, scopes: scopes, gaps: &t.Gaps}
+	in := &inputs{engine: e, scopes: scopes, test: t, gaps: &t.Gaps}
 	t.Inputs = append(in.fields(), in.lazy()...)
 	supplied := rowTargets(t.Rows)
 	for _, s := range scopes {
