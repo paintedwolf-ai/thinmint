@@ -1434,8 +1434,9 @@ or keeps it from being made, a row says so, and without that row the check is un
 In the chain that such a check yields, or any check of one `call`, each link belongs to
 the one expected call: a step with `call`, `arguments` or `count` limits which calls
 count, and one with `sets` says what they give. A `count` in a link takes the place of
-one that the row states as a `value`. `call: replaced` is the member that the double of the
-chain replaces, for a number that follows it as in `shouldReceive("save")->once()`. The
+one that the row states as a `value`. `call: replaced` is what the double of the
+chain replaces, for a number that follows it: the member, as in `shouldReceive("save")->once()`, or
+the `call` that its row describes, as in `Setup(x => x.Save(1)).Verifiable()`. The
 links between the two belong to the expected call as well. A `call` with `refers: declaration` is the name of
 the member, as in `method("save")`. A name that is not constant, no name, two numbers that are
 not a range, or a
