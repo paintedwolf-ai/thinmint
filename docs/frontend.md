@@ -851,7 +851,7 @@ give the true answer or unknown.
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
-| `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
+| `operator.user` | operators, with truth, text, iterate and index, each with a list of methods | Which operators can a type define, and which of its methods may run for each? An empty list says that the names are not known. An operator on an object of a class of the project is then an unresolved call. |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
@@ -977,7 +977,8 @@ depends on the operands:
 | Operands | Facts |
 |---|---|
 | The types are established and built in | The built-in meaning. |
-| A type resolves to a definition in the tree | The operator is a call, and the lowering enters it. |
+| A type resolves to a definition in the tree | If the method checks nothing and changes nothing, as for the last row. Otherwise the operator is an unresolved call. |
+| A type has a base outside the tree | The same, with the assumption that an operator of the base checks and changes nothing. |
 | Not established | The result depends on both operands. A check keeps the kind that was written. The operator may throw. |
 
 In the last case the facts also assume that the operator does not change state

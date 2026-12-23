@@ -157,7 +157,7 @@ rules:
     ::std::pair: tuple
     ::std::tuple: tuple
   value.copies: [record, collection]
-  operator.user: [eq, ne, lt, le, gt, ge, compare, and, or, not, add, sub, mul, div, mod, pos, neg, bit_and, bit_or, bit_xor, bit_not, shl, shr, address, dereference, truth, iterate]
+  operator.user: {eq: [], ne: [], lt: [], le: [], gt: [], ge: [], compare: [], and: [], or: [], not: [], add: [], sub: [], mul: [], div: [], mod: [], pos: [], neg: [], bit_and: [], bit_or: [], bit_xor: [], bit_not: [], shl: [], shr: [], address: [], dereference: [], truth: [], iterate: []}
   call.async: none
   loop.single: item
   binding.success: []

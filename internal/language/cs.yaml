@@ -101,7 +101,7 @@ rules:
     System.ValueTuple: tuple
     System.Tuple: tuple
   value.copies: []
-  operator.user: [eq, ne, lt, le, gt, ge, add, sub, mul, div, mod, shl, shr, ushr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, truth, text, iterate, index]
+  operator.user: {eq: [], ne: [], lt: [], le: [], gt: [], ge: [], add: [], sub: [], mul: [], div: [], mod: [], shl: [], shr: [], ushr: [], bit_and: [], bit_or: [], bit_xor: [], bit_not: [], neg: [], pos: [], not: [], truth: [], text: [], iterate: [], index: []}
   call.async: eager
   loop.single: item
   binding.success: []
