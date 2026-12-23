@@ -21,7 +21,7 @@ import (
 
 // finished lists the surfaces whose pairs must all hold through the common
 // tree.
-var finished = map[string]bool{}
+var finished = map[string]bool{"go": true, "py": true}
 
 // reading is what the common tree gave for the files of one case.
 type reading struct {
