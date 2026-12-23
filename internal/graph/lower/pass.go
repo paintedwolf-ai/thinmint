@@ -31,11 +31,15 @@ func (c call) pass(fn *closure) {
 	parameters := c.passSelf(fn)
 	spread := slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread })
 	left := passing{slices.Clone(c.arguments)}
+	first := func(a argument) bool { return a.label == "" }
 	for _, p := range parameters {
 		name, variadic := parameterName(p), p.Attr(syntax.AttrVariadic)
 		a, ok := left.take(func(a argument) bool { return a.label != "" && a.label == name })
 		if !ok && variadic == "" {
-			a, ok = left.take(func(a argument) bool { return a.label == "" && !a.spread })
+			// What a spread gives can take any place after it.
+			if i := slices.IndexFunc(left.rest, first); i >= 0 && !left.rest[i].spread {
+				a, ok = left.take(first)
+			}
 		}
 		switch {
 		case ok:
@@ -43,7 +47,7 @@ func (c call) pass(fn *closure) {
 		case variadic != "":
 			c.bind(p, c.collected(p, &left))
 		case p.One(syntax.PartDefault).Valid() && !spread:
-			c.bind(p, c.eval(p.One(syntax.PartDefault)))
+			c.bind(p, c.value(p.One(syntax.PartDefault)))
 		default:
 			c.bind(p, nil)
 		}
