@@ -21,6 +21,7 @@ func TestLoad(t *testing.T) {
 	t.Parallel()
 	const head = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nnames:\n"
 	const set = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nsettings: [{file: a.ini, sections: [a]}]\nnames:\n"
+	const marks = "framework: a\nsurfaces: [go]\nbind: [{import: m}]\nsettings: [{file: a.ini, sections: [a]}]\nmarks: {read_by: [get], objects: [a.B], configured: [-m]}\nnames:\n"
 	for _, c := range []struct{ name, checks, lifecycle, err string }{
 		{"rows", head + "  eq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2, type: real}]}", head + "  T: {registers: test, by: call}", ""},
 		{"matcher without a kind", head + "  that: {effect: check, operands: [{matcher: 1}]}", "", ""},
@@ -53,13 +54,14 @@ func TestLoad(t *testing.T) {
 		{"modifiers of a call", "", head + "  T: {registers: test, by: call, modifiers: [public]}", "modifiers belong to a declaration"},
 		{"providers by name", "", head + "  T: {by: annotation, asks: rest, searched: [file]}", ""},
 		{"providers of a call", "", head + "  T: {registers: test, by: call, asks: rest}", "belong to an annotation"},
-		{"marks", "", set + "  T: {by: annotation, marks: {read_by: [get], configured: [-m], given: {mode: auto}}}", ""},
-		{"marks that a project declares", "", set + "  T: {by: annotation, marks: {read_by: [get], declared: {option: marks, by: add, in: [a.py]}}}", ""},
-		{"marks declared without an option", "", set + "  T: {by: annotation, marks: {read_by: [get], declared: {by: add}}}", "option"},
-		{"marks declared without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], declared: {option: marks}}}", "no table states the settings of a"},
-		{"marks that nothing reads", "", set + "  T: {by: annotation, marks: {configured: [-m]}}", "read_by"},
-		{"option without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], configured: [-m]}}", "no table states the settings of a"},
-		{"mark that an option gives, without settings", "", head + "  T: {by: annotation, marks: {read_by: [get], given: {mode: auto}}}", "no table states the settings of a"},
+		{"marks", "", marks + "  T: {by: annotation, marks: {given: {mode: auto}}}", ""},
+		{"marks that a project declares", "", marks + "  T: {by: annotation, marks: {declared: {option: marks, by: add}}}", ""},
+		{"marks declared without an option", "", marks + "  T: {by: annotation, marks: {declared: {by: add}}}", "option"},
+		{"marks declared without settings", "", head + "  T: {by: annotation, marks: {declared: {option: marks}}}", "no table states the settings of a"},
+		{"marks that nothing reads", "", set + "  T: {by: annotation, marks: {declared: {option: marks}}}", "no table states who reads the marks of a"},
+		{"marks read by no member", "", strings.Replace(marks, "read_by: [get], ", "", 1) + "  T: {by: annotation}", "read_by"},
+		{"option without settings", "", strings.Replace(head, "names:", "marks: {read_by: [get], objects: [a.B], configured: [-m]}\nnames:", 1) + "  T: {by: annotation, modifies: [tag]}", "no table states the settings of a"},
+		{"mark that an option gives, without settings", "", head + "  T: {by: annotation, marks: {given: {mode: auto}}}", "no table states the settings of a"},
 		{"option of a convention, without settings", "", head + "  T: {registers: test, by: convention, convention: {kind: function, configured: [names]}}", "no table states the settings of a"},
 		{"settings without sections", "", strings.Replace(set, ", sections: [a]", "", 1) + "  T: {registers: test, by: call}", "sections"},
 		{"settings in two tables", set + "  eq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}]}", set + "  T: {registers: test, by: call}", "another table states the settings of a"},
