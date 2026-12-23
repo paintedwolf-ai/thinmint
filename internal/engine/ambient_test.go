@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -70,5 +71,56 @@ func TestAmbientFollowsWhatAValueIsComputedFrom(t *testing.T) {
 		if got := a.fact("ambient", []any{a.wrap(c.value)}); got != c.want {
 			t.Errorf("%s: %s, want %s", name, got, c.want)
 		}
+	}
+}
+
+func TestAmbientDirectEnvironAssignmentLowered(t *testing.T) {
+	for name, tc := range map[string]struct {
+		src  string
+		want query.Truth
+	}{
+		"same key": {
+			src:  "import os\ndef test_env():\n    os.environ['CI'] = '1'\n    assert os.getenv('CI') == '1'\n",
+			want: query.Unknown,
+		},
+		"different key": {
+			src:  "import os\ndef test_env():\n    os.environ['HOME'] = '/tmp'\n    assert os.getenv('CI') == '1'\n",
+			want: query.True,
+		},
+		"unresolved key": {
+			src:  "import os\ndef test_env(k):\n    os.environ[k] = '1'\n    assert os.getenv('CI') == '1'\n",
+			want: query.Unknown,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			idx := index.New(map[string]bool{"test_env.py": true}, nil)
+			if err := idx.Add("test_env.py", []byte(tc.src)); err != nil {
+				t.Fatal(err)
+			}
+			rev := idx.Open()
+			tests := rev.Tests("test_env.py")
+			if len(tests) != 1 {
+				t.Fatalf("expected 1 test, got %d (failed=%v)", len(tests), rev.Failed())
+			}
+			gt := tests[0]
+			if len(gt.Writes) == 0 {
+				t.Fatalf("expected Test.Writes to record os.environ assignment, got empty")
+			}
+			var read *graph.Value
+			for _, v := range gt.Values {
+				if v.Ambient {
+					read = v
+					break
+				}
+			}
+			if read == nil {
+				t.Fatalf("expected ambient value from os.getenv('CI')")
+			}
+			a := newArena()
+			a.wrap(gt)
+			if got := a.fact("ambient", []any{a.wrap(read)}); got != tc.want {
+				t.Errorf("%s: ambient = %s, want %s", name, got, tc.want)
+			}
+		})
 	}
 }
