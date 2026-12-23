@@ -279,6 +279,11 @@ func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity
 		return q.instance(f, id)
 	case id.Outcome == External && slices.Contains(by.Functions, id.FullName()):
 		return q.identity(first(call.All(syntax.PartArguments))).as(made)
+	case id.Outcome == External && nth == 0 && q.names != nil:
+		if name, ok := q.names.Result(f.tree.Surface().Name, id); ok {
+			return f.outside(f.splitName(name)).as(stated)
+		}
+		return unknown(untyped)
 	case id.Outcome != Definite:
 		return unknown(untyped)
 	case id.Decl.Kind() == syntax.Class && slices.Contains(by.By, language.Call):

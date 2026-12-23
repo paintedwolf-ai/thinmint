@@ -108,6 +108,9 @@ func build(sources map[string][]docload.Source) (*Set, error) {
 			s.tables = append(s.tables, t)
 		}
 	}
+	if errs == nil {
+		errs = s.unbound()
+	}
 	if errs != nil {
 		return nil, errors.Join(errs...)
 	}

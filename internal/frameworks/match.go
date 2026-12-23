@@ -1,6 +1,7 @@
 package frameworks
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -211,6 +212,40 @@ func (s *Set) Ambient(surface, name string) bool {
 		return row == name && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Ambient })
 	})
 	return ok
+}
+
+// Result is the full name of the type that a call of something outside the tree
+// gives. It is false if no row states one, or if the rows of a name do not agree.
+func (s *Set) Result(surface string, callee resolve.Identity) (name string, ok bool) {
+	m, _ := s.Row(surface, callee)
+	for _, rows := range m.checks {
+		for _, r := range rows {
+			if r.ResultType == "" || ok && r.ResultType != name {
+				return "", false
+			}
+			name, ok = r.ResultType, true
+		}
+	}
+	return name, ok
+}
+
+// unbound lists the types of results whose members no table describes.
+func (s *Set) unbound() []error {
+	var errs []error
+	for _, t := range s.tables {
+		for _, name := range sortedNames(t.Checks) {
+			for _, r := range t.Checks[name] {
+				for _, surface := range t.Surfaces {
+					if r.ResultType != "" && !slices.ContainsFunc(s.on(surface), func(o *Table) bool {
+						return slices.ContainsFunc(o.Bind, func(b Binding) bool { return b.Provided == r.ResultType })
+					}) {
+						errs = append(errs, fmt.Errorf("%s: %s: no table on %s is about a provided %s", t.Name, name, surface, r.ResultType))
+					}
+				}
+			}
+		}
+	}
+	return errs
 }
 
 func lastPart(name string) string { return name[strings.LastIndex(name, ".")+1:] }
