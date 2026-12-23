@@ -223,14 +223,13 @@ func describing(o checks.Operand) bool {
 type expectation struct {
 	step     checks.Step
 	double   *graph.Value // whose call it is
-	calls    *graph.Value
 	operands []*graph.Value
 	made     []*graph.Check // by each place that verifies it
 }
 
 // expects notes an expected call. What the double then gives for it is unknown.
 func (r *reading) expects(s checks.Step, calls *graph.Value, operands []*graph.Value) {
-	e := &expectation{step: s, double: calls.Receiver, calls: calls, operands: operands}
+	e := &expectation{step: s, double: calls.Receiver, operands: operands}
 	r.standing.expected = append(r.standing.expected, e)
 	r.record(e)
 	for _, o := range s.Operands {
