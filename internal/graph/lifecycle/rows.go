@@ -160,7 +160,7 @@ func (e *reader) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 		if len(from.At) == 1 && from.At[0].From == "rest" {
 			return e.restRows(r, params)
 		}
-		if at, _ := e.first(r.at, from.At); at.Valid() {
+		if at, _ := e.first(r.at, r.row.Takes, from.At); at.Valid() {
 			if items, ok := e.elements(at); ok {
 				return e.eachRow(items, r, params)
 			}
@@ -175,7 +175,7 @@ func (e *reader) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 
 // restRows reads a call whose arguments are one row, or one row each.
 func (e *reader) restRows(r role, params []syntax.Node) ([]Row, bool) {
-	args, ok := e.rest(r.at, r.row.Rows.At[0])
+	args, ok := e.rest(r.at, r.row.Takes, r.row.Rows.At[0])
 	if !ok {
 		return nil, false
 	}
@@ -219,7 +219,7 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	if r.row.Rows.Reach != "names" {
 		return params, true
 	}
-	at, _ := e.first(r.at, r.row.Rows.Names)
+	at, _ := e.first(r.at, r.row.Takes, r.row.Rows.Names)
 	if !at.Valid() {
 		return nil, false
 	}
@@ -261,7 +261,7 @@ func cells(at syntax.Node, values, targets []syntax.Node) (Row, bool) {
 
 // textRows cuts a table written as text into cells.
 func (e *reader) textRows(r role, params []syntax.Node) ([]Row, bool) {
-	at, _ := e.first(r.at, r.row.Rows.At)
+	at, _ := e.first(r.at, r.row.Takes, r.row.Rows.At)
 	if !at.Valid() || r.row.Rows.Separator == "" {
 		return nil, false
 	}

@@ -90,12 +90,12 @@ func (e *reader) packed(call syntax.Node, reach string) ([]syntax.Node, bool) {
 	if !r.registers("rows") || r.row.Rows == nil || r.row.Rows.Reach != reach || len(r.row.Rows.At) != 1 || r.row.Rows.At[0].From != "rest" {
 		return nil, false
 	}
-	return e.rest(call, r.row.Rows.At[0])
+	return e.rest(call, r.row.Takes, r.row.Rows.At[0])
 }
 
 // rest lists arguments, and is false if they are not all written out.
-func (e *reader) rest(call syntax.Node, s frameworks.Source) ([]syntax.Node, bool) {
-	nodes, open := e.source(call, s)
+func (e *reader) rest(call syntax.Node, takes *frameworks.Takes, s frameworks.Source) ([]syntax.Node, bool) {
+	nodes, open := e.source(call, takes, s)
 	return nodes, !open && !slices.ContainsFunc(call.All(syntax.PartArguments), func(a syntax.Node) bool {
 		return a.Kind() != syntax.Argument || a.Attr(syntax.AttrSpread) != ""
 	})
@@ -105,7 +105,7 @@ func (e *reader) rest(call syntax.Node, s frameworks.Source) ([]syntax.Node, boo
 // without a name takes that of the test.
 func (e *reader) memberRows(r role, params []syntax.Node, f *found) ([]Row, bool) {
 	name := f.decl.Name()
-	at, open := e.first(r.at, r.row.Rows.At)
+	at, open := e.first(r.at, r.row.Takes, r.row.Rows.At)
 	if open {
 		return nil, false
 	}
@@ -170,7 +170,11 @@ func (e *reader) supplied(member syntax.Node) ([]syntax.Node, bool) {
 		if item.Kind() != syntax.Yield || item.Attr(syntax.AttrForm) == "each" || !item.One(syntax.PartValue).Valid() {
 			return nil, false
 		}
-		out = append(out, item.One(syntax.PartValue))
+		value := item.One(syntax.PartValue)
+		if value.Kind() == syntax.Entry { // a row with a key, as in yield 'one' => [1]
+			value = value.One(syntax.PartValue)
+		}
+		out = append(out, value)
 	}
 	return out, len(out) > 0
 }

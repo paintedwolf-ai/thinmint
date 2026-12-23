@@ -148,8 +148,8 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 		e.follow(n, p)
 		return false
 	}
-	if p.parent == nil && ofHandle(roles[0].origin.Bind) {
-		return false // only a test that runs can register what its handle offers
+	if of := roles[0].origin.Bind; p.parent == nil && (ofHandle(of) || ofInstance(of) && roles[0].registers("test")) {
+		return false // only a test that runs can register what its handle or object offers
 	}
 	i := len(roles) - 1 // the last one registers, as with each(rows)(name, body)
 	for i >= 0 && (roles[i].row == nil || roles[i].row.By != "call" || roles[i].registers("rows")) {
@@ -166,14 +166,14 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	case (p.inBody || ofInstance(r.origin.Bind)) && (r.registers("hook") || r.registers("provider")):
 		return false // a hook that a test or another hook registers is part of its body
 	case r.registers("test") || r.registers("factory"):
-		if _, stated, known := e.bodyOf(r); p.parent != nil && known && !stated {
+		if _, stated, known := e.bodyOf(&r); p.parent != nil && known && !stated {
 			return false // a statement of the test around it, such as RSpec's skip
 		}
 		e.callTest(n, r, others, open, p)
 	case r.registers("suite"):
 		e.callSuite(n, r, others, open, p)
 	case r.registers("hook") || r.registers("provider"):
-		body, _, known := e.bodyOf(r)
+		body, _, known := e.bodyOf(&r)
 		p.scope.add(declared{role: r, decl: n, body: body, names: e.names(r, n), mark: p.mark, scope: p.scope})
 		if !known {
 			p.scope.gaps = append(p.scope.gaps, Gap{At: n, Reason: "what a hook or provider runs is not known"})
@@ -242,7 +242,7 @@ const unknownLink = "a link on the registration is not known"
 
 func (e *engine) callTest(n syntax.Node, r role, others []role, open syntax.Node, p place) {
 	r = e.assuming(r)
-	body, stated, known := e.bodyOf(r)
+	body, stated, known := e.bodyOf(&r)
 	f := &found{role: r, decl: n, body: body, others: others, place: p}
 	switch {
 	case !known:
@@ -265,7 +265,7 @@ func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Nod
 	if r.row.Within != nil {
 		return // it runs a class that is found where it stands
 	}
-	body, _, known := e.bodyOf(r)
+	body, _, known := e.bodyOf(&r)
 	if !known || !body.valid() {
 		p.scope.gaps = append(p.scope.gaps, Gap{At: n, Reason: "the tests of a suite are not known"})
 		return
@@ -293,17 +293,22 @@ func (e *reader) assuming(r role) role {
 	if r.row.Rows != nil {
 		places = slices.Concat(places, r.row.Rows.At, r.row.Rows.Names)
 	}
-	if r.check != nil {
-		for _, o := range r.check.Operands {
-			places = append(places, o.At...)
-		}
-	}
 	explained := map[syntax.Node]bool{}
 	for i, at := range places {
-		nodes, _ := e.source(r.at, at)
+		nodes, _ := e.source(r.at, r.row.Takes, at)
 		for _, n := range nodes {
 			if i == 0 || i >= len(r.row.Title) || !symbol(n) {
 				explained[n] = true
+			}
+		}
+	}
+	if r.check != nil {
+		for _, o := range r.check.Operands {
+			for _, at := range o.At {
+				nodes, _ := e.source(r.at, r.check.Takes, at)
+				for _, n := range nodes {
+					explained[n] = true
+				}
 			}
 		}
 	}
@@ -346,7 +351,7 @@ func (e *reader) unexplained(n syntax.Node, label string, explained map[syntax.N
 }
 
 func assumedOf(n syntax.Node, name string) resolve.Assumption {
-	return resolve.Assumption{Reason: "nothing chooses the tests to run by this argument", Name: name, At: n}
+	return resolve.Assumption{Reason: NothingSelects, Name: name, At: n}
 }
 
 // walkCallback walks the function that a call runs for each element.
