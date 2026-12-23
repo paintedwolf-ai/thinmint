@@ -56,13 +56,13 @@ func (r *reading) partsOf(s checks.Step, subject *graph.Value) []conjunct {
 }
 
 // each makes a check of each condition that must hold, as if one stood after the
-// other. For non-fatal checks, paths where an earlier conjunct is known false
+// other. For non-fatal checks, paths where an earlier conjunct does not hold
 // short-circuit and bypass later conjuncts.
 func (r *reading) each(s checks.Step, parts []conjunct) *graph.Value {
 	s.Kind, s.Subject.Node = frameworks.Truthy, syntax.Node{}
 	base := r.fork()
-	bypassed := flow{env: base.push()}
-	for _, p := range parts {
+	var bypassed []flow
+	for i, p := range parts {
 		if !r.now.live() {
 			break
 		}
@@ -70,20 +70,16 @@ func (r *reading) each(s checks.Step, parts []conjunct) *graph.Value {
 		r.check(s, p.holds, nil)
 		p.places(r.test.Checks[from], s.At, r.state)
 		r.parts[s.At] = append(r.parts[s.At], r.test.Checks[from])
-		if !failing(s.Row) && r.now.live() {
-			next := flow{env: r.now.env}
-			for _, path := range r.now.paths {
-				if is, known := r.truth(&path, p.holds); known && !is {
-					bypassed.paths = append(bypassed.paths, path)
-				} else {
-					next.paths = append(next.paths, path)
-				}
+		if !failing(s.Row) && i+1 < len(parts) && r.now.live() {
+			yes, no := r.split(p.holds)
+			if no.live() {
+				bypassed = append(bypassed, no)
 			}
-			r.now = next
+			r.now = yes
 		}
 	}
-	if bypassed.live() {
-		r.now = r.join(base, bypassed, r.now)
+	if len(bypassed) > 0 {
+		r.now = r.join(base, append(bypassed, r.now)...)
 	}
 	return nil
 }

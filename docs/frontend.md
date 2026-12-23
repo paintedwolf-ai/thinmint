@@ -118,7 +118,7 @@ func (p *Program) Type(n syntax.Node) Identity // established type of an express
 func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool)
 func (p *Program) Constant(n syntax.Node) (Constant, bool)
 func (p *Program) Touches(n syntax.Node) Touch // reads, writes and captures inside n
-func (p *Program) Dependencies(path string) []string
+func (p *Program) Visible(surface string) []*syntax.Tree
 
 type Identity struct {
 	Outcome    Outcome       // Definite, External, Unknown
@@ -1841,17 +1841,24 @@ the test records, as for a tag of RSpec. `within` names the class around the tes
 `marks` on an annotation row says that a member of its name without a row is a mark
 that only the project gives a meaning, as with pytest's `mark`. By itself it changes
 nothing, and the test runs on the assumption that no installed plugin acts on it.
-`read_by` lists the members that read marks. Any module of the project can be loaded as
-a plugin, so each is searched for them. `configured` lists the options of the runner that
-select tests by marks. A mark that one of these reads leaves unknown whether the test
-runs. So does any mark if a name there is not constant.
+
+How marks are read is stated once for a framework, as `marks` beside the names of one of
+its tables. `read_by` lists the members that read them. Any module of the project can be
+loaded as a plugin, so each is searched. Such a name can be common, so the object
+counts. `objects` lists the types that have these members or lead to an object that has
+them. If the type is not known, the object counts where the runner calls the code, where
+such code can hand it on by a call, and where it can keep it under a name that the
+object is read from. If the runner's code sets a member whose name is not constant, that
+can be any. `files` lists the names of the files that the runner loads as its own code,
+and `hooks` how the names of the functions begin that it calls. `configured` lists the
+options of the runner that select tests by marks. A mark that one of these reads leaves
+unknown whether the test runs. So does any mark if a name there is not constant.
 
 `declared` on `marks` says how a project declares a mark as its own, which needs no
 assumption: `option` names the option of the runner that lists them, one to a line, in
 the settings of any directory around the test. `by` is a member that code calls with
-that option and a line, and `in` lists the names of the files around the test that can
-do so. The name ends at the first `:` or `(`. A line that is not constant declares
-nothing. What the project's own code does with the mark stays as unknown as before.
+that option and a line, in one of the `files` around the test. The name ends at the first
+`:` or `(`. A line that is not constant declares nothing. What the project's own code does with the mark stays as unknown as before.
 
 A table can state once for its framework the `settings`: the files that the runner reads
 its configuration from. They stand in the order in which it looks for them in one

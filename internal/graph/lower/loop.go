@@ -120,7 +120,6 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent, ofPath: true})
 	}
 	base := l.fork()
-	wasDoubted := slices.ContainsFunc(l.now.paths, func(p path) bool { return p.doubted })
 	none := flow{env: base.push()}
 	if least == 0 {
 		none.paths = slices.Clone(l.now.paths)
@@ -152,18 +151,7 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		}
 	}
 	l.record(&graph.Visit{Loop: l.facts, Iterations: 1})
-	exitsBefore := len(l.out)
 	broken := l.iteration(base, body)
-	// When both 0-iteration and >=1-iteration outcomes reach the loop exit without
-	// leaving the body, a check after the loop is reached regardless of iteration count.
-	if unsure && !wasDoubted && none.live() && l.now.live() && len(l.out) == exitsBefore {
-		for i := range none.paths {
-			none.paths[i].doubted = false
-		}
-		for i := range l.now.paths {
-			l.now.paths[i].doubted = false
-		}
-	}
 	ended := l.join(base, none, l.now)
 	l.now = broken
 	return ended

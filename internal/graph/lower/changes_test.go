@@ -171,9 +171,9 @@ func TestNullCollectionReturn(t *testing.T) {
 }
 
 // Loop uncertainty marks checks whose execution depends on an unproved loop
-// outcome (including a body over an unknown iterable or a nil channel) as
-// unknown under OnModeledPath, without invalidating checks before the loop or
-// checks reached independently by both outcomes.
+// outcome (including a body or continuation after an unknown iterable or a nil
+// channel, which blocks) as unknown under OnModeledPath, without invalidating
+// checks before the loop or checks after a finite iterable.
 func TestLoopUncertaintyPathOrder(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -187,8 +187,10 @@ func TestLoopUncertaintyPathOrder(t *testing.T) {
 		{"check before uncertain loop", "py", "assert first()\nfor x in unknown():\n    return", "", 0, true, true},
 		{"check in uncertain loop body", "py", "for x in unknown():\n    assert x", "", 0, false, false},
 		{"check in nil channel loop body", "go", "for x := range nilChan() {\n    if x != 1 {\n        t.Fatal(x)\n    }\n}", "func nilChan() chan int { return nil }", 0, false, false},
+		{"check after nil channel empty loop", "go", "for range nilChan() {\n}\nif got() != 1 {\n    t.Fatal()\n}", "func nilChan() chan int { return nil }", 0, false, false},
 		{"check after body that exits", "py", "for x in unknown():\n    return\nassert after()", "", 0, false, false},
-		{"both outcomes reach later check", "py", "for x in unknown():\n    pass\nassert after()", "", 0, true, true},
+		{"check after finite argv loop", "py", "import sys\nfor x in sys.argv[1:]:\n    pass\nassert after()", "", 0, true, true},
+		{"nested body doubt preserved when loop must run", "py", "for x in [1]:\n    try:\n        other()\n        return\n    except Exception:\n        pass\nassert after()", "", 0, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			x := testOf(t, c.surface, c.body, c.rest)
@@ -204,11 +206,52 @@ func TestLoopUncertaintyPathOrder(t *testing.T) {
 }
 
 // A non-fatal conjunctive check short-circuits when an earlier operand is false,
-// so the later operand is not recorded on that path.
+// runs both operands when the earlier operand is true, splits paths when the
+// earlier operand is unknown, and preserves post-check reachability in all cases.
 func TestNonFatalConjunctShortCircuit(t *testing.T) {
-	x := testOf(t, "go", "assert.True(t, false && other())", "import \"github.com/stretchr/testify/assert\"")
-	if len(x.Checks) != 1 {
-		t.Fatalf("got %d checks, want 1 (second conjunct bypassed)", len(x.Checks))
+	const rest = "import \"github.com/stretchr/testify/assert\""
+	// 1. Short-circuit control: false && right() bypasses right(), post-check still reached.
+	short := testOf(t, "go", "assert.True(t, false && right())\nassert.True(t, after())", rest)
+	if len(short.Checks) != 2 {
+		t.Fatalf("short-circuit: got %d checks, want 2 (false and after)", len(short.Checks))
+	}
+	if slices.ContainsFunc(short.Operations, func(op *graph.Operation) bool { return op.Name == "right" }) {
+		t.Error("short-circuit: right() should not be evaluated")
+	}
+	if on, known := short.OnModeledPath(short.Checks[1]); !on || !known {
+		t.Errorf("short-circuit: post-check OnModeledPath = (%v, %v), want (true, true)", on, known)
+	}
+
+	// 2. Continuing control: true && right() evaluates and checks right(), post-check reached.
+	cont := testOf(t, "go", "assert.True(t, true && right())\nassert.True(t, after())", rest)
+	if len(cont.Checks) != 3 {
+		t.Fatalf("continuing: got %d checks, want 3 (true, right(), after)", len(cont.Checks))
+	}
+	if !slices.ContainsFunc(cont.Operations, func(op *graph.Operation) bool { return op.Name == "right" }) {
+		t.Error("continuing: right() should be evaluated")
+	}
+	if on, known := cont.OnModeledPath(cont.Checks[2]); !on || !known {
+		t.Errorf("continuing: post-check OnModeledPath = (%v, %v), want (true, true)", on, known)
+	}
+
+	// 3. Unknown guard: left() && right() splits into a path bypassing right() and a path checking it.
+	unk := testOf(t, "go", "assert.True(t, left() && right())\nassert.True(t, after())", rest)
+	if len(unk.Checks) != 3 {
+		t.Fatalf("unknown guard: got %d checks, want 3 (left(), right(), after)", len(unk.Checks))
+	}
+	leftChk, rightChk, afterChk := unk.Checks[0], unk.Checks[1], unk.Checks[2]
+	sawBypass, sawBoth := false, false
+	for _, p := range unk.Paths {
+		hasL, hasR, hasA := slices.Contains(p.Checks, leftChk), slices.Contains(p.Checks, rightChk), slices.Contains(p.Checks, afterChk)
+		if hasL && !hasR && hasA {
+			sawBypass = true
+		}
+		if hasL && hasR && hasA {
+			sawBoth = true
+		}
+	}
+	if !sawBypass || !sawBoth {
+		t.Errorf("unknown guard: sawBypass=%v, sawBoth=%v, want both true", sawBypass, sawBoth)
 	}
 }
 
