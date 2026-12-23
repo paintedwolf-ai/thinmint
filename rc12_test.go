@@ -25,6 +25,7 @@ def test_python_mock_transformed_control():
     cart.total.return_value = 7
     assert double_val(cart.total()) == 14
 
+# Reading such a name raises AttributeError, so the test does not pass.
 def test_misspelled_magicmock_assertion():
     store = MagicMock()
     store.put.asert_called_once_with("k")
@@ -84,8 +85,8 @@ def test_spec_mock_control():
 	if byTest["test_python_mock_transformed_control"]["T602"] {
 		t.Errorf("test_python_mock_transformed_control: unexpected T602 (%v)", byTest["test_python_mock_transformed_control"])
 	}
-	if !byTest["test_misspelled_magicmock_assertion"]["T408"] {
-		t.Errorf("test_misspelled_magicmock_assertion: expected T408, got %v", byTest["test_misspelled_magicmock_assertion"])
+	if byTest["test_misspelled_magicmock_assertion"]["T408"] {
+		t.Errorf("test_misspelled_magicmock_assertion: unexpected T408 (%v)", byTest["test_misspelled_magicmock_assertion"])
 	}
 	if byTest["test_spec_mock_control"]["T408"] {
 		t.Errorf("test_spec_mock_control: spec mock should stay unknown, not report T408 (%v)", byTest["test_spec_mock_control"])
