@@ -17,7 +17,7 @@ type program interface {
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
 	Declares(class syntax.Node) []syntax.Node
 	Type(n syntax.Node) resolve.Identity
-	Dependencies(path string) []string
+	Visible(surface string) []*syntax.Tree
 	Named(of resolve.Identity, name string) resolve.Identity
 	Path(at syntax.Node, text string) resolve.Identity
 }
@@ -29,9 +29,9 @@ type Scan struct {
 	set     *frameworks.Set
 	support map[string][]byte
 
-	mu    sync.Mutex
-	files map[*syntax.Tree]*file
-	calls map[*syntax.Tree]*launching
+	mu     sync.Mutex
+	files  map[*syntax.Tree]*file
+	sights map[string]*sight // by surface
 }
 
 // New prepares a scan. support has the files that are not source, as for the
@@ -41,7 +41,7 @@ func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Sc
 }
 
 func newScan(p program, set *frameworks.Set, support map[string][]byte) *Scan {
-	return &Scan{program: p, set: set, support: support, files: map[*syntax.Tree]*file{}, calls: map[*syntax.Tree]*launching{}}
+	return &Scan{program: p, set: set, support: support, files: map[*syntax.Tree]*file{}, sights: map[string]*sight{}}
 }
 
 // file is what the walk of one file found.
@@ -88,7 +88,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		scopes: map[syntax.Node]*scope{},
 		scan:   s,
 	}
-	e.project = newProject(s.program, s.set, s.support, e.constantText)
+	e.project = newProject(s, e.constantText)
 	top := e.file(t)
 	e.walk(t.Root(), place{scope: top, mark: top.mark.and(top.flag)})
 	out := make([]*Test, len(e.found))
@@ -120,7 +120,6 @@ type engine struct {
 	found        []*found
 	unclassified []Unclassified
 	focused      []*focus
-	launches     map[syntax.Node][]resolve.Assumption // the classes that a call runs as a suite, with what finding that relies on, nil until one is asked for
 }
 
 // found is a registered test before its surroundings are known in full.

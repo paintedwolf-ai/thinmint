@@ -118,7 +118,7 @@ func (p *Program) Type(n syntax.Node) Identity // established type of an express
 func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool)
 func (p *Program) Constant(n syntax.Node) (Constant, bool)
 func (p *Program) Touches(n syntax.Node) Touch // reads, writes and captures inside n
-func (p *Program) Dependencies(path string) []string
+func (p *Program) Visible(surface string) []*syntax.Tree
 
 type Identity struct {
 	Outcome    Outcome       // Definite, External, Unknown

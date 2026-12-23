@@ -16,14 +16,14 @@ import (
 type project struct {
 	program
 	*frameworks.Set
-	support  map[string][]byte
+	scan     *Scan
 	text     func(syntax.Node) (string, bool) // the constant text of an expression
 	reads    map[*frameworks.Marks]markReads
 	declared map[declaring][]string
 }
 
-func newProject(p program, set *frameworks.Set, support map[string][]byte, text func(syntax.Node) (string, bool)) *project {
-	return &project{program: p, Set: set, support: support, text: text, reads: map[*frameworks.Marks]markReads{}, declared: map[declaring][]string{}}
+func newProject(s *Scan, text func(syntax.Node) (string, bool)) *project {
+	return &project{program: s.program, Set: s.set, scan: s, text: text, reads: map[*frameworks.Marks]markReads{}, declared: map[declaring][]string{}}
 }
 
 // markReads is what the project reads of its own marks.
@@ -162,19 +162,12 @@ func (p *project) markReads(t *syntax.Tree, framework string, by *frameworks.Mar
 	if out, ok := p.reads[by]; ok {
 		return out
 	}
-	out := p.readsIn(t.Root(), by.ReadBy)
-	for _, name := range p.Dependencies(t.Path()) {
-		if other, ok := p.Tree(name); ok {
-			source := other.Source(other.Root().Span())
-			if slices.ContainsFunc(by.ReadBy, func(member string) bool { return strings.Contains(source, member) }) {
-				out.add(p.readsIn(other.Root(), by.ReadBy))
-			}
-		}
-	}
+	var out markReads
+	out.add(p.scan.sight(t).marksReadBy(by, p.readsIn))
 	for _, option := range by.Configured {
 		for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
 			for _, f := range p.Settings(framework) {
-				out.add(selected(string(p.support[path.Join(dir, f.File)]), option))
+				out.add(selected(string(p.scan.support[path.Join(dir, f.File)]), option))
 			}
 			if dir == "." || dir == "/" {
 				break

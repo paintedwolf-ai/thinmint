@@ -178,3 +178,18 @@ func TestNamedImportBeforeStaticWildcards(t *testing.T) {
 		t.Errorf("got %s (%s), assumed %v", said(id), id.Reason, id.Assumed)
 	}
 }
+
+func TestVisible(t *testing.T) {
+	t.Parallel()
+	trees, support := parsed(t, map[string]string{"go.mod": "module ex.com/m\n", "b/b.go": "package b\n", "a.go": "package m\n", "c.py": "x = 1\n"})
+	p := New(trees, support, rows{}, nil)
+	for surface, want := range map[string]string{"go": "a.go b/b.go", "py": "c.py", "rb": ""} {
+		var got []string
+		for _, tree := range p.Visible(surface) {
+			got = append(got, tree.Path())
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%s: got %q, want %q", surface, s, want)
+		}
+	}
+}
