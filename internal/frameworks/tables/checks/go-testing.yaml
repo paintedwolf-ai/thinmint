@@ -8,16 +8,16 @@ bind:
 - provided: testing.F
 - provided: testing.TB
 names:
-  Error: {effect: failure, operands: [{message: {rest: 0}}], failure: record}
-  Errorf: {effect: failure, operands: [{message: {rest: 0}}], failure: record}
+  Error: {effect: failure, failure: record, operands: [{message: {rest: 0}}]}
+  Errorf: {effect: failure, failure: record, operands: [{message: {rest: 0}}]}
   Fail: {effect: failure, failure: record}
   # These run runtime.Goexit, so deferred calls still run and no recover stops it.
   FailNow: {effect: failure, failure: end_test}
-  Fatal: {effect: failure, operands: [{message: {rest: 0}}], failure: end_test}
-  Fatalf: {effect: failure, operands: [{message: {rest: 0}}], failure: end_test}
-  Skip: {effect: skip, operands: [{message: {rest: 0}}]}
-  SkipNow: {effect: skip}
-  Skipf: {effect: skip, operands: [{message: {rest: 0}}]}
+  Fatal: {effect: failure, failure: end_test, operands: [{message: {rest: 0}}]}
+  Fatalf: {effect: failure, failure: end_test, operands: [{message: {rest: 0}}]}
+  Skip: {effect: skip, failure: end_test, operands: [{message: {rest: 0}}]}
+  SkipNow: {effect: skip, failure: end_test}
+  Skipf: {effect: skip, failure: end_test, operands: [{message: {rest: 0}}]}
   Log: {effect: output, operands: [{message: {rest: 0}}]}
   Logf: {effect: output, operands: [{message: {rest: 0}}]}
   Setenv: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: test}

@@ -9,20 +9,20 @@ names:
     effect: check
     use: must_fail
     subject: [block, {argument: 1, applied: true}]
-    operands: [{failure: [0, expected_exception], default: builtins.BaseException}]
+    operands: [{failure: [{argument: 0}, {argument: expected_exception}], default: builtins.BaseException}]
     returns: holder
     yields: pytest-raises
     options:
     - at: {argument: match}
-      then: {kind: pattern, syntax: regex, view: message, operands: [{failure: [0, expected_exception], default: builtins.BaseException}, {expected: match}]}
+      then: {kind: pattern, syntax: regex, view: message, operands: [{failure: [{argument: 0}, {argument: expected_exception}], default: builtins.BaseException}, {expected: match}]}
   warns:
     effect: check
     use: must_have
     has: warning
     subject: [block, {argument: 1, applied: true}]
-    operands: [{expected: [0, expected_warning], default: builtins.Warning}]
-  fail: {effect: failure, failure: throw, throws: _pytest.outcomes.Failed, operands: [{message: [0, reason]}, {message: [1, pytrace]}]}
-  skip: {effect: skip, operands: [{message: [0, reason]}, {message: allow_module_level}]}
+    operands: [{expected: [{argument: 0}, {argument: expected_warning}], default: builtins.Warning}]
+  fail: {takes: {names: [reason, pytrace]}, effect: failure, failure: throw, throws: _pytest.outcomes.Failed, operands: [{message: 0}, {message: 1}]}
+  skip: {takes: {names: [reason, allow_module_level]}, effect: skip, failure: throw, throws: _pytest.outcomes.Skipped, operands: [{message: 0}, {message: 1}]}
   # In a test it ends the test, which then counts as an expected failure.
+  xfail: {takes: {names: [reason]}, effect: skip, failure: throw, throws: _pytest.outcomes.XFailed, operands: [{message: 0}]}
   importorskip: {effect: skip, skip_when: unknown}
-  xfail: {effect: skip, operands: [{message: [0, reason]}]}

@@ -231,7 +231,7 @@ func (e *reader) replacing(r role) role {
 		return r
 	}
 	to := r.check.Replaces
-	path, object, member := e.only(r.at, to.Path), e.only(r.at, to.Object), e.only(r.at, to.Member)
+	path, object, member := e.only(r.at, r.check.Takes, to.Path), e.only(r.at, r.check.Takes, to.Object), e.only(r.at, r.check.Takes, to.Member)
 	id := resolve.Identity{}
 	name, constant := "", false
 	switch {
