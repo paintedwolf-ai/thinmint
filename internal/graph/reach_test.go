@@ -18,7 +18,7 @@ func TestReachKeepsUnknownsApart(t *testing.T) {
 	}
 	unknowns[70].Reach[0].Unknown = true
 	open := &Value{Kind: "call", Name: "open", Unknown: true}
-	reach := NewReach(unknowns)
+	reach := newReach(unknowns)
 	for i, u := range unknowns {
 		for j, v := range append(results, open) {
 			reached, uncertain, bounded := reach.At(v).Of(i)

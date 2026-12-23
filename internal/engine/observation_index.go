@@ -158,12 +158,12 @@ func (b *observer) collect(t *graph.Test) {
 	if b.budget <= 0 {
 		a.observationLimit = true
 	}
-	reach, wide := graph.NewReach(t.Unknowns), t.Widest() > graph.VariableExtent
+	wide := t.Widest() > graph.VariableExtent
 	for _, op := range t.Operations {
 		info := b.index[op]
 		touches, supported := make([]graph.Touch, 0, len(op.Results)), true
 		for _, v := range op.Results {
-			touch := reach.At(v)
+			touch := t.Touched(v)
 			reached, uncertain := touch.Any()
 			touches = append(touches, touch)
 			supported = supported && !wide && !reached && !uncertain

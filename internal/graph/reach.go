@@ -8,11 +8,11 @@ import (
 // maxReach bounds the values that one walk follows.
 const maxReach = 4096
 
-// Reach answers for a number of unknowns which of them may have touched a value.
+// reach answers for a number of unknowns which of them may have touched a value.
 // What each unknown reaches is walked once, and so is what a value comes from,
 // however many unknowns there are. It holds for the values as they were when it was
 // made, so it is for tests that are complete.
-type Reach struct {
+type reach struct {
 	touched   map[*Value]bitset // the unknowns that reach a value for sure
 	active    bitset            // the unknowns that reach anything
 	uncertain bitset            // those whose own walk met an unknown value or the bound
@@ -20,7 +20,7 @@ type Reach struct {
 	n         int
 }
 
-// Touch says which unknowns of a Reach touched one value.
+// Touch says which unknowns of a reach touched one value.
 type Touch struct{ reached, uncertain, bounded bitset }
 
 type bitset []uint64
@@ -36,9 +36,9 @@ func (b bitset) add(o bitset) {
 	}
 }
 
-// NewReach walks what the unknowns reach.
-func NewReach(unknowns []*Unknown) *Reach {
-	r := &Reach{touched: map[*Value]bitset{}, n: len(unknowns)}
+// newReach walks what the unknowns reach.
+func newReach(unknowns []*Unknown) *reach {
+	r := &reach{touched: map[*Value]bitset{}, n: len(unknowns)}
 	r.active, r.uncertain, r.bounded = r.bits(), r.bits(), r.bits()
 	for i, u := range unknowns {
 		if u == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) || len(u.Reach) == 0 {
@@ -65,10 +65,10 @@ func NewReach(unknowns []*Unknown) *Reach {
 	return r
 }
 
-func (r *Reach) bits() bitset { return make(bitset, (r.n+63)/64) }
+func (r *reach) bits() bitset { return make(bitset, (r.n+63)/64) }
 
 // At follows what a value comes from. An immutable literal is never reached.
-func (r *Reach) At(v *Value) Touch {
+func (r *reach) At(v *Value) Touch {
 	if v == nil || literal(v) || !r.active.any() {
 		return Touch{}
 	}
@@ -109,19 +109,19 @@ func (t Touch) Any() (reached, uncertain bool) {
 type walked struct {
 	mu       sync.Mutex
 	unknowns []*Unknown
-	reach    *Reach // made when the first asks
+	reached  *reach // made when the first asks
 	at       map[*Value]Touch
 }
 
 func (w *walked) touch(v *Value) Touch {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.reach == nil {
-		w.reach, w.at = NewReach(w.unknowns), map[*Value]Touch{}
+	if w.reached == nil {
+		w.reached, w.at = newReach(w.unknowns), map[*Value]Touch{}
 	}
 	t, ok := w.at[v]
 	if !ok {
-		t = w.reach.At(v)
+		t = w.reached.At(v)
 		w.at[v] = t
 	}
 	return t
@@ -168,7 +168,7 @@ func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
 	if u != nil && u.walked != nil {
 		return u.walked.touch(v).Of(u.place)
 	}
-	return NewReach([]*Unknown{u}).At(v).Of(0)
+	return newReach([]*Unknown{u}).At(v).Of(0)
 }
 
 // Reaches is ReachesDetail without the bound.
@@ -179,11 +179,15 @@ func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
 
 // ReachedState reports whether any call or variable unknown definitely reaches
 // v, or whether that is uncertain.
-func (t *Test) ReachedState(v *Value) (reached, uncertain bool) {
-	if len(t.Unknowns) > 0 && t.Unknowns[0] != nil {
-		if w := t.Unknowns[0].walked; w != nil && slices.Equal(w.unknowns, t.Unknowns) {
-			return w.touch(v).Any()
-		}
+func (t *Test) ReachedState(v *Value) (reached, uncertain bool) { return t.Touched(v).Any() }
+
+// Touched says for each unknown of the test, by its place, whether it reaches v.
+func (t *Test) Touched(v *Value) Touch {
+	if len(t.Unknowns) == 0 {
+		return Touch{}
 	}
-	return NewReach(t.Unknowns).At(v).Any()
+	if u := t.Unknowns[0]; u != nil && u.walked != nil && slices.Equal(u.walked.unknowns, t.Unknowns) {
+		return u.walked.touch(v)
+	}
+	return newReach(t.Unknowns).At(v)
 }
