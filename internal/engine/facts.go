@@ -235,7 +235,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			// An unseen call may or may not check something, so it is never false.
 			// An opaque construct or declaration can hide a call.
 			for _, u := range v.Unknowns {
-				if u.Extent != graph.VariableExtent {
+				if hidesCall(u) {
 					return query.Unknown
 				}
 			}

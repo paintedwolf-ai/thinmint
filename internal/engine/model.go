@@ -13,6 +13,7 @@ import (
 type arena struct {
 	iterations       map[*graph.Loop]iterationProof
 	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
+	open             map[*graph.Test][]*graph.Unknown
 	observationLimit bool
 	edges            int
 	sliceLimit       bool

@@ -213,7 +213,7 @@ func (b *observer) collect(t *graph.Test) {
 // projection or a transformation. Follow each uncertain input once.
 func (b *observer) opaqueUses(t *graph.Test) {
 	byCall := map[*graph.Operation]*graph.Unknown{}
-	for _, u := range t.Unknowns {
+	for _, u := range b.arena.unknowns(t) {
 		if u.Call != nil {
 			byCall[u.Call] = u
 		}

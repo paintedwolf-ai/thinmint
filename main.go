@@ -596,6 +596,13 @@ func describeFrameworks(s *frameworks.Set) string {
 	return b.String()
 }
 
+func callOf(u engine.UnknownEntry) string {
+	if u.Call == "" {
+		return ""
+	}
+	return " " + terminal(u.Call)
+}
+
 func writeFactReport(w io.Writer, rep *engine.FactReport) {
 	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", terminal(rep.Path), terminal(rep.Test), rep.Language, terminal(rep.Span.Path), rep.Span.Line)
 	for _, e := range rep.Entities {
@@ -604,7 +611,7 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 			fmt.Fprintf(w, "  truncated: %s\n", strings.Join(e.TruncatedFacts, ", "))
 		}
 		for _, u := range e.Unknowns {
-			fmt.Fprintf(w, "  unknown: %s (%s, %s:%d)\n", terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
+			fmt.Fprintf(w, "  unknown:%s %s (%s, %s:%d)\n", callOf(u), terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
 		}
 		for _, f := range e.Facts {
 			if f.Arg != "" {
@@ -624,7 +631,7 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 		fmt.Fprintln(w, "\nUnknowns:")
 		for _, u := range rep.Unknowns {
 			if u.Extent != "" {
-				fmt.Fprintf(w, "  %s:%d [%s] %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, terminal(u.Reason))
+				fmt.Fprintf(w, "  %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 			} else {
 				fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
 			}
@@ -711,14 +718,10 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "  unknowns:")
 		for _, u := range rep.Unknowns {
-			call := ""
-			if u.Call != "" {
-				call = " " + terminal(u.Call)
-			}
 			if u.Extent != "" {
-				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, call, terminal(u.Reason))
+				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 			} else {
-				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, call, terminal(u.Reason))
+				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, callOf(u), terminal(u.Reason))
 			}
 		}
 	}
