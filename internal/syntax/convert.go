@@ -551,12 +551,15 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			if x.node == nil {
 				from = x // a group is read like a node
 			}
-			var made []*Draft
+			one := r
 			if r.Cases != nil {
-				i := slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(from, k.When) })
-				made = c.make(from, r.Cases[i])
+				one = r.Cases[slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(from, k.When) })]
+			}
+			var made []*Draft
+			if one == r || one.Is != "" && one.Decode == "" {
+				made = []*Draft{c.build(from, spanOf(x), one)} // its place is that of the item
 			} else {
-				made = []*Draft{c.build(from, spanOf(x), r)}
+				made = c.make(from, one)
 			}
 			if x.node == nil {
 				made = keep(made, c.unread(x, c.ignored(r)))

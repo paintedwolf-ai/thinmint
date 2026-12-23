@@ -415,7 +415,7 @@ kinds:
   shell_command_expression: {is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: "`", space: keyword}}, arguments: {is: argument, parts: {value: {self: true, decode: php_string}}}}}
   string_content: {transparent: none, ignores: {any: the text around it is read whole}}
   escape_sequence: {transparent: none, ignores: {any: the text around it is read whole}}
-  heredoc_body: {opaque: the string reads it}
+  heredoc_body: {transparent: none}
   heredoc_start: {transparent: none}
   heredoc_end: {transparent: none}
   nowdoc_body: {opaque: the string reads it}
