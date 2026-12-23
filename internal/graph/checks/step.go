@@ -52,6 +52,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 		s.gap(s.At, "the matcher is missing")
 	}
 	s.combined()
+	s.decided()
 	if row.Effect == "check" || row.Effect == "comparison" {
 		s.others = c.others
 		c.doubtful(&s)
@@ -510,6 +511,14 @@ func (s *Step) combined() {
 	}
 	if tolerances > 1 && s.Row.Combines == "" {
 		s.Unknown = append(slices.Clone(s.Unknown), "combines")
+	}
+}
+
+// decided drops the doubt about how values compare where only a function does.
+func (s *Step) decided() {
+	if len(s.Operands) > 0 && !slices.ContainsFunc(s.Operands, func(o Operand) bool { return o.Role != frameworks.AsPredicate && o.Role != frameworks.AsMessage }) &&
+		slices.ContainsFunc(s.Operands, func(o Operand) bool { return o.Role == frameworks.AsPredicate }) {
+		s.Unknown = slices.DeleteFunc(slices.Clone(s.Unknown), func(key string) bool { return key == "compares" })
 	}
 }
 

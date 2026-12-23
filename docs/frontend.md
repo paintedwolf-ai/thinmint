@@ -1098,9 +1098,12 @@ such as one with `**kwargs`, has no `names`, and its rows give each place in ful
 `[{argument: 0}, {argument: spec}]`.
 
 Of two alternatives that both fit for certain, one takes the place of the other if it
-states a type wherever the other does, and at one more place. This is how a language
+states a type wherever the other does, and at one more place, or an `integer` where the
+other has a `real`. This is how a language
 chooses an overload. If the more exact one only may fit, both stay. Between two tables
-that have the name, both always stay.
+that have the name, both always stay. A constant that an option of one alternative names
+is what that option says, so it does not fit another that needs a type there. Within one
+alternative that option also keeps out the others for the same argument.
 
 `options` says what an argument changes:
 
@@ -1119,9 +1122,9 @@ Another constant of the same type is another value, and any other name may hold 
 are unknown if that cannot be decided, or if two options that apply disagree. The
 types are those of `takes`, and `failure`: a class of the failure types or an instance
 of one, which is then no `class` or `object`. If options ask for the type of an argument
-and it has none that they name, the argument has no meaning. If `callable` is the only type
-they ask for, the row itself is for every other value, and a value of no known type is
-taken for no function. The check records that assumption.
+and it has none that they name, the argument has no meaning. If they ask for
+one type only, the row itself is for every other. If that type is `callable`, a value of no
+known type is taken for no function, and the check records that assumption.
 
 `matches` stands in place of `is` and is a regular expression, in Go's syntax and not
 anchored, that a text must match. It is only for a rule that the runner documents, and

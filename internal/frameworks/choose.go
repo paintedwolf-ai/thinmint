@@ -151,15 +151,16 @@ func (c Call) matches(position int, group string) answer {
 var settled = [...]answer{Open: maybe, Not: no, Is: yes}
 
 // beats reports whether t states a type wherever o does, and at one more place
-// where o takes anything. That is how a language chooses an overload.
+// where o takes anything or a real for an integer. That is how a language chooses an
+// overload.
 func (t *Takes) beats(o *Takes) bool {
 	more := false
 	for i := range max(len(t.Types), len(o.Types)) {
 		mine, other := t.at(i), o.at(i)
-		if mine == AnyType && other != AnyType {
+		if mine == AnyType && other != AnyType || mine == "real" && other == "integer" {
 			return false
 		}
-		more = more || mine != AnyType && other == AnyType
+		more = more || mine != AnyType && other == AnyType || mine == "integer" && other == "real"
 	}
 	return more
 }
@@ -246,6 +247,7 @@ type rowType[R any] interface {
 // fitting gives the alternatives of one name that a call can mean, and whether
 // one of them fits for certain. Of two that do, the more exact one is meant.
 func fitting[R any, P rowType[R]](alternatives []*R, c Call) (fit []*R, sure bool) {
+	alternatives = slices.DeleteFunc(slices.Clone(alternatives), func(r *R) bool { return named[R, P](alternatives, r, c) })
 	var certain []*R
 	for _, r := range alternatives {
 		if P(r).takes().fits(c) == yes {
@@ -263,6 +265,33 @@ func fitting[R any, P rowType[R]](alternatives []*R, c Call) (fit []*R, sure boo
 		}
 	}
 	return fit, certain != nil
+}
+
+// named reports whether a constant stands where r needs a type, and an option of
+// another alternative names it. That option says what it is, so it is not of the type.
+func named[R any, P rowType[R]](alternatives []*R, r *R, c Call) bool {
+	t := P(r).takes()
+	if t == nil {
+		return false
+	}
+	placed := c.by(t)
+	for i, want := range t.Types {
+		if want == AnyType || want == "object" || placed.Type != nil && placed.Type(i) != "" {
+			continue
+		}
+		at := []Source{{From: "argument", Position: i}}
+		for _, o := range alternatives {
+			if other := P(o).takes(); other == nil || other.at(i) == want || !t.places(other, c.Labels) {
+				continue
+			}
+			if slices.ContainsFunc(P(o).options(), func(x Option[R]) bool {
+				return x.Is != nil && slices.Equal(x.At, at) && x.holds(placed) == yes
+			}) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // choose gives the row for one call: the alternatives that fit, with their
@@ -330,7 +359,7 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 		open := false
 		for _, want := range []answer{yes, maybe} {
 			for _, o := range P(r).options() {
-				if !slices.Contains(o.sets, key) || o.holds(c) != want {
+				if !slices.Contains(o.sets, key) || o.holds(c) != want || want == maybe && o.settled(P(r).options(), c) {
 					continue
 				}
 				now := r
@@ -358,11 +387,19 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 	return &out, unknown
 }
 
+// settled reports whether the value is a constant that another option names, which
+// then says what it is.
+func (o Option[R]) settled(options []Option[R], c Call) bool {
+	return slices.ContainsFunc(options, func(x Option[R]) bool {
+		return x.Is != nil && slices.Equal(x.At, o.At) && x.holds(c) == yes
+	})
+}
+
 // untyped reports whether an argument that is chosen by its type has none that
 // an option names.
 func untyped[R any](options []Option[R], c Call) bool {
 	for _, o := range options {
-		if o.Type == "" || o.only || o.holds(c) != no {
+		if o.Type == "" || o.only || o.holds(c) != no || o.settled(options, c) {
 			continue
 		}
 		same := func(x Option[R]) bool { return x.Type != "" && slices.Equal(x.At, o.At) && x.holds(c) != no }
@@ -439,7 +476,7 @@ func decodeRow[R any, P rowType[R]](n *docload.Node) (*R, error) {
 			return nil, err
 		}
 		options[i].row, options[i].sets = set, o.Then.Keys()
-		options[i].only = o.Type == CallableType && !slices.ContainsFunc(options, func(x Option[R]) bool {
+		options[i].only = o.Type != "" && !slices.ContainsFunc(options, func(x Option[R]) bool {
 			return x.Type != "" && x.Type != o.Type && slices.Equal(x.At, o.At)
 		})
 	}

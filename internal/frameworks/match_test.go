@@ -225,6 +225,81 @@ names:
 	}
 }
 
+// A constant that an option names has no other type. A constant that none names may.
+func TestOptionsByNameAndType(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [kt]
+bind: [{import: m}]
+names:
+  rows:
+    effect: check
+    kind: equal
+    options:
+    - {at: {argument: 1}, is: [{name: m.Kind.Field}], then: {kind: contains}}
+    - {at: {argument: 1}, type: class, then: {kind: prefix}}
+`, "")
+	m, _ := s.Row("kt", external("m", "rows"))
+	for name, c := range map[string]struct {
+		x       Value
+		kind    Kind
+		unknown []string
+	}{
+		"named":                 {Value{Present: true, Name: "m.Kind.Field"}, Contains, nil},
+		"another of its type":   {Value{Present: true, Name: "m.Kind.Method"}, "", []string{"kind"}},
+		"a class":               {Value{Present: true, Name: "m.Kind", Type: "class"}, "", []string{"kind"}},
+		"a value of other type": {Value{Present: true, Known: true, Type: "integer", Constant: Constant{"number", "3"}}, "", []string{"kind"}},
+		"absent":                {Value{Known: true}, Equal, nil},
+	} {
+		r, unknown := m.Check(Call{Value: func(Source) Value { return c.x }})
+		if r.Kind != c.kind || !slices.Equal(unknown, c.unknown) {
+			t.Errorf("%s: got kind %q unknown %v", name, r.Kind, unknown)
+		}
+	}
+}
+
+// The same holds between alternatives: the constant is no text, so the message is ruled out.
+func TestAlternativesByName(t *testing.T) {
+	t.Parallel()
+	s := set(t, `framework: a
+surfaces: [java]
+bind: [{import: m}]
+names:
+  starts:
+  - {takes: {types: [any, text]}, effect: check, kind: prefix}
+  - takes: {count: [2]}
+    effect: check
+    kind: unknown
+    options:
+    - {at: {argument: 1}, is: [{name: m.Case.Exact}], then: {kind: contains}}
+    - {at: {argument: 1}, is: [{name: m.Form.Whole}], then: {kind: suffix}}
+`, "")
+	m, _ := s.Row("java", external("m", "starts"))
+	for name, c := range map[string]struct {
+		x    Value
+		kind Kind
+		open bool
+	}{
+		"named":              {Value{Present: true, Name: "m.Case.Exact"}, Contains, false},
+		"of another type":    {Value{Present: true, Name: "m.Form.Whole"}, Suffix, false},
+		"another constant":   {Value{Present: true, Name: "m.Case.Other"}, "", true},
+		"alias elsewhere":    {Value{Present: true, Name: "ours.Exact"}, "", true},
+		"a text":             {Value{Present: true, Known: true, Type: "text", Constant: Constant{"text", "why"}}, Prefix, false},
+		"variable":           {Value{Present: true}, "", true},
+		"of a type not text": {Value{Present: true, Type: "object"}, "", true},
+	} {
+		r, unknown := m.Check(Call{Count: 2, Type: func(i int) ArgumentType {
+			if i == 1 {
+				return c.x.Type
+			}
+			return ""
+		}, Value: func(Source) Value { return c.x }})
+		if r.Kind != c.kind || slices.Contains(unknown, "kind") != c.open {
+			t.Errorf("%s: got kind %q unknown %v", name, r.Kind, unknown)
+		}
+	}
+}
+
 func TestAlternatives(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a
@@ -319,6 +394,8 @@ func TestMoreExactAlternative(t *testing.T) {
 	const loose = "{takes: {count: [2]}, effect: check, kind: contains}"
 	const exact = "{takes: {count: [2], types: [text]}, effect: check, kind: pattern}"
 	const other = "{takes: {count: [2], types: [any, text]}, effect: check, kind: prefix}"
+	const whole = "{takes: {count: [2], types: [integer]}, effect: check, kind: pattern}"
+	const real = "{takes: {count: [2], types: [real]}, effect: check, kind: prefix}"
 	given := func(list ...ArgumentType) Call {
 		return Call{Count: 2, Type: func(i int) ArgumentType { return list[i] }}
 	}
@@ -334,6 +411,9 @@ func TestMoreExactAlternative(t *testing.T) {
 		"the exact one does not": {[]string{"  has: [" + loose + ", " + exact + "]\n"}, given("list", "real"), Contains, false},
 		"neither is more exact":  {[]string{"  has: [" + exact + ", " + other + "]\n"}, given("text", "text"), "", true},
 		"one beats two":          {[]string{"  has: [" + loose + ", " + exact + ", " + other + ", {takes: {count: [2], types: [text, text]}, effect: check, kind: suffix}]\n"}, given("text", "text"), Suffix, false},
+		"whole before real":      {[]string{"  has: [" + real + ", " + whole + "]\n"}, given("integer", "text"), Pattern, false},
+		"a real is no whole":     {[]string{"  has: [" + real + ", " + whole + "]\n"}, given("real", "text"), Prefix, false},
+		"a number of no type":    {[]string{"  has: [" + real + ", " + whole + "]\n"}, given("", "text"), "", true},
 		"in two tables":          {[]string{"  has: [" + loose + "]\n", "  has: [" + exact + "]\n"}, given("text", "real"), "", true},
 	} {
 		files := map[string]string{}

@@ -46,6 +46,7 @@ names:
   named: {takes: {names: [first, second, delta]}, effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}, {tolerance: 2}]}
   that: [{takes: {types: [any, matcher]}, effect: check, subject: {argument: 0}, operands: [{matcher: 1, group: m}]}, {takes: {count: [2], types: [any, text]}, effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}]
   finds: {effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 0}, type: callable, then: {operands: [{predicate: 0}]}}]}
+  filters: {effect: check, kind: contains, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 0}, type: text, then: {compares: [culture]}}, {at: {argument: 1}, type: callable, then: {subject: {argument: 0}, operands: [{predicate: 1}]}}]}
   compared: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{expected: 0}], options: [{at: {argument: 2}, is: [{name: m.Mode.Fold}], then: {kind: equal, compares: [ignores_case]}}, {at: {argument: 2}, is: [{name: m.Mode.Exact}], then: {kind: equal}}]}
   unequal: {effect: check, kind: not_equal, subject: {argument: 1}, operands: [{expected: 0}]}
   same: {effect: check, kind: identity, subject: {argument: 1}, operands: [{expected: 0}]}
@@ -506,6 +507,8 @@ func TestRead(t *testing.T) {
 		"overload with a text":            {on("call.that", x(), text("why")), "truthy(x message:why)"},
 		"overload with either":            {on("call.that", x(), st.Name("y")), "(x)?"},
 		"option for a function":           {on("call.finds", lambda(num("1")), x()), "contains(x predicate:lambda)"},
+		"how a function compares":         {on("call.filters", x(), lambda(num("1"))), "contains(x predicate:lambda)"},
+		"how a value compares":            {on("call.filters", st.Name("y"), x()), "contains(x expected:y)? assumed"},
 		"option for no function":          {on("call.finds", num("3"), x()), "contains(x expected:3)"},
 		"option for a value of no type":   {on("call.finds", st.Name("y"), x()), "contains(x expected:y) assumed"},
 		"option by the name of a value":   {on("call.compared", num("3"), x(), st.Dot(st.Dot(st.Name("m"), "Mode"), "Fold")), "equal ignores_case(x expected:3)"},
