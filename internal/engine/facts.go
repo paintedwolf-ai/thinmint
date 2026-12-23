@@ -852,23 +852,10 @@ func recordingOps(v, double *graph.Value) (map[*graph.Operation]struct{}, bool) 
 	return ops, true
 }
 
-// directCallTo reports whether op is a direct call to the exact double da
-// (not a helper that merely received da, and not a sibling member sharing a
-// parent receiver).
+// directCallTo reports whether op is a single, non-loop direct call whose
+// resolved callee is the exact double da.
 func directCallTo(op *graph.Operation, da *graph.Value) bool {
-	if op == nil || da == nil {
-		return false
-	}
-	return slices.ContainsFunc(op.Results, func(r *graph.Value) bool {
-		if r == nil {
-			return false
-		}
-		if r.Receiver == da {
-			return true
-		}
-		return da.Kind == "member" && da.Name != "" && len(da.Args) > 0 &&
-			r.Receiver == da.Args[0] && strings.HasSuffix(op.Name, "."+da.Name)
-	})
+	return op != nil && da != nil && !op.InLoop && op.Callee == da
 }
 
 // sameRecording reports whether recorded value a observes the same single

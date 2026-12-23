@@ -517,9 +517,11 @@ type Operation struct {
 	Membership       *Membership
 	Summary          *Summary
 	Returned         *Value
+	Callee           *Value
 	Configuration    *Operation
 	Replacement      *Replacement // of a call that puts a double in the place of a function
 	AsyncResponse    bool
+	InLoop           bool
 	Span
 	Name, Target, StableTarget, PatchTarget     string
 	Results, Arguments                          []*Value

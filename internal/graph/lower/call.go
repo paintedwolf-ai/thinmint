@@ -385,7 +385,14 @@ func (c call) construct(class syntax.Node) *graph.Value {
 
 // operation records a call and its result.
 func (c call) operation() *graph.Value {
-	op := &graph.Operation{Span: c.span(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
+	op := &graph.Operation{
+		Span:      c.span(c.at),
+		Name:      nameOf(c.at),
+		Callee:    c.callee,
+		InLoop:    inLoopRegion(c.region),
+		Arguments: c.values(),
+		Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block,
+	}
 	c.test.Operations = append(c.test.Operations, op)
 	c.region.Operations = append(c.region.Operations, op)
 	v := c.derived(c.at, "call", c.values()...)
@@ -403,6 +410,15 @@ func (c call) operation() *graph.Value {
 func (w *state) names(n syntax.Node) bool {
 	of := w.Identity(n)
 	return of.Outcome == resolve.External || of.Outcome == resolve.Definite && (of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class)
+}
+
+func inLoopRegion(r *graph.Region) bool {
+	for ; r != nil; r = r.Parent {
+		if r.Kind == "loop" {
+			return true
+		}
+	}
+	return false
 }
 
 // nameOf writes a callee of names alone in full, such as shop.price, and of any
