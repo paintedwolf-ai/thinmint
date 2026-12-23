@@ -1480,3 +1480,22 @@ constant: 3
 LIMIT = 3
 n = globals()["LIMIT"].bit_length()
 print(LIMIT) #? LIMIT
+
+=== result of a function that is replaced by its name
+kinds: text
+today: unknown
+--- t.py
+import shop
+setattr(shop, "limit", str)
+n = shop.limit() #? n
+--- shop.py
+def limit() -> int: return 1
+
+=== result of a function that is not replaced by its name
+kinds: integer
+--- t.py
+import shop
+setattr(shop, "other", str)
+n = shop.limit() #? n
+--- shop.py
+def limit() -> int: return 1

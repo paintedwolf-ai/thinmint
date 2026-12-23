@@ -85,6 +85,27 @@ func (q *naming) setOnUnknown(b Binding) []syntax.Node {
 	return out
 }
 
+// replaceable adds to a function, a class or an import the places that may put
+// something else under its name in a module or class.
+func (q *naming) replaceable(f *file, id Identity) Identity {
+	var at []syntax.Node
+	if home := id.Binding.Scope; home.Valid() && home.Kind() == syntax.Module {
+		at = saidBy(q.outsideWrites(home, id.Binding.Name))
+	}
+	return q.unplaced(f, id.rewritten(at))
+}
+
+// unplaced adds those that state no object that is known, or the name only as text.
+func (q *naming) unplaced(f *file, id Identity) Identity {
+	b := id.Binding
+	var at []syntax.Node
+	if b.Scope.Valid() && (b.Scope.Kind() == syntax.Module && f.rules.ImportPath.By == language.Package || b.Scope.Kind() == syntax.Class && f.swaps()) {
+		at = q.setOnUnknown(b)
+	}
+	named, assumed := q.setByName(b, false)
+	return id.rewritten(append(at, named...)).assuming(assumed)
+}
+
 // setByName lists the places that may give a member another value through its
 // name, as setattr(shop, "LIMIT", 5) and globals()["LIMIT"] = 5 do. One that
 // states neither the name nor the object could set any member, which the answer
