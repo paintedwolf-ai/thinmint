@@ -34,6 +34,8 @@ type ownerFrame struct {
 	roots  map[string]string // nil inside a predicate
 	types  [8]string
 	owners [8]owner
+	places [8]place
+	made   *int // how many variables have a number
 }
 
 // walk resolves a reference to its type, its owner, and the type that holds
@@ -78,6 +80,8 @@ func (f *ownerFrame) bind(e *expression) ownerFrame {
 		own = owner{}
 	}
 	next.owners[e.slot] = own
+	*f.made++
+	next.places[e.slot] = place{variable: *f.made}
 	return next
 }
 
@@ -89,6 +93,9 @@ type universal struct {
 	owner          owner
 	span           Span   // where the rule, or the calling predicate, relies on it
 	via            string // predicate that states it, when reached through a call
+	element        int    // the variable that stands for a check
+	ways           []way  // how a check can refute it
+	apart          string // a value that a guard is about, and this is not
 }
 
 type universalKey struct {
@@ -99,7 +106,7 @@ type universalKey struct {
 // requireCompleteness rejects a rule that draws a conclusion about every check
 // without requiring the Test that owns them to be complete.
 func (c *compiler) requireCompleteness(roots map[string]string, r Rule, sel *expression) {
-	outer := ownerFrame{reg: c.reg, roots: roots}
+	outer := ownerFrame{reg: c.reg, roots: roots, made: &c.variables}
 	inner := outer.bind(sel)
 	for _, u := range c.universals(&inner, sel.args[1], false) {
 		onTest := roots["test"] == "Test" && u.owner == owner{known: true, root: "test", slot: -1}
@@ -111,6 +118,8 @@ func (c *compiler) requireCompleteness(roots map[string]string, r Rule, sel *exp
 			what += " in " + u.via
 		}
 		switch {
+		case u.apart != "":
+			panic(issue{u.span, what + " is not shown to ask only about " + u.apart + ", use about: checks"})
 		case !u.owner.known:
 			panic(issue{u.span, what + " has no Test to require complete"})
 		case !onTest:
@@ -130,7 +139,7 @@ func (c *compiler) universals(f *ownerFrame, e *expression, negated bool) []univ
 	add := func(found ...universal) {
 		for _, u := range found {
 			same := func(v universal) bool {
-				return v.op == u.op && v.collection == u.collection && v.owner == u.owner
+				return v.op == u.op && v.collection == u.collection && v.owner == u.owner && v.span == u.span && v.element == u.element
 			}
 			if !slices.ContainsFunc(out, same) {
 				out = append(out, u)
@@ -140,16 +149,35 @@ func (c *compiler) universals(f *ownerFrame, e *expression, negated bool) []univ
 	switch e.op {
 	case "all", "any":
 		var guards []owner
+		type valueGuard struct {
+			owner
+			place
+			name string
+		}
+		var values []valueGuard
 		for _, a := range e.args {
 			add(c.universals(f, a, negated)...)
 			if e.op == "all" && !negated && a.op == "complete" {
 				_, _, own := f.walk(a.args[0])
-				guards = append(guards, own)
+				if a.name == "result" {
+					values = append(values, valueGuard{own, f.place(a.args[0]), refName(a.args[0])})
+				} else {
+					guards = append(guards, own)
+				}
 			}
 		}
 		out = slices.DeleteFunc(out, func(u universal) bool {
-			return u.owner.known && slices.Contains(guards, u.owner)
+			return u.owner.known && (slices.Contains(guards, u.owner) || slices.ContainsFunc(values, func(g valueGuard) bool {
+				return g.owner == u.owner && u.asksAbout(g.place)
+			}))
 		})
+		for i := range out {
+			for _, g := range values {
+				if g.owner == out[i].owner {
+					out[i].apart = g.name
+				}
+			}
+		}
 	case "not":
 		return c.universals(f, e.args[0], !negated)
 	case "compare":
@@ -160,14 +188,17 @@ func (c *compiler) universals(f *ownerFrame, e *expression, negated bool) []univ
 		}
 	case "exists", "none", "every", "count":
 		_, holder, own := f.walk(e.args[0])
+		inner := f.bind(e)
 		if e.op == "count" || (e.op == "exists") == negated {
 			op := e.op
 			if negated {
 				op = "negated " + op
 			}
-			add(hidden(universal{op: op, owner: own, span: e.span}, holder, e.args[0])...)
+			for _, u := range hidden(universal{op: op, owner: own, span: e.span}, holder, e.args[0]) {
+				u.element, u.ways = inner.places[e.slot].variable, c.ways(&inner, e.args[1], e.op == "every")
+				add(u)
+			}
 		}
-		inner := f.bind(e)
 		if e.op == "count" {
 			// A comparison can bound a count from either side.
 			add(c.universals(&inner, e.args[1], true)...)
@@ -177,6 +208,10 @@ func (c *compiler) universals(f *ownerFrame, e *expression, negated bool) []univ
 		}
 		add(c.universals(&inner, e.args[1], negated)...)
 	case "call":
+		var arguments []place
+		for _, a := range e.args {
+			arguments = append(arguments, f.place(a))
+		}
 		for _, u := range c.predicateUniversals(e.name, negated) {
 			if u.via == "" {
 				u.via = e.name
@@ -185,6 +220,7 @@ func (c *compiler) universals(f *ownerFrame, e *expression, negated bool) []univ
 			if u.owner.known && u.owner.slot >= 0 {
 				u.owner = f.argumentOwner(u.owner, e.args[u.owner.slot])
 			}
+			u.ways = given(u.ways, arguments)
 			add(u)
 		}
 	}
@@ -203,10 +239,11 @@ func (c *compiler) predicateUniversals(name string, negated bool) []universal {
 	if body == nil {
 		return nil
 	}
-	f := ownerFrame{reg: c.reg}
+	f := ownerFrame{reg: c.reg, made: &c.variables}
 	for i, typ := range c.signatures[name] {
 		f.types[i] = typ
 		f.owners[i] = owner{known: true, derived: true, slot: i}
+		f.places[i] = place{variable: -i - 1}
 	}
 	c.hidden[key] = c.universals(&f, body, negated)
 	return c.hidden[key]
