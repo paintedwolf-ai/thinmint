@@ -26,7 +26,7 @@ func (e *reader) addRows(t *Test, f *found) {
 		if r.row == nil || r.row.Rows == nil && !r.unknownField("rows") {
 			continue
 		}
-		if made, ok := e.generated(r); ok {
+		if made, ok := generatedRows(e, r); ok {
 			f.made = append(f.made, made...)
 			continue
 		}
@@ -178,9 +178,10 @@ func (e *reader) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 	return nil, false
 }
 
-// generated lists the parameters that the framework fills with values it makes. It
-// fails if fewer values than parameters leave open which ones they fill.
-func (e *reader) generated(r sourced) ([]syntax.Node, bool) {
+// generatedRows lists the parameters that the framework fills with values it makes.
+// It fails if fewer values than parameters, mixed positional/keyword strategies, or
+// variadic/defaulted parameters leave open which ones they fill.
+func generatedRows(e *reader, r sourced) ([]syntax.Node, bool) {
 	if r.around || r.unknownField("rows") || r.row.Rows.Source != "generated" || len(r.row.Rows.At) != 1 {
 		return nil, false
 	}
@@ -188,15 +189,16 @@ func (e *reader) generated(r sourced) ([]syntax.Node, bool) {
 	if !ok || len(values) == 0 || slices.ContainsFunc(r.params, func(p syntax.Node) bool { return p.One(syntax.PartDefault).Valid() }) {
 		return nil, false
 	}
+	varies := func(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) != "" }
 	switch r.row.Rows.Reach {
 	case "position":
-		varies := func(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) != "" }
-		return r.params, len(values) == len(r.params) && !slices.ContainsFunc(r.params, varies)
+		labeled := func(v syntax.Node) bool { return v.Parent().Kind() == syntax.Argument && v.Parent().Label() != "" }
+		return r.params, len(values) == len(r.params) && !slices.ContainsFunc(r.params, varies) && !slices.ContainsFunc(values, labeled)
 	case "names":
 		var out []syntax.Node
 		for _, v := range values {
 			p := parameterNamed(r.params, v.Parent().Label())
-			if !p.Valid() {
+			if !p.Valid() || varies(p) {
 				return nil, false
 			}
 			out = append(out, p)
