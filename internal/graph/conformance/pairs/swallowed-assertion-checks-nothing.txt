@@ -2,7 +2,7 @@ obligation: "A failure that the test raises and catches itself cannot fail the t
 pairs:
 - surface: py
   rule: T702
-  positive: {expect: [match], fails: LC07}
+  positive: {expect: [match]}
   control: {expect: [clear]}
   unknown: {expect: [unknown]}
 -- py/positive/prod.py --
