@@ -34,11 +34,11 @@ func (q *importing) stating(f *file, name string, r role, at syntax.Node) Identi
 		}
 		return unknown(absent) // a wildcard does not pass it on
 	}
-	id, open, ok := q.supplied(f, f.passes, name, r, syntax.Node{})
+	got := q.supplied(f, f.passes, name, r, syntax.Node{})
 	switch {
-	case ok:
-		return id
-	case len(open) > 0, len(f.tree.Losses()) > 0:
+	case got.ok:
+		return got.id
+	case len(got.open) > 0, len(f.tree.Losses()) > 0:
 		return unknown(unsure)
 	}
 	return unknown(absent)

@@ -31,6 +31,7 @@ type Scan struct {
 
 	mu    sync.Mutex
 	files map[*syntax.Tree]*file
+	calls map[*syntax.Tree]*launching
 }
 
 // New prepares a scan. support has the files that are not source, as for the
@@ -40,7 +41,7 @@ func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Sc
 }
 
 func newScan(p program, set *frameworks.Set, support map[string][]byte) *Scan {
-	return &Scan{program: p, set: set, support: support, files: map[*syntax.Tree]*file{}}
+	return &Scan{program: p, set: set, support: support, files: map[*syntax.Tree]*file{}, calls: map[*syntax.Tree]*launching{}}
 }
 
 // file is what the walk of one file found.
@@ -85,6 +86,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 	e := &engine{
 		reader: &reader{program: s.program, Set: s.set, byName: map[string][]provision{}, searches: map[string][]string{}, calls: map[string]map[string]bool{}},
 		scopes: map[syntax.Node]*scope{},
+		scan:   s,
 	}
 	e.project = newProject(s.program, s.set, s.support, e.constantText)
 	top := e.file(t)
@@ -113,6 +115,7 @@ type reader struct {
 // engine collects the tests of a file with their scopes.
 type engine struct {
 	*reader
+	scan         *Scan
 	scopes       map[syntax.Node]*scope // files and classes, also those of other files
 	found        []*found
 	unclassified []Unclassified
