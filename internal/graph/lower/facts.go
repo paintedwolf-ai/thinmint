@@ -89,6 +89,53 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 		v.Type = "number"
 	}
 	w.about[v] = known
+	w.states(v, t)
+}
+
+// states notes the type outside the project that a function declares for v.
+func (w *walker) states(v *graph.Value, t syntax.Node) {
+	if t.Valid() && t.Kind() == syntax.Type {
+		if form := t.Attr(syntax.AttrForm); form != "" && form != "named" || t.Has(syntax.IsNullable) {
+			return
+		}
+		t = t.One(syntax.PartName)
+	}
+	if !t.Valid() {
+		return
+	}
+	if id := w.Identity(t); id.Outcome == resolve.External {
+		known := w.about[v]
+		known.declared = &id
+		w.about[v] = known
+	}
+}
+
+// ofLanguage is the type of a value that the language itself has, whose methods
+// the project cannot change.
+func (w *state) ofLanguage(v *graph.Value) (resolve.Identity, bool) {
+	known := w.about[v]
+	rules := w.rules
+	if v == nil || v.Unknown {
+		return resolve.Identity{}, false
+	}
+	if known.declared != nil {
+		return *known.declared, slices.Contains(rules.ImportImplicit.Modules, known.declared.Module)
+	}
+	if known.literal == nil {
+		return resolve.Identity{}, false
+	}
+	var out resolve.Identity
+	for name, kinds := range rules.ValueTypes {
+		module, member, inside := strings.Cut(name, ".")
+		if !inside || !slices.Equal(kinds, []string{known.literal.Form}) || !slices.Contains(rules.ImportImplicit.Modules, module) {
+			continue
+		}
+		if out.Module != "" {
+			return resolve.Identity{}, false // it may have either type
+		}
+		out = resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{member}}
+	}
+	return out, out.Module != ""
 }
 
 // builtIn is what the values of a named type are, in the words of the language
