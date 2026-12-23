@@ -452,9 +452,6 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 				t.Fatalf("exit %d, want %d\nstderr:\n%s\nstdout:\n%s", code, tc.wantExit, stderr, out)
 			}
 			r := decodeGateReport(t, out)
-			if r.Run.Tests != tc.wantAfterTests {
-				t.Errorf("after-change Tests = %d, want %d", r.Run.Tests, tc.wantAfterTests)
-			}
 			var gotReason string
 			hasShop := false
 			for _, u := range r.Run.UnanalyzedPaths {
@@ -471,6 +468,14 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 			}
 			if len(r.Resolved) != 0 {
 				t.Errorf("undiscovered base finding must never be counted as resolved, got %+v", r.Resolved)
+			}
+			// Verify whole-tree discovery after the change retains surviving sibling tests.
+			afterCode, afterOut, afterErr := runBinary(t, bin, repo, "scan", "--rules-file", rules, "--format", "json", ".")
+			if afterCode != 0 {
+				t.Fatalf("after-change whole scan exit %d\nstderr:\n%s", afterCode, afterErr)
+			}
+			if afterRep := decodeGateReport(t, afterOut); afterRep.Run.Tests != tc.wantAfterTests {
+				t.Errorf("after-change whole-scan Tests = %d, want %d", afterRep.Run.Tests, tc.wantAfterTests)
 			}
 		})
 	}

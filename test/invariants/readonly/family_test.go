@@ -57,6 +57,8 @@ import "example.com/fixture/internal/docload"
 func Load(path string) error { return docload.Load(path) }
 func Extended(path string) error { return docload.Load(path) }
 `,
+	"internal/graph/graph.go": `package graph
+`,
 	"internal/engine/helper_test.go": `package engine
 
 import "os"

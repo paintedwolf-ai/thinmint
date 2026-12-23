@@ -176,12 +176,12 @@ func TestInsertedRowKeepsAcknowledgementsWithTheirValues(t *testing.T) {
 
 func familyCases(cases ...string) map[string]string {
 	var b strings.Builder
-	b.WriteString("from lib import bump\n")
+	b.WriteString("from lib import bump, other\n")
 	for _, c := range cases {
 		name, extra, _ := strings.Cut(c, ":")
 		fmt.Fprintf(&b, "\ndef test_%s():\n%s    assert bump(%d) > 0\n", name, extra, int(name[0]))
 	}
-	return map[string]string{"lib.py": "def bump(n):\n    return n + 1\n", "test_f.py": b.String()}
+	return map[string]string{"lib.py": "def bump(n):\n    return n + 1\n\ndef other(n):\n    return n + 1\n", "test_f.py": b.String()}
 }
 
 func TestFamilyIdentityIgnoresMembershipAndOrder(t *testing.T) {
@@ -219,7 +219,7 @@ func TestFamilyIdentityIgnoresMembershipAndOrder(t *testing.T) {
 
 func TestUndecidedFamilyMemberNeverGates(t *testing.T) {
 	repo := newIdentityRepo(t, familyCases("a", "b"))
-	files := familyCases("a:    # two\n", "b:    # one\n")
+	files := familyCases("a:    n = 2\n", "b:    n = 1\n")
 	files["test_f.py"] += "\ndef test_a():\n    assert other(3) == 4\n"
 	repo.replace(files)
 	rep := repo.scan(engine.Options{Base: "HEAD", Direct: true})
