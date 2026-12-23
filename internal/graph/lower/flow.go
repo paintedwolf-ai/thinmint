@@ -265,13 +265,13 @@ func (w merging) merge(f flow) flow {
 // all did, and is unknown because each of them did more.
 func (w merging) collapse(paths []path) []path {
 	type group struct {
-		defers  *deferred
-		pending *waiting
+		defers *deferred
+		leads  leading
 	}
 	at := map[group]int{}
 	out := paths[:0:0]
 	for _, p := range paths {
-		k := group{p.defers, p.pending}
+		k := group{p.defers, p.pending.leads()}
 		i, ok := at[k]
 		if !ok {
 			at[k] = len(out)

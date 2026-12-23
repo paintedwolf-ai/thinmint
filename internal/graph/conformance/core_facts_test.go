@@ -571,8 +571,9 @@ func TestCleanupAfterOneOfManyCalls(t *testing.T) {
 		"set on all":  {"n = 1\n\tif bad() {\n\t\treturn\n\t}", false},
 	} {
 		x := lowered(t, golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t"+deferred+c.rest+"\n}\n"))
-		if got := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return !x.IsPathSuccessful(p) }); got != c.fails {
-			t.Errorf("%s: the deferred check fails on a path: %v, want %v", name, got, c.fails)
+		// The failure of a check is no path of its own, so none is left that returned early.
+		if got := !slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return p.Guard == nil || p.TookThen }); got != c.fails {
+			t.Errorf("%s: the deferred check fails after the early return: %v, want %v", name, got, c.fails)
 		}
 	}
 }
@@ -865,8 +866,12 @@ func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
 			}
 			if u.Reason == "unresolved call" {
 				found = true
-				if got := strings.Join(reach, " "); got != "total(1) total(2)" {
-					t.Errorf("%s: the call reaches %q", x.Name, got)
+				want := "total(1)" // the other value belongs to one subtest
+				if x.Name == "TestA/one" {
+					want = "total(1) total(2)"
+				}
+				if got := strings.Join(reach, " "); got != want {
+					t.Errorf("%s: the call reaches %q, want %q", x.Name, got, want)
 				}
 			}
 		}
@@ -941,6 +946,74 @@ func TestCallThatAlwaysThrows(t *testing.T) {
 			if got != c.want {
 				t.Errorf("%s, %s: a later call is made: %t, want %t", surface, name, got, c.want)
 			}
+		}
+	}
+}
+
+// What a function that nobody knows makes can be of any type, so a handler for
+// one type takes it perhaps. The test then says which handler that is.
+func TestHandlerOfSomethingUnknown(t *testing.T) {
+	const made = "from shop import bad\nfrom vendor import make_error, Refused\n\n\ndef test_a():\n    try:\n        raise %s\n    except %s:\n        pass\n"
+	for name, c := range map[string]struct {
+		thrown, handler string
+		want            verdictOfHandler
+	}{
+		"a type":                       {"ValueError('x')", "Exception", taken},
+		"what the project makes":       {"bad()", "Exception", taken},
+		"what is not known":            {"make_error()", "Exception", perhapsTaken},
+		"what is not known, by all":    {"make_error()", "BaseException", taken},
+		"a handler that is not known":  {"ValueError('x')", "Refused", perhapsTaken},
+		"a handler of an unlike type":  {"ValueError('x')", "KeyError", notTaken},
+		"one that the project derives": {"bad()", "KeyError", notTaken},
+	} {
+		x := lowered(t, map[string]string{
+			"shop.py":   "def bad():\n    return ValueError('bad')\n",
+			"test_a.py": fmt.Sprintf(made, c.thrown, c.handler),
+		})
+		got := notTaken
+		for _, p := range x.Paths {
+			for _, e := range p.Exits {
+				if e.Caught && !e.Implicit {
+					got = max(got, taken)
+					if p.Unknown {
+						got = perhapsTaken
+					}
+				}
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+		said := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
+			return u.Reason == "a handler that may not take what is thrown"
+		})
+		if said != (c.want == perhapsTaken) {
+			t.Errorf("%s: the handler is named as unknown: %t", name, said)
+		}
+	}
+}
+
+type verdictOfHandler int
+
+const (
+	notTaken verdictOfHandler = iota
+	taken
+	perhapsTaken
+)
+
+// An arm that takes whatever is left is the default, however it is written.
+func TestLastPatternTakesAll(t *testing.T) {
+	const test = "from shop import total\n\n\ndef test_a():\n    n = total(1)\n    match n:\n        case 2:\n            pass\n        case %s:\n            raise AssertionError(n)\n"
+	for last, want := range map[string]string{"_": "equal", "other": "equal", "3": "not_equal", "_ if ready(n)": ""} {
+		x := lowered(t, map[string]string{"shop.py": "def total(n):\n    return n + 1\n", "test_a.py": fmt.Sprintf(test, last)})
+		if want == "" {
+			if slices.ContainsFunc(x.Checks, func(c *graph.Check) bool { return c.Kind == "equal" }) {
+				t.Errorf("case %s: a condition stands on it, and the match counts as an equality", last)
+			}
+			continue
+		}
+		if len(x.Checks) != 1 || x.Checks[0].Kind != want {
+			t.Errorf("case %s: %d checks, want one that is %s", last, len(x.Checks), want)
 		}
 	}
 }

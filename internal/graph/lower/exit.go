@@ -165,6 +165,30 @@ type waiting struct {
 	exit   *leaving
 }
 
+// leading is where a path goes after the cleanup. Exits that say nothing more
+// about it than how and what they leave lead to the same place.
+type leading struct {
+	before  *waiting
+	exit    *leaving // one that says more
+	by      string
+	to      *target
+	settled bool
+}
+
+func (w *waiting) leads() leading {
+	switch {
+	case w == nil:
+		return leading{}
+	case w.exit == nil:
+		return leading{before: w.before, by: "end of the region"}
+	}
+	x := w.exit
+	if x.value != nil || !x.settled && (len(x.failure.types)+len(x.failure.names) > 0 || x.exit.Check != nil) {
+		return leading{before: w.before, exit: x}
+	}
+	return leading{before: w.before, by: x.by, to: x.to, settled: x.settled}
+}
+
 // cleaning is code that runs on every way out of a region, once.
 type cleaning struct {
 	out   []leaving // the exits that wait
