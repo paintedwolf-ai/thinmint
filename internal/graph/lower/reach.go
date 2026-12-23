@@ -53,9 +53,10 @@ func (b *summarizer) target(t, in syntax.Node) {
 		}
 	case syntax.Name:
 		name := b.Identity(t).Binding
-		if name == (resolve.Binding{}) {
+		switch {
+		case name == (resolve.Binding{}):
 			b.unclear() // it writes something, and nothing says what
-		} else if name.Scope.Valid() && name.Scope.Kind() == syntax.Class {
+		case name.Scope.Valid() && name.Scope.Kind() == syntax.Class:
 			b.mark(changing{of: itself}) // a member that is named without its object
 			return
 		}
