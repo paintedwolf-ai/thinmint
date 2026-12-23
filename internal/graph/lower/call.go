@@ -187,6 +187,9 @@ func (c call) apply(fn *closure) *graph.Value {
 		}
 		return c.through(fn, s)
 	}
+	if inTest && len(c.standing.begun) > 0 {
+		return c.through(fn, s) // a helper may call what a double stands for
+	}
 	fn.called = true
 	if s.acts == perhaps && !inTest {
 		// What production code leaves open is about the call, not the test.

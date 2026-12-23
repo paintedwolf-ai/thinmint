@@ -506,8 +506,8 @@ type Effect struct {
 	Escapes bool
 }
 
-// Replacement lists the calls that a double answered in the place of what they
-// name, and those that it may have answered.
+// Replacement lists the calls of the test and its helpers that a double answered
+// in the place of what they name, and those that it may have answered.
 type Replacement struct{ Answered, Possible []*Operation }
 
 // Assumption is what the reading of a test takes for granted without evidence
