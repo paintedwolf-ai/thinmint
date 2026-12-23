@@ -17,7 +17,7 @@ func (r *reading) recover(at syntax.Node, v *graph.Value) {
 	for i := range r.now.paths {
 		p := &r.now.paths[i]
 		for x := p.pending; x != nil; x = x.before {
-			p.unknown = p.unknown || x.exit != nil && x.exit.by == byThrow && !x.exit.settled
+			p.unknown = p.unknown || x.exit != nil && x.exit.thrown()
 		}
 	}
 }
