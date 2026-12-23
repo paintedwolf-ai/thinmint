@@ -189,13 +189,13 @@ func (h *history) after(seen int, what any) int {
 }
 
 // record adds an event to every path of the current flow.
-func (w *state) record(what any) {
+func (w *ways) record(what any) {
 	for i := range w.now.paths {
 		w.recordOn(&w.now.paths[i], what)
 	}
 }
 
-func (w *state) recordOn(p *path, what any) {
+func (w *ways) recordOn(p *path, what any) {
 	p.last = p.last.then(what)
 	switch what.(type) {
 	case *graph.Check, *graph.Exit, caught:
@@ -240,7 +240,7 @@ func (m *memory) likeness(p path, known int) likeness {
 }
 
 // merging makes one path of those that nothing later can tell apart.
-type merging struct{ *state }
+type merging struct{ *ways }
 
 // merge keeps one of several paths that nothing can tell apart. Without room
 // for the rest, the paths become unknown.
@@ -268,7 +268,7 @@ func (w merging) merge(f flow) flow {
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
 		w.full = true
-		w.unknown(unknown{reason: "path limit", at: w.statement, extent: graph.VariableExtent})
+		w.tell(unknown{reason: "path limit", at: w.statement, extent: graph.VariableExtent})
 	}
 	if w.full {
 		out = w.collapse(out)
@@ -406,7 +406,7 @@ func (m *memory) relevant(e *env, c *choice, done map[*choice]*choice) *choice {
 
 // join brings flows back together. A binding that differs becomes a joined
 // value, and each path remembers which one it has.
-func (w *state) join(base *env, flows ...flow) flow {
+func (w *ways) join(base *env, flows ...flow) flow {
 	live := slices.DeleteFunc(slices.Clone(flows), func(f flow) bool { return !f.live() })
 	switch len(live) {
 	case 0:
@@ -476,7 +476,7 @@ func (w *state) join(base *env, flows ...flow) flow {
 // joinKind is the kind of a value that differs between paths.
 const joinKind = "join"
 
-func (w *state) joined(values []*graph.Value) *graph.Value {
+func (w *ways) joined(values []*graph.Value) *graph.Value {
 	v := &graph.Value{Kind: joinKind, Unknown: true}
 	for _, x := range values {
 		if x == nil {
@@ -537,7 +537,7 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 
 // failedOn notes on every path of a flow that a check failed and the test went
 // on.
-func (w *state) failedOn(f *flow, c *graph.Check) {
+func (w *ways) failedOn(f *flow, c *graph.Check) {
 	if !f.live() || c.Fatal {
 		return
 	}
@@ -549,14 +549,14 @@ func (w *state) failedOn(f *flow, c *graph.Check) {
 
 // fork starts a region whose end joins several flows, and returns the values
 // that all of them start from.
-func (w *state) fork() *env {
+func (w *ways) fork() *env {
 	base := w.now.env
 	w.now.env = base.push()
 	return base
 }
 
 // sometimes runs code that not every path of the region reaches.
-func (w *state) sometimes(run func()) {
+func (w *ways) sometimes(run func()) {
 	before := w.conditional
 	w.conditional = true
 	run()
