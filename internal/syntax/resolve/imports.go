@@ -28,7 +28,7 @@ func (f *file) outside(parts []string) Identity {
 }
 
 // imports is the module, package or declaration that the path of an import names.
-func (q *query) imports(f *file, imp syntax.Node) Identity {
+func (q *importing) imports(f *file, imp syntax.Node) Identity {
 	at := imp.One(syntax.PartPath)
 	if !at.Valid() {
 		return unknown("an import without a path")
@@ -40,10 +40,10 @@ func (q *query) imports(f *file, imp syntax.Node) Identity {
 }
 
 // inImport resolves a name inside an import: a part of its path, or a name it lists.
-func (q *query) inImport(f *file, imp, entry, n syntax.Node) Identity {
+func (q *importing) inImport(f *file, imp, entry, n syntax.Node) Identity {
 	if entry.Valid() {
 		if d := f.said[entry.One(syntax.PartValue)]; d != nil {
-			return q.declared(f, d)
+			return q.naming.declared(f, d)
 		}
 		return unknown("a name of an import that binds nothing")
 	}
@@ -54,7 +54,7 @@ func (q *query) inImport(f *file, imp, entry, n syntax.Node) Identity {
 }
 
 // imported is what a name that an import binds refers to.
-func (q *query) imported(f *file, d *decl) Identity {
+func (q *importing) imported(f *file, d *decl) Identity {
 	imp := d.from
 	if !d.entry.Valid() {
 		if f.rules.ImportBinds == language.First {
@@ -63,13 +63,16 @@ func (q *query) imported(f *file, d *decl) Identity {
 			}
 		}
 		id := q.imports(f, imp)
-		if f.rules.ImportPath.By == language.Directory && id.Outcome == External {
-			return id.assuming([]Assumption{{Reason: "the package has the name that its path ends with", Name: d.name, At: imp}})
+		if f.namedByPath(d, id) && q.packages[id.Module] != d.name {
+			return id.assuming([]Assumption{{Reason: PathNamesPackage, Name: d.name, At: imp}})
 		}
 		return id
 	}
 	if imp.Attr(syntax.AttrForm) == "whole" {
-		return q.whole(f, imp)
+		return q.handed(q.whole(f, imp))
+	}
+	if !imp.One(syntax.PartPath).Valid() {
+		return q.local(f, d)
 	}
 	of := q.imports(f, imp)
 	name := d.name
@@ -92,7 +95,7 @@ func textOf(n syntax.Node) string {
 }
 
 // loaded is the module that a call loads, as require("x") does.
-func (q *query) loaded(f *file, call syntax.Node) (Identity, bool) {
+func (q *importing) loaded(f *file, call syntax.Node) (Identity, bool) {
 	given := call.All(syntax.PartArguments)
 	if !slices.Contains(f.loads, call) || len(given) != 1 || given[0].Kind() != syntax.Argument {
 		return Identity{}, false
@@ -102,11 +105,11 @@ func (q *query) loaded(f *file, call syntax.Node) (Identity, bool) {
 		return Identity{}, false // or a function of the project that has this name
 	}
 	text := at.Literal().Value
-	return q.found(f, text, q.paths.find(f.rules.ImportCalls[callee.Name()], f.rules.ImportPath, f.path, text)), true
+	return q.handed(q.found(f, text, q.paths.find(f.rules.ImportCalls[callee.Name()], f.rules.ImportPath, f.path, text))), true
 }
 
 // path resolves the text of an import path.
-func (q *query) path(f *file, text string) Identity {
+func (q *importing) path(f *file, text string) Identity {
 	by := f.rules.ImportPath.By
 	if by == language.Declared || by == language.Module {
 		return q.dotted(f, f.splitName(text), f.root)
@@ -140,18 +143,18 @@ func (p *Program) found(f *file, text string, at found) Identity {
 	}
 	id := Identity{Outcome: Definite, Decl: other.root}
 	if at.assumed != "" {
-		id.Assumed = []Assumption{{Reason: "imports are searched in the directory", Name: at.assumed, At: other.root}}
+		id.Assumed = []Assumption{{Reason: DirectorySearched, Name: at.assumed, At: other.root}}
 	}
 	return id
 }
 
 // dotted resolves a path whose parts files declare.
-func (q *query) dotted(f *file, parts []string, at syntax.Node) Identity {
+func (q *importing) dotted(f *file, parts []string, at syntax.Node) Identity {
 	switch f.rules.ImportPath.By {
 	case language.Declared:
 		return q.stated(f, parts, at)
 	case language.Module:
-		return unknown("paths in a tree of modules are not resolved yet")
+		return q.along(f, parts, at)
 	}
 	return q.path(f, path.Join(parts...))
 }

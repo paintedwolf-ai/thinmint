@@ -3,12 +3,16 @@ package resolve
 import (
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // outsideWrites lists the assignments that reach a name of a file or class
 // through that file or class, as module.name = value does.
-func (q *query) outsideWrites(home syntax.Node, name string) []*decl {
+func (q *naming) outsideWrites(home syntax.Node, name string) []*decl {
+	if home.Kind() == syntax.Module && q.fileOf(home).rules.ImportPath.By == language.Relative {
+		return nil // only what the file exports is replaced
+	}
 	return slices.DeleteFunc(slices.Clone(q.members[name]), func(w *decl) bool {
 		id := q.identity(w.said.One(syntax.PartObject))
 		if id.Outcome != Definite || !id.names() {
@@ -23,27 +27,89 @@ func (q *query) outsideWrites(home syntax.Node, name string) []*decl {
 
 // rewrites lists the places that give a member another value: on the module or
 // class it belongs to, or on the variable that a node reads it from.
-func (q *query) rewrites(n, object syntax.Node, of Identity, name string) []syntax.Node {
+func (q *naming) rewrites(n, object syntax.Node, of Identity, name string) []syntax.Node {
 	var out []syntax.Node
 	for _, w := range q.members[name] {
 		on := w.said.One(syntax.PartObject)
-		if w.said == n || !on.Valid() {
+		if w.said == n || !on.Valid() || of.Outcome == Definite && of.Decl.Kind() == syntax.Module && q.fileOf(of.Decl).gives(w) {
 			continue
 		}
 		id, hit := q.identity(on), false
+		class, shared := q.sharedBy(on)
+		apart := q.fileOf(on).rules.MemberStatic == language.Apart
 		switch {
+		case shared:
+			hit = !of.itself && of.Outcome == Definite && of.Decl.Kind() == syntax.Class &&
+				slices.ContainsFunc(q.kinship.lineage(of.Decl), func(s step) bool { return s.has(class) })
+		case apart && id.names() && !of.itself && of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
+			// a member of the class itself, which its objects do not have
 		case !id.names():
-			hit = id.Binding.Name != "" && id.Binding == q.identity(object).Binding
+			hit = id.Binding.Name != "" && (id.Binding == q.identity(object).Binding || q.source(on) == q.source(object))
 		case id.Outcome == External || of.Outcome == External:
 			hit = id.same(of)
 		case of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
-			hit = slices.ContainsFunc(q.lineage(of.Decl), func(s step) bool {
+			hit = slices.ContainsFunc(q.kinship.lineage(of.Decl), func(s step) bool {
 				return slices.ContainsFunc(s.parts, func(p part) bool { return p.node == id.Decl })
 			})
 		case of.Outcome == Definite:
 			hit = id.Decl == of.Decl
 		}
 		if hit {
+			out = append(out, w.said)
+		}
+	}
+	return out
+}
+
+// source is the first of the variables that hold one object because each got it
+// from the one before, and nothing else ever.
+func (q *naming) source(n syntax.Node) Binding {
+	var out Binding
+	for range deepest {
+		id := q.identity(n)
+		if id.names() || id.Binding.Name == "" {
+			break
+		}
+		out = id.Binding
+		ds := q.declarations(out)
+		if len(ds) != 1 || !ds[0].value.Valid() || ds[0].value.Kind() != syntax.Name && ds[0].value.Kind() != syntax.Member {
+			break
+		}
+		n = ds[0].value
+	}
+	return out
+}
+
+// sharedBy is the class whose objects share the members of an expression, as
+// they do those of Item.prototype.
+func (q *naming) sharedBy(n syntax.Node) (syntax.Node, bool) {
+	name := q.fileOf(n).rules.MemberSelf.Shares
+	if name == "" || n.Kind() != syntax.Member || n.One(syntax.PartName).Name() != name || !n.One(syntax.PartObject).Valid() {
+		return syntax.Node{}, false
+	}
+	of := q.identity(n.One(syntax.PartObject))
+	return of.Decl, of.Outcome == Definite && of.Decl.Kind() == syntax.Class
+}
+
+// gave reports whether an assignment is the one that gives a member the value
+// that an identity stands for.
+func (q *naming) gave(at syntax.Node, id Identity) bool {
+	if id.Outcome == Definite && q.fileOf(id.Decl).homeOf(id.Decl) == id.Binding.Scope {
+		return false
+	}
+	return id.Binding.Name != "" && id.Binding.Scope.Valid() && id.Binding.Scope.Kind() == syntax.Class && len(q.members[id.Binding.Name]) == 1 && q.members[id.Binding.Name][0].said == at
+}
+
+// replaced lists the assignments to a name that every file sees, through the
+// module that supplies it, as globalThis.fetch = fake does.
+func (q *naming) replaced(f *file, id Identity) []syntax.Node {
+	modules := f.rules.ImportImplicit.Modules
+	if len(modules) != 1 || len(id.Members) != 1 {
+		return nil
+	}
+	var out []syntax.Node
+	for _, w := range q.members[id.Members[0]] {
+		if on := w.said.One(syntax.PartObject); on.Valid() && on.Kind() == syntax.Name && on.Name() == modules[0] && !q.identity(on).Decl.Valid() {
 			out = append(out, w.said)
 		}
 	}
@@ -69,20 +135,21 @@ func saidBy(ds []*decl) []syntax.Node {
 
 // addressed reports whether a pointer to a variable is taken, through which
 // anything could give it another value.
-func (q *query) addressed(d *decl) bool {
-	return slices.ContainsFunc(q.words()[d.name], func(n syntax.Node) bool {
-		at := n
-		for up := at.Parent(); up.Valid() && (up.Kind() == syntax.Member || up.Kind() == syntax.Index); up = up.Parent() {
-			at = up
-		}
-		up := at.Parent()
-		if !up.Valid() || up.Kind() != syntax.OperatorNode || !slices.Contains(up.Ops(), syntax.OpAddress) {
-			return false
-		}
+func (q *naming) addressed(d *decl) bool {
+	return slices.ContainsFunc(q.words().taken[d.name], func(n syntax.Node) bool {
 		if member := n.Parent(); member.Kind() == syntax.Member && member.One(syntax.PartName) == n {
 			return d.home.Kind() == syntax.Module || d.home.Kind() == syntax.Class
 		}
 		f, own := q.fileOf(n), q.fileOf(d.node)
 		return (f == own || d.home.Kind() == syntax.Module && f.sees(own)) && finds(f, n, d)
 	})
+}
+
+// pointed reports whether the address of a name or of a part of it is taken.
+func pointed(n syntax.Node) bool {
+	up := n.Parent()
+	for up.Valid() && (up.Kind() == syntax.Member || up.Kind() == syntax.Index) {
+		up = up.Parent()
+	}
+	return up.Valid() && up.Kind() == syntax.OperatorNode && slices.Contains(up.Ops(), syntax.OpAddress)
 }
