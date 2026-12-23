@@ -92,8 +92,8 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 	run.WithoutTests = s.named.empty
 	for _, u := range language.Waiting() {
 		n := 0
-		for path := range s.waiting {
-			if w, _ := language.WaitingFor(path); w.Name == u.Name && s.selected[path] && !s.unchanged(old, path) {
+		for path, file := range s.waiting {
+			if w, _ := language.WaitingFor(path); w.Name == u.Name && file.selected && !s.unchanged(old, path) {
 				n++
 			}
 		}

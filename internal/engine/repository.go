@@ -43,7 +43,7 @@ type snapshot struct {
 	bad      map[string]bool
 	unread   map[string]string // the warning for each file that was not read
 	tracked  map[string]bool
-	waiting  map[string]string // the object of each tracked file in a language that is not analyzed yet
+	waiting  map[string]waitingFile // tracked files in languages that are not analyzed yet
 	digest   string
 	warnings []string
 	index    *index.Index
@@ -160,7 +160,7 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 // working tree, so local edits and unmerged entries cannot affect it. Paths
 // are repository-relative and select from the working tree only.
 func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
-	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}, waiting: map[string]string{}}
+	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}, waiting: map[string]waitingFile{}}
 	root, err := openCheckout()
 	if err != nil {
 		return nil, err
@@ -216,12 +216,12 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		}
 		fmt.Fprintf(h, "%d:%s", len(path), path)
 		if _, waits := language.WaitingFor(path); waits {
-			if s.waiting[path] = cols[1]; rev != "" {
-				s.waiting[path] = cols[2]
+			w := waitingFile{oid: cols[1]}
+			if rev != "" {
+				w.oid = cols[2]
 			}
-			if named.covering(path, func(c *coverage) { c.unsupported++ }) || len(paths) == 0 {
-				s.selected[path] = true
-			}
+			w.selected = named.covering(path, func(c *coverage) { c.unsupported++ }) || len(paths) == 0
+			s.waiting[path] = w
 		}
 		if !input(path) {
 			continue
@@ -400,6 +400,12 @@ func (s *snapshot) finish() error {
 	})
 }
 
+// waitingFile is a file that is counted and not read.
+type waitingFile struct {
+	oid      string
+	selected bool
+}
+
 // unchanged reports whether a file is the same in an older revision. Without one
 // every file counts as changed.
 func (s *snapshot) unchanged(old *snapshot, path string) bool {
@@ -408,7 +414,7 @@ func (s *snapshot) unchanged(old *snapshot, path string) bool {
 	}
 	if _, waits := s.waiting[path]; waits {
 		data, err := s.root.workingFile(path)
-		return err == nil && old.waiting[path] == blobOID(data)
+		return err == nil && old.waiting[path].oid == blobOID(data)
 	}
 	return old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
 }
