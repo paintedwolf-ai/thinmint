@@ -80,10 +80,8 @@ func (c change) returns(t *testing.T, body, rest string) string {
 }
 
 func TestWhatMayHaveChanged(t *testing.T) {
-	t.Parallel()
 	for _, c := range changes {
 		t.Run(c.surface+"/"+c.name, func(t *testing.T) {
-			t.Parallel()
 			if got := c.returns(t, c.changed, c.rest); got != c.now {
 				t.Errorf("returns %s, not %s:\n%s", got, c.now, c.changed)
 			}
