@@ -134,11 +134,11 @@ func (o options) sets(sections []string, name, value string) (is answer, found b
 // given says whether the settings of a runner put a mark on every async test of a
 // file. The nearest directory with a file that counts decides. alone is false if a
 // directory further out would decide otherwise.
-func (e *reader) given(file, framework string, by map[string]string) (is answer, alone bool) {
+func (p *project) given(file, framework string, by map[string]string) (is answer, alone bool) {
 	is, alone = no, true
 	decided := false
 	for dir := path.Dir(file); ; dir = path.Dir(dir) {
-		if here, counts := e.givenIn(dir, e.Settings(framework), by); counts && !decided {
+		if here, counts := p.givenIn(dir, p.Settings(framework), by); counts && !decided {
 			is, decided = here, true
 		} else if counts && here != is {
 			alone = false
@@ -149,8 +149,8 @@ func (e *reader) given(file, framework string, by map[string]string) (is answer,
 	}
 }
 
-func (e *reader) givenIn(dir string, files []frameworks.SettingsFile, by map[string]string) (is answer, counts bool) {
-	set, sections, counts := e.settingsIn(dir, files)
+func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by map[string]string) (is answer, counts bool) {
+	set, sections, counts := p.settingsIn(dir, files)
 	switch {
 	case !counts:
 		return no, false
@@ -171,10 +171,10 @@ func (e *reader) givenIn(dir string, files []frameworks.SettingsFile, by map[str
 
 // settingsIn reads the first file of a directory that counts, with the sections
 // that hold the options. A file that cannot be read has no values.
-func (e *reader) settingsIn(dir string, files []frameworks.SettingsFile) (set options, sections []string, counts bool) {
+func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set options, sections []string, counts bool) {
 	for _, f := range files {
 		name := path.Join(dir, f.File)
-		data, ok := e.support[name]
+		data, ok := p.support[name]
 		if !ok {
 			continue
 		}
