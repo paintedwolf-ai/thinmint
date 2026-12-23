@@ -162,6 +162,7 @@ func TestMethodOfAnObject(t *testing.T) {
 		"go, variable":          {gofile("var c Cart"), true},
 		"go, new":               {gofile("c := new(Cart)"), true},
 		"go, other object":      {gofile("c := &Cart{}; c = other()"), true}, // of the same type
+		"go, interface":         {gofile("var c Totaler = &Cart{}; c = other()", "package shop\n\ntype Totaler interface{ Total() int }\n"), false},
 		"go, two of one method": {gofile("c := &Cart{}", box), false},
 	} {
 		x := lowered(t, c.files)
