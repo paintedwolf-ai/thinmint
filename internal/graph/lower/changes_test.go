@@ -170,6 +170,35 @@ func TestNullCollectionReturn(t *testing.T) {
 	}
 }
 
+// Loop uncertainty marks only checks whose continuation depends on the uncertain
+// loop outcome, without invalidating checks before the loop or checks reached
+// independently by both outcomes.
+func TestLoopUncertaintyPathOrder(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		body     string
+		checkIdx int
+		wantOn   bool
+		wantKnow bool
+	}{
+		{"check before uncertain loop", "assert first()\nfor x in unknown():\n    return", 0, true, true},
+		{"check in uncertain loop body", "for x in unknown():\n    assert x", 0, true, true},
+		{"check after body that exits", "for x in unknown():\n    return\nassert after()", 0, false, false},
+		{"both outcomes reach later check", "for x in unknown():\n    pass\nassert after()", 0, true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			x := testOf(t, "py", c.body, "")
+			if len(x.Checks) <= c.checkIdx {
+				t.Fatalf("got %d checks", len(x.Checks))
+			}
+			on, known := x.OnModeledPath(x.Checks[c.checkIdx])
+			if on != c.wantOn || known != c.wantKnow {
+				t.Errorf("OnModeledPath = (%v, %v), want (%v, %v)", on, known, c.wantOn, c.wantKnow)
+			}
+		})
+	}
+}
+
 const (
 	goCounter = "type C struct{ n int }\nfunc (c *C) Inc() { c.n++ }\nfunc (c *C) Get() int { return c.n }"
 	pyCounter = "class C:\n    def __init__(self):\n        self.n = 0\n    def inc(self):\n        self.n += 1\n    def get(self):\n        return self.n"

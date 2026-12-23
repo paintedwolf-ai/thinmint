@@ -96,12 +96,11 @@ func straight(fn syntax.Node, writes bool) (last syntax.Node, ok bool) {
 func plain(n syntax.Node) bool {
 	switch n.Kind() {
 	case syntax.Comprehension:
-		for _, c := range n.All(syntax.PartClauses) {
-			if c.Kind() != syntax.Loop || !plain(c.One(syntax.PartOver)) {
-				return false
-			}
+		clauses := n.All(syntax.PartClauses)
+		if len(clauses) != 1 || clauses[0].Kind() != syntax.Loop || clauses[0].One(syntax.PartTest).Valid() {
+			return false
 		}
-		return plain(n.One(syntax.PartEntry))
+		return plain(clauses[0].One(syntax.PartOver)) && plain(n.One(syntax.PartEntry))
 	case syntax.Branch, syntax.Loop, syntax.Exit, syntax.Try, syntax.Resource, syntax.Defer, syntax.Yield, syntax.Lambda, syntax.Function,
 		syntax.Class, syntax.Await, syntax.Spawn, syntax.Block, syntax.Opaque, syntax.Loss:
 		return false

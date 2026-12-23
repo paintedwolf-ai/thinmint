@@ -40,9 +40,22 @@ func alternatives(n syntax.Node) []syntax.Node {
 	return out
 }
 
+// activateExpected records an expected-failure check when control enters its
+// region after operand setup succeeds.
+func (r *reading) activateExpected(s checks.Step, operands []*graph.Value) *graph.Check {
+	c := r.newCheck(s.At, string(frameworks.Throws), operands...)
+	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
+		c.Kind = "condition"
+	}
+	c.Fatal = failing(s.Row)
+	r.breadth(c, r.failures(s), len(asked(s)) > 0 || slices.Contains(s.Unknown, "operands"))
+	r.record(c)
+	return c
+}
+
 // expected judges the extent of an expected failure. It holds on a path where a
 // failure that it accepts leaves the extent, and fails on every other.
-func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*graph.Value, region *graph.Region) *graph.Value {
+func (r *reading) expected(s checks.Step, base *env, out []leaving, c *graph.Check, region *graph.Region) *graph.Value {
 	types := r.failures(s)
 	completed := r.now
 	var held []flow
@@ -70,21 +83,11 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 	if open {
 		r.mayNotTake(s.At, true)
 	}
-	outer := r.region
-	r.region = region // the check is about what runs in it
-	c := r.newCheck(s.At, string(frameworks.Throws), operands...)
-	r.region = outer
-	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
-		c.Kind = "condition"
-	}
-	c.Fatal = failing(s.Row)
-	r.breadth(c, types, len(asked(s)) > 0 || slices.Contains(s.Unknown, "operands"))
 	caught := r.keep(&graph.Value{Span: c.Span, Kind: "exception"})
 	r.about[caught] = about{failure: &what}
 	if p := s.At.Parent(); p.Kind() != syntax.Block && p.Kind() != syntax.Resource {
 		c.Caught = caught // the test can look at it
 	}
-	r.record(c)
 	if len(asked(s)) > 0 && failing(s.Row) && r.now.live() {
 		r.mayFail(s, c)
 	}

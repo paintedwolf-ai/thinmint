@@ -172,6 +172,7 @@ rules:
     kotlin.collections.HashMap: map
     kotlin.collections.LinkedHashMap: map
   value.copies: []
+  value.empty_null: []
   operator.user: [eq, ne, lt, le, gt, ge, in, not_in, add, sub, mul, div, mod, neg, pos, not, text, iterate]
   call.async: inline
   loop.single: item

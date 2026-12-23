@@ -130,7 +130,7 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 	if v != nil && v.Origin != nil && v.Origin.Unknown {
 		for _, l := range out {
 			if l.thrown() {
-				absorbed = append(absorbed, w.catch(l, yes).doubtful())
+				absorbed = append(absorbed, w.catch(l, yes).doubtful().doubted())
 			}
 		}
 	}

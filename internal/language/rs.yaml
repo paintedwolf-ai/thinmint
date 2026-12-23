@@ -160,6 +160,7 @@ rules:
   construct.by: {by: [literal, call]}
   value.falsy: []
   value.copies: [record, collection]
+  value.empty_null: []
   value.types:
     "std::primitive::str": text
     "std::primitive::char": integer
