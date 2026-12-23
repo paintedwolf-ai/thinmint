@@ -150,7 +150,7 @@ func (c *call) accepts(s *Step, o *Operand) {
 			return
 		}
 	}
-	if o.Row.Group == "" || c.plain(from, o.Row.Group) && (o.Role != frameworks.AsArguments || c.inPlace(from)) {
+	if o.Row.Group == "" || c.plain(from, o.Row.Group) {
 		return
 	}
 	if c.set.Near(c.surface, o.Row.Group, c.names.Identity(from)) {

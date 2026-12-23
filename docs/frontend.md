@@ -1051,11 +1051,12 @@ on one cannot fail a build.
 
 An operand that a check would ask if it were a matcher or a function holds on an
 assumption too, when nothing shows what it is. It needs none if it, the constant it
-names or its value in the activation is one, or if its type shows that it is none: a
-built-in type, or for a matcher also a class of the project that has only data, whose
-bases are all read. A class with functions does not show it, since several frameworks
-take any object with the right function for a matcher. An argument of an expected call
-must also make its value in place, since Mockito's `anyInt()` is an `int`. The
+names or its value in the activation is one, or if its type shows that it is none. For a
+function that is any built-in type. A matcher can have the type of the value that it
+stands for, as Mockito's `anyInt()` is an `int`. So the type shows that a value is no
+matcher only where the value is made: a literal, an operation, or an object of a class of
+the project that has only data and whose bases are all read. A class with functions does
+not show it, since several frameworks take any object with the right function. The
 assumption is not made, and the check is unknown, if the value comes from a call that a
 table says returns a matcher, or from the package of the matchers.
 

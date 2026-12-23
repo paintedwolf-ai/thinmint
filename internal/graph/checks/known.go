@@ -47,13 +47,19 @@ func (r *reader) kinds(n syntax.Node) []string {
 	return names
 }
 
-// plain reports whether the type of a value shows that it is no matcher.
+// plain reports whether a value is known to be no matcher: it is made in place and
+// has a type that shows it. What a function of the project gives or a parameter
+// holds can be a matcher that has the type of the value it stands for, as Mockito's
+// anyInt() is an int, and expect.any(Number) is taken for a number.
 func (r *reader) plain(n syntax.Node, group string) bool {
-	return r.typeOf(n) != "" || len(r.kinds(n)) > 0 || r.data(n, group)
+	return r.inPlace(n) && (r.simple(n) || r.data(n, group))
 }
 
+// simple reports whether a value has a type that no matcher declares.
+func (r *reader) simple(n syntax.Node) bool { return r.typeOf(n) != "" || len(r.kinds(n)) > 0 }
+
 // data reports whether a value is an object of a class of the project that only
-// holds data. With a function it could be a matcher, since some frameworks take
+// holds data and has no base outside it. With a function it could be a matcher, since some frameworks take
 // any object that has the right one.
 func (r *reader) data(n syntax.Node, group string) bool {
 	id := r.names.Type(n)
@@ -75,16 +81,15 @@ func (r *reader) data(n syntax.Node, group string) bool {
 	return true
 }
 
-// inPlace reports whether an expression makes its value itself. What a function
-// of the project gives or a parameter holds can be a matcher of the same type, as
-// Mockito's anyInt() is an int.
+// inPlace reports whether an expression makes its value itself.
 func (r *reader) inPlace(n syntax.Node) bool {
 	switch n.Kind() {
 	case syntax.Conversion:
 		v := n.One(syntax.PartValue)
 		return !v.Valid() || r.inPlace(r.origin(v))
 	case syntax.Call:
-		return n.Attr(syntax.AttrForm) == "construct" || r.class(n.One(syntax.PartCallee))
+		id := r.names.Identity(n.One(syntax.PartCallee))
+		return id.Outcome != resolve.Definite || id.Decl.Kind() == syntax.Class
 	case syntax.Name, syntax.Member:
 		_, constant := r.names.Constant(n)
 		return constant || r.class(n) || r.typeOf(n) == "callable"
