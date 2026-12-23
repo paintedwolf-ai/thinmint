@@ -126,6 +126,29 @@ func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
 			sees = append(sees, w.runsLater(fn, by)...)
 		}
 	}
+	sees = append(sees, w.common(by)...)
 	w.loseOutside(by)
+	return sees
+}
+
+// common loses the members that the test wrote of what the variables outside
+// functions hold, where no double can stand. It returns what all code can see
+// there. A member that is lost already has nothing more to lose.
+func (w spread) common(by *graph.Value) (sees []*graph.Value) {
+	for _, s := range slices.Clone(w.byFrame[w.globals]) {
+		v := w.now.env.kept(s)
+		if v == nil || s.stood > 0 {
+			continue
+		}
+		if s.written > 0 {
+			sees = append(sees, v)
+		}
+		for _, m := range slices.Clone(w.byObject[v]) {
+			if x := w.now.env.kept(m); x != nil && m.written > 0 && m.stood == 0 && (!x.Unknown || w.about[x].was == nil) {
+				sees = append(sees, x)
+				w.lose(m, by)
+			}
+		}
+	}
 	return sees
 }
