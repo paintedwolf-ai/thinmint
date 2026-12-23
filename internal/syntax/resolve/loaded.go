@@ -28,16 +28,16 @@ type arrival struct {
 // arrivals gives what a file loads. A file runs only the first time. It is
 // remembered even where it relied on a question that is still open, so in a
 // circle of files that load each other by names it can depend on the order.
-func (q *query) arrivals(f *file) map[*file]arrival {
+func (q *importing) arrivals(f *file) map[*file]arrival {
 	if got, ok := q.loads.Load(f); ok {
 		return got.(map[*file]arrival)
 	}
-	out := aside(q, func() map[*file]arrival { return q.running(f) })
+	out := aside(q.asker, func() map[*file]arrival { return q.running(f) })
 	q.loads.Store(f, out)
 	return out
 }
 
-func (q *query) running(f *file) map[*file]arrival {
+func (q *importing) running(f *file) map[*file]arrival {
 	out := map[*file]arrival{f: {}}
 	var follow func(*file)
 	follow = func(from *file) {
@@ -61,7 +61,7 @@ func (q *query) running(f *file) map[*file]arrival {
 }
 
 // mayRun reports whether a node of a file may not run when the file is loaded.
-func (q *query) mayRun(f *file, n syntax.Node) bool {
+func (q *importing) mayRun(f *file, n syntax.Node) bool {
 	d := &decl{from: n, home: f.root}
 	return d.elsewhere() || d.conditional(syntax.Node{})
 }
@@ -69,7 +69,7 @@ func (q *query) mayRun(f *file, n syntax.Node) bool {
 // arrive leaves the declarations of a function or constant that a place can
 // meet, in the order in which they run. gone is true if there were some and all
 // are removed again, or run only later.
-func (q *query) arrive(f *file, ds []*decl, at syntax.Node) (kept []*decl, assumed []Assumption, gone bool) {
+func (q *importing) arrive(f *file, ds []*decl, at syntax.Node) (kept []*decl, assumed []Assumption, gone bool) {
 	if len(ds) == 0 {
 		return nil, nil, false
 	}
@@ -99,7 +99,7 @@ func (q *query) arrive(f *file, ds []*decl, at syntax.Node) (kept []*decl, assum
 			if until && slices.Compare(e.at, now) > 0 {
 				break
 			}
-			if !e.maybe && (last.decl == nil || !q.fileOf(e.node).callsBetween(last.decl, e.decl)) {
+			if !e.maybe && (last.decl == nil || !q.fileOf(e.node).calls().between(last.decl, e.decl)) {
 				out = out[:0:0]
 			}
 			if e.kind != removal {
@@ -150,7 +150,7 @@ func runsAt(n syntax.Node) (straight, inBlock bool) {
 
 // misplaced reports whether a file loads a library by the path that ends the
 // path of another file which it does not load.
-func (q *query) misplaced(f *file, d *decl) bool {
+func (q *importing) misplaced(f *file, d *decl) bool {
 	home := q.fileOf(d.node)
 	for from := range q.arrivals(f) {
 		if from == home {

@@ -24,7 +24,7 @@ const (
 // wildcards looks among the imports that bring every name of a module, and
 // then among what a file sees without an import.
 func (c *climb) wildcards() (Identity, bool) {
-	id, open, ok := c.supplied(c.file, c.wilds, c.name, c.role, c.at)
+	id, open, ok := c.importing.supplied(c.file, c.wilds, c.name, c.role, c.at)
 	if ok {
 		return id, true
 	}
@@ -86,7 +86,7 @@ func (s supply) assumption(name string) Assumption {
 
 // supplied asks each wildcard for a name and settles a conflict by the rule of
 // the language. open lists those whose names are not known.
-func (q *query) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) (id Identity, open []supply, ok bool) {
+func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syntax.Node) (id Identity, open []supply, ok bool) {
 	var ids []Identity
 	macro := r == macroSpace
 	last := f.conflict(r, macro) == language.Last
@@ -149,7 +149,7 @@ func (f *file) conflict(r role, macro bool) language.Choice {
 
 // supply asks one wildcard. sure is false if the names of its module are not
 // known in full.
-func (q *query) supply(f *file, w *decl, name string, r role) (s supply, sure bool) {
+func (q *importing) supply(f *file, w *decl, name string, r role) (s supply, sure bool) {
 	s = supply{from: w}
 	key := visit{file: f, node: w.from}
 	if at, ok := q.asked[key]; ok {
