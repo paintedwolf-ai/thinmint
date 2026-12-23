@@ -117,16 +117,16 @@ func (w *walker) leftOpen(t *lifecycle.Test) {
 	w.relies.Add(t.Assumed...)
 }
 
-// callGapUnfollowed records a discovery call gap at CallExtent right at the
-// unfollowed call site so reports and mayLeave apply without marking the whole
-// declaration's control flow incomplete for preceding checks.
+// callGapUnfollowed records a discovery call gap at DeclarationExtent right at
+// the unfollowed call site so reports, mayLeave, and path withholding (e.g.
+// T622) apply when an unfollowed call receives the test handle.
 func (w *walker) callGapUnfollowed(at syntax.Node, op *graph.Operation, reach []*graph.Value) {
 	cg := w.callGaps[at]
 	if cg == nil {
 		return
 	}
 	cg.unfollowed = true
-	w.unknown(unknown{reason: cg.gap.Reason, at: cg.gap.At, extent: graph.CallExtent, call: op, reach: reach, mayCheck: true, mayExit: true})
+	w.unknown(unknown{reason: cg.gap.Reason, at: cg.gap.At, extent: graph.DeclarationExtent, call: op, reach: reach, mayCheck: true, mayExit: true})
 }
 
 // callGapFollowed records a discovery call gap at VariableExtent once lowering

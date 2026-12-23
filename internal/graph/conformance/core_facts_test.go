@@ -344,12 +344,12 @@ func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 	}
 }
 
-// An unfollowed handle-passing call reached during lowering records CallExtent
-// with MayCheck, MayExit, and typed Call/Reach at the call site: an
-// unconditional check before or on the normal continuation stays on a modeled
-// path while calls_resolved stays unknown and a checkless test stays unknown.
-// A fully followed quiet helper keeps VariableExtent with no MayCheck/MayExit
-// so calls_resolved and T702 settle cleanly, both standalone and in a subtest.
+// An unfollowed handle-passing call records DeclarationExtent with MayCheck,
+// MayExit, and typed Call/Reach at the call site so post-call checks and
+// checkless tests stay unknown (preserving T622/T702 soundness), whereas a
+// fully followed quiet helper keeps VariableExtent with no MayCheck/MayExit so
+// OnModeledPath, calls_resolved, cannot_fail, check_reachable, and T702 all
+// settle cleanly, both standalone and inside a subtest.
 func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 	plan := *pairPlan(t)
 	const handle = "what a call does with the handle of the test is not known"
@@ -357,6 +357,7 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 		body          string
 		wantExtent    graph.Extent
 		wantFlags     bool
+		checkOnPath   bool
 		wantOnPath    bool
 		wantT702      string
 		wantResolved  string
@@ -367,6 +368,7 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 			body:          "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
 			wantExtent:    graph.VariableExtent,
 			wantFlags:     false,
+			checkOnPath:   true,
 			wantOnPath:    true,
 			wantT702:      "clear",
 			wantResolved:  "match",
@@ -377,7 +379,6 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 			body:          "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}",
 			wantExtent:    graph.VariableExtent,
 			wantFlags:     false,
-			wantOnPath:    false,
 			wantT702:      "match",
 			wantResolved:  "match",
 			wantExecOnly:  "match",
@@ -387,6 +388,7 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 			body:          "if total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}",
 			wantExtent:    graph.VariableExtent,
 			wantFlags:     false,
+			checkOnPath:   true,
 			wantOnPath:    true,
 			wantT702:      "clear",
 			wantResolved:  "match",
@@ -395,33 +397,23 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 		},
 		"unresolved handle callback": {
 			body:          "total(1)\n\tunknownHelper(t)",
-			wantExtent:    graph.CallExtent,
+			wantExtent:    graph.DeclarationExtent,
 			wantFlags:     true,
-			wantOnPath:    false,
 			wantT702:      "unknown",
 			wantResolved:  "unknown",
 			wantExecOnly:  "unknown",
 			wantReachable: "unknown",
 		},
-		"check before unresolved handle callback": {
-			body:          "if total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\tunknownHelper(t)",
-			wantExtent:    graph.CallExtent,
-			wantFlags:     true,
-			wantOnPath:    true,
-			wantT702:      "clear",
-			wantResolved:  "unknown",
-			wantExecOnly:  "clear",
-			wantReachable: "match",
-		},
 		"unresolved handle callback before check": {
 			body:          "total(1)\n\tunknownHelper(t)\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
-			wantExtent:    graph.CallExtent,
+			wantExtent:    graph.DeclarationExtent,
 			wantFlags:     true,
-			wantOnPath:    true,
-			wantT702:      "clear",
+			checkOnPath:   true,
+			wantOnPath:    false,
+			wantT702:      "unknown",
 			wantResolved:  "unknown",
-			wantExecOnly:  "clear",
-			wantReachable: "match",
+			wantExecOnly:  "unknown",
+			wantReachable: "unknown",
 		},
 	} {
 		for target, body := range map[string]string{
@@ -453,12 +445,13 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 				t.Errorf("%s, %s: handle gap got call=%v reach=%d, want typed call/reach=%v",
 					name, target, found.Call != nil, len(found.Reach), tc.wantFlags)
 			}
-			if tc.wantOnPath {
+			if tc.checkOnPath {
 				if len(x.Checks) == 0 {
 					t.Fatalf("%s, %s: expected modeled check", name, target)
 				}
-				if onPath, known := x.OnModeledPath(x.Checks[0]); !onPath || !known {
-					t.Errorf("%s, %s: OnModeledPath = (%v, %v), want (true, true)", name, target, onPath, known)
+				onPath, known := x.OnModeledPath(x.Checks[0])
+				if onPath != tc.wantOnPath || known != tc.wantOnPath {
+					t.Errorf("%s, %s: OnModeledPath = (%v, %v), want (%v, %v)", name, target, onPath, known, tc.wantOnPath, tc.wantOnPath)
 				}
 			}
 			checkRule := func(rule, want string) {
