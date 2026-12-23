@@ -1,0 +1,86 @@
+# In library.
+framework: mockery
+version: "1.6"
+source: https://github.com/mockery/mockery
+lists:
+- tables: [mockery, mockery-matchers]
+  command: |-
+    grep -hoE '^    (abstract |final )*(public|protected) (static )?function \w+' Mockery.php |
+      awk '{print $NF}' | sort -u
+  names: >-
+    andAnyOtherArgs andAnyOthers any anyOf buildDemeterChain builtInTypes capture close contains
+    declareClass declareInterface ducktype fetchMock formatArgs formatObjects getConfiguration
+    getContainer getDefaultGenerator getDefaultLoader getGenerator getLoader globalHelpers hasKey
+    hasValue instanceMock isBuiltInType isEqual isSame mock mustBe namedMock not notAnyOf on
+    parseShouldReturnArgs pattern registerFileForCleanUp resetContainer self setContainer
+    setGenerator setLoader spy subset type
+  without:
+    it takes any arguments, or keeps one: >-
+      andAnyOtherArgs andAnyOthers capture
+    about the library itself: >-
+      buildDemeterChain builtInTypes declareClass declareInterface formatArgs formatObjects
+      getConfiguration getContainer getDefaultGenerator getDefaultLoader getGenerator getLoader
+      globalHelpers isBuiltInType parseShouldReturnArgs registerFileForCleanUp resetContainer self
+      setContainer setGenerator setLoader
+    a double by another name, or one that replaces the class: >-
+      fetchMock instanceMock namedMock
+- tables: [mockery-mock]
+  command: |-
+    grep -hoE '^    (abstract |final )*(public|protected) (static )?function \w+' Mockery/{Mock,MockInterface,LegacyMockInterface}.php |
+      awk '{print $NF}' | sort -u
+  names: >-
+    __call __callStatic __destruct __isset __toString __wakeup _mockery_constructorCalled
+    _mockery_findExpectedMethodHandler _mockery_getReceivedMethodCalls _mockery_handleMethodCall
+    _mockery_handleStaticMethodCall allows asUndefined byDefault expects makePartial
+    mockery_allocateOrder mockery_callSubjectMethod mockery_findExpectation mockery_getContainer
+    mockery_getCurrentOrder mockery_getExpectationCount mockery_getExpectations
+    mockery_getExpectationsFor mockery_getGroups mockery_getMethod mockery_getMethods
+    mockery_getMockableMethods mockery_getMockableProperties mockery_getName mockery_init
+    mockery_isAnonymous mockery_isInstance mockery_returnValueForMethod mockery_setCurrentOrder
+    mockery_setExpectationsFor mockery_setGroup mockery_teardown mockery_thrownExceptions
+    mockery_validateOrder mockery_verify shouldAllowMockingMethod shouldAllowMockingProtectedMethods
+    shouldDeferMissing shouldHaveBeenCalled shouldHaveReceived shouldIgnoreMissing
+    shouldNotHaveBeenCalled shouldNotHaveReceived shouldNotReceive shouldReceive
+  without:
+    used by the library: >-
+      __call __callStatic __destruct __isset __toString __wakeup _mockery_constructorCalled
+      _mockery_findExpectedMethodHandler _mockery_getReceivedMethodCalls _mockery_handleMethodCall
+      _mockery_handleStaticMethodCall asUndefined mockery_allocateOrder mockery_callSubjectMethod
+      mockery_findExpectation mockery_getContainer mockery_getCurrentOrder
+      mockery_getExpectationCount mockery_getExpectations mockery_getExpectationsFor
+      mockery_getGroups mockery_getMethod mockery_getMethods mockery_getMockableMethods
+      mockery_getMockableProperties mockery_getName mockery_init mockery_isAnonymous
+      mockery_isInstance mockery_returnValueForMethod mockery_setCurrentOrder
+      mockery_setExpectationsFor mockery_setGroup mockery_teardown mockery_thrownExceptions
+      mockery_validateOrder
+    it changes which methods are replaced, or the default: >-
+      byDefault shouldAllowMockingMethod shouldDeferMissing
+    a check of calls of the double itself: >-
+      shouldHaveBeenCalled shouldNotHaveBeenCalled
+- tables: [mockery-expectation, mockery-received, mockery-times, mockery-once]
+  command: |-
+    grep -hoE '^    (abstract |final )*(public|protected) (static )?function \w+' Mockery/{Expectation,VerificationDirector}.php |
+      awk '{print $NF}' | sort -u
+  names: >-
+    __clone __construct __toString _defineOrdered _getReturnValue _matchArg _matchArgs _setValues
+    andReturn andReturnArg andReturnFalse andReturnNull andReturnSelf andReturnTrue
+    andReturnUndefined andReturnUsing andReturnValues andReturns andSet andThrow andThrowExceptions
+    andThrows andYield atLeast atMost because between byDefault cloneApplyAndVerify
+    cloneWithoutCountValidatorsApplyAndVerify getExceptionMessage getMock getName getOrderNumber
+    globally isCallCountConstrained isEligible matchArgs never once ordered passthru set times twice
+    validateOrder verify verifyCall with withAndOthers withAnyArgs withArgs withNoArgs
+    withSomeOfArgs zeroOrMoreTimes
+  without:
+    used by the library: >-
+      __clone __construct __toString _defineOrdered _getReturnValue _matchArg _matchArgs _setValues
+      because byDefault cloneApplyAndVerify cloneWithoutCountValidatorsApplyAndVerify
+      getExceptionMessage getMock getName getOrderNumber isCallCountConstrained isEligible matchArgs
+      validateOrder verify verifyCall
+    no row can say this result: >-
+      andReturnUndefined andSet andThrowExceptions andYield set
+    it changes the number that follows, or allows several: >-
+      atLeast atMost between zeroOrMoreTimes
+    an order of calls: >-
+      globally ordered
+    no row can say these arguments: >-
+      withAndOthers withArgs withNoArgs withSomeOfArgs

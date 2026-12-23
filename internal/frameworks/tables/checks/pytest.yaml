@@ -23,5 +23,7 @@ names:
     operands: [{expected: [{argument: 0}, {argument: expected_warning}], default: builtins.Warning}]
   fail: {takes: {names: [reason, pytrace]}, effect: failure, failure: throw, throws: _pytest.outcomes.Failed, operands: [{message: 0}, {message: 1}]}
   skip: {takes: {names: [reason, allow_module_level]}, effect: skip, failure: throw, throws: _pytest.outcomes.Skipped, operands: [{message: 0}, {message: 1}]}
+  # It skips if the module is missing or too old, and gives the module otherwise.
+  importorskip: {takes: {names: [modname, minversion, reason, exc_type]}, effect: skip, failure: throw, throws: _pytest.outcomes.Skipped, skip_when: unknown, operands: [{arguments: 0}, {arguments: 1}, {message: 2}, {arguments: 3}]}
   # In a test it ends the test, which then counts as an expected failure.
   xfail: {takes: {names: [reason]}, effect: skip, failure: throw, throws: _pytest.outcomes.XFailed, operands: [{message: 0}]}
