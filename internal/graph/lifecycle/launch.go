@@ -36,7 +36,7 @@ func (e *engine) follow(n syntax.Node, p place) {
 	if !given && !e.ofClass(id.Decl, p.scope) {
 		return
 	}
-	p.calls, p.direct = append(slices.Clip(p.calls), id.Decl), false
+	p.calls, p.via, p.direct = append(slices.Clip(p.calls), id.Decl), append(slices.Clip(p.via), n), false
 	if body := id.Decl.One(syntax.PartBody); body.Valid() { // a method of an interface has none
 		e.walk(body, p)
 	}

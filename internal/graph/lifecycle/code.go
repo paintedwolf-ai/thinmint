@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -151,8 +152,8 @@ func (s *Scan) Settings() []Setting {
 				if r.Convention == nil {
 					continue
 				}
-				for option, files := range r.Convention.Configured {
-					out = append(out, s.sets(option, files)...)
+				for _, option := range r.Convention.Configured {
+					out = append(out, s.sets(option, s.set.Settings(t.Framework))...)
 				}
 			}
 		}
@@ -163,11 +164,11 @@ func (s *Scan) Settings() []Setting {
 	return slices.Compact(out)
 }
 
-func (s *Scan) sets(option string, files []string) []Setting {
+func (s *Scan) sets(option string, files []frameworks.SettingsFile) []Setting {
 	var out []Setting
 	line := regexp.MustCompile(`(?m)^[ \t]*["']?` + regexp.QuoteMeta(option) + `["']?[ \t]*[=:]`)
 	for name, data := range s.support {
-		if slices.Contains(files, path.Base(name)) && line.Match(data) {
+		if slices.ContainsFunc(files, func(f frameworks.SettingsFile) bool { return f.File == path.Base(name) }) && line.Match(data) {
 			out = append(out, Setting{name, option})
 		}
 	}

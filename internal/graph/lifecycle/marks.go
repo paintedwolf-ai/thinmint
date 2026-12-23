@@ -38,12 +38,27 @@ func (e *reader) ownMark(value syntax.Node, id resolve.Identity) (role, bool) {
 		return role{}, false
 	}
 	row := frameworks.LifecycleRow{By: r.row.By, Modifies: []string{"tag"}}
-	if reads := e.markReads(value.Tree(), r.row.Marks); reads.any || slices.Contains(reads.names, name) {
+	if reads := e.markReads(value.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
 		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
 	}
 	r.row = &row
 	r.id.Assumed = append(slices.Clone(id.Assumed), resolve.Assumption{Reason: "no installed plugin acts on this mark", Name: name, At: value})
 	return r, true
+}
+
+// readMark leaves open whether a test runs if the project reads the mark that the
+// row itself describes.
+func (e *reader) readMark(r role) role {
+	if r.row == nil || r.row.Marks == nil {
+		return r
+	}
+	name := r.id.Members[len(r.id.Members)-1]
+	if reads := e.markReads(r.at.Tree(), r.origin.Framework, r.row.Marks); reads.any || slices.Contains(reads.names, name) {
+		row := *r.row
+		row.Modifies, row.SkipWhen = []string{"skip"}, "unknown"
+		r.row = &row
+	}
+	return r
 }
 
 // around returns the files with this name from the directory of t to the root.
@@ -62,7 +77,7 @@ func (e *reader) around(t *syntax.Tree, name string) []*syntax.Tree {
 // markReads looks through every module of the project, since any can be loaded
 // as a plugin, and through the configuration from the directory of the file
 // outward.
-func (e *reader) markReads(t *syntax.Tree, by *frameworks.Marks) markReads {
+func (e *reader) markReads(t *syntax.Tree, framework string, by *frameworks.Marks) markReads {
 	if out, ok := e.marks[by]; ok {
 		return out
 	}
@@ -75,10 +90,10 @@ func (e *reader) markReads(t *syntax.Tree, by *frameworks.Marks) markReads {
 			}
 		}
 	}
-	for option, files := range by.Configured {
+	for _, option := range by.Configured {
 		for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
-			for _, name := range files {
-				out.add(selected(string(e.support[path.Join(dir, name)]), option))
+			for _, f := range e.Settings(framework) {
+				out.add(selected(string(e.support[path.Join(dir, f.File)]), option))
 			}
 			if dir == "." || dir == "/" {
 				break

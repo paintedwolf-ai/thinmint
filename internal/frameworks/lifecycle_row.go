@@ -56,15 +56,16 @@ type Convention struct {
 	Escape    string   `doc:"escape"`  // what the runner also asks of the declaration, read by a lifecycle escape
 	Without   []string `doc:"without"` // members that rule the declaration out
 
-	Configured map[string][]string `doc:"configured"` // by the option that replaces a part of the convention, the configuration files that can hold it
+	Configured []string `doc:"configured"` // the options of the runner that replace a part of the convention
 }
 
-// Marks says that a member without a row of its own is a mark that only the
-// project gives a meaning, and what in the project can read one. A member name
+// Marks says that the annotation, or a member of it without a row of its own, is a
+// mark that the project can read, and by what. A member name
 // is enough for that, since a mark that is read is only unknown.
 type Marks struct {
-	ReadBy     []string            `doc:"read_by,required"` // members, with the name of the mark as the first argument
-	Configured map[string][]string `doc:"configured"`       // by the option that selects tests by their marks, the configuration files that can hold it
+	ReadBy     []string          `doc:"read_by,required"` // members, with the name of the mark as the first argument
+	Configured []string          `doc:"configured"`       // the options of the runner that select tests by their marks
+	Given      map[string]string `doc:"given"`            // the options that put the mark on every async test, each with the value that does
 }
 
 // Rows says where the rows of a test come from and how they reach it.
