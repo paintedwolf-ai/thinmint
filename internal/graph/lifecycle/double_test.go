@@ -243,6 +243,8 @@ func (d *double) Declares(class syntax.Node) []syntax.Node {
 }
 
 func (d *double) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
+func (d *double) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
+func (d *double) Path(syntax.Node, string) resolve.Identity             { return resolve.Identity{} }
 
 // Kinds knows only what is written as a literal or a collection.
 func (d *double) Kinds(n syntax.Node) []string {

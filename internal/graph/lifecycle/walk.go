@@ -61,6 +61,7 @@ func (e *engine) walkClass(n syntax.Node, p place) {
 	for _, c := range s.family() {
 		inside.mark = inside.mark.and(c.mark)
 	}
+	inside.mark = inside.mark.and(s.flag)
 	for _, base := range n.All(syntax.PartBases) {
 		// A base can take the code that registers the tests.
 		if s.suite.row != nil && s.suite.at == base {
@@ -91,6 +92,7 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 			for _, c := range p.scope.family() {
 				p.mark = p.mark.and(c.mark)
 			}
+			p.mark = p.mark.and(p.scope.flag)
 		}
 	}
 	roles := e.roles(n, p.scope)

@@ -16,6 +16,10 @@ func (e *reader) source(call syntax.Node, s frameworks.Source) (nodes []syntax.N
 	switch call.Kind() {
 	case syntax.Call:
 		return checks.At(e.context(), call, s)
+	case syntax.Field, syntax.Binding:
+		if v := valueOf(call); s.From == "assigned" && v.Valid() {
+			return []syntax.Node{v}, false
+		}
 	case syntax.Template:
 		return nil, true // a tag takes the text apart in its own way
 	}
@@ -30,6 +34,14 @@ func (e *reader) first(call syntax.Node, places []frameworks.Source) (n syntax.N
 		}
 	}
 	return n, false
+}
+
+func (e *reader) only(call syntax.Node, s frameworks.Source) syntax.Node {
+	if s.From == "" {
+		return syntax.Node{}
+	}
+	nodes, _ := e.source(call, s)
+	return only(nodes)
 }
 
 func (e *reader) context() checks.Context { return checks.Context{Program: e.program, Set: e.Set} }

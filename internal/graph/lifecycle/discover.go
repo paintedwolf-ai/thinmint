@@ -18,6 +18,8 @@ type program interface {
 	Declares(class syntax.Node) []syntax.Node
 	Type(n syntax.Node) resolve.Identity
 	Dependencies(path string) []string
+	Named(of resolve.Identity, name string) resolve.Identity
+	Path(at syntax.Node, text string) resolve.Identity
 }
 
 // Scan finds the tests of a program. It reads each file once and is safe for use
@@ -85,7 +87,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		scopes: map[syntax.Node]*scope{},
 	}
 	top := e.file(t)
-	e.walk(t.Root(), place{scope: top, mark: top.mark})
+	e.walk(t.Root(), place{scope: top, mark: top.mark.and(top.flag)})
 	out := make([]*Test, len(e.found))
 	made := map[*found]*Test{}
 	for i, one := range e.found {
