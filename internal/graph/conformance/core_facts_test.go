@@ -522,7 +522,7 @@ func TestProviderNeededTwiceRunsOnce(t *testing.T) {
 	if made != 1 || len(x.Checks) != 3 {
 		t.Errorf("the provider ran %d times, and the test has %d checks, want 1 and 3", made, len(x.Checks))
 	}
-	if c := x.Checks[1]; len(c.Operands) != 2 || c.Operands[0] != c.Operands[1] {
+	if c := x.Checks[2]; len(c.Operands) != 2 || c.Operands[0] != c.Operands[1] {
 		t.Errorf("both sides are the value of one provider: %v", c.Operands)
 	}
 }
@@ -538,7 +538,7 @@ func TestCleanupAfterOneOfManyCalls(t *testing.T) {
 	from := func(v *graph.Value) bool { return v.Origin != nil && v.Origin.Name == "first" }
 	found := false
 	for _, op := range x.Operations {
-		if op.Name != "close" {
+		if op.Name != "a.close" {
 			continue
 		}
 		for _, d := range op.Results[0].Deps {
