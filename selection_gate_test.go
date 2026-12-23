@@ -91,9 +91,11 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		"vendor/readme.md":         "notes\n",
 		"huge/test_huge.py":        strings.Repeat("# padding\n", 450_000),
 		"mixed/calc.py":            "def add(a, b):\n    return a + b\n",
-		"open/runner.js":           "const { it } = load(\"runner\");\nit(\"adds\", () => { check(1 + 1); });\n",
-		"open/own.js":              "import { it } from \"./declared.js\";\nit(\"adds\", () => { check(1 + 1); });\n",
-		"open/declared.js":         "export function it(name, body) { body(); }\n",
+		"open/runner.py":           "import pytest\nfrom elsewhere import *\n\n@fixture\ndef rate():\n    return 2\n",
+		"open/own.py":              "def fixture(f):\n    return f\n\n@fixture\ndef rate():\n    return 2\n",
+		"swift/CalcTests.swift":    "import XCTest\n",
+		"both/CalcTests.swift":     "import XCTest\n",
+		"both/test_good.py":        strongTest,
 		"broken/test_broken.py":    "def test_a():\n    assert ((True\n",
 		"partial/test_partial.py":  strongTest + "\ndef test_broken():\n    assert ((True\n",
 	})
@@ -137,8 +139,11 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		{"unreadable directory", []string{"huge"}, 2, "none of its 1 test files"},
 		{"production file", []string{"calc.py"}, 0, ""},
 		{"document", []string{"notes/readme.md"}, 0, ""},
-		{"file that may hold tests", []string{"open/runner.js"}, 2, "open/runner.js: not analyzed: may hold tests, line 2: it is not resolved"},
-		{"file with a function named like a runner's", []string{"open/own.js"}, 0, ""},
+		{"file that may hold tests", []string{"open/runner.py"}, 2, "open/runner.py: not analyzed: may hold tests, line 4"},
+		{"file with a function named like a runner's", []string{"open/own.py"}, 0, ""},
+		{"file of an unsupported language", []string{"swift/CalcTests.swift"}, 2, "Swift is not supported yet"},
+		{"directory of an unsupported language", []string{"swift"}, 2, "1 files of languages that are not supported yet"},
+		{"unsupported language beside tests", []string{"both"}, 0, ""},
 		{"untracked production file", []string{"loose/helper.py"}, 0, ""},
 		{"excluded document", []string{"vendor/readme.md"}, 0, ""},
 		{"deleted production file", []string{"gone/service.py"}, 0, ""},
@@ -364,6 +369,50 @@ func TestUnusableBaseAcknowledgementsAreReported(t *testing.T) {
 				reported := strings.Contains(stderr, "base acknowledgements unusable") && strings.Contains(strings.Join(r.Run.Warnings, "\n"), "base acknowledgements unusable")
 				if code != 0 || reported != tc.problem || len(r.AddedAcknowledgements) != tc.added {
 					t.Errorf("%s: exit %d, reported %t, added %d\n%s", path, code, reported, len(r.AddedAcknowledgements), stderr)
+				}
+			}
+		})
+	}
+}
+
+// A file in a language that is not supported yet is always named, and it is no
+// clean pass when nothing else could hold a test.
+func TestUnsupportedLanguages(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const swift = "import XCTest\n"
+	for _, tc := range []struct {
+		name          string
+		base, working map[string]string
+		changed       bool
+		code          int
+		line          string
+	}{
+		{"whole repository", map[string]string{"CalcTests.swift": swift, "calc.py": "x = 1\n"}, nil, false, 2, "1 Swift file was not analyzed: not supported yet"},
+		{"whole repository with tests", map[string]string{"CalcTests.swift": swift, "test_good.py": strongTest}, nil, false, 0, "1 Swift file was not analyzed: not supported yet"},
+		{"changed beside a changed test", map[string]string{"CalcTests.swift": swift, "Other.swift": swift, "test_good.py": strongTest},
+			map[string]string{"CalcTests.swift": swift + "\n", "test_good.py": strongTest + "\ndef test_more():\n    assert 1 + 1 == 2\n"}, true, 0, "1 changed Swift file was not analyzed: not supported yet"},
+		{"only such files changed", map[string]string{"CalcTests.swift": swift, "Other.swift": swift, "test_good.py": strongTest},
+			map[string]string{"CalcTests.swift": swift + "\n", "Other.swift": swift + "\n"}, true, 2, "2 changed Swift files were not analyzed: not supported yet"},
+		{"only a document changed", map[string]string{"CalcTests.swift": swift, "test_good.py": strongTest, "notes.md": "a\n"},
+			map[string]string{"notes.md": "b\n"}, true, 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, rules := gateRepository(t, tc.base)
+			writeGateFiles(t, repo, tc.working)
+			for _, format := range []string{"text", "markdown", "sarif", "json"} {
+				args := []string{"scan", "--gate", "--rules-file", rules, "--format", format}
+				if tc.changed {
+					args = append(args, "--changed", "HEAD")
+				}
+				code, out, stderr := runBinary(t, bin, repo, args...)
+				if code != tc.code {
+					t.Errorf("%s: exit %d, want %d\n%s", format, code, tc.code, stderr)
+				}
+				if tc.line == "" && strings.Contains(out+stderr, "Swift") || !strings.Contains(out, tc.line) || !strings.Contains(stderr, tc.line) {
+					t.Errorf("%s: want %q\n%s\n%s", format, tc.line, out, stderr)
+				}
+				if format == "json" && (len(decodeGateReport(t, out).Run.Unsupported) > 0) != (tc.line != "") {
+					t.Errorf("the data does not say %q", tc.line)
 				}
 			}
 		})

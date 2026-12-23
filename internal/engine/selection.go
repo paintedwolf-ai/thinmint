@@ -29,6 +29,53 @@ type Unanalyzed struct {
 	Reason string `json:"reason"`
 }
 
+// UnsupportedFiles counts the selected files of a language that is not analyzed
+// yet.
+type UnsupportedFiles struct {
+	Language string `json:"language"`
+	Name     string `json:"name"`
+	Files    int    `json:"files"`
+	Reason   string `json:"reason"`
+}
+
+// NotSupported says for each language how many files were left out. With a base
+// revision only changed files count.
+func (r *Run) NotSupported() []string {
+	changed := ""
+	if r.Base != "" {
+		changed = "changed "
+	}
+	var out []string
+	for _, u := range r.Unsupported {
+		files := "files were"
+		if u.Files == 1 {
+			files = "file was"
+		}
+		out = append(out, fmt.Sprintf("%d %s%s %s not analyzed: not supported yet, %s", u.Files, changed, u.Name, files, u.Reason))
+	}
+	return out
+}
+
+// nothingAnalyzed adds the whole request to the paths that were not analyzed, if
+// only files of languages that are not supported yet could hold a test in it.
+func (s *snapshot) nothingAnalyzed(run *Run, old *snapshot) {
+	files := 0
+	for _, u := range run.Unsupported {
+		files += u.Files
+	}
+	if files == 0 || run.Tests > 0 || len(run.UnanalyzedPaths) > 0 {
+		return
+	}
+	for path, c := range s.code {
+		if (c.Tests || !c.Known) && s.selected[path] && !s.unchanged(old, path) {
+			return
+		}
+	}
+	u := Unanalyzed{Path: ".", Reason: unsupportedReason(files)}
+	run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
+	run.Warnings = append(run.Warnings, u.String())
+}
+
 func (u Unanalyzed) String() string { return u.Path + ": not analyzed: " + u.Reason }
 
 func sortedSet(items []string) []string {
@@ -43,6 +90,17 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
 	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
 	run.WithoutTests = s.named.empty
+	for _, u := range language.Waiting() {
+		n := 0
+		for path := range s.waiting {
+			if w, _ := language.WaitingFor(path); w.Name == u.Name && s.selected[path] && !s.unchanged(old, path) {
+				n++
+			}
+		}
+		if n > 0 {
+			run.Unsupported = append(run.Unsupported, UnsupportedFiles{Language: u.Name, Name: u.DisplayName, Files: n, Reason: u.Reason})
+		}
+	}
 	for _, u := range s.mayHoldTests(old) {
 		switch {
 		case slices.ContainsFunc(run.UnanalyzedPaths, func(n Unanalyzed) bool { return n.Path == u.Path }):
@@ -52,6 +110,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 			run.PossibleTests = append(run.PossibleTests, u)
 		}
 	}
+	run.Warnings = append(run.Warnings, run.NotSupported()...)
 	for _, u := range run.UnanalyzedPaths {
 		run.Warnings = append(run.Warnings, u.String())
 	}
@@ -80,6 +139,7 @@ type selection struct {
 
 type coverage struct {
 	tracked, tests int
+	unsupported    int // files of languages that are not analyzed yet
 	read           []string
 	failure        string
 }
@@ -139,6 +199,10 @@ func (s *selection) read(file string, code index.Code, read bool) {
 	})
 }
 
+func unsupportedReason(files int) string {
+	return fmt.Sprintf("it holds no test that was analyzed, and %d files of languages that are not supported yet", files)
+}
+
 // missing reports a name that neither the index nor the work tree knows.
 func (s *selection) missing(root checkout) error {
 	for _, name := range s.names {
@@ -193,6 +257,9 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 		}
 	}
 	directory := statErr == nil && info.IsDir()
+	if u, waits := language.WaitingFor(name); waits && !directory {
+		return u.DisplayName + " is not supported yet: " + u.Reason, nil
+	}
 	switch {
 	case c.tracked == 0 && directory:
 		return "no file in it is tracked by Git", nil
@@ -207,6 +274,9 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	case c.tests > 0:
 		return c.failure, nil
 	}
+	if c.unsupported > 0 {
+		return unsupportedReason(c.unsupported), nil
+	}
 	untracked, err := s.untrackedTests(root, name)
 	if err != nil || untracked == "" {
 		return "", err
@@ -217,6 +287,9 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 // otherFile reports a file that holds no source, or whose content is not test
 // code. Its state cannot hide a test.
 func (s *selection) otherFile(root checkout, name string) bool {
+	if _, waits := language.WaitingFor(name); waits {
+		return false
+	}
 	info, err := os.Lstat(root.file(name))
 	switch {
 	case err != nil:

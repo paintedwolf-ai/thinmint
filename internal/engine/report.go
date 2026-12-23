@@ -38,37 +38,38 @@ type UnknownSummary struct {
 	Causes  map[string]int `json:"causes"`
 }
 type Run struct {
-	Schema                 string         `json:"schema"`
-	Version                string         `json:"version"`
-	OperatorVersion        string         `json:"operator_version"`
-	Source                 string         `json:"source_digest"`
-	Base                   string         `json:"base,omitempty"`
-	Request                *Request       `json:"request"`
-	UnanalyzedPaths        []Unanalyzed   `json:"unanalyzed_paths"`
-	PossibleTests          []Unanalyzed   `json:"possible_tests,omitempty"` // files that were read and may hold tests that were not recognized
-	WithoutTests           []string       `json:"-"`                        // named paths known to hold no tests
-	Catalog                string         `json:"catalog_digest"`
-	Pack                   *query.Pack    `json:"pack,omitempty"`
-	Frameworks             string         `json:"frameworks_digest"`
-	Files                  int            `json:"files"`
-	Support                int            `json:"support_files"`
-	Tests                  int            `json:"tests"`
-	Checks                 int            `json:"checks"`
-	Skipped                int            `json:"skipped"`
-	Unrecognized           int            `json:"unrecognized"`
-	Unresolved             int            `json:"unresolved_tests"`
-	Unknown                int            `json:"unknown_relations"`
-	Truncated              int            `json:"truncated"`
-	OmittedGroups          int            `json:"omitted_groups,omitempty"`
-	Acknowledged           int            `json:"acknowledged,omitempty"`
-	AcknowledgedCertain    int            `json:"acknowledged_cannot_fail,omitempty"`
-	StaleAcknowledgements  int            `json:"stale_acknowledgements,omitempty"`
-	UncommittedTestChanges bool           `json:"uncommitted_test_changes,omitempty"`
-	Unknowns               UnknownSummary `json:"unknowns"`
-	Warnings               []string       `json:"warnings"`
-	Languages              map[string]int `json:"languages"`
-	Before                 map[string]int `json:"before_filter"`
-	After                  map[string]int `json:"after_filter"`
+	Schema                 string             `json:"schema"`
+	Version                string             `json:"version"`
+	OperatorVersion        string             `json:"operator_version"`
+	Source                 string             `json:"source_digest"`
+	Base                   string             `json:"base,omitempty"`
+	Request                *Request           `json:"request"`
+	UnanalyzedPaths        []Unanalyzed       `json:"unanalyzed_paths"`
+	PossibleTests          []Unanalyzed       `json:"possible_tests,omitempty"` // files that were read and may hold tests that were not recognized
+	Unsupported            []UnsupportedFiles `json:"unsupported,omitempty"`
+	WithoutTests           []string           `json:"-"` // named paths known to hold no tests
+	Catalog                string             `json:"catalog_digest"`
+	Pack                   *query.Pack        `json:"pack,omitempty"`
+	Frameworks             string             `json:"frameworks_digest"`
+	Files                  int                `json:"files"`
+	Support                int                `json:"support_files"`
+	Tests                  int                `json:"tests"`
+	Checks                 int                `json:"checks"`
+	Skipped                int                `json:"skipped"`
+	Unrecognized           int                `json:"unrecognized"`
+	Unresolved             int                `json:"unresolved_tests"`
+	Unknown                int                `json:"unknown_relations"`
+	Truncated              int                `json:"truncated"`
+	OmittedGroups          int                `json:"omitted_groups,omitempty"`
+	Acknowledged           int                `json:"acknowledged,omitempty"`
+	AcknowledgedCertain    int                `json:"acknowledged_cannot_fail,omitempty"`
+	StaleAcknowledgements  int                `json:"stale_acknowledgements,omitempty"`
+	UncommittedTestChanges bool               `json:"uncommitted_test_changes,omitempty"`
+	Unknowns               UnknownSummary     `json:"unknowns"`
+	Warnings               []string           `json:"warnings"`
+	Languages              map[string]int     `json:"languages"`
+	Before                 map[string]int     `json:"before_filter"`
+	After                  map[string]int     `json:"after_filter"`
 }
 type Group struct {
 	Change        string `json:"change,omitempty"`

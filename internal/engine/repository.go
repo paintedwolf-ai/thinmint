@@ -28,6 +28,9 @@ import (
 
 // input reports whether the scan reads a file with this path.
 func input(path string) bool {
+	if _, waits := language.WaitingFor(path); waits {
+		return false
+	}
 	_, source := language.ForPath(path)
 	return source || resolve.Support(path)
 }
@@ -40,6 +43,7 @@ type snapshot struct {
 	bad      map[string]bool
 	unread   map[string]string // the warning for each file that was not read
 	tracked  map[string]bool
+	waiting  map[string]string // the object of each tracked file in a language that is not analyzed yet
 	digest   string
 	warnings []string
 	index    *index.Index
@@ -156,7 +160,7 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 // working tree, so local edits and unmerged entries cannot affect it. Paths
 // are repository-relative and select from the working tree only.
 func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
-	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}}
+	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}, waiting: map[string]string{}}
 	root, err := openCheckout()
 	if err != nil {
 		return nil, err
@@ -211,6 +215,14 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			}
 		}
 		fmt.Fprintf(h, "%d:%s", len(path), path)
+		if _, waits := language.WaitingFor(path); waits {
+			if s.waiting[path] = cols[1]; rev != "" {
+				s.waiting[path] = cols[2]
+			}
+			if named.covering(path, func(c *coverage) { c.unsupported++ }) || len(paths) == 0 {
+				s.selected[path] = true
+			}
+		}
 		if !input(path) {
 			continue
 		}
@@ -388,14 +400,26 @@ func (s *snapshot) finish() error {
 	})
 }
 
+// unchanged reports whether a file is the same in an older revision. Without one
+// every file counts as changed.
+func (s *snapshot) unchanged(old *snapshot, path string) bool {
+	if old == nil {
+		return false
+	}
+	if _, waits := s.waiting[path]; waits {
+		data, err := s.root.workingFile(path)
+		return err == nil && old.waiting[path] == blobOID(data)
+	}
+	return old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
+}
+
 // mayHoldTests lists the selected files of which it is not known whether they
 // belong to the tests. With an older revision it lists only those that changed.
 func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
 	var out []Unanalyzed
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
-		same := old != nil && old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
-		if !c.Known && s.selected[path] && !same {
+		if !c.Known && s.selected[path] && !s.unchanged(old, path) {
 			out = append(out, Unanalyzed{Path: path, Reason: "may hold tests, " + c.Why})
 		}
 	}

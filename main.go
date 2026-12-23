@@ -355,6 +355,9 @@ func run(args []string) error {
 	if len(r.Run.WithoutTests) > 0 {
 		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.WithoutTests, ", ")))
 	}
+	for _, line := range r.Run.NotSupported() {
+		fmt.Fprintln(os.Stderr, "thinmint: incomplete:", line)
+	}
 	if n := len(r.Run.PossibleTests); n > 0 {
 		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)
 	}
@@ -406,6 +409,9 @@ func run(args []string) error {
 }
 
 func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
+	for _, line := range r.Run.NotSupported() {
+		fmt.Fprintln(w, line)
+	}
 	ordered := slices.Clone(r.Groups)
 	slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 		return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
