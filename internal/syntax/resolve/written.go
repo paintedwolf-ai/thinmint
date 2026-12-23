@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -12,10 +13,13 @@ import (
 // a base or in any file. known is false if an object that nothing identifies
 // gets a member of this name.
 func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool) {
-	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class {
+	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class && b.Scope.Kind() != syntax.Module {
 		return nil, true
 	}
 	f := q.fileOf(b.Scope)
+	if b.Scope.Kind() == syntax.Module {
+		return nil, f.rules.ImportPath.By != language.Package || !q.setOnUnknown(b) // a module is a value there
+	}
 	of := Identity{Outcome: Definite, Decl: b.Scope, itself: f.ordered()}
 	if n.Kind() == syntax.Member {
 		if of = q.holder(n.One(syntax.PartObject)); of.Outcome != Definite || of.Decl.Kind() != syntax.Class {
@@ -68,41 +72,74 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 	return out, known
 }
 
+// setOnUnknown reports whether an object that nothing identifies gets a member
+// of this name. The object can be the module.
+func (q *naming) setOnUnknown(b Binding) bool {
+	return slices.ContainsFunc(q.members[b.Name], func(w *decl) bool {
+		on := w.said.One(syntax.PartObject)
+		return on.Valid() && q.fileOf(w.said).sees(q.fileOf(b.Scope)) && q.holder(on).Outcome == Unknown
+	})
+}
+
 // setByName reports whether a call may give a member another value through its
-// name, as setattr(shop, "LIMIT", 5) does.
-func (q *naming) setByName(b Binding) bool {
-	if !b.Scope.Valid() {
-		return false
+// name, as setattr(shop, "LIMIT", 5) does. A call that states neither the name
+// nor the object could set any member, which the answer then assumes it does not.
+func (q *naming) setByName(b Binding) (set bool, assumed []Assumption) {
+	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class && b.Scope.Kind() != syntax.Module {
+		return false, nil
 	}
-	related := func(a, c syntax.Node) bool { return a == c || slices.Contains(q.heirs().of[a], c) }
 	for _, setter := range q.fileOf(b.Scope).rules.MemberSetters {
-		for _, callee := range q.words().all[setter[strings.LastIndex(setter, ".")+1:]] {
-			if up := callee.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == callee {
-				callee = up
+		for _, n := range q.words().all[setter[strings.LastIndex(setter, ".")+1:]] {
+			if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
+				n = up
 			}
-			call := callee.Parent()
-			if call.Kind() != syntax.Call || call.One(syntax.PartCallee) != callee || q.identity(callee).FullName() != setter {
+			if q.identity(n).FullName() != setter {
 				continue
 			}
-			args := call.All(syntax.PartArguments)
-			if len(args) < 2 {
-				continue
-			}
-			key := args[1].One(syntax.PartValue)
-			stated := key.Kind() == syntax.Literal && key.Literal().Complete
-			if stated && key.Literal().Value != b.Name {
-				continue
-			}
-			of := q.holder(args[0].One(syntax.PartValue))
-			switch {
-			case of.Outcome == Unknown:
-				if stated && b.Scope.Kind() == syntax.Class {
-					return true
+			object, name := setterArguments(n)
+			if name.Valid() && name.Kind() == syntax.Literal && name.Literal().Complete {
+				if name.Literal().Value != b.Name {
+					continue
 				}
-			case of.Outcome == Definite && (related(b.Scope, of.Decl) || related(of.Decl, b.Scope)):
-				return true
+			} else {
+				name = syntax.Node{}
+			}
+			of := unknown(noType)
+			if object.Valid() {
+				of = q.holder(object)
+			}
+			switch {
+			case of.Outcome == Unknown && !name.Valid():
+				assumed = append(assumed, Assumption{Reason: SetsElsewhere, Name: b.Name, At: n})
+			case of.Outcome == Unknown, of.Outcome == Definite && q.related(of.Decl, b.Scope):
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, assumed
+}
+
+// setterArguments gives the object and the name that a call of a setter states.
+// Neither is Valid if the setter is only passed on.
+func setterArguments(setter syntax.Node) (object, name syntax.Node) {
+	call := setter.Parent()
+	if call.Kind() != syntax.Call || call.One(syntax.PartCallee) != setter {
+		return object, name
+	}
+	for i, arg := range call.All(syntax.PartArguments) {
+		switch {
+		case arg.Attr(syntax.AttrSpread) != "":
+			return object, name
+		case i == 0:
+			object = arg.One(syntax.PartValue)
+		case i == 1:
+			name = arg.One(syntax.PartValue)
+		}
+	}
+	return object, name
+}
+
+// related reports whether two scopes are one, or one a class below the other.
+func (q *naming) related(a, b syntax.Node) bool {
+	return a == b || slices.Contains(q.heirs().of[a], b) || slices.Contains(q.heirs().of[b], a)
 }
