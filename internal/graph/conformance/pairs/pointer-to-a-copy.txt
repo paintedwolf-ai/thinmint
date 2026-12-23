@@ -8,8 +8,7 @@ pairs:
   control:
     expect: [clear]
   unknown:
-    expect: [unknown]
-    fails: LC07
+    expect: [clear, unknown]
 -- go/positive/a.go --
 package a
 
