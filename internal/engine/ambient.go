@@ -62,8 +62,11 @@ func (a *arena) mayBeSet(read *graph.Operation) bool {
 		}
 		at := slices.Index(t.Operations, read)
 		for i, op := range t.Operations {
-			if i >= at || !op.MockSetup || len(op.Arguments) == 0 {
+			if i >= at || !op.MockSetup {
 				continue
+			}
+			if len(op.Arguments) == 0 && !ofHandle(op) {
+				return true // it names nothing, so it may be about everything
 			}
 			for _, arg := range op.Arguments {
 				if set, ok := literal(arg); !ok || !known || set == name {
@@ -73,4 +76,9 @@ func (a *arena) mayBeSet(read *graph.Operation) bool {
 		}
 	}
 	return false
+}
+
+// ofHandle reports a call of the test itself, such as one that makes a directory.
+func ofHandle(op *graph.Operation) bool {
+	return slices.ContainsFunc(op.Results, func(v *graph.Value) bool { return v != nil && v.Receiver != nil && v.Receiver.IsTestingHandle() })
 }

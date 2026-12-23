@@ -5,7 +5,8 @@ bind: [{import: os}]
 names:
   getenv: {takes: {names: [key, default]}, effect: ambient, operands: [{arguments: 0}, {arguments: 1}]}
   environ.get: getenv
-  putenv: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: open}
-  environ.setdefault: putenv
-  environ.pop: putenv
+  # putenv has no row: os.environ and getenv do not see what it sets.
+  environ.setdefault: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: open}
+  environ.pop: environ.setdefault
+  environ.clear: {effect: scoped_state, during: open}
   environ.update: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}], during: open}
