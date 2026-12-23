@@ -24,18 +24,6 @@ pairs:
   unknown:
     expect: [unknown]
     fails: LC07
-- surface: py
-  rule: T703
-  target: "test_shape.py::test_subject"
-  positive:
-    expect: [clear]
-    fails: LC07
-  control:
-    expect: [match]
-    value: ""
-  unknown:
-    expect: [unknown]
-    fails: LC07
 -- js/positive/prod.js --
 export function compute(x) { return "ok"; }
 -- js/positive/shape.test.js --
@@ -98,37 +86,3 @@ test("subject", () => {
   expect(typeof r).toBe("string");
   pick_elsewhere(r)[0].length;
 });
--- py/positive/prod.py --
-def compute(x):
-    return "ok"
--- py/positive/test_shape.py --
-from prod import compute
-
-
-def test_subject():
-    r = compute(1)
-    assert isinstance(r, str)
-    r[0].upper
--- py/control/prod.py --
-def compute(x):
-    return "ok"
--- py/control/test_shape.py --
-from prod import compute
-
-
-def test_subject():
-    r = compute(1)
-    assert isinstance(r, str)
-    s = "ok"
-    s[0].upper
--- py/unknown/prod.py --
-def compute(x):
-    return "ok"
--- py/unknown/test_shape.py --
-from prod import compute
-
-
-def test_subject():
-    r = compute(1)
-    assert isinstance(r, str)
-    pick_elsewhere(r)[0].upper

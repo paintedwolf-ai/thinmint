@@ -62,7 +62,16 @@ rules:
     out = emit("alpha")
     assert "alpha" in out
     assert read_out() == "alpha!"
-`), query.Unknown},
+`), query.False},
+		{"py nested function gives more than the result", map[string]string{"test_case.py": `from away import change
+
+def test_case():
+    def read_out():
+        return change(out)
+    out = emit("alpha")
+    assert "alpha" in out
+    assert read_out() == "alpha!"
+`}, query.Unknown},
 		{"ts no other reader", ts(`  const out = emit("alpha");
   expect(out).toContain("alpha");
   expect(parse(2)).toBe(4);

@@ -1086,7 +1086,7 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
     assert fn() == "alpha!"
 `,
 			wantMatch:    false,
-			wantTruth:    query.Unknown,
+			wantTruth:    query.False,
 			wantDecisive: "consistent",
 		},
 		{
@@ -1098,6 +1098,21 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
     out = emit("alpha")
     assert "alpha" in out
     assert read_out() == "alpha!"
+`,
+			wantMatch:    false,
+			wantTruth:    query.False,
+			wantDecisive: "consistent",
+		},
+		{
+			name: "deferred lambda that gives more than the subject withholds T307",
+			src: `from away import change
+
+def test_case():
+    fn = lambda: change(out)
+    assert parse(2) == 4
+    out = emit("alpha")
+    assert "alpha" in out
+    assert fn() == "alpha!"
 `,
 			wantMatch:    false,
 			wantTruth:    query.Unknown,

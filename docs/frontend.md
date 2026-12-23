@@ -1137,6 +1137,14 @@ its configuration, a plugin of its own, a declaration or a type, that decides. I
 reaches every claim that relies on it, also through a double or a hook. A claim
 that would be the same without the assumption does not carry it.
 
+A patch can last longer than the test that makes it, and then it acts on tests that
+never ask for it. Which ones run after it is not known. So every finding about a language
+assumes that no patch outlives its test, if any file of the project has a test, hook or
+provider that asks for a shared value whose rows have `during: provider`, or a shared
+provider that replaces something or makes such a value itself. The files that a scan does
+not select count too. Without one the project needs no assumption.
+A patcher that a test starts by hand and never stops is not found.
+
 The engine adds one reason: a path that passes a call whose end is not known holds
 only if the call returns. This counts for the path that a finding is about and for
 each path that its proof rests on. One function lists what a finding relies on.

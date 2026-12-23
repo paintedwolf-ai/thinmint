@@ -133,7 +133,7 @@ Each construct thinmint cannot type is recorded as an unknown with a reason, a s
 | construct | An unknown context manager, fixture hook, unsupported control statement or unsupported mock configuration. It covers its block and the rest of the path. |
 | declaration | Parse loss, a budget, an unsupported declaration, ambiguous rows or a shadowed handle. It covers the whole declaration. |
 
-The model assumes an unknown call cannot rebind a local of its caller, touch a value it was not given or suppress the failure of a later check. A later call depends on it only through a shared receiver or argument. Reflection into the caller's frame is outside the model. A path lists unknown calls as assumptions and holds only if each returns.
+The model assumes an unknown call cannot rebind a local of its caller, touch a value it was not given or suppress the failure of a later check. A later call depends on it only through a shared receiver or argument. Reflection into the caller's frame is outside the model. A patch that outlives its test, such as one made through pytest-mock's `session_mocker`, is seen only inside the test that makes it. A path lists unknown calls as assumptions and holds only if each returns.
 
 An unknown can block a claim about every check in a test while leaving a local claim intact. For one result, thinmint must rule out unknown effects on that result and uncertainty covering the block or declaration. Comparisons need that evidence on both sides. [Diagnostics](diagnostics.md) still count the declaration as unresolved.
 

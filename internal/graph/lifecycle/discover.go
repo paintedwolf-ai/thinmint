@@ -46,12 +46,13 @@ func newScan(p program, set *frameworks.Set, support map[string][]byte) *Scan {
 
 // file is what the walk of one file found.
 type file struct {
-	once     sync.Once
-	tests    []*Test
-	open     []Unclassified
-	prepares []syntax.Node // its hooks and providers
-	named    bool          // its path is one that a runner reads
-	err      error
+	once       sync.Once
+	tests      []*Test
+	open       []Unclassified
+	prepares   []syntax.Node // its hooks and providers
+	named      bool          // its path is one that a runner reads
+	outlasting []resolve.Assumption
+	err        error
 }
 
 // Discover returns the tests of a file in source order, and the declarations
@@ -98,6 +99,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		made[one] = out[i]
 	}
 	f.tests, f.open, f.prepares, f.named = out, e.unclassified, e.prepares(t), e.namedForTests(t)
+	f.outlasting = e.outlasting(t, out)
 }
 
 // reader says what the rows make of a place in the source. It knows no tests.

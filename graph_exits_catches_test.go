@@ -573,13 +573,15 @@ test('ret then', () => {
 
 		// 401 #3 controls: swallowed conditional raise and return-before-fail must NOT promote guard to an independent check.
 		for raised, want := range map[string]bool{
-			"AssertionError": true,
-			// The constructor is a call that is not resolved.
-			"AssertionError(\"bad\")": false,
+			"AssertionError":          true,
+			"AssertionError(\"bad\")": true,
+			// What this gives may be no failure that the handler takes.
+			"make_error()": false,
 		} {
 			swallowed := lossScan(t, nil, map[string]string{
 				"prod.py": "def compute(x):\n    return x + 1\n",
-				"test_swallowed_guard.py": `from prod import compute
+				"test_swallowed_guard.py": `from away import make_error
+from prod import compute
 def test_swallowed():
     val = compute(1)
     try:

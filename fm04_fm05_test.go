@@ -247,7 +247,7 @@ func TestFM05UnknownReachAlignment(t *testing.T) {
 	// 2. independent receiver (free.mutate() vs box.size)
 	// 3. shared literal (c = "ok"; unknown(wrap(c)) vs other(c))
 	// 4. unrelated call arguments (unknown(a) vs b)
-	// 5. construct-wide + narrow unknown (goroutine + narrow call)
+	// 5. construct-wide + narrow unknown (a jump that is not followed + narrow call)
 	ruleYAML := `schema: thinmint.rules/v1
 rules:
   - id: X998
@@ -314,7 +314,7 @@ rules:
 			name:          "unrelated_call_arguments",
 			file:          "test_args.py",
 			testName:      "test_args",
-			src:           "def test_args():\n    a = make_a()\n    b = make_b()\n    unknown_call(a)\n    assert b == 1\n",
+			src:           "from away import unknown_call\ndef make_a():\n    return 1\ndef make_b():\n    return 1\ndef test_args():\n    a = make_a()\n    b = make_b()\n    unknown_call(a)\n    assert b == 1\n",
 			wantYAML:      query.False,
 			wantFactsAttr: false,
 			subjectSubstr: "make_b()",
@@ -323,7 +323,7 @@ rules:
 			name:          "construct_plus_narrow_unreached",
 			file:          "construct_test.go",
 			testName:      "TestConstructPlusNarrow",
-			src:           "package p\nimport \"testing\"\nfunc TestConstructPlusNarrow(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tunknownCall(a)\n\tgo func() { _ = a }()\n\tif b != 1 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			src:           "package p\nimport (\n\t\"testing\"\n\t\"example.com/away\"\n)\nfunc makeA() int { return 1 }\nfunc makeB() int { return 1 }\nfunc TestConstructPlusNarrow(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\taway.Call(a)\n\tgoto check\ncheck:\n\tif b != 1 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			wantYAML:      query.Unknown,
 			wantFactsAttr: false,
 			subjectSubstr: "makeB()",
@@ -432,7 +432,7 @@ rules:
 			name:     "construct_unknown",
 			file:     "construct_closed_test.go",
 			testName: "TestConstructClosed",
-			src:      "package p\nimport \"testing\"\nfunc TestConstructClosed(t *testing.T) {\n\tgot := compute(1)\n\tgo func() { _ = got }()\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			src:      "package p\nimport \"testing\"\nfunc TestConstructClosed(t *testing.T) {\n\tgot := compute(1)\n\tgoto check\ncheck:\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			want:     query.Unknown,
 		},
 	}

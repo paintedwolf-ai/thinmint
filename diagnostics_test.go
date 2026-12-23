@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -10,14 +11,18 @@ import (
 func TestDiagnosticsTrackDeclarationsRegardlessOfFindings(t *testing.T) {
 	src := map[string]string{
 		"private_test.go": `package fixture
-import "testing"
+import (
+	"testing"
+	"example.com/outside"
+)
+func value() int { return 4 }
 func TestPrivate(t *testing.T) {
  outside.Unknown()
  outside.Another()
 }
 func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 `,
-		"test_private.py":  "from pytest import mark\ndef test_private():\n    unknown()\n",
+		"test_private.py":  "from pytest import mark\nfrom away import unknown\ndef test_private():\n    unknown()\n",
 		"private.test.js":  "import {test} from 'node:test';test('private',()=>{ external(); });",
 		"private.test.ts":  "import {test} from 'vitest';test('private',()=>{ external(); });",
 		"private.test.tsx": "import {test} from '@jest/globals';test('private',()=>{ external(); });",
@@ -50,7 +55,7 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 			}
 		}
 		row := b.Languages["go"]["testing"]
-		if row.Stages["modeled"] != 1 || row.Stages["no_checks"] != 1 || row.Tests != 2 || row.Reasons["unresolved qualified call"] != 1 || len(b.Affected) != len(src) {
+		if row.Stages["modeled"] != 1 || row.Stages["no_checks"] != 1 || row.Tests != 2 || row.Reasons["unresolved call"] != 1 || len(b.Affected) != len(src) {
 			t.Fatalf("counts %+v", row)
 		}
 		for _, d := range b.Affected {
@@ -62,13 +67,16 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 }
 
 func TestDiagnosticsSeparateUnknownRolesAndEffects(t *testing.T) {
-	files := map[string]string{"test_roles.py": `def test_effect():
+	files := map[string]string{"test_roles.py": `import unittest
+
+def test_effect():
     prepare()
     assert compute() == 3
-def test_role():
-    assert lambda: value
 def test_parent():
     pass
+class Roles(unittest.TestCase):
+    def test_role(self):
+        self.assertIsSubclass(bool, int)
 `}
 	scanRevisions(t, files, files)
 	p, err := compile("", false)
@@ -81,7 +89,7 @@ def test_parent():
 	}
 	got := map[string]string{}
 	for _, d := range r.Breakdown().Affected {
-		got[d.Test] = d.Stage
+		got[d.Test[strings.LastIndex(d.Test, ".")+1:]] = d.Stage
 	}
 	if !reflect.DeepEqual(got, map[string]string{"test_effect": "incomplete_graph", "test_role": "assertion_roles", "test_parent": "no_checks"}) {
 		t.Fatalf("%v", got)

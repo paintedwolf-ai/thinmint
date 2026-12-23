@@ -234,7 +234,9 @@ func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain 
 		}
 		b.set(b.result, b.eval(arm.One(syntax.PartBody)))
 	})
-	region.MayHandle = b.dependsOnEnd(guard) || b.dependsOnEnd(otherwise)
+	if b.dependsOnEnd(guard) || b.dependsOnEnd(otherwise) {
+		region.MayBe = "handler"
+	}
 	if guard == nil && reached {
 		guard = otherwise
 	}

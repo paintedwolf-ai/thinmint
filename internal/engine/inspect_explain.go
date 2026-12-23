@@ -190,7 +190,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 
 	a.domains = fileDomains(tests)
 	a.fileTests = tests
-	a.tracked = snap.tracked
+	a.tracked, a.outlasting = snap.tracked, snap.outlasting
 	root := a.wrap(match)
 
 	ids := identify(tests, match.Path)

@@ -85,3 +85,46 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		})
 	}
 }
+
+// Rules ask of each value what each unknown reaches. Only the asking may grow with
+// the square, not the walks behind it.
+func TestReachIsWalkedOnceForAllWhoAsk(t *testing.T) {
+	for name, shape := range map[string]func(n int) map[string]string{
+		"py": func(n int) map[string]string {
+			return map[string]string{"test_a.py": "import far\n\ndef test_a():\n    a = far.make()\n" + strings.Repeat("    a = far.change(a)\n    assert a.size == 1\n", n)}
+		},
+		"go": func(n int) map[string]string {
+			return map[string]string{"go.mod": "module example.com/shop\n", "a_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"example.com/far\"\n)\n\nfunc TestA(t *testing.T) {\n\ta := far.Make()\n" + strings.Repeat("\ta = far.Change(a)\n\tif a.Size != 1 {\n\t\tt.Fatal()\n\t}\n", n) + "}\n"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cost := func(n int) float64 {
+				x := lowered(t, shape(n))
+				if len(x.Unknowns) < n || len(x.Checks) < n {
+					t.Fatalf("%d unknowns and %d checks, want %d of each", len(x.Unknowns), len(x.Checks), n)
+				}
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+				for range 20 {
+					for _, c := range x.Checks {
+						for _, v := range c.Operands {
+							x.Supports(v)
+							x.Touched(v)
+							for _, u := range x.Unknowns {
+								u.Reaches(v)
+							}
+						}
+					}
+				}
+				runtime.ReadMemStats(&after)
+				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20)
+			}
+			small, large := cost(50), cost(100)
+			t.Logf("50: %.2f MiB, 100: %.2f MiB", small, large)
+			// Each value is walked once, and has twice as much behind it.
+			if large > 6*small || large > 40 {
+				t.Errorf("asking about twice the size takes %.1f times the memory, %.0f MiB", large/small, large)
+			}
+		})
+	}
+}

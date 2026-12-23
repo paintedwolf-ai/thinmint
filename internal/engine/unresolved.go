@@ -26,6 +26,7 @@ func (a *arena) unknowns(t *graph.Test) []*graph.Unknown {
 			all = append(all, &graph.Unknown{Reason: partlyResolved, Site: op.Span, Extent: graph.CallExtent, Call: op, Reach: op.Results})
 		}
 	}
+	graph.Settle(all[len(t.Unknowns):])
 	if a.open == nil {
 		a.open = map[*graph.Test][]*graph.Unknown{}
 	}

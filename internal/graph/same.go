@@ -70,6 +70,7 @@ var (
 	testType      = reflect.TypeFor[Test]()
 	spanType      = reflect.TypeFor[Span]()
 	operationType = reflect.TypeFor[Operation]()
+	unknownType   = reflect.TypeFor[Unknown]()
 )
 
 func (c *comparison) same(a, b reflect.Value) bool {
@@ -97,6 +98,7 @@ func (c *comparison) same(a, b reflect.Value) bool {
 			name := a.Type().Field(i).Name
 			switch {
 			case a.Type() == testType && notFacts[name]:
+			case a.Type() == unknownType && (name == "walked" || name == "place"): // answers that were kept
 			case a.Type() == operationType && (name == "Target" || name == "PatchTarget"):
 				if !c.target(a.Field(i).String(), b.Field(i).String()) {
 					return false

@@ -31,7 +31,7 @@ func (w *state) unknown(u unknown) {
 	}
 	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces}
 	for _, v := range u.reach {
-		if v != nil && w.about[v].literal == nil && !slices.Contains(out.Reach, v) {
+		if v != nil && w.about[v].literal == nil && !w.about[v].handed && !slices.Contains(out.Reach, v) {
 			out.Reach = append(out.Reach, v)
 		}
 	}

@@ -62,7 +62,7 @@ func (a *arena) mayBeSet(read *graph.Operation) bool {
 		}
 		at := slices.Index(t.Operations, read)
 		for i, op := range t.Operations {
-			if i >= at || !op.MockSetup {
+			if at >= 0 && i >= at || !op.MockSetup { // where the read stands may not be known
 				continue
 			}
 			if len(op.Arguments) == 0 && !ofHandle(op) {

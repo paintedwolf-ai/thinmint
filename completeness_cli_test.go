@@ -38,7 +38,7 @@ func TestCompletenessAgreesAcrossCommands(t *testing.T) {
 		{"TestHandleOnly", "\tnote(t, \"ok\")\n"},
 		{"TestReachesSubject", "\thelper(t, got)\n"},
 		{"TestReachesOther", "\tother := compute(2)\n\thelper(t, other)\n"},
-		{"TestConstruct", "\tgo func() { _ = got }()\n"},
+		{"TestConstruct", "\tgoto check\ncheck:\n"},
 	}
 	source := func(name, body string) string {
 		return "package p\n\nimport \"testing\"\n\nfunc " + name + "(t *testing.T) {\n\tgot := compute(1)\n" + body + "\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n"
@@ -225,7 +225,7 @@ func TestUnguardedUniversalsAreRejectedWithLocation(t *testing.T) {
 		{"count", "test", "test.checks", "{compare: [gt, {count: {from: test.checks" + c + "}, 1]}", "count over Test.checks requires about: checks"},
 		{"change", "change", "after.checks", "{none: {from: before.checks" + c + "}", "none over Test.checks requires complete: before"},
 		{"added", "change", "after.checks", "{none: {from: change.added" + c + "}", "none over Change.added requires complete: before"},
-		{"bundled predicate", "test", "test.paths", "{call: [path.unchecked_success, test, x]}", "every over Test.checks in path.unchecked_success requires about: checks"},
+		{"bundled predicate", "test", "test.paths", "{call: [observation.execution_only, test]}", "none over Test.checks in observation.execution_only requires about: checks"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			witness, claim := "source_span", "cannot_fail"

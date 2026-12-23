@@ -131,6 +131,8 @@ def test_flow_endpoints():
 
 func TestParsedUnresolvedCallFlowAndUnknownReach(t *testing.T) {
 	src := `
+from away import compute, unknown_consumer
+
 def test_unresolved_consumer():
     seed = 7
     res = compute(seed)
@@ -157,7 +159,7 @@ def test_unresolved_consumer():
 	}
 	var callUnknown *graph.Unknown
 	for _, u := range test.Unknowns {
-		if u.Extent == graph.CallExtent {
+		if u.Extent == graph.CallExtent && u.Call != nil && u.Call.Name != "compute" {
 			callUnknown = u
 			break
 		}

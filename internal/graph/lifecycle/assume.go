@@ -13,6 +13,7 @@ const (
 	NothingSelects   resolve.Assumes = "nothing chooses the tests to run by this argument"
 	ReplacesNoAsync  resolve.Assumes = "what the double replaces is no async function"
 	StartedAtNearest resolve.Assumes = "the tests are started where the nearest configuration of the runner is"
+	PatchesEnd       resolve.Assumes = "no patch outlives the test that made it"
 )
 
 // Constant also notes what the value relies on, for gather.
