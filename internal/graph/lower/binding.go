@@ -13,7 +13,7 @@ import (
 )
 
 // binding gives values to its targets.
-func (w *walker) binding(n syntax.Node) *graph.Value {
+func (w binder) binding(n syntax.Node) *graph.Value {
 	targets := n.All(syntax.PartTargets)
 	if n.Has(syntax.IsRemoves) {
 		for _, t := range targets {
@@ -51,13 +51,13 @@ func (w *walker) binding(n syntax.Node) *graph.Value {
 			w.bind(targets[i], r)
 		}
 	} else if len(values) == 1 {
-		binder{w}.unpack(n, targets, values[0])
+		w.unpack(n, targets, values[0])
 	}
 	return values[len(values)-1]
 }
 
 // succeeds says that a second target gets whether there was a value.
-func (w *walker) succeeds(sources, targets []syntax.Node) bool {
+func (w *knowledge) succeeds(sources, targets []syntax.Node) bool {
 	if len(sources) != 1 || len(targets) != 2 {
 		return false
 	}
@@ -88,7 +88,7 @@ func (w *walker) declares(targets []syntax.Node) {
 }
 
 // results gives each of several results of a call a value of its own.
-func (w *walker) results(at syntax.Node, op *graph.Operation, n int) []*graph.Value {
+func (w binder) results(at syntax.Node, op *graph.Operation, n int) []*graph.Value {
 	for i := len(op.Results); i < n; i++ {
 		v := w.derived(at, "slot", op.Results[0].Args...)
 		v.Origin, v.Unknown = op, op.Unknown
@@ -100,7 +100,7 @@ func (w *walker) results(at syntax.Node, op *graph.Operation, n int) []*graph.Va
 	return op.Results[:n]
 }
 
-func (w *walker) compound(n, target syntax.Node) *graph.Value {
+func (w binder) compound(n, target syntax.Node) *graph.Value {
 	op := n.Ops()[0]
 	before := w.value(target)
 	if before == nil {
@@ -110,9 +110,9 @@ func (w *walker) compound(n, target syntax.Node) *graph.Value {
 	var after *graph.Value
 	switch op {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
-		after = operators{w}.shortCircuit(op, n, before, right)
+		after = operators{w.walker}.shortCircuit(op, n, before, right)
 	default:
-		after = operators{w}.binary(n, op, before, right())
+		after = operators{w.walker}.binary(n, op, before, right())
 	}
 	if after == nil {
 		return nil
@@ -127,7 +127,7 @@ func (w *walker) compound(n, target syntax.Node) *graph.Value {
 	return after
 }
 
-func (w *walker) remove(t syntax.Node) {
+func (w binder) remove(t syntax.Node) {
 	if t.Kind() != syntax.Member && t.Kind() != syntax.Index {
 		return
 	}

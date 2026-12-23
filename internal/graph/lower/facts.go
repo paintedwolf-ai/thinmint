@@ -99,7 +99,7 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 }
 
 // typeTells notes the type outside the project that a function declares for v.
-func (w *walker) typeTells(v *graph.Value, t syntax.Node) {
+func (w *state) typeTells(v *graph.Value, t syntax.Node) {
 	if id, ok := outside(w.Lowerer, t); ok {
 		known := w.about[v]
 		known.declared = &id
