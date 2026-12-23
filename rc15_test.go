@@ -673,6 +673,7 @@ public class LabelsTest {
 }
 `,
 	}
+	endIfWaiting(t, files)
 	for rel, body := range files {
 		full := filepath.Join(dir, rel)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -728,7 +729,7 @@ public class LabelsTest {
 }
 
 func TestStrongerThanNonEmptyMatchersAbstain(t *testing.T) {
-	scanDefault := func(files map[string]string) *engine.Report {
+	scanDefault := func(t *testing.T, files map[string]string) *engine.Report {
 		t.Helper()
 		dir := t.TempDir()
 		runGit := func(args ...string) {
@@ -774,16 +775,17 @@ func TestStrongerThanNonEmptyMatchersAbstain(t *testing.T) {
 		return rep
 	}
 
-	// C#: Single / ShouldHaveSingleItem / ContainSingle (exact size 1) and
-	// ShouldNotBeNullOrWhiteSpace (rejects " ") must abstain rather than
-	// claiming 2-element collections or " " pass.
-	csRep := scanDefault(map[string]string{
-		"src/App.cs": `public static class App {
+	t.Run("cs", func(t *testing.T) {
+		// C#: Single / ShouldHaveSingleItem / ContainSingle (exact size 1) and
+		// ShouldNotBeNullOrWhiteSpace (rejects " ") must abstain rather than
+		// claiming 2-element collections or " " pass.
+		files := map[string]string{
+			"src/App.cs": `public static class App {
   public static string[] Items(string x) => new[] { x };
   public static string Label(string x) => x.Trim();
 }
 `,
-		"tests/AppTests.cs": `using Xunit;
+			"tests/AppTests.cs": `using Xunit;
 using Shouldly;
 
 public class AppTests {
@@ -806,37 +808,42 @@ public class AppTests {
   }
 }
 `,
-	})
-	csDiscovered := map[string]bool{}
-	for _, d := range csRep.Diagnostics {
-		csDiscovered[d.Test] = true
-	}
-	for _, name := range []string{
-		"AppTests.SingleItemMustNotAdmitTwoElements",
-		"AppTests.ShouldHaveSingleItemMustNotAdmitTwoElements",
-		"AppTests.NotNullOrWhiteSpaceMustNotAdmitSpace",
-	} {
-		if !csDiscovered[name] {
-			t.Fatalf("C# test %s was not discovered (discovered=%v)", name, csDiscovered)
 		}
-	}
-	for _, g := range csRep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.Claim == "admits" {
-				t.Errorf("C# stronger-than-nonempty test %s unexpectedly emitted admits finding %s (witness=%+v)", g.Test, f.Rule.ID, f.Witness)
+		endIfWaiting(t, files)
+		csRep := scanDefault(t, files)
+		csDiscovered := map[string]bool{}
+		for _, d := range csRep.Diagnostics {
+			csDiscovered[d.Test] = true
+		}
+		for _, name := range []string{
+			"AppTests.SingleItemMustNotAdmitTwoElements",
+			"AppTests.ShouldHaveSingleItemMustNotAdmitTwoElements",
+			"AppTests.NotNullOrWhiteSpaceMustNotAdmitSpace",
+		} {
+			if !csDiscovered[name] {
+				t.Fatalf("C# test %s was not discovered (discovered=%v)", name, csDiscovered)
 			}
 		}
-	}
+		for _, g := range csRep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.Claim == "admits" {
+					t.Errorf("C# stronger-than-nonempty test %s unexpectedly emitted admits finding %s (witness=%+v)", g.Test, f.Rule.ID, f.Witness)
+				}
+			}
+		}
 
-	// PHP: assertNotEmpty("0") fails in PHP because empty("0") is true;
-	// assertNotEmpty must abstain and never claim "0", "", or [] passes.
-	phpRep := scanDefault(map[string]string{
-		"src/App.php": `<?php
+	})
+
+	t.Run("php", func(t *testing.T) {
+		// PHP: assertNotEmpty("0") fails in PHP because empty("0") is true;
+		// assertNotEmpty must abstain and never claim "0", "", or [] passes.
+		files := map[string]string{
+			"src/App.php": `<?php
 function normalize_val($x) {
   return trim($x);
 }
 `,
-		"tests/AppTest.php": `<?php
+			"tests/AppTest.php": `<?php
 use PHPUnit\Framework\TestCase;
 
 final class AppTest extends TestCase {
@@ -846,19 +853,22 @@ final class AppTest extends TestCase {
   }
 }
 `,
-	})
-	phpDiscovered := map[string]bool{}
-	for _, d := range phpRep.Diagnostics {
-		phpDiscovered[d.Test] = true
-	}
-	if !phpDiscovered["AppTest::testNotEmptyMustNotAdmitZeroString"] {
-		t.Fatalf("PHP test was not discovered (discovered=%v)", phpDiscovered)
-	}
-	for _, g := range phpRep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.Claim == "admits" {
-				t.Errorf("PHP assertNotEmpty test %s unexpectedly emitted admits finding %s (witness=%+v)", g.Test, f.Rule.ID, f.Witness)
+		}
+		endIfWaiting(t, files)
+		phpRep := scanDefault(t, files)
+		phpDiscovered := map[string]bool{}
+		for _, d := range phpRep.Diagnostics {
+			phpDiscovered[d.Test] = true
+		}
+		if !phpDiscovered["AppTest::testNotEmptyMustNotAdmitZeroString"] {
+			t.Fatalf("PHP test was not discovered (discovered=%v)", phpDiscovered)
+		}
+		for _, g := range phpRep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.Claim == "admits" {
+					t.Errorf("PHP assertNotEmpty test %s unexpectedly emitted admits finding %s (witness=%+v)", g.Test, f.Rule.ID, f.Witness)
+				}
 			}
 		}
-	}
+	})
 }

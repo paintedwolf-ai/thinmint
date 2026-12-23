@@ -186,6 +186,7 @@ func TestAssumptionsReachTheFacts(t *testing.T) {
 	javaTest := func(imports string) map[string]string {
 		return map[string]string{"src/test/java/shop/TotalTest.java": "package shop;\n\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n" + imports + "\nclass TotalTest {\n  @Test void total() { assertEquals(3, new Shop().total()); }\n}\n"}
 	}
+	endIfWaiting(t, javaTest(""))
 	if x := lowered(t, javaTest("import static com.example.Other.*;\n")); len(x.Assumed) == 0 {
 		t.Error("the check depends on what another import supplies, and nothing says so")
 	}

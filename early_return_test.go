@@ -85,7 +85,7 @@ def test_mock():
 			seen[g.Language]++
 		}
 	}
-	for _, lang := range []string{"go", "py", "rs", "js", "ts", "tsx"} {
+	for _, lang := range surfacesOn(t, "go", "py", "rs", "js", "ts", "tsx") {
 		if seen[lang] != 1 {
 			t.Errorf("%s result bypasses: %v", lang, seen)
 		}

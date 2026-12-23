@@ -19,10 +19,11 @@ import (
 // it, so once a language is on, the expectations of its cases hold as they stand.
 func endIfWaiting(t *testing.T, files map[string]string) {
 	t.Helper()
-	want := map[string]int{}
+	want, why := map[string]int{}, map[string]bool{}
 	for path := range files {
 		if u, off := language.WaitingFor(path); off {
 			want[u.Name]++
+			why[u.Name+": "+u.Reason] = true
 		} else if _, on := language.ForPath(path); on {
 			return
 		}
@@ -42,7 +43,7 @@ func endIfWaiting(t *testing.T, files map[string]string) {
 			t.Fatalf("a scan of %v finds %d tests and %d groups", want, r.Run.Tests, len(r.Groups))
 		}
 	})
-	t.Skipf("waits for %s", strings.Join(slices.Sorted(maps.Keys(want)), ", "))
+	t.Skipf("waits for %s", strings.Join(slices.Sorted(maps.Keys(why)), "; "))
 }
 
 // supported returns the files that are not in a language that waits. The others are
@@ -63,11 +64,25 @@ func supported(t *testing.T, files map[string]string) map[string]string {
 	return on
 }
 
-// surfacesOn returns those of the named file endings whose language is on.
-func surfacesOn(endings ...string) []string {
+// whereOn returns the names of tests in a file, or none if its language waits. A
+// case with files of several languages asks it for each, and the output then says
+// what was left out, for which language and why.
+func whereOn(t *testing.T, path string, tests ...string) []string {
+	t.Helper()
+	u, off := language.WaitingFor(path)
+	if !off {
+		return tests
+	}
+	t.Run("without "+path, func(t *testing.T) { t.Skipf("%v waits for %s: %s", tests, u.Name, u.Reason) })
+	return nil
+}
+
+// surfacesOn returns those of the named file endings whose language is on, and
+// says like whereOn which are left out.
+func surfacesOn(t *testing.T, endings ...string) []string {
+	t.Helper()
 	return slices.DeleteFunc(slices.Clone(endings), func(ending string) bool {
-		_, off := language.WaitingFor("a." + ending)
-		return off
+		return whereOn(t, "a."+ending, ending) == nil
 	})
 }
 

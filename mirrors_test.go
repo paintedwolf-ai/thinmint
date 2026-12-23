@@ -93,7 +93,7 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 	}
 	tests, mirrored, configured := 0, 0, 0
 	for lang, n := range map[string][3]int{"py": {11, 1, 2}, "go": {2, 1, 0}, "rs": {2, 1, 0}, "js": {7, 1, 2}, "ts": {7, 1, 2}, "tsx": {7, 1, 2}} {
-		if len(surfacesOn(lang)) > 0 {
+		if len(surfacesOn(t, lang)) > 0 {
 			tests, mirrored, configured = tests+n[0], mirrored+n[1], configured+n[2]
 		}
 	}

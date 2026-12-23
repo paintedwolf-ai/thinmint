@@ -71,8 +71,10 @@ end
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests != 9 {
-		t.Fatalf("discovered %d tests, want 9", rep.Run.Tests)
+	others := append(whereOn(t, "collection_truth.test.ts", "js spread array is always truthy"),
+		whereOn(t, "test/collection_truth_test.rb", "CollectionTruthTest::test_ruby_splat_array_is_always_truthy")...)
+	if want := 7 + len(others); rep.Run.Tests != want {
+		t.Fatalf("discovered %d tests, want %d", rep.Run.Tests, want)
 	}
 
 	got := map[string]bool{}
@@ -84,13 +86,11 @@ end
 		}
 	}
 
-	for _, pos := range []string{
+	for _, pos := range append([]string{
 		"test_nonempty_list",
 		"test_concrete_with_splat",
 		"test_nonempty_tuple",
-		"js spread array is always truthy",
-		"CollectionTruthTest::test_ruby_splat_array_is_always_truthy",
-	} {
+	}, others...) {
 		if !got[pos] {
 			t.Errorf("positive %s did not report T405 (got=%v)", pos, got)
 		}

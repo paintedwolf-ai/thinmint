@@ -14,6 +14,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/conformance"
 	fw "github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -195,6 +196,17 @@ func TestNoHandDeclaredAdapterCapabilities(t *testing.T) {
 	}
 }
 
+// endIfWaiting ends a case about a language that is not supported yet. What a scan
+// says of its files is for the cases of the root package.
+func endIfWaiting(t *testing.T, files map[string]string) {
+	t.Helper()
+	for path := range files {
+		if u, off := language.WaitingFor(path); off {
+			t.Skipf("%s waits for %s: %s", path, u.Name, u.Reason)
+		}
+	}
+}
+
 func scanProbe(t *testing.T, rulesYAML string, files map[string]string) *engine.Report {
 	t.Helper()
 	dir := t.TempDir()
@@ -341,6 +353,7 @@ rules:
 	}
 	for _, tc := range sizeCases {
 		t.Run(tc.name, func(t *testing.T) {
+			endIfWaiting(t, tc.files)
 			rep := scanProbe(t, sizeProbe, tc.files)
 			if got := hasProbeRule(rep, "P_SIZE"); got != tc.wantPos {
 				t.Errorf("P_SIZE = %v, want %v", got, tc.wantPos)

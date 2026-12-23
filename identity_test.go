@@ -237,8 +237,8 @@ describe("Beta", () => {
 	if alphaIDBefore == "" {
 		t.Fatalf("expected T405 on TestAlpha.test_x")
 	}
-	if len(jsIDsBefore) != 2 {
-		t.Fatalf("expected 2 distinct T405 IDs across Alpha/Beta describe suites, got %d (%v)", len(jsIDsBefore), jsIDsBefore)
+	if suites := whereOn(t, "suites.test.js", "Alpha", "Beta"); len(jsIDsBefore) != len(suites) {
+		t.Fatalf("expected a distinct T405 ID in each of the describe suites %v, got %d (%v)", suites, len(jsIDsBefore), jsIDsBefore)
 	}
 
 	// Insert a brand-new class TestZero with the same method name at the top,

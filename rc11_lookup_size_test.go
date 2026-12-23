@@ -450,6 +450,7 @@ fn typed_vec_size_without_cardinality() {
 `,
 		}
 
+		endIfWaiting(t, files)
 		// Verify actual loop and shape facts directly in the lowered graph.
 		idx := index.New(nil, nil)
 		for path, body := range files {

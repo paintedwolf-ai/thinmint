@@ -46,7 +46,7 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 		}
 		prev = b
 		for lang, fw := range map[string]string{"go": "testing", "py": "pytest", "js": "node:test", "ts": "vitest", "tsx": "@jest/globals", "rs": "rust-test"} {
-			if len(surfacesOn(lang)) == 0 {
+			if len(surfacesOn(t, lang)) == 0 {
 				continue
 			}
 			row := b.Languages[lang][fw]

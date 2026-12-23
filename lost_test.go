@@ -54,6 +54,9 @@ it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)}
 		}
 	}
 	for file := range base {
+		if whereOn(t, file, "a check of the length") == nil {
+			continue
+		}
 		t.Errorf("missing length replacement in %s, run %+v", file, r.Run)
 	}
 }

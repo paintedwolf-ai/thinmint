@@ -53,7 +53,7 @@ def test_not_edge():
 			}
 		}
 	}
-	for _, lang := range surfacesOn("go", "rs", "py", "js", "ts", "tsx") {
+	for _, lang := range surfacesOn(t, "go", "rs", "py", "js", "ts", "tsx") {
 		if counts[lang+"/T307"] != 1 {
 			t.Errorf("missing %s: %v", lang, counts)
 		}
@@ -90,7 +90,7 @@ rules:
 			pmCounts[g.Language+"/"+f.Rule.ID]++
 		}
 	}
-	for _, lang := range surfacesOn("js", "ts", "tsx") {
+	for _, lang := range surfacesOn(t, "js", "ts", "tsx") {
 		if pmCounts[lang+"/XPatternMessage"] != 1 {
 			t.Errorf("%s: %v", lang, pmCounts)
 		}

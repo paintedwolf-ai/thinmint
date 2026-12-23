@@ -142,21 +142,21 @@ test("negated membership can fail", () => {
 `,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 7 {
-		t.Fatalf("got %d discovered tests, want 7", r.Run.Tests)
+	inTS := whereOn(t, "polarity.test.ts", "negated membership can fail")
+	if want := 6 + len(inTS); r.Run.Tests != want {
+		t.Fatalf("got %d discovered tests, want %d", r.Run.Tests, want)
 	}
 
 	// Positive and negative membership on container/ErrorTree, negated empty substring,
 	// swapped operand role, and non-text container can all fail: verify each declaration
 	// was discovered with at least one modeled check and emitted no cannot_fail claim.
-	for _, name := range []string{
+	for _, name := range append([]string{
 		"test_positive_membership_can_fail",
 		"test_negative_membership_can_fail",
 		"test_empty_substring_negated_can_fail",
 		"test_empty_haystack_swapped_role_can_fail",
 		"test_empty_member_in_non_text_collection_can_fail",
-		"negated membership can fail",
-	} {
+	}, inTS...) {
 		d := requireDiagnostic(t, r, name)
 		if d.Checks < 1 {
 			t.Errorf("%s: expected >= 1 modeled check, got %d", name, d.Checks)
@@ -406,8 +406,9 @@ test("catch with fail after call clears T628", () => {
 `,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 8 {
-		t.Fatalf("got %d discovered tests, want 8", r.Run.Tests)
+	inTS := whereOn(t, "catch.test.ts", "catch only checks admits normal return", "catch with fail after call clears T628")
+	if want := 6 + len(inTS); r.Run.Tests != want {
+		t.Fatalf("got %d discovered tests, want %d", r.Run.Tests, want)
 	}
 
 	for _, tc := range []struct {
@@ -419,6 +420,9 @@ test("catch with fail after call clears T628", () => {
 		{"test_caught_failure_admits", "T624"},
 		{"catch only checks admits normal return", "T628"},
 	} {
+		if tc.rule == "T628" && inTS == nil {
+			continue
+		}
 		requireDiagnostic(t, r, tc.test)
 		fs := findingsForTest(r, tc.test)
 		found := false
@@ -457,6 +461,9 @@ test("catch with fail after call clears T628", () => {
 		if f.Rule.ID == "T307" {
 			t.Errorf("test_local_echo_with_subject_opaque_helper: opaque helper reaching subject must withhold %s", f.Rule.ID)
 		}
+	}
+	if inTS == nil {
+		return
 	}
 	dClear := requireDiagnostic(t, r, "catch with fail after call clears T628")
 	if dClear.Checks < 2 {
@@ -531,20 +538,22 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 `,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 9 {
-		t.Fatalf("got %d discovered tests, want 9", r.Run.Tests)
-	}
-
-	for _, name := range []string{
-		"test_numeric_message_can_fail_on_falsy",
-		"test_float_nan_reflexive_can_fail",
-		"test_float_div_shared_alias_can_fail",
+	inTS := whereOn(t, "pattern_and_async.test.ts",
 		"regex message can fail on falsy subject",
 		"unawaited promise can still fail before return",
 		"float literal equality is not reflexive cannot_fail",
+	)
+	if want := 6 + len(inTS); r.Run.Tests != want {
+		t.Fatalf("got %d discovered tests, want %d", r.Run.Tests, want)
+	}
+
+	for _, name := range append([]string{
+		"test_numeric_message_can_fail_on_falsy",
+		"test_float_nan_reflexive_can_fail",
+		"test_float_div_shared_alias_can_fail",
 		"TestGoroutineCheckCanFailBeforeReturn",
 		"TestMathNaNReflexiveCanFail",
-	} {
+	}, inTS...) {
 		d := requireDiagnostic(t, r, name)
 		if d.Checks < 1 {
 			t.Errorf("%s: expected >= 1 modeled check, got %d", name, d.Checks)

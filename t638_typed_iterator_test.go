@@ -355,7 +355,7 @@ test("js zip spelling", () => {
 		for _, d := range rep.Diagnostics {
 			discovered[d.Test] = true
 		}
-		for _, name := range []string{"TestGoZip", "js zip spelling"} {
+		for _, name := range append([]string{"TestGoZip"}, whereOn(t, "zip.test.js", "js zip spelling")...) {
 			if !discovered[name] {
 				t.Fatalf("test %s was not discovered (discovered=%v)", name, discovered)
 			}

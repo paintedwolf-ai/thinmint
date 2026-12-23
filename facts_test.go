@@ -514,6 +514,7 @@ TEST(SampleSuite, Basic) {
 
 	for _, s := range surfaces {
 		t.Run(s.lang, func(t *testing.T) {
+			endIfWaiting(t, map[string]string{s.path: s.src})
 			rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", "")
 			if err != nil {
 				t.Fatalf("%s (%s::%s): %v", s.lang, s.path, s.test, err)
