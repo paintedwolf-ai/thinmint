@@ -32,6 +32,8 @@ type Step struct {
 	Sets     []Step   // for an expected call: the links that say what it gives, in order
 	Joined   Join
 	Assumed  []resolve.Assumption
+
+	others string // what the double says of other calls, before what its row says
 }
 
 // Subject is what a check looks at.
@@ -87,6 +89,7 @@ type Chain struct {
 	next, rest  bool   // the next check is negated, or every later check is
 	joined      Join
 	given       *Chain   // what the value gives, if that is another chain
+	others      string   // what the double says of a call that no expected call accepts
 	doubts      []string // fields that an earlier link left open and that change every later check
 	gaps        []Gap    // what an earlier link holds and has no meaning
 }

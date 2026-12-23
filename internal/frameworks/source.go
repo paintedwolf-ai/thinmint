@@ -21,7 +21,7 @@ type Source struct {
 	Called   bool     // it is called if it is a function, and is a value if not
 }
 
-var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled", "assigned"}
+var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled", "assigned", "replaced"}
 
 // DecodeDoc reads a source from a table.
 func (s *Source) DecodeDoc(n *docload.Node) error {
@@ -98,6 +98,7 @@ type Operand struct {
 	Default  Constant // the documented value when the argument is left out
 	Format   string   // the codec that reads the names inside a format text
 	Counts   string   // of a count: least or most, or exactly if empty
+	Others   string   // of an expected call or its arguments: what a call with other arguments does, fail or expected, or nothing if empty
 	Path     bool     // of a key: a text that names a key inside a key, with dots
 }
 
@@ -149,6 +150,10 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			if o.Counts, _ = v.Text(); !slices.Contains([]string{"exactly", "least", "most"}, o.Counts) {
 				err = v.Errorf("a count is exactly, least or most")
 			}
+		case key == "others":
+			if o.Others, _ = v.Text(); !slices.Contains([]string{"fail", "expected"}, o.Others) {
+				err = v.Errorf("others is fail or expected")
+			}
 		case key == "path":
 			err = docload.Into(v, &o.Path)
 		case key == "group":
@@ -192,6 +197,10 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("the default of a tolerance is a number")
 	case o.Role != AsCount && o.Counts != "":
 		return n.Errorf("counts belongs to a count")
+	case o.Role != AsArguments && o.Role != AsCall && o.Others != "":
+		return n.Errorf("others belongs to an expected call or its arguments")
+	case o.Role != AsCall && slices.Contains(o.At, Source{From: "replaced"}):
+		return n.Errorf("replaced is the member of an expected call")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
 	case !slices.Contains([]Role{AsMatcher, AsArguments, AsCall}, o.Role) && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
