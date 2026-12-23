@@ -1299,3 +1299,39 @@ func TestResourcePostponedBinding(t *testing.T) {
 		t.Errorf("direct open_it(): kind=%q alwaysTruthy=%t, want alwaysTruthy=true and kind!=opened", d.Kind, d.AlwaysTruthy)
 	}
 }
+
+// TestThrowingOperatorAndAccessorLeavesUnresolved verifies that a user-defined
+// operator or property getter that raises without writing variables is recorded
+// as an unresolved call, while a plain returning control is not.
+func TestThrowingOperatorAndAccessorLeavesUnresolved(t *testing.T) {
+	hasReason := func(x *graph.Test, sub string) bool {
+		return slices.ContainsFunc(x.Unknowns, func(u graph.Unknown) bool { return strings.Contains(u.Reason, sub) })
+	}
+	for name, c := range map[string]struct {
+		code   string
+		reason string
+		want   bool
+	}{
+		"throwing operator": {
+			"class Box:\n    def __eq__(self, other):\n        raise ValueError()\n\ndef test_a():\n    Box() == 1\n",
+			"operator that a class defines", true,
+		},
+		"plain operator control": {
+			"class Box:\n    def __eq__(self, other):\n        return True\n\ndef test_a():\n    Box() == 1\n",
+			"operator that a class defines", false,
+		},
+		"throwing property": {
+			"class Box:\n    @property\n    def value(self):\n        raise ValueError()\n\ndef test_a():\n    Box().value\n",
+			"member that code of its class gives", true,
+		},
+		"plain property control": {
+			"class Box:\n    @property\n    def value(self):\n        return 1\n\ndef test_a():\n    Box().value\n",
+			"member that code of its class gives", false,
+		},
+	} {
+		x := lowered(t, map[string]string{"test_a.py": c.code})
+		if got := hasReason(x, c.reason); got != c.want {
+			t.Errorf("%s: has %q = %t, want %t (unknowns=%v)", name, c.reason, got, c.want, x.Unknowns)
+		}
+	}
+}

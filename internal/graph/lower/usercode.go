@@ -58,16 +58,18 @@ func (w *walker) noticed(of resolve.Identity, op string, names []string) bool {
 		}
 	}
 	if _, outside, _ := w.Lineage(of.Decl); len(outside) > 0 {
+		if slices.ContainsFunc(outside, func(b resolve.Base) bool { return b.Outcome == resolve.Unknown }) {
+			return true
+		}
 		w.relies.add(resolve.Assumption{Reason: resolve.OperatorPlain, Name: op, At: outside[0].At})
 	}
 	return false
 }
 
-// leavesTraces says that a call of a function can do more than give a value or
-// fail.
+// leavesTraces says that a call of a function can do more than give a value.
 func (w *walker) leavesTraces(fn syntax.Node) bool {
 	s := w.summary(fn)
-	return s.acts == yes || s.acts == perhaps && !w.production(fn) || s.hides || len(s.changes) > 0 || len(s.writes) > 0
+	return s.acts == yes || s.acts == perhaps && !w.production(fn) || s.throws || s.hides || len(s.changes) > 0 || len(s.writes) > 0
 }
 
 // accessors reads the members of objects that are code of a class.

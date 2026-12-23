@@ -234,6 +234,10 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	case "double", "scoped_state":
 		op.MockSetup = true
 		v.Double = s.Row.Effect == "double"
+	case "resource":
+		known := r.about[v]
+		known.resource = true
+		r.about[v] = known
 	case "pure":
 		if s.Row.Iterates != "" || slices.Contains(s.Unknown, "iterates") {
 			r.iterates(s, v)

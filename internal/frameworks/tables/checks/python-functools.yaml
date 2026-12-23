@@ -5,4 +5,3 @@ surfaces: [py]
 bind: [{import: functools}]
 names:
   wraps: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
-  total_ordering: wraps

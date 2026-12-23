@@ -127,7 +127,7 @@ func (m managed) keeps(n syntax.Node) verdict {
 		return no
 	case m.value == nil || n.Has(syntax.IsAsync):
 		return perhaps
-	case m.value.Origin != nil && m.value.Origin.MockSetup && !m.value.Double:
+	case m.value.Origin != nil && m.value.Origin.MockSetup && !m.value.Double || m.about[m.value].resource:
 		return no
 	case !m.exit.Valid() || m.summary(m.exit).generates:
 		return perhaps

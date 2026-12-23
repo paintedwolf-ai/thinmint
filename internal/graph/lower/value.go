@@ -255,11 +255,11 @@ func (w *walker) fromModule(n syntax.Node, v *graph.Value) *graph.Value {
 	brought := root.Outcome == resolve.External && root.Binding.Scope.Valid() && !slices.Contains(w.rules.ImportPath.Library.Modules, from)
 	v.MayBeOfProduction = root.Outcome == resolve.Unknown || brought
 	switch {
+	case id.Outcome == resolve.Definite && id.Decl.Valid():
+		v.OfProduction = w.production(id.Decl)
 	case object.Valid():
 		of := w.Identity(object)
 		v.OfProduction = of.Outcome == resolve.Definite && of.Decl.Kind() == syntax.Module && w.production(of.Decl) && id.Outcome != resolve.External
-	case id.Outcome == resolve.Definite:
-		v.OfProduction = w.production(id.Decl)
 	}
 	return v
 }

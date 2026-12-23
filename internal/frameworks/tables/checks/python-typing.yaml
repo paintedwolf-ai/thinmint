@@ -6,6 +6,5 @@ bind: [{import: typing}]
 names:
   final: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   override: final
-  overload: final
   no_type_check: final
   runtime_checkable: final
