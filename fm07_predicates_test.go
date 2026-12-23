@@ -30,10 +30,7 @@ def test_unbound_lookalike():
 `,
 		}
 		initFactTestRepo(t, files)
-		plan, err := compile("", false)
-		if err != nil {
-			t.Fatalf("compile bundled plan: %v", err)
-		}
+		plan := bundledPlanForTests(t)
 		rep, err := engine.Scan(plan, engine.Options{Rules: []string{"T608"}, Severity: "low", Workers: 1, Diagnostics: true})
 		if err != nil {
 			t.Fatalf("scan T608: %v", err)
@@ -211,10 +208,7 @@ class UnmodeledSuite(unittest.TestCase):
 `,
 		}
 		initFactTestRepo(t, files)
-		plan, err := compile("", false)
-		if err != nil {
-			t.Fatalf("compile bundled plan: %v", err)
-		}
+		plan := bundledPlanForTests(t)
 
 		// Verify that both test_negated_false and test_negated_non_boolean lower
 		// to constant + negated so the non-boolean control actually reaches the

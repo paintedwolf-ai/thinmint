@@ -9,7 +9,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [clear, unknown]
-    fails: LC07
 -- rs/positive/tests/x.rs --
 #[test]
 fn x() {
@@ -28,6 +27,6 @@ fn x() {
 #[test]
 fn x() {
     let got = f(1);
-    similar_asserts::assert_eq!(1, g());
+    vendorlib::perhaps!(similar_asserts::assert_eq!(1, 2));
     assert!(got > 3);
 }

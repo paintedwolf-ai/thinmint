@@ -19,6 +19,7 @@ const (
 	TypeLacks         Assumes = "the type of the object has no member of this name"
 	HolderLacks       Assumes = "the type that holds the object has no member of this name"
 	BaseLacks         Assumes = "a base that is not known in full does not declare it"
+	BaseKeepsValues   Assumes = "a base from outside leaves the values in the body of the class as written"
 	ClassLacks        Assumes = "the class that takes in the module does not declare it"
 	BlockObject       Assumes = "the block makes the members of the object that the code runs on"
 	SameObject        Assumes = "the block runs on the same object"
