@@ -2,14 +2,16 @@ package lower
 
 import (
 	"cmp"
+	"math"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 // loss says that code may have changed every member that an object had at some
-// point. A member gets its unknown value when it is next read, so a call costs
-// the same however many members the object has.
+// point, or everything that is written outside the functions. A place gets its
+// unknown value when it is next read, so a call costs the same however many
+// places there are.
 type loss struct {
 	at     int // after which point of the walk a member is known again
 	by     *graph.Value
@@ -39,7 +41,7 @@ func (w *state) loseAll(object, by *graph.Value) {
 		return
 	}
 	s := w.lossOf(object)
-	l := &loss{at: w.tick(), by: by, values: map[lostValue]*graph.Value{}, ways: &w.ways}
+	l := &loss{at: w.tick(), by: by, ways: &w.ways}
 	if last := w.now.env.cell(s).loss; last != nil {
 		l.before = []*loss{last}
 	}
@@ -53,6 +55,35 @@ func (m *memory) tick() int {
 	return m.ticks
 }
 
+// loseOutside makes what is written outside the functions unknown, where no
+// double can stand.
+func (w *state) loseOutside(by *graph.Value) {
+	if !slices.ContainsFunc(w.byFrame[w.globals], func(s *slot) bool {
+		v, _, _ := w.now.env.last(s)
+		return v != nil && s.written > 0 && s.stood == 0 && !w.unwatched(s)
+	}) {
+		return
+	}
+	l := &loss{at: w.tick(), by: by, ways: &w.ways}
+	if last := w.now.env.cell(w.outside).loss; last != nil {
+		l.before = []*loss{last}
+	}
+	w.now.env.lose(w.outside, l)
+	w.changed(nil)
+}
+
+// counts says that a loss at some point is one for a place that was known from
+// another point on. A variable that nothing had written, or in which a double can
+// stand, keeps what it has.
+func (s *slot) counts(at, from int) bool {
+	return at > from && (s.object != nil || s.written > 0 && at > s.written && (s.stood == 0 || at < s.stood))
+}
+
+// reaches says that a place lost what it had from some point on.
+func (l *loss) reaches(s *slot, from int) bool {
+	return s.object != nil || l.by != nil && s.counts(l.at, from) || len(l.causes(s, from, 1)) > 0
+}
+
 // value is what a member is after a loss, from a point on and with what it was
 // before.
 func (l *loss) value(s *slot, was *graph.Value, from int) *graph.Value {
@@ -60,29 +91,38 @@ func (l *loss) value(s *slot, was *graph.Value, from int) *graph.Value {
 	if v := l.values[key]; v != nil {
 		return v
 	}
-	writers := l.writers(from)
+	writers := l.writers(s, from)
 	v := &graph.Value{Span: writers[0].Span, Kind: "id", Raw: s.title(), Type: was.Type, Unknown: true, PossibleWriter: writers[0].Origin, Deps: append(writers, was)}
+	if l.values == nil {
+		l.values = map[lostValue]*graph.Value{}
+	}
 	l.values[key] = l.ways.keep(v)
 	l.ways.about[v] = about{was: was}
 	return v
 }
 
-// writers lists what may have changed the members after a point, the last first.
-func (l *loss) writers(from int) []*graph.Value {
+// causes lists the losses of a place after a point, up to a number of them.
+func (l *loss) causes(s *slot, from, enough int) []*loss {
 	seen := map[*loss]bool{}
 	var all []*loss
-	for todo := []*loss{l}; len(todo) > 0; {
+	for todo := []*loss{l}; len(todo) > 0 && len(all) < enough; {
 		x := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		if seen[x] || x.at <= from {
 			continue
 		}
 		seen[x] = true
-		if x.by != nil {
+		if x.by != nil && s.counts(x.at, from) {
 			all = append(all, x)
 		}
 		todo = append(todo, x.before...)
 	}
+	return all
+}
+
+// writers lists what may have changed a place after a point, the last first.
+func (l *loss) writers(s *slot, from int) []*graph.Value {
+	all := l.causes(s, from, math.MaxInt)
 	if len(all) == 0 { // known again on one path, and lost before that on another
 		for x := l; ; x = x.before[0] {
 			if x.by != nil {
@@ -110,7 +150,7 @@ func (w *ways) joinLoss(into *env, s *slot, from ...*env) {
 	if len(all) == 0 || len(all) == 1 && into.cell(s).loss == all[0] {
 		return
 	}
-	into.lose(s, &loss{at: w.tick(), before: all, values: map[lostValue]*graph.Value{}, ways: w})
+	into.lose(s, &loss{at: w.tick(), before: all, ways: w})
 }
 
 // widest is the one of several values that says all of them, if each of the

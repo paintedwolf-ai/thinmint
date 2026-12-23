@@ -73,7 +73,7 @@ func (e *env) last(s *slot) (v *graph.Value, at int, by *loss) {
 		v, at = c.value, c.at
 	}
 	if s.losses != nil {
-		if l := e.cell(s.losses).loss; l != nil && l.at > at {
+		if l := e.cell(s.losses).loss; l != nil && l.at > at && l.reaches(s, at) {
 			return v, at, l
 		}
 	}
