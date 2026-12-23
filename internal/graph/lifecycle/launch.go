@@ -69,14 +69,24 @@ func (e *engine) ofClass(method syntax.Node, s *scope) bool {
 	})
 }
 
-// isHandle reports whether a type is what a test or one around it was given.
+// isHandle reports whether a type is one of a handle.
 func (e *engine) isHandle(t syntax.Node, f *found) bool {
-	return t.Valid() && provided(e.Identity(t), f)
+	return t.Valid() && e.handles(e.Identity(t), surface(t), f)
 }
 
-// givesHandle reports whether a value is what a test or one around it was given.
+// givesHandle reports whether a value is a handle.
 func (e *engine) givesHandle(value syntax.Node, f *found) bool {
-	return value.Valid() && provided(e.Type(value), f)
+	return value.Valid() && e.handles(e.Type(value), surface(value), f)
+}
+
+// handles reports whether a type is what a test or one around it was given, or
+// one through whose members any test registers something. A test can get the
+// second from its suite.
+func (e *engine) handles(id resolve.Identity, surface string, f *found) bool {
+	return provided(id, f) || id.Outcome == resolve.External && slices.ContainsFunc(e.Tables(), func(t *frameworks.Table) bool {
+		return len(t.Lifecycle) > 0 && slices.Contains(t.Surfaces, surface) &&
+			slices.ContainsFunc(t.Bind, func(b frameworks.Binding) bool { return b.Provided != "" && is(id, b.Provided) })
+	})
 }
 
 func provided(id resolve.Identity, f *found) bool {
