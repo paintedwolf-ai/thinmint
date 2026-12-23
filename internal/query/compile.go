@@ -249,7 +249,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope about severity claim gate risk advice advice_variants select witness unsupported examples")
+		s.keys("id title scope about severity claim gate risk advice advice_variants select witness examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) {
 			s.get("id").fail("invalid rule ID %s", name)
@@ -298,25 +298,13 @@ func (c *compiler) define(s *syntax, kind string) {
 				ab.fail("invalid about scope %q (want %s)", r.About, strings.Join(aboutScopes, ", "))
 			}
 		}
-		if un := s.object["unsupported"]; un != nil {
-			if len(un.object) == 0 {
-				un.fail("unsupported must map a surface to a reason")
-			}
-			r.Unsupported = make(map[string]string, len(un.object))
-			for surface, reason := range un.object {
-				if strings.TrimSpace(reason.str()) == "" {
-					reason.fail("unsupported needs a reason for %s", surface)
-				}
-				r.Unsupported[surface] = reason.str()
-			}
-		}
 		if exNode := s.object["examples"]; exNode != nil {
 			if len(exNode.list) == 0 {
 				exNode.fail("examples must be a non-empty list")
 			}
 			seenEx := map[string]bool{}
 			for _, item := range exNode.list {
-				item.keys("name surface expect before files target span witness_type witness_value waits")
+				item.keys("name surface expect before files target span witness_type witness_value")
 				ex := Example{
 					Name:    item.get("name").str(),
 					Surface: item.get("surface").str(),
@@ -349,15 +337,6 @@ func (c *compiler) define(s *syntax, kind string) {
 						wv.fail("example witness_value must be a string")
 					}
 					ex.WitnessValue = &v
-				}
-				if w := item.object["waits"]; w != nil {
-					ex.Waits = w.str()
-					if strings.TrimSpace(ex.Waits) == "" {
-						w.fail("waits needs a reason")
-					}
-					if ex.Expect == "unknown" {
-						w.fail("an example that expects unknown has nothing to wait for")
-					}
 				}
 				r.Examples = append(r.Examples, ex)
 			}

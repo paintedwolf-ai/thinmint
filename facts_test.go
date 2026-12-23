@@ -1122,8 +1122,8 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	if reg.FactDocs["testing_handle"].UnknownWhen != "never" {
 		t.Errorf("two-valued testing_handle must report unknown_when='never', got %q", reg.FactDocs["testing_handle"].UnknownWhen)
 	}
-	byEntity := reg.Reference()
-	byQ := reg.ReferenceByQuestion()
+	byEntity := reg.Reference(nil)
+	byQ := reg.ReferenceByQuestion(nil)
 	for _, want := range []string{"## What can stop a test early", "`on_modeled_path(", "`exit_kind(", "`exit_caught(", "(unknown when: never)"} {
 		if !strings.Contains(byQ, want) {
 			t.Errorf("ReferenceByQuestion missing %q", want)
