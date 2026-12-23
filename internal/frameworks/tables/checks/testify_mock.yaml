@@ -1,11 +1,14 @@
-# https://pkg.go.dev/github.com/stretchr/testify/mock. A text names the method.
+# https://pkg.go.dev/github.com/stretchr/testify/mock. A text names the method. A call that no
+# On() accepts fails at once.
 framework: testify-mock
 surfaces: [go]
 bind:
 - base: github.com/stretchr/testify/mock.Mock
 failure: record
 names:
-  AssertExpectations: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}], returns: passed}
+  "On":
+  - {effect: check, kind: interaction, evaluated: verified, subject: receiver, operands: [{call: 0, refers: declaration}, {arguments: {rest: 1}, group: testify-mock, others: expected}, {count: {value: 1}, counts: least}], yields: testify-expected}
+  AssertExpectations: {effect: verify, subject: receiver}
   AssertNumberOfCalls: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {count: 2}], returns: passed}
   AssertCalled: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {matcher: {rest: 2}, group: testify-mock}, {arguments: {rest: 2}}], compares: [deep, same_type], returns: passed}
   AssertNotCalled: {effect: check, kind: interaction, subject: receiver, operands: [{handle: 0}, {call: 1, refers: declaration}, {matcher: {rest: 2}, group: testify-mock}, {arguments: {rest: 2}}], compares: [deep, same_type], negates: next, returns: passed}

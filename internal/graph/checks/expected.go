@@ -35,12 +35,12 @@ func (s Step) Others() string {
 func (s *Step) limit(by Step) {
 	s.Gaps = append(s.Gaps, by.Gaps...)
 	s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
-	if len(by.Unknown) > 0 {
-		s.gap(by.At, "what this link says of the expected call is open")
-	}
-	if by.Row.Sets != "" {
+	if by.Row.Sets != "" { // a value that is not known leaves open what the call gives, not which calls count
 		s.Sets = append(s.Sets, by)
 		return
+	}
+	if len(by.Unknown) > 0 {
+		s.gap(by.At, "what this link says of the expected call is open")
 	}
 	if by.has(frameworks.AsCount) { // it takes the place of the usual number
 		s.Operands = slices.DeleteFunc(slices.Clone(s.Operands), func(o Operand) bool { return o.Role == frameworks.AsCount && !o.Node.Valid() })
