@@ -25,6 +25,7 @@ type summary struct {
 	writes    []resolve.Binding // variables outside it
 	changes   []changing        // what is in other values
 	open      bool              // it makes a call that is not resolved
+	hides     bool              // it may change more than what is listed
 	thrown    []thrown
 	relies    reliance
 }
@@ -63,7 +64,7 @@ type summarized struct {
 
 func (w *walker) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
-		return &summary{acts: perhaps}
+		return &summary{acts: perhaps, hides: true}
 	}
 	s := &summarizer{partial: map[syntax.Node]*summary{}, Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
 	out := s.summarize(fn)
@@ -95,7 +96,7 @@ func (b *summarizer) summarize(fn syntax.Node) *summary {
 	for up := b; up != nil; up = up.within {
 		if up.fn == fn || up.depth > maxDepth {
 			b.cyclic = true
-			return &summary{acts: perhaps, callsBack: true} // the calls may not end
+			return &summary{acts: perhaps, callsBack: true, hides: true} // the calls may not end
 		}
 	}
 	if s, ok := b.partial[fn]; ok {
@@ -135,12 +136,16 @@ func (b *summarizer) read() {
 	}
 }
 
-func (b *summarizer) unclear() { b.out.acts, b.out.others = max(b.out.acts, perhaps), true }
+// unclear leaves open what the code does and what it changes.
+func (b *summarizer) unclear() { b.undecided(); b.out.hides = true }
+
+// undecided leaves open whether the code checks something or completes.
+func (b *summarizer) undecided() { b.out.acts, b.out.others = max(b.out.acts, perhaps), true }
 
 // include adds what another function does when it may run inside this one.
 func (b *summarizer) include(s *summary) {
 	b.out.acts, b.out.others = max(b.out.acts, s.acts), b.out.others || !s.total
-	b.out.callsBack = b.out.callsBack || s.callsBack
+	b.out.callsBack, b.out.hides = b.out.callsBack || s.callsBack, b.out.hides || s.hides
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
 	b.out.relies.add(s.relies.on...)
 }
@@ -241,7 +246,7 @@ func (b *summarizer) call(n syntax.Node) {
 		b.possibly(func() { b.given(n) })
 	}
 	if !complete {
-		b.unclear()
+		b.undecided()
 		b.out.open = true
 		b.out.callsBack = b.out.callsBack || b.usesParameter(n)
 	}
