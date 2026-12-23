@@ -17,7 +17,7 @@ func (w operators) operator(n syntax.Node) *graph.Value {
 	if ops[0] == syntax.OpAttempt {
 		return w.attempt(n, operands[0])
 	}
-	left := w.eval(operands[0])
+	left := w.value(operands[0])
 	if left == nil {
 		return nil
 	}
@@ -27,7 +27,7 @@ func (w operators) operator(n syntax.Node) *graph.Value {
 	switch ops[0] {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
 		for i, right := range operands[1:] {
-			left = w.shortCircuit(ops[min(i, len(ops)-1)], n, left, func() *graph.Value { return w.eval(right) })
+			left = w.shortCircuit(ops[min(i, len(ops)-1)], n, left, func() *graph.Value { return w.value(right) })
 			if left == nil {
 				return nil
 			}
@@ -35,11 +35,17 @@ func (w operators) operator(n syntax.Node) *graph.Value {
 		return left
 	}
 	if len(operands) == 2 {
-		right := w.eval(operands[1])
+		right := w.value(operands[1])
 		if ops[0] == syntax.OpEq || ops[0] == syntax.OpNe {
 			left, right = w.asks(operands[0], left), w.asks(operands[1], right)
 		}
-		return w.binary(n, ops[0], left, right)
+		v := w.binary(n, ops[0], left, right)
+		if v != nil {
+			known := w.about[v]
+			known.sides = operands
+			w.about[v] = known
+		}
+		return v
 	}
 	return w.chain(n, ops, operands, left)
 }
@@ -47,12 +53,12 @@ func (w operators) operator(n syntax.Node) *graph.Value {
 // chain is a comparison such as a < b < c. Each operand is evaluated at most
 // once, and the first comparison that is false ends it.
 func (w operators) chain(n syntax.Node, ops []syntax.Operator, operands []syntax.Node, left *graph.Value) *graph.Value {
-	right := w.eval(operands[1])
+	right := w.value(operands[1])
 	value := w.binary(n, ops[0], left, right)
 	for i := 2; i < len(operands) && value != nil; i++ {
 		before := right
 		value = w.shortCircuit(syntax.OpAnd, n, value, func() *graph.Value {
-			right = w.eval(operands[i])
+			right = w.value(operands[i])
 			return w.binary(n, ops[min(i-1, len(ops)-1)], before, right)
 		})
 	}
@@ -64,23 +70,34 @@ func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node,
 	case syntax.OpPropagate:
 		return w.propagate(n, v)
 	case syntax.OpAddress:
-		out := w.expression(n, symbol(op), v)
-		if operand.Kind() == syntax.Name {
-			if b := w.Identity(operand).Binding; b != (resolve.Binding{}) {
-				s := w.slotOf(b)
-				s.frame.share()
-				w.about[out] = about{address: s}
-			}
-		}
-		return out
+		return w.address(n, operand, v)
 	case syntax.OpDereference:
-		if s := w.about[v].address; s != nil {
-			return w.now.env.get(s)
+		if to := w.pointee(v); to != v {
+			return to
 		}
 		return w.memberOf(n, v, "*")
 	}
 	w.mayRunUserCode(n, op, v)
 	return w.expression(n, symbol(op), v)
+}
+
+// address is a pointer to a variable, or to a value that has no name.
+func (w operators) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
+	out := w.expression(n, symbol(syntax.OpAddress), v)
+	to := w.memberSlot(out, "*")
+	b := resolve.Binding{}
+	if operand.Kind() == syntax.Name {
+		b = w.Identity(operand).Binding
+	}
+	if b != (resolve.Binding{}) {
+		to = w.slotOf(b)
+		to.frame.share()
+	} else {
+		w.put(w.now.env, to, v)
+	}
+	known := w.about[v]
+	w.about[out] = about{address: to, instance: known.instance, failure: known.failure, from: known.from}
+	return out
 }
 
 func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.Value) *graph.Value {
@@ -103,7 +120,14 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	if op == syntax.OpEq || op == syntax.OpNe {
 		return w.equality(n, op, left, right)
 	}
-	return w.expression(n, symbol(op), left, right)
+	v := w.expression(n, symbol(op), left, right)
+	switch op {
+	case syntax.OpAdd, syntax.OpSub, syntax.OpMul, syntax.OpDiv, syntax.OpMod:
+		if left.Type == right.Type && (left.Type == "number" || op == syntax.OpAdd && left.Type == "text") {
+			v.Type = left.Type
+		}
+	}
+	return v
 }
 
 func zero(l *syntax.LiteralValue) (is, known bool) {

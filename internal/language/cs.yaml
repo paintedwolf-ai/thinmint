@@ -15,6 +15,7 @@ rules:
   scope.files: package
   scope.spaces: [type]
   scope.implicit: []
+  scope.table: {}
   import.path: {by: declared, suffixes: [.cs]}
   import.binds: none
   import.conflict: {value: error, function: overloads, type: error, macro: error}
@@ -30,6 +31,7 @@ rules:
   member.private: ""
   member.accessor: declared
   member.promotes: none
+  member.keys: "no"
   member.static: shared
   member.calls: {}
   member.rebinds: []
@@ -101,6 +103,7 @@ rules:
   operator.user: [eq, ne, lt, le, gt, ge, add, sub, mul, div, mod, shl, shr, ushr, bit_and, bit_or, bit_xor, bit_not, neg, pos, not, truth, text, iterate, index]
   call.async: eager
   loop.single: item
+  binding.success: []
   return.last: none
   failure.types:
     root: System.Exception
