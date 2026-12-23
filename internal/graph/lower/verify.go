@@ -99,7 +99,10 @@ func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 			continue
 		}
 		if placed && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) }) {
-			v.Deps = append(v.Deps, op.Results...)
+			r.addDeps(v, op.Results...)
+			if r.overBudget() {
+				break
+			}
 		}
 	}
 	return v
