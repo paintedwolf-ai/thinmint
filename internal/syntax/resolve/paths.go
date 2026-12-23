@@ -12,11 +12,12 @@ import (
 // paths finds the files that import paths name. It knows only where files are,
 // so it also works before they are parsed.
 type paths struct {
-	files   map[string]bool
-	folders map[string]bool     // directories that hold a file at any depth
-	byBase  map[string][]string // files by their last element
-	roots   []root              // module prefixes from manifests, the longest first
-	crates  map[string][]string // directories by the name that other code uses for them
+	files     map[string]bool
+	folders   map[string]bool     // directories that hold a file at any depth
+	byBase    map[string][]string // files by their last element
+	roots     []root              // module prefixes from manifests, the longest first
+	crates    map[string][]string // directories by the name that other code uses for them
+	libraries map[string]string   // the file of the library that a directory holds, from there
 
 	packages map[string][]string // directories by the name of the package they hold
 	mains    map[string]string   // the file that the manifest of a directory names
@@ -55,7 +56,7 @@ func (f found) none() bool {
 }
 
 func newPaths(files []string, support map[string][]byte) *paths {
-	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
+	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, libraries: map[string]string{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
 	for _, f := range files {
 		ps.files[f] = true
 		ps.byBase[path.Base(f)] = append(ps.byBase[path.Base(f)], f)
@@ -111,7 +112,11 @@ func (ps *paths) find(by language.Choice, rule language.ImportPath, from, text s
 			return found{file: at}
 		}
 	}
-	return ps.below(rule, text)
+	got := ps.below(rule, text)
+	if top, _, _ := strings.Cut(text, "/"); !got.none() && by == language.Root && slices.Contains(rule.Library.Modules, top) {
+		return found{reason: library}
+	}
+	return got
 }
 
 // at finds the file that a path names, where a suffix can be missing or stand
@@ -280,7 +285,8 @@ func (ps *paths) sourceRoot(rule language.ImportPath, from string) string {
 
 // elsewhere finds a module under a directory that is not around the file, such
 // as src. A package in a directory beside the file's own is the one meant. That
-// the directory of a lone file is searched is an assumption.
+// the directory is searched is an assumption, unless the tools of the language
+// give its name that meaning.
 func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
 	got := ps.below(rule, parts)
 	all := got.many
@@ -302,7 +308,7 @@ func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
 		return found{many: fits}
 	}
 	top, _, _ := strings.Cut(parts, "/")
-	if ps.isPackage(rule, path.Join(dir, top)) {
+	if slices.Contains(rule.Roots, path.Base(dir)) && ps.isPackage(rule, path.Join(dir, top)) {
 		return found{file: fits[0]}
 	}
 	return found{file: fits[0], assumed: dir}
@@ -316,4 +322,22 @@ func (ps *paths) rootOf(rule language.ImportPath, file, parts string) string {
 		}
 	}
 	return path.Dir(file)
+}
+
+// around lists the files that stand for the packages around a module. They run
+// before it.
+func (ps *paths) around(rule language.ImportPath, name string) (out []string) {
+	if rule.By != language.Package {
+		return nil
+	}
+	for dir := path.Dir(name); ; dir = path.Dir(dir) {
+		for _, suffix := range rule.Suffixes {
+			if strings.HasPrefix(suffix, "/") && ps.files[path.Join(dir, suffix)] {
+				out = append(out, path.Join(dir, suffix))
+			}
+		}
+		if dir == "." || dir == "/" {
+			return out
+		}
+	}
 }

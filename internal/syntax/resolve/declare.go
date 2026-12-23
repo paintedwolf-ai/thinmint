@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -244,6 +245,8 @@ func (f *file) passesOn(n syntax.Node) bool {
 	return n.Has(syntax.IsReexport) && f.rules.ImportPath.By != language.Module
 }
 
+var version = regexp.MustCompile(`(^|\.)v[0-9]+$`)
+
 // wholeName is the local name of a whole import that states none.
 func (f *file) wholeName(n syntax.Node) string {
 	path := n.One(syntax.PartPath)
@@ -258,7 +261,14 @@ func (f *file) wholeName(n syntax.Node) string {
 	case language.First:
 		return parts[0]
 	case language.Last:
-		return parts[len(parts)-1]
+		name := parts[len(parts)-1]
+		if !f.rules.ImportPath.Versioned {
+			return name
+		}
+		if name = version.ReplaceAllString(name, ""); name == "" && len(parts) > 1 {
+			return parts[len(parts)-2]
+		}
+		return name
 	}
 	return ""
 }

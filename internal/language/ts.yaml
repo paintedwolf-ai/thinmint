@@ -1,12 +1,13 @@
 surface: ts
 display: TypeScript
 extensions: [.ts, .mts, .cts]
+unresolved: answers for TypeScript are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
   scope.closure: shares
   scope.nested: shares
-  scope.hoists: {module: [functions, types, bindings, imports], class: [functions, bindings, constants], function: [bindings], block: [functions, types], later: [types, bindings, constants]}
+  scope.hoists: {module: [functions, types, bindings, imports], class: [functions, bindings, constants], function: [bindings], block: [functions, types], later: [types, bindings, constants], owns: [types, bindings, constants]}
   scope.members: qualified
   scope.files: file
   scope.spaces: [type]
@@ -28,13 +29,16 @@ rules:
   import.implicit:
     modules: [globalThis]
     ambient: [AbortController, AbortSignal, AggregateError, AnimationEvent, Array, ArrayBuffer, ArrayBufferLike, ArrayBufferView, ArrayIterator, ArrayLike, AsyncDisposable, AsyncDisposableStack, AsyncGenerator, AsyncGeneratorFunction, AsyncIterable, AsyncIterableIterator, AsyncIterator, AsyncIteratorObject, Atomics, Attr, Audio, Awaited, BigInt, BigInt64Array, BigUint64Array, Blob, Boolean, BroadcastChannel, Buffer, ByteLengthQueuingStrategy, CSS, CSSStyleDeclaration, CSSStyleSheet, CallableFunction, Capitalize, CloseEvent, Comment, CompressionStream, ConcatArray, ConstructorParameters, CountQueuingStrategy, Crypto, CryptoKey, CustomEvent, DOMException, DOMParser, DOMRect, DataTransfer, DataView, Date, DecompressionStream, Disposable, DisposableStack, Document, DocumentFragment, DragEvent, Element, Error, ErrorEvent, EvalError, Event, EventSource, EventTarget, Exclude, Extract, File, FileList, FileReader, FinalizationRegistry, Float16Array, Float32Array, Float64Array, FocusEvent, FormData, Function, Generator, GeneratorFunction, HTMLAnchorElement, HTMLButtonElement, HTMLCanvasElement, HTMLDivElement, HTMLElement, HTMLFormElement, HTMLImageElement, HTMLInputElement, HTMLSelectElement, HTMLTextAreaElement, Headers, IArguments, Image, ImportAssertions, ImportAttributes, ImportMeta, Infinity, InputEvent, InstanceType, Int16Array, Int32Array, Int8Array, IntersectionObserver, Iterable, IterableIterator, Iterator, IteratorObject, IteratorReturnResult, IteratorYieldResult, JSON, KeyboardEvent, Lowercase, Map, MapIterator, Math, MessageChannel, MessageEvent, MessagePort, MouseEvent, MutationObserver, NaN, Navigator, NewableFunction, NoInfer, Node, NodeFilter, NodeList, NonNullable, Number, Object, Omit, OmitThisParameter, Option, Parameters, Partial, PerformanceEntry, PerformanceMark, PerformanceMeasure, PerformanceObserver, PerformanceObserverEntryList, PerformanceResourceTiming, Pick, PointerEvent, PopStateEvent, ProgressEvent, Promise, PromiseConstructorLike, PromiseLike, PromiseRejectionEvent, PropertyDescriptor, PropertyDescriptorMap, PropertyKey, Proxy, Range, RangeError, ReadableByteStreamController, ReadableStream, ReadableStreamBYOBReader, ReadableStreamBYOBRequest, ReadableStreamDefaultController, ReadableStreamDefaultReader, Readonly, ReadonlyArray, ReadonlyMap, ReadonlySet, Record, ReferenceError, Reflect, RegExp, RegExpExecArray, RegExpMatchArray, Request, Required, ResizeObserver, Response, ReturnType, SVGElement, Selection, Set, SetIterator, ShadowRoot, SharedArrayBuffer, SharedWorker, Storage, StorageEvent, String, StringIterator, SubmitEvent, SubtleCrypto, SuppressedError, Symbol, SyntaxError, TemplateStringsArray, Text, TextDecoder, TextDecoderStream, TextEncoder, TextEncoderStream, ThisParameterType, ThisType, TouchEvent, TransformStream, TransformStreamDefaultController, TransitionEvent, TypeError, TypedPropertyDescriptor, UIEvent, URIError, URL, URLPattern, URLSearchParams, Uint16Array, Uint32Array, Uint8Array, Uint8ClampedArray, Uncapitalize, Uppercase, WeakKey, WeakMap, WeakRef, WeakSet, WebAssembly, WebSocket, WheelEvent, Window, Worker, WritableStream, WritableStreamDefaultController, WritableStreamDefaultWriter, XMLHttpRequest, XMLSerializer, __dirname, __filename, alert, atob, bigint, boolean, btoa, caches, cancelAnimationFrame, clearImmediate, clearInterval, clearTimeout, confirm, console, crypto, customElements, decodeURI, decodeURIComponent, document, encodeURI, encodeURIComponent, eval, exports, fetch, getComputedStyle, global, globalThis, history, indexedDB, isFinite, isNaN, localStorage, location, matchMedia, module, navigator, number, parseFloat, parseInt, performance, process, prompt, queueMicrotask, requestAnimationFrame, require, sessionStorage, setImmediate, setInterval, setTimeout, string, structuredClone, symbol, window]
-  member.self: {names: [this], base: [super]}
+  member.self: {names: [this], base: [super], shares: prototype}
   member.open: "yes"
   member.dynamic: []
   member.enter: ""
   member.private: "#"
   member.accessor: declared
   member.promotes: none
+  member.static: apart
+  member.calls: {}
+  member.rebinds: []
   name.path: {separator: "."}
   name.calls: "no"
   name.case: []
@@ -44,7 +48,6 @@ rules:
   pattern.name: binds
   construct.by: {by: keyword, constructor: constructor}
   value.falsy: ["null", zero, nan, empty_text]
-  value.eq: primitive
   value.types:
     string: text
     number: number
@@ -60,10 +63,8 @@ rules:
     globalThis.Buffer: bytes
   value.copies: []
   operator.user: [loose_eq, loose_ne, lt, le, gt, ge, add, sub, mul, div, mod, pow, shl, shr, ushr, bit_and, bit_or, bit_xor, bit_not, neg, pos, text, iterate]
-  call.order: left
   call.async: eager
   loop.single: item
-  binding.success: []
   return.last: none
   failure.types:
     root: unknown

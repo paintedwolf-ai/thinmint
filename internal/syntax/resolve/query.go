@@ -1,33 +1,12 @@
 package resolve
 
 import (
-	"math"
 	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
-
-// query answers one question and those it leads to. It stops where a question
-// leads back to itself.
-type query struct {
-	*Program
-	active map[ask]int
-	visits map[visit]int
-	cycle  int // the outermost question that an answer had to leave open
-}
-
-type ask struct {
-	node syntax.Node
-	typ  bool
-}
-
-const deepest = 400
-
-func (p *Program) query() *query {
-	return &query{Program: p, active: map[ask]int{}, visits: map[visit]int{}, cycle: math.MaxInt}
-}
 
 func unknown(reason string, candidates ...syntax.Node) Identity {
 	return Identity{Reason: reason, Candidates: candidates}
@@ -39,33 +18,6 @@ func unknown(reason string, candidates ...syntax.Node) Identity {
 func (p *Program) Identity(n syntax.Node) Identity { return p.query().identity(n) }
 
 func (q *query) identity(n syntax.Node) Identity { return q.once(ask{n, false}, q.resolve) }
-
-// once remembers an answer, unless it depends on a question that is still open.
-func (q *query) once(a ask, answer func(syntax.Node) Identity) Identity {
-	if !a.node.Valid() {
-		return unknown("nothing is written here")
-	}
-	if got, ok := q.answers.Load(a); ok {
-		return got.(Identity)
-	}
-	if at, ok := q.active[a]; ok {
-		q.cycle = min(q.cycle, at)
-		return unknown("it refers to itself")
-	}
-	at := len(q.active)
-	if at > deepest {
-		q.cycle = -1
-		return unknown("it depends on too many other names")
-	}
-	q.active[a] = at
-	id := q.placed(answer(a.node))
-	delete(q.active, a)
-	if q.cycle >= at {
-		q.cycle = math.MaxInt
-		q.answers.Store(a, id)
-	}
-	return id
-}
 
 func (q *query) resolve(n syntax.Node) Identity {
 	f := q.fileOf(n)
@@ -83,6 +35,9 @@ func (q *query) resolve(n syntax.Node) Identity {
 		return q.bare(f, n)
 	case syntax.Pattern:
 		if d := f.said[n]; d != nil {
+			if id, ok := q.compared(f, d); ok {
+				return id
+			}
 			return q.declared(f, d)
 		}
 	case syntax.Member:
@@ -132,11 +87,26 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	if parent.Valid() && parent.Kind() == syntax.Member && parent.One(syntax.PartName) == n {
 		return q.identity(parent)
 	}
+	path := f.rules.ImportPath.By == language.Module && parent.Valid() && parent.Kind() == syntax.Member && parent.Has(syntax.IsStatic)
+	if path {
+		if id, ok := q.anchored(f, moduleAround(n), n.Name()); ok {
+			return id
+		}
+	}
 	if f.rules.ElementHost == language.Lower && parent.Kind() == syntax.Call && parent.Attr(syntax.AttrForm) == "element" && hosted(n.Name()) {
 		return unknown("an element that the page has")
 	}
 	if f.isSelf(n) {
 		return Identity{Reason: "the current object", Binding: Binding{Scope: f.enclosingClass(n), Name: n.Name()}}
+	}
+	if class := f.enclosingClass(n); class.Valid() && slices.Contains(f.rules.MemberSelf.Type, n.Name()) {
+		if t := class.One(syntax.PartExtends); t.Valid() {
+			return q.identity(t)
+		}
+		return Identity{Outcome: Definite, Decl: class, from: current}
+	}
+	if f.reopens() && slices.Contains(f.rules.MemberSelf.Base, n.Name()) {
+		return q.above(f, n)
 	}
 	if n.Attr(syntax.AttrSpace) == "keyword" {
 		if q.names != nil && q.names.Ambient(f.tree.Surface().Name, n.Name()) {
@@ -157,12 +127,18 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 		return id
 	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
+	if f.reopens() {
+		return q.open(a)
+	}
 	id, ok := q.lookup(a)
 	if !ok && a.role != anySpace {
 		a.role = anySpace
 		if other, found := q.lookup(a); found {
 			return other
 		}
+	}
+	if !ok && path && id.Reason == undeclared {
+		return q.crate(f, []string{n.Name()}, n)
 	}
 	return id
 }
@@ -246,13 +222,16 @@ func (f *file) holds(d *decl, r role) bool {
 	if apart(language.Macro) && d.macro != (r == macroSpace) {
 		return false
 	}
+	if apart(language.Method) && d.home.Valid() && d.home.Kind() == syntax.Class && d.home.Attr(syntax.AttrForm) != "namespace" && r != typeSpace {
+		return (d.kind == function) == (r == functionSpace) || d.kind == class
+	}
 	isType := d.kind == class || d.kind == typeParameter
 	switch {
 	case r == typeSpace:
 		return isType || !apart(language.Type)
 	case isType && apart(language.Type):
 		// A call of a type can make an instance.
-		return r == functionSpace && slices.Contains(f.rules.Construct.By, language.Call)
+		return r == functionSpace && slices.Contains(f.rules.Construct.By, language.Call) && d.node.Attr(syntax.AttrForm) != "namespace"
 	case apart(language.Function):
 		return (d.kind == function) == (r == functionSpace)
 	}
