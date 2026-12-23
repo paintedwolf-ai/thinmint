@@ -150,6 +150,28 @@ func (e *reader) given(file, framework string, by map[string]string) (is answer,
 }
 
 func (e *reader) givenIn(dir string, files []frameworks.SettingsFile, by map[string]string) (is answer, counts bool) {
+	set, sections, counts := e.settingsIn(dir, files)
+	switch {
+	case !counts:
+		return no, false
+	case set.values == nil:
+		return unsettled, true
+	}
+	var plain answer = no
+	for option, value := range by {
+		switch here, found := set.sets(sections, option, value); {
+		case found && strings.HasPrefix(option, "-"):
+			return here, true // the command line wins over the file
+		case found:
+			plain = here
+		}
+	}
+	return plain, true
+}
+
+// settingsIn reads the first file of a directory that counts, with the sections
+// that hold the options. A file that cannot be read has no values.
+func (e *reader) settingsIn(dir string, files []frameworks.SettingsFile) (set options, sections []string, counts bool) {
 	for _, f := range files {
 		name := path.Join(dir, f.File)
 		data, ok := e.support[name]
@@ -158,21 +180,33 @@ func (e *reader) givenIn(dir string, files []frameworks.SettingsFile, by map[str
 		}
 		set, ok := readOptions(name, data)
 		if !ok {
-			return unsettled, true
+			return options{}, nil, true
 		}
-		if f.Needed && !slices.ContainsFunc(f.Sections, set.has) {
-			continue
+		if !f.Needed || slices.ContainsFunc(f.Sections, set.has) {
+			return set, f.Sections, true
 		}
-		var plain answer = no
-		for option, value := range by {
-			switch here, found := set.sets(f.Sections, option, value); {
-			case found && strings.HasPrefix(option, "-"):
-				return here, true // the command line wins over the file
-			case found:
-				plain = here
-			}
-		}
-		return plain, true
 	}
-	return no, false
+	return options{}, nil, false
+}
+
+// listText is a text in a TOML list, or a remark, whose quotes are none.
+var listText = regexp.MustCompile(`"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'|#[^\n]*`)
+
+// lines reads an option that holds one entry to a line, or a TOML list of them.
+func (o options) lines(sections []string, name string) []string {
+	for _, s := range sections {
+		v, ok := o.values[s+"."+name]
+		switch {
+		case !ok:
+			continue
+		case !strings.HasPrefix(v.text, "["):
+			return strings.Split(strings.Trim(v.text, `"'`), "\n")
+		}
+		var out []string
+		for _, m := range listText.FindAllStringSubmatch(v.text, -1) {
+			out = append(out, m[1]+m[2])
+		}
+		return out
+	}
+	return nil
 }

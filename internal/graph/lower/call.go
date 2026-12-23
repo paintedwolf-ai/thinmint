@@ -166,7 +166,10 @@ func (c call) apply(fn *closure) *graph.Value {
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest := !c.production(fn.node)
 	if s.acts == yes || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && slices.ContainsFunc(append(c.values(), c.receiver), c.active) {
-		return c.enter(fn)
+		if inTest || c.refuses(c.frameOf(fn)) != "" {
+			return c.enter(fn)
+		}
+		return c.through(fn, s)
 	}
 	fn.called = true
 	if s.acts == perhaps && !inTest {
