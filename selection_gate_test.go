@@ -373,37 +373,52 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
 
-	const baseModule = "import unittest\n\nclass Base(unittest.TestCase):\n    pass\n"
+	const baseModule = "import unittest\n\nclass BaseCase(unittest.TestCase):\n    pass\n"
 	const shopModule = "def price(x):\n    return x * 2\n"
-	const totalTestFile = "from tests.base import Base\nfrom shop import price\n\nclass TestShop(Base):\n    def test_price(self):\n        assert True\n"
-	const partialWithAlreadyOpen = "from tests.base import Base\nfrom outside import UnknownExternal\nfrom shop import price\n\ndef test_standalone():\n    assert price(1) == 2\n\nclass TestShop(Base):\n    def test_price(self):\n        assert True\n\nclass AlreadyOpen(UnknownExternal):\n    def test_other(self):\n        self.check(1)\n"
+	// ShopCase does not match pytest Test* naming, so deleting base.py genuinely
+	// loses unittest discovery rather than falling back to pytest class naming.
+	const totalTestFile = "from tests.base import BaseCase\nfrom shop import price\n\nclass ShopCase(BaseCase):\n    def test_price(self):\n        assert True\n"
+	// AlreadyOpen precedes ShopCase so a naive first-open-site reason would mask
+	// the newly lost ShopCase gap.
+	const partialWithAlreadyOpen = "from tests.base import BaseCase\nfrom outside import UnknownExternal\nfrom shop import price\n\nclass AlreadyOpen(UnknownExternal):\n    def test_other(self):\n        self.check(1)\n\ndef test_standalone():\n    assert price(1) == 2\n\nclass ShopCase(BaseCase):\n    def test_price(self):\n        assert True\n"
 
 	for _, tc := range []struct {
 		name           string
 		testFile       string
 		deleteBase     bool
 		commentEdit    bool
+		wantBaseTests  int
+		wantAfterTests int
 		wantExit       int
 		wantUnanalyzed bool
+		wantReasonSub  string
 	}{
 		{
 			name:           "total_loss_base_module_deleted",
 			testFile:       totalTestFile,
 			deleteBase:     true,
+			wantBaseTests:  1,
+			wantAfterTests: 0,
 			wantExit:       2,
 			wantUnanalyzed: true,
+			wantReasonSub:  "BaseCase",
 		},
 		{
 			name:           "partial_loss_beside_recognized_and_already_open",
 			testFile:       partialWithAlreadyOpen,
 			deleteBase:     true,
+			wantBaseTests:  2,
+			wantAfterTests: 1,
 			wantExit:       2,
 			wantUnanalyzed: true,
+			wantReasonSub:  "BaseCase",
 		},
 		{
 			name:           "comment_only_edit_control_stays_quiet",
 			testFile:       partialWithAlreadyOpen,
 			commentEdit:    true,
+			wantBaseTests:  2,
+			wantAfterTests: 2,
 			wantExit:       0,
 			wantUnanalyzed: false,
 		},
@@ -415,6 +430,16 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 				"shop.py":            shopModule,
 				"tests/test_shop.py": tc.testFile,
 			})
+			// Prove baseline discovery and finding BEFORE deleting or editing base.py.
+			baseCode, baseOut, baseErr := runBinary(t, bin, repo, "scan", "--rules-file", rules, "--format", "json", ".")
+			if baseCode != 0 {
+				t.Fatalf("baseline scan exit %d\nstderr:\n%s", baseCode, baseErr)
+			}
+			baseRep := decodeGateReport(t, baseOut)
+			if baseRep.Run.Tests != tc.wantBaseTests || len(baseRep.Groups) == 0 {
+				t.Fatalf("baseline expected %d tests and >=1 finding group, got Tests=%d Groups=%d", tc.wantBaseTests, baseRep.Run.Tests, len(baseRep.Groups))
+			}
+
 			if tc.deleteBase {
 				cmd := exec.Command("git", "rm", "-q", "tests/base.py")
 				cmd.Dir = repo
@@ -431,14 +456,22 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 				t.Fatalf("exit %d, want %d\nstderr:\n%s\nstdout:\n%s", code, tc.wantExit, stderr, out)
 			}
 			r := decodeGateReport(t, out)
+			if r.Run.Tests != tc.wantAfterTests {
+				t.Errorf("after-change Tests = %d, want %d", r.Run.Tests, tc.wantAfterTests)
+			}
+			var gotReason string
 			hasShop := false
 			for _, u := range r.Run.UnanalyzedPaths {
 				if u.Path == "tests/test_shop.py" {
 					hasShop = true
+					gotReason = u.Reason
 				}
 			}
 			if hasShop != tc.wantUnanalyzed {
 				t.Errorf("tests/test_shop.py in UnanalyzedPaths = %v, want %v (got %+v)", hasShop, tc.wantUnanalyzed, r.Run.UnanalyzedPaths)
+			}
+			if tc.wantReasonSub != "" && !strings.Contains(gotReason, tc.wantReasonSub) {
+				t.Errorf("UnanalyzedPaths reason = %q, want it to name the new gap %q", gotReason, tc.wantReasonSub)
 			}
 			if len(r.Resolved) != 0 {
 				t.Errorf("undiscovered base finding must never be counted as resolved, got %+v", r.Resolved)
