@@ -1,6 +1,10 @@
 package resolve
 
-import "github.com/paintedwolf-ai/thinmint/internal/syntax"
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
 
 type ask struct {
 	node syntax.Node
@@ -21,9 +25,36 @@ type visit struct {
 type asker struct {
 	*Program
 	*solver
-	to      answerer
-	listing bool         // the heirs of all classes are being listed
-	relied  []Assumption // what the outermost answers assume
+	to         answerer
+	listing    bool                    // the heirs of all classes are being listed
+	relied     []Assumption            // what the outermost answers assume
+	reliedSeen map[Assumption]struct{} // lazy index over relied when large
+}
+
+func (q *asker) note(more []Assumption) {
+	if len(more) == 0 {
+		return
+	}
+	if q.reliedSeen == nil && len(q.relied)+len(more) > linearDedupLimit {
+		q.reliedSeen = make(map[Assumption]struct{}, len(q.relied)+len(more))
+		for _, a := range q.relied {
+			q.reliedSeen[a] = struct{}{}
+		}
+	}
+	if q.reliedSeen != nil {
+		for _, a := range more {
+			if _, ok := q.reliedSeen[a]; !ok {
+				q.reliedSeen[a] = struct{}{}
+				q.relied = append(q.relied, a)
+			}
+		}
+		return
+	}
+	for _, a := range more {
+		if !slices.Contains(q.relied, a) {
+			q.relied = append(q.relied, a)
+		}
+	}
 }
 
 // answerer answers the questions of an asker. Only the asker calls it, so that
@@ -41,7 +72,7 @@ func (q *asker) once(a ask, answer func(syntax.Node) Identity) Identity {
 	}
 	id := q.answer(a, unknown(itsOwn), func() Identity { return q.placed(answer(a.node)) })
 	if len(q.runs) == 0 && id.Outcome != Unknown {
-		q.relied = also(q.relied, id.Assumed)
+		q.note(id.Assumed)
 	}
 	return id
 }

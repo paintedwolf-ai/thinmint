@@ -140,7 +140,7 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 	for _, class := range append([]syntax.Node{of.Decl}, h.of[of.Decl]...) {
 		steps := q.sided(class, of.itself)
 		for _, s := range steps {
-			q.relied = also(q.relied, s.assumed)
+			q.note(s.assumed)
 		}
 		if super {
 			steps = steps[1+slices.IndexFunc(steps, func(s step) bool { return s.has(of.Decl) }):]

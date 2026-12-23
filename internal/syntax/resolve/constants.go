@@ -203,7 +203,7 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 	if !ok {
 		return Constant{}, false
 	}
-	q.relied = also(q.relied, assumed)
+	q.note(assumed)
 	c, ok := q.constant(ds[0].value, busy)
 	if !ok || ds[0].kind != constant && q.addressed(ds[0]) {
 		return Constant{}, false
@@ -218,7 +218,7 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 		if len(set) > 0 {
 			return Constant{}, false
 		}
-		q.relied = also(q.relied, assumed)
+		q.note(assumed)
 	}
 	if c.Items == nil && (ds[0].kind == constant || !q.copies(n, language.Record)) {
 		return c, true // no method can change it
