@@ -1169,3 +1169,21 @@ func TestFunctionThatDoesNothingForTheTest(t *testing.T) {
 		}
 	}
 }
+
+// A fixture can end before its yield, if what it opens may take a failure. The
+// framework then fails, so no path on which the test passes leaves out its check.
+func TestProviderThatEndsBeforeItsYield(t *testing.T) {
+	const fixture = "import pytest\nfrom vendor import opened\n\n\n@pytest.fixture\ndef path():\n    with opened() as p:\n        yield %s\n\n\ndef test_a(path):\n    assert path\n"
+	for _, value := range []string{"p", "str(p)", "p.name()"} {
+		x := lowered(t, map[string]string{"test_a.py": fmt.Sprintf(fixture, value)})
+		if len(x.Checks) != 1 {
+			t.Fatalf("yield %s: %d checks", value, len(x.Checks))
+		}
+		for _, p := range x.Paths {
+			failed := slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return !e.Caught })
+			if !failed && !slices.Contains(p.Checks, x.Checks[0]) {
+				t.Errorf("yield %s: a path passes without the check", value)
+			}
+		}
+	}
+}

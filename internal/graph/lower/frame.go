@@ -85,8 +85,10 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 	})
 	if in := f.inside; in != nil && in.held != nil {
 		from := len(w.out)
+		var before []leaving
+		left, before = w.missed(base, in.held, left, f)
 		w.proceed(in.held, left)
-		left = slices.Clone(w.out[from:])
+		left = append(slices.Clone(w.out[from:]), before...)
 		w.out = w.out[:from]
 	}
 	w.place = outer
@@ -99,6 +101,47 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 	}
 	w.take(base, left, func(l *leaving) bool { return l.to == f.target })
 	return w.now.env.get(result)
+}
+
+// missed takes out the paths on which a function ended before it handed over. Who
+// waited for that fails, also where the function returned.
+func (w *walker) missed(base *env, c *cleaning, left []leaving, f *frame) (passed, before []leaving) {
+	apart := func(of flow) (came, not flow) {
+		came.env, not.env = of.env, of.env.push()
+		for _, p := range of.paths {
+			if p.pending != nil && p.pending.of == c {
+				came.paths = append(came.paths, p)
+			} else {
+				not.paths = append(not.paths, p)
+			}
+		}
+		return came, not
+	}
+	now, not := apart(w.now)
+	ended := []flow{not}
+	for _, l := range left {
+		came, not := apart(l.flow)
+		if came.live() {
+			on := l
+			on.flow = came
+			passed = append(passed, on)
+		}
+		switch {
+		case !not.live():
+		case l.to == f.target:
+			ended = append(ended, not)
+		default:
+			l.flow = not
+			before = append(before, l)
+		}
+	}
+	before = append(before, w.exits(func() {
+		if w.now = w.join(base, ended...); w.now.live() {
+			w.leave(leaving{by: byThrow, failure: failure{unknown: true}}, f.function)
+		}
+	})...)
+	w.now = now
+	return passed, before
 }
 
 // bodyOf runs the code of a function and returns the value it ends with, if
