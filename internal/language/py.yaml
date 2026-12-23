@@ -63,6 +63,7 @@ rules:
   failure.types:
     root: builtins.BaseException
     assertion: builtins.AssertionError
+    division: builtins.ZeroDivisionError
     # https://docs.python.org/3/library/exceptions.html#OSError and #BaseExceptionGroup
     chosen: [builtins.OSError, builtins.BaseExceptionGroup]
     parents:
