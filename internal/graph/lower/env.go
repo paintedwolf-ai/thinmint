@@ -135,7 +135,8 @@ type memory struct {
 	postponed  []*postponed
 	lazy       map[string]*lifecycle.Input // values that are made when they are first read
 	standing   standing
-	hooked     bool // the code of the test registered something for its end
+	depends    map[*graph.Value]bool // values that depend on how the code before them ended
+	hooked     bool                  // the code of the test registered something for its end
 }
 
 // about is what the walk knows of a value and the facts do not say.
@@ -175,5 +176,6 @@ func newMemory() memory {
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},
+		depends:  map[*graph.Value]bool{},
 	}
 }

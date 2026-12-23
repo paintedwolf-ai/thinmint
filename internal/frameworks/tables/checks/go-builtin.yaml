@@ -1,5 +1,5 @@
-# https://pkg.go.dev/builtin. append, copy, delete, clear, close and recover have no row,
-# since they write to an argument or depend on how the function is left.
+# https://pkg.go.dev/builtin. append, copy, delete, clear and close have no row, since they
+# write to an argument.
 framework: go-builtin
 surfaces: [go]
 bind:
@@ -7,6 +7,7 @@ bind:
 names:
   len: {effect: size, subject: {argument: 0}}
   panic: {effect: failure, operands: [{arguments: 0}], failure: throw}
+  recover: {effect: recovers}
   print: {effect: output, operands: [{message: {rest: 0}}]}
   println: print
   cap: {effect: pure, operands: [{arguments: {rest: 0}}]}
