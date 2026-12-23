@@ -49,7 +49,7 @@ func (c *climb) wildcards() (Identity, bool) {
 		id = c.only(c.file, open, c.name)
 		return id, id.Outcome != Unknown
 	}
-	if c.file.dynamic(c.file.root) {
+	if c.file.holdsAny() {
 		return unknown(unsure), false
 	}
 	return unknown(undeclared), false
@@ -58,7 +58,7 @@ func (c *climb) wildcards() (Identity, bool) {
 // only settles a name that nothing but these imports can supply. If none does,
 // the program fails there, so what all of them would give is the answer.
 func (p *Program) only(f *file, open []supply, name string) Identity {
-	if f.rules.ImportConflict.Value != language.Last || f.dynamic(f.root) || len(f.tree.Losses()) > 0 {
+	if f.rules.ImportConflict.Value != language.Last || f.holdsAny() || len(f.tree.Losses()) > 0 {
 		return unknown(maySupply)
 	}
 	id, ok := would(open)
