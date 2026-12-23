@@ -14,7 +14,8 @@ import (
 )
 
 // TestSubtestRelianceOwnership exercises the real subtest.run path through
-// Lowerer.noting with enough parent assumptions to activate the map index:
+// Lowerer.noting with enough parent assumptions (> linearDedupLimit) to
+// activate the map index:
 // (1) subtest without captured writes stays isolated and allows the parent to
 // record the same assumption later, (2) subtest with captured writes propagates
 // its assumptions to the parent, and (3) nested child subtests stay isolated.
@@ -25,31 +26,34 @@ func TestSubtestRelianceOwnership(t *testing.T) {
 		fmt.Fprintf(&calls, "\t_ = p%02d.Work()\n", i)
 	}
 	files := map[string]string{
-		"alpha_test.go": "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/alpha\"\n\t\"example.com/ext/alpha2\"\n)\nfunc useAlpha(t *testing.T) { if alpha.Work() == 0 { t.Fatal() }; _ = alpha2.Work() }\n",
-		"beta_test.go":  "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/beta\"\n\t\"example.com/ext/beta2\"\n)\nfunc useBeta(t *testing.T) { if beta.Work() == 0 { t.Fatal() }; _ = beta2.Work() }\n",
-		"gamma_test.go": "package demo\nimport (\n\t\"testing\"\n\t\"example.com/ext/gamma\"\n\t\"example.com/ext/gamma2\"\n)\nfunc useGamma(t *testing.T) { if gamma.Work() == 0 { t.Fatal() }; _ = gamma2.Work() }\n",
+		"a/a.go": "package a\nimport (\n\t\"testing\"\n\t\"example.com/ext/alpha\"\n\t\"example.com/ext/alpha2\"\n)\nfunc Use(t *testing.T) { if alpha.Work() == 0 { t.Fatal() }; _ = alpha2.Work() }\n",
+		"b/b.go": "package b\nimport (\n\t\"testing\"\n\t\"example.com/ext/beta\"\n\t\"example.com/ext/beta2\"\n)\nfunc Use(t *testing.T) { if beta.Work() == 0 { t.Fatal() }; _ = beta2.Work() }\n",
+		"c/c.go": "package c\nimport (\n\t\"testing\"\n\t\"example.com/ext/gamma\"\n\t\"example.com/ext/gamma2\"\n)\nfunc Use(t *testing.T) { if gamma.Work() == 0 { t.Fatal() }; _ = gamma2.Work() }\n",
 		"demo_test.go": fmt.Sprintf(`package demo
 
 import (
 	"testing"
+	"demo/a"
+	"demo/b"
+	"demo/c"
 %s)
 
 func TestParent(t *testing.T) {
 %s	t.Run("no-write", func(t *testing.T) {
-		useBeta(t)
+		b.Use(t)
 	})
 	x := 0
 	t.Run("with-write", func(t *testing.T) {
 		x = 1
-		useGamma(t)
+		c.Use(t)
 	})
 	t.Run("outer", func(t *testing.T) {
 		t.Run("inner-no-write", func(t *testing.T) {
-			useAlpha(t)
+			a.Use(t)
 		})
 		_ = x
 	})
-	useBeta(t)
+	b.Use(t)
 }
 `, imports.String(), calls.String()),
 	}
