@@ -141,15 +141,11 @@ func (w *walker) recorded(n syntax.Node, object *graph.Value) (*graph.Value, boo
 func (w *state) another(v, of *graph.Value) {
 	v.Double, v.DoubleAutoMembers = true, true
 	w.about[v] = about{answers: true, chain: w.about[of].chain}
-	first := &graph.Value{Span: v.Span, Kind: givenKind, Raw: v.Raw}
-	g := &response{how: "unknown"}
-	if is, sure := w.settled(w.now.env.get(w.memberSlot(of, givesMember))); sure && w.about[is].given != nil {
-		g = &response{}
-		if w.about[is].given.settles != "" {
-			g.settles = "value"
-		}
+	if p := w.standing.promises[of]; p != no {
+		w.standing.promises[v] = p
 	}
-	w.about[first] = about{given: g}
+	first := &graph.Value{Span: v.Span, Kind: givenKind, Raw: v.Raw}
+	w.about[first] = about{given: &response{}}
 	w.discover(w.memberSlot(v, givesMember), first)
 }
 
@@ -301,4 +297,10 @@ func (w *walker) unverified() {
 		}
 	}
 	w.now = end
+}
+
+// settlesAtOnce says that a value is certainly not an async function.
+func (w *state) settlesAtOnce(v *graph.Value) bool {
+	known := w.about[v]
+	return known.runs != nil && !known.runs.node.Has(syntax.IsAsync) || known.class.Valid() || known.literal != nil
 }
