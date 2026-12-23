@@ -30,6 +30,8 @@ func (s source) goResults(n *node) []string {
 		switch kind(n) {
 		case "slice_type":
 			return "slice"
+		case "map_type":
+			return "map"
 		case "pointer_type":
 			return "pointer"
 		case "type_identifier":

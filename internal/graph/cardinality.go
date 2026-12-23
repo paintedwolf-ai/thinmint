@@ -20,6 +20,9 @@ const (
 	mayBeEmpty
 )
 
+// MayBeEmpty notes that the source shows a value can have zero or more elements.
+func (v *Value) MayBeEmpty() { v.iterationBound = mayBeEmpty }
+
 // Iterates states how many elements a value has. most is negative if there is no
 // known limit.
 func (v *Value) Iterates(least, most int) {

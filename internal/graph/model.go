@@ -114,7 +114,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	anyUnknown := false
 	for _, p := range t.Paths {
 		if slices.Contains(p.Checks, c) {
-			if !t.doubtfulCatchBefore(p, c) && !t.unresolvedThrowBefore(p, c) {
+			if !p.Unknown && !t.doubtfulCatchBefore(p, c) && !t.unresolvedThrowBefore(p, c) {
 				return true, true
 			}
 			anyUnknown = true

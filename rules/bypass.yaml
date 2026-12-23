@@ -10,6 +10,11 @@ rules:
     as: route
     where:
       all:
+      - exists:
+          from: test.loops
+          as: loop
+          where:
+            call: [loop.checks_element, loop]
       - call: [path.unchecked_success, test, route]
       - exists:
           from: route.visits

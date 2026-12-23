@@ -107,9 +107,14 @@ func (l *looping) single(guard *graph.Value) *graph.Value {
 func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	l.facts.Guard, l.facts.Items = guard, true
 	least, most := l.size(guard)
-	unsure := least == 0 && most != 0 && !l.mayBeEmpty(guard, map[*graph.Value]bool{})
-	if unsure && guard != nil {
-		guard.Iterates(least, most)
+	mayEmpty := least == 0 && most != 0 && l.mayBeEmpty(guard, map[*graph.Value]bool{})
+	unsure := least == 0 && most != 0 && !mayEmpty
+	if guard != nil {
+		if mayEmpty {
+			guard.MayBeEmpty()
+		} else if unsure {
+			guard.Iterates(least, most)
+		}
 	}
 	if unsure {
 		l.tell(unknown{reason: "how many elements a value has", at: l.n, extent: graph.VariableExtent, ofPath: true})
