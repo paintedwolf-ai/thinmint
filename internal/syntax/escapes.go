@@ -16,6 +16,8 @@ func escapeNamed(name string) escape {
 		"go_build_line":   goBuildLine,
 		"rust_token_tree": rustTokenTree,
 		"php_doc_tag":     phpDocTag,
+		"php_namespaces":  phpNamespaces,
+		"php_use":         phpUse,
 		"precedence":      precedence,
 	}[name]
 }

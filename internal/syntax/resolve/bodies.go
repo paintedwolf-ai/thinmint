@@ -87,7 +87,7 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 	} else {
 		of = q.holder(object)
 	}
-	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || of.itself || of.from == made {
+	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || of.itself && of.from != current || of.from == made {
 		return one, true
 	}
 	h := q.heirs()

@@ -144,6 +144,9 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	if id, ok := q.key(f, n); ok {
 		return id
 	}
+	if id, ok := q.rooted(f, n); ok {
+		return id
+	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
 	id, ok := q.lookup(a)
 	if !ok && a.role != anySpace {

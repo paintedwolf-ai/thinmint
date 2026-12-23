@@ -1,6 +1,5 @@
 === function of the root, from a namespace
 is: external \strlen
-today: unknown
 --- a.php
 <?php
 namespace Shop;
@@ -20,7 +19,6 @@ function strlen($x) { return 0; }
 
 === root function by its full name
 is: external \strlen
-today: unknown
 --- a.php
 <?php
 namespace Shop;
@@ -29,7 +27,6 @@ function strlen($x) { return 0; }
 
 === class of the root, from a namespace
 is: external \Shop\DateTime
-today: unknown
 --- a.php
 <?php
 namespace Shop;
@@ -45,7 +42,6 @@ new DateTime(); //? DateTime
 
 === class of the root by its full name
 is: external \DateTime
-today: unknown
 --- a.php
 <?php
 namespace Shop;
@@ -53,7 +49,6 @@ new \DateTime(); //? \DateTime
 
 === constant of the root, from a namespace
 is: external \E_ALL
-today: unknown
 --- a.php
 <?php
 namespace Shop;
@@ -87,7 +82,6 @@ function run() {}
 
 === import of a class is no import of a function
 is: external \strlen
-today: wrong
 --- a.php
 <?php
 namespace Shop;
@@ -96,7 +90,6 @@ strlen('a'); //? strlen
 
 === import of a function is no import of a class
 is: external \Shop\Run
-today: wrong
 --- a.php
 <?php
 namespace Shop;
@@ -135,7 +128,6 @@ new M\User(); //? M\User
 
 === qualified name without an import
 is: external \Shop\Model\User
-today: unknown
 --- a.php
 <?php
 namespace Shop;
@@ -143,7 +135,6 @@ new Model\User(); //? Model\User
 
 === qualified function has no fallback
 is: external \Shop\Text\strlen
-today: unknown
 --- a.php
 <?php
 namespace Shop;
@@ -151,7 +142,6 @@ Text\strlen('a'); //? Text\strlen
 
 === name that starts with the word namespace
 is: a.php:3 function
-today: unknown
 --- a.php
 <?php
 namespace Shop;
@@ -160,7 +150,6 @@ namespace\strlen('a'); //? namespace\strlen
 
 === import of another namespace in the file
 is: external \B\Cart
-today: wrong
 --- a.php
 <?php
 namespace A;
@@ -199,7 +188,6 @@ class User {}
 
 === function called before its declaration
 is: a.php:3 function
-today: unknown
 --- a.php
 <?php
 run(); //? run
@@ -228,7 +216,6 @@ run(); //? run
 
 === function declared in a function
 is: a.php:2 function
-today: unknown
 --- a.php
 <?php
 function outer() { function inner() {} }
@@ -242,9 +229,8 @@ is: a.php:2 function
 function loadAll() {}
 LOADALL(); //? LOADALL
 
-=== function of the root in another case
-is: external \strlen
-today: unknown
+=== function of the root in another case keeps the spelling
+is: external \StrLen
 --- a.php
 <?php
 StrLen('a'); //? StrLen
@@ -258,14 +244,13 @@ new CART(); //? CART
 
 === import in another case
 is: external \Lib\Cart
-today: unknown
 --- a.php
 <?php
 use Lib\Cart;
 new cart(); //? cart
 
 === constant in another case
-none: Error, undefined constant
+is: external \Limit
 --- a.php
 <?php
 const LIMIT = 3;
@@ -292,8 +277,7 @@ final class Cart {
 
 === method that a subclass can replace
 is: a.php:3 function
-runs: unknown
-today: wrong
+runs: a.php:7 function
 --- a.php
 <?php
 class Cart {
@@ -303,6 +287,7 @@ class Cart {
 class Big extends Cart {
     function save() {}
 }
+(new Big())->run();
 
 === private method that a subclass declares too
 is: a.php:3 function
@@ -318,7 +303,6 @@ class Big extends Cart {
 
 === self with a subclass
 is: a.php:3 function
-today: unknown
 --- a.php
 <?php
 class Cart {
@@ -331,8 +315,7 @@ class Big extends Cart {
 
 === static with a subclass
 is: a.php:3 function
-runs: unknown
-today: unknown
+runs: a.php:7 function
 --- a.php
 <?php
 class Cart {
@@ -342,6 +325,7 @@ class Cart {
 class Big extends Cart {
     static function make() {}
 }
+Big::run();
 
 === parent
 is: a.php:3 function
@@ -448,12 +432,13 @@ $cart->save(); //? $cart->save
 
 === method of a parameter of an interface
 is: a.php:2 function
-runs: unknown
+runs: a.php:3 function
 --- a.php
 <?php
 interface Store { function save(); }
 class Disk implements Store { function save() {} }
 function run(Store $store) { $store->save(); } //? $store->save
+run(new Disk());
 
 === variable of the file in a function
 none: Warning, undefined variable
@@ -473,7 +458,6 @@ function go() {
 
 === $this in a static closure
 none: Error, no $this
-today: wrong
 --- a.php
 <?php
 final class Cart {
@@ -492,7 +476,6 @@ final class Cart {
 
 === constant of the class
 constant: 3
-today: unknown
 --- a.php
 <?php
 final class Cart {
@@ -520,8 +503,34 @@ echo E_ALL; //? E_ALL
 
 === function as a value
 is: external \strlen
-today: unknown
 --- a.php
 <?php
 namespace Shop;
 $f = strlen(...); //? strlen
+
+=== static method through an import
+is: b.php:3 function
+--- a.php
+<?php
+namespace Shop\Tests;
+use Shop\Cart;
+Cart::make(); //? Cart::make
+--- b.php
+<?php
+namespace Shop;
+final class Cart { static function make() {} }
+
+=== type that the language has
+none: no declaration has it
+--- a.php
+<?php
+namespace Shop;
+function price(string $x) {} //? string
+
+=== second function of one import
+is: external \B\g
+--- a.php
+<?php
+namespace Shop;
+use function A\f, B\g;
+g(); //? g
