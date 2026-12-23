@@ -1,6 +1,10 @@
 package lower
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 // maxEvents bounds what the facts of one test may list on all its paths.
 const maxEvents = 2_000_000
