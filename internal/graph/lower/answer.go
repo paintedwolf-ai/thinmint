@@ -175,7 +175,7 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 	if !known.answers {
 		c.unclear(v, "what stands there is not known")
 		if c.standing.loose[is] {
-			c.another(v, is)
+			c.perhapsAnother(v)
 		}
 		return perhaps, nil
 	}
@@ -183,6 +183,9 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 	switch {
 	case g == nil:
 		c.unclear(v, "what a double does is not known")
+		if is.DoubleAutoMembers {
+			c.perhapsAnother(v)
+		}
 		return perhaps, nil
 	case g.how == "implementation" || g.how == "original":
 		fn := c.about[g.value].runs
@@ -200,7 +203,7 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
 		v.Origin.Unknown = true
 		if is.DoubleAutoMembers {
-			c.another(v, is)
+			c.perhapsAnother(v)
 		}
 		return yes, nil
 	case promise == yes && g.settles == "":

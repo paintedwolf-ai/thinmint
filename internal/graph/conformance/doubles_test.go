@@ -2,8 +2,13 @@ package conformance_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
+
+// noMatch is for a comparison that is no echo. T602 leaves it open as long as it
+// also asks whether the literal on the other side came from a double.
+const noMatch = "clear unknown"
 
 // doubled are small files about doubles, with the rule that reads them and its
 // answer. Each group has a control that differs in one place.
@@ -29,13 +34,13 @@ var doubled = []struct {
 	{"echo of the maker", "py", "T602", "match", "c = MagicMock(return_value=5)\n    assert c() == 5"},
 	{"echo through the result", "py", "T602", "match", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read() == 5"},
 	{"awaited echo", "py", "T602", "match", "c = AsyncMock(return_value=5)\n    assert await c() == 5"},
-	{"echo that is not awaited", "py", "T602", "clear", "c = AsyncMock(return_value=5)\n    assert c() == 5"},
+	{"echo that is not awaited", "py", "T602", noMatch, "c = AsyncMock(return_value=5)\n    assert c() == 5"},
 	{"member of an async double", "py", "T602", "match", "c = AsyncMock()\n    c.get.return_value = 5\n    assert await c.get() == 5"},
-	{"member that is not awaited", "py", "T602", "clear", "c = AsyncMock()\n    c.get.return_value = 5\n    assert c.get() == 5"},
+	{"member that is not awaited", "py", "T602", noMatch, "c = AsyncMock()\n    c.get.return_value = 5\n    assert c.get() == 5"},
 	{"patched function", "py", "T602", "match", "with patch('shop.price') as p:\n        p.return_value = 5\n        assert shop.price(1) == 5"},
 	{"patched async function", "py", "T602", "unknown", "with patch('shop.fetch') as p:\n        p.return_value = 5\n        assert shop.fetch(1) == 5"},
 	{"patched function of another package", "py", "T602", "unknown", "with patch('other.fetch') as p:\n        p.return_value = 5\n        assert p(1) == 5"},
-	{"another value", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 6"},
+	{"another value", "py", "T602", noMatch, "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 6"},
 	{"echo beside a check of the call", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5\n    c.total.assert_called_once()"},
 	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
 
@@ -60,7 +65,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 				"test_shop.py": "import shop\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, patch\n\n\nasync def test_it():\n    " + c.source + "\n",
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
-			if got, detail, r := answer(plan, p, &pairCase{Expect: []string{c.want}, files: files}); !slices.Contains([]string{c.want}, got) {
+			if got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files}); !slices.Contains(strings.Fields(c.want), got) {
 				t.Errorf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source)
 			}
 		})

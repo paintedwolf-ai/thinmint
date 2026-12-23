@@ -141,7 +141,7 @@ func (w *walker) recorded(n syntax.Node, object *graph.Value) (*graph.Value, boo
 func (w *state) another(v, of *graph.Value) {
 	v.Double, v.DoubleAutoMembers = true, true
 	if w.standing.loose[of] {
-		w.standing.loose[v], v.Unknown = true, true
+		w.perhapsAnother(v)
 		return
 	}
 	w.about[v] = about{answers: true, chain: w.about[of].chain}
@@ -151,6 +151,12 @@ func (w *state) another(v, of *graph.Value) {
 	first := &graph.Value{Span: v.Span, Kind: givenKind, Raw: v.Raw}
 	w.about[first] = about{given: &response{}}
 	w.discover(w.memberSlot(v, givesMember), first)
+}
+
+// perhapsAnother is for a value that is such a double or something else.
+func (w *state) perhapsAnother(v *graph.Value) {
+	v.Double, v.DoubleAutoMembers, v.Unknown = true, true, true
+	w.standing.loose[v] = true
 }
 
 // automatic notes that members and results of a double are doubles too.
