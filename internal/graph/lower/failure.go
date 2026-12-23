@@ -2,6 +2,7 @@ package lower
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -24,6 +25,7 @@ type failure struct {
 	types   []resolve.Identity
 	names   []string
 	unknown bool
+	chosen  bool // each of the types may be one that the language lists below it
 	value   *graph.Value // what was thrown, if that is one value
 }
 
@@ -36,7 +38,7 @@ func raised(name string) failure {
 }
 
 func (f failure) or(g failure) failure {
-	out := failure{types: slices.Concat(f.types, g.types), names: slices.Concat(f.names, g.names), unknown: f.unknown || g.unknown}
+	out := failure{types: slices.Concat(f.types, g.types), names: slices.Concat(f.names, g.names), unknown: f.unknown || g.unknown, chosen: f.chosen || g.chosen}
 	if f.value == g.value {
 		out.value = f.value
 	}
@@ -71,7 +73,9 @@ func (k kinds) acceptsNamed(names []string, types []syntax.Node, f failure) verd
 	best := no
 	for _, name := range names {
 		best = max(best, k.each(f, name == k.rules.FailureTypes.Root,
-			func(t resolve.Identity) verdict { return k.isNamed(t, name) },
+			func(t resolve.Identity) verdict {
+				return k.orBelow(f, t, func(t resolve.Identity) verdict { return k.isNamed(t, name) })
+			},
 			func(n string) verdict { return k.below(n, name) }))
 	}
 	return best
@@ -97,7 +101,9 @@ func (k kinds) takes(handler resolve.Identity, f failure) verdict {
 		return perhaps
 	}
 	return k.each(f, name != "" && name == k.rules.FailureTypes.Root,
-		func(t resolve.Identity) verdict { return k.isKind(t, handler) },
+		func(t resolve.Identity) verdict {
+			return k.orBelow(f, t, func(t resolve.Identity) verdict { return k.isKind(t, handler) })
+		},
 		func(n string) verdict {
 			if handler.Outcome == resolve.Definite {
 				return no
@@ -128,6 +134,29 @@ func (k kinds) each(f failure, all bool, is func(resolve.Identity) verdict, name
 		return least
 	}
 	return perhaps
+}
+
+// orBelow answers for a type, and for those below it if the failure may be one
+// of them.
+func (k kinds) orBelow(f failure, t resolve.Identity, is func(resolve.Identity) verdict) verdict {
+	answer := is(t)
+	if !f.chosen || t.Outcome != resolve.External {
+		return answer
+	}
+	for name := range k.rules.FailureTypes.Parents {
+		one := t
+		one.Members = strings.Split(strings.TrimPrefix(name, t.Module+"."), ".")
+		if k.below(name, t.FullName()) == yes && is(one) != answer {
+			return perhaps
+		}
+	}
+	return answer
+}
+
+// makes is what a constructor of a failure type gives for the arguments.
+func (k kinds) makes(id resolve.Identity, arguments []syntax.Node) failure {
+	several := len(arguments) > 1 || slices.ContainsFunc(arguments, func(a syntax.Node) bool { return a.Attr(syntax.AttrSpread) != "" })
+	return failure{types: []resolve.Identity{id}, chosen: several && id.Outcome == resolve.External && slices.Contains(k.rules.FailureTypes.Chosen, id.FullName())}
 }
 
 // broad says that a type takes what any code throws: it is the root, or one that
