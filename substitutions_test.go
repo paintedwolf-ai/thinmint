@@ -39,7 +39,7 @@ func TestWrite(t *testing.T){
 		views := map[string]string{"views_test.go": files["views_test.go"]}
 		staysOpen(t, scanRevisions(t, views, views, "T307"), "T307")
 	})
-	files["views.go"] = "package sample\nfunc render(s string) string { return s + \"!\" }\nfunc update(s string) {}\n"
+	files["views.go"] = "package sample\nfunc render(s string) string { return s + \"!\" }\n" // nothing declares update, so it may do anything
 	scanRevisions(t, files, files)
 	p := bundledPlanForTests(t)
 	r307, err := engine.Scan(p, engine.Options{Workers: 2, Severity: "low", Rules: []string{"T307"}})
