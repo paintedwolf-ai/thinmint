@@ -27,7 +27,7 @@ func (e *reader) elements(n syntax.Node) ([]syntax.Node, bool) {
 		return e.variable(n)
 	case c.Literal.Form != "":
 		return []syntax.Node{n}, true // one value where a list may stand
-	case len(c.Shared) > 0 || len(c.Items) == 0 || len(c.Items) > maxRows:
+	case slices.ContainsFunc(c.Shared, e.mayChange) || len(c.Items) == 0 || len(c.Items) > maxRows:
 		return nil, false
 	}
 	var out []syntax.Node
@@ -35,6 +35,21 @@ func (e *reader) elements(n syntax.Node) ([]syntax.Node, bool) {
 		out = append(out, item.At)
 	}
 	return out, true
+}
+
+// mayChange reports whether a call may change the list that it is given. One that
+// a row reads as a part of a registration only takes the values from it.
+func (e *reader) mayChange(call syntax.Node) bool {
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return true
+	}
+	m, ok := e.Row(surface(call), e.Identity(callee))
+	if !ok {
+		return true
+	}
+	row, _ := m.Lifecycle(frameworks.Call{})
+	return row == nil || row.Registers == "" && row.Modifies == nil
 }
 
 // variable reads a list whose elements are not all constant themselves. The
