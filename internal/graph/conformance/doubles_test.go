@@ -1,6 +1,7 @@
 package conformance_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -136,9 +137,9 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 				}
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
-			if got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files}); !slices.Contains(strings.Fields(c.want), got) {
-				t.Errorf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source)
-			}
+			got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files})
+			settle(t, c.surface+"/"+c.rule+"/"+c.name, slices.Contains(strings.Fields(c.want), got), got == "unknown",
+				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
 	}
 }
@@ -155,9 +156,8 @@ func TestExamplesAboutDoubles(t *testing.T) {
 				continue
 			}
 			t.Run(rule.ID+"/"+ex.Name, func(t *testing.T) {
-				if got, detail := exemplified(plan, rule, ex); detail != "" || got != ex.Expect {
-					t.Errorf("got %s, want %s; %s", got, ex.Expect, detail)
-				}
+				got, detail := exemplified(plan, rule, ex)
+				settle(t, rule.ID+" "+ex.Name, detail == "" && got == ex.Expect, got == "unknown", fmt.Sprintf("got %s, want %s; %s", got, ex.Expect, detail))
 			})
 		}
 	}

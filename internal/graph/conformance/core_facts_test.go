@@ -3,7 +3,6 @@ package conformance_test
 import (
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -183,14 +182,14 @@ func TestFailureOfProductionCodeIsNoCheck(t *testing.T) {
 }
 
 func TestAssumptionsReachTheFacts(t *testing.T) {
-	javaTest := func(imports string) map[string]string {
-		return map[string]string{"src/test/java/shop/TotalTest.java": "package shop;\n\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\n" + imports + "\nclass TotalTest {\n  @Test void total() { assertEquals(3, new Shop().total()); }\n}\n"}
+	marked := func(mark string) map[string]string {
+		return map[string]string{"test_a.py": "import pytest\n\n\n" + mark + "def test_a():\n    assert total() == 3\n"}
 	}
-	if x := lowered(t, javaTest("import static com.example.Other.*;\n")); len(x.Assumed) == 0 {
-		t.Error("the check depends on what another import supplies, and nothing says so")
+	if x := lowered(t, marked("@pytest.mark.slow\n")); len(x.Assumed) == 0 {
+		t.Error("a plugin may act on the mark, and nothing says that none does")
 	}
-	if x := lowered(t, javaTest("")); len(x.Assumed) != 0 {
-		t.Errorf("one import supplies the check, yet it assumes %v", reflect.ValueOf(x.Assumed))
+	if x := lowered(t, marked("")); len(x.Assumed) != 0 {
+		t.Errorf("nothing marks the test, yet it assumes %v", x.Assumed)
 	}
 }
 
@@ -917,9 +916,7 @@ func TestWhatAnUnresolvedCallReaches(t *testing.T) {
 					}
 				}
 			}
-			if reached != c.want {
-				t.Errorf("%s, %s: reached is %t, want %t", surface, name, reached, c.want)
-			}
+			settle(t, surface+" reaches "+name, reached == c.want, reached, fmt.Sprintf("%s, %s: reached is %t, want %t", surface, name, reached, c.want))
 		}
 	}
 }
