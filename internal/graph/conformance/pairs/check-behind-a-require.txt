@@ -7,7 +7,7 @@ pairs:
   control:
     expect: [clear]
   unknown:
-    expect: [clear, unknown]
+    expect: [unknown]
 -- go/positive/x_test.go --
 package p
 
