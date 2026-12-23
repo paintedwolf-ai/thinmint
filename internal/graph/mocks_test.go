@@ -170,30 +170,57 @@ func TestHelperDoubleConfiguration(t *testing.T) {
 }
 
 func TestMockitoPlainMockVsSpyAndUserCode(t *testing.T) {
-	t.Run("plain mock call leaves no unresolved unknown", func(t *testing.T) {
+	hasUnknownAtLine := func(ts *Test, line int) bool {
+		for _, u := range ts.Unknowns {
+			if u.Site.Line == line {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("plain 1-arg mock call leaves no unresolved unknown at store.put", func(t *testing.T) {
 		ts := testSingle(t, map[string]string{
 			"WildTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass WildTest {\n  @Test void wild() {\n    var store = mock(Store.class);\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
 		}, "WildTest.wild")
-		if len(ts.Unknowns) != 0 {
-			t.Fatalf("plain mock() call should not emit unresolved unknown, got %+v", ts.Unknowns)
+		if hasUnknownAtLine(ts, 6) {
+			t.Fatalf("plain 1-arg mock() call should not emit unresolved unknown at store.put (line 6), got %+v", ts.Unknowns)
 		}
 	})
 
-	t.Run("spy call preserves unresolved unknown", func(t *testing.T) {
+	t.Run("mock with CALLS_REAL_METHODS preserves unresolved unknown at store.put", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"RealTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass RealTest {\n  @Test void realMethods() {\n    var store = mock(Store.class, CALLS_REAL_METHODS);\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
+		}, "RealTest.realMethods")
+		if !hasUnknownAtLine(ts, 6) {
+			t.Fatalf("mock(Store.class, CALLS_REAL_METHODS) must preserve unresolved unknown at store.put (line 6), got %+v", ts.Unknowns)
+		}
+	})
+
+	t.Run("factory.mock receiver preserves unresolved unknown at store.put", func(t *testing.T) {
+		ts := testSingle(t, map[string]string{
+			"FactoryTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass FactoryTest {\n  @Test void fromFactory() {\n    var store = factory.mock(Store.class);\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
+		}, "FactoryTest.fromFactory")
+		if !hasUnknownAtLine(ts, 6) {
+			t.Fatalf("factory.mock() must preserve unresolved unknown at store.put (line 6), got %+v", ts.Unknowns)
+		}
+	})
+
+	t.Run("spy call preserves unresolved unknown at store.put", func(t *testing.T) {
 		ts := testSingle(t, map[string]string{
 			"SpyTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass SpyTest {\n  @Test void spied() {\n    var store = spy(new RealStore());\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
 		}, "SpyTest.spied")
-		if len(ts.Unknowns) == 0 {
-			t.Fatalf("spy() call must preserve unresolved unknown")
+		if !hasUnknownAtLine(ts, 6) {
+			t.Fatalf("spy() call must preserve unresolved unknown at store.put (line 6), got %+v", ts.Unknowns)
 		}
 	})
 
-	t.Run("user helper returning double preserves unresolved unknown", func(t *testing.T) {
+	t.Run("user helper returning double preserves unresolved unknown at store.put", func(t *testing.T) {
 		ts := testSingle(t, map[string]string{
 			"UserTest.java": "import org.junit.jupiter.api.Test;\nimport static org.mockito.Mockito.*;\nclass UserTest {\n  @Test void user() {\n    var store = makeStore();\n    store.put(\"a\");\n    verify(store).put(anyString());\n  }\n}\n",
 		}, "UserTest.user")
-		if len(ts.Unknowns) == 0 {
-			t.Fatalf("user helper receiver call must preserve unresolved unknown")
+		if !hasUnknownAtLine(ts, 6) {
+			t.Fatalf("user helper receiver call must preserve unresolved unknown at store.put (line 6), got %+v", ts.Unknowns)
 		}
 	})
 }

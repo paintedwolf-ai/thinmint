@@ -198,8 +198,13 @@ func (f *frame) resolveDoubleCall(v *Value, o *Operation) bool {
 					case fw.Double:
 						v.Double = true
 						v.DoubleAutoMembers = e.AutoMembers
+						v.DoubleConfigured = len(v.Args) > 1
 						o.MockSetup = true
 						o.Target = "double:" + method
+						if method == "mock" && len(v.Args) == 1 && v.Receiver == nil &&
+							(v.Name == "mock" || v.Name == "Mockito.mock" || v.Name == "org.mockito.Mockito.mock") {
+							o.Target = "double:mockito:plain_mock"
+						}
 						return true
 					case fw.Wildcard:
 						v.Wildcard = true
