@@ -197,14 +197,18 @@ func (t *Test) ExplicitFailure() (fails, known bool) {
 	if t == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
 	}
+	perhaps := false // a handler may take the failure
 	for _, p := range t.Paths {
 		for _, ex := range p.Exits {
 			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw" || ex.Kind == "end") {
-				return true, true
+				if !p.Unknown {
+					return true, true
+				}
+				perhaps = true
 			}
 		}
 	}
-	if slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
+	if perhaps || slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
 		return false, false
 	}
 	return false, true
