@@ -61,9 +61,6 @@ func newPaths(files []string, support map[string][]byte) *paths {
 	for _, f := range files {
 		ps.files[f] = true
 		ps.byBase[path.Base(f)] = append(ps.byBase[path.Base(f)], f)
-		if path.Base(f) == "setup.py" {
-			ps.installed[path.Dir(f)] = true
-		}
 		for dir := path.Dir(f); !ps.folders[dir]; dir = path.Dir(dir) {
 			ps.folders[dir] = true
 		}
@@ -243,7 +240,7 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 			if dir != own && slices.Contains(rule.Library.Modules, top) {
 				return found{reason: library}
 			}
-			if dir != own && got.reason == "" && !ps.installed[dir] {
+			if dir != own && got.reason == "" && !ps.installs(rule, dir) {
 				got.assumed = dir
 			}
 			return got
@@ -255,7 +252,7 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 			break
 		}
 	}
-	got := ps.elsewhere(rule, own, parts)
+	got := ps.elsewhere(rule, from, own, parts)
 	if !got.none() && slices.Contains(rule.Library.Modules, top) {
 		return found{reason: library}
 	}
@@ -299,11 +296,19 @@ func (ps *paths) sourceRoot(rule language.ImportPath, from string) string {
 	return dir
 }
 
+// installs reports whether a manifest installs the packages in a directory. A
+// setup.py in a package is a module of it.
+func (ps *paths) installs(rule language.ImportPath, dir string) bool {
+	return ps.installed[dir] || ps.files[path.Join(dir, "setup.py")] && !ps.isPackage(rule, dir)
+}
+
 // elsewhere finds a module under a directory that is not around the file, such
-// as src. A package in a directory beside the file's own is the one meant. That
-// the directory is searched is an assumption, unless the tools of the language
-// give its name that meaning.
-func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
+// as src, or that is a package itself. A package in a directory beside the file's
+// own is the one meant, and so is one that a manifest installs, wherever it is.
+// That the directory is searched is an assumption, unless the tools of the
+// language give its name that meaning, or the file belongs to the project that
+// the manifest installs.
+func (ps *paths) elsewhere(rule language.ImportPath, from, own, parts string) found {
 	got := ps.below(rule, parts)
 	all := got.many
 	if got.file != "" {
@@ -311,7 +316,7 @@ func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
 	}
 	var fits []string
 	for _, f := range all {
-		if !ps.isPackage(rule, ps.rootOf(rule, f, parts)) {
+		if dir := ps.rootOf(rule, f, parts); ps.installs(rule, dir) || !ps.isPackage(rule, dir) {
 			fits = append(fits, f)
 		}
 	}
@@ -319,6 +324,12 @@ func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
 		return found{many: fits}
 	}
 	dir := ps.rootOf(rule, fits[0], parts)
+	if ps.installs(rule, dir) {
+		if inside(from, dir) {
+			return found{file: fits[0]}
+		}
+		return found{file: fits[0], assumed: dir}
+	}
 	around := path.Dir(dir)
 	if around != "." && own != around && !strings.HasPrefix(own, around+"/") {
 		return found{many: fits}

@@ -142,6 +142,45 @@ func TestDirectoryAroundTheFile(t *testing.T) {
 	}
 }
 
+// A directory that a manifest installs from is searched, also if it is a package
+// itself. That is sure for the files of that project only.
+func TestDirectoryThatIsInstalled(t *testing.T) {
+	t.Parallel()
+	const installs, tools, rate = "[project]\nname = \"tax\"\n", "[tool.ruff]\n", "def rate(): pass\n"
+	const test, other = "apps/tax/tests/t.py", "apps/shop/tests/t.py"
+	const direct, long = "from tax_core.rates import rate\nrate()  #1\n", "from apps.tax.tax_core.rates import rate\nrate()  #1\n"
+	const is, outside = "rates.py:1 function", "external tax_core.rates.rate"
+	const tax, shop = "apps/tax/pyproject.toml", "apps/shop/pyproject.toml"
+	for name, c := range map[string]struct {
+		files            map[string]string
+		at, source, want string
+	}{
+		"no manifest":                   {nil, test, direct, outside},
+		"a manifest":                    {map[string]string{tax: installs}, test, direct, is},
+		"a manifest for tools only":     {map[string]string{tax: tools}, test, direct, outside},
+		"an older manifest":             {map[string]string{"apps/tax/setup.cfg": "[options]\n"}, test, direct, is},
+		"a module with the name setup":  {map[string]string{"apps/tax/setup.py": rate}, test, direct, outside},
+		"inside the package":            {map[string]string{tax: installs}, "apps/tax/tax_core/use.py", direct, is},
+		"another project":               {map[string]string{tax: installs, shop: installs}, other, direct, is + " assumed"},
+		"another project, no manifest":  {map[string]string{shop: installs}, other, direct, outside},
+		"by the packages around it":     {nil, test, long, is},
+		"by those, and it is installed": {map[string]string{tax: installs}, test, long, is},
+		"two projects with the name":    {map[string]string{tax: installs, shop: installs, "apps/shop/tax_core/__init__.py": "", "apps/shop/tax_core/rates.py": rate}, test, direct, "unknown"},
+		"another that nothing installs": {map[string]string{tax: installs, "apps/shop/tax_core/__init__.py": "", "apps/shop/tax_core/rates.py": rate}, test, direct, is},
+		"one in the root of the tree":   {map[string]string{tax: installs, "tax_core/__init__.py": "", "tax_core/rates.py": "\n" + rate}, test, direct, "rates.py:2 function"},
+	} {
+		files := map[string]string{"apps/tax/tax_core/rates.py": rate, c.at: c.source}
+		for _, dir := range []string{"apps", "apps/tax", "apps/tax/tests", "apps/tax/tax_core", "apps/shop", "apps/shop/tests"} {
+			files[dir+"/__init__.py"] = ""
+		}
+		maps.Copy(files, c.files)
+		p := project(t, nil, files)
+		if id := p.Identity(at(t, p, c.at, "#1", "rate")); said(id) != c.want {
+			t.Errorf("%s: got %s (%s), want %s", name, said(id), id.Reason, c.want)
+		}
+	}
+}
+
 // What an answer assumes stays with everything that is built on it.
 func TestAssumptionsReachEveryAnswer(t *testing.T) {
 	t.Parallel()

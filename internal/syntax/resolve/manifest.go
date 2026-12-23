@@ -20,9 +20,9 @@ func (ps *paths) manifest(name string, data []byte) {
 	case "go.mod":
 		ps.roots = append(ps.roots, goModules(dir, string(data))...)
 	case "pyproject.toml":
-		ps.installs(dir, data, "project", "build-system", "tool.poetry")
+		ps.installer(dir, data, "project", "build-system", "tool.poetry")
 	case "setup.cfg":
-		ps.installs(dir, data, "metadata", "options")
+		ps.installer(dir, data, "metadata", "options")
 	case "Cargo.toml":
 		if crate, library := crateName(string(data)); crate != "" {
 			ps.crates[crate] = append(ps.crates[crate], dir)
@@ -31,10 +31,10 @@ func (ps *paths) manifest(name string, data []byte) {
 	}
 }
 
-// installs notes that the packages in a directory are installed from there, if
+// installer notes that the packages in a directory are installed from there, if
 // its manifest has one of the sections that say so. One that only configures
 // tools says nothing of it.
-func (ps *paths) installs(dir string, data []byte, sections ...string) {
+func (ps *paths) installer(dir string, data []byte, sections ...string) {
 	for line := range strings.Lines(string(data)) {
 		line, _, _ = strings.Cut(line, "#")
 		if line = strings.TrimSpace(line); strings.HasPrefix(line, "[") && slices.Contains(sections, strings.Trim(line, "[] ")) {
