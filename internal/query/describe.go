@@ -292,6 +292,37 @@ func (p *Plan) Words() []string {
 	return slices.Compact(out)
 }
 
+// Asking returns the rules of a scope that ask one of the facts, themselves or
+// through a predicate.
+func (p *Plan) Asking(scope string, facts ...string) []string {
+	var out []string
+	for i := range p.Rules {
+		r := &p.Rules[i]
+		if r.Scope != scope {
+			continue
+		}
+		seen := map[string]bool{}
+		var asks func(*expression) bool
+		asks = func(e *expression) bool {
+			calls, asked := dependencies(e)
+			if slices.ContainsFunc(asked, func(f string) bool { return slices.Contains(facts, f) }) {
+				return true
+			}
+			return slices.ContainsFunc(calls, func(name string) bool {
+				if seen[name] {
+					return false
+				}
+				seen[name] = true
+				return p.predicates[name] != nil && asks(p.predicates[name])
+			})
+		}
+		if root := p.rules[r.ID]; root != nil && asks(root) {
+			out = append(out, r.ID)
+		}
+	}
+	return out
+}
+
 func formatFactLine(name string, sig []string, meta FactMeta) string {
 	line := fmt.Sprintf("- `%s(%s)`", name, strings.Join(sig, ", "))
 	if meta.Description != "" {

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"maps"
@@ -446,16 +447,13 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 	domains := fileDomains(tests)
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
-		if g.Change == sibling {
-			continue
-		}
 		if !t.Skipped {
 			a := newArena()
 			a.domains = domains
 			a.fileTests = tests
 			a.tracked = current.tracked
 			root := a.wrap(t)
-			r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
+			r.collect(g, a, ownRules(p, g, fields{"test": root}, a))
 			if o.Diagnostics {
 				g.trace = a.operationTrace(t, g)
 			}
@@ -468,6 +466,9 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			if a.limited {
 				r.cut(g, "check pair limit")
 			}
+		}
+		if g.Change == sibling {
+			continue
 		}
 		if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
 			if !prev.Incomplete() && t.Incomplete() {
@@ -664,7 +665,7 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 }
 
 // sibling is the reason of a test that is the same, while one that it is compared
-// with is not. Only the rules that compare tests are asked about it.
+// with is not. Only the rules that look at other tests are asked about it.
 const sibling = "sibling"
 
 // changeReasons gives the reason for each test of a file. Some rules compare
@@ -700,7 +701,30 @@ func changeReasons(tests, previous []*graph.Test, paired map[*graph.Test]*graph.
 	return out
 }
 
-// comparedAs names the family and the table of a test, alike in both revisions.
+// neighbourFacts are the facts about one test whose answer also depends on the
+// other tests of its file.
+var neighbourFacts = []string{"file_constant"}
+
+// ownRules evaluates the rules about one test. Of a test that is the same as
+// before, only those can answer differently that ask about its neighbours.
+func ownRules(p *query.Plan, g *Group, roots fields, a *arena) query.Result {
+	if g.Change != sibling {
+		return p.Eval("test", roots, a.fact)
+	}
+	var out query.Result
+	for _, id := range p.Asking("test", neighbourFacts...) {
+		if one, err := p.EvalRule(id, "test", roots, a.fact); err == nil {
+			out.Matches = append(out.Matches, one.Matches...)
+			out.Diagnostics = append(out.Diagnostics, one.Diagnostics...)
+			out.Unknown += one.Unknown
+			out.Bounded = out.Bounded || one.Bounded
+		}
+	}
+	return out
+}
+
+// comparedAs names the family and the table of a test and the functions whose
+// results it checks, alike in both revisions.
 func comparedAs(t *graph.Test) []string {
 	if t == nil {
 		return nil
@@ -711,6 +735,13 @@ func comparedAs(t *graph.Test) []string {
 			key = op.StableTarget // the target holds an offset, which moves
 		}
 		out = append(out, "family\x00"+key)
+	}
+	for _, c := range t.Checks {
+		if v, _, ok := lower(c); ok && v != nil && v.Origin != nil && v.Origin.Production {
+			if key := cmp.Or(v.Origin.StableTarget, v.Origin.Target); key != "" {
+				out = append(out, "result\x00"+key)
+			}
+		}
 	}
 	if len(t.Parameters) > 0 {
 		out = append(out, digest("table", scopedKey(t, ""), string(t.DeclarationHash[:])))

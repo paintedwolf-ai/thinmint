@@ -111,12 +111,12 @@ func TestNeighboursInAFile(t *testing.T) {
 	const prod = "def bump(n):\n    return n + 1\n"
 	for name, c := range map[string]struct {
 		before, after, other string
-		tests                int
+		tests                int // that changed, which the run counts
 		found                bool
 	}{
-		"removed":                 {before: kept + low, after: kept, tests: 1, found: true},
-		"changed":                 {before: kept + low, after: kept + high, tests: 2, found: true},
-		"added":                   {before: kept, after: kept + low, tests: 2},
+		"removed":                 {before: kept + low, after: kept, found: true},
+		"changed":                 {before: kept + low, after: kept + high, tests: 1, found: true},
+		"added":                   {before: kept, after: kept + low, tests: 1},
 		"comment":                 {before: kept, after: "# bounds\n" + kept},
 		"removed in another file": {before: kept, after: kept, other: "from prod import bump\n" + low, tests: 1},
 	} {
@@ -128,7 +128,7 @@ func TestNeighboursInAFile(t *testing.T) {
 				t.Errorf("T633 found is not %v: %+v", c.found, r.Groups)
 			}
 			if r.Run.Tests != c.tests {
-				t.Errorf("%d tests evaluated, expected %d", r.Run.Tests, c.tests)
+				t.Errorf("%d tests are counted, want %d", r.Run.Tests, c.tests)
 			}
 		})
 	}
