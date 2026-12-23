@@ -106,7 +106,7 @@ func (t *Test) assume(roles ...role) {
 
 // within finds the class that an argument puts around the test.
 func (e *engine) within(f *found) []*scope {
-	n, open := e.first(f.at, f.row.Within)
+	n, open := e.first(f.at, f.row.Takes, f.row.Within)
 	if open {
 		f.gaps = append(f.gaps, Gap{At: f.at, Reason: "the class around the test is not known"})
 	}
@@ -131,7 +131,7 @@ func (e *engine) expects(roles []role) []checks.Step {
 		step := checks.Step{At: r.at, Row: r.check, Unknown: r.vague, Kind: frameworks.Throws, Subject: checks.Subject{Use: "must_fail"}}
 		if r.check != nil {
 			for _, o := range r.check.Operands {
-				operand, open := e.operand(r.at, o)
+				operand, open := e.operand(r.at, r.check.Takes, o)
 				if open {
 					step.Gaps = append(step.Gaps, checks.Gap{At: r.at, Reason: "an operand of the expected failure is not known"})
 				} else if operand.Node.Valid() || operand.Value != (frameworks.Constant{}) {
@@ -155,14 +155,14 @@ func (e *engine) expects(roles []role) []checks.Step {
 }
 
 // operand reads the first of the places of an operand that holds something.
-func (e *reader) operand(at syntax.Node, o frameworks.Operand) (out checks.Operand, open bool) {
+func (e *reader) operand(at syntax.Node, takes *frameworks.Takes, o frameworks.Operand) (out checks.Operand, open bool) {
 	out = checks.Operand{Role: o.Role, Row: o}
 	for _, place := range o.At {
 		if place.From == "value" {
 			out.Value = place.Value
 			return out, false
 		}
-		nodes, open := e.source(at, place)
+		nodes, open := e.source(at, takes, place)
 		if open || len(nodes) > 0 {
 			out.Node = only(nodes)
 			return out, open

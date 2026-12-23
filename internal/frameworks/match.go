@@ -85,6 +85,13 @@ func (s *Set) Matcher(surface, group string, id resolve.Identity, runners ...str
 	})
 }
 
+// AnyMatcher returns the rows of a value in whatever groups of matchers have it.
+func (s *Set) AnyMatcher(surface string, id resolve.Identity, runners ...string) (Match, bool) {
+	return s.match(surface, lastPart(strings.Join(id.Members, ".")), func(t *Table, name string) bool {
+		return t.group() != "" && t.reaches(surface, id, name, runners)
+	})
+}
+
 // Equal returns the rows of a matcher that takes part in the equality of the
 // language, with its group.
 func (s *Set) Equal(surface string, id resolve.Identity, runners ...string) (m Match, group string, ok bool) {
@@ -125,11 +132,41 @@ func (s *Set) Handle(surface, provided string) bool {
 	})
 }
 
-// Bases returns the direct bases of a failure type that a table describes. It is
-// false if none does, and then nothing is known of them.
-func (s *Set) Bases(surface, failure string) ([]string, bool) {
+// Receiver returns what the block of a call runs on, for a call with this many
+// arguments beside the block. It is false if no row says anything of it. If the
+// rows that can apply disagree, there may be a receiver and it is empty, so
+// nothing is known of a bare name in the block.
+func (s *Set) Receiver(surface string, id resolve.Identity, arguments int, runners ...string) (Receiver, bool) {
+	m, _ := s.Row(surface, id, runners...)
+	said := append(receivers[CheckRow](m.checks, arguments), receivers[LifecycleRow](m.lifecycle, arguments)...)
+	switch said = slices.Compact(said); {
+	case len(said) > 1:
+		return Receiver{}, true
+	case len(said) == 0:
+		return Receiver{}, false
+	}
+	return said[0], said[0] != Receiver{}
+}
+
+// receivers returns what each row that takes this many arguments says.
+func receivers[R any, P rowType[R]](origins [][]*R, arguments int) []Receiver {
+	var out []Receiver
+	for _, rows := range origins {
+		for _, r := range rows {
+			if t := P(r).takes(); t == nil || t.Count == nil || arguments < 0 || slices.Contains(t.Count, arguments) {
+				out = append(out, P(r).receiver())
+			}
+		}
+	}
+	return out
+}
+
+// Bases returns the direct bases of a failure type, or of the type of a receiver,
+// that a table describes. It is false if none does, and then nothing is known of
+// them.
+func (s *Set) Bases(surface, name string) ([]string, bool) {
 	for _, t := range s.on(surface) {
-		if bases, ok := t.Derives[failure]; ok {
+		if bases, ok := t.Derives[name]; ok {
 			return bases, true
 		}
 	}
@@ -160,12 +197,14 @@ func (s *Set) Registrations(surface string) []Match {
 	return out
 }
 
-// Supplies reports whether a table lists the member for a module or a base
-// class, and whether that is a macro. If none does, nothing is known: no table
+// Supplies reports whether a table lists the member for a module, a base class or
+// a provided type, and whether that is a macro. If none does, nothing is known: no table
 // says what a module lacks.
 func (s *Set) Supplies(surface, module, member string) (found, macro bool) {
 	m, found := s.match(surface, lastPart(member), func(t *Table, name string) bool {
-		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return module != "" && (b.Import == module || b.Base == module) })
+		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool {
+			return module != "" && (b.Import == module || b.Base == module || b.Provided == module)
+		})
 	})
 	return found, slices.ContainsFunc(m.From, func(o Origin) bool {
 		return slices.ContainsFunc(o.Bind, func(b Binding) bool { return b.Import == module && b.Space == "macro" })

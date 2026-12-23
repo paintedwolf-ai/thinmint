@@ -243,6 +243,7 @@ func (d *double) Declares(class syntax.Node) []syntax.Node {
 }
 
 func (d *double) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
+func (d *double) Spelling(syntax.Node) (string, bool)                   { return "", false }
 func (d *double) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
 func (d *double) Path(syntax.Node, string) resolve.Identity             { return resolve.Identity{} }
 

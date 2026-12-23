@@ -1,0 +1,13 @@
+# Kotest's checks of whole numbers.
+framework: kotest
+surfaces: [kt]
+bind: [{extension: io.kotest.matchers.ints}, {extension: io.kotest.matchers.longs}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  shouldBeExactly: {effect: check, kind: equal, subject: receiver, operands: [{expected: 0}]}
+  shouldNotBeExactly: {effect: check, kind: not_equal, subject: receiver, operands: [{expected: 0}]}
+  shouldBeZero: {effect: check, kind: equal, subject: receiver, operands: [{expected: {value: 0}}]}
+  shouldNotBeZero: {effect: check, kind: not_equal, subject: receiver, operands: [{expected: {value: 0}}]}
+  shouldBeNonNegative: {effect: check, kind: ge, subject: receiver, operands: [{bound: {value: 0}}]}
+  shouldBeNonPositive: {effect: check, kind: le, subject: receiver, operands: [{bound: {value: 0}}]}

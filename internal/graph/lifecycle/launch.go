@@ -96,7 +96,7 @@ func (e *engine) findLaunches(n syntax.Node) {
 		if m, ok := e.Row(surface(n), e.Identity(n.One(syntax.PartCallee))); ok {
 			if r := e.roleOf(m, n, resolve.Identity{}); runsClass(r.row) {
 				var id resolve.Identity
-				if at, _ := e.first(n, r.row.Within); at.Valid() {
+				if at, _ := e.first(n, r.row.Takes, r.row.Within); at.Valid() {
 					id = e.Type(at)
 				}
 				if id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
