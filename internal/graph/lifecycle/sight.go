@@ -56,7 +56,7 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 }
 
 // marksReadBy lists the marks that the code looks at.
-func (s *sight) marksReadBy(by *frameworks.Marks, find func(syntax.Node, []string) markReads) markReads {
+func (s *sight) marksReadBy(by *frameworks.Marks, find func() markReads) markReads {
 	s.mu.Lock()
 	one := s.marks[by]
 	if one == nil {
@@ -64,11 +64,5 @@ func (s *sight) marksReadBy(by *frameworks.Marks, find func(syntax.Node, []strin
 		s.marks[by] = one
 	}
 	s.mu.Unlock()
-	return one.get(func() markReads {
-		var out markReads
-		for _, t := range s.trees {
-			out.add(find(t.Root(), by.ReadBy))
-		}
-		return out
-	})
+	return one.get(find)
 }

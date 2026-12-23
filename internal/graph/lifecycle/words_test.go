@@ -138,6 +138,13 @@ var (
 	}
 )
 
+// marks reads the marks of a type that no source names, and in conftest.py.
+func marks(more values) values {
+	out := values{"read_by": []string{"asked"}, "objects": []string{"plugin.None"}, "files": []string{"conftest.py"}}
+	maps.Copy(out, more)
+	return out
+}
+
 // wordBases are the rows that each word is added to.
 var wordBases = map[string]values{
 	"test by call":       {"registers": "test", "by": "call", "title": argument(0), "body": argument(1), "yields": "next"},
@@ -162,7 +169,7 @@ var wordSamples = map[string][]any{
 	"title": {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
 	"convention": {values{"kind": "member"}},
 	"asks":       {argument(0)}, "searched": {[]string{"class", "file"}}, "provides": {"other"},
-	"marks":    {values{"read_by": []string{"marked"}}},
+	"marks":    {marks(values{"read_by": []string{"marked"}})},
 	"rows":     {filling},
 	"options":  {[]values{{"at": argument(0), "not": []any{}, "then": values{"registers": "suite"}}}},
 	"takes":    {values{"count": 1}},
@@ -200,15 +207,19 @@ var parts = []struct {
 	{wordBases["rows"], "rows", filling, values{"source": "attached"}},
 	{wordBases["rows"], "rows", filling, values{"source": "generated"}},
 	{wordBases["rows"], "rows", values{"source": "loop"}, values{"source": "values", "at": argument(3)}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"read_by": []string{"marked"}}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"configured": []string{"-m"}}},
-	{wordBases["tag"], "marks", values{"read_by": []string{"asked"}}, values{"declared": values{"option": "marks"}}},
-	{values{"by": "annotation", "modifies": []string{"tag"}, "result": "settles"}, "marks", values{"read_by": []string{"asked"}}, values{"given": values{"mode": "on"}}},
+	{wordBases["tag"], "marks", marks(nil), values{"read_by": []string{"marked"}}},
+	{wordBases["tag"], "marks", marks(nil), values{"configured": []string{"-m"}}},
+	{wordBases["tag"], "marks", marks(nil), values{"declared": values{"option": "marks"}}},
+	{wordBases["tag"], "marks", marks(nil), values{"objects": []string{"plugin.Case"}}},
+	{wordBases["tag"], "marks", marks(nil), values{"files": []string{"helper.py"}}},
+	{wordBases["tag"], "marks", marks(nil), values{"hooks": "later"}},
+	{values{"by": "annotation", "modifies": []string{"tag"}, "result": "settles"}, "marks", marks(nil), values{"given": values{"mode": "on"}}},
 }
 
 // wordFiles stand beside wordSource.
 var wordFiles = map[string]string{
 	"conftest.py": "def f(item):\n    return item.marked('slow')\n",
+	"helper.py":   "import plugin\n\ndef typed(x: plugin.Case):\n    return x.asked('slow')\n\ndef later(y):\n    return y.asked('slow')\n",
 	"setup.cfg":   "[tool]\nopts = -m slow\nmode = on\nmarks =\n  slow(why): takes long\n",
 }
 

@@ -88,7 +88,7 @@ func (p *project) declaredMarks(t *syntax.Tree, framework string, by *frameworks
 			break
 		}
 	}
-	for _, name := range by.Declared.In {
+	for _, name := range by.Files {
 		files := around(p, t, name)
 		if path.Base(t.Path()) == name {
 			files = append(files, t)
@@ -163,7 +163,15 @@ func (p *project) markReads(t *syntax.Tree, framework string, by *frameworks.Mar
 		return out
 	}
 	var out markReads
-	out.add(p.scan.sight(t).marksReadBy(by, p.readsIn))
+	sight := p.scan.sight(t)
+	out.add(sight.marksReadBy(by, func() markReads {
+		var out markReads
+		c := newCarriers(p, by, t.Surface().Name, sight.trees)
+		for _, one := range sight.trees {
+			out.add(c.readsIn(one.Root()))
+		}
+		return out
+	}))
 	for _, option := range by.Configured {
 		for dir := path.Dir(t.Path()); ; dir = path.Dir(dir) {
 			for _, f := range p.Settings(framework) {
@@ -178,17 +186,17 @@ func (p *project) markReads(t *syntax.Tree, framework string, by *frameworks.Mar
 	return out
 }
 
-func (p *project) readsIn(n syntax.Node, by []string) markReads {
+func (c *carriers) readsIn(n syntax.Node) markReads {
 	var out markReads
-	if n.Kind() == syntax.Member && slices.Contains(by, n.One(syntax.PartName).Name()) {
-		if name, ok := p.markRead(n); ok {
+	if n.Kind() == syntax.Member && slices.Contains(c.by.ReadBy, n.One(syntax.PartName).Name()) && c.carries(n.One(syntax.PartObject)) {
+		if name, ok := c.markRead(n); ok {
 			out.names = append(out.names, name)
 		} else {
 			out.any = true
 		}
 	}
-	for _, c := range n.Children() {
-		out.add(p.readsIn(c, by))
+	for _, child := range n.Children() {
+		out.add(c.readsIn(child))
 	}
 	return out
 }

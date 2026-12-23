@@ -25,8 +25,11 @@ names:
     by: annotation
     marks:
       read_by: [get_closest_marker, iter_markers, own_markers, keywords]
+      objects: [pytest.Item, pytest.Function, pytest.Collector, pytest.Class, pytest.Module, pytest.Session, pytest.FixtureRequest, _pytest.nodes.Node, _pytest.nodes.Item, _pytest.python.Function, _pytest.fixtures.FixtureRequest]
+      files: [conftest.py]
+      hooks: pytest_
       configured: [-m]
-      declared: {option: markers, by: addinivalue_line, in: [conftest.py]}
+      declared: {option: markers, by: addinivalue_line}
   # With one of these a plugin runs an async test: pytest-asyncio 1.3.0 and anyio
   # 4.14.2, each in its pytest plugin. pytest itself fails such a test.
   mark.asyncio:
@@ -35,6 +38,9 @@ names:
     result: settles
     marks:
       read_by: [get_closest_marker, iter_markers, own_markers, keywords]
+      objects: [pytest.Item, pytest.Function, pytest.Collector, pytest.Class, pytest.Module, pytest.Session, pytest.FixtureRequest, _pytest.nodes.Node, _pytest.nodes.Item, _pytest.python.Function, _pytest.fixtures.FixtureRequest]
+      files: [conftest.py]
+      hooks: pytest_
       configured: [-m]
       given: {--asyncio-mode: auto, asyncio_mode: auto}
   mark.anyio:
@@ -43,6 +49,9 @@ names:
     result: settles
     marks:
       read_by: [get_closest_marker, iter_markers, own_markers, keywords]
+      objects: [pytest.Item, pytest.Function, pytest.Collector, pytest.Class, pytest.Module, pytest.Session, pytest.FixtureRequest, _pytest.nodes.Node, _pytest.nodes.Item, _pytest.python.Function, _pytest.fixtures.FixtureRequest]
+      files: [conftest.py]
+      hooks: pytest_
       configured: [-m]
       given: {anyio_mode: auto}
   mark.usefixtures: {by: annotation, asks: rest, searched: [class, file, conftest.py]}
