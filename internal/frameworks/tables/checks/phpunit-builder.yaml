@@ -1,0 +1,13 @@
+# PHPUnit's src/Framework/MockObject/TestDoubleBuilder.php. What replaces only some methods has no row.
+framework: phpunit
+surfaces: [php]
+bind: [{chain: phpunit-builder}]
+names:
+  disableOriginalConstructor: {effect: step}
+  disableOriginalClone: disableOriginalConstructor
+  enableOriginalClone: disableOriginalConstructor
+  enableOriginalConstructor: disableOriginalConstructor
+  setConstructorArgs: {effect: step, operands: [{arguments: 0}]}
+  setMockClassName: setConstructorArgs
+  getMock: {effect: double, yields: phpunit-mock}
+  getStub: getMock

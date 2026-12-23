@@ -1,0 +1,11 @@
+# The call that PHPUnit's expects() describes: src/Framework/MockObject/Runtime/Interface/InvocationMocker.php.
+# withConsecutive, the sets of parameters, id and after have no row.
+framework: phpunit
+surfaces: [php]
+bind: [{chain: phpunit-expected}]
+names:
+  method: {effect: step, operands: [{call: 0, refers: declaration}]}
+  # An argument that is no constraint is compared as by equalTo. Each expectation of a method
+  # looks at each of its calls: InvocationHandler::invoke and Matcher::invoked.
+  with: {effect: step, operands: [{arguments: {rest: 0}, group: phpunit, others: fail}]}
+  withAnyParameters: {effect: step}
