@@ -36,9 +36,6 @@ func (b *summarizer) target(t, in syntax.Node) {
 		for _, c := range t.Children() {
 			b.target(c, in)
 		}
-	case syntax.Type, syntax.Literal:
-	default:
-		b.roots(t, false)
 	case syntax.Name:
 		if b.Identity(t).Binding == (resolve.Binding{}) {
 			b.unclear() // it writes something, and nothing says what
@@ -46,6 +43,9 @@ func (b *summarizer) target(t, in syntax.Node) {
 		if op := in.Attr(syntax.AttrOp); op != "" && slices.Contains(b.rules.OperatorUser, op) {
 			b.roots(t, false) // the type can change the object in place
 		}
+	case syntax.Type, syntax.Literal:
+	default:
+		b.roots(t, false)
 	}
 }
 
