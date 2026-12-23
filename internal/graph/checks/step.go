@@ -63,7 +63,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	}
 	c.doubt(&s, c.name == "")
 	c.follow(row, s.Subject)
-	if row.Effect == "double" && row.Replaces == nil && (row.Returns == "given" || !c.subject.Node.Valid()) {
+	if row.Effect == "double" && (row.Returns == "given" || row.Replaces == nil && !c.subject.Node.Valid()) {
 		c.subject = Subject{Node: in.node} // the call itself gives the double
 	}
 	s.Gives = c.gives(row)
@@ -429,14 +429,14 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	if row.Others != "" {
 		c.others = row.Others
 	}
-	defer func() {
-		if row.Gives != "" && row.Sets != "binding" {
-			c.given = &Chain{name: row.Gives, members: row.Members == "same"}
-		}
-	}()
+	given := c.given
+	if row.Gives != "" && row.Sets != "binding" {
+		given = &Chain{name: row.Gives, members: row.Members == "same"}
+		defer func() { c.given = given }()
+	}
 	switch {
-	case row.Returns == "given" && c.given != nil:
-		c.Chain = *c.given
+	case row.Returns == "given" && given != nil:
+		c.Chain = *given
 	case row.Returns == "nothing":
 		c.Chain = Chain{}
 	case row.Yields != "":
