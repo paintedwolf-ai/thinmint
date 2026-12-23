@@ -60,10 +60,7 @@ def test_spec_mock_control():
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
 
-	plan, err := compile("", false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
