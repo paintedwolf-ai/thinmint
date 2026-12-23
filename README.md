@@ -30,7 +30,7 @@ Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your cha
 
 The [release workflow](.github/workflows/release.yml) builds Linux and macOS binaries for amd64 and arm64. Verify the download against `SHA256SUMS` before making it executable.
 
-For a tagged version, replace `VERSION` in `go install github.com/paintedwolf-ai/thinmint@VERSION`. Source builds require [Go 1.23 or newer](go.mod), CGO enabled and a C compiler for the Tree-sitter grammars. Run `go build -o thinmint .` from this checkout and put the binary on your PATH. Use `thinmint version` to identify the build, bundled catalog and grammars.
+For a tagged version, replace `VERSION` in `go install github.com/paintedwolf-ai/thinmint@VERSION`. Source builds require [Go 1.26.12 or newer](go.mod), CGO enabled and a C compiler for the Tree-sitter grammars. Run `go build -o thinmint .` from this checkout and put the binary on your PATH. Use `thinmint version` to identify the build, bundled catalog and grammars.
 
 ## Run locally
 
