@@ -37,7 +37,6 @@ type env struct {
 const flattenAt = 24
 
 func (e *env) push() *env {
-	Counts.Pushes.Add(1)
 	if e.depth < flattenAt {
 		return &env{below: e, depth: e.depth + 1}
 	}
@@ -46,7 +45,6 @@ func (e *env) push() *env {
 		for s, v := range l.cells {
 			if _, ok := flat.cells[s]; !ok {
 				flat.cells[s] = v
-				Counts.Copied.Add(1)
 			}
 		}
 	}
