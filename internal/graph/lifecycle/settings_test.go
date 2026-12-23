@@ -1,0 +1,96 @@
+package lifecycle
+
+import (
+	"maps"
+	"strings"
+	"testing"
+)
+
+// A setting can have a plugin run every async test, as asyncio_mode does. Only the
+// file that the runner takes counts.
+func TestAsyncTestsBySetting(t *testing.T) {
+	t.Parallel()
+	const test = "async def test_a():\n    pass\n"
+	const ini = "[tool.pytest.ini_options]\nasyncio_mode = "
+	const none, open = "nothing found runs the body of an async test", "whether the configuration has something run async tests is not known"
+	for name, c := range map[string]struct {
+		files map[string]string
+		runs  bool
+		gap   string
+	}{
+		"auto":                   {map[string]string{"pyproject.toml": ini + "\"auto\"\n"}, true, ""},
+		"auto, as INI":           {map[string]string{"pytest.ini": "[pytest]\naddopts = -q\n  --cov\nasyncio_mode = auto  # all\n"}, true, ""},
+		"auto, in the new form":  {map[string]string{"pytest.toml": "[pytest]\nasyncio_mode = 'auto'\n"}, true, ""},
+		"auto, for the other":    {map[string]string{"tox.ini": "[pytest]\nanyio_mode = auto\n"}, true, ""},
+		"strict":                 {map[string]string{"pyproject.toml": ini + "\"strict\"\n"}, false, none},
+		"another option":         {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nasyncio_modes = \"auto\"\n"}, false, none},
+		"in another section":     {map[string]string{"pyproject.toml": "[tool.shop]\nasyncio_mode = \"auto\"\n"}, false, none},
+		"in a comment":           {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\n# asyncio_mode = \"auto\"\n"}, false, none},
+		"in a list":              {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"asyncio_mode = auto\",\n]\n"}, false, none},
+		"no constant":            {map[string]string{"pyproject.toml": ini + "[\"auto\"]\n"}, false, open},
+		"a file with errors":     {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode auto\n"}, false, open},
+		"no file":                {nil, false, none},
+		"on the command line":    {map[string]string{"pytest.ini": "[pytest]\naddopts = -q --asyncio-mode=auto\n"}, true, ""},
+		"there in a list":        {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\"--asyncio-mode\", \"auto\"]\n"}, true, ""},
+		"the command line wins":  {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = auto\naddopts = --asyncio-mode=strict\n"}, false, none},
+		"a file that loses":      {map[string]string{"pytest.ini": "[pytest]\n", "pyproject.toml": ini + "\"auto\"\n"}, false, none},
+		"a file that wins":       {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = auto\n", "pyproject.toml": ini + "\"strict\"\n"}, true, ""},
+		"a file without section": {map[string]string{"tox.ini": "[tox]\nenvlist = py\n", "setup.cfg": "[tool:pytest]\nasyncio_mode = auto\n"}, true, ""},
+	} {
+		files := map[string]string{"test_a.py": test}
+		maps.Copy(files, c.files)
+		x := read(t, files)[0]
+		if x.Runs.Runs != c.runs || strings.Contains(gaps(x), "async") != (c.gap != "") || !strings.Contains(gaps(x), c.gap) {
+			t.Errorf("%s: runs is %t, gaps %q", name, x.Runs.Runs, gaps(x))
+		}
+	}
+}
+
+// Each project in a larger one has its own settings, and which of them counts
+// depends on where the tests are started.
+func TestSettingsOfANestedProject(t *testing.T) {
+	t.Parallel()
+	const auto, strict = "[pytest]\nasyncio_mode = auto\n", "[pytest]\nasyncio_mode = strict\n"
+	for name, c := range map[string]struct {
+		files   map[string]string
+		runs    bool
+		assumed bool
+	}{
+		"its own":              {map[string]string{"till/pytest.ini": auto}, true, false},
+		"its own, both alike":  {map[string]string{"till/pytest.ini": auto, "pytest.ini": auto}, true, false},
+		"its own, not alike":   {map[string]string{"till/pytest.ini": auto, "pytest.ini": strict}, true, true},
+		"its own is strict":    {map[string]string{"till/pytest.ini": strict, "pytest.ini": auto}, false, false},
+		"none of its own":      {map[string]string{"pytest.ini": auto}, true, false},
+		"another project's":    {map[string]string{"shop/pytest.ini": auto}, false, false},
+		"its own does not say": {map[string]string{"till/pyproject.toml": "[project]\nname = \"till\"\n", "pytest.ini": auto}, true, false},
+	} {
+		files := map[string]string{"till/tests/test_a.py": "async def test_a():\n    pass\n"}
+		maps.Copy(files, c.files)
+		if x := read(t, files)[0]; x.Runs.Runs != c.runs || (len(x.Assumed) > 0) != c.assumed {
+			t.Errorf("%s: runs is %t, assumed %v, gaps %q", name, x.Runs.Runs, x.Assumed, gaps(x))
+		}
+	}
+}
+
+// The setting gives nothing to a test that is not async or that another runner
+// takes, and an explicit mark needs no setting.
+func TestWhatASettingLeavesAlone(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		mode, source string
+		runs         bool
+		result       Result
+	}{
+		"not async":            {"auto", "def test_a():\n    pass\n", true, ""},
+		"async":                {"auto", "async def test_a():\n    pass\n", true, ResultSettles},
+		"a mark, and strict":   {"strict", "import pytest\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", true, ResultSettles},
+		"a class of unittest":  {"auto", "import unittest\n\nclass A(unittest.TestCase):\n    async def test_a(self):\n        pass\n", false, ResultIgnored},
+		"a mark that is read":  {"strict", "import pytest\n\ndef f(item):\n    return item.get_closest_marker('asyncio')\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", false, ResultSettles},
+		"another mark is read": {"strict", "import pytest\n\ndef f(item):\n    return item.get_closest_marker('slow')\n\n@pytest.mark.asyncio\nasync def test_a():\n    pass\n", true, ResultSettles},
+	} {
+		x := read(t, map[string]string{"test_a.py": c.source, "pytest.ini": "[pytest]\nasyncio_mode = " + c.mode + "\n"})[0]
+		if x.Runs.Runs != c.runs || x.Result != c.result {
+			t.Errorf("%s: runs is %t, result %q, gaps %q", name, x.Runs.Runs, x.Result, gaps(x))
+		}
+	}
+}
