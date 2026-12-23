@@ -8,7 +8,7 @@ import (
 
 func TestPythonNames(t *testing.T) {
 	t.Parallel()
-	p := project(t, nil, map[string]string{
+	files := map[string]string{
 		"shop/__init__.py": "from .prices import price as cost\nfrom . import tax\n",
 		"shop/prices.py":   "def price(n):\n    return n\n\nrate = price\n",
 		"shop/tax.py":      "class Tax:\n    def add(self, n):\n        return n\n",
@@ -56,12 +56,13 @@ class A:
     def run(self):
         price  #20
 `,
-	})
+	}
+	p := project(t, nil, files)
 	expect(t, p, "tests/test_shop.py", []want{
-		{"#1", "cost", "prices.py:1 function"},
-		{"#2", "shop.cost", "prices.py:1 function"},
-		{"#3", "prices.rate", "prices.py:1 function"},
-		{"#4", "tax.Tax", "tax.py:1 class"},
+		{"#1", "cost", "prices.py:1 function assumed"},
+		{"#2", "shop.cost", "prices.py:1 function assumed"},
+		{"#3", "prices.rate", "prices.py:1 function assumed"},
+		{"#4", "tax.Tax", "tax.py:1 class assumed"},
 		{"#5", "price", "test_shop.py:11 name"},
 		{"#6", "nothing", "unknown"},
 		{"#7", "anything", "unknown"},
@@ -71,13 +72,22 @@ class A:
 		{"#11", "part.f", "external missing.part.f"},
 		{"#12", "len", "external builtins.len"},
 		{"#13", "unheard_of", "unknown"},
-		{"#14", "listed", "some.py:2 function"},
+		{"#14", "listed", "some.py:2 function assumed"},
 		{"#15", "left_out", "unknown"},
 		{"#16", "price", "test_shop.py:30 parameter"},
 		{"#17", "price", "test_shop.py:30 parameter"},
 		{"#18", "len", "test_shop.py:34 name"},
 		{"#19", "price", "test_shop.py:38 field"},
 		{"#20", "price", "test_shop.py:11 name"},
+	})
+
+	files["pyproject.toml"] = "[project]\nname = \"shop\"\n" // it installs the package, so nothing is assumed
+	expect(t, project(t, nil, files), "tests/test_shop.py", []want{
+		{"#1", "cost", "prices.py:1 function"},
+		{"#2", "shop.cost", "prices.py:1 function"},
+		{"#3", "prices.rate", "prices.py:1 function"},
+		{"#4", "tax.Tax", "tax.py:1 class"},
+		{"#14", "listed", "some.py:2 function"},
 	})
 }
 

@@ -18,6 +18,7 @@ type paths struct {
 	roots     []root              // module prefixes from manifests, the longest first
 	crates    map[string][]string // directories by the name that other code uses for them
 	libraries map[string]string   // the file of the library that a directory holds, from there
+	installed map[string]bool     // directories whose packages a manifest there installs
 
 	packages map[string][]string // directories by the name of the package they hold
 	mains    map[string]string   // the file that the manifest of a directory names
@@ -56,10 +57,13 @@ func (f found) none() bool {
 }
 
 func newPaths(files []string, support map[string][]byte) *paths {
-	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, libraries: map[string]string{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
+	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, libraries: map[string]string{}, installed: map[string]bool{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
 	for _, f := range files {
 		ps.files[f] = true
 		ps.byBase[path.Base(f)] = append(ps.byBase[path.Base(f)], f)
+		if path.Base(f) == "setup.py" {
+			ps.installed[path.Dir(f)] = true
+		}
 		for dir := path.Dir(f); !ps.folders[dir]; dir = path.Dir(dir) {
 			ps.folders[dir] = true
 		}
@@ -210,7 +214,9 @@ func (ps *paths) ofAnother(r root, dir string) bool {
 }
 
 // dotted finds a path of a package, whose parts are directories below a source
-// root. Leading dots go up from the package of the file.
+// root. Leading dots go up from the package of the file. That a directory around
+// the source root of the file is searched too is an assumption, unless a manifest
+// installs what is in it.
 func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 	rest := strings.TrimLeft(text, ".")
 	parts := strings.ReplaceAll(rest, ".", "/")
@@ -236,6 +242,9 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 		if got := ps.under(rule, dir, parts); !got.none() {
 			if dir != own && slices.Contains(rule.Library.Modules, top) {
 				return found{reason: library}
+			}
+			if dir != own && got.reason == "" && !ps.installed[dir] {
+				got.assumed = dir
 			}
 			return got
 		}
