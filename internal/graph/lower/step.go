@@ -76,6 +76,11 @@ func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
 	for _, a := range n.All(syntax.PartArguments) {
 		c.arguments = append(c.arguments, argument{value: r.valueOf(a.One(syntax.PartValue))})
 	}
+	if len(e.Steps) == 0 {
+		if v := r.started(c); v != nil {
+			return v
+		}
+	}
 	v := c.operation()
 	v.Origin.Unknown = true
 	r.unknown(unknown{reason: "a link without a meaning", at: e.Gaps[0].At, extent: graph.CallExtent, call: v.Origin, reach: append(reach, c.values()...), mayCheck: true, mayExit: true, replaces: true})
@@ -199,6 +204,11 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		v.Ambient = true
 	case "size":
 		v.Kind, v.SizeKind, v.Type = "call", graph.SizeStandard, "number"
+		if of := subject; of != nil {
+			v.SizeOf = of
+		} else if len(op.Arguments) == 1 {
+			v.SizeOf = op.Arguments[0]
+		}
 	}
 	return v
 }
@@ -206,7 +216,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 // size is the number of elements of a value that a check asks for.
 func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.derived(at, "call", of)
-	v.SizeKind, v.Type = graph.SizeStandard, "number"
+	v.SizeKind, v.SizeOf, v.Type = graph.SizeStandard, of, "number"
 	return v
 }
 

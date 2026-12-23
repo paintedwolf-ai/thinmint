@@ -251,6 +251,7 @@ func (w *state) catch(l leaving, accepts verdict) flow {
 func (w *state) swallow(l leaving, accepts verdict) flow {
 	f := w.catch(l, accepts)
 	for i := range f.paths {
+		f.paths[i].handled = true
 		f.paths[i].swallowed = f.paths[i].swallowed || l.exit.Check != nil
 	}
 	return f

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -154,7 +155,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				continue
 			}
 
-			parseFiles := func(raw map[string]string) (func(string) []*graph.Test, map[string]bool, []string, bool) {
+			parseFiles := func(raw map[string]string) (*index.Revision, map[string]bool, []string, bool) {
 				tracked := map[string]bool{}
 				paths := make([]string, 0, len(raw))
 				norm := make(map[string]string, len(raw))
@@ -185,10 +186,10 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						return nil, nil, nil, false
 					}
 				}
-				return idx.Open().Tests, tracked, paths, true
+				return idx.Open(), tracked, paths, true
 			}
 
-			lower, tracked, paths, ok := parseFiles(ex.Files)
+			open, tracked, paths, ok := parseFiles(ex.Files)
 			if !ok {
 				continue
 			}
@@ -196,9 +197,13 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			testsByFile := map[string][]*graph.Test{}
 			var allTests []*graph.Test
 			for _, fpath := range paths {
-				ft := lower(fpath)
+				ft := open.Tests(fpath)
 				testsByFile[fpath] = ft
 				allTests = append(allTests, ft...)
+			}
+			if failed := open.Failed(); len(failed) > 0 {
+				fail("error", errors.Join(slices.Collect(maps.Values(failed))...).Error())
+				continue
 			}
 			if len(allTests) == 0 {
 				fail("no_tests", "no test declarations discovered")
@@ -314,13 +319,13 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					fail("missing_before", "change-scope example requires before files")
 					continue
 				}
-				beforeLower, _, beforePaths, ok := parseFiles(ex.Before)
+				earlier, _, beforePaths, ok := parseFiles(ex.Before)
 				if !ok {
 					continue
 				}
 				var beforeTests []*graph.Test
 				for _, fpath := range beforePaths {
-					beforeTests = append(beforeTests, beforeLower(fpath)...)
+					beforeTests = append(beforeTests, earlier.Tests(fpath)...)
 				}
 				paired := pairTests(beforeTests, allTests)
 				for _, t := range targets {

@@ -13,29 +13,41 @@ func (s *Step) has(role frameworks.Role) bool {
 	return slices.ContainsFunc(s.Operands, func(o Operand) bool { return o.Role == role })
 }
 
+// open reports whether an operand is a number of calls that is not known. Any
+// number that the chain states takes its place.
+func (o Operand) open() bool { return o.Row.Counts == "unknown" }
+
 // Others says what a call of the expected member with other arguments does to the
-// check: fail, expected, or nothing if it is ignored. A negated check that takes
-// what another expectation accepts rejects only the calls it describes.
+// check: fail, expected, or nothing if it is ignored. What the double says goes first.
+// A negated check that takes what another expectation accepts rejects only the
+// calls it describes.
 func (s Step) Others() string {
+	says := s.others
 	for _, o := range s.Operands {
-		if o.Row.Others != "" && !(s.Negated && o.Row.Others == "expected") {
-			return o.Row.Others
+		if says == "" {
+			says = o.Row.Others
 		}
 	}
-	return ""
+	if says == "ignored" || s.Negated && says == "expected" {
+		return ""
+	}
+	return says
 }
 
 // limit adds a later link of the chain to the call that a check expects: which
 // calls count, how many, or what they give.
 func (s *Step) limit(by Step) {
-	s.Gaps = append(s.Gaps, by.Gaps...)
-	s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
-	if len(by.Unknown) > 0 {
-		s.gap(by.At, "what this link says of the expected call is open")
-	}
-	if by.Row.Sets != "" {
+	if by.Row.Sets == "" {
+		s.Gaps = append(s.Gaps, by.Gaps...)
+		s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
+		if len(by.Unknown) > 0 {
+			s.gap(by.At, "what this link says of the expected call is open")
+		}
+	} else { // what a call gives says nothing of which calls are expected
+		// The usual number is one call, and so is the first result for one call.
+		usual := by.Row.Once && !slices.ContainsFunc(s.Sets, func(b Step) bool { return b.Row.Once })
 		s.Sets = append(s.Sets, by)
-		return
+		by.Operands = slices.DeleteFunc(slices.Clone(by.Operands), func(o Operand) bool { return o.Role != frameworks.AsCount || o.open() && usual })
 	}
 	if by.has(frameworks.AsCount) { // it takes the place of the usual number
 		s.Operands = slices.DeleteFunc(slices.Clone(s.Operands), func(o Operand) bool { return o.Role == frameworks.AsCount && !o.linked && !o.Node.Valid() })
@@ -43,6 +55,27 @@ func (s *Step) limit(by Step) {
 	for _, o := range by.Operands {
 		o.linked = true
 		s.Operands = append(s.Operands, o)
+	}
+}
+
+// replacing finds the last step of the chain that replaces a member, or gives -1.
+func (c *chain) replacing() int {
+	for i := len(c.Steps) - 1; i >= 0; i-- {
+		if c.Steps[i].Replaces.Member.Valid() {
+			return i
+		}
+	}
+	return -1
+}
+
+// already adds the links between a double and a check of its calls to that check,
+// as in shouldReceive("save")->with(3)->once().
+func (c *chain) already() {
+	last := len(c.Steps) - 1
+	for _, by := range c.Steps[c.replacing()+1 : last] {
+		if by.Row.Effect == "step" {
+			c.Steps[last].limit(by)
+		}
 	}
 }
 
@@ -57,6 +90,15 @@ func (c *chain) expected() {
 	}
 	calls := 0
 	var counts []string
+	stated := slices.ContainsFunc(s.Operands, func(o Operand) bool { return o.Role == frameworks.AsCount && !o.open() })
+	s.Operands = slices.DeleteFunc(s.Operands, func(o Operand) bool {
+		if !o.open() {
+			return false
+		}
+		again := stated
+		stated = true
+		return again
+	})
 	for _, o := range s.Operands {
 		switch {
 		case o.Role == frameworks.AsCount:
@@ -87,6 +129,9 @@ func (c *call) accepts(s *Step, o *Operand) {
 	for _, start := range starts {
 		if m, ok := c.read(from, start); ok {
 			o.Matcher = &m
+			if o.Role == frameworks.AsExpected && slices.ContainsFunc(m.Steps, func(by Step) bool { return slices.Contains(by.Unknown, "kind") }) {
+				s.gap(o.Node, "it is open what this part does to the comparison")
+			}
 			return
 		}
 		if c.mentions(o.Node, start, map[syntax.Node]bool{}) {
@@ -106,20 +151,46 @@ func (c *call) accepts(s *Step, o *Operand) {
 
 // described gives the arguments of a call that a row describes and that is not
 // made: m.get(any()) itself, or as the body of a function.
-func (c *call) described(s *Step, o Operand) []Operand {
+//
+// A macro makes the name of a member of a bare name that stands there, and then
+// nothing limits the arguments. Elsewhere it is a variable that holds the call.
+func (c *call) described(s *Step, o *Operand, at frameworks.Source) []Operand {
 	n := o.Node
+	if n.Kind() == syntax.Name {
+		name, ok := "", false
+		if at.Spelled {
+			name, ok = c.names.Spelling(n)
+		}
+		if !ok {
+			s.gap(n, "which call this name stands for is not known")
+			return nil
+		}
+		o.Value = frameworks.Constant{Form: "text", Text: name}
+		return nil
+	}
 	if n.Kind() == syntax.Lambda {
 		n = n.One(syntax.PartBody)
 		if n.Valid() && n.Kind() == syntax.Block {
 			items := n.All(syntax.PartItems)
 			if len(items) != 1 {
+				s.gap(o.Node, "the function does not hold just the expected call")
 				return nil
 			}
 			n = items[0]
 		}
 	}
+	if n.Valid() && n.Kind() == syntax.Member {
+		return nil // a property that is read has no arguments
+	}
 	if !n.Valid() || n.Kind() != syntax.Call {
+		s.gap(o.Node, "this is not a call that can be expected")
 		return nil
+	}
+	if l := links(n); len(l) > 0 && !slices.ContainsFunc(o.Row.At, func(at frameworks.Source) bool { return at.From == "link" }) {
+		if _, ok := c.set.Row(c.surface, c.identity(l[len(l)-1]), c.runners...); ok {
+			s.gap(n, "this call has a meaning of its own")
+			return nil
+		}
 	}
 	var out []Operand
 	for i, a := range n.All(syntax.PartArguments) {
@@ -134,27 +205,32 @@ func (c *call) described(s *Step, o Operand) []Operand {
 	return out
 }
 
-// count reads a number of calls that another call can give, as in
-// Times(AtLeast(2)). Without a row in the group, a number is the count itself.
-func (c *call) count(s *Step, o frameworks.Operand, f found) {
+// given reads a number of calls, a tolerance or a result that another call can
+// give, as in Times(AtLeast(2)), isCloseTo(3.0, within(0.1)) and WillOnce(Return(5)).
+func (c *call) given(s *Step, o frameworks.Operand, f found) {
 	c.claim(f)
 	n := f.nodes[0]
 	from := c.origin(n)
-	m, ok := c.read(from, func(surface string, id resolve.Identity, runners ...string) (frameworks.Match, bool) {
-		return c.set.Matcher(surface, o.Group, id, runners...)
-	})
+	m, ok := c.read(from, c.group(o.Group))
+	itself := []frameworks.ArgumentType{"integer", "real"}
+	if o.Role == frameworks.AsResult {
+		itself = []frameworks.ArgumentType{"callable"}
+	}
 	switch {
-	case ok && len(m.Steps) == 1 && len(m.Gaps) == 0 && m.Steps[0].has(frameworks.AsCount):
+	case ok && len(m.Steps) == 1 && len(m.Gaps) == 0 && m.Steps[0].has(o.Role):
 		by := m.Steps[0]
 		s.Gaps = append(s.Gaps, by.Gaps...)
 		s.Assumed = append(slices.Clone(s.Assumed), by.Assumed...)
 		if len(by.Unknown) > 0 {
-			s.gap(n, "this number of calls is open")
+			s.gap(n, "what this call gives is open")
+		}
+		if by.Row.Sets != "" {
+			s.States = by.Row
 		}
 		s.Operands = append(s.Operands, by.Operands...)
-	case !ok && slices.Contains([]frameworks.ArgumentType{"integer", "real"}, c.typeOf(from)):
+	case !ok && slices.Contains(itself, c.typeOf(from)):
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n})
 	default:
-		s.gap(n, "this number of calls is not known")
+		s.gap(n, "what this gives is not known")
 	}
 }

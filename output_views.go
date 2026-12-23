@@ -60,6 +60,9 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 		"ruleLocation": f.Rule.Span,
 		"span":         f.Span,
 	}
+	if len(f.Assumed) > 0 {
+		props["assumed"] = f.Assumed
+	}
 	if suppressionReason == "" && gated[f.ID] {
 		props["gated"] = true
 	}
@@ -145,6 +148,9 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 	driver := properties{"name": "thinmint", "version": r.Run.Version, "rules": rules}
 	notices := []properties{}
 	warn := func(s string) { notices = append(notices, properties{"level": "warning", "message": message(s)}) }
+	for _, line := range r.Run.NotSupported() {
+		warn(line)
+	}
 	if r.Run.Unresolved > 0 {
 		msg := fmt.Sprintf("Incomplete analysis: %d of %d tests unresolved.", r.Run.Unresolved, r.Run.Tests)
 		if top := topUnknownCauses(r.Run.Unknowns.Causes, 10); top != "" {
@@ -155,9 +161,11 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 		warn("Analysis had unknowns or warnings.")
 	}
 	for _, warning := range r.Run.Warnings {
-		warn(warning)
+		if !slices.Contains(r.Run.NotSupported(), warning) {
+			warn(warning)
+		}
 	}
-	invocation := properties{"executionSuccessful": true, "toolExecutionNotifications": notices}
+	invocation := properties{"executionSuccessful": len(r.Run.Errors) == 0, "toolExecutionNotifications": notices}
 	run := properties{"tool": properties{"driver": driver}, "invocations": []properties{invocation}, "results": results, "properties": properties{"analysis": r.Run}}
 	return json.NewEncoder(w).Encode(properties{"version": "2.1.0", "runs": []properties{run}})
 }
@@ -190,11 +198,16 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	if gateEnabled {
 		if len(gated) > 0 {
 			fmt.Fprintf(w, "Gate: **failed** (%d certain finding(s))\n\n", len(gated))
+		} else if n := len(r.Run.Errors); n > 0 {
+			fmt.Fprintf(w, "Gate: **incomplete** (thinmint failed in %d file(s))\n\n", n)
 		} else if n := len(r.Run.UnanalyzedPaths); n > 0 {
 			fmt.Fprintf(w, "Gate: **incomplete** (%d path(s) not analyzed)\n\n", n)
 		} else {
 			fmt.Fprintf(w, "Gate: **passed**\n\n")
 		}
+	}
+	for _, line := range r.Run.NotSupported() {
+		fmt.Fprintf(w, "**Incomplete:** %s\n\n", mdEscape(line))
 	}
 	fmt.Fprintf(w, "- Files: %d · Tests: %d · Checks: %d · Unresolved: %d · Findings: %d groups",
 		r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Groups))
@@ -205,6 +218,9 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		}
 	}
 	fmt.Fprintln(w)
+	for _, u := range r.Run.Errors {
+		fmt.Fprintf(w, "- Scanner error: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
+	}
 	for _, u := range r.Run.UnanalyzedPaths {
 		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
 	}

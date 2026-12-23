@@ -40,6 +40,12 @@ func (e gateError) Error() string {
 	return fmt.Sprintf("gate failed: %d unacknowledged cannot_fail finding(s)", e.count)
 }
 
+type scannerError struct{ count int }
+
+func (e scannerError) Error() string {
+	return fmt.Sprintf("thinmint failed in %d file(s), so the report is incomplete", e.count)
+}
+
 type unanalyzedError struct{ count int }
 
 func (e unanalyzedError) Error() string {
@@ -369,11 +375,17 @@ func run(args []string) error {
 		r.Run.Warnings = append(r.Run.Warnings, problem)
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(problem))
 	}
+	for _, u := range r.Run.Errors {
+		fmt.Fprintln(os.Stderr, "thinmint:", terminal(u.ScannerError()))
+	}
 	for _, u := range r.Run.UnanalyzedPaths {
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(u.String()))
 	}
 	if len(r.Run.WithoutTests) > 0 {
 		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.WithoutTests, ", ")))
+	}
+	for _, line := range r.Run.NotSupported() {
+		fmt.Fprintln(os.Stderr, "thinmint: incomplete:", line)
 	}
 	if n := len(r.Run.PossibleTests); n > 0 {
 		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)
@@ -419,13 +431,28 @@ func run(args []string) error {
 		}
 		return gateError{count: len(gated)}
 	}
-	if n := len(r.Run.UnanalyzedPaths); *gate && n > 0 {
+	return incomplete(&r.Run, *gate)
+}
+
+// incomplete is the error of a scan that did not find a reason to fail the gate
+// and left something out. A failure of thinmint counts without a gate too.
+func incomplete(r *engine.Run, gate bool) error {
+	if n := len(r.Errors); n > 0 {
+		return scannerError{count: n}
+	}
+	if n := len(r.UnanalyzedPaths); gate && n > 0 {
 		return unanalyzedError{count: n}
 	}
 	return nil
 }
 
 func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
+	for _, u := range r.Run.Errors {
+		fmt.Fprintln(w, terminal(u.ScannerError()))
+	}
+	for _, line := range r.Run.NotSupported() {
+		fmt.Fprintln(w, line)
+	}
 	ordered := slices.Clone(r.Groups)
 	slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 		return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
@@ -459,6 +486,9 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 					parts[i] = fmt.Sprintf("%s (%s:%d)", terminal(strings.Join(strings.Fields(call.Name), " ")), terminal(call.Span.Path), call.Span.Line)
 				}
 				fmt.Fprintf(w, "    assumes returns: %s\n", strings.Join(parts, ", "))
+			}
+			for _, a := range f.Assumed {
+				fmt.Fprintf(w, "    assumes: %s: %s (%s:%d)\n", terminal(a.Reason), terminal(a.Name), terminal(a.Span.Path), a.Span.Line)
 			}
 			if f.Witness != nil && f.Witness.Assumptions != "" {
 				if f.Witness.Assumptions == "Scope limited to the matched graph relations." && f.Rule.Risk != "" {

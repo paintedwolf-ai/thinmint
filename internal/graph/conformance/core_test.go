@@ -22,7 +22,7 @@ import (
 
 // finished lists the surfaces whose pairs must all hold through the common
 // tree.
-var finished = map[string]bool{}
+var finished = map[string]bool{"go": true, "py": true}
 
 // reading is what the common tree gave for the files of one case.
 type reading struct {
@@ -47,16 +47,16 @@ func readCore(files map[string]string) (*reading, error) {
 	}
 	set := frameworks.Builtin()
 	program := resolve.New(trees, support, set, nil)
-	l, scan := lower.New(program, set), lifecycle.New(program, set, support)
+	l := lower.New(program, set, lifecycle.New(program, set, support))
 	out := &reading{tests: map[string][]*graph.Test{}}
 	for _, tree := range trees {
-		tests, open, err := scan.Discover(tree)
+		tests, open, err := l.File(tree)
 		if err != nil {
 			return nil, err
 		}
 		out.unclassified += len(open)
-		for _, t := range tests {
-			out.tests[tree.Path()] = append(out.tests[tree.Path()], l.Tests(t)...)
+		if len(tests) > 0 {
+			out.tests[tree.Path()] = tests
 		}
 	}
 	return out, nil

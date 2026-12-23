@@ -49,6 +49,8 @@ Each named path has one of three outcomes:
 
 With `--changed`, a changed file that may hold tests and could not be recognized or read counts as not analyzed too. In a scan of the whole repository such files are listed in `run.possible_tests` and as a warning, each with the name that did not resolve. The analysis is then incomplete, but `--gate` does not fail for it.
 
+Files of a language that is [not supported yet](../internal/language/unsupported.yaml) are not read. Every report format starts with how many there are of each language, and JSON has them in `run.unsupported`. With `--changed` only changed files count. They do not fail `--gate` beside tests that were analyzed. A named path that holds such files and no analyzed test is not analyzed. The same holds for a whole repository, and for a change in which only such files could hold tests.
+
 A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.
 
 ### Selected declarations

@@ -148,7 +148,7 @@ func (b *observer) collect(t *graph.Test) {
 		}
 	}
 	b.opaqueUses(t)
-	for _, c := range t.Checks {
+	for _, c := range slices.Concat(t.Checks, t.Elsewhere) {
 		if b.budget <= 0 {
 			break
 		}

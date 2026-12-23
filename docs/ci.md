@@ -38,7 +38,7 @@ status, and absence at `--changed BASE`.
 
 - **Standard output** carries the report only (`text`, `json`, `sarif`, or `markdown`).
 - **Standard error** carries summary counts, unanalyzed paths and error messages.
-- **JSON** records the effective request in `run.request` (repository-relative `paths`, `severity`, `rules`, `explain` and `direct`) and unanalyzed paths in `run.unanalyzed_paths`. A scan of the whole repository lists files that may hold unrecognized tests in `run.possible_tests`.
+- **JSON** records the effective request in `run.request` (repository-relative `paths`, `severity`, `rules`, `explain` and `direct`) and unanalyzed paths in `run.unanalyzed_paths`. A scan of the whole repository lists files that may hold unrecognized tests in `run.possible_tests`. A file in which thinmint itself failed is in `run.errors`, and the scan exits 2 with or without `--gate`, unless the gate fails for a finding.
 - `--changed BASE` reads Git objects directly (`rev-parse`, `ls-tree`, `cat-file`). A pipeline needs Git history containing `BASE` (e.g. `fetch-depth: 0` or fetching the base commit) and needs **no build** of the scanned project.
 
 ## Reference Pipelines

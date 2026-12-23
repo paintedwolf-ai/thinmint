@@ -1,10 +1,14 @@
 package index
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // lines repeats a text for i from 0 to n-1. Each %d is i, and each %[2]d the
@@ -92,14 +96,32 @@ func workOn(t *testing.T, fs files, name string) uint64 {
 	return after.TotalAlloc - before.TotalAlloc
 }
 
+// TestWorkGrowsWithTheSource measures each shape in a process of its own, which
+// can be stopped when the work runs away.
 func TestWorkGrowsWithTheSource(t *testing.T) {
-	for name, s := range shapes {
+	const variable = "THINMINT_WORK_SHAPE"
+	if name := os.Getenv(variable); name != "" {
+		s := shapes[name]
+		workOn(t, s.source(s.n), s.test) // what is made once
+		small, large := workOn(t, s.source(s.n), s.test), workOn(t, s.source(2*s.n), s.test)
+		if large > 5*small {
+			t.Errorf("%d levels take %d KB, and %d levels %.1f times as much", s.n, small>>10, 2*s.n, float64(large)/float64(small))
+		}
+		return
+	}
+	for name := range shapes {
 		t.Run(name, func(t *testing.T) {
-			workOn(t, s.source(s.n), s.test) // what is made once
-			small, large := workOn(t, s.source(s.n), s.test), workOn(t, s.source(2*s.n), s.test)
-			t.Logf("%d levels: %d KB, %d levels: %d KB", s.n, small>>10, 2*s.n, large>>10)
-			if large > 5*small {
-				t.Errorf("twice the levels take %.1f times the work", float64(large)/float64(small))
+			t.Parallel()
+			ctx, stop := context.WithTimeout(context.Background(), time.Minute)
+			defer stop()
+			run := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWorkGrowsWithTheSource$")
+			run.Env = append(os.Environ(), variable+"="+name)
+			out, err := run.CombinedOutput()
+			switch {
+			case ctx.Err() != nil:
+				t.Error("the work did not end within a minute")
+			case err != nil:
+				t.Errorf("%v\n%.2000s", err, out)
 			}
 		})
 	}

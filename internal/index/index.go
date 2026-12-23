@@ -110,6 +110,26 @@ type Revision struct {
 	trees map[string]*syntax.Tree
 	scan  *lifecycle.Scan
 	lower *lower.Lowerer
+
+	mu     sync.Mutex
+	failed map[string]error
+}
+
+// Failed returns the files in which thinmint itself failed so far, with the
+// cause. The tests that it could still read are in Tests.
+func (r *Revision) Failed() map[string]error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.failed)
+}
+
+func (r *Revision) fail(path string, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.failed == nil {
+		r.failed = map[string]error{}
+	}
+	r.failed[path] = err
 }
 
 // Open resolves the files that the index has now.
@@ -124,7 +144,8 @@ func (x *Index) Open() *Revision {
 		}
 	}
 	p := resolve.New(slices.Collect(maps.Values(trees)), support, x.set, unread)
-	return &Revision{trees: trees, scan: lifecycle.New(p, x.set, support), lower: lower.New(p, x.set)}
+	scan := lifecycle.New(p, x.set, support)
+	return &Revision{trees: trees, scan: scan, lower: lower.New(p, x.set, scan)}
 }
 
 // Code says whether a file holds test code.
@@ -141,6 +162,7 @@ func (r *Revision) Code(path string) Code {
 	}
 	tests, open, err := r.scan.Discover(t)
 	if err != nil {
+		r.fail(path, err)
 		return Code{Why: err.Error()}
 	}
 	if is, known := r.scan.TestCode(t.Root()); known || len(tests) > 0 {
@@ -164,20 +186,16 @@ func (r *Revision) Code(path string) Code {
 	return c
 }
 
-// Tests lowers the tests of a file. Code says when they could not be found.
+// Tests lowers the tests of a file. Code says when they could not be found, and
+// a test that could not be read is there with an unknown. Failed has the cause.
 func (r *Revision) Tests(path string) []*graph.Test {
 	t := r.trees[path]
 	if t == nil {
 		return nil
 	}
-	found, _, _ := r.scan.Discover(t)
-	var out []*graph.Test
-	for _, test := range found {
-		hash := declarationHash(test)
-		for _, facts := range r.lower.Tests(test) {
-			facts.DeclarationHash = hash
-			out = append(out, facts)
-		}
+	tests, _, err := r.lower.File(t)
+	if err != nil {
+		r.fail(path, err)
 	}
-	return out
+	return tests
 }

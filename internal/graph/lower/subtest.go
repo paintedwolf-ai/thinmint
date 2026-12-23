@@ -1,0 +1,203 @@
+package lower
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// family is a test with the tests that it starts. One walk reads them all, since
+// they share variables and run in order, and each has facts of its own.
+type family struct {
+	started map[syntax.Node]*lifecycle.Test // by body
+	ran     map[syntax.Node][]*graph.Test
+	members []*graph.Test        // in the order in which they ended
+	perhaps map[*graph.Test]bool // it does not start on every path of its parent
+}
+
+// starts says that a test starts others.
+func (f *family) starts(t *lifecycle.Test) bool {
+	for _, n := range f.started {
+		if n.Parent == t {
+			return true
+		}
+	}
+	return false
+}
+
+// subtest runs a test that this one starts and waits for. It can fail this one
+// but not stop it.
+func (c call) subtest() bool {
+	row, body, ok := c.registration()
+	if !ok || row.Registers != "test" {
+		return false
+	}
+	fn := c.about[body].runs
+	if fn == nil {
+		return false
+	}
+	fn.called = true
+	c.operation().Origin.Total = true
+	t := c.family.started[fn.node.One(syntax.PartBody)]
+	if t == nil {
+		c.part(row, fn)
+		return true
+	}
+	rows := []*lifecycle.Row{nil}
+	if len(t.Rows) > 0 && !c.starts(t) {
+		rows = rows[:0]
+		for i := range t.Rows {
+			rows = append(rows, &t.Rows[i])
+		}
+	}
+	paths, base := c.now.paths, c.fork()
+	start, ended := c.now, []flow(nil)
+	for i, r := range rows {
+		one := subtest{call: c, Test: t, row: r, index: i, fn: fn}
+		ended = append(ended, flow{[]path{{}}, one.run(row, start)})
+	}
+	c.now = flow{paths, c.join(base, ended...).env}
+	return true
+}
+
+// part runs a subtest that a helper starts. It has no name of its own, and its
+// checks are those of the test that calls the helper.
+func (c call) part(row *frameworks.LifecycleRow, fn *closure) {
+	base := c.fork()
+	out := c.exits(func() { call{walker: c.walker, at: c.at, arguments: []argument{{value: c.handle(row)}}}.enter(fn) })
+	ended := []flow{c.now}
+	for _, l := range out {
+		if l.by == bySkip {
+			ended = append(ended, c.catch(l, yes))
+		}
+	}
+	c.now = c.join(base, ended...)
+	for _, l := range out {
+		switch {
+		case l.by == bySkip:
+		case c.now.live():
+			c.out = append(c.out, l) // the test has failed, whatever comes next
+		default:
+			ended = append(ended, flow{l.flow.paths, l.flow.env.push()})
+		}
+	}
+	if !c.now.live() {
+		c.now = c.join(base, ended...)
+	}
+}
+
+func (c call) handle(row *frameworks.LifecycleRow) *graph.Value {
+	v := c.made(c.at, "id")
+	v.AlwaysTruthy = true
+	v.TestingHandle = c.Handle(c.test.Lang, row.Provides)
+	c.about[v] = about{instance: &resolve.Identity{Outcome: resolve.External, Module: row.Provides}}
+	return v
+}
+
+// subtest is one run of a test inside the walk of its parent.
+type subtest struct {
+	call
+	*lifecycle.Test
+	row   *lifecycle.Row
+	index int
+	fn    *closure
+}
+
+// run gives the test its facts and returns what the variables hold after it.
+func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
+	w := s.walker
+	outer := w.state
+	block := s.fn.node.One(syntax.PartBody)
+	w.test = &graph.Test{Name: outer.test.Name + "/" + s.Name, Framework: s.Framework, Lang: outer.test.Lang, Skipped: s.Runs.Never}
+	w.describes(s.Test, s.row, s.index)
+	w.perhaps[w.test] = !start.live() || outer.conditional && !(s.row != nil && outer.region.Kind == "loop" && outer.region.Parent.Kind == "body")
+	w.region, w.controls = w.newRegion("body", s.Declaration, nil), nil
+	w.conditional, w.level, w.handling, w.hooked, w.out = false, 0, nil, false, nil
+	w.bounds = bounds{reached: map[string]bool{}, statement: outer.statement}
+	for _, reason := range slices.Sorted(maps.Keys(outer.reached)) {
+		w.limit(reason)
+	}
+	w.relies.on = slices.Clone(outer.relies.on)
+	before := len(outer.relies.on)
+	w.now = flow{env: start.env.push()}
+	if start.live() {
+		w.now.paths = []path{sharedBy(start.paths)}
+	}
+	if s.row != nil {
+		for _, c := range s.row.Cells {
+			v := s.cell(c, s.row)
+			w.test.Parameters = append(w.test.Parameters, v)
+			if c.Target.Valid() {
+				w.bind(c.Target, v)
+			}
+		}
+	}
+	base := w.now.env
+	w.afterwards(s.Declaration, func() {
+		f := &frame{function: s.fn.node, up: s.fn.up, self: s.fn.self}
+		f.target = &target{node: f.function, frame: f}
+		w.ends = f.target
+		w.activate(f, func() *graph.Value {
+			call{walker: w, at: s.at, arguments: []argument{{value: s.handle(row)}}}.pass(s.fn)
+			return w.bodyOf(s.fn.node)
+		})
+	})
+	w.closes(block)
+	after := w.now
+	if !after.live() {
+		after = w.stopped(base)
+	}
+	w.ran[block] = append(w.ran[block], w.test)
+	reached, relied := w.reached, w.relies.on[before:]
+	w.test, w.region, w.controls, w.ends, w.bounds = outer.test, outer.region, outer.controls, outer.ends, outer.bounds
+	w.conditional, w.level, w.handling, w.hooked, w.out = outer.conditional, outer.level, outer.handling, outer.hooked, outer.out
+	w.relies.on = w.relies.on[:before:before]
+	if len(w.Touches(s.fn.node).Writes) > 0 {
+		w.relies.add(relied...) // the parent reads what was written
+	}
+	for _, reason := range slices.Sorted(maps.Keys(reached)) {
+		w.limit(reason)
+	}
+	return after.env
+}
+
+// stopped is what holds after a test that never reaches its end: what a skip
+// leaves, or a failure if there is no skip.
+func (w *state) stopped(base *env) flow {
+	var skipped, failed []flow
+	for _, l := range w.out {
+		if l.by == bySkip {
+			skipped = append(skipped, l.flow)
+		} else {
+			failed = append(failed, l.flow)
+		}
+	}
+	if len(skipped) == 0 {
+		skipped = failed
+	}
+	return w.join(base, skipped...)
+}
+
+// sharedBy is one path that knows what all of them know. Its history is empty.
+func sharedBy(paths []path) path {
+	out := path{known: paths[0].known, unknown: paths[0].unknown}
+	for _, p := range paths[1:] {
+		out.known, out.unknown = shared(out.known, p.known), out.unknown && p.unknown
+	}
+	return out
+}
+
+// started reads a call on a handle of the running test that starts a test in it
+// or registers code for its end.
+func (r *reading) started(c call) *graph.Value {
+	c.receiver = r.receiver(c.at)
+	if !c.subtest() && !c.registers() {
+		return nil
+	}
+	return r.made(c.at, "id")
+}

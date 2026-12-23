@@ -177,8 +177,10 @@ type memory struct {
 	holders          map[*graph.Value][]holder
 	globals          *frame
 	closures         []*closure
+	postponed        []*postponed
 	lazy             map[string]*lifecycle.Input // values that are made when they are first read
 	standing         standing
+	hooked           bool // the code of the test registered something for its end
 }
 
 // about is what the walk knows of a value and the facts do not say.

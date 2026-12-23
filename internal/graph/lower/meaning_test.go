@@ -34,6 +34,25 @@ func TestBranchOnComparison(t *testing.T) {
 	expect(t, test(func() drafts { return drafts{given(op(syntax.OpNot, on("same", "a", "b")), on("size", "a"))} }), "")
 }
 
+func TestDefaultThatOnlyFails(t *testing.T) {
+	arm := func(body draft, test ...draft) draft {
+		parts := []st.Option{st.P(syntax.PartBody, st.Block(body))}
+		if len(test) > 0 {
+			parts = append(parts, st.P(syntax.PartTest, test[0]))
+		}
+		return st.N(syntax.Arm, parts...)
+	}
+	either := func(last func() draft) func() []draft {
+		return test(func() drafts {
+			return drafts{when(arm(on("size", "x"), on("same", "a", "b")), arm(last())), on("check", "c")}
+		})
+	}
+	expect(t, either(func() draft { return on("stop") }), "equal a,b; truthy c")
+	expect(t, either(func() draft { return on("size", "x") }), "truthy c", "truthy c")
+	// What an unresolved call does is not known.
+	expect(t, either(func() draft { return on("other") }), "truthy c", "truthy c")
+}
+
 func TestBranchOnRecordedCheck(t *testing.T) {
 	early := func(name string) func() []draft {
 		return func() []draft {

@@ -1,0 +1,9 @@
+# Kotest runs the block again and again: until its checks hold, or as long as they do.
+framework: kotest
+surfaces: [kt]
+bind: [{import: io.kotest.assertions.nondeterministic}]
+failure: throw
+throws: kotlin.AssertionError
+names:
+  eventually: {effect: check, use: holds_checks, subject: block, operands: [{limit: 0}], returns: result}
+  continually: eventually

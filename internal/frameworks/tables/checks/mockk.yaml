@@ -1,0 +1,52 @@
+# MockK 1.14. A block describes one call of a double: every { m.get(1) } returns 3.
+framework: mockk
+surfaces: [kt]
+bind: [{import: io.mockk}, {provided: io.mockk.LenientStubbingScope}]
+failure: throw
+throws: java.lang.AssertionError
+names:
+  # Without relaxed, a call that nothing describes throws.
+  mockk:
+    takes: {names: [name, relaxed, moreInterfaces, relaxUnitFun, mockValidator, block]}
+    effect: double
+    original: not_called
+    receiver: {type_argument: 0}
+    operands: [{message: 0}]
+    options:
+    - {at: {argument: 1}, is: [true, false], then: {original: not_called}}
+    - {at: {argument: 3}, is: [true, false], then: {original: not_called}}
+  spyk:
+  - {takes: {count: [0]}, effect: double, sets: original, receiver: {type_argument: 0}}
+  - {takes: {count: [1, 2], types: [text]}, effect: double, sets: original, operands: [{message: 0}]}
+  - {takes: {count: [1, 2], types: [any]}, effect: double, sets: original, operands: [{result: 0}, {message: 1}]}
+  every: {effect: double, operands: [{call: [block, 0], group: mockk}], yields: mockk-stub, receiver: io.mockk.MockKMatcherScope}
+  coEvery: every
+  justRun: {effect: double, sets: value, operands: [{call: [block, 0], group: mockk}, {result: {value: kotlin.Unit}}], receiver: io.mockk.MockKMatcherScope}
+  coJustRun: justRun
+  # exactly takes the place of the usual number, which is at least one. atMost alone
+  # still asks for one call, and has no operand here.
+  verify:
+    takes: {names: [ordering, inverse, atLeast, atMost, exactly, timeout, verifyBlock]}
+    effect: check
+    kind: interaction
+    receiver: io.mockk.MockKVerificationScope
+    operands: [{call: [block, 6], group: mockk}, {count: 2, counts: least}, {count: 4}, {limit: 5}]
+  coVerify: verify
+  # These look at several calls, their order, or everything that was called.
+  verifyAll: {effect: check, kind: unknown, receiver: io.mockk.MockKVerificationScope}
+  coVerifyAll: verifyAll
+  verifyAny: verifyAll
+  coVerifyAny: verifyAll
+  verifyOrder: verifyAll
+  coVerifyOrder: verifyAll
+  verifySequence: verifyAll
+  coVerifySequence: verifyAll
+  # n * { } inside takes one block for each number.
+  verifyCount: {effect: check, kind: unknown}
+  coVerifyCount: verifyCount
+  confirmVerified: verifyCount
+  checkUnnecessaryStub: verifyCount
+  # What the doubles were given goes too.
+  clearMocks: {effect: double, sets: value, clears: true}
+  clearAllMocks: clearMocks
+  unmockkAll: {effect: double, ends: all}

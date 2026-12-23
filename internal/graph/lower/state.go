@@ -11,6 +11,8 @@ import (
 type state struct {
 	*Lowerer
 	maker
+	relies *reliance
+	*family
 
 	now     flow
 	out     []leaving

@@ -23,7 +23,7 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 		var region *graph.Region
 		out := r.watch(s.At, func() { region = r.in("expected_failure", s.At, false, run) })
 		region.Variant = "block"
-		return r.expected(s, base, out, operands)
+		return r.expected(s, base, out, operands, region)
 	case "must_not_fail":
 		out := r.watch(s.At, run)
 		r.out = append(r.out, out...)
@@ -81,7 +81,7 @@ func (r *reading) failures(s checks.Step) []syntax.Node {
 
 // expected judges the extent of an expected failure. It holds on a path where a
 // failure that it accepts leaves the extent, and fails on every other.
-func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*graph.Value) *graph.Value {
+func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*graph.Value, region *graph.Region) *graph.Value {
 	types := r.failures(s)
 	completed := r.now
 	var held []flow
@@ -104,7 +104,10 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, operands []*
 		r.sometimesIf(len(held) > 0, func() { r.fail(s.At, s.Row, nil) })
 	}
 	r.now = r.join(base, append(held, r.now)...)
+	outer := r.region
+	r.region = region // the check is about what runs in it
 	c := r.newCheck(s.At, string(s.Kind), operands...)
+	r.region = outer
 	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
 		c.Kind = "condition"
 	}

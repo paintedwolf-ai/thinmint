@@ -1,0 +1,25 @@
+# Kotest's matchers of null, truth values, equality and types.
+framework: kotest
+surfaces: [kt]
+bind:
+- {import: io.kotest.matchers}
+- {import: io.kotest.matchers.nulls}
+- {import: io.kotest.matchers.booleans}
+- {import: io.kotest.matchers.equals}
+- {import: io.kotest.matchers.types}
+- {matcher: kotest}
+names:
+  be: {effect: check, kind: equal, compares: [own], operands: [{expected: 0}]}
+  beNull: {effect: check, kind: absent}
+  beTrue: {effect: check, kind: equal, operands: [{expected: {value: true}}]}
+  beFalse: {effect: check, kind: equal, operands: [{expected: {value: false}}]}
+  beBoolean: {effect: check, kind: equal, operands: [{expected: 0}]}
+  beEqual: {effect: check, kind: equal, compares: [method], operands: [{expected: 0}]}
+  beInstanceOf:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: {type_argument: 0}}]}
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: subtype, operands: [{expected: 0}]}
+  instanceOf: beInstanceOf
+  beOfType:
+  - {takes: {count: [0]}, effect: check, kind: type, accepts_type: exact, operands: [{expected: {type_argument: 0}}]}
+  - {takes: {count: [1]}, effect: check, kind: type, accepts_type: exact, operands: [{expected: 0}]}
+  beTheSameInstanceAs: {effect: check, kind: identity, operands: [{expected: 0}]}
