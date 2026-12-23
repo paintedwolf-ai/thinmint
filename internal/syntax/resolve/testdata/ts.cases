@@ -862,3 +862,20 @@ export function useState() {}
 --- src/a.ts
 import { useState } from 'react'
 useState() //? useState
+
+=== method through a type that is computed from a function
+is: a.ts:2 function
+today: unknown
+--- a.ts
+class Tax {
+  rate() {}
+}
+function make() { return new Tax() }
+function view(): ReturnType<typeof make> { return make() }
+view().rate() //? view().rate
+
+=== alias of a type that is computed
+is: a.ts:1 class
+--- a.ts
+type Item = Readonly<{ price: number }>
+let shown: Item //? Item
