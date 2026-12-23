@@ -52,7 +52,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	certain := make([]bool, len(arms)) // no path goes on without the arm
 	last := -1
 	for i, arm := range arms {
-		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 && stated(arm) {
+		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 && leftOut(arm) {
 			last = i
 			continue
 		}
@@ -93,9 +93,9 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	b.now = b.join(b.base, append(ended, falling)...)
 }
 
-// stated says that a part which a node lacks is not in the source either, and
+// leftOut says that a part which a node lacks is not in the source either, and
 // was not merely left unread.
-func stated(n syntax.Node) bool { return len(n.All(syntax.PartUnread)) == 0 }
+func leftOut(n syntax.Node) bool { return len(n.All(syntax.PartUnread)) == 0 }
 
 // otherwise is true where none of the conditions is.
 func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.Value {

@@ -48,6 +48,7 @@ rules:
   operator.user: [text, iterate, index]
   call.async: none
   loop.single: item
+  binding.success: []
   return.last: none
   failure.types:
     root: \Throwable
