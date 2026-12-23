@@ -613,7 +613,7 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		if v.Records == "record" { // no row says what it holds
 			return query.Unknown
 		}
-		return truth(v.Records == x[1].(string))
+		return truth(other == v.Records)
 	}
 	if name == "testing_handle" {
 		return truth(v.IsTestingHandle())
