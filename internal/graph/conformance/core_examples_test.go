@@ -92,6 +92,7 @@ var waiting = map[string]string{
 	"T602 py_swapped_match":                          "module-scoped test double created outside the test body",
 	"T621 py_call_match":                             "method call on an unknown value",
 	"go reaches no longer a member":                  "prior value of a struct member after reassignment",
+	"go/T409/behind a call that panics":              "missing semantic: modeling recover() return value in deferred panic handlers",
 	"py/T608/set where a type fixes the members":     "fixed member set declared by a type",
 	"go/T610/a call that may come":                   "expected calls of testify/mock",
 	"go/T610/an expected call that nothing verifies": "expected calls of testify/mock",

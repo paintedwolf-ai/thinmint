@@ -82,8 +82,9 @@ type Exit struct {
 	Order         int
 	Unconditional bool
 	Caught        bool
-	Implicit      bool // raised by a call or expression, with no throw statement
-	Certain       bool // it happens whenever control gets here
+	Implicit      bool    // raised by a call or expression, with no throw statement
+	Certain       bool    // it happens whenever control gets here
+	GoesOn        *Region // of a caught exit on a path: where the code runs that comes next
 }
 
 // FlowEdge is a direct value-flow edge between two tracked values.
@@ -275,23 +276,6 @@ func (t *Test) RegionEncloses(target *Region, c *Check) bool {
 		return false
 	}
 	return slices.Contains(t.EnclosingRegions(c), target)
-}
-
-// ExitPrecedes reports whether ex precedes c in c's region or an enclosing
-// active region (requiring ex.Unconditional for enclosing regions and stopping
-// at handler/cleanup boundaries).
-func (t *Test) ExitPrecedes(ex *Exit, c *Check) bool {
-	if t == nil || ex == nil || ex.Region == nil || c == nil {
-		return false
-	}
-	ord, hasOrd := t.checkOrder[c]
-	if !hasOrd || ex.Order >= ord {
-		return false
-	}
-	if slices.Contains(ex.Region.Checks, c) {
-		return true
-	}
-	return ex.Unconditional && t.RegionEncloses(ex.Region, c)
 }
 
 // OnlyPerhapsRuns says that c stands outside t, in a function that t gave to other

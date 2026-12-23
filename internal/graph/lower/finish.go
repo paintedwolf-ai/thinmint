@@ -49,10 +49,10 @@ func (h *histories) facts(p path) *graph.Path {
 	history := h.of(p.last, nil)
 	events := history.events
 	out := &graph.Path{Unknown: p.unknown, Merged: history.open, MayCatch: p.mayCatch}
-	stopped := map[*graph.Exit]bool{}
+	stopped := map[*graph.Exit]*caught{}
 	for _, what := range events {
 		if c, ok := what.(caught); ok {
-			stopped[c.exit] = true
+			stopped[c.exit] = &c
 		}
 	}
 	for _, what := range events {
@@ -73,9 +73,9 @@ func (h *histories) facts(p path) *graph.Path {
 		case graph.Span:
 			out.Steps = append(out.Steps, e)
 		case *graph.Exit:
-			if stopped[e] {
+			if by := stopped[e]; by != nil {
 				copied := *e
-				copied.Caught = true
+				copied.Caught, copied.GoesOn = true, by.goesOn
 				e = &copied
 			}
 			out.Exits = append(out.Exits, e)
