@@ -373,6 +373,12 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	ids := identify(tests, tests[0].Path)
 	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, moved, ambiguousMove, ids)
 	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups, families, ids)
+	// What was found before a defect stands, but no longer fails a gate.
+	for t := range r.failed {
+		if g := groups[t]; g != nil {
+			g.Incomplete = true
+		}
+	}
 	r.collectGroups(o, selected)
 }
 

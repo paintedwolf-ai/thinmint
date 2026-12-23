@@ -2,6 +2,8 @@ package engine
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +18,7 @@ rules:
     scope: test
     severity: low
     claim: cannot_fail
+    gate: true
     select:
       from: test.operations
       as: op
@@ -129,6 +132,36 @@ func TestDefectLeavesTheComparisonOpen(t *testing.T) {
 			}
 			if broken != "" && inBaseOnly != 1 || broken == "" && len(base.Run.Errors) != 0 {
 				t.Errorf("errors %v", base.Run.Errors)
+			}
+		})
+	}
+}
+
+// The rules of the test are done when the comparison with the base fails. What
+// they found is the same as without a defect, and it fails no gate.
+func TestFindingBeforeADefectStandsButCannotGate(t *testing.T) {
+	whole := analyzed(t, revision(2, ""), revision(1, ""))
+	for broken := range defects {
+		t.Run(broken, func(t *testing.T) {
+			r := analyzed(t, revision(2, ""), revision(1, broken))
+			if found(r) != "test_a test_b test_c" {
+				t.Fatalf("found %q, want all three", found(r))
+			}
+			for i, g := range r.Groups {
+				for j, f := range g.Findings {
+					want := whole.Groups[i].Findings[j]
+					if f.ID != want.ID || f.Span != want.Span || f.Evidence != want.Evidence || !reflect.DeepEqual(f.Witness, want.Witness) || !reflect.DeepEqual(f.Proof, want.Proof) {
+						t.Errorf("%s: %+v, want %+v", g.Test, f, want)
+					}
+				}
+			}
+			want := 3
+			if broken != "" {
+				want = 2
+			}
+			gated := r.GateFindings(false)
+			if len(gated) != want || slices.ContainsFunc(gated, func(f Finding) bool { return broken != "" && f.Span.Line == 20 }) {
+				t.Errorf("%d findings fail the gate, want %d without test_b: %+v", len(gated), want, gated)
 			}
 		})
 	}
