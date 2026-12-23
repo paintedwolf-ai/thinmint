@@ -105,6 +105,7 @@ class Third(plugin.word):
 
 plugin.word("t", lambda a, b: plugin.unit("in", lambda: 0), sys.windows, [[1, 2]], "a, b")
 plugin.word.quick("q", lambda: 0, sys.windows)
+plugin.word("r", lambda run: run(), sys.windows)
 made = plugin.word("m", lambda: 0, sys.windows)
 made("n", lambda: 0)
 
@@ -149,8 +150,10 @@ var wordBases = map[string]values{
 	"suite by mark":      {"registers": "suite", "by": "annotation"},
 	"suite by base":      {"registers": "suite", "by": "base"},
 	"hook":               {"registers": "hook", "by": "annotation", "when": "before", "each": "test"},
+	"hook around":        {"registers": "hook", "by": "call", "when": "around", "each": "test", "body": argument(1)},
 	"hook after":         {"registers": "hook", "by": "annotation", "when": "after", "each": "test"},
 	"provider":           {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name"},
+	"unasked":            {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name", "when": "before"},
 	"lazy value":         {"registers": "provider", "by": "annotation", "through": "lazy"},
 	"skip":               {"by": "annotation", "modifies": []string{"skip"}, "condition": argument(2), "skip_when": "true"},
 	"tag":                {"by": "annotation", "modifies": []string{"tag"}},

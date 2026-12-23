@@ -7,6 +7,7 @@ names:
     registers: provider
     by: annotation
     title: [{argument: name}]
+    runs_at: yield
     through: parameter
     matched: name
     searched: [class, file, conftest.py]

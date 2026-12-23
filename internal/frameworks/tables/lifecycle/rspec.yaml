@@ -99,6 +99,7 @@ names:
     registers: hook
     by: call
     when: around
+    runs_at: parameter
     each: test
     order: written
     body: block
