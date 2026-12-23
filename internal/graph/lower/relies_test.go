@@ -8,6 +8,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -83,7 +84,7 @@ func TestParent(t *testing.T) {
 	support := map[string][]byte{"go.mod": []byte("module demo\n")}
 	set := frameworks.Builtin()
 	prog := resolve.New(trees, support, set, nil)
-	l := New(prog, set, support)
+	l := New(prog, set, lifecycle.New(prog, set, support))
 	tests, _, err := l.File(testTree)
 	if err != nil {
 		t.Fatal(err)

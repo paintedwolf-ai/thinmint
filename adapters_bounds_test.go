@@ -65,7 +65,12 @@ func lowerGraphTests(t *testing.T, path, src string) []*graph.Test {
 	if err := idx.Add(path, []byte(src)); err != nil {
 		t.Fatalf("idx.Add(%s): %v", path, err)
 	}
-	return idx.Open().Tests(path)
+	rev := idx.Open()
+	tests := rev.Tests(path)
+	if failed := rev.Failed(); len(failed) > 0 {
+		t.Fatalf("idx.Open().Tests(%s) failed: %v", path, failed)
+	}
+	return tests
 }
 
 // guardsOnAmbient reports whether the named test branches on an environment or
