@@ -1,0 +1,195 @@
+surface: cpp
+display: C++
+extensions: [.cc, .cpp, .cxx, .c++, .h, .hh, .hpp, .hxx]
+unresolved: includes are not followed yet
+rules:
+  scope.locals: block
+  scope.assignment: assigns
+  scope.closure: listed
+  scope.nested: none
+  scope.hoists: {class: [functions, types, bindings, constants]}
+  scope.redeclares: none
+  scope.defaults: inside
+  scope.receiver: refers
+  scope.members: bare
+  scope.files: file
+  scope.spaces: [macro]
+  scope.implicit: []
+  import.path: {by: include, suffixes: [""]}
+  import.binds: members
+  import.conflict: {value: error, function: overloads, type: error, macro: error}
+  import.calls: {}
+  import.anchors: {}
+  import.exports: {}
+  import.fallback: []
+  import.implicit: {}
+  member.self: {names: [this]}
+  member.open: "no"
+  member.enter: ""
+  member.private: ""
+  member.dynamic: []
+  member.accessor: none
+  member.promotes: none
+  name.path: {separator: "::", root: "::"}
+  name.calls: "no"
+  name.replaces: "no"
+  name.case: []
+  name.suffix: ""
+  element.host: none
+  pattern.name: constant
+  construct.by: {by: [keyword, call, literal, declaration], constructor: <init>}
+  value.falsy: ["null", zero]
+  value.eq: value
+  value.types:
+    bool: bool
+    char: integer
+    char8_t: integer
+    char16_t: integer
+    char32_t: integer
+    wchar_t: integer
+    signed char: integer
+    unsigned char: integer
+    short int: integer
+    unsigned short int: integer
+    int: integer
+    unsigned int: integer
+    long int: integer
+    unsigned long int: integer
+    long long int: integer
+    unsigned long long int: integer
+    float: float
+    double: float
+    long double: float
+    ::std::nullptr_t: "null"
+    ::std::basic_string: text
+    ::std::basic_string_view: text
+    ::std::string: text
+    ::std::u8string: text
+    ::std::u16string: text
+    ::std::u32string: text
+    ::std::wstring: text
+    ::std::string_view: text
+    ::std::u8string_view: text
+    ::std::u16string_view: text
+    ::std::u32string_view: text
+    ::std::wstring_view: text
+    ::std::size_t: integer
+    ::std::ptrdiff_t: integer
+    ::std::int8_t: integer
+    ::std::int16_t: integer
+    ::std::int32_t: integer
+    ::std::int64_t: integer
+    ::std::int_fast8_t: integer
+    ::std::int_fast16_t: integer
+    ::std::int_fast32_t: integer
+    ::std::int_fast64_t: integer
+    ::std::int_least8_t: integer
+    ::std::int_least16_t: integer
+    ::std::int_least32_t: integer
+    ::std::int_least64_t: integer
+    ::std::intmax_t: integer
+    ::std::intptr_t: integer
+    ::std::uint8_t: integer
+    ::std::uint16_t: integer
+    ::std::uint32_t: integer
+    ::std::uint64_t: integer
+    ::std::uint_fast8_t: integer
+    ::std::uint_fast16_t: integer
+    ::std::uint_fast32_t: integer
+    ::std::uint_fast64_t: integer
+    ::std::uint_least8_t: integer
+    ::std::uint_least16_t: integer
+    ::std::uint_least32_t: integer
+    ::std::uint_least64_t: integer
+    ::std::uintmax_t: integer
+    ::std::uintptr_t: integer
+    ::size_t: integer
+    ::ptrdiff_t: integer
+    ::int8_t: integer
+    ::int16_t: integer
+    ::int32_t: integer
+    ::int64_t: integer
+    ::int_fast8_t: integer
+    ::int_fast16_t: integer
+    ::int_fast32_t: integer
+    ::int_fast64_t: integer
+    ::int_least8_t: integer
+    ::int_least16_t: integer
+    ::int_least32_t: integer
+    ::int_least64_t: integer
+    ::intmax_t: integer
+    ::intptr_t: integer
+    ::uint8_t: integer
+    ::uint16_t: integer
+    ::uint32_t: integer
+    ::uint64_t: integer
+    ::uint_fast8_t: integer
+    ::uint_fast16_t: integer
+    ::uint_fast32_t: integer
+    ::uint_fast64_t: integer
+    ::uint_least8_t: integer
+    ::uint_least16_t: integer
+    ::uint_least32_t: integer
+    ::uint_least64_t: integer
+    ::uintmax_t: integer
+    ::uintptr_t: integer
+    ::std::streamoff: integer
+    ::std::streamsize: integer
+    ::nullptr_t: "null"
+    ::std::array: list
+    ::std::deque: list
+    ::std::forward_list: list
+    ::std::list: list
+    ::std::vector: list
+    ::std::map: map
+    ::std::multimap: map
+    ::std::unordered_map: map
+    ::std::unordered_multimap: map
+    ::std::multiset: set
+    ::std::set: set
+    ::std::unordered_multiset: set
+    ::std::unordered_set: set
+    ::std::pair: tuple
+    ::std::tuple: tuple
+  value.copies: [record, collection]
+  operator.user: [eq, ne, lt, le, gt, ge, compare, and, or, not, add, sub, mul, div, mod, pos, neg, bit_and, bit_or, bit_xor, bit_not, shl, shr, address, dereference, truth, iterate]
+  call.order: unspecified
+  call.async: none
+  loop.single: item
+  binding.success: []
+  return.last: none
+  failure.types:
+    root: any
+    parents:
+      ::std::exception: any
+      ::std::bad_alloc: ::std::exception
+      ::std::bad_array_new_length: ::std::bad_alloc
+      ::std::bad_cast: ::std::exception
+      ::std::bad_any_cast: ::std::bad_cast
+      ::std::bad_exception: ::std::exception
+      ::std::bad_expected_access: ::std::exception
+      ::std::bad_function_call: ::std::exception
+      ::std::bad_optional_access: ::std::exception
+      ::std::bad_typeid: ::std::exception
+      ::std::bad_variant_access: ::std::exception
+      ::std::bad_weak_ptr: ::std::exception
+      ::std::logic_error: ::std::exception
+      ::std::domain_error: ::std::logic_error
+      ::std::future_error: ::std::logic_error
+      ::std::invalid_argument: ::std::logic_error
+      ::std::length_error: ::std::logic_error
+      ::std::out_of_range: ::std::logic_error
+      ::std::runtime_error: ::std::exception
+      ::std::chrono::ambiguous_local_time: ::std::runtime_error
+      ::std::chrono::nonexistent_local_time: ::std::runtime_error
+      ::std::format_error: ::std::runtime_error
+      ::std::overflow_error: ::std::runtime_error
+      ::std::range_error: ::std::runtime_error
+      ::std::regex_error: ::std::runtime_error
+      ::std::system_error: ::std::runtime_error
+      ::std::filesystem::filesystem_error: ::std::system_error
+      ::std::ios_base::failure: ::std::system_error
+      ::std::underflow_error: ::std::runtime_error
+  failure.operations: [null_member, index, divide, convert, overflow, unbound]
+  failure.effect: abort
+  build.names: {}

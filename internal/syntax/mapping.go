@@ -14,21 +14,22 @@ import (
 
 // mapping says how one grammar writes the common tree.
 type mapping struct {
-	grammar  *grammar
-	reserved []string
-	groups   map[string][]string // expanded to kinds
-	kinds    map[string]*rule    // an unnamed token is written 'x'
-	claims   map[string]bool     // kinds whose entry takes siblings
+	grammar    *grammar
+	reserved   []string
+	separators []string
+	groups     map[string][]string // expanded to kinds
+	kinds      map[string]*rule    // an unnamed token is written 'x'
+	claims     map[string]bool     // kinds whose entry takes siblings
 }
 
 type mappingFile struct {
-	Grammar  string              `doc:"grammar,required"`
-	Like     string              `doc:"like"`
-	Reserved []string            `doc:"reserved"`
-	Keywords []string            `doc:"keywords"`
-	Groups   map[string][]string `doc:"groups"`
-	Shared   map[string]*rule    `doc:"shared"`
-	Kinds    map[string]*rule    `doc:"kinds,required"`
+	Grammar    string              `doc:"grammar,required"`
+	Like       string              `doc:"like"`
+	Reserved   []string            `doc:"reserved"`
+	Separators []string            `doc:"separators"` // tokens that only stand between things
+	Groups     map[string][]string `doc:"groups"`
+	Shared     map[string]*rule    `doc:"shared"`
+	Kinds      map[string]*rule    `doc:"kinds,required"`
 }
 
 type table = map[string]string
@@ -55,6 +56,7 @@ type rule struct {
 	Set    map[string]*with `doc:"set"`
 	Every  *rule            `doc:"every"`
 	Fold   *rule            `doc:"fold"`
+	Start  *rule            `doc:"start"` // what fold begins with
 	Decode string           `doc:"decode"`
 
 	Field     string   `doc:"field"`
@@ -63,6 +65,8 @@ type rule struct {
 	Following []string `doc:"following"` // any takes every later sibling
 	Self      bool     `doc:"self"`
 	Item      bool     `doc:"item"`
+	SoFar     bool     `doc:"so_far"` // what fold has made
+	Nested    *rule    `doc:"nested"` // what it finds, what it finds in that, and so on
 	In        []*rule  `doc:"in"`
 	Any       []*rule  `doc:"any"`
 	All       []*rule  `doc:"all"`
@@ -135,12 +139,15 @@ func (r *rule) each(edit func(*rule) *rule) {
 	}
 	one(&r.Every)
 	one(&r.Fold)
+	one(&r.Start)
+	one(&r.Nested)
 	for name := range r.Parts {
 		r.Parts[name] = edit(r.Parts[name])
 	}
 	for _, w := range r.Set {
 		one(&w.From)
 		one(&w.Has)
+		one(&w.Lacks)
 	}
 	for _, t := range slices.Concat(r.When, r.Where) {
 		one(&t.Of)
@@ -152,7 +159,7 @@ func (r *rule) each(edit func(*rule) *rule) {
 // inner returns the rules written inside r, apart from those of its tests.
 func (r *rule) inner() []*rule {
 	out := slices.Concat(r.Cases, r.In, r.Any, r.All)
-	for _, x := range []*rule{r.Every, r.Fold} {
+	for _, x := range []*rule{r.Every, r.Fold, r.Start, r.Nested} {
 		if x != nil {
 			out = append(out, x)
 		}
@@ -227,6 +234,7 @@ type with struct {
 	Values   table  `doc:"values"` // an empty value leaves the attribute out
 	Decode   string `doc:"decode"`
 	Has      *rule  `doc:"has"`
+	Lacks    *rule  `doc:"lacks"`
 }
 
 // DecodeDoc reads a constant or a selector with its table.
@@ -245,8 +253,8 @@ func (w *with) DecodeDoc(n *docload.Node) error {
 	if err := docload.Into(n, (*fields)(w)); err != nil {
 		return err
 	}
-	if (w.From == nil) == (w.Has == nil) || w.Has != nil && (w.Values != nil || w.Decode != "") {
-		return n.Errorf("an attribute takes a constant, from or has")
+	if count(w.From != nil, w.Has != nil, w.Lacks != nil) != 1 || w.From == nil && (w.Values != nil || w.Decode != "") {
+		return n.Errorf("an attribute takes a constant, from, has or lacks")
 	}
 	return says(n, w)
 }
@@ -363,8 +371,8 @@ func loadMapping(name string, read reader) (*mapping, error) {
 	for name, r := range f.Kinds {
 		m.claims[name] = r.siblings()
 	}
-	m.reserved = f.Reserved
-	c := &checker{mapping: m, doc: doc, used: map[string]bool{}}
+	m.reserved, m.separators = f.Reserved, f.Separators
+	c := &checker{mapping: m, doc: doc}
 	return m, c.check(f)
 }
 
@@ -406,7 +414,9 @@ func (f *mappingFile) link(own []string) error {
 		})
 	}
 	for _, name := range sortedKeys(f.Kinds) {
-		f.Kinds[name] = link(f.Kinds[name])
+		r := link(f.Kinds[name])
+		r.spread()
+		f.Kinds[name] = r
 	}
 	for _, name := range own {
 		if err == nil && !used[name] {
@@ -414,6 +424,22 @@ func (f *mappingFile) link(own []string) error {
 		}
 	}
 	return err
+}
+
+// spread gives what an entry with cases ignores to each of them. A case can be
+// a shared rule, so it is copied.
+func (r *rule) spread() {
+	if len(r.Cases) == 0 || len(r.Ignores) == 0 || r.Every != nil || r.Start != nil {
+		return
+	}
+	for i, x := range r.Cases {
+		one := *x
+		one.Ignores = maps.Clone(r.Ignores)
+		maps.Copy(one.Ignores, x.Ignores)
+		one.spread()
+		r.Cases[i] = &one
+	}
+	r.Ignores = nil
 }
 
 // without drops the kinds, tokens and fields that g lacks from an inherited
@@ -472,9 +498,9 @@ func (f *mappingFile) inherit(base *mappingFile, g *grammar) {
 			f.Shared[name] = r.without(g, f.Groups)
 		}
 	}
-	for _, w := range base.Keywords {
-		if g.tokens[w] && !slices.Contains(f.Keywords, w) {
-			f.Keywords = append(f.Keywords, w)
+	for _, w := range base.Separators {
+		if g.tokens[w] && !slices.Contains(f.Separators, w) {
+			f.Separators = append(f.Separators, w)
 		}
 	}
 	f.Reserved = append(f.Reserved, base.Reserved...)
