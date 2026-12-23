@@ -230,13 +230,13 @@ func (p *Program) rootsOf(n syntax.Node, seen map[syntax.Node]bool) []syntax.Nod
 }
 
 // along resolves a path from the place where it is written.
-func (q *query) along(f *file, parts []string, at syntax.Node) Identity {
+func (q *importing) along(f *file, parts []string, at syntax.Node) Identity {
 	if len(parts) == 0 {
 		return unknown("an empty path")
 	}
 	id, ok := q.anchored(f, moduleAround(at), parts[0])
 	if !ok {
-		id, ok = q.lookup(asking{file: f, name: parts[0], at: at, role: typeSpace})
+		id, ok = q.naming.lookup(asking{file: f, name: parts[0], at: at, role: typeSpace})
 	}
 	if !ok {
 		return q.crate(f, parts, at)
@@ -248,7 +248,7 @@ func (q *query) along(f *file, parts []string, at syntax.Node) Identity {
 }
 
 // crate resolves a path that starts with the name of another library.
-func (q *query) crate(f *file, parts []string, at syntax.Node) Identity {
+func (q *importing) crate(f *file, parts []string, at syntax.Node) Identity {
 	dirs := q.paths.crates[parts[0]]
 	switch {
 	case len(dirs) == 0:
@@ -271,7 +271,7 @@ func (q *query) crate(f *file, parts []string, at syntax.Node) Identity {
 }
 
 // inModule finds what a module declares, imports or passes on.
-func (q *query) inModule(n syntax.Node, name string, r role, at syntax.Node) Identity {
+func (q *importing) inModule(n syntax.Node, name string, r role, at syntax.Node) Identity {
 	f := q.fileOf(n)
 	if word := f.rules.ImportAnchors.Parent; name == word {
 		id, _ := q.anchored(f, n, name)
@@ -280,7 +280,7 @@ func (q *query) inModule(n syntax.Node, name string, r role, at syntax.Node) Ide
 	return q.answer(visit{f, n, name, r, at}, unknown(absent), func() Identity { return q.moduleHas(f, n, name, r, at) })
 }
 
-func (q *query) moduleHas(f *file, n syntax.Node, name string, r role, at syntax.Node) Identity {
+func (q *importing) moduleHas(f *file, n syntax.Node, name string, r role, at syntax.Node) Identity {
 	own := f.scopeOf(n)
 	var ds []*decl
 	for _, d := range own.of(f, name) {
@@ -289,7 +289,7 @@ func (q *query) moduleHas(f *file, n syntax.Node, name string, r role, at syntax
 		}
 	}
 	if len(ds) > 0 {
-		return q.pick(ds, asking{file: f, name: name, at: at, role: r})
+		return q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
 	}
 	id, open, ok := q.supplied(f, own.wilds, name, r, syntax.Node{})
 	switch {
@@ -314,7 +314,7 @@ func (c *climb) starred(s syntax.Node) (Identity, bool) {
 			wilds = append(wilds, w)
 		}
 	}
-	id, open, ok := c.supplied(c.file, wilds, c.name, c.role, c.at)
+	id, open, ok := c.importing.supplied(c.file, wilds, c.name, c.role, c.at)
 	if !ok && s != moduleAround(c.at) {
 		for _, one := range open {
 			c.doubt = append(c.doubt, one.assumption(c.name))
