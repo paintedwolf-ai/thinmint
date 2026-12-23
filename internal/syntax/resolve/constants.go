@@ -80,7 +80,7 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 			return Constant{}, false
 		}
 		if key := e.One(syntax.PartKey); key.Valid() {
-			c, ok := q.constant(key, busy)
+			c, ok := evaluation{query: q.query}.constant(key, busy)
 			if key.Kind() == syntax.Name && (n.Attr(syntax.AttrForm) == "record" || q.recordType(n).Valid()) {
 				c, ok = Constant{At: key, Literal: syntax.LiteralValue{Form: "text", Value: key.Name(), Complete: true}}, true
 			}

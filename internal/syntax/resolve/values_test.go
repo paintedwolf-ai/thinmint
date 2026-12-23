@@ -514,6 +514,8 @@ CLASSES = [Shop, make(1), LIMIT, [2, Shop]]
 NAMED = {"a": Shop, "b": 1}
 EMPTY = []
 BADKEY = {Shop: 1}
+COMPKEY = {(Shop, 1): 2}
+CONSTCOMPKEY = {(1, 2): Shop}
 GROWS = [Shop]
 GROWS.append(1)
 SWAPPED = [Shop, 1]
@@ -543,12 +545,15 @@ for n in range(2):
     use(AGAIN)  #11
 use(EMPTY)  #12
 use(BADKEY)  #13
+use(COMPKEY)  #14
+use(CONSTCOMPKEY)  #15
 `, []want{
 			{"#1", "CLASSES", "[<Shop> <make(1)> 3 [2 <Shop>]]"}, {"#2", "NAMED", "[a:<Shop> b:1]"},
 			{"#3", "GROWS", "[<Shop>] shared"}, {"#4", "SWAPPED", "unknown"}, {"#5", "GIVEN", "[<Shop>] shared"},
 			{"#6", "TWICE", "unknown"}, {"#7", "SPREAD", "unknown"}, {"#8", "ALIAS", "unknown"}, {"#9", "INNER", "unknown"},
 			{"#10", "LIMIT", "unknown"}, {"#11", "AGAIN", "[<Shop>] shared"},
 			{"#12", "EMPTY", "[]"}, {"#13", "BADKEY", "unknown"},
+			{"#14", "COMPKEY", "unknown"}, {"#15", "CONSTCOMPKEY", "[[1 2]:<Shop>]"},
 		}},
 		"t.js": {`class Shop {}
 const kept = [Shop, make(1), 2];
