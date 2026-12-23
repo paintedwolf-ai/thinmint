@@ -166,7 +166,8 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 
 // GateFindings returns findings that fail an opt-in --gate check:
 // rule declares gate: true, claim class is cannot_fail, finding is not
-// acknowledged, the owning declaration is complete (unresolved declarations
+// acknowledged, it assumes nothing about what names mean, the owning
+// declaration is complete (unresolved declarations
 // never fail the gate even when independent local findings are reported), and
 // under --changed BASE the declaration has a valid base pairing and the
 // finding identity was absent at the base.
@@ -185,7 +186,7 @@ func (r *Report) GateFindings(changedOnly bool) []Finding {
 			continue
 		}
 		for _, f := range g.Findings {
-			if f.Rule.Gate && f.Rule.Claim == "cannot_fail" {
+			if f.Rule.Gate && f.Rule.Claim == "cannot_fail" && len(f.Assumed) == 0 {
 				if changedOnly && !r.IsNewFinding(g, f.ID) {
 					continue
 				}

@@ -61,8 +61,11 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		certain[i] = entered[i].live() && !b.now.live()
 	}
 	var ended []flow
+	var otherwise *graph.Value // the condition that leads to the default
 	if last >= 0 {
 		entered[last] = b.now
+		otherwise = b.otherwise(arms[last], guards)
+		certain[last] = !slices.ContainsFunc(entered, func(f flow) bool { return f.live() && f.env != b.now.env })
 	} else {
 		b.in("branch", b.n, true, func() {})
 		ended = append(ended, b.now)
@@ -74,7 +77,11 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			b.now = b.join(b.base, b.now, falling)
 			falling = flow{}
 		}
-		if c := b.arm(arm, guards[i], certain[i]); c != nil {
+		var avoided *graph.Value
+		if i == last && !slices.ContainsFunc(arms, func(a syntax.Node) bool { return a.Has(syntax.IsFalls) }) {
+			avoided = otherwise
+		}
+		if c := b.arm(arm, guards[i], avoided, certain[i]); c != nil {
 			b.recordOnOthers(c, entered[i+1:], ended)
 		}
 		if arm.Has(syntax.IsFalls) {
@@ -84,6 +91,20 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		}
 	}
 	b.now = b.join(b.base, append(ended, falling)...)
+}
+
+// otherwise is true where none of the conditions is.
+func (b *branching) otherwise(at syntax.Node, conditions []*graph.Value) *graph.Value {
+	var one *graph.Value
+	for _, c := range conditions {
+		if c != nil {
+			one = b.either(one, c, at)
+		}
+	}
+	if one == nil {
+		return nil
+	}
+	return b.expression(at, "!", one)
 }
 
 // recordOnOthers records the check that a failing arm states on the paths that
@@ -119,7 +140,7 @@ func (b *branching) anyArm(arms []syntax.Node) {
 				b.now.paths[i].unknown = b.now.paths[i].unknown || b.n.Attr(syntax.AttrDecided) == "build"
 			}
 		}
-		b.arm(arm, nil, false)
+		b.arm(arm, nil, nil, false)
 		ended = append(ended, b.now)
 		if known {
 			covered = true
@@ -152,8 +173,9 @@ func (b *branching) built(arm syntax.Node) (is, known bool) {
 }
 
 // arm runs one arm. If all it does is fail the test, it returns the check of
-// the condition that avoids it. A certain failure is not a check.
-func (b *branching) arm(arm syntax.Node, guard *graph.Value, certain bool) *graph.Check {
+// the condition that avoids it. A certain failure is not a check. A default has
+// no guard of its own, and otherwise says what leads to it.
+func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain bool) *graph.Check {
 	if guard != nil {
 		b.controls = append(b.controls, guard)
 		defer func() { b.controls = b.controls[:len(b.controls)-1] }()
@@ -180,6 +202,9 @@ func (b *branching) arm(arm syntax.Node, guard *graph.Value, certain bool) *grap
 		}
 		b.set(b.result, b.eval(arm.One(syntax.PartBody)))
 	})
+	if guard == nil && reached {
+		guard = otherwise
+	}
 	if guard == nil || certain || len(b.test.Checks) != before {
 		return nil
 	}

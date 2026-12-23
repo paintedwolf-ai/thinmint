@@ -32,8 +32,12 @@ type inside struct {
 
 func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker {
 	surface := t.Declaration.Tree().Surface()
+	relies := &reliance{}
+	l = l.noting(relies)
 	w := &walker{state{
 		Lowerer: l,
+		relies:  relies,
+		inner:   map[syntax.Node]bool{},
 		maker:   maker{&graph.Test{Name: t.Name, Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, map[*graph.Value]about{}},
 		kinds:   kinds{l.meanings, &surface.Rules, surface.Name},
 		now:     flow{paths: []path{{}}, env: &env{}},
@@ -58,6 +62,8 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int) *walker
 	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}}).run()
 	w.uncalled()
 	w.finish()
+	w.assumed(t.Assumed...)
+	w.test.BuildFlows()
 	return w
 }
 
@@ -81,7 +87,8 @@ func (t *trial) run() {
 		id := resolve.Identity{Outcome: resolve.Definite, Decl: t.Scopes[n-1].Node}
 		t.about[t.self] = about{instance: &id}
 	}
-	t.level(t.Before, t.After)
+	t.afterwards(func() { t.level(t.Before, t.After) })
+	t.printed()
 }
 
 // fileCode runs the statements of the file that can end or skip its tests.
@@ -152,7 +159,7 @@ func (t *trial) replaced(run func()) {
 		}
 		for _, d := range (stage{&t.state}).among(t.eval(a)) {
 			made = append(made, d)
-			t.filled[a] = d.value
+			t.filled[a], t.filled[a.Parent()] = d.value, d.value
 		}
 	}
 	if len(made) == 0 {
@@ -336,6 +343,9 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 	if in.Provider.Valid() {
 		return t.eval(in.Provider)
 	}
+	if v := t.filled[in.Filled]; v != nil {
+		return v
+	}
 	at := in.Target
 	if !at.Valid() {
 		at = t.Declaration
@@ -370,6 +380,16 @@ func (t *trial) provider(in lifecycle.Input, next func(*graph.Value) *graph.Valu
 	}
 }
 
+// printed checks the output that the declaration of the test states.
+func (t *trial) printed() {
+	if t.Prints == nil || !t.now.live() {
+		return
+	}
+	c := t.newCheck(t.Declaration, "condition")
+	c.Fatal = true
+	t.record(c)
+}
+
 // judge reads what the framework does with the value that the body returns.
 func (t *trial) judge(v *graph.Value) {
 	if v == nil || !t.now.live() {
@@ -381,7 +401,7 @@ func (t *trial) judge(v *graph.Value) {
 		c.Fatal = true
 		compared(c, v)
 		t.record(c)
-	case lifecycle.ResultFailure, lifecycle.ResultSettles:
+	case lifecycle.ResultFailure, lifecycle.ResultSettles, lifecycle.ResultUnknown:
 		if t.about[v].literal == nil {
 			t.unknown(unknown{reason: "what the test returns can fail it", at: t.Body, extent: graph.CallExtent, reach: []*graph.Value{v}, mayCheck: true, mayExit: true})
 		}
