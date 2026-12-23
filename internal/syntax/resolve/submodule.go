@@ -37,12 +37,12 @@ func (q *importing) attribute(f *file, name string, id Identity, at syntax.Node)
 	}
 	given := own.of(f, name)
 	if len(given) == 0 {
-		wild, open, ok := q.supplied(f, own.wilds, name, anySpace, syntax.Node{})
-		if !ok && len(open) == 0 {
+		got := q.supplied(f, own.wilds, name, anySpace, syntax.Node{})
+		if !got.ok && len(got.open) == 0 {
 			return id
 		}
-		given, id = own.wilds, wild
-		if !ok {
+		given, id = own.wilds, got.id
+		if !got.ok {
 			id = unknown(unsure)
 		}
 	}

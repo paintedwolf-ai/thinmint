@@ -128,6 +128,8 @@ type ScopeRules struct {
 	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"`   // what a type argument of a receiver does
 	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
 
+	ScopeTypes Choice `doc:"scope.types,required" oneof:"declaration value"` // what gives a variable that states no type its type
+
 	ScopeTable Table `doc:"scope.table,required"`
 }
 
@@ -170,6 +172,8 @@ type NameRules struct {
 	MemberSelf     Self     `doc:"member.self,required"`
 	MemberOpen     Choice   `doc:"member.open,required" oneof:"yes no"`
 	MemberDynamic  []string `doc:"member.dynamic,required"`
+	MemberSetters  []string `doc:"member.setters,required"`
+	MemberNames    Names    `doc:"member.names,required"`
 	MemberEnter    string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
 	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
@@ -277,6 +281,16 @@ type NamePath struct {
 	Root      string `doc:"root"` // what the full name of a declaration starts with
 }
 
+// Names says what gives all the names of something as a map, through which they
+// can be set. A name without a module is a member of the object.
+type Names struct {
+	Module []string `doc:"module"` // of the file around the call
+	Scope  []string `doc:"scope"`  // of the class or file around the call, if it states no object
+	Object []string `doc:"object"` // of the object that the call is given, or whose member it is
+	Reads  []string `doc:"reads"`  // the members of the map that change nothing
+	Values []string `doc:"values"` // those that give out what it holds, which can change there
+}
+
 // Self names the current object, its base and its type.
 type Self struct {
 	Names          []string `doc:"names"`
@@ -308,7 +322,8 @@ type FailureTypes struct {
 	Root      string              `doc:"root,required"`
 	Assertion string              `doc:"assertion"` // empty when a failed assertion has no type
 	Parents   map[string][]string `doc:"parents"`
-	Chosen    []string            `doc:"chosen"` // types whose constructor gives one of the types below them if it gets two arguments or more
+	Chosen    []string            `doc:"chosen"`   // types whose constructor gives one of the types below them if it gets two arguments or more
+	Division  string              `doc:"division"` // what a division of whole numbers by zero throws, if it has a type
 }
 
 //go:embed *.yaml
