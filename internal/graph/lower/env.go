@@ -186,6 +186,8 @@ type memory struct {
 // about is what the walk knows of a value and the facts do not say.
 type about struct {
 	literal  *syntax.LiteralValue
+	results  []syntax.Node // the types that the function declares for each result
+	ordered  bool          // every two values of its type have an order
 	runs     *closure
 	class    syntax.Node
 	instance *resolve.Identity   // the type it has in this activation

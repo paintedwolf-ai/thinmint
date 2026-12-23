@@ -31,13 +31,13 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 		if condition = subject; !is {
 			condition = r.expression(s.At, "!", subject)
 		}
-		compared(c, condition)
+		r.compared(c, condition)
 	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
 		condition = r.asExpression(s, subject, operands)
 	case of != nil && of.check == nil:
 		r.states(c, of.step, of.subject, of.operands, !held)
 	default:
-		compared(c, condition)
+		r.compared(c, condition)
 	}
 	r.decide(s, c, condition)
 	return c.Caught
@@ -163,7 +163,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		if guard.Kind == expressionKind && guard.Name == "!" {
 			avoids = guard.Args[0]
 		}
-		compared(c, avoids)
+		w.compared(c, avoids)
 	}
 	if w.watched == 0 {
 		// The failure of a check is not a path of its own, unless something
