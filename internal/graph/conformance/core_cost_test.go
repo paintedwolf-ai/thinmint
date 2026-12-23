@@ -94,23 +94,26 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cost := func(n int) (memory, values float64) {
+			cost := func(n int) (memory, values, edges float64) {
 				files := shape(n)
 				var before, after runtime.MemStats
 				runtime.ReadMemStats(&before)
-				values = float64(len(lowered(t, files).Values))
+				test := lowered(t, files)
 				runtime.ReadMemStats(&after)
-				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20), values
+				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20), float64(len(test.Values)), float64(len(test.Flows))
 			}
 			cost(20) // what is made once
-			small, few := cost(100)
-			large, many := cost(200)
-			t.Logf("100: %.1f MiB and %.0f values, 200: %.1f MiB and %.0f values", small, few, large, many)
+			small, few, short := cost(100)
+			large, many, long := cost(200)
+			t.Logf("100: %.1f MiB, %.0f values and %.0f edges, 200: %.1f MiB, %.0f values and %.0f edges", small, few, short, large, many, long)
 			if large > 3*small {
 				t.Errorf("twice the size takes %.1f times the memory", large/small)
 			}
 			if many > 2.5*few {
 				t.Errorf("twice the size has %.1f times the values", many/few)
+			}
+			if long > 2.5*short {
+				t.Errorf("twice the size has %.1f times the edges", long/short)
 			}
 		})
 	}
