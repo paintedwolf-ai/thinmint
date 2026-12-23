@@ -222,6 +222,14 @@ var changes = []change{
 		changed: "a := []int{1, 5}\np := &a[0]\na[1] = 6\n*p = 2\nif a[0] == 1 { return }", now: never,
 		control: "a := []int{1, 5}\np := &a[1]\n*p = 2\nif a[0] == 1 { return }", still: always},
 
+	// An array is as long as its type says.
+	{name: "elements that an array does not write", surface: "go",
+		changed: "for range [3]int{} { return }", now: always,
+		control: "for range []int{} { return }", still: never},
+	{name: "length by the last place", surface: "go",
+		changed: "for i := range [3]int{7} { if i == 0 { continue }; return }", now: maybe,
+		control: "for i := range []int{7} { if i == 0 { continue }; return }", still: never},
+
 	// A function changes what it is given, or does not.
 	{name: "method that writes", surface: "go", rest: goCounter,
 		changed: "c := &C{n: 1}\nc.Inc()\nif c.n == 1 { return }", now: maybe,
