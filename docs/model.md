@@ -32,10 +32,10 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 Every fact registered in [internal/engine/registry.go](../internal/engine/registry.go) declares an explicit class (no default fallback; unclassified registrations fail `ValidateRegistryClasses`):
 
 - **`primitive`** (75 facts): structural facts emitted directly by adapters, graph lowering, framework role tables, or completeness/unknown tracking.
-- **`derivable`** (10 facts): remaining composite, recursive, arithmetic, or constraint-domain derivations kept in Go (`complementary`, `lost_oracle`, `independently_constrains`, `observes_effect`, `wide_tolerance`, `independent_expectation`, `nonexact`, `same_setup`, `same_operation`, `distinct_inputs`).
+- **`derivable`** (11 facts): remaining composite, recursive, arithmetic, or constraint-domain derivations kept in Go (`production_value`, `complementary`, `lost_oracle`, `independently_constrains`, `observes_effect`, `wide_tolerance`, `independent_expectation`, `nonexact`, `same_setup`, `same_operation`, `distinct_inputs`).
 - **`replay`** (12 facts): static witness-replay and alternative-answer simulation predicates (including revision-replay `accepts_before`/`accepts_after` and literal-consistency `consistent`).
 
-Total live registered facts: **97** (`75` primitive + `10` derivable + `12` replay).
+Total live registered facts: **98** (`75` primitive + `11` derivable + `12` replay).
 
 ### Complete Live Registry Inventory
 
