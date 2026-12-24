@@ -516,6 +516,40 @@ def test_path_budget():
 		if hasRule(rep, "T409") {
 			t.Errorf("path budget: must not fire T409 when path budget is exhausted (groups=%+v)", rep.Groups)
 		}
+
+		// Paired earlier-vs-later check control (#305/#326): a check BEFORE path-budget
+		// exhaustion stays OnModeledPath == (true, true), while a check AFTER stays Unknown.
+		pairedSrc := `import pytest
+@pytest.mark.xfail
+def test_path_budget_paired():
+    x = 0
+    assert x == 0
+    if cond1(): c1()
+    if cond2(): c2()
+    if cond3(): c3()
+    if cond4(): c4()
+    if cond5(): c5()
+    if cond6(): c6()
+    if cond7(): c7()
+    if cond8(): c8()
+    if cond9(): c9()
+    assert x == 1
+`
+		idx := index.New(nil, frameworks.Builtin())
+		if err := idx.Add("test_budget_paired.py", []byte(pairedSrc)); err != nil {
+			t.Fatal(err)
+		}
+		tests := idx.Open().Tests("test_budget_paired.py")
+		if len(tests) != 1 || len(tests[0].Checks) != 2 {
+			t.Fatalf("expected 1 test with 2 checks, got %d tests", len(tests))
+		}
+		gt := tests[0]
+		if onPath, known := gt.OnModeledPath(gt.Checks[0]); !known || !onPath {
+			t.Errorf("earlier check before path collapse must stay OnModeledPath=(true,true), got (%v,%v)", onPath, known)
+		}
+		if onPath, known := gt.OnModeledPath(gt.Checks[1]); known {
+			t.Errorf("later check after path collapse must stay Unknown, got (%v,%v)", onPath, known)
+		}
 	})
 
 	// Parse loss inside a test compromises body control-flow modeling: reachability

@@ -104,7 +104,7 @@ func (f *found) sources() []sourced {
 
 func (f *found) unreadRows(t *Test, at syntax.Node) {
 	f.noRows = true
-	t.Gaps = append(t.Gaps, Gap{At: at, Reason: "the rows of the test are not known"})
+	t.Gaps = append(t.Gaps, Gap{At: at, Reason: "the rows of the test are not known", Rows: true})
 }
 
 // product combines each row of one source with each row of the next.

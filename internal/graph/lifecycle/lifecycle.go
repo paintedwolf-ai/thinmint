@@ -106,6 +106,7 @@ type Gap struct {
 	At      syntax.Node
 	Missing resolve.Identity
 	Reason  string
+	Rows    bool // only test-case row/parameter binding is unknown, not body control flow
 }
 
 // Unclassified is a declaration that may be a test, because a name on it
