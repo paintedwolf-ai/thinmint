@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func hasRule(r *engine.Report, id string) bool {
@@ -100,37 +101,98 @@ func TestT621ConstantRangeBound(t *testing.T) {
 
 // A sentinel throw inside try whose handler refutes the sentinel message does
 // not end in success on the graph path. An empty handler or a check that
-// accepts the sentinel still leaves a successful caught-throw path (while T624
-// itself requires a swallowed assertion failure).
+// accepts the sentinel still leaves a successful caught-throw path, while a
+// separate legitimate failing call still reaches the handler check and
+// succeeds.
 func TestT624SentinelThrowRefutedInCatch(t *testing.T) {
-	const tmpl = `def test_throws():
+	const tmpl = `def parse(x):
+    return 1
+
+def test_throws():
     try:
         out = parse(None)
         raise Exception("")
     except Exception as e:
         %s
 `
+	const sentinelLine = 7
+	hasSentinelExit := func(p *graph.Path) bool {
+		return slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+			return ex != nil && ex.Caught && !ex.Implicit && ex.Span.Line == sentinelLine
+		})
+	}
 	for _, tc := range []struct {
 		name, catchBody string
+		wantCheck       bool
 		wantCaughtPath  bool
 	}{
-		{"message includes", `assert "expected" in str(e)`, false},
-		{"message equality", `assert str(e) == "expected"`, false},
-		{"empty catch", `pass`, true},
-		{"is not None accepts sentinel", `assert e is not None`, true},
+		{"message includes", `assert "expected" in str(e)`, true, false},
+		{"message equality", `assert str(e) == "expected"`, true, false},
+		{"empty catch", `pass`, false, true},
+		{"is not None accepts sentinel", `assert e is not None`, true, true},
 	} {
-		src := fmt.Sprintf(tmpl, tc.catchBody)
-		gt := lowerSingleTest(t, "test_sentinel.py", src)
-		saw := false
+		t.Run(tc.name, func(t *testing.T) {
+			src := fmt.Sprintf(tmpl, tc.catchBody)
+			gt := lowerSingleTest(t, "test_sentinel.py", src)
+			if tc.wantCheck && len(gt.Checks) != 1 {
+				t.Fatalf("expected 1 handler check, got %d", len(gt.Checks))
+			}
+			sawSentinel := false
+			sawCheckReached := false
+			for _, p := range gt.Paths {
+				if tc.wantCheck && slices.Contains(p.Checks, gt.Checks[0]) {
+					sawCheckReached = true
+				}
+				if gt.IsPathSuccessful(p) && hasSentinelExit(p) {
+					sawSentinel = true
+				}
+			}
+			if tc.wantCheck && !sawCheckReached {
+				t.Fatalf("handler check was not reached on any modeled path")
+			}
+			if sawSentinel != tc.wantCaughtPath {
+				t.Fatalf("sentinel caught successful path=%v, want %v", sawSentinel, tc.wantCaughtPath)
+			}
+		})
+	}
+
+	t.Run("legitimate exception path still succeeds while sentinel is refuted", func(t *testing.T) {
+		const src = `def parse(x):
+    if x is None:
+        raise ValueError("expected")
+    return 1
+
+def test_throws(arg):
+    try:
+        out = parse(arg)
+        raise Exception("")
+    except Exception as e:
+        assert "expected" in str(e)
+`
+		const legitimateSentinelLine = 9
+		gt := lowerSingleTest(t, "test_sentinel_ctrl.py", src)
+		if len(gt.Checks) != 1 {
+			t.Fatalf("expected 1 handler check, got %d", len(gt.Checks))
+		}
+		sawLegitimateSuccess := false
+		sawSentinelSuccess := false
 		for _, p := range gt.Paths {
-			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
-				saw = true
+			if !gt.IsPathSuccessful(p) || !p.HasCaughtFailure() || !slices.Contains(p.Checks, gt.Checks[0]) {
+				continue
+			}
+			isSentinel := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+				return ex != nil && ex.Caught && !ex.Implicit && ex.Span.Line == legitimateSentinelLine
+			})
+			if isSentinel {
+				sawSentinelSuccess = true
+			} else {
+				sawLegitimateSuccess = true
 			}
 		}
-		if saw != tc.wantCaughtPath {
-			t.Fatalf("%s: caught successful path=%v, want %v", tc.name, saw, tc.wantCaughtPath)
+		if !sawLegitimateSuccess || sawSentinelSuccess {
+			t.Fatalf("legitimateSuccess=%v sentinelSuccess=%v, want true and false", sawLegitimateSuccess, sawSentinelSuccess)
 		}
-	}
+	})
 }
 
 // Narrow exception handlers do not swallow test framework assertion failures,
