@@ -55,14 +55,26 @@ func TestCaughtCheckIdentity(t *testing.T) {
 	t.Run("append unrelated check", func(t *testing.T) {
 		base := map[string]string{"test_data.py": start + first}
 		head := map[string]string{"test_data.py": start + first + "    assert request is not None\n"}
-		r := scanRevisions(t, base, head, "T624")
-		ids := findingIDs(r, "T624")
-		if len(ids) != 1 || r.BaseUnknown(r.Groups[0], ids[0]) || r.IsNewFinding(r.Groups[0], ids[0]) {
-			t.Fatalf("changed identity: %v", ids)
+		repo := newIdentityRepo(t, base)
+		repo.plan = bundledPlanForTests(t)
+		ids := findingIDs(repo.scan(engine.Options{}), "T624")
+		if len(ids) != 1 {
+			t.Fatalf("expected one caught assertion at base, got %v", ids)
 		}
-		ack := mustScan(t, bundledPlanForTests(t), engine.Options{Severity: "low", Rules: []string{"T624"}, Acknowledgements: acknowledge(ids)})
+		repo.replace(head)
+		r := repo.scan(engine.Options{Base: "HEAD", Rules: []string{"T624"}})
+		if !slices.Equal(ids, findingIDs(r, "T624")) || r.BaseUnknown(r.Groups[0], ids[0]) || r.IsNewFinding(r.Groups[0], ids[0]) {
+			t.Fatalf("changed identity: %v became %v", ids, findingIDs(r, "T624"))
+		}
+		ack := repo.scan(engine.Options{Rules: []string{"T624"}, Acknowledgements: acknowledge(ids)})
 		if len(ack.Acknowledged) != 1 || len(ack.Groups) != 0 || len(ack.StaleAcknowledgements) != 0 {
 			t.Fatalf("acknowledgement lost: %+v", ack.Acknowledged)
+		}
+		repo.replace(map[string]string{"test_data.py": start + first + second})
+		other := repo.scan(engine.Options{Base: "HEAD", Rules: []string{"T624"}, Acknowledgements: acknowledge(ids)})
+		f := findRuleFinding(other, "T624")
+		if len(other.Acknowledged) != 1 || len(findingIDs(other, "T624")) != 1 || f == nil || f.Span.Line != 7 || !other.IsNewFinding(other.Groups[0], f.ID) {
+			t.Fatalf("second catch should remain new after acknowledging the first: %+v", other.Groups)
 		}
 	})
 }
