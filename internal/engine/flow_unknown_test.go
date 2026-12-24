@@ -846,3 +846,54 @@ func TestFlowsToDirectValueEdges(t *testing.T) {
 		}
 	})
 }
+
+func TestPathCheckMembership(t *testing.T) {
+	const source = `schema: thinmint.rules/v1
+rules:
+- id: Checked
+  scope: test
+  title: Path reaches a check
+  severity: low
+  claim: cannot_fail
+  witness: feasible_path
+  risk: Probe.
+  advice: None.
+  select:
+    from: test.paths
+    as: route
+    where:
+      exists: {from: route.checks, as: c, where: {fact: [same, c, c]}}
+`
+	plan, err := query.Compile([]query.Source{{Name: "paths.yaml", Data: []byte(source)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, py, goBody     string
+		paths, matches, open int
+	}{
+		{"may check", "verify(x)", "verify(x)", 1, 0, 1},
+		{"only literal", "verify(1)", "verify(1)", 1, 0, 0},
+		{"earlier check", "assert x == 3\n    verify(x)", "if x != 3 { t.Fatal() }; verify(x)", 1, 1, 0},
+		{"separate return", "if flag:\n        verify(x)\n        return", "if testing.Short() { verify(x); return }", 2, 0, 1},
+		{"merged history", "if flag:\n        verify(x)", "if testing.Short() { verify(x) }", 1, 0, 1},
+	} {
+		for path, src := range map[string]string{
+			"test_sample.py": "from vendor import compute, flag, verify\ndef test_total():\n    x = compute()\n    " + tc.py + "\n",
+			"sample_test.go": "package sample\nimport \"testing\"\nfunc TestTotal(t *testing.T) { x := compute(); _ = x; " + tc.goBody + " }",
+		} {
+			t.Run(tc.name+"/"+path, func(t *testing.T) {
+				a, test := traceTest(t, path, src)
+				got := plan.Eval("test", fields{"test": a.wrap(test)}, a.fact)
+				if len(test.Paths) != tc.paths || len(got.Matches) != tc.matches || got.Unknown != tc.open {
+					t.Errorf("paths=%d matches=%d unknown=%d gaps=%v", len(test.Paths), len(got.Matches), got.Unknown, got.Open)
+				}
+				for _, p := range test.Paths {
+					if a.wrap(p).Incomplete["exits"] {
+						t.Error("possible call failure hid explicit exits")
+					}
+				}
+			})
+		}
+	}
+}
