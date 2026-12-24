@@ -353,6 +353,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return predicate.eval(candidate)
 		case "complementary":
 			return complementary(v, other.(*graph.Value))
+		case "same_span":
+			chk := other.(*graph.Check)
+			return truth(v != nil && chk != nil && v.Span.Path != "" && v.Span == chk.Span)
 		case "direct_operands":
 			if len(v.Original) == 0 || len(v.Operands) != len(v.Original) {
 				return query.Unknown
