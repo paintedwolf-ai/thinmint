@@ -69,7 +69,9 @@ change (`--changed BASE`).
 ### 1. Advisory with SARIF
 
 Reports findings as code-scanning annotations (`warning` for `cannot_fail`,
-`note` for `admits`). Never fails the job on findings.
+`note` for `admits`). Each finding shows the supporting evidence and any validated alternative.
+For clipped details or assumptions, use the included `thinmint explain` command.
+The advisory job omits `--gate`, so findings do not fail it.
 
 ```yaml
 - name: Verify thinmint binary digest

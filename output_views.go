@@ -184,14 +184,10 @@ func mdEscape(s string) string {
 }
 
 func mdCode(s string) string {
-	original := s
-	s = strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
-	s = terminal(s)
-	s = strings.NewReplacer("|", "\\|", "<", "&lt;", ">", "&gt;").Replace(s)
-	if !strings.ContainsAny(original, "`\\") {
-		return "`" + s + "`"
+	if strings.ContainsAny(s, "`\\<>") {
+		return "<code>" + mdEscape(s) + "</code>"
 	}
-	return "<code>" + mdEscape(original) + "</code>"
+	return "`" + strings.ReplaceAll(terminal(s), "|", "\\|") + "`"
 }
 
 func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string) {
@@ -224,7 +220,11 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 	}
 	if value, validated := f.Witness.Example(); value != "" && !strings.Contains(rec, value) {
 		if validated {
-			parts = append(parts, "Example "+mdCode(short(value, 96)))
+			label, shown := "Example ", short(value, 96)
+			if shown != value {
+				label = "Example prefix "
+			}
+			parts = append(parts, label+mdCode(shown))
 		} else if value != f.Evidence && f.Witness.Type != "source_span" {
 			parts = append(parts, mdEscape(short(value, 120)))
 		}
@@ -238,7 +238,11 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 		if a.Name != "" {
 			note += " (" + a.Name + ")"
 		}
-		parts = append(parts, "Assumes "+mdEscape(short(note, 100)))
+		note = short(note, 100)
+		if more := len(f.Assumed) - 1; more > 0 {
+			note += fmt.Sprintf(" (+%d)", more)
+		}
+		parts = append(parts, "Assumes "+mdEscape(note))
 	}
 	if (clipped || len(f.Assumed) > 0) && f.ID != "" {
 		parts = append(parts, mdCode("thinmint explain "+f.ID))
