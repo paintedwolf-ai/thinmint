@@ -493,6 +493,57 @@ var changes = []change{
 	{name: "provided value that can be false", surface: "py recwarn",
 		changed: "if recwarn:\n    return", now: maybe,
 		control: "recwarn = lambda: 1\nif recwarn:\n    return", still: always},
+
+	// Division by zero is certain only for whole-number literals.
+	{name: "format with percent zero", surface: "py",
+		changed: "try:\n    \"%d\" % 0\nexcept:\n    return", now: maybe,
+		control: "try:\n    7 % 0\nexcept ZeroDivisionError:\n    return", still: always},
+	{name: "float remainder by zero stays uncertain", surface: "py",
+		changed: "try:\n    1.0 % 0\nexcept:\n    return", now: maybe,
+		control: "try:\n    7 % 0\nexcept ZeroDivisionError:\n    return", still: always},
+	{name: "unknown operand remainder by zero stays uncertain", surface: "py",
+		changed: "try:\n    given() % 0\nexcept:\n    return", now: maybe,
+		control: "try:\n    7 % 0\nexcept ZeroDivisionError:\n    return", still: always},
+
+	// An array is as long as its type says.
+	{name: "elements that an array does not write", surface: "go",
+		changed: "for range [3]int{} { return }", now: always,
+		control: "for range []int{} { return }", still: never},
+	{name: "length by the last place", surface: "go",
+		changed: "for i := range [3]int{7} { if i == 0 { continue }; return }", now: maybe,
+		control: "for i := range []int{7} { if i == 0 { continue }; return }", still: never},
+
+	// Known single-pass iterators (zip, enumerate) are exhausted after a full pass,
+	// while early break, reusable containers, and unresolved iterators stay open.
+	{name: "used enumerate iterator", surface: "py",
+		changed: "rows = enumerate(['a'])\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", now: never,
+		control: "rows = enumerate(['a'])\nfor _ in rows:\n    return", still: always},
+	{name: "early break leaves iterator uncertain", surface: "py",
+		changed: "rows = enumerate(['a', 'b'])\nfor _ in rows:\n    break\nfor _ in rows:\n    return", now: maybe,
+		control: "rows = enumerate(['a', 'b'])\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", still: never},
+	{name: "reusable list is not exhausted", surface: "py",
+		changed: "rows = ['a']\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", now: always,
+		control: "rows = enumerate(['a'])\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", still: never},
+	{name: "unresolved iterator is not exhausted", surface: "py",
+		changed: "rows = given()\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", now: maybe,
+		control: "rows = enumerate(['a'])\nfor _ in rows:\n    pass\nfor _ in rows:\n    return", still: never},
+	{name: "iterator passed to unknown call", surface: "py",
+		changed: "rows = zip(['a'], ['b'])\nuse(rows)\nfor _ in rows:\n    return", now: maybe,
+		control: "rows = zip(['a'], ['b'])\nfor _ in rows:\n    return", still: always},
+
+	// Writing a member of a value-copied object held in multiple slots preserves uncertainty.
+	{name: "copied struct write stays uncertain", surface: "go", rest: goCounter,
+		changed: "a := C{n: 1}\nb := a\nb.n = 2\nif a.n == 1 { return }", now: maybe,
+		control: "a := C{n: 1}\na.n = 2\nif a.n == 1 { return }", still: never},
+	{name: "pointer write stays certain", surface: "go", rest: goCounter,
+		changed: "a := &C{n: 1}\nb := a\nb.n = 2\nif a.n == 1 { return }", now: never,
+		control: "a := C{n: 1}\nb := a\nb.n = 2\nif a.n == 1 { return }", still: maybe},
+	{name: "slice write stays certain", surface: "go",
+		changed: "a := []int{1}\nb := a\nb[0] = 2\nif a[0] == 1 { return }", now: never,
+		control: "a := [2]int{1, 2}\nb := a\nb[0] = 2\nif a[0] == 1 { return }", still: maybe},
+	{name: "unknown type multi-slot write stays uncertain", surface: "go",
+		changed: "a := given()\nb := a\nb.n = 2\nif a.n == 1 { return }", now: maybe,
+		control: "a := &C{n: 1}\nb := a\nb.n = 2\nif a.n == 1 { return }", still: never, controlRest: goCounter},
 	{name: "place after a spread", surface: "py", rest: "def third(a, b, c):\n    assert True\n    return a",
 		changed: "if third(*pair(), 3) == 3:\n    return", now: maybe,
 		control: "if third(3, *pair()) == 3:\n    return", still: always},
@@ -591,4 +642,19 @@ func TestDecidingPartThatWasNotRead(t *testing.T) {
 	// A skip whose row asks for a condition that the call does not show.
 	expect(t, test(func() drafts { return drafts{on("skipif"), on("check", "b")} }), "skip", "truthy b")
 	expect(t, test(func() drafts { return drafts{on("skip"), on("check", "b")} }), "skip")
+}
+
+// TestUsedIteratorDAGBounded verifies that exhausting a diamond-shaped iterator
+// DAG (p = zip(p, p) repeated) stays bounded rather than traversing paths exponentially.
+func TestUsedIteratorDAGBounded(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	b.WriteString("p = zip([1], [2])\n")
+	for range 20 {
+		b.WriteString("p = zip(p, p)\n")
+	}
+	b.WriteString("for _ in p:\n    pass\nfor _ in p:\n    return\n")
+	if got := returned(testOf(t, "py", b.String(), "")); got != never {
+		t.Errorf("exhausted diamond zip DAG: returned %s, want %s", got, never)
+	}
 }
