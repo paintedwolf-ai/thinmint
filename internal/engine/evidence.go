@@ -421,14 +421,18 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
 			continue
 		}
+		// A revision is identified by the changed checks. Its replayed
+		// example illustrates the change but does not identify it.
+		var inputs []*graph.Value
 		if subjectKey == "" {
 			subjectKey = bindingKey(data, f, g.Declaration.Path)
+			inputs = subjectInputs(data)
 		}
 		f.ID = digest(m.Rule.ID, g.ID, subjectKey)
 		f.key = f.ID
 		// An unknown base candidate can lack the resolved inputs. Use
 		// them to distinguish findings only after saving the coarse key.
-		if inputs := subjectInputs(data); len(inputs) > 0 {
+		if len(inputs) > 0 {
 			if key, _ := operandKey(inputs, nil); key != "" {
 				f.ID = digest(f.ID, key)
 			} else {
@@ -474,6 +478,11 @@ func bindingKey(data any, f Finding, path string) string {
 		}
 		return digest("op", canonicalBinding(v.Name), relocate(target, path))
 	case *graph.Value:
+		// Input identity comes from the modeled arguments, independently of
+		// formatting around the call. Keep this first key coarse for unknowns.
+		if v.Origin != nil && v.Name != "" {
+			return digest("val", v.Kind, v.Name)
+		}
 		return digest("val", v.Kind, canonicalBinding(v.Raw))
 	case *graph.Loop:
 		elem := ""
