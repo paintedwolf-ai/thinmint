@@ -184,7 +184,7 @@ func (ps *paths) directory(rule language.ImportPath, from, text string) found {
 			continue
 		}
 		if r.dir == "" {
-			return found{}
+			return found{reason: "the module is replaced from outside the tree"}
 		}
 		if dir := path.Join(r.dir, rest); ps.folders[dir] && !ps.ofAnother(r, dir) {
 			return found{folder: dir}

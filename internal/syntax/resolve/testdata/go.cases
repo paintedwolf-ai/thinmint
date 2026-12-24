@@ -1421,7 +1421,7 @@ require ex.com/dep v1.2.0
 replace ex.com/dep v1.1.0 => ./dep
 
 === replace by a module outside
-is: external ex.com/dep.H
+none: the replacement is outside the tree
 --- a.go
 package m
 
@@ -1444,7 +1444,7 @@ require ex.com/dep v1.2.0
 replace ex.com/dep => ex.com/fork v1.0.0
 
 === replace by a directory outside the tree
-is: external ex.com/dep.H
+none: the replacement is outside the tree
 --- a.go
 package m
 

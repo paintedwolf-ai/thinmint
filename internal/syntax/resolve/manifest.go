@@ -113,7 +113,11 @@ func goModules(dir, data string) []root {
 			continue // or it replaces a version that is not used
 		}
 		r := root{prefix: words[0], replaces: true, within: dir}
-		if to := words[at+1]; strings.HasPrefix(to, "./") || strings.HasPrefix(to, "../") {
+		to := words[at+1]
+		if to == r.prefix && at+2 < len(words) {
+			continue // only the version changes
+		}
+		if to == "." || to == ".." || strings.HasPrefix(to, "./") || strings.HasPrefix(to, "../") {
 			if to = path.Join(dir, to); to != ".." && !strings.HasPrefix(to, "../") {
 				r.dir = to
 			}
