@@ -665,6 +665,25 @@ def test_dead_after_return_with_conftest():
 			want: "unknown",
 		},
 		{
+			name: "skipped test with unreferenced local helper clears T409",
+			files: map[string]string{
+				"app.py": prod,
+				"test_vary.py": `
+import pytest
+from app import fetch
+
+@pytest.mark.skip(reason="disabled")
+def test_skipped_unreferenced():
+    def check_legacy():
+        headers = fetch("/none")
+        assert "Vary" not in headers
+
+    assert fetch("/set")["Vary"] == ["Cookie"]
+`,
+			},
+			want: "clear",
+		},
+		{
 			name: "dead check after return in repeated helper still matches T409",
 			files: map[string]string{
 				"app.py": prod,
