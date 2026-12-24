@@ -136,7 +136,7 @@ const (
 )
 
 // An unpaired finding cannot establish a change if the opposite
-// revision has the same binding but either input comparison ran out.
+// revision has the same binding but either input lacks a stable identity.
 func uncertainInputs(f Finding, other *Group) bool {
 	if other == nil {
 		return false
