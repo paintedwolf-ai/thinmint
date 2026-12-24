@@ -39,7 +39,8 @@ type LifecycleRow struct {
 	Asks     []Source `doc:"asks"`     // the names of providers that the test needs without a parameter
 	Searched []string `doc:"searched"` // class, file, or a file name to look for in each directory outward
 	Shared   bool     `doc:"shared"`
-	Provides string   `doc:"provides"` // the provided value, whose members have rows
+	Captures []string `doc:"captures" oneof:"stdout stderr"` // streams the provider makes available to the test
+	Provides string   `doc:"provides"`                       // the provided value, whose members have rows
 
 	Marks   *Marks                 `doc:"marks"`
 	Rows    *Rows                  `doc:"rows"`
@@ -169,6 +170,7 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{(r.Matched != "" || r.Provides != "") && r.Through == "", "matched and provides need through"},
 		{r.Searched != nil && r.Matched != "name" && r.Asks == nil, "searched needs matched: name, or asks"},
 		{(r.Asks != nil || r.Marks != nil) && r.By != "annotation", "asks and marks belong to an annotation"},
+		{r.Captures != nil && (r.Registers != "provider" || r.Through != "parameter" || r.Matched != "name"), "captures requires a named parameter provider"},
 		{r.Shared && r.Registers != "provider", "only a provider is shared"},
 	} {
 		if f.found {
