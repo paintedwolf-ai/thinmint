@@ -219,7 +219,15 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 		for _, check := range test.Checks {
 			key := revisionCheckKey(check)
 			if key == "" {
-				return nil, false
+				// Empty sides need no matching. Otherwise the comparison
+				// remains open, but facts about either revision still hold.
+				c.keys = nil
+				c.uncertainChecks = len(before.Checks) != 0 && len(after.Checks) != 0
+				if !c.uncertainChecks {
+					c.removed, c.added = before.Checks, after.Checks
+				}
+				c.uncertainValues = !after.Skipped && len(before.Checks) > 0
+				return c, true
 			}
 			c.keys[check] = key
 		}
@@ -267,29 +275,29 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 func revisionCheckKey(c *graph.Check) string {
 	parts := []string{c.Kind, c.Variant}
 	remaining := 4096
-	var add func(*graph.Value, int) bool
-	add = func(v *graph.Value, depth int) bool {
+	var add func(*graph.Value) bool
+	add = func(v *graph.Value) bool {
 		remaining--
-		if remaining < 0 || depth > 16 || v == nil {
+		if remaining < 0 || v == nil {
 			return false
 		}
 		raw := ""
-		if v.Name == "" || len(v.Args) == 0 && v.Receiver == nil {
+		if v.Name == "" && !v.IndexAccess || len(v.Args) == 0 && v.Receiver == nil {
 			raw = v.Raw
 		}
 		parts = append(parts, v.Kind, v.Name, raw, strconv.Itoa(len(v.Args)), strconv.FormatBool(v.Receiver != nil))
-		if v.Receiver != nil && !add(v.Receiver, depth+1) {
+		if v.Receiver != nil && !add(v.Receiver) {
 			return false
 		}
 		for _, arg := range v.Args {
-			if !add(arg, depth+1) {
+			if !add(arg) {
 				return false
 			}
 		}
 		return true
 	}
 	for _, operand := range c.Operands {
-		if !add(operand, 0) {
+		if !add(operand) {
 			return ""
 		}
 	}

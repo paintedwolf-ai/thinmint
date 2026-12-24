@@ -26,6 +26,22 @@ rules:
     witness: revision_pair
     risk: A former boundary fails.
     advice: Check the boundary.
+  - id: Retained
+    title: No removed checks
+    scope: change
+    severity: low
+    claim: cannot_fail
+    select:
+      from: change.pairs
+      as: pair
+      where:
+        none:
+          from: change.removed
+          as: prior
+          where: {fact: [same, prior, prior]}
+    witness: revision_pair
+    risk: An earlier check remains in force.
+    advice: Verify that the edit preserves the original constraints.
   - id: NoAlternative
     title: No alternative
     scope: change
@@ -63,6 +79,22 @@ rules:
 		}
 		return idx.Open().Tests("test_score.py")[0]
 	}
+	for _, tc := range []struct {
+		doublings int
+		truth     query.Truth
+	}{{3, query.True}, {13, query.Unknown}} {
+		check := strings.Repeat("    x = x + x\n", tc.doublings) + "    assert x > 0\n"
+		a := newArena()
+		c, known := a.delta(read(check), read(check))
+		if !known || c == nil {
+			t.Fatal("lost the revision pair")
+		}
+		tr, err := plan.TraceRule("Retained", "change", a.revision(c), a.fact)
+		if err != nil || len(tr.Bindings) != 1 || tr.Bindings[0].Truth != tc.truth {
+			t.Fatalf("after %d doublings: want %v, got %+v (%v)", tc.doublings, tc.truth, tr, err)
+		}
+	}
+
 	test := func(use, comparison string) *graph.Test {
 		return read("    _ = " + use + "\n    assert x " + comparison + " 0\n")
 	}
@@ -134,11 +166,8 @@ func TestRevisionReceiversAndPolarity(t *testing.T) {
 			t.Fatalf("missing check at depth %d", d)
 		}
 		c, known := newArena().delta(before, after)
-		if d == 2 && (!known || c == nil || len(c.removed) != 1 || len(c.added) != 1) {
-			t.Fatal("failed to distinguish shallow receivers")
-		}
-		if d == 32 && known {
-			t.Fatal("compared truncated receiver chains")
+		if !known || c == nil || len(c.removed) != 1 || len(c.added) != 1 {
+			t.Fatalf("failed to distinguish receivers at depth %d", d)
 		}
 	}
 	for _, expr := range []string{"n.value - 1", "n.value + 2"} {

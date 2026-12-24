@@ -10,6 +10,9 @@ import (
 // A revision pair or a replayed value demonstrates an edit. Keep duplicate
 // checks and distinguish removal from addition, independent of source order.
 func (c *change) key() string {
+	if c.keys == nil {
+		return digest("revision", string(c.before.DeclarationHash[:]), string(c.after.DeclarationHash[:]))
+	}
 	var parts []string
 	for _, check := range c.removed {
 		parts = append(parts, digest("removed", c.keys[check]))

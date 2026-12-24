@@ -153,12 +153,19 @@ func TestRevisionProjectionIdentity(t *testing.T) {
 	for _, check := range []struct{ name, goCheck, pyCheck string }{
 		{"field", ".Status != 200", ".status == 200"},
 		{"expression", ".Status / 100 != 2", ".status // 100 == 2"},
+		{"index", `["status"] != 200`, `["status"] == 200`},
 	} {
-		t.Run(check.name, func(t *testing.T) { checkProjection(t, check.goCheck, check.pyCheck) })
+		t.Run(check.name, func(t *testing.T) { checkProjection(t, check.goCheck, check.pyCheck, check.name == "index") })
 	}
 }
 
-func checkProjection(t *testing.T, goCheck, pyCheck string) {
+func checkProjection(t *testing.T, goCheck, pyCheck string, index bool) {
+	goLib := "package lib\ntype Response struct{ Status int }\nfunc fetch(i int) Response {return Response{Status:200}}\n"
+	pyLib := "class Response:\n    status = 200\ndef fetch(i):\n    return Response()\n"
+	if index {
+		goLib = "package lib\nfunc fetch(i int) map[string]int {return map[string]int{\"status\":200}}\n"
+		pyLib = "def fetch(i): return {'status':200}\n"
+	}
 	files := func(first int, alias bool) map[string]string {
 		g := "package lib\nimport \"testing\"\nfunc TestStatus(t *testing.T){\n"
 		p := "from lib import fetch\ndef test_status():\n"
@@ -182,8 +189,8 @@ func checkProjection(t *testing.T, goCheck, pyCheck string) {
 			p += "    assert " + receiver + pyCheck + "\n"
 		}
 		return map[string]string{
-			"lib.go":      "package lib\ntype Response struct{ Status int }\nfunc fetch(i int) Response {return Response{Status:200}}\n",
-			"lib.py":      "class Response:\n    status = 200\ndef fetch(i):\n    return Response()\n",
+			"lib.go":      goLib,
+			"lib.py":      pyLib,
 			"lib_test.go": g + "}\n",
 			"test_lib.py": p,
 			"policy.yaml": removedCheckPolicy,
@@ -256,5 +263,52 @@ func TestRevisionBypassIdentity(t *testing.T) {
 			}
 			seen[id] = true
 		}
+	}
+}
+
+func TestRevisionCompleteLoss(t *testing.T) {
+	files := func(edited bool) map[string]string {
+		g := "package p\nimport \"testing\"\n"
+		p := "import pytest\nfrom lib import one\n"
+		for _, name := range []string{"Sum", "Double", "Skipped", "Kept"} {
+			g += "func Test" + name + "(t *testing.T){\n"
+			p += "def test_" + name + "():\n"
+			if edited && name == "Skipped" {
+				g += "t.Skip()\n"
+				p += "    pytest.skip()\n"
+			}
+			g += "x := one()\n"
+			p += "    x = one()\n"
+			want := "8192"
+			if name == "Sum" {
+				want = "18"
+				g += strings.Repeat("x = x + one()\n", 17)
+				p += strings.Repeat("    x = x + one()\n", 17)
+			} else {
+				g += strings.Repeat("x = x + x\n", 13)
+				p += strings.Repeat("    x = x + x\n", 13)
+			}
+			if edited && (name == "Sum" || name == "Double") {
+				g += "_ = x\n"
+			} else {
+				g += "if x != " + want + " { t.Fatal() }\n"
+				p += "    assert x == " + want + "\n"
+			}
+			g += "}\n"
+		}
+		return map[string]string{"lib.go": "package p\nfunc one() int {return 1}\n", "lib.py": "def one(): return 1\n", "lib_test.go": g, "test_lib.py": p}
+	}
+	r := scanRevisions(t, files(false), files(true), "T502", "T503")
+	want := map[string]string{"TestSum": "T502", "TestDouble": "T502", "TestSkipped": "T503", "test_Sum": "T502", "test_Double": "T502", "test_Skipped": "T503"}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if want[g.Test] != f.Rule.ID {
+				t.Errorf("unexpected %s on %s", f.Rule.ID, g.Test)
+			}
+			delete(want, g.Test)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing %v", want)
 	}
 }

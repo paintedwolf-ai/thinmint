@@ -31,6 +31,7 @@ type change struct {
 	before, after   *graph.Test
 	removed, added  []*graph.Check
 	keys            map[*graph.Check]string
+	uncertainChecks bool
 	uncertainValues bool
 	alternatives    []*graph.Value
 }
@@ -378,6 +379,9 @@ func (a *arena) revision(c *change) fields {
 	n.Fields["before"], n.Fields["after"] = a.wrap(c.before), a.wrap(c.after)
 	n.Fields["removed"], n.Fields["added"] = many(a, c.removed), many(a, c.added)
 	n.Fields["values"] = many(a, c.alternatives)
+	if c.uncertainChecks {
+		incomplete(n, "removed", "added", "losses")
+	}
 	if c.uncertainValues {
 		incomplete(n, "values")
 	}
