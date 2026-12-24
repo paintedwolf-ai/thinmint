@@ -1890,6 +1890,11 @@ function under a patch and check that the result is 10.
 - **Unknown** (`unknown`). The patch target comes from an unavailable settings
   module. The analyzer cannot tell whether the patch replaces `shop.price`.
 
+T609 concerns the individual call. Another call outside the patch can exercise
+the real implementation. The [delegation pair](../internal/graph/conformance/pairs/patch-delegation.txt)
+shows how a callback can invoke the original. A production summary can hide
+that delegation, so it cannot establish that a double supplied the result.
+
 The [pair checker](../internal/graph/conformance/pairs_test.go) requires
 disjoint outcomes for the positive and control. An unknown case cannot accept
 a match. If the language always settles the meaning, give the reason in

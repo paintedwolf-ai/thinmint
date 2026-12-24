@@ -3154,7 +3154,7 @@ rules:
       - fact: [production, op]
   witness: paired_slice
   risk: This call uses a substitute. Checks of its result can pass even if the original implementation would return a wrong value.
-  advice: To check the implementation, call it outside the patch and replace only its dependencies.
+  advice: If this call should exercise the implementation, patch only its dependencies.
   examples:
   - name: py_match
     surface: py
