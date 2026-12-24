@@ -126,7 +126,8 @@ func TestWriteWithUncertainTarget(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			op := &graph.Operation{Span: graph.Span{Line: 4}, Name: "update", Production: true, Discarded: true, Effects: []*graph.Effect{effect}}
-			test := &graph.Test{Name: "test_update", Lang: "py", Operations: []*graph.Operation{op}}
+			path := &graph.Path{Operations: []*graph.Operation{op}}
+			test := &graph.Test{Name: "test_update", Lang: "py", Operations: path.Operations, Paths: []*graph.Path{path}}
 			a := newArena()
 			a.wrap(test)
 			gaps := attributeEntityUnknowns(a, test, inspectItem{kind: "Operation", raw: op})
