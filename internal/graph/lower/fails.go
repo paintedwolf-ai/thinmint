@@ -21,6 +21,12 @@ func (b *summarizer) throwing(n syntax.Node) (out []thrown, leaves bool) {
 	switch n.Kind() {
 	case syntax.Lambda, syntax.Function, syntax.Class, syntax.Try:
 		return nil, false
+	case syntax.Arm:
+		if test := n.One(syntax.PartTest); test.Valid() {
+			if c, ok := b.Constant(test); ok && c.Literal.Complete && c.Literal.Form == "bool" && c.Literal.Value == "false" {
+				return nil, false
+			}
+		}
 	case syntax.Exit:
 		if n.Attr(syntax.AttrForm) != byThrow {
 			return nil, true

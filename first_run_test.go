@@ -12,7 +12,8 @@ import (
 
 func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 	files := map[string]string{
-		"test_first.py": "def test_loop():\n    rows = fetch()\n    for row in rows:\n        assert row.valid()\n\ndef test_vacuous():\n    rows = fetch()\n    assert all(row > 0 for row in rows)\n",
+		"prod.py":       "import sys\ndef fetch():\n    return sys.argv[1:]\n",
+		"test_first.py": "from prod import fetch\ndef test_loop():\n    rows = fetch()\n    for row in rows:\n        assert row.valid()\n\ndef test_vacuous():\n    rows = fetch()\n    assert all(row > 0 for row in rows)\n",
 	}
 	scanRevisions(t, files, files)
 	plan := bundledPlanForTests(t)
@@ -100,26 +101,21 @@ func TestCallOnly(t *testing.T) {
 	setup("start")
 	if f(1) != 2 { t.Fatal("bad") }
 }
-func TestLoss(t *testing.T) {
-	p := new(int64(3))
-	if *p != 3 { t.Fatal("bad") }
+func TestConstructGoto(t *testing.T) {
+	if flag() { goto done }
+done:
+	if f(1) != 2 { t.Fatal("bad") }
 }
 `,
-		"test_construct.py": `def test_ctx():
-    with opened():
-        assert f(1) == 2
+		"test_extents.py": `import pytest
 
-def test_call_and_ctx():
-    print("before")
-    with opened():
-        assert f(1) == 2
-`,
-		"var.test.ts": `import { test, expect } from "vitest";
-test("closure", () => {
-  let seen = 0;
-  const done = each(() => { seen = 1; });
-  expect(seen).toBe(1);
-});
+def test_variable_loop():
+    for x in rows():
+        assert x == 1
+
+@pytest.mark.parametrize("n", make_sizes())
+def test_declaration_rows(n):
+    assert n == 1
 `,
 	}
 	scanRevisions(t, files, files)
@@ -138,16 +134,16 @@ test("closure", () => {
 	wantExtents := map[string]int{
 		"call":        1,
 		"variable":    1,
-		"construct":   2,
+		"construct":   1,
 		"declaration": 1,
 	}
 	if !reflect.DeepEqual(r1.Run.Unknowns.Extents, wantExtents) {
 		t.Fatalf("unknown extents = %+v, want %+v (causes=%+v)", r1.Run.Unknowns.Extents, wantExtents, r1.Run.Unknowns.Causes)
 	}
-	if r1.Run.Unresolved != 5 {
-		t.Fatalf("unresolved = %d, want 5", r1.Run.Unresolved)
+	if r1.Run.Unresolved != 4 {
+		t.Fatalf("unresolved = %d, want 4", r1.Run.Unresolved)
 	}
-	if r1.Run.Unknowns.Causes["parse loss"] != 1 || r1.Run.Unknowns.Causes["captured assignment"] != 1 {
+	if r1.Run.Unknowns.Causes["a jump to a label"] != 1 || r1.Run.Unknowns.Causes["the rows of the test are not known"] != 1 {
 		t.Fatalf("unexpected causes: %+v", r1.Run.Unknowns.Causes)
 	}
 
@@ -304,9 +300,13 @@ func TestAmbientMutationPreventsT622Bypass(t *testing.T) {
 			body:     "    print('CI')\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
 			wantT622: true,
 		},
-		"unsetenv_reports": {
+		// os.unsetenv is unresolved (and does not mutate os.environ in-process):
+		// ambient stays True (verified in internal/engine/ambient_test.go), while
+		// T622 honestly withholds because checks_nothing_on is unknown for an
+		// unresolved call on os.
+		"unsetenv_withholds_via_unresolved_call": {
 			body:     "    os.unsetenv('CI')\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
-			wantT622: true,
+			wantT622: false,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

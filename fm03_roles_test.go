@@ -1151,7 +1151,8 @@ def raise_shadowed(x):
 			src: `import pytest
 from helpers import parse_cfg, work
 
-def test_case(raw):
+def test_case():
+    raw = "a"
     with pytest.raises(ValueError):
         cfg = parse_cfg(raw)
         work(cfg)
@@ -1317,7 +1318,7 @@ def test_case():
 `,
 			wantT627:  false,
 			wantT626:  false,
-			wantTruth: query.Unknown,
+			wantTruth: query.False,
 		},
 		{
 			name: "broad Exception contract fires T626 and T627 for two failing calls",
@@ -1443,15 +1444,15 @@ def test_case():
 			name string
 			call string
 		}{
-			{name: "async_always_fail", call: "async_always_fail(raw)"},
-			{name: "gen_always_fail", call: "gen_always_fail(raw)"},
+			{name: "async_always_fail", call: `async_always_fail("x")`},
+			{name: "gen_always_fail", call: `gen_always_fail("x")`},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				rep := lossScan(t, nil, map[string]string{
 					"helpers.py": helpers,
 					"test_case.py": fmt.Sprintf(`from helpers import %s
 
-def test_case(raw):
+def test_case():
     obj = %s
     assert True
 `, tc.name, tc.call),
