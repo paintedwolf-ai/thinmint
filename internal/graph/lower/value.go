@@ -224,7 +224,11 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 		return w.supply(n.Name())
 	}
 	if id.Binding == (resolve.Binding{}) {
-		v := w.made(n, "id")
+		kind := "id"
+		if w.isTypeIdentity(id) {
+			kind = "type"
+		}
+		v := w.made(n, kind)
 		w.declared(v, id, nil)
 		return v
 	}
@@ -302,7 +306,11 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 		v.Unknown = v.Unknown || w.replaced && id.Decl.Valid() && !id.Decl.Has(syntax.IsConstant)
 		return v
 	}
-	v := w.made(n, "id")
+	kind := "id"
+	if w.isTypeIdentity(id) {
+		kind = "type"
+	}
+	v := w.made(n, kind)
 	if loss := lossInBinding(id); loss.Valid() {
 		v.Unknown = true
 		w.test.Lose()
@@ -311,6 +319,20 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	w.declared(v, id, nil)
 	w.dependsOnMachine(v, n)
 	return v
+}
+
+func (w *state) isTypeIdentity(id resolve.Identity) bool {
+	if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
+		return true
+	}
+	if id.Outcome == resolve.External && id.Module != "" {
+		full := id.Module
+		if len(id.Members) > 0 {
+			full += w.rules.NamePath.Separator + strings.Join(id.Members, w.rules.NamePath.Separator)
+		}
+		return len(w.rules.ValueTypes[full]) > 0
+	}
+	return false
 }
 
 // lossInBinding returns the first syntax.Loss inside the binding that declares

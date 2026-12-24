@@ -40,23 +40,23 @@
 | T502 Checks disappeared | yes | yes |
 | T503 New skip | yes | yes |
 | T504 Some checks disappeared | yes | yes |
-| T602 Mock echo | no: Go Testify mock Return arguments are interpreted by each mock method implementation rather than directly bound to call results. | yes |
+| T602 Mock echo | no: no modeled double configures a direct return value | yes |
 | T605 Copied oracle | yes | yes |
 | T606 Mirrored computation | yes | yes |
-| T608 Checked value comes from an unconfigured double | no: Go mocks do not synthesize unconfigured auto-returning members. | yes |
-| T609 Subject is replaced by a double | no: Go does not support runtime function patching. | yes |
+| T608 Checked value comes from an unconfigured double | no: no modeled double creates unconfigured members automatically | yes |
+| T609 Subject is replaced by a double | no: no modeled patch operation replaces a binding | yes |
 | T612 Overwritten result | yes | yes |
 | T613 Unchecked write | yes | yes |
 | T614 Only the input is asserted | yes | yes |
 | T621 Checks depend on a nonempty iteration | yes | yes |
 | T622 Conditional bypass | yes | yes |
 | T623 A result can bypass its own equality check | yes | yes |
-| T624 Caught failure | no: Go testing and Testify checks record failure rather than throwing exceptions. | yes |
+| T624 Caught failure | no: no modeled throwing check or exception handler | yes |
 | T625 Universal predicates accept an empty input | yes | yes |
 | T626 Any failure satisfies the expectation | yes | yes |
 | T633 Degenerate result | yes | yes |
 | T635 Tolerance admits a different answer | yes | yes |
-| T638 Iteration can stop before the expected items | no: Go has no built-in truncating zip iterator. | yes |
+| T638 Iteration can stop before the expected items | no: no modeled truncating iterator | yes |
 | T648 Same argument passes every case | yes | yes |
 | T651 Expected result loses independence | yes | yes |
 | T652 New successful bypass | yes | yes |
@@ -65,7 +65,7 @@
 | T660 Lookup supplies its own positive cases | yes | yes |
 | T661 Membership in the iterated collection | yes | yes |
 | T681 Repeating one element satisfies the checks | yes | yes |
-| T701 Result and fields checked only by type | no: Go is statically typed and has no dynamic type-only field check. | no: Python builtin type names in isinstance checks do not carry type provenance for independent_expectation. |
+| T701 Result and fields checked only by type | no: no modeled dynamic type check | yes |
 | T702 Only execution is checked | yes | yes |
 | T703 Strongest check is presence, type or size | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->

@@ -84,13 +84,6 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 // concrete unresolved behavior. It excuses no wrong answer, and it ends when
 // the answer holds.
 var waiting = map[string]string{
-	"T307 py_boundary_match":                      "unresolved return type of a function without a declared type",
-	"T307 py_boundary_control":                    "unresolved return type of a function without a declared type",
-	"T307 py_suffix_match":                        "unresolved return type of a function without a declared type",
-	"T405 py_nonempty_prefix_control":             "unresolved return type of a function without a declared type",
-	"T602 py_other_value_control":                 "module-scoped test double created outside the test body",
-	"T602 py_swapped_match":                       "module-scoped test double created outside the test body",
-	"T621 py_call_match":                          "method call on an unknown value",
 	"go reaches no longer a member":               "prior value of a struct member after reassignment",
 	"go/T409/behind a call that panics":           "missing semantic: modeling recover() return value in deferred panic handlers",
 	"py/T608/set where a type fixes the members":  "fixed member set declared by a type",

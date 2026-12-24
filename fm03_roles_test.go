@@ -363,13 +363,34 @@ rules:
 			}
 		}
 
-		// Multi-exit control: first operation already has multiple failure exits alongside another operation.
-		// Evidence must follow the actual winning proof (multi_failure_exit on multi_fail -> second raise at line 4).
-		multiRep := lossScan(t, nil, map[string]string{
+		// Single-call multi-exit control: T626 requires genuinely distinct fallible operations
+		// in the expected-failure block, so a single call with multiple internal raise branches clears.
+		singleMultiRep := lossScan(t, nil, map[string]string{
 			"helpers.py": `def multi_fail(x):
     if x < 0:
         raise ValueError("neg")
     raise RuntimeError("other")
+`,
+			"test_multi.py": `import pytest
+from helpers import multi_fail
+
+def test_single_multi():
+    with pytest.raises(Exception):
+        multi_fail(1)
+`,
+		})
+		if got := findRuleFinding(singleMultiRep, "T626"); got != nil {
+			t.Fatalf("expected single call with multiple internal raises to clear T626, got %+v", got)
+		}
+
+		// Multi-exit alongside a second fallible operation still fires T626 on the two distinct operations.
+		multiRep := lossScan(t, nil, map[string]string{
+			"helpers.py": `def multi_fail(x):
+    if x < 0:
+        raise ValueError("neg")
+    if x == 0:
+        raise RuntimeError("zero")
+    return x
 `,
 			"test_multi.py": `import pytest
 from helpers import multi_fail
@@ -381,11 +402,8 @@ def test_multi_alongside_other():
 ` + failingPy,
 		})
 		fMulti := findRuleFinding(multiRep, "T626")
-		if fMulti == nil || fMulti.Witness == nil || fMulti.Witness.Value != "multi_fail second failure exit" {
-			t.Fatalf("expected multi-exit winning proof witness 'multi_fail second failure exit', got %+v", fMulti)
-		}
-		if !hasRelatedSpan(fMulti, "helpers.py", 4) {
-			t.Fatalf("expected multi-exit Related to contain helpers.py:4, got %+v", fMulti.Related)
+		if fMulti == nil || fMulti.Witness == nil || fMulti.Witness.Value != "multi_fail; work" {
+			t.Fatalf("expected competing-operation witness 'multi_fail; work', got %+v", fMulti)
 		}
 
 		// Proof-scope control 1: predicate proves an extra outside fallible call BEFORE the
