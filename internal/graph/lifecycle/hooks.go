@@ -412,6 +412,13 @@ func (s *Scan) SharedWrites(h Hook, owner *syntax.Tree) (map[resolve.Binding]boo
 			files = s.sight(t).beside[path.Dir(t.Path())]
 		}
 		var bodies []syntax.Node
+		seen := map[syntax.Node]bool{h.Body: true}
+		include := func(body syntax.Node) {
+			if !seen[body] {
+				seen[body] = true
+				bodies = append(bodies, body)
+			}
+		}
 		for _, f := range files {
 			if t.Surface().Rules.ImportPath.TestOnly(t.Path()) && !f.Surface().Rules.ImportPath.TestOnly(f.Path()) {
 				continue
@@ -422,24 +429,50 @@ func (s *Scan) SharedWrites(h Hook, owner *syntax.Tree) (map[resolve.Binding]boo
 			}
 			for _, u := range open {
 				if !u.Settled() {
-					bodies = append(bodies, u.Declaration)
+					include(u.Declaration)
 				}
 			}
 			for _, test := range tests {
-				if !slices.ContainsFunc(test.Before, func(b Hook) bool { return b.Body == h.Body }) {
-					continue
-				}
-				bodies = append(bodies, test.Body)
-				for _, hooks := range [][]Hook{test.Before, test.After} {
-					for _, hook := range hooks {
-						if !hook.Shared {
-							bodies = append(bodies, hook.Body)
-						}
-					}
-				}
+				test.afterSetup(h.Body, include)
 			}
 		}
 		return s.program.TestWrites(bodies)
 	}))
 	return writes.(func() (map[resolve.Binding]bool, bool))()
+}
+
+// afterSetup visits the code that a sibling can run after setup. A provider
+// may resolve its inputs differently in another test, so visit the input
+// graph once per test even when the provider body has already been included.
+func (t *Test) afterSetup(setup syntax.Node, include func(syntax.Node)) {
+	at := slices.IndexFunc(t.Before, func(h Hook) bool { return h.Body == setup })
+	if at < 0 {
+		return
+	}
+	seen := map[syntax.Node]bool{}
+	var inputs func([]Input)
+	inputs = func(list []Input) {
+		for _, in := range list {
+			if !in.Provider.Valid() || seen[in.Provider] {
+				continue
+			}
+			seen[in.Provider] = true
+			if body := callableOf(in.Provider).body(); body.Valid() {
+				include(body)
+			} else {
+				include(in.Provider)
+			}
+			inputs(in.Inputs)
+		}
+	}
+	include(t.Body)
+	inputs(t.Inputs)
+	for _, hooks := range [][]Hook{t.Before[at+1:], t.After} {
+		for _, hook := range hooks {
+			if hook.Body != setup {
+				include(hook.Body)
+				inputs(hook.Inputs)
+			}
+		}
+	}
 }
