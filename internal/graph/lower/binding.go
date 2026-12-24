@@ -293,8 +293,37 @@ func (b binder) write(object *graph.Value, name string, v *graph.Value) {
 	}
 	by := cmp.Or(v, object)
 	spread{&b.state}.loseInside(b.someOf[object], by, map[*graph.Value]bool{})
+	if b.sharedByValue(object) {
+		old := b.now.env.get(b.memberSlot(object, name))
+		deps := slices.DeleteFunc([]*graph.Value{v, old}, func(x *graph.Value) bool { return x == nil })
+		v = b.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+	}
 	object = spread{&b.state}.renew(object, by, entries)
 	b.set(b.memberSlot(object, name), v)
+}
+
+// sharedByValue reports whether object may be copied by value and is currently
+// held in more than one live slot. Writing a member of such an object leaves
+// the member uncertain rather than mutating every copy certainly.
+func (w *state) sharedByValue(object *graph.Value) bool {
+	if len(w.rules.ValueCopies) == 0 {
+		return false
+	}
+	if object.Kind == collectionKind && !w.copied(object) {
+		return false
+	}
+	var first *slot
+	for _, h := range w.holders[object] {
+		if h.root != object || h.slot.over() || w.now.env.kept(h.slot) != h.root {
+			continue
+		}
+		if first == nil {
+			first = h.slot
+		} else if h.slot != first {
+			return true
+		}
+	}
+	return false
 }
 
 func (b binder) bindPattern(p syntax.Node, v *graph.Value) {
