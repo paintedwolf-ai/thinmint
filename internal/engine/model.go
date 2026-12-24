@@ -205,6 +205,8 @@ func (a *arena) wrap(x any) *node {
 		var handlerChecks []*graph.Check
 		if v.Handler != nil {
 			handlerChecks = v.Handler.Checks
+		} else if v.ExpectedBy != nil {
+			handlerChecks = []*graph.Check{v.ExpectedBy}
 		}
 		n.Fields["handler_checks"] = many(a, handlerChecks)
 	case *graph.Unknown:
