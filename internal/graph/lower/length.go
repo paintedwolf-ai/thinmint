@@ -15,6 +15,9 @@ func (w *knowledge) builtinSizeReceiver(v *graph.Value) bool {
 	if v == nil || v.Unknown {
 		return false
 	}
+	if op := v.Origin; op != nil && !op.Unknown && op.Returned != nil {
+		v = op.Returned
+	}
 	l := w.about[v].literal
 	return v.Kind == collectionKind || l != nil && l.Form == "text"
 }
