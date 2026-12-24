@@ -468,9 +468,35 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 	}
 }
 
-func TestReflexiveSubject(t *testing.T) {
+func TestScalarEvidence(t *testing.T) {
 	files := map[string]string{
+		"compare.py": `def positive(n) -> int:
+    return n > 0
+
+def forwarded(n):
+    return positive(n)
+
+def count() -> int:
+    return 3
+`,
 		"test_compare.py": `from remote import read
+from compare import positive, forwarded, count
+
+def test_declared():
+    x = positive(3)
+    assert x == x
+
+def test_forwarded():
+    x = forwarded(3)
+    assert x == x
+
+def test_count():
+    x = count()
+    assert x == x
+
+def test_comparison():
+    x = 3 > 0
+    assert x == x
 
 def test_result():
     x = read()
@@ -482,6 +508,19 @@ def test_length():
 
 def test_text():
     x = "online"
+    assert x == x
+
+def test_integer():
+    x = 7
+    y = x
+    assert x == y
+
+def test_function():
+    x = lambda: 1
+    assert x == x
+
+def test_list():
+    x = [1]
     assert x == x
 
 def test_float():
@@ -500,25 +539,50 @@ func TestLength(t *testing.T) {
     x := len(remote.Read())
     if x != x { t.Error("unexpected") }
 }
+func TestCount(t *testing.T) {
+    x := count()
+    if x != x { t.Error("unexpected") }
+}
 func TestBoolean(t *testing.T) {
     x := ready()
     if x != x { t.Error("unexpected") }
 }
 `,
-		"compare.go": "package sample\nfunc ready() bool { return true }\n",
+		"compare.go": "package sample\nfunc ready() bool { return true }\nfunc count() int { return 3 }\n",
 	}
-	const reflexive = "{call: [value.reflexive, x.subject]}"
-	got := scanProbes(t, files,
-		probeRule("PRESENT", "test.checks", "{fact: [check_operator, x, equal]}"),
-		probeRule("HOLDS", "test.checks", reflexive),
-		probeRule("DENIED", "test.checks", "{not: "+reflexive+"}"))
-	for name, want := range map[string]string{
-		"test_result": "unknown", "TestResult": "unknown",
-		"test_length": "true", "TestLength": "true",
-		"test_text": "true", "TestBoolean": "true", "test_float": "false",
-	} {
-		if truth := truthOf(got[name]); truth != want {
-			t.Errorf("%s: got %s, want %s", name, truth, want)
-		}
+	ops := [...]string{"text", "number", "boolean", "value.proven_reflexive_scalar"}
+	want := map[string][len(ops)]string{
+		"test_result":     {"unknown", "unknown", "unknown", "unknown"},
+		"TestResult":      {"unknown", "unknown", "unknown", "unknown"},
+		"test_comparison": {"unknown", "unknown", "unknown", "unknown"},
+		"test_declared":   {"false", "true", "unknown", "unknown"},
+		"test_forwarded":  {"false", "true", "unknown", "unknown"},
+		"test_count":      {"false", "true", "false", "false"},
+		"TestCount":       {"false", "true", "false", "false"},
+		"test_length":     {"false", "true", "false", "true"},
+		"TestLength":      {"false", "true", "false", "true"},
+		"test_text":       {"true", "false", "false", "true"},
+		"TestBoolean":     {"false", "false", "true", "true"},
+		"test_integer":    {"false", "true", "false", "true"},
+		"test_float":      {"false", "true", "false", "false"},
+		"test_list":       {"false", "false", "false", "false"},
+		"test_function":   {"false", "false", "false", "false"},
+	}
+	for i, op := range ops {
+		t.Run(op, func(t *testing.T) {
+			condition := "{fact: [" + op + ", x.subject]}"
+			if op == "value.proven_reflexive_scalar" {
+				condition = "{call: [value.proven_reflexive_scalar, x.subject]}"
+			}
+			got := scanProbes(t, files,
+				probeRule("PRESENT", "test.checks", "{fact: [check_operator, x, equal]}"),
+				probeRule("HOLDS", "test.checks", condition),
+				probeRule("DENIED", "test.checks", "{not: "+condition+"}"))
+			for name, answers := range want {
+				if truth := truthOf(got[name]); truth != answers[i] {
+					t.Errorf("%s: got %s, want %s", name, truth, answers[i])
+				}
+			}
+		})
 	}
 }

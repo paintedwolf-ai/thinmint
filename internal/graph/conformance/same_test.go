@@ -187,7 +187,7 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 	}
 	t404, t406 := findRule("T404"), findRule("T406")
 
-	// Typed text values satisfy value.reflexive, so T404/T406 exercise same directly:
+	// Typed text values satisfy value.proven_reflexive_scalar, so T404/T406 exercise same directly:
 	// unchanged aliases match, definite replacement clears, and sibling-Was / diamond-join
 	// uncertain writes abstain (unknown) instead of firing or clearing as distinct.
 	cases := []struct {

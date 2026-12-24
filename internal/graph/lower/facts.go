@@ -99,6 +99,7 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 	case among("integer", "float", "number", "bool"):
 		v.Type = "number"
 	}
+	v.NumberMayBeBool = v.Type == graph.NumberType && slices.Contains(kinds, "bool")
 	if t.Valid() && t.Kind() == syntax.Type && !t.Has(syntax.IsNullable) && w.rules.ScopeTypes == language.Decl {
 		switch t.Attr(syntax.AttrForm) {
 		case "list", "array":
