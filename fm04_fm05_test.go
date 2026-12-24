@@ -235,7 +235,7 @@ rules:
 			name:          "unrelated_call_arguments",
 			file:          "test_args.py",
 			testName:      "test_args",
-			src:           "def test_args():\n    a = make_a()\n    b = make_b()\n    unknown_call(a)\n    assert b == 1\n",
+			src:           "def make_a():\n    return 1\ndef make_b():\n    return 2\ndef test_args():\n    a = make_a()\n    b = make_b()\n    unknown_call(a)\n    assert b == 1\n",
 			wantYAML:      query.False,
 			wantFactsAttr: false,
 			subjectSubstr: "make_b()",
@@ -244,7 +244,7 @@ rules:
 			name:          "construct_plus_narrow_unreached",
 			file:          "construct_test.go",
 			testName:      "TestConstructPlusNarrow",
-			src:           "package p\nimport \"testing\"\nfunc TestConstructPlusNarrow(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tunknownCall(a)\n\tgo func() { _ = a }()\n\tif b != 1 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			src:           "package p\nimport \"testing\"\nfunc makeA() int { return 1 }\nfunc makeB() int { return 2 }\nfunc TestConstructPlusNarrow(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tunknownCall(a)\n\tif a == 0 { goto done }\ndone:\n\tif b != 1 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			wantYAML:      query.Unknown,
 			wantFactsAttr: false,
 			subjectSubstr: "makeB()",
@@ -332,21 +332,21 @@ rules:
 			name:     "handle_alone",
 			file:     "handle_test.go",
 			testName: "TestHandleAlone",
-			src:      "package p\nimport \"testing\"\nfunc TestHandleAlone(t *testing.T) {\n\tgot := compute(1)\n\tnote(t, \"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			src:      "package p\nimport \"testing\"\nfunc compute(n int) int { return n + 1 }\nfunc TestHandleAlone(t *testing.T) {\n\tgot := compute(1)\n\tnote(t, \"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			want:     query.True,
 		},
 		{
 			name:     "handle_plus_tested_value",
 			file:     "handle_val_test.go",
 			testName: "TestHandlePlusValue",
-			src:      "package p\nimport \"testing\"\nfunc TestHandlePlusValue(t *testing.T) {\n\tgot := compute(1)\n\thelper(t, got)\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			src:      "package p\nimport \"testing\"\nfunc compute(n int) int { return n + 1 }\nfunc TestHandlePlusValue(t *testing.T) {\n\tgot := compute(1)\n\thelper(t, got)\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			want:     query.Unknown,
 		},
 		{
 			name:     "construct_unknown",
 			file:     "construct_closed_test.go",
 			testName: "TestConstructClosed",
-			src:      "package p\nimport \"testing\"\nfunc TestConstructClosed(t *testing.T) {\n\tgot := compute(1)\n\tgo func() { _ = got }()\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			src:      "package p\nimport \"testing\"\nfunc compute(n int) int { return n + 1 }\nfunc TestConstructClosed(t *testing.T) {\n\tgot := compute(1)\n\tif got == 0 { goto done }\ndone:\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			want:     query.Unknown,
 		},
 	}
@@ -362,7 +362,7 @@ rules:
 				t.Fatalf("expected 1 check binding, got %d", len(why.Bindings))
 			}
 			if got := why.Bindings[0].Truth; got != tc.want {
-				t.Errorf("%s: complete = %s, want %s", tc.name, got, tc.want)
+				t.Errorf("%s: complete = %s, want %s (decisive=%+v blocking=%+v)", tc.name, got, tc.want, why.Bindings[0].Decisive, why.Bindings[0].Blocking)
 			}
 		})
 	}

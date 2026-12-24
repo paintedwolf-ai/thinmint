@@ -56,20 +56,22 @@ func TestCaughtAssertionPythonHandlerCompatibilityAndRethrow(t *testing.T) {
 	})
 
 	t.Run("assert_false_caught_by_value_error_clears_with_narrow_unknown", func(t *testing.T) {
-		rep := scanBundledForCaught(t, map[string]string{
-			"test_py_narrow.py": `def test_caught_value_error():
+		src := `def test_caught_value_error():
     try:
         assert False
     except ValueError:
         pass
-`,
-		})
-		d := requireSingleTest(t, "py/value_error", rep, true)
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_py_narrow.py": src})
+		requireSingleTest(t, "py/value_error", rep, true)
 		if hasRule(rep, "T624") {
 			t.Errorf("except ValueError must not claim assert False was caught (T624), groups=%+v", rep.Groups)
 		}
-		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-			t.Errorf("expected explicit narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		gt := lowerSingleTest(t, "test_py_narrow.py", src)
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
+				t.Errorf("except ValueError must not catch assert False: paths=%+v", gt.Paths)
+			}
 		}
 	})
 
@@ -134,32 +136,45 @@ func TestCaughtAssertionPathConsumersT628(t *testing.T) {
 }
 
 func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
-	// 1. Explicit matching vs mismatching non-assertion throws preserve narrow-handler uncertainty.
-	for _, tc := range []struct {
-		name string
-		src  string
-	}{
-		{
-			name: "explicit_matching_narrow_value_error",
-			src: `def test_matching_narrow():
+	// 1. Explicit matching vs mismatching non-assertion throws and nested handlers.
+	t.Run("explicit_matching_narrow_value_error", func(t *testing.T) {
+		src := `def test_matching_narrow():
     try:
         raise ValueError("boom")
     except ValueError:
         pass
-`,
-		},
-		{
-			name: "explicit_mismatching_narrow_key_error",
-			src: `def test_mismatching_narrow():
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_nested.py": src})
+		requireSingleTest(t, "explicit_matching_narrow_value_error", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("explicit raise ValueError must not claim T624, groups=%+v", rep.Groups)
+		}
+		gt := lowerSingleTest(t, "test_nested.py", src)
+		if !slices.ContainsFunc(gt.Paths, func(p *graph.Path) bool { return gt.IsPathSuccessful(p) && p.HasCaughtFailure() }) {
+			t.Errorf("matching except ValueError should produce a caught successful path, paths=%+v", gt.Paths)
+		}
+	})
+	t.Run("explicit_mismatching_narrow_key_error", func(t *testing.T) {
+		src := `def test_mismatching_narrow():
     try:
         raise ValueError("boom")
     except KeyError:
         pass
-`,
-		},
-		{
-			name: "nested_inner_mismatch_outer_match_preserves_unknown",
-			src: `def test_nested_narrow_then_broad():
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_nested.py": src})
+		requireSingleTest(t, "explicit_mismatching_narrow_key_error", rep, false)
+		if hasRule(rep, "T624") {
+			t.Errorf("mismatching except KeyError must not claim T624, groups=%+v", rep.Groups)
+		}
+		gt := lowerSingleTest(t, "test_nested.py", src)
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
+				t.Errorf("mismatching except KeyError must not catch ValueError, paths=%+v", gt.Paths)
+			}
+		}
+	})
+	t.Run("nested_inner_mismatch_outer_match_swallows_assertion", func(t *testing.T) {
+		src := `def test_nested_narrow_then_broad():
     try:
         try:
             assert False
@@ -167,20 +182,29 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
             pass
     except AssertionError:
         pass
-`,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			rep := scanBundledForCaught(t, map[string]string{"test_nested.py": tc.src})
-			d := requireSingleTest(t, tc.name, rep, false)
-			if hasRule(rep, "T624") {
-				t.Errorf("%s: narrow handler must stay unknown and not claim T624, groups=%+v", tc.name, rep.Groups)
-			}
-			if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-				t.Errorf("%s: expected narrow exception handler unknown, got Unresolved=%v causes=%+v", tc.name, d.Unresolved, d.Causes)
-			}
-		})
-	}
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_nested.py": src})
+		requireSingleTest(t, "nested_inner_mismatch_outer_match", rep, true)
+		if !hasRule(rep, "T624") {
+			t.Errorf("outer except AssertionError after non-matching inner except ValueError must fire T624, groups=%+v", rep.Groups)
+		}
+	})
+	t.Run("nested_uncertain_inner_handler_preserves_unknown", func(t *testing.T) {
+		src := `def test_nested_unknown_then_broad():
+    try:
+        try:
+            assert False
+        except UnknownErr:
+            pass
+    except AssertionError:
+        pass
+`
+		rep := scanBundledForCaught(t, map[string]string{"test_nested.py": src})
+		d := requireSingleTest(t, "nested_uncertain_inner", rep, true)
+		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "a handler that may not take what is thrown" }) {
+			t.Errorf("uncertain inner handler must record handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		}
+	})
 
 	// 2. Nested broad handlers: inner rethrow caught by outer swallow -> T624;
 	// inner swallow before outer rethrow -> T624; both rethrow -> clears T624.
@@ -360,12 +384,9 @@ def test_shadowed_class():
         pass
 `
 		rep := scanBundledForCaught(t, map[string]string{"test_shadow_cls.py": src})
-		d := requireSingleTest(t, "shadow_cls", rep, true)
+		requireSingleTest(t, "shadow_cls", rep, true)
 		if hasRule(rep, "T624") {
 			t.Errorf("local class AssertionError must not claim builtin assert False was caught, groups=%+v", rep.Groups)
-		}
-		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-			t.Errorf("shadowed AssertionError class must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
 		}
 		gt := lowerSingle(t, "test_shadow_cls.py", src)
 		for _, p := range gt.Paths {
@@ -385,12 +406,15 @@ def test_shadowed_assign():
         pass
 `
 		rep := scanBundledForCaught(t, map[string]string{"test_shadow_assign.py": src})
-		d := requireSingleTest(t, "shadow_assign", rep, true)
+		requireSingleTest(t, "shadow_assign", rep, true)
 		if hasRule(rep, "T624") {
 			t.Errorf("rebound AssertionError must not claim builtin assert False was caught, groups=%+v", rep.Groups)
 		}
-		if !d.Unresolved || !slices.ContainsFunc(d.Causes, func(c engine.Cause) bool { return c.Reason == "narrow exception handler" }) {
-			t.Errorf("rebound AssertionError must record narrow exception handler unknown, got Unresolved=%v causes=%+v", d.Unresolved, d.Causes)
+		gt := lowerSingle(t, "test_shadow_assign.py", src)
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
+				t.Errorf("rebound AssertionError must not produce a successful or caught path")
+			}
 		}
 	})
 
@@ -477,8 +501,8 @@ def test_shadowed_assign():
 		}
 		gt := lowerSingle(t, "test_unres_raise.py", src)
 		for _, p := range gt.Paths {
-			if gt.IsPathSuccessful(p) || p.HasCaughtFailure() {
-				t.Errorf("except Exception on unresolved raise must not produce a successful or caught path")
+			if !p.Unknown && (gt.IsPathSuccessful(p) || p.HasCaughtFailure()) {
+				t.Errorf("except Exception on unresolved raise must not produce a proven successful or caught path: %+v", p)
 			}
 		}
 	})
