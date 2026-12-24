@@ -45,10 +45,19 @@ func (e *env) push() *env {
 // covers says that the tree has a place for a slot of this number.
 func (e *env) covers(at int) bool { return at>>(cellBits*(e.levels+1)) == 0 }
 
+func (e *env) fieldOnly(s *slot) bool {
+	return s.fieldWrites != nil && s.first == nil && e.cell(s).slot == nil
+}
+
 // get is what a slot holds. If code may have changed that, it now is an unknown
 // value.
 func (e *env) get(s *slot) *graph.Value {
 	v, at, lost := e.last(s)
+	// Reading the declaration exposes potential writers. Caching that read
+	// as a stored value would force every following branch to merge it.
+	if v == nil && s.fieldWrites != nil && len(lost) > 0 {
+		return value(lost, s, nil, at)
+	}
 	if v == nil || len(lost) == 0 {
 		return v
 	}
@@ -78,11 +87,12 @@ func (e *env) last(s *slot) (v *graph.Value, at int, lost []pending) {
 			lost = append(lost, l)
 		}
 	}
-	if s.losses != nil {
-		add(s.losses)
-	}
 	for o := s.also; o != nil; o = o.next {
 		add(o.slot)
+	}
+	// Outside calls can affect a field only after this path has a value or a writer.
+	if s.losses != nil && (s.fieldWrites == nil || v != nil || len(lost) > 0) {
+		add(s.losses)
 	}
 	if len(lost) > 1 {
 		slices.SortFunc(lost, func(a, b pending) int { return cmp.Compare(b.at, a.at) })
