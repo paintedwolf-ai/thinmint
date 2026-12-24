@@ -1831,8 +1831,9 @@ rules:
 		// a conditional ambient skip is discovered (not unconditionally skipped) and
 		// suppressed from T622 (1 test, 0 unconditionally skipped, 0 findings), while
 		// TestRuleExamples rejects an unconditionally skipped test as an expect:clear control.
-		skipSrc := "import os\nimport pytest\ndef test_env_skip():\n    if os.environ.get(\"CI\"):\n        pytest.skip(\"ci\")\n    assert compute() == 1\n"
+		skipSrc := "import os\nimport pytest\nfrom shop import compute\ndef test_env_skip():\n    if os.environ.get(\"CI\"):\n        pytest.skip(\"ci\")\n    assert compute() == 1\n"
 		initFactTestRepo(t, map[string]string{
+			"shop.py":     "def compute():\n    return 1\n",
 			"test_env.py": skipSrc,
 		})
 		skipRep, err := engine.Scan(bundled, engine.Options{

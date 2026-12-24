@@ -120,8 +120,13 @@ def test_shadowed_len_not_proven_nonempty():
 	t.Run("python_elif_exhaustive_branch_controls", func(t *testing.T) {
 		src := `import sys
 
-def work(x):
-    return x
+from shop import work
+
+def test_single_guard():
+    x = len(sys.argv)
+    y = work(x)
+    if y == 0:
+        assert x == 0
 
 def test_one_elif_exhaustive():
     x = len(sys.argv)
@@ -170,21 +175,25 @@ def test_unresolved_branch_input_withholds(x):
     elif y == 1:
         assert x == 1
 `
-		findings := scanSnippet(t, "test_elif_branches.py", src)
-		if hasAdapterRule(findings, "test_one_elif_exhaustive", "T622") {
-			t.Errorf("exhaustive if/elif/else must NOT fire T622: %+v", findings)
-		}
-		if hasAdapterRule(findings, "test_multi_elif_exhaustive", "T622") {
-			t.Errorf("exhaustive multi-elif/else must NOT fire T622: %+v", findings)
-		}
-		if hasAdapterRule(findings, "test_missing_final_else", "T622") {
-			t.Errorf("missing final else lacks a single opposite checked branch: %+v", findings)
-		}
-		if hasAdapterRule(findings, "test_unchecked_middle_elif_with_else", "T622") {
-			t.Errorf("an unchecked elif needs more than a single condition: %+v", findings)
-		}
-		if hasAdapterRule(findings, "test_unresolved_branch_input_withholds", "T622") {
-			t.Errorf("unresolved branch input must withhold T622: %+v", findings)
+		findings := scanBundledAdapters(t, map[string]string{
+			"shop.py":               "def work(x):\n    return x\n",
+			"test_elif_branches.py": src,
+		})
+		observed := diagnosticsByTest(&findings)
+		for name, want := range map[string]bool{
+			"test_single_guard":                      true,
+			"test_one_elif_exhaustive":               false,
+			"test_multi_elif_exhaustive":             false,
+			"test_missing_final_else":                false,
+			"test_unchecked_middle_elif_with_else":   false,
+			"test_unresolved_branch_input_withholds": false,
+		} {
+			if d, ok := observed[name]; !ok || d.Skipped || d.Checks == 0 {
+				t.Errorf("%s: expected an active test with modeled assertions, got %+v", name, d)
+			}
+			if got := hasAdapterRule(findings, name, "T622"); got != want {
+				t.Errorf("%s: conditional bypass %v, want %v", name, got, want)
+			}
 		}
 	})
 
